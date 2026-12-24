@@ -7,7 +7,7 @@ import { RolesPicture } from "@/features/guide/RolesPicture";
 import { deviceValue } from "@/lib/device-storage";
 
 /**
- * Whether the bar offers How it works, kept on this browser: shown until the person hides it from its own card, and
+ * Whether the project menu offers How it works, kept on this browser: shown until the person hides it from its own card, and
  * shown again from settings (General).
  */
 export const howItWorksShown = deviceValue<boolean>("alpacawork.howItWorks", {
@@ -19,7 +19,7 @@ export const useHowItWorksShown = () => useSyncExternalStore(howItWorksShown.sub
 
 /**
  * The card: who does what (RolesPicture) and a line on each role, then how a child Task reports, and the way to take the
- * button off the bar. It stands by what opened it (`anchorRef`: the menu button).
+ * row off the menu. It stands by what opened it (`anchorRef`: the menu's trigger).
  */
 export function HowItWorksPopup({ anchorRef, align = "end", onClose }: {
   anchorRef: React.RefObject<HTMLElement | null>; align?: "start" | "end"; onClose: () => void;
@@ -30,7 +30,7 @@ export function HowItWorksPopup({ anchorRef, align = "end", onClose }: {
   const roles = [[name("coordinator"), t("howItWorks.coordinator")], [name("self"), t("howItWorks.owner")],
     [name("member"), t("howItWorks.member")]] as const;
   return <Popup open onOpenChange={open => { if (!open) onClose(); }} label={t("howItWorks.title")} heading={t("howItWorks.title")}
-    align={align} className="w-[27rem] p-4" anchorRef={anchorRef}>
+    align={align} pad="card" className="w-120" anchorRef={anchorRef}>
     {/* Named, so the picture can tell a narrow card (a phone's sheet) by its width. */}
     <div data-how-it-works-card className="@container/roles flex flex-col gap-3 text-sm">
       <RolesPicture tone="page" />
@@ -43,7 +43,7 @@ export function HowItWorksPopup({ anchorRef, align = "end", onClose }: {
       <p className="m-0 text-muted">{t("howItWorks.child")}</p>
       <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
         <span className="text-xs text-muted">{t("howItWorks.hideHint", { settings: t("chrome:appBar.settings"), tab: t("panels:settings.tabs.general"), name: t("panels:settings.personal.howItWorks") })}</span>
-        <Button variant="ghost" data-how-it-works-hide className="flex-none"
+        <Button variant="quiet" data-how-it-works-hide className="flex-none"
           onClick={() => { howItWorksShown.set(false); onClose(); }}>{t("howItWorks.hide")}</Button>
       </div>
     </div>

@@ -27,7 +27,7 @@ export function ConversationStart() {
   return <li data-coordinator-start className="flex min-h-[calc(100cqh-var(--pane-head,1.25rem)-1.25rem)] animate-rise items-center justify-center py-4">
     <div className="w-[min(100%,26rem)]">
       {/* The mark centres on the greeting's capitals, on its first line when it wraps. */}
-      <div className="mb-3 flex items-baseline gap-2.5 text-lg narrow:text-md">
+      <div className="mb-3 flex items-baseline gap-2 text-lg narrow:text-md">
         <TextMark><UnreadMark className={`${ON_DISC} size-4.5 flex-none`} /></TextMark>
         <h2 className="m-0 text-lg font-semibold text-ink [word-break:auto-phrase] narrow:text-md">{t("coordinatorCard.start.greeting")}</h2>
       </div>

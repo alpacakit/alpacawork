@@ -2,7 +2,7 @@ import { test, expect } from "vitest";
 import { mapWorkspace } from "../src/data/map";
 import { taskBaseline } from "../src/data/notice-model";
 import type { ControlTreeDTO } from "@alpacawork/contract/control";
-import { dto, tree, baselines, indexOf, logEntry, rowOf, screenData, at, PROJECT_TASK } from "./fixtures";
+import { dto, tree, baselines, indexOf, logEntry, rowOf, at, PROJECT_TASK } from "./fixtures";
 
 const project = (value: ControlTreeDTO = tree(), baseline = baselines()) => mapWorkspace(indexOf(value), baseline);
 

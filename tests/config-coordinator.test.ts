@@ -11,19 +11,19 @@ import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { assignResponsible } from './helpers/control-fixture.ts';
-import { call, run, callerWorkspace, claudeConversation, codexConversation } from './coordinator-caller.fixture.ts';
+import { call, run, callerWorkspace, claudeConversation } from './coordinator-caller.fixture.ts';
 
-for (const identity of ['claude', 'codex', 'screen'] as const) {
+for (const identity of ['claude', 'screen'] as const) {
   test(`config set as ${identity} coordinator saves all limits and agents, with one attributed journal record`, async t => {
     const w = callerWorkspace(t);
     const conversation = `config-${identity}`;
     const screen = identity === 'screen' ? w.screenRun({ words: 'Change the configuration', session: conversation }) : null;
     const url = await w.start();
     if (screen) await w.startScreenRun(url, screen);
-    const env = identity === 'codex' ? codexConversation(conversation) : claudeConversation(conversation);
+    const env = screen?.env ?? claudeConversation(conversation);
     const before = await call(url, ['config', 'get'], env);
-    const limits = { ...before.limits, parallel: 3, run_minutes: 5, depth: 9, children_per_run: 12,
-      automatic_per_placement: 13, attachment_mib: 70, coordinator_run_minutes: 6, coordinator_command_seconds: 5 };
+    const limits = { ...before.limits, parallel: 3, depth: 9, children_per_run: 12,
+      attachment_mib: 70, coordinator_run_minutes: 6, coordinator_command_seconds: 5 };
     // Candidates, extra environment names and launch options have no coordinator-only filter.
     const definitions = parse(before.agentsText);
     definitions.agents.codex.params.model = ['gpt-6.1-sol', 'gpt-6.1-terra'];
@@ -40,7 +40,7 @@ for (const identity of ['claude', 'codex', 'screen'] as const) {
     const saved = await call(url, args, env);
     assert.deepEqual(saved.limits, limits);
     assert.equal(saved.agentsText, agents);
-    const { availability, detected, ...reread } = await call(url, ['config', 'get'], env);
+    const { availability, detected, modelPricing: _pricing, ...reread } = await call(url, ['config', 'get'], env);
     assert.deepEqual(reread, saved);
     assert.equal(availability, undefined); assert.equal(detected, undefined);
     assert.deepEqual(await call(url, args, env), saved, 'retry replays the original operation');
@@ -52,25 +52,29 @@ for (const identity of ['claude', 'codex', 'screen'] as const) {
       assert.deepEqual([row.destination_path, row.state, row.old_digest, row.new_digest],
         ['config.yaml', 'published', before.hash, saved.hash]);
       const receipt = JSON.parse(String(row.result_json));
-      assert.deepEqual(receipt.audit.actor, { kind: 'main', provider: identity === 'screen' ? 'claude' : identity,
+      assert.deepEqual(receipt.audit.actor, { kind: 'main', provider: identity,
         conversationId: screen?.conversation ?? conversation });
       assert.ok(receipt.audit.at >= began && receipt.audit.at <= new Date().toISOString());
-      assert.deepEqual(receipt.body, saved, 'the record retains what was saved');
+      const { modelLists: _lists, offers: _offers, ...settings } = saved;
+      assert.deepEqual(receipt.body, settings, 'the record retains what was saved');
     } finally { store.close(); }
-    for (const [order, role] of [[aiStack, '*'], [coordinatorAiStack, 'coordinator']] as const) {
-      const write = ['model', 'rules', 'set', '--root', '--role', role, '--ai-stack', JSON.stringify(order),
+    for (const [order, role] of [[aiStack, null], [coordinatorAiStack, 'coordinator']] as const) {
+      const write = ['model', 'rules', 'set', '--root', ...(role ? ['--role', role] : []), '--ai-stack', JSON.stringify(order),
         '--expected-version', '0', '--expected-active-version', 'null', '--reason', 'Change workspace order', '--op-id', randomUUID()];
       const result = await call(url, write, env);
-      assert.equal(result.rows[0].active.version, 1);
+      const { key, latestVersion, activeVersion } = result.rows[0];
+      assert.equal(latestVersion, 1);
       assert.deepEqual(await call(url, write, env), result, 'retry replays the same model version');
-      const { key, active } = result.rows[0];
-      const listed = await call(url, ['model', 'rules', 'get', '--key', JSON.stringify(key)], env);
-      assert.equal(listed.rows[0].active.id, active.id);
-      if (role === '*') {
-        const restored = await call(url, ['model', 'rules', 'restore', '--root', '--to', '1', '--expected-version', '1',
-          '--expected-active-version', String(active.id), '--reason', 'Restore workspace order'], env);
-        assert.equal(restored.rows[0].active.version, 2);
-        assert.deepEqual(restored.rows[0].active.content.prefix, order);
+      const read = async () => (await call(url, ['model', 'rules', 'get', '--key', JSON.stringify(key)], env)).rows[0].active;
+      assert.equal((await read()).id, activeVersion, 'the saved version is the one in effect');
+      if (role === null) {
+        // Saving what is already in effect adds no version, so change the order before restoring.
+        const changed = await call(url, ['model', 'rules', 'set', '--root', '--ai-stack', JSON.stringify(coordinatorAiStack),
+          '--expected-version', '1', '--expected-active-version', String(activeVersion), '--reason', 'Try another order'], env);
+        const restored = await call(url, ['model', 'rules', 'restore', '--root', '--to', '1', '--expected-version', '2',
+          '--expected-active-version', String(changed.rows[0].activeVersion), '--reason', 'Restore workspace order'], env);
+        assert.equal(restored.rows[0].latestVersion, 3);
+        assert.deepEqual((await read()).content.prefix, order);
       }
     }
     const roots = await call(url, ['config', 'get'], env);

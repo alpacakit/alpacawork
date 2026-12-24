@@ -8,5 +8,5 @@ export const labelPlaceClass = 'label-line h-5 min-w-0';
  * is drawn where it was; it is never wider than the line, so a long label is cut short with its ellipsis. */
 export const labelHoldClass = 'inline-block max-w-full';
 /** The face drawn inside a label's place. */
-export const badgeClass = 'inline-flex h-full min-w-0 items-center gap-1 rounded-sm px-1.5 text-sm leading-none whitespace-nowrap';
+export const badgeClass = 'inline-flex h-full min-w-0 items-center gap-1 rounded-control px-1.5 text-sm leading-none whitespace-nowrap';
 export const taskTitleClass = 'max-w-[7em] truncate narrow:max-w-[4em]';

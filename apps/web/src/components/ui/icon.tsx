@@ -1,6 +1,14 @@
 import type { ReactNode, SVGProps } from "react";
 import { cn } from "@/lib/utils";
 
+/** Glyphs also drawn outside React (an answered card's stamp), as their path's own drawing on the same grid. */
+export const glyphs = {
+  check: "m5 12.5 4.5 4.5L19 7.5",
+  plane: "M20.5 3.5 3.5 10.5l7 3 3 7zM20.5 3.5l-10 10",
+  held: "M6 3.5h12v17l-6-4-6 4z",
+  bars: "M9 7v10M15 7v10",
+} as const;
+
 /**
  * The screen's own icon set, drawn on a 24px grid with
  * a 1.5 stroke. The screen uses these instead of lucide so every glyph is
@@ -20,7 +28,7 @@ const paths = {
     </>
   ),
   waiting: <path d="M5 4h14v13h-5l-3 3v-3H5zM8 8h8M8 11h5" />,
-  held: <path d="M6 3.5h12v17l-6-4-6 4z" />,
+  held: <path d={glyphs.held} />,
   /* Your turn's two shapes: a review checks what was made, a question asks you something. */
   review: <path d="M6.5 3.5h7l4 4v13h-11zM13.5 3.5v4h4M9.25 14l2 2 3.75-4.25" />,
   help: <><circle cx="12" cy="12" r="8.5" /><path d="M9.75 9.75a2.25 2.25 0 1 1 3.1 2.1c-.5.2-.85.6-.85 1.15v.5M12 16.25v.25" /></>,
@@ -51,7 +59,7 @@ const paths = {
     </>
   ),
   /* Sends an answer: a paper plane, as a chat's send. */
-  plane: <path d="M20.5 3.5 3.5 10.5l7 3 3 7zM20.5 3.5l-10 10" />,
+  plane: <path d={glyphs.plane} />,
   /* Words that went to no Task (the conversation's handoff line): the paper plane, struck through. */
   planeOff: <path d="M20.5 3.5 3.5 10.5l7 3 3 7zM20.5 3.5l-10 10M3.5 3.5l17 17" />,
   chat: <path d="M5.5 5h13a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2H11l-4.5 3.5v-3.5h-1a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" />,
@@ -84,7 +92,7 @@ const paths = {
       <path d="M12 8v4l3 2" />
     </>
   ),
-  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  check: <path d={glyphs.check} />,
   /* A code's lines folded at the frame's edge: the middle line runs to the edge and comes back under itself. */
   wrap: <path d="M4 6.5h16M4 12h12.25a3.25 3.25 0 0 1 0 6.5H12.5M14.5 16.5l-2 2 2 2M4 18.5h4" />,
   /* The same lines kept whole: the middle line runs on past the edge. */
@@ -211,6 +219,8 @@ const paths = {
   arrowUp: <path d="M12 19V6M7 11l5-5 5 5" />,
   arrowDown: <path d="M12 5v13M7 13l5 5 5-5" />,
   /* A History row's place on its rail: one plain dot for every record, its colour whose turn it is after it (TimelineMark). */
+  changes: <><circle cx="7" cy="5.5" r="2" /><circle cx="17" cy="15.5" r="2" /><path d="M7 7.5v12M7 10c0 3.5 3 5.5 8 5.5" /></>,
+  list: <path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" />,
   dot: <circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none" />,
   /* Who a History row was between, by kind (ReportFeed's PartyTag): the open Task as its rail with the mark on it, and a
      Task above it, under it or beside it as the one of two that is filled. */

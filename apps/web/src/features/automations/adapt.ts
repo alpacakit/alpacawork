@@ -61,7 +61,7 @@ function toFacts(facts: AutomationVersion["facts"]): Version["facts"] {
 export function toVersion(version: AutomationVersion): Version {
   return { digest: version.digest, contractVersion: version.contractVersion, savedAt: version.savedAt, savedBy: savedBy(version.savedBy, version.sourceRequest),
     files: version.files, facts: toFacts(version.facts),
-    docs: version.docs, parts: version.parts, missingDestinations: version.missingDestinations, direct: version.outsideEffects.map(effect => ({ kind: effect.kind, text: effect.text })), review: version.review as Version["review"],
+    docs: version.docs, parts: version.parts, missingDestinations: version.missingDestinations, direct: version.outsideEffects.map(effect => ({ kind: effect.kind, text: effect.text })),
     preview: version.preview ? { intents: version.preview.intents.map(toIntent) } : null };
 }
 
@@ -149,10 +149,11 @@ const toWeek = (week: AutomationProgramView["week"]): NonNullable<Automation["we
 /** One automation in full (`automation get`). */
 export function toAutomation(view: AutomationProgramView): Automation {
   const lastRun = view.lastRun;
-  return { id: view.id, project: view.project, name: view.name, builtin: view.builtin, enabled: view.enabled, disabledReason: view.disabledReason, hash: view.hash,
+  return { id: view.id, project: view.project, name: view.name, editApproval: view.editApproval, editStatus: view.editStatus,
+    builtin: view.builtin, enabled: view.enabled, disabledReason: view.disabledReason, hash: view.hash,
     latest: toVersion(view.latest), live: view.live ? toVersion(view.live) : null, lastEnabledDigest: view.lastEnabledDigest, awaitingEnable: view.awaitingEnable,
     everEnabled: view.everEnabled, needsBeforeEnable: view.needsBeforeEnable, hook: view.hook, pendingSignal: view.pendingSignal,
-    lastRun, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, lastRun, view.failureDetails), day: view.day, week: toWeek(view.week), stats: view.stats };
+    lastRun, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, lastRun, view.failureDetails), results: view.results, day: view.day, week: toWeek(view.week), stats: view.stats };
 }
 
 /** A directory row holds its own small set of facts, independent of the version shown in its window. */
@@ -167,7 +168,7 @@ function fromListItem({ latest, live, nextAt, attention, ...item }: ListItem): L
 
 /** Use the returned detail immediately when a person changes the automation in its window. */
 export function listRowFromAutomation(automation: Automation): ListedAutomation {
-  const { latest, live, lastEnabledDigest: _, lastRun, week, day, ...item } = automation;
+  const { latest, live, lastEnabledDigest: _, editApproval: _approval, editStatus: _status, lastRun, week, day, ...item } = automation;
   const version = (saved: Version): ListedVersion => ({
     when: saved.facts.when, timezone: saved.facts.limits.timezone,
     hasTasks: saved.facts.limits.tasksPerRun > 0, hasAi: saved.facts.ai.length > 0,
@@ -180,13 +181,14 @@ export function listRowFromAutomation(automation: Automation): ListedAutomation 
 }
 
 export function toList(list: z.infer<typeof automationProgramListResultSchema>, previous?: AutomationList): AutomationList {
+  const { aiLimit, cursor } = list;
   if (previous && list.removed?.length === 0 && list.automations.length === 0)
-    return { automations: previous.automations, cursor: list.cursor };
+    return { automations: previous.automations, aiLimit, cursor };
   const changed = list.automations.map(fromListItem);
   const rows = list.removed && previous
     ? new Map([...previous.automations.map(row => [row.id, row] as const), ...changed.map(row => [row.id, row] as const)])
     : null;
   for (const id of list.removed ?? []) rows?.delete(id);
   const automations = rows ? [...rows.values()].sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1))) : changed;
-  return { automations, cursor: list.cursor };
+  return { automations, aiLimit, cursor };
 }

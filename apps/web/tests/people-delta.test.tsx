@@ -13,7 +13,7 @@ import { createWorkspaceStore, publishWorkspace, useWorkspaceSelector, Workspace
 import { queryClient } from '../src/data/query-client';
 import { indexPeople, sameForFeed } from '../src/domain/people';
 import { useViewStore } from '../src/state/view-store';
-import { baselines, dto, indexOf, run, tree, PROJECT_TASK } from './fixtures';
+import { baselines, dto, indexOf, run, tree } from './fixtures';
 
 beforeAll(() => startI18n());
 beforeEach(() => useViewStore.setState({ ...useViewStore.getInitialState() }));
@@ -28,7 +28,7 @@ test('real patches preserve unrelated Run subscribers, but publish subtree Run c
   const baseline = baselines(source.tasks);
   let people = indexPeople(index);
   const project = () => ({ ...mapWorkspace(index, baseline), people, liveTurnStarts: index.liveTurnStarts, finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`, drawing: { root: index.root, restoredAt: null },
-    info: { root: index.root, rev: index.rev, checkpointAt: baseline.checkpoint.at, automationsVersion: index.automationsVersion, writable: index.writable, migrationVerify: index.migrationVerify,
+    info: { root: index.root, rev: index.rev, checkpointAt: baseline.checkpoint.at, automationsVersion: index.automationsVersion, scopedSettingsRevisions: index.scopedSettingsRevisions, writable: index.writable, migrationVerify: index.migrationVerify,
       errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles, attachmentBytes: index.attachmentBytes, projects: index.projects,
       presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork, counts: index.counts, home: index.home } });
   const store = createWorkspaceStore(project());

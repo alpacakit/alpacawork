@@ -3,24 +3,29 @@ import { useTranslation } from 'react-i18next';
 import { snippetLine, type Snippet } from '@alpacawork/contract';
 import { cn } from '@/lib/utils';
 
+export const SNIPPET_COLUMNS = 'grid-cols-[fit-content(9rem)_minmax(0,1fr)_auto]';
+
 /**
  * A snippet on one row, the input's list and Settings' alike: what calls it leads, in ink. Two cells of the row's grid:
- * the texts of keyed ones line up, and one without a key takes both.
+ * the texts of keyed ones line up, and one without a key takes both. A new one has its dot right after what leads it.
  */
-export function SnippetFace({ snippet: { key, text } }: { snippet: Snippet }) {
+export function SnippetFace({ snippet, shown }: { snippet: Snippet; shown: (id: string) => void }) {
+  const { key, text } = snippet, line = snippetLine(text);
   return <>
-    {key !== null && <span dir="auto" className="min-w-0 truncate font-medium">{key}</span>}
-    <span dir="auto" className={cn('min-w-0 truncate', key === null ? 'col-span-2' : 'text-muted')}>{snippetLine(text)}</span>
+    <span className={cn('flex min-w-0 items-center gap-2', key === null && 'col-span-2')}>
+      <span dir="auto" className={cn('min-w-0 truncate', key !== null && 'font-medium')}>{key ?? line}</span>
+      <NewMark snippet={snippet} shown={shown} />
+    </span>
+    {key !== null && <span dir="auto" className="min-w-0 truncate text-muted">{line}</span>}
   </>;
 }
 /** How long a new row stays in sight before it counts as seen. */
 const SEEN_AFTER_MS = 1000;
 /**
- * The dot of a snippet an AI added that no list has shown yet: before the row, on its centre line, as a task row's
- * unread dot is. Its row is `relative`; `className` places it left of what the row begins with. It says when it comes
- * into sight and stays a moment (`shown`): a row scrolled out of a long list, or passed over while typing, is not seen.
+ * The dot of a snippet an AI added that no list has shown yet. It says when it comes into sight
+ * and stays a moment (`shown`): a row scrolled out of a long list, or passed over while typing, is not seen.
  */
-export function NewMark({ snippet: { id, unseen }, className, shown }: { snippet: Snippet; className: string; shown: (id: string) => void }) {
+function NewMark({ snippet: { id, unseen }, shown }: { snippet: Snippet; shown: (id: string) => void }) {
   const { t } = useTranslation('ui');
   const dot = useRef<HTMLSpanElement>(null), said = useRef(shown);
   said.current = shown;
@@ -36,8 +41,8 @@ export function NewMark({ snippet: { id, unseen }, className, shown }: { snippet
     }
     return () => { clearTimeout(held); sight?.disconnect(); };
   }, [id, unseen]);
-  return unseen && <span ref={dot} data-snippet-new className={cn('absolute top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-new', className)}>
-    <span className="sr-only">{t('input.snippetNew')} </span></span>;
+  return unseen && <span ref={dot} data-snippet-new className="relative size-1.5 flex-none rounded-full bg-accent">
+    <span className="sr-only"> {t('input.snippetNew')}</span></span>;
 }
 /**
  * What the two lists show while the person has saved none: one snippet to try as it is or to save as theirs. It is

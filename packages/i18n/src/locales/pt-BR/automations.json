@@ -17,10 +17,28 @@
     "madeTasks_many": "Tarefas criadas ({{count}})",
     "madeTasks_one": "Tarefas criadas ({{count}})",
     "madeTasks_other": "Tarefas criadas ({{count}})",
-    "ai": "IA"
+    "ai": "IA",
+    "stats": "Execuções até agora"
   },
   "actions": {
     "disable": "Desligar"
+  },
+  "approval": {
+    "alwaysSkip": "Dispensar a revisão das próximas versões desta automação",
+    "auto": "Sem revisão",
+    "followGlobal": "Usar global ({{value}})",
+    "followProject": "“{{project}}” ({{value}})",
+    "globalHint": "Quando a IA edita uma automação, a versão anterior continua em execução até você revisar a nova versão. Mesmo com esta opção desativada, edições que adicionam permissões ou destinos ainda exigem revisão.",
+    "globalLabel": "Revisar a nova versão das automações antes de trocar",
+    "inherit": "Igual à configuração acima",
+    "manual": "Revisar antes",
+    "permissionRequired": "Esta edição adiciona permissões ou destinos, por isso precisa de revisão.",
+    "projectLabel": "Revisão da nova versão para automações",
+    "rowLabel": "Revisão da nova versão",
+    "globalDialogTitle": "Alterar a revisão de automações?",
+    "dialogTitle": "Alterar a revisão da nova versão de {{id}} “{{name}}”?",
+    "dialogConfirm": "Alterar",
+    "projectHint": "Quando a IA edita uma automação, a versão anterior continua em execução até você revisar a nova versão. Mesmo com “Sem revisão”, edições que adicionam permissões ou destinos ainda exigem revisão."
   },
   "ai": {
     "agent": "Execução de agente: {{ai}}",
@@ -34,7 +52,6 @@
     "stopping": "Parando"
   },
   "band": {
-    "acknowledgeOn": "Revisar apontamentos e ligar",
     "aiUnavailable": "Não foi possível usar {{ai}}.",
     "awaitingTitle": "Nova versão disponível ({{time}})",
     "beforeNewTitle": "Antes de ligar a nova versão",
@@ -50,13 +67,12 @@
     "diff": "Ver alterações",
     "direct": "Operações diretas",
     "directNote": "Operações executadas diretamente pelo programa não podem ser interrompidas.",
-    "discard": "Descartar nova versão",
+    "discard": "Descartar",
     "instruction": "Instrução: {{text}}",
     "intentNothing": "Nenhuma tarefa criada ou envio externo",
     "madeByAsk": "Pedido: “{{words}}”",
     "readRuns": "Ver histórico",
-    "review": "Revisão de IA",
-    "switchVersion": "Trocar para a nova versão",
+    "switchVersion": "Usar nova versão",
     "tried": "Resultado do teste",
     "turnOn": "Ligar",
     "updateProgram": "Peça ao coordenador para atualizá-la e depois ligue a nova versão."
@@ -83,12 +99,12 @@
     "scope": "Automações agendadas ligadas: {{active}}"
   },
   "code": {
+    "compare": "Comparar",
     "compareLive": "Comparar com a versão em uso",
     "entry": "principal",
     "failed": "Não foi possível carregar os arquivos",
     "noDiff": "Sem alterações no código",
     "running": "Em uso",
-    "timeLimit": "Limite de tempo: {{duration}}",
     "versionNumber": "Versão {{number}}",
     "versions": "Trocar versão",
     "versionsFailed": "Não foi possível carregar as versões"
@@ -239,7 +255,8 @@
   "mark": {
     "awaiting": "Nova versão",
     "draft": "Rascunho",
-    "off": "Desligada"
+    "off": "Desligada",
+    "on": "Ligada"
   },
   "next": {
     "other": "{{date}} {{time}}",
@@ -291,8 +308,10 @@
     "trialTip": "Criada em uma execução de teste de {{id}} “{{name}}”"
   },
   "pane": {
-    "about": "Resumo",
-    "code": "Código"
+    "about": "Geral",
+    "code": "Código",
+    "log": "Histórico",
+    "changes": "Alterações"
   },
   "reason": {
     "consecutive_failures": "Falhou 3 vezes seguidas.",
@@ -300,24 +319,15 @@
     "withDetail": "{{reason}} {{detail}}",
     "builtinAiUnavailable": "É necessário ter uma IA ativada para extrair regras das instruções."
   },
-  "review": {
-    "close": "Fechar",
-    "must": "Corrigir: {{text}}",
-    "note": "Nota: {{text}}",
-    "ok": "Sem apontamentos",
-    "open": "Ver detalhes",
-    "running": "Revisão de IA em andamento…",
-    "unavailable": "Não foi possível revisar (a IA não pôde executar)",
-    "noRequiredFixes": "Não há correções obrigatórias"
-  },
   "runs": {
+    "title": "Histórico de execuções",
     "arrived": "Dados",
     "detailFailed": "Não foi possível carregar os detalhes desta execução",
     "didFor": "Ações",
     "didNothing": "Nada",
     "empty": "Nenhuma execução",
     "error": "Erro",
-    "failed": "Não foi possível carregar o histórico",
+    "failed": "Não foi possível carregar as execuções da automação",
     "folded_many": " ({{count}} vezes)",
     "folded_one": " ({{count}} vez)",
     "folded_other": " ({{count}} vezes)",
@@ -331,8 +341,7 @@
     },
     "judged": "Chamada à IA",
     "noLine": "—",
-    "output": "Ver final da saída",
-    "outputHide": "Ocultar final da saída",
+    "output": "Final da saída",
     "pending_many": "{{count}} chamadas externas aguardando para executar juntas uma vez",
     "pending_one": "{{count}} chamada externa aguardando para executar quando estiver pronta",
     "pending_other": "{{count}} chamadas externas aguardando; serão executadas juntas em uma única execução quando possível.",
@@ -368,7 +377,6 @@
       "program_start_failed": "Não foi possível iniciar o programa",
       "program_timeout": "Parada ao atingir o limite de tempo",
       "program_unavailable": "Esta máquina não conseguiu executar o programa",
-      "review_unavailable": "Não foi possível concluir a revisão da IA",
       "run_cancelled": "Parada por desligamento, alteração ou cancelamento",
       "schedule_expired": "O horário previsto já havia passado",
       "signal_expired": "Expirou após aguardar 7 dias",
@@ -415,10 +423,13 @@
     "dayStopped_other": "{{count}} paradas",
     "filterCount_many": "{{label}} {{count}}",
     "filterCount_one": "{{label}} {{count}}",
-    "filterCount_other": "{{label}} {{count}}"
+    "filterCount_other": "{{label}} {{count}}",
+    "emptyTask": "Nenhuma automação foi executada nesta tarefa nem nas tarefas abaixo",
+    "details": "Detalhes da execução"
   },
   "schedule": {
     "custom": "Em horários definidos ({{cron}})",
+    "date": "{{date, datetime(month: long; day: numeric; timeZone: UTC)}}",
     "daily": "Todos os dias {{times}}",
     "everyHours_many": "A cada {{count}} horas, no minuto {{minute}}",
     "everyHours_one": "A cada hora, no minuto {{minute}}",
@@ -427,11 +438,14 @@
     "everyMinutes_one": "A cada minuto",
     "everyMinutes_other": "A cada {{count}} minutos",
     "hourly": "A cada hora, no minuto {{minute}}",
-    "monthly": "Todo mês no dia {{day}} {{times}}",
+    "monthly_one": "Todo mês no dia {{day}}, {{times}}",
+    "monthly_many": "Todo mês nos dias {{day}}, {{times}}",
+    "monthly_other": "Todo mês nos dias {{day}}, {{times}}",
     "partsJoin": ", ",
     "weekdays": "Dias úteis {{times}}",
     "weekends": "Fins de semana {{times}}",
-    "weekly": "Toda {{days}} {{times}}",
+    "weekly": "Toda semana: {{days}} {{times}}",
+    "yearly": "Todo ano em {{dates}}, {{times}}",
     "zone": "{{text}} ({{zone}})"
   },
   "signal": {
@@ -534,7 +548,6 @@
     "previewFailed": "Não foi possível verificar o que vai acontecer.",
     "scheduleNow": "O teste será executado uma vez agora, antes do horário agendado.",
     "startFailed": "Não foi possível iniciar o teste.",
-    "title": "Testar “{{name}}”",
     "which": "Evento de teste",
     "willAsk": "criar tarefas e atribuir à IA · {{number}}",
     "willComment": "adicionar uma nota a uma tarefa",
@@ -547,14 +560,18 @@
     "write": "Inserir JSON manualmente",
     "writeLabel": "Dados de teste (JSON)"
   },
+  "toggleDialog": {
+    "enableTitle": "Ligar {{id}} \"{{name}}\"?",
+    "disableTitle": "Desligar {{id}} \"{{name}}\"?"
+  },
   "weekday": {
-    "0": "dom",
-    "1": "seg",
-    "2": "ter",
-    "3": "qua",
-    "4": "qui",
-    "5": "sex",
-    "6": "sáb"
+    "0": "domingo",
+    "1": "segunda",
+    "2": "terça",
+    "3": "quarta",
+    "4": "quinta",
+    "5": "sexta",
+    "6": "sábado"
   },
   "window": {
     "failed": "Não foi possível carregar {{id}}",
@@ -570,7 +587,7 @@
     "savedBy": "Salva pelo alpacawork",
     "badge": "Integrada",
     "about": "Esta automação está integrada ao alpacawork.",
-    "notice": "Adicionada a automação integrada “Propor regras de instruções repetidas”. Ela conta regras recorrentes nas instruções e propõe adicioná-las à política do projeto ou à lista de verificações quando atingem 3 ocorrências.",
+    "notice": "Adicionada a automação integrada “Propor regras de instruções repetidas”.",
     "dismiss": "Fechar",
     "changed": "As atualizações preservam suas alterações. Para voltar ao conteúdo anterior, restaure uma versão salva pelo alpacawork.",
     "configureAi": "Ative um agente nas configurações de IA e depois ligue esta automação.",
@@ -586,13 +603,14 @@
     "otherCount_many": "{{count}} pendentes",
     "otherCount_one": "{{count}} pendente",
     "otherCount_other": "{{count}} pendentes",
+    "questionCount_many": "{{count}} perguntas",
+    "questionCount_one": "{{count}} pergunta",
+    "questionCount_other": "{{count}} perguntas",
+    "reviewCount_many": "{{count}} para revisar",
+    "reviewCount_one": "{{count}} para revisar",
+    "reviewCount_other": "{{count}} para revisar",
+    "aiLimit": "Limite diário de IA atingido (até {{time}})",
     "openList": "Abrir lista"
-  },
-  "taskRuns": {
-    "label": "Automações acionadas por esta tarefa",
-    "more_many": "Mostrar mais {{count}} execuções",
-    "more_one": "Mostrar mais {{count}} execução",
-    "more_other": "Mostrar mais {{count}} execuções"
   },
   "filter": {
     "all": "Todas",
@@ -668,14 +686,16 @@
     "runCount_many": "{{count}} execuções"
   },
   "search": {
-    "placeholder": "Buscar automações por nome, ID ou condição",
-    "label": "Buscar automações"
+    "inputLabel": "Buscar automações por nome, ID ou condição",
+    "label": "Buscar automações",
+    "placeholder": "Buscar"
   },
   "stats": {
     "calls": "Chamadas",
     "duration": "Tempo total",
     "tokens": "Tokens totais",
-    "underSecond": "<1 s"
+    "underSecond": "<1 s",
+    "none": "Ainda não foi executada"
   },
   "runTab": {
     "inTask": "Execução em {{task}}",
@@ -716,5 +736,41 @@
       "control": "<b>Ative ou desative automações pela lista.</b> Abra uma linha para ver Visão geral, Código, Histórico e testes. Rascunhos e novas versões são revisados no painel de detalhes antes de ativar.",
       "safeStart": "<b>Revise as automações antes de ativá-las.</b> As novas começam como rascunho para você conferir o código e testar antes."
     }
+  },
+  "results": {
+    "choice": {
+      "label": "Como os resultados chegam a você",
+      "button": "Resultados: {{choice}}",
+      "urgent": "Avisar só os urgentes",
+      "urgentHint": "Resultados urgentes vão para o celular; os demais ficam na aba Automações",
+      "list": "Não avisar",
+      "listHint": "Os resultados urgentes também ficam só na aba Automações",
+      "history": "Não mostrar na lista",
+      "historyHint": "Os resultados ficam só no histórico de execuções",
+      "always": "Falhas e tarefas aguardando sua revisão avisam você em qualquer opção"
+    },
+    "unread_one": "{{count}} não lido",
+    "unread_many": "{{count}} não lidos",
+    "unread_other": "{{count}} não lidos",
+    "unreadMark": "Não lido",
+    "empty": "Ainda não há resultados. Quando uma automação devolver um relatório ou pedir uma tarefa para você revisar, ela aparecerá aqui."
+  },
+  "aiLimit": {
+    "title_many": "As chamadas à IA de todas as automações juntas atingiram o limite diário ({{count}}).",
+    "title_one": "As chamadas à IA de todas as automações juntas atingiram o limite diário ({{count}}).",
+    "title_other": "As chamadas à IA de todas as automações juntas atingiram o limite diário ({{count}}).",
+    "body": "As automações não podem chamar a IA até {{time}}. As automações que não usam IA e a IA que trabalha nas tarefas continuam funcionando."
+  },
+  "changes": {
+    "made": "Feitas",
+    "settings": "De ajustes",
+    "run": "Alterações da execução #{{number}}",
+    "allRuns": "Ver todas as execuções",
+    "emptyMade": "Nenhuma alteração das tarefas criadas por esta automação",
+    "emptyRun": "Nenhuma alteração das tarefas criadas por esta execução",
+    "emptySettings": "Nenhuma alteração de ajustes",
+    "ofRun_one": "{{count}} alteração desta execução",
+    "ofRun_many": "{{count}} alterações desta execução",
+    "ofRun_other": "{{count}} alterações desta execução"
   }
 }

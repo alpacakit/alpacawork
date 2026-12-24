@@ -1,8 +1,9 @@
 import { checklistStatus, deliverableId, evidenceInput, versionRef } from './deliverables.js';
+import { changeReasonInputSchema } from './change-reason.js';
 import { z } from 'zod';
 import { TRIGGERS } from '@alpacawork/raw/reasons';
 import { taskIdSchema } from './fields.js';
-import { agentNameSchema, runRoleSchema, runWorkSummarySchema, taskRunRoleSchema } from './run-contract.js';
+import { agentNameSchema, runWorkSummarySchema, taskRunRoleSchema } from './run-contract.js';
 
 const text = z.string().trim().min(1).max(8000);
 const line = z.string().trim().min(1).max(500).regex(/^[^\r\n]+$/u);
@@ -30,30 +31,30 @@ export type CheckListScope = z.output<typeof checkListScopeSchema>;
 export const checkListScopeOf = (project: string | null): CheckListScope => project === null ? 'global' : 'project';
 export const checkListInput = z.strictObject({ project, under: checkPathSchema.optional(), text: line.optional(), scope: checkListScopeSchema.optional() });
 export const checkGetInput = z.strictObject({ project, check: checkIdSchema });
-export const checkFolderInput = z.strictObject({ project, path: checkPathSchema, when: line, expectedRevision });
+export const checkFolderInput = z.strictObject({ project, path: checkPathSchema, when: line, expectedRevision, reason: changeReasonInputSchema });
 /**
  * Without a check ID it registers a check, so the whole definition is needed; with one it changes what is given.
  * `source: 'instruction'` says the person's words asked for the new check, so it is not marked as an AI's own (`auto`).
  */
 export const checkSetInput = z.strictObject({ project, check: checkIdSchema.optional(),
-  ...z.object(catalog).partial().shape, source: z.enum(['instruction']).optional(), expectedRevision }).superRefine((value, ctx) => {
+  ...z.object(catalog).partial().shape, source: z.enum(['instruction']).optional(), expectedRevision, reason: changeReasonInputSchema }).superRefine((value, ctx) => {
   if (value.check === undefined && Object.keys(catalog).some(key => key !== 'command' && value[key as keyof typeof catalog] === undefined))
     ctx.addIssue({ code: 'custom', message: 'Supply --path, --text, --pass, --how, --when and --source-tasks to register a check, or --check to change one' });
   if (value.check !== undefined && value.source !== undefined) ctx.addIssue({ code: 'custom', message: 'Use --source only when registering a check' });
 });
-export const checkDeleteInput = z.strictObject({ project, check: checkIdSchema, expectedRevision });
+export const checkDeleteInput = z.strictObject({ project, check: checkIdSchema, expectedRevision, reason: changeReasonInputSchema });
 export const checkUnfollowInput = checkDeleteInput;
 export const checkPromoteInput = z.strictObject({ project, expectedRevision, checks: z.array(checkIdSchema).min(1).max(50),
   fit: z.array(z.string().trim().max(550).regex(/^K[1-9][0-9]*@[1-9][0-9]*=\S[^\r\n]*$/u)).min(1).max(50),
   path: checkPathSchema.optional(), text: line, when: line, pass: text, how: checkMethodSchema.optional(),
-  source: z.enum(['instruction']).optional(),
+  source: z.enum(['instruction']).optional(), reason: changeReasonInputSchema,
 }).refine(value => value.checks.length >= 2, 'Supply two or more project checks that say the same');
 /**
  * Following a global check: `to` starts it, with `check` the project's own check that comes to follow it; `check` alone
  * changes how the project verifies the global check it follows.
  */
 export const checkFollowInput = z.strictObject({ project, expectedRevision, check: checkIdSchema.optional(), to: checkIdSchema.optional(),
-  howText: line.optional(), how: checkMethodSchema.optional(), command: command.optional(),
+  howText: line.optional(), how: checkMethodSchema.optional(), command: command.optional(), reason: changeReasonInputSchema,
 }).superRefine((value, ctx) => {
   if (value.check === undefined && value.to === undefined) ctx.addIssue({ code: 'custom', message: 'Supply --to, --check or both' });
   if (value.howText === undefined && value.how === undefined && value.command === undefined)
@@ -76,6 +77,8 @@ export const checklistAddInput = z.strictObject({ task, checks: z.array(checkIdS
 });
 export const checklistExcludeInput = z.strictObject({ ...item, reason: line.max(240), trigger: z.enum(TRIGGERS).optional(), because });
 export const checklistReopenInput = z.strictObject({ ...item, because });
+/** The Run begins checking these items now; the OK or NG it sends for each ends the time. */
+export const checklistStartInput = z.strictObject({ task, items: z.array(checklistIdSchema).min(1).max(50) });
 const pinned = { version, generation: revision };
 export const checklistLinkInput = z.strictObject({ ...item, deliverable: deliverableId, remove: z.boolean().optional() });
 export const checklistOkInput = z.strictObject({ ...item, saw: z.array(versionRef).optional(),
@@ -141,11 +144,12 @@ const eventSchema = <Extra extends z.ZodRawShape>(extra: Extra) => z.discriminat
     receivedVersion: version, receivedGeneration: revision, how,
     via: z.enum(['ok', 'ng', 'result', 'test', 'api', 'migration']), note: text.optional(),
     exitCode: revision.max(255).optional(), trial: trialSchema.optional(),
+    /** When this check began, fixed as its result was recorded; absent when nothing recorded it. */
+    startedAt: z.iso.datetime({ offset: true }).optional(),
   }) }),
 ]);
 export const checklistEventSchema = eventSchema({});
 export type CheckMethod = z.infer<typeof how>;
-export type CheckDefinition = { text: string; pass: string; how: CheckMethod; command?: string };
 export type CatalogCheck = z.output<typeof catalogCheckSchema>;
 export type ChecklistDefinition = z.output<typeof checklistDefinitionSchema>;
 export type CheckStatus = z.output<typeof checklistStatus>;
@@ -178,11 +182,13 @@ export const checklistListSchema = z.strictObject({ task: taskIdSchema, summary:
 export const checklistAddResultSchema = checklistListSchema.extend({
   alreadyAdded: z.array(z.strictObject({ check: checkIdSchema, item: checklistIdSchema })).optional(),
 });
+export const checklistStartResultSchema = z.strictObject({ task: taskIdSchema, items: z.array(checklistIdSchema),
+  startedAt: z.iso.datetime({ offset: true }) });
 export const checklistReadResultSchema = z.union([checklistDetailSchema, checklistListSchema]);
 /**
  * The screen's checklist of a Task: each item with every event sent to it, why one did not count (sent after the item
  * was set aside, or for an earlier round of it; it stays only as history), and how many counted NGs it has; and who
- * sent each, by its Run.
+ * sent each, by its Run. `tookMs`: how long a counted OK or NG took to reach, absent when its start was not recorded.
  */
 export const checklistVerdictVersionRefSchema = z.strictObject({
   role: z.enum(['subject', 'evidence']),
@@ -195,7 +201,7 @@ export type ChecklistVerdictVersionRef = z.output<typeof checklistVerdictVersion
 export const taskChecklistViewSchema = z.strictObject({ summary: checklistSummarySchema, groups: z.array(z.strictObject({
   path: z.string().nullable(), summary: checklistSummarySchema,
   items: z.array(checklistItemSchema.extend({ ngs: revision,
-    events: z.array(eventSchema({ uncounted: z.enum(['excluded', 'earlier']).nullable() })) })),
+    events: z.array(eventSchema({ uncounted: z.enum(['excluded', 'earlier']).nullable(), tookMs: revision.optional() })) })),
 })), senders: z.record(z.string(), z.strictObject({ role: taskRunRoleSchema, agent: agentNameSchema,
   modelId: z.string().min(1).nullable(), effort: z.string().min(1).nullable() })),
   verdictVersions: z.record(z.string(), z.array(checklistVerdictVersionRefSchema)).optional() });
@@ -203,7 +209,6 @@ export type TaskChecklistView = z.output<typeof taskChecklistViewSchema>;
 export const checklistPreviewSchema = z.strictObject({ summary: checklistSummarySchema, items: z.array(checklistItemSchema) });
 
 export const taskChecklistTimelineInput = z.strictObject({ task: taskIdSchema, item: checklistIdSchema });
-export type TaskChecklistTimelineInput = z.output<typeof taskChecklistTimelineInput>;
 
 /** Who acted in a checklist item's timeline, recorded from its Run, placement, or user/parent record. */
 export const checklistTimelineActorSchema = z.strictObject({

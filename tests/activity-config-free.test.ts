@@ -6,14 +6,14 @@ import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { checkAgentsText } from '@alpacawork/contract/config-yaml';
 import { runRecordSchema } from '@alpacawork/contract/run';
-import { AGENTS_TEMPLATE, parseAgentsSettings, launchSnapshot } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { parseAgentsSettings, launchSnapshot } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { AGENTS_TEMPLATE } from './helpers/agents-template.ts';
 import { OutputActivityReader, readRunActivity } from '@alpacawork/backend/test-dist/runs/activity.js';
 import { record } from './runs-fixtures.ts';
 import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/registry.js';
 
 for (const agent of ['claude', 'codex'] as const)
   test(`${agent}: activity uses the frozen adapter with a renamed profile`, t => {
-    assert.doesNotMatch(AGENTS_TEMPLATE, /activity:/);
     const raw = parse(AGENTS_TEMPLATE);
     const profile = raw.agents[agent];
     profile.adapter = agent;

@@ -241,7 +241,7 @@ type HomeOwn = Pick<AggregateContribution, 'id' | 'parentId' | 'kind' | 'lifecyc
 export type HomeAncestor = Pick<AggregateContribution, 'id' | 'kind' | 'lifecycle' | 'baseState' | 'hold'> &
   { readonly ball?: AggregateContribution['ball']; readonly working: boolean };
 /**
- * A Task's home row, the home list's own rule (projectHome) over the Task and its ancestors, nearest first, up to and
+ * A Task's home row, the home list's own rule (placeHome) over the Task and its ancestors, nearest first, up to and
  * including the first that is not an active Task (which makes the Task below it a top one); `working` is whether work
  * runs on the Task or below it. The ancestors' sections say whether a row above already lists that work.
  */
@@ -272,13 +272,21 @@ function ancestorsOf(nodes: Frame['nodes'], own: AggregateContribution): HomeAnc
   return out;
 }
 /**
+ * A finished Task is finished, and an archived one shelved where it can be restored as it stands: at the top, or in a
+ * listed project (`scopes` name one). What an archived project holds comes back with it, so it is neither; nor is a
+ * deleted Task, so no closed page or count holds them.
+ */
+const closedKindOf = (own: Pick<AggregateContribution, 'lifecycle' | 'state' | 'parentId'>, scopes: readonly string[]): Membership['closed'] =>
+  own.lifecycle === 'archived' ? own.parentId === null || scopes.length > 1 ? 'shelved' : null
+    : own.lifecycle === 'active' && isFinished(own.state) ? 'finished' : null;
+/**
  * The closed pages that list a Task: a finished one on its parent Task's page (not its project's, which is the top
  * level's), and one the home list lists as done or a shelved one on the top level's page of every scope it is counted
  * in. The aggregate's membership and the scopes `affected` raises both ask here.
  */
 export function closedPagesOf(own: Pick<AggregateContribution, 'lifecycle' | 'state' | 'parentId' | 'projectId'>,
   homeSection: Home['section'] | undefined, scopes: readonly string[]): string[] {
-  const closed = own.lifecycle !== 'active' ? 'shelved' : isFinished(own.state) ? 'finished' : null;
+  const closed = closedKindOf(own, scopes);
   if (!closed) return [];
   return [...(closed === 'finished' && own.parentId !== null && own.parentId !== own.projectId ? [closedPageScope(closed, own.parentId, null)] : []),
     ...(closed === 'shelved' || homeSection === 'done' ? scopes.map(scope => closedPageScope(closed, null, scope === 'root' ? null : scope)) : [])];
@@ -289,16 +297,19 @@ function membership(frame: Frame, id: string, facts: AggregateFacts | undefined)
   const { row: home, position, listsWork } = homePlaceOf(own, ancestorsOf(frame.nodes, own), node.homeWork,
     childWorkProgress(node.direct));
   // Explicit scopes are authoritative (including shelves and unlisted project boundaries).
-  const scopes = [...new Set(facts?.scopes ?? defaultScopes(frame, own.projectId))];
-  const closed = own.lifecycle !== 'active' ? 'shelved' : isFinished(own.state) ? 'finished' : null;
+  const scopes = [...new Set(facts?.scopes ?? defaultScopes(frame, own))];
+  const closed = closedKindOf(own, scopes);
   const pages = closedPagesOf(own, home?.section, scopes);
   const ordered = home && home.section !== 'done' && (facts?.listed ?? true);
   return { home, position, order: ordered ? { id, at: homeRowAt(home.section, own.ball, node.moved), section: HOME_SECTIONS.indexOf(home.section) } : undefined,
-    pages, pageOrder: moveKey(id, node.moved), scopes, task: own.kind === 'task', running: facts?.menuRunning ?? own.openRuns.length > 0,
+    pages, pageOrder: moveKey(id, node.moved), scopes, task: own.kind === 'task' && own.lifecycle !== 'deleted', running: facts?.menuRunning ?? own.openRuns.length > 0,
     closed, listsWork };
 }
-function defaultScopes(frame: Frame, project: string): string[] {
-  const chain: string[] = [], seen = new Set<string>(); let node = frame.nodes.get(project)?.own;
+function defaultScopes(frame: Frame, own: AggregateContribution): string[] {
+  const chain: string[] = [], seen = new Set<string>();
+  // A shelved project counts in the project above it (scopesOf).
+  const start = own.kind === 'project' && own.lifecycle !== 'active' ? own.parentId : own.projectId;
+  let node = start === null ? undefined : frame.nodes.get(start)?.own;
   while (node) {
     if (seen.has(node.id)) throw new Error(`Cyclic aggregate tree: ${node.id}`); seen.add(node.id);
     if (node.kind === 'project') { if (node.lifecycle !== 'active') break; chain.unshift(node.id); }

@@ -1,3 +1,4 @@
+import { modelListFor, settingAdapter } from '@alpacawork/contract';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,7 +19,7 @@ function fixture(t: TestContext) {
 }
 
 function plan(store: ControlStore, config: ReturnType<typeof parseAgentsSettings>, prefix?: AiStackPrefix) {
-  return new ModelRules(store.connection, config).select({ project: null, key: { role: 'owner', work: null, target: null }, prefix }).rows;
+  return new ModelRules(store.connection, config).select({ project: null, key: { coordinator: false, work: null, target: null }, prefix }).rows;
 }
 
 const config = parseAgentsSettings(`
@@ -65,39 +66,9 @@ agents:
   const tasks = plan(store, defaults);
   assert.deepEqual(tasks.map(row => row.agent), ['codex', 'codex', 'claude', 'agy', 'pi', 'claude-chrome']);
   assert.deepEqual(tasks.slice(0, 2).map(row => row.values.model), ['gpt-6.3-astra', 'gpt-6.2-sol']);
-  assert.deepEqual(defaultCoordinatorAiStack(store.connection, defaults).map(row => row.agent), ['codex', 'claude', 'agy', 'pi', 'claude-chrome']);
-});
-
-test('both roles launch all seven enabled standard agents in product order with role defaults', t => {
-  const store = fixture(t);
-  const configured = parseAgentsSettings(`
-agents:
-  opencode: {}
-  pi: {}
-  grok: {}
-  agy: {}
-  copilot: {}
-  codex: {}
-  claude: {}
-`);
-  const expectedOrder = ['claude', 'codex', 'agy', 'grok', 'copilot', 'pi', 'opencode'];
-  for (const [rows, prepare, grokEffort, piEffort] of [
-    [plan(store, configured), prepareAgentLaunch, [], []],
-    [defaultCoordinatorAiStack(store.connection, configured), prepareCoordinatorLaunch, ['--effort', 'low'], ['--thinking', 'low']],
-  ] as const) {
-    assert.deepEqual(rows.map(row => row.agent), expectedOrder);
-    const launches = rows.slice(3).map(row => {
-      const compiled = compileAgentSetting(row.agent, configured.agents[row.agent]);
-      const { launch } = prepare(compiled, { mode: 'start', path: '/bin', explicit: row.values });
-      return resolveAgentLaunchArgv(launch, { result: 'result.json' }).slice(1);
-    });
-    assert.deepEqual(launches, [
-      ['grok', '--model', 'grok-4.7', ...grokEffort, '-o', 'result.json'],
-      ['copilot', '-o', 'result.json'],
-      ['pi', ...piEffort, '-o', 'result.json'],
-      ['opencode', '-o', 'result.json'],
-    ]);
-  }
+  const coordinator = defaultCoordinatorAiStack(store.connection, defaults);
+  assert.deepEqual(coordinator.map(row => row.agent), tasks.map(row => row.agent));
+  assert.deepEqual(coordinator.slice(0, 2).map(row => row.values.model), ['gpt-6.3-astra', 'gpt-6.2-sol']);
 });
 
 test('the OpenCode Go config example selects the role models and their reasoning variants', t => {
@@ -111,7 +82,7 @@ test('the OpenCode Go config example selects the role models and their reasoning
   ] as const) {
     const row = rows[0]!;
     assert.equal(row.agent, 'opencode');
-    const compiled = compileAgentSetting(row.agent, configured.agents[row.agent]);
+    const compiled = compileAgentSetting(row.agent, configured.agents[row.agent], modelListFor({}, row.agent, settingAdapter(row.agent, configured.agents[row.agent])!));
     const { launch } = prepare(compiled, { mode: 'start', path: '/bin', explicit: row.values });
     assert.deepEqual(resolveAgentLaunchArgv(launch, { result: 'result.json' }).slice(1),
       ['opencode', '--model', model, '-o', 'result.json']);

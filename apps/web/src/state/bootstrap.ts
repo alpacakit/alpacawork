@@ -1,12 +1,12 @@
-import { captureDesk, changeDesk, flashDeskChange, showDesk } from "@/features/inbox/desk-tabs";
-import { placeFor } from "@/features/inbox/desk-layout";
+import { captureDesk, changeDesk, deskSourceSlot, flashDeskChange, showDesk } from "@/features/inbox/desk-tabs";
+import { tabFromView, type Slot } from "@/features/inbox/tab-kinds";
 import { readQuery, taskReadState } from '@/data/read-model';
 import { isMarkdownMediumId } from "@/domain/markdown";
 import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { taskIdSchema } from "@alpacawork/contract";
 import { viewerTarget, type ViewerTarget } from "@/domain/viewer-target";
-import { heldTaskFiles, readerTask, taskDetail, taskIndex, useReaderTask, useTask, useWorkspaceInfo } from "@/data/queries";
+import { heldTaskFiles, readerTask, taskDetail, taskIndex, useReadState, useReaderTask, useTask, useWorkspaceInfo } from "@/data/queries";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { queryClient } from "@/data/query-client";
 import { ApiError } from "@/data/client";
@@ -14,15 +14,16 @@ import { readState, resources, shelvedReadDetail } from "@/data/resources";
 import type { TaskDetail, WorkspaceInfo } from "@/data/types";
 import { homeTaskSection, taskAtAddress, withinProject, type TaskIndex } from "@/domain/tasks";
 import { fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
-import { fileOpeningInReader, isNarrow, keptSummary, openingPane, readerOn, storedReaderAddress, screenNavigation, useViewStore, type Navigation, type ReaderPane } from "./view-store";
+import { faceOf, fileOpeningInReader, isNarrow, keptSummary, openingPane, readerOn, storedReaderAddress, screenNavigation, subscribeNarrow, TASK_LISTS, useViewStore, type Navigation, type ReaderPane } from "./view-store";
 import { currentEntry, isStep, isTurnSequenceNavigation, stepEntry, writeStep } from "./history-step";
 import { carryReaderPosition, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
 import { addressesIn, setUrlValue, urlValue } from "./screen-settings";
 import { useHistoryEvent } from "./history-event";
-import { attachScreen, navigate, onPersonMove, showScreen, type Write } from "@/lib/history";
+import { attachScreen, navigate, onPersonMove, previousStepAt, showScreen, traverse, type DeskIntent, type Write } from "@/lib/history";
 import { AUTOMATIONS_KEYS, automationsValues, OPEN_AUTOMATION_KEYS, openAutomationValues, readAutomations, readOpenAutomation } from "@/features/automations/place";
 import { ANALYSIS_KEYS, analysisValues, readAnalysis } from "@/features/analysis/place";
+import { CHANGE_HISTORY_KEYS, changeHistoryValues, readChangeHistory } from "@/features/change-history/place";
 
 const TASK_LIST_KEY = "tasks";
 
@@ -33,14 +34,20 @@ let showAt: ((url: URL, whole?: boolean) => void) | null = null;
 export const lookUpAgain = () => navigate(showScreen);
 
 /** A link to another state of this screen (`/?q=…`) opens in it as one history step, without loading the page again. */
-export function openScreenLink(href: string, whole?: boolean) {
+export function openScreenLink(href: string, { whole, fromSlot }: LinkOpening = {}) {
   // Where it goes is fixed when it is pressed, whatever is shown when it applies. The screen shows it, and the one
   // decision of a step (`change`) writes it, as any other move: inside the reader it keeps what Back comes back to.
   const url = new URL(href, location.href);
   // The agent view (`?agent=1`) belongs to this visit: following an internal screen link must not begin marking news read.
   const visit = new URL(location.href);
+  const { analysis, automations, changes } = useViewStore.getState();
+  if (url.searchParams.has("task") && !url.searchParams.has("face")) {
+    const face = automations ? automationsValues(automations) : changes ? changeHistoryValues(changes)
+      : analysis && !isNarrow() ? analysisValues(analysis) : [];
+    for (const [key, value] of face) url.searchParams.set(key, value);
+  }
   if (visit.searchParams.has("agent")) url.searchParams.set("agent", visit.searchParams.get("agent")!);
-  navigate(() => showAt?.(url, whole), { write: "step" });
+  navigate(() => showAt?.(url, whole), { write: "step", fromSlot });
 }
 
 /** Decode the tab a link names; omission leaves the opening to choose its pane. */
@@ -90,15 +97,15 @@ function validImage(value: string | null, pane: ReaderPane, path: string | null,
 /** Resources that open over History, some only for the task they name. */
 function usesTaskPane(target: ViewerTarget | null, task: string | null): boolean {
   if (!target || !task) return false;
-  if (target.kind === "checklist" || target.kind === "turns") return target.task === task;
-  return target.kind === "deliverable" || target.kind === "automation" || target.kind === "check-catalog";
+  if (target.kind === "checklist" || target.kind === "turns" || target.kind === "changes" || target.kind === "automations") return target.task === task;
+  return target.kind === "deliverable" || target.kind === "deliverable-diff" || target.kind === "deliverable-html" || target.kind === "automation" || target.kind === "check-catalog";
 }
 
 /** The phone panel accepts any resource it can place. */
 function validView(value: string | null, task: string | null, pane: ReaderPane): string | null {
   const target = value && value.length <= 4096 ? viewerTarget(value) : null;
   if (!target) return null;
-  if (isNarrow()) return placeFor("phone", { task, pane, view: value }) ? value : null;
+  if (isNarrow()) return tabFromView(task ?? undefined, pane, value, undefined, "phone") ? value : null;
   if (target.kind === "file") return value;
   return pane === "task" && usesTaskPane(target, task) ? value : null;
 }
@@ -117,11 +124,14 @@ function linkedReaderPlace(url: URL) {
   };
 }
 
+export type LinkOpening = { whole?: boolean; fromSlot?: Slot | null };
+export type FollowLink = (id: string, href?: string, options?: LinkOpening) => void;
+
 /** Follow a task reference in the reader layout chosen by its opener. A named place uses the screen URL. */
-export function openTaskLink(id: string, href?: string, whole?: boolean) {
-  if (href && Object.values(linkedReaderPlace(new URL(href))).some(value => value != null)) openScreenLink(href, whole);
-  else useViewStore.getState().openTask(id, { reader: true, whole });
-}
+export const openTaskLink: FollowLink = (id, href, options) => {
+  if (href && Object.values(linkedReaderPlace(new URL(href))).some(value => value != null)) openScreenLink(href, options);
+  else useViewStore.getState().openTask(id, { reader: true, whole: options?.whole });
+};
 
 /**
  * Whether a task a URL names that the index does not hold may still be found: the address is a Task ID (`T14`; an
@@ -162,13 +172,13 @@ function listForOpenedTask(id: string | null, home: WorkspaceInfo["home"], index
 }
 
 /**
- * A task's detail as the URL is judged on; undefined before its view and a current list of its folder's files are read.
- * A held list that the folder has moved past is not: a file written since would be dropped from the URL as missing.
+ * The URL can be repaired only from a file list qualified for projection. Restored files can be shown while the
+ * live index is confirmed, but an empty restored list cannot invalidate a link.
  */
 function detailOf(task: string | null, row: Parameters<typeof taskDetail>[0] | undefined, root: string): TaskDetail | undefined {
   const view = task && row ? taskReadState(queryClient, root, task).view : undefined;
-  const current = !!task && readState(queryClient, resources.taskFiles(root, task).queryKey).assessment.state === "current";
-  return view && current ? taskDetail(row!, view, heldTaskFiles(queryClient, root, task!)) : undefined;
+  const qualified = !!task && readState(queryClient, resources.taskFiles(root, task).queryKey).assessment.project;
+  return view && qualified ? taskDetail(row!, view, heldTaskFiles(queryClient, root, task!)) : undefined;
 }
 
 /**
@@ -177,8 +187,8 @@ function detailOf(task: string | null, row: Parameters<typeof taskDetail>[0] | u
  */
 export function readNavigation(url: URL, index: TaskIndex, root: string, projects: Projects, missing: ReadonlySet<string>,
   { turnSequence = isTurnSequenceNavigation(), from }: { turnSequence?: boolean; from?: Navigation } = {}): Navigation {
-  // A task the URL names beside the analysis face is the reader over it.
-  const automations = readAutomations(url.searchParams), analysis = readAnalysis(url.searchParams);
+  // A task the URL names beside another face is the reader over it.
+  const automations = readAutomations(url.searchParams), analysis = readAnalysis(url.searchParams), changes = readChangeHistory(url.searchParams);
   const requestedTask = urlValue("task", url);
   const row = requestedTask ? taskAtAddress(requestedTask, index) ?? readerTask(queryClient, root, requestedTask) : undefined;
   const refusal = requestedTask ? readQuery(queryClient, ['task', root, requestedTask])?.state.error : undefined;
@@ -194,9 +204,10 @@ export function readNavigation(url: URL, index: TaskIndex, root: string, project
   const shown = task ?? taskAddress;
   const target = linkedReaderPlace(url);
   const addressedView = target.view ? viewerTarget(target.view) : null;
+  const faceDesk = !isNarrow() && faceOf({ automations, analysis, changes }) !== "use";
   const pane = shown ? openingPane({ task: shown, ...target,
     pane: target.pane ?? (usesTaskPane(addressedView, shown) ? "task" : undefined),
-  }, from && { task: readerOn(from), pane: from.pane }) : "task";
+  }, !faceDesk && from ? { task: readerOn(from), pane: from.pane } : undefined) : "task";
   // The Files tab's path names a folder; a file named there (a link written before files opened in the viewer) opens as
   // a file opens now (fileOpening), and the URL is written so.
   const named = urlValue("path", url);
@@ -209,13 +220,13 @@ export function readNavigation(url: URL, index: TaskIndex, root: string, project
   const opened = (opening && openFile(task, opening.image, opening.view)) || image;
   const path = validPath(pane === "files" ? filesPlace(folder, opened, detail) : folder, shown, pane, detail);
   const summary = !!shown && (urlValue("summary", url) === "1"
-    || keptSummary(from?.summary, { event: target.event, history: target.pane === "task" && !view }));
+    || (!faceDesk && keptSummary(from?.summary, { event: target.event, history: target.pane === "task" && !view })));
   return { project, task, taskAddress, pane, path, summary,
-    list: urlValue(TASK_LIST_KEY, url) === "other" ? "other" : "inbox",
+    list: TASK_LISTS.find(list => list === urlValue(TASK_LIST_KEY, url)) ?? "inbox",
     image: shown ? validImage(image, pane, path, detail) : null,
     view: validView(view, shown, pane),
     event: shown && pane === "task" ? target.event : null,
-    query: urlValue("q", url) ?? "", turnSequence, automations, automation: shown ? null : readOpenAutomation(url.searchParams), analysis };
+    query: urlValue("q", url) ?? "", turnSequence, automations, automation: shown ? null : readOpenAutomation(url.searchParams), analysis, changes };
 }
 
 /**
@@ -236,7 +247,7 @@ export function writeNavigation(url: URL, navigation: Navigation): URL {
   // The navigation's keys are written afresh in one order, so one navigation has one URL whatever URL it came from
   // (the repair below compares them).
   // A task and the project are named by their Task IDs.
-  for (const key of ["project", "task", "tab", "summary", "path", "q", TASK_LIST_KEY, "image", "view", "event", ...AUTOMATIONS_KEYS, ...OPEN_AUTOMATION_KEYS, ...ANALYSIS_KEYS] as const) setUrlValue(key, null, url);
+  for (const key of ["project", "task", "tab", "summary", "path", "q", TASK_LIST_KEY, "image", "view", "event", ...AUTOMATIONS_KEYS, ...OPEN_AUTOMATION_KEYS, ...ANALYSIS_KEYS, ...CHANGE_HISTORY_KEYS] as const) setUrlValue(key, null, url);
   const task = readerOn(navigation);
   if (navigation.project) setUrlValue("project", navigation.project, url);
   if (task) setUrlValue("task", task, url);
@@ -244,12 +255,12 @@ export function writeNavigation(url: URL, navigation: Navigation): URL {
   if (task && navigation.summary) setUrlValue("summary", "1", url);
   if (task && navigation.path) setUrlValue("path", navigation.path, url);
   if (navigation.query) setUrlValue("q", navigation.query, url);
-  if (navigation.list === "other") setUrlValue(TASK_LIST_KEY, "other", url);
+  if (navigation.list !== "inbox") setUrlValue(TASK_LIST_KEY, navigation.list, url);
   if (task && navigation.image) setUrlValue("image", navigation.image, url);
   if (task && navigation.view) setUrlValue("view", navigation.view, url);
   if (task && navigation.pane === "task" && navigation.event) setUrlValue("event", navigation.event, url);
   for (const [key, value] of [...automationsValues(navigation.automations), ...analysisValues(navigation.analysis),
-    ...task ? [] : openAutomationValues(navigation.automation)]) setUrlValue(key, value, url);
+    ...changeHistoryValues(navigation.changes), ...task ? [] : openAutomationValues(navigation.automation)]) setUrlValue(key, value, url);
   return url;
 }
 
@@ -293,7 +304,7 @@ export function useUrlBootstrap() {
       const index = currentIndex();
       for (const address of unresolved(url, index).filter((address) => !pending.has(address))) {
         pending.add(address);
-        void queryClient.fetchQuery(resources.taskView(root, address)).then((view) => {
+        void queryClient.fetchQuery(resources.taskView(root, address)).then(() => {
           pending.delete(address);
           // The page row enters the workspace index on the query notification.
           if (live) navigate(refresh.current);
@@ -306,7 +317,7 @@ export function useUrlBootstrap() {
       }
       const navigation = readNavigation(url, index, root, projects, missing, fresh
         ? { turnSequence: false, from: screenNavigation() } : undefined);
-      if (!fresh && !currentEntry() && !url.searchParams.has(TASK_LIST_KEY) && !navigation.analysis && !navigation.automations) {
+      if (!fresh && !currentEntry() && !url.searchParams.has(TASK_LIST_KEY) && !navigation.analysis && !navigation.automations && !navigation.changes) {
         navigation.list = listForOpenedTask(navigation.task, store.getState().info.home, index, root) ?? navigation.list;
       }
       // An edit made before the first index came (the screen not up yet) takes precedence over the URL query.
@@ -344,7 +355,7 @@ export function useUrlBootstrap() {
      * Writes what an intent left the screen showing into the URL, as a step of its own or over the current one
      * (`isStep`).
      */
-    const change = (run: () => void, write?: Write) => {
+    const change = (run: () => void, write?: Write, deskIntent?: DeskIntent) => {
       const view = useViewStore.getState();
       const before = { project: view.project, selected: view.selected };
       const beforeScreen = screenNavigation();
@@ -363,11 +374,11 @@ export function useUrlBootstrap() {
       const was = readNavigation(beforeUrl, index, root, projects, missing);
       settleFilesPlace(was, index, root);
       const after = screenNavigation();
-      if (after.task !== beforeScreen.task && !after.analysis && !after.automations && !base?.searchParams.has(TASK_LIST_KEY)) {
+      if (after.task !== beforeScreen.task && !after.analysis && !after.automations && !after.changes && !base?.searchParams.has(TASK_LIST_KEY)) {
         after.list = listForOpenedTask(after.task, store.getState().info.home, index, root) ?? after.list;
         useViewStore.setState({ list: after.list });
       }
-      changeDesk(beforeScreen, after, base !== null);
+      changeDesk(beforeScreen, after, base !== null, deskIntent);
       const desk = captureDesk(after);
       // A task still waited for is written back as the URL names it (`writeNavigation`).
       const nextUrl = writeNavigation(new URL(base ?? beforeUrl), after);
@@ -375,9 +386,17 @@ export function useUrlBootstrap() {
       resume?.cancel();
       const push = isStep(was, after, beforeUrl, nextUrl, write, beforeDesk, desk);
       const readerPosition = carryReaderPosition(currentEntry(), was, after, push, followed, beforeUrl);
-      writeStep(push, stepEntry({ desk, readerPosition, turnSequence: after.turnSequence }), nextUrl);
-      rememberNavigation(root, nextUrl, !!after.taskAddress);
-      if (!useViewStore.getState().navigationReady) applyUrl();
+      const save = () => {
+        writeStep(push, stepEntry({ desk, readerPosition, turnSequence: after.turnSequence }), nextUrl);
+        rememberNavigation(root, nextUrl, !!after.taskAddress);
+        if (!useViewStore.getState().navigationReady) applyUrl();
+      };
+      const previous = write === "close" && nextUrl.href !== beforeUrl.href ? previousStepAt(nextUrl) : undefined;
+      if (previous === undefined) { save(); return; }
+      traverse(previous, () => {
+        // Keep surviving tabs as they stood at close, including changes made during the visit.
+        if (JSON.stringify(currentEntry()?.desk) !== JSON.stringify(desk)) showDesk(screenNavigation(), desk);
+      }, save);
     };
     refresh.current = () => {
       if (resume?.waiting()) return;
@@ -406,20 +425,37 @@ export function useUrlBootstrap() {
     };
     showAt = showLink;
     // What the reader shows: its task, or the address it waits for (a bound intent given meanwhile acts on that).
-    const detach = attachScreen({ change, show, shown: () => storedReaderAddress(useViewStore.getState()) });
+    const detach = attachScreen({ change, show, sourceSlot: deskSourceSlot, shown: () => storedReaderAddress(useViewStore.getState()) });
     // A place noted on the step left and not yet kept is that step's, not the one shown now's, even where both show the
     // same place. The page's own steps keep it first (`stepBack`, `change`).
     const offPersonMove = onPersonMove(noteReaderPlace);
-    return () => { live = false; resume?.stop(); detach(); offPersonMove(); if (showAt === showLink) showAt = null; refresh.current = () => {}; };
+    const offLayout = subscribeNarrow(() => {
+      if (isNarrow()) return;
+      // The phone reads the address directly. On entering the desk, restore this entry as for Back or Forward.
+      navigate(() => {
+        if (!isNarrow() && !resume?.waiting()) showDesk(screenNavigation(), currentEntry()?.desk);
+      }, { write: "over" });
+    });
+    return () => {
+      live = false;
+      resume?.stop();
+      detach();
+      offPersonMove();
+      offLayout();
+      if (showAt === showLink) showAt = null;
+      refresh.current = () => {};
+    };
   }, []);
   // The opened task's view and files, as the reader reads them: once they arrive, a tab or path they do not show is repaired.
   const opened = useViewStore(storedReaderAddress);
   const openedRow = useTask(opened);
   const readable = useReaderTask(opened);
   const view = useQuery({ ...resources.taskView(root, opened ?? ""), enabled: false }).data;
-  const files = useQuery({ ...resources.taskFiles(root, opened ?? ""), enabled: false }).data;
+  const fileQuery = resources.taskFiles(root, opened ?? "");
+  const files = useQuery({ ...fileQuery, enabled: false }).data;
+  const { assessment: { project: filesQualified } } = useReadState(fileQuery.queryKey);
   useEffect(() => {
     // A task or pane can disappear after a feed update; the URL is read again, in turn with every other intent.
     navigate(refresh.current);
-  }, [openedRow, root, view, files, readable, projects]);
+  }, [openedRow, root, view, files, filesQualified, readable, projects]);
 }

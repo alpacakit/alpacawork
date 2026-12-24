@@ -2,7 +2,7 @@
 
 ## Abrir a tela de novo
 
-A URL da tela (no formato `http://127.0.0.1:43127/`) não muda, mesmo que você feche o navegador ou reinicie o PC. Salve-a nos favoritos ou instale-a como app: no Chrome ou no Edge, pelo “Instalar” em “Configurações (engrenagem) → App e celular”; no Safari do Mac, por “Arquivo → Adicionar ao Dock” no menu (macOS Sonoma ou posterior).
+A URL da tela (no formato `http://127.0.0.1:43127/`) não muda, mesmo que você feche o navegador ou reinicie o PC. Salve-a nos favoritos.
 
 Se esqueceu a URL, execute `alpacawork open` no terminal, e a tela abre no navegador. Onde não é possível abrir um navegador, como em um PC acessado por SSH, aparecem a URL e o jeito de abri-la.
 
@@ -42,7 +42,7 @@ Parar o servidor não para o trabalho das IAs em atividade. Para parar o trabalh
 
 ## Atualizar
 
-Quando sai uma nova versão, aparece uma marca em Configurações (a engrenagem). Abra as configurações, pressione “Atualizar” e, na tela de confirmação, pressione “Atualizar” de novo. Quando terminar e aparecer “Recarregar”, pressione.
+Quando sai uma nova versão, aparece uma marca no ícone de menu ao lado do nome do projeto, no canto superior esquerdo, e em “Configurações” dentro do menu. Abra “Configurações”, pressione “Atualizar” e, na tela de confirmação, pressione “Atualizar” de novo. Quando terminar e aparecer “Recarregar”, pressione.
 
 - As IAs em atividade continuam sem parar. Não é possível voltar à versão anterior.
 - Nas versões em que aparece “Copiar a instrução de pausa” no lugar de “Atualizar”, a atualização é feita depois que as IAs em atividade param. Envie no campo de mensagem a instrução copiada, atualize quando as IAs pararem e, depois, peça: “Retome o trabalho que estava pausado”.

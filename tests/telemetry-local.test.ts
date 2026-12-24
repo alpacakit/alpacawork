@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { stringify } from 'yaml';
 import { openControlDatabase } from '@alpacawork/db';
-import { defaultAgentSetting } from '@alpacawork/contract';
+import { defaultAgentSetting } from './helpers/agent-settings.ts';
 import { PROBLEM_CODE } from '@alpacawork/core';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
@@ -517,7 +517,7 @@ test('a delete while sending stops the send before it, and the deleted days are 
   const paths = { consent: join(root, 'config/consent.json'), state: join(root, 'state') };
   let now = at;
   const calls: string[] = [];
-  const telemetry = service(copy, paths, () => now, (async (url, init) => {
+  const telemetry = service(copy, paths, () => now, (async (_url, init) => {
     if (init?.method === 'DELETE') { calls.push('DELETE'); return new Response(null, { status: 204 }); }
     calls.push('POST');
     // The report's send holds until it is stopped.

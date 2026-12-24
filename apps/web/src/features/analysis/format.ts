@@ -1,5 +1,5 @@
 import { i18n } from "@alpacawork/i18n";
-import { isTokenUnit, tokenNumber, tokenParts, tokenStep, tokenText } from "@/domain/tokens";
+import { isTokenUnit, tokenNumber, tokenParts, tokenStep } from "@/domain/tokens";
 
 /**
  * How the analysis writes its numbers, one way everywhere: a value and its unit apart (the unit drawn small beside it),
@@ -54,8 +54,6 @@ const HOUR = 3_600_000;
 
 /** Large token counts are written as the whole app writes them (domain/tokens): k・M・B, in every language. */
 const scaleOf = tokenStep;
-/** A token count as a sentence says it: as everywhere else ("1.2B"). */
-export const spoken = tokenText;
 
 /**
  * Hours: to one place under ten, whole from ten. The places are chosen by the value as it rounds (9.96 is 10, not

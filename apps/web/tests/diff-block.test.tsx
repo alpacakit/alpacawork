@@ -1,7 +1,6 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { startI18n, i18n } from "@alpacawork/i18n";
-import type { TaskDetail } from "../src/data/types";
 import type { DiffColours, StructuredDiffDocument } from "../src/features/reader/diff/diff-types";
 import { DiffBlock } from "../src/features/reader/diff/DiffBlock";
 import { DIFF_LIMITS } from "@alpacawork/contract/report-diff";

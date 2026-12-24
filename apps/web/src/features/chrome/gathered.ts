@@ -15,10 +15,10 @@ export function useGathered() {
   // every project.
   const project = useViewStore((state) => state.project);
   const words = useDeferredValue(query);
-  const settledWords = useRef(words);
+  const settled = useRef({ words, project });
   const search = useInfiniteQuery(resources.taskSearch(root, words.toLowerCase(), project));
-  if (search.data && !search.isPlaceholderData) settledWords.current = words;
-  const displayedWords = search.isPlaceholderData ? settledWords.current : words;
+  if (search.data && !search.isPlaceholderData) settled.current = { words, project };
+  const displayed = search.isPlaceholderData ? settled.current : { words, project };
   const loadNext = async () => {
     if (search.isPlaceholderData || search.isFetching || !search.hasNextPage) return null;
     const stillHere = () => { const current = useViewStore.getState(); return current.query === query && current.project === project; };
@@ -52,7 +52,7 @@ export function useGathered() {
   return {
     tasks,
     lines,
-    words: displayedWords,
+    ...displayed,
     loading: !pages && !search.isError,
     error: pages ? search.isRefetchError : search.isError,
     total: pages?.[0]?.total ?? 0,
@@ -70,6 +70,7 @@ export function useGathered() {
 /** Read a row without changing its gathering, and restore its focus on close. */
 export function openGathered(id: string) {
   const row = document.querySelector<HTMLElement>(`[data-result="${CSS.escape(id)}"]`);
-  row?.scrollIntoView?.({ block: "nearest" });
+  // The pressed title covers its row, so the row it sits in is what has to be in view.
+  row?.closest("li")?.scrollIntoView?.({ block: "nearest" });
   useViewStore.getState().openTask(id, { reader: true, returnTo: row ?? undefined });
 }

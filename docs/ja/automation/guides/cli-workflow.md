@@ -64,26 +64,17 @@ RUN_NUMBER=1
 alpacawork automation run get --automation "$AUTOMATION_ID" --number "$RUN_NUMBER"
 ```
 
-## 6. AI レビューを確認して有効にする
+## 6. 内容を確認して有効にする
 
-現在の `automation.hash` と `automation.latest.review.state`（AI レビュー状態）を取得します。
+現在の `automation.hash` を取得し、内容を確認したうえで有効化します。
 
 ```sh
 alpacawork automation get --automation "$AUTOMATION_ID"
 ```
 
-- `review.state` が `running` の間は有効化できません。完了するまで待ちます。
-- `ok` ならそのまま有効化します。
-
 ```sh
 HASH=ここにautomation.hashを入れる
 alpacawork automation enable --automation "$AUTOMATION_ID" --expected-hash "$HASH"
-```
-
-- `fix`（指摘あり）または `unavailable`（レビュー不可）の場合は、`automation.latest.review` の内容を確認したうえで `--acknowledge-review` を付けて有効化します。
-
-```sh
-alpacawork automation enable --automation "$AUTOMATION_ID" --expected-hash "$HASH" --acknowledge-review
 ```
 
 ## 稼働中の自動化の取り出しと更新
@@ -112,7 +103,7 @@ HASH=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '.automa
 alpacawork automation save --automation "$AUTOMATION_ID" --expected-hash "$HASH" --dir ./my-automation-pull
 ```
 
-保存した時点では稼働中の版は切り替わりません。手順 4〜6（プレビュー → テスト → 有効化）を実行すると新しい版に切り替わります。過去の版を最新版へ戻す場合は `restore` を実行してから有効化します。
+既定（`manual`：確認する）では保存した時点では稼働中の版は切り替わりません。手順 4〜6（プレビュー → テスト → 有効化）を実行すると新しい版に切り替わります。全体・プロジェクト（`settings set --key automations.edit_approval`）・自動化個別（`automation approval set`）の「新しい版の確認」設定で確認しない（`auto`）になっている稼働中の自動化は、権限や送信先の追加がない限り保存と同時に自動で切り替わります。過去の版を最新版へ戻す場合は `restore` を実行してから有効化します。
 
 ```sh
 DIGEST=ここにversionsで確認したdigestを入れる

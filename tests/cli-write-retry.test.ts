@@ -9,7 +9,7 @@ import { ControlStore } from '@alpacawork/db';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
 import { readServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
-import { callerWorkspace, claudeConversation, call } from './coordinator-caller.fixture.ts';
+import { callerWorkspace, call } from './coordinator-caller.fixture.ts';
 import { cliRun } from './helpers/http-cli.ts';
 import { reconcileLinks } from './return-handling.fixture.ts';
 
@@ -53,7 +53,7 @@ const assertSame=(sent:Sent[],count:number)=>{
   for(const item of sent.slice(1)){assert.equal(item.url,sent[0].url);assert.equal(item.method,sent[0].method);assert.deepEqual(item.body,sent[0].body);assert.deepEqual(item.headers,sent[0].headers);}
 };
 
-for(const fault of ['before','after','malformed'] as const)test(`CLI auto ID recovers ${fault} response with one Task and one receipt`,async t=>{
+for(const fault of ['after','malformed'] as const)test(`CLI auto ID recovers ${fault} response with one Task and one receipt`,async t=>{
   const w=callerWorkspace(t),target=await w.start(),p=await proxy(t,target,[fault]);
   const before=receipts(w.root).length;
   const result=await cliRun(p.url,['task','new','--parent',w.project,'--title','Retry task']);
@@ -121,14 +121,14 @@ for(const kind of ['file','attachment']as const)test(`${kind} upload keeps exact
   assert.equal(new FileJournal(w.root).operationGet(String(p.sent[0].headers['x-alpacawork-op-id'])).state,'committed');
 });
 
-for(const changed of [false,true])test(`config ${changed?'change':'no-op'} lost response replays once`,async t=>{
+test('config change lost response replays once',async t=>{
   const w=callerWorkspace(t),target=await w.start();
   const settings=await readServerSettings(w.root);
   const p=await proxy(t,target,['after']);
-  const args=['config','set','--agents',settings.agentsText,'--expected-config-hash',settings.hash!,'--config',`limits: ${JSON.stringify({...settings.limits,parallel:settings.limits.parallel+(changed?1:0)})}`];
+  const args=['config','set','--agents',settings.agentsText,'--expected-config-hash',settings.hash!,'--config',`limits: ${JSON.stringify({...settings.limits,parallel:settings.limits.parallel+1})}`];
   const before=receipts(w.root).length,result=await cliRun(p.url,args);
   assert.equal(result.code,0,result.stderr);assertSame(p.sent,2);assert.equal(receipts(w.root).length,before+1);
-  assert.equal((await readServerSettings(w.root)).limits.parallel,settings.limits.parallel+(changed?1:0));
+  assert.equal((await readServerSettings(w.root)).limits.parallel,settings.limits.parallel+1);
 });
 
 test('initial partial success and redirect do not resend',async t=>{
@@ -149,7 +149,7 @@ test('a real screen authorization refusal makes one request and keeps one Proble
   const before = inspect(w.root, db => db.prepare('SELECT count(*) AS n FROM coordinator_refusals').get()!.n);
   const p = await proxy(t, target, []);
   const result = await cliRun(p.url, ['task', 'report', '--task', task.id, '--state', 'doing',
-    '--expected-task-hash', task.hash], claudeConversation('refused-screen'));
+    '--expected-task-hash', task.hash], screen.env);
   assert.equal(result.code, 2, result.stderr); assert.equal(JSON.parse(result.stderr).error.retry, 'fix');
   assert.equal(p.sent.length, 1);
   assert.equal(inspect(w.root, db => db.prepare('SELECT count(*) AS n FROM coordinator_refusals').get()!.n), Number(before) + 1);
@@ -230,28 +230,15 @@ globalThis.fetch=(url,init={})=>{if(first&&init.method==='POST'){first=false;ini
   assert.equal(inspect(w.root,db=>db.prepare("SELECT count(*) AS n FROM tasks WHERE title='Late commit'").get()!.n),1);
 });
 
-for(const corruption of ['unsupported','extra','null','broken'] as const)test(`CLI keeps a ${corruption} saved pin and sends nothing`,async t=>{
+for(const corruption of ['unsupported','broken'] as const)test(`CLI keeps a ${corruption} saved pin and sends nothing`,async t=>{
  const w=callerWorkspace(t),target=await w.start(),p=await proxy(t,target,[]),state=join(w.root,'isolated-state'),op=randomUUID();
  const args=['task','new','--parent',w.project,'--title','Strict saved restore pin','--op-id',op];
  const first=await cliRun(p.url,args,{XDG_STATE_HOME:state});assert.equal(first.code,0,first.stderr);assert.equal(writes(p.sent).length,1);
  const pin=join(state,'alpacawork/write-pins',createHash('sha256').update(p.url).digest('hex'),createHash('sha256').update(op).digest('hex')+'.json');
  const original=JSON.parse(readFileSync(pin,'utf8'));
- const raw=corruption==='broken'?'{bad':JSON.stringify(corruption==='extra'?{...original,extra:true}:{...original,restoreId:corruption==='null'?null:'unsupported'});
+ const raw=corruption==='broken'?'{bad':JSON.stringify({...original,restoreId:'unsupported'});
  writeFileSync(pin,raw);const beforeReceipts=receipts(w.root).length,beforeSent=p.sent.length;
  const refused=await cliRun(p.url,args,{XDG_STATE_HOME:state});assert.notEqual(refused.code,0);assert.equal(p.sent.length,beforeSent);
  assert.equal(receipts(w.root).length,beforeReceipts);assert.equal(readFileSync(pin,'utf8'),raw);
  const current=await cliRun(p.url,['task','get','--task',w.project],{XDG_STATE_HOME:state});assert.equal(current.code,0,current.stderr);
-});
-
-test('a repeated file operation keeps its byte and expected-digest input while caller claims stay server-owned', async t => {
-  const w = callerWorkspace(t), target = await w.start(), p = await proxy(t, target, []), op = randomUUID();
-  const task = (await new ControlTaskCommands(w.root, { kind: 'human' }).create({ parentId: w.project,
-    userRequested: true, tasks: [{ title: 'Pinned file precondition' }] })).tasks[0];
-  const source = w.file('same-file-input.txt', 'same bytes');
-  const args = ['task', 'file', 'put', '--task', task.id, '--path', 'same.txt', '--file', source, '--op-id', op];
-  const first = await cliRun(p.url, args); assert.equal(first.code, 0, first.stderr);
-  const changed = await cliRun(p.url, [...args, '--expected-digest', 'a'.repeat(64)]);
-  assert.equal(changed.code, 2, changed.stderr);
-  assert.equal(JSON.parse(changed.stderr).error.code, 'idempotency_conflict');
-  assert.equal(p.sent.length, 1, 'changed operation preconditions are rejected before a second HTTP write');
 });

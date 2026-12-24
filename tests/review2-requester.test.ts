@@ -35,7 +35,7 @@ test('the urgent target of a child the user asked directly stays the user after 
   const observe = () => {
     let target = '', live = false;
     assert.throws(() => withControlWrite(h.root, (tx, db) => {
-      live = liveRequestIds(db, h.root, [child.id]).includes(direct.id);
+      live = liveRequestIds(db, [child.id]).includes(direct.id);
       try { target = returnsAt(tx, child.id).urgentTarget(child.id); } catch (error) {
         if (!(error instanceof Problem) || error.code !== PROBLEM_CODE.urgentToUser) throw error;
         target = 'user';
@@ -55,7 +55,7 @@ test('the urgent target of a child the user asked directly stays the user after 
   withControlWrite(h.root, tx => {
     const lifecycle = returnsAt(tx, child.id), tasks = tasksIn(tx).related(child.id).tasks;
     assert.equal(tasks.find(task => task.id === child.id)!.meta.baseState, 'error');
-    const seats = seatSourceIn(tx.runs, h.project, tasks, { profiles: new Set(['fake']), automaticLimit: 2000 }, lifecycle.current);
+    const seats = seatSourceIn(tx.runs, h.project, tasks, { profiles: new Set(['fake']), automaticLimits: { global: 2000, projects: {} } }, lifecycle.current);
     assert.equal(ballFactsOf(ballSourceOf(seats, tasks), child.id).requester, 'user');
   });
 });

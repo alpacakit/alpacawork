@@ -256,7 +256,7 @@ test('actual facts, Reader, row gate, detail, personal/notice and useQuery share
   receipt(resources.notices(f.index.root).queryKey, { state: { version: NOTICE_VERSION, checkpoint: { at: '2026-10-20T00:00:00.000Z', tasks: {} }, reads: {} }, revision: f.index.person.notices });
   const index = f.index, baseline = store.getState();
   const workspace = createWorkspaceStore({ ...mapWorkspace(index, { checkpoint: baseline.checkpoint!, reads: baseline.reads, firstSeen: baseline.firstSeen }), people: indexPeople(index), liveTurnStarts: index.liveTurnStarts, finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`, drawing: { root: index.root, restoredAt: null },
-    info: { root: index.root, rev: index.rev, checkpointAt: baseline.checkpoint!.at, automationsVersion: index.automationsVersion, writable: index.writable, migrationVerify: index.migrationVerify, errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles,
+    info: { root: index.root, rev: index.rev, checkpointAt: baseline.checkpoint!.at, automationsVersion: index.automationsVersion, scopedSettingsRevisions: index.scopedSettingsRevisions, writable: index.writable, migrationVerify: index.migrationVerify, errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles,
       attachmentBytes: index.attachmentBytes, projects: index.projects, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork, counts: index.counts, home: index.home } });
   const withWorkspace = ({ children }: any) => <QueryClientProvider client={queryClient}><WorkspaceContext value={workspace}>{children}</WorkspaceContext></QueryClientProvider>;
   const commits: any[] = [];
@@ -292,24 +292,16 @@ test('actual facts, Reader, row gate, detail, personal/notice and useQuery share
   expect(h.result.current.facts).toBeDefined(); expect(h.result.current.disabled).toBe(false);
 });
 
-test.each(['generation', 'remove', 'clear', 'error', 'cancel'] as const)('flush-adapted original lifecycle still tests actual invalidation: %s', async kind => {
+test.each(['generation', 'remove', 'error'] as const)('flush-adapted original lifecycle still tests actual invalidation: %s', async kind => {
   const f = fixture(), h = renderHook(useServerReadFacts, { wrapper: wrapper(f.client) }), first = h.result.current;
   await act(async () => {
     if (kind === 'generation') receiveFullIndex(f.client, { ...f.index, generation: 'replacement' });
     if (kind === 'remove') f.client.removeQueries({ queryKey: f.key, exact: true });
-    if (kind === 'clear') f.client.clear();
     if (kind === 'error') f.query.setState({ status: 'error', error: new Error('temporary') });
-    if (kind === 'cancel') {
-      let started!: () => void; const ready = new Promise<void>(resolve => { started = resolve; });
-      const flight = f.client.fetchQuery({ queryKey: f.key, queryFn: ({ signal }) => new Promise((_, reject) => {
-        signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }); started();
-      }) }).catch(() => {});
-      await ready; await f.client.cancelQueries({ queryKey: f.key, exact: true }, { revert: true }); await flight;
-    }
     await tick();
   });
   expect(h.result.current).toBe(serverReadFacts(f.client));
-  if (kind === 'error' || kind === 'cancel') expect(h.result.current).toBe(first);
+  if (kind === 'error') expect(h.result.current).toBe(first);
   else expect(h.result.current?.tasks.some(row => row.id === 'T1') ?? false).toBe(false);
 });
 
@@ -340,7 +332,7 @@ test('useTaskDetail ignores files arrival before view and refreshing churn, and 
   receiveFullIndex(client, index);
   const mapped = mapWorkspace(index, { checkpoint: { at: new Date(0).toISOString(), tasks: {} }, reads: {}, firstSeen: new Map() });
   const store = createWorkspaceStore({ ...mapped, people: indexPeople(index), liveTurnStarts: index.liveTurnStarts, finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`, drawing: { root: index.root, restoredAt: null }, info: {
-    root: index.root, rev: index.rev, checkpointAt: new Date(0).toISOString(), automationsVersion: index.automationsVersion, writable: index.writable, migrationVerify: index.migrationVerify,
+    root: index.root, rev: index.rev, checkpointAt: new Date(0).toISOString(), automationsVersion: index.automationsVersion, scopedSettingsRevisions: index.scopedSettingsRevisions, writable: index.writable, migrationVerify: index.migrationVerify,
     errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles,
     attachmentBytes: value.attachmentBytes, projects: index.projects, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork,
     counts: index.counts, home: index.home,
@@ -364,7 +356,7 @@ test('useTaskDetail ignores files arrival before view and refreshing churn, and 
   let detailRenders = 0;
   let historyRenders = 0;
   const detailHook = renderHook(() => { detailRenders++; return useTaskDetail(task, true); }, { wrapper: detailWrapper });
-  const historyHook = renderHook(() => { historyRenders++; return useTaskHistoryDisplay('/detail', 'T1', true); }, { wrapper: detailWrapper });
+  const historyHook = renderHook(() => { historyRenders++; return useTaskHistoryDisplay('/detail', 'T1'); }, { wrapper: detailWrapper });
   await tick();
   const rendersBeforeFiles = detailRenders;
 

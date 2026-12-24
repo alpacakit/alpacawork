@@ -5,7 +5,6 @@ import { closeSync, constants, existsSync, readFileSync, writeFileSync } from 'n
 import { join } from 'node:path';
 import { tryLock } from '@alpacawork/core';
 import { launchSnapshot, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
-import { launch } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { openRunFile } from '@alpacawork/backend/test-dist/runs/files.js';
 import { alive, processes, receipts, setup, until } from './runs-runtime.fixture.ts';
 

@@ -11,8 +11,8 @@ import type { Answer, Inline, Skill } from './document';
  */
 export function messagePieces(parts: readonly MessagePart[]): Piece[] {
   return parts.map((part): Piece => {
-    if (part.kind === 'task') return taskPiece({ id: part.id!, title: part.title ?? '' });
-    if (part.kind === 'skill') return { kind: 'skill', invocation: part.text[0] as '/' | '$', name: part.text.slice(1) };
+    if (part.kind === 'task') return taskPiece({ id: part.id, title: part.title ?? '' });
+    if (part.kind === 'skill') return { kind: 'skill', ...part.skill };
     return { kind: 'text', text: part.text };
   });
 }

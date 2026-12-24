@@ -112,7 +112,7 @@ test("a share the server withholds (under ten accepted) is never written, nor is
 
 const place = (url: string) => readAnalysis(new URLSearchParams(url));
 const navigation = (analysis: AnalysisPlace | null, task: string | null = null): Navigation => ({ list: "inbox", summary: false, project: null, task, taskAddress: null,
-  pane: "task", path: null, query: "", image: null, view: null, event: null, automations: null, automation: null, analysis });
+  pane: "task", path: null, query: "", image: null, view: null, event: null, automations: null, automation: null, analysis, changes: null });
 const step = (from: string, to: string) => isStep(navigation(place(from)), navigation(place(to)), new URL(`http://x/?${from}`), new URL(`http://x/?${to}`));
 
 test("the analysis's place survives its URL, with the defaults left out", () => {
@@ -213,16 +213,6 @@ test("a day's window stands beside its bar, on the side with room, and never pas
   expect(tipBeside({ left: 1380, right: 1400, top: 300, width: 220, height: 160, ...screen }).left).toBe(1152);
   expect(tipBeside({ left: 600, right: 620, top: 820, width: 220, height: 160, ...screen }).top).toBe(736);
   expect(tipBeside({ left: 600, right: 620, top: 100, width: 220, height: 1200, ...screen })).toEqual({ left: 628, top: 4, maxHeight: 892 });
-});
-
-test("the day counting began is always named, and no other name on the axis touches it", () => {
-  for (const width of [330, 1038]) for (const must of [0, 30, 59, 60]) {
-    const named = axisLabels(61, false, at => at % 7 === 3, width, must);
-    expect(named).toContain(must);
-    const bin = width / 61, extent = (at: number) => { const from = Math.min(at * bin, width - 34); return [from, from + 34]; };
-    for (let i = 1; i < named.length; i++) expect(extent(named[i]!)[0]! - extent(named[i - 1]!)[1]!).toBeGreaterThanOrEqual(8);
-    for (const at of named) expect(extent(at)[1]).toBeLessThanOrEqual(width);
-  }
 });
 
 test("a day the pointer passes going left fast, on its way to the row's legend, waits; slower or any other way it is taken at once", () => {

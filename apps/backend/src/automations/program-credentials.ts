@@ -8,7 +8,7 @@ import { restoreId } from '../release/journal.js';
 
 export type ProgramCaller = Extract<Caller, { kind: 'program' }>;
 
-/** Running `agent` Runs receive read-only project-scoped access; running live `coordinator` Runs receive scoped coordinator access; `review` Runs are refused. */
+/** Running `agent` Runs receive read-only project-scoped access; running live `coordinator` Runs receive scoped coordinator access. */
 export function resolveAutomationRunCaller(db: DatabaseSync, run: AutomationRunRecord): Caller | null {
   if (run.state !== 'running') return null;
   if (run.automation.kind === 'agent') {

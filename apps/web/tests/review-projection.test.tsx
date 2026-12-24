@@ -1,4 +1,4 @@
-import { setConversationState, snapshotJson } from './conversation-fixture';
+import { setConversationState } from './conversation-fixture';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { startI18n, i18n } from '@alpacawork/i18n';
@@ -47,9 +47,9 @@ test('unreadable reviews are a failure', () => {
   expect(screen.getByRole('alert').textContent).toContain('Could not load items awaiting review');
 });
 
-for (const state of ['waiting', 'held'] as const) test(`the ${state} current Task review has exactly one confirmation in its existing slot`, async () => {
+test('the waiting current Task review has exactly one confirmation in its existing slot', async () => {
   const own = logEntry({ id: 'ownReview', kind: 'reported', fromState: 'doing', toState: 'waiting', title: 'Own result', description: 'Review the current Task result.' });
-  const data = screenData(tree({ tasks: [taskFixture({ id: 'T1', state, baseState: 'waiting', log: [own, ...state === 'held' ? [logEntry({ id: 'ownHold', kind: 'reported', fromState: 'waiting', toState: 'held' })] : []], ball: userBall('review', 'ownReview', at) })],
+  const data = screenData(tree({ tasks: [taskFixture({ id: 'T1', state: 'waiting', baseState: 'waiting', log: [own], ball: userBall('review', 'ownReview', at) })],
     userReviews: { T1: [{ id: 'ownReview', taskId: 'T1', taskTitle: 'Current Task', title: 'Own result', summary: own.description!, submittedAt: at }] },
     history: { T1: historyFixture([{ id: 'ownReview', kind: 'review', title: 'Own result', summary: own.description! }]) } }));
   render(<TestWorkspace data={data}><ReaderCardContext value={{ taskId: 'T1' }}>

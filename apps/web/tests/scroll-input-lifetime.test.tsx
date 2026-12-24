@@ -34,9 +34,9 @@ function list() {
   const refresh = vi.fn().mockResolvedValue(true);
   const sheet = document.createElement('div'), mark = document.createElement('div');
   const scroller = { current: box }, page = { current: sheet }, sign = { current: mark };
-  const hook = renderHook(({ shown, pull }) => {
+  const hook = renderHook(({ pull }) => {
     usePullToRefresh(scroller, page, sign, pull, refresh);
-  }, { initialProps: { shown: true, pull: true } });
+  }, { initialProps: { pull: true } });
   return { box, label, active, refresh, sheet, hook,
     close: () => { hook.unmount(); box.remove(); expect(active.size).toBe(0); } };
 }
@@ -99,7 +99,7 @@ test('disabling the pull releases its pending move before another finger can use
   const view = list(), one = point(view.label, 1);
   touch(view.label, 'touchstart', [one]);
   expect(view.active.size).toBe(1);
-  view.hook.rerender({ shown: true, pull: false });
+  view.hook.rerender({ pull: false });
   expect(view.active.size).toBe(0);
   expect(touch(view.label, 'touchmove', [point(view.label, 1, 100, 400)]).defaultPrevented).toBe(false);
   expect(view.refresh).not.toHaveBeenCalled();

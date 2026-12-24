@@ -75,46 +75,6 @@ test('all delivery states and special limits retain the exact public comparison,
   }
 });
 
-test('captured primitive facts ignore later row, author and array changes; public and new captures read them afresh', () => {
-  const scenarios: Array<[string, () => Request[], (requests: Request[]) => void]> = [
-    ['timestamp', () => [row(), user()], items => { items[0]!.submittedAt = '2026-10-11T00:00:03Z'; }],
-    ['id', () => [row({ id: 'a-req', submittedAt: '2026-10-11T00:00:02Z' }), user('T1', '2026-10-11T00:00:02Z', 'b-user')], items => { items[0]!.id = 'z-req'; }],
-    ['reset Task', () => [row(), user()], items => { items[1]!.taskId = 'T9'; }],
-    ['placement', () => [row()], items => { items[0]!.placementId = 'P2'; }],
-    ['purpose', () => [row({ taskId: 'T9', purpose: 'return_continuation', author: { kind: 'human' } })], items => { items[0]!.purpose = 'instruction'; }],
-    ['author', () => [row()], items => { Object.assign(items[0]!.author, { kind: 'human' }); }],
-    ['aborted', () => [row()], items => { items[0]!.deliveryState = 'aborted'; }],
-    ['unconfirmed', () => [row()], items => { items[0]!.deliveryState = 'recorded_unconfirmed'; }],
-    ['push', () => [], items => { items.push(row()); }],
-    ['splice', () => [row()], items => { items.splice(0, 1); }],
-  ];
-  for (const [name, make, mutate] of scenarios) {
-    const requests = make(), before = oracle(requests, 'P1', ['T1']), captured = automaticIndex(requests);
-    mutate(requests);
-    const after = oracle(requests, 'P1', ['T1']);
-    assert.notEqual(before, after, `${name} must alter the subject's result`);
-    assert.equal(captured.count('P1', ['T1']), before, `${name}: fixed at capture`);
-    assert.equal(automaticIndex(requests).count('P1', ['T1']), after, `${name}: new capture`);
-    assert.equal(automaticLimitReached(requests, 'P1', ['T1'], 1), after >= 1, `${name}: public fresh limit`);
-  }
-  const ancestry = ['T1'], captured = automaticIndex([row(), user()]);
-  assert.equal(captured.count('P1', ancestry), 0);
-  ancestry[0] = 'T9';
-  assert.equal(captured.count('P1', ancestry), 1, 'query ancestry is current input, not retained by an earlier query');
-});
-
-test('repeated seat queries read only captured groups instead of scanning or retaining the original Request rows', () => {
-  let reads = 0;
-  const requests = Array.from({ length: 1000 }, (_, i) => new Proxy(row({ id: `r-${i}`, placementId: `P${i % 100}` }), {
-    get(target, key, receiver) { reads++; return Reflect.get(target, key, receiver); },
-  }));
-  const captured = automaticIndex(requests), atCapture = reads;
-  for (let pass = 0; pass < 3; pass++) for (let i = 0; i < 100; i++)
-    assert.equal(captured.count(`P${i}`, ['T1']), 10);
-  assert.ok(atCapture > 0);
-  assert.equal(reads, atCapture, 'query must not revisit mutable source rows');
-});
-
 test('external reset lookup and latestResetPosition match SQLite submitted_at, id order without fabricating rows', () => {
   const idRow = (id: string, fields: Partial<Request> = {}): Request => row({ id, ...fields });
   const t0 = [

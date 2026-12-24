@@ -17,7 +17,7 @@ export type Told = { key: string; at: string; turn: string; /** Its job, by the 
 
 export const sameRows = (a: readonly HistoryRow[], b: readonly HistoryRow[]) => a.length === b.length && a.every((row, at) => sameRow(row, b[at]!));
 const samePassed = (a: FeedTurn["passed"], b: FeedTurn["passed"]) => a.size === b.size && [...a].every(([key, rows]) => sameRows(rows, b.get(key) ?? []));
-const sameHead = (a: TurnHead | null, b: TurnHead | null) => a === b || !!a && !!b && a.number === b.number && a.version === b.version && a.from === b.from && a.to === b.to && a.seats === b.seats && a.live === b.live && a.reasons.join() === b.reasons.join();
+const sameHead = (a: TurnHead | null, b: TurnHead | null) => a === b || !!a && !!b && a.number === b.number && a.version === b.version && a.from === b.from && a.to === b.to && a.seats === b.seats && a.live === b.live && a.reasons.join() === b.reasons.join() && a.result?.key === b.result?.key;
 /** The rows (newest first) by turn, the turns newest first by when they started: a turn stays where it is however long it goes on. What is the same as `drawn` is that object, so a History read again draws only the turns it changed. */
 export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string, TurnHead>, told: readonly Told[] = [], drawn: readonly FeedTurn[] = []): FeedTurn[] {
   const turns = new Map<string, FeedTurn>();
@@ -147,9 +147,6 @@ export function seatOutcome(work: TurnWork, seat: string): SeatOutcome | null {
     adopted, reports: reported.length, failed: failed.length,
     afterFailure: lastFailure ? reported.filter(job => job.report!.at > lastFailure).at(-1)?.report?.at ?? null : null };
 }
-/** How many pieces of work a seat was asked for, a request to put one right not counted again. */
-export const askedOf = (work: TurnWork, seat: string) => new Set(work.jobs.filter(job => job.seat === seat)
-  .flatMap(job => job.requests.filter(request => !request.again).map(request => request.id))).size;
 
 /** The seats in the order their rows stand: a child's lines together. */
 export function listedSeats(work: TurnWork): TurnSeat[] {

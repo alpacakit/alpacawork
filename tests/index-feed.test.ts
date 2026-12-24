@@ -21,7 +21,8 @@ import { UNSAVED_SETTINGS } from '@alpacawork/backend/test-dist/receiver/person-
 import { readControlTree } from './helpers/control-tree.ts';
 import { readWorkspaceProjection } from './helpers/workspace-projection.ts';
 import { ControlStore, touch } from '@alpacawork/db';
-import { readControlSource, taskListView } from '@alpacawork/backend/test-dist/control/task-views.js';
+import { taskListView } from '@alpacawork/backend/test-dist/control/task-views.js';
+import { readControlSource } from './helpers/control-source.ts';
 import { openIndexStream } from './index-stream.ts';
 
 
@@ -70,7 +71,7 @@ test('search sends timestamps and sorts later records ahead of older running wor
   const app = await h.start();
   const unrelated = { ...tree.tasks.find(task => task.id === h.parent.id)!, id: 'T999', parentId: h.projectId,
     path: 'tasks/T999', title: 'Needle unrelated' };
-  const newerRun = { ...run, id: 'R1000', taskId: unrelated.id, startedAt: '2027-10-01T00:00:00.001Z' };
+  const newerRun = { ...run, id: 'R1000', taskId: unrelated.id, startedAt: '2027-10-01T00:00:00.002Z' };
   const quiet = { ...unrelated, id: 'T1000', path: 'tasks/T1000', log: unrelated.log.map(entry => ({ ...entry, at: '2027-10-01T12:00:00Z' })) };
   const needles = tree.tasks.map(task => task.kind === 'task' ? { ...task, title: `Needle ${task.id}` } : task);
   await h.project({ ...tree, tasks: [...needles, unrelated], runs: [...tree.runs, run, newerRun] });
@@ -79,7 +80,8 @@ test('search sends timestamps and sorts later records ahead of older running wor
   const result = taskProjectedSearchSchema.parse(await response.json());
   assert.ok(result.rows.every(row => Number.isSafeInteger(row.movedAt)));
   assert.deepEqual(result.rows.map(row => row.id), [unrelated.id, h.parent.id, h.child.id]);
-  assert.equal(result.rows[0]!.movedAt - result.rows[1]!.movedAt, 1, 'a millisecond survives JSON');
+  // Serve's own record of the child's Run start is a millisecond after that start, so compare the exact time.
+  assert.equal(result.rows[0]!.movedAt, Date.parse(newerRun.startedAt), 'a millisecond survives JSON');
   // A newer quiet record precedes running work, while a new child start lifts it and its parent.
   await h.project({ ...tree, tasks: [...needles, unrelated, quiet],
     runs: [...tree.runs, { ...run, id: 'R1001', startedAt: '2027-10-02T00:00:00.000Z' }, newerRun] });
@@ -104,7 +106,8 @@ test('finished Tasks are fetched as bounded pages, a parent\'s children or a sco
     state: 'done' as const };
   const archived = { ...example, id: 'T998', path: 'tasks/T998', lifecycle: 'archived' as const,
     title: 'An archived Task' };
-  const many = { ...tree, tasks: [...tree.tasks.filter(task => task.id !== h.child.id), ...finished, descendant, asked, archived] };
+  const deleted = { ...example, id: 'T995', path: 'tasks/T995', lifecycle: 'deleted' as const, title: 'A deleted Task' };
+  const many = { ...tree, tasks: [...tree.tasks.filter(task => task.id !== h.child.id), ...finished, descendant, asked, archived, deleted] };
   const app = await h.start();
   await h.project(many);
   const live = projectedIndexSchema.parse(JSON.parse(app.feed()!.index()));
@@ -113,8 +116,8 @@ test('finished Tasks are fetched as bounded pages, a parent\'s children or a sco
   // counts each once, so the screen adds none up.
   for (const scope of ['root', top, h.projectId])
     assert.deepEqual(live.counts.closed[scope], { finished: 1, shelved: 1 }, scope);
-  // And every Task each holds, whoever asked for it, live, finished or shelved; project Tasks are not counted.
-  const tasks = many.tasks.filter(task => task.kind === 'task').length;
+  // And every Task each holds, whoever asked for it, live, finished or archived; project and deleted Tasks are not counted.
+  const tasks = many.tasks.filter(task => task.kind === 'task' && task.lifecycle !== 'deleted').length;
   assert.ok(tasks > 28);
   for (const scope of ['root', top, h.projectId]) assert.equal(live.counts.tasks[scope], tasks, scope);
   assert.equal(live.counts.children[h.parent.id]?.finished, 25);

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { operationReadActions, localCaller, replyAccess, reportCallerRules, urgentRecipient } from '@alpacawork/contract/access-boundaries';
+import { COORDINATOR_RUN_TOKEN_ENV } from '@alpacawork/contract/agent-environment';
 import { localStopCaller, stopLocal } from '@alpacawork/contract/local-stop';
 
 test('report handoffs and recipient selection stay limited to their Run report forms', () => {
@@ -40,10 +41,10 @@ test('urgent delivery requires a Task requester', () => {
   assert.equal(urgentRecipient.allows('T2'), true);
 });
 
-test('either Run credential refuses local stop before any workspace access', () => {
+test('a managed Run credential refuses local stop before any workspace access', () => {
   assert.equal(localStopCaller.allows({}), true);
-  assert.equal(localStopCaller.allows({ ALPACAWORK_RUN: '', ALPACAWORK_RUN_TOKEN: '' }), true);
-  for (const env of [{ ALPACAWORK_RUN: 'R1' }, { ALPACAWORK_RUN_TOKEN: 'token' }]) {
+  assert.equal(localStopCaller.allows({ ALPACAWORK_RUN: '', ALPACAWORK_RUN_TOKEN: '', [COORDINATOR_RUN_TOKEN_ENV]: '' }), true);
+  for (const env of [{ ALPACAWORK_RUN: 'R1' }, { ALPACAWORK_RUN_TOKEN: 'token' }, { [COORDINATOR_RUN_TOKEN_ENV]: 'token' }]) {
     assert.equal(localStopCaller.allows(env), false);
     assert.throws(() => stopLocal('/does-not-exist', 'R1', 'operation', env),
       /stop-local requires a local human outside a Run/);
@@ -55,4 +56,5 @@ test('local administration claims Run identity by key presence, even for empty c
   assert.equal(localCaller.claimsRun({}), false);
   assert.equal(localCaller.claimsRun({ ALPACAWORK_RUN: '' }), true);
   assert.equal(localCaller.claimsRun({ ALPACAWORK_RUN_TOKEN: undefined }), true);
+  assert.equal(localCaller.claimsRun({ [COORDINATOR_RUN_TOKEN_ENV]: '' }), true);
 });

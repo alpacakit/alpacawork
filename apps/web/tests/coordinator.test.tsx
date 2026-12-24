@@ -9,7 +9,6 @@ import { useConversation } from "../src/features/coordinator/coordinator";
 import { useViewStore } from "../src/state/view-store";
 import { analysisHome } from "../src/features/analysis/place";
 import { coordinatorErrorReason } from "../src/features/coordinator/parts";
-import { notify } from "../src/lib/notify";
 import { markCoordinatorSeen, type CoordinatorTurn } from "../src/data/coordinator";
 import { rememberWriteIdentity } from "../src/data/write-identity";
 import { useConnection } from "../src/data/connection";
@@ -18,6 +17,7 @@ import { setAutoSwipe } from "../src/features/reader/next-question";
 import * as messageTimes from '../src/features/coordinator/message-time';
 import { useDialogStore } from '../src/state/dialog-store';
 import { activateEditor } from './editor-helper';
+import { stillScreen } from './still-screen';
 
 const empty = { id: "conversation-1", nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] };
 const turn = { id: "turn-1", at: new Date().toISOString(), ask: "T13 ?",
@@ -215,6 +215,7 @@ test("a server accepted message appears and a later read supplies its answer", a
 });
 
 test("folded, a failed last turn says it failed, not the answer before it", async () => {
+  stillScreen();
   await i18n.changeLanguage("en");
   const earlier: FixtureTurn = { ...turn, id: "turn-0", status: "succeeded", waiting: false, answer: "Previous answer.Continued", answeredAt: "2026-10-16T08:00:00.000Z" };
   const failed: FixtureTurn = { ...turn, status: "failed", waiting: false, error: "conversation_busy", answeredAt: "2026-10-16T09:00:00.000Z" };
@@ -284,7 +285,7 @@ test("the input shows the AI its next message goes to, chooses nothing itself, a
   expect(sent).not.toHaveProperty("selected");
   fireEvent.click(shown);
   fireEvent.click(document.querySelector("[data-coordinator-settings]")!);
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "ai", focus: "coordinatorAi" });
+  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "models", focus: "coordinatorAi" });
 });
 
 test("the input shows the values its next launch is given as they are, and the agent's name where no model is", async () => {
@@ -303,13 +304,17 @@ test("with no coordinator AI that can run, the input says so where the AI stands
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
   useConversation.getState().setOpen(true);
   await act(() => useConversation.getState().refresh());
-  const none = await waitFor(() => { const chip = document.querySelector<HTMLElement>('[data-coordinator-status="none"]'); expect(chip).not.toBeNull(); return chip!; });
+  const none = await waitFor(() => {
+    const chip = document.querySelector('[data-coordinator-status="none"]');
+    expect(chip).not.toBeNull();
+    return chip!;
+  });
+  expect(none.textContent).toContain("Set up AI");
   await writeEditor("Continue please");
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
+  expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
   expect(fetcher.mock.calls.some(([url]) => url === "/api/coordinator/messages")).toBe(false);
-  fireEvent.click(none);
-  fireEvent.click(screen.getByRole("button", { name: /^Set up AI/ }));
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "ai", focus: "coordinatorAi" });
+  fireEvent.click(screen.getByRole("button", { name: "Set up AI" }));
+  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "models", focus: "coordinatorAi" });
 });
 
 test("a send's answer arriving after a newer read of the conversation does not bring the queued turn back", async () => {

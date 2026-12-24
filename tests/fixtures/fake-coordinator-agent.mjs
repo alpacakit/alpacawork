@@ -18,7 +18,7 @@ const args = [arg(bridge ? '-m' : '--model'), bridge ? effort : arg('--effort')]
 const emit = value => {
   if (bridge && value.type === 'result') {
     if (!value.is_error) writeFileSync(arg('-o'), value.result);
-    process.stdout.write(JSON.stringify({ type: value.is_error ? 'turn.failed' : 'turn.completed' }) + '\n');
+    process.stdout.write(JSON.stringify(value.is_error ? { type: 'turn.failed', error: { message: value.result } } : { type: 'turn.completed' }) + '\n');
   } else process.stdout.write(JSON.stringify(value) + '\n');
 };
 const input = createInterface({ input: process.stdin });
@@ -74,7 +74,7 @@ if (bridge && /^create-immediately:P\d+$/.test(message)) {
   const cli = new URL('../../apps/cli/dist/cli.js', import.meta.url).pathname;
   const child = spawn(process.execPath, [cli, '--server', process.env.ALPACAWORK_SERVER, 'task', 'new', '--from-user',
     '--parent', message.slice('create-immediately:'.length), '--title', 'Cold-start task', '--op-id', randomUUID(),
-    '--source-request', requestId], { env: { ...process.env, CODEX_THREAD_ID: session }, stdio: ['ignore', 'pipe', 'pipe'] });
+    '--source-request', requestId, '--quote', message], { stdio: ['ignore', 'pipe', 'pipe'] });
   let stdout = '', stderr = '';
   child.stdout.on('data', chunk => { stdout += chunk; });
   child.stderr.on('data', chunk => { stderr += chunk; });
@@ -88,6 +88,14 @@ if (gate && requestId) {
   renameSync(temporary, started);
 }
 if (gate) while (!existsSync(gate)) await delay(20);
+// Working words a test gives one at a time (<folder>/1, then /2, ...), until it leaves <folder>/done.
+const sayFrom = /^say:([^\n]+)/.exec(message)?.[1];
+if (sayFrom) for (let n = 1; !existsSync(join(sayFrom, 'done'));) {
+  const file = join(sayFrom, String(n));
+  if (!existsSync(file)) { await delay(20); continue; }
+  emit({ type: 'assistant', session_id: session, parent_tool_use_id: null, message: { content: [{ type: 'text', text: readFileSync(file, 'utf8') }] } });
+  n++;
+}
 // Return the exact Markdown produced by a test agent, through the real completion receiver: a file it names, or the
 // workspace's answer.md (the agent works in its own empty folder) for the sample request, whatever the screen showed.
 if (message.startsWith('answer-from:') || message.split('\n').includes('Show the attached sample.')) {

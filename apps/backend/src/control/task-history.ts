@@ -3,7 +3,7 @@ import { runIdOf } from '@alpacawork/contract/run';
 import type { DatabaseSync } from 'node:sqlite';
 import { deepFreeze, storedJsonDecoder } from '@alpacawork/core';
 import { KeptTable, keptTaskOf, controlRoot } from '@alpacawork/db';
-import { startsEstimateRound } from '@alpacawork/contract';
+import { startsEstimateRound, type RequestPurpose } from '@alpacawork/contract';
 import { requestActionReasonSchema, type RequestActionReason } from '@alpacawork/raw';
 import { projectDecisions } from './result-decisions.js';
 import { isRequestLog, storedTaskLogSchema, TASK_LOG_KINDS, type TaskLog } from '@alpacawork/raw/task-log-schema';
@@ -24,7 +24,7 @@ function decodeStoredTaskLog(id: unknown, text: string): TaskLog {
   return event;
 }
 type RequestEventFacts = {
-  id: string; purpose: string; submittedAt: string; author: TaskLog['actor'];
+  id: string; purpose: RequestPurpose; submittedAt: string; author: TaskLog['actor'];
   answersQuestion?: string | null; aboutRunId?: string | null; reason?: RequestActionReason;
 };
 export function requestEvent(request: RequestEventFacts, role: string, fromState: TaskLog['fromState'],
@@ -40,7 +40,7 @@ export function requestEvent(request: RequestEventFacts, role: string, fromState
 export function taskEvent(row: Record<string, unknown>, fromState: TaskLog['fromState']): TaskLog {
   if (row.request_id === null) return decodeStoredTaskLog(row.id, String(row.entry));
   if (!row.role || !row.purpose || !row.author) throw new Error(`Request reference ${row.id} has no admitted Run`);
-  return requestEvent({ id: String(row.id), purpose: String(row.purpose), submittedAt: String(row.submitted_at),
+  return requestEvent({ id: String(row.id), purpose: row.purpose as RequestPurpose, submittedAt: String(row.submitted_at),
     author: JSON.parse(String(row.author)),
     answersQuestion: row.answers_question as string | null, aboutRunId: runIdOf(row.about_run_id),
     ...(row.reason == null ? {} : { reason: decodeReason(row.id, String(row.reason)) }) },

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { turnHeadingSchema } from './history-turns.js';
 import { taskIdSchema } from './fields.js';
 import { runWorkSummarySchema } from './run-contract.js';
 
@@ -30,13 +31,14 @@ export const updateInput = z.strictObject({ id: deliverableId, name: name.option
   .refine(v => v.name || v.note !== undefined || v.restore, 'Supply --name, --note or --restore');
 export const dropInput = z.strictObject({ id: deliverableId, reason: z.string().trim().min(1) });
 export const exportInput = z.strictObject({ id: versionRef });
-export const getDeliverableInput = z.strictObject({ task, checks: z.boolean().optional(), active: z.boolean().optional(), item: z.string().regex(/^C[1-9]\d*$/).optional(), id: z.union([deliverableId, versionRef]).optional(),
+export const getDeliverableInput = z.strictObject({ task, checks: z.boolean().optional(), active: z.boolean().optional(), turns: z.boolean().optional(), item: z.string().regex(/^C[1-9]\d*$/).optional(), id: z.union([deliverableId, versionRef]).optional(),
   version: positive.optional(), versions: z.boolean().optional(), before: positive.optional(), limit: positive.optional(),
   only: z.enum(['marked', 'verdict', 'changed']).optional(), selected: positive.optional(), from: positive.optional(), to: positive.optional(),
   all: z.boolean().optional(), at: positive.optional(),
 }).refine(v => {
   const history = v.before || v.limit || v.only === 'marked' || v.only === 'verdict' || v.selected;
   const compare = v.from || v.to || v.only === 'changed';
+  if (v.turns && (v.item || v.id)) return false;
   if (v.at && !v.item) return false;
   if (v.item) return !!v.task && !v.id && !v.versions && !history && !compare && !v.version && !v.checks && !v.active && !v.all;
   if (!v.id) return !v.versions && !history && !compare && !v.version && !v.all;
@@ -54,32 +56,64 @@ export const exportManifest = z.object({ id: versionRef, files: z.array(z.object
 export const deliverablePartPath = (id: string, version: number, label: string) =>
   '/api/deliverables/' + id + '/versions/' + version + '/parts/' + encodeURIComponent(label);
 
+export const deliverableGitDiffPath = (id: string, version: number, label: string) =>
+  'deliverables/' + id + '/versions/' + version + '/git-diff/' + encodeURIComponent(label);
+export const deliverableGitDiff = z.object({ diff: z.string().nullable() });
+
+const numberedDeliverableTurn = z.strictObject({
+  number: positive,
+  from: z.string(),
+  live: z.boolean(),
+});
+/** A numbered turn's start, live state and candidate headings for the overview. */
+const deliverableTurnHead = numberedDeliverableTurn.extend({
+  headings: z.array(turnHeadingSchema),
+});
+/** A version written after the last numbered turn's report waits here until another turn opens. */
+const afterReport = z.strictObject({ number: z.null() });
+export type DeliverableOverviewTurn = z.infer<typeof deliverableTurnHead> | z.infer<typeof afterReport>;
+const deliverableVersionTurn = z.union([numberedDeliverableTurn, afterReport]);
+const verdictCounts = z.object({ ok: z.number().int().nonnegative(), ng: z.number().int().nonnegative() });
+const versionPreview = z.object({
+  number: positive, created_at: z.string(), change: z.string().nullable(),
+  thumbnail: label.nullable(), thumbnail_version: positive.optional(), verdict_counts: verdictCounts,
+});
 export const deliverableSummary = z.object({ id: deliverableId, name, note: z.string(), updated_at: z.string(), latest: positive.nullable(),
   primary_path: z.string().nullable().optional(),
-  verdict_summary: z.object({ ok: z.number().int().nonnegative(), ng: z.number().int().nonnegative() }).optional(),
+  verdict_summary: verdictCounts.optional(),
   change: z.string().nullable(), thumbnail: label.nullable(), for_item: positive.nullable(), dropped_at: z.string().nullable(), drop_reason: z.string().nullable(), labels: z.array(label),
   parts: z.array(z.object({ label, description: z.string() })) });
-const event = z.looseObject({ seq: positive });
-export const deliverableVersionTurn = z.strictObject({
-  /** The 1-based History turn whose reply marks this version. */
-  number: positive,
+const deliverableTurnVersion = versionPreview.omit({ verdict_counts: true }).extend({
+  turn: positive.nullable(), ng: positive.optional(),
 });
-export type DeliverableVersionTurn = z.infer<typeof deliverableVersionTurn>;
+export const deliverableOverview = z.object({
+  items: z.array(deliverableSummary.extend({ turnVersions: z.array(deliverableTurnVersion) })),
+  heads: z.array(deliverableTurnHead),
+});
+const event = z.looseObject({ seq: positive });
 const verdictEvent = z.looseObject({ seq: positive, role: z.enum(['subject', 'evidence']),
   final: z.boolean(), inEffect: z.boolean() });
-const history = z.object({ number: positive, thumbnail: label.nullable(), created_at: z.string(), source: z.string(),
-  run_id: z.string().nullable(), change: z.string().nullable(), turn: deliverableVersionTurn.nullable(),
-  verdict_counts: z.object({ ok: z.number().int().nonnegative(), ng: z.number().int().nonnegative() }) });
+const history = versionPreview.extend({ source: z.string(), run_id: z.string().nullable(),
+  turn: deliverableVersionTurn.nullable() });
+export const deliverableItemChanges = z.object({
+  base: positive, turn: positive,
+  changed: z.array(label), added: z.array(label),
+});
+/** Pull requests and commits are version information, not selectable items. */
+export const isDeliverableItem = (kind: string) => kind !== 'pr' && kind !== 'commit';
 export const deliverableStoredPart = z.looseObject({ label, role: z.enum(['whole', 'change']), kind: z.enum(['file', 'url', 'pr', 'commit']),
+  ordinal: z.number().int().nonnegative().optional(),
   path: z.string().nullable(), ref: z.string().nullable(), repo: z.string().nullable().optional(), bound_version: positive.optional(),
+  observedPr: z.object({ ref: z.string(), url: z.string() }).optional(),
   source_label: z.string().nullable().optional(),
   area_x: z.number().int().nullable().optional(), area_y: z.number().int().nullable().optional(),
   area_w: z.number().int().nullable().optional(), area_h: z.number().int().nullable().optional() });
 export const deliverableFrame = z.object({ latest: positive.nullable(), deliverable: z.looseObject({ id: deliverableId, name, note: z.string() }),
   version: z.looseObject({ number: positive, based_on: positive.nullable(), change: z.string().nullable(), created_at: z.string(), source: z.string(),
-    turn: deliverableVersionTurn.nullable() }).nullable(), parts: z.array(deliverableStoredPart),
+    turn: z.strictObject({ number: positive.nullable() }).nullable() }).nullable(), parts: z.array(deliverableStoredPart),
   preceding: positive.nullable(), following: positive.nullable(), verdicts: z.array(verdictEvent), addresses: z.array(event),
   checkCount: z.number().int().nonnegative().optional(),
+  itemChanges: deliverableItemChanges.optional(),
   run: runWorkSummarySchema.nullable() });
 export const deliverablePairStatus = z.enum(['changed', 'unchanged', 'added', 'removed']);
 export const deliverableComparison = z.object({ id: deliverableId, from: positive, to: positive,
@@ -148,4 +182,4 @@ export const checkItemHistory = z.object({
   now: checkItemStanding,
   asOf: checkItemStanding.nullable(),
 });
-export const deliverableReadResult = z.union([z.array(deliverableSummary), z.array(history), deliverableFrame, deliverableComparison, deliverableChecks, checkItemHistory]);
+export const deliverableReadResult = z.union([z.array(deliverableSummary), z.array(history), deliverableFrame, deliverableComparison, deliverableChecks, checkItemHistory, deliverableOverview]);

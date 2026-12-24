@@ -15,7 +15,7 @@ import { addAnalysisDays as addDays, analysisTokenParts, analysisTokenTotal, ana
 import { authorize, type Caller } from '../control/authorize.js';
 import { Kept, SLICE_MS, Slices } from './slices.js';
 import type { Tally } from '../agents/adapters/tally.js';
-import { FactsCache, finishedClock, roundsOf, summedRoundsOf, unitWaits, type AnalysisFacts, type FactLaunch, type Unit, type Waste } from './facts.js';
+import { finishedClock, roundsOf, summedRoundsOf, unitWaits, type AnalysisFacts, type FactLaunch, type Unit, type Waste } from './facts.js';
 import { bucketStart, buckets, calendar, endOfDay, inDays, makeHead, monday, serverZone } from './calendar.js';
 import { clocks, emptyClock, iso, lastEndedAt, median, shareOf, unitMarks, type ModelRun } from './rules.js';
 import { waitAge, waitAt, waitingSnapshots } from './waiting.js';
@@ -29,11 +29,11 @@ import { pageBytes, pageOf } from './paging.js';
 import { checkDetail } from './check-detail.js';
 import { readAcceptedChecks, summarizeChecks } from './check-metrics.js';
 import { acceptedMembers, type AcceptedUnit } from './accepted-selection.js';
-import { readAcceptedDeliverables } from './deliverable-metrics.js';
+import { AnalysisStore } from './analysis-store.js';
+import { summarizeProcessFacts } from './process-facts.js';
 import { acceptedDimensionKeys, dimensionMetrics, type DimensionKey } from './dimension-metrics.js';
 import { acceptedDrilldown, acceptedTaskDrilldown, accumulateTask, drillPage, failureDrilldown, taskDrillPage } from './drilldown.js';
 import { failureRows, launchRow, launchState, operationMetrics } from './operation-metrics.js';
-import { FailureDiagnostics } from './failure-diagnostics.js';
 import { AnalysisTurnReader } from './turn-reads.js';
 import type { PublishedFrame } from '../receiver/projection-contract.js';
 
@@ -272,7 +272,7 @@ function row(unit: Unit, value: number | null): AnalysisListRow {
 }
 
 /**
- * What the reads keep between them, apart from the facts (kept once, FactsCache): for a few zones, every unit's and
+ * What the reads keep between them, apart from the facts (kept once, AnalysisStore): for a few zones, every unit's and
  * launch's local day (`ZoneDays`, one per zone whatever the project); for a few scopes (a project in a zone), their
  * share of those days and their day sums (`ScopeView`, references and sums only, kept with their zone). The least used
  * goes past the bounds; all of it goes when the facts change. Each is made once, giving the loop back as it goes.
@@ -680,14 +680,13 @@ class ScopedAnalysis {
     return selected;
   }
 
-  async process(db: DatabaseSync, input: AnalysisTasksInput, slices: Slices): Promise<AnalysisTasksProcessView> {
+  async process(input: AnalysisTasksInput, slices: Slices): Promise<AnalysisTasksProcessView> {
     const head = this.head(input), order = input.order ?? 'firstNg';
     const units = await this.acceptedIn(head, slices), tasks = await acceptedMembers(units, this.facts, slices);
-    const { items, ...excluded } = await readAcceptedChecks(db, tasks, this.allows, slices, { countLater: true });
+    const { items, deliverables, ...excluded } = await summarizeProcessFacts(tasks, this.facts.process, this.facts.nodes, this.allows, slices);
     const { counts, rows } = await summarizeChecks(items, order, slices);
     const checks = pageOf(rows, ['process', head.project, head.timeZone, head.period, order, rows.map(row => row.key)],
       input.cursor, input.limit ?? 6, { fits: pageBytes(row => row) });
-    const { counts: deliverables } = await readAcceptedDeliverables(db, tasks, slices);
     const decisions = new DecisionSum('ai');
     for (const { unit } of units) {
       decisions.add(unit.instructions);
@@ -699,7 +698,7 @@ class ScopedAnalysis {
   async selectedCheck(db: DatabaseSync, input: AnalysisTasksInput, slices: Slices) {
     const head = this.head(input);
     const units = await this.acceptedIn(head, slices), tasks = await acceptedMembers(units, this.facts, slices);
-    const { items } = await readAcceptedChecks(db, tasks, this.allows, slices, { check: input.check, refs: true });
+    const { items } = await readAcceptedChecks(db, tasks, { kind: 'visible', allows: this.allows, refs: true }, slices, { check: input.check });
     return { head, items, models: this.models };
   }
 
@@ -708,7 +707,7 @@ class ScopedAnalysis {
     return { head, ...snapshot(this.today), grass: this.finishedDays(head) };
   }
 
-  async operations(diagnostics: FailureDiagnostics, input: AnalysisUsageInput, slices: Slices) {
+  async operations(input: AnalysisUsageInput, slices: Slices) {
     const head = this.head(input), wasted = { stopped: 0, stalled: 0 }, stopped = new Set<string>(), launches = [];
     for (const item of this.launchesIn(head.period, input)) {
       // Use the same positive token test and analysis unit as list --set used --value wastedStopped.
@@ -716,7 +715,7 @@ class ScopedAnalysis {
       launches.push(item);
       if (slices.due) await slices.pause();
     }
-    return { head, ...await operationMetrics(diagnostics, head, launches, this.now, slices),
+    return { head, ...await operationMetrics(head, launches, this.now, slices),
       wasted: { ...wasted, stoppedTasks: stopped.size } };
   }
 
@@ -824,7 +823,7 @@ class ScopedAnalysis {
     return acceptedDrilldown(db, head, input, tasks, units, this.facts, this.allows, slices);
   }
 
-  async drilldownFailures(diagnostics: FailureDiagnostics, input: AnalysisListInput, slices: Slices) {
+  async drilldownFailures(input: AnalysisListInput, slices: Slices) {
     const head = this.head(input), byTask = new Map<string, FactLaunch[]>();
     const { candidates, found } = await this.selectedLaunches(input, head, slices);
     const dimension = await this.resolveDimension(input, head, slices, found);
@@ -842,7 +841,7 @@ class ScopedAnalysis {
       for (const entries of byTask.values())
         entries.sort((a, b) => a.started - b.started || Number(a.id.slice(1)) - Number(b.id.slice(1)));
     }
-    const failed = await failureRows(diagnostics, candidates, task => byTask.get(task) ?? [], this.now, this.models, slices);
+    const failed = await failureRows(candidates, task => byTask.get(task) ?? [], this.now, this.models, slices);
     const result = await failureDrilldown(head, input, failed, rootOf, task => this.facts.nodes.get(task)?.title ?? task, slices);
     return dimension ? { ...result, dimension } : result;
   }
@@ -1205,7 +1204,8 @@ class ScopedAnalysis {
 
   task(asked: string): AnalysisUnitValues {
     const root = this.facts.rootOf.get(asked), unit = root && this.facts.units.get(root);
-    if (!unit || !this.allows(unit.node.project!)) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist in the analysis scope');
+    if (!unit || !this.allows(unit.node.project!)) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist in the analysis scope', undefined,
+      { reason: { kind: 'task_outside_selected_project' } });
     const ended = unit.outcome.finishedAt ?? unit.outcome.doneAt;
     const from = Date.parse(unit.outcome.requestedAt), to = ended ? Date.parse(ended) : this.now;
     const { time, band } = finishedClock(unit) ?? clocks(unit.log, unit.ownQuestions, unit.childQuestions, unit.launches, from, to, this.now);
@@ -1263,23 +1263,20 @@ function firstOf(facts: AnalysisFacts, scope: string, allows: (project: string) 
 }
 
 export class AnalysisReader {
-  private readonly facts: FactsCache;
+  private readonly facts: AnalysisStore;
   private readonly turnReader = new AnalysisTurnReader();
   private readonly tallies = new Map<string, Tally>();
   private modelSnapshot?: ReadonlyMap<string, string>;
   private readonly timeZone = serverZone();
-  /**
-   * Only the facts are read one at a time (they are one shared state, kept up to each read's read point). Everything
-   * after them a read makes or counts on its own, in slices: a short read (a list, a task's values) never waits behind a
-   * long count, only for what it reads itself, and its slices take their turns with the long count's.
-   */
-  private factsTurn: Promise<unknown> = Promise.resolve();
-  private readonly diagnostics: FailureDiagnostics;
+  private started = false;
   constructor(private readonly root: string, private readonly tallySince: number, journal?: ChangeLog) {
-    this.facts = new FactsCache(root, tallySince, journal);
-    this.diagnostics = new FailureDiagnostics(root);
+    this.facts = new AnalysisStore(root, tallySince, journal);
   }
-  close() { this.diagnostics.close(); this.facts.close(); }
+  close() { this.facts.close(); }
+  rebuild() {
+    this.started = true;
+    return this.facts.rebuild();
+  }
 
   updateTallies(batch: Iterable<readonly [id: string, tally: Tally | null]>) {
     for (const [id, tally] of batch) {
@@ -1298,20 +1295,15 @@ export class AnalysisReader {
     return this.modelSnapshot;
   }
 
-  private readFacts<T>(slices: Slices, before: (db: DatabaseSync) => T) {
-    const turn = this.factsTurn.then(() => this.facts.read(slices, before));
-    this.factsTurn = turn.catch(() => {});
-    return turn;
-  }
-
   /**
-   * One read: the caller's scope and the facts at one read point (shared on one read-only connection in FactsCache.read)
+   * One read: the caller's scope and the facts at one read point (shared on one read-only connection in AnalysisStore.read)
    * and what it counts over them alone (`needs`: nothing more for one task's values, or the scope's units and launches).
    * Reported model names are also fixed before gathering the answer, even if a tally arrives while counting yields.
    */
   private async scoped<T>(input: { project?: string; timeZone?: string }, caller: Caller, needs: 'facts' | 'scope',
     apply: (view: ScopedAnalysis, slices: Slices) => T | Promise<T>, slices = new Slices()): Promise<T> {
-    const { facts, extra: { readScope, project } } = await this.readFacts(slices, db => {
+    this.started = true;
+    const { facts, extra: { readScope, project } } = await this.facts.read(db => {
       const { readScope } = authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });
       return { readScope, project: analysisProject(input.project, readScope) };
     });
@@ -1343,6 +1335,8 @@ export class AnalysisReader {
    * project, the last 7 days by day). Serve calls it once, in a quiet moment after it starts (warmAnalysisWhenIdle).
    */
   async warm() {
+    // An explicit request already starts the facts or replaces their file.
+    if (this.started) return;
     const person = { kind: 'human' } as const;
     await this.tasks({ period: '7d', bucket: 'day' }, person);
     await this.usage({ period: '7d', bucket: 'day', view: 'history' }, person);
@@ -1374,7 +1368,7 @@ export class AnalysisReader {
   }
 
   tasksProcess(input: AnalysisTasksInput, caller: Caller) {
-    return this.scoped(input, caller, 'scope', (view, slices) => this.withDb(db => view.process(db, input, slices)), this.detailSlices());
+    return this.scoped(input, caller, 'scope', (view, slices) => view.process(input, slices), this.detailSlices());
   }
   tasksWaiting(input: AnalysisTasksInput, caller: Caller) {
     return this.scoped(input, caller, 'scope', (view, slices) => view.waiting(input, slices));
@@ -1387,19 +1381,24 @@ export class AnalysisReader {
     }, this.detailSlices());
   }
   usageOperations(input: AnalysisUsageInput, caller: Caller) {
-    return this.scoped(input, caller, 'scope', (view, slices) => view.operations(this.diagnostics, input, slices), this.detailSlices());
+    return this.scoped(input, caller, 'scope', (view, slices) => view.operations(input, slices), this.detailSlices());
   }
   usageDimensions(input: AnalysisUsageInput, caller: Caller) {
     return this.scoped(input, caller, 'scope', (view, slices) => view.dimensions(input, slices), this.detailSlices());
   }
-  drilldownTurns(frame: PublishedFrame, input: AnalysisListInput, readScope: string | null) {
-    return this.turnReader.drillActivity(frame, input, readScope, this.timeZone);
+  drilldownTurns(
+    frame: PublishedFrame,
+    input: AnalysisListInput,
+    readScope: string | null,
+    resolveHistoryTurn?: (task: string, origin: string, at: string) => Promise<string | undefined>,
+  ) {
+    return this.turnReader.drillActivity(frame, input, readScope, this.timeZone, resolveHistoryTurn);
   }
 
   drilldown(input: AnalysisListInput, caller: Caller) {
     return this.scoped(input, caller, 'scope', (view, slices) => {
       switch (input.source) {
-        case 'runFailures': return view.drilldownFailures(this.diagnostics, input, slices);
+        case 'runFailures': return view.drilldownFailures(input, slices);
         case 'launches': return view.drilldownLaunches(input, slices);
         case 'checkNg': case 'multipleSendBacks': case 'multipleRevisions':
           return this.withDb(db => view.drilldownAccepted(db, input, slices));

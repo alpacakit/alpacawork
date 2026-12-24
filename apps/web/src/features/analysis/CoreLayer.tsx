@@ -51,7 +51,7 @@ export const CoreLayer = memo(function CoreLayer({ view, changes, changesFailed,
         compare={value.time.aiMs.perTask === null ? null : <Compare kind="hours" value={value.time.aiMs.perTask}
           previous={previous?.time.aiMs.perTask ?? null} length={daily.length} />} />
     </Leads>
-    <div className="mt-7"><LayerTitle name="core" /></div>
+    <div className="mt-6"><LayerTitle name="core" /></div>
     <MetricTrend name="quality" head={head} daily={daily} open={open} selection={selection()}
       series={[
         series("withoutChoiceOrCorrection", colors.good, value.withoutChoiceOrCorrection, point => point.withoutChoiceOrCorrection),

@@ -1,14 +1,14 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Icon } from '@/components/ui/icon';
 import { cn } from '@/lib/utils';
 import { COLUMN } from '@/features/reader/reading-column';
-import { Button } from '@/components/ui/button';
-import { useWorkspaceWritable, /* useWriteDisabled */ } from '@/data/queries';
+import { useWorkspaceWritable, useWriteDisabled } from '@/data/queries';
 import { attachmentsOf } from '@/domain/attachments';
 import { useConversation } from './coordinator';
+import { CoordinatorPrimaryAction } from './CoordinatorPrimaryAction';
+import { useCoordinatorAction, useCoordinatorLaunch } from './coordinator-launch';
 import { currentInputDraftValues, focusCoordinator, useInputDraftKey, useInputDraftSelector } from './editor/draft';
-import { draftDocument, serialize, replyIn, hasContent, writtenIn } from './editor/document';
+import { answersIn, draftDocument, serialize, replyIn, hasContent, writtenIn } from './editor/document';
 import { useReaderSend } from './reader-send';
 import { messageTime } from './message-time';
 import { DraftPreview, previewContent } from './DraftPreview';
@@ -16,6 +16,7 @@ import { DraftPreview, previewContent } from './DraftPreview';
 // import { inputSpeak } from './task-action-slot';
 import { useInputPlaceholder } from './editor/placeholder';
 import { useSteadyControl } from '@/lib/steady-control';
+import { COORDINATOR_CAPSULE_FRAME } from "@/components/ui/coordinator-frame";
 
 /* Hallmark · component: the coordinator's input, folded to one line · genre: modern-minimal · theme: the app's own tokens
  * states: draft (what is written, kept) · empty (its placeholder; also after a failed read, which its toast says)
@@ -23,8 +24,6 @@ import { useSteadyControl } from '@/lib/steady-control';
  */
 /** A read that answers within this is not said: a usual load shows the line as it then stays. */
 const SAY_LOADING_MS = 400;
-/** Shared box frame for the folded phone coordinator capsule and its loading skeleton. */
-export const COORDINATOR_CAPSULE_FRAME = "flex min-h-12 items-center rounded-full border-hairline border-lit-line bg-raised p-1 pl-1 shadow-float text-sm text-ink";
 
 /**
  * The input while it is down (`open` false): one line with round ends, at the screen's foot. It says what is written
@@ -38,7 +37,8 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
   const placeholder = useInputPlaceholder(draftKey, true);
   // Writing is the device's own: serve out of reach, the line still brings the input up (only sending waits). Before the
   // conversation is read, or with a workspace that takes no writes at all, there is nothing to write toward.
-  const read = useConversation(state => state.conversation !== null), writable = useWorkspaceWritable();
+  const conversation = useConversation(state => state.conversation);
+  const read = conversation !== null, writable = useWorkspaceWritable();
   const writing = read && writable;
   // Not read yet, the line says so and keeps a press: the conversation is read (again) and the input comes up once it is.
   // A failed read is said by its toast (coordinator.ts); meanwhile the line is the input's, as it is once read.
@@ -71,23 +71,27 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
   // Shown is what the preview draws (labels, a reply, words), not what may be sent: a draft of Task labels alone is
   // nothing to send, yet says whom the input is for.
   const preview = useMemo(() => previewContent(own), [own]);
+  const answerDraft = answersIn(own).length > 0;
+  const launch = useCoordinatorLaunch();
+  const primary = useCoordinatorAction(launch, useWriteDisabled(), answerDraft ? 'answer' : content ? 'message' : 'empty');
   const populated = preview.labels.length > 0 || !!preview.text;
   const replyName = reply ? t('coordinatorCard.replyLabel', { time: messageTime(reply.answeredAt, i18n.language) }) : '';
   const draftName = populated || attachedCount > 0 ? [replyName, serialize(own).replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ') || t('coordinatorCard.attached') : '';
   // Its words and moves stand in the column the conversation is read in (reading-column.ts), as the input's do, so
   // folding and opening a wide coordinator leaves them where they are.
-  // Its round action: 40px inside the 48px line, its press reaching the 44px a finger takes (the line's own padding).
-  const round = "relative size-8 flex-none rounded-full p-0 active:scale-90 pointer-coarse:size-10 pointer-coarse:before:absolute pointer-coarse:before:-inset-0.5 pointer-coarse:before:content-['']";
+  // Its action: 40px inside the 48px line, its press reaching the 44px a finger takes (the line's own padding).
+  const action = "size-8 flex-none p-0 pointer-coarse:size-10 touch-target";
   return <div data-coordinator-capsule className={COORDINATOR_CAPSULE_FRAME}>
-    <div data-reading-column className={cn(COLUMN.body, 'flex items-center gap-1')}>
+    <div data-reading-column className={cn(COLUMN.body, 'flex flex-wrap items-center gap-x-1')}>
     {/* What it says is its name (the draft, where to write); a press brings the input up. */}
     <button type="button" data-coordinator-write title={t('coordinatorCard.open')} disabled={!writing && !loading}
       aria-label={!waiting && draftName ? `${t('coordinatorCard.draft')} ${draftName}` : undefined}
       aria-busy={loading && trying} data-coordinator-loading={waiting || undefined}
       onClick={press}
       // Its words start where the open input's do (LabelEditor), so a press that opens it does not move them sideways.
-      // Reached by the keyboard, the line itself says so (its edge darkens, its ground as pointed at), not a ring inside it.
-      className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full pr-2 pl-3 text-left outline-none narrow:pl-4.5 pointer-coarse:pl-4.5 hover:bg-hover disabled:opacity-38 keys:focus-visible:bg-hover">
+      // Reached by the keyboard, the ring goes round the whole capsule (coordinator.css), not inside it.
+      className={cn("flex h-10 min-w-0 flex-1 items-center rounded-control pr-2 pl-3 text-left narrow:pl-4.5 pointer-coarse:pl-4.5 hover:bg-hover disabled:opacity-38 keys:focus-visible:bg-hover",
+        answerDraft && "basis-36 pr-1")}>
       {waiting ? <span className="min-w-0 flex-1 truncate text-muted motion-safe:animate-pulse">{said}</span>
         : populated ? <DraftPreview preview={preview} placeholder={placeholder} />
         : draftName ? <span className="min-w-0 flex-1 truncate text-ink">{draftName}</span>
@@ -95,10 +99,11 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
     </button>
     {/* What the line says while it waits is also put in a status region beside the button, for a screen reader (a button's name changing is not announced). */}
     <span role="status" className="sr-only">{said || ''}</span>
-    {(content /* || voiceAvailable() */) && <span className="flex flex-none">
-      {/* content ? */}<Button type="button" data-ask-send className={round} disabled={steady.disabled}
-        aria-label={t('coordinatorCard.send')} onClick={steady.press(() => { if (send?.() === 'rejected') focusCoordinator(); })}><Icon name="plane" className="size-4" /></Button>
-      {/* Initial release: : <Button type="button" data-coordinator-speak className={cn(round, inputSpeak)} disabled={unreachable}
+    {(content /* || voiceAvailable() */) && <span className="ml-auto flex max-w-full flex-none items-center gap-1">
+      <CoordinatorPrimaryAction type="button" action={primary} className={action}
+        disabled={launch.ready && !launch.next || steady.disabled}
+        onClick={steady.press(() => { if (send?.() === 'rejected') focusCoordinator(); })} />
+      {/* Initial release: : <Button type="button" data-coordinator-speak className={cn(action, inputSpeak)} disabled={unreachable}
         aria-label={t('coordinatorCard.speak')} title={t('coordinatorCard.speakHint')}
         onClick={() => { useConversation.setState({ listen: true }); useConversation.getState().setOpen(true); }}><Icon name="microphone" className="size-4" /></Button> */}
     </span>}

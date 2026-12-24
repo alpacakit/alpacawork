@@ -4,6 +4,9 @@
 import { deepFreeze } from '@alpacawork/core/freeze';
 import { z } from 'zod';
 
+/** Private Run ID and token pair passed to the screen coordinator at launch. */
+export const COORDINATOR_RUN_TOKEN_ENV = 'ALPACAWORK_COORDINATOR_TOKEN';
+
 export const environmentNameSchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$(?![\s\S])/);
 export const BASE_AGENT_ENVIRONMENT_NAMES: readonly string[] = deepFreeze(('HOME USER LOGNAME SHELL TMPDIR LANG TZ SSH_AUTH_SOCK PATH ' +
   'HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS COREPACK_ENABLE_NETWORK').split(' '));

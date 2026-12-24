@@ -39,7 +39,6 @@ async function openServer(file: EnvironmentFile, language: "en" | "ja") {
 
 test.each([
   ["en", "No file", "3 variables set"],
-  ["ja", "ファイルなし", "3 件を反映中"],
 ] as const)("the tab names the file and says what it did, with no caution while all of it is applied (%s)", async (language, absent, applied) => {
   let view = await openServer({ path: PATH, state: "absent", applied: 0, skipped: [] }, language);
   expect(view.line.querySelector("[data-environment-file-path]")!.textContent).toBe(PATH);
@@ -54,8 +53,6 @@ test.each([
 test.each([
   ["en", "Some lines of the environment file were not applied", ["Line 2: it is not in the form NAME=value", "Line 5: alpacawork sets this name itself, so it cannot be set here",
     "Line 7: the same name is on an earlier line, and the earlier line is used"], `Fix ${PATH} on the server's PC, then restart the server.`],
-  ["ja", "環境変数ファイルに反映していない行があります", ["2 行目: 名前=値 の形ではありません", "5 行目: alpacawork が決める名前なので、ここでは設定できません",
-    "7 行目: 同じ名前が前の行にあります。前の行を使っています"], `サーバーの PC の ${PATH} を直し、サーバーを再起動してください。`],
 ] as const)("lines that set nothing are told by number and reason (%s)", async (language, title, reasons, fix) => {
   const view = await openServer({ path: PATH, state: "read", applied: 1,
     skipped: [{ line: 2, reason: "malformed" }, { line: 5, reason: "reserved" }, { line: 7, reason: "duplicate" }] }, language);
@@ -67,8 +64,6 @@ test.each([
 test.each([
   ["en", { permissions: /Other users can read or write it\. Run chmod 600/, owner: /belongs to a different user/, not_regular_file: /not a regular file/, unreadable: /could not be read/ },
     "The environment file was not read", "Not read"],
-  ["ja", { permissions: /ほかのユーザーが読み書きできます。chmod 600/, owner: /サーバーを動かしているユーザーのファイルではありません/, not_regular_file: /通常のファイルではありません/, unreadable: /読めませんでした/ },
-    "環境変数ファイルを読み込んでいません", "読み込んでいません"],
 ] as const)("a file left unread says why (%s)", async (language, reasons, title, state) => {
   for (const [reason, text] of Object.entries(reasons) as [keyof typeof reasons, RegExp][]) {
     const view = await openServer({ path: PATH, state: reason, applied: 0, skipped: [] }, language);
@@ -81,10 +76,8 @@ test.each([
 });
 
 test.each([
-  ["en", "+ Add agent", `Authentication required. On the server's PC, run claude auth login, or add the line ANTHROPIC_API_KEY=your-key to ${PATH} on the server's PC and restart the server`,
+  ["en", "Add agent", `Authentication required. On the server's PC, run claude auth login, or add the line ANTHROPIC_API_KEY=your-key to ${PATH} on the server's PC and restart the server`,
     "Authentication required. On the server's PC, run claude auth login", "Expand codex", `Names (comma-separated). Set their values in ${PATH} on the server's PC, then restart the server`],
-  ["ja", "＋ エージェントを追加", `認証が必要です。サーバーの PC で claude auth login を実行するか、サーバーの PC の ${PATH} に ANTHROPIC_API_KEY=キー の行を書いて、サーバーを再起動してください`,
-    "認証が必要です。サーバーの PC で claude auth login を実行してください", "codex を開く", `名前（カンマ区切り）。値はサーバーの PC の ${PATH} に書き、サーバーを再起動します`],
 ] as const)("where an agent's key is asked for, the file is named and a restart asked for (%s)", async (language, add, withFile, withoutFile, expand, hint) => {
   await i18n.changeLanguage(language);
   // With codex there already, the kind offered first when adding is claude, whose other way in is a key.

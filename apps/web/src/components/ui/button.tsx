@@ -3,42 +3,48 @@ import { cn } from "@/lib/utils";
 import { Slot } from "radix-ui";
 
 /**
- * shadcn's Button. Every button
- * on the screen is this component; a place that draws its buttons smaller or
- * larger passes the difference in `className`. A button's face (FACE: its height,
- * padding, hover fill and words) belongs to every variant but `ref`. Its words
- * are text-sm wherever it stands (a button's words are one step under
- * the body they act on, the same in a dialog, a form and a card); a small
- * control beside text-xs notes passes `text-xs`.
+ * shadcn's Button. Every button on the screen is this component, and its look is decided here: a place that uses it
+ * adds where it stands (margins, width), not how it looks. The same on every screen and device; only the control's
+ * height (--control) is taller on a phone.
  *
- * variant — mock class
- * - default: `.primary` (filled with the ink colour; the main action)
- * - outline: `.outline`
- * - ghost:   a bare `button` (background only on hover)
- * - quiet:  small view and utility actions
- * - ref:    an inline reference that opens content: no face, a link in the sentence (`inline-link`), so its words take
- *           the sentence's size and fold as the sentence's do
- * size — mock class
- * - default: a bare `button`
- * - icon:    `.icon-button` (32px square)
- * - bar:     a head's icon button (the list's ⚙): the 32px square on a computer, 44px on a phone (the reader's head uses HEAD_MARK)
+ * variant
+ * - primary: filled with the accent; the one thing a place is for. Never two in sight of each other.
+ * - outline: a hairline on the surface it stands on; the step that closes or sets aside. Switched on (aria-pressed), an
+ *            accent line on the tint.
+ * - quiet:   no fill, muted words or icon; everything else. Switched on (aria-pressed), it stands on the tint.
+ * - ref:     an inline reference that opens content: no face, a link in the sentence (`inline-link`), so its words take
+ *            the sentence's size and fold as the sentence's do
+ * size
+ * - default: a control's height (--control), words at text-sm; a finger's reach (44px) runs on past it, up and down
+ * - small:   28px, its line included, for what stands inside a band; a finger's reach runs on past it, up and down
+ * - note:    small with words at text-xs, for an action standing among notes: under a list, in a diff's head, beside a
+ *            hint. On a `ref` it is the words alone, for a link whose line around it is larger
+ * - icon:    a square of a control's height round an icon; a finger's reach (44px) runs on past its face
+ * - touch:   44px each way; the single start button of a screen
+ *
+ * A small or note button's reach is 6px past each side (40px in all); where nothing that can be pressed stands above or
+ * below, the place widens it to 44px with `[--touch-room-y:--spacing(2)]`.
  */
-const BASE = "inline-flex cursor-pointer touch-manipulation items-center justify-center rounded-sm border-0 bg-transparent disabled:cursor-default disabled:opacity-38";
-const FACE = "min-h-control-sm gap-1.5 px-2 py-1 text-sm whitespace-nowrap hover:bg-hover";
+const BASE = "inline-flex cursor-pointer touch-manipulation items-center justify-center rounded-control border-0 bg-transparent transition-[background-color,border-color,color,translate] duration-(--motion-fast) ease-out disabled:cursor-default disabled:opacity-38";
+const FACE = "gap-1.5 text-sm whitespace-nowrap";
 
 const VARIANT = {
-  default: [FACE, "border border-solid border-ink bg-ink text-bg hover:border-muted hover:bg-muted hover:text-bg"],
-  outline: [FACE, "border border-solid border-line bg-lit"],
-  ghost: [FACE],
-  quiet: [FACE, "px-1 text-muted hover:text-ink narrow:min-h-8"],
+  primary: [FACE, "border [--frame-line:1px] border-solid border-accent bg-accent font-medium text-on-accent hover:border-accent-hover hover:bg-accent-hover active:translate-y-px disabled:translate-y-0 disabled:hover:border-accent disabled:hover:bg-accent"],
+  outline: [FACE, "border [--frame-line:1px] border-solid border-lit-line bg-(--surface) hover:bg-(--surface-hover) active:bg-[linear-gradient(var(--press),var(--press))] disabled:hover:bg-(--surface) disabled:active:bg-none"],
+  quiet: [FACE, "text-muted hover:bg-hover hover:text-ink active:bg-press disabled:hover:bg-transparent disabled:hover:text-muted aria-pressed:bg-tint aria-pressed:text-ink aria-pressed:hover:bg-tint aria-pressed:active:bg-tint-strong"],
   ref: ["inline-link text-left"],
 } as const;
 
+/* An outline button switched on. Plain classes, not `aria-pressed:` ones, so that a place which marks its picked choice
+   its own way replaces them. */
+const PRESSED_OUTLINE = "border-accent-line bg-tint hover:bg-tint disabled:hover:bg-tint";
+
 const SIZE = {
-  default: "",
-  icon: "w-8 p-0 narrow:min-h-8 narrow:w-8",
-  touch: "min-h-11 min-w-11 narrow:min-h-11",
-  bar: "w-8 p-0 narrow:size-11 narrow:min-h-11",
+  default: "touch-target-y min-h-(--control) px-3 py-1",
+  small: "touch-target-y min-h-control-xs px-2 py-0.5",
+  note: "touch-target-y min-h-control-xs px-2 py-0.5 text-xs",
+  icon: "touch-target size-(--control) flex-none p-0",
+  touch: "min-h-11 min-w-11 px-3 py-1",
 } as const;
 
 type ButtonVariant = keyof typeof VARIANT;
@@ -49,28 +55,23 @@ function buttonBaseClass(variant: ButtonVariant, size: ButtonSize): string {
   const key = `${variant}:${size}`;
   let cached = buttonClassCache.get(key);
   if (!cached) {
-    cached = cn(BASE, ...VARIANT[variant], SIZE[size]);
+    // A reference is words in a sentence: it takes no box.
+    cached = cn(BASE, ...VARIANT[variant], variant !== "ref" ? SIZE[size] : size === "note" && "text-xs");
     buttonClassCache.set(key, cached);
   }
   return cached;
 }
 
 /**
- * A head's icon button: the reader head's copy mark, its list steps, Expand and ×, a related list's ×, and the
- * marks over a table. One face everywhere: a 32px circle, centred on its icon. On a phone the face stays 32px and a
- * finger's 44px reaches 6px round it, so a press never paints a square larger than its neighbours'.
+ * The room between a head's icon buttons standing in a row: the reader head's (its copy, the list steps, Expand and ×)
+ * and the marks over a table. A finger's 44px reaches past each face, so no face may take its neighbour's: 4px with a
+ * mouse; 12px for a finger on a wide screen (32px faces, 6px each way); 8px on a phone (36px faces, 4px each way).
  */
-export const HEAD_MARK = "relative size-8 min-h-8 flex-none rounded-full p-0 narrow:size-8 narrow:min-h-8 narrow:after:absolute narrow:after:-inset-1.5 narrow:after:content-[''] disabled:hover:bg-transparent";
-
-/**
- * The room between a head's marks standing in a row: the reader head's (its copy, the list steps, Expand and ×) and
- * the marks over a table. 4px on a computer; 12px on a phone, the finger's reach round each 32px face (HEAD_MARK).
- */
-export const HEAD_MARK_GAP = "gap-1 narrow:gap-3";
+export const HEAD_MARK_GAP = "gap-1 pointer-coarse:gap-3 narrow:gap-2";
 
 function Button({
   className,
-  variant = "default",
+  variant = "primary",
   size = "default",
   asChild = false,
   ...props
@@ -80,14 +81,13 @@ function Button({
   asChild?: boolean;
 }) {
   const Comp = asChild ? Slot.Root : "button";
-  const base = buttonBaseClass(variant ?? "default", size ?? "default");
+  const base = buttonBaseClass(variant ?? "primary", size ?? "default");
+  const pressed = variant === "outline" && String(props["aria-pressed"]) === "true";
 
   return (
     <Comp
       data-slot="button"
-      data-variant={variant}
-      data-size={size}
-      className={className ? cn(base, className) : base}
+      className={className || pressed ? cn(base, pressed && PRESSED_OUTLINE, className) : base}
       {...props}
     />
   );

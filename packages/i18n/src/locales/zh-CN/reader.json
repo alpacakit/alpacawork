@@ -10,6 +10,8 @@
     "conversationNone": "未接续或压缩"
   },
   "deliverable": {
+    "afterReport": "报告后添加",
+    "beforeTurns": "更早的成果物",
     "history": "版本历史",
     "older": "显示更早的版本",
     "import": "迁移时导入的版本",
@@ -20,9 +22,21 @@
     "compareWhole": "对比整体",
     "readFailed": "无法加载交付物",
     "compareFailed": "无法加载与第 {{n}} 版的比较",
-    "production": "创建信息",
+    "info": "信息",
+    "gitPr": "PR",
+    "gitCommit": "提交",
+    "gitOpen": "在标签页中打开差异",
+    "gitUnavailable": "此版本没有可显示的差异。",
+    "itemList": "交付物项目",
+    "itemTotal_other": "{{count}} 项",
+    "itemSearch": "按名称筛选",
+    "itemSearchClear": "清除筛选",
+    "itemNoMatch": "没有匹配的项目",
+    "previousItem": "上一项",
+    "nextItem": "下一项",
     "open": "打开",
     "openInTab": "在标签页中打开",
+    "openHtmlTab": "在最大化标签页中打开 HTML",
     "openMaximized": "最大化打开",
     "shownInTab": "已在标签页打开",
     "latest": "最新：第 {{n}} 版",
@@ -57,7 +71,11 @@
     "restartPromptReason": "重做原因：",
     "allVersions": "全部",
     "verdictOnly": "仅含判定",
-    "hourBucket": "{{hour}}点档",
+    "intermediateVersions_other": "{{count}} 个中间版本",
+    "itemTurnBase": "与第 {{turn}} 回合的第 {{version}} 版相比",
+    "itemTurnCounts": "已更改 {{changed}} · 新增 {{added}}",
+    "itemChanged": "已更改",
+    "itemAdded": "新增",
     "viewingPastVerdict": "正在查看历史判定（第{{n}}次 {{what}}）",
     "viewingPastState": "正在查看当时的状态（{{state}}）",
     "latestVerdict": "最新：第{{n}}次 {{what}}",
@@ -65,7 +83,8 @@
     "comparePrevious": "上一版（第 {{n}} 版）",
     "compareInitial": "最初版本（第 1 版）",
     "subjects": "检查的成果",
-    "thumbnails": "缩略图"
+    "thumbnails": "缩略图",
+    "none": "没有成果"
   },
   "answer": {
     "chosen": "已选择",
@@ -119,11 +138,18 @@
     "unreadable": "无法识别此文件的字符编码，因此不以表格显示。"
   },
   "diff": {
+    "added": "新增",
+    "collapseLines": "收起",
     "copied": "已复制",
     "deleted": "已删除",
     "line": "第 {{line}} 行",
     "new": "新增",
-    "renamed": "已重命名"
+    "removed": "删除",
+    "renamed": "已重命名",
+    "showChangesOnly": "仅显示变更",
+    "showFull": "显示全文",
+    "showMoreLines_other": "显示其余 {{count}} 行",
+    "showUnchangedLines_other": "显示 {{count}} 行未修改内容"
   },
   "diffCard": {
     "binary": "二进制",
@@ -148,28 +174,18 @@
     "unreadable": "无法读取差异：{{name}}"
   },
   "entries": {
-    "after": "等待",
-    "context": "上下文",
-    "count_other": "{{count}}",
     "dependencies": "依赖",
-    "files": "文件",
-    "history": "历史",
-    "stats": "统计",
-    "waiters": "后续"
+    "history": "历史"
   },
   "family": {
-    "close": "关闭任务树",
-    "count_other": "{{count}} 个任务",
     "deep_other": "向下 {{count}} 层",
     "entry": "任务树",
     "fold": "收起 {{title}} 下的任务",
-    "height": "任务树的高度",
     "here": "当前",
     "more_other": "再显示 {{count}} 个",
     "rowDeep_other": "，向下 {{count}} 层",
     "rowHere": "，当前",
     "rowName": "{{id}} {{title}}，{{state}}",
-    "title": "任务树",
     "tree": "{{title}} 的任务树",
     "unfold": "展开 {{title}} 下的任务"
   },
@@ -223,10 +239,6 @@
       "stopped_before_start": "开始前已停止。",
       "timeout": "已达到时间上限。工作尚未完成。",
       "unknown": "没有记录停止原因。"
-    },
-    "waiting": {
-      "held": "已搁置",
-      "review": "$t(ui:state.waitingReview)"
     }
   },
   "image": {
@@ -296,7 +308,6 @@
     "stopped": "停止"
   },
   "order": {
-    "alsoWaits": "还在等待 {{ids}}",
     "history": {
       "cleared": "已清除开始顺序",
       "previous": "此前：{{ids}}",
@@ -308,14 +319,8 @@
       "waitedMore_other": "后续：{{id}} +{{count}}",
       "waitMore_other": "等待 {{id}} 及另外 {{count}} 个"
     },
-    "onlyThis": "只等待此任务",
     "runEnding": "等待其运行结束",
     "separator": "、",
-    "startedLead": "此任务在以下任务之后开始",
-    "stuck": {
-      "error": "{{id}} 因出错而停止。等它修复并标记为已完成或已停止，且其运行结束后，等待才会结束。",
-      "held": "{{id}} 已搁置。等它取消搁置并标记为已完成或已停止，且其运行结束后，等待才会结束。"
-    },
     "tip": "此任务在等待的任务",
     "waitedTip": "在等待此任务的任务"
   },
@@ -339,8 +344,7 @@
     "updatedAt": "更新于 {{time}}"
   },
   "reader": {
-    "label": "任务全文",
-    "resize": "详情宽度（左右方向键）"
+    "label": "任务全文"
   },
   "readerHeader": {
     "back": "返回",
@@ -522,13 +526,6 @@
     "and": "、",
     "anew": "以新对话开始",
     "answerNotReceived": "尚未收到",
-    "asked": {
-      "none": "请求"
-    },
-    "askedAgain": {
-      "none": "<b>请求修改</b>"
-    },
-    "askedFrom": "请求方",
     "because": {
       "another_ai": "（换由另一个 AI）",
       "asked": "（按请求）",
@@ -538,20 +535,9 @@
       "unresumable": "（上一个对话无法继续）"
     },
     "checklist": {
-      "afterThis": "此请求之后",
-      "clean": "无未提交的更改",
-      "commit": "提交 {{commit}}",
-      "dirty": "有未提交的更改",
-      "dirtyUnknown": "是否有未提交的更改未知",
-      "event": {
-        "added": "添加到检查清单",
-        "excluded": "设为不适用",
-        "reopened": "改回未检查"
-      },
-      "excluded": "不适用 {{n}}",
-      "exit": "退出码 {{code}}",
+      "workTimeNote": "也包含检查以外的工作",
+      "took": "检查用时",
       "follows": "沿用全局检查 {{check}}",
-      "heading": "检查清单",
       "how": {
         "review": "其他 AI 审查",
         "self": "执行 AI 自检",
@@ -561,11 +547,7 @@
       "skillsLabel": "AI 读取的技能",
       "made": "本任务专用的检查",
       "ng": "未通过 {{n}}",
-      "noCommit": "提交未知",
-      "nth": "第 {{n}} 次检查：{{what}}",
-      "ok": "通过 {{ok}}/{{total}}",
       "pass": "通过条件",
-      "passedBefore": "本次请求之前已通过（{{n}} 项）",
       "reasonLabel": "不适用原因",
       "source": {
         "catalog": "已登记的检查 {{check}}",
@@ -583,46 +565,15 @@
         "unchecked": "未检查"
       },
       "timeline": {
-        "bodyUnknown": "未记录正文",
-        "heading": "检查经过",
-        "newestFirst": "最新优先",
         "nthResult": "第{{n}}次 {{what}}",
-        "oldestFirst": "最早优先",
-        "relation": {
-          "answer": "回答",
-          "member_request": "请求",
-          "parent_request": "父任务指示",
-          "run_request": "指示"
-        },
-        "runStart": "开始执行",
-        "show": "显示",
-        "source": "来源",
-        "sourceUnknown": "无法确认来源",
-        "unread": "无法加载补充经过记录（检查结果仍正常显示）",
-        "unreadBody": "无法加载全文",
-        "countResults_other": "结果 {{count}}",
-        "countSaid_other": "往来 {{count}}",
-        "countRuns_other": "执行 {{count}}",
-        "gapBefore": "第{{n}}次之前的经过",
-        "gapBeforeEvent": "“{{what}}”之前的经过",
-        "gapAfter": "之后的经过",
-        "gapAll": "目前的经过"
+        "unread": "无法加载补充经过记录（检查结果仍正常显示）"
       },
-      "times": "{{what}} {{n}} 次",
       "title": "本次请求的检查",
-      "tries": "检查结果",
       "turn": {
-        "none": "所有检查在本次请求之前均已通过",
         "ok": "通过 {{n}}"
       },
       "unchecked": "未检查 {{n}}",
       "unread": "无法加载检查清单",
-      "via": {
-        "api": "AI 报告（API）",
-        "migration": "沿用之前的完成条件",
-        "result": "AI 报告",
-        "test": "运行了测试"
-      },
       "turnView": {
         "targetSection": "↻ 解决・重新确认 ({{n}})",
         "addedSection": "+ 新增 ({{n}})",
@@ -641,8 +592,9 @@
         "checksLabel_other": "检查 {{count}} 项",
         "currentTurn": "进行中",
         "noReport": "无报告",
+        "olderTurns": "更早的回合",
         "loadOlder": "加载更早的回合",
-        "earlier": "更早通过的项目 ({{n}})",
+        "earlier": "更早通过的项目",
         "openCheck": "打开 {{id}} 的详情"
       },
       "taskOnly": "专用",
@@ -664,7 +616,6 @@
       "failed": "因错误结束",
       "interrupted": "中途结束",
       "leftSentBack": "退回后未再修改",
-      "reported": "已报告",
       "sentBack": "再次退回",
       "working": "正在修改"
     },
@@ -772,11 +723,7 @@
     "placedFor": "选用 {{model}} 的理由",
     "placedWhy": "选用此模型的理由",
     "reason": "理由",
-    "reported": {
-      "none": "报告结果"
-    },
     "requestAnswer": "回答了问题“{{title}}”",
-    "requestAt": "{{at}} 的请求",
     "responsible": {
       "released": "负责人已解除",
       "replaced": "负责人已更换"
@@ -846,6 +793,7 @@
       "to": "请求已发送给 {{task}}"
     },
     "stats": {
+      "checksUnrecorded": "未记录用时：",
       "cacheRead": "缓存读取",
       "cacheWrite": "缓存写入",
       "ended": "工作时间和运行次数包含正在进行的运行。令牌、技能和 MCP 仅统计已结束的运行。",
@@ -904,18 +852,30 @@
       "onCompletion": "在完成报告中",
       "question": "问题“{{title}}”"
     },
-    "whole": {
-      "report": "报告全文",
-      "request": "请求全文"
-    },
     "within": "（{{what}}）",
     "work": "工作详情",
     "workUnread": "无法读取工作详情",
-    "you": "你"
+    "you": "你",
+    "legend": {
+      "label": "担当者、线条和记号的说明",
+      "seats": "担当者",
+      "lines": "线条和记号",
+      "working": "工作的时间",
+      "waiting": "等待的时间",
+      "compacted": "压缩了对话",
+      "anew": "开始了新对话",
+      "live": "仍在工作",
+      "handover": "交出了请求、回答等",
+      "report": "做了报告",
+      "question": "提了问题",
+      "record": "留下了记录或决定",
+      "failed": "错误或停止"
+    }
   },
   "viewer": {
     "collapsePanel": "折叠面板",
     "binary": "不是文本文件，无法打开",
+    "browser": "浏览器",
     "cannotOpen": "此文件无法打开",
     "close": "关闭（Esc）",
     "copy": "复制",
@@ -926,6 +886,7 @@
     "inGitFolder": "位于 git 自身的文件夹内，无法打开",
     "label": "差异和文件",
     "missing": "文件不存在",
+    "openInBrowser": "在浏览器中打开",
     "outside": "位于项目登记的工作文件夹之外，无法打开",
     "rendered": "预览",
     "shared": "与其他位置共用内容，无法打开",

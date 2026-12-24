@@ -26,13 +26,13 @@
       "edited": "<open>{{id}}</open> を更新しました",
       "notBadge": "（選択中の {{id}} とは別の自動化です）"
     },
+    "checkingSetup": "確認中",
     "clear": "会話を消去",
     "clearAbout": "メッセージとメモを削除します。元に戻せません",
     "clearConfirm": "もう一度押して消去",
     "clearFailed": "会話を削除できませんでした。",
     "clearingHint": "会話を削除中",
     "clearUnknown": "会話を削除できたか確認できません。",
-    "complete": "このタスクを完了にする",
     "completeHint": "{{id}}を完了にします",
     "conflict": "同じIDで別の内容が届いています",
     "context": {
@@ -46,7 +46,7 @@
     "coordinatorAiChanged": "コーディネーター AI が変更されたため、送信を中止しました。スキルを確認して再送信してください",
     "copyAnswer": "返答をコピー",
     "deliveryRefused": "エージェントが受け取れなかったため、列で待っています。",
-    "done": "完了",
+    "done": "タスクを完了",
     "draft": "下書き",
     "earlierCount_other": "以前のメッセージ {{count}}件",
     "earlierFailed": "読めませんでした。",
@@ -81,6 +81,8 @@
     "foldHint": "会話を閉じる（Esc）",
     "goToReply": "元の返答へ",
     "handoff": {
+      "changed": "{{task}} を更新",
+      "created": "{{task}} を作成",
       "none": "タスクへの指示なし",
       "openTask": "タスクを開く",
       "openTaskNamed": "{{task}} のタスクを開く",
@@ -151,6 +153,7 @@
     "returnFromReply": "{{time}} の発言へ戻る",
     "seconds_other": "{{count}}秒",
     "send": "送信",
+    "sendAnswer": "回答を送信",
     "sendFailed": "送れませんでした。もう一度お試しください。",
     "sendNow": "今すぐ送信",
     "sendNowFailed": "送信できませんでした。列で待っています。",
@@ -207,7 +210,7 @@
     "withdrawRestoredUnknown": "入力欄に戻しました。前の実行結果は確認できません。",
     "withdrawStarted": "処理がすでに開始されているため取り消せませんでした。",
     "withdrawUnknown": "取り消し結果を確認できません。",
-    "working": "{{words}} {{seconds}}s",
+    "workSeconds": "{{seconds}}s",
     "you": "あなた"
   },
   "copied": "コピーしました",
@@ -307,6 +310,8 @@
     "placeholder": "作業の依頼も設定の変更も、すべてここで",
     "placeholderAutomation": "{{id}} の変更や質問を入力（例：実行時刻を8時半に変えて）",
     "placeholderAutomations": "自動化の作成・変更を指示（例：毎朝9時に確認待ちのタスクをまとめて報告する自動化を作成して）",
+    "placeholderResult": "続きを頼む・聞く",
+    "resultOf": "{{time}} の結果",
     "placeholderContinue": "指示で続きから進みます",
     "placeholderFolded": "依頼はすべてここから",
     "placeholderProject": "このプロジェクト関連の指示・質問",
@@ -318,7 +323,9 @@
     "recording": "録音中",
     "remove": "削除",
     "shrink": "入力欄を狭める",
+    "skillLimitReached": "このエージェントではメッセージごとにスキルは1つです。別のスキルを使うには、選んだスキルを外してください。",
     "skillReasons": {
+      "invocation": "このエージェントでは、入力欄からスキルを名指しで呼び出せません",
       "launch": "この起動設定のスキル一覧には対応していません",
       "limit": "スキル一覧の読み取り上限を超えました",
       "managed": "組織のスキル設定を確かめられません",
@@ -347,6 +354,11 @@
     "viewing": "表示中"
   },
   "loading": "読み込み中",
+  "resume": {
+    "autoResumed": "自動で続行",
+    "exhausted": "自動続行を {{tries}} 回試しましたが、そのたびに上限で止まりました。続けるときは「同じ AI で続行」を押してください。",
+    "scheduled": "{{when}} に同じ AI で自動続行します。"
+  },
   "role": {
     "coordinator": "コーディネーター",
     "coordinatorDescription": "あなたの代わりにエージェントを束ねる役"
@@ -395,7 +407,7 @@
       "depth": "依頼が深さの上限に達しました。結果を確認し、必要なら新しい指示を送ってください",
       "failed": "エージェントの実行がエラーで停止したか、報告せずに終了しました。続行するか中止するかを選択してください",
       "limit_other": "自動実行の上限に達したため停止しました（{{count}} 件）",
-      "noProfile": "エージェントの起動設定がありません。設定を確認して指示を送ってください",
+      "noProfile": "担当の起動設定がありません",
       "notResumable": "エージェントの前の会話は続けられません。新しい会話への指示を送ってください",
       "refused": "続きの依頼が受け付けられませんでした。理由を確認して新しい指示を送ってください",
       "responsibleUnavailable": "責任者への依頼を始められません。責任者の有無と起動設定を確かめて、指示を送り直してください",
@@ -403,7 +415,8 @@
     },
     "retry": "同じ AI で続行",
     "stop": "中止",
-    "switch": "別の AI で続行"
+    "switch": "別の AI で続行",
+    "taskSettings": "担当の AI 設定"
   },
   "undo": {
     "offer": {
@@ -467,25 +480,15 @@
     "web": "ウェブ検索"
   },
   "inbox": {
-    "railLabel": "プロジェクトと設定",
-    "railPin": {
-      "pin": "サイドバーを固定",
-      "unpin": "固定を解除"
-    },
-    "allProjects": "すべてのプロジェクト",
-    "notifySection": "通知",
-    "notifySettings": "通知の詳細設定…",
-    "howItWorks": "役割の説明",
-    "projectSettings": "プロジェクト設定…",
-    "allSettings": "すべての設定…",
     "view": {
       "inbox": "タスク",
       "analysis": "分析",
-      "automations": "自動化"
+      "automations": "自動化",
+      "changes": "変更履歴"
     },
     "otherHeading": "その他のタスク",
-    "searchOpen": "検索",
     "searchClose": "検索を閉じる",
+    "moreActions": "その他の操作",
     "right": {
       "ok": "OK {{n}}",
       "ng": "NG {{n}}"
@@ -497,6 +500,7 @@
       "splitDown": "同じ列の下に分けて置く",
       "reopen_other": "{{name}}を開き直す（{{count}}件）",
       "showHidden_other": "隠れているタブ{{count}}件。最も近いタブまで移動",
+      "tucked_other": "隠れているタブ{{count}}件",
       "dropHere": "ここに並べる",
       "dropUp": "上に分けて置く",
       "dropDown": "下に分けて置く",
@@ -513,8 +517,19 @@
       "history": "履歴",
       "historyUpdated": "履歴に新着",
       "close": "{{name}}を閉じる",
-      "checklistTab": "チェック詳細",
-      "emptyCheck": "チェック項目が見つかりません"
+      "checklistTab": "チェック履歴",
+      "emptyCheck": "チェック項目が見つかりません",
+      "add": "タブを追加",
+      "shown": "表示中",
+      "count_other": "{{count}}件",
+      "taskCount_other": "このタスクと配下 {{count}}件",
+      "scope": {
+        "label": "表示する範囲",
+        "task": "このタスク",
+        "tree": "このタスクと配下",
+        "all": "すべて"
+      },
+      "wholeApp": "アプリ全体"
     },
     "page": {
       "stats": "統計",
@@ -548,14 +563,15 @@
         "waitsFor": "待ち先",
         "waiter": "後続",
         "done": "前提"
+      },
+      "changes": {
+        "git_other": "PR・コミット {{count}}件"
       }
     },
     "side": "概要",
     "history": "履歴",
     "nothingChosen": "タスクが選択されていません",
     "none": "ありません",
-    "emptyTitle": "タスクを選択すると履歴が表示されます",
-    "others_other": "その他 {{count}}",
-    "runningFolded_other": "作業中 {{count}}件を開く"
+    "emptyTitle": "タスクを選択すると履歴が表示されます"
   }
 }

@@ -24,6 +24,7 @@ export * from './history-conversation.js';
 export * from './history-turns.js';
 export * from './request-heading.js';
 export * from './personal-settings.js';
+export * from './scoped-settings.js';
 export * from './snippets.js';
 export * from './update-status.js';
 export * from './presence.js';
@@ -39,7 +40,7 @@ export * from './telemetry.js';
 export * from './jev-settings.js';
 export * from './report-layout.js';
 
-export { projectColorSchema } from '@alpacawork/raw/project-settings';
+export { MAX_PROJECT_ALIAS_LENGTH, projectAliasSchema, projectColorSchema } from '@alpacawork/raw/project-settings';
 
 export * from './agent-settings.js';
 export * from './agent-limits.js';
@@ -47,6 +48,9 @@ export * from './agent-context.js';
 export * from './ai-stack.js';
 export * from './agent-launch.js';
 export * from './agent-selection.js';
+export * from './agent-model-list.js';
+export * from './model-pricing.js';
+export * from './bundled-agent-models.js';
 export * from './first-run.js';
 export * from './skill-offers.js';
 export * from './project.js';
@@ -55,3 +59,7 @@ export * from './checklists.js';
 export * from './deliverables.js';
 
 export * from './model-rules.js';
+export * from './model-row-edits.js';
+export * from './change-history.js';
+export * from './change-reason.js';
+export * from './resume-continuation.js';

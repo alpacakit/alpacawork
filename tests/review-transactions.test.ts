@@ -55,7 +55,7 @@ async function shownReview(root: string, taskId: string) {
 }
 
 test('the user confirms a review once: a retry changes nothing and other words under its ID are refused', async t => {
-  const h = await setupReview(t, { userRequested: true }), reports = new TaskReportService(h.root);
+  const h = await setupReview(t, { userRequested: true });
   const input = { ...confirmation(h), title: 'Approved with a reason' };
   const first = await approve(h, input);
   assert.deepEqual(await approve(h, input), first);
@@ -296,7 +296,7 @@ test('HTTP send-back rejects a stale Task hash without saving a Request', async 
 });
 
 test('the ball, task get and the check keep the submitted Run and never replace it with a later head', async t => {
-  const h = await setupReview(t, { userRequested: true }), reports = new TaskReportService(h.root);
+  const h = await setupReview(t, { userRequested: true });
   assert.deepEqual(await shownReview(h.root, h.task.id), { ball: h.reviewRun, taskGet: h.reviewRun });
   // A later Run of the responsible's conversation: until it finishes there is nothing to decide on.
   const store = new RunStore(h.root, { busyTimeoutMs: 0 });
@@ -317,7 +317,7 @@ test('the ball, task get and the check keep the submitted Run and never replace 
 });
 
 test('the reviewed Run is the seat\'s latest owner Run, as the ball reads it: a worker Run of its placement is not it', async t => {
-  const h = await setupReview(t, { userRequested: true }), reports = new TaskReportService(h.root);
+  const h = await setupReview(t, { userRequested: true });
   // A worker Run of the responsible's placement after the reviewed one, as one it ran before it took the seat.
   const store = new RunStore(h.root, { busyTimeoutMs: 0 });
   t.after(() => store.close());

@@ -11,7 +11,6 @@ import type { Tally } from '../agents/adapters/tally.js';
 import { tokenTotal } from '../receiver/history-turn-work.js';
 import { excerpt, reportWords } from '../receiver/history-turn-words.js';
 import type { PublishedFrame, RecordsReader } from '../receiver/projection-contract.js';
-import { messageRowOf } from '../receiver/record-queries.js';
 import { calendar, inDays, makeHead } from './calendar.js';
 import { accumulatorAt, metricDays } from './daily-metrics.js';
 import { pageBytes, pageOf } from './paging.js';
@@ -95,7 +94,8 @@ function detail(index: TurnIndex, turn: Turn, input: AnalysisTurnInput, includes
     const request = requests.find(request => request.id === input.job);
     if (request) return { source: request.author.kind === 'human' ? 'user' : 'request', text: records.requestBodies([request.id]).get(request.id)! };
     if (origin.id === input.job) return { source: 'user', text: origin.text };
-    throw new Problem(PROBLEM_CODE.notFound, 'Request does not exist on this turn');
+    throw new Problem(PROBLEM_CODE.notFound, 'Request does not exist on this turn', undefined,
+      { reason: { kind: 'request_does_not_exist' } });
   }
   const bodies = records.requestBodies(requests.map(request => request.id));
 
@@ -522,9 +522,11 @@ function scopeSetup(records: RecordsReader, input: AnalysisTurnsInput, ownProjec
     const meta = records.summary(id);
     return meta?.kind === 'task' && meta.lifecycle !== 'deleted';
   };
-  if (input.task && !isTask(input.task)) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist in the analysis scope');
+  if (input.task && !isTask(input.task)) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist in the analysis scope', undefined,
+    { reason: { kind: 'task_outside_selected_project' } });
   if (input.task && !allows(records.projectOf(input.task)))
-    throw new Problem(PROBLEM_CODE.forbidden, 'Task is outside the analysis scope');
+    throw new Problem(PROBLEM_CODE.forbidden, 'Task is outside the analysis scope', undefined,
+      { reason: { kind: 'task_outside_selected_project' } });
   const scope = input.task ? new Set(input.scope === 'subtree' ? [input.task, ...records.subtree(input.task)] : [input.task]) : null;
   const includes = (id: string) => scope === null || scope.has(id);
   return { project, allows, isTask, includes };
@@ -539,33 +541,12 @@ function answerTurns(
   const { turn: id, job, ...selection } = input;
   if (id) {
     const turn = index.turns.get(id);
-    if (!turn || ![...turn.tasks].some(includes)) throw new Problem(PROBLEM_CODE.notFound, 'Turn does not exist in the analysis scope');
+    if (!turn || ![...turn.tasks].some(includes)) throw new Problem(PROBLEM_CODE.notFound, 'Turn does not exist in the analysis scope', undefined,
+      { reason: { kind: 'turn_does_not_exist' } });
     return detail(index, turn, { ...selection, turn: id, job }, includes, models, now, records);
   }
   if (input.view === 'activity') return turnActivity(index, selection, includes, project, input.timeZone ?? timeZone, now, slices);
   return list(index, selection, includes, project, ownProject, input.timeZone ?? timeZone, records, now, models, tallies, slices);
-}
-
-/** Reference whole-scope turn read without unit reuse or cached message rows, used to check fragment equivalence. */
-export async function readFullAnalysisTurns(
-  frame: PublishedFrame, input: AnalysisTurnsInput, ownProject: string | null, timeZone: string,
-  models: ReadonlyMap<string, string>, tallies: ReadonlyMap<string, Tally>,
-): Promise<AnalysisTurnsView | AnalysisTurnsActivityView> {
-  const { records } = frame, slices = new Slices(20);
-  const { project, allows, isTask, includes } = scopeSetup(records, input, ownProject);
-  const materials: TurnMaterial[] = [];
-  const referenced = new Set<string>();
-  for (const id of records.taskIds()) {
-    if (isTask(id) && allows(records.projectOf(id))) {
-      const material = turnMaterial(records.recordParts(id, analysisParts)!);
-      materials.push(material);
-      for (const message of turnMessages(material)) referenced.add(message);
-      if (slices.due) await slices.pause();
-    }
-  }
-  const view = await slices.finish(messageView(records, referenced, allows, id => messageRowOf(records, id)));
-  const index = await slices.finish(turnIndex(records, { materials, runs: view.trials }, view));
-  return answerTurns(records, index, input, project, ownProject, includes, timeZone, models, tallies, slices);
 }
 
 /**
@@ -850,7 +831,13 @@ export class AnalysisTurnReader {
     return read(index, scope, slices);
   }
 
-  drillActivity(frame: PublishedFrame, input: AnalysisListInput, ownProject: string | null, zone: string) {
+  drillActivity(
+    frame: PublishedFrame,
+    input: AnalysisListInput,
+    ownProject: string | null,
+    zone: string,
+    resolveHistoryTurn?: (task: string, origin: string, at: string) => Promise<string | undefined>,
+  ) {
     const { project, period, end, from, to, timeZone = zone, task } = input;
     const selection = { project, period, end, from, to, timeZone };
     return this.withIndex(frame, selection, ownProject, async (index, scope, slices) => {
@@ -877,7 +864,14 @@ export class AnalysisTurnReader {
       }
       if (input.tab === 'turns') {
         rows.sort((a, b) => b.from.localeCompare(a.from) || a.turn.localeCompare(b.turn));
-        return { tab: 'turns' as const, ...drillPage(head, input, rows, row => row.turn) };
+        const page = drillPage(head, input, rows, row => row.turn);
+        if (!resolveHistoryTurn) return { tab: 'turns' as const, ...page };
+        const resolved = [];
+        for (const row of page.rows) {
+          const historyTurn = await resolveHistoryTurn(row.task, row.turn, row.from);
+          resolved.push(historyTurn ? { ...row, historyTurn } : row);
+        }
+        return { tab: 'turns' as const, ...page, rows: resolved };
       }
       return taskDrillPage(head, input, tasks.values());
     });

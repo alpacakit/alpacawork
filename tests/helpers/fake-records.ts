@@ -11,7 +11,7 @@ import type { ProjectionVersion } from '@alpacawork/contract/control';
 import { recordVersionOf } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import type { RecordsReader, TaskBundle } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import { messageRowOf } from '@alpacawork/backend/test-dist/receiver/record-queries.js';
-import { runErrorCauseOfTask, summarizeTask, taskFactOf } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
+import { summarizeTask, taskFactOf } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
 import { record } from '../runs-fixtures.ts';
 
 export const time = (minute: number) => `2026-10-19T09:${String(minute).padStart(2, '0')}:00.000Z`;
@@ -75,7 +75,7 @@ export function records(bundles: readonly TaskBundle[], extras: Extras = {}): Re
       return bundle && summarizeTask(bundle);
     },
     taskFact: (id, fact) => taskFactOf(byId.get(id), fact),
-    runErrorCause: (id, run) => runErrorCauseOfTask(byId.get(id), run),
+    runErrorCause: (id, run) => byId.get(id)?.runFiles?.get(run)?.errorCause,
     bundle: id => byId.get(id),
     recordParts: id => byId.get(id),
     recordVersion: id => recordVersionOf(byId.get(id)),
@@ -117,7 +117,7 @@ export function records(bundles: readonly TaskBundle[], extras: Extras = {}): Re
     coordinatorRun: () => undefined,
     catalog: () => new Map(),
     schemaOf: () => ({ fields: [], from: null }),
-    seatSettings: () => ({ profiles: new Set(['fake']), automaticLimit: 20 }),
+    seatSettings: () => ({ profiles: new Set(['fake']), automaticLimits: { global: 20, projects: {} } }),
     // Treat every fixture project as listed for scoped searches.
     shelf: () => ({ listed: new Set([...byId.keys()].filter(id => kind(id) === 'project')) }) as unknown as ReturnType<RecordsReader['shelf']>,
     environment: () => ({ root: '/workspace', profiles: [], attachmentBytes: 0, errors: [], writable: true }),

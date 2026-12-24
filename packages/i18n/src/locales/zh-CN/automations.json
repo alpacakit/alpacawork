@@ -13,10 +13,28 @@
     "cliDetails": "CLI 调用方法",
     "hookDetails": "接收网址和调用方法",
     "madeTasks_other": "创建的任务（{{count}}个）",
-    "ai": "AI"
+    "ai": "AI",
+    "stats": "累计运行"
   },
   "actions": {
     "disable": "关闭"
+  },
+  "approval": {
+    "alwaysSkip": "此自动化以后无需确认直接切换",
+    "auto": "无需确认",
+    "followGlobal": "与全局相同（{{value}}）",
+    "followProject": "与“{{project}}”相同（{{value}}）",
+    "globalHint": "当 AI 修改自动化时，在你确认前仍会继续运行旧版本。即使关闭，新增权限或发送目标的修改仍需确认。",
+    "globalLabel": "确认自动化的新版本后再切换",
+    "inherit": "与上级设置相同",
+    "manual": "需先确认",
+    "permissionRequired": "此次修改新增了权限或发送目标，因此需要确认。",
+    "projectLabel": "自动化新版本的确认方式",
+    "rowLabel": "新版本确认",
+    "globalDialogTitle": "要更改自动化新版本确认设置吗？",
+    "dialogTitle": "要更改 {{id}}“{{name}}”的新版本确认设置吗？",
+    "dialogConfirm": "更改",
+    "projectHint": "当 AI 修改自动化时，在你确认前仍会继续运行旧版本。即使选择“无需确认”，新增权限或发送目标的修改仍需确认。"
   },
   "ai": {
     "agent": "智能体运行：{{ai}}",
@@ -30,7 +48,6 @@
     "stopping": "正在停止"
   },
   "band": {
-    "acknowledgeOn": "确认意见后开启",
     "aiUnavailable": "无法使用 {{ai}}。",
     "awaitingTitle": "有新版本（{{time}}）",
     "beforeNewTitle": "开启新版本之前",
@@ -46,12 +63,11 @@
     "diff": "查看差异",
     "direct": "直接执行的操作",
     "directNote": "程序直接执行的操作无法阻止。",
-    "discard": "丢弃新版本",
+    "discard": "丢弃",
     "instruction": "委托内容：{{text}}",
     "intentNothing": "没有创建任务或对外发送等操作",
     "madeByAsk": "委托内容：“{{words}}”",
     "readRuns": "查看历史",
-    "review": "AI 审查",
     "switchVersion": "切换到新版本",
     "tried": "试运行结果",
     "turnOn": "开启",
@@ -77,12 +93,12 @@
     "scope": "显示 {{active}} 个已开启的定时执行"
   },
   "code": {
+    "compare": "比较",
     "compareLive": "与运行中的版本比较",
     "entry": "主文件",
     "failed": "无法加载文件",
     "noDiff": "代码没有变更",
     "running": "运行中",
-    "timeLimit": "时间上限 {{duration}}",
     "versionNumber": "第 {{number}} 版",
     "versions": "切换版本",
     "versionsFailed": "无法加载版本列表"
@@ -217,7 +233,8 @@
   "mark": {
     "awaiting": "新版本",
     "draft": "草稿",
-    "off": "关闭"
+    "off": "关闭",
+    "on": "开启"
   },
   "next": {
     "other": "{{date}} {{time}}",
@@ -270,7 +287,9 @@
   },
   "pane": {
     "about": "概览",
-    "code": "代码"
+    "code": "代码",
+    "log": "运行历史",
+    "changes": "变更"
   },
   "reason": {
     "consecutive_failures": "已连续失败 3 次。",
@@ -278,24 +297,15 @@
     "withDetail": "{{reason}}{{detail}}",
     "builtinAiUnavailable": "从指示中提取规则需要已启用的 AI。"
   },
-  "review": {
-    "close": "收起",
-    "must": "需修改：{{text}}",
-    "note": "意见：{{text}}",
-    "ok": "无意见",
-    "open": "查看详情",
-    "running": "AI 审查中…",
-    "unavailable": "无法审查（AI 未能运行）",
-    "noRequiredFixes": "无需修改"
-  },
   "runs": {
+    "title": "运行历史",
     "arrived": "接收数据",
     "detailFailed": "无法加载此次运行的详情",
     "didFor": "执行内容",
     "didNothing": "无",
     "empty": "暂无运行记录",
     "error": "错误",
-    "failed": "无法加载历史",
+    "failed": "无法加载自动化的运行历史",
     "folded_other": "（{{count}} 次）",
     "input": {
       "failed": "无法加载参考数据",
@@ -307,8 +317,7 @@
     },
     "judged": "AI 调用",
     "noLine": "—",
-    "output": "查看输出末尾",
-    "outputHide": "隐藏输出末尾",
+    "output": "输出末尾",
     "pending_other": "{{count}} 次外部调用正在等待，就绪后将合并执行 1 次。",
     "reason": {
       "aborted": "操作已中止",
@@ -342,7 +351,6 @@
       "program_start_failed": "未能启动程序",
       "program_timeout": "达到时间上限后停止",
       "program_unavailable": "当前环境无法运行该程序",
-      "review_unavailable": "未能完成 AI 审查",
       "run_cancelled": "因被关闭、修改或停止而中止",
       "schedule_expired": "已过预定时间",
       "signal_expired": "等待超过 7 天已失效",
@@ -373,19 +381,23 @@
     "dayDone_other": "完成 {{count}}",
     "dayRunning_other": "运行中 {{count}}",
     "dayStopped_other": "已停止 {{count}}",
-    "filterCount_other": "{{label}} {{count}}"
+    "filterCount_other": "{{label}} {{count}}",
+    "emptyTask": "此任务及子任务没有运行过自动化",
+    "details": "执行详情"
   },
   "schedule": {
     "custom": "按设定时间（{{cron}}）",
+    "date": "{{date, datetime(month: long; day: numeric; timeZone: UTC)}}",
     "daily": "每天 {{times}}",
     "everyHours_other": "每 {{count}} 小时（第 {{minute}} 分）",
     "everyMinutes_other": "每 {{count}} 分钟",
     "hourly": "每小时第 {{minute}} 分",
-    "monthly": "每月 {{day}} 日 {{times}}",
+    "monthly_other": "每月{{day}}日 {{times}}",
     "partsJoin": "、",
     "weekdays": "工作日 {{times}}",
     "weekends": "周末 {{times}}",
     "weekly": "每周{{days}} {{times}}",
+    "yearly": "每年{{dates}} {{times}}",
     "zone": "{{text}}（{{zone}}）"
   },
   "signal": {
@@ -488,7 +500,6 @@
     "previewFailed": "无法检查将执行的操作。",
     "scheduleNow": "现在立即试运行一次，无需等待预定时间。",
     "startFailed": "无法开始试运行。",
-    "title": "试运行「{{name}}」",
     "which": "测试事件",
     "willAsk": "创建 {{number}} 个任务并委托 AI",
     "willComment": "向任务添加记录",
@@ -500,6 +511,10 @@
     "willSend": "发送给{{names}}",
     "write": "手动输入 JSON",
     "writeLabel": "试运行数据（JSON）"
+  },
+  "toggleDialog": {
+    "enableTitle": "确定要开启 {{id}}“{{name}}”吗？",
+    "disableTitle": "确定要关闭 {{id}}“{{name}}”吗？"
   },
   "weekday": {
     "0": "日",
@@ -524,7 +539,7 @@
     "savedBy": "由 alpacawork 保存",
     "badge": "内置",
     "about": "此自动化内置于 alpacawork。",
-    "notice": "已添加内置自动化“从重复指示中提议规则”。它会统计指示中反复出现的规则，同一规则达到 3 次时提议添加到项目准则或检查清单。",
+    "notice": "已添加内置自动化“从重复指示中提议规则”。",
     "dismiss": "关闭",
     "changed": "更新会保留你的修改。如需还原，请选择由 alpacawork 保存的版本并还原。",
     "configureAi": "在 AI 设置中启用智能体后，再开启此自动化。",
@@ -534,11 +549,10 @@
     "failedCount_other": "{{count}} 个失败",
     "awaitingCount_other": "{{count}} 个新版本",
     "otherCount_other": "{{count}} 个待处理",
+    "questionCount_other": "{{count}} 个提问",
+    "reviewCount_other": "{{count}} 个待验收",
+    "aiLimit": "AI 已达每日上限（至 {{time}}）",
     "openList": "打开列表"
-  },
-  "taskRuns": {
-    "label": "此任务触发的自动化",
-    "more_other": "显示其余 {{count}} 条自动化记录"
   },
   "filter": {
     "all": "全部",
@@ -610,14 +624,16 @@
     "runCount_other": "{{count}} 次"
   },
   "search": {
-    "placeholder": "按名称、ID 或条件搜索自动化",
-    "label": "搜索自动化"
+    "inputLabel": "按名称、ID 或条件搜索自动化",
+    "label": "搜索自动化",
+    "placeholder": "搜索"
   },
   "stats": {
     "calls": "调用次数",
     "duration": "总运行时间",
     "tokens": "总 Token 数",
-    "underSecond": "不足 1 秒"
+    "underSecond": "不足 1 秒",
+    "none": "尚未运行"
   },
   "runTab": {
     "inTask": "在 {{task}} 上的执行",
@@ -656,5 +672,35 @@
       "control": "<b>可在列表中直接切换启停。</b>打开条目可查看概览、代码、历史和测试运行。草稿和新版本需在详情面板确认后再启用。",
       "safeStart": "<b>创建的自动化需确认后再启用。</b>新建项会先保存为草稿，可查看代码并测试运行。"
     }
+  },
+  "results": {
+    "choice": {
+      "label": "结果的通知方式",
+      "button": "结果：{{choice}}",
+      "urgent": "仅通知紧急结果",
+      "urgentHint": "紧急结果会通知到手机，其余显示在“自动化”标签页",
+      "list": "不通知",
+      "listHint": "紧急结果也只显示在“自动化”标签页",
+      "history": "不在列表中显示",
+      "historyHint": "结果只保留在执行历史中",
+      "always": "无论选哪项，失败和待你验收的任务都会通知"
+    },
+    "unread_other": "{{count}} 次未读",
+    "unreadMark": "有未读",
+    "empty": "还没有结果。自动化返回报告，或委托需要你验收的任务后，会显示在这里。"
+  },
+  "aiLimit": {
+    "title_other": "所有自动化的 AI 调用合计已达每日上限（{{count}} 次）。",
+    "body": "在 {{time}} 之前，自动化无法调用 AI。任务的 AI 和不使用 AI 的自动化会继续运行。"
+  },
+  "changes": {
+    "made": "所做的变更",
+    "settings": "设置变更",
+    "run": "第 {{number}} 次运行的变更",
+    "allRuns": "显示所有运行",
+    "emptyMade": "此自动化创建的任务没有变更",
+    "emptyRun": "本次运行创建的任务没有变更",
+    "emptySettings": "没有设置变更",
+    "ofRun_other": "本次运行的变更 {{count}} 项"
   }
 }

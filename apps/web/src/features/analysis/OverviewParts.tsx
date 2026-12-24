@@ -27,21 +27,24 @@ export function InfoCard({ name, children }: { name: string; children: ReactNode
   });
   return <Popover open={shown} onOpenChange={setShown}>
     <PopoverTrigger
+      asChild
       {...hover.handlers}
       type="button"
       onFocus={event => { if (!narrow && event.currentTarget.matches(":focus-visible")) setShown(true); }}
       onClick={event => { if (!narrow && event.currentTarget.matches(":focus-visible")) event.preventDefault(); }}
       aria-label={t("overview.infoLabel", { name })}
-      className="grid size-7 shrink-0 place-items-center rounded-full text-muted hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-ink">
-      <span aria-hidden="true" className="text-base">ⓘ</span>
+    >
+      <Button variant="quiet" size="icon" className="shrink-0">
+        <Icon name="info" className="size-4" />
+      </Button>
     </PopoverTrigger>
     <PopoverContent ref={card} onPointerEnter={hover.cancel} onPointerLeave={narrow ? undefined : hover.leave}
       onOpenAutoFocus={event => { if (!narrow) event.preventDefault(); }}
       onCloseAutoFocus={event => { if (!narrow) event.preventDefault(); }}>
       <div className="flex items-start justify-between gap-3">
         <div className="font-semibold">{name}</div>
-        <Button type="button" variant="ghost" size="icon" aria-label={t("overview.closeInfo")}
-          className="-me-1 -mt-1 size-7" onClick={() => setShown(false)}><Icon name="close" className="size-3" /></Button>
+        <Button type="button" variant="quiet" size="icon" aria-label={t("overview.closeInfo")}
+          className="-me-1 -mt-1" onClick={() => setShown(false)}><Icon name="close" className="size-3" /></Button>
       </div>
       <div className="mt-1 space-y-2 text-sm text-soft">{children}</div>
     </PopoverContent>
@@ -62,13 +65,18 @@ export function BlockTitle({ name, info }: { name: string; info?: ReactNode }) {
   </div>;
 }
 
-export function Figure({ label, value, open }: { label: ReactNode; value: ReactNode; open?: () => void }) {
+/** A named number. A count that can open its tasks passes `open` even while it has none, so its row keeps one height. */
+export function Figure(props: { label: ReactNode; value: ReactNode; open?: () => void }) {
+  const { label, value, open } = props;
   const id = useId();
-  return <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 py-0.5 text-sm">
-    <span id={id} className="min-w-0 text-muted">{label}</span>
+  const number = "min-w-0 text-end font-medium tabular-nums [overflow-wrap:anywhere]";
+  const room = "min-h-7 pointer-coarse:min-h-9";
+  return <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_fit-content(60%)] items-baseline gap-x-1 py-0.5 text-sm">
+    <span id={id} className="min-w-0 text-muted [overflow-wrap:anywhere]">{label}</span>
     {open ? <button type="button" onClick={open} aria-labelledby={`${id} ${id}-value`}
-      className={cn(OPEN, "min-h-6 font-medium tabular-nums")}><span id={`${id}-value`}>{value}</span><OpenMark /></button>
-      : <span className="font-medium tabular-nums">{value}</span>}
+      className={cn(OPEN, number, room, "grid grid-cols-[minmax(0,1fr)_auto]")}>
+      <span id={`${id}-value`} className="min-w-0 whitespace-normal">{value}</span><OpenMark />
+    </button> : <span className={cn(number, "pe-4", "open" in props && room)}>{value}</span>}
   </span>;
 }
 

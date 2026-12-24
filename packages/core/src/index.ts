@@ -6,12 +6,11 @@ export type { HostFacts, HostReading, HostMeasurement, ProcessStat } from './pla
 export * from './immutable-files.js';
 export * from './platform/process-identity.js';
 export * from './reasons.js';
-export type { CommandPlan, FolderDialog, HostAdapter, HostProcess, ProcessGroup, RunProcess } from './platform/types.js';
+export type { CommandPlan, FolderDialog, HostProcess, ProcessGroup, RunProcess } from './platform/types.js';
 
-export { CleanupFailure, withResources, withResourcesAsync } from './resource-scope.js';
+export { CleanupFailure, withResources } from './resource-scope.js';
 export type { ServiceDefinition, ServiceObservation } from './platform/service-definition.js';
 export { validateService } from './platform/service-definition.js';
 export * from './release-location.js';
-export { shellQuote } from './shell.js';
 export * from './executable.js';
 export * from './text-excerpt.js';

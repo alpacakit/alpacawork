@@ -3,7 +3,7 @@ import { commandPost } from './command-post.ts';
 
 test.use({ isolated: true, fixedTime: false });
 // The read mark has no width of its own (read-store.ts, HomeTaskList's one data-unread): each case runs once, the widths shared between them.
-for (const [width, fail] of [[390, true]] as const) test(`unread dot leaves on the click frame through list updates and ${fail ? 'returns on refusal' : 'stays read after save'} · ${width}`, async ({ page, runtime }, info) => {
+for (const [width, fail] of [[390, true]] as const) test(`the unread mark leaves on the click frame through list updates and ${fail ? 'returns on refusal' : 'stays read after save'} · ${width}`, async ({ page, runtime }, info) => {
   await page.setViewportSize({ width, height: 950 });
   await open(page, runtime);
   // Wait for the baseline's initial save before introducing unread news.
@@ -11,9 +11,14 @@ for (const [width, fail] of [[390, true]] as const) test(`unread dot leaves on t
   const response = await commandPost(page.request, runtime.origin + '/api/commands/task/new', { data: { title: 'Immediate read dot' } });
   expect(response.status()).toBe(200);
   const { task } = await response.json();
-  await page.locator('[data-inbox-open-other]').click();
+  await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
   const row = page.locator(`[data-row="${task.id}"]`);
-  await expect(row.locator('[data-unread]')).toBeVisible();
+  // Weight and ink tell an unread title from a read one.
+  await expect(row.locator('[data-unread]')).toHaveCSS('font-weight', '600');
+  const read = page.locator('[data-row]:not([data-picked]) [data-inbox-row-title]:not([data-unread])').first();
+  await expect(read).toHaveCSS('font-weight', '400');
+  const ink = (title: typeof read) => title.evaluate(element => getComputedStyle(element).color);
+  expect(await ink(read)).not.toBe(await ink(row.locator('[data-unread]')));
   await row.scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath(`before-${width}.png`) });
   let release!: () => void;

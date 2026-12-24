@@ -1,11 +1,12 @@
 import { useTaskReport } from './use-task-report';
+import { createContext } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
 import { useReaderPeople } from "@/data/queries";
 import type { Task } from "@/data/types";
 import type { ReasonedTurn } from "@/domain/lead";
-import { causeSentence, type ErrorCause } from "@/domain/run-labels";
+import { causeSentence, isUsageLimit, type ErrorCause } from "@/domain/run-labels";
 import { problemReasonText } from "@/data/client";
 import { intentAbout, sendIntent, useIntentReady } from "@/features/coordinator/reader-send";
 import { focusCoordinator, intendInDraft, useInputDraftKey, useInputDraftLocked, useInputDraftSelector } from "@/features/coordinator/editor/draft";
@@ -13,6 +14,8 @@ import { hasReaderOperation } from "@/features/coordinator/editor/document";
 import { Icon } from "@/components/ui/icon";
 import { useReaderCard } from "./next-question";
 import { useNow } from "@/state/clock";
+import { AutoResumeLine } from "./AutoResume";
+import { openSettings } from "@/state/dialog-store";
 
 /** A refused wake's code (wakeBlock's), as its words are named; another code is a refusal said in general. */
 const blockKeys: Record<string, string> = {
@@ -22,6 +25,19 @@ const blockKeys: Record<string, string> = {
 
 /** The name a turn's reason is said by: its sentence in the reader (ui:turn.reason) and its short word on a row (tree:status.turn). */
 export const turnReasonKey = (turn: ReasonedTurn) => turn.reason === "blocked" ? blockKeys[turn.code ?? ""] ?? "refused" : turn.reason;
+
+/** The open question whose work details carry the task agent's setup notice. */
+export const TaskSetupQuestionContext = createContext<string | undefined>(undefined);
+
+export function TaskSetupNotice({ blocking = false }: { blocking?: boolean }) {
+  const { t } = useTranslation("ui");
+  return <div data-task-setup={blocking ? "blocking" : "aside"} className={blocking ? "text-turn" : "text-muted"}>
+    <span>{t("turn.reason.noProfile")}</span>{" "}
+    <Button type="button" variant="ref" onClick={() => openSettings("models", "tasksAi")}>
+      {t("turn.taskSettings")}
+    </Button>
+  </div>;
+}
 
 /**
  * A turn's reason in a sentence; only the limit says a count (how many wait behind it), a failure whose cause is
@@ -40,14 +56,16 @@ export const turnSentence = (turn: ReasonedTurn, t: TFunction<"ui">, causeWords?
  * Continue with the same AI, with another AI, or Stop: requests go to the coordinator, Stop reports directly. A failure's
  * known `cause` names what it was.
  */
-export function TurnReason({ turn, task, cause, className }: { turn: ReasonedTurn; task?: Task; cause?: ErrorCause | null; className?: string }) {
+export function TurnReason({ turn, task, cause }: { turn: ReasonedTurn; task?: Task; cause?: ErrorCause | null }) {
   const { t, i18n } = useTranslation("ui");
   const now = useNow();
   const words = turnSentence(turn, t, cause ? causeSentence(cause, t, now, i18n.language) : null);
   const actions = task ? turnActions(turn) : [];
   // The buttons stand on their own row under the sentence, so the sentence keeps its line height to its last line.
-  return <span data-turn-reason={turn.reason} data-turn-cause={turn.reason === "failed" && cause ? cause.cause : undefined} className={className}>
-    {actions.length ? <><span className="block">{words}</span><TurnActions actions={actions} task={task!} /></> : words}
+  return <span data-turn-reason={turn.reason} data-turn-cause={turn.reason === "failed" && cause ? cause.cause : undefined}>
+    {actions.length ? <><span className="block">{words}</span>
+      {turn.reason === "failed" && cause && isUsageLimit(cause.cause) && <AutoResumeLine task={task!} />}
+      <TurnActions actions={actions} task={task!} /></> : words}
   </span>;
 }
 
@@ -77,6 +95,6 @@ function TurnActions({ actions, task }: { actions: readonly TurnAction[]; task: 
   };
   const disabled = (action: TurnAction) => action === "stop" ? !report.ready
     : action === "switch" ? !ready || draftLocked || hasOp : !ready;
-  return <span className="mt-2 flex flex-wrap gap-2">{actions.map((action) => <Button key={action} variant="outline" data-turn-action={action} className="min-h-6 px-2 text-xs"
+  return <span className="mt-2 flex flex-wrap gap-2">{actions.map((action) => <Button key={action} variant="outline" size="small" data-turn-action={action}
     disabled={disabled(action)} onClick={() => press(action)}>{action === "switch" && <Icon name="edit" className="size-3.5" />}{words[action]}</Button>)}</span>;
 }

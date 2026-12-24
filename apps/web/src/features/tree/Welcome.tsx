@@ -5,7 +5,7 @@ import { Sentences } from "@/components/ui/sentences";
 import { useGoingGuide, useGuideScreen } from "@/features/guide/use-guide";
 
 /**
- * The list's place while the scope in view holds no Task at all (counts.tasks; live, finished or shelved): a welcome,
+ * The list's place while the scope in view holds no Task at all (counts.tasks; live, finished or archived): a welcome,
  * one line on what this place is for, and a picture of how work goes (WorkPicture), in one column a little above
  * the middle of the list's place (by the screen's height alone, so it never moves when the input at the foot grows),
  * clear of that input; in a narrow column it starts near the top, so the picture ends above the input. This is the first screen
@@ -46,7 +46,7 @@ function WorkPicture() {
     { name: "own", picture: <OwnPicture />, words: t("welcome.picture.own") },
     { name: "listed", picture: <ListedPicture />, words: t("welcome.picture.listed", { section: t("home.turn") }) },
   ];
-  return <ol data-welcome-picture className="m-0 mt-9 flex list-none items-start justify-center gap-2 p-0 @max-[40rem]/welcome:mt-4 @max-[40rem]/welcome:flex-col @max-[40rem]/welcome:items-stretch @max-[40rem]/welcome:gap-1">
+  return <ol data-welcome-picture className="m-0 mt-8 flex list-none items-start justify-center gap-2 p-0 @max-[40rem]/welcome:mt-4 @max-[40rem]/welcome:flex-col @max-[40rem]/welcome:items-stretch @max-[40rem]/welcome:gap-1">
     {parts.map((part, at) => <li key={part.name} data-welcome-picture-part={part.name} className="contents">
       {/* The arrow centres on the pictures beside it: a box as high as they are, in a wide column. */}
       {at > 0 && <span className={`flex ${PICTURE_HEIGHT} flex-none items-center @max-[40rem]/welcome:h-auto @max-[40rem]/welcome:ml-[3.25rem]`}><Icon name="arrowRight" aria-hidden="true" className="size-4 text-soft @max-[40rem]/welcome:rotate-90" /></span>}
@@ -69,7 +69,7 @@ function Drawing({ children }: { children: ReactNode }) {
 /** The input: a rounded box with a label at its left end and a line of words. */
 function SendPicture() {
   return <Drawing>
-    <rect x="6" y="21" width="108" height="22" rx="11" className="fill-lit stroke-muted" />
+    <rect x="6" y="21" width="108" height="22" rx="11" className="fill-surface stroke-muted" />
     <rect x="13" y="27" width="28" height="10" rx="3" className="fill-ink/12 stroke-none" />
     <path d="M48 32h36" className="stroke-soft" />
   </Drawing>;
@@ -78,9 +78,9 @@ function SendPicture() {
 /** The coordinator: one circle, its lines going out to three boxes. */
 function SplitPicture() {
   return <Drawing>
-    <circle cx="24" cy="32" r="11" className="fill-lit stroke-ink" />
+    <circle cx="24" cy="32" r="11" className="fill-surface stroke-ink" />
     <path d="M36 28 78 12M36 32h42M36 36l42 16" className="stroke-soft" />
-    <g className="fill-lit stroke-muted">
+    <g className="fill-surface stroke-muted">
       <rect x="80" y="5" width="34" height="14" rx="3" />
       <rect x="80" y="25" width="34" height="14" rx="3" />
       <rect x="80" y="45" width="34" height="14" rx="3" />
@@ -92,12 +92,12 @@ function SplitPicture() {
 function OwnPicture() {
   return <Drawing>
     <path d="M50 32 72 17M50 32l22 15" className="stroke-soft" />
-    <g className="fill-lit stroke-muted">
+    <g className="fill-surface stroke-muted">
       <rect x="6" y="21" width="44" height="22" rx="3" />
       <rect x="72" y="6" width="42" height="22" rx="3" />
       <rect x="72" y="36" width="42" height="22" rx="3" />
     </g>
-    <g className="fill-lit stroke-ink">
+    <g className="fill-surface stroke-ink">
       <circle cx="17" cy="32" r="4" />
       <circle cx="83" cy="17" r="4" />
       <circle cx="83" cy="47" r="4" />

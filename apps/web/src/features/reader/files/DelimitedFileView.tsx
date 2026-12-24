@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, HEAD_MARK, HEAD_MARK_GAP } from "@/components/ui/button";
+import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Message } from "@/components/ui/message";
 import { Switch } from "@/components/ui/switch";
 import { DELIMITED_MAX_CELLS, DELIMITED_MAX_ROWS, DELIMITED_PAGE_ROWS, parseDelimited } from "@/domain/delimited-file";
@@ -41,16 +41,16 @@ export function DelimitedTableView({ bytes, name, url }: { bytes: Uint8Array; na
   return <section ref={top} data-delimited={wrapped ? "wrapped" : "whole"}
     className="flex min-w-0 flex-col gap-2 scroll-mt-3 narrow:scroll-mt-[calc(var(--reader-header-h,0px)+0.75rem)]">
     {/* One line over the table: how many records there are, then the block's own marks at its top end, as a diff has
-        them: the header switch, then the fold, the reader head's copy mark in look and size (HEAD_MARK), as close as the
+        them: the header switch, then the fold, the reader head's copy mark in look and size, as close as the
         reader head's marks (HEAD_MARK_GAP). The file itself is saved from the viewer's head. Only over a table: with none,
         there is nothing for them to change, and the notice links the original. */}
-    {rows.length > 0 && <div data-delimited-head="" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted">
+    {rows.length > 0 && <div data-delimited-head="" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">
       <span className="tabular-nums whitespace-nowrap">{t("delimited.records", { count: rows.length })}</span>
       <span className={`ms-auto flex items-center ${HEAD_MARK_GAP}`}>
         <label className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-ink">
           {t("delimited.header")}<Switch checked={header} onCheckedChange={setHeader} />
         </label>
-        <WrapToggle wrapped={wrapped} onWrap={setWrapped} className={HEAD_MARK} />
+        <WrapToggle wrapped={wrapped} onWrap={setWrapped} />
       </span>
     </div>}
     {read.kind === "encoding-error" ? <Notice title={t("delimited.unreadable")} description={<>{t("delimited.openOriginal")} {original}</>} />
@@ -69,12 +69,12 @@ export function DelimitedTableView({ bytes, name, url }: { bytes: Uint8Array; na
             </tbody>
           </table>
         </TableFrame>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">
           <span className="tabular-nums">{body ? t("delimited.range", { first: first + 1, last, rows: rows.length }) : t("delimited.headerOnly")}</span>
-          {page > 0 && <Button variant="outline" className="min-h-control-xs px-2.5" onClick={() => turn(page - 1)}>
+          {page > 0 && <Button size="small" variant="outline" onClick={() => turn(page - 1)}>
             {t("delimited.previous", { count: DELIMITED_PAGE_ROWS })}
           </Button>}
-          {page < pages - 1 && <Button variant="outline" className="min-h-control-xs px-2.5" onClick={() => turn(page + 1)}>
+          {page < pages - 1 && <Button size="small" variant="outline" onClick={() => turn(page + 1)}>
             {t("delimited.next", { count: Math.min(DELIMITED_PAGE_ROWS, rows.length - last) })}
           </Button>}
           <span className="ms-auto">{original}</span>
@@ -105,7 +105,7 @@ function Row({ number, cells, columns, wrapped, head = false }: { number: number
   const missingClass = cn(CELL, MISSING);
   return <tr>
     {/* Its number is not the file's: a selection leaves it out. */}
-    <th scope="row" className={cn(CELL, "px-1.5 text-right align-top text-xs font-normal whitespace-nowrap text-muted tabular-nums select-none [overflow-wrap:normal]", head && "bg-hover")}>{number}</th>
+    <th scope="row" className={cn(CELL, "text-right align-top text-xs font-normal whitespace-nowrap text-muted tabular-nums select-none [overflow-wrap:normal]", head && "bg-hover")}>{number}</th>
     {Array.from({ length: columns }, (_, k) => k < cells.length
       ? <Cell key={k} scope={head ? "col" : undefined} data-fit={cells[k]!.slice(0, FIT)} className={cellClass}>{cells[k]}</Cell>
       : <Cell key={k} data-missing="" className={missingClass} />)}

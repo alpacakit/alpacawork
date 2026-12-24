@@ -6,17 +6,15 @@
     "none": "Nenhum",
     "problem": {
       "invalid_value": "O valor anterior de {{row}}, {{previous}}, não está mais disponível. Escolha novamente",
+      "no_models": "Nenhum modelo está ativado para esta IA. Ative um modelo em Configurações → IA",
+      "required_option": "O campo {{row}} é obrigatório, mas não há valores disponíveis. Defina os valores disponíveis em Configurações → IA",
       "null_required": "{{row}} não pode mais ficar como Nenhum. Escolha um valor",
-      "removed": "{{row}} (antes {{previous}}) foi removido das configurações, por isso esta conversa não pode continuar. {{next}}",
-      "unused": "{{row}} (antes {{previous}}) não é mais usado pelas opções de inicialização, por isso esta conversa não pode continuar. {{next}}"
+      "removed": "O campo {{row}} (antes {{previous}}) foi removido das configurações, por isso esta conversa não pode continuar. {{next}}",
+      "unused": "O campo {{row}} (antes {{previous}}) não é mais usado pelas opções de inicialização, por isso esta conversa não pode continuar. {{next}}"
     }
   },
   "draft": {
     "checking": "Verificando…",
-    "closeKeep": "Fechar e manter rascunho",
-    "discard": "Descartar rascunho",
-    "discardConfirm": "Descartar este rascunho? Essa ação não pode ser desfeita.",
-    "reviewLatest": "Ver a versão mais recente e continuar editando",
     "saving": "Salvando…",
     "storageUnavailable": "O armazenamento de rascunhos está indisponível. O envio está pausado para evitar duplicatas. Mantenha esta página aberta e copie seu rascunho."
   },
@@ -80,31 +78,21 @@
     }
   },
   "reportForm": {
-    "approveDescription": "Resultado revisado.",
-    "approveTitle": "Concluída",
     "chooseAgain": "A tarefa mudou. Escolha o status novamente",
     "heading": "Mudar o status de {{id}}",
-    "holdDescription": "Adiada temporariamente.",
-    "holdTitle": "Adiada",
-    "reportDescription": "Descrição no Histórico",
-    "reportDescriptionHint": "Detalhes e imagens em Markdown",
-    "reportTitle": "Título no Histórico",
-    "reportTitleHint": "O ponto principal do relatório, em uma linha",
+    "memo": "Nota para o Histórico (opcional)",
+    "memoHint": "Motivo ou nota (aceita Markdown)",
     "restoreChoice": "Retirar adiamento ({{state}})",
-    "restoreDescription": "Se chegaram resultados ou respostas durante o adiamento, o trabalho continua com eles.",
-    "restoreTitle": "Retomada",
     "statePick": "Mudar status",
     "statePickHint": "Mudar o status de {{id}}",
-    "stopDescription": "Esta tarefa e as tarefas abaixo dela vão parar.",
-    "stopTitle": "Parada",
-    "submit": "Atualizar",
-    "words": "Relatório no Histórico"
+    "submit": "Atualizar"
   },
   "responsibleForm": {
     "change": "Trocar",
     "choiceUnavailable": "O agente ou o perfil de inicialização selecionado não está mais disponível. Este formulário foi fechado.",
     "decide": "Atribuir",
     "effort": "Esforço",
+    "fast": "Velocidade",
     "legend": "Responsável por esta tarefa",
     "model": "Modelo",
     "newPerson": "Novo agente",

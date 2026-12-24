@@ -23,7 +23,7 @@ import { FormField, useServerForm } from "@/features/forms/server-form";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { ProjectOptions } from "./ProjectOptions";
-import { useSettingsFrame } from "./SettingsFrame";
+import { SettingsBar, SettingsBody } from "./SettingsFrame";
 import { locationAbove } from "./ProjectSettings";
 
 /** The parent of a project at the top. */
@@ -40,7 +40,6 @@ type ProjectInput = z.infer<typeof projectInput>;
  * parent's do). Made, the list shows the project; its values and fields are set in its settings.
  */
 export function CreateProject() {
-  const { Bar, Body } = useSettingsFrame();
   const { t } = useTranslation("panels");
   const root = useWorkspaceInfo((info) => info.root);
   const projects = useProjects();
@@ -81,10 +80,9 @@ export function CreateProject() {
   // Left empty, where its agents start: as the project settings say it, for the parent chosen.
   const chosenParent = form.watch("parent");
   const above = locationAbove(projects, chosenParent === TOP ? null : chosenParent);
-  const description = t("project.description");
   return <>
-    <Bar description={description} />
-    <Body description={description} examples>
+    <SettingsBar />
+    <SettingsBody description={t("project.description")} examples>
       <FormContents
           submitLabel={t("project.create")} pendingLabel={t("project.creating")} form={form}
           disabled={stored.unavailable || intent.unavailable || intent.status === "pending" || intent.status === "unconfirmed"}
@@ -97,7 +95,7 @@ export function CreateProject() {
         <FormField form={form} name="name" id="project-new-name" label={t("project.name")}>
           {(field) => <Input {...field} autoComplete="off" dir="auto" placeholder={t("project.namePlaceholder")} />}
         </FormField>
-        <FormField form={form} name="color" id="project-new-color" label={t("project.color")}>
+        <FormField form={form} name="color" id="project-new-color" group label={t("project.color")}>
           {(field) => <ProjectColorField id={field.id} labelledBy={`${field.id}-label`} name={form.watch("name")} value={field.value} onChange={field.onChange} />}
         </FormField>
         <FormField form={form} name="parent" id="project-parent" label={t("project.parent")}>
@@ -111,6 +109,6 @@ export function CreateProject() {
           {(field) => <FolderInput {...field} value={field.value ?? ""} />}
         </FormField>
       </FormContents>
-    </Body>
+    </SettingsBody>
   </>;
 }

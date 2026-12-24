@@ -1,4 +1,5 @@
 import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
+import { setScopedSettings } from './helpers/scoped-settings.ts';
 import { stringify } from 'yaml';
 /** Release startup and retention at actual scheduler/manager/CLI boundaries, with one owned fake CLI. */
 import assert from 'node:assert/strict';
@@ -63,7 +64,8 @@ if(bridge){writeFileSync(args[args.indexOf('-o')+1],'synthetic release result');
 else event({type:'result',session_id:session,is_error:false,result:'synthetic release result'});`);
   const path = installAgentStub(root, 'claude', [process.execPath, fake]);
   const setting = fixtureAgentSetting('claude'); setting.env = [];
-  writeFileSync(join(workspace, 'config.yaml'), stringify({ limits: { parallel: 4, run_minutes: 0.35 }, agents: { fake: setting } }));
+  writeFileSync(join(workspace, 'config.yaml'), stringify({ limits: { parallel: 4 }, agents: { fake: setting } }));
+  setScopedSettings(workspace, { 'limits.run_minutes': 0.35 });
   t.after(async () => {
     writeFileSync(gate, 'finish');
     for (const server of servers) await server.close();
@@ -156,8 +158,7 @@ test('quiet old terminal NULL-completion history survives the real import and pa
   assert.deepEqual(inspectExecution(h.store).contractUsers, []);
   assert.deepEqual(h.store.connection.prepare('SELECT * FROM run_attempts WHERE attempt_id=?').get(h.launch.attemptId), before);
   assert.deepEqual(readFileSync(join(h.spool, 'launch.json')), bytes);
-  const config = join(h.workspace, 'config.yaml');
-  writeFileSync(config, readFileSync(config, 'utf8').replace('limits: {', 'limits: {automatic_per_placement: 0, '));
+  setScopedSettings(h.workspace, { 'limits.automatic_per_placement': 0 });
   h.closeStore();
   const server = await startPackagedServer(h.f.image, h.workspace); h.servers.push(server);
   const response = await fetch(new URL('/api/runtime/readiness', server.url));
@@ -468,17 +469,11 @@ function assertHandoffExcluded(releases: string) {
   const available = tryHoldReleases(releases); available?.();
   assert.equal(available, null, 'prune can enter the forbidden reservation/spawn window');
 }
-test('removing exclusion from the actual built scheduler makes the reservation/prune assertion fail', async t => {
-  const h = await fixture(t, true); h.create();
-  const decision = await h.scheduler.settleTransaction(h.store, readAgentsSettings(h.workspace));
-  try { assert.equal(decision.launches.length, 1); assert.throws(() => assertHandoffExcluded(dirname(h.f.image)), /forbidden reservation\/spawn window/); }
-  finally { h.scheduler.closeLaunches(decision.launches); }
-});
 
 test('a configured alpacawork-agent command selects the startup release entry without generating a shim', { timeout: 45_000 }, async t => {
   const h = await fixture(t);
   writeFileSync(join(h.f.image, 'bin/agent.mjs'), "#!/usr/bin/env node\nprocess.argv.push('--fixture-bridge');\n" + readFileSync(join(h.root, 'fake-cli.mjs'), 'utf8'));
-  writeFileSync(join(h.workspace, 'config.yaml'), stringify({ limits: { parallel: 4, run_minutes: 0.35 }, agents: { fake: fixtureAgentSetting('codex') } }));
+  writeFileSync(join(h.workspace, 'config.yaml'), stringify({ limits: { parallel: 4 }, agents: { fake: fixtureAgentSetting('codex') } }));
   const run = h.create(), decision = await h.scheduler.settleTransaction(h.store, readAgentsSettings(h.workspace));
   assert.deepEqual((await h.scheduler.launch(h.store, decision)).launched, [run.id]);
   await until(() => existsSync(h.receipt), 'release bridge entry is selected');

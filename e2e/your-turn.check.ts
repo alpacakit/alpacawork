@@ -1,6 +1,6 @@
 import { seedTask } from './fixture/tasks.ts';
 import { placeResponsible } from './fixture/responsible.ts';
-import { expect, open, openCoordinator, settleMotion, test } from "./fixtures.ts";
+import { expect, open, settleMotion, test } from "./fixtures.ts";
 import { configureCoordinator } from './coordinator-fixture.ts';
 import { patchTask } from "./fixture/task-state.ts";
 import { decideValues } from '../tests/helpers/task-values.ts';
@@ -25,9 +25,9 @@ for (const width of [1440]) test(`a failed question keeps the question mark, wor
   await expect(inbox.locator(`[data-row="${failed.id}"][data-row-section="error"]`)).toBeVisible();
   await expect(page.locator(`[data-row="${failed.id}"][data-row-section="review"]`)).toHaveCount(0);
   const askedRow = page.locator(`[data-row="${asking.id}"]`);
-  await expect(askedRow.locator('[data-icon="question"]')).toHaveClass(/text-turn/);
-  await expect(askedRow.locator('[data-icon="error"]')).toHaveCount(0);
-  await expect(askedRow.locator('[data-row-kind]')).toHaveCount(0);
+  await expect(askedRow.locator('[data-inbox-status-word="turn"]')).toHaveClass(/text-turn/);
+  await expect(askedRow.locator('[data-row-kind="question"]')).toBeVisible();
+  await expect(askedRow.locator('[data-icon="question"], [data-icon="error"]')).toHaveCount(0);
   const index = await (await page.request.get(`${runtime.origin}/api/workspace/live`)).json();
   expect(index.counts.home.root.error).toBe(baseline.counts.home.root.error + 1);
   expect(index.counts.home.root.review).toBe(baseline.counts.home.root.review + 1);
@@ -47,65 +47,56 @@ for (const width of [1440]) test(`a failed question keeps the question mark, wor
   await keepShot(page, `your-turn-question-${width}`);
 });
 
-// The waiting count stays on the inbox header button across scroll, open conversation, and other faces; pressing it folds the conversation and returns to the top.
+// The unread waiting count stays on the inbox header button across scroll, open conversation, and other faces; pressing it folds the conversation and returns to the top.
 test('inbox badge stays on the header button across scroll and views, and pressing it folds the conversation to the list top', async ({ browser, runtime }) => {
+  configureCoordinator(runtime.root);
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  await open(page, runtime, '?agent=1');
+  // The old sample waits are already in the first baseline; the 18 new failures are unread news.
+  await expect.poll(async () =>
+    (await (await page.request.get(`${runtime.origin}/api/person/notices`)).json()).revision).not.toBeNull();
   for (let i = 0; i < 18; i++) {
     const task = seedTask(runtime.root, 'P1', `Waiting task ${i + 1}`);
     patchTask(runtime.root, task.id, { state: 'error', logs: [{ id: crypto.randomUUID(), kind: 'linked', at: new Date().toISOString(),
       title: null, description: null, actor: { kind: 'human' }, fromState: 'doing', toState: 'error' }] });
   }
-  configureCoordinator(runtime.root);
-  for (const [phone, viewport] of [[false, { width: 1440, height: 900 }], [true, { width: 390, height: 844 }]] as const) {
-    const context = await browser.newContext({ viewport, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
-    const page = await context.newPage();
-    await open(page, runtime, '?agent=1');
-    const inboxButton = page.locator('header [data-face="inbox"]');
-    const badge = inboxButton.locator('[data-inbox-view-count]');
-    const scroller = page.locator('[data-inbox-list-scroll]').first();
-    await expect(page.locator('[data-inbox-section="review"] [data-section]')).toBeVisible();
-    await expect(badge).toHaveText('19');
-    await expect(inboxButton).toHaveAttribute('aria-label', /\b19\b/);
-    const atTop = (await inboxButton.boundingBox())!;
+  const inboxButton = page.locator('header [data-face="inbox"]');
+  const dot = inboxButton.locator('[data-inbox-view-dot]');
+  const scroller = page.locator('[data-inbox-list-scroll]').first();
+  await expect(page.locator('[data-inbox-section="review"] [data-row]').first()).toBeVisible();
+  await expect(dot).toBeVisible();
+  await expect(inboxButton.locator('[data-inbox-view-count]')).toHaveCount(0);
+  await expect(inboxButton).toHaveAttribute('aria-label', /19 unread to review/);
 
-    await scroller.evaluate(el => el.scrollTo({ top: el.scrollHeight }));
-    expect(await scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(100);
-    await expect(badge).toHaveText('19');
-    expect(Math.abs((await inboxButton.boundingBox())!.x - atTop.x)).toBeLessThanOrEqual(1);
+  await scroller.evaluate(el => el.scrollTo({ top: el.scrollHeight }));
+  expect(await scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(100);
+  await expect(dot).toBeVisible();
+  await page.locator('[data-coordinator-expand], [data-one-input]').first().click();
+  await settleMotion(page);
+  await expect(page.locator('[data-coordinator-fold]').first()).toBeVisible();
+  await expect(dot).toBeVisible();
 
-    if (phone) await page.locator('[data-coordinator-expand], [data-one-input]').first().click();
-    else await openCoordinator(page);
-    await settleMotion(page);
-    await expect(page.locator('[data-coordinator-fold]').first()).toBeVisible();
-    await expect(badge).toHaveText('19');
+  await inboxButton.click();
+  await settleMotion(page);
+  await expect(page.locator('[data-coordinator-fold]')).toHaveCount(0);
+  await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBeLessThanOrEqual(2);
 
-    await inboxButton.click();
-    await settleMotion(page);
-    await expect(page.locator('[data-coordinator-fold]')).toHaveCount(0);
-    await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBeLessThanOrEqual(2);
+  await page.locator('[data-bar-menu-trigger]').click();
+  await page.locator('[data-bar-menu] [data-face="analysis"]').click();
+  await settleMotion(page);
+  await expect(dot).toBeVisible();
+  await inboxButton.click();
+  await settleMotion(page);
+  await expect(page.locator('[data-inbox-section="review"] [data-row]').first()).toBeVisible();
 
-    if (phone) {
-      await page.locator('[data-bar-menu-trigger]').click();
-      await page.locator('[data-bar-menu] [data-face="analysis"]').click();
-    } else {
-      await page.locator('header [data-face="analysis"]').click();
-    }
-    await settleMotion(page);
-    await expect(badge).toHaveText('19');
-    expect(Math.abs((await inboxButton.boundingBox())!.x - atTop.x)).toBeLessThanOrEqual(1);
-    await inboxButton.click();
-    await settleMotion(page);
-    await expect(page.locator('[data-inbox-section="review"] [data-section]')).toBeVisible();
-
-    if (phone) {
-      await page.locator('[data-read]').first().click();
-      await settleMotion(page);
-      await expect(page).toHaveURL(/task=/);
-      await inboxButton.click();
-      await settleMotion(page);
-      await expect(page).not.toHaveURL(/task=/);
-      await page.goBack();
-      await expect(page).toHaveURL(/face=analysis/);
-    }
-    await context.close();
-  }
+  await page.locator('[data-read]').first().click();
+  await settleMotion(page);
+  await expect(page).toHaveURL(/task=/);
+  await inboxButton.click();
+  await settleMotion(page);
+  await expect(page).not.toHaveURL(/task=/);
+  await page.goBack();
+  await expect(page).toHaveURL(/face=analysis/);
+  await context.close();
 });

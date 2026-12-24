@@ -1,4 +1,5 @@
-import { memo, useCallback, useContext, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { PreservedSurface } from "@/components/ui/preserved-surface";
 import { restingHeight, useScreenHeight } from "@/components/ui/bottom-sheet";
 import { useWaited } from "@/components/ui/loadable";
 import { Bar as SkeletonBar, RegionSkeleton } from "@/components/ui/skeleton";
@@ -8,64 +9,85 @@ import { subscribeReads } from "@/data/read-model";
 import { WorkspaceContext } from "@/data/workspace-store";
 import { LazyAnalysisView } from "@/features/analysis/lazy";
 import { LazyAutomationsFace } from "@/features/automations/lazy";
+import { LazyChangeHistoryFace } from "@/features/change-history/lazy";
 import { usePresenceActivity } from "@/data/presence";
 import { BarMenu } from "@/features/chrome/BarMenu";
 import { Bar, BarRoom } from "@/features/chrome/Bar";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
-import { COORDINATOR_VIEWPORT_FADE, COORDINATOR_VIEWPORT_FOOT, CoordinatorCard } from "@/features/coordinator/CoordinatorCard";
-import { COORDINATOR_CAPSULE_FRAME } from "@/features/coordinator/CoordinatorCapsule";
-import { COORDINATOR_PILL_FRAME } from "@/features/coordinator/LastWords";
+import { CoordinatorCard } from "@/features/coordinator/CoordinatorCard";
 import { useDeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
 import { useInboxPage, usePageFlag } from "@/features/inbox/inbox-page";
+import { HEADER_CONTROL_SIZE } from "@/features/chrome/header-layout";
 import { InboxWaitingButton } from "@/features/inbox/InboxViewButton";
 import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
 import { ReopenPhoneTabs } from "@/features/inbox/PhoneItemPanels";
 import { Reader, readerBox } from "@/features/reader/Reader";
+import { keepFocusInside } from "@/features/reader/TaskSheet";
 import { ListHeader } from "@/features/inbox/ListHeader";
 import { useListWidthTier, type ListWidthTier } from "@/features/inbox/HomeTaskList";
 import { ListPane } from "@/features/inbox/ListPane";
+import { ReadingFootContext } from "@/features/reader/reader-header-away";
+import { useSettingsFaceKind } from "@/features/panels/settings-face";
+import { usePhoneChromeAway } from "./phone-chrome-away";
+import { usePhoneTouchPress } from "./phone-touch-press";
 import { useBar } from "@/state/bar";
-import { sheetShare } from "@/state/sheets";
+import { sheetShare, useSheetCover } from "@/state/sheets";
 import { urlValue } from "@/state/screen-settings";
 import { awaitedTask, storedReaderTask, useViewStore } from "@/state/view-store";
 import type { WorkbenchParts } from "./Workbench";
+import { COORDINATOR_VIEWPORT_FOOT, COORDINATOR_VIEWPORT_FADE, COORDINATOR_PILL_FRAME, COORDINATOR_CAPSULE_FRAME } from "@/components/ui/coordinator-frame";
 
 /** Fallback phone viewport width used only before layout measurement (e.g. jsdom tests without layout); real viewports measure actual width before paint. */
 const PHONE_FALLBACK_WIDTH = 390;
 
-export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }: WorkbenchParts) {
+export function PhoneWorkbench({ ready, regionReady, progress, settings, dialogs, guide }: WorkbenchParts) {
   const waited = useWaited(!regionReady);
   const height = useBar(state => state.height);
   const reader = useReaderOpen();
   const whole = useViewStore(state => state.reader.whole);
-  const covered = reader && !!whole;
+  const settingsOpen = useSettingsFaceKind() !== null;
+  // Keep the list reachable unless a whole sheet actually covers it.
+  const covered = useSheetCover(state => state.whole);
+  const pageRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const listTier = useListWidthTier(mainRef, { initialWidth: PHONE_FALLBACK_WIDTH });
+  const readingFoot = usePhoneChromeAway(pageRef);
+  usePhoneTouchPress(pageRef);
   useInboxPage("sheet");
   usePageFlag("data-page-reader-sheet", !regionReady && reader);
 
-  return <div data-page data-inbox="sheet" style={{ "--bar-h": `${height}px` } as React.CSSProperties}
-    className="flex min-h-[calc(100dvh-1px)] flex-col bg-bg pr-(--screen-right) pl-(--screen-left)">
+  // Heard on the document: the settings stand in this page without being drawn by it.
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!covered || !page) return;
+    const keep = (event: KeyboardEvent) => keepFocusInside(event, page, readingFoot.reveal);
+    page.ownerDocument.addEventListener("keydown", keep);
+    return () => page.ownerDocument.removeEventListener("keydown", keep);
+  }, [covered, readingFoot]);
+
+  return <div ref={pageRef} data-page data-inbox="sheet" style={{ "--bar-h": `${height}px` } as React.CSSProperties}
+    className="flex min-h-[calc(100dvh-1px)] flex-col surface-page pr-(--screen-right) pl-(--screen-left)">
     <Bar>
       <PhoneListHeader ready={ready} />
-      <div className="px-3 has-[[data-workspace-notice]]:pb-2">
+      <div className="px-(--list-line) has-[[data-workspace-notice]]:pb-2">
         {ready && <WorkspaceNotice />}
       </div>
     </Bar>
     {progress}
-    <main ref={mainRef} id="main" className="@container flex min-h-0 w-full flex-1 flex-col pb-6">
+    <main ref={mainRef} id="main" className="@container flex min-h-0 w-full flex-1 flex-col px-(--list-line) pb-6">
       {regionReady ? <>
         <div inert={covered} className="contents"><PhoneFace widthTier={listTier} /></div>
-        <PhoneReader />
+        <ReadingFootContext value={readingFoot}><PreservedSurface shown={!settingsOpen}><PhoneReader /></PreservedSurface></ReadingFootContext>
       </> : waited ? <>
         <BarRoom />
-        <RegionSkeleton shape={listTier === "stacked" ? "inboxListStacked" : "inboxList"} className="flex min-h-0 flex-1 flex-col" />
+        <RegionSkeleton shape="inboxList" className="flex min-h-0 flex-1 flex-col" />
         {reader && <PhoneSheetSkeleton whole={!!whole} />}
       </> : null}
     </main>
+    <div ref={settings} className="contents" />
     {dialogs}
-    {ready ? <CoordinatorCard foldedAccessory={<ReopenPhoneTabs />} /> : waited && <PhoneCoordinatorSkeleton />}
+    {ready ? <CoordinatorCard foldedAccessory={!settingsOpen && <ReopenPhoneTabs />} /> : waited && <PhoneCoordinatorSkeleton />}
     {guide}
   </div>;
 }
@@ -86,7 +108,7 @@ function PhoneSheetSkeleton({ whole }: { whole: boolean }) {
       className="fixed inset-x-0 bottom-0 z-(--layer-reader)"
       style={{ height: sheetHeight ?? undefined, maxHeight: "calc(100dvh - var(--bar-h))" }}
     >
-      <div data-phone-sheet-skeleton className={readerBox("sheet")}>
+      <div className={readerBox("sheet")}>
         <RegionSkeleton shape="sheetReader" className="flex min-h-0 flex-1 flex-col" />
       </div>
     </div>
@@ -95,16 +117,17 @@ function PhoneSheetSkeleton({ whole }: { whole: boolean }) {
 
 const PhoneListHeader = memo(function PhoneListHeader({ ready }: { ready: boolean }) {
   const [menu, setMenu] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const present = usePresenceActivity();
-  return <ListHeader ready={ready} scope="auto" onProjectOpen={() => setMenu(true)}
-    lead={<BarMenu open={menu} onOpenChange={setMenu} present={present} />}
+  return <ListHeader ready={ready} scope="auto" onProjectOpen={() => setMenu((was) => !was)} menuOpen={menu} menuTriggerRef={triggerRef}
+    lead={<BarMenu open={menu} onOpenChange={setMenu} present={present} triggerRef={triggerRef} />}
     trailing={ready ? PHONE_INBOX_WAITING : PHONE_TRAILING_LOADING} />;
 });
 
 const PHONE_INBOX_WAITING = <InboxWaitingButton />;
 const PHONE_TRAILING_LOADING = (
-  <span aria-hidden="true" className="animate-placeholder flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
-    <SkeletonBar className="size-(--inbox-sp-5) rounded-full" />
+  <span aria-hidden="true" className={cn("animate-placeholder flex flex-none items-center justify-center", HEADER_CONTROL_SIZE)}>
+    <SkeletonBar className="size-5 rounded-full" />
   </span>
 );
 
@@ -121,13 +144,16 @@ const PhoneCoordinatorSkeleton = memo(function PhoneCoordinatorSkeleton() {
       )}
     >
       <div className="mb-2 flex h-9 items-center">
-        <div data-inbox-pill-skeleton className={COORDINATOR_PILL_FRAME}>
-          <SkeletonBar className="size-4 rounded-xs" />
+        <div className={COORDINATOR_PILL_FRAME}>
+          <SkeletonBar className="size-4 rounded-mark" />
           <SkeletonBar className="h-3 w-16" />
         </div>
       </div>
-      <div data-inbox-composer-skeleton className={cn(COORDINATOR_CAPSULE_FRAME, "px-4.5")}>
-        <SkeletonBar className="h-3.5 w-36 max-w-full" />
+      <div className={COORDINATOR_CAPSULE_FRAME}>
+        {/* The capsule's own 40px line, so it stands as tall as the one that takes its place, its words on their line. */}
+        <div className="flex h-10 min-w-0 flex-1 items-center pl-4.5">
+          <SkeletonBar className="h-3.5 w-36 max-w-full" />
+        </div>
       </div>
     </div>
   );
@@ -136,13 +162,19 @@ const PhoneCoordinatorSkeleton = memo(function PhoneCoordinatorSkeleton() {
 const PhoneFace = memo(function PhoneFace({ widthTier }: { widthTier: ListWidthTier }) {
   const automations = useViewStore(state => state.automations);
   const analysis = useViewStore(state => state.analysis);
-  const alternate = automations ? <div className="-mx-3 flex min-h-67.5 flex-1 basis-0 flex-col">
+  const changes = useViewStore(state => state.changes);
+  const alternate = automations ? <div className="-mx-(--list-line) flex min-h-67.5 flex-1 basis-0 flex-col">
     <BarRoom /><LazyAutomationsFace place={automations} />
-  </div> : analysis ? <LazyAnalysisView place={analysis} mode="sheet" /> : null;
+  </div> : changes ? <div className="-mx-(--list-line) flex min-h-67.5 flex-1 basis-0 flex-col">
+    <BarRoom /><LazyChangeHistoryFace place={changes} />
+  </div> : analysis ? <div className="flex min-h-0 flex-1 flex-col">
+    {/* The analysis view hangs out to the screen's edges itself; its words stand on its own pane line. */}
+    <LazyAnalysisView place={analysis} mode="sheet" />
+  </div> : null;
   return <ListPane ready overlaid alternate={alternate} widthTier={widthTier} />;
 });
 
-/** Keep the list reachable unless a whole sheet actually covers it, including during a task lookup. */
+/** Whether the reader's sheet is open, including during a task lookup. */
 function useReaderOpen() {
   const frame = useContext(WorkspaceContext);
   const client = useQueryClient();

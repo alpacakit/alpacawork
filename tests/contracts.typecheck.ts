@@ -5,7 +5,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { ReadRunRecord, RunRecord } from '@alpacawork/contract/run';
 import type { ReadRunSnapshot, ReturnDelivery } from '@alpacawork/runs';
 import { ownerHead, ownerHeadsOf, seatRunBefore, seatSourceOf } from '../apps/backend/src/control/wake.ts';
-import { returnReceipt } from '../apps/backend/src/control/return-lifecycle.ts';
+import { returnReceipts } from '../apps/backend/src/control/return-lifecycle.ts';
 import { takesInput } from '../apps/backend/src/runs/execution-control.ts';
 import { controlRuns } from '../apps/backend/src/control/tree.ts';
 import { readControlTree } from './helpers/control-tree.ts';
@@ -27,11 +27,11 @@ export function verifyRunReadContracts(input: ReadRunRecord, mutable: RunRecord,
   db: DatabaseSync, delivery: ReturnDelivery) {
   controlRuns('/tmp', [input]);
   seatRunBefore([input], input);
-  seatSourceOf([], snapshot, { profiles: new Set(), automaticLimit: 1 });
+  seatSourceOf([], snapshot, { profiles: new Set(), automaticLimits: { global: 1, projects: {} } });
   const mutableHead: RunRecord | null = ownerHead([mutable]);
   const mutableHeads: ReadonlyMap<string, RunRecord> = ownerHeadsOf([mutable], []);
-  const mutableActual: RunRecord | null = returnReceipt(db, [mutable], delivery).actual;
-  const readonlyActual: ReadRunRecord | null = returnReceipt(db, [input], delivery).actual;
+  const mutableActual: RunRecord | null = returnReceipts(db, [mutable], [delivery]).get('')!.actual;
+  const readonlyActual: ReadRunRecord | null = returnReceipts(db, [input], [delivery]).get('')!.actual;
   if (takesInput(mutable, false)) mutable.session.id = 'still-mutable';
   if (takesInput(input, false)) {
     // @ts-expect-error A narrowed read input still has an immutable session.

@@ -57,8 +57,7 @@ async function actors(t: TestContext) {
   let cleanup!: () => void;
   let close: (() => Promise<void>) | undefined;
   const f = await taskFlow({ after: fn => { cleanup = fn; } });
-  // No Run is launched in this test (scheduler passes are paused), so mark the fixture agent command absent
-  // instead of creating queued pre-enable review Runs that wait for the paused scheduler.
+  // No Run is launched in this test (scheduler passes are paused), so mark the fixture agent command absent.
   const configPath = join(f.root, 'config.yaml');
   const parsedConfig = parse(readFileSync(configPath, 'utf8')) as { agents: Record<string, { command?: string }> };
   parsedConfig.agents.fake.command = join(f.root, 'missing-agent');
@@ -68,7 +67,7 @@ async function actors(t: TestContext) {
     finally { cleanup(); }
   });
   await f.commands.update({ id: f.project, values: { project_policy: `Development\n${POLICY}` },
-    expectedTaskHash: (await f.get(f.project)).hash });
+    reason: () => 'Set project policy for actors fixture', expectedTaskHash: (await f.get(f.project)).hash });
   const other = (await f.commands.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null,
     tasks: [{ title: 'Q' }] })).tasks[0].id as string;
   const A = await f.task('A'), a = await f.work(A);
@@ -193,7 +192,7 @@ export const config = { on: { event: 'signal' }, limits: { perDay: 1 } };
 /** Review the result. */
 export function run() { return { summary: 'Reviewed' }; }
 ` }];
-  const draft = { under: f.project, name: 'Review completed tasks', files };
+  const draft = { under: f.project, name: 'Review completed tasks', files, reason: 'Synthetic setup' };
   const create = async (under: string) => {
     const result = await h.call('human', post('/api/commands/automation/new', { ...draft, under }));
     assert.equal(result.status, 200, result.text);
@@ -237,16 +236,23 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'automation.run.get', call: { ...get(`/api/commands/automation/run/get?automation=${automation}&number=1`), allowed: [404] }, allow: everyone, notFound: 'F' },
     { act: 'automation.try', call: post('/api/commands/automation/try', { automation, previewHash: STALE }), allow: ['human'] },
     { act: 'automation.new', call: { ...post('/api/commands/automation/new', draft), allowed: [200] }, allow: proxies },
-    { act: 'automation.save', call: post('/api/commands/automation/save', { ...automationVersion, files }), allow: proxies },
-    { act: 'automation.rename', call: post('/api/commands/automation/rename', { ...automationVersion, name: 'New name' }), allow: proxies },
+    { act: 'automation.save', call: post('/api/commands/automation/save', { ...automationVersion, files, reason: 'Synthetic save' }), allow: proxies },
+    { act: 'automation.rename', call: post('/api/commands/automation/rename', { ...automationVersion, name: 'New name', reason: 'Synthetic rename' }), allow: proxies },
     { act: 'automation.versions', call: get(`/api/commands/automation/versions?automation=${automation}`), allow: everyone, notFound: 'F' },
     { act: 'automation.pull', call: get(`/api/commands/automation/pull?automation=${automation}`), allow: everyone, notFound: 'F' },
-    { act: 'automation.review', call: { ...post('/api/commands/automation/review', { automation, version: latest.digest }), allowed: [200] }, allow: proxies },
     { act: 'automation.destination.list', call: get(`/api/commands/automation/destination/list?under=${f.project}`), allow: everyone.filter(who => who !== 'F') },
-    { act: 'automation.enable', call: post('/api/commands/automation/enable', automationVersion), allow: ['human'] },
-    { act: 'automation.disable', call: { ...post('/api/commands/automation/disable', { automation }), allowed: [200] }, allow: proxies },
-    { act: 'automation.restore', call: post('/api/commands/automation/restore', { ...automationVersion, version: latest.digest }), allow: proxies },
-    { act: 'automation.delete', call: post('/api/commands/automation/delete', automationVersion), allow: proxies },
+    { act: 'automation.enable', call: post('/api/commands/automation/enable', { ...automationVersion, reason: 'Synthetic enable' }), allow: ['human'] },
+    { act: 'automation.approval.set', call: post('/api/commands/automation/approval/set', { ...automationVersion, approval: 'auto', reason: 'Synthetic approval' }), allow: ['human'] },
+    { act: 'scoped-settings.read', call: get('/api/commands/scoped-settings/get'), allow: everyone },
+    { act: 'scoped-settings.read', call: get(`/api/commands/scoped-settings/get?project=${f.project}`), allow: everyone, notFound: 'F', note: 'a Run reads its own project\'s' },
+    { act: 'scoped-settings.set', call: post('/api/commands/scoped-settings/set', { project: f.project, expectedRevision: 99, values: { 'push.done': true } }), allow: proxies },
+    { act: 'scoped-settings.set', call: post('/api/commands/settings/set', { key: 'limits.run_minutes', value: 30, expectedRevision: '99' }), allow: proxies, note: 'through settings set' },
+    { act: 'scoped-settings.set.person', call: post('/api/commands/scoped-settings/set', { expectedRevision: 99, values: { 'automations.edit_approval': 'auto' }, reason: 'Synthetic approval' }), allow: ['human'] },
+    { act: 'automation.result.set', call: { ...post('/api/commands/automation/result/set', { automation, choice: 'list' }), allowed: [200] }, allow: proxies },
+    { act: 'automation.result.read', call: { ...post('/api/commands/automation/result/read', { automation, number: 1 }), allowed: [200, 404] }, allow: ['human'] },
+    { act: 'automation.disable', call: { ...post('/api/commands/automation/disable', { automation, reason: 'Synthetic disable' }), allowed: [200] }, allow: proxies },
+    { act: 'automation.restore', call: post('/api/commands/automation/restore', { ...automationVersion, version: latest.digest, reason: 'Synthetic restore' }), allow: proxies },
+    { act: 'automation.delete', call: post('/api/commands/automation/delete', { ...automationVersion, reason: 'Synthetic delete' }), allow: proxies },
     { act: 'task.read', call: get(`/api/commands/task/get?task=${C.id}`), allow: everyone.filter(who => who !== 'F'),
       note: 'a Run reads its own project only' },
     { act: 'task.list', call: get('/api/commands/task/list'), allow: everyone },
@@ -259,9 +265,9 @@ export function run() { return { summary: 'Reviewed' }; }
       allow: ['A', 'C', 'S', 'R', ...proxies], note: 'its own project\'s, by a responsible Run not held' },
     { act: 'field.use', call: post('/api/commands/field/use', { task: h.other, inherit: true, expectedTaskHash: STALE }, true),
       allow: ['F', ...proxies], note: 'another project\'s' },
-    { act: 'check.register', call: post('/api/commands/checklist/folder/set', { project: f.project, path: 'ui', when: 'UI changes', expectedRevision: 999 }),
+    { act: 'check.register', call: post('/api/commands/checklist/folder/set', { project: f.project, path: 'ui', when: 'UI changes', reason: 'Add folder for test', expectedRevision: 999 }),
       allow: ['A', 'C', 'S', 'R', ...proxies] },
-    { act: 'check.manage', call: post('/api/commands/checklist/delete', { project: f.project, check: 'K1', expectedRevision: 999 }),
+    { act: 'check.manage', call: post('/api/commands/checklist/delete', { project: f.project, check: 'K1', reason: 'Delete check for test', expectedRevision: 999 }),
       allow: proxies },
     { act: 'checklist.manage', call: { ...post('/api/commands/task/checklist/add', { task: C.id, checks: ['K1'] }), allowed: [404] },
       allow: ['C'] },
@@ -283,7 +289,7 @@ export function run() { return { summary: 'Reviewed' }; }
       allow: ['C', 'A', ...proxies] },
     { act: 'task.update.values', call: post('/api/commands/task/update', { ...task(H.id), values: { notes: 'New notes' } }, true),
       allow: ['A', ...proxies], note: 'a held Task\'s Run writes no values' },
-    { act: 'task.update.values', call: post('/api/commands/task/update', { ...task(f.project), values: { project_policy: 'New policy' } }, true),
+    { act: 'task.update.values', call: post('/api/commands/task/update', { ...task(f.project), values: { project_policy: 'New policy' }, reason: 'Change project policy for test' }, true),
       allow: proxies, note: 'a project\'s policy is the user\'s words' },
     { act: 'task.update.analysisSubject', call: post('/api/commands/task/update',
       { ...task(C.id), analysisSubject: { kind: 'cause', key: 'look_feel' } }, true), allow: ['C', 'A', ...proxies] },
@@ -291,6 +297,10 @@ export function run() { return { summary: 'Reviewed' }; }
       allow: proxies },
     { act: 'task.update.color', call: post('/api/commands/task/update', { ...task(f.project), color: '#abcdef' }, true),
       allow: proxies },
+    { act: 'task.update.alias', call: post('/api/commands/task/update', { ...task(f.project), alias: 'q' }, true),
+      allow: proxies },
+    { act: 'dependency.write', call: post('/api/commands/dependency/set', { ...task(C.id), after: [h.S.id] }, true),
+      allow: ['A', ...proxies] },
     { act: 'task.update.userRequested', call: post('/api/commands/task/update', { ...task(C.id), fromUser: true }, true),
       allow: proxies },
     { act: 'task.move', call: post('/api/commands/task/move', { ...task(C.id), parent: h.S.id }, true), allow: ['A', ...proxies],
@@ -361,6 +371,8 @@ export function run() { return { summary: 'Reviewed' }; }
       allow: ['A', ...proxies] },
     { act: 'agent.assign', call: post('/api/commands/agent/assign', { ...task(A.id), role: 'responsible', profile: 'fake' }, true),
       allow: ['human', ...coordinators], note: 'a top Task' },
+    { act: 'agent.assign.replace', call: post('/api/commands/agent/assign', { ...task(C.id), role: 'responsible', profile: 'fake',
+      replace: C.placementId, expectedPlacementRevision: 1 }, true), allow: ['A', ...proxies] },
     { act: 'agent.handover', call: post('/api/commands/agent/handover', { ...task(C.id), agent: worker.id,
       expectedPlacementRevision: 1 }, true), allow: ['A', ...proxies] },
     { act: 'agent.handover', call: post('/api/commands/agent/handover', { ...task(A.id), agent: A.placementId,
@@ -385,6 +397,8 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'update.review', call: get('/api/update/review'), allow: ['human'], note: 'human reaches the unavailable review in an unmanaged workspace' },
     { act: 'update.review', call: get('/api/update/status'), allow: ['human'], note: 'the screen reads the update status as its side of review' },
     { act: 'update.confirm', call: post('/api/update/confirm', { opId: randomUUID(), candidateId: 'candidate', reviewDigest: STALE }), allow: ['human'] },
+    { act: 'update.automatic', call: post('/api/update/automatic', { enabled: false }), allow: ['human'] },
+    { act: 'update.check', call: { ...post('/api/update/check', {}), execution: true, allowed: [200] }, allow: ['human'] },
     { act: 'update.cancel', call: post('/api/update/cancel', { opId: randomUUID() }), allow: ['human'] },
     { act: 'screen', call: get(`/api/workspace/folders?path=${encodeURIComponent(tmpdir())}`), allow: ['human'] },
     { act: 'screen', call: { ...post('/api/workspace/folders/new', { path: tmpdir(), name: '..' }), allowed: [400] },
@@ -406,7 +420,7 @@ export function run() { return { summary: 'Reviewed' }; }
       note: 'run stop carries the same verified proxy quote as other Task management' },
     { act: 'run.stop', call: { ...post('/api/commands/run/stop', { run: h.stops.A }, true), allowed: [200, 404] },
       allow: ['human', ...coordinators], note: 'a top Task' },
-    { act: 'settings.read', call: get('/api/commands/settings/get'), allow: proxies, note: 'the person\'s own settings' },
+    { act: 'settings.read', call: get('/api/commands/settings/get'), allow: everyone, note: 'a Run gets only the settings a project can decide' },
     { act: 'settings.set', call: post('/api/commands/settings/set', { key: 'theme', value: 'dark', expectedRevision: STALE }),
       allow: proxies },
     { act: 'snippet.list', call: get('/api/commands/snippet/list'), allow: everyone.filter(who => who !== 'H'), note: 'the person\'s own snippets' },
@@ -534,15 +548,29 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
 
   const project = h.f.project;
   const listed = async () => JSON.parse((await h.call('human', get(`/api/commands/checklist/list?project=${project}&under=Code`))).text);
-  const check = (text: string, extra: Record<string, unknown> = {}) => async (who: Who) => send(who, '/api/commands/checklist/set', {
-    project, path: 'Code', text, pass: 'Holds', how: 'self', when: 'Code changes', sourceTasks: [h.C.id], ...extra,
-    expectedRevision: (await listed()).projects.at(-1).revision });
+  const noReasonFolder = await h.call('coordinator', post('/api/commands/checklist/folder/set', {
+    project, path: 'Code', when: 'Code changes', expectedRevision: 0,
+  }));
+  assert.equal(noReasonFolder.status, 400);
+  assert.equal((await listed()).projects.at(-1).revision, 0);
   await send('human', '/api/commands/checklist/folder/set', { project, path: 'Code', when: 'Code changes', expectedRevision: 0 });
+  const noReasonCheck = await h.call('C', post('/api/commands/checklist/set', {
+    project, path: 'Code', text: 'No reason check', pass: 'Holds', how: 'self', when: 'Code changes',
+    sourceTasks: [h.C.id], expectedRevision: (await listed()).projects.at(-1).revision,
+  }));
+  assert.equal(noReasonCheck.status, 400);
+  assert.equal((await listed()).checks.length, 0);
+  const check = (text: string, extra: Record<string, unknown> = {}) => async (who: Who) => send(who, '/api/commands/checklist/set', {
+    project, path: 'Code', text, pass: 'Holds', how: 'self', when: 'Code changes', sourceTasks: [h.C.id], reason: 'Set check for test', ...extra,
+    expectedRevision: (await listed()).projects.at(-1).revision });
   const auto = await check('Run on its own')('C');
   await check('Run asked', { source: 'instruction' })('C');
-  await check('Person')('human');
+  await check('Person', { reason: undefined })('human');
+  const checkHistory = await h.call('human', get(`/api/change-history?project=${project}&kind=check&limit=1`));
+  const checkSeq = JSON.parse(checkHistory.text).entries[0].seq;
+  assert.deepEqual(JSON.parse((await h.call('human', get(`/api/change-history/${checkSeq}`))).text).reason, { status: 'missing' });
   await send('human', '/api/commands/checklist/set', { project, check: auto.entry, text: 'Run on its own, edited',
-    expectedRevision: (await listed()).projects.at(-1).revision });
+    reason: 'Edit check wording', expectedRevision: (await listed()).projects.at(-1).revision });
   assert.deepEqual((await listed()).checks.map(({ text, auto }: { text: string; auto?: true }) => [text, auto]),
     [['Run on its own, edited', true], ['Run asked', undefined], ['Person', undefined]]);
 
@@ -552,9 +580,9 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
   const sources: { entry: string; revision: number }[] = [];
   for (const [scope, task] of [[project, h.C.id], [h.other, h.F.id]]) sources.push(await send('coordinator', '/api/commands/checklist/set', {
     project: scope, path: 'Code', text: `Shared ${scope}`, pass: 'Holds', how: 'self', when: 'Code changes', sourceTasks: [task],
-    source: 'instruction', expectedRevision: (await revisions(scope)).at(-1).revision }));
+    source: 'instruction', reason: 'Add shared check', expectedRevision: (await revisions(scope)).at(-1).revision }));
   const global = await send('coordinator', '/api/commands/checklist/promote', { project, checks: sources.map(each => each.entry),
-    fit: sources.map(each => `${each.entry}@${each.revision}=Same here`), text: 'Shared', when: 'Code changes', pass: 'Holds',
+    fit: sources.map(each => `${each.entry}@${each.revision}=Same here`), text: 'Shared', when: 'Code changes', pass: 'Holds', reason: 'Promote shared check',
     expectedRevision: (await revisions(project))[0].revision });
   for (const scope of [project, h.other]) {
     const { checks } = JSON.parse((await h.call('human', get(`/api/commands/checklist/list?project=${scope}&under=Code`))).text);
@@ -564,7 +592,7 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
   // The owner's Run fixes a check of its own project, and History shows what it replaced so that a person can put it back.
   // A member's Run, and a global check, stay out of its reach.
   const fix = async (who: Who, check: string, scope: number) => h.call(who, post('/api/commands/checklist/set',
-    { project, check, pass: 'Holds everywhere', how: 'review', expectedRevision: (await revisions(project)).at(scope).revision }));
+    { project, check, pass: 'Holds everywhere', how: 'review', reason: 'Fix check wording', expectedRevision: (await revisions(project)).at(scope).revision }));
   assert.equal((await fix('W', auto.entry, -1)).status, 403);
   assert.equal((await fix('C', global.entry, 0)).status, 403);
   assert.equal((await fix('C', auto.entry, -1)).status, 200);
@@ -573,7 +601,7 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
   // Long wording is cut to fit the record, and the check keeps the full wording it replaced.
   const long = (mark: string) => 'x'.repeat(700) + mark.repeat(200);
   for (const pass of [long('a'), long('b')]) assert.equal((await h.call('C', post('/api/commands/checklist/set', { project, check: auto.entry,
-    pass, expectedRevision: (await revisions(project)).at(-1).revision }))).status, 200);
+    pass, reason: 'Update check wording', expectedRevision: (await revisions(project)).at(-1).revision }))).status, 200);
   const cut = (await h.f.get(h.C.id)).meta.log.at(-1)!.description!;
   assert.ok(cut.length <= 1000 && cut.includes('xaaa') && cut.includes('xbbb'), cut);
   const { history } = JSON.parse((await h.call('human', get(`/api/commands/checklist/get?project=${project}&check=${auto.entry}`))).text);
@@ -602,7 +630,7 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
     assert.equal((await read('C', localId, h.other)).status, 403);
     assert.equal((await read('AG', localId)).status, 404);
     await send('human', '/api/commands/checklist/delete', {
-      project: h.other, check: localId, expectedRevision: (await revisions(h.other)).at(-1).revision,
+      project: h.other, check: localId, reason: 'Delete local check', expectedRevision: (await revisions(h.other)).at(-1).revision,
     });
     assert.equal((await read('human', localId)).status, 404);
     assert.equal((await read('human', global.entry)).status, 200);

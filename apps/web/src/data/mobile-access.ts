@@ -21,10 +21,15 @@ export function useMobileAccess() {
     queryFn: ({ signal }) => api.request(commandRoute('workspace/url'), workspaceUrlSchema, signal),
     enabled,
     staleTime: 0,
-    gcTime: 0,
     refetchOnMount: 'always',
   });
   // Query normally retains its last success during refetch/failure. A QR is an action on this serve,
-  // so expose only the current successful read, including when a dialog mounts over a cached result.
-  return { ...query, data: enabled && query.isSuccess && !query.isFetching ? query.data : undefined };
+  // so `data` is only the current successful read, including when a dialog mounts over a cached result. `last` is the
+  // answer still held, only while it is being read again, to lay the screen out meanwhile: never to make a link or a
+  // code usable from. With no read under way (a lost connection) there is nothing to hold the room for.
+  return {
+    ...query,
+    data: enabled && query.isSuccess && !query.isFetching ? query.data : undefined,
+    last: enabled && query.isFetching ? query.data : undefined,
+  };
 }

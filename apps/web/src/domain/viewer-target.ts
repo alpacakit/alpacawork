@@ -5,17 +5,25 @@ import { fileKind, isAbsolutePath, TASK_ID_PATTERN, type CheckListScope } from "
  * - `<Task ID>/<path>`: a file of that Task's folder (relative) or code location (absolute).
  * - `checklist:<Task ID>[/<C#>[@<seq>]]`: a checklist item (optionally focused on one verdict sequence).
  * - `turns:<Task ID>[?turn=<key>]`: the turn list, optionally focused on a turn.
+ * - `changes:<Task ID>[?scope=all]`, `automations:<Task ID>[?scope=all]`: the change history or the automations beside a
+ *   task, of that task and the tasks below it unless the scope says all.
  * - `check-catalog:<Task or Project ID>[/<K#>][?path=<folder>&scope=global|project]`: the registered checks available to the named scope.
  * - `deliverable:<D#>[@<ver>][?mode=whole|change|compare&history=1&part=<label>]`: a deliverable entity version.
+ * - `deliverable-html:<D#>@<ver>?part=<label>`: one version’s interactive HTML part.
+ * - `deliverable-diff:<D#>@<ver>?kind=pr|commit&part=<label>`: one version’s Git diff.
  * - `automation:<A#>[/<runNumber>]`: one automation run, or an automation's overview when no run is named.
  */
 export type FileViewerTarget = { kind: "file"; owner: string; path: string; where: "task" | "code"; reads: "diff" | "file" };
 export type DeliverableMode = "whole" | "change" | "compare";
 /** How one deliverable is opened: which version, which of its parts, and whether it is compared (and against which version) or shown with its history. */
-export type DeliverableView = { version?: number; mode?: DeliverableMode; against?: number; history?: boolean; part?: string };
+export type DeliverableView = { version?: number; mode?: DeliverableMode; against?: number; history?: boolean; info?: boolean; part?: string };
 export type DeliverableViewerTarget = { kind: "deliverable"; id: string } & DeliverableView;
 /** The view alone, out of a target or a tab that carries it among other fields. */
-export const deliverableViewOf = ({ version, mode, against, history, part }: DeliverableView): DeliverableView => ({ version, mode, against, history, part });
+export const deliverableViewOf = ({ version, mode, against, history, info, part }: DeliverableView): DeliverableView => ({ version, mode, against, history, info, part });
+export type DeliverablePartAddress = { deliverableId: string; version: number; part: string };
+export type DeliverableHtmlViewerTarget = { kind: "deliverable-html" } & DeliverablePartAddress;
+export type DeliverableDiffView = DeliverablePartAddress & { gitKind: "pr" | "commit" };
+export type DeliverableDiffViewerTarget = { kind: "deliverable-diff" } & DeliverableDiffView;
 export type ChecklistViewerTarget = {
   kind: "checklist";
   task: string;
@@ -30,7 +38,9 @@ export type AutomationViewerTarget = {
 export type CheckCatalogView = { check?: string; path?: string; scope?: CheckListScope };
 type CheckCatalogTarget = { kind: "check-catalog"; task: string } & CheckCatalogView;
 export type TurnsViewerTarget = { kind: "turns"; task: string; turnKey?: string };
-export type ViewerTarget = CheckCatalogTarget | FileViewerTarget | ChecklistViewerTarget | DeliverableViewerTarget | AutomationViewerTarget | TurnsViewerTarget;
+export type AppContentKind = "changes" | "automations";
+export type AppContentViewerTarget = { kind: AppContentKind; task: string; all?: true };
+export type ViewerTarget = AppContentViewerTarget | CheckCatalogTarget | FileViewerTarget | ChecklistViewerTarget | DeliverableViewerTarget | DeliverableDiffViewerTarget | DeliverableHtmlViewerTarget | AutomationViewerTarget | TurnsViewerTarget;
 const checkCatalogPattern = new RegExp('^check-catalog:(' + TASK_ID_PATTERN + ')(?:/(K\\d+))?(?:\\?(\\S+))?$');
 
 export function viewerTarget(value: string): ViewerTarget | null {
@@ -51,10 +61,22 @@ export function viewerTarget(value: string): ViewerTarget | null {
       const againstRaw = params.get("against");
       if (againstRaw && /^[1-9]\d*$/.test(againstRaw)) target.against = Number(againstRaw);
       if (params.get("history") === "1") target.history = true;
+      if (params.get("info") === "1") target.info = true;
       const part = params.get("part");
       if (part) target.part = part;
     }
     return target;
+  }
+  const partView = /^(deliverable-diff|deliverable-html):(D[1-9]\d*)@([1-9]\d*)\?(\S+)$/.exec(value);
+  if (partView) {
+    const version = Number(partView[3]);
+    const params = new URLSearchParams(partView[4]);
+    const part = params.get("part");
+    if (!Number.isSafeInteger(version) || !part) return null;
+    const address = { deliverableId: partView[2]!, version, part };
+    if (partView[1] === "deliverable-html") return { kind: "deliverable-html", ...address };
+    const gitKind = params.get("kind");
+    return gitKind === "pr" || gitKind === "commit" ? { kind: "deliverable-diff", ...address, gitKind } : null;
   }
   const checklist = /^checklist:(T\d+)(?:\/(C\d+)(?:@([1-9]\d*))?)?$/.exec(value);
   if (checklist) {
@@ -75,6 +97,8 @@ export function viewerTarget(value: string): ViewerTarget | null {
     const turnKey = new URLSearchParams(turns[2]).get("turn");
     return { kind: "turns", task: turns[1]!, ...(turnKey && { turnKey }) };
   }
+  const app = /^(changes|automations):(T\d+)(\?scope=all)?$/.exec(value);
+  if (app) return { kind: app[1] as AppContentKind, task: app[2]!, ...(app[3] && { all: true }) };
   const at = /^(T\d+)\/(.+)$/.exec(value);
   if (!at || at[2]!.includes("\0")) return null;
   const path = at[2]!, where = isAbsolutePath(path) ? "code" : "task";
@@ -98,6 +122,9 @@ export function turnsAddress(task: string, turnKey?: string): string {
   return turnKey ? `${base}?${new URLSearchParams({ turn: turnKey })}` : base;
 }
 
+export const appContentAddress = (kind: AppContentKind, task: string, all?: boolean): string =>
+  `${kind}:${task}${all ? "?scope=all" : ""}`;
+
 export function checkCatalogAddress(task: string, { check, path, scope }: CheckCatalogView = {}): string {
   const params = new URLSearchParams();
   if (path) params.set("path", path);
@@ -106,12 +133,21 @@ export function checkCatalogAddress(task: string, { check, path, scope }: CheckC
   return `check-catalog:${task}${check ? "/" + check : ""}${query ? "?" + query : ""}`;
 }
 
+export function deliverableHtmlAddress({ deliverableId, version, part }: DeliverablePartAddress): string {
+  return `deliverable-html:${deliverableId}@${version}?${new URLSearchParams({ part })}`;
+}
+
+export function deliverableDiffAddress({ deliverableId, version, part, gitKind }: DeliverableDiffView): string {
+  return `deliverable-diff:${deliverableId}@${version}?${new URLSearchParams({ kind: gitKind, part })}`;
+}
+
 export function deliverableAddress(id: string, options?: DeliverableView): string {
   const base = options?.version ? `deliverable:${id}@${options.version}` : `deliverable:${id}`;
   const params = new URLSearchParams();
   if (options?.mode) params.set("mode", options.mode);
   if (options?.against) params.set("against", String(options.against));
   if (options?.history) params.set("history", "1");
+  if (options?.info) params.set("info", "1");
   if (options?.part) params.set("part", options.part);
   const query = params.toString();
   return query ? `${base}?${query}` : base;

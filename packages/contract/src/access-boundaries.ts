@@ -1,4 +1,6 @@
 /** Entry-specific restrictions shared by execution and command help. No database facts are loaded here. */
+import { COORDINATOR_RUN_TOKEN_ENV } from './agent-environment.js';
+
 type Input = Readonly<Record<string, unknown>>;
 type Caller = { kind: string; taskId?: string };
 const ownReport = (input: Input, caller: Caller) => caller.kind === 'run' &&
@@ -41,10 +43,10 @@ export const operationReadHelp =
   'A receipt naming Tasks requires task.read on every referenced Task (Runs stay within their project); ' +
   'an automation receipt requires automation get in its project; other receipts require screen access.';
 
-/** Local admin/release do not carry the HTTP coordinator identity. Presence claims a Run, even with an empty value. */
+/** Managed agents carry a Run credential. Local commands treat its presence as a claim even if it is empty. */
 export const localCaller = {
   claimsRun: (env: Readonly<Record<string, string | undefined>>): boolean =>
-    'ALPACAWORK_RUN' in env || 'ALPACAWORK_RUN_TOKEN' in env,
-  help: 'Local credentials: without ALPACAWORK_RUN / ALPACAWORK_RUN_TOKEN keys, the caller is treated as a person ' +
-    '(including an outside coordinator); either key, even empty, claims a Run. HTTP coordinator identity does not carry over.',
+    'ALPACAWORK_RUN' in env || 'ALPACAWORK_RUN_TOKEN' in env || COORDINATOR_RUN_TOKEN_ENV in env,
+  help: 'Local credentials: the caller is treated as a person unless a Task, automation or screen Run credential ' +
+    'is present in the environment. An empty credential key still claims a Run.',
 };

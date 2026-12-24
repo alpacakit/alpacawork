@@ -1,5 +1,6 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { insertReturnFact } from './helpers/return-facts.ts';
-import { initializeControlFixture, currentTaskHash } from './helpers/control-fixture.ts';
+import { initializeControlFixture } from './helpers/control-fixture.ts';
 /** B1 and B5: exercise the real read and credential boundaries without agents. */
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,9 +11,9 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
-import { AGENTS_TEMPLATE } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { AGENTS_TEMPLATE } from './helpers/agents-template.ts';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
-import { ControlTaskStore, TaskRepository, taskFolder } from '@alpacawork/backend/test-dist/control/task-store.js';
+import { TaskRepository, taskFolder } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { ReturnLifecycle } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';
@@ -39,12 +40,14 @@ async function setup(t: TestContext) {
 function commitAfterFirstSelect(t: TestContext, db: DatabaseSync, write: () => void): () => boolean {
   const prepare = db.prepare.bind(db);
   let committed = false;
+  // The other writer is outside the read: it must not borrow the read's connection from the async context.
+  const outside = AsyncLocalStorage.snapshot();
   t.mock.method(db, 'prepare', (sql: string) => {
     const stmt = prepare(sql);
     const all = stmt.all.bind(stmt);
     t.mock.method(stmt, 'all', (...args: Parameters<typeof all>) => {
       const rows = all(...args);
-      if (!committed) { committed = true; write(); }
+      if (!committed) { committed = true; outside(write); }
       return rows;
     });
     return stmt;

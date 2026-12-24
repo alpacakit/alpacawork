@@ -1,6 +1,6 @@
 import { commandFetch as fetch } from './command-fetch.ts';
 import assert from 'node:assert/strict';
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +21,7 @@ export const CLI_FIXTURE_WATCHDOG_MS = Number(process.env.ALPACAWORK_CLI_FIXTURE
  */
 export function cleanCliEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env = { ...process.env };
-  for (const key of ['ALPACAWORK_RUN_CLI', 'ALPACAWORK_RUNTIME_LEASE_FD', 'ALPACAWORK_RUN', 'ALPACAWORK_RUN_TOKEN', 'ALPACAWORK_SERVER',
+  for (const key of ['ALPACAWORK_COORDINATOR_TOKEN', 'ALPACAWORK_RUN_CLI', 'ALPACAWORK_RUNTIME_LEASE_FD', 'ALPACAWORK_RUN', 'ALPACAWORK_RUN_TOKEN', 'ALPACAWORK_SERVER',
     'CLAUDE_CODE_SESSION_ID', 'CODEX_SESSION_ID', 'CODEX_THREAD_ID']) delete env[key];
   return { ...env, ...extra };
 }
@@ -49,9 +49,9 @@ export async function isolatedServe(root: string, t?: TestContext, extra: NodeJS
   return { ...info, child, stop };
 }
 
-export function cliSync(url: string, args: string[], env: NodeJS.ProcessEnv = {}) {
+export function cliSync(url: string, args: string[], env: NodeJS.ProcessEnv = {}, cwd?: string) {
   const result = spawnSync(process.execPath, [cli, '--server', new URL(url).origin, ...args], {
-    env: cleanCliEnv(env), encoding: 'utf8', timeout: 15_000,
+    cwd, env: cleanCliEnv(env), encoding: 'utf8', timeout: 15_000,
   });
   assert.ifError(result.error);
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };

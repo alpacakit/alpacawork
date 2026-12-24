@@ -19,6 +19,6 @@ export function completeSetup(releases: string, saved: SetupSkills): void {
   if (!equal(readSetupSkills(releases), saved)) throw new Error('Setup request changed before completion; retained');
   unlinkSync(setupSkillsPath(releases)); syncDirectory(releases);
 }
-export async function finishSetupSkills(_releases: string, saved: SetupSkills, writer: ManagedSkillsWriter, say: (line: string) => void): Promise<void> {
+export async function finishSetupSkills(saved: SetupSkills, writer: ManagedSkillsWriter, say: (line: string) => void): Promise<void> {
   await writer.install(saved.request); say('Managed skills installed.');
 }

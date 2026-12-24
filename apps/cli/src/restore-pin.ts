@@ -1,6 +1,6 @@
 /** Local immutable write pins survive a lost response and a later invocation with the same op-id. */
 import { createHash } from 'node:crypto';
-import { join, dirname } from 'node:path';
+import { join } from 'node:path';
 import { publishImmutable, readImmutable, Problem, PROBLEM_CODE, hasCode } from '@alpacawork/core';
 import { userStateDirectory } from '@alpacawork/cli-kit';
 import { request, type PreparedRequest } from './transport.js';

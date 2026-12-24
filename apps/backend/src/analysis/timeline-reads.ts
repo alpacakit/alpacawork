@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { requestHeading } from '@alpacawork/contract';
+import { isSeatContinuation, requestHeading, type RequestPurpose } from '@alpacawork/contract';
 import { ControlStore } from '@alpacawork/db';
 import { readValuesAt } from '../control/task-values-store.js';
 import { runIdOf, RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
@@ -54,7 +54,8 @@ const taskRows = `SELECT t.id AS internal,t.external_id AS id,p.external_id AS p
 /** The task and every task under it (the user acting on any of them acts on this task), the root first. */
 function familyOf(db: DatabaseSync, task: string): TaskRow[] {
   const root = db.prepare(`${taskRows} WHERE t.external_id=? AND t.kind='task' AND t.lifecycle<>'deleted'`).get(task) as TaskRow | undefined;
-  if (!root) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task });
+  if (!root) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task },
+    { reason: { kind: 'task_does_not_exist' } });
   const below = db.prepare(`WITH RECURSIVE under(id) AS (SELECT id FROM tasks WHERE parent_id=?
       UNION SELECT t.id FROM tasks t JOIN under u ON t.parent_id=u.id WHERE t.kind='task')
     ${taskRows} WHERE t.id IN (SELECT id FROM under) AND t.kind='task' AND t.lifecycle<>'deleted' ORDER BY t.number`).all(root.internal) as TaskRow[];
@@ -71,7 +72,7 @@ function requestsOf(db: DatabaseSync, tasks: readonly string[]): Map<string, Tra
   return new Map(rows.map(row => {
     const author = JSON.parse(String(row.author)) as { kind: string };
     const by = author.kind !== 'placement' ? 'user' : row.author_task === row.task ? 'owner' : 'parent';
-    const purpose = row.purpose === 'review_send_back' ? 'send-back' : row.purpose === 'return_continuation' ? 'return' : 'instruction';
+    const purpose = row.purpose === 'review_send_back' ? 'send-back' : isSeatContinuation(row.purpose as RequestPurpose) ? 'return' : 'instruction';
     return [String(row.id), { id: String(row.id), task: String(row.task), at: Date.parse(String(row.at)), by, purpose,
       authorTask: row.author_task === null ? null : String(row.author_task),
       resultRun: runIdOf(row.boundary_run_id) ?? (row.log_run === null ? null : String(row.log_run)),
@@ -268,7 +269,8 @@ function windowOf(records: TraceRecords, input: { from?: string; to?: string }):
   const whole = wholePeriod(records);
   const window = { from: input.from ? Date.parse(input.from) : whole.from, to: input.to ? Date.parse(input.to) : whole.to };
   if (window.from >= window.to) throw new Problem(PROBLEM_CODE.invalidInput,
-    `The period must end after it starts: it runs from ${iso(window.from)} to ${iso(window.to)}`);
+    `The period must end after it starts: it runs from ${iso(window.from)} to ${iso(window.to)}`, undefined,
+    { reason: { kind: 'period_end_before_start' } });
   return window;
 }
 const headOf = (records: TraceRecords, timeZone: string | undefined) => ({ task: records.root, project: records.project,
@@ -278,8 +280,10 @@ const headOf = (records: TraceRecords, timeZone: string | undefined) => ({ task:
 function readCursor(cursor: string | undefined, selector: string, version: string, total: number, name: string) {
   if (!cursor) return 0;
   const match = /^([\w-]{12})\.([\w-]{12})\.(\d+)$/.exec(cursor);
-  if (!match || match[1] !== selector || Number(match[3]) > total) throw new Problem(PROBLEM_CODE.invalidInput, `Use a cursor from the same ${name}`);
-  if (match[2] !== version) throw new Problem(PROBLEM_CODE.invalidInput, `The records changed since that page: read ${name} again from its start`);
+  if (!match || match[1] !== selector || Number(match[3]) > total) throw new Problem(PROBLEM_CODE.invalidInput, `Use a cursor from the same ${name}`, undefined,
+    { reason: { kind: 'invalid_page_cursor' } });
+  if (match[2] !== version) throw new Problem(PROBLEM_CODE.invalidInput, `The records changed since that page: read ${name} again from its start`, undefined,
+    { reason: { kind: 'page_changed_read_from_first_page' } });
   return Number(match[3]);
 }
 
@@ -426,7 +430,8 @@ export async function readChanges(root: string, head: AnalysisHead, launches: re
   let offset = 0;
   if (input.cursor) {
     const match = /^([\w-]{12})\.(\d+)$/.exec(input.cursor);
-    if (!match || match[1] !== selector || Number(match[2]) > events.length) throw new Problem(PROBLEM_CODE.invalidInput, 'Use a cursor from the same analysis changes');
+    if (!match || match[1] !== selector || Number(match[2]) > events.length) throw new Problem(PROBLEM_CODE.invalidInput, 'Use a cursor from the same analysis changes', undefined,
+      { reason: { kind: 'invalid_page_cursor' } });
     offset = Number(match[2]);
   }
   const end = offset + (input.limit ?? CHANGES), period = runs.filter(run => inPeriod(run.day));

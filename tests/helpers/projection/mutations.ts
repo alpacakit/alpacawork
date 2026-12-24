@@ -1,8 +1,5 @@
 /** Deterministic synthetic database mutations shared by projection and routing replays.
  * Explicit change keys are inputs here; transaction touch completeness belongs to its separate guard. */
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { parse, stringify } from 'yaml';
 import { isRunEnded } from '@alpacawork/contract/run';
 import { launchSchema } from '@alpacawork/contract/run-protocol';
 import { openQuestions } from '@alpacawork/raw';
@@ -247,7 +244,11 @@ export function mutate(store: ControlStore, before: RecordsReader, operation: Op
       keys.push({ kind: 'input', id: input }, { kind: 'attempt', id: String(runNo) }); break;
     }
     case 'files': state.externalFiles.set(id, [{ name: `synthetic-${operation.step}.txt`, revision: String(operation.step), size: 8 }]); keys.push({ kind: 'files', id }); break;
-    case 'config': state.lowAutomaticLimit = !state.lowAutomaticLimit; { const config = parse(readFileSync(join(store.root, 'config.yaml'), 'utf8')); config.limits = { automatic_per_placement: state.lowAutomaticLimit ? 1 : 20 }; writeFileSync(join(store.root, 'config.yaml'), stringify(config)); } keys.push({ kind: 'config', id: '*' }); break;
+    case 'config': state.lowAutomaticLimit = !state.lowAutomaticLimit;
+      // The workspace-wide row keeps only a value that differs from the product default.
+      store.write(db => db.prepare(`INSERT INTO scoped_settings(scope,automatic_per_placement,updated_at) VALUES('global',?,'2026-01-02T00:00:00.000Z')
+        ON CONFLICT(scope) DO UPDATE SET automatic_per_placement=excluded.automatic_per_placement, revision=revision+1`).run(state.lowAutomaticLimit ? 1 : null));
+      keys.push({ kind: 'scoped_settings', id: 'global' }); break;
     case 'person': state.fresh = !state.fresh; keys.push({ kind: 'person', id: 'notices' }); break;
     case 'read-failure': break; // The driver injects a real reader failure before this mutation.
     case 'error-cause': {

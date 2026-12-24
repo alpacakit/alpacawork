@@ -20,14 +20,25 @@ export function modelCandidates(offer: SelectionOffer): string[] {
  */
 export function launchSelection(offer: SelectionOffer, changes: Readonly<Record<string, string | null>> = {}): LaunchSelection {
   const chosen: Selection = {}, problems: SelectionProblem[] = [];
-  for (const [key, value] of Object.entries(changes)) {
-    try { resolveOfferedSelection(offer, { [key]: value }); chosen[key] = value; } catch (error) {
+  const entries = Object.entries(changes);
+  const selectedModel = entries.find(([key]) => key === "model");
+  if (selectedModel) entries.splice(entries.indexOf(selectedModel), 1);
+  for (const [key, value] of selectedModel ? [selectedModel, ...entries] : entries) {
+    try { resolveOfferedSelection(offer, { ...chosen, [key]: value }); chosen[key] = value; } catch (error) {
       if (!(error instanceof InvalidAgentSelection)) throw error;
       if (error.candidates.length) problems.push({ key, previous: value, candidates: error.candidates,
-        reason: value === null ? "null_required" : "invalid_value", recovery: "select_value" });
+        reason: error.reason, recovery: "select_value" });
     }
   }
-  const resolved = resolveOfferedSelection(offer, chosen), open = new Set(problems.map(problem => problem.key));
+  let resolved;
+  try { resolved = resolveOfferedSelection(offer, chosen); }
+  catch (error) {
+    if (!(error instanceof InvalidAgentSelection)) throw error;
+    const choices = offeredChoices(offer, chosen.model).filter(choice => choice.key === error.key);
+    return { choices, shown: {}, problems: [...problems, { key: error.key, previous: typeof error.value === "string" ? error.value : null,
+      candidates: error.candidates, reason: error.reason, recovery: "select_value" }] };
+  }
+  const open = new Set(problems.map(problem => problem.key));
   const choices = resolved.choices.filter(choice => choice.active || open.has(choice.key));
   const shown = Object.fromEntries(choices.filter(choice => choice.active && !open.has(choice.key))
     .map(choice => [choice.key, resolved.values[choice.key]!]));

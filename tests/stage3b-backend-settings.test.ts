@@ -1,10 +1,12 @@
-import type { AgentSetting } from '@alpacawork/contract';
+import { offeredChoices, type AgentSetting } from '@alpacawork/contract';
+import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { stringify } from 'yaml';
 import { initialPlacementValues } from '../apps/backend/test-dist/control/placement-launch-values.js';
 import { optionsBase, AGENT_ADAPTERS } from '../packages/contract/dist/agent-adapters.js';
-import { AGENTS_TEMPLATE, parseAgentsSettings as parseSettings, launchSnapshot, coordinatorLaunchSnapshot, assignedSession, agentFields } from '../apps/backend/test-dist/agents-settings.js';
+import { parseAgentsSettings as parseSettings, launchSnapshot, coordinatorLaunchSnapshot, assignedSession, agentProfile } from '../apps/backend/test-dist/agents-settings.js';
+import { AGENTS_TEMPLATE } from './helpers/agents-template.ts';
 import { resolveLaunchArgv } from '../packages/contract/dist/launch-options.js';
 
 function parseAgentsSettings(text: string) {
@@ -16,10 +18,11 @@ function parseAgentsSettings(text: string) {
 test('config selection is captured for admission and later settings cannot change it', () => {
   const config = parseAgentsSettings(AGENTS_TEMPLATE);
   assert.deepEqual(Object.keys(config.agents), ['claude', 'codex']);
+  config.agents.codex!.params = fixtureAgentSetting('codex').params;
   config.agents.codex!.params.model!.unshift('synthetic-new-model');
   const text = stringify({ agents: config.agents });
   const saved = parseAgentsSettings(text);
-  const choices = agentFields('codex', saved.agents.codex!);
+  const choices = offeredChoices(agentProfile(saved, 'codex').offer);
   assert.equal(choices.find(choice => choice.key === 'model')!.initial, 'synthetic-new-model');
   const result = launchSnapshot(saved, 'codex', 'start', '/bin', { fast: null });
   assert.ok(result.ok);
@@ -42,7 +45,7 @@ test('config selection is captured for admission and later settings cannot chang
 test('a new conversation recovers when a placement initial value was removed', () => {
   const config = parseAgentsSettings(AGENTS_TEMPLATE);
   const original = config.agents.codex!;
-  original.params.extra = ['old-extra'];
+  original.params = { ...fixtureAgentSetting('codex').params, extra: ['old-extra'] };
   original.options = { base: optionsBase('codex'),
     start: `${AGENT_ADAPTERS.codex.options.start} [--extra {extra}]`,
     resume: `${AGENT_ADAPTERS.codex.options.resume} [--extra {extra}]` };

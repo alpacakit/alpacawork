@@ -1,5 +1,6 @@
 import { guardPinchZoom } from "@/lib/pinch-zoom";
 import { followInput } from "@/state/input-mode";
+import { setTheme } from "@/state/theme";
 
 type DocumentPip = { requestWindow(options?: { width?: number; height?: number }): Promise<Window> };
 
@@ -13,8 +14,8 @@ export function documentPip(): DocumentPip | null {
 
 /**
  * Document-root attributes that define the app's shared visual contract across every window: theme, language, input
- * modality, inbox design-system root marker (`data-inbox-page`, which supplies the `--inbox-*` tokens and portal
- * surface rules in `system.css`), and root inline custom properties.
+ * modality, screen-form marker (`data-inbox-page`, under which `styles/layout.css` sets the `--layout-*` measures and
+ * the screen's stylesheets scope their rules), and root inline custom properties.
  *
  * Main-window layout flags (such as `data-page-*`) belong only to the primary viewport and stay excluded by this
  * allowlist.
@@ -29,7 +30,9 @@ function followDocumentRoot(source: HTMLElement, target: HTMLElement): () => voi
   const sync = () => {
     for (const name of SHARED_ROOT_ATTRIBUTES) {
       const value = source.getAttribute(name);
-      if (value === null) target.removeAttribute(name); else target.setAttribute(name, value);
+      if (value === null) target.removeAttribute(name);
+      else if (name === "data-theme") setTheme(target.ownerDocument, value);
+      else target.setAttribute(name, value);
     }
   };
   sync();

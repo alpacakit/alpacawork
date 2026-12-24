@@ -9,17 +9,35 @@ afterEach(() => {
 });
 
 describe('a held sheet', () => {
-  // Its one-pixel top edge is drawn on one row of screen pixels only while the sheet stands on whole pixels.
-  it('moves by whole screen pixels, so its top edge stays one pixel row while a finger drags it', () => {
-    vi.stubGlobal('devicePixelRatio', 2.625);
+  it('keeps the dragged edge under the finger when the frame is capped below full screen', () => {
+    vi.stubGlobal('devicePixelRatio', 1);
+    const screen = 915, cap = 869;
     const el = document.createElement('div');
-    const motion = sheetMotion(el, { most: () => 860 });
-    for (const height of [400, 412.37, 433.9, 501.05]) {
-      motion.hold(height);
-      const y = Number(/translateY\((-?[\d.]+)px\)/.exec(el.style.transform)?.[1]);
-      expect(Math.abs(y * 2.625 - Math.round(y * 2.625))).toBeLessThan(1e-6);
-      expect(Math.abs(y - (860 - height))).toBeLessThanOrEqual(0.5 / 2.625 + 1e-9);
-    }
+    el.style.height = '778px';
+    vi.spyOn(el, 'getBoundingClientRect').mockImplementation(() => {
+      // The fixed frame's CSS max-height leaves room for the bar above it.
+      const height = Math.min(parseFloat(el.style.height), cap);
+      const shift = Number(/translateY\((-?[\d.]+)px\)/.exec(el.style.transform)?.[1] ?? 0);
+      return new DOMRect(0, screen - height + shift, 412, height);
+    });
+    const animate = vi.fn(() => ({ finished: new Promise<void>(() => {}), cancel: vi.fn() }) as unknown as Animation);
+    el.animate = animate;
+    const motion = sheetMotion(el, { most: () => screen, foot: () => screen });
+
+    motion.hold(motion.shown());
+    expect(motion.shown()).toBe(778);
+    motion.follow(623);
+    expect(motion.shown()).toBe(623);
+    motion.follow(750);
+    expect(motion.shown()).toBe(750);
+
+    motion.settle(screen);
+    expect(motion.shown()).toBe(750);
+    expect(animate.mock.calls).toEqual([[[
+      { transform: 'translateY(119px)' },
+      { transform: 'translateY(0px)' },
+    ], expect.anything()]]);
+    motion.stop();
   });
 
   it('tracks height and landing against a docked frame whose foot sits above the viewport bottom', () => {

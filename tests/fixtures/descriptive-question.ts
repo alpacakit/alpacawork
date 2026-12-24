@@ -1,4 +1,4 @@
-/** The adopted question shape shared by the browser projection and isolated CLI delivery checks, as Task values. */
+/** The adopted question shape used by the browser projection checks, as Task values. */
 import type { TaskValues } from '@alpacawork/contract';
 
 export const descriptiveQuestion: TaskValues = {

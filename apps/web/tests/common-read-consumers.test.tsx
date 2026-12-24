@@ -37,7 +37,7 @@ function invalidateProof(key: QueryKey, kind: 'refused' | 'origin' | 'root' | 'g
 }
 
 test.each(['refused', 'origin', 'root', 'generation'] as const)('personal and notice selectors exclude %s raw values after real GETs', async kind => {
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async url => json(String(url).endsWith('/settings/get') ? person : notice));
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async url => json(String(url).endsWith('/settings/get?own=true') ? person : notice));
   const root = readIndex(queryClient)!.root, notices = createNoticeStore(); notices.setState({ root });
   usePersonalSettings.setState({ root });
   await queryClient.fetchQuery(resources.personalSettings(root)); await queryClient.fetchQuery(resources.notices(root));
@@ -58,7 +58,7 @@ test('first missing and valid empty/null reads differ; 503 and revision uncertai
   await expect(queryClient.fetchQuery(resources.notices(root))).rejects.toBeDefined();
   expect(usePersonalSettings.getState()).toMatchObject({ status: 'error', fresh: false });
   expect(notices.getState()).toMatchObject({ status: 'error', fresh: false, checkpoint: undefined });
-  fetcher.mockImplementation(async url => json(String(url).endsWith('/settings/get') ? { values: {}, revision: 'p1' } : { state: null, revision: null }));
+  fetcher.mockImplementation(async url => json(String(url).endsWith('/settings/get?own=true') ? { values: {}, revision: 'p1' } : { state: null, revision: null }));
   await queryClient.fetchQuery(resources.personalSettings(root)); await queryClient.fetchQuery(resources.notices(root));
   expect(usePersonalSettings.getState()).toMatchObject({ status: 'ready', values: {} });
   expect(notices.getState()).toMatchObject({ status: 'ready', checkpoint: undefined, reads: {} });
@@ -112,7 +112,7 @@ test('later demand never revives a refused Query or starts work through a cut sc
 
 test('nonempty acquired personal and notice contents survive failed reload and offline without save qualification', async () => {
   const root = readIndex(queryClient)!.root, notices = createNoticeStore(); notices.setState({ root }); usePersonalSettings.setState({ root });
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async url => json(String(url).endsWith('/settings/get') ? person : notice));
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async url => json(String(url).endsWith('/settings/get?own=true') ? person : notice));
   await queryClient.fetchQuery(resources.personalSettings(root)); await queryClient.fetchQuery(resources.notices(root));
   const checkpoint = notices.getState().checkpoint;
   vi.mocked(fetch).mockImplementation(async () => new Response('unavailable', { status: 503 }));

@@ -9,8 +9,6 @@ const synchronizationFiles = {
   databaseStartup: '.alpacawork/alpacawork.sqlite.lock',
 } as const;
 export const controlWriterPath = (root: string) => join(root, synchronizationFiles.writer);
-export const isControlSynchronizationFile = (relative: string): boolean =>
-  Object.values(synchronizationFiles).some(path => path === relative);
 export const controlDatabasePath = (root: string) => join(root, '.alpacawork', 'alpacawork.sqlite');
 /** Common control APIs refer to the single workspace database, never an unrelated arbitrary file. */
 export function controlRootFromDatabasePath(filename: string): string {

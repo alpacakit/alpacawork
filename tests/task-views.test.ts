@@ -1,5 +1,4 @@
 import { DEFAULT_SCHEMA } from '@alpacawork/contract';
-import { decideValues, seedValues } from './helpers/task-values.ts';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { stringify } from 'yaml';
 import { DatabaseSync } from 'node:sqlite';
@@ -26,7 +25,8 @@ import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import type { Caller } from '@alpacawork/backend/test-dist/control/authorize.js';
-import { readControlSource, readTaskView, readTaskListView, taskListView, taskView } from '@alpacawork/backend/test-dist/control/task-views.js';
+import { readTaskView, readTaskListView, taskListView, taskView } from '@alpacawork/backend/test-dist/control/task-views.js';
+import { readControlSource } from './helpers/control-source.ts';
 import { RunStore } from '@alpacawork/runs';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
@@ -171,7 +171,7 @@ test('task get returns the Task with its kind, project, mark, questions and revi
     }) => file.path), [new URL(`/api/tasks/${h.child.id}/file?path=note.txt`, await url(h.root)).href]);
     assert.equal(await (await fetch(more.json.task.files[0].path)).text(), 'artifact');
     // 0 asks for none of them; it must not fall back to all of them.
-    const saved = await h.commands.update({ id: h.child.id, values: { notes: 'more log' }, expectedTaskHash: h.child.hash });
+    await h.commands.update({ id: h.child.id, values: { notes: 'more log' }, expectedTaskHash: h.child.hash });
     assert.equal((await cli(h.root, ['task', 'get', '--task', h.child.id, '--log', '100'])).json.task.log.length, 2);
     const none = (await cli(h.root, ['task', 'get', '--task', h.child.id, '--log', '0', '--runs', '0'])).json;
     assert.deepEqual([none.task.log, none.runs], [[], []]);
@@ -443,7 +443,7 @@ test('formal CLI reads only needed Task text and keeps full search and snapshot 
     const childBytes = await valueBytes(h.child.id);
     const summary = { project_summary: 'Work tracked by this project' };
     await h.commands.update({ id: h.project, values: { ...summary, project_policy: 'Track work here.\n'.repeat(20) },
-        expectedTaskHash: (await new ControlTaskStore(h.root).get(h.project)).hash });
+        reason: () => 'Track work policy for test', expectedTaskHash: (await new ControlTaskStore(h.root).get(h.project)).hash });
     // The root project has no values.
     const listBytes = Buffer.byteLength(JSON.stringify(summary.project_summary));
     let allBytes = Buffer.byteLength('{}') + await valueBytes(h.project);
@@ -987,7 +987,7 @@ test('a follow-up to a returned member result needs a decision and links it to t
         const owner = responsibleOf(h.root, h.top.id);
         const { placement } = await new PlacementCommands(h.root).placeMember({ taskId: h.top.id,
             profileKey: 'codex', expectedTaskHash: (await tasks.get(h.top.id)).hash,
-            expectedResponsibleRevision: owner.revision, placedAs: 'default' }, actor);
+            expectedResponsibleRevision: owner.revision, placedAs: 'user' }, actor);
         const send = async (opId: string, taken?: 'fix') => service.request({
             task: h.top.id, body: taken ? 'Correct the handling of empty input' : 'Check this change',
             agent: placement.id, opId, newConversation: true, expectedTaskHash: (await tasks.get(h.top.id)).hash,

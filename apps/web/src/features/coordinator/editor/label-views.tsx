@@ -10,12 +10,14 @@ import { CountMarks } from '@/features/chrome/ProjectMenu';
 import { piecesClip, taskPiece } from '@/lib/clipboard';
 import { cn } from '@/lib/utils';
 import { useViewStore } from '@/state/view-store';
+import type { AutomationBadge } from './document';
 import { AUTOMATION_FACE, AnswerLabelText, AutomationLabelText, LabelFace, ProjectLabelText, TaskLabelText, projectFace } from '../LabelFace';
 import { LabelPopover, LabelRemove } from '../LabelPopover';
 import { ReplyLabel } from '../ReplyLabel';
 import { useTaskCard } from '../TaskCard';
 import { skillStanding, skillsUnverified, type SkillCatalog } from './skills';
 import { formatTask } from './wire';
+import { Button } from '@/components/ui/button';
 
 /**
  * Shared label faces and popovers owned in one place for both the lightweight shell
@@ -26,9 +28,9 @@ function ProjectLabelCard({ mark, remove }: { mark: ProjectMark; remove: () => v
   const counts = useProjects().find(({ id }) => id === mark.id)?.counts;
   return <LabelPopover kind="project" name={mark.name} face={<ProjectLabelText mark={mark} />} faceStyle={projectFace(mark)}
     tail={<LabelRemove name={t('coordinatorCard.removeTask', { id: mark.id })} remove={remove} />}
-    header={<><ProjectTile name={mark.name} color={mark.color} size={18} />{t('input.project')}{counts && <CountMarks counts={counts} className="ml-auto" />}</>}
-    actions={close => <><button type="button" className="rounded-sm border border-line px-2 py-1" onClick={() => { close(); useViewStore.getState().setProject(mark.id); }}>{t('input.openProject')}</button>
-      <button type="button" className="px-2 py-1 text-muted" onClick={remove}>{t('input.remove')}</button></>}>
+    header={<><ProjectTile name={mark.name} color={mark.color} size={16} />{t('input.project')}{counts && <CountMarks counts={counts} className="ml-auto" />}</>}
+    actions={close => <><Button type="button" variant="outline" size="small" onClick={() => { close(); useViewStore.getState().setProject(mark.id); }}>{t('input.openProject')}</Button>
+      <Button type="button" variant="quiet" size="small" onClick={remove}>{t('input.remove')}</Button></>}>
     <strong dir="auto" className="mt-1 block">{mark.name}</strong>
     <span data-label-card-id className="mt-0.5 flex items-center gap-1 text-xs text-muted tabular-nums">{mark.id}
       <CopyButton clip={() => piecesClip([taskPiece({ id: mark.id, title: mark.name })])} label={t('input.copyProject', { id: mark.id })} className="size-6" /></span>
@@ -48,7 +50,7 @@ export function TaskLabelView({ id, title, remove }: { id: string; title: string
       tail={<LabelRemove name={t('coordinatorCard.removeTask', { id })} remove={remove} />}
       header={card.header}
       actions={close => <>{card.openButton(close)}
-        <button type="button" className="px-2 py-1 text-muted" onClick={remove}>{t('input.remove')}</button></>}>
+        <Button type="button" variant="quiet" size="small" onClick={remove}>{t('input.remove')}</Button></>}>
       {card.body}
     </LabelPopover>
   </span>;
@@ -82,16 +84,16 @@ export function AnswerLabelView({
     <LabelFace kind="answer" contentEditable={false} title={`${task} ${answer}`}>
       <AnswerLabelText n={n} name={name} />
       <button type="button" aria-label={t('input.skipAnswer')} onMouseDown={e => e.preventDefault()} onClick={remove}
-        className="grid size-[18px] place-items-center rounded-full text-muted hover:bg-hover"><Icon name="close" className="size-3" /></button>
+        className="grid size-[18px] shrink-0 place-items-center rounded-full text-muted hover:bg-hover"><Icon name="close" className="size-3" /></button>
     </LabelFace>
   </span>;
 }
 
-export function AutomationLabelView({ id, name, remove }: { id: string; name: string; remove: () => void }) {
+export function AutomationLabelView({ id, name, run, remove }: AutomationBadge & { remove: () => void }) {
   const { t } = useTranslation('ui');
   return <span className="inline" data-label="automation" data-automation={id}>
     <LabelFace kind="task" contentEditable={false} className={AUTOMATION_FACE} title={formatTask(id, name)}>
-      <AutomationLabelText id={id} name={name} />
+      <AutomationLabelText id={id} name={name} runAt={run?.at} />
       <LabelRemove name={t('coordinatorCard.removeTask', { id })} remove={remove} />
     </LabelFace>
   </span>;

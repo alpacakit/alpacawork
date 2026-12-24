@@ -15,8 +15,9 @@ import type { CoordinatorConversation } from '@/data/coordinator';
 import type { Task } from '@/data/types';
 import { attachmentLocation, attachmentsOf, attachmentsToCopy } from '@/domain/attachments';
 import { coordinatorFileUrl } from '@alpacawork/contract';
-import { automationBadgeTargetSchema } from '@alpacawork/contract/automation';
+import { automationBadgeRunSchema, automationBadgeTargetSchema } from '@alpacawork/contract/automation';
 import { draftDocument, emptyDocument, hasContent, filterDocument, inlines, markReaderOperation, replyIn, automationIn, aboutAutomation, taskReferencesIn, type Document } from './document';
+import { messageTasks } from '@/domain/handed-over';
 import { composing, restored, submitted } from './lifecycle';
 import { EDITABLE_INTENT_FIELDS, editableIntentValues, withoutEditableIntent } from './editable-intent';
 import { claimInput, consumeInput, retainedInput, retainingInput, recoverRetainedInput, projectInput, editProjectedInput, INPUT_PORTION } from './input-ownership';
@@ -45,7 +46,7 @@ import { clearingConversation } from '../press';
  */
 type Stage = 'queued' | 'checking' | 'posted' | 'accepted' | 'refused';
 const fixedSchema = z.object({ conversationId: z.string(), text: z.string(),
-  automation: automationBadgeTargetSchema.optional(),
+  automation: automationBadgeTargetSchema.optional(), automationRun: automationBadgeRunSchema.optional(),
   skills: z.array(z.string()).optional(), attachments: z.array(z.string()), intent: coordinatorIntentSchema.optional(),
   answers: coordinatorAnswersInputSchema.optional(), replyTo: z.string().nullable().optional() });
 export type Fixed = z.infer<typeof fixedSchema>;
@@ -170,21 +171,28 @@ function unreturnedBindings(entry: DraftEntry & { values: { reader: string } }) 
   return active;
 }
 function someReaderSubmission(entries: Record<string, DraftEntry>, root: string, current: ReturnType<typeof readerTurn>,
-  match: (submission: ReaderSubmission, stage?: string) => boolean) {
+  match: (submission: ReaderSubmission, values: Record<string, string>) => boolean) {
   return Object.entries(entries).some(([key, entry]) => isReaderTurnEntry(key, entry, root) && entry.status === 'editing'
-    && unreturnedBindings(entry).some(submission => sameReaderTurn(submission, current) && match(submission, entry.values.stage)));
+    && unreturnedBindings(entry).some(submission => sameReaderTurn(submission, current) && match(submission, entry.values)));
 }
 /** Whether a submission on the turn is not yet past `passed`; an explicit operation holds the turn even after its result. */
-const holdsUntil = (passed: (stage: string | undefined) => boolean) =>
+const holdsUntil = (passed: (values: Record<string, string>) => boolean) =>
   (entries: Record<string, DraftEntry>, root: string, current: ReturnType<typeof readerTurn>) =>
-    someReaderSubmission(entries, root, current, (submission, stage) => !passed(stage) || expectedTaskWrites(submission) !== null);
+    someReaderSubmission(entries, root, current, (submission, values) => !passed(values) || expectedTaskWrites(submission) !== null);
+const admitted = ({ stage }: Record<string, string>) => stage === 'accepted' || stage === 'settled';
 /**
  * The next message for the turn. A conversational answer (words or answer labels) holds it only until serve has
  * admitted it: the coordinator takes its messages in order, so the person can go on writing while it answers.
  */
-export const holdsReaderTurn = holdsUntil(stage => stage === 'accepted' || stage === 'settled');
+export const holdsReaderTurn = holdsUntil(admitted);
+/**
+ * What the card's choices wait for: as holdsReaderTurn, except a conversational message still in its grace to be taken
+ * back. A choice only writes into the input, and takes the sent one's place should that come back (recoverRetainedInput).
+ */
+export const holdsReaderChoice = holdsUntil(values => admitted(values)
+  || values.stage === 'queued' && values.due !== undefined && !graceReady(Number(values.due)));
 /** The card's own controls (Done, a press, a swipe) wait for a submission's result, so they never race the answer it carries. */
-export const awaitsReaderResult = holdsUntil(stage => stage === 'settled');
+export const awaitsReaderResult = holdsUntil(({ stage }) => stage === 'settled');
 /** The automatic deck skips a submitted turn until the Task leaves it, even when completed free text allows follow-up. */
 export function hasReaderSubmission(entries: Record<string, DraftEntry>, root: string, current: ReturnType<typeof readerTurn>) {
   return someReaderSubmission(entries, root, current, () => true);
@@ -281,7 +289,7 @@ export function admitOutgoingIdentity(root: string, requestId: string): boolean 
   try { const epoch = writeRestoreId(root); return epoch !== null && rememberWriteIdentity(root, requestId, epoch) !== null; }
   catch { draftStorageUnavailable(); return false; }
 }
-export function freeze(root: string, fixed: Fixed, values: Record<string, string>, input?: { from: string }, reader?: readonly ReaderSubmission[], named: readonly string[] = []): string | null {
+export function freeze(root: string, fixed: Fixed, values: Record<string, string>, input?: { from: string }, reader?: readonly ReaderSubmission[]): string | null {
   const state = useDraftStore.getState(), requestId = values.requestId;
   if (!requestId || state.unavailable || input && pendingInput(state.entries, root, input.from, values) || reader?.some(each => holdsReaderTurn(state.entries, root, each))) return null;
   const key = outgoingKey(root, requestId);
@@ -309,7 +317,7 @@ export function freeze(root: string, fixed: Fixed, values: Record<string, string
   }
   entries[key] = { status: 'editing', values: { ...withoutEditableIntent(values), ...own } };
   if (!commitDrafts(entries)) return null;
-  rememberSent(requestId, named);
+  rememberSent(requestId, messageTasks({ ask: fixed.text, answers: fixed.answers, intent: fixed.intent }).names);
   countUse(operationUse(facts));
   return requestId;
 }
@@ -521,13 +529,13 @@ const retainsOriginal = (entry: DraftEntry, input: string, draft: DraftEntry) =>
   && retainedInput(entry.values, draft);
 
 /** A next message is projected from the same position ownership that admission consumes. */
-export function availableInput(entries: Record<string, DraftEntry>, _root: string, input: string, values = entries[input]?.values): Record<string, string> | undefined {
+export function availableInput(entries: Record<string, DraftEntry>, input: string, values = entries[input]?.values): Record<string, string> | undefined {
   return projectInput(entries, input, values);
 }
 
 /** An unchanged draft is still waiting for its send. Editing it permits the ordinary next message. */
 export function pendingInput(entries: Record<string, DraftEntry>, root: string, input: string, values = entries[input]?.values): boolean {
-  const available = availableInput(entries, root, input, values);
+  const available = availableInput(entries, input, values);
   return !!values && !!available && !hasContent(draftDocument(available), attachmentsOf(available)) && !available.uploadOps
     && Object.entries(entries).some(([key, entry]) => isOutgoingIn(key, root)
       && entry.values.from === input && entry.values.fresh === values.requestId
@@ -632,9 +640,6 @@ export function deliveryOutcome(conversation: CoordinatorConversation | null | u
   // Ask fixes its content; withdraw names only the ID, including a row admitted by another page.
   return last === 'withdraw' || taken === coordinatorMessageDigest({ ...fixed, id: requestId }) ? 'accepted' : 'conflict';
 }
-/** The one proof of HTTP admission; both reconciliation and a late transport failure use this exact identity. */
-export const hasSubmission = (conversation: CoordinatorConversation, requestId: string, fixed: Fixed) =>
-  deliveryOutcome(conversation, requestId, fixed) === 'accepted';
 /** A withdrawal that has ended, by serve or by the local undo alike (outgoingDisplay tells those apart). */
 export const isWithdrawn = (values: Record<string, string>) => values.stage === 'refused' && values.last === 'withdraw';
 /** The cancellation fact is terminal. Recovery uses the same path as refusal, always under a fresh request ID. */
@@ -694,7 +699,7 @@ export function beginWithdrawal(root: string, requestId: string, conversation?: 
     if (turn && turn.status !== 'queued') return null;
     // A server row has no recoverable original document. Retain only this withdrawal's intent; never resend it.
     const fixed: Fixed = { conversationId: conversation.id, text: turn?.ask ?? '', attachments: turn?.attachments ?? [],
-      ...turn?.automation ? { automation: turn.automation } : {}, ...turn?.replyTo ? { replyTo: turn.replyTo.id } : {} };
+      ...turn?.automation ? { automation: turn.automation } : {}, ...turn?.automationRun ? { automationRun: turn.automationRun } : {}, ...turn?.replyTo ? { replyTo: turn.replyTo.id } : {} };
     entry = { status: 'editing', values: { requestId, doc: JSON.stringify(emptyDocument()), submitted: JSON.stringify(fixed), stage: 'posted', at: turn?.at ?? new Date().toISOString() } };
   }
   const queuedAtServe = entry.values.stage === 'accepted' && conversation?.turns.some(turn => turn.id === requestId && turn.status === 'queued');

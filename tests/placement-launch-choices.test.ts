@@ -3,19 +3,17 @@ import { stringify } from 'yaml';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
 import { requestModelPickSchema, placementModelPickSchema, type ModelPickInputs } from '@alpacawork/contract';
-import { controlDatabasePath, ControlStore } from '@alpacawork/db';
+import { ControlStore } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { taskLogSchema } from '@alpacawork/raw/task-log-schema';
 import { agentAssignInput } from '@alpacawork/contract/inputs';
 import { ModelRules } from '@alpacawork/backend/test-dist/control/model-rules.js';
 import { parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
-import { placedLaunchModel } from '@alpacawork/backend/test-dist/control/placement-launch-values.js';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
@@ -89,20 +87,23 @@ test('an implicit profile follows the latest work version and earlier requests k
   const h = await setup(t);
   const store = new ControlStore(h.root);
   t.after(() => store.close());
-  const key = { kind: 'order', project: h.project, role: 'owner', work: '実装', target: null } as const;
+  const rules = new ModelRules(store.connection, parseAgentsSettings(config));
+  const selector = { project: h.project, work: '実装' };
+  store.write(() => rules.set(rules.commandEdits({ ...selector, expectedVersion: 0 }), { caller: human }));
+  const key = rules.commandKey(selector);
   const change = (model: string, previous?: { latestVersion: number; activeVersion: number | null }) =>
     store.write(db => new ModelRules(db, parseAgentsSettings(config)).set([{
       key, content: { prefix: [{ agent: 'choice', values: { model } }, 'stop'], exclude: [], preferTo: [] },
       expectedVersion: previous?.latestVersion ?? 0, expectedActiveVersion: previous?.activeVersion ?? null,
       reason: 'Change implementation model',
-    }]).rows[0]!);
+    }], { caller: human }).rows[0]!);
   const v1 = change('large');
   const { placement } = await h.commands.placeNewResponsible({ taskId: h.task.id, expectedTaskHash: h.hash(), work: '実装' }, human);
   assert.equal(placement.profileKey, 'choice');
   const placementPick = placementModelPickSchema.parse(JSON.parse(String(
     store.connection.prepare('SELECT model_pick FROM placements WHERE id = ?').get(placement.id)?.model_pick)));
   assert.equal(placementPick.profile, null);
-  assert.equal(placementPick.key.work, '実装');
+  assert.equal(placementPick.key.work, key.work);
   const ask = async () => {
     const receipt = await h.instruct(placement);
     if (receipt.outcome.kind !== 'request_accepted') throw new Error('Request must be accepted');
@@ -123,7 +124,7 @@ test('placement reasons distinguish a direct choice, policy and an exception', a
   const place = (input: Omit<Parameters<PlacementCommands['placeNewResponsible']>[0], 'taskId' | 'expectedTaskHash'>) =>
     h.commands.placeNewResponsible({ taskId: h.task.id, expectedTaskHash: h.hash(), ...input }, human);
   const policyCandidates: NonNullable<ModelPickInputs['policyCandidates']> = [
-    { source: h.project, project: h.project, key: { role: 'owner', work: null, target: null }, prefix: [{ agent: 'choice' }] },
+    { source: h.project, project: h.project, key: { coordinator: false, work: null, target: null }, prefix: [{ agent: 'choice' }] },
   ];
   await assert.rejects(place({ placedAs: 'default', policyCandidates }), /cannot name a launch choice/);
   await assert.rejects(place({ placedAs: 'user', policyCandidates }), /requires a launch choice/);

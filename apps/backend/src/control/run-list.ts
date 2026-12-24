@@ -58,11 +58,9 @@ export function readRunList(root: string, options: RunListOptions, scope: string
         agent: run.agent, state: run.state, reason: run.reason, stopRequested: run.stop_requested, createdAt: run.created_at,
         startedAt: run.started_at, parentRun: run.caller?.run ?? null,
         automation: isAutomationRun(run)
-          ? run.automation.kind === 'review'
-            ? { automationId: run.automation.automationId, runNumber: null, previewId: null, kind: 'review' as const }
-            : run.automation.previewId === null
-              ? { automationId: run.automation.automationId, runNumber: run.automation.runNumber, previewId: null, kind: run.automation.kind }
-              : { automationId: run.automation.automationId, runNumber: null, previewId: run.automation.previewId, kind: run.automation.kind }
+          ? run.automation.previewId === null
+            ? { automationId: run.automation.automationId, runNumber: run.automation.runNumber, previewId: null, kind: run.automation.kind }
+            : { automationId: run.automation.automationId, runNumber: null, previewId: run.automation.previewId, kind: run.automation.kind }
           : null })),
       errors,
       ...(omitted > 0 ? { omitted, cursor: Buffer.from(JSON.stringify({ after: runNumber(page.at(-1)!.id), filter })).toString('base64url') } : {}),

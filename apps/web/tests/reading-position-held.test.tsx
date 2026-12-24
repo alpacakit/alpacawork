@@ -523,7 +523,7 @@ test("revealing a hidden PreservedSurface after rows arrive above keeps the anch
   view.unmount();
 });
 
-function installFoldHarness(getProgress: () => number = () => 0) {
+function installFoldHarness(getProgress: () => number = () => 0, getTime: () => number = () => 0) {
   const liveAnims = new Map<Element, Set<Animation>>();
   const finishAll = new Set<() => void>();
   vi.spyOn(HTMLElement.prototype, "animate").mockImplementation(function (this: HTMLElement, _frames, options) {
@@ -541,7 +541,7 @@ function installFoldHarness(getProgress: () => number = () => 0) {
     const anim = {
       id,
       get playState() { return state; },
-      currentTime: 0,
+      get currentTime() { return getTime(); },
       startTime: 0,
       effect: { getComputedTiming: () => ({ progress: getProgress() }) },
       finished,
@@ -656,6 +656,40 @@ test("closing a disclosure above a pressed row keeps the pressed row in place an
   expect(rowC.offsetTop - scroll.top).toBe(150);
   // Press has been released, so the normal top-visible row (a, spanning 0..100px at scrollTop 50) is now the held anchor.
   expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("a");
+  view.unmount();
+});
+
+// The row's top is above the screen, so closing what it opened leaves too little under it to stand where it is.
+test("a close at the column's foot takes the column back along the fold rather than all at its end", async () => {
+  const scroll = { top: 500, height: 700 };
+  let time = 0;
+  installFoldHarness(() => 0, () => time);
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-reader-content") ? scroll.top : 0; });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { if (this.hasAttribute("data-reader-content")) scroll.top = value; });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 200);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => scroll.height);
+  function FootColumn({ open }: { open: boolean }) {
+    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderReportPosition(content, "T1", placing, rebase);
+    return <div ref={content} data-reader-content><ul data-report-feed>
+      {["a", "b", "c", "d"].map(key => <li key={key} data-report-key={key} data-motion-key={key} />)}
+      <li data-report-key="e" data-motion-key="e"><DisclosureBody open={open}><p>Body</p></DisclosureBody></li>
+    </ul></div>;
+  }
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+  const view = render(<FootColumn open />);
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  keepPressedRow(area.querySelector<HTMLElement>('[data-report-key="e"]')!);
+  await act(async () => { view.rerender(<FootColumn open={false} />); });
+
+  // e (400px down, 100px once closed) keeps its last 48px in view, so the column goes from 500 back to 452.
+  time = 60;
+  await act(async () => { await nextFrame(); await nextFrame(); });
+  expect(scroll.top).toBeLessThan(500);
+  expect(scroll.top).toBeGreaterThan(452);
+  time = 1000;
+  await act(async () => { await nextFrame(); await nextFrame(); });
+  expect(scroll.top).toBe(452);
   view.unmount();
 });
 

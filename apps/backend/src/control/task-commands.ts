@@ -13,19 +13,35 @@ import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { taskOrigin } from '@alpacawork/raw/task-log-schema';
 import { randomUUID } from 'node:crypto';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { initialControlDocument, now, validateTaskSettings, type AnalysisSubject, type ControlTask, type TaskActor, type TaskKind,
+import { initialControlDocument, now, validateTaskSettings, type AnalysisSubject, type ControlTask, type ProjectSettings, type TaskActor, type TaskKind,
   type TaskLog } from '@alpacawork/raw';
-import { awaitsReview, newProjectColor } from '@alpacawork/contract';
+import { awaitsReview, newProjectColor, PROJECT_POLICY } from '@alpacawork/contract';
 import { taskAtWork, PlacementStore } from './placements.js';
 import { PROJECT_VALUES, patchedValues, readTaskFields, schemaAlong, schemaFor, writeProjectSchema } from './task-values-store.js';
 import { TaskRepository, TaskTree, assertActive, assertAtHash, type ControlSnapshot } from './task-store.js';
-import { TaskTransition, returnsAt, withControlWrite, type ControlTx } from './task-transition.js';
+import { TaskTransition, returnsAt, withControlWrite, tasksIn, type ControlTx } from './task-transition.js';
+import { saveChangeReason } from './change-history-record.js';
 
 const TASK_PARENT = 'A task needs a parent: its project or a task of that project';
 /** One Task to create: its title and the values it starts with (a write's values, checked against its schema). */
 type TaskDraft = { title: string; values?: unknown; analysisSubject?: AnalysisSubject };
-type CreateTasks = { kind?: TaskKind; color?: string; parentId: string | null;
-  userRequested: boolean | null; tasks: readonly TaskDraft[]; expectedParentHash?: string };
+/** The entry validates the reason only if the write changes a project's policy. */
+type PolicyReason = () => string | null;
+/** A policy write that reaches here without the entry's decision is a bug: it must not pass as "no reason". */
+function policyReasonOf(reason: PolicyReason | undefined): string | null {
+  if (!reason) throw new Error('Project policy change requires a reason decision');
+  return reason();
+}
+type CreateTasks = { kind?: TaskKind; color?: string; alias?: string; parentId: string | null;
+  userRequested: boolean | null; tasks: readonly TaskDraft[]; expectedParentHash?: string; reason?: PolicyReason };
+
+/** Build next ProjectSettings without leaving undefined alias keys; null clears alias, undefined keeps current. */
+function mergeProjectSettings(current: ProjectSettings, change: { color?: string; alias?: string | null }): ProjectSettings {
+  const next: ProjectSettings = { color: change.color ?? current.color };
+  const alias = change.alias === undefined ? current.alias : change.alias === null ? undefined : change.alias;
+  if (alias !== undefined) next.alias = alias;
+  return next;
+}
 /** What each lifecycle action makes the Task, and the record it writes. */
 const LIFECYCLE = {
   archive: { lifecycle: 'archived', record: 'archived' },
@@ -116,7 +132,8 @@ export class ControlTaskCommands {
 
   private prepareCreate(input: CreateTasks) {
     const kind = input.kind ?? 'task';
-    if (input.color !== undefined) validateTaskSettings(kind, { color: input.color });
+    if (input.color !== undefined || input.alias !== undefined)
+      validateTaskSettings(kind, { color: input.color ?? '#000000', ...(input.alias !== undefined ? { alias: input.alias } : {}) });
     if (kind === 'task' && input.parentId === null)
       throw new Problem(PROBLEM_CODE.invalidInput, TASK_PARENT, undefined,
         { reason: { kind: 'task_needs_parent_project_or_task_project' }, issues: [{ path: 'parent', code: 'required', message: '--parent is required' }] });
@@ -144,12 +161,18 @@ export class ControlTaskCommands {
     // A new task takes its parent's schema; a project has a fixed schema for its own values.
     const fields = readTaskFields(tx.store.connection);
     const schema = kind === 'project' ? PROJECT_VALUES : schemaAlong(parent ? writer.ancestry(parent.id) : [], fields.schemas);
-    const settings = kind === 'project' ? { color: input.color ?? listedColorsApart(tx) } : null;
+    const settings = kind === 'project'
+      ? validateTaskSettings('project', { color: input.color ?? listedColorsApart(tx), ...(input.alias !== undefined ? { alias: input.alias } : {}) })
+      : null;
     const origin = automationOrigin ?? (parent?.meta.kind === 'task' ? taskOrigin(parent.meta.log) : undefined);
+    let policyReasonId: number | null | undefined;
+    const policyReason = (at: string) => policyReasonId === undefined ? policyReasonId = saveChangeReason(tx.store.connection, {
+      at: Date.parse(at), actor: this.actor, kind: 'project-policy', reason: policyReasonOf(input.reason),
+    }) : policyReasonId;
     const ids = input.tasks.map(draft => writer.create(kind, id => {
       const meta = initialControlDocument(id, parent?.id ?? null, draft.title, { kind, userRequested, actor: this.actor, origin, analysisSubject: draft.analysisSubject });
       const values = draft.values === undefined ? {} : patchedValues(id, {}, draft.values, schema, fields.catalog);
-      return { meta, values, ...(settings === null ? {} : { settings }) };
+      return { meta, values, ...(settings === null ? {} : { settings }), changeReason: policyReason };
     }));
     if (parent?.meta.kind === 'task') assertCovered(tx, [parent.id]);
     // Also refuses a new Task below a finished one (the finished-branch rule).
@@ -171,7 +194,8 @@ export class ControlTaskCommands {
     try { parent = writer.get(input.project); }
     catch (error) {
       if (error instanceof Problem && error.code === PROBLEM_CODE.notFound) {
-        throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist', { project: input.project });
+        throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist', { project: input.project },
+          { reason: { kind: 'project_does_not_exist' } });
       }
       throw error;
     }
@@ -268,11 +292,16 @@ export class ControlTaskCommands {
    * nothing. An update that changes none of these (a project's code location alone, kept outside the database) writes
    * nothing.
    */
-  update(input: { id: string; title?: string; values?: unknown; color?: string; userRequested?: boolean; analysisSubject?: AnalysisSubject | null;
-    expectedTaskHash: string } & DirectionOptions) {
+  update(input: { id: string; title?: string; values?: unknown; color?: string; alias?: string | null; userRequested?: boolean; analysisSubject?: AnalysisSubject | null;
+    expectedTaskHash: string; reason?: PolicyReason } & DirectionOptions) {
     return this.change(input.id, (_, tx, snapshot) => {
       const task = find(snapshot, input.id, input.expectedTaskHash); assertActive(task);
-      if (input.color !== undefined) validateTaskSettings(task.meta.kind, { ...task.settings, color: input.color });
+      const hasSettingsChange = input.color !== undefined || input.alias !== undefined;
+      const settings = hasSettingsChange
+        ? validateTaskSettings(task.meta.kind, task.settings
+          ? mergeProjectSettings(task.settings, { color: input.color, alias: input.alias })
+          : { color: input.color, ...(input.alias !== undefined ? { alias: input.alias } : {}) })!
+        : undefined;
       if (input.userRequested !== undefined && task.meta.kind === 'project')
         throw new Problem(PROBLEM_CODE.invalidInput, `${task.id} is a project; only a task is the user's request`, undefined,
           { reason: { kind: 'project_only_task_user_s_request', task: String(task.id) } });
@@ -284,18 +313,42 @@ export class ControlTaskCommands {
       const values = input.values === undefined ? undefined
         : patchedValues(task.id, task.values, input.values, schemaFor(tree, snapshot.fields.schemas, task.id), snapshot.fields.catalog);
       const trigger = directionReason(tx.store.connection, task, values, input, this.actor);
-      const settings = input.color === undefined ? undefined : { ...task.settings!, color: input.color };
+      const bodyUpdated = values !== undefined || settings !== undefined || analysisSubject !== undefined
+        ? this.record('body_updated') : undefined;
+      const changeReason = (at: string) => saveChangeReason(tx.store.connection, {
+        at: Date.parse(at), actor: this.actor, kind: 'project-policy', reason: policyReasonOf(input.reason),
+      });
       const records: TaskLog[] = [];
       if (title !== undefined) records.push(this.record('retitled'));
-      if (values !== undefined || settings !== undefined || analysisSubject !== undefined) records.push({ ...this.record('body_updated'), ...(trigger && { reason: { trigger } }),
+      if (bodyUpdated) records.push({ ...bodyUpdated, ...(trigger && { reason: { trigger } }),
         changedFields: [...(values === undefined ? [] : ['values' as const]),
-          ...(settings === undefined ? [] : ['color' as const]),
+          ...(input.color === undefined ? [] : ['color' as const]),
+          ...(input.alias === undefined ? [] : ['alias' as const]),
           ...(analysisSubject === undefined ? [] : ['analysisSubject' as const])] });
       if (mark !== undefined) records.push(this.record('user_request_changed', { userRequested: mark }));
-      if (records.length) this.transition.appendRecords(tx, task.id, records, undefined, { title, values, settings, analysisSubject });
+      if (records.length) this.transition.appendRecords(tx, task.id, records, undefined,
+        { title, values, settings, analysisSubject, changeReason }, snapshot.tasks);
       return trigger === undefined && input.trigger !== undefined;
     });
   }
+  /** Restore a single project policy as a normal values edit in the caller's transaction. */
+  restoreProjectPolicy(tx: ControlTx, project: string, value: string | null, reasonId: number | null): number {
+    const db = tx.store.connection;
+    const task = tasksIn(tx).get(project);
+    assertActive(task);
+    if (task.meta.kind !== 'project')
+      throw new Problem(PROBLEM_CODE.invalidInput, 'Project policy belongs to a project', { project });
+    const { catalog } = readTaskFields(db);
+    const values = patchedValues(task.id, task.values, { [PROJECT_POLICY]: value }, PROJECT_VALUES, catalog);
+    const record: TaskLog = { ...this.record('body_updated'), changedFields: ['values'] };
+    this.transition.appendRecord(tx, project, record, undefined, { values, valueAction: 'restored', changeReason: () => reasonId });
+    const row = db.prepare(`SELECT h.seq FROM change_history h JOIN task_value_versions v ON v.id=h.task_version_id
+      WHERE v.change_log_id=? AND h.kind='project-policy'`).get(record.id);
+    if (!row) throw new Problem(PROBLEM_CODE.conflict, 'The project policy did not change', undefined,
+      { reason: { kind: 'restore_already_current' } });
+    return Number(row.seq);
+  }
+
   /**
    * Replaces a project's own schema (task-values-store writeProjectSchema), or with null makes it inherit, and records
    * it as a change of the project's settings (body_updated, changed field `schema`), so launches carry the new order.

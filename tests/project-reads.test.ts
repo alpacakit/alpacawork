@@ -31,7 +31,7 @@ test('a Run reads the projects above its own, whose policies its launches carry,
   });
   assert.deepEqual([child, f.project, 'P1', beside].map(read), [true, true, true, false]);
   // The read itself, in the Run's scope (its own project): the project above comes back with its policy.
-  await f.commands.update({ id: f.project, values: { project_policy: 'Ask before pushing' }, expectedTaskHash: (await f.get(f.project)).hash });
+  await f.commands.update({ id: f.project, values: { project_policy: 'Ask before pushing' }, reason: () => 'Record policy in fixture', expectedTaskHash: (await f.get(f.project)).hash });
   const view = await readTaskView(f.root, f.project, {}, child);
   assert.deepEqual([view.task.id, view.task.values], [f.project, { project_policy: 'Ask before pushing' }]);
 });

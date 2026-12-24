@@ -22,7 +22,8 @@
     "automationsAttention_one": "{{count}} automation needs attention",
     "automationsAttention_other": "{{count}} automations need attention",
     "label": "Screen",
-    "use": "Tasks"
+    "use": "Tasks",
+    "changes": "Change history"
   },
   "gathered": {
     "markAllRead": "Mark all read"
@@ -31,7 +32,7 @@
     "button": "Roles",
     "child": "A subtask's owner returns its result to the parent task's owner, not to you.",
     "coordinator": "The AI you interact with in the input box. Turns requests into tasks and assigns them to an owner.",
-    "hide": "Hide this button",
+    "hide": "Hide from the menu",
     "hideHint": "Show it again from {{settings}} → {{tab}}, under “{{name}}”.",
     "member": "A member called by the owner as needed. Returns its results to the owner.",
     "owner": "The owner assigned to each task. Carries out the work, asks questions, reports results, and splits large work into subtasks.",
@@ -118,7 +119,6 @@
   },
   "presence": {
     "ariaAway": "Notifications: sent immediately while away",
-    "ariaMuted": "Notifications paused {{until}}",
     "ariaPresent": "Notifications: not sent while present",
     "away": "Away",
     "menuLabel": "Notification status",
@@ -138,28 +138,24 @@
   },
   "projects": {
     "all": "All projects",
+    "elsewhereUnread": "Another project has unread tasks awaiting review",
     "menu": "Projects",
     "new": "New project",
-    "settings": "{{name}} settings…",
-    "settingsAll": "Project settings…",
-    "settingsOf": " settings…"
+    "settings": "{{name}} settings…"
   },
   "search": {
-    "clear": "Clear all",
     "count_one": "{{count}} task",
     "count_other": "{{count}} tasks",
     "empty": "No matching tasks.",
-    "emptyHint": "Change a condition or clear all.",
+    "emptyHint": "Try different words.",
     "failedFirst": "Could not search.",
     "failedWhat": "Could not load more search results.",
     "loading": "Searching…",
-    "more": "Show more",
-    "queryCondition": "“{{query}}”",
-    "removeCondition": "Remove this condition",
-    "removeNamedCondition": "Remove condition: {{name}}"
+    "more": "Show more"
   },
   "toolbar": {
+    "searchInputLabel": "Search title, body or ID",
     "searchLabel": "Search tasks",
-    "searchPlaceholder": "Search title, body or ID"
+    "searchPlaceholder": "Search"
   }
 }

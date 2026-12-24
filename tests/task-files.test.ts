@@ -4,7 +4,7 @@ import { initializeControlFixture, seedFixtureTask } from './helpers/control-fix
 import { test } from 'node:test';
 import { get as httpGet } from 'node:http';
 import assert from 'node:assert/strict';
-import { chmodSync, closeSync, existsSync, linkSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync, symlinkSync } from 'node:fs';
+import { chmodSync, closeSync, constants, existsSync, linkSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
@@ -13,6 +13,8 @@ import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.
 import { readTaskFile, openTaskFile, saveTaskAttachment } from '@alpacawork/backend/test-dist/control/task-files.js';
 import { attachmentBytes, DEFAULT_LIMITS } from '@alpacawork/contract';
 import { RunStore } from '@alpacawork/runs';
+import { openRunFile } from '@alpacawork/backend/test-dist/runs/files.js';
+import { tryLock } from '@alpacawork/core';
 import { attachmentResultSchema } from '@alpacawork/contract/control';
 import { validTaskFileName } from '@alpacawork/contract/inputs';
 import { readControlTree } from './helpers/control-tree.ts';
@@ -111,7 +113,7 @@ test('a Run credential changes files only on its current Task', async t => {
 test('child Runs share installed add-on files only in their own project', async t => {
   const { root, project, task: parent, start } = await fixture(t);
   const child = seedFixtureTask(root, parent.id, 'First survey');
-  const writer = runningOn(root, child.id);
+  let writer = runningOn(root, child.id);
   const reader = runningOn(root, parent.id);
   const addon = 'alpacawork-betterquality';
   const uninstalled = BUNDLED_SKILL_NAMES.find(name => name !== REQUIRED_MANAGED_SKILL && name !== addon)!;
@@ -158,6 +160,15 @@ test('child Runs share installed add-on files only in their own project', async 
 
   const linked = `addons/${addon}/linked`;
   symlinkSync(join(root, 'tasks', parent.id), join(root, 'tasks', project, linked));
+  // The server has settled the first process-less Run by now, so the link is tried by a fresh one. Its manager
+  // lock is held before the server's next settle, which would end it the same way.
+  writer = runningOn(root, seedFixtureTask(root, parent.id, 'Second survey').id);
+  const runs = new RunStore(root, { busyTimeoutMs: 0 });
+  runs.prepareFolder(writer.id);
+  const lock = openRunFile(runs.folder(writer.id), 'manager.lock', constants.O_RDWR | constants.O_CREAT);
+  runs.close();
+  t.after(() => closeSync(lock));
+  assert.equal(tryLock(lock), true);
   assert.equal((await put(project, `${linked}/ledger.md`)).status, 400);
   assert.equal(existsSync(join(root, 'tasks', parent.id, 'ledger.md')), false);
 });
@@ -347,7 +358,13 @@ test('a Run reaches no entry of the screen, and reads a saved operation only of 
     body === undefined ? { headers } : { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify(body) });
   const settings = await (await call('/api/commands/settings/get', {})).json();
-  for (const [path, body] of [['/api/commands/settings/get', undefined],
+  // A Run reads the settings that decide its own work and nothing of the person's.
+  const read = await call('/api/commands/settings/get', run.auth);
+  assert.equal(read.status, 200);
+  const shown = await read.json();
+  assert.deepEqual([Object.keys(shown), Object.keys(shown.scoped.settings).sort()],
+    [['scoped'], ['automations.edit_approval', 'limits.automatic_per_placement', 'limits.run_minutes']]);
+  for (const [path, body] of [['/api/commands/settings/get?own=true', undefined],
     ['/api/commands/settings/set', { key: 'push.awayAfter', value: '10', expectedRevision: settings.revision }],
     ['/api/person/notices', undefined], ['/api/person/notices/save', { state: {}, expectedRevision: null }],
     ['/api/notify/devices', undefined], ['/api/notify/unsubscribe', { id: 'device' }], ['/api/presence/away', {}]] as const)
@@ -422,9 +439,9 @@ test('files placed in a Task folder appear without a report, including nested an
 });
 
 test('an HTML page is only a page in a sandboxed frame: as a file it stays text, as a frame it runs with no origin', async t => {
-  const { root, task, folder, start } = await fixture(t);
+  const { task, folder, start } = await fixture(t);
   mkdirSync(join(folder, 'review'));
-  writeFileSync(join(folder, 'review', 'index.html'), '<p>page</p>');
+  writeFileSync(join(folder, 'review', 'index.html'), '<!-- preview -->\n<!doctype html><p>page</p>');
   const server = await start();
   const file = fileUrl(server.url, task.id, 'review/index.html');
   const plain = await fetch(file);
@@ -439,13 +456,13 @@ test('an HTML page is only a page in a sandboxed frame: as a file it stays text,
   assert.match(policy, /form-action 'none'/);
   const text = await framed.text();
   assert.ok(text.endsWith('<p>page</p>'));
-  assert.match(text, /^<script>.*alpacaworkFrame.*height.*<\/script>/s);
+  assert.match(text, /^<!-- preview -->\n<!doctype html><script>.*alpacaworkFrame.*height.*<\/script>/s);
   const screen = await fetch(new URL('/', server.url));
   assert.match(screen.headers.get('content-security-policy') ?? '', /frame-src 'self'/);
 });
 
 test('HTTP video serves WebM and MP4 with byte ranges, while ordinary files keep the attachment limit', async t => {
-  const { root, task, folder, start } = await fixture(t);
+  const { task, folder, start } = await fixture(t);
   const webm = Buffer.alloc(MAX_ATTACHMENT_BYTES + 9);
   Buffer.from([0x1a, 0x45, 0xdf, 0xa3]).copy(webm);
   Buffer.from('video-end').copy(webm, webm.length - 9);
@@ -645,7 +662,7 @@ test('the attachment limit is limits.attachment_mib: 50 MiB by default, and a ch
 });
 
 test('a refused draft moves its attachment folder to a fresh request ID', async t => {
-  const { root, task, folder, start } = await fixture(t);
+  const { task, folder, start } = await fixture(t);
   const server = await start();
   const bytes = Buffer.from('draft content');
   const saved = attachmentResultSchema.parse(await (await fetch(new URL(`/api/tasks/${task.id}/attachments?requestId=old-draft&name=note.txt`, server.url),

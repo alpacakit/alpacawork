@@ -64,7 +64,7 @@ class WorkActivity {
     const name = toolName(event.toolName);
     if (kind === 'result' || kind === 'error' || kind === 'tool_start' || kind === 'tool_end') this.events++;
     if (kind === 'result' || kind === 'error') {
-      this.reset(kind === 'result' ? 'done' : 'failed');
+      this.settle(kind === 'result' ? 'done' : 'failed', Date.parse(at));
       return name;
     }
     if (kind !== 'tool_start' && kind !== 'tool_end') return name;
@@ -105,15 +105,23 @@ class WorkActivity {
     return active?.toolName ?? name;
   }
 
-  reset(state?: Settled): void {
+  /** The turn or its run ended: what still ran ended with it. */
+  settle(state: Settled, at: number): void {
+    this.recent.settle(at);
+    this.close(this.steps.map(step => step.state === 'running' ? { ...step, state } : step));
+  }
+
+  /** After a gap in stdout, unfinished items have no reliable outcome. */
+  reset(): void {
+    this.recent.reset();
+    this.close(this.steps.filter(step => step.state !== 'running'));
+  }
+
+  private close(steps: RunStep[]): void {
     // Settling or dropping what is running changes those steps as an end would.
     if (this.steps.some(step => step.state === 'running')) this.events++;
     this.active.clear();
-    this.recent.reset();
-    // After a gap in stdout, unfinished items have no reliable outcome.
-    this.steps = state
-      ? this.steps.map(step => step.state === 'running' ? { ...step, state } : step)
-      : this.steps.filter(step => step.state !== 'running');
+    this.steps = steps;
   }
 
   private push(step: RunStep): void {
@@ -174,7 +182,7 @@ export class OutputActivityReader {
     } finally {
       const now = this.now(), read = new Date(now).toISOString();
       this.journal.settle(state, () => ({ at: read, source: 'observed' }));
-      this.resetWork(state);
+      this.resetWork({ state, at: now });
       if (this.output.discard()) this.dirty = true;
       this.flush(folder, now);
     }
@@ -226,9 +234,10 @@ export class OutputActivityReader {
     this.dirty = true;
   }
 
-  private resetWork(state?: Settled): void {
+  private resetWork(ended?: { state: Settled; at: number }): void {
     this.dirty ||= this.work.hasActive || this.work.steps.some(step => step.state === 'running');
-    this.work.reset(state);
+    if (ended) this.work.settle(ended.state, ended.at);
+    else this.work.reset();
   }
 
   private accept(value: unknown, line: number, live = true): void {

@@ -8,6 +8,7 @@ import type { AnalysisDetailProps } from "./DetailFigures";
 import type { ProcessTasksView, TurnsActivityView } from "./contract";
 import { CHECK_ORDERS, type CheckOrder } from "./place";
 import { format, percent } from "./format";
+import { MarkRoom } from "./parts";
 import { BlockTitle, colors, Figure, LayerTitle, MetricTrend, More, type OpenMetric } from "./OverviewParts";
 import { DecisionFigures } from "./ReworkLayer";
 import { Row } from "./rows";
@@ -43,12 +44,13 @@ export const ProcessLayer = memo(function ProcessLayer({ view, activity, rows, o
     </>}>
       <Seg label={t("overview.row.checks")} value={order} onChange={setOrder}
         items={CHECK_ORDERS.map(key => [key, `${metric(key)} · ${format("plain", checks.counts[key])}`])} />
-      <ul className="mt-2 divide-y divide-rule">
-        {rows.map(row => <li key={row.key}>
-          <button type="button" className="grid min-h-10 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-sm py-1.5 text-start hover:bg-hover"
+      <ul className="mt-2 grid grid-cols-[auto_minmax(0,1fr)_auto] divide-y divide-line">
+        {rows.map(row => <li key={row.key} className="col-span-full grid grid-cols-subgrid">
+          <button type="button" className="hang col-span-full grid min-h-(--control) grid-cols-subgrid items-baseline gap-x-2 rounded-control py-2 text-start hover:bg-hover narrow:min-h-11"
             onClick={() => openCheck(row.key)} data-analysis-check={row.key}>
-            <span className="min-w-0 break-words"><span className="me-2 text-muted">{row.key}</span>{row.label}</span>
-            <span className="font-medium tabular-nums">{format("plain", row[order])}</span>
+            <span className="text-muted">{row.key}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{row.label}</span>
+            <span className="inline-flex items-baseline justify-self-end gap-0.5 font-medium tabular-nums">{format("plain", row[order])}<MarkRoom /></span>
           </button>
         </li>)}
       </ul>
@@ -69,7 +71,7 @@ export const ProcessLayer = memo(function ProcessLayer({ view, activity, rows, o
       <Figure label={metric("revisedAgainRate")} value={`${percent(deliverables.revisedAgainRate)} · ${deliverables.revisedAgainVersions}/${deliverables.addedVersions}`} />
       <Figure label={metric("excluded")} value={format("tasks", excluded)} />
     </>}>
-      <div className="grid gap-x-7 gap-y-1 sm:grid-cols-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-x-6 gap-y-1">
         {ANALYSIS_REVISION_CATEGORIES.map(facet => <Figure key={facet} label={metric(facet)} value={format("tasks", deliverables[facet])}
           open={deliverables[facet] ? () => open({ source: "multipleRevisions", facet, tab: "deliverables" }) : undefined} />)}
       </div>

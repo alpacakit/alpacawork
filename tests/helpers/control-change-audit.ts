@@ -34,12 +34,14 @@ const keyOf: Record<string, (row: Row, db: DatabaseSync) => ChangeKey | ChangeKe
   verdict_versions: versionKey,
   version_addresses: versionKey,
   automations: r => ({ kind: 'automation', id: String(r.external_id) }),
+  scoped_settings: r => ({ kind: 'scoped_settings', id: String(r.scope) }),
   automation_versions: (r, db) => automationKey(db, r.automation_id!),
   automation_destinations: destinationKeys,
   automation_destination_secrets: destinationKeys,
   automation_secrets: (r, db) => automationKey(db, r.automation_id!),
   automation_changes: (r, db) => automationKey(db, r.automation_id!),
   automation_runs: (r, db) => automationRunKey(db, r.automation_id!, r.number!),
+  automation_results: (r, db) => automationKey(db, r.automation_id!),
   automation_run_data: (r, db) => automationRunKey(db, r.automation_id!, r.run_number!),
   automation_signal_items: (r, db) => automationRunKey(db, r.automation_id!, r.run_number!),
   automation_previews: (r, db) => r.automation_id == null || r.result == null ? [] : [automationKey(db, r.automation_id)],
@@ -49,6 +51,8 @@ const keyOf: Record<string, (row: Row, db: DatabaseSync) => ChangeKey | ChangeKe
   task_log_question: r => ({ kind: 'log', id: String(r.log_id) }),
   // A compaction is its Run's fact.
   compactions: r => ({ kind: 'run', id: `R${r.run_no}` }),
+  // Inserted with the Request that accepts the resumption.
+  resume_acceptances: r => ({ kind: 'request', id: String(r.request_id) }),
   task_start_grants: r => ({ kind: 'start_grant', id: String(r.request_id) }),
   task_stop_epochs: r => ({ kind: 'stop_epoch', id: String(r.task_id) }),
   run_events: r => ({ kind: 'run', id: `R${r.run_id}` }),

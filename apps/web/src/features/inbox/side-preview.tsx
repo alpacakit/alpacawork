@@ -15,12 +15,12 @@ export function useTabFile(owner: string, path: string, source: boolean) {
 
   const body = failure ?? (media && original
     ? <div className="flex flex-col items-center gap-3">
-        {media === "image" && <img src={original} alt={baseName(path)} className="max-h-[70vh] w-full rounded-md border border-line bg-bg object-contain" />}
-        {media === "video" && <video src={original} controls className="max-h-[70vh] w-full rounded-md border border-line bg-bg" />}
+        {media === "image" && <img src={original} alt={baseName(path)} className="max-h-[70vh] w-full rounded-control border border-line bg-surface object-contain" />}
+        {media === "video" && <video src={original} controls className="max-h-[70vh] w-full rounded-control border border-line bg-surface" />}
         {media === "audio" && <audio src={original} controls className="w-full" />}
       </div>
     : doc?.kind === "pages" ? doc.pages[0]!.body({ split: false, source }) : <RegionSkeleton shape="text" />);
-  return { body, file: file?.file, canToggleSource: doc?.kind === "pages" && doc.looks.source, takes: fileTakes(target, read) };
+  return { body, failed: failure !== null, file: file?.file, canToggleSource: doc?.kind === "pages" && doc.looks.source, takes: fileTakes(target, read) };
 }
 
 export function iconForFile(name: string): IconName {

@@ -7,13 +7,12 @@ import { writeFileSync, readFileSync, mkdirSync, realpathSync } from 'node:fs';
 import { setupIndexFixture } from './helpers/index-fixture.ts';
 import { commandFetch as fetch } from './helpers/command-fetch.ts';
 import { openIndexStream } from './index-stream.ts';
-import { projectedIndexSchema, projectShelfSchema, taskShelvedDetailSchema, taskProjectedViewSchema } from '@alpacawork/contract/control';
+import { projectedIndexSchema, projectShelfSchema, taskProjectedPageSchema, taskShelvedDetailSchema, taskProjectedViewSchema } from '@alpacawork/contract/control';
 import { Problem } from '@alpacawork/core';
 import { ControlStore } from '@alpacawork/db';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { readTaskListView, readTaskView } from '@alpacawork/backend/test-dist/control/task-views.js';
 import { projectAtCwd, launchCwd, ownLocations, writeProjectLocation } from '@alpacawork/backend/test-dist/control/project-settings.js';
-import { readControlTree } from './helpers/control-tree.ts';
 import { readWorkspaceProjection } from './helpers/workspace-projection.ts';
 import { screenTree, readScreenEnvironment } from './helpers/screen-tree.ts';
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';
@@ -169,6 +168,30 @@ test('zero projects publish SSE removals, survive restart, and restore through t
   assert.equal(response.status, 200, await response.text());
   const located = await fetch(new URL(`/api/task/view?task=${h.child.id}`, restarted.url));
   assert.equal(taskProjectedViewSchema.parse(await located.json()).task.id, h.child.id);
+});
+
+test('the archived list holds what can be restored as it stands, counted as listed, in each project over it', async t => {
+  const h = await setup(t), nested = await h.project(h.projectId, 'Nested');
+  const task = (await h.tasks.create({ parentId: nested.id, userRequested: false, tasks: [{ title: 'Kept away' }] })).tasks[0]!;
+  const app = await h.start();
+  const archived = async (scope?: string) => {
+    const response = await fetch(new URL(`/api/task/shelved${scope ? `?scope=${scope}` : ''}`, app.url));
+    assert.equal(response.status, 200, await response.clone().text());
+    const ids = taskProjectedPageSchema.parse(await response.json()).rows.map(row => row.id).sort();
+    const index = projectedIndexSchema.parse(await (await fetch(new URL('/api/workspace/live', app.url))).json());
+    assert.equal(index.counts.closed[scope ?? 'root']?.shelved, ids.length, scope);
+    return ids;
+  };
+  await h.lifecycle(task.id, 'archive');
+  assert.deepEqual([await archived(), await archived('P1'), await archived(nested.id)], [[task.id], [task.id], [task.id]]);
+  await h.lifecycle(nested.id, 'archive');
+  assert.deepEqual([await archived(), await archived('P1'), await archived(h.projectId)], [[nested.id], [nested.id], [nested.id]]);
+  await h.lifecycle(h.projectId, 'archive');
+  assert.deepEqual([await archived(), await archived('P1')], [[h.projectId], [h.projectId]]);
+  await h.lifecycle(h.projectId, 'restore');
+  assert.deepEqual([await archived(), await archived(h.projectId)], [[nested.id], [nested.id]]);
+  await h.lifecycle(nested.id, 'restore');
+  assert.deepEqual([await archived(), await archived(nested.id)], [[task.id], [task.id]]);
 });
 
 test('zero-project configuration faults remain faults and cannot publish a writable empty view', async t => {

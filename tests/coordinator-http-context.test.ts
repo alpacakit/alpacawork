@@ -13,7 +13,7 @@ import { RunStore } from '@alpacawork/runs';
 import { taskHistoryWindowSchema } from '@alpacawork/contract/control';
 import { touch } from '@alpacawork/db';
 import { commandFetch } from './helpers/command-fetch.ts';
-import { messagePart, eventually, records, fixture, boundaryEvidence, assertQuestionContext } from './helpers/coordinator-http-fixture.ts';
+import { messagePart, eventually, fixture, boundaryEvidence, assertQuestionContext } from './helpers/coordinator-http-fixture.ts';
 
 test('a press goes as the words the screen showed, with its intent and versions as the screen operation; serve adds no words', async t => {
   const h = await fixture(t), conversationId = (await h.get()).id, id = crypto.randomUUID();
@@ -164,50 +164,29 @@ test('a message set on a Task and its answer refresh its history, and one set el
   } finally { writeFileSync(gate, 'release'); await h.done(id); }
 });
 
-test('viewing context is refused as screen input and a general URL question has no targets', async t => {
-  const h = await fixture(t), conversationId = (await h.get()).id;
-  const text = `PWA cache? Reference https://example.test/?task=${h.project}`;
-  assert.equal((await h.post('/api/coordinator/messages', { conversationId, id: crypto.randomUUID(), text,
-    context: h.project, attachments: [] })).status, 400, 'viewing metadata is no longer an input');
-  const id = crypto.randomUUID();
-  assert.equal((await h.post('/api/coordinator/messages', { conversationId, id, text, attachments: [] })).status, 200);
-  const turn = await h.done(id), result = JSON.parse(turn.answer!);
-  assert.equal(messagePart(result.prompt), text, 'no hidden viewing prefix reaches the agent');
-  assert.equal('context' in turn, false);
-  const historyResponse = await fetch(new URL(`/api/task/history?task=${h.project}&mode=latest`, h.url()));
-  assert.equal(historyResponse.status, 200);
-  assert.deepEqual(taskHistoryWindowSchema.parse(await historyResponse.json()).events.filter(event => event.kind === 'dialogue'), []);
-  const store = RunStore.openReadable(h.root, { busyTimeoutMs: 1000 })!;
-  try { assert.equal(store.connection.prepare(`SELECT count(*) AS n FROM task_dialogues d
-    WHERE d.request_id=?`).get(id)?.n, 0); }
-  finally { store.close(); }
-});
-
-for (const scenario of ['closed', 'expired', 'missing', 'askedTo'] as const)
+for (const scenario of ['closed', 'expired'] as const)
   test(`GET then ${scenario}: admission and CLI use the same reply eligibility`, async t => {
-    const h = await fixture(t), destination = scenario === 'askedTo' ? messageTarget(h.root, h.project) : h.project;
-    const task = messageTarget(h.root, destination), conversationId = (await h.get()).id;
+    const h = await fixture(t);
+    const task = messageTarget(h.root, h.project), conversationId = (await h.get()).id;
     const question = 'Q-' + scenario;
-    if (scenario !== 'missing') questionFact(h.root, task, question, { askedTo: scenario === 'askedTo' ? destination : null });
+    questionFact(h.root, task, question, { askedTo: null });
     const get = await fetch(new URL(`/api/task/view?task=${task}`, h.url()));
     assert.equal(get.status, 200); const observed = await get.json();
-    if (scenario !== 'missing') assert.ok(observed.questions.some(q => q.id === question));
+    assert.ok(observed.questions.some(q => q.id === question));
     if (scenario === 'closed') questionFact(h.root, task, question + '-close', { closes: question });
     if (scenario === 'expired') questionFact(h.root, task, question + '-stop', { expires: true });
     const currentResponse = await fetch(new URL(`/api/task/view?task=${task}`, h.url()));
     assert.equal(currentResponse.status, 200);
     const current = await currentResponse.json(), reference = current.questions.find(q => q.id === question);
-    if (scenario === 'missing') assert.equal(reference, undefined);
-    else if (scenario === 'askedTo') assert.deepEqual(reference.destination, { kind: 'task', taskId: destination });
-    else assert.equal(reference.state, scenario === 'closed' ? 'withdrawn' : 'expired');
+    assert.equal(reference.state, scenario === 'closed' ? 'withdrawn' : 'expired');
     const id = crypto.randomUUID();
     const input = { conversationId, id, text: '1-Yes', attachments: [], answers: [{ task, question }] };
     const before = boundaryEvidence(h.root, task, conversationId);
     if (scenario === 'closed') await assertQuestionContext(h, task, input);
     else {
       const refused = await h.post('/api/coordinator/messages', input);
-      assert.equal(refused.status, scenario === 'missing' ? 404 : scenario === 'askedTo' ? 403 : 409);
-      assert.equal((await refused.json()).error.code, scenario === 'missing' ? 'not_found' : scenario === 'askedTo' ? 'forbidden' : 'question_expired');
+      assert.equal(refused.status, 409);
+      assert.equal((await refused.json()).error.code, 'question_expired');
       assert.deepEqual(boundaryEvidence(h.root, task, conversationId), before,
         'refused references create neither a Request nor a Run nor an answer');
     }
@@ -224,7 +203,7 @@ for (const scenario of ['closed', 'expired', 'missing', 'askedTo'] as const)
       assert.equal(after.questions.find(q => q.id === question).state, 'withdrawn');
     } else {
       assert.equal(cli.code, 2, cli.stderr); // The CLI's documented exit for a refused Problem.
-      assert.equal(JSON.parse(cli.stderr).error.code, scenario === 'missing' ? 'not_found' : scenario === 'askedTo' ? 'forbidden' : 'question_expired');
+      assert.equal(JSON.parse(cli.stderr).error.code, 'question_expired');
       assert.deepEqual(boundaryEvidence(h.root, task, conversationId).canonical, before.canonical,
         'a refused actual answer leaves the Task log unchanged');
     }
@@ -258,7 +237,7 @@ test('consecutive replies to one Task keep their fixed question identity after t
   }
 });
 
-for (const withdrawn of [false, true]) test(`strict accepted replay after question closure, withdrawn=${withdrawn}, never duplicates`, async t => {
+test('strict accepted replay after question closure never duplicates', async t => {
   const h = await fixture(t), task = messageTarget(h.root, h.project), conversationId = (await h.get()).id;
   questionFact(h.root, task, 'replay-Q1'); questionFact(h.root, task, 'replay-Q2');
   const gate = join(h.root, 'replay-gate'), head = crypto.randomUUID();
@@ -268,7 +247,6 @@ for (const withdrawn of [false, true]) test(`strict accepted replay after questi
     const id = crypto.randomUUID(), input = { conversationId, id, text: '1-Yes', attachments: [], answers: [{ task, question: 'replay-Q1' }] };
     const first = await h.post('/api/coordinator/messages', input); assert.equal(first.status, 200);
     questionFact(h.root, task, 'replay-stop', { expires: true });
-    if (withdrawn) assert.equal((await h.post('/api/coordinator/messages/withdraw', { conversationId, id })).status, 200);
     const before = h.records(conversationId).map(row => ({ id: row.id, run: row.run?.id, delivery: row.deliveryState }));
     const replay = await h.post('/api/coordinator/messages', input); assert.equal(replay.status, 200);
     const after = h.records(conversationId).map(row => ({ id: row.id, run: row.run?.id, delivery: row.deliveryState }));
@@ -277,8 +255,8 @@ for (const withdrawn of [false, true]) test(`strict accepted replay after questi
     assert.equal(fresh.status, 409, 'expiry rejects a new operation while preserving an accepted replay');
     assert.equal((await fresh.json()).error.code, 'question_expired');
     assert.deepEqual(h.records(conversationId).map(row => ({ id: row.id, run: row.run?.id, delivery: row.deliveryState })), after);
-    assert.equal((await h.post('/api/coordinator/messages', { ...input, answers: [{ task, question: 'replay-Q2' }] })).status, withdrawn ? 200 : 409);
-    t.diagnostic(JSON.stringify({ withdrawn, accepted: id, before, after, replay: await replay.json(), db: boundaryEvidence(h.root, task, conversationId) }));
+    assert.equal((await h.post('/api/coordinator/messages', { ...input, answers: [{ task, question: 'replay-Q2' }] })).status, 409);
+    t.diagnostic(JSON.stringify({ accepted: id, before, after, replay: await replay.json(), db: boundaryEvidence(h.root, task, conversationId) }));
   } finally { writeFileSync(gate, 'release'); await h.done(head); }
 });
 

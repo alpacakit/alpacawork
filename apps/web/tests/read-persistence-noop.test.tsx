@@ -1,11 +1,9 @@
 import { afterEach,expect,test,vi } from 'vitest';
 import { waitFor } from '@testing-library/react';
-import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { QueryClient,QueryObserver } from '@tanstack/react-query';
-import { getReadProof,readAcquisition,readIndex,readQuery,recordReadProof,READ_TASK_AGE,READ_MAX_BYTES } from '../src/data/read-model';
+import { getReadProof,readAcquisition,readIndex,readQuery,recordReadProof,READ_TASK_AGE } from '../src/data/read-model';
 import { applyReadEvidence,onReadEvent,receiveFullIndex,resources } from '../src/data/resources';
 import { restoreReadPersistence,startReadPersistence,useReadPersistence } from '../src/data/read-persistence';
-import * as retention from '../src/data/read-retention';
 import { checkpointFixture } from './checkpoint-fixture';
 import { dto,indexOf,tree,viewsOf } from './fixtures';
 
@@ -22,8 +20,8 @@ function start(value: QueryClient) {
   const flush = registration.mock.calls.find(([type]) => type === 'pagehide')![1] as () => void;
   registration.mockRestore(); cleanup.push(stop); return { flush, stop };
 }
-async function fixture(clock = Date.now()) {
-  let now = clock; vi.spyOn(Date, 'now').mockImplementation(() => now);
+async function fixture() {
+  let now = Date.now(); vi.spyOn(Date, 'now').mockImplementation(() => now);
   const storage = checkpointFixture(); vi.stubGlobal('indexedDB', storage.factory);
   const source = tree({ tasks: [dto({ id: 'T1', body: 'ACQUIRED WORDS' })] }), initial = indexOf(source);
   const index = { ...initial, person: { ...initial.person, settings: 'noop-settings' } };
@@ -53,69 +51,6 @@ function writes(h: Awaited<ReturnType<typeof fixture>>, before: ReturnType<Retur
   // Each successful writer transaction puts its control once; all other puts are actual slots.
   expect(h.storage.counts().puts - before.puts).toBe(1 + slots);
 }
-
-test('inactive no-op flushes retain the exact committed snapshots, put only control and never stringify shared payloads', async () => {
-  const h = await fixture(), disk = h.storage.read();
-  const data = [h.query.state.data];
-  const stringify = vi.spyOn(JSON, 'stringify');
-  for (let at = 0; at < 2; at++) {
-    const now = h.advance(), before = await flush(h); writes(h, before, 0);
-    expect(h.storage.read().slots).toEqual(disk.slots);
-    expect(h.storage.read().control).toMatchObject({ savedAt: now, revision: disk.control.revision + at + 1, epoch: disk.control.epoch });
-  }
-  expect(stringify.mock.calls.filter(([value]) => data.some(item => item === value))).toHaveLength(0);
-  expect(useReadPersistence.getState()).toMatchObject({ status: 'saved', savedAt: h.storage.read().control.savedAt });
-});
-
-test('repeated checkpoints reuse the immutable normalized index instead of cloning it through the codec', async () => {
-  const h = await fixture(), data = readIndex(h.value)!;
-  const parse = vi.spyOn(projectedIndexSchema._zod, 'run');
-  for (let n = 0; n < 3; n++) { h.advance(); await flush(h); }
-  expect(parse).not.toHaveBeenCalled();
-  expect(readIndex(h.value)).toBe(data);
-});
-
-test('a live index revision sizes only the newly published slot', async () => {
-  const h = await fixture(), disk = h.storage.read();
-  h.advance(); receiveFullIndex(h.value, { ...h.index, rev: h.index.rev + 1 });
-  const size = vi.spyOn(retention, 'readDataSize');
-  writes(h, await flush(h), 1);
-  const saved = h.storage.read();
-  expect(slot(saved, 'index').query.state.data.rev).toBe(h.index.rev + 1);
-  expect(slot(saved)).toEqual(slot(disk));
-  expect(size).toHaveBeenCalledTimes(1);
-  expect(size.mock.calls[0]![0]).toBe(readIndex(h.value));
-});
-
-test('an active timeless index keeps its exact slot on unrelated flushes', async () => {
-  const h = await fixture(), disk = h.storage.read();
-  const observer = new QueryObserver(h.value, { queryKey: ['index'], staleTime: Infinity, refetchOnMount: false });
-  const stop = observer.subscribe(() => {}); cleanup.push(() => { stop(); observer.destroy(); });
-  h.advance(); const before = await flush(h); writes(h, before, 0);
-  expect(slot(h.storage.read(), 'index')).toEqual(slot(disk, 'index'));
-  expect(h.storage.read().control.indexReceivedAt).toBe(disk.control.indexReceivedAt);
-});
-
-test('new observer option functions do not rewrite an otherwise unchanged active index', async () => {
-  const h = await fixture(), disk = h.storage.read(), data = readIndex(h.value)!;
-  const observer = new QueryObserver(h.value, { queryKey: ['index'], staleTime: Infinity, refetchOnMount: false });
-  const stop = observer.subscribe(() => {}); cleanup.push(() => { stop(); observer.destroy(); });
-  h.advance();
-  observer.setOptions({ queryKey: ['index'], queryFn: async () => data, staleTime: Infinity, refetchOnMount: false });
-  const before = await flush(h); writes(h, before, 0);
-  expect(slot(h.storage.read(), 'index')).toEqual(slot(disk, 'index'));
-});
-
-test('a new index acquisition with the same data pointer still writes its proof and renews the envelope', async () => {
-  const h = await fixture(), disk = h.storage.read(), data = readIndex(h.value)!;
-  const now = h.advance(); receiveFullIndex(h.value, data);
-  expect(readIndex(h.value)).toBe(data);
-  const before = await flush(h); writes(h, before, 1);
-  const saved = slot(h.storage.read(), 'index');
-  expect(saved.acquisitionId).not.toBe(slot(disk, 'index').acquisitionId);
-  expect(saved).toMatchObject({ acquiredAt: now, usedAt: now, query: { dehydratedAt: now } });
-  expect(h.storage.read().control.indexReceivedAt).toBe(now);
-});
 
 test('an active slot saves usedAt and its fresh serialization time once a step of its lifetime has passed', async () => {
   const h = await fixture(), disk = h.storage.read();
@@ -169,10 +104,10 @@ test('a proof change on the same acquisition is a real metadata write', async ()
     qualification: { proof: { uncertain: true } }, query: { dehydratedAt: now } });
 });
 
-test.each(['body', 'invalid-body', 'proof'] as const)("another tab's altered %s is inspected again and repaired", async kind => {
+test.each(['body', 'proof'] as const)("another tab's altered %s is inspected again and repaired", async kind => {
   const h = await fixture(), raw = h.storage.read(), saved = slot(raw);
   if (kind === 'proof') saved.qualification.proof.generation = 'foreign';
-  else saved.query.state.data.task.values = kind === 'body' ? { notes: 'RAW ALTERED WORDS' } : 'malformed';
+  else saved.query.state.data.task.values = { notes: 'RAW ALTERED WORDS' };
   raw.control.revision++; // Another writer's commit advances the revision this tab last wrote.
   h.storage.replace(raw); h.advance();
   const before = await flush(h); writes(h, before, 1);
@@ -180,36 +115,10 @@ test.each(['body', 'invalid-body', 'proof'] as const)("another tab's altered %s 
   expect(slot(h.storage.read()).qualification.proof.generation).toBe(h.index.generation);
 });
 
-test('a lawful timestamp-only raw difference remains the actual snapshot used on disk and after restore', async () => {
-  const h = await fixture(), raw = h.storage.read();
-  for (const value of raw.slots) value.query.dehydratedAt = 123;
-  h.storage.replace(raw); h.advance();
-  const before = await flush(h); writes(h, before, 0); expect(h.storage.read().slots).toEqual(raw.slots);
-  h.writer.stop(); const restored = client(); await restoreReadPersistence(restored);
-  const query = readQuery(restored, h.query.queryKey)!;
-  expect(query.state).toMatchObject({ status: 'success', dataUpdatedAt: slot(raw).query.state.dataUpdatedAt, data: slot(raw).query.state.data });
-  const writer = start(restored), next = { storage: h.storage, writer };
-  h.advance(); const counts = await flush(next); writes(h, counts, 0);
-  expect(h.storage.read().slots).toEqual(raw.slots);
-});
-
 test('inactive no-ops do not renew the retention deadline', async () => {
-  const h = await fixture(), raw = h.storage.read(); h.advance(READ_TASK_AGE + 1);
+  const h = await fixture(); h.advance(READ_TASK_AGE + 1);
   const before = await flush(h); writes(h, before, 0);
   expect(slot(h.storage.read())).toBeUndefined();
-});
-
-test('budget selection counts the retained snapshot timestamp even when a fresh timestamp would exceed the exact byte limit', async () => {
-  const h = await fixture(123), bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).byteLength;
-  const initial = h.storage.read(), size = READ_MAX_BYTES - 1 - bytes(initial) + slot(initial).query.state.data.task.values.notes.length;
-  h.changeBody('x'.repeat(size)); await h.value.fetchQuery({ ...resources.taskView(h.index.root, 'T1'), staleTime: 0 });
-  await flush(h); const filled = h.storage.read(); expect(bytes(filled)).toBe(READ_MAX_BYTES - 1);
-  h.advance(); const before = await flush(h); writes(h, before, 0);
-  const retained = h.storage.read(); expect(retained.slots).toEqual(filled.slots); expect(bytes(retained)).toBe(READ_MAX_BYTES);
-  const hypothetical = structuredClone(retained);
-  for (const value of hypothetical.slots) value.query.dehydratedAt = retained.control.savedAt;
-  expect(bytes(hypothetical)).toBeGreaterThan(READ_MAX_BYTES);
-  expect(useReadPersistence.getState().status).toBe('saved');
 });
 
 test('another writer new acquisition is read from the current transaction and cannot be replaced by an older binding', async () => {

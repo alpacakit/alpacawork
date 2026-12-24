@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { Problem,PROBLEM_CODE } from '@alpacawork/core';
-import { verifyRunCredential } from '../control/credentials.js';
 import { workspaceJournal,recoveryLineage,recoveryGrantSchema,type SwitchJournal,type RecoveryGrant } from './journal.js';
 import { operationReadActions } from '@alpacawork/contract/access-boundaries';
 import { DatabaseSync } from 'node:sqlite';
@@ -10,7 +9,7 @@ import { join } from 'node:path';
 import { certifySnapshot, checkDatabaseFiles } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { authorize } from '../control/authorize.js';
-import { resolveCaller, type CallerClaim } from '../control/credentials.js';
+import { localManagementClaim, resolveCaller, verifyRunCredential, type CallerClaim } from '../control/credentials.js';
 import { readGroup } from './recovery-data.js';
 type FrozenRecovery=Pick<NonNullable<SwitchJournal['recovery']>,'id'|'failure'|'reader'|'backup'|'authorization'>;
 /** Only references published by the recovery Owner may select an archived maintenance reader. */
@@ -48,6 +47,7 @@ export function verifyRecoveryGrant(root:string,grant:RecoveryGrant,env:Readonly
 }
 /** Only this release-matched maintenance reader opens the failed schema for Task scope and old result lookup. */
 export function readFailureOperation(root:string,folder:string,opId:string,env:NodeJS.ProcessEnv) {
+  const claim=localManagementClaim(env);
   const reference=recoveryLineage(root).find(item=>item.failure===folder),pending=workspaceJournal(root)?.recovery;
   let recovery:FrozenRecovery|null=null;
   if(pending?.failure===folder)recovery=pending;
@@ -60,11 +60,10 @@ export function readFailureOperation(root:string,folder:string,opId:string,env:N
   try {
     certifySnapshot(db,'control');db.exec('BEGIN');
     let caller;
-    if(recovery.authorization&&(env.ALPACAWORK_RUN!==undefined||env.ALPACAWORK_RUN_TOKEN!==undefined))caller=verifyRecoveryGrant(root,recovery.authorization,env);
+    if(recovery.authorization&&claim.run)caller=verifyRecoveryGrant(root,recovery.authorization,env);
     else {
       const store=new RunStore(root,{busyTimeoutMs:1000},true,db);
-      try {caller=resolveCaller(root,env.ALPACAWORK_RUN!==undefined||env.ALPACAWORK_RUN_TOKEN!==undefined?
-        {run:{runId:env.ALPACAWORK_RUN??'',token:env.ALPACAWORK_RUN_TOKEN??''}}:{},store);}
+      try {caller=resolveCaller(root,claim,store);}
       finally {store.close();}
     }
     const prior=group.evidence.operations.find(op=>op.opId===opId);

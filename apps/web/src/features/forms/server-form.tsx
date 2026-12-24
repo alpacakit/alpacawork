@@ -114,8 +114,8 @@ export function useServerForm<T extends FieldValues>({ schema, defaultValues, su
   return { ...form, save, blocked, retainCheckFailure, clearFailure: () => { blockedRef.current = false; setBlocked(false); form.clearErrors("root.server"); } };
 }
 
-export function FormField<T extends FieldValues, N extends FieldPath<T> = FieldPath<T>>({ form, name, label, hint, optional, id, children, className }: {
-  form: UseFormReturn<T>; name: N; label: ReactNode; hint?: ReactNode; optional?: boolean; id: string;
+export function FormField<T extends FieldValues, N extends FieldPath<T> = FieldPath<T>>({ form, name, label, hint, group, id, children, className }: {
+  form: UseFormReturn<T>; name: N; label: ReactNode; hint?: ReactNode; group?: boolean; id: string;
   className?: string;
   children: (field: ControllerRenderProps<T, N> & { "aria-invalid"?: true; "aria-describedby"?: string; id: string }) => ReactNode;
 }) {
@@ -123,7 +123,7 @@ export function FormField<T extends FieldValues, N extends FieldPath<T> = FieldP
     const message = fieldState.error?.message;
     // The error takes the hint's place (so the form does not grow on a mistake) and is what the control is read with.
     const describedBy = message ? `${id}-error` : hint ? `${id}-hint` : undefined;
-    return <Field label={label} hint={message ? undefined : hint} optional={optional} htmlFor={id} className={className}>
+    return <Field label={label} hint={message ? undefined : hint} group={group} htmlFor={id} className={className}>
       {children({ ...field, id, "aria-invalid": fieldState.invalid || undefined, "aria-describedby": describedBy })}
       {message && <FieldError id={`${id}-error`} className="mt-0">{message}</FieldError>}
     </Field>;
@@ -156,12 +156,12 @@ export function FormError<T extends FieldValues>({ form, onReread, rereadLabel, 
   </FieldError>;
 }
 
-export function SubmitButton<T extends FieldValues>({ form, label, pendingLabel, disabled, className, onClick, allowBlocked = false }: {
-  form: ServerForm<T>; label: string; pendingLabel?: string; disabled?: boolean; className?: string; onClick?: () => void; allowBlocked?: boolean;
+export function SubmitButton<T extends FieldValues>({ form, label, pendingLabel, disabled, onClick }: {
+  form: ServerForm<T>; label: string; pendingLabel?: string; disabled?: boolean; onClick?: () => void;
 }) {
   const { t } = useTranslation("forms");
   const { isSubmitting } = useFormState({ control: form.control });
-  return <Button type={onClick ? "button" : "submit"} onClick={onClick} className={className} disabled={disabled || isSubmitting || form.blocked && !allowBlocked}>
+  return <Button type={onClick ? "button" : "submit"} onClick={onClick} disabled={disabled || isSubmitting || form.blocked}>
     {isSubmitting ? pendingLabel ?? t("draft.saving") : label}
   </Button>;
 }

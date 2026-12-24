@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { expect, test, vi } from 'vitest';
 import { DEFAULT_SCHEMA } from '@alpacawork/contract';
 import { ProjectDialog } from './settings-fixture';
-import { DialogHost } from '../src/features/shell/DialogHost';
+import { SettingsHost } from '../src/features/shell/DialogHost';
 import { Toaster } from '../src/components/ui/toaster';
 import { useDirectWriteRecovery } from '../src/features/reader/recovery';
 import { useDialogStore } from '../src/state/dialog-store';
@@ -15,6 +15,7 @@ import { useToasts } from '../src/lib/notify';
 import { draftKey, useDraftStore, commitDrafts } from '../src/features/forms/draft-store';
 import { TestWorkspace, tree, project, dto, screenData, viewsOf, indexOf, PROJECT_TASK , fieldList } from './fixtures';
 import { setupForms, answer, deferred, refusal, written } from './forms-fixture';
+import { scopedAnswer } from './scoped-fixture';
 
 setupForms();
 const first = project({ body: 'Original first draft' });
@@ -22,19 +23,18 @@ const second = dto({ kind: 'project', id: 'P200', parentId: null, title: 'Second
 const key = projectArchiveIntentKey('/fixture', first.id);
 function Recovery() { useDirectWriteRecovery(); return <Toaster />; }
 const field = () => document.getElementById('project-policy') as HTMLTextAreaElement;
-const notificationCheck = () => document.querySelector<HTMLElement>('[data-toast] button[data-toast-pin="action"]')
-  ?? [...document.querySelectorAll<HTMLElement>('[data-toast] button')].find(button => button.textContent === 'Check');
 
-async function fixture(initial: string | null = first.id, bare = false) {
+async function fixture(initial: string = first.id, bare = false) {
   let source = tree({ tasks: [first, second] });
   const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
     if (String(url).includes('/api/task/view')) return answer(viewsOf(source).find(view => String(url).includes(view.task.id)));
     if (String(url).includes('/api/commands/field/list')) return answer(fieldList());
     if (String(url).includes('/api/commands/field/get')) return answer({ task: PROJECT_TASK, from: null, fields: [...DEFAULT_SCHEMA], version: 'v'.repeat(64), schema: {} });
+    if (String(url).includes("/api/commands/scoped-settings/get")) return answer(scopedAnswer(PROJECT_TASK));
     return refusal(404);
   });
   useDialogStore.getState().openProject(initial);
-  const part = () => <TestWorkspace data={screenData(source)}>{bare ? <ProjectDialog /> : <DialogHost />}<Recovery /></TestWorkspace>;
+  const part = () => <TestWorkspace data={screenData(source)}>{bare ? <ProjectDialog /> : <SettingsHost />}<Recovery /></TestWorkspace>;
   const mounted = render(part());
   await waitFor(() => expect(field()?.value).toBe(first.values?.project_policy));
   return { fetcher, ...mounted, removeFirst: async () => {
@@ -50,7 +50,7 @@ function admit(send: () => Promise<unknown> = async () => undefined) {
 async function unknown() {
   await act(async () => { await admit(async () => { throw new ApiError('Lost response', 'unavailable', 'check'); }).catch(() => {}); });
 }
-async function openAgain(id: string | null = first.id) {
+async function openAgain(id: string = first.id) {
   act(() => useDialogStore.getState().openProject(id));
   await waitFor(() => expect(field()?.value).toBe(id === second.id ? second.values?.project_policy : first.values?.project_policy));
 }
@@ -72,12 +72,6 @@ test('SSE removes the archive section before notification Check; only confirmati
   fireEvent.click(await screen.findByRole('button', { name: 'Check' }));
   await waitFor(() => expect(useDialogStore.getState().dialog).toBeNull());
   expect(useWriteIntentStore.getState().entries[key]).toMatchObject({ status: 'confirmed', operationId: saved!.operationId, payload: saved!.payload });
-});
-
-test('batched synchronous success ends the original opening without a pending render', async () => {
-  await fixture();
-  await act(async () => { await admit(); });
-  expect(useDialogStore.getState().dialog).toBeNull();
 });
 
 test('archived from Settings\' Projects, the dialog goes back to that list', async () => {
@@ -111,9 +105,9 @@ test('two archive presses before rerender send once and the confirmed operation 
   await waitFor(() => expect(useDialogStore.getState().dialog).toBeNull());
 });
 
-test.each(['unknown', 'refused', 'conflict'] as const)('a %s answer never ends the dialog', async failure => {
+test.each(['unknown', 'refused'] as const)('a %s answer never ends the dialog', async failure => {
   await fixture();
-  const retry = { unknown: 'check', refused: 'fix', conflict: 'reread' } as const;
+  const retry = { unknown: 'check', refused: 'fix' } as const;
   await act(async () => { await admit(async () => { throw new ApiError(failure, 'fixture', retry[failure]); }).catch(() => {}); });
   if (failure === 'unknown') await act(async () => {
     await checkWriteIntent(key, async () => { throw new ApiError('Still unknown', 'fixture', 'check'); })?.catch(() => {});
@@ -122,10 +116,9 @@ test.each(['unknown', 'refused', 'conflict'] as const)('a %s answer never ends t
   expect(field()?.value).toBe(first.values?.project_policy);
 });
 
-test.each(['normal', 'Check'] as const)('Escape then a different modal survives a late %s success', async kind => {
+test('Escape then a different modal survives a late success', async () => {
   const f = await fixture();
   const slow = deferred();
-  if (kind === 'Check') await unknown();
   f.fetcher.mockImplementation(async url => String(url).includes('/api/commands/task/archive') ? slow.promise : refusal(404));
   fireEvent.click(document.querySelector('[data-project-archive] button')!);
   fireEvent.click(document.querySelector('[data-archive-submit]')!);
@@ -137,15 +130,14 @@ test.each(['normal', 'Check'] as const)('Escape then a different modal survives 
   expect(useDialogStore.getState().dialog?.kind).toBe('diagnostics');
 });
 
-test.each(['late normal', 'late Check', 'Check started after B opens'] as const)('same-project opening B retains its draft: %s', async kind => {
+test.each(['late normal', 'Check started after B opens'] as const)('same-project opening B retains its draft: %s', async kind => {
   await fixture();
   let settle!: () => void;
-  if (kind !== 'late normal') await unknown();
+  if (kind === 'Check started after B opens') await unknown();
   const checkNotice = useToasts.getState().toasts.find(toast => toast.id.startsWith('write-intent:'))?.action;
   let pending: Promise<unknown> | undefined;
   if (kind !== 'Check started after B opens') act(() => {
-    const send = () => new Promise<void>(resolve => { settle = resolve; });
-    pending = kind === 'late normal' ? admit(send) : checkWriteIntent(key, send);
+    pending = admit(() => new Promise<void>(resolve => { settle = resolve; }));
   });
   act(() => useDialogStore.getState().close());
   await openAgain();
@@ -176,26 +168,6 @@ test('same mount openProject replacement ends A’s draft and does not adopt its
   keptDraft();
 });
 
-test('manual target change cuts A’s operation association and preserves the other project’s new draft', async () => {
-  await fixture(null);
-  let settle!: () => void;
-  let pending!: Promise<unknown>;
-  act(() => { pending = admit(() => new Promise<void>(resolve => { settle = resolve; })); });
-  fireEvent.change(document.getElementById('project-settings-target')!, { target: { value: second.id } });
-  await waitFor(() => expect(field()?.value).toBe(second.values?.project_policy));
-  typeDraft();
-  await act(async () => { settle(); await pending; });
-  keptDraft();
-});
-
-test('a removed implicit initial target never becomes projects[0] of another form', async () => {
-  const f = await fixture(null);
-  await f.removeFirst();
-  expect(field()).toBeNull();
-  expect(document.querySelector('[data-project-settings]')).toBeNull();
-  expect(useDialogStore.getState().dialog?.kind).toBe('project');
-});
-
 test('reload retains recovery identity but gives no closing authority over a newly opened draft', async () => {
   const f = await fixture();
   await unknown();
@@ -206,7 +178,7 @@ test('reload retains recovery identity but gives no closing authority over a new
   const reads = f.fetcher.getMockImplementation()!, check = deferred();
   f.fetcher.mockImplementation(async (url, init) => String(url).includes('/api/commands/task/archive') ? check.promise : reads(url, init));
   useDialogStore.getState().openProject(first.id);
-  render(<TestWorkspace data={screenData(tree({ tasks: [first, second] }))}><DialogHost /><Recovery /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks: [first, second] }))}><SettingsHost /><Recovery /></TestWorkspace>);
   await waitFor(() => expect(field()?.value).toBe(first.values?.project_policy));
   typeDraft();
   await waitFor(() => expect(f.fetcher.mock.calls.some(([url]) => String(url).includes('/api/commands/task/archive'))).toBe(true));

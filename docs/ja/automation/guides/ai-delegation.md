@@ -91,5 +91,5 @@ return { summary: `Finished ${task.id}.`, report: reply };
 ## 実行枠と制限時間
 
 - `agent.run` と `coordinator.run` は、タスクの Run とは別のワークスペース全体で同時 4 つの AI 実行枠を共有します。同じ自動化の回の中では、`agent.run` は同時 2 つまで、`coordinator.run` は 1 つずつ動きます。
-- 本番（`live`）では 1 回の呼び出しで自動化ごとの `config.limits.aiCallsPerDay`（既定 20、最大 200）を 1 消費し、プレビューではプロジェクトごとに 1 日 50 回までの上限があります。さらに本番とプレビューを合わせてワークスペース全体で 1 日 200 回までです。テスト（`trial`）はこれらの日次 AI 呼び出し上限の判定対象外です（一覧表は [config.limits](../reference/program.md#configlimits)）。
+- 本番（`live`）では 1 回の呼び出しで自動化ごとの `config.limits.aiCallsPerDay`（既定 20、最大 200）を 1 消費し、プレビューではプロジェクトごとに 1 日 50 回までの上限があります。さらに本番とプレビューを合わせてワークスペース全体で 1 日 200 回までです。この 200 回に達したことは、翌日の 0 時まで、画面の「確認待ち」の一番上の「自動化」の行と自動化の一覧に出ます。テスト（`trial`）はこれらの日次 AI 呼び出し上限の判定対象外です（一覧表は [config.limits](../reference/program.md#configlimits)）。
 - AI 実行枠の空き待ち時間と `timeoutMs` の扱いは [操作オプション（OperationOptions・WaitOptions）](../reference/context.md#操作オプションoperationoptionswaitoptions) にあります。

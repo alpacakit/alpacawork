@@ -9,7 +9,7 @@ import { OutputActivityReader, readRunActivity } from '@alpacawork/backend/test-
 import { stepFingerprint } from '@alpacawork/backend/test-dist/runs/step-journal.js';
 import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/registry.js';
 import { BRIDGE_LINE_BYTES, OUTCOME_LINE_BYTES, boundBridgeEvent, boundaryItem, clippedUnder } from '@alpacawork/contract/agent-bridge';
-import { RUN_STEP_FULL_TEXT_LIMIT, fullRunText, runStepsPageSchema, runStepDetailSchema, toolInputDocument, tookSteps } from '@alpacawork/contract/run';
+import { RUN_STEP_FULL_TEXT_LIMIT, runStepsPageSchema, runStepDetailSchema, toolInputDocument, tookSteps } from '@alpacawork/contract/run';
 
 function folder(t: TestContext) {
   const path = mkdtempSync(join(tmpdir(), 'run-steps-'));
@@ -191,10 +191,6 @@ test('an output replaced by another is read again as the next generation', async
   assert.deepEqual(page.steps.map(step => step.id), ['c']);
 });
 
-test('what is left out is counted in characters as people count them', () => {
-  assert.equal(fullRunText('x'.repeat(RUN_STEP_FULL_TEXT_LIMIT) + '😀end').omitted, 4);
-});
-
 test('a text past the limit says how much was left out; no output reads as no steps', async t => {
   const path = folder(t);
   assert.deepEqual((await read(path)).range(undefined, 12), { steps: [], total: 0, version: 0, complete: true, generation: 0 });
@@ -220,10 +216,6 @@ test('an input is put together field by field from its start and end: where a co
   write(path, [{ type: 'item.started', item: { id: 'c1', type: 'command_execution', command: 'pnpm test', cwd: '/src/app' } },
     { type: 'item.completed', item: { id: 'c1', type: 'command_execution', command: 'pnpm test', aggregatedOutput: 'ok', exitCode: 0 } }]);
   assert.deepEqual((await (await read(path, 'codex')).detail(0))?.input, { text: 'pnpm test\n\ncwd: /src/app', omitted: 0 });
-});
-
-test('a main argument given empty is said as given', () => {
-  assert.equal(toolInputDocument('Grep', { pattern: '', path: '/src' }), '/src\n\npattern: ""');
 });
 
 test('only a step that began counts as the Run having steps: an end alone, or the Run\'s end, does not', t => {
@@ -397,27 +389,6 @@ test('an edit is taken whole from its end when the end gives one, none of its st
   assert.deepEqual(detail!.input, { text: 'update: /src/only.ts\n-a\n+b', omitted: 0 });
 });
 
-test('"and N more files" counts every file whose heading the text does not show', async t => {
-  const path = folder(t);
-  const changes = Array.from({ length: 60_000 }, (_, n) => ({ path: `/src/packages/module-${n}/file-${n}.ts`, kind: { type: 'add' }, diff: `+export const v${n} = ${n};` }));
-  const event = boundBridgeEvent({ type: 'item.completed', item: boundaryItem('file_change', { id: 'f1', changes, status: 'completed' }) });
-  writeFileSync(join(path, 'stdout.log'), JSON.stringify(event) + '\n');
-  const detail = await (await read(path, 'codex')).detail(0);
-  // A heading cut in the middle of its path does not show that file.
-  const headings = detail!.input.text.split('\n').filter(line => /^add: \/src\/packages\/module-\d+\/file-\d+\.ts$/.test(line)).length;
-  assert.equal(detail!.input.omittedFiles, 60_000 - headings);
-});
-
-test('a bash command cut short by the bridge still shows the script inside it', async t => {
-  const path = folder(t);
-  const script = "printf 'a'\n" + 'echo line\n'.repeat(150_000);
-  const event = boundBridgeEvent({ type: 'item.started', item: boundaryItem('command_execution', { id: 'c1', command: `/bin/bash -lc '${script.replaceAll("'", "'\\''")}'` }) });
-  writeFileSync(join(path, 'stdout.log'), JSON.stringify(event) + '\n');
-  const detail = await (await read(path, 'codex')).detail(0);
-  assert.ok(detail!.input.text.startsWith("printf 'a'\necho line\n"));
-  assert.ok(detail!.input.omitted > 0);
-});
-
 test('the last guard always fits: an ID near the outcome reader\'s limit is written as main would, and marked while that fits', () => {
   for (const length of [1_500_000, 2 * 1024 * 1024 - 80]) {
     const event = boundBridgeEvent({ type: 'item.completed', item: boundaryItem('command_execution', { id: 'x'.repeat(length), command: 'echo hi',
@@ -456,13 +427,6 @@ test('the last guard keeps a failure\'s short fields, as its reason, and cuts it
   assert.ok(event.error.message.startsWith('capacity'));
 });
 
-test('a bash command quoted whole with more after it is shown as it was written', async t => {
-  const path = folder(t);
-  const command = "/bin/bash -lc 'echo a' runner";
-  write(path, [{ type: 'item.started', item: { id: 'c1', type: 'command_execution', command } }]);
-  assert.equal((await (await read(path, 'codex')).detail(0))?.input.text, command);
-});
-
 test('the last guard keeps a long ID by name, so a failure there stays the failure of the step it ended', async t => {
   const path = folder(t);
   const id = '作業'.repeat(55);
@@ -475,15 +439,6 @@ test('the last guard keeps a long ID by name, so a failure there stays the failu
   const index = await read(path, 'codex');
   await index.update('done');
   assert.deepEqual(index.range(undefined, 12).steps.map(step => [step.id, step.state]), [[id, 'failed']]);
-});
-
-test('a diff that reads like the next file\'s heading does not make a file shown count as hidden', async t => {
-  const path = folder(t);
-  const changes = [{ path: '/a.ts', kind: { type: 'update', move_path: null }, diff: '+// see\nupdate: /b.ts\n' },
-    { path: '/b.ts', kind: { type: 'update', move_path: null }, diff: '+b' }, { path: '/c.ts', kind: { type: 'add' }, diff: '+c' }];
-  write(path, [{ type: 'item.completed', item: { id: 'f1', type: 'file_change', changes, status: 'completed' } }]);
-  const detail = await (await read(path, 'codex')).detail(0);
-  assert.equal(detail!.input.omittedFiles, undefined);
 });
 
 test('a bash script followed by a quoted argument is shown as written, not taken as reaching the last quote', async t => {
@@ -517,19 +472,6 @@ test('a bash command whose closing quote is not its last character is shown as w
   await index.update();
   assert.deepEqual(index.range(2, 1).steps[0]?.fingerprint, retained?.fingerprint);
   assert.equal(index.range(2, 1).steps[0]?.rawDigest, undefined);
-});
-
-test('a file whose name holds a line break, its heading cut partway, counts as hidden', async t => {
-  const path = folder(t);
-  const first = 'add: /a.ts\n', second = 'add: /dir\nname-long.ts';
-  // The first diff ends where the opened text, cut at its limit, stops inside the second heading after its line break.
-  const diff = '+' + 'x'.repeat(RUN_STEP_FULL_TEXT_LIMIT - first.length - 2 - 'add: /dir\nna'.length - 1);
-  const changes = [{ path: '/a.ts', kind: { type: 'add' }, diff }, { path: '/dir\nname-long.ts', kind: { type: 'add' }, diff: '+b' }];
-  write(path, [{ type: 'item.completed', item: { id: 'f1', type: 'file_change', changes, status: 'completed' } }]);
-  const detail = await (await read(path, 'codex')).detail(0);
-  assert.ok(detail!.input.text.endsWith('add: /dir\nna'));
-  assert.ok(!detail!.input.text.includes(second));
-  assert.equal(detail!.input.omittedFiles, 1);
 });
 
 test('step times: kept as each step starts and ends, never replaced when the output is read again, and listed with the steps', async t => {

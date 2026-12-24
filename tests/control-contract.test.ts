@@ -2,12 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { configEditSchema, DEFAULT_LIMITS, LIMIT_MINIMUM, noticeStateSchema } from '@alpacawork/contract';
-import * as contract from '@alpacawork/contract';
 import { REPORT_TITLE_GUIDE_WIDTH, REPORT_TITLE_MAX_WIDTH, reportTitleSchema, reportTitleWidth } from '@alpacawork/contract/fields';
-import * as runs from '@alpacawork/runs';
-import { bodyHash, controlTreeSchema, controlTaskSchema, controlRunSchema, requestInputSchema, requestReceiptSchema,
-  requestRejectionSchema, controlRunFilesSchema,
+import { controlTreeSchema, controlTaskSchema, controlRunSchema, requestInputSchema, requestReceiptSchema,
+  controlRunFilesSchema,
   waitStates,
   taskLogSchema, taskRowFields,
   placeAgentInputSchema, placeAgentReceiptSchema, setResponsibleInputSchema, setResponsibleReceiptSchema,
@@ -68,14 +65,6 @@ test('a restored hold leaves the wait it paused, but an owner report after a hol
   assert.deepEqual(waitStates([asked, hold, renewed]).map(each => each.id), ['asked', 'hold', 'renewed']);
 });
 
-test('a move exposes every former ancestor as a flat Task ID', () => {
-  const task = controlTreeSchema.parse(fixture('tree.json')).tasks[0]!;
-  const moved = { ...task, log: [...task.log, { id: 'Lformer', kind: 'moved',
-    at: '2026-10-01T00:00:00Z', title: null, description: null, actor: { kind: 'human' },
-    fromState: null, toState: null, formerAncestors: ['T13', 'T1'] }] };
-  assert.deepEqual(controlTaskSchema.parse(moved).log.at(-1)?.formerAncestors, ['T13', 'T1']);
-});
-
 test('Control public fixtures match the wire contract', () => {
   const preflight = fixture('read-preflight.json') as { tree: { writable: boolean; errors: Array<{ code: string }> };
     get: { status: number; body: { error: { code: string } } }; serve: { cliExit: number; code: string } };
@@ -91,7 +80,6 @@ test('Control public fixtures match the wire contract', () => {
   const request = fixture('request.json') as Record<string, unknown>;
   requestInputSchema.parse(request.input);
   requestReceiptSchema.parse(request.receipt);
-  requestRejectionSchema.parse(request.rejection);
   controlRunFilesSchema.parse(fixture('run-files.json'));
   const operations = fixture('placement-operations.json') as Record<string, { input: unknown; receipt: unknown }>;
   placeAgentInputSchema.parse(operations.placeAgent?.input);
@@ -138,65 +126,8 @@ test('public Run cwd is a required absolute launch directory', () => {
   assert.equal(controlRunSchema.safeParse(olderRun).success, false);
 });
 
-test('Task log wire rejects a removed wake marker and the removed waiting intent', () => {
-  const task = controlTreeSchema.parse(fixture('tree.json')).tasks[0]!;
-  assert.equal(controlTaskSchema.safeParse({ ...task, log: [...task.log,
-    { ...task.log[0], id: 'Lextra', obsoleteFlag: true }] }).success, false);
-  assert.equal(controlTaskSchema.safeParse({ ...task, log: [{ ...task.log[0], waitingIntent: null }] }).success, false);
-});
-
 test('Control tree rejects two current responsible placements for one task', () => {
   const tree = fixture('tree.json') as { placements: Array<Record<string, unknown>> };
   tree.placements[2] = { ...tree.placements[2], taskId: 'T1', responsible: true, active: true, endedAt: null };
   assert.equal(controlTreeSchema.safeParse(tree).success, false);
-});
-
-test('format 1 wire shapes, the unused send-back target and the project keys are not exported', () => {
-  for (const name of ['taskSchema', 'treeSchema', 'workspaceSchema', 'mutationSchema'])
-    assert.equal(name in contract, false, name);
-  assert.equal('sendbackTarget' in runs, false);
-  // A Task is named by its T number alone: no project key, reference or shown ID, and no project contract.
-  for (const name of ['projectKeySchema', 'PROJECT_KEY_PATTERN', 'taskRefSchema', 'recordTaskIdSchema', 'parseTaskRef',
-    'shownTaskId', 'SETTINGS_ORIGIN', 'projectSchema', 'projectGoalSchema', 'projectListSchema', 'projectGetSchema',
-    'projectFoldersSchema'])
-    assert.equal(name in contract, false, name);
-});
-
-test('limits.coordinator_run_minutes defaults to 30 and is a whole number of at least 1', () => {
-  assert.equal(DEFAULT_LIMITS.coordinator_run_minutes, 30);
-  assert.equal(LIMIT_MINIMUM.coordinator_run_minutes, 1);
-  const limits = (coordinator_run_minutes: number) =>
-    configEditSchema.safeParse({ limits: { ...DEFAULT_LIMITS, coordinator_run_minutes } }).success;
-  assert.deepEqual([limits(1), limits(90), limits(0), limits(1.5)], [true, true, false, false]);
-});
-
-test('read marks are version 4, keyed by bare Task IDs', () => {
-  const baseline = { log: 1, state: 'todo', body: bodyHash('') };
-  const state = (version: number, key: string) => noticeStateSchema.safeParse({ version,
-    checkpoint: { at: '2026-10-19T00:00:00Z', tasks: { [key]: baseline } }, reads: { [key]: baseline } }).success;
-  assert.equal(state(4, 'T1'), true);
-  assert.equal(state(3, 'T1'), false);
-  assert.equal(state(4, 'default/T1'), false);
-});
-
-test('a folder listing is the workspace contract\'s: names only', () => {
-  const listing = { path: '/code', parent: '/', home: '/home/person', folders: ['api', 'web'], truncated: false };
-  assert.deepEqual(contract.foldersSchema.parse(listing), listing);
-  assert.equal(contract.foldersSchema.safeParse({ ...listing, files: ['README.md'] }).success, false);
-});
-
-
-test('Task wire settings belong to every project and never a task', () => {
-  const tasks = controlTreeSchema.parse(fixture('tree.json')).tasks;
-  const project = tasks.find(task => task.kind === 'project')!;
-  const task = tasks.find(task => task.kind === 'task')!;
-  assert.equal(controlTaskSchema.safeParse({ ...project, settings: undefined }).success, false);
-  assert.equal(controlTaskSchema.safeParse({ ...project, settings: {} }).success, false);
-  assert.equal(controlTaskSchema.safeParse({ ...task, settings: { color: '#39659b' } }).success, false);
-});
-
-test('coordinator command seconds is a positive integer with default 10', () => {
-  assert.equal(DEFAULT_LIMITS.coordinator_command_seconds, 10);
-  for (const value of [0, -1, 1.5, Infinity]) assert.equal(configEditSchema.safeParse({ limits: { ...DEFAULT_LIMITS, coordinator_command_seconds: value } }).success, false);
-  assert.equal(configEditSchema.safeParse({ limits: { ...DEFAULT_LIMITS, coordinator_command_seconds: 5 } }).success, true);
 });

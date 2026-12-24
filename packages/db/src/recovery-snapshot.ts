@@ -3,7 +3,6 @@ import { DatabaseSync, backup } from 'node:sqlite';
 import { constants, closeSync, existsSync, openSync, readSync, writeSync, rmSync } from 'node:fs';
 import { platform } from '@alpacawork/core';
 
-import { databaseState } from './database-evidence.js';
 import { dirname } from 'node:path';
 import { checkDatabaseFiles } from './database-family.js';
 import { syncFile, openMaintenanceStage } from './maintenance-files.js';
@@ -20,18 +19,6 @@ export function certifySnapshot(db: DatabaseSync, kind: 'control' | 'host'): Sna
   if (kind === 'host' && !history.length) throw new Error('Host migration history is absent');
   return { version: Number(db.prepare('PRAGMA user_version').get()!.user_version), history,
     ...(kind === 'control' ? { workspace: String(db.prepare('SELECT id FROM workspace_identity WHERE singleton=1').get()!.id) } : {}) };
-}
-/** Observe committed SQLite facts, including WAL pages, without checkpointing or deleting sidecars. */
-export function inspectDatabaseFacts(path: string, kind: 'control' | 'host') {
-  checkDatabaseFiles(path, kind === 'control');
-  if (!existsSync(path)) return null;
-
-  const db=new DatabaseSync(path,{readOnly:true,timeout:1000});
-  try {
-    db.exec('BEGIN');
-    const snapshot={identity:certifySnapshot(db,kind),state:databaseState(db)};
-    db.exec('COMMIT');return snapshot;
-  } finally {db.close();}
 }
 export async function snapshotDatabase(path: string, destination: string, kind: 'control' | 'host') {
   checkDatabaseFiles(path, true);

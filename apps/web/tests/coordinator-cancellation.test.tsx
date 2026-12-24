@@ -4,13 +4,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { conversationSnapshot, served, setConversationState, snapshotJson, SERVED, messageJson, messageStatus, statusJson } from './conversation-fixture';
 import { TestWorkspace, screenData, tree } from './fixtures';
+import { stillScreen } from './still-screen';
 import { CoordinatorInput } from '../src/features/coordinator/CoordinatorInput';
 import { LastWordsPill } from '../src/features/coordinator/LastWords';
 import { LocalOutcome } from '../src/features/coordinator/LocalOutcome';
 import { WaitingRows, useWaiting } from '../src/features/coordinator/CoordinatorQueue';
 import { partitionTurns, ShownConversationProvider, useShownConversation } from '../src/features/coordinator/shown';
 import { useConversation } from '../src/features/coordinator/coordinator';
-import { begin, beginWithdrawal, cancelUnsent, offerOutgoingUndo, cancelOutgoing, refuse, freeze, holds, outgoing, outgoingKey, reconcileOutbox, takeBack, useOutbox } from '../src/features/coordinator/editor/outbox';
+import { begin, beginWithdrawal, cancelUnsent, offerOutgoingUndo, cancelOutgoing, refuse, freeze, holds, outgoing, outgoingKey, reconcileOutbox, useOutbox } from '../src/features/coordinator/editor/outbox';
 import { draftKey, readDrafts, updateDraft, useDraftStore } from '../src/features/forms/draft-store';
 import { textDocument } from '../src/features/coordinator/editor/document';
 import { notify, useToasts } from '../src/lib/notify';
@@ -454,6 +455,7 @@ test('cancellation beside an occupied input clears its uncertain notice while ke
 });
 for (const stage of ['refused', 'cancelled'] as const)
 test(`folded, a ${stage} local row yields only to work the open conversation shows`, () => {
+  stillScreen();
   const id = queued();
   const entry = useDraftStore.getState().entries[outgoingKey(root, id)]!;
   updateDraft(outgoingKey(root, id), { values: { ...entry.values, stage: 'refused', last: stage === 'cancelled' ? 'withdraw' : 'ask', refusal: 'refused' } });

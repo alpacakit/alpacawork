@@ -66,7 +66,7 @@ async function stopAndSettleRun(
 }
 
 /**
- * Single lifecycle owner for automation-initiated AI Runs (`agent.run`, pre-enable review, and `coordinator.run`):
+ * Single lifecycle owner for automation-initiated AI Runs (`agent.run` and `coordinator.run`):
  * creates the Run, waits through workspace slot queuing and execution, stops and settles it on abort, timeout, or any
  * post-creation exception, and returns its final Run record and captured text.
  */

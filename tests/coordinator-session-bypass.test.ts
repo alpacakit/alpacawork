@@ -2,11 +2,10 @@ import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import { coordinatorRunFor } from './helpers/coordinator-run.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { stringify } from 'yaml';
 import { RunStore } from '@alpacawork/runs';
 import { bootIdentity, digestBytes } from '@alpacawork/core';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
@@ -16,7 +15,7 @@ import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-impor
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 
-test('send now bypasses a waiting message with different choices', () => {
+test('send now bypasses a waiting message with different choices and never joins that one', () => {
   const root = mkdtempSync(join(tmpdir(), 'session-bypass-'));
   let store: RunStore | undefined;
   try {
@@ -34,7 +33,7 @@ test('send now bypasses a waiting message with different choices', () => {
     const launch = store.write(tx => {
       const run = tx.runtimeGet(first.id)!;
       const attempt = reserveAttempt(store!, tx, run, resolve('apps/backend/dist/run-manager.js'),
-        { run_minutes: 5, coordinator_run_minutes: 5, coordinator_command_seconds: 10 });
+        { coordinator_run_minutes: 5, coordinator_command_seconds: 10 });
       tx.update({ ...run, state: 'running', started_at: new Date().toISOString() });
       return attempt;
     });
@@ -50,6 +49,7 @@ test('send now bypasses a waiting message with different choices', () => {
     assert.notDeepEqual(waiting.launch.values, sent.launch.values);
     assert.deepEqual(sent.session, store.runtimeGet(first.id)!.session);
     assert.deepEqual(waiting.session, sent.session);
+    conversation.sendNow(cid, waiting.requestId);
     conversation.sendNow(cid, sent.requestId);
     planInputs(store);
     const inputs = store.connection.prepare('SELECT instruction_run_no FROM run_inputs WHERE initial=0').all();

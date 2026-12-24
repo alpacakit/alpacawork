@@ -6,7 +6,6 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { DatabaseSync } from 'node:sqlite';
 import { ControlStore } from '@alpacawork/db';
 import { isCoordinatorRun } from '@alpacawork/contract/run';
 import { RunStore } from '@alpacawork/runs';
@@ -17,7 +16,7 @@ import { replySource, replyPrompt, replyPage } from '@alpacawork/backend/test-di
 import { setMessageTasks } from '@alpacawork/backend/test-dist/coordinator/message-tasks.js';
 import { dialoguesOf, mayReadReply } from '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
-import { callerWorkspace, NO_AGENT_CONFIG, call, run, conversationHeaders, post } from './coordinator-caller.fixture.ts';
+import { callerWorkspace, NO_AGENT_CONFIG, call, run, post } from './coordinator-caller.fixture.ts';
 
 const input = (conversationId: string, text = 'A reply', replyTo?: string) => coordinatorMessageInputSchema.parse({ conversationId, id: randomUUID(), text, attachments: [], replyTo });
 function fixture(t: TestContext) {
@@ -109,7 +108,7 @@ test('HTTP admission and CLI continuation authorize only delivered screen reply 
   t.after(() => control.close());
   control.write(db => setMessageTasks(db, { message: source.requestId, tasks: [f.project] }));
   f.end(source, 'succeeded', '😀'.repeat(1500));
-  const session = randomUUID(), live = f.screenRun({ words: 'First live', session, replyTo: source.requestId });
+  const live = f.screenRun({ words: 'First live', session: randomUUID(), replyTo: source.requestId });
   const newer = f.screenRun({ words: 'Newer without reply', session: randomUUID() });
   const joined = f.screenRun({ words: 'Joined reply', session: null, replyTo: source.requestId, running: false });
   const joinedStore = new RunStore(f.root, { busyTimeoutMs: 1000 });
@@ -122,7 +121,7 @@ test('HTTP admission and CLI continuation authorize only delivered screen reply 
   });
   const url = await f.start();
   await f.startScreenRun(url, live); await f.startScreenRun(url, newer);
-  const page = await call(url, ['coordinator', 'reply', 'get', '--message', source.requestId, '--from', '801'], { CLAUDE_CODE_SESSION_ID: session });
+  const page = await call(url, ['coordinator', 'reply', 'get', '--message', source.requestId, '--from', '801'], live.env);
   assert.equal(page.from, 801); assert.equal(page.total, 1500); assert.equal(Array.from(page.text).length, 700);
   assert.equal((await run(url, ['coordinator', 'reply', 'get', '--message', source.requestId], { CLAUDE_CODE_SESSION_ID: randomUUID() })).code, 2);
   const human = await fetch(new URL('/api/commands/coordinator/reply/get?message=' + source.requestId, url)); assert.equal(human.status, 403);
@@ -150,9 +149,9 @@ test('HTTP admission and CLI continuation authorize only delivered screen reply 
   const linked = control.read(db => dialoguesOf(db, [new TaskRepository(f.root, db).metadataWithHistory(f.project)]));
   assert.ok(linked.some(turn => turn.words === 'Original'), 'the set Task remains linked');
   assert.ok(!linked.some(turn => turn.words === 'Joined reply'), 'a reply reference links nothing');
-  const retained = await fetch(new URL('/api/commands/coordinator/reply/get?message=' + source.requestId, url), { headers: conversationHeaders(session) });
+  const retained = await fetch(new URL('/api/commands/coordinator/reply/get?message=' + source.requestId, url), { headers: live.headers });
   assert.equal(retained.status, 200, 'completed Runs keep their delivered reply references without a clock');
   assert.equal((await post(url, '/api/coordinator/clear', { conversationId: source.conversation })).status, 200);
-  const cleared = await fetch(new URL('/api/commands/coordinator/reply/get?message=' + source.requestId, url), { headers: conversationHeaders(session) });
+  const cleared = await fetch(new URL('/api/commands/coordinator/reply/get?message=' + source.requestId, url), { headers: live.headers });
   assert.equal(cleared.status, 409, 'a cleared conversation makes the reply source unavailable');
 });

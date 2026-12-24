@@ -1,4 +1,3 @@
-import { deviceValue } from "@/lib/device-storage";
 import { navigate, replaceStep } from "@/lib/history";
 
 /** A smaller stage fits the window without overwriting the saved width. */
@@ -8,19 +7,8 @@ export const MIN_WORKSPACE_WIDTH = 480;
 export const MIN_DOCK_VIEWPORT_WIDTH = READER_MIN_WIDTH + MIN_WORKSPACE_WIDTH;
 /** One rule for whether a window fits beside its list or overlays it instead. */
 export const canFitDock = (room: number) => room >= MIN_DOCK_VIEWPORT_WIDTH;
-export function fitReaderWidth(width: number | null, room: number) {
-  const wanted = width ?? Math.min(room * 0.38, 720);
-  return Math.round(Math.max(READER_MIN_WIDTH, Math.min(wanted, room - MIN_WORKSPACE_WIDTH)));
-}
-export const SPEED_LANE = 92;
 
-type ScreenKey = "project" | "task" | "tasks" | "tab" | "summary" | "path" | "q" | "set" | "event" | "image" | "view" | "theme" | "settings" | "trigger" | "from" | "to" | "by" | "hook" | "condition" | "action" | "result" | "face" | "automation" | "automationTab" | "automations" | "span" | "list" | "measure" | "group" | "member" | "bin" | "model" | "effort" | "card" | "check" | "drill" | "drillTab" | "drillTask" | "drillCheck" | "drillMetric" | "drillCause" | "drillModel" | "drillEffort" | "drillSubjectMissing" | "drillFacet" | "drillBy" | "drillKey" | "drillDays" | "drillDecisionBy" | "drillDecisionCode" | "drillDecisionCause" | "drillDecisionAspect";
-
-/** Last requested split width in px. Viewport constraints never write this preference. */
-export const readerWidth = deviceValue<number | null>("alpacawork.screen.width", {
-  read: (raw) => /^\d+$/.test(raw) && Number.isSafeInteger(Number(raw)) && Number(raw) >= READER_MIN_WIDTH ? Number(raw) : null,
-  write: String,
-}, null);
+type ScreenKey = "project" | "task" | "tasks" | "tab" | "summary" | "path" | "q" | "set" | "event" | "image" | "view" | "theme" | "settings" | "trigger" | "from" | "to" | "by" | "hook" | "condition" | "action" | "result" | "face" | "automation" | "automationTab" | "automationRun" | "automations" | "chKind" | "chTarget" | "chQ" | "chDay" | "chSeq" | "chView" | "span" | "list" | "measure" | "group" | "member" | "bin" | "model" | "effort" | "card" | "check" | "drill" | "drillTab" | "drillTask" | "drillCheck" | "drillMetric" | "drillCause" | "drillModel" | "drillEffort" | "drillSubjectMissing" | "drillFacet" | "drillBy" | "drillKey" | "drillDays" | "drillDecisionBy" | "drillDecisionCode" | "drillDecisionCause" | "drillDecisionAspect";
 
 export const urlValue = (key: ScreenKey, url = new URL(location.href)) => url.searchParams.get(key);
 export function setUrlValue(key: ScreenKey, value: string | null, url = new URL(location.href)): URL {

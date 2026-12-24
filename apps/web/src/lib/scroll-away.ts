@@ -1,6 +1,9 @@
 import { followReading } from "./reading-scroll";
 import type { ScrollSource } from "./scroll-hub";
 
+/** Keep the controls within reach when reading reaches the end. */
+export const SCROLL_AWAY_END_ROOM = 24;
+
 /**
  * Tells `measured` a layer's laid-out height now and whenever it changes, for the room kept for it under it. The height
  * is the layout's own, never rounded to whole pixels (offsetHeight): a rounded room leaves up to half a pixel between
@@ -17,7 +20,9 @@ export function watchLayerHeight(layer: HTMLElement, measured: (height: number) 
     last = height;
     measured(height);
   };
-  tell(layoutHeight(layer));
+  // A room already kept lets the observer report the layer's first laid-out height after layout, without reading its
+  // style here: reading right after a commit would lay the new content out before the frame that paints it.
+  if (kept === undefined) tell(layoutHeight(layer));
   const resized = new ResizeObserver(([entry]) => tell(entry!.borderBoxSize[0]!.blockSize));
   resized.observe(layer, { box: "border-box" });
   return () => resized.disconnect();
@@ -32,20 +37,30 @@ function layoutHeight(box: HTMLElement) {
   return sides.reduce((sum, side) => sum + Number.parseFloat(style[side]), height);
 }
 
+type ControlRegion = ParentNode | readonly ParentNode[];
+
 /** The bar and reader header share visibility policy; reading-scroll alone owns direction, thresholds and baselines. */
-export function watchScrollAway({ source, accepts, height, hidden, setHidden, controls }: {
+export function watchScrollAway({ source, accepts, height, bottomRoom, hidden, setHidden, controls, isProtected }: {
   source: ScrollSource;
   accepts: (element: HTMLElement) => boolean;
   height: () => number;
+  bottomRoom?: () => number;
   hidden: () => boolean;
   setHidden: (hidden: boolean) => void;
-  controls: () => ParentNode | null;
+  controls: () => ControlRegion | null;
+  isProtected?: () => boolean;
 }) {
-  const protectedControl = () => controls()?.querySelector('[aria-expanded="true"], :focus-visible, form');
+  const regions = (): ParentNode[] => {
+    const value = controls();
+    return !value ? [] : Array.isArray(value) ? [...value] : [value as ParentNode];
+  };
+  const protectedControl = () =>
+    Boolean(isProtected?.() || regions().some(region => region.querySelector('[aria-expanded="true"], :focus-visible, form')));
   const tracking = followReading({
     source,
     accepts,
     topRoom: height,
+    bottomRoom,
     // Reserved space can anchor the position; report text growing while the person reads is still reading.
     // Runs in scroll-hub's read phase (before any DOM writes) so reading computed padding never forces layout,
     // while keeping scroll-anchoring order ahead of ResizeObserver intact.
@@ -65,15 +80,22 @@ export function watchScrollAway({ source, accepts, height, hidden, setHidden, co
       } else if (hidden()) setHidden(false);
     },
   });
-  const keepVisible = () => { if (protectedControl()) { tracking.reset(); if (hidden()) setHidden(false); } };
-  const guard = controls();
+  const reveal = () => { tracking.reset(); if (hidden()) setHidden(false); };
+  const keepVisible = () => { if (protectedControl()) reveal(); };
+  const guards = regions();
   const opened = new MutationObserver(keepVisible);
-  if (guard) {
+  for (const guard of guards) {
     opened.observe(guard, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-expanded"] });
     guard.addEventListener("focusin", keepVisible);
   }
   keepVisible();
-  return { rebase: tracking.reset, reset: (list: HTMLElement) => { tracking.reset(list); if (hidden()) setHidden(false); }, stop: () => {
-    tracking.stop(); opened.disconnect(); guard?.removeEventListener("focusin", keepVisible);
-  } };
+  return {
+    rebase: tracking.reset,
+    reveal,
+    reset: (list: HTMLElement) => { tracking.reset(list); if (hidden()) setHidden(false); },
+    stop: () => {
+      tracking.stop(); opened.disconnect();
+      for (const guard of guards) guard.removeEventListener("focusin", keepVisible);
+    },
+  };
 }

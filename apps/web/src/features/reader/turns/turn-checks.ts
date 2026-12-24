@@ -1,9 +1,9 @@
-import { createContext, use, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { createContext, use, useEffect, useMemo } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
 import type { TaskHistoryDTO } from "@alpacawork/contract/control";
 import type { TurnHead } from "@alpacawork/contract";
-import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
+import { useHeldHistoryMarks, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { turnResources, useKeptUp } from "@/data/turns";
 import { answerLine } from "@/domain/history-rows";
 import { recordHeading } from "@/domain/report-labels";
@@ -29,36 +29,55 @@ export const ChecklistOf = createContext<TaskChecklistView | null | undefined>(u
  * The Task's checklist as History reads it, kept up to `last` (the checklist's last event History says); not read
  * before History says it has one. Its line over History and the records that tell what a request checked share it.
  */
-export function useChecklistRead(taskId: string, last: string | undefined) {
+export function useChecklistRead(taskId: string, last: string | undefined, { retryOnMount = true } = {}) {
   const root = useWorkspaceInfo(info => info.root);
   const ready = last !== undefined;
-  const read = useQuery({ ...turnResources.checklist(root, taskId, last ?? ""), enabled: ready });
+  const read = useQuery({ ...turnResources.checklist(root, taskId, last), retryOnMount });
   useKeptUp(read, read.data?.of, last, ready);
   return read;
 }
 
-/** Overview and the Turns tab read the same history pages and checklist revision. */
-export function useTaskTurnChecks(taskId: string) {
+/** All turn lists page through the same catalog, independently of the displayed History window. */
+export function useTaskTurnIndex(taskId: string, enabled = true, includeTurn?: string) {
+  const root = useWorkspaceInfo(info => info.root);
+  const version = useHeldHistoryMarks(root, taskId).history;
+  const active = enabled && !!taskId && version !== undefined;
+  const query = useInfiniteQuery({ ...turnResources.index(root, taskId, version ?? "", includeTurn), enabled: active });
+  useKeptUp(query, query.data?.pages[0]?.of, version, active);
+  const hasIncluded = !includeTurn || (query.data?.pages.some(page => Object.hasOwn(page.turns, includeTurn)) ?? false);
+  const checkedIncluded = !includeTurn || (query.data?.pages.some(page => page.included === includeTurn) ?? false);
+  useEffect(() => {
+    if (!active || !query.data || hasIncluded || checkedIncluded || !query.hasNextPage || query.isFetching || query.isFetchNextPageError) return;
+    void query.fetchNextPage();
+  }, [active, query.data, hasIncluded, checkedIncluded, query.hasNextPage, query.isFetching, query.isFetchNextPageError, query.fetchNextPage]);
+  return query;
+}
+
+export function useTaskTurnChecks(taskId: string, focusedTurn?: string) {
   const root = useWorkspaceInfo(info => info.root);
   const history = useTaskHistory(root, taskId);
-  const pages = history.data?.pages;
-  const turns = useMemo(() => turnBoundaries(pages), [pages]);
-  const last = pages?.[0]?.checklist;
+  const index = useTaskTurnIndex(taskId, true, focusedTurn);
+  const focused = focusedTurn ? collectTurnHeads(history.data?.pages).get(focusedTurn) : undefined;
+  const turns = useMemo(() => {
+    const pages = index.data?.pages ?? [];
+    return turnBoundaries(taskId, focusedTurn && focused && !pages.some(page => Object.hasOwn(page.turns, focusedTurn))
+      ? [...pages, { turns: { [focusedTurn]: focused } }] : pages);
+  }, [taskId, index.data, focused, focusedTurn]);
+  const last = history.data?.pages[0]?.checklist;
   const checks = useChecklistRead(taskId, last);
-  const hasOlderTurns = !!history.hasNextPage;
-  const checklist = last === undefined
-    ? turns.length || hasOlderTurns ? EMPTY_CHECKLIST : undefined
-    : checks.data?.checklist;
-  const failed = history.error ? history : last !== undefined && checks.error ? checks : null;
+  const checklist = last === undefined ? turns.length ? EMPTY_CHECKLIST : undefined : checks.data?.checklist;
+  const failed = index.error ? index : history.error ? history : last !== undefined && checks.error ? checks : null;
   return {
     turns,
     checklist,
+    historyLoading: history.isPending,
     checksLoading: history.isPending || (last !== undefined && checks.isPending),
+    turnsLoading: index.isPending,
     failure: failed?.error,
-    retry: history.error && history.isFetchNextPageError ? history.fetchNextPage : failed?.refetch,
-    hasOlderTurns,
-    loadOlderTurns: history.fetchNextPage,
-    loadingOlderTurns: history.isFetchingNextPage,
+    retry: index.isFetchNextPageError ? index.fetchNextPage : failed?.refetch,
+    hasOlderTurns: !!index.hasNextPage,
+    loadOlderTurns: index.fetchNextPage,
+    loadingOlderTurns: index.isFetchingNextPage,
   };
 }
 
@@ -71,9 +90,17 @@ export type TurnCheckSpan = { from: string; to?: string; inclusive?: boolean };
 /** Why an existing check is in a turn: it was left open, reopened, or checked again. Added checks have `"added"`. */
 export type TurnOriginKind = "added" | "reopened" | "carry-ng" | "carry-un" | "rechecked";
 
+export type CheckSender = TaskChecklistView["senders"][string];
+
+/** Resolves the Run sender recorded on an OK/NG verdict event, or null when unchecked or unrecorded. */
+export function senderForEvent(event: Event | null, senders: TaskChecklistView["senders"] | undefined): CheckSender | null {
+  if (!event || (event.kind !== "ok" && event.kind !== "ng") || !event.run || !senders) return null;
+  return senders[event.run] ?? null;
+}
+
 /**
  * One active check in a turn, with the facts the turn view needs: its state at the end, before the turn, how it came
- * into the turn, its NG history in the span and up to the end, and when its latest counted event stood.
+ * into the turn, its NG history in the span and up to the end, when its latest counted event stood, and who sent it.
  */
 export type TurnCheckEntry = {
   item: Item;
@@ -86,8 +113,11 @@ export type TurnCheckEntry = {
   ngTotalByEnd: number;
   /** Which of the item's results stands at the end (as `tries` numbers them, "3rd: NG"); null while none does. */
   result: Try | null;
+  sender: CheckSender | null;
   latestAt: string | null;
   latestSeq: number;
+  /** How long its results in the span took to reach: null when none has a recorded time, undefined without a result. */
+  tookMs: number | null | undefined;
 };
 
 /**
@@ -107,6 +137,10 @@ export type TurnChecks = {
   addedCount: number;
   targetCount: number;
   total: number;
+  /** By item, how long its results in the span took, as `TurnCheckEntry.tookMs` says it; a check set aside since is among them. */
+  took: ReadonlyMap<string, number | null>;
+  /** The recorded times in `took` together; null when none is recorded. */
+  tookMs: number | null;
 };
 
 function standingWithin(item: Item, bound: number, inclusive: boolean): Event | null {
@@ -117,6 +151,19 @@ function standingWithin(item: Item, bound: number, inclusive: boolean): Event | 
     if (!event.uncounted) found = event;
   }
   return found;
+}
+
+/** The recorded times together; null when none is recorded. */
+export function totalMs(times: Iterable<number | null | undefined>): number | null {
+  let total: number | null = null;
+  for (const ms of times) if (typeof ms === "number") total = (total ?? 0) + ms;
+  return total;
+}
+
+/** How long the results among these events took to reach, as `TurnCheckEntry.tookMs` says it. */
+function resultsTook(events: readonly Event[]): number | null | undefined {
+  const sent = events.filter((event): event is Sent => !event.uncounted && (event.kind === "ok" || event.kind === "ng"));
+  return sent.length ? totalMs(sent.map(event => event.tookMs)) : undefined;
 }
 
 const withinEnd = (at: number, end: number, inclusive: boolean) => inclusive ? at <= end : at < end;
@@ -143,15 +190,12 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
   const added: TurnCheckEntry[] = [];
   const target: TurnCheckEntry[] = [];
   const kept: Item[] = [];
+  const took = new Map<string, number | null>();
   const orders = new Map<string, number>();
   let order = 0;
 
   for (const group of list.groups) for (const item of group.items) {
     const itemOrder = order++;
-    const endEvent = standingWithin(item, end, inclusive);
-    if (!endEvent || endEvent.kind === "excluded") continue;
-    const beforeEvent = standingWithin(item, start, false);
-    const beforeStatus = beforeStatusOf(beforeEvent);
     const inSpan: Event[] = [];
     let ngTotalByEnd = 0;
     for (const event of item.events) {
@@ -162,11 +206,18 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
       if (bounded && !withinEnd(at, end, inclusive)) continue;
       inSpan.push(event);
     }
+    const tookMs = resultsTook(inSpan);
+    if (tookMs !== undefined) took.set(item.id, tookMs);
+    const endEvent = standingWithin(item, end, inclusive);
+    if (!endEvent || endEvent.kind === "excluded") continue;
+    const beforeEvent = standingWithin(item, start, false);
+    const beforeStatus = beforeStatusOf(beforeEvent);
     const wasAddedHere = inSpan.some(event => event.kind === "added");
     const hadNgInSpan = inSpan.some(event => event.kind === "ng");
     const ngCountInSpan = inSpan.reduce((count, event) => count + Number(event.kind === "ng"), 0);
     const hadValidActivity = inSpan.some(event => event.kind === "reopened" || event.kind === "ok" || event.kind === "ng");
     const status = entryStatus(endEvent);
+    const result = tries(item).find(each => each.event === endEvent) ?? null;
     const base = {
       item,
       status,
@@ -174,9 +225,11 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
       hadNgInSpan,
       ngCountInSpan,
       ngTotalByEnd,
-      result: tries(item).find(each => each.event === endEvent) ?? null,
+      result,
+      sender: senderForEvent(result?.event ?? null, list.senders),
       latestAt: endEvent.at,
       latestSeq: endEvent.seq,
+      tookMs,
     };
 
     if (wasAddedHere) {
@@ -218,6 +271,8 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
     addedCount: added.length,
     targetCount: target.length,
     total: active.length,
+    took,
+    tookMs: totalMs(took.values()),
   };
 }
 
@@ -291,7 +346,7 @@ export type TurnBoundary = {
 
 /**
  * The one place that collects TurnHead records from loaded History pages and merges the live working turn's head.
- * Both History rendering and Overview turn lists read heads through this function so neither drifts.
+ * The History window may include a focused turn beyond the currently loaded catalog pages.
  */
 export function collectTurnHeads(pages: readonly TaskHistoryDTO[] | undefined): Map<string, TurnHead> {
   const heads = new Map<string, TurnHead>();
@@ -303,56 +358,25 @@ export function collectTurnHeads(pages: readonly TaskHistoryDTO[] | undefined): 
   return heads;
 }
 
-type TitleRecord = TaskHistoryDTO["events"][number];
-
-function turnTitleRecords(pages: readonly TaskHistoryDTO[] | undefined) {
-  const byTurn = new Map<string, { waiting?: TitleRecord; result?: TitleRecord; ask?: TitleRecord }>();
-  // History pages and their events run newest first. Take the latest wait or result and the earliest ask.
-  for (const page of pages ?? []) for (const event of page.events) {
-    const turn = event.turn;
-    if (!turn || event.fromChild) continue;
-    const waiting = event.open && (event.kind === "review" || event.kind === "question");
-    const result = turn.part === "result";
-    const ask = turn.part === "ask" && (event.kind === "dialogue" || event.kind === "request" || event.kind === "answer");
-    if (!waiting && !result && !ask) continue;
-    const records = byTurn.get(turn.key) ?? {};
-    if (waiting) records.waiting ??= event;
-    if (result) records.result ??= event;
-    if (ask) records.ask = event;
-    byTurn.set(turn.key, records);
+/** The first heading that has words, rendered identically wherever a turn is listed. */
+export function turnTitle(taskId: string, sources: readonly TurnHead["ask"][]) {
+  for (const source of sources) {
+    if (!source) continue;
+    const title = recordHeading({
+      note: source.noteTitle === undefined ? undefined : { title: source.noteTitle, description: null },
+      text: (source.answer && answerLine(source.answer)) || source.text, taskId,
+    });
+    if (title) return title;
   }
-  return byTurn;
+  return "";
 }
 
-/**
- * The loaded History's turn boundaries, newest first, preserving each turn's server-provided end (`head.to`)
- * and canonical 1-based number (`head.number`) regardless of `live` or unloaded older pages.
- */
-export function turnBoundaries(pages: readonly TaskHistoryDTO[] | undefined): TurnBoundary[] {
-  const heads = collectTurnHeads(pages);
-  const liveKey = pages?.[0]?.live?.key;
-  const records = turnTitleRecords(pages);
-  const heading = (event: TitleRecord | undefined) => {
-    if (!event) return "";
-    const text = event.kind === "answer"
-      ? answerLine(event.quote || event.answerText || event.summary) || event.title
-      : event.title;
-    return recordHeading({ note: event.note, text, taskId: event.taskId });
-  };
-  const ordered = [...heads.entries()]
-    .map(([key, head]) => ({ key, head }))
-    .sort((a, b) => b.head.number - a.head.number || Date.parse(b.head.from) - Date.parse(a.head.from) || a.key.localeCompare(b.key));
-  return ordered.map(({ key, head }) => {
-    const source = records.get(key);
-    return {
-      key,
-      from: head.from,
-      to: head.to,
-      live: head.live || key === liveKey,
-      number: head.number,
-      title: heading(source?.waiting) || heading(source?.result) || heading(source?.ask),
-    };
-  });
+/** The catalog's canonical bounds and headings, newest first. */
+export function turnBoundaries(taskId: string, pages: readonly Pick<TaskHistoryDTO, "turns">[]): TurnBoundary[] {
+  return [...new Map(pages.flatMap(page => Object.entries(page.turns ?? {})))].map(([key, head]) => ({
+    key, from: head.from, to: head.to, live: head.live, number: head.number,
+    title: turnTitle(taskId, [head.waiting?.heading, head.result?.heading, head.ask]),
+  })).sort((a, b) => b.number - a.number);
 }
 
 export type IndexedTurn = TurnBoundary & { checks: TurnChecks };
@@ -396,18 +420,27 @@ export function tries(item: Item): Try[] {
   return found;
 }
 
-/** One result sent to an item, and how many times in a row: "NG ×2". */
-export type Run = { kind: Sent["kind"]; n: number };
-/** The results an item had by `at` (inclusive; all, without it), oldest first, each run of one result as one: NG, NG, OK is NG ×2 then OK. */
-export function resultRuns(item: Item, at?: string): Run[] {
-  const until = asOf(at), runs: Run[] = [];
-  for (const { event } of tries(item)) {
-    if (Date.parse(event.at) > until) break;
-    const last = runs.at(-1);
-    if (last?.kind === event.kind) last.n++;
-    else runs.push({ kind: event.kind, n: 1 });
+export type CheckTime = { item: Item; ms: number; turns: { number: number; ms: number }[]; earlierMs: number };
+/**
+ * How long each check took over the Task, longest first, and by turn; `earlierMs` is what the loaded turns do not hold.
+ * A check set aside later still took its time, here as in its turn.
+ * `unrecorded` are the checks with results but no recorded time. Null when no check has a recorded time.
+ */
+export function checkTimes(list: TaskChecklistView, turns: readonly TurnBoundary[]): { total: number; checks: CheckTime[]; unrecorded: Item[] } | null {
+  const checks: CheckTime[] = [], unrecorded: Item[] = [];
+  const indexed = buildTurnCheckIndex(list, turns).turns;
+  for (const group of list.groups) for (const item of group.items) {
+    const ms = resultsTook(item.events);
+    if (ms === undefined) continue;
+    if (ms === null) { unrecorded.push(item); continue; }
+    const byTurn = indexed.flatMap(turn => {
+      const took = turn.checks.took.get(item.id);
+      return typeof took === "number" ? [{ number: turn.number, ms: took }] : [];
+    });
+    checks.push({ item, ms, turns: byTurn, earlierMs: ms - (totalMs(byTurn.map(turn => turn.ms)) ?? 0) });
   }
-  return runs;
+  const total = totalMs(checks.map(check => check.ms));
+  return total === null ? null : { total, checks: checks.sort((a, b) => b.ms - a.ms), unrecorded };
 }
 
 /** The event in effect on an item at `at` (inclusive; now, without it): its last one then that counted. */

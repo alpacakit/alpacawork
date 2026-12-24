@@ -14,3 +14,5 @@ export function later(work: () => void, { priority = 'user-visible' as Priority,
   else if (orNow) work();
   else setTimeout(work, 0);
 }
+/** Once what was just committed has been painted: what it opened can then be measured, scrolled to and focused. */
+export const afterPaint = (then: () => void) => requestAnimationFrame(() => requestAnimationFrame(then));

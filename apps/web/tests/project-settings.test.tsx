@@ -6,14 +6,17 @@ import { act, render, screen, fireEvent, waitFor, within } from "@testing-librar
 import { adapterCatalog, DEFAULT_LIMITS, DEFAULT_SCHEMA, PROJECT_SCHEMA } from "@alpacawork/contract";
 import type { ControlTaskDTO } from "@alpacawork/contract/control";
 import { ProjectDialog } from "./settings-fixture";
-import { DialogHost } from "../src/features/shell/DialogHost";
+import { ProjectStep } from "../src/features/setup/ProjectStep";
+import { SettingsHost } from "../src/features/shell/DialogHost";
+import { Workbench } from "../src/features/shell/Workbench";
 import { ProjectMenu } from "../src/features/chrome/ProjectMenu";
 import { Toaster } from "../src/components/ui/toaster";
 import { intentKey, useWriteIntentStore } from "../src/data/write-intent";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
-import { TestWorkspace, dto, fieldList, headOf, indexOf, project, screenData, tree, viewsOf, PROJECT_TASK } from "./fixtures";
+import { TestWorkspace, dto, fieldList, headOf, narrowScreen, indexOf, project, screenData, tree, viewsOf, PROJECT_TASK } from "./fixtures";
 import { setupForms, refusal, answer, written } from "./forms-fixture";
+import { scopedAnswer, scopedServer } from "./scoped-fixture";
 
 setupForms();
 
@@ -45,12 +48,16 @@ const configCalls = (fetcher: ReturnType<typeof vi.spyOn>) =>
 /** The project settings' save action. */
 const save = () => within(document.querySelector<HTMLElement>("[data-project-save]")!).getByRole("button", { name: "Save" }) as HTMLButtonElement;
 const body = () => document.getElementById("project-policy") as HTMLTextAreaElement;
+const reasonField = () => document.getElementById("project-reason") as HTMLInputElement | null;
 
 function serve(updates: (Response | (() => Response))[], view = () => goalView("# Goal\n", OPEN)) {
-  return vi.spyOn(globalThis, "fetch").mockImplementation(async (url: unknown) => {
+  const scoped = scopedServer();
+  const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (url: unknown, init?: RequestInit) => {
     if (String(url).includes("/api/commands/config/get")) return answer(serverSettings());
     if (String(url).includes("/api/commands/field/list")) return answer(fieldList());
     if (String(url).includes("/api/commands/field/get")) return answer(tasksSchema());
+    const settings = scoped.reply(url, init);
+    if (settings) return settings;
     if (String(url).includes("/api/task/view")) return answer(view());
     if (String(url).includes("/api/commands/task/update")) {
       const next = updates.length > 1 ? updates.shift()! : updates[0]!;
@@ -58,6 +65,7 @@ function serve(updates: (Response | (() => Response))[], view = () => goalView("
     }
     return refusal(404);
   });
+  return Object.assign(fetcher, { scoped });
 }
 
 const openProject = async () => {
@@ -66,36 +74,70 @@ const openProject = async () => {
   await waitFor(() => expect(body()?.value).toBe("# Goal"));
 };
 
-test("the dialog's heading is the project's tile, name and ID; its fields go name, summary, colour, parent, code location, goal and extracts", async () => {
-  serve([written(goal("# Goal\n", SAVED_1))]);
-  await openProject();
-  const heading = document.querySelector("[data-project-heading]")!;
-  expect(heading.querySelector("[data-project-tile]")).toBeTruthy();
-  // The project is read and shown by its public P-number, never by a T-number.
-  expect(heading.textContent).toContain(PROJECT_TASK);
-  expect(heading.textContent).not.toContain(PROJECT_TASK.replace(/^P/, "T"));
-  expect(heading.querySelector("[data-copy]")!.getAttribute("aria-label")).toContain(PROJECT_TASK);
-  const order = ["project-name", "project-summary", "project-color", "project-parent-shown", "project-location", "project-policy"]
-    .map((id) => document.getElementById(id)!);
-  for (let at = 1; at < order.length; at++)
-    expect(order[at - 1]!.compareDocumentPosition(order[at]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(document.querySelector('#project-color [data-swatch="navy"]')!.getAttribute("aria-pressed")).toBe("true");
-  expect(screen.getByLabelText("Color").id).toBe("project-color");
-  // The fields listed are those the project's Tasks use; the project's own policy is not one of them.
-  expect([...document.querySelectorAll<HTMLElement>("[data-schema-field]")].map((row) => row.dataset.schemaField)).toEqual([...DEFAULT_SCHEMA]);
-});
-
 test("name, colour, goal and extracts are saved with one task update; config.yaml is not written", async () => {
   const fetcher = serve([written(goal("# My goal\n", SAVED_1, { title: "Launch Room" }))]);
   await openProject();
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "  Launch Room  " } });
   fireEvent.click(document.querySelector('#project-color [data-swatch="teal"]')!);
   fireEvent.change(body(), { target: { value: "# My goal\n" } });
+  expect(reasonField()).not.toBeNull();
+  fireEvent.change(reasonField()!, { target: { value: "  Align the goal  " } });
+  expect(save().disabled).toBe(false);
   fireEvent.click(save());
   await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(1));
-  expect(updateBody(fetcher)).toEqual({ task: PROJECT_TASK, title: "Launch Room", color: "#31c8c9", values: { project_policy: "# My goal\n" }, expectedTaskHash: OPEN });
+  expect(updateBody(fetcher)).toEqual({ task: PROJECT_TASK, title: "Launch Room", color: "#31c8c9", values: { project_policy: "# My goal\n" }, reason: "Align the goal", expectedTaskHash: OPEN });
   expect(configCalls(fetcher)).toHaveLength(0);
   await screen.findByText("Saved");
+  expect(reasonField()).toBeNull();
+});
+
+test("initial setup can save a project policy with a blank reason", async () => {
+  const fetcher = serve([written(goal("# Setup policy\n", SAVED_1))], () => goalView("", OPEN));
+  const onFinish = vi.fn(async () => {});
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("", OPEN)] }))}>
+    <ProjectStep projectId={PROJECT_TASK} onFinish={onFinish} />
+  </TestWorkspace>);
+  const policy = await waitFor(() => {
+    const field = document.getElementById("project-policy") as HTMLTextAreaElement | null;
+    expect(field?.value).toBe("");
+    expect(field?.matches(":disabled")).toBe(false);
+    return field!;
+  });
+  expect(document.getElementById("setup-project-reason")).toBeNull();
+  fireEvent.change(policy, { target: { value: "# Setup policy\n" } });
+  const reason = document.getElementById("setup-project-reason") as HTMLInputElement;
+  const finish = document.querySelector<HTMLButtonElement>("[data-setup-finish]")!;
+  expect(reason).not.toBeNull();
+  expect(finish.disabled).toBe(false);
+  fireEvent.click(finish);
+  await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(1));
+  expect(updateBody(fetcher)).toEqual({ task: PROJECT_TASK, values: { project_policy: "# Setup policy\n" }, reason: "", expectedTaskHash: OPEN });
+  await waitFor(() => expect(onFinish).toHaveBeenCalled());
+});
+
+test("short name (alias) is saved, cleared to null when emptied, and refused above 12 characters", async () => {
+  const aliased = goal("# Goal\n", SAVED_1, { settings: { color: COLOR, alias: "Launch" } });
+  let saved = false;
+  const fetcher = serve([() => { saved = true; return written(aliased); }, written(goal("# Goal\n", LATEST))],
+    () => saved ? goalView("# Goal\n", SAVED_1, { settings: { color: COLOR, alias: "Launch" } }) : goalView("# Goal\n", OPEN));
+  await openProject();
+  const field = document.getElementById("project-alias") as HTMLInputElement;
+  fireEvent.change(field, { target: { value: "x".repeat(13) } });
+  fireEvent.click(save());
+  await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"));
+  expect(updateCalls(fetcher)).toHaveLength(0);
+  fireEvent.change(field, { target: { value: "  Launch  " } });
+  fireEvent.click(save());
+  await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(1));
+  expect(updateBody(fetcher)).toEqual({ task: PROJECT_TASK, alias: "Launch", expectedTaskHash: OPEN });
+  await screen.findByText("Saved");
+  receiveFullIndex(queryClient, { ...indexOf(tree({ tasks: [dto(), aliased] })), rev: 2 });
+  await queryClient.refetchQueries();
+  fireEvent.change(field, { target: { value: "   " } });
+  await waitFor(() => expect(save().disabled).toBe(false));
+  fireEvent.click(save());
+  await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(2));
+  expect(updateBody(fetcher, 1)).toEqual({ task: PROJECT_TASK, alias: null, expectedTaskHash: SAVED_1 });
 });
 
 test("the summary is saved as a value of its own, cleared when emptied, and one too long is refused before it is sent", async () => {
@@ -105,6 +147,7 @@ test("the summary is saved as a value of its own, cleared when emptied, and one 
     () => saved ? goalView("# Goal\n", SAVED_1, summary) : goalView("# Goal\n", OPEN));
   await openProject();
   const field = document.getElementById("project-summary") as HTMLTextAreaElement;
+  expect(reasonField()).toBeNull();
   fireEvent.change(field, { target: { value: "x".repeat(131) } });
   fireEvent.click(save());
   await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"));
@@ -124,6 +167,29 @@ test("the summary is saved as a value of its own, cleared when emptied, and one 
   expect(updateBody(fetcher, 1)).toEqual({ task: PROJECT_TASK, values: { project_summary: null }, expectedTaskHash: SAVED_1 });
 });
 
+test("discarding clears an entered policy reason and a non-policy edit never asks for one", async () => {
+  const fetcher = serve([written(goal("# Goal\n", SAVED_1, { title: "Renamed" }))]);
+  await openProject();
+  expect(reasonField()).toBeNull();
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Renamed" } });
+  expect(reasonField()).toBeNull();
+  fireEvent.change(body(), { target: { value: "# Changed\n" } });
+  fireEvent.change(reasonField()!, { target: { value: "Temporary reason" } });
+  fireEvent.click(within(document.querySelector<HTMLElement>("[data-project-save]")!).getByRole("button", { name: "Discard changes" }));
+  await waitFor(() => expect(body().value).toBe("# Goal"));
+  expect(reasonField()).toBeNull();
+  fireEvent.change(body(), { target: { value: "# Changed again\n" } });
+  expect(reasonField()?.value).toBe("");
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Renamed" } });
+  fireEvent.change(reasonField()!, { target: { value: "Write the new policy" } });
+  fireEvent.click(save());
+  await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(1));
+  expect(updateBody(fetcher)).toEqual({
+    task: PROJECT_TASK, title: "Renamed", values: { project_policy: "# Changed again\n" },
+    reason: "Write the new policy", expectedTaskHash: OPEN,
+  });
+});
+
 test("a blank name cannot be saved", async () => {
   const fetcher = serve([written(goal("# Goal\n", SAVED_1))]);
   await openProject();
@@ -132,19 +198,6 @@ test("a blank name cannot be saved", async () => {
   fireEvent.click(save());
   await waitFor(() => expect(name.getAttribute("aria-invalid")).toBe("true"));
   expect(updateCalls(fetcher)).toHaveLength(0);
-});
-
-test("a changed code location is saved before the Task's fields, both against the hash they were read with", async () => {
-  // A location alone writes config.yaml only: the Task answers at the hash it had.
-  const fetcher = serve([written(goal("# Goal\n", OPEN)), written(goal("# Goal\n", SAVED_1, { title: "Renamed" }))]);
-  await openProject();
-  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Renamed" } });
-  const location = document.getElementById("project-location") as HTMLInputElement;
-  fireEvent.change(location, { target: { value: "/work/app" } });
-  fireEvent.click(save());
-  await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(2));
-  expect(updateBody(fetcher, 0)).toEqual({ task: PROJECT_TASK, cwd: "/work/app", expectedTaskHash: OPEN });
-  expect(updateBody(fetcher, 1)).toEqual({ task: PROJECT_TASK, title: "Renamed", expectedTaskHash: OPEN });
 });
 
 test("a refused code location says so on its own field while the Task's fields are saved", async () => {
@@ -172,9 +225,11 @@ test("a goal changed elsewhere keeps the draft; Load the latest reads the projec
   const fetcher = serve([refusal(409)], () => latest ? goalView("# Other\n", LATEST)! : goalView("# Goal\n", OPEN)!);
   await openProject();
   fireEvent.change(body(), { target: { value: "# My goal\n" } });
+  fireEvent.change(reasonField()!, { target: { value: "Update goal" } });
   fireEvent.click(save());
   await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(1));
   expect(body().value).toBe("# My goal\n");
+  expect(reasonField()?.value).toBe("Update goal");
   latest = true;
   receiveFullIndex(queryClient, { ...indexOf(tree({ tasks: [dto(), goal("# Other\n", LATEST)] })), rev: 2 });
   fireEvent.click(await screen.findByRole("button", { name: "Load the latest" }));
@@ -188,6 +243,7 @@ test("fields reordered elsewhere refuse the save; Load the latest shows the new 
   fetcher.mockImplementation(async (url: unknown) => {
     if (String(url).includes("/api/commands/field/list")) return answer(fieldList());
     if (String(url).includes("/api/commands/field/get")) return answer(latest ? { ...tasksSchema(), from: PROJECT_TASK, fields: theirs } : tasksSchema());
+    if (String(url).includes("/api/commands/scoped-settings/get")) return answer(scopedAnswer(PROJECT_TASK));
     // Someone set the project's fields after the dialog read them: the hash it sends is old.
     if (String(url).includes("/api/commands/field/use")) return refusal(409);
     if (String(url).includes("/api/task/view")) return answer(latest ? goalView("# Goal\n", LATEST) : goalView("# Goal\n", OPEN));
@@ -208,6 +264,7 @@ test("an unconfirmed save is checked by sending the same operation again", async
   const fetcher = serve([refusal(503), written(goal("# My goal\n", SAVED_1))]);
   await openProject();
   fireEvent.change(body(), { target: { value: "# My goal\n" } });
+  fireEvent.change(reasonField()!, { target: { value: "Save goal" } });
   fireEvent.click(save());
   await waitFor(() => expect(useWriteIntentStore.getState().entries[intentKey("/fixture", "project-settings", PROJECT_TASK)]?.status).toBe("unconfirmed"));
   fireEvent.click(screen.getByRole("button", { name: "Check save result" }));
@@ -220,9 +277,10 @@ test("an unconfirmed save is checked by sending the same operation again", async
 
 test("fields are moved and taken out in place, a system field cannot be, and their order is saved before the values", async () => {
   const fetcher = serve([written(goal("# Goal\n", SAVED_1))]);
-  fetcher.mockImplementation(async (url: unknown, init?: RequestInit) => {
+  fetcher.mockImplementation(async (url: unknown) => {
     if (String(url).includes("/api/commands/field/list")) return answer(fieldList());
     if (String(url).includes("/api/commands/field/get")) return answer(tasksSchema());
+    if (String(url).includes("/api/commands/scoped-settings/get")) return answer(scopedAnswer(PROJECT_TASK));
     if (String(url).includes("/api/commands/field/use")) return answer({ task: headOf(project({ hash: LATEST })) });
     if (String(url).includes("/api/task/view")) return answer(goalView("# Goal\n", OPEN));
     if (String(url).includes("/api/commands/task/update")) return written(goal("# Better\n", SAVED_1));
@@ -234,6 +292,7 @@ test("fields are moved and taken out in place, a system field cannot be, and the
   fireEvent.click(within(row("goal")).getByRole("button", { name: "Down" }));
   fireEvent.click(within(row("forbidden")).getByRole("button", { name: "Remove" }));
   fireEvent.change(body(), { target: { value: "# Better" } });
+  fireEvent.change(reasonField()!, { target: { value: "Tighten the policy" } });
   fireEvent.click(save());
   await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(1));
   const writes = fetcher.mock.calls.map(([url]: unknown[]) => String(url)).filter((url: string) => /field\/use|task\/update/.test(url));
@@ -242,7 +301,7 @@ test("fields are moved and taken out in place, a system field cannot be, and the
   expect(sent).toEqual({ task: PROJECT_TASK, fields: ["policy", "goal", "user_instructions", "conclusion", "remaining", "left_running",
     "decide", "notes"], expectedTaskHash: OPEN });
   // The values are written against the hash the schema write answered.
-  expect(updateBody(fetcher)).toEqual({ task: PROJECT_TASK, values: { project_policy: "# Better" }, expectedTaskHash: LATEST });
+  expect(updateBody(fetcher)).toEqual({ task: PROJECT_TASK, values: { project_policy: "# Better" }, reason: "Tighten the policy", expectedTaskHash: LATEST });
   // A new field's kind is one text or a list of them: a field group is not offered.
   fireEvent.click(screen.getByRole("button", { name: "Add a field" }));
   fireEvent.change(screen.getByRole("combobox", { name: "Choose a field to add" }), { target: { value: "__new" } });
@@ -270,56 +329,31 @@ test("fields are moved and taken out in place, a system field cannot be, and the
   expect(JSON.parse(String((fieldSet[1] as RequestInit).body))).not.toHaveProperty("title");
 });
 
-test("settings have nine sections, AI holds nothing of a project, and the gear reopens the tab it was last on", async () => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (url: unknown) =>
-    String(url).includes("/api/commands/config/get") ? answer(serverSettings()) : refusal(404));
-  render(<TestWorkspace data={screenData(tree())}><DialogHost /></TestWorkspace>);
-  act(() => useDialogStore.getState().open("settings", { tab: "ai" }));
-  const tabs = await screen.findAllByRole("tab");
-  expect(tabs.map((tab) => tab.textContent)).toEqual(["AI", "Snippets", "Recommended skills", "Notifications", "Projects", "General", "App & phone", "Resources", "Update"]);
-  await waitFor(() => expect(document.getElementById("server-limits")).toBeTruthy());
-  expect(screen.queryByLabelText("Name")).toBeNull();
-  expect(document.getElementById("project-policy")).toBeNull();
-  act(() => useDialogStore.getState().close());
-  act(() => useDialogStore.getState().open("settings"));
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "ai" });
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "App & phone" }), { button: 0, ctrlKey: false });
-  act(() => useDialogStore.getState().close());
-  act(() => useDialogStore.getState().open("settings"));
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "apps" });
-});
-
 test("a project opened from Settings' Projects goes back to that list with Back; × closes both; opened on its own it has no Back", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => refusal(404));
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><DialogHost /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><SettingsHost /></TestWorkspace>);
   act(() => useDialogStore.getState().open("settings", { tab: "projects" }));
   fireEvent.click(await screen.findByRole("button", { name: /default/ }));
   await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: PROJECT_TASK }));
-  fireEvent.click(await screen.findByRole("button", { name: "Back" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
   expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "projects" });
   expect(await screen.findByRole("tab", { name: "Projects", selected: true })).toBeTruthy();
   fireEvent.click(await screen.findByRole("button", { name: /default/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Close" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("region")).toBeNull());
   act(() => useDialogStore.getState().openProject(PROJECT_TASK));
   await screen.findByRole("button", { name: "Close" });
-  expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  expect(document.querySelector("[data-dialog-back]")).toBeNull();
 });
 
-test("the name menu opens the settings of the project in view, or Project settings while every project is", async () => {
+test("the name menu opens the settings of the project in view", async () => {
   const value = tree({ tasks: [dto(), goal("# Goal\n", OPEN), project({ id: "P200", title: "Mobile rewrite", hash: OPEN })] });
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => refusal(404));
   act(() => useViewStore.getState().setProject(PROJECT_TASK));
-  const view = render(<TestWorkspace data={screenData(value)}><ProjectMenu /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(value)}><ProjectMenu /></TestWorkspace>);
   fireEvent.click(document.querySelector("[data-project-trigger]")!);
   fireEvent.click(await screen.findByRole("menuitem", { name: "default settings…" }));
   await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: PROJECT_TASK }));
-  view.unmount();
-  act(() => { useDialogStore.getState().close(); useViewStore.getState().setProject(null); });
-  render(<TestWorkspace data={screenData(value)}><ProjectMenu /></TestWorkspace>);
-  fireEvent.click(document.querySelector("[data-project-trigger]")!);
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Project settings…" }));
-  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: null }));
 });
 
 test("confirming a location save whose answer was lost keeps the Task's fields that were not sent", async () => {
@@ -356,6 +390,7 @@ test("the fields hold still while a save is under way, and the next save starts 
       : written(goal("# More\n", LATEST, { title: "Renamed" }));
     if (String(url).includes("/api/commands/field/list")) return answer(fieldList());
     if (String(url).includes("/api/commands/field/get")) return answer(tasksSchema());
+    if (String(url).includes("/api/commands/scoped-settings/get")) return answer(scopedAnswer(PROJECT_TASK));
     return refusal(404);
   });
   await openProject();
@@ -372,16 +407,18 @@ test("the fields hold still while a save is under way, and the next save starts 
   receiveFullIndex(queryClient, { ...indexOf(tree({ tasks: [dto(), goal("# Goal\n", SAVED_1, { title: "Renamed" })] })), rev: 2 });
   await queryClient.refetchQueries();
   fireEvent.change(body(), { target: { value: "# More\n" } });
+  fireEvent.change(reasonField()!, { target: { value: "Add more guidance" } });
   await waitFor(() => expect(save().disabled).toBe(false));
   fireEvent.click(save());
   await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(2));
-  expect(updateBody(fetcher, 1)).toEqual({ task: PROJECT_TASK, values: { project_policy: "# More\n" }, expectedTaskHash: SAVED_1 });
+  expect(updateBody(fetcher, 1)).toEqual({ task: PROJECT_TASK, values: { project_policy: "# More\n" }, reason: "Add more guidance", expectedTaskHash: SAVED_1 });
 });
 test("a resent save that is refused reads the latest instead of keeping the draft", async () => {
   let latest = false;
   const fetcher = serve([refusal(503), refusal(409)], () => latest ? goalView("# Other\n", LATEST) : goalView("# Goal\n", OPEN));
   await openProject();
   fireEvent.change(body(), { target: { value: "# Mine\n" } });
+  fireEvent.change(reasonField()!, { target: { value: "Mine" } });
   fireEvent.click(save());
   const key = intentKey("/fixture", "project-settings", PROJECT_TASK);
   await waitFor(() => expect(useWriteIntentStore.getState().entries[key]?.status).toBe("unconfirmed"));
@@ -398,6 +435,7 @@ test("confirming a lost Task save keeps the refused location as typed, and its n
     () => confirmed ? goalView("# New\n", SAVED_1) : goalView("# Goal\n", OPEN));
   await openProject();
   fireEvent.change(body(), { target: { value: "# New\n" } });
+  fireEvent.change(reasonField()!, { target: { value: "New policy" } });
   fireEvent.change(document.getElementById("project-location")!, { target: { value: "/work/app" } });
   fireEvent.click(save());
   const key = intentKey("/fixture", "project-settings", PROJECT_TASK);
@@ -454,7 +492,9 @@ test.each(['project-settings', 'project-location'] as const)('checking the save 
   await openProject();
   const field = operation === 'project-settings' ? body() : document.getElementById('project-location') as HTMLInputElement;
   const typed = operation === 'project-settings' ? '# My goal\n' : '/work/new';
-  fireEvent.change(field, { target: { value: typed } }); fireEvent.click(save());
+  fireEvent.change(field, { target: { value: typed } });
+  if (operation === 'project-settings') fireEvent.change(reasonField()!, { target: { value: 'Restore goal' } });
+  fireEvent.click(save());
   const key = intentKey('/fixture', operation, PROJECT_TASK);
   await waitFor(() => expect(useWriteIntentStore.getState().entries[key]?.status).toBe('unconfirmed'));
   const original = useWriteIntentStore.getState().entries[key]!;
@@ -468,4 +508,64 @@ test.each(['project-settings', 'project-location'] as const)('checking the save 
   const calls = updateCalls(fetcher), first = new Headers(calls[0]![1]?.headers), checked = new Headers(calls[1]![1]?.headers);
   expect(calls[1]![1]?.body).toBe(calls[0]![1]?.body); expect([...checked]).toEqual([...first]);
   expect(new Headers(calls[2]![1]?.headers).get('X-Alpacawork-Op-Id')).not.toBe(original.operationId);
+});
+
+test("a project follows the workspace until it decides a setting itself; its choices are saved together against the revision read", async () => {
+  const fetcher = serve([written(goal("# Goal\n", SAVED_1))]);
+  await openProject();
+  const field = (key: string) => document.querySelector<HTMLSelectElement>(`[data-scoped-setting="${key}"]`)!;
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Behavior" }), { button: 0, ctrlKey: false });
+  await waitFor(() => expect(field("automations.edit_approval")).not.toBeNull());
+  expect(field("automations.edit_approval").selectedOptions[0]?.textContent).toBe("Use global (Review first)");
+  expect(field("automations.edit_approval").hasAttribute("data-scoped-own")).toBe(false);
+  expect(reasonField()).toBeNull();
+  fireEvent.change(field("automations.edit_approval"), { target: { value: "auto" } });
+  expect(field("automations.edit_approval").hasAttribute("data-scoped-own")).toBe(true);
+  expect(reasonField()).not.toBeNull();
+  // A limit of its own starts from the value it followed; 0 typed is a number of its own, not "follow".
+  fireEvent.change(field("limits.automatic_per_placement"), { target: { value: "own" } });
+  const limit = document.getElementById("project-limits-automatic_per_placement") as HTMLInputElement;
+  expect(limit.value).toBe("20");
+  fireEvent.change(limit, { target: { value: "" } });
+  // From another tab, the save row's hint opens Behavior with the field to fix in focus.
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }), { button: 0, ctrlKey: false });
+  await waitFor(() => expect(field("push.done")).not.toBeNull());
+  fireEvent.click(document.querySelector("[data-project-fix]")!);
+  await waitFor(() => expect(document.activeElement?.id).toBe(limit.id));
+  fireEvent.change(document.activeElement!, { target: { value: "0" } });
+  expect(document.querySelector("[data-project-fix]")).toBeNull();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }), { button: 0, ctrlKey: false });
+  await waitFor(() => expect(field("push.done")).not.toBeNull());
+  fireEvent.change(field("push.done"), { target: { value: "true" } });
+  fireEvent.change(reasonField()!, { target: { value: "  Auto-apply project updates  " } });
+  expect(save().disabled).toBe(false);
+  fireEvent.click(save());
+  await waitFor(() => expect(fetcher.scoped.sets).toHaveLength(1));
+  expect(fetcher.scoped.sets[0]).toEqual({ project: PROJECT_TASK, expectedRevision: 0, reason: "Auto-apply project updates",
+    values: { "automations.edit_approval": "auto", "limits.automatic_per_placement": 0, "push.done": true } });
+  expect(updateCalls(fetcher)).toHaveLength(0);
+  await screen.findByText("Saved");
+  // Handing a setting back to the workspace sends null, against the revision the save answered.
+  fireEvent.change(field("push.done"), { target: { value: "" } });
+  fireEvent.click(save());
+  await waitFor(() => expect(fetcher.scoped.sets[1]).toEqual({ project: PROJECT_TASK, expectedRevision: 1, values: { "push.done": null } }));
+});
+
+test("what is typed in a project's settings and the tab it is on stay when the screen turns narrow and wide again", async () => {
+  serve([written(goal("# Goal\n", OPEN))]);
+  const width = narrowScreen(false);
+  try {
+    useDialogStore.getState().openProject(PROJECT_TASK);
+    render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><Workbench /></TestWorkspace>);
+    await waitFor(() => expect(body()?.value).toBe("# Goal"));
+    fireEvent.change(body(), { target: { value: "# Unsaved" } });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Behavior" }), { button: 0 });
+    for (const narrow of [true, false]) {
+      width.set(narrow);
+      expect(document.querySelectorAll("[data-settings-column]")).toHaveLength(1);
+      expect(document.querySelector("[data-settings-column]")!.closest("[data-inbox]")!.getAttribute("data-inbox")).toBe(narrow ? "sheet" : "columns");
+      expect(screen.getByRole("tab", { name: "Behavior" }).getAttribute("aria-selected")).toBe("true");
+      expect(body().value).toBe("# Unsaved");
+    }
+  } finally { width.restore(); }
 });

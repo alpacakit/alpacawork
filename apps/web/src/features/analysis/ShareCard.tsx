@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import icon from "../../../public/icons/icon-192-2c.png?inline";
+import { Button } from "@/components/ui/button";
 import { useWorked } from "@/components/ui/copy-button";
 import { Icon, shareIcon } from "@/components/ui/icon";
 import { TAB, TabLabel } from "@/components/ui/tabs";
@@ -37,10 +38,13 @@ const cardChoice = deviceValue("alpacawork.shareCard", jsonCodec(isChoice), CARD
 /** What the card's colours are read from: each theme's tokens (tokens.css) on a part of the page that takes that theme. */
 const PROBE = ["bg-bg", "text-ink", "text-muted", "bg-line", "bg-grass-0", "bg-grass-1", "bg-grass-2", "bg-grass-3", "bg-done"] as const;
 function readPalette(box: HTMLElement): CardPalette {
-  const [bg, ink, muted, line, ...grass] = PROBE.map(name => {
+  const read = (name: typeof PROBE[number], ground?: string) => {
     const style = getComputedStyle(box.querySelector(`[data-token="${name}"]`)!);
-    return srgb(name.startsWith("text-") ? style.color : style.backgroundColor, document);
-  });
+    return srgb(name.startsWith("text-") ? style.color : style.backgroundColor, document, ground);
+  };
+  // The line is see-through, so every colour is painted over the card's own ground.
+  const ground = read("bg-bg");
+  const [bg, ink, muted, line, ...grass] = PROBE.map(name => read(name, ground));
   return { bg: bg!, ink: ink!, muted: muted!, line: line!, grass: grass as CardPalette["grass"] };
 }
 /** Text widths, and where their glyphs are drawn, in the card's font, by the page's own measure. */
@@ -90,15 +94,16 @@ const canShareFiles = () => {
  * Each mark is the service's own, unaltered, on its own colour or in the button's text colour (X's and Threads' are
  * black or white by their guides; Bluesky's butterfly is white on its blue).
  */
+const MONOCHROME_POST = "bg-black text-white dark:bg-white dark:text-black";
 const DESTINATIONS = [
   { key: "x", name: "X", post: (text: string) => `https://x.com/intent/post?text=${encodeURIComponent(text)}`,
-    face: "bg-scrim text-paper dark:bg-paper dark:text-scrim",
+    face: MONOCHROME_POST,
     mark: "M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z" },
   { key: "bluesky", name: "Bluesky", post: (text: string) => `https://bsky.app/intent/compose?text=${encodeURIComponent(text)}`,
     face: "bg-[#1185fe] text-white",
     mark: "M5.202 2.857C7.954 4.922 10.913 9.11 12 11.358c1.087-2.247 4.046-6.436 6.798-8.501C20.783 1.366 24 .213 24 3.883c0 .732-.42 6.156-.667 7.037-.856 3.061-3.978 3.842-6.755 3.37 4.854.826 6.089 3.562 3.422 6.299-5.065 5.196-7.28-1.304-7.847-2.97-.104-.305-.152-.448-.153-.327 0-.121-.05.022-.153.327-.568 1.666-2.782 8.166-7.847 2.97-2.667-2.737-1.432-5.473 3.422-6.3-2.777.473-5.899-.308-6.755-3.369C.42 10.04 0 4.615 0 3.883c0-3.67 3.217-2.517 5.202-1.026" },
   { key: "threads", name: "Threads", post: (text: string) => `https://www.threads.com/intent/post?text=${encodeURIComponent(text)}`,
-    face: "bg-scrim text-paper dark:bg-paper dark:text-scrim",
+    face: MONOCHROME_POST,
     mark: "M18.263 11.097c-.03-3.486-1.92-5.586-5.111-5.586-2.13 0-3.922.963-4.863 2.499l2.062 1.438c.535-.843 1.272-1.543 2.628-1.543 1.528 0 2.318.85 2.544 2.431a15 15 0 0 0-2.236-.173c-4.125 0-6.068 1.867-6.068 4.336s1.943 3.99 4.804 3.99c3.139 0 5.013-2.115 5.781-4.735.798.361 1.348 1.204 1.348 2.47 0 3.387-3.907 5.232-7.22 5.232-4.885 0-8.077-3.207-8.077-8.424 0-6.392 4.223-10.487 9.9-10.487 3.808 0 5.69 1.671 6.97 3.914l2.108-1.475C21.44 2.078 18.331 0 13.663 0 6.227 0 1.168 5.277 1.168 12.934c0 7 4.953 11.066 10.856 11.066 4.878 0 9.809-2.846 9.809-7.716 0-2.545-1.46-4.231-3.569-5.187m-6.33 4.855c-1.077 0-2.026-.512-2.026-1.453 0-1.483 1.822-1.934 3.606-1.934.678 0 1.34.045 1.927.173-.422 1.927-1.671 3.215-3.508 3.214Z" },
 ] as const;
 type Destination = typeof DESTINATIONS[number];
@@ -114,9 +119,9 @@ function Way({ name, label, face, disabled, onClick, describedBy, children }: {
   name: string; label?: string; face: string; disabled: boolean; onClick: () => void; describedBy?: string; children: ReactNode;
 }) {
   return <button type="button" disabled={disabled} onClick={onClick} aria-label={label} aria-describedby={describedBy}
-    className="group flex w-16 flex-none cursor-pointer touch-manipulation flex-col items-center gap-1.5 rounded-md py-1 text-xs text-muted outline-offset-2 hover:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted narrow:w-auto narrow:min-w-0 narrow:flex-1">
+    className="group flex min-w-12 max-w-full flex-none cursor-pointer touch-manipulation flex-col items-center gap-1.5 rounded-control px-1 py-1 text-xs text-muted hover:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted">
     <span className={cn("relative grid size-12 place-items-center overflow-hidden rounded-full narrow:size-11 transition-transform group-active:translate-y-px after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:bg-white/12 after:opacity-0 after:transition-opacity group-hover:after:opacity-100 group-disabled:after:opacity-0", face)}>{children}</span>
-    <span className="text-center [word-break:keep-all]">{name}</span>
+    <span className="max-w-full text-center [overflow-wrap:anywhere]">{name}</span>
   </button>;
 }
 
@@ -166,22 +171,21 @@ function PostLead({ leaving: { to, url, picture }, card, done }: { leaving: Leav
   }, [left, counting]);
   const said = picture === "copied" ? t("card.postCopied", { name: to.name }) : picture === "saved" ? t("card.postSave", { name: to.name })
     : picture === "lost" ? t("card.drawFailed") : t("card.postPreparing");
-  const quiet = "rounded-sm px-1.5 py-0.5 text-xs text-muted hover:bg-hover hover:text-ink narrow:min-h-10 narrow:px-3";
   // The time left runs down as a line along the foot of the box, so the words and the two ways keep one line even on a
   // phone. Only what became of the picture is read out; the seconds are not read each time they change.
-  return <div className="relative mt-3 grid gap-1.5 overflow-hidden rounded-md border border-line px-3 pt-2.5 pb-2">
+  return <div className="relative mt-3 grid gap-2 overflow-hidden rounded-box border border-line px-3 pt-3 pb-2">
     <p role="status" className="flex items-baseline gap-2 text-sm text-ink">
       {picture === "copied" ? <TextMark><CopiedMark picture={card} className="size-4" /></TextMark>
         : picture === "saved" ? <TextMark><Icon name="check" className="size-4 flex-none" /></TextMark> : null}<span>{said}</span></p>
     <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
       {phase === "byHand" && picture !== null
-        ? <button type="button" onClick={open} className="me-auto rounded-sm bg-scrim px-3 py-1 text-xs font-semibold text-paper dark:bg-paper dark:text-scrim narrow:min-h-10">{t("card.postOpen", { name: to.name })}</button>
+        ? <button type="button" onClick={open} className={cn("touch-target-y me-auto min-h-control-xs [--touch-room-y:--spacing(2)] rounded-control px-3 py-1 text-xs font-semibold", MONOCHROME_POST)}>{t("card.postOpen", { name: to.name })}</button>
         : phase === "opened" ? <span className="me-auto" />
           : <>
             <span aria-hidden className="me-auto text-xs text-muted tabular-nums">{t("card.postOpensIn", { name: to.name, count: Math.max(left, 1) })}</span>
-            <button type="button" onClick={open} disabled={picture === null} className={cn(quiet, "disabled:opacity-38")}>{t("card.postOpenNow")}</button>
+            <Button type="button" variant="quiet" size="note" onClick={open} disabled={picture === null} className="[--touch-room-y:--spacing(2)]">{t("card.postOpenNow")}</Button>
           </>}
-      <button type="button" onClick={done} className={quiet}>{phase === "opened" ? t("card.postClose") : t("card.postCancel")}</button>
+      <Button type="button" variant="quiet" size="note" onClick={done} className="[--touch-room-y:--spacing(2)]">{phase === "opened" ? t("card.postClose") : t("card.postCancel")}</Button>
     </div>
     {counting && <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-ink motion-reduce:hidden motion-safe:animate-lead" style={{ animationDuration: `${LEAD_SECONDS}s` }} />}
   </div>;
@@ -291,17 +295,18 @@ export function CardPane({ place, reads: { face, quality, tasks, usage }, waitFr
       {THEMES.map(each => <div key={each} className={`theme-${each}`}>{PROBE.map(name => <i key={name} data-token={name} className={name} />)}</div>)}
     </div>
     <CardPreview ref={preview} picture={svg && input ? { svg, label: cardWords(input) } : undefined}>{state}</CardPreview>
-    {/* The services first, then what stays on this device, apart by a rule; one line under them says what a service's
-        press does. On a phone the ways share the width. */}
-    <div className="mt-5 flex items-start gap-2 narrow:gap-0">
-      {DESTINATIONS.map(each => <Way key={each.key} name={each.name} label={t("card.postTo", { name: each.name })} face={each.face}
-        disabled={!current} onClick={() => post(each)} describedBy={postHint}>
-        <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="currentColor"><path d={each.mark} /></svg></Way>)}
-      <span aria-hidden className="mx-2 mt-3 h-6 w-px flex-none bg-line narrow:mx-1" />
-      {sharing && <Way name={t("card.more")} face={DEVICE} disabled={!current} onClick={() => void share()}><Icon name={shareIcon()} className="size-5" /></Way>}
-      <Way name={t("card.copy")} face={DEVICE} disabled={!current} onClick={copy}>
-        {copied ? <CopiedMark picture={preview} className="size-5" /> : <Icon name="copy" className="size-5" />}</Way>
-      <Way name={t("card.save")} face={DEVICE} disabled={!current} onClick={() => void save()}><Icon name="download" className="size-5" /></Way>
+    <div className="mt-5 flex flex-wrap items-start gap-x-3 gap-y-2">
+      <div className="flex max-w-full flex-wrap gap-x-1">
+        {DESTINATIONS.map(each => <Way key={each.key} name={each.name} label={t("card.postTo", { name: each.name })} face={each.face}
+          disabled={!current} onClick={() => post(each)} describedBy={postHint}>
+          <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="currentColor"><path d={each.mark} /></svg></Way>)}
+      </div>
+      <div className="flex max-w-full flex-wrap gap-x-1">
+        {sharing && <Way name={t("card.more")} face={DEVICE} disabled={!current} onClick={() => void share()}><Icon name={shareIcon()} className="size-5" /></Way>}
+        <Way name={t("card.copy")} face={DEVICE} disabled={!current} onClick={copy}>
+          {copied ? <CopiedMark picture={preview} className="size-5" /> : <Icon name="copy" className="size-5" />}</Way>
+        <Way name={t("card.save")} face={DEVICE} disabled={!current} onClick={() => void save()}><Icon name="download" className="size-5" /></Way>
+      </div>
     </div>
     {leaving ? <PostLead key={leaving.at} leaving={leaving} card={preview} done={() => setLeaving(null)} />
       : <p id={postHint} className="mt-2 text-xs text-muted">{copying ? t("card.postHintCopy") : t("card.postHintSave")}</p>}

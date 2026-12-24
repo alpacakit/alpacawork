@@ -5,6 +5,7 @@ import { platform } from '@alpacawork/core';
 import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
 import { CopilotClient, RuntimeConnection, approveAll, type CopilotSession, type SessionEvent } from '@github/copilot-sdk';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
+import type { ResumeIdentity } from '@alpacawork/contract';
 import { requiredValue, unknownOption, withUsage } from './options.js';
 import { CallUsageReports, measuredUsage, ModelOutput, outputSpan, usageRecord } from './usage.js';
 import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
@@ -87,7 +88,7 @@ export class CopilotRuntime implements Runtime {
     await this.opening(client.start());
     // The SDK finds no personal skills by itself: it is given the folder alpacawork installs them in for every kind that
     // reads it (and nothing else of the person's configuration). Without it a coordinator told to load its skill searches the disk for it.
-    const config = { ...(this.options.model ? { model: this.options.model } : {}), onPermissionRequest: approveAll,
+    const config = { ...(this.options.model ? { model: this.options.model } : {}), onPermissionRequest: approveAll, streaming: true,
       skillDirectories: [managedSkillsRoot(platform.user.home())],
       ...(this.options.instructions
         ? { systemMessage: { mode: 'append' as const, content: readFileSync(this.options.instructions, 'utf8') } } : {}),
@@ -105,7 +106,9 @@ export class CopilotRuntime implements Runtime {
         catch (error) { this.io.fatal(error instanceof Error ? error : new Error(String(error))); }
       }
     });
-    this.io.emit({ type: 'thread.started', thread_id: session.sessionId });
+    const model = this.options.model && this.options.model !== 'auto'
+      ? (await this.opening(session.rpc.model.getCurrent().catch(() => null)))?.modelId : undefined;
+    this.io.emit({ type: 'thread.started', thread_id: session.sessionId, ...(model && model !== 'auto' && { model }) });
   }
 
   /** Copilot compacts with the session's model. A session on Auto has none until a prompt of this process lets Auto pick
@@ -151,6 +154,13 @@ export class CopilotRuntime implements Runtime {
       this.sending = false;
       for (const event of this.buffered.splice(0)) this.receive(event);
     }
+  }
+
+  async verifyResume(identity: ResumeIdentity): Promise<boolean> {
+    const session = this.session;
+    if (!session || this.options.resume !== identity.session || session.sessionId !== identity.session || this.busy || this.turnCount !== 0)
+      return false;
+    return (await session.rpc.model.getCurrent().catch(() => null))?.modelId === identity.model;
   }
 
   /** The call's own interval: the SDK says when it ended and how long it took; a missing, invalid or zero duration cannot place it. */
@@ -201,6 +211,11 @@ export class CopilotRuntime implements Runtime {
     } else if (event.type === 'assistant.turn_start') {
       for (const [messageId, pending] of this.waiting)
         if (pending.interactionId && pending.interactionId === event.data.interactionId) this.take(messageId);
+    } else if (event.type === 'session.model_change') {
+      this.io.emit({ type: 'model.changed' });
+    } else if (event.type === 'assistant.message_delta' && this.busy && event.data.deltaContent) {
+      if (!this.lastMessage) this.io.emit({ type: 'response.started' });
+      this.lastMessage += event.data.deltaContent;
     } else if (event.type === 'assistant.message') {
       if (event.data.originatingMessageId) this.take(event.data.originatingMessageId);
       if (this.busy && typeof event.data.content === 'string') {
@@ -240,7 +255,11 @@ export class CopilotRuntime implements Runtime {
     this.stopHealth();
     this.turnCount++;
     this.lastFailed = error !== null;
-    if (error) this.io.emit({ type: 'turn.failed', error });
+    if (error) {
+      if (this.options.output && this.lastMessage) writeFileSync(this.options.output, this.lastMessage);
+      this.io.emit({ type: 'turn.failed', error,
+        ...(error.cause === 'weekly_limit' && { timedLimit: { window: 'weekly', resetsAt: null } }) });
+    }
     else {
       if (this.options.output) writeFileSync(this.options.output, this.lastMessage);
       this.io.emit({ type: 'turn.completed', usage: copilotUsage([...this.calls.values()]) });

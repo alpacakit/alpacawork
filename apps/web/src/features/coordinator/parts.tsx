@@ -2,9 +2,10 @@ import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { useTranslation } from "react-i18next";
 import { i18n } from "@alpacawork/i18n";
 import type { CoordinatorTurn } from "@/data/coordinator";
+import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import { resolveReference } from "@/domain/tasks";
 import { taskTokens } from "./editor/wire";
-import { memo, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { memo, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { WorkspaceContext } from '@/data/workspace-store';
 import { useConversation } from './coordinator';
 import { paceKey, workPacer, type Pace } from './work-pace';
@@ -13,19 +14,17 @@ import { causeReason, limitName } from '@/domain/run-labels';
 import { agentLabel } from '@/domain/agent-label';
 import { StepList, WorkLine, stepCount, useRunSteps } from '@/features/people/RunSteps';
 import { tookSteps } from '@alpacawork/contract/run';
-import { Icon } from '@/components/ui/icon';
-import { MarkdownBody } from '@/features/reader/MarkdownBody';
-import { followTask } from './follow-task';
+import { DisclosureChevron } from '@/components/ui/disclosure';
 import { holdThreadPosition, scrollThreadTo } from './thread-position';
 import { cn } from '@/lib/utils';
+import { STATE_LINE, STATE_ROOM } from './delivery-presentation';
 import { useConnection } from '@/data/connection';
 
 /**
- * The words of a running turn: its recent work's name while the pacer shows it for this turn, else the turn's own, then
- * the whole seconds since the message was sent (`at`, kept with the message, so neither the work nor a remount, reload
- * or reconnect restarts them). With no running turn given, the turn's own words alone.
+ * The words of a running turn: its recent work's name while the pacer shows it for this turn, else the turn's own, as
+ * with no running turn given. The seconds after them are WorkSeconds.
  */
-export function useWorkingWords(turn?: { id: string; at: string }): string {
+export function useWorkingWords(turn?: { id: string }): string {
   const { t } = useTranslation('ui');
   const store = useContext(WorkspaceContext);
   const pacer = store ? workPacer(store) : idle;
@@ -33,19 +32,12 @@ export function useWorkingWords(turn?: { id: string; at: string }): string {
   const conversation = useConversation(state => state.conversation?.id);
   // The hold starts when the words reach the DOM, not when a value arrives or a timer fires.
   useLayoutEffect(() => pacer.committed(pace.version), [pacer, pace.version]);
-  const words = pace.label && conversation && turn && pace.key === paceKey(conversation, turn.id)
+  return pace.label && conversation && turn && pace.key === paceKey(conversation, turn.id)
     ? workNameWords(pace.label) : t('coordinatorCard.thinking');
-  return useWorkingFor(turn?.at, words);
 }
-/** `words` with the whole seconds since `at` after them, drawn again each second; `words` alone without `at`. */
-function useWorkingFor(at: string | undefined, words: string): string {
-  const { t } = useTranslation('ui');
-  const seconds = useSecondsSince(at);
-  return seconds === null ? words : t('coordinatorCard.working', { words, seconds });
-}
-/** Whole seconds since `at`, drawn again on each whole second after it; null without `at`. */
-function useSecondsSince(at: string | undefined): number | null {
-  const start = at === undefined ? Number.NaN : Date.parse(at);
+/** Whole seconds since `at`, drawn again on each whole second after it; null when it is no time. */
+function useSecondsSince(at: string): number | null {
+  const start = Date.parse(at);
   const [, tick] = useReducer((count: number) => count + 1, 0);
   useEffect(() => {
     if (Number.isNaN(start)) return;
@@ -56,10 +48,14 @@ function useSecondsSince(at: string | undefined): number | null {
   }, [start]);
   return Number.isNaN(start) ? null : Math.max(0, Math.floor((Date.now() - start) / 1000));
 }
-/** The seconds a turn has been at work, on their own: their tick draws them alone, not the work line they end. */
-const WorkSeconds = memo(function WorkSeconds({ at }: { at: string }) {
+/**
+ * The seconds a turn has been at work, since its message was sent (`at`, kept with the message, so neither the work nor a
+ * remount, reload or reconnect restarts them). On their own: their tick draws them alone, not the words they end.
+ */
+export const WorkSeconds = memo(function WorkSeconds({ at }: { at: string }) {
+  const { t } = useTranslation('ui');
   const seconds = useSecondsSince(at);
-  return seconds === null ? null : <span data-work-seconds className="flex-none cap-box text-muted tabular-nums">{seconds}s</span>;
+  return seconds === null ? null : <span data-work-seconds className="flex-none cap-box text-muted tabular-nums">{t('coordinatorCard.workSeconds', { seconds })}</span>;
 });
 const none: Pace = { key: null, label: null, version: 0 };
 /** Before the first index there is no workspace and nothing to pace. */
@@ -67,30 +63,17 @@ const idle = { subscribe: () => () => {}, snapshot: () => none, committed: (_ver
 const noStore = () => () => {};
 
 /** A mark while waiting for an answer: a quiet pulse of opacity alone. */
-function Pulse({ children }: { children: string }) {
-  return <span data-ask-thinking className="cap-box text-muted tabular-nums motion-safe:animate-pulse">{children}</span>;
+function Pulse({ children }: { children: ReactNode }) {
+  return <span data-ask-thinking className="cap-box text-muted motion-safe:animate-pulse">{children}</span>;
 }
-/** The running turn on one line where the work is not shown: its recent work's rounded name and the seconds (useWorkingWords). */
+/** The running turn on one line where the work is not shown: its recent work's rounded name (useWorkingWords) and the seconds. */
 export function Thinking({ turn }: { turn: { id: string; at: string } }) {
-  return <Pulse>{useWorkingWords(turn)}</Pulse>;
+  return <Pulse>{useWorkingWords(turn)}{' '}<WorkSeconds at={turn.at} /></Pulse>;
 }
 
-/* Hallmark · component: a turn's work in the open conversation, from its run to its answer · genre: modern-minimal ·
- * theme: the app's own tokens · states: at work with nothing run yet (the mark, "Working on it…", the seconds) · at work
- * (the latest words, then the mark, the step, the seconds, ⌄) · at work, open (the line counts the steps, every step so
- * far under it, ⌃) · answered (one quiet line at the answer's left edge: its words, then ›) · answered, open (the line
- * counts the steps, ⌄, the steps' box under it, then the answer) · reading · not readable */
-/**
- * A turn's work, where the conversation is open, as one thing from its start to its answer. At work: its latest words,
- * then one line that says it all (the moving mark, the latest step or that it works, the seconds since the message),
- * which opens every step so far under it. Answered: one quiet line, as wide as its words and at the answer's left
- * edge, in that line's place, as far from the message over it as from the answer under it. It is the same press and
- * the same list throughout, so what was opened or closed, a step opened in it and the focus in it stay as they are
- * when the answer comes; the list is read only while open, and once more when the work ends, so no step is left at
- * work.
- */
-export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | 'status' | 'workedBy'> }) {
-  const { t } = useTranslation('ui'), { t: p } = useTranslation('people');
+type CoordinatorWork = NonNullable<ProjectedIndexDTO['coordinatorWork']>;
+/** The work of one turn as last received for it; null for a turn not at work, and offline. */
+export function useWorkOf(turn: Pick<CoordinatorTurn, 'id'>): CoordinatorWork | null {
   const store = useContext(WorkspaceContext);
   const conversation = useConversation(state => state.conversation?.id);
   // Only this turn's work is taken: any other turn's (the one at work, for an answered turn) is null here, so its updates
@@ -99,7 +82,6 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
     const work = store?.getState().info.coordinatorWork;
     return work && work.conversation === conversation && work.turn === turn.id ? work : null;
   });
-  const [open, setOpen] = useState(false);
   // Offline, the last work received says nothing of now: as the folded words drop it (work-pace), so do these.
   const offline = useConnection(state => state.offline);
   // The turn's work, as last received for it: the Run's work ends a moment before the turn's answer comes, and until the
@@ -107,7 +89,25 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
   const last = useRef(received);
   if (received) last.current = received;
   const kept = last.current && last.current.conversation === conversation ? last.current : null;
-  const mine = offline ? null : received ?? kept;
+  return offline ? null : received ?? kept;
+}
+
+/* Hallmark · component: a turn's work in the open conversation, from its run to its answer · genre: modern-minimal ·
+ * theme: the app's own tokens · states: at work with nothing run yet (the mark, "Working on it…", the seconds) · at work
+ * (the mark, the step, the seconds, ⌄) · at work, open (the line counts the steps, every step so far under it, ⌃) · answered (one quiet line at the answer's left edge: its words, then ⌄) · answered, open (the line
+ * counts the steps, ⌄, the steps' box under it, then the answer) · reading · not readable */
+/**
+ * A turn's work, where the conversation is open, as one thing from its start to its answer. At work: one line that
+ * says it all (the moving mark, the latest step or that it works, the seconds since the message), which opens every step
+ * so far under it; its latest words stand under that, where the answer's will (Reply). Answered: one quiet line, as wide
+ * as its words and at the answer's left edge, in that line's place, as far from the message over it as from the answer under it. It is the same press and
+ * the same list throughout, so what was opened or closed, a step opened in it and the focus in it stay as they are
+ * when the answer comes; the list is read only while open, and once more when the work ends, so no step is left at
+ * work.
+ */
+export function TurnWork({ turn, work: mine }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | 'status' | 'workedBy'>; work: CoordinatorWork | null }) {
+  const { t } = useTranslation('ui'), { t: p } = useTranslation('people');
+  const [open, setOpen] = useState(false);
   const running = turn.status === 'running';
   // At work, the Run is the one working on it; answered, the one that answered (the same Run, so the list stays).
   const run = running ? mine?.run : turn.workedBy;
@@ -126,45 +126,30 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
     setOpen(!open);
   };
   return <div>
-    {running && mine?.words && <div data-working-words dir="auto" className="mb-2 [overflow-wrap:anywhere]"><MarkdownBody text={mine.words} task={null} variant="note" onFollow={followTask} /></div>}
     {/* The work line beside the message, at the size of its other states and the answer's own line. */}
-    <div ref={block} data-answer-steps={running ? undefined : ''} className={cn("scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))] text-xs", !running && ANSWERED_PLACE)}>
-    {!worked ? <WorkLine data-ask-thinking step={undefined} idle={t('coordinatorCard.thinking')} end={<WorkSeconds at={turn.at} />} />
-      : <button type="button" data-turn-work-line data-working-steps={running ? '' : undefined} aria-expanded={open} onClick={toggle} className={running ? STEPS_BUTTON : ANSWERED_LINE}>
+    <div ref={block} data-answer-steps={running ? undefined : ''} className={cn("scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))]", STATE_ROOM)}>
+    {!worked ? <WorkLine data-ask-thinking step={undefined} idle={t('coordinatorCard.thinking')} end={<WorkSeconds at={turn.at} />} className={STATE_LINE} />
+      : <button type="button" data-turn-work-line data-working-steps={running ? '' : undefined} aria-expanded={open} onClick={toggle} className={cn(STATE_LINE, running ? STEPS_BUTTON : ANSWERED_LINE)}>
         {running ? <WorkLine data-ask-thinking step={mine?.latestStep ?? undefined} idle={t('coordinatorCard.thinking')} label={count === undefined ? undefined : p('now.step.count', { count })}
-          className="min-w-0 flex-1 group-hover/steps:text-ink" end={<><WorkSeconds at={turn.at} /><Chevron open={open} /></>} />
+          className="min-w-0 flex-1 group-hover/steps:text-ink" end={<><WorkSeconds at={turn.at} /><DisclosureChevron open={open} /></>} />
         : <><span className="min-w-0 cap-truncate">{count === undefined ? p('now.step.answered') : p('now.step.answeredCount', { count })}</span>
-          <Icon name="right" className={cn("size-3 flex-none text-muted transition-transform duration-(--motion-base) group-hover/steps:text-ink", open && "rotate-90")} /></>}</button>}
-    {worked && <StepList steps={steps} open={open} className={cn(CHAT_LOG, !running && ANSWERED_LOG)} />}
+          <DisclosureChevron open={open} /></>}</button>}
+    {worked && <StepList steps={steps} open={open} className={CHAT_LOG} />}
   </div></div>;
 }
+/** A line that opens a Run's steps under it, at work: the line's whole width is the press. Focused, its ring is drawn over
+ * the list beside it. */
+const STEPS_BUTTON = "group/steps relative -my-1 flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-control py-1 text-left focus-inset focus-visible:z-2";
 /**
- * A line that opens a Run's steps under it: its whole width a press, a finger's height on a phone. The press overhangs
- * the line evenly, so its words stand where the line's words stand before it can be pressed (and where any other state
- * of a message is said).
+ * Answered: one quiet line, its words at the answer's left edge and ⌄ after them. Its focus ring is the app's own
+ * (base.css: shown while the keyboard is in use), so nothing here turns the outline off.
  */
-const STEPS_BUTTON = "group/steps flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-sm -my-1 py-1 text-left outline-none focus-visible:outline-2 focus-visible:outline-ring narrow:min-h-11 narrow:-my-[calc((--spacing(11)-1lh)/2)]";
+const ANSWERED_LINE = "group/steps relative -my-1 flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-control py-1 text-left text-muted hover:text-ink aria-expanded:text-ink focus-visible:z-2";
 /**
- * The answered turn's way into its work: one quiet line, its words at the answer's left edge and › after them. On a phone
- * its press is a finger's height, overhanging the line by the room over and under it (ANSWERED_PLACE). Its focus ring
- * is the app's own (base.css: shown while the keyboard is in use), so nothing here turns the outline off.
+ * The conversation is short: its steps' box keeps the answer under it in sight, a step opened in it too. It starts
+ * below the line's press, which reaches half the answer's size under the line on a phone.
  */
-const ANSWERED_LINE = "group/steps box-content inline-flex min-h-lh max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-sm -my-1 py-1 text-left text-muted hover:text-ink aria-expanded:text-ink narrow:-mt-(--press-up) narrow:-mb-(--press-down) narrow:pt-(--press-up) narrow:pb-(--press-down)";
-/**
- * The answered line's letters stand as far from the message over it as from the answer's letters under it: the room over
- * the line is the room under it and the answer's own half-leading, the white above the answer's letters in its line.
- * Over it is the conversation's room between blocks (type-block of the answer's line, which the reply keeps over it
- * already), so under it is half the answer's size. On a phone the two rooms are the press's overhang instead, a finger's
- * height between them with the line, so the press covers neither the message nor the answer.
- */
-const ANSWERED_PLACE = "mt-[calc(var(--text-base)*var(--text-base--line-height)/2)] mb-[calc(var(--text-base)/2)] narrow:[--press-up:calc((--spacing(11)-1lh)/2+(var(--text-base)*var(--text-base--line-height)-var(--text-base))/4)] narrow:[--press-down:calc((--spacing(11)-1lh)/2-(var(--text-base)*var(--text-base--line-height)-var(--text-base))/4)] narrow:mt-(--press-up) narrow:mb-(--press-down)";
-/** Open under the answered line on a phone, the steps start below the press's overhang, so their first step is pressed as itself. */
-const ANSWERED_LOG = "narrow:mt-(--press-down)";
-/** The conversation is short: its steps' box keeps the answer under it in sight, a step opened in it too. */
-const CHAT_LOG = "mt-1 max-h-[min(14rem,35vh)] narrow:max-h-[min(16rem,40vh)] has-[[data-run-step-open]]:max-h-[min(14rem,35vh)] narrow:has-[[data-run-step-open]]:max-h-[min(16rem,40vh)]";
-function Chevron({ open }: { open: boolean }) {
-  return <Icon name="down" className={cn("size-3.5 flex-none self-center text-muted transition-transform duration-(--motion-base) group-hover/steps:text-ink", open && "rotate-180")} />;
-}
+const CHAT_LOG = "mt-1 narrow:mt-[calc(var(--text-base)/2)] max-h-[min(14rem,35vh)] narrow:max-h-[min(16rem,40vh)] has-[[data-run-step-open]]:max-h-[min(14rem,35vh)] narrow:has-[[data-run-step-open]]:max-h-[min(16rem,40vh)]";
 /**
  * The steps are read after the press: once first drawn, the line and the list under it come into sight as one place
  * request, the list's head (the line, then "earlier") first. The conversation moves only as far as the list needs: one
@@ -220,8 +205,7 @@ export function MentionMarks({ text }: { text: string }) {
     return found ? { id: found.id, title: '' } : undefined;
   }).map(token => token.id))], [text]);
   if (!ids.length) return null;
-  const rows = (id: string) => `[data-row="${id}"]:not([data-picked])`;
-  return <style>{ids.map((id) => `${rows(id)}>[data-row-label]{background:var(--mention)}`).join("\n")}</style>;
+  return <style>{ids.map(id => `li[data-row="${CSS.escape(id)}"]{--row-mention:var(--mention)}`).join("\n")}</style>;
 }
 
 /**

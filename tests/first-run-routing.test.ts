@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { request } from 'node:http';
 import { initializeWorkspace } from '@alpacawork/backend/test-dist/control/initialize.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
-import { REPOSITORY_SKILL_OFFERS } from '@alpacawork/contract';
+import { historyDetailSchema, historyListSchema, modelRulesReadResultSchema, recommendedModelEdits, REPOSITORY_SKILL_OFFERS } from '@alpacawork/contract';
 
 function isolatedArea(t: import('node:test').TestContext) {
   const base = mkdtempSync(join(tmpdir(), 'first-run-navigation-')), home = join(base, 'home'), bin = join(base, 'bin');
@@ -29,6 +29,53 @@ const read = (url: string, path: string, host?: string, extra: Record<string, st
   });
 const change = async (url: string, value: unknown) => (await fetch(new URL('/api/first-run', url), {
   method: 'POST', headers: { 'content-type': 'application/json', 'x-alpacawork-op-id': crypto.randomUUID() }, body: JSON.stringify({ change: value }) })).json();
+
+test('finishing setup seeds the model table using the saved agent choices, once', async t => {
+  const root = join(isolatedArea(t), 'new');
+  await initializeWorkspace(root);
+  const config = join(root, 'config.yaml');
+  writeFileSync(config, 'agents:\n  claude: {}\n  codex: { enabled: true }\n');
+  const app = await startServer(root, 0);
+  try {
+    const list = async () => modelRulesReadResultSchema.parse(await (await fetch(
+      new URL('/api/commands/model/rules/list?editor=settings', app.url))).json());
+    const before = await list();
+    assert.ok(before.editor!.recommended!.some(row => row.prefix.some(entry => entry !== 'stop' && entry.agent === 'codex')));
+    writeFileSync(config, 'agents:\n  claude: {}\n  codex: { enabled: false }\n');
+    assert.ok((await change(app.url, { kind: 'finish' })).state.finishedAt);
+    const finished = await list();
+    assert.ok(finished.rows.some(row => row.key.kind === 'row' && row.active?.content && 'parent' in row.active.content && row.active.content.parent));
+    assert.deepEqual(recommendedModelEdits(finished.editor!.recommended!, finished.rows, finished.editor!.nextWork), []);
+    const history = historyListSchema.parse(await (await fetch(new URL('/api/change-history?kind=model-rule', app.url))).json());
+    assert.ok(history.entries.length > 0);
+    assert.ok(history.entries.every(entry => entry.actor === 'system'));
+    const detail = historyDetailSchema.parse(await (await fetch(new URL(`/api/change-history/${history.entries[0]!.seq}`, app.url))).json());
+    assert.deepEqual(detail.reason, { status: 'recorded', source: 'system', text: 'seed_model_recommendations' });
+    writeFileSync(config, 'agents:\n  claude: {}\n  codex: { enabled: true }\n');
+    assert.ok((await change(app.url, { kind: 'finish' })).state.finishedAt);
+    assert.deepEqual((await list()).rows.map(row => row.latest), finished.rows.map(row => row.latest));
+  } finally { await app.close(); }
+});
+
+test('finishing setup preserves a model row edited before setup was complete', async t => {
+  const root = join(isolatedArea(t), 'new');
+  await initializeWorkspace(root);
+  const app = await startServer(root, 0);
+  try {
+    const route = new URL('/api/commands/model/rules/list?editor=settings', app.url);
+    const list = async () => modelRulesReadResultSchema.parse(await (await fetch(route)).json());
+    const before = await list();
+    const edited = await fetch(new URL('/api/commands/model/rules/set', app.url), {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-alpacawork-op-id': crypto.randomUUID() },
+      body: JSON.stringify({ changes: [{ key: { kind: 'row', project: null, work: before.editor!.nextWork },
+        expectedVersion: 0, expectedActiveVersion: null, content: { name: 'Custom work', description: '', parent: null, deleted: false } }] }),
+    });
+    assert.equal(edited.ok, true, await edited.text());
+    const customized = await list();
+    assert.ok((await change(app.url, { kind: 'finish' })).state.finishedAt);
+    assert.deepEqual((await list()).rows.map(row => row.latest), customized.rows.map(row => row.latest));
+  } finally { await app.close(); }
+});
 
 test('a new workspace opens on its setup until it is finished, on local and public hosts, keeping the address query; one made before setup never does', async t => {
   const base = isolatedArea(t);
@@ -125,7 +172,7 @@ test('the skills list responds while GitHub waits, and the latest endpoint retur
       const listed = await get('/api/skills');
       assert.equal(listed.status, 200);
       const status = await listed.json();
-      assert.equal(status.skills.find((skill: { name: string }) => skill.name === 'doyourjob').installed, false);
+      assert.equal(status.skills.find((skill: { name: string }) => skill.name === 'alpacawork-betterdecision').installed, false);
       assert.deepEqual(calls.map(call => call.url.searchParams.get('path')).sort(), REPOSITORY_SKILL_OFFERS.map(offer => `skills/${offer.name}`).sort());
       assert.ok(calls.every(call => call.signal === deadline.signal));
       assert.ok(timeouts.length > 0 && timeouts.every(milliseconds => milliseconds > 0 && milliseconds <= 5000));

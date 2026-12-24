@@ -156,7 +156,7 @@ for (const boundary of ['root', 'generation'] as const) for (const stage of ['pr
     });
     input.focus(); await tick();
     const before = { doc: input.editor.getJSON(), visible: Object.fromEntries(Object.entries(useDraftStore.getState().entries).filter(([, entry]) => !entry.values.submitted)
-        .map(([key, entry]) => [key, { requestId: entry.values.requestId, values: availableInput(useDraftStore.getState().entries, index.root, key) }])),
+        .map(([key, entry]) => [key, { requestId: entry.values.requestId, values: availableInput(useDraftStore.getState().entries, key) }])),
       card: useSitting.getState().card, selected: useViewStore.getState().selected };
     await act(async () => {
       gate.resolve(stage === 'preflight' ? reply(catalog) : stage === 'POST/draw' ? new Response(messageJson(accepted(), submitted.id)) : reply(accepted()));
@@ -178,7 +178,7 @@ for (const boundary of ['root', 'generation'] as const) for (const stage of ['pr
     // Admission may consume the hidden old portion, never the new composing request or its visible input.
     for (const [key, visible] of Object.entries(before.visible)) {
       expect.soft(useDraftStore.getState().entries[key]?.values.requestId).toBe(visible.requestId);
-      expect.soft(availableInput(useDraftStore.getState().entries, index.root, key)).toEqual(visible.values);
+      expect.soft(availableInput(useDraftStore.getState().entries, key)).toEqual(visible.values);
     }
   });
 

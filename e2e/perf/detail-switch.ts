@@ -17,7 +17,6 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
 import { chromium, type CDPSession, type Page } from '@playwright/test';
-import { openFolds } from '../list-folds.ts';
 import { copyWorkspace, createOriginal, profiles } from '../../scripts/dev-fixtures/fixture.ts';
 
 const { values: args } = parseArgs({ options: {
@@ -53,7 +52,7 @@ function chooseCases(root: string) {
 }
 
 /** Gives one Task 40 children and another 60 files, through the CLI as a person does. */
-function enrich(url: string, home: string, children: string, project: string, files: string) {
+function enrich(url: string, home: string, children: string, project: string) {
   const cli = (...argv: string[]) => execFileSync(process.execPath, [join(release, 'apps/cli/dist/cli.js'), '--server', url, ...argv],
     { env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('ALPACAWORK_'))), HOME: home }, encoding: 'utf8' });
   const plan = join(home, 'children.json');
@@ -221,10 +220,9 @@ try {
       const list = page.locator('[data-inbox-task-list]');
       const showList = async (mode: 'inbox' | 'other') => {
         if (await list.getAttribute('data-inbox-task-list') !== mode) {
-          await page.locator(mode === 'other' ? '[data-inbox-open-other]' : '[data-face="inbox"]').click();
+          await page.locator(mode === 'other' ? '[data-inbox-mode-bar] [data-seg="other"]' : '[data-face="inbox"]').click();
         }
         for (const heading of await list.locator('h2 button[aria-expanded="false"]').all()) await heading.click();
-        await openFolds(page);
       };
       const open = async () => {
         await page.goto(new URL('?agent=1', app.url).toString());
@@ -243,7 +241,7 @@ try {
       const childrenTask = shown.find(id => !chosen.held.has(id));
       if (!childrenTask) throw new Error(`No shown Task that is not held: ${shown.join(',')}`);
       const [first, second, filesTask] = shown.filter(id => id !== childrenTask);
-      await upload(app.url, filesTask!, enrich(app.url, home, childrenTask, chosen.projects[childrenTask]!, filesTask!));
+      await upload(app.url, filesTask!, enrich(app.url, home, childrenTask, chosen.projects[childrenTask]!));
       await open();
       const cases = [{ kind: 'ordinary', id: second! }, { kind: 'history', id: chosen.history }, { kind: 'children', id: childrenTask }, { kind: 'files', id: filesTask! }];
       const back = async () => { if (narrow) { await page.keyboard.press('Escape'); await page.locator('aside[data-reader-mode]').waitFor({ state: 'hidden', timeout: 5000 }).catch(() => page.goBack()); await quiet(page, 800); } };

@@ -2,23 +2,27 @@
 import { formatTask, taskTokens } from './wire';
 import { z } from 'zod';
 import { parseTaskId, taskIdSchema } from '@alpacawork/contract';
-import { coordinatorAnswersInputSchema, type CoordinatorAnswers } from '@alpacawork/contract/coordinator';
-import { automationBadgeTargetSchema } from '@alpacawork/contract/automation';
+import { coordinatorAnswersInputSchema, type CoordinatorAnswers, type CoordinatorMessageInput, type CoordinatorTurn } from '@alpacawork/contract/coordinator';
+import { automationBadgeRunSchema, automationBadgeTargetSchema } from '@alpacawork/contract/automation';
 import type { JSONContent } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { Mapping } from '@tiptap/pm/transform';
 import { resolveReference } from '@/domain/tasks';
 import type { Task, TaskDetail } from '@/data/types';
 import { isOtherAnswer, type Choice, type Question } from '@/domain/questions';
-import { skillAttrs } from '@/data/skill-catalog';
+import { skillAttrs, type Skill } from '@/data/skill-catalog';
 export { skillAttrs, type Skill } from '@/data/skill-catalog';
 
 const taskAttrs = z.object({ id: taskIdSchema, title: z.string() });
 /** An answer names the question it answers (its asking record): what it asks is fixed there. */
 const answerAttrs = z.object({ ...coordinatorAnswersInputSchema.element.shape, n: z.string(), name: z.string(), answer: z.string() });
 const replyAttrs = z.object({ id: z.string().min(1).max(256), answeredAt: z.string() });
-/** The automation a draft is about: an automation's number and its name as the screen showed it. */
-const automationAttrs = z.object({ id: automationBadgeTargetSchema, name: z.string() });
+/**
+ * The automation a draft is about: an automation's number and its name as the screen showed it. With `run`, it is about
+ * that run's result: the run's number and when it was.
+ */
+const automationAttrs = z.object({ id: automationBadgeTargetSchema, name: z.string(),
+  run: z.object({ number: automationBadgeRunSchema, at: z.string() }).nullable().default(null) });
 export const READER_OPERATION_MARK = 'readerOperation';
 const inline = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), text: z.string().min(1), marks: z.array(z.object({type:z.literal(READER_OPERATION_MARK)})).optional() }),
@@ -39,6 +43,7 @@ export type Document = z.infer<typeof documentSchema>;
 export type Inline = z.infer<typeof inline>;
 export type Answer = z.infer<typeof answerAttrs>;
 export type AutomationBadge = z.infer<typeof automationAttrs>;
+type AutomationBadgeInput = z.input<typeof automationAttrs>;
 export const emptyDocument = (): Document => ({ type: 'doc', content: [{ type: 'paragraph' }] });
 export function textDocument(text: string): Document {
   return { type: 'doc', content: text.split('\n').map(line => ({ type: 'paragraph', ...(line ? { content: [{ type: 'text' as const, text: line }] } : {}) })) };
@@ -195,7 +200,7 @@ export const choiceAnswer = (task: Pick<TaskDetail, 'id' | 'hash' | 'responsible
  * The words a message carries. A skill is called by `mark`: the catalog of the agent the message goes to, when it says
  * (skillMark); else the mark the chip was chosen with.
  */
-export function serialize(doc: Document, mark: (name: string) => '/' | '$' | undefined = () => undefined): string {
+export function serialize(doc: Document, mark: (name: string) => Skill['invocation'] | undefined = () => undefined): string {
   return doc.content.map(block => {
     let text = '', task: string | null = null;
     const badge = (label: string) => { if (text && !/\s$/.test(text)) text += ' '; text += label + ' '; };
@@ -220,21 +225,32 @@ export function replyIn(doc: Document): Reply | undefined {
     }
   }
 }
-/** The automation the draft's badge names, sent as the message's `automation`. */
+/** The automation the draft's badge names. */
 export function automationIn(doc: Document): AutomationBadge | undefined {
   for (const node of inlines(doc)) if (node.type === 'automationLabel') return node.attrs;
+}
+/** The draft's badge as the message carries it. */
+export function sentBadge(doc: Document): Pick<CoordinatorMessageInput, 'automation' | 'automationRun'> {
+  const badge = automationIn(doc);
+  return badge ? { automation: badge.id, ...(badge.run ? { automationRun: badge.run.number } : {}) } : {};
+}
+/** The draft's badge as its message is drawn before serve's own turn stands in for it. */
+export function drawnBadge(doc: Document): Pick<CoordinatorTurn, 'automation' | 'automationName' | 'automationRun' | 'automationRunAt'> {
+  const badge = automationIn(doc);
+  return badge ? { ...sentBadge(doc), ...(badge.name ? { automationName: badge.name } : {}),
+    ...(badge.run ? { automationRunAt: badge.run.at } : {}) } : {};
 }
 /**
  * The one way an automation's badge goes into a draft: it takes the place of any other, at the start after a reply's.
  * A press that changes nothing returns the same document.
  */
-export function aboutAutomation(doc: Document, badge: AutomationBadge): Document {
-  const current = automationIn(doc);
-  if (current?.id === badge.id && current.name === badge.name) return doc;
+export function aboutAutomation(doc: Document, badge: AutomationBadgeInput): Document {
+  const attrs = automationAttrs.parse(badge), current = automationIn(doc);
+  if (current?.id === attrs.id && current.name === attrs.name && current.run?.number === attrs.run?.number) return doc;
   const next = filterDocument(doc, node => node.type !== 'automationLabel');
   const first = next.content[0]!.content ?? [];
   const at = first[0]?.type === 'replyLabel' ? 1 : 0;
-  next.content[0]!.content = [...first.slice(0, at), { type: 'automationLabel', attrs: automationAttrs.parse(badge) }, ...first.slice(at)];
+  next.content[0]!.content = [...first.slice(0, at), { type: 'automationLabel', attrs }, ...first.slice(at)];
   return documentSchema.parse(next);
 }
 

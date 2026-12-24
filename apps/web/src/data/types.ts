@@ -1,4 +1,3 @@
-import type { WriteBasis } from './connection';
 import type { ProjectedIndexDTO, ControlReplyDTO, LiveRunDTO, ControlTaskDTO, RequestHeadDTO, StateLogEntryDTO, TaskProjectedViewDTO } from "@alpacawork/contract/control";
 
 /** The contract's TASK_STATE is the only list of task states; the screen shows them in its order. */
@@ -49,6 +48,7 @@ export type Task = {
   path: string;
   /** The title of its oldest open question; "" when it asks nothing. */
   question: string;
+  userQuestionId?: string;
   /** The log entries the index keeps: state changes, estimates, reports, review decisions, questions and instructions. */
   stateLog: StateLogEntryDTO[];
   usage?: ProjectedIndexDTO["tasks"][number]["usage"];
@@ -59,6 +59,8 @@ export type Task = {
   updatedAt: string;
   createdAt?: string | null;
   movedAt: number;
+  /** The coordinator's message that created it, when one did (a coordinator turn's ID). */
+  createdByMessage?: string;
   /** The automation that created it itself, as it was named then; absent for one a person or an agent created. */
   madeBy?: ProjectedIndexDTO["tasks"][number]["madeBy"];
 };
@@ -124,5 +126,7 @@ export type WorkspaceInfo = {
   checkpointAt: string;
   /** Moves whenever an automation or one of its runs is written: the automation reads are keyed by it. */
   automationsVersion: string;
+  /** The revision of each scope with saved settings (`global` or a project's ID): the scoped reads are keyed by them. */
+  scopedSettingsRevisions: ProjectedIndexDTO["scopedSettingsRevisions"];
 };
 

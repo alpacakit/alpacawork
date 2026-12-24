@@ -11,12 +11,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Problem } from '@alpacawork/core';
 import { RunStore } from '@alpacawork/runs';
+import { COORDINATOR_RUN_TOKEN_ENV } from '@alpacawork/contract/agent-environment';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { requireAdmin, requireLocal } from '@alpacawork/backend/test-dist/entries.js';
+import { readFailureOperation } from '@alpacawork/backend/test-dist/release/maintenance-authorization.js';
 
 const human = { kind: 'human' } as const;
 
@@ -71,6 +73,11 @@ test('administration stays a person\'s: the responsible\'s Run is refused withou
   requireAdmin(h.as(null), () => h.root);
   refused(() => requireAdmin(h.as(h.ownerRun.id), () => h.root), 'run_not_current_placement');
   refused(() => requireAdmin(h.as(h.workerRun.id), () => h.root), 'run_not_current_placement');
+  const screenEnv = { [COORDINATOR_RUN_TOKEN_ENV]: 'screen credential' };
+  assert.throws(() => requireLocal({ cli: { cwd: h.root, env: screenEnv } }, release, () => {
+    throw new Error('screen callers must be refused before workspace access');
+  }), { code: 'forbidden' });
+  assert.throws(() => readFailureOperation(h.root, join(h.root, 'missing'), randomUUID(), screenEnv), { code: 'forbidden' });
 });
 
 test('the responsible\'s Run does not release while the user holds its Task', async t => {

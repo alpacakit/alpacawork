@@ -3,12 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { hasCode } from '../errors.js';
-import { posixExecutableCandidates } from './executables.js';
+import { posixExecutableCandidates, posixExecutablePaths } from './executables.js';
 import { withResources } from '../resource-scope.js';
 import { shellQuote } from '../shell.js';
 import { fileOperations, releaseName, writePrivateFile } from './files.js';
 import { tryLock, trySharedLock, unlock } from './posix-locks.js';
-import { claudeManagedPaths } from './user-config.js';
+import { claudeManagedPaths, grokManagedPaths } from './user-config.js';
 import type { HostAdapter, PrivateFileStatus } from './types.js';
 
 function syncDirectory(path: string): void {
@@ -80,9 +80,14 @@ export const posixPaths: HostAdapter['paths'] = {
   isValidAbsolute: value =>
     !!value && !value.includes('\0') && !value.includes('\\') && isAbsolute(value) && normalize(value) === value && value !== '/',
   workspaceLocationIssue: () => null,
-  managedAgentConfigPaths: kind => kind === 'claude'
-    ? claudeManagedPaths('/etc/claude-code')
-    : ['/etc/codex/managed_config.toml', '/etc/codex/requirements.toml', '/etc/codex/skills'],
+  managedAgentConfigPaths(kind) {
+    switch (kind) {
+      case 'claude': return claudeManagedPaths('/etc/claude-code');
+      case 'codex': return ['/etc/codex/managed_config.toml', '/etc/codex/requirements.toml', '/etc/codex/skills'];
+      case 'grok': return grokManagedPaths();
+      case 'opencode': return ['/etc/opencode'];
+    }
+  },
 };
 
 function inspectPrivateFile(fd: number): PrivateFileStatus {
@@ -127,6 +132,7 @@ export const posixCommands: Omit<HostAdapter['commands'], 'browser'> = {
   npmCli: node => realpathSync(join(dirname(node), 'npm')),
   npmConfig: (env, node, home) => ({ userConfig: env.npm_config_userconfig ?? join(home, '.npmrc'),
     globalConfig: env.npm_config_globalconfig ?? join(dirname(dirname(node)), 'etc', 'npmrc') }),
+  executablePaths: (command, env, cwd = process.cwd()) => posixExecutablePaths(command, env.PATH ?? '', cwd),
   find: (command, env, cwd) => posixExecutableCandidates(command, env.PATH ?? '', cwd ?? process.cwd(), posixPaths.isAbsolute),
   plan: (command, args, env = process.env) => ({ command, args: [...args], env: { ...env } }),
   npmGlobalModules: prefix => join(prefix, 'lib', 'node_modules'),

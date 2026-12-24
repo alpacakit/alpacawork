@@ -24,7 +24,7 @@ import { runIdSchema, type RunId } from '@alpacawork/contract/fields';
 import { AWAITING_RECEIPT_STATES, UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
 import { DELIVERY_STATE, actorSchema, deliveryStateSchema, requestModeSchema, requestPurposeSchema,
   type DeliveryState, type RequestMode, type RequestPurpose } from '@alpacawork/contract/control';
-import { RESOLUTION_REASONS, RETURN_OUTCOMES, type ReturnOutcome } from '@alpacawork/contract';
+import { isSeatContinuation, RESOLUTION_REASONS, RETURN_OUTCOMES, type ReturnOutcome } from '@alpacawork/contract';
 import { requestActionReasonSchema, type RequestActionReason, type TaskActor } from '@alpacawork/raw';
 import { parseRecord, runsUnavailable, storageOperation } from './record-codec.js';
 
@@ -85,8 +85,8 @@ export interface StoredRequest {
 }
 /** A stored Request without its body, the longest text of a Request: every fact the Request rules decide from. */
 export type StoredRequestFacts = Omit<StoredRequest, 'body'>;
-/** Who holds a conversation session: a Task's Run, an automation Run, the coordinator conversation (its latest Run with it), or nobody. */
-type SessionOwner = 'task_run' | 'automation_run' | { coordinator: string; runId: RunId } | null;
+/** Which kind of managed Run owns an agent session, if any. */
+type SessionOwner = 'task_run' | 'automation_run' | 'coordinator_run' | null;
 export interface StoredAgent { id: string; createdAt: string }
 export function parseStoredAgent(row: Record<string, unknown>): StoredAgent {
   return { id: String(row.id), createdAt: String(row.created_at) };
@@ -262,7 +262,7 @@ function runRow(db: DatabaseSync, id: RunId, condition = 'TRUE'): Record<string,
   return storageOperation(() => db.prepare(`SELECT id, task_id, record FROM runs WHERE id = ? AND ${condition}`).get(n));
 }
 /** Current user heads are selected for the supplied Tasks. */
-export function latestUserRequests(db: DatabaseSync, _root: string, seats: readonly string[]): Map<string, { id: string; at: string }> {
+export function latestUserRequests(db: DatabaseSync, seats: readonly string[]): Map<string, { id: string; at: string }> {
   const latest = new Map<string, { id: string; at: string }>();
   for (const row of db.prepare(`SELECT id,task_id,submitted_at FROM requests
     WHERE task_id IN (SELECT value FROM json_each(?))
@@ -276,17 +276,13 @@ export function latestUserRequests(db: DatabaseSync, _root: string, seats: reado
 
 /** Admission links are read with their permanent closes at the connection's read point. */
 export type AdmissionFacts = { sent: Map<string, string[]>; callers: Map<string, Set<string>> };
-export function admissionFacts(db: DatabaseSync, _root: string, seats: readonly string[]): AdmissionFacts {
+export function admissionFacts(db: DatabaseSync, seats: readonly string[]): AdmissionFacts {
   const callers = new Map(seats.map(seat => [seat, new Set<string>()]));
   for (const row of db.prepare(`SELECT DISTINCT r.task_id,caller.task_id AS caller FROM runs r
     JOIN runs caller ON caller.id=CAST(substr(r.caller_run,2) AS INTEGER)
     WHERE r.task_id IN (SELECT value FROM json_each(?)) AND caller.task_id IS NOT NULL`).all(JSON.stringify(seats)))
     callers.get(String(row.task_id))!.add(String(row.caller));
   return { sent: sentFromDatabase(db, seats), callers };
-}
-/** Historical caller ownership is immutable and independent of how many Requests have closed. */
-export function requesterTaskIds(db: DatabaseSync, root: string, seats: readonly string[]): Set<string> {
-  return new Set([...admissionFacts(db, root, seats).callers.values()].flatMap(ids => [...ids]));
 }
 /** Only undisposed causes cross a current routing boundary. Their owner is looked up once, by log ID. */
 export function returnCauses(db: DatabaseSync, seats: readonly string[], questionsOnly = false): Map<string, Set<string>> {
@@ -302,7 +298,7 @@ export function returnCauses(db: DatabaseSync, seats: readonly string[], questio
   return owners;
 }
 /** Current causes retained for callers that need only their IDs. */
-export function returnCauseIds(db: DatabaseSync, _root: string, seats: readonly string[], questionsOnly = false): Set<string> {
+export function returnCauseIds(db: DatabaseSync, seats: readonly string[], questionsOnly = false): Set<string> {
   return new Set([...returnCauses(db, seats, questionsOnly).values()].flatMap(ids => [...ids]));
 }
 /** Permanent Request closes, shared by routing's Run selection, facts and writer. */
@@ -311,16 +307,19 @@ export function closedRequestIds(db: DatabaseSync, ids: readonly string[]): Set<
     .all(JSON.stringify(ids)).map(row => String(row.request_id)));
 }
 
+const continuationPurposes = JSON.stringify(requestPurposeSchema.options.filter(isSeatContinuation));
 function sentFromDatabase(db: DatabaseSync, seats: readonly string[]): Map<string, string[]> {
   const result = new Map(seats.map(seat => [seat, [] as string[]]));
   for (const row of db.prepare(`SELECT caller.task_id,r.request_id FROM runs caller JOIN runs r ON r.caller_run='R'||caller.id
-    JOIN requests q ON q.id=r.request_id WHERE r.attempt=0 AND q.purpose<>'return_continuation' AND caller.task_id IN (SELECT value FROM json_each(?))
-      AND NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=r.request_id) ORDER BY r.id`).all(JSON.stringify(seats)))
+    JOIN requests q ON q.id=r.request_id WHERE r.attempt=0 AND q.purpose NOT IN (SELECT value FROM json_each(?))
+      AND caller.task_id IN (SELECT value FROM json_each(?))
+      AND NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=r.request_id) ORDER BY r.id`)
+    .all(continuationPurposes, JSON.stringify(seats)))
     result.get(String(row.task_id))!.push(String(row.request_id));
   return result;
 }
 /** Candidates only: continuation, delivery and closure policy remain the return rules' responsibility. */
-export function unclosedSent(db: DatabaseSync, _root: string, seats: readonly string[]): Map<string, string[]> {
+export function unclosedSent(db: DatabaseSync, seats: readonly string[]): Map<string, string[]> {
   return sentFromDatabase(db, seats);
 }
 
@@ -731,24 +730,14 @@ export function storeReads(connection: () => DatabaseSync, root: string) {
       return storageOperation(() => connection().prepare(`SELECT id, record FROM runs WHERE state IN (${UNFINISHED_SQL}) AND ${condition} ORDER BY id`)
         .all(...parameters).map(parseRuntimeRow));
     },
-    /**
-     * Who holds any of these conversation sessions. Any non-coordinator Run's session (Task or automation) wins over a
-     * coordinator Run's: a session a Task or automation Run works in never speaks as a coordinator. A running
-     * coordinator Run owns its session ahead of queued or joined messages sharing it; their Requests are delivered
-     * into that Run, not new executions.
-     */
-    sessionOwner(sessionIds: readonly string[]): SessionOwner {
+    /** A managed session cannot call as an outside conversation. Task and automation Runs take precedence. */
+    sessionOwner(sessionId: string): SessionOwner {
       return storageOperation(() => {
-        const db = connection();
-        let owner: SessionOwner = null;
-        for (const id of sessionIds) {
-          const row = db.prepare(`SELECT id, task_id, conversation_id FROM runs WHERE session_id = ?
-            ORDER BY conversation_id IS NOT NULL, state='running' DESC, id DESC LIMIT 1`).get(id);
-          if (!row) continue;
-          if (row.conversation_id === null) return row.task_id !== null ? 'task_run' : 'automation_run';
-          owner ??= { coordinator: String(row.conversation_id), runId: runIdOf(Number(row.id)) };
-        }
-        return owner;
+        const row = connection().prepare(`SELECT task_id, conversation_id FROM runs WHERE session_id=?
+          ORDER BY conversation_id IS NOT NULL, id DESC LIMIT 1`).get(sessionId);
+        if (!row) return null;
+        if (row.task_id !== null) return 'task_run';
+        return row.conversation_id !== null ? 'coordinator_run' : 'automation_run';
       });
     },
     /** Returns addressed to one Task, retaining the caller's project boundary when supplied. */

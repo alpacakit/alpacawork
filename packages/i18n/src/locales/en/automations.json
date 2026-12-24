@@ -15,10 +15,28 @@
     "hookDetails": "Receiving URL and instructions",
     "madeTasks_one": "Created tasks ({{count}})",
     "madeTasks_other": "Created tasks ({{count}})",
-    "ai": "AI"
+    "ai": "AI",
+    "stats": "Runs so far"
   },
   "actions": {
     "disable": "Turn off"
+  },
+  "approval": {
+    "alwaysSkip": "Skip review for future versions of this automation",
+    "auto": "No review",
+    "followGlobal": "Use global ({{value}})",
+    "followProject": "“{{project}}” ({{value}})",
+    "globalHint": "When AI edits an automation, the previous version keeps running until you review the new version. Even when off, edits that add permissions or destinations still need review.",
+    "globalLabel": "Review new versions of automations before switching",
+    "inherit": "Same as parent setting",
+    "manual": "Review first",
+    "permissionRequired": "This edit adds permissions or destinations, so it needs review.",
+    "projectLabel": "New version review for automations",
+    "rowLabel": "New version review",
+    "globalDialogTitle": "Change automation review setting?",
+    "dialogTitle": "Change new version review for {{id}} “{{name}}”?",
+    "dialogConfirm": "Change",
+    "projectHint": "When AI edits an automation, the previous version keeps running until you review the new version. Even with “No review”, edits that add permissions or destinations still need review."
   },
   "ai": {
     "agent": "Agent run: {{ai}}",
@@ -32,7 +50,6 @@
     "stopping": "Stopping"
   },
   "band": {
-    "acknowledgeOn": "Review findings and turn on",
     "aiUnavailable": "Could not use {{ai}}.",
     "awaitingTitle": "New version available ({{time}})",
     "beforeNewTitle": "Before turning on the new version",
@@ -48,13 +65,12 @@
     "diff": "View changes",
     "direct": "Direct operations",
     "directNote": "Operations the program performs directly cannot be stopped.",
-    "discard": "Discard new version",
+    "discard": "Discard",
     "instruction": "Instruction: {{text}}",
     "intentNothing": "No tasks created or external sends",
     "madeByAsk": "Request: “{{words}}”",
     "readRuns": "View history",
-    "review": "AI review",
-    "switchVersion": "Switch to the new version",
+    "switchVersion": "Use new version",
     "tried": "Trial result",
     "turnOn": "Turn on",
     "updateProgram": "Ask the coordinator to update it, then turn on the new version."
@@ -80,12 +96,12 @@
     "scope": "Active scheduled automations: {{active}}"
   },
   "code": {
+    "compare": "Compare",
     "compareLive": "Compare with running version",
     "entry": "main",
     "failed": "Could not load the files",
     "noDiff": "No code changes",
     "running": "Running",
-    "timeLimit": "Time limit {{duration}}",
     "versionNumber": "Version {{number}}",
     "versions": "Switch version",
     "versionsFailed": "Could not load versions"
@@ -228,7 +244,8 @@
   "mark": {
     "awaiting": "New version",
     "draft": "Draft",
-    "off": "Off"
+    "off": "Off",
+    "on": "On"
   },
   "next": {
     "other": "{{date}} {{time}}",
@@ -281,7 +298,9 @@
   },
   "pane": {
     "about": "Overview",
-    "code": "Code"
+    "code": "Code",
+    "log": "History",
+    "changes": "Changes"
   },
   "reason": {
     "consecutive_failures": "Failed 3 times in a row.",
@@ -289,24 +308,15 @@
     "withDetail": "{{reason}} {{detail}}",
     "builtinAiUnavailable": "An enabled AI is required to extract rules from instructions."
   },
-  "review": {
-    "close": "Close",
-    "must": "Fix: {{text}}",
-    "note": "Note: {{text}}",
-    "ok": "No findings",
-    "open": "Details",
-    "running": "AI reviewing…",
-    "unavailable": "Could not review (AI could not run)",
-    "noRequiredFixes": "No fixes are required"
-  },
   "runs": {
+    "title": "Run history",
     "arrived": "Data",
     "detailFailed": "Could not load details for this run",
     "didFor": "Actions",
     "didNothing": "None",
     "empty": "No runs yet",
     "error": "Error",
-    "failed": "Could not load history",
+    "failed": "Could not load the automation's runs",
     "folded_one": " ({{count}} time)",
     "folded_other": " ({{count}} times)",
     "input": {
@@ -319,8 +329,7 @@
     },
     "judged": "AI call",
     "noLine": "—",
-    "output": "View end of output",
-    "outputHide": "Hide end of output",
+    "output": "End of output",
     "pending_one": "{{count}} external call waiting to run once ready.",
     "pending_other": "{{count}} external calls waiting to run together once ready.",
     "reason": {
@@ -355,7 +364,6 @@
       "program_start_failed": "Could not start the program",
       "program_timeout": "Stopped at its time limit",
       "program_unavailable": "This machine could not run the program",
-      "review_unavailable": "Could not complete AI review",
       "run_cancelled": "Stopped because it was turned off, modified, or cancelled",
       "schedule_expired": "The scheduled time had passed",
       "signal_expired": "Expired after waiting 7 days",
@@ -394,21 +402,26 @@
     "dayStopped_one": "{{count}} stopped",
     "dayStopped_other": "{{count}} stopped",
     "filterCount_one": "{{label}} {{count}}",
-    "filterCount_other": "{{label}} {{count}}"
+    "filterCount_other": "{{label}} {{count}}",
+    "emptyTask": "No automations ran for this task or the tasks below it",
+    "details": "Run details"
   },
   "schedule": {
     "custom": "At set times ({{cron}})",
+    "date": "{{date, datetime(month: long; day: numeric; timeZone: UTC)}}",
     "daily": "Every day {{times}}",
     "everyHours_one": "Every hour at :{{minute}}",
     "everyHours_other": "Every {{count}} hours at :{{minute}}",
     "everyMinutes_one": "Every minute",
     "everyMinutes_other": "Every {{count}} minutes",
     "hourly": "Every hour at :{{minute}}",
-    "monthly": "Monthly on day {{day}} {{times}}",
+    "monthly_one": "Monthly on day {{day}}, {{times}}",
+    "monthly_other": "Monthly on days {{day}}, {{times}}",
     "partsJoin": ", ",
     "weekdays": "Weekdays {{times}}",
     "weekends": "Weekends {{times}}",
     "weekly": "Every {{days}} {{times}}",
+    "yearly": "Every year on {{dates}}, {{times}}",
     "zone": "{{text}} ({{zone}})"
   },
   "signal": {
@@ -511,7 +524,6 @@
     "previewFailed": "Could not check planned actions.",
     "scheduleNow": "This trial runs once now, ahead of the scheduled time.",
     "startFailed": "Could not start the trial.",
-    "title": "Try “{{name}}”",
     "which": "Event to test",
     "willAsk": "create tasks and assign to AI · {{number}}",
     "willComment": "add a note to a task",
@@ -523,6 +535,10 @@
     "willSend": "send to {{names}}",
     "write": "Enter JSON manually",
     "writeLabel": "Trial data (JSON)"
+  },
+  "toggleDialog": {
+    "enableTitle": "Turn on {{id}} \"{{name}}\"?",
+    "disableTitle": "Turn off {{id}} \"{{name}}\"?"
   },
   "weekday": {
     "0": "Sun",
@@ -547,7 +563,7 @@
     "savedBy": "Saved by alpacawork",
     "badge": "Built-in",
     "about": "This automation comes with alpacawork.",
-    "notice": "Added the built-in automation “Propose rules from repeated instructions”. It counts recurring rules in instructions and proposes adding any that reach 3 occurrences to the project policy or checklist.",
+    "notice": "Added the built-in automation “Propose rules from repeated instructions”.",
     "dismiss": "Dismiss",
     "changed": "Updates keep your changes. To go back, restore a version saved by alpacawork.",
     "configureAi": "Enable an agent in AI settings, then turn on this automation.",
@@ -560,12 +576,12 @@
     "awaitingCount_other": "{{count}} new versions",
     "otherCount_one": "{{count}} needs attention",
     "otherCount_other": "{{count}} need attention",
+    "questionCount_one": "{{count}} question",
+    "questionCount_other": "{{count}} questions",
+    "reviewCount_one": "{{count}} to review",
+    "reviewCount_other": "{{count}} to review",
+    "aiLimit": "AI daily limit reached (until {{time}})",
     "openList": "Open list"
-  },
-  "taskRuns": {
-    "label": "Automations triggered by this task",
-    "more_one": "Show {{count}} more automation run",
-    "more_other": "Show {{count}} more automation runs"
   },
   "filter": {
     "all": "All",
@@ -639,14 +655,16 @@
     "runCount_other": "{{count}} runs"
   },
   "search": {
-    "placeholder": "Search automations by name, ID, or condition",
-    "label": "Search automations"
+    "inputLabel": "Search automations by name, ID, or condition",
+    "label": "Search automations",
+    "placeholder": "Search"
   },
   "stats": {
     "calls": "Calls",
     "duration": "Total time",
     "tokens": "Total tokens",
-    "underSecond": "<1s"
+    "underSecond": "<1s",
+    "none": "Not run yet"
   },
   "runTab": {
     "inTask": "Run on {{task}}",
@@ -686,5 +704,38 @@
       "control": "<b>Toggle automations on or off from the list.</b> Open any row for Overview, Code, History, and trial runs. Drafts and new versions are reviewed in the detail panel before turning on.",
       "safeStart": "<b>Review automations before turning them on.</b> New ones start as drafts, so you can inspect the code and run a trial first."
     }
+  },
+  "results": {
+    "choice": {
+      "label": "How results reach you",
+      "button": "Results: {{choice}}",
+      "urgent": "Notify urgent only",
+      "urgentHint": "Urgent results are sent to your phone; the rest wait in the Automations tab",
+      "list": "Don’t notify",
+      "listHint": "Urgent results wait in the Automations tab too",
+      "history": "Keep off the list",
+      "historyHint": "Results stay in the run history only",
+      "always": "Failures and tasks awaiting your review notify you whichever you choose"
+    },
+    "unread_one": "{{count}} unread",
+    "unread_other": "{{count}} unread",
+    "unreadMark": "Unread",
+    "empty": "No results yet. When an automation returns a report or requests a task for you to review, it shows here."
+  },
+  "aiLimit": {
+    "title_one": "AI calls from all automations together reached the daily limit ({{count}}).",
+    "title_other": "AI calls from all automations together reached the daily limit ({{count}}).",
+    "body": "Automations cannot call AI until {{time}}. Automations that do not use AI, and AI working on tasks, keep running."
+  },
+  "changes": {
+    "made": "Changes made",
+    "settings": "Settings changes",
+    "run": "Changes from run #{{number}}",
+    "allRuns": "Show all runs",
+    "emptyMade": "No changes by the tasks this automation created",
+    "emptyRun": "No changes by the tasks this run created",
+    "emptySettings": "No settings changes",
+    "ofRun_one": "{{count}} change from this run",
+    "ofRun_other": "{{count}} changes from this run"
   }
 }

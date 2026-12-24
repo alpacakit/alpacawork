@@ -1,8 +1,22 @@
 // Synthetic Claude command with a console child and a detached grandchild.
 import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
+
+// Like the real command, answers control requests (the server's model and limit queries) and starts work only on
+// a user message. Resolves false when stdin closes without one.
+function userMessage() {
+  const input = createInterface({ input: process.stdin });
+  return new Promise(resolve => {
+    input.on('line', line => {
+      const { type, request_id } = JSON.parse(line);
+      if (type === 'user') resolve(true);
+      else if (type === 'control_request')
+        console.log(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id, response: {} } }));
+    });
+    input.once('close', () => resolve(false));
+  });
+}
 
 const [command, path] = process.argv.slice(2);
 if (command === 'grandchild') {
@@ -16,9 +30,7 @@ if (command === 'grandchild') {
   const args = process.argv.slice(3);
   if (args.includes('--version')) console.log('2.1.100 (Claude Code)');
   else if (args.includes('status')) console.log(JSON.stringify({ loggedIn: true }));
-  else {
-    const input = createInterface({ input: process.stdin });
-    await once(input, 'line');
+  else if (await userMessage()) {
     console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: '819e2dec-c722-43b8-ac5f-88cf840551a1' }));
     const marker = command + '.grandchild';
     const child = spawn(process.execPath, [import.meta.filename, 'child', marker], { stdio: 'ignore' });

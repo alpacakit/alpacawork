@@ -5,15 +5,15 @@ import type { ContextUpdate } from '@alpacawork/contract/agent-context';
 import type { AgentExit, ReaderResult } from '../../runs/readers/result.js';
 import type { RunFailure } from '@alpacawork/contract/run-failure';
 import type { ActivityEvent } from '../../runs/activity-events.js';
-import type { CatalogInput } from '../../coordinator/skill-catalog/context.js';
 import type { CompactionLaunch, CompactionOutcome } from '@alpacawork/contract/run-protocol';
+import type { ResumeIdentity, TimedLimit } from '@alpacawork/contract';
 
 /** `compaction`: the ID of the compaction the launch asked for before its initial input (runs/compactions). */
-export type AdapterInvocation = { mode: 'start' | 'resume'; session: string | null; compaction: string | null };
+export type AdapterInvocation = { mode: 'start' | 'resume'; session: string | null; compaction: string | null; argv?: readonly string[] };
 /** Translation only. Input identity, attempt uniqueness and retry policy stay in runs/input. */
 export type InputProtocol = {
   /** The lines that give the agent one instruction; with `compaction`, the agent compacts its conversation first. */
-  encode(id: string, text: string, compaction: CompactionLaunch | null): unknown[];
+  encode(id: string, text: string, compaction: CompactionLaunch | null, resumeIdentity?: ResumeIdentity): unknown[];
   receipt(value: unknown, session: string | null): { id: string; outcome: 'taken' | 'not_sent' | 'uncertain' } | null;
   turnEnded(value: unknown, session: string | null): boolean;
 };
@@ -26,8 +26,8 @@ export type InputProtocol = {
 export type AdapterObservation = { outcome: ReaderResult; session: string | null; usage: AgentUsage | null; failure?: RunFailure;
   /** A failure the Run itself reported, whatever its conversation: read when no conversation owns a failure. */
   runFailure?: RunFailure;
-  toolsSettled?: boolean; toolsUsed?: boolean; turnCompleted?: boolean; usageEvidence?: RunUsageEvidence; compaction: CompactionOutcome | null };
-export type SkillCatalogContext = Pick<CatalogInput, 'env' | 'session'> & { kind: 'claude' | 'codex' };
+  toolsSettled?: boolean; toolsUsed?: boolean; turnCompleted?: boolean; usageEvidence?: RunUsageEvidence; compaction: CompactionOutcome | null;
+  timedLimit?: TimedLimit; identity?: ResumeIdentity; answered?: boolean };
 /**
  * How an agent reports its account's plan limits and who it is signed in as, without a conversation or a model call: the
  * arguments after the agent's launch prefix, what to write to its stdin, and the translation of what it prints (null when
@@ -50,6 +50,10 @@ export type AgentAdapter = {
   acceptsLiveInput: boolean;
   read(invocation: AdapterInvocation, folder: string, exit: AgentExit, usage?: { cwd: string; startedAt: string }): AdapterObservation;
   earlySession(invocation: Pick<AdapterInvocation, 'mode' | 'session'>, folder: string): string | null;
+  /** Verify what the provider opened, before its initial instruction has been sent. */
+  readyToResume?(folder: string, session: string, probeId: string): ResumeIdentity | null;
+  /** Read-only protocol messages, or null when these arguments do not select an exact conversation. */
+  resumeProbe?(argv: readonly string[], session: string, probeId: string): string | null;
   activity(value: unknown, received: string): ActivityEvent[];
   modelOutputReader(): (value: unknown, observedSecond: number) => ModelOutputEvent | null;
   /** Optional fast skips for ordinary readers and for the live reader that also needs model events. */
@@ -57,6 +61,5 @@ export type AgentAdapter = {
   skipActivityLine?(line: Buffer): boolean;
   /** Reads a Run's main conversation fill from its output rows. */
   contextReader(): (value: unknown) => ContextUpdate | null;
-  skillCatalogContext(input: Pick<CatalogInput, 'argv' | 'env' | 'session'>): SkillCatalogContext;
   limits: LimitsProbe | null;
 };

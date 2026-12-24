@@ -70,12 +70,13 @@ export const detachedReleaseSwitchJournalPath = (releasesDir: string) => join(re
 export const RECREATED_ROOT_ENTRIES: ReadonlySet<string> = new Set([
   '.alpacawork',
   'serve.pid',
+  // Written again without the limits that moved into the database (scoped-settings-v020.ts).
+  'config.yaml',
 ]);
 
 export const KNOWN_MOVED_ROOT_ENTRIES: ReadonlySet<string> = new Set([
   'tasks',
   'projects',
-  'config.yaml',
   '.automations',
   '.claude',
 ]);
@@ -159,7 +160,7 @@ export function classifyWorkspaceEntries(workspace: string): EntryClassification
 
 /**
  * Safety guard before any recursive deletion of a staging directory (`.next-0.2.0`).
- * Refuses if any moved-by-rename entry (such as `tasks/`, `.alpacawork/runs/`, `config.yaml`, `host.sqlite`)
+ * Refuses if any moved-by-rename entry (such as `tasks/`, `.alpacawork/runs/`, `host.sqlite`)
  * is currently located inside `dir`, preventing permanent loss after an interrupted swap.
  */
 export function assertNoMovedEntriesIn(dir: string, operation: string): void {
@@ -458,11 +459,12 @@ export function readVerifyMarker(workspace: string): MigrationVerifyMarker | nul
   try {
     parsed = JSON.parse(readFileSync(path, 'utf8'));
   } catch (cause) {
-    throw new Problem(PROBLEM_CODE.conflict, `Corrupt migration verification marker at ${path}`, undefined, { cause });
+    throw new Problem(PROBLEM_CODE.conflict, `Corrupt migration verification marker at ${path}`, undefined, { reason: { kind: 'migration_record_unreadable', path }, cause });
   }
   if (!parsed || typeof parsed !== 'object' || (parsed as { version?: unknown }).version !== 1
       || typeof (parsed as { migrationId?: unknown }).migrationId !== 'string') {
-    throw new Problem(PROBLEM_CODE.conflict, `Invalid migration verification marker at ${path}`);
+    throw new Problem(PROBLEM_CODE.conflict, `Invalid migration verification marker at ${path}`, undefined,
+      { reason: { kind: 'migration_record_unreadable', path } });
   }
   return parsed as MigrationVerifyMarker;
 }
@@ -487,12 +489,13 @@ export function readMigrationJournal(workspaceOrPath: string): MigrationJournal 
   try {
     const parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<MigrationJournal>;
     if (!parsed || parsed.version !== 1 || typeof parsed.migrationId !== 'string' || typeof parsed.phase !== 'string') {
-      throw new Problem(PROBLEM_CODE.conflict, `Invalid migration journal at ${path}`);
+      throw new Problem(PROBLEM_CODE.conflict, `Invalid migration journal at ${path}`, undefined,
+        { reason: { kind: 'migration_record_unreadable', path } });
     }
     return parsed as MigrationJournal;
   } catch (error) {
     if (error instanceof Problem) throw error;
-    throw new Problem(PROBLEM_CODE.conflict, `Corrupt migration journal at ${path}`, undefined, { cause: error });
+    throw new Problem(PROBLEM_CODE.conflict, `Corrupt migration journal at ${path}`, undefined, { reason: { kind: 'migration_record_unreadable', path }, cause: error });
   }
 }
 
@@ -537,29 +540,6 @@ function recordMigrationOpenedInDb(workspace: string, record: MigrationOpenRecor
   }
 }
 
-/** Read the latest durable migration-open record stored inside the workspace's control SQLite database. */
-export function readMigrationOpenRecord(workspace: string): MigrationOpenRecord | null {
-  const full = resolve(workspace);
-  const dbPath = join(full, '.alpacawork', 'alpacawork.sqlite');
-  if (!existsSync(dbPath)) return null;
-  const store = new ControlStore(full, { busyTimeoutMs: 2_000 }, true);
-  try {
-    return store.read(db => {
-      if (!hasTable(db, 'cli_operations')) return null;
-      const row = db.prepare(`
-        SELECT response_json FROM cli_operations
-        WHERE operation = 'migration/open'
-        ORDER BY committed_at DESC
-        LIMIT 1
-      `).get() as { response_json?: string } | undefined;
-      if (!row?.response_json) return null;
-      return JSON.parse(row.response_json) as MigrationOpenRecord;
-    });
-  } finally {
-    store.close();
-  }
-}
-
 /**
  * Single authoritative transition out of verification mode into normal writable operation.
  * Called by BOTH POST /api/migration/open (UI "Start using" button and CLI migrate open against a live server)
@@ -575,7 +555,8 @@ export function commitMigrationOpen(workspace: string): { opened: true; openedAt
   const journalPath = marker?.journalPath ?? migrationJournalPath(full);
   const journal = readMigrationJournal(journalPath);
   if (journal?.phase !== 'verifying') {
-    throw new Problem(PROBLEM_CODE.conflict, 'Workspace is not in migration verification mode', { phase: journal?.phase ?? null });
+    throw new Problem(PROBLEM_CODE.conflict, 'Workspace is not in migration verification mode', { phase: journal?.phase ?? null },
+      { reason: { kind: 'migration_not_verifying' } });
   }
   if (journal.releasesDir) {
     const state = releaseJournalState({
@@ -590,7 +571,7 @@ export function commitMigrationOpen(workspace: string): { opened: true; openedAt
       throw new Problem(
         PROBLEM_CODE.conflict,
         `Cannot open workspace: the release journal is not handed over (${detail}). Run \`alpacawork migrate back\` or restore the release journal.`,
-        { state },
+        { state }, { reason: { kind: 'migration_release_journal_not_handed_over', detail } },
       );
     }
   }
@@ -602,7 +583,7 @@ export function commitMigrationOpen(workspace: string): { opened: true; openedAt
     throw new Problem(
       PROBLEM_CODE.conflict,
       `Cannot open workspace: ${collisions.length} task(s) already contain migration/0.1-deliverables.md (${collisions.join(', ')})`,
-      { collisions },
+      { collisions }, { reason: { kind: 'migration_documents_already_exist', tasks: collisions.join(', ') } },
     );
   }
 

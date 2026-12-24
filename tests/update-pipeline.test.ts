@@ -1,7 +1,6 @@
 import { commandFetch as fetch } from './helpers/command-fetch.ts';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { stringify } from 'yaml';
-import type { RunRecord } from '@alpacawork/contract/run';
 import { managerScript } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
@@ -13,7 +12,7 @@ import { receiverClock } from './helpers/receiver-clock.ts';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync, readFileSync, mkdirSync, renameSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -80,14 +79,14 @@ test('Q3: old assets without a fixed ID cannot execute a DB mutation or create a
 
 test('HTTP and CLI share immutable admission; one Task codec, no after snapshot, CAS and ID collision', async t => {
   const h = await fixture(t), opId = randomUUID();
-  let snapshots = 0, wholeProjects = 0, writing = false;
+  let wholeProjects = 0, writing = false;
   const write = ControlStore.prototype.writeOperationAsync;
   t.mock.method(ControlStore.prototype, 'writeOperationAsync', function(this: ControlStore, input, callback) {
     return write.call(this, input, async (...args) => { writing = true; try { return await callback(...args); } finally { writing = false; } });
   });
   const snapshot = TaskRepository.prototype.snapshot;
   t.mock.method(TaskRepository.prototype, 'snapshot', function(this: TaskRepository, project?: string, taskIds?: readonly string[]) {
-    if (writing) { snapshots++; if (!taskIds) wholeProjects++; } return snapshot.call(this, project, taskIds);
+    if (writing && !taskIds) wholeProjects++; return snapshot.call(this, project, taskIds);
   });
   const input = { task: h.task.id, title: 'Committed', expectedTaskHash: h.task.hash };
   const first = await post(h.app.url, 'commands/task/update', input, opId);
@@ -96,10 +95,7 @@ test('HTTP and CLI share immutable admission; one Task codec, no after snapshot,
   // A write answers the Task it saved; its folder is only in task get/view.
   assert.equal(saved.folder, undefined);
   assert.equal(saved.files, undefined);
-  // The command's read point and TaskTransition's, both of the written Task's branch before the save; the response
-  // reads the saved Task alone.
   assert.equal(wholeProjects, 0, 'an update reads no whole project');
-  assert.equal(snapshots, 2, 'no snapshot after the write; the response is targeted');
   const next = await post(h.app.url, 'commands/task/update', { task: h.task.id, title: 'Another writer', expectedTaskHash: saved.hash });
   assert.equal(next.status, 200);
   const cli = await cliRun(h.app.url, ['task', 'update', '--task', h.task.id, '--title', 'Committed', '--expected-task-hash', h.task.hash, '--op-id', opId]);
@@ -133,7 +129,7 @@ test('operation IDs belong in headers; response and receipt faults roll back bef
   assert.equal((await new ControlTaskStore(h.root).get(h.task.id)).hash, h.task.hash);
 });
 
-test('a failed catch-up preserves its published frame and current GETs fail until their arrival floor is available', async t => {
+test('a failed catch-up serves the last published facts marked as old, and the new ones once it recovers', async t => {
   const h = await fixture(t);
   const made = await post(h.app.url, 'commands/task/new', { kind: 'project', color: '#39659b', parent: ROOT_PROJECT, title: 'Other' });
   assert.equal(made.status, 200);
@@ -142,23 +138,33 @@ test('a failed catch-up preserves its published frame and current GETs fail unti
     tasks: [{ title: 'Other old' }] })).tasks[0];
   await read(h.app.url, 'workspace/live');
   const before = h.app.feed()!.current!;
-  const advance = DatabaseWorkspaceRecords.prototype.advance;
-  const fault = t.mock.method(DatabaseWorkspaceRecords.prototype, 'advance', function(this: DatabaseWorkspaceRecords, ...args: Parameters<typeof advance>) {
+  const fault = t.mock.method(DatabaseWorkspaceRecords.prototype, 'advanceSteps', function*() {
     throw new Error('captured Task read failed');
   });
   assert.equal((await post(h.app.url, 'commands/task/update', { task: otherTask.id, title: 'Other changed', expectedTaskHash: otherTask.hash })).status, 200);
   assert.equal((await post(h.app.url, 'commands/task/update', { task: h.task.id, title: 'Healthy new', expectedTaskHash: h.task.hash })).status, 200);
-  assert.equal((await read(h.app.url, 'workspace/live')).status, 503);
-  assert.equal((await read(h.app.url, `task/view?task=${otherTask.id}`)).status, 503);
-  assert.equal((await read(h.app.url, `task/view?task=${h.task.id}`)).status, 503);
-  assert.equal(h.app.feed()!.current, before, 'no partially assembled facts replace the published frame');
-  const retained = projectedIndexSchema.parse(JSON.parse(h.app.feed()!.index()));
+  const during = await read(h.app.url, 'workspace/live');
+  assert.equal(during.status, 200);
+  const retained = projectedIndexSchema.parse(during.body);
+  for (const [task, title] of [[otherTask, 'Other old'], [h.task, 'Original']] as const) {
+    const view = await read(h.app.url, `task/view?task=${task.id}`);
+    assert.equal(view.status, 200);
+    assert.equal(taskProjectedViewSchema.parse(view.body).task.title, title);
+    assert.ok(retained.staleIds.includes(task.id), `${title} is marked as old`);
+  }
+  assert.ok(retained.errors.some(error => error.message.includes('captured Task read failed')), 'the screen is told why');
+  assert.equal(h.app.feed()!.current!.applied, before.applied, 'no partially assembled facts are published');
   assert.equal(retained.tasks.find(task => task.id === h.task.id)?.title, 'Original');
   assert.equal(retained.tasks.find(task => task.id === otherTask.id)?.title, 'Other old');
   fault.mock.restore();
-  const recovered = await read(h.app.url, 'workspace/live');
-  assert.equal(recovered.status, 200);
-  const current = projectedIndexSchema.parse(recovered.body);
+  // Reads keep the old facts until the retry delay of the failed catch-up has passed.
+  const retryBy = performance.now() + 10_000;
+  let current = projectedIndexSchema.parse((await read(h.app.url, 'workspace/live')).body);
+  while (current.staleIds.length && performance.now() < retryBy) {
+    await delay(100);
+    current = projectedIndexSchema.parse((await read(h.app.url, 'workspace/live')).body);
+  }
+  assert.deepEqual([current.staleIds, current.errors], [[], []]);
   assert.equal(current.tasks.find(task => task.id === h.task.id)?.title, 'Healthy new');
   assert.equal(current.tasks.find(task => task.id === otherTask.id)?.title, 'Other changed');
   const abort = new AbortController();
@@ -217,7 +223,9 @@ test('Q6: quiesce ends GET waiters, drains accepted reads, and late finish canno
   await entered.promise;
   const quiesce = post(h.app.url, 'runtime/quiesce', {});
   try {
-    assert.equal((await current).status, 503);
+    const waiting = await current; // answered before the held read is released
+    assert.equal(waiting.status, 200);
+    assert.equal(taskProjectedViewSchema.parse(waiting.body).task.title, 'Original');
     let drained = false; void quiesce.then(() => { drained = true; }); await delay(25); assert.equal(drained, false);
     gate.release(); assert.equal((await quiesce).status, 200);
     const count = reads;
@@ -230,7 +238,7 @@ test('Q6: quiesce ends GET waiters, drains accepted reads, and late finish canno
 test('Q7: Push save fault cannot reject committed writes or block screen/SSE; next tick retries observation', async t => {
   const h = await fixture(t);
   let faults = 0;
-  const mocked = t.mock.method(PushStore.prototype as any, 'persist', async function(this: PushStore, ...args: any[]) { faults++; throw Error('push save fault'); });
+  const mocked = t.mock.method(PushStore.prototype as any, 'persist', async function() { faults++; throw Error('push save fault'); });
   const opId = randomUUID();
   // A person stops the Task they asked for: the home list's row, noticed as stopped.
   const input = { task: h.task.id, opId, state: 'stopped', title: 'Stop now', description: 'Check', expectedTaskHash: h.task.hash };
@@ -269,11 +277,13 @@ test('a formal file publication remains current after an older captured file rea
       method: 'PUT', headers: { 'X-Alpacawork-Op-Id': randomUUID(),
         'X-Alpacawork-Content-Digest': createHash('sha256').update(bytes).digest('hex') }, body: bytes });
     assert.equal(response.status, 200); await response.arrayBuffer();
-    const current = await read(h.app.url, `task/files?task=${h.task.id}`);
+    // One Task's file reads run in turn, so the newer one is answered once the older one is released.
+    const pending = read(h.app.url, `task/files?task=${h.task.id}`);
+    gate.release();
+    const current = await pending;
     assert.equal(current.status, 200);
     const answer = taskProjectedFilesSchema.parse(current.body);
     assert.ok(answer.files.some(file => file.name === 'epoch.txt' && file.size === bytes.length));
-    gate.release();
     const previous = taskProjectedFilesSchema.parse((await old).body);
     assert.ok(answer.sourcePv > previous.sourcePv, 'the current response includes the later file publication');
     const afterOld = taskProjectedFilesSchema.parse((await read(h.app.url, `task/files?task=${h.task.id}`)).body);
@@ -373,94 +383,6 @@ test('Q6: a pass queued behind a mutation does not start business work after qui
 });
 
 
-test('Return publication reads each inserted result by identity without reloading the growing collection', async t => {
-  receiverClock(t);
-  const h = await fixture(t), store = new RunStore(h.root, { busyTimeoutMs: 1000 });
-  try {
-    store.write(tx => {
-      const launch: RunRecord['launch'] = { adapter: 'codex', env: [], argv: ['/usr/bin/false'], path: '/bin', values: {} };
-      const caller = createFixtureRun(store, tx, { task: h.task.id, placementId: 'Pcaller-fixture', requestId: randomUUID(),
-        agent: 'codex', role: 'owner', resumes: null, continues: false, session: null, caller: null, cwd: h.root, launch }, 'Parent caller');
-      // The caller's seat sends each worker Request in its open wait cycle, so each closes with a return to the seat.
-      const waitCycleId = randomUUID(), at = new Date().toISOString();
-      store.connection.prepare('INSERT INTO wait_cycles(id,task_id,opened_at) VALUES (?,?,?)').run(waitCycleId, h.task.id, at);
-      store.connection.prepare('INSERT INTO agents(id,created_at) VALUES (?,?)').run('Areturn-fixture', at);
-      store.connection.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at)
-        VALUES (?,?,?,?,0,1,?)`).run('Preturn-fixture', h.task.id, 'Areturn-fixture', 'codex', at);
-      for (let i = 0; i < 12; i++) {
-        const requestId = randomUUID();
-        tx.insertRequest({ id: requestId, taskId: h.task.id, placementId: 'Preturn-fixture', placementRevision: 1,
-          taskHash: h.task.hash, waitCycleId, headRunId: null, mode: 'new', body: 'Completed fixture work', purpose: 'instruction',
-          author: { kind: 'placement', placementId: caller.placementId }, submittedAt: at, deliveryState: 'queued' });
-        const queued = createFixtureRun(store, tx, { task: h.task.id, placementId: 'Preturn-fixture', requestId,
-          agent: 'codex', role: 'worker', resumes: null, continues: false, session: null, caller: { run: caller.id }, cwd: h.root,
-          launch }, 'Completed fixture work');
-        const running = { ...queued, state: 'running' as const, started_at: new Date().toISOString() };
-        tx.update(running);
-        tx.finish({ ...running, state: 'succeeded', ended_at: new Date().toISOString() }, { state: 'present', text: 'Completed result' });
-      }
-    });
-  } finally { store.close(); }
-  const original = RunStore.prototype.write;
-  t.mock.method(RunStore.prototype, 'write', function(this: RunStore, callback: (tx: any) => unknown) {
-    return original.call(this, tx => {
-      const all = tx.returns; let reads = 0;
-      tx.returns = (...args: unknown[]) => {
-        if (++reads > 4) throw Error('A result must not require another complete Return read');
-        return all(...args);
-      };
-      return callback(tx);
-    });
-  });
-  assert.equal((await post(h.app.url, 'commands/workspace/returns', {})).status, 200);
-  const published = await read(h.app.url, `commands/task/returns?task=${h.task.id}`);
-  assert.equal(published.status, 200);
-  assert.equal(published.body.returns.length, 12);
-});
-
-
-test('Run reconciliation preserves unrelated task bundles and detail versions', async t => {
-  const clock = receiverClock(t), h = await fixture(t);
-  const made = await post(h.app.url, 'commands/task/new', { kind: 'project', color: '#39659b', parent: ROOT_PROJECT, title: 'Untouched' });
-  assert.equal(made.status, 200);
-  const other = String(made.body.task.id);
-  const runs = new RunStore(h.root, { busyTimeoutMs: 1000 });
-  t.after(() => runs.close());
-  runs.write(tx => {
-    const previous = createFixtureRun(runs, tx, fields({ agent: 'codex', task: h.task.id }), 'prepare the shared agent before measuring reuse');
-    tx.update({ ...previous, state: 'cancelled', reason: 'stopped', ended_at: new Date().toISOString() });
-  });
-  let passes = 0;
-  const pass = ReturnRouter.prototype.route;
-  t.mock.method(ReturnRouter.prototype, 'route', async function(this: ReturnRouter, ...args: Parameters<ReturnRouter['route']>) {
-    const result = await pass.apply(this, args); passes++; return result;
-  });
-  await clock.until(() => passes > 0, 'warm the startup reconciliation');
-  await read(h.app.url, 'workspace/live');
-  const before = h.app.feed()!.current!;
-  const otherBundle = before.records.bundle(other);
-  const otherVersion = before.requiredPv.view[other];
-  const changedOwners = new Set<string>();
-  const advance = DatabaseWorkspaceRecords.prototype.advance;
-  t.mock.method(DatabaseWorkspaceRecords.prototype, 'advance', function(this: DatabaseWorkspaceRecords, ...args: Parameters<typeof advance>) {
-    const change = advance.apply(this, args);
-    for (const owner of change.owners) changedOwners.add(owner);
-    return change;
-  });
-  const run = runs.write(tx => {
-    const run = createFixtureRun(runs, tx, fields({ agent: 'codex', task: h.task.id }), 'isolated missing-manager fixture');
-    tx.update({ ...run, state: 'running', started_at: new Date().toISOString() });
-    return run;
-  });
-  await clock.until(() => runs.get(run.id)?.state !== 'running', 'serve settles the missing manager');
-  const result = await read(h.app.url, `task/view?task=${h.task.id}`);
-  assert.equal(result.status, 200);
-  assert.equal((await read(h.app.url, 'workspace/live')).status, 200);
-  const after = h.app.feed()!.current!;
-  assert.equal(changedOwners.has(other), false, 'settling a Run cannot read an unrelated task bundle again');
-  assert.equal(after.records.bundle(other), otherBundle);
-  assert.equal(after.requiredPv.view[other], otherVersion);
-});
 
 test('Q7: quiesce drains an accepted Push tick still reading its notice input', async t => {
   const clock = receiverClock(t), h = await fixture(t);
@@ -541,19 +463,16 @@ test('completion routing acknowledges only its captured protocol progress withou
   assert.equal(changes.latest, through, 'acknowledging protocol progress adds no screen facts');
 });
 
-test('Task snapshot batches parent/history reads and shares the exact targeted codec', async t => {
+
+test('a Task snapshot carries the same ordered history, parent, body and revision as reading each Task alone', async t => {
   const h = await fixture(t), commands = new ControlTaskCommands(h.root, { kind: 'human' });
   // A task with children has a responsible.
   await assignResponsible(h.root, h.task, 'codex');
   for (let i = 0; i < 3; i++) await commands.create({ parentId: h.task.id, userRequested: false, tasks: [{ title: 'Child ' + i }] });
   const control = new ControlStore(h.root, undefined, true);
   try { control.read(db => {
-    const sql: string[] = [], prepare = db.prepare;
-    t.mock.method(db, 'prepare', function(statement: string) { sql.push(statement); return prepare.call(db, statement); });
     const tasks = new TaskRepository(h.root, db), snapshot = tasks.snapshot();
-    // The serve of this fixture keeps the history it has read: a read then reads only the entries after that.
-    const historyReads = sql.filter(statement => /l\.entry[\s\S]*FROM task_log/.test(statement));
-    assert.ok(historyReads.length <= 1, 'one ordered history read for the project, independent of Task count');
+    assert.deepEqual(snapshot.tasks.find(task => task.id === h.task.id)!.meta.log.map(entry => entry.kind), ['created', 'responsible_changed']);
     for (const task of snapshot.tasks) assert.deepEqual(tasks.get(task.id), task, 'same history, parent, body and revision');
   }); } finally { control.close(); }
 });

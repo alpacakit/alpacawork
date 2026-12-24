@@ -1,5 +1,5 @@
-import { draftKey, updateDraft, discardDraft, useDraftStore } from '../src/features/forms/draft-store';
-import { freeze, returnReaderSubmission, outgoingKey, reconcileOutbox } from '../src/features/coordinator/editor/outbox';
+import { draftKey, updateDraft, useDraftStore } from '../src/features/forms/draft-store';
+import { cancelOutgoing, freeze, returnReaderSubmission, outgoingKey, reconcileOutbox } from '../src/features/coordinator/editor/outbox';
 import { readerTurn } from '../src/features/reader/submission';
 import { served, snapshotJson, SERVED } from './conversation-fixture';
 import { setConversationState } from './conversation-fixture';
@@ -12,16 +12,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { userTurn } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
-import type { CoordinatorMessageInput, CoordinatorResult } from "@alpacawork/contract/coordinator";
-import type { CoordinatorConversation } from "../src/data/coordinator";
 import { Reader } from "../src/features/reader/Reader";
-import { EmptyDeck } from "../src/features/reader/NextQuestion";
 import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
 import { CoordinatorInput } from "../src/features/coordinator/CoordinatorInput";
 import { TestCoordinatorCard } from "./coordinator-card-fixture";
 import { changeInputDraft, currentInputDraftDocument, useInputDraftKey } from "../src/features/coordinator/editor/draft";
 import { inlines } from "../src/features/coordinator/editor/document";
-import { useConversation } from "../src/features/coordinator/coordinator";
 import { useTitleKeys } from "../src/features/forms/title-keys";
 import type { Task } from "../src/data/types";
 import { Toaster } from "../src/components/ui/toaster";
@@ -68,6 +64,8 @@ afterEach(() => {
   for (const toast of useToasts.getState().toasts) notify.dismiss(toast.id);
   cleanup(); queryClient.clear(); vi.restoreAllMocks();
   useViewStore.getState().closeReader();
+  // A held flight is over with its page; the next case starts with none.
+  window.dispatchEvent(new Event("pagehide"));
   // Held flights never end here, so neither does a closed reader's copy going (lib/motion.ts leave).
   for (const copy of document.querySelectorAll<HTMLElement>("[data-flying-card], [data-still-copy]")) {
     let outer = copy;
@@ -77,20 +75,20 @@ afterEach(() => {
   }
 });
 
-const time = (minute: number) => `2026-09-24T09:${String(minute).padStart(2, "0")}:00Z`;
-/** A Task the user asked for, waiting on their review since `minute`: that turn is told apart by its own key. */
+const time = (ago: number) => `2026-09-24T09:${String(59 - ago).padStart(2, "0")}:00Z`;
+/** A Task the user asked for, waiting on their review since that many minutes ago: that turn is told apart by its own key. */
 const waits = (id: string, minute: number) => taskFixture({ id, title: `Question ${id}`, userRequested: true, state: "waiting",
   log: [logEntry({ userRequested: true }), logEntry({ id: "L2", kind: "reported", at: time(minute), fromState: "doing", toState: "waiting" })],
   ball: userBall("review", `${id}@${minute}`, time(minute), {}) });
 const finished = ({ task }: TaskFixture) => taskFixture({ ...task, state: "done" });
 const turnAt = ({ ball }: TaskFixture) => userTurn(ball ?? null)?.at ?? "";
 /**
- * The screen as the server sends it: what waits on the user in Your turn, the longest wait first; the rest at work or
+ * The screen as the server sends it: what waits on the user in Your turn, the latest first; the rest at work or
  * finished.
  */
 const screenOf = (tasks: TaskFixture[]) => screenData(tree({ tasks, home: homeFixture([
   ...tasks.filter(({ ball }) => !ball).map(({ task }) => ({ taskId: task.id, section: isFinished(task.state) ? "done" as const : "doing" as const })),
-  ...tasks.filter(({ ball }) => ball).sort((a, b) => turnAt(a).localeCompare(turnAt(b))).map(({ task }) => ({ taskId: task.id, section: "review" as const })),
+  ...tasks.filter(({ ball }) => ball).sort((a, b) => turnAt(b).localeCompare(turnAt(a))).map(({ task }) => ({ taskId: task.id, section: "review" as const })),
 ]) }));
 
 /**
@@ -152,12 +150,23 @@ const stop = () => {
   fireEvent.click(document.querySelector<HTMLElement>("[role=dialog] button[type=submit]")!);
 };
 const flying = () => document.querySelector<HTMLElement>("[data-flying-card]");
-/** The copy's flight, which starts only once its stamp has landed and been held to be read. */
-async function flightOf(card: Element) {
-  expect(animations.find(item => item.target === card)).toBeUndefined();
-  await waitFor(() => expect(animations.find(item => item.target === card)).toBeDefined(), { timeout: duration("base") + duration("read") + 1000 });
-  return animations.find(item => item.target === card)!;
-}
+/** How the answered card's copy goes. */
+const flightOf = (card: Element) => animations.find(item => item.target === card)!;
+
+test("the reader goes on through one automation's tasks before the rest, as the list groups them", () => {
+  const data = screenOf([waits("T1", 1), waits("T2", 2), waits("T3", 3)]);
+  for (const task of data.tasks) if (task.id !== "T2") task.madeBy = { automationId: "A4", name: "Updates", revision: 1, runNumber: 1 };
+  let order: string[] = [];
+  function Probe() { order = useReaderShelf(null, "review").waiting.map(task => task.id); return null; }
+  const view = render(<TestWorkspace data={data}><Probe /></TestWorkspace>);
+  expect(order).toEqual(["T1", "T3", "T2"]);
+  // A failed task is not a question, but where it stands places its automation's row.
+  const [failed] = data.info.home;
+  data.info.home = [...data.info.home.slice(1), { ...failed!, section: "error" }];
+  data.tasks.find(task => task.id === "T1")!.movedAt = Date.parse(time(0));
+  view.rerender(<TestWorkspace data={{ ...data }}><Probe /></TestWorkspace>);
+  expect(order).toEqual(["T3", "T2"]);
+});
 
 // Ordinary typing must not redraw the reader; the shared shelf still follows fixed submissions.
 test('reader shelf ignores editable drafts but follows submitted answer entries', async () => {
@@ -200,7 +209,8 @@ test('reader shelf ignores editable drafts but follows submitted answer entries'
   expect(renders).toBeGreaterThan(submitted);
   expect(waiting).toEqual(['T1']);
   const returned = renders;
-  act(() => { discardDraft(outgoingKey(root, requestId)); });
+  act(() => { cancelOutgoing(root, requestId, null); });
+  expect(useDraftStore.getState().entries[outgoingKey(root, requestId)]).toBeUndefined();
   expect(renders).toBeGreaterThan(returned);
   expect(waiting).toEqual(['T1']);
   cleanup();
@@ -221,12 +231,10 @@ test("the questions up next are those below the answered one, then those from th
 });
 
 test('answering follows the updated home order while the reader stays open, then wraps and finishes', async () => {
-  const tasks = [1, 2, 3].map(at => waits(`T${at}`, at));
-  const { view } = show(tasks, 'T2');
-  // A live update rearranges the same waiting turns; the open card has not changed.
-  const reordered = screenData(tree({ tasks, home: homeFixture(
-    ['T3', 'T2', 'T1'].map(taskId => ({ taskId, section: 'review' })),
-  ) }));
+  const { view } = show([1, 2, 3].map(at => waits(`T${at}`, at)), 'T2');
+  // A live update turns the order around with newer turns of the others; the open card has not changed.
+  const tasks = [3, 2, 1].map((ago, at) => waits(`T${at + 1}`, ago));
+  const reordered = screenOf(tasks);
   view.rerender(<TestWorkspace data={reordered}>{contents}</TestWorkspace>);
   expect(shown()).toBe('T2');
   approve();
@@ -234,9 +242,7 @@ test('answering follows the updated home order while the reader stays open, then
   await finish();
   // The answered row leaves the list, and a new turn takes its actual place in it.
   const arriving = waits('T4', 4);
-  const latest = screenData(tree({ tasks: [tasks[0]!, finished(tasks[1]!), tasks[2]!, arriving], home: homeFixture(
-    ['T3', 'T1', 'T4'].map(taskId => ({ taskId, section: 'review' })),
-  ) }));
+  const latest = screenOf([tasks[0]!, finished(tasks[1]!), tasks[2]!, arriving]);
   view.rerender(<TestWorkspace data={latest}>{contents}</TestWorkspace>);
   approve();
   await waitFor(() => expect(shown()).toBe('T4'));
@@ -249,7 +255,7 @@ test('answering follows the updated home order while the reader stays open, then
   expect(shown()).toBe('T3');
 });
 
-test("✔ sends Review OK to the API; once locally saved the card is stamped and flies off, and the reader is on the next question without a toast", async () => {
+test("✔ sends Review OK to the API; once locally saved the card is stamped and fades, and the reader is on the next question without a toast", async () => {
   show([waits("T1", 1), waits("T2", 2), waits("T3", 3)], "T1");
   approve();
   await waitFor(() => expect(shown()).toBe("T2"));
@@ -259,9 +265,11 @@ test("✔ sends Review OK to the API; once locally saved the card is stamped and
   const card = flying()!;
   expect(card.getAttribute("data-flying-card")).toBe("done");
   expect(card.closest('[aria-hidden="true"]')).not.toBeNull();
-  expect(card.querySelector("[data-stamp]")!.textContent).toBe("Done");
-  const flight = await flightOf(card);
-  expect(String(flight.keyframes.at(-1)!.transform)).toMatch(/^translate\(\d/);
+  expect(document.querySelector("[data-stamp]")!.textContent).toBe("Done");
+  // It goes nowhere: it fades where it is, once its stamp is drawn and has rested.
+  const flight = flightOf(card);
+  expect(flight.keyframes).toEqual([{ opacity: 0 }]);
+  expect((flight.options as KeyframeAnimationOptions).delay).toBeGreaterThanOrEqual(duration("stamp") + duration("base"));
   expect(document.querySelector("[data-toast]")).toBeNull();
 });
 
@@ -299,10 +307,6 @@ test("a ✔ the server refused (an older version) keeps the successor and offers
 });
 
 const ring = () => document.querySelector<SVGElement>("[data-answered-ring]");
-/** The page's clock stopped: a stamp's hold has all of itself still to come, so when what waits on it starts is exact. */
-const stopClock = () => vi.spyOn(performance, "now").mockReturnValue(performance.now());
-/** The ring starts once the stamp is pressed on and read, and the card is half flung off (styles.css, Stamp). */
-const ringStart = () => duration("stamp") + duration("read") + duration("fling") / 2;
 const fills = () => animations.filter(item => item.target.matches("[data-ring-piece]"));
 
 test("the last admitted answer completes immediately while the HTTP result is pending, and its animation never restarts at confirmation", async () => {
@@ -318,7 +322,7 @@ test("the last admitted answer completes immediately while the HTTP result is pe
   expect(shown()).toBe("T1");
   expect(flying()).toBeTruthy();
   expect(document.querySelector("[data-answered-count]")!.textContent).toBe("1 done");
-  // One answer, one piece: it fills, then the tick draws and the ring settles; all after the stamp is read and the card half gone.
+  // One answer, one piece: it fills, then the tick draws and the ring settles; all after the stamp has gone.
   expect(ring()!.getAttribute("data-answered-ring")).toBe("1");
   expect(fills()).toHaveLength(1);
   expect(animations.some(item => item.target.matches("[data-answered-ring] path") && item.keyframes.at(-1)!.strokeDashoffset === 0)).toBe(true);
@@ -327,46 +331,6 @@ test("the last admitted answer completes immediately while the HTTP result is pe
   expect(document.activeElement).toBe(close);
   fireEvent.click(close);
   expect(useViewStore.getState().reader.open).toBe(false);
-});
-
-test("the ring has a piece for each answer of the sitting, filled one after another, and the count says how each was answered", async () => {
-  show([waits("T1", 1), waits("T2", 2), waits("T3", 3)], "T1");
-  stopClock();
-  approve();
-  await waitFor(() => expect(shown()).toBe("T2"));
-  stop();
-  await waitFor(() => expect(shown()).toBe("T3"));
-  approve();
-  await waitFor(() => expect(useSitting.getState().emptied?.taskId).toBe("T3"));
-  expect(intents()).toEqual([["T1", "done"], ["T2", "stopped"], ["T3", "done"]]);
-  await screen.findByText(i18n.t("reader:nextQuestion.allAnswered"));
-  expect(confirmedAnswers()).toEqual([]);
-  expect(document.querySelector("[data-answered-count]")!.textContent).toBe("2 done · 1 stopped");
-  expect(ring()!.getAttribute("data-answered-ring")).toBe("3");
-  // It starts once the last stamp has been held to be read and the card is half gone (half of fling); the clock is
-  // stopped, so all of that hold is still to come. The pieces follow each other by fast at most, all within two slow
-  // lengths; every part is hidden before its turn and stays after it.
-  const step = Math.min(duration("fast"), (duration("slow") * 2 - duration("base")) / 2);
-  const options = (item: Animation) => item.options as KeyframeAnimationOptions;
-  const start = options(fills()[0]!).delay as number;
-  expect(start).toBe(ringStart());
-  expect(fills().map(item => options(item).delay)).toEqual([start, start + step, start + step * 2]);
-  const full = start + step * 2 + duration("base");
-  const tick = animations.find(item => item.target.matches("[data-answered-ring] path"))!;
-  expect(options(tick).delay).toBe(full);
-  const words = animations.filter(item => item.target.closest("[data-empty-deck]") && !item.target.closest("svg"));
-  expect(words.map(item => options(item).delay)).toEqual([full + duration("fast"), full + duration("fast") * 2]);
-  expect([...fills(), tick].map(item => options(item).fill)).toEqual(["both", "both", "both", "both"]);
-  expect(words.map(item => options(item).fill)).toEqual(["backwards", "backwards"]);
-  // Each piece grows from nothing to its length; the tick draws from nothing to whole; the words rise from hidden to shown.
-  for (const piece of fills()) {
-    const [from, to] = piece.keyframes.map(frame => String(frame.strokeDasharray).split(" ").map(Number));
-    expect(from![0]).toBe(0);
-    expect(to![0]).toBeGreaterThan(0);
-    expect(to![0]! + to![1]!).toBeCloseTo(from![1]!);
-  }
-  expect(tick.keyframes.map(frame => frame.strokeDashoffset)).toEqual([1, 0]);
-  for (const each of words) expect(each.keyframes.map(frame => frame.opacity)).toEqual([0, 1]);
 });
 
 /** The reader on `last`, with the sitting at its end: `answered` were answered here, all with `kind`. */
@@ -379,31 +343,6 @@ function ended(answered: string[], kind: Answer = "done") {
     projectDepartures();
   });
 }
-
-test("up to 24 answers the ring has a piece for each; past that it is one whole ring, and the count still says how many", () => {
-  ended(Array.from({ length: 24 }, (_, at) => `T${at + 1}`));
-  expect(ring()!.getAttribute("data-answered-ring")).toBe("24");
-  expect(document.querySelectorAll("[data-ring-piece]")).toHaveLength(24);
-  // However many pieces, the last is full within two slow lengths of the first.
-  const filling = fills().map(item => (item.options as KeyframeAnimationOptions).delay as number);
-  expect(filling.at(-1)! + duration("base") - filling[0]!).toBeLessThanOrEqual(duration("slow") * 2);
-  cleanup(); useViewStore.getState().closeReader();
-  ended(Array.from({ length: 25 }, (_, at) => `T${at + 1}`));
-  expect(ring()!.getAttribute("data-answered-ring")).toBe("1");
-  expect(document.querySelectorAll("[data-ring-piece]")).toHaveLength(1);
-  expect(document.querySelector("[data-answered-count]")!.textContent).toBe("25 done");
-});
-
-test("a later refused operation cancels completion and leaves recovery to the existing notice", () => {
-  ended(["T1", "T2"]);
-  act(() => {
-    useSitting.setState(state => ({ departures: { ...state.departures, ["T1"]: { ...state.departures["T1"]!, status: () => "refused" } } }));
-    projectDepartures();
-  });
-  expect(screen.queryByText(i18n.t("reader:nextQuestion.allAnswered"))).toBeNull();
-  expect(document.querySelector('[data-empty-deck]')).toBeNull();
-  expect(useSitting.getState()).toMatchObject({ emptied: null });
-});
 
 test('an admitted last press that is refused later takes back completion and offers exactly one existing recovery entrance', async () => {
   show([waits('T1', 1)], 'T1');
@@ -418,39 +357,6 @@ test('an admitted last press that is refused later takes back completion and off
   expect(useSitting.getState().emptied).toBeNull();
 });
 
-test('remounting the completed display does not replay the consumed animation', () => {
-  ended(['T1']);
-  const before = fills().length;
-  cleanup();
-  render(<EmptyDeck taskId="T1" />);
-  expect(ring()).toBeTruthy();
-  expect(fills()).toHaveLength(before);
-});
-
-test('a new question after completion clears the display without a second animation', async () => {
-  const tasks = [waits('T1', 1)];
-  const { view } = show(tasks, 'T1');
-  approve();
-  await screen.findByText(i18n.t('reader:nextQuestion.allAnswered'));
-  const before = fills().length;
-  publish(view, [...tasks, waits('T2', 2)]);
-  await waitFor(() => expect(ring()).toBeNull());
-  expect(shown()).toBe('T1');
-  expect(fills()).toHaveLength(before);
-  await finish();
-  expect(ring()).toBeNull();
-});
-
-test("an arrival above the open last row is next when the current list wraps", async () => {
-  const tasks = [waits("T1", 1), waits("T2", 2)];
-  const { view } = show(tasks, "T2");
-  // T9 waited longest by the clock, so the server lists it first; it arrived after the sitting began.
-  publish(view, [...tasks, waits("T9", 0)]);
-  approve();
-  // The current list is T9, T1, T2, so answering its last row wraps to T9.
-  await waitFor(() => expect(shown()).toBe("T9"));
-});
-
 test("with reduced motion the stamp shows on a card that only fades, and a refusal does not shake", async () => {
   const restore = reduce(true);
   try {
@@ -458,48 +364,12 @@ test("with reduced motion the stamp shows on a card that only fades, and a refus
     show(tasks, "T1");
     approve();
     await waitFor(() => expect(shown()).toBe("T2"));
-    const flight = await flightOf(flying()!);
+    const flight = flightOf(flying()!);
     expect(flight.keyframes.every(frame => frame.transform === undefined)).toBe(true);
     // The stamp does not grow either: it is there, fading in.
     const stamp = animations.find(item => item.target.matches("[data-stamp]"))!;
     expect(stamp.keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }]);
-    expect(flight.keyframes.map(frame => frame.opacity)).toEqual([1, 0]);
-  } finally { restore(); }
-});
-
-test("with reduced motion a refusal does not shake the reader", async () => {
-  const restore = reduce(true);
-  try {
-    show([waits("T1", 1), waits("T2", 2)], "T1");
-    outcome = refused;
-    approve();
-    await finish();
-    // The refusal has been taken in once its notice is up.
-    await waitFor(() => expect(document.querySelector("[data-toast]")).toBeTruthy());
-    // The reader only faded in when it opened; nothing moves it.
-    expect(animations.filter(item => item.target.matches("aside[data-reader-mode]")
-      && item.keyframes.some(frame => "transform" in frame || "translate" in frame))).toEqual([]);
-  } finally { restore(); }
-});
-
-test("with reduced motion the answered card's ring, words and Close only fade in, and nothing fills or bounces", async () => {
-  const restore = reduce(true);
-  try {
-    show([waits("T1", 1)], "T1");
-    stopClock();
-    approve();
-    await waitFor(() => expect(useSitting.getState().emptied?.taskId).toBe("T1"));
-    await finish();
-    await screen.findByText(i18n.t("reader:nextQuestion.allAnswered"));
-    expect(fills()).toEqual([]);
-    // The ring, the words and Close each fade in, from hidden to shown, once the stamp is read and the card half gone; nothing else moves.
-    const deckBox = document.querySelector("[data-empty-deck]")!;
-    const shown = animations.filter(item => item.target.closest("[data-empty-deck]"));
-    expect(shown.map(item => item.target)).toEqual([...deckBox.children]);
-    for (const item of shown) {
-      expect(item.keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }]);
-      expect(item.options).toMatchObject({ delay: ringStart(), fill: "backwards" });
-    }
+    expect(flight.keyframes.map(frame => frame.opacity)).toEqual([0]);
   } finally { restore(); }
 });
 
@@ -512,15 +382,13 @@ test("a question answered elsewhere leaves the reader where it is", () => {
   expect(flying()).toBeNull();
 });
 
-test("Stop from the state form is an answer too: once serve holds it, the card is stamped Stop and falls down", async () => {
+test("Stop from the state form is an answer too: once serve holds it, the card is stamped Stop", async () => {
   show([waits("T1", 1), waits("T2", 2)], "T1");
   stop();
   await waitFor(() => expect(shown()).toBe("T2"));
   expect(intents()).toEqual([["T1", "stopped"]]);
-  const card = flying()!;
-  expect(card.getAttribute("data-flying-card")).toBe("stop");
-  expect(card.querySelector("[data-stamp]")!.textContent).toBe("Stop");
-  expect(String((await flightOf(card)).keyframes.at(-1)!.transform)).toMatch(/^translate\(0px, \d/);
+  expect(flying()!.getAttribute("data-flying-card")).toBe("stop");
+  expect(document.querySelector("[data-stamp]")!.textContent).toBe("Stop");
 });
 
 /** A list row's title with its keys (R opens the general state report), as the tree draws it. */

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { FormProvider, useFormState, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { ChangeReasonField } from "@/components/settings/ChangeReasonField";
 import { Message } from "@/components/ui/message";
 import { ReadFailure } from "@/components/ui/loadable";
 import { useWorkspaceInfo } from "@/data/queries";
@@ -10,6 +11,7 @@ import { problemText } from "@/features/forms/problem-text";
 import { ProjectLocationRow, ProjectNameRow, ProjectPolicySection } from "@/features/panels/ProjectSettings";
 import { SettingsSaveError } from "@/features/panels/SettingsSaveError";
 import { useProjectSave, type Project } from "@/features/panels/use-project-save";
+import { projectPolicyChanged } from "@/features/panels/settings-draft";
 import { FailureLine, StepButtons } from "./parts";
 
 /**
@@ -47,10 +49,12 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
   onBack?: () => void; onFinish: (save?: () => Promise<boolean>) => Promise<void>;
 }) {
   const { t } = useTranslation("setup");
-  const { form, base, query, tasksSchema, busy: saving, unconfirmed, unproven, blocked, writeDisabled, reread } = useProjectSave(project);
+  const { form, base, query, tasksSchema, busy: saving, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason } = useProjectSave(project);
   const { isDirty, isSubmitting } = useFormState({ control: form.control });
   const title = useWatch({ control: form.control, name: "title" }) ?? "";
+  const policy = useWatch({ control: form.control, name: "policy" }) ?? "";
   const hasDraft = base !== null;
+  const policyChanged = base !== null && projectPolicyChanged(base.draft, { policy });
   const failedReads = hasDraft ? [] : [query, tasksSchema].filter(read => read.isError);
   const loading = !hasDraft && failedReads.length === 0;
   const loadingText = t("loading", { ns: "ui" });
@@ -59,14 +63,19 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
     <div data-setup-panel="project">
       <span role="status" className="sr-only">{loading && loadingText}</span>
       {/* Settings' own rows, each stacked (its name, its hint, then the control): the panel is narrower than Settings. */}
-      <fieldset disabled={!hasDraft || working} className="m-0 -mt-3 min-w-0 border-0 p-0 [&_[data-slot=setting-row]]:grid-cols-1 [&_[data-slot=setting-row]]:gap-y-2 [&_[data-slot=setting-row]:first-child]:border-t-0 [&_#project-policy]:min-h-40">
-        <ProjectNameRow preview={hasDraft ? undefined : project.title} />
-        <ProjectLocationRow project={project} projects={projects} preview={hasDraft ? undefined : project.cwd ?? ""}
-          rootHint={path => t("project.cwdHint", { path })} />
+      <fieldset disabled={!hasDraft || working} className="m-0 min-w-0 border-0 p-0">
+        {/* Like the other steps' lists, the first row has no room above it: the step's heading keeps that. */}
+        <div className="row-lines [&>:first-child]:pt-0">
+          <ProjectNameRow stacked preview={hasDraft ? undefined : project.title} />
+          <ProjectLocationRow stacked project={project} projects={projects} preview={hasDraft ? undefined : project.cwd ?? ""}
+            rootHint={path => t("project.cwdHint", { path })} />
+        </div>
         <div className="mt-8" />
-        <ProjectPolicySection project={project} projects={projects} note={t("project.policyNote")}
+        <ProjectPolicySection short project={project} projects={projects} note={t("project.policyNote")}
           unread={hasDraft ? undefined : loading ? loadingText : "—"} />
       </fieldset>
+      {policyChanged && <ChangeReasonField id="setup-project-reason" className="mt-4"
+        value={reason} onChange={setReason} disabled={!hasDraft || working} />}
       {hasDraft && <SettingsSaveError form={form} reread={reread} rereadLabel={t("project.reread")} unconfirmed={unconfirmed} unproven={unproven} />}
       <StepButtons back={onBack && { onClick: onBack, disabled: working }}
         failure={failedReads.length > 0 ? <ReadFailure className="mb-3" what={t("project.title")} error={failedReads[0]!.error}

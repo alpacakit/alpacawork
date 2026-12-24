@@ -39,7 +39,6 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'automation.versions': [{ label: 'Read saved versions', action: { name: 'automation.versions' } }],
   'automation destination.list': [{ label: 'Read named destinations', action: { name: 'automation.destination.list' } }],
   'automation.save': [{ label: 'Save version', action: { name: 'automation.save' } }],
-  'automation.review': [{ label: 'Review version', action: { name: 'automation.review' } }],
   'automation.rename': [{ label: 'Rename', action: { name: 'automation.rename' } }],
   'automation.get': [{ label: 'Read automation', action: { name: 'automation.get' } }],
   'automation.list': [{ label: 'List automations', action: { name: 'automation.list' } }],
@@ -50,6 +49,8 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'automation.try': [{ label: 'Try an automation', action: { name: 'automation.try' } }],
   'automation.new': [{ label: 'Create draft', action: { name: 'automation.new' } }],
   'automation.enable': [{ label: 'Enable', action: { name: 'automation.enable' } }],
+  'automation approval.set': [{ label: 'Set one automation\'s edit approval mode', action: { name: 'automation.approval.set' } }],
+  'automation result.set': [{ label: 'Choose how results are told', action: { name: 'automation.result.set' } }],
   'automation.disable': [{ label: 'Disable', action: { name: 'automation.disable' } }],
   'automation.restore': [{ label: 'Restore a saved version as the draft', action: { name: 'automation.restore' } }],
   'automation.signal': [{ label: 'Send signal', action: { name: 'automation.signal' } }],
@@ -65,6 +66,7 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'automation run.stop': [{ label: 'Stop a run', action: { name: 'automation.run.stop' } }],
   'automation run.now': [{ label: 'Run once now', action: { name: 'automation.run.now' } }],
   'automation.delete': [{ label: 'Delete', action: { name: 'automation.delete' } }],
+  'analysis.rebuild': [{ label: 'Rebuild the workspace analysis', action: { name: 'admin' } }],
   'analysis.tasks': readTree, 'analysis.usage': readTree,
   'analysis.list': readTree, 'analysis.task': readTree, 'analysis.turns': readTree,
   'analysis.changes': readTree, 'analysis.trace': readUp, 'analysis.findings': readUp, 'analysis.at': readUp,
@@ -73,6 +75,7 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'model rules.get': [{ label: 'Read workspace roots', action: { name: 'task.list' } }, ...readUp],
   'model rules.preview': [{ label: 'Preview the workspace coordinator', action: { name: 'task.list' } }, ...readUp],
   'model rules.set': [{ label: 'Append rule versions', action: { name: 'model.rules.write' } }],
+  'model rules.delete': [{ label: 'Delete a work row', action: { name: 'model.rules.write' } }],
   'model rules.restore': [{ label: 'Restore an earlier version', action: { name: 'model.rules.write' } }],
   'task.file-put': [...file, projectAddonFile], 'task.attachment-put': file, 'task.attachment-remove': file, 'task.attachment-move': file,
   'task.new': [
@@ -83,7 +86,7 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   ],
   'task.update': [
     example('task.update', '--title / --values-file / --analysis-subject', { title: 'Title', values: {}, analysisSubject: { kind: 'cause', key: 'idle' } }),
-    example('task.update', '--cwd / --color / --from-user / --no-from-user', { cwd: '', color: '#39659b', fromUser: false }),
+    example('task.update', '--cwd / --color / --alias / --from-user / --no-from-user', { cwd: '', color: '#39659b', alias: 'AW', fromUser: false }),
   ],
   'task.report': [
     example('task.report', '--withdraw <id> (question\'s Task)', { withdraw: 'Q1' }),
@@ -143,10 +146,17 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'agent.release': [example('agent.release', 'Responsible placement', {}, { worker: false }),
     example('agent.release', 'Member placement', {}, { worker: true })],
   'run.stop': [example('run.stop', 'Target Run\'s Task')],
+  'config.refresh-models': [{ label: 'Refresh model lists', action: { name: 'config.inspect' } }],
   'config.inspect': [{ label: 'Inspect executables', action: { name: 'config.inspect' } }],
   'config.set': [{ label: 'Change configuration', action: { name: 'config.set' } }],
-  'settings.get': [{ label: 'Read the person\'s settings', action: { name: 'settings.read' } }],
-  'settings.set': [{ label: 'Save one of the person\'s settings', action: { name: 'settings.set' } }],
+  'settings.get': [{ label: 'Read the person\'s settings and notification choices', action: { name: 'settings.read' } },
+    { label: 'Read automations.edit_approval and limits.*', action: { name: 'scoped-settings.read' } }],
+  'settings.set': [{ label: 'Save one of the person\'s settings', action: { name: 'settings.set' } },
+    { label: 'Save push.* or limits.* (workspace-wide or --project)', action: { name: 'scoped-settings.set' } },
+    { label: 'Save automations.edit_approval', action: { name: 'scoped-settings.set.person' } }],
+  'scoped-settings.get': [{ label: 'Read the settings a project can decide', action: { name: 'scoped-settings.read' } }],
+  'scoped-settings.set': [{ label: 'Save push.* or limits.*', action: { name: 'scoped-settings.set' } },
+    { label: 'Save automations.edit_approval', action: { name: 'scoped-settings.set.person' } }],
   'coordinator message.set': [{ label: 'Set the Tasks of a message', action: { name: 'coordinator.message' } }],
   'checklist.list': readUp, 'checklist.get': readUp, 'task checklist.get': read,
   'checklist.set': [{ label: 'Register a check in this project, or change one of its checks (--check)', action: { name: 'check.register' } },
@@ -162,8 +172,8 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
     ['deliverable.' + name, [{ label: 'Write a task deliverable', action: { name: 'deliverable.write' } }]])),
   ...Object.fromEntries(['add', 'exclude', 'reopen', 'link'].map(name =>
     ['task checklist.' + name, [{ label: 'Manage the task checklist', action: { name: 'checklist.manage' } }]])),
-  ...Object.fromEntries(['ok', 'ng', 'test'].map(name =>
-    ['task checklist.' + name, [{ label: 'Send a result', action: { name: 'checklist.result' } }]])),
+  ...Object.fromEntries(['start', 'ok', 'ng', 'test'].map(name =>
+    ['task checklist.' + name, [{ label: name === 'start' ? 'Record the start of a check' : 'Send a result', action: { name: 'checklist.result' } }]])),
   'snippet.list': [{ label: 'List or search snippets', action: { name: 'snippet.list' } }],
   'snippet.get': [{ label: 'Read the full text of snippets', action: { name: 'snippet.read' } }],
   'snippet.set': [{ label: 'Add a snippet', action: { name: 'snippet.add' } },
@@ -187,7 +197,7 @@ const automationCoordinator = (projectId: string): Caller => ({
 });
 const callers = {
   human: { kind: 'human' }, coordinator: { kind: 'coordinator', source: 'claude', conversation: 'S1' },
-  screenCoordinator: { kind: 'coordinator', source: 'screen', provider: 'claude', conversation: 'S1', runId: 'R1' },
+  screenCoordinator: { kind: 'coordinator', source: 'screen', conversation: 'S1', runId: 'R1' },
   own: run('T3'), parent: run('T2'), member: run('T3', true), other: run('T4'), asked: run('T5'), foreign: run('T20'),
   automationAgent: automationAgent('T1'),
   automationAgentForeign: automationAgent('T10'),
@@ -311,7 +321,8 @@ export function accessHelp(command: string): string {
   if (command === 'task.update') lines.push('  Every changed field must be allowed.');
   if (['automation.get', 'automation.list', 'automation.calendar', 'automation run.list', 'automation run.get', 'automation.preview'].includes(command))
     lines.push('  A Run reads automations and runs only in its own project.');
-  if (command.startsWith('analysis.')) lines.push("  A Run's analysis is restricted to its own project.");
+  if (command === 'settings.get') lines.push('  A Run reads only the workspace-wide values and its own project\'s.');
+  if (command.startsWith('analysis.') && command !== 'analysis.rebuild') lines.push("  A Run's analysis is restricted to its own project.");
   if (command === 'task.list') lines.push('  A Run\'s tree is restricted to its own project.');
   if (command === 'run.list') lines.push('  A Run lists only its own project\'s Task Runs, and its --under must be in that project. ' +
     'A person or the coordinator lists the whole workspace, the coordinator conversation\'s Runs included unless --under is given.');
@@ -321,7 +332,7 @@ export function accessHelp(command: string): string {
 }
 
 /** Exhaustiveness evidence: every real act is explained by a CLI example, or explicitly has no CLI. */
-const nonCliActs: readonly Act[] = ['automation.operate', 'screen', 'coordinator.screen', 'coordinator.memo', 'runtime', 'update.review', 'update.confirm', 'update.cancel', 'update.automatic', 'update.check'];
+const nonCliActs: readonly Act[] = ['automation.operate', 'automation.result.read', 'sdk.write', 'screen', 'coordinator.screen', 'coordinator.memo', 'runtime', 'update.review', 'update.confirm', 'update.cancel', 'update.automatic', 'update.check'];
 export function describedActs(): Act[] {
   const result = new Set<Act>(nonCliActs);
   for (const examples of Object.values(accessExamples)) for (const item of examples)

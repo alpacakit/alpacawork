@@ -25,7 +25,7 @@ import { taskFileRoute } from '@alpacawork/contract/task-file-route';
 import type { ReadRunRecord } from '@alpacawork/contract/run';
 import { isRunEnded, compareRunIds, hasContinuableSession } from '@alpacawork/contract/run';
 import { byTaskNumber } from '@alpacawork/contract/moved';
-import { openQuestions, questionReplacement, questionsOf, type AskedLog, type TaskKind, type TaskLog,
+import { questionReplacement, questionsOf, type TaskKind, type TaskLog,
   type TaskState, type TaskValues } from '@alpacawork/raw';
 import { valuesText } from '@alpacawork/contract';
 import { schemaFor, type TaskFields } from './task-values-store.js';
@@ -85,7 +85,7 @@ function lastContext(source: Pick<ControlSource, 'root' | 'runRecords'>, head: R
   }
   return null;
 }
-function readWords(root: string, messages: readonly string[], question?: string): Words {
+export function readWords(root: string, messages: readonly string[], question?: string): Words {
   if (!messages.length && question === undefined) return NO_WORDS;
   return readControl(root, db => {
     const rows = question === undefined ? [] : db.prepare(`SELECT log_id, text FROM log_texts
@@ -95,14 +95,7 @@ function readWords(root: string, messages: readonly string[], question?: string)
   });
 }
 
-/** Every Task of the workspace with every word its views read but a question's text. */
-export async function readControlSource(root: string): Promise<ControlSource> {
-  const snapshot = await new ControlTaskStore(root).snapshot();
-  return sourceFromSnapshot(root, snapshot, null,
-    readWords(root, markMessages(snapshot.tasks.map(task => task.meta.log))));
-}
-
-function sourceFromSnapshot(root: string, snapshot: ControlSnapshot<TaskValues | undefined>, scope: string | null,
+export function sourceFromSnapshot(root: string, snapshot: ControlSnapshot<TaskValues | undefined>, scope: string | null,
   words: Words, taskIds?: readonly string[], estimatesScope: string | null = scope): ControlSource {
   const view = controlSnapshotView(snapshot);
   const tree = new TaskTree(snapshot.tasks);
@@ -329,11 +322,14 @@ export function matchesTaskText(text: string, fields: readonly string[]): boolea
   return fields.some(value => value.toLocaleLowerCase().includes(needle));
 }
 
-/** The first line of `source` with `text` in it (matched as matchesTaskText), cut to about 80 characters around it. */
+/**
+ * The first line of `source` with `text` in it (matched as matchesTaskText), cut to about 80 characters from shortly
+ * before it: a narrow screen shows the line's start only.
+ */
 export function lineInText(text: string, source: string): string {
   const needle = text.toLocaleLowerCase();
   const line = source.split('\n').find(each => each.toLocaleLowerCase().includes(needle))?.trim() ?? '';
-  const from = Math.max(0, line.toLocaleLowerCase().indexOf(needle) - 30);
+  const from = Math.max(0, line.toLocaleLowerCase().indexOf(needle) - 8);
   return `${from > 0 ? '…' : ''}${line.slice(from, from + 80)}${from + 80 < line.length ? '…' : ''}`;
 }
 

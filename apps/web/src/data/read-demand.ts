@@ -7,12 +7,14 @@ type Query = QueryRecord<any, any, any, any>;
  * for it), or the next page below what is held (`older`). A Query runs one execution at a time, so a History window
  * gets one request at a time: a demand that arrives during an execution is served by the next one.
  */
-type ReadPlan = { kind: 'full'; depth: number } | { kind: 'older'; before: string; depth: number };
+export type HistoryPosition = { kind: 'latest' } | { kind: 'at'; cursor: string };
+type ReadPlan = { kind: 'full'; depth: number; position?: HistoryPosition } | { kind: 'older'; before: string; depth: number };
 export type ReadExecution = { through: number; recovery: number; plan: ReadPlan };
 type NeedState = {
   requested: number; served: number; failedThrough: number; recovery: number; recovered: number;
   fullThrough: number; projected?: { through: number; requiredPv: number };
   older?: { through: number; before: string; depth: number };
+  position?: { through: number; target: HistoryPosition };
   running?: ReadExecution; failedPlan?: ReadPlan;
   waiters: { through: number; settle: () => void }[];
 };
@@ -23,7 +25,6 @@ const stateFor = (query: Query) => {
   return state;
 };
 const fullReadPending = (state: NeedState) => Math.max(state.fullThrough, state.projected?.through ?? 0) > state.served;
-export const readDemandStamp = (query: Query) => stateFor(query).requested;
 export const readDemandPending = (query: Query) => stateFor(query).requested > stateFor(query).served;
 /** A missing older page owes acquisition without making the already acquired head out of date. */
 export const readFreshnessPending = (query: Query) => {
@@ -47,6 +48,14 @@ export function requestRead(query: Query, requiredPv?: number) {
   if (query.state.isInvalidated) query.setState({}); else query.invalidate();
   return through;
 }
+/** Positions replace the range; a page queued for the previous range no longer applies. */
+export function requestHistoryPosition(query: Query, target: HistoryPosition) {
+  const s = stateFor(query);
+  s.older = undefined;
+  s.failedPlan = undefined;
+  s.position = { through: s.requested + 1, target };
+  requestRead(query);
+}
 /** Translate native History invalidation once; application requests already have their own generation. */
 export function noteReadInvalidation(query: Query) {
   if (query.queryKey[0] === 'task-history' && !readDemandReady(query)) requestRead(query);
@@ -55,6 +64,7 @@ export function requestReadRecovery(query: Query) {
   const s = stateFor(query); s.recovery++;
   // Preserve a failed older cursor. A failed full read needs a new full acquisition.
   if (s.failedPlan?.kind === 'older' && s.older) { s.older.through = ++s.requested; query.invalidate(); }
+  else if (s.failedPlan?.kind === 'full' && s.failedPlan.position) requestHistoryPosition(query, s.failedPlan.position);
   else requestRead(query);
   s.failedPlan = undefined;
 }
@@ -89,7 +99,8 @@ export function planRead(query: Query): ReadExecution {
   const depth = Math.max(1, pages?.length ?? 1, historyWindow && s.requested > s.failedThrough ? s.older?.depth ?? 1 : 1);
   const readOlder = appending || historyWindow && !headPending && s.requested > s.failedThrough && !!pages?.length;
   const plan: ReadPlan = s.older && readOlder
-    ? { kind: 'older', before: s.older.before, depth: s.older.depth } : { kind: 'full', depth };
+    ? { kind: 'older', before: s.older.before, depth: s.older.depth } : { kind: 'full', depth,
+      ...(s.position && s.position.through <= through ? { position: s.position.target } : {}) };
   const run = { through, recovery, plan };
   s.running = run;
   return run;
@@ -111,6 +122,7 @@ export function completeReadDemand(query: Query, run: ReadExecution, sourcePv?: 
     if (s.projected && s.projected.through <= through) s.projected = undefined;
   }
   s.served = Math.max(s.served, through); s.recovered = Math.max(s.recovered, run.recovery);
+  if (s.position && s.position.through <= run.through) s.position = undefined;
   // A History window's wider read waits for the newer one to land, then follows as its own demand.
   if (query.queryKey[0] === 'task-history' && run.plan.kind === 'full' && s.older) {
     const was = s.older.through; s.older.through = ++s.requested;
@@ -127,6 +139,7 @@ export function completeReadDemand(query: Query, run: ReadExecution, sourcePv?: 
 export function failReadDemand(query: Query, run = stateFor(query).running) {
   if (!run) return;
   const s = stateFor(query);
+  if (s.position && s.position.through <= run.through) s.position = undefined;
   s.failedThrough = Math.max(s.failedThrough, run.through); s.recovered = Math.max(s.recovered, run.recovery); s.failedPlan = run.plan;
   if (s.running === run) s.running = undefined;
   settle(s, run.through);

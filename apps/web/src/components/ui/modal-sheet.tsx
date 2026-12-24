@@ -1,12 +1,13 @@
 import * as React from "react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useTranslation } from "react-i18next";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { giveFocusBackLater } from "@/lib/focus-return";
 import { useCloseOnBack } from "@/lib/close-on-back";
 import { BottomSheetFrame, SheetGrip, SheetScrollRoom, useBottomSheet } from "./bottom-sheet";
 import { cn } from "@/lib/utils";
-import { Button, HEAD_MARK } from "./button";
+import { Button } from "./button";
 import { Icon } from "./icon";
 import { keepFocusInSurface, ModalSurface, SurfaceScrim, useIsolatedSurface } from "./surface-scrim";
 
@@ -22,7 +23,7 @@ export const SHEET_HEADING = "mb-2 text-base font-semibold [overflow-wrap:anywhe
  *
  * It takes its content's height, up to most of the screen.
  */
-export function ModalSheet({ open, onOpenChange, label, heading, returnTo, takeFocus, children }: {
+export function ModalSheet({ open, onOpenChange, label, heading, returnTo, takeFocus, onInteractOutside, children }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The sheet's name for a reader, when `heading` draws no words of its own. */
@@ -32,6 +33,7 @@ export function ModalSheet({ open, onOpenChange, label, heading, returnTo, takeF
   returnTo: React.RefObject<readonly Element[]>;
   /** Takes the opening focus itself (returning true), as a sheet that opens on a chosen row does. */
   takeFocus?: (event: Event) => boolean;
+  onInteractOutside?: React.ComponentProps<typeof DialogPrimitive.Content>["onInteractOutside"];
   children: React.ReactNode;
 }) {
   const close = React.useCallback(() => onOpenChange(false), [onOpenChange]);
@@ -41,7 +43,8 @@ export function ModalSheet({ open, onOpenChange, label, heading, returnTo, takeF
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange} modal={false}>
       {open && <DialogPrimitive.Portal>
         <SurfaceScrim slot="sheet-overlay" className="bg-dim" />
-        <SheetContent onOpenChange={onOpenChange} label={label} heading={heading} returnTo={returnTo} takeFocus={takeFocus}>{children}</SheetContent>
+        <SheetContent onOpenChange={onOpenChange} label={label} heading={heading} returnTo={returnTo} takeFocus={takeFocus}
+          onInteractOutside={onInteractOutside}>{children}</SheetContent>
       </DialogPrimitive.Portal>}
     </DialogPrimitive.Root>
   );
@@ -50,12 +53,13 @@ export function ModalSheet({ open, onOpenChange, label, heading, returnTo, takeF
 const preventAutoFocus = (event: Event) => { event.preventDefault(); };
 
 /** The sheet's surface behavior and the shared frame's height and motion. The caller's parts stand inside its frame. */
-function SheetContent({ onOpenChange, label, heading, returnTo, takeFocus, children }: {
+function SheetContent({ onOpenChange, label, heading, returnTo, takeFocus, onInteractOutside, children }: {
   onOpenChange: (open: boolean) => void;
   label: string;
   heading?: React.ReactNode;
   returnTo: React.RefObject<readonly Element[]>;
   takeFocus?: (event: Event) => boolean;
+  onInteractOutside?: React.ComponentProps<typeof DialogPrimitive.Content>["onInteractOutside"];
   children: React.ReactNode;
 }) {
   const { t } = useTranslation();
@@ -72,24 +76,25 @@ function SheetContent({ onOpenChange, label, heading, returnTo, takeFocus, child
       }}
     >
       <DialogPrimitive.Content asChild aria-describedby={undefined} aria-modal="true"
+        onInteractOutside={onInteractOutside}
         onFocusOutside={keepFocusInSurface}
         onOpenAutoFocus={preventAutoFocus}
         onCloseAutoFocus={preventAutoFocus}>
         <BottomSheetFrame {...isolated} whole={whole} data-slot="sheet"
           data-sheet-fit={control.height === null || undefined}
-          className="z-(--layer-dialog) flex flex-col border-t border-lit-line bg-raised pb-(--screen-foot) text-ink outline-none
+          className="pane-sheet z-(--layer-dialog) flex flex-col border-t border-lit-line surface-raised pb-(--screen-foot) text-ink outline-none
             [&[data-sheet-fit]:not([data-sheet-held])]:max-h-[80dvh] data-whole:border-transparent data-whole:pt-(--screen-top)">
           <SheetGrip title={t("reader:sheet.grip")} />
-          <div {...control.grip} data-sheet-handle className="flex min-h-11 flex-none items-center gap-2 px-4">
+          <div {...control.grip} data-sheet-handle className="flex min-h-11 flex-none items-center gap-2 px-pane">
             <DialogPrimitive.Title
               className={heading ? cn(SHEET_HEADING, "mb-0 min-w-0 flex-1 outline-none") : "sr-only"}>{heading ?? label}</DialogPrimitive.Title>
             <DialogPrimitive.Close asChild>
-              <Button variant="ghost" size="icon" aria-label={t("popup.close")} title={t("popup.close")}
-                className={cn(HEAD_MARK, "-mr-1.5 ml-auto text-muted")}><Icon name="close" /></Button>
+              <Button variant="quiet" size="icon" aria-label={t("popup.close")} title={t("popup.close")}
+                className="-mr-1.5 ml-auto"><Icon name="close" /></Button>
             </DialogPrimitive.Close>
           </div>
           <div className="relative flex min-h-0 flex-1 flex-col">
-            <div data-sheet-scroll className="min-h-0 overflow-auto overscroll-contain px-4 pb-6">
+            <div ref={measureScrollGutter} data-sheet-scroll className="min-h-0 overflow-auto overscroll-contain pb-6 scroll-gutter">
               {children}<SheetScrollRoom />
             </div>
           </div>

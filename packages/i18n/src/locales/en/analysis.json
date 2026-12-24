@@ -1,4 +1,13 @@
 {
+  "rebuild": {
+    "action": "Rebuild all-time analysis",
+    "connection": "Could not confirm whether rebuilding finished. Try again when connected.",
+    "done": "All-time analysis rebuilt.",
+    "failed": "Could not rebuild all-time analysis.",
+    "permission": "You do not have permission to rebuild all-time analysis.",
+    "retry": "Retry",
+    "running": "Rebuilding all-time analysis…"
+  },
   "aspect": {
     "behavior": "Wrong behavior",
     "look_feel": "Look and feel",

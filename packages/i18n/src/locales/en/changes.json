@@ -1,0 +1,249 @@
+{
+  "title": "Change history",
+  "openItemHistory": "Change history for this item",
+  "join": ", ",
+  "scope": {
+    "global": "Global"
+  },
+  "tabs": {
+    "backToTimeline": "Back to changes",
+    "label": "Change history tabs"
+  },
+  "kind": {
+    "check": "Check",
+    "automation": "Automation",
+    "project-policy": "Project policy",
+    "git": "Git",
+    "model-rule": "Model rules",
+    "automation-approval": "Automation review policy"
+  },
+  "action": {
+    "created": "Created",
+    "updated": "Updated",
+    "removed": "Removed",
+    "restored": "Restored",
+    "activated": "Activated",
+    "deactivated": "Deactivated",
+    "referenced": "Referenced",
+    "committed": "Committed",
+    "merged": "Merged"
+  },
+  "gitStatus": {
+    "merged": "Merged",
+    "open": "Open",
+    "closed": "Closed",
+    "unknown": "Status unknown"
+  },
+  "field": {
+    "title": "Title",
+    "name": "Name",
+    "text": "Description",
+    "when": "When",
+    "pass": "Pass criteria",
+    "how": "Verification",
+    "path": "Folder",
+    "scope": "Scope",
+    "enabled": "Enabled",
+    "trigger": "Trigger",
+    "condition": "Condition",
+    "run": "Action",
+    "limits": "Limits",
+    "destinations": "Destinations",
+    "policy": "Policy",
+    "summary": "Summary",
+    "cwd": "Working folder",
+    "fields": "Fields",
+    "status": "Status",
+    "branch": "Branch",
+    "files": "Files",
+    "version": "Version",
+    "command": "Test command",
+    "howText": "Verification instructions",
+    "code": "Code",
+    "savedVersion": "Saved version",
+    "liveVersion": "Live version",
+    "modelOrder": "AI priority order",
+    "modelRow": "Work row",
+    "modelState": "Duration",
+    "modelExpiry": "Active until",
+    "modelTrial": "Trial reviewer",
+    "modelReturnVersion": "Return version",
+    "editApproval": "New version review",
+    "ai": "AI",
+    "coordinator": "Coordinator access"
+  },
+  "actor": {
+    "unknown": "Unknown",
+    "user": "You",
+    "system": "System",
+    "run": "Agent",
+    "coordinator": "Coordinator",
+    "automation": "Automation"
+  },
+  "day": {
+    "todayWithDate": "Today ({{date}})",
+    "yesterdayWithDate": "Yesterday ({{date}})",
+    "count_one": "{{count}} entry",
+    "count_other": "{{count}} entries",
+    "countMore_one": "{{count}}+ entry",
+    "countMore_other": "{{count}}+ entries"
+  },
+  "minor": {
+    "summary_one": "{{count}} minor change",
+    "summary_other": "{{count}} minor changes"
+  },
+  "pager": {
+    "range": "{{start}}–{{end}} of {{total}}",
+    "rangeMore": "{{start}}–{{end}} of {{total}}+",
+    "newer": "Newer {{count}}",
+    "older": "Older {{count}}"
+  },
+  "filters": {
+    "searchPlaceholder": "Search changes",
+    "searchLabel": "Search change history",
+    "clearSearch": "Clear search",
+    "kindLabel": "Filter by kind",
+    "kindAll": "All kinds",
+    "dayLabel": "Filter by date",
+    "dayAll": "All dates",
+    "dayPreset": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "7d": "Last 7 days",
+      "30d": "Last 30 days"
+    },
+    "clear": "Clear filters",
+    "clearShort": "Clear",
+    "scopedTarget": "Showing change history for {{target}}",
+    "showAllItems": "Show all items"
+  },
+  "list": {
+    "failed": "Could not load change history",
+    "loadMore": "Load older changes",
+    "loadingMore": "Loading..."
+  },
+  "reason": {
+    "label": "Change reason (optional)",
+    "customLabel": "{{label}} (optional)",
+    "placeholder": "Reason for this change"
+  },
+  "empty": {
+    "title": "No changes recorded yet",
+    "body": "Changes to checks, automations, project policies, model rules, and Git references will appear here.",
+    "filteredTitle": "No matching changes",
+    "filteredBody": "Try clearing or adjusting the search query, kind, or date filter.",
+    "task": "No changes recorded yet for this task or the tasks below it"
+  },
+  "detail": {
+    "failed": "Could not load change details",
+    "actor": "Changed by",
+    "id": "ID",
+    "project": "Project",
+    "liveVersion": "Live: {{version}}",
+    "task": "Task",
+    "affectedProjects": "Affects projects: {{projects}}",
+    "affected": "Affects",
+    "relatedTitle_one": "{{count}} related entry in the same task",
+    "relatedTitle_other": "{{count}} related entries in the same task",
+    "reason": "Change reason",
+    "systemReason": "The system updated this setting",
+    "systemReasons": {
+      "seed_model_recommendations": "Added the recommended model settings",
+      "consecutive_failures": "Stopped after consecutive run failures",
+      "program_contract_changed": "Stopped because the automation contract changed",
+      "program_disabled": "The automation program requested a stop",
+      "ai_unavailable": "Stopped because AI was unavailable",
+      "builtin_install": "Added a built-in automation",
+      "builtin_update": "Updated a built-in automation to a new version",
+      "builtin_enable": "Enabled a built-in automation",
+      "auto_apply_edit": "Applied automatically without review"
+    },
+    "reasonEmpty": "Not recorded",
+    "reasonRestricted": "Change reason hidden due to access restrictions",
+    "sameOperationTitle": "Changed in the same operation",
+    "appliesTo": "Applies to",
+    "openModelSettings": "Open model settings",
+    "restoreUndo": "Undo this change…",
+    "restorePoint": "Restore changes made after this…",
+    "openCheck": "Open check",
+    "openAutomation": "Open automation",
+    "openProjectPolicy": "Open project settings",
+    "openDeliverable": "Open deliverable",
+    "openGeneralSettings": "Open general settings",
+    "openOnGitHub": "Open on GitHub",
+    "openOnHost": "Open on {{host}}",
+    "gitRefs": "Pull requests and commits of this task",
+    "at": "Time"
+  },
+  "diff": {
+    "empty": "(none)",
+    "noFieldChanges": "No field-level diff recorded for this entry.",
+    "codeLines_one": "{{count}} line",
+    "codeLines_other": "{{count}} lines",
+    "showCodeDiff": "Show diff",
+    "hideCodeDiff": "Hide diff",
+    "showCode": "Show code",
+    "hideCode": "Hide code"
+  },
+  "restore": {
+    "titleUndo": "Review change to undo",
+    "titlePoint": "Review settings to restore",
+    "subtitleUndo": "Reverts {{title}} ({{time}}).",
+    "subtitlePoint": "Restores settings to the state right after {{title}} ({{time}}).",
+    "conflictTitle": "Settings changed while reviewing",
+    "conflictBody": "The restore plan was refreshed with the latest values. Review the updated scope before applying.",
+    "applyFailed": "Could not apply restore",
+    "writeDisabledTitle": "Workspace is read-only",
+    "writeDisabledBody": "You can review the restore scope here, but applying changes requires write access.",
+    "planFailed": "Could not calculate restore scope",
+    "nothingTitle": "No settings to restore",
+    "nothingBody": "No restorable app setting changes were found for this selection.",
+    "itemsHeading": "App settings in scope",
+    "current": "Current",
+    "afterRestore": "After restore",
+    "pointSelectHint": "Select the settings you want to restore. Changes you made yourself and minor changes start unchecked.",
+    "noneSelectedSummary": "Select settings to restore",
+    "automationSavedOnlyNote": "Restores the saved version only. The running version ({{version}}) stays active.",
+    "effect": {
+      "removeTag": "Removes item",
+      "removeCheck": "Undoing creation removes this check from the catalog. Past task results stay.",
+      "removeAutomation": "Undoing creation deletes this automation. Tasks it created stay.",
+      "clearPolicyTag": "Clears policy",
+      "clearPolicy": "Clears the project policy text. The project itself stays.",
+      "recreateTag": "Re-adds item",
+      "recreate": "Restoring this change brings back the removed setting."
+    },
+    "selectableCount_one": "{{count}} restorable",
+    "selectableCount_other": "{{count}} restorable",
+    "minorToggle_one": "Minor changes ({{selected}}/{{count}} selected)",
+    "minorToggle_other": "Minor changes ({{selected}}/{{count}} selected)",
+    "gitHeading": "Git changes for reference",
+    "gitNote": "Listed for reference only and not counted in app restore. Revert repository files with Git.",
+    "selectedSummary_one": "{{count}} setting selected",
+    "selectedSummary_other": "{{count}} settings selected",
+    "cancel": "Cancel",
+    "submit_one": "Restore {{count}} setting",
+    "submit_other": "Restore {{count}} settings",
+    "submitting": "Restoring...",
+    "done_one": "Restored {{count}} setting",
+    "done_other": "Restored {{count}} settings",
+    "status": {
+      "changed-later": "Changed later",
+      "unsupported": "Cannot restore"
+    },
+    "statusHint": {
+      "changed-later": "A newer change exists for this item, so it is left untouched.",
+      "unsupported": "This item was removed or cannot be restored automatically.",
+      "liveOnly": "Only the running version changed. Open the automation to turn it off or switch versions.",
+      "removeLiveAutomation": "This automation is active and cannot be deleted from restore. Open the automation to turn it off first."
+    }
+  },
+  "git": {
+    "pulls_one": "{{count}} PR",
+    "pulls_other": "{{count}} PRs",
+    "commits_one": "{{count}} commit",
+    "commits_other": "{{count}} commits"
+  },
+  "entryLine": "{{action}}: {{target}}",
+  "entryLineKindOnly": "{{action}}: {{target}}"
+}

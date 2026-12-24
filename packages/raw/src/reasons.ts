@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { COORDINATOR_SOURCES } from './task-enums.js';
 
 export const TAKEN = ['adopted', 'fix', 'redo', 'dropped'] as const;
 export const REQUEST_DECISIONS = [...TAKEN, 'continue'] as const;
@@ -85,7 +86,7 @@ export const decisionOriginSchema = z.enum(['request', 'answer', 'release', 'sto
 export const resultDecisionSchema = z.strictObject({
   id: id, task: id, source: id, at: z.string(), origin: decisionOriginSchema,
   actor: z.enum(['user', 'coordinator', 'agent']), actorTask: id.nullable(), actorPlacement: id.nullable(),
-  actorRun: id.nullable(), actorContext: z.strictObject({ kind: z.literal('main'), provider: z.enum(['claude', 'codex', 'mcp']),
+  actorRun: id.nullable(), actorContext: z.strictObject({ kind: z.literal('main'), provider: z.enum(COORDINATOR_SOURCES),
     conversationId: z.string(), quote: z.string().optional(), message: z.string().optional() }).nullable(), subjectRequest: id.nullable(), subjectRun: id.nullable(), subjectLog: id.nullable(),
   question: id.nullable(), taken: takenReasonSchema,
 });

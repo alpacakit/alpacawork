@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
+import { toolbarField } from "@/components/ui/input";
 import { useTypingPause } from "@/components/ui/typing-pause";
 import { faceOf, useViewStore } from "@/state/view-store";
+import { HEADER_CONTROL_H } from "./header-layout";
 import { cn } from "@/lib/utils";
 import { registerSearchClose } from "./search-ref";
 
@@ -16,8 +18,9 @@ function useSearchWords(scope: SearchScope = "auto") {
   const { t } = useTranslation(["chrome", "automations"]);
   const automations = useViewStore(state => !!state.automations);
   const forAutomations = scope === "automations" || (scope === "auto" && automations);
-  return forAutomations ? { label: t("automations:search.label"), placeholder: t("automations:search.placeholder") }
-    : { label: t("toolbar.searchLabel"), placeholder: t("toolbar.searchPlaceholder") };
+  return forAutomations
+    ? { label: t("automations:search.inputLabel"), placeholder: t("automations:search.placeholder") }
+    : { label: t("toolbar.searchInputLabel"), placeholder: t("toolbar.searchPlaceholder") };
 }
 
 export function SearchField({ className, scope = "auto", compact = false }: {
@@ -55,8 +58,8 @@ export function SearchField({ className, scope = "auto", compact = false }: {
     setDraft(nextActive ? state.query : "");
   }), [scope]);
   return (
-    <label className={cn("flex h-control-md min-w-0 items-center gap-2 rounded-md border border-lit-line bg-field px-2 text-muted focus-within:border-ink", className)}>
-      <Icon name="search" className={compact ? "size-3.5 flex-none" : undefined} />
+    <label className={cn(toolbarField, HEADER_CONTROL_H, "flex min-w-0 items-center gap-(--header-search-gap,--spacing(2)) px-(--header-search-pad,--spacing(3)) text-muted", className)}>
+      <Icon name="search" className={cn("[[data-inbox-search-field]_&]:size-(--header-search-icon)", compact && "size-3.5 flex-none")} />
       <input
         ref={(input) => registerSearchClose(input, () => { cancel(); setDraft(""); })}
         data-search-input
@@ -76,9 +79,8 @@ export function SearchField({ className, scope = "auto", compact = false }: {
         }}
         placeholder={placeholder}
         aria-label={label}
-        className={cn("h-control-sm w-full min-w-0 border-0 bg-transparent px-0.5 py-px text-sm text-ink outline-none", compact && "h-6 text-xs")}
+        className={cn("h-full w-full min-w-0 border-0 bg-transparent px-0 text-sm text-ink outline-none narrow:text-md [&::-webkit-search-cancel-button]:appearance-none", compact && "text-xs")}
       />
-      {!compact && activeScope && <span className="flex-none text-xs whitespace-nowrap text-soft narrow:hidden">⌘ K</span>}
     </label>
   );
 }

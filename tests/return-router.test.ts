@@ -1,4 +1,4 @@
-import { decideValues, seedValues } from './helpers/task-values.ts';
+import { seedValues } from './helpers/task-values.ts';
 import { stringify } from 'yaml';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 /**
@@ -21,14 +21,13 @@ import { RequestService } from '@alpacawork/backend/test-dist/control/requests.j
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { comment as recordComment } from '@alpacawork/backend/test-dist/control/task-questions.js';
-import { ReturnLifecycle, returnDisposition, returnReceipt, unknownReceipts } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
+import { ReturnLifecycle, returnDisposition, returnReceipts, unknownReceipts } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import { TaskTransition } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { seatSourceIn } from '@alpacawork/backend/test-dist/control/wake.js';
 import { seatFactsOf } from '@alpacawork/backend/test-dist/control/wake.js';
-import { reconcileStateLinks } from '@alpacawork/backend/test-dist/control/task-reports.js';
+import { reconcileStateLinks } from './helpers/state-links.ts';
 import { readControlTree } from './helpers/control-tree.ts';
-import { DatabaseSync } from 'node:sqlite';
 import { RunStore } from '@alpacawork/runs';
 import { questionText, userTurn } from '@alpacawork/contract';
 import { runNumber } from '@alpacawork/contract/run';
@@ -39,9 +38,12 @@ import { createFixtureRun } from './helpers/run-fixture.ts';
 import { fields } from './runs-fixtures.ts';
 
 // fake has not discovered its bridge session while working; steer has an assigned session and open input.
-const config = stringify({ limits: { automatic_per_placement: 20 }, agents: {
-  fake: fixtureAgentSetting('codex'), steer: fixtureAgentSetting('claude'),
-} });
+// A new request takes the first configured agent, so the order says whether the seats are steer's or fake's.
+const config = (profile: string) => {
+  const agents = { fake: fixtureAgentSetting('codex'), steer: fixtureAgentSetting('claude') };
+  return stringify({
+    agents: profile === 'steer' ? { steer: agents.steer, fake: agents.fake } : agents });
+};
 /** A question asks its Task's decide value. */
 const decide = { decide: [{ decide_kind: 'choose', decide_question: 'Please decide' }] };
 type Placement = { id: string; revision: number };
@@ -57,7 +59,7 @@ async function fixture(t: TestContext, { children = 0, userRequested = false, pr
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const writer = new FileWriter(root);
   let project: string;
-  try { writer.save('config.yaml', null, Buffer.from(config)); project = initializeControlFixture(root); } finally { writer.close(); }
+  try { writer.save('config.yaml', null, Buffer.from(config(profile))); project = initializeControlFixture(root); } finally { writer.close(); }
   const commands = new ControlTaskCommands(root, { kind: 'human' });
   const create = async (title: string, parentId: string, marked = false): Promise<{ id: string }> =>
     (await commands.create({ parentId, userRequested: marked, tasks: [{ title, values: decide }] })).tasks[0];
@@ -84,11 +86,12 @@ async function fixture(t: TestContext, { children = 0, userRequested = false, pr
     service.request({ taskId, body, requestId: randomUUID(), expectedTaskHash: (await current(taskId)).hash,
       expectedPlacementRevision: seatOf(taskId).revision }, { purpose: 'instruction', actor: { kind: 'human' } });
   /** The Run `caller` asks a placement of Task `taskId`: a child's responsible, or a worker of its own Task. */
-  const agent = async (taskId: string, placement: Placement, caller: string): Promise<Receipt> =>
+  const agent = async (taskId: string, placement: Placement, caller: string, decision?: 'adopted'): Promise<Receipt> =>
     service.request({ taskId, body: 'Please handle this', requestId: randomUUID(),
       expectedTaskHash: (await current(taskId)).hash, expectedPlacementRevision: placement.revision,
       targetPlacementId: placement.id }, { purpose: 'instruction',
-      actor: { kind: 'placement', placementId: store.get(caller)!.placementId }, actorRunId: caller });
+      actor: { kind: 'placement', placementId: store.get(caller)!.placementId }, actorRunId: caller,
+      reasons: decision && { decision } });
   /** A Run starts, and its agent takes what the Run carried. */
   const start = (id: string) => store.write(tx => tx.update({ ...tx.get(id)!, state: 'running',
     started_at: new Date().toISOString(), pids: { manager: 1, agent: 2 } }));
@@ -320,7 +323,7 @@ test('W2: a question to the parent wakes it at once while its cycle goes on; the
   assert.ok(wake.body.includes(`--question ${question}`), 'its line says how to answer');
   // The notice carries the question's full text as an agent reads it: the fixed items, not the values as they are now.
   const text = ['### 1 Which layout?', '#### Sidebar Keep it', 'Nothing moves', 'Recommended: No retraining', '#### Tabs', '',
-    'Both fit a phone', '', 'Stop: The redesign is dropped'].join('\n');
+    'Both fit a phone', '', 'Stop: The redesign is dropped', '', 'Question kind: choose'].join('\n');
   assert.equal(questionText(asking), text);
   assert.ok(wake.body.includes(`"Question":\n${text}\n`), wake.body);
   assert.doesNotMatch(wake.body, /Rewritten since/);
@@ -659,7 +662,7 @@ test('a pass yields to Task writes and puts off a busy delivery; an admission re
     assert.equal(tried, tries, `what a ${code} put off is not tried again once sent`);
     // The woken seat sends its worker again, for the next refusal to meet.
     const wake = h.runOf(retried.acceptedRequestIds[0]!); h.start(wake);
-    sent = await h.agent(h.parent.id, h.worker, wake);
+    sent = await h.agent(h.parent.id, h.worker, wake, 'adopted');
     h.start(sent.runId); h.end(wake); h.end(sent.runId);
   }
   mode = PROBLEM_CODE.forbidden;
@@ -863,7 +866,7 @@ for (const answered of [false, true]) test(`B: pending results go together ${ans
   const { seatFactsOf, seatSourceOf } = await import('@alpacawork/backend/test-dist/control/wake.js');
   const tasks = await Promise.all([h.parent, ...h.childrenTasks].map(item => h.current(item.id)));
   const facts = seatFactsOf(seatSourceOf(tasks, h.store.snapshot(h.project),
-    { profiles: new Set(['fake']), automaticLimit: 20 }), h.parent.id);
+    { profiles: new Set(['fake']), automaticLimits: { global: 20, projects: {} } }), h.parent.id);
   assert.equal(facts.openRequests, 2, 'the exact true open Requests survive before and after the answer');
   const run = h.runOf(wake); h.start(run);
   await assert.rejects(h.report(run, 'done'), { code: PROBLEM_CODE.conflict, detail: { requests: 2 } }, 'the parent still cannot finish because true Requests remain open');
@@ -940,7 +943,7 @@ for (const barrier of ['held', 'failed'] as const)
 test('a transaction seat captures Requests while head and execution-input facts stay current', async t => {
   const h = await fixture(t, { profile: 'steer' });
   const first = await h.human(), tasks = [await h.current(h.parent.id)];
-  const settings = { profiles: new Set(['steer']), automaticLimit: 1 };
+  const settings = { profiles: new Set(['steer']), automaticLimits: { global: 1, projects: {} } };
   h.store.write(tx => {
     const captured = seatSourceIn(tx, h.project, tasks, settings);
     assert.equal(seatFactsOf(captured, h.parent.id).head?.state, 'queued');
@@ -989,7 +992,7 @@ test('receipts preserve joined, missing and not-sent evidence, and a page reads 
   const records = h.store.read();
   const delivery = (wakeRequestId: string) =>
     ({ wakeRequestId, reservedAt: new Date().toISOString(), receivedAt: null, consumedAt: null, releasedAt: null, releaseReason: null });
-  const receipt = (wakeRequestId: string) => returnReceipt(h.store.connection, records, delivery(wakeRequestId));
+  const receipt = (wakeRequestId: string) => returnReceipts(h.store.connection, records, [delivery(wakeRequestId)]).get(wakeRequestId)!;
   const page = [first.requestId, second.requestId, 'missing-request', second.requestId].map(delivery);
   let reads = 0;
   const prepare = h.store.connection.prepare.bind(h.store.connection), counted = new WeakSet<object>();

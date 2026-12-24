@@ -11,15 +11,16 @@ import { deliveryStateSchema, requestPurposeSchema } from '@alpacawork/contract/
 import { storedTaskLogSchema, TASK_VALUE_WRITE_KINDS } from '@alpacawork/raw/task-log-schema';
 import { ControlStore, taskHash, touch } from '@alpacawork/db';
 import { PROJECT_SUMMARY, type FieldValue } from '@alpacawork/contract';
-import { CONTROL_TASK_FORMAT, MAX_TASK_NUMBER, publicTaskId, validateControlMetadata, validateControlHead, validateAppendedLog, validateTaskSettings, userRequestedOf,
+import { CONTROL_TASK_FORMAT, publicTaskId, validateControlMetadata, validateControlHead, validateAppendedLog, validateTaskSettings, userRequestedOf,
   taskMetadata, validateAnalysisSubject, type ControlMetadata, type ControlTask, type ProjectSettings, type TaskKind, type TaskLog, type TaskValues } from '@alpacawork/raw';
-import { readTaskFields, valuesWriteTime, writeTaskValues, type TaskFields } from './task-values-store.js';
+import { readTaskFields, valuesWriteTime, writeKnownTaskValues, type TaskFields } from './task-values-store.js';
 import type { BranchTask } from '@alpacawork/contract/branch';
 import type { TaskWriter } from './task-transition.js';
 import type { RoutingTask } from './routing-facts.js';
 import { linkRecord } from '../coordinator/message-tasks.js';
+import { touchFollowedResult } from '../automations/result-follow-ups.js';
 import { awaitsClosure } from './return-rules.js';
-import { finishRoutingRead, type RoutingReadContext, type RoutingReadSteps } from './routing-read-work.js';
+import type { RoutingReadContext, RoutingReadSteps } from './routing-read-work.js';
 import { controlReadContext, type ControlReadContext } from './read-context.js';
 
 export type ControlSnapshot<Values extends TaskValues | undefined = TaskValues> = {
@@ -135,6 +136,14 @@ const scoped = (project: string | undefined): { where: string; parameters: strin
 const TASK_METADATA_COLUMNS = `t.id,t.kind,t.number,t.external_id,t.parent_id,t.project_task_id,t.title,
   t.lifecycle,t.base_state,t.hold,t.state,t.user_requested,t.settings,t.analysis_subject,t.revision,t.created_at,t.updated_at`;
 
+/** The IDs of the named tasks and of every task below them. */
+export function taskTreeIds(db: DatabaseSync, ids: readonly string[]): string[] {
+  return db.prepare(`WITH RECURSIVE branch(id,external_id) AS (
+    SELECT id,external_id FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
+    UNION SELECT t.id,t.external_id FROM tasks t JOIN branch b ON t.parent_id=b.id
+  ) SELECT external_id FROM branch`).all(JSON.stringify(ids)).map(row => String(row.external_id));
+}
+
 /** The projects above `project`, nearest first. */
 export function projectsAbove(db: DatabaseSync, project: string): string[] {
   return db.prepare(`WITH RECURSIVE up(id, depth) AS (
@@ -215,18 +224,17 @@ function decodeTaskMetadata(row: Record<string, unknown>, log: TaskLog[]): Omit<
     settings: validateTaskSettings(meta.kind, row.settings === null ? null : JSON.parse(String(row.settings))),
     hash: taskHash(uuid, revision) };
 }
-/** Only routing-relevant history and fixed return causes cross this read boundary; documents and values do not. */
-export function readRoutingTasks(db: DatabaseSync, ids: readonly string[], seats: readonly string[], root: string, context?: RoutingReadContext): RoutingTask[] {
-  return finishRoutingRead(readRoutingTaskSteps(db, ids, seats, root, context));
-}
-/** The caller owns one SQLite read point across every checkpoint; no business decision crosses that boundary. */
-export function* readRoutingTaskSteps(db: DatabaseSync, ids: readonly string[], seats: readonly string[], root: string, context: RoutingReadContext | undefined = controlReadContext(db)): RoutingReadSteps<RoutingTask[]> {
+/**
+ * Only routing-relevant history and fixed return causes cross this read boundary; documents and values do not.
+ * The caller owns one SQLite read point across every checkpoint; no business decision crosses that boundary.
+ */
+export function* readRoutingTaskSteps(db: DatabaseSync, ids: readonly string[], seats: readonly string[], context: RoutingReadContext | undefined = controlReadContext(db)): RoutingReadSteps<RoutingTask[]> {
   if (!ids.length) return [];
   const metadata = readTaskMetadataRows(db, ids, context);
   const rows = [...metadata.values()].sort((a, b) => Number(a.number) - Number(b.number));
   yield;
   const history = new Set(seats);
-  const pendingIds = liveRequestIds(db, root, seats);
+  const pendingIds = liveRequestIds(db, seats);
   const pending = db.prepare(`SELECT q.task_id,q.purpose,q.delivery_state FROM requests q
     WHERE q.id IN (SELECT value FROM json_each(?))
       AND NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=q.id)`).all(JSON.stringify(pendingIds));
@@ -237,7 +245,7 @@ export function* readRoutingTaskSteps(db: DatabaseSync, ids: readonly string[], 
     yield;
   }
   const questionOrigins = db.prepare(`SELECT DISTINCT t.external_id FROM task_log l JOIN tasks t ON t.id=l.task_id
-    WHERE l.id IN (SELECT value FROM json_each(?))`).all(JSON.stringify([...returnCauseIds(db, root, seats, true)]));
+    WHERE l.id IN (SELECT value FROM json_each(?))`).all(JSON.stringify([...returnCauseIds(db, seats, true)]));
   yield;
   for (const row of questionOrigins) { history.add(String(row.external_id)); yield; }
   // Question applicability reads historical lifecycle only at its origin and containing project.
@@ -344,7 +352,7 @@ export class TaskRepository {
     return this.snapshot(undefined, this.relatedIds([id, ...extra]));
   }
   relatedIds(taskIds: readonly string[]): string[] {
-    return liveEndpoints(this.connection, this.root, taskIds, true);
+    return liveEndpoints(this.connection, taskIds, true);
   }
   /** The seed Tasks and all of their ancestors (terminated by UNION, without cutting by depth). */
   ancestorIds(seeds: readonly string[]): string[] {
@@ -431,9 +439,9 @@ export class TaskRepository {
    * Takes the next shared public number in this transaction and inserts the Task `document` makes for it. A task belongs to its parent if that is a project, else to its
    * parent's project; a project belongs to none.
    */
-  create(kind: ControlMetadata['kind'], document: (id: string) => { meta: ControlMetadata; values: TaskValues; settings?: ProjectSettings }): string {
+  create(kind: ControlMetadata['kind'], document: (id: string) => { meta: ControlMetadata; values: TaskValues; settings?: ProjectSettings; changeReason?: (at: string) => number | null }): string {
     const number = nextWorkspaceNumber(this.connection);
-    const id = publicTaskId(kind, number), { meta, values, settings } = document(id);
+    const id = publicTaskId(kind, number), { meta, values, settings, changeReason } = document(id);
     const checkedSettings = validateTaskSettings(meta.kind, settings ?? null);
     const checkedMeta = validateControlMetadata(meta);
     if (meta.id !== id || meta.kind !== kind) throw new Problem(PROBLEM_CODE.invalidInput, 'Task identity mismatch', undefined, { reason: { kind: 'task_identity_mismatch' } });
@@ -450,7 +458,11 @@ export class TaskRepository {
       checkedMeta.analysisSubject ? JSON.stringify(checkedMeta.analysisSubject) : null, 1, at, at);
     touch(this.connection, { kind: 'task', id });
     insertLogs(this.connection, uuid, 0, meta.log);
-    if (Object.keys(values).length) writeTaskValues(this.connection, id, values, valuesWriteTime(meta.log), meta.log[0]?.id);
+    if (Object.keys(values).length) {
+      const firstLog = meta.log[0];
+      writeKnownTaskValues(this.connection, { id: uuid, externalId: id, kind: meta.kind, title: meta.title },
+        values, valuesWriteTime(meta.log), firstLog?.id, { actor: firstLog?.actor, changeReason });
+    }
     return id;
   }
 }
@@ -461,8 +473,8 @@ export class TaskRepository {
  */
 export function taskWriter(connection: DatabaseSync): TaskWriter {
   return {
-    save: (id, expectedHash, meta, previousLength, values, settings, texts) =>
-      saveTask(connection, id, expectedHash, meta, previousLength, values, settings, texts),
+    save: (id, expectedHash, meta, previousLength, values, settings, texts, valueAction, changeReason) =>
+      saveTask(connection, id, expectedHash, meta, previousLength, values, settings, texts, valueAction, changeReason),
     saveBatch: changes => {
       for (const change of changes) saveTask(connection, change.id, change.expectedHash, change.meta, change.previousLength);
     },
@@ -475,11 +487,12 @@ export function taskWriter(connection: DatabaseSync): TaskWriter {
  * they stay.
  */
 function saveTask(db: DatabaseSync, id: string, expectedHash: string | null, meta: ControlMetadata, previousLength: number, values?: TaskValues,
-  settings?: ProjectSettings | null, texts?: ReadonlyMap<string, string>): string {
+  settings?: ProjectSettings | null, texts?: ReadonlyMap<string, string>, valueAction?: 'restored', changeReason?: (at: string) => number | null): string {
   const checkedMeta = validateControlHead(meta);
   if (meta.id !== id) throw new Problem(PROBLEM_CODE.invalidInput, 'Task identity mismatch', undefined, { reason: { kind: 'task_identity_mismatch' } });
-  const row = db.prepare('SELECT id,revision,settings FROM tasks WHERE external_id = ?').get(id);
+  const row = db.prepare('SELECT id,kind,revision,settings FROM tasks WHERE external_id = ?').get(id);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', undefined, { reason: { kind: 'task_does_not_exist' } });
+  if (String(row.kind) !== meta.kind) throw new Problem(PROBLEM_CODE.invalidInput, 'Task kind is immutable', undefined, { reason: { kind: 'task_identity_mismatch' } });
   const revision = Number(row.revision);
   if (expectedHash !== null && taskHash(String(row.id), revision) !== expectedHash)
     throw new Problem(PROBLEM_CODE.conflict, 'Task changed; reload before retrying', undefined, { reason: { kind: 'task_changed' } });
@@ -492,8 +505,9 @@ function saveTask(db: DatabaseSync, id: string, expectedHash: string | null, met
     throw new Problem(PROBLEM_CODE.conflict, 'Task history cannot be rewritten', undefined, { reason: { kind: 'task_history_cannot_rewritten' } });
   const checkedSettings = validateTaskSettings(meta.kind, settings === undefined
     ? row.settings === null ? null : JSON.parse(String(row.settings)) : settings);
-  db.prepare(`UPDATE tasks SET parent_id=?,kind=?,title=?,lifecycle=?,base_state=?,hold=?,user_requested=?,settings=?,analysis_subject=?,
-    revision=?,updated_at=? WHERE id=?`).run(parent ? String(parent.id) : null, meta.kind, meta.title, meta.lifecycle,
+  // Omit immutable `kind` so SQLite skips parent-key FK checks on generated `external_id`.
+  db.prepare(`UPDATE tasks SET parent_id=?,title=?,lifecycle=?,base_state=?,hold=?,user_requested=?,settings=?,analysis_subject=?,
+    revision=?,updated_at=? WHERE id=?`).run(parent ? String(parent.id) : null, meta.title, meta.lifecycle,
     meta.baseState, meta.hold ? 1 : 0, userRequestedOf(meta.log) ? 1 : 0,
     checkedSettings === null ? null : JSON.stringify(checkedSettings),
     checkedMeta.analysisSubject ? JSON.stringify(checkedMeta.analysisSubject) : null,
@@ -503,7 +517,8 @@ function saveTask(db: DatabaseSync, id: string, expectedHash: string | null, met
   if (values !== undefined) {
     const appended = meta.log.slice(previousLength);
     const valueLog = appended.find(entry => TASK_VALUE_WRITE_KINDS.includes(entry.kind));
-    writeTaskValues(db, id, values, valuesWriteTime(appended), valueLog?.id);
+    writeKnownTaskValues(db, { id: String(row.id), externalId: id, kind: meta.kind, title: meta.title },
+      values, valuesWriteTime(appended), valueLog?.id, { actor: valueLog?.actor, action: valueAction, changeReason });
   }
   return taskHash(String(row.id), revision + 1);
 }
@@ -546,6 +561,7 @@ function insertLogs(db: DatabaseSync, taskUuid: string, previousLength: number, 
     const text = texts.get(entry.id);
     if (text !== undefined) db.prepare('INSERT INTO log_texts(log_id,text) VALUES (?,?)').run(entry.id, text);
   }
+  if (nextOrdinal === 0n && added[0]) touchFollowedResult(db, added[0]);
 }
 
 export class ControlTaskStore {

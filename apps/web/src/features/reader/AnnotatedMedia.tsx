@@ -2,8 +2,10 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { Tag } from "@/components/ui/tag";
 import { cn } from "@/lib/utils";
 import { useHighlightedLines } from "./deliverable-data";
+import { mediaSize, noteMediaSize } from "./media-size";
 
 export type MediaAnnotation = {
   id: string;
@@ -29,11 +31,9 @@ export type MediaCrop = {
 export function ImageAnnotationsOverlay({
   natural,
   annotations,
-  compact = false,
 }: {
   natural: { w: number; h: number } | null;
   annotations: readonly MediaAnnotation[];
-  compact?: boolean;
 }) {
   const boxes = useMemo(() => {
     if (!natural || natural.w <= 0 || natural.h <= 0 || annotations.length === 0) return [];
@@ -68,25 +68,26 @@ export function ImageAnnotationsOverlay({
             height: `${box.height}%`,
           }}
           className={cn(
-            "pointer-events-none absolute rounded-(--inbox-r-mark) border-2 outline outline-1 outline-(--inbox-sheet,var(--paper))",
+            "pointer-events-none absolute rounded-mark border-2 outline outline-1 outline-(--sheet)",
             box.tone === "ng"
               ? "border-(--sent-back) bg-verdict-ng-wash"
               : box.tone === "ok"
                 ? "border-done bg-verdict-ok-wash"
-                : "border-(--inbox-accent) bg-transparent",
+                : "border-accent bg-transparent",
           )}
         >
           {box.label && (
+            // Not a Tag: it is part of the frame drawn on the picture (its corner, its ring), and also names a change.
             <span
               data-annotation-label={box.tone}
               className={cn(
-                "absolute z-1 w-max max-w-44 truncate rounded-(--inbox-r-mark) font-medium outline outline-1 outline-(--inbox-sheet,var(--paper))",
-                box.tone === "change" || compact ? "px-1.5 py-0.5 text-micro" : "px-2 py-0.5 text-xs font-semibold",
+                "absolute z-1 w-max max-w-44 truncate rounded-mark font-medium outline outline-1 outline-(--sheet)",
+                box.tone === "change" ? "px-1.5 py-0.5 text-micro" : "px-2 py-0.5 text-xs font-semibold",
                 box.tone === "ng"
-                  ? "bg-(--sent-back) text-(--inbox-on-status,var(--lit))"
+                  ? "bg-(--sent-back) text-on-status"
                   : box.tone === "ok"
-                    ? "bg-done text-(--inbox-on-status,var(--lit))"
-                    : "bg-(--inbox-accent) text-(--inbox-on-accent)",
+                    ? "bg-done text-on-status"
+                    : "bg-accent text-on-accent",
                 box.labelBelow ? "top-full mt-1" : "bottom-full mb-1",
                 box.alignRight ? "right-0" : "left-0",
               )}
@@ -114,7 +115,6 @@ export function AnnotatedImage({
   onOpen,
   triggerProps,
   maxHeightClass = "max-h-[28rem]",
-  compact = false,
   fillFrame = false,
 }: {
   src: string;
@@ -124,7 +124,6 @@ export function AnnotatedImage({
   onOpen?: (from: HTMLElement | null) => void;
   triggerProps?: Record<string, string | undefined>;
   maxHeightClass?: string;
-  compact?: boolean;
   /** Fills a fixed-height parent frame and centers the image vertically so sibling controls never shift. */
   fillFrame?: boolean;
 }) {
@@ -185,6 +184,8 @@ export function AnnotatedImage({
     setCropDrawn(true);
   }, [showCropped, cropX, cropY, cropW, cropH, naturalW, naturalH]);
 
+  // The room of a picture still on its way: its own size where that is known, else a common one.
+  const room = natural ? undefined : crop ?? mediaSize(src);
   const pictureShape = showCropped && crop
     ? (crop.w > crop.h ? "wide" : "tall")
     : natural
@@ -196,7 +197,7 @@ export function AnnotatedImage({
       <ReadFailure
         what={t("image.unavailable", { name: alt })}
         retry={() => setFailed(false)}
-        className="rounded-(--inbox-r-md) border border-line bg-(--inbox-fill) p-(--inbox-sp-3)"
+        className="rounded-box border border-line bg-well p-3"
       />
     );
   }
@@ -209,7 +210,7 @@ export function AnnotatedImage({
           role="img"
           aria-label={alt}
           className={cn(
-            "rounded-(--inbox-r-sm) object-contain max-w-full",
+            "rounded-control object-contain max-w-full",
             maxHeightClass,
             cropDrawn ? "block" : "hidden",
           )}
@@ -219,15 +220,18 @@ export function AnnotatedImage({
         ref={imgRef}
         src={src}
         alt={alt}
+        width={room?.w}
+        height={room?.h}
         onLoad={event => {
           const target = event.currentTarget;
           if (target.naturalWidth > 0 && target.naturalHeight > 0) {
+            noteMediaSize(src, target.naturalWidth, target.naturalHeight);
             setNatural({ w: target.naturalWidth, h: target.naturalHeight });
           }
         }}
         onError={() => setFailed(true)}
         className={cn(
-          "rounded-(--inbox-r-sm) object-contain max-w-full",
+          "rounded-control object-contain max-w-full",
           showCropped && cropDrawn ? "hidden" : "block",
           maxHeightClass,
         )}
@@ -241,10 +245,10 @@ export function AnnotatedImage({
       data-picture={pictureShape}
       data-cropped-region={showCropped && crop ? `${crop.x},${crop.y},${crop.w},${crop.h}` : undefined}
       className={cn(
-        "relative flex w-full justify-center overflow-hidden rounded-(--inbox-r-sm) border border-transparent bg-(--inbox-fill) p-(--inbox-sp-2) narrow:p-(--inbox-sp-1)",
+        "relative flex w-full justify-center overflow-hidden rounded-box border border-transparent bg-well p-2 narrow:p-1",
         fillFrame
           ? "h-full items-center"
-          : !natural && "min-h-72",
+          : !natural && !room && "min-h-72",
       )}
     >
       <div className={cn("inline-flex max-w-full justify-center", fillFrame && "max-h-full items-center")}>
@@ -255,7 +259,7 @@ export function AnnotatedImage({
               data-deliverable-image-trigger=""
               aria-label={alt}
               {...triggerProps}
-              className="block max-w-full cursor-zoom-in p-0 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              className="block max-w-full cursor-zoom-in p-0 text-left focus-inset"
               onClick={event => onOpen(event.currentTarget)}
             >
               {media}
@@ -265,7 +269,7 @@ export function AnnotatedImage({
           )}
 
           {!showCropped && (
-            <ImageAnnotationsOverlay natural={natural} annotations={annotations} compact={compact} />
+            <ImageAnnotationsOverlay natural={natural} annotations={annotations} />
           )}
         </div>
       </div>
@@ -295,14 +299,14 @@ export function parseProseLine(raw: string): ProseLine {
 }
 
 /** Shared human-readable rendering of one parsed prose line, used by AnnotatedDocument. */
-export function ProseLineView({ parsed, struck = false }: { parsed: Exclude<ProseLine, { kind: "blank" }>; struck?: boolean }) {
+export function ProseLineView({ parsed }: { parsed: Exclude<ProseLine, { kind: "blank" }> }) {
   if (parsed.kind === "heading") {
     return (
       <span
         className={cn(
           "block font-semibold",
           parsed.level === 1 ? "text-base" : parsed.level === 2 ? "mt-1 text-sm" : "text-sm text-soft",
-          struck ? "text-muted line-through" : "text-ink",
+          "text-ink",
         )}
       >
         {parsed.text}
@@ -311,16 +315,16 @@ export function ProseLineView({ parsed, struck = false }: { parsed: Exclude<Pros
   }
   if (parsed.kind === "bullet") {
     return (
-      <span className="flex items-start gap-(--inbox-sp-2)">
-        <span aria-hidden="true" className="select-none text-muted">・</span>
-        <span className={cn("min-w-0 flex-1 wrap-anywhere", struck && "text-muted line-through")}>
+      <span className="flex items-start gap-2">
+        <span aria-hidden="true" className="select-none text-muted">•</span>
+        <span className="min-w-0 flex-1 wrap-anywhere">
           {parsed.text}
         </span>
       </span>
     );
   }
   return (
-    <span className={cn("block wrap-anywhere", struck && "text-muted line-through")}>
+    <span className="block wrap-anywhere">
       {parsed.text}
     </span>
   );
@@ -352,7 +356,7 @@ export function AnnotatedDocument({
     <div
       data-annotated-document=""
       className={cn(
-        "flex flex-col gap-(--inbox-sp-1) font-sans text-ink",
+        "flex flex-col gap-1 font-sans text-ink",
         embedded && "max-h-[min(70vh,32rem)] overflow-auto",
       )}
     >
@@ -366,7 +370,7 @@ export function AnnotatedDocument({
             key={idx}
             data-annotated-line={hit ? tone : undefined}
             className={cn(
-              "flex flex-wrap items-start justify-between gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) rounded-r-(--inbox-r-sm) px-(--inbox-sp-2) py-(--inbox-sp-1)",
+              "flex flex-wrap items-start justify-between gap-x-2 gap-y-1 rounded-r-control px-2 py-1",
               hit
                 ? tone === "ng"
                   ? "border-l-2 border-(--sent-back) bg-verdict-ng-wash text-ink"
@@ -378,14 +382,7 @@ export function AnnotatedDocument({
               <ProseLineView parsed={parsed} />
             </div>
             {hit && label && (
-              <span
-                className={cn(
-                  "max-w-full shrink-0 self-center wrap-anywhere rounded-(--inbox-r-sm) px-1.5 py-0.5 text-xs font-semibold text-(--inbox-on-status,var(--lit))",
-                  tone === "ng" ? "bg-(--sent-back)" : "bg-done",
-                )}
-              >
-                {label}
-              </span>
+              <Tag tone={tone} className="max-w-full self-center wrap-anywhere whitespace-normal">{label}</Tag>
             )}
           </div>
         );
@@ -419,21 +416,14 @@ export function AnnotatedText({
   const firstHighlighted = highlightSet.size > 0 ? Math.min(...highlightSet) : -1;
 
   return (
-    <div className="overflow-hidden rounded-(--inbox-r-md) border border-line bg-lit">
-      <div className="flex items-center justify-between gap-(--inbox-sp-2) border-b border-line bg-(--inbox-fill) px-(--inbox-sp-3) py-1.5 text-xs">
+    <div className="overflow-hidden rounded-box border border-line bg-surface">
+      <div className="flex items-center justify-between gap-2 border-b border-line bg-well px-3 py-2 text-xs">
         <span className="truncate font-mono text-muted">{fileName}</span>
         {label && (
-          <span
-            className={cn(
-              "shrink-0 rounded-(--inbox-r-sm) px-1.5 py-0.5 text-xs font-semibold text-(--inbox-on-status,var(--lit))",
-              tone === "ng" ? "bg-(--sent-back)" : "bg-done",
-            )}
-          >
-            {label}
-          </span>
+          <Tag tone={tone}>{label}</Tag>
         )}
       </div>
-      <div className="max-h-96 overflow-auto py-1.5 font-mono text-xs">
+      <div className="max-h-96 overflow-auto py-2 font-mono text-xs">
         {lines.map((line, idx) => {
           const hit = highlightSet.has(idx);
           return (
@@ -441,7 +431,7 @@ export function AnnotatedText({
               key={idx}
               data-annotated-line={hit ? tone : undefined}
               className={cn(
-                "flex gap-(--inbox-sp-3) px-(--inbox-sp-3) py-0.5",
+                "flex gap-3 px-3 py-0.5",
                 hit && (tone === "ng"
                   ? "border-l-2 border-(--sent-back) bg-verdict-ng-wash text-ink"
                   : "border-l-2 border-done bg-verdict-ok-wash text-ink"),

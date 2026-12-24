@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { commandPost } from './command-post.ts';
 import { seedReview } from './fixture/task-state.ts';
-import { test, expect, open, openCoordinator, saveInboxWidths, writeCoordinator } from './fixtures.ts';
+import { test, expect, open, saveInboxWidths, writeCoordinator } from './fixtures.ts';
 import { configureCoordinator, foldConversation } from './coordinator-fixture.ts';
 
 // Done here really finishes T112: every test has a workspace of its own.
@@ -22,44 +22,6 @@ test('Done sends once without opening the form, and a second press while the rea
   await expect.poll(() => sent).toBe(1);
   await page.waitForTimeout(500);
   expect(sent).toBe(1);
-});
-
-// In the conversation's foot on a computer the tools say their words where they all fit (narrower, they are marks:
-// the next test, in its own window).
-test('the conversation foot words its tools where they fit', async ({ page, runtime }) => {
-  configureCoordinator(runtime.root);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await open(page, runtime, '?agent=1');
-  const { id } = (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation;
-  expect((await page.request.post(`${runtime.origin}/api/coordinator/messages`, { data: { conversationId: id, id: crypto.randomUUID(), text: 'markdown-answer number 1', attachments: [] } })).ok()).toBe(true);
-  await page.evaluate(saveInboxWidths, { left: 640 });
-  await open(page, runtime, '?task=T112&agent=1');
-  await openCoordinator(page);
-  const foot = page.locator('[data-coordinator-end]'), state = foot.locator('[data-task-state]');
-  await expect(foot.locator('[data-task-done]')).toBeVisible();
-  await expect(state).toHaveText('Change state');
-});
-
-// In the conversation's own window the same: words while they fit, marks once it narrows.
-test('in its own window the foot words its tools while they fit, and narrowed they are marks', async ({ page, runtime }) => {
-  configureCoordinator(runtime.root);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await open(page, runtime, '?agent=1');
-  const { id } = (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation;
-  expect((await page.request.post(`${runtime.origin}/api/coordinator/messages`, { data: { conversationId: id, id: crypto.randomUUID(), text: 'markdown-answer number 1', attachments: [] } })).ok()).toBe(true);
-  await open(page, runtime, '?task=T112&agent=1');
-  await openCoordinator(page);
-  const opened = page.context().waitForEvent('page');
-  await page.locator('[data-coordinator-pop-out]').click();
-  const own = await opened;
-  const state = own.locator('[data-coordinator-end] [data-task-state]');
-  await expect(own.locator('[data-task-done]')).toBeVisible();
-  await expect(state).toHaveText('Change state');
-  // The window narrowed (its body, as a narrower window draws it): marks.
-  await own.evaluate(() => { document.body.style.width = '260px'; });
-  await expect(state).toHaveText('');
-  await own.evaluate(() => { document.body.style.width = ''; });
-  await expect(state).toHaveText('Change state');
 });
 
 // Folded over the input, the row holds its tools by the same rule: on a narrow computer pane they are marks and

@@ -1,7 +1,9 @@
+import { modelListFor } from '@alpacawork/contract';
 /** Local executables for built-in adapter protocols; PATH never falls through to a provider install. */
 import { accessSync, closeSync, constants, lstatSync, mkdirSync, openSync, readlinkSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
-import { agentLaunchSchema, compileAgentSetting, prepareAgentLaunch, defaultAgentSetting, type AgentLaunch, type Selection, type AgentSetting } from '@alpacawork/contract';
+import { agentLaunchSchema, compileAgentSetting, prepareAgentLaunch, type AgentLaunch, type Selection, type AgentSetting } from '@alpacawork/contract';
+import { defaultAgentSetting } from './agent-settings.ts';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, optionsBase, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 
 // Adapter IDs plus executable aliases used by the installed bridges/private provider guard.
@@ -78,9 +80,16 @@ export function fixturePath(root: string): string {
   return directories.join(delimiter);
 }
 
-export function fixtureAgentSetting(adapter: BuiltinAdapterId, options?: { start: string; resume: string }): AgentSetting {
-  const { params, env, without } = defaultAgentSetting(adapter);
-  return { params, adapter, ...(env.length ? { env } : {}), ...(Object.keys(without).length ? { without } : {}),
+const fixtureParams: Partial<Record<BuiltinAdapterId, Record<string, string[]>>> = {
+  claude: { model: ['opus', 'fable', 'sonnet', 'haiku'], effort: ['medium', 'high', 'low', 'xhigh', 'max'] },
+  codex: { model: ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
+    effort: ['high', 'low', 'medium', 'xhigh', 'max', 'ultra'], fast: ['-', 'fast'] },
+  agy: { model: ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-helium'], effort: ['medium', 'low', 'high', 'xhigh'] },
+  grok: { model: ['grok-4.7'], effort: ['-', 'high', 'low', 'medium', 'xhigh'] },
+};
+export function fixtureAgentSetting(adapter: BuiltinAdapterId, options?: { start: string; resume: string }): AgentSetting & { params: Record<string, string[]> } {
+  const { params, env } = defaultAgentSetting(adapter);
+  return { params: structuredClone(fixtureParams[adapter] ?? params ?? {}), adapter, ...(env.length ? { env } : {}),
     ...(options ? { options: { base: optionsBase(adapter), ...options } } : {}) };
 }
 export function installAgentStub(root: string, command: 'claude' | 'alpacawork-agent', argv: string[] = ['/usr/bin/false']) {
@@ -104,7 +113,7 @@ const inertLaunches = new Map<BuiltinAdapterId, AgentLaunch>();
 export function inertFixtureLaunch(adapter: BuiltinAdapterId, values: Selection = {}): AgentLaunch {
   let launch = inertLaunches.get(adapter);
   if (!launch) {
-    launch = prepareAgentLaunch(compileAgentSetting(adapter, defaultAgentSetting(adapter)),
+    launch = prepareAgentLaunch(compileAgentSetting(adapter, defaultAgentSetting(adapter), modelListFor({}, adapter, adapter)),
       { mode: 'start', path: '/usr/bin:/bin' }).launch;
     inertLaunches.set(adapter, launch);
   }

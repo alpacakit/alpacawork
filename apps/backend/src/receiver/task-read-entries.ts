@@ -1,7 +1,7 @@
 import { codecs, defineEntry, defineEntryEndpoint, defineParameter, optional, required } from '@alpacakit/channels';
 import { bindHttpEntry } from '@alpacakit/channels/http';
 import { z } from 'zod';
-import { taskChecklistTimelineInput, taskIdSchema, taskRunStatsInput, taskTurnsInput } from '@alpacawork/contract';
+import { taskChecklistTimelineInput, taskIdSchema, taskRunStatsInput, taskTurnsInput, turnKeySchema } from '@alpacawork/contract';
 import { taskViewInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
 import { withReadSession } from '@alpacawork/db';
@@ -41,7 +41,7 @@ export async function answerOnFrame<T>(context: ProjectedReadContext, answer: (f
     });
   } catch (cause) {
     if (!(cause instanceof FrozenRecordsMoved)) throw cause;
-    throw new Problem(PROBLEM_CODE.unavailable, 'Task records are being published', undefined, { cause });
+    throw new Problem(PROBLEM_CODE.unavailable, 'Task records are being published', undefined, { reason: { kind: 'task_records_publishing' }, cause });
   }
 }
 export const historyReads = new ProjectedHistory();
@@ -91,7 +91,8 @@ const filesEntry = defineEntry({ name: 'files', parameters: [query('task', 'Task
 export const files = withAct(defineEntryEndpoint(filesEntry, {
   handler: async (input: ReturnType<typeof filesEntry.project>, context: Context) => {
     const task = parseInput(z.object({ task: taskIdSchema }).strict(), input).task;
-    if (!context.readTaskFiles) throw new Problem(PROBLEM_CODE.unavailable, 'Task file reads are not running');
+    if (!context.readTaskFiles) throw new Problem(PROBLEM_CODE.unavailable, 'Task file reads are not running', undefined,
+      { reason: { kind: 'task_files_unreadable' } });
     const { frame, listing } = await context.readTaskFiles(task);
     requireListedTask(frame, task);
     const prefix = new TextEncoder().encode(`{"generation":${JSON.stringify(frame.generation)},"sourcePv":${frame.pv},"files":`);
@@ -112,10 +113,11 @@ export const files = withAct(defineEntryEndpoint(filesEntry, {
 }), SCREEN);
 
 const historyEntry = defineEntry({ name: 'history', parameters: [query('task', 'Task ID'), query('mode', 'History window: latest, since, protect or older'),
+  defineParameter({ name: 'at', description: 'Inclusive upper cursor for the window', requirement: optional(), codec: codecs.string() }),
   defineParameter({ name: 'before', description: 'Older than this cursor', requirement: optional(), codec: codecs.string() }),
   defineParameter({ name: 'since', description: 'Refresh from this oldest held key', requirement: optional(), codec: codecs.string() }),
   defineParameter({ name: 'keep', description: 'Keep at most this many newest events', requirement: optional(), codec: codecs.string() }),
-  defineParameter({ name: 'protect', description: 'Preserve this key through the newest event', requirement: optional(), codec: codecs.string() }),
+  defineParameter({ name: 'protect', description: 'Preserve this key through the upper edge', requirement: optional(), codec: codecs.string() }),
   defineParameter({ name: 'limit', description: 'Older events, at most 80', requirement: optional(), codec: codecs.string() })],
   project: ({ values }) => values });
 
@@ -146,6 +148,24 @@ const turnsEntry = defineEntry({ name: 'turns', parameters: [
   defineParameter({ name: 'job', description: 'Read one request in full, using a single turn', requirement: optional(), codec: codecs.string() }),
 ], project: ({ values }) => values });
 const historyJob = z.string().min(1).max(512);
+const turnIndexEntry = defineEntry({ name: 'turn-index', parameters: [query('task', 'Task ID'),
+  defineParameter({ name: 'before', description: 'Turns before this number', requirement: optional(), codec: codecs.string() }),
+  defineParameter({ name: 'include', description: 'Ensure the page reaches this History turn key', requirement: optional(), codec: codecs.string() }),
+], project: ({ values }) => values });
+const turnIndexInput = z.strictObject({
+  task: taskIdSchema,
+  before: z.coerce.number().int().positive().optional(),
+  include: turnKeySchema.optional(),
+});
+export const turnIndex = withAct(defineEntryEndpoint(turnIndexEntry, {
+  handler: (input: ReturnType<typeof turnIndexEntry.project>, context: Context) => {
+    const { task, before, include } = parseInput(turnIndexInput, input);
+    return answerOnFrame(context, frame => {
+      requireListedTask(frame, task);
+      return historyReads.turnIndex(frame, task, before, include);
+    });
+  }, channels: [bindHttpEntry({ method: 'GET' })],
+}), SCREEN);
 export const turns = withAct(defineEntryEndpoint(turnsEntry, {
   handler: async (input: ReturnType<typeof turnsEntry.project>, context: Context) => {
     const { job: requested, ...selection } = input;
@@ -153,14 +173,16 @@ export const turns = withAct(defineEntryEndpoint(turnsEntry, {
     return answerOnFrame(context, async frame => {
       requireListedTask(frame, task);
       if (requested === undefined) return historyReads.work(frame, task, keys, tallyCache(context, frame.generation));
-      if (keys.length !== 1) throw new Problem(PROBLEM_CODE.invalidInput, 'Select one History turn to read a request');
+      if (keys.length !== 1) throw new Problem(PROBLEM_CODE.invalidInput, 'Select one History turn to read a request', undefined,
+        { reason: { kind: 'request_parameters_invalid' } });
       const job = parseInput(historyJob, requested), turn = keys[0]!;
       const index = await historyReads.turnRecords(frame, task), work = index.jobOfRequest.get(job);
       const instruction = work?.requests.find(request => request.id === job);
       if (work?.turn === turn && instruction) return requestText(instruction.author.kind, frame.records.requestBodies([job]).get(job)!);
       const ask = index.turns.get(turn)?.boundary.asks.find(event => event.id === job);
       if (ask) return askText(ask);
-      throw new Problem(PROBLEM_CODE.notFound, 'Job has no request on this turn');
+      throw new Problem(PROBLEM_CODE.notFound, 'Job has no request on this turn', undefined,
+        { reason: { kind: 'request_does_not_exist' } });
     });
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);

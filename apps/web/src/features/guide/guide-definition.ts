@@ -3,7 +3,6 @@ import { userTurn } from "@alpacawork/contract";
 import type { Task } from "@/data/types";
 import { exampleInDraft } from "@/features/coordinator/editor/draft";
 import { openSettings } from "@/state/dialog-store";
-import type { ShowHowKind } from "@/lib/show-how";
 import type { GuideStage } from "./guide-state";
 
 /** The two walkthroughs share one ordered step table and one progression rule (advanceGuide). */
@@ -20,7 +19,7 @@ export const PARTS = {
    * Where the coordinator is seen at work: "Open conversation" over that box, which says what it is doing (pressed, it
    * opens the conversation), or the open conversation as a whole.
    */
-  coordinator: "[data-coordinator-pill][data-coordinator-expand], [data-coordinator-panel]",
+  coordinator: "[data-coordinator-pill]:has(> [data-coordinator-expand]), [data-coordinator-panel]",
   /** What stands in the row over that box: the conversation's button, and the buttons of the Task open in the detail. */
   overInput: "[data-coordinator-fold-row] > *",
   /** The open conversation's own panel, over the foot. */
@@ -42,7 +41,7 @@ export const PARTS = {
   taskState: "[data-task-state]:not(:disabled)",
   /** A label in that box, at its left end: the project or Task a message goes to. */
   label: ":is([data-coordinator-capsule], [data-composer-frame]) [data-label=task]",
-  /** The settings button in the project rail or the phone bar. */
+  /** The project's name (a phone's menu button), whose menu holds the settings. */
   settings: '[data-guide-part="settings"]',
   /** That button while no Task is open in the detail: the list is what is seen under it. */
   settingsOverList: 'body:not(:has(:is([data-inbox-center-pane]:not([data-empty]), [data-reader-mode=sheet]))) [data-guide-part="settings"]',
@@ -98,7 +97,7 @@ export type GuideFacts = {
    * (anything else, or not read yet), and when no step left reads it.
    */
   pushOff: boolean;
-  /** Settings hold the guide to the installed app and the phone here (not on a touch screen). */
+  /** Settings hold the guide to the phone here (not on a touch screen). */
   apps: boolean;
 };
 
@@ -162,13 +161,15 @@ export type GuideEntry = {
   say: (t: TFunction, facts: GuideFacts) => string;
   again?: (t: TFunction) => string;
   reads?: readonly GuideRead[];
-  show?: ShowHowKind;
   roles?: GuideRole;
-  picture?: GuidePicture;
+  picture?: (facts: GuideFacts) => GuidePicture;
 };
 
-/** A picture a step can show under its words (`picture`): answering on a phone, by a swipe. */
-export type GuidePicture = "phone-swipe";
+/**
+ * A picture a step can show under its words (`picture`): answering on a phone by a swipe, which sends a question's
+ * answer or finishes a report's Task.
+ */
+export type GuidePicture = "send" | "done";
 
 const turnSection = (t: TFunction) => t("tree:home.turn");
 /**
@@ -216,7 +217,7 @@ export const GUIDE: readonly GuideEntry[] = [
     say: t => t("tree:guide.say.detail") },
   { id: "stop", phase: "task", part: "taskState", side: "top", align: "end", next: true,
     past: f => f.stage.stage === "turn" || f.questions > 0 || f.results > 0, when: f => f.open === "working",
-    say: t => t("tree:guide.say.stop", { stop: t("forms:reportForm.stopTitle") }) },
+    say: t => t("tree:guide.say.stop", { stop: t("ui:state.stopped") }) },
   { id: "question", phase: "task", turn: true, part: "questionRow", side: "bottom", repeatWhen: f => f.questions > 0 && f.open !== "question", completed: f => f.open === "question", past: reportInstead, when: f => f.questions > 0,
     say: t => t("tree:guide.say.question"), again: t => t("tree:guide.again.question") },
   { id: "answer", phase: "task", turn: true, part: "asked", clear: ["detail", "foot", "overInput"], side: "left", align: "start", repeatWhen: f => openTurn(f, "question") && !f.drafting, past: reportInstead, goal: f => f.drafting, when: f => openTurn(f, "question"),
@@ -235,15 +236,15 @@ export const GUIDE: readonly GuideEntry[] = [
     say: t => t("tree:guide.say.label") },
   { id: "accept", phase: "task", turn: true, part: "finish", side: "top", align: "end", repeatWhen: f => openTurn(f, "result") && !f.drafting, when: f => openTurn(f, "result") && !f.drafting,
     say: t => t("tree:guide.say.accept", { finish: finish(t) }), again: t => t("tree:guide.again.accept", { finish: finish(t) }) },
-  { id: "phone", phase: "close", part: "settings", side: "bottom", align: "end", next: true, picture: "phone-swipe",
+  { id: "phone", phase: "close", part: "settings", side: "bottom", align: "end", next: true, picture: () => "send",
     action: { label: t => t("tree:guide.openSteps"), run: () => openSettings("apps") },
     past: f => !f.apps, when: f => f.apps,
     say: t => t("tree:guide.say.phone", { settings: t("chrome:appBar.settings"), apps: t("panels:settings.tabs.apps") }) },
-  { id: "phone-grip", phase: "phone", part: "grip", side: "top", next: true, show: "sheet",
+  { id: "phone-grip", phase: "phone", part: "grip", side: "top", next: true,
     when: f => f.open === "question" || f.open === "result",
     say: t => t("tree:guide.say.phoneGrip") },
   { id: "phone-swipe", phase: "phone", part: "taskButtons", clear: ["foot", "coordinator", "asked"], side: "top", align: "end", next: true,
-    show: "swipe", when: f => f.open === "question" || f.open === "result",
+    picture: f => f.open === "question" ? "send" : "done", when: f => f.open === "question" || f.open === "result",
     say: (t, f) => t(f.open === "question" ? "tree:guide.say.phoneQuestion" : "tree:guide.say.phoneResult", swipeWords(t)) },
   { id: "phone-notify", phase: "phone", part: "settingsOverList", side: "bottom", align: "end", next: true, reads: ["push"],
     when: f => f.pushOff && !f.reading,

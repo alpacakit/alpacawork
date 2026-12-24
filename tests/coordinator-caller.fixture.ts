@@ -1,4 +1,3 @@
-import { decideValues, seedValues } from './helpers/task-values.ts';
 import { fixtureAgentSetting, inertFixtureLaunch, installAgentStub } from './helpers/agent-stub.ts';
 import { stringify } from 'yaml';
 import { managerScript } from '@alpacawork/backend/test-dist/runs/scheduler.js';
@@ -22,10 +21,11 @@ import { bootIdentity, Problem, tryLock } from '@alpacawork/core';
 import { ControlStore } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { commandCatalog } from '@alpacawork/contract/commands';
-import type { CoordinatorAnswers } from '@alpacawork/contract/coordinator';
+import type { CoordinatorAnswers, CoordinatorMessage } from '@alpacawork/contract/coordinator';
 import { problemSchema } from '@alpacawork/contract/problem';
 import { RUN_FILES, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
+import { COORDINATOR_RUN_TOKEN_ENV } from '@alpacawork/contract/agent-environment';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { launchSnapshot, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
@@ -52,6 +52,11 @@ const now = () => new Date().toISOString();
 /** An outside Claude Code conversation, as its CLI names it (Codex: CODEX_THREAD_ID). */
 export const claudeConversation = (conversation: string) => ({ CLAUDE_CODE_SESSION_ID: conversation });
 export const codexConversation = (conversation: string) => ({ CODEX_THREAD_ID: conversation });
+
+/** The credential a screen Run receives at launch, for tests that hold the Run without spawning its agent. */
+export function screenCredential(root: string, id: string) {
+  return `${id}:${issueRunCredential(root, id)}`;
+}
 
 /** A write carries its own operation ID unless one is named; the contract's command table says which commands write. */
 const withOpId = (args: string[]) =>
@@ -204,8 +209,8 @@ export function callerWorkspace(t: TestContext) {
     root, project,
     /** Observe formal HTTP arrival in concurrency tests without changing request handling. */
     get httpServer() { return server?.server; },
-    async start(): Promise<string> {
-      server = await startServer(root, 0);
+    async start(options: { mcp?: boolean } = {}): Promise<string> {
+      server = await startServer(root, 0, options);
       cliObservations.set(new URL(server.url).origin, calls);
       return server.url;
     },
@@ -242,7 +247,7 @@ export function callerWorkspace(t: TestContext) {
      * The screen's message `words` and the coordinator Run answering it, started as the scheduler starts it (its start is imported by `startScreenRun`). Before serve starts, which would launch it.
      */
     screenRun(input: { words: string; submittedAt?: string; session: string | null; agent?: 'claude' | 'codex';
-      replyTo?: string; running?: boolean; answers?: CoordinatorAnswers }) {
+      replyTo?: string; running?: boolean; answers?: CoordinatorAnswers; about?: Pick<CoordinatorMessage, 'automation' | 'automationRun'> }) {
       assert.equal(server, undefined, 'serve would launch a queued coordinator Run');
       const agent = input.agent ?? 'claude';
       const settings = readAgentsSettings(root);
@@ -257,9 +262,11 @@ export function callerWorkspace(t: TestContext) {
           submittedAt: input.submittedAt ?? now(), deliveryState: 'queued' });
         return tx.createCoordinatorRun({ conversationId: conversation, requestId, agent, resumes: null,
           session: input.session === null ? null : { provider: agent, id: input.session }, cwd: coordinatorCwd(root),
-          launch: snapshot.launch, message: { context: null, attachments: [], intent: null, answers: input.answers } }, input.words);
+          launch: snapshot.launch, message: { context: null, attachments: [], intent: null, answers: input.answers, ...input.about } }, input.words);
       }), { running: input.running ?? true, attempt: input.running ?? true });
-      return { ...held, conversation };
+      const credential = screenCredential(root, held.id);
+      return { ...held, conversation, env: { [COORDINATOR_RUN_TOKEN_ENV]: credential },
+        headers: { Authorization: `Alpacawork-Run ${credential}` } };
     },
     journal,
     /** Import the screen Run's start; its existing Request records subsequent writes. */

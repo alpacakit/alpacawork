@@ -107,4 +107,4 @@ alpacawork setup
 
 ## ライセンス
 
-[MIT License](LICENSE)
+[MIT License](LICENSE)。alpacawork-betterreport スキルに同梱している [@resvg/resvg-wasm](https://www.npmjs.com/package/@resvg/resvg-wasm) は [Mozilla Public License 2.0](skills/alpacawork-betterreport/scripts/vendor/resvg-wasm/LICENSE) です。

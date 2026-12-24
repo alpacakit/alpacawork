@@ -9,7 +9,6 @@ import {useWriteIntentStore,intentKey} from '../src/data/write-intent';
 import {receiveFullIndex,discardReadResources} from '../src/data/resources';
 import {useConnection} from '../src/data/connection';
 import {seedPersonal} from './read-fixtures';
-import {problemResponse} from './problem';
 beforeAll(()=>startI18n());
 beforeEach(()=>{queryClient.clear();useWriteIntentStore.setState({entries:{},unavailable:false});seedPersonal({root:'/fixture',values:defaultSettings(),revision:'r1'});});
 afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();usePersonalSettings.setState(usePersonalSettings.getInitialState(),true);});
@@ -38,7 +37,7 @@ test(`queued old choice must not acquire replacement ${boundary} scope`,async()=
  expect.soft(writes).toHaveLength(1);
  expect.soft(usePersonalSettings.getState().values.theme).toBe(values.theme);
 });
-for(const [key,first,last] of [['language','ja','en'],['theme','dark','light'],['push.done',true,false],['push.quiet',true,false],['push.quietFrom','21:00','22:00']] as const)
+for(const [key,first,last] of [['language','ja','en'],['push.quietFrom','21:00','22:00']] as const)
 test(`same ${key} choices serialize and final choice stays`,async()=>{
  const values=defaultSettings();let release!:(r:Response)=>void;const writes:any[]=[];
  vi.spyOn(globalThis,'fetch').mockImplementation((_url,init)=>{

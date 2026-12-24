@@ -9,7 +9,7 @@ test.use({ isolated: true });
 async function openAdvancedOptions(page: Page) {
   await page.keyboard.press('Control+,');
   await page.getByRole('tab', { name: 'General', exact: true }).click();
-  await page.locator('#server-advanced > summary').click();
+  await page.locator('#server-advanced > button').click();
   await expect(page.locator('#limit-attachment_mib')).toBeVisible();
 }
 
@@ -54,9 +54,10 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   // Said where the save was pressed, with the fields above still in view.
   const refusal = foot(page).getByRole('button', { name: 'Load the latest' });
   await expect(refusal).toBeInViewport();
-  await expect(page.locator('#server-advanced > summary')).toBeInViewport();
+  await expect(page.locator('#server-advanced > button')).toBeInViewport();
   await expect(limit).toHaveValue('60');
-  await expect(status).toHaveText('Unsaved changes (General → Advanced options)');
+  // The refusal is the one thing said: the waiting change is not reported over its reason.
+  await expect(foot(page).getByText('Unsaved changes')).toHaveCount(0);
   await scroll.evaluate(element => element.scrollTo({ top: element.scrollHeight }));
   await refusal.click();
   await expect(limit).toHaveValue(limitBefore);
@@ -67,23 +68,15 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   await limit.fill('60');
   await save.click();
   await expect(status).toHaveText('Saved');
-  // The save row is still in reach even at the top of General on a phone.
+  // With a change waiting, the save row is still in reach even at the top of General on a phone.
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.locator('#server-advanced > summary').click();
+  // The settings stay as they were when the width changes, so Advanced options are still open.
+  await expect(attachment).toBeVisible();
   await expect(attachment).toHaveValue('60');
-  await page.locator('[data-slot="dialog-body"]').evaluate(element => element.scrollTo({ top: 0 }));
+  await attachment.fill('70');
+  await page.locator('[data-settings-face-scroll]').evaluate(element => element.scrollTo({ top: 0 }));
   await expect(save).toBeInViewport();
-  // Left/Right moves focus along the desktop tabs. Enter selects the focused tab.
-  await page.setViewportSize({ width: 1280, height: 720 });
-  const generalTab = page.getByRole('tab', { name: 'General' });
-  const projectsTab = page.getByRole('tab', { name: 'Projects' });
-  await expect(generalTab).toHaveAttribute('data-orientation', 'horizontal');
-  await generalTab.focus();
-  await page.keyboard.press('ArrowLeft');
-  await expect(projectsTab).toBeFocused();
-  await expect(generalTab).toHaveAttribute('aria-selected', 'true');
-  await page.keyboard.press('Enter');
-  await expect(projectsTab).toHaveAttribute('aria-selected', 'true');
+  await discard.click();
 });
 
 test('departing from a dirty settings editor confirms and only an explicit discard loses the draft', async ({ page, runtime }) => {
@@ -92,7 +85,7 @@ test('departing from a dirty settings editor confirms and only an explicit disca
   await openAdvancedOptions(page);
   // Back to another entry in this document asks before closing settings on a phone.
   await page.evaluate(() => history.pushState(history.state, ''));
-  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  const settings = page.getByRole('region', { name: 'Settings', exact: true });
   const ask = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
   const attachment = page.locator('#limit-attachment_mib');
   const before = await attachment.inputValue();

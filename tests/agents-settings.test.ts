@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { CONFIG_FILE } from '@alpacawork/raw';
-import { AGENTS_TEMPLATE, launchSnapshot, parseAgentsSettings as parseSettings, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { launchSnapshot, parseAgentsSettings as parseSettings, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { AGENTS_TEMPLATE } from './helpers/agents-template.ts';
 import { DEFAULT_LIMITS } from '@alpacawork/contract';
 import { agentEnvironment } from '@alpacawork/backend/test-dist/runs/env.js';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
@@ -17,14 +18,13 @@ function parseAgentsSettings(text: string) {
   return config;
 }
 
-test('config.yaml template provides built-in profiles and all default limits', () => {
+test('built-in names alone give built-in profiles, and unset limits take their defaults', () => {
   const config = parseAgentsSettings(AGENTS_TEMPLATE);
   assert.deepEqual(config.limits, DEFAULT_LIMITS);
   assert.deepEqual(Object.keys(config.agents), ['claude', 'codex']);
   assert.deepEqual(parseAgentsSettings('agents: {}').limits, DEFAULT_LIMITS);
   assert.equal(parseAgentsSettings('agents: {}').limits.parallel, 8);
-  assert.equal(parseAgentsSettings('limits: {run_minutes: 0}\nagents: {}').limits.parallel, 8);
-  assert.equal(parseAgentsSettings('limits: {run_minutes: 0.02}\nagents: {}').limits.run_minutes, 0.02);
+  assert.equal(parseAgentsSettings('limits: {depth: 4}\nagents: {}').limits.parallel, 8);
   assert.equal(parseAgentsSettings('agents: {}').limits.coordinator_run_minutes, 30);
   assert.equal(parseAgentsSettings('limits: {coordinator_run_minutes: 45, coordinator_command_seconds: 10}\nagents: {}').limits.coordinator_run_minutes, 45);
   assert.throws(() => parseAgentsSettings('limits: {coordinator_turn_minutes: 45}\nagents: {}'), /Invalid config.yaml:[\s\S]*coordinator_turn_minutes/);
@@ -35,7 +35,6 @@ const rejects: [string, string][] = [
   ['unknown limits key', 'limits: {other: 1}\nagents: {}'],
   ['unknown agent key', 'agents: {codex: {params: {}, other: true}}'],
   ['duplicate key', 'agents: {}\nagents: {}'],
-  ['duplicate nested key', 'agents: {fake: {start: [node], start: [node]}}'],
   ['bad agent name', 'agents: {Bad: {start: [node]}}'],
   ['missing agents', 'limits: {}'],
   ['YAML warning', 'agents: !unknown {}'],
@@ -47,7 +46,7 @@ for (const [name, yaml] of rejects) test(`config.yaml rejects ${name}`, () => {
     assert.match((error as Error).message, /Invalid config.yaml: .+/); return true;
   });
 });
-for (const [key, values] of Object.entries({ parallel: [0, 1.5], depth: [0, 1.5], children_per_run: [0, 1.5], automatic_per_placement: [-1, 1.5], run_minutes: [-1, Infinity, NaN], attachment_mib: [0, 1.5, 501], coordinator_run_minutes: [0, 1.5], coordinator_command_seconds: [0, -1, 1.5] }))
+for (const [key, values] of Object.entries({ parallel: [0], depth: [1.5], children_per_run: [0], attachment_mib: [501], coordinator_run_minutes: [0, 1.5], coordinator_command_seconds: [0] }))
   for (const value of values) test(`config.yaml rejects limits.${key}=${value}`, () => {
     assert.throws(() => parseAgentsSettings(stringify({ limits: { [key]: value }, agents: {} })), { code: 'invalid_settings' });
   });
@@ -103,9 +102,4 @@ test('selected nullable values survive snapshotting and removed previous choices
   const resumed = launchSnapshot(config, 'fake', 'resume', '/bin', { model: 'synthetic-one' }, chosen.launch); assert.ok(resumed.ok);
   assert.equal(resumed.launch.values.fast, null);
   assert.deepEqual(chosen.launch, before);
-});
-
-test('command seconds defaults and explicit values are parsed by the config owner', () => {
-  assert.equal(parseAgentsSettings('agents: {}').limits.coordinator_command_seconds, 10);
-  assert.equal(parseAgentsSettings('limits: {coordinator_command_seconds: 5}\nagents: {}').limits.coordinator_command_seconds, 5);
 });

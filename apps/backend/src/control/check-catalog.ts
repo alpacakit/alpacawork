@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { checkListScopeOf, foldSnippet, matchSnippet, type CatalogCheck, type CheckListScope, type checkPromoteInput } from '@alpacawork/contract';
+import { isDeepStrictEqual } from 'node:util';
+import { checkListScopeOf, foldSnippet, matchSnippet, type CatalogCheck, type CheckListScope, type checkGetResultSchema, type checkPromoteInput } from '@alpacawork/contract';
 import { runNumber } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { serverText } from '@alpacawork/i18n/server';
@@ -10,19 +11,21 @@ import { addedByAi } from './added-by-ai.js';
 import { authorize, type Caller } from './authorize.js';
 import { TaskTransition, withControlWrite } from './task-transition.js';
 import { allCatalogProjects, catalogProjects, catalogRevision, catalogState, catalogView, globalScope, registeredCheck, storedCheck, visibleFolders,
-  type CatalogEvent, type Definition, type Entry, type Folder, type Method, type Scope } from './check-catalog-state.js';
+  type CatalogEvent, type CheckSnapshot, type Definition, type Entry, type Folder, type Method, type Scope } from './check-catalog-state.js';
+import { recordCheckHistory, saveChangeReason, validateChangeReason } from './change-history-record.js';
 
 /** What promoting saves: with `to`, the one source follows that existing global check rather than making one. */
-type Promote = Omit<z.output<typeof checkPromoteInput>, 'project' | 'expectedRevision' | 'text' | 'when' | 'pass'>
+type Promote = Omit<z.output<typeof checkPromoteInput>, 'project' | 'expectedRevision' | 'text' | 'when' | 'pass' | 'reason'>
   & Partial<Pick<z.output<typeof checkPromoteInput>, 'text' | 'when' | 'pass'>> & { to?: string };
 type PromotionSource = Entry & { definition: Definition };
-export type CatalogWrite =
+/** One change to the check catalog shares one reason across every catalog event, folder and inherited check it records. */
+export type CatalogWrite = { reason?: unknown } & (
   | { kind: 'folder'; path: string; when: string }
   | { kind: 'added'; definition: Definition; source?: 'instruction' }
   | { kind: 'changed'; check: string; definition: Partial<Definition> }
   | { kind: 'deleted' | 'unfollowed'; check: string }
   | { kind: 'promoted'; input: Promote }
-  | { kind: 'followed'; check?: string; to?: string; method: Partial<Method> };
+  | { kind: 'followed'; check?: string; to?: string; method: Partial<Method> });
 
 const pathParent = (path: string) => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
 const pathParts = (path: string) => path.split('/').map((_part, index, parts) => parts.slice(0, index + 1).join('/'));
@@ -57,7 +60,8 @@ export function findChecks(db: DatabaseSync, project: string, ids: readonly stri
   const { byId } = catalogView(db, catalogProjects(db, project));
   return ids.map(id => {
     const check = byId(id);
-    if (!check) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist among the checks this project can use', { check: id });
+    if (!check) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist among the checks this project can use', { check: id },
+      { reason: { kind: 'check_does_not_exist' } });
     return check;
   });
 }
@@ -65,7 +69,8 @@ export function findChecks(db: DatabaseSync, project: string, ids: readonly stri
 export function getCheck(db: DatabaseSync, project: string, id: string) {
   const { registrations, byId } = catalogView(db, catalogProjects(db, project));
   const check = registrations.get(id);
-  if (!check) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist among the checks this project can use', { check: id });
+  if (!check) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist among the checks this project can use', { check: id },
+    { reason: { kind: 'check_does_not_exist' } });
   // Global registrations have their own list. Project registrations appear only when they are effective.
   const effective = check.project === null ? undefined : byId(id);
   return checkReadResult(db, check, effective);
@@ -73,7 +78,8 @@ export function getCheck(db: DatabaseSync, project: string, id: string) {
 
 /** Read the exact registration named in prose, independent of a selected project's effective catalog. */
 export function getReferencedCheck(db: DatabaseSync, caller: Caller, id: string) {
-  const missing = () => new Problem(PROBLEM_CODE.notFound, 'Check does not exist', { check: id });
+  const missing = () => new Problem(PROBLEM_CODE.notFound, 'Check does not exist', { check: id },
+    { reason: { kind: 'check_does_not_exist' } });
   const owner = db.prepare(`SELECT e.project_task_id, p.external_id, p.title
     FROM check_catalog_events e LEFT JOIN tasks p ON p.id=e.project_task_id AND p.kind='project' AND p.lifecycle<>'deleted'
     WHERE e.entry=? ORDER BY e.seq LIMIT 1`).get(id);
@@ -90,19 +96,27 @@ export function getReferencedCheck(db: DatabaseSync, caller: Caller, id: string)
 }
 
 function checkReadResult(db: DatabaseSync, check: CatalogCheck, effective?: CatalogCheck) {
+  type HistoryEntry = NonNullable<z.output<typeof checkGetResultSchema>['history']>[number];
   // A change lists the wording it replaced, so that a person can have it put back.
   let previous: Definition | undefined;
   const history = db.prepare(`SELECT seq,kind,at,definition FROM check_catalog_events WHERE entry=?
-      AND kind IN ('added','changed','promoted','followed','overridden','unfollowed') ORDER BY seq`).all(check.id).flatMap(row => {
+      AND kind IN ('added','changed','promoted','followed','overridden','unfollowed','restored','deleted') ORDER BY seq`).all(check.id).flatMap<HistoryEntry>(row => {
     const detail = JSON.parse(String(row.definition)), revision = Number(row.seq), at = String(row.at);
+    if (row.kind === 'restored' || row.kind === 'deleted') {
+      previous = detail?.definition;
+      return [];
+    }
+    if (row.kind === 'promoted') previous = detail;
     if (row.kind === 'added' || row.kind === 'changed') {
       const replaced = previous;
       previous = detail;
-      return row.kind === 'changed' && replaced ? [{ kind: 'changed' as const, revision, at, previous: {
+      return row.kind === 'changed' && replaced ? [{ kind: 'changed', revision, at, previous: {
         path: replaced.path, text: replaced.text, when: replaced.when, pass: replaced.pass, how: replaced.how,
         ...(replaced.command !== undefined && { command: replaced.command }) } }] : [];
     }
-    return [{ kind: row.kind, revision, at, global: detail.global ?? check.id,
+    const { kind } = row;
+    if (kind !== 'promoted' && kind !== 'followed' && kind !== 'overridden' && kind !== 'unfollowed') return [];
+    return [{ kind, revision, at, global: detail.global ?? check.id,
       ...(detail.original && { original: detail.original }), ...(detail.promoted && { promoted: detail.promoted }) }];
   });
   return { check, ...(history.length && { history }),
@@ -116,7 +130,8 @@ export function validateCheckMethod(definition: { how: string; command?: string 
 
 function assertFolder(folders: ReadonlyMap<string, Folder>, path: string): void {
   if (path && !folders.has(path))
-    throw new Problem(PROBLEM_CODE.notFound, 'Create the folder and describe when it is needed before adding checks', { path });
+    throw new Problem(PROBLEM_CODE.notFound, 'Create the folder and describe when it is needed before adding checks', { path },
+      { reason: { kind: 'check_folder_does_not_exist' } });
 }
 
 export function requireCatalogFolder(db: DatabaseSync, project: string, path: string): void {
@@ -167,17 +182,32 @@ function checkDuplicate(definition: Pick<Definition, 'text'>, checks: readonly C
   if (duplicate) throw new Problem(PROBLEM_CODE.conflict, 'Use the existing check with the same wording', { check: catalogLine(duplicate) });
 }
 
-function catalogChange(db: DatabaseSync, actor: TaskActor, caller: Caller) {
-  const at = now();
+function catalogChange(db: DatabaseSync, input: {
+  actor: TaskActor; caller: Caller; at?: string; reason: () => number | null;
+}) {
+  const { actor, caller } = input;
+  const at = input.at ?? now();
   const source = caller.kind === 'run' ? db.prepare('SELECT id FROM tasks WHERE external_id=?').get(caller.taskId) : null;
   const run = caller.kind === 'run' ? caller.runId : null;
   const insert = db.prepare(`INSERT INTO check_catalog_events(seq,project_task_id,entry,kind,definition,at,actor,source_task_id,run_id)
     VALUES (?,?,?,?,?,?,?,?,?)`);
   let sequence = Number(db.prepare('SELECT coalesce(max(seq),0) AS seq FROM check_catalog_events').get()!.seq);
-  return { at, run, append(scope: Scope, event: CatalogEvent, id?: string) {
+  const state: { lastEventSeq: number; lastHistorySeq: number | null } = { lastEventSeq: 0, lastHistorySeq: null };
+  let reasonId: number | null | undefined;
+  const reason = () => reasonId === undefined ? reasonId = input.reason() : reasonId;
+  return { at, run, state, append(scope: Scope, event: CatalogEvent, id?: string) {
     const seq = ++sequence, entry = id ?? 'K' + seq;
+    const previousSeq = Number(db.prepare('SELECT max(seq) AS seq FROM check_catalog_events WHERE entry=? AND project_task_id IS ?')
+      .get(entry, scope.uuid)?.seq ?? 0);
+    const currentReason = reason();
     insert.run(seq, scope.uuid, entry, event.kind, event.detail === null ? null : JSON.stringify(event.detail), at,
       JSON.stringify(actor), source?.id ?? null, run === null ? null : runNumber(run));
+    state.lastEventSeq = seq;
+    // Folder events keep the same history shape: their catalog event carries the folder's path and when.
+    state.lastHistorySeq = recordCheckHistory(db, {
+      eventSeq: seq, previousSeq: previousSeq === 0 ? null : previousSeq, entry, eventKind: event.kind,
+      scope, at: Date.parse(at), actor, reasonId: currentReason,
+    });
     return entry;
   } };
 }
@@ -278,7 +308,11 @@ function override(db: DatabaseSync, change: CatalogChange, scopes: readonly Scop
   const merged = { how: method.how ?? resolved.how, command: method.command ?? resolved.command, howText: method.howText ?? resolved.howText };
   if (merged.how !== 'test' && method.command === undefined) delete merged.command;
   validateCheckMethod(merged);
-  if (current) return change.append(project, { kind: 'overridden', detail: { ...merged, global } }, current.id);
+  if (current) {
+    if (current.method && current.method.how === merged.how && current.method.command === merged.command &&
+        current.method.howText === merged.howText) return current.id;
+    return change.append(project, { kind: 'overridden', detail: { ...merged, global } }, current.id);
+  }
   return change.append(project, { kind: 'followed', detail: { ...merged, global,
     promoted: confirmationOf(entries.get(global)!.definition!) } });
 }
@@ -345,11 +379,15 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
     if (input.kind === 'changed' && scope.id === null && caller.kind === 'run')
       throw new Problem(PROBLEM_CODE.forbidden, 'A person or the coordinator changes global checks', { check: input.check });
     const owned = folders.get(scope.uuid) ?? new Map<string, Folder>();
-    const change = catalogChange(db, actor, caller);
+    checkRevision(db, scope, expectedRevision);
+    const at = now();
+    const reason = validateChangeReason(caller, input.reason);
+    const change = catalogChange(db, { actor, caller, at, reason: () => saveChangeReason(db, {
+      at: Date.parse(at), actor, kind: 'check', reason,
+    }) });
     const t = caller.kind === 'run' ? serverText(savedHistoryLocale(root)) : undefined;
     /** What a Run's change records in its Task's History. */
     let record: { title: string; description: string } | undefined;
-    checkRevision(db, scope, expectedRevision);
     let entry: string;
     let suggestions: { checks?: ReturnType<typeof listChecks>['checks']; similar?: ReturnType<typeof similarCatalogChecks>;
       promotionCandidates?: ReturnType<typeof promotionCandidates> } = {};
@@ -362,7 +400,8 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
         // A project check of its own comes to follow the global check, keeping its wording as how it verifies it.
         if (input.check !== undefined && input.to !== undefined) {
           const source = entries.get(input.check);
-          if (source?.scope.id !== project.id) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the selected project', { check: input.check });
+          if (source?.scope.id !== project.id) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the selected project', { check: input.check },
+            { reason: { kind: 'check_does_not_exist' } });
           entry = promote(db, change, project, { checks: [input.check], to: input.to,
             fit: [`${input.check}@${source.revision}=${input.method.howText!}`] }, caller);
           if (t) record = { title: t('server:checklistHistory.globalLinked', { entry }), description: entry };
@@ -374,14 +413,16 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
         assertFolder(visible, parent);
         if (caller.kind === 'run' && owned.has(input.path))
           throw new Problem(PROBLEM_CODE.forbidden, 'A person or the coordinator changes existing folders');
+        entry = input.path;
+        if (owned.get(input.path)?.when === input.when) break;
         if (parent) saveFolders(change, scope, parent, owned, path => visible.get(path)!.when);
         change.append(scope, { kind: 'folder', detail: { path: input.path, when: input.when } }, '/' + input.path);
-        entry = input.path;
         break;
       }
       case 'deleted': case 'unfollowed': case 'changed': {
         if (!target || target.scope !== scope || !(target.definition || target.link))
-          throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the selected project', { check: input.check });
+          throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the selected project', { check: input.check },
+            { reason: { kind: 'check_does_not_exist' } });
         if (input.kind !== 'changed') {
           entry = remove(db, change, target, input.kind);
           break;
@@ -399,6 +440,8 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
         const visible = catalogView(db, scope.id === null ? [scope] : scopes);
         assertFolder(visible.folders, definition.path);
         checkDuplicate(definition, visible.checks, target.id);
+        entry = target.id;
+        if (isDeepStrictEqual(definition, target.definition)) break;
         saveFolders(change, scope, definition.path, owned, path => visible.folders.get(path)!.when);
         entry = change.append(scope, { kind: 'changed', detail: definition }, target.id);
         // It shows what it replaced, so that the person can have it put back.
@@ -429,4 +472,106 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
         fromState: null, toState: null, runId: caller.runId });
     return { project: scope.id, revision: catalogRevision(db, scope), entry, ...suggestions };
   });
+}
+
+/** A planning pass shares the catalog view and duplicate index for all affected checks in each project. */
+export function checkRestoreCatalog(db: DatabaseSync) {
+  const activeProject = db.prepare("SELECT 1 FROM tasks WHERE id=? AND kind='project' AND lifecycle='active'");
+  const contexts = new Map<string | null, {
+    active: boolean;
+    folders: ReturnType<typeof catalogView>['folders'];
+    definitions: Map<string, Set<string>>;
+    entries: ReturnType<typeof catalogState>['entries'];
+  }>();
+  let globalFollowers: Set<string> | undefined;
+  const context = (scope: Scope) => {
+    const cached = contexts.get(scope.id);
+    if (cached) return cached;
+    const scopes = scope.id === null ? [globalScope] : catalogProjects(db, scope.id);
+    const view = catalogView(db, scopes);
+    const definitions = new Map<string, Set<string>>();
+    for (const check of view.checks) {
+      const text = wording(check.text);
+      const ids = definitions.get(text) ?? new Set<string>();
+      ids.add(check.id);
+      definitions.set(text, ids);
+    }
+    const result = { active: scope.uuid === null || !!activeProject.get(scope.uuid),
+      folders: view.folders, entries: view.entries, definitions };
+    contexts.set(scope.id, result);
+    return result;
+  };
+  const sourceTask = db.prepare("SELECT 1 FROM tasks WHERE external_id=? AND kind='task' AND project_task_id=?");
+  return {
+    current(scope: Scope, entry: string) { return context(scope).entries.get(entry); },
+    global(entry: string) { return context(globalScope).entries.get(entry); },
+    problem(scope: Scope, entry: string, snapshot: CheckSnapshot): string | null {
+      const catalog = context(scope);
+      if (!catalog.active) return 'project_missing';
+      try {
+        if (snapshot.link) {
+          if (scope.uuid === null) return 'invalid_link';
+          validateCheckMethod(snapshot.method ?? snapshot.link);
+          const global = catalog.entries.get(snapshot.link.global);
+          if (!global?.definition || global.scope.uuid !== null) return 'global_check_missing';
+          for (const registration of catalog.entries.values()) {
+            if (registration.id !== entry && registration.scope.uuid === scope.uuid && registration.link?.global === global.id)
+              return 'duplicate_link';
+          }
+        } else if (scope.uuid === null && !snapshot.definition) {
+          globalFollowers ??= new Set([...catalogState(db, allCatalogProjects(db, { includeInactive: true })).entries.values()]
+            .flatMap(registration => registration.link ? [registration.link.global] : []));
+          // Removing a followed global check would also remove its followers' individual settings.
+          if (globalFollowers.has(entry)) return 'check_has_followers';
+        }
+        if (snapshot.definition) {
+          if (scope.uuid !== null) validateCheckMethod(snapshot.definition);
+          assertFolder(catalog.folders, snapshot.definition.path);
+          if (!snapshot.link && [...catalog.definitions.get(wording(snapshot.definition.text)) ?? []].some(id => id !== entry))
+            return 'duplicate_check';
+          if (scope.uuid !== null)
+            for (const source of snapshot.definition.from) if (!sourceTask.get(source, scope.uuid)) return 'source_task_missing';
+        }
+        return null;
+      } catch (error) {
+        if (error instanceof Problem) return 'invalid_check';
+        throw error;
+      }
+    },
+  };
+}
+
+/** Validate selected checks at one read point, then append their restored snapshots in the caller's write. */
+export function appendRestoredChecks(db: DatabaseSync, input: {
+  checks: readonly { entry: string; scope: Scope; snapshot: CheckSnapshot }[];
+  actor: TaskActor;
+  at: string;
+  reasonId: number | null;
+}): Map<string, number> {
+  const applied = new Map<string, number>();
+  if (!input.checks.length) return applied;
+  const catalog = checkRestoreCatalog(db);
+  const names = new Set<string>(), links = new Set<string>();
+  for (const { entry, scope, snapshot } of input.checks) {
+    const problem = catalog.problem(scope, entry, snapshot);
+    if (problem !== null)
+      throw new Problem(PROBLEM_CODE.conflict, 'This check cannot be restored safely', { check: entry, reason: problem },
+        { reason: { kind: 'check_restore_refused' } });
+
+    if (snapshot.link || snapshot.definition) {
+      const key = JSON.stringify([scope.id, snapshot.link?.global ?? wording(snapshot.definition!.text)]);
+      const used = snapshot.link ? links : names;
+      if (used.has(key))
+        throw new Problem(PROBLEM_CODE.conflict, 'The selected checks cannot be restored together', { check: entry },
+          { reason: { kind: 'checks_restore_conflict' } });
+      used.add(key);
+    }
+  }
+  const change = catalogChange(db, { actor: input.actor, caller: { kind: 'human' }, at: input.at, reason: () => input.reasonId });
+  for (const { entry, scope, snapshot } of input.checks) {
+    change.append(scope, { kind: 'restored', detail: snapshot }, entry);
+    if (change.state.lastHistorySeq === null) throw new Error('Restored check event was not indexed');
+    applied.set(entry, change.state.lastHistorySeq);
+  }
+  return applied;
 }

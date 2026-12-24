@@ -1,11 +1,12 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import { Reader } from "../src/features/reader/Reader";
+import { DeskReaderTab } from "../src/features/inbox/DeskReaderTab";
 import { useDraftStore } from "../src/features/forms/draft-store";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
-import { TestWorkspace, dto, fieldList, screenData, tree } from "./fixtures";
+import { TestWorkspace, at, decideItem, dto, fieldList, questionFixture, screenData, taskFixture, tree, userBall } from "./fixtures";
 import { useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
 import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
@@ -36,6 +37,21 @@ test("History keeps its reading surface on an unplaced task; person and placemen
   expect(screen.queryByRole("button", { name: "Assign agents" })).toBeNull();
 });
 
+test("a pending question opens the phone reader at full height even when the placement is blocked", async () => {
+  const question = questionFixture({ id: "Q1", decide: [decideItem("Which time?", [["Morning"], ["Afternoon"]])] });
+  const data = screenData(tree({
+    tasks: [taskFixture({ state: "doing", ball: userBall("blocked", "no_profile:test", at, { code: "no_profile" }) })],
+    questions: [question],
+    userQuestions: { T1: [{ ...question, destination: { kind: "user" }, taskTitle: "Task one" }] },
+  }));
+  act(() => useViewStore.getState().openTask("T1", { reader: true }));
+  const view = render(<TestWorkspace data={data}><Reader mode="sheet" /></TestWorkspace>);
+  const grow = view.container.querySelector<HTMLButtonElement>("[data-reader-grow]")!;
+  await waitFor(() => expect(grow.getAttribute("aria-label")).toBe("Return to sheet"));
+  act(() => useViewStore.getState().setReaderWhole(false));
+  expect(grow.getAttribute("aria-label")).toBe("Open full screen");
+});
+
 test("History and Context with shipped fields open without fetching definitions or flashing English headings", async () => {
   await i18n.changeLanguage("ja");
   try {
@@ -46,12 +62,13 @@ test("History and Context with shipped fields open without fetching definitions 
     vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => String(url).includes("/api/commands/field/list")
       ? readFields() : fetchElsewhere(url, init));
     act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
-    render(<TestWorkspace data={{ ...data, seed: () => {} }}><Reader mode="embedded" /></TestWorkspace>);
+    const view = render(<TestWorkspace data={{ ...data, seed: () => {} }}><Reader mode="embedded" /></TestWorkspace>);
 
     await waitFor(() => expect(document.querySelector("[data-report-feed]")).toBeTruthy());
     expect(readFields).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "コンテキスト" }));
-    expect(screen.getByRole("heading", { name: "本文" })).toBeTruthy();
+    view.unmount();
+    render(<TestWorkspace data={{ ...data, seed: () => {} }}><DeskReaderTab tab={{ kind: "context", owner: "T1" }} /></TestWorkspace>);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "本文" })).toBeTruthy());
     expect(screen.getByText("Sample notes")).toBeTruthy();
     expect(readFields).not.toHaveBeenCalled();
   } finally { await i18n.changeLanguage("en"); }

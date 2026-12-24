@@ -456,4 +456,35 @@ describe('DeferredLabelEditor', () => {
       vi.resetModules();
     }
   });
+
+  test('renders answer badge without a Draft prefix inside the composer', () => {
+    setConversationState({
+      conversation: { id: 'conv-answer-badge', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] },
+      open: true,
+      expanded: false,
+      focusRequested: false,
+      listen: false,
+    });
+
+    mountShell();
+    const key = Object.keys(useDraftStore.getState().entries).find(each => each.includes('"coordinator"'))!;
+    act(() => {
+      changeInputDraft(key, () => ({
+        type: 'doc',
+        content: [{
+          type: 'paragraph',
+          content: [{
+            type: 'answerLabel',
+            attrs: { task: 'T1', question: 'q1', n: '1', name: 'Rename title', answer: '1-Rename' },
+          }],
+        }],
+      }));
+    });
+
+    const badge = document.querySelector<HTMLElement>('[data-label="answer"]')!;
+    expect(badge).toBeTruthy();
+    expect(badge.textContent).toContain('1');
+    expect(badge.textContent).toContain('Rename');
+    expect(badge.textContent).not.toContain('Draft');
+  });
 });

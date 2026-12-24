@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { userTurn, type Ball, type HOME_SECTIONS } from "@alpacawork/contract";
 import type { Task, TaskState } from "@/data/types";
+import { taskSetup } from "@/domain/lead";
 import type { IconName } from "./icon";
 
 /**
@@ -18,18 +19,17 @@ import type { IconName } from "./icon";
  *   todo     Not started
  *   quiet    held, a review that is not yet your turn, and what is said in passing
  *   aside    what a line says under its title (a list row's id, words and time), a step under the title in either theme
- *   late     past its estimate: in ink and a little heavier, not in a colour
  *   plain    ink
  *
  * Tokens with a fixed meaning, used by class: `new` New, `changed` Changed,
  * `warn` Warning (a read, a save or a setting that failed), `scrim` under a dialog, `paper` behind a Task-folder page.
  */
-export type Tone = "turn" | "working" | "done" | "stopped" | "error" | "todo" | "quiet" | "aside" | "late" | "plain";
+export type Tone = "turn" | "working" | "done" | "stopped" | "error" | "todo" | "quiet" | "aside" | "plain";
 
 /** Text classes; SVG lines and marks take the same colour through `currentColor`. */
 export const TONE: Record<Tone, string> = {
   turn: "text-turn", working: "text-working", done: "text-done", stopped: "text-stopped", error: "text-error",
-  todo: "text-todo", quiet: "text-muted", aside: "text-aside", late: "font-medium text-ink", plain: "text-ink",
+  todo: "text-todo", quiet: "text-muted", aside: "text-aside", plain: "text-ink",
 };
 
 const STATE_TONE = { todo: "todo", doing: "working", error: "error", waiting: "quiet", held: "quiet", done: "done", stopped: "stopped" } as const satisfies Record<TaskState, Tone>;
@@ -79,7 +79,7 @@ const POSITION_LOOK: Record<(typeof HOME_SECTIONS)[number], "state" | "error" | 
   { doing: "doing", error: "error", review: "state", awaited: "pause", held: "state", todo: "state", done: "state" };
 
 /** What a Task's look reads: its state, its ball and its row facts (null where the screen holds no row for it). */
-export type LookTask = Pick<Task, "state" | "ball"> & { rowFacts: Pick<Task["rowFacts"], "position" | "kind"> | null };
+export type LookTask = Pick<Task, "state" | "ball" | "userQuestionId"> & { rowFacts: Pick<Task["rowFacts"], "position" | "kind"> | null };
 
 /**
  * What a Task is said as, the one rule every screen that draws a Task follows (list, tree, search, labels, start order):
@@ -98,6 +98,9 @@ const PAUSE = { tone: "quiet", icon: "pause" } as const;
 
 /** A Task's meaning and icon (saidAs). */
 export function taskLook(task: LookTask): { tone: Tone; icon: IconName } {
+  const setup = taskSetup(task);
+  if (setup === "aside") return { tone: "turn", icon: "question" };
+  if (setup === "blocking" && task.state !== "error") return { tone: "turn", icon: "caution" };
   const said = saidAs(task);
   return said.pause ? PAUSE : stateLook(said.state, said.ball);
 }
@@ -110,6 +113,8 @@ export function useTaskLook(task: LookTask) {
   const said = saidAs(task);
   const own = useStateLook(said.pause ? "doing" : said.state, said.pause ? null : said.ball);
   const { t } = useTranslation("tree");
+  const setup = taskSetup(task);
+  if (setup && task.state !== "error") return { ...taskLook(task), word: t(setup === "aside" ? "ui:turn.question" : "status.turn.noProfile"), turn: true, stated: false };
   const stated = !said.pause && said.state === task.state && !asksUser(visibleTurn(said.state, said.ball));
   return said.pause ? { ...own, ...PAUSE, word: t("home.awaited"), turn: false, stated } : { ...own, stated };
 }

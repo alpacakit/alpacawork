@@ -35,6 +35,11 @@ node scripts/dev-fixtures/child-working-scene.ts --dest /tmp/my-child-scene --ho
 # when asked again. Open T300 and its card's flow row. Use it like list-scene.
 node scripts/dev-fixtures/flow-scene.ts --dest /tmp/my-flow-scene --hold-seconds 1800
 
+# Agent model settings with available, unused, newly discovered and missing models, plus custom profiles.
+# This script serves its own copy on a free loopback port. Open its printed URL and choose Settings → AI.
+# Press Ctrl-C before removing the destination with fixture.ts remove.
+node scripts/dev-fixtures/agent-model-scene.ts /absolute/cache/key /tmp/my-agent-model-scene
+
 # Reports with diffs: this repository's previous commit vs HEAD (override with --base/--head);
 # two document-only branches; no changed files; absolute code paths; and added/removed code and documents.
 # The code-path sample registers git and worktree directories in config.yaml beside the fixture at <dest>-code,
@@ -82,7 +87,7 @@ All saved Runs have ended and use inert launches. Stop the server before running
 | small | 14 | 19 | 7 | Small inputs for development screens and APIs |
 | perf | 290 | 14798 | 5792 | Performance comparisons with new synthetic inputs |
 
-The small profile is fictional data specific to these helpers, separate from existing E2E samples. It covers tree depth, states, holds, archives, long bodies and prompts/results, dense history, simultaneous timestamps, and requests/returns. All Runs have ended; saved launches target `/usr/bin/false`. Agent settings use the current format generated from the product's `defaultAgentSetting`, with `enabled: false` to prevent launches. It does not start real providers, measure active agent performance, or exactly reproduce historical production measurements. Each Run has one request, so perf has 5792 requests. Questions/answers, images, videos, active Runs, database fragmentation, and large journals are outside these profiles; use the corresponding specialized fixtures. Matching counts alone does not establish production-equivalent load.
+The small profile is fictional data specific to these helpers, separate from existing E2E samples. It covers tree depth, states, holds, archives, long bodies and prompts/results, dense history, simultaneous timestamps, and requests/returns. All Runs have ended; saved launches target `/usr/bin/false`. Agent settings use the current format generated from the product's `resolveAgentSetting`, with `enabled: false` to prevent launches. It does not start real providers, measure active agent performance, or exactly reproduce historical production measurements. Each Run has one request, so perf has 5792 requests. Questions/answers, images, videos, active Runs, database fragmentation, and large journals are outside these profiles; use the corresponding specialized fixtures. Matching counts alone does not establish production-equivalent load.
 
 New samples use the current settings and Run contracts. Do not reuse old cache entries as samples of a new schema; copy from an original with a new key. Rehearse migrations from older releases in a fixed checkout of that release, rather than restoring its old DSL in this generator.
 
@@ -119,21 +124,19 @@ Use this procedure only with approved production data to rehearse a migration in
    node scripts/dev-fixtures/rehearsal-control-copy.ts /absolute/stopped-source /absolute/private-rehearsal
    ```
 
-   This reads `/absolute/stopped-source/.alpacawork/alpacawork.sqlite` read-only and writes an independent `/absolute/private-rehearsal/.alpacawork/alpacawork.sqlite` (`0600`) with a new workspace identity. When the source already has automation tables, it also disables all automations, settles running automation runs (`skipped` or `stopped`), clears pending signals, marks running automation operations failed, and empties `automation_secrets` and `automation_destination_secrets`. When migrating from an older release that does not have automation tables yet, it copies the database as-is with only a new workspace identity. It refuses if the destination already contains a control database or its sidecars.
+   This reads `/absolute/stopped-source/.alpacawork/alpacawork.sqlite` read-only and writes an independent `/absolute/private-rehearsal/.alpacawork/alpacawork.sqlite` (`0600`) with a new workspace identity. When the source already has automation tables, it also disables all automations, settles running automation runs (`skipped` or `stopped`), clears pending signals, marks running automation operations failed, and empties `automation_secrets` and `automation_destination_secrets`. It writes `.rehearsal-copy.json` beside it, which names the copy as a rehearsal. When migrating from an older release that does not have automation tables yet, it copies the database as-is with only a new workspace identity. It refuses if the destination already contains a control database or its sidecars.
 
 5. **Restart production.**
    Once steps 3 and 4 succeed, production is no longer needed for the rehearsal. Restart it right away with `alpacawork start` and confirm with `alpacawork status`.
 
 6. **Configure, migrate, and serve the rehearsal off the production VPN address.**
-   - Create `/absolute/private-rehearsal/config.yaml` with no enabled agents and automatic wakes turned off:
+   - Create `/absolute/private-rehearsal/config.yaml` with no enabled agents:
 
    ```yaml
-   limits:
-     automatic_per_placement: 0
    agents: {}
    ```
 
-   These two lines are a complete config. Only profiles explicitly listed under `agents:` exist (omitted built-in profiles are not enabled by default), so `agents: {}` disables every agent profile.
+   This line is a complete config. Only profiles explicitly listed under `agents:` exist (omitted built-in profiles are not enabled by default), so `agents: {}` disables every agent profile.
    - From the target checkout built in step 1, check the copy first. In the JSON output, `unfinishedRuns` must be `[]`:
 
    ```sh
@@ -148,7 +151,13 @@ Use this procedure only with approved production data to rehearse a migration in
    node apps/backend/dist/backend.js --workspace /absolute/private-rehearsal workspace serve --port 0
    ```
 
-   Tasks awaiting review do not wake agents on their own, and `agents: {}` with `automatic_per_placement: 0` prevents any new or automatic AI launch once served.
+   Between the two commands, turn automatic requests off in the migrated copy (the workspace's limit becomes 0 and every project's own limit is cleared). The command only writes a copy, which it recognizes by the `.rehearsal-copy.json` that step 4 wrote with the copy's new workspace identity, and only while no server holds it:
+
+   ```sh
+   node scripts/dev-fixtures/fixture.ts stop-automatic --root /absolute/private-rehearsal
+   ```
+
+   Tasks awaiting review do not wake agents on their own, and `agents: {}` with the automatic requests turned off prevents any new or automatic AI launch once served.
    Passing `--port 0` and omitting `--public-host` (without registering it in `tailscale serve`) binds only to a free loopback port on `127.0.0.1` and keeps the rehearsal off the production VPN address; `workspace serve` prints the chosen URL (`{"url":"http://127.0.0.1:<port>",...}`) to stdout in that terminal. Because `workspace serve` loads `${XDG_CONFIG_HOME:-~/.config}/alpacawork/env` on startup, set `XDG_CONFIG_HOME` to an empty temporary directory when starting `serve` if you also want to keep API keys in that file out of the rehearsal process.
 
 7. **Clean up after the rehearsal.**

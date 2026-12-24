@@ -1,3 +1,4 @@
+import "./styles/layers.css";
 import "@/zod-jitless";
 import { startReadScheduler } from '@/data/read-scheduler';
 import { watchUndoOffers } from '@/features/undo/undo-toast';
@@ -16,7 +17,6 @@ import { useEntrance } from "@/features/setup/entrance";
 import { registerServiceWorker } from "@/data/push";
 import { takeInitialShared } from "@/features/coordinator/shared";
 import { guardPinchZoom } from "@/lib/pinch-zoom";
-import { watchDesktopApp } from "@/lib/desktop-app";
 import { startWorkBeat } from "@/lib/work-beat";
 import "./styles.css";
 
@@ -29,8 +29,6 @@ watchUndoOffers();
 registerServiceWorker();
 guardPinchZoom(window);
 startWorkBeat();
-// Before anything is awaited: the browser offers to install the page soon after it loads.
-watchDesktopApp();
 void takeInitialShared();
 
 // The setup is its own chunk, fetched only on its address, before the data provider that draws it mounts.
@@ -55,10 +53,11 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>,
 );
 
-/** The macOS desktop window's hidden title bar: draggable page ground above the app. */
+/** The macOS desktop window's hidden title bar: the page's ground over what scrolls under it, moving the window. */
 function DesktopTitlebar() {
   return document.documentElement.dataset.desktopTitlebar === "hidden"
-    ? <div data-desktop-titlebar-drag aria-hidden="true" />
+    ? <div data-desktop-titlebar-drag aria-hidden="true"
+      className="fixed inset-x-0 top-0 z-(--layer-bar) h-(--screen-top) bg-bg select-none [-webkit-app-region:drag]" />
     : null;
 }
 

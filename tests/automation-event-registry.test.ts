@@ -25,7 +25,7 @@ test('one event row supplies the task reader, validation, preview candidates and
   const { automationEventDisplay, automationEventSchema, automationWrittenEvent } = await import('@alpacawork/contract/automation-program');
   const { BundleEngine } = await import('@alpacawork/backend/test-dist/automations/bundle-engine.js');
   const { bundleEventCandidates, bundleEventChoice } = await import('@alpacawork/backend/test-dist/automations/bundle-events.js');
-  const { bundleLifecycle, createBundleAutomation, prepareAutomationVersion, updateBundleReview } =
+  const { bundleLifecycle, createBundleAutomation, prepareAutomationVersion } =
     await import('@alpacawork/backend/test-dist/automations/bundle-store.js');
   const { bundleRunsPage } = await import('@alpacawork/backend/test-dist/automations/bundle-runs.js');
   const { bundleNowWrite, bundleNowRead } = await import('@alpacawork/backend/test-dist/automations/bundle-runtime.js');
@@ -39,10 +39,8 @@ test('one event row supplies the task reader, validation, preview candidates and
   ` }]);
   const active = bundleNowWrite(flow.root, db => {
     const now = new Date();
-    const { automation } = createBundleAutomation(db, flow.project, 'Read completions', version, human, now.toISOString());
-    updateBundleReview(db, automation, version.digest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null,
-      at: now.toISOString(), acknowledged: null });
-    return bundleLifecycle(db, flow.root, automation, { kind: 'enabled', acknowledge: false }, human, now);
+    const { automation } = createBundleAutomation(db, flow.project, 'Read completions', version, human, now.toISOString(), 'Synthetic setup');
+    return bundleLifecycle(db, flow.root, automation, { kind: 'enabled' }, 'Synthetic setup', human, now);
   });
   assert.ok(active.eventAfter !== null);
   const seat = await flow.work(await flow.task('Finish this task'));

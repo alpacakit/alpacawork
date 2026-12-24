@@ -1,11 +1,10 @@
 import type { Task } from "@/data/types";
 import { childrenOf, descendants, pathTo, type TaskIndex } from "@/domain/tasks";
-import { panelPosition } from "./reader-panel";
 
 /**
- * The parent and child tasks of a task, as the panel under its title shows them. The family is the tree of the
- * work right under the task's project (`root`), so a grandchild opened by its own link still shows where it sits. This
- * file owns the panel's rules; FamilyTree draws them.
+ * The parent and child tasks of a task, as its tree shows them. The family is the tree of the work right under the
+ * task's project (`root`), so a grandchild opened by its own link still shows where it sits. This file owns the
+ * tree's rules; FamilyTree draws them.
  */
 
 /** The work right under the project that `id` is in: the family's root. */
@@ -28,13 +27,13 @@ export function hasChildren(id: string, index: TaskIndex): boolean {
 }
 
 /**
- * A branch's finished children: how many the server counts (`count`), and whether every child it counts under the
- * branch has joined the list by now (`joined`): the list's way back to where it was waits for those still coming.
+ * A branch's finished children: how many the server counts (`count`), and how many of the children it counts under the
+ * branch have yet to join the list (`coming`): their rows are waited for, and so is the list's way back to where it was.
  */
-export function finishedChildren(id: string, index: TaskIndex): { count: number; joined: boolean } {
+export function finishedChildren(id: string, index: TaskIndex): { count: number; coming: number } {
   const counted = index.childCounts?.[id];
   const count = counted?.finished ?? 0;
-  return { count, joined: childrenOf(id, index).length >= (counted?.live ?? 0) + count };
+  return { count, coming: Math.max(0, (counted?.live ?? 0) + count - childrenOf(id, index).length) };
 }
 
 /** Rows a level shows before "N more"; the branch toward the task being read is always among them. */
@@ -44,22 +43,28 @@ export const FAMILY_LEVEL_CAP = 8;
 export const FAMILY_INDENT_CAP = 3;
 
 /**
- * What the panel remembers of a family while the page lives, by its root: branches the person opened or folded
- * (`folds`), levels shown whole (`more`), its shared panel scroll position, and the task that was being read when it was
- * last opened (`at`). Opening and folding are the person's; the reader's own history keeps its own scroll.
+ * What the tree remembers of a family while the page lives, by its root: branches the person opened or folded
+ * (`folds`), levels shown whole (`more`), its scroll position, and the task that was being read when it was last
+ * shown (`at`). Opening and folding are the person's; the reader's own history keeps its own scroll.
  */
 export type FamilyShape = { folds: Map<string, boolean>; more: Set<string>; position: { scroll: number }; at: string | null };
 const shapes = new Map<string, FamilyShape>();
+const positions = new Map<string, { scroll: number }>();
+function familyPosition(root: string) {
+  let position = positions.get(root);
+  if (!position) positions.set(root, position = { scroll: 0 });
+  return position;
+}
 export function familyShape(root: string): FamilyShape {
   let shape = shapes.get(root);
-  if (!shape) shapes.set(root, shape = { folds: new Map(), more: new Set(), position: panelPosition("family", root), at: null });
+  if (!shape) shapes.set(root, shape = { folds: new Map(), more: new Set(), position: familyPosition(root), at: null });
   return shape;
 }
 /** Tests start from no memory. */
-export function forgetFamilyShapes() { shapes.clear(); }
+export function forgetFamilyShapes() { shapes.clear(); positions.clear(); }
 
 /**
- * The one rule the panel follows each time it opens on `current`: the branches the person saw stay as they were (when
+ * The one rule the tree follows each time it shows `current`: the branches the person saw stay as they were (when
  * the task being read changed, the way to the one read before stays open), and the way to `current` is always open,
  * even if the person folded it before. A branch nobody chose is open when it leads to `current`.
  */

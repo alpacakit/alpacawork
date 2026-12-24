@@ -97,7 +97,6 @@ test('CLI and HTTP refuse alike', async t => {
   });
   await t.test('report and request refuse each of their own input rules, and -h states each rule', async () => {
     const values = file('values.json', '{"notes":"Done."}'), instruction = file('instruction.md', 'Work on it.');
-    const description = file('description.md', 'Done.');
     const report = (field: string, code: string, value: Record<string, unknown>, cli: string[]): Case => {
       const opId = randomUUID();
       return { path: 'commands/task/report', field, code, value: { task: 'P1', ...value, opId, expectedTaskHash: digest },
@@ -118,24 +117,24 @@ test('CLI and HTTP refuse alike', async t => {
         ['--state', 'doing', '--values-file', values, '--next-conversation', 'new', '--compact-focus', 'Keep it']),
       report('values', 'incompatible', { state: 'stopped', values: { notes: 'Done.' } }, ['--state', 'stopped', '--values-file', values]),
       report('cause', 'incompatible', { state: 'doing', cause: 'shortfall' }, ['--state', 'doing', '--cause', 'shortfall']),
-      report('cause', 'required', { state: 'stopped', aspects: ['speed'] }, ['--state', 'stopped', '--aspects', 'speed']),
       report('state', 'exactly_one', { title: 'Report' }, ['--title', 'Report']),
-      report('title', 'required', { state: 'doing', description: 'Done.' }, ['--state', 'doing', '--description-file', description]),
       report('title', 'incompatible', { withdraw: 'L1', title: 'Report' }, ['--withdraw', 'L1', '--title', 'Report']),
       report('urgent', 'incompatible', { state: 'doing', title: 'Report', urgent: 'Read it now' },
         ['--state', 'doing', '--title', 'Report', '--urgent', 'Read it now']),
       report('estimateMinutes', 'incompatible', { state: 'done', estimateMinutes: 30 }, ['--state', 'done', '--estimate-minutes', '30']),
     ];
     const requestCases = [
-      request('expectedTaskHash', 'required', {}, []),
       request('compact', 'incompatible', { ...versions, newConversation: true, compact: true, expectedHeadRun: 'R1' },
         [...versionFlags, '--new-conversation', '--compact', '--expected-head-run', 'R1']),
       request('compactFocus', 'incompatible', { ...versions, compactFocus: 'Keep it' }, [...versionFlags, '--compact-focus', 'Keep it']),
       request('expectedHeadRun', 'required', { ...versions, compact: true }, [...versionFlags, '--compact']),
-      request('expectedPlacementRevision', 'required', { expectedTaskHash: digest }, ['--expected-task-hash', digest]),
     ];
     assert.deepEqual([reportCases.length, requestCases.length], [taskReportRules.length, taskRequestRules.length]);
-    for (const item of [...reportCases, ...requestCases]) await sameRefusal(server, item);
+    // Inputs refused outside the tables must be refused the same way by both entries too.
+    const otherCases = [
+      report('aspects', 'invalid_combination', { state: 'stopped', aspects: ['speed'] }, ['--state', 'stopped', '--aspects', 'speed']),
+    ];
+    for (const item of [...reportCases, ...requestCases, ...otherCases]) await sameRefusal(server, item);
     // The same tables are what -h says of each command.
     for (const [verb, rules] of (['report', 'request'] as const).map(name =>
       [name, commandRuleHelp(commandCatalog.commands.find(command => command.id === `task/${name}`)!, true)] as const)) {

@@ -40,7 +40,7 @@ export function FormContents<T extends FieldValues>({
   const writeDisabled = useWriteDisabled();
   const { isSubmitting } = useFormState({ control: form.control });
   return <form ref={formRef} onSubmit={event => { event.preventDefault(); if (!writeDisabled && !disabled) void form.save(); }}>
-    {children && <fieldset disabled={isSubmitting || fieldsDisabled} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0 [&>[data-slot=field]]:m-0">{children}</fieldset>}
+    {children && <fieldset disabled={isSubmitting || fieldsDisabled} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">{children}</fieldset>}
     <FormError form={form} onReread={onReread} checkRequired={checkRequired} checkMessage={checkMessage} rereadLabel={rereadLabel} />
     <DialogFooter>
       <Button type="button" variant="outline" onClick={() => close()}>{t("formDialog.cancel")}</Button>

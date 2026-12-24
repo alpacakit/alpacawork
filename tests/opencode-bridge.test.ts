@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/registry.js';
-import { compileAgentSetting, defaultAgentSetting, prepareAgentLaunch, resolveAgentLaunchArgv } from '@alpacawork/contract';
+import { compileAgentSetting, prepareAgentLaunch, resolveAgentLaunchArgv } from '@alpacawork/contract';
+import { defaultAgentSetting } from './helpers/agent-settings.ts';
 import { RUN_FILES, runOutputSpeed } from '@alpacawork/contract/run';
 import { OutputActivityReader, readRunActivity } from '@alpacawork/backend/test-dist/runs/activity.js';
 import { assertInputOutcomes } from './fixtures/input-outcomes.ts';
@@ -23,7 +24,7 @@ function launch(t: TestContext, session?: string, instructions?: string) {
   writeFileSync(binary, `#!${process.execPath}\nawait import(${JSON.stringify(peer)});\n`, { mode: 0o700 });
   const settings = compileAgentSetting('opencode', {
     ...defaultAgentSetting('opencode'), params: { model: ['local/model#review'] },
-  });
+  }, undefined);
   const planned = prepareAgentLaunch(settings, session ? { mode: 'resume', path: process.env.PATH!,
     previous: { adapter: 'opencode', values: { model: 'local/model#review' } } }
     : { mode: 'start', path: process.env.PATH! });

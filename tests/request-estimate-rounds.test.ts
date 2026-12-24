@@ -15,11 +15,10 @@ const { startServer } = await import(`${base}/apps/backend/test-dist/receiver/se
 const { readControlTree } = await import(`${base}/tests/helpers/control-tree.ts`);
 const { estimateExamples } = await import(`${base}/apps/backend/test-dist/control/estimate-examples.js`);
 const { readWorkspaceProjection } = await import(`${base}/tests/helpers/workspace-projection.ts`);
-const { screenTree, readScreenEnvironment } = await import(`${base}/tests/helpers/screen-tree.ts`);
 const { estimateOf } = await import(`${base}/apps/web/src/domain/estimate.ts`);
+const { withFrozenReads } = await import(`${base}/apps/backend/test-dist/receiver/frozen-records.js`);
 const { tryLock, unlock } = await import(`${base}/packages/core/dist/index.js`);
 const { RUN_FILES, runFolder } = await import(`${base}/packages/contract/dist/run-contract.js`);
-const person = { kind: 'human' } as const;
 
 test('an ordinary owner instruction invalidates the estimate in its frozen launch text', async t => {
   const h = await handlingFixture(t), request = await h.human();
@@ -58,12 +57,13 @@ test('authorized HTTP member delegation preserves the owner estimate through the
     workerRun = accepted.outcome.request.runId;
     const replay = await post(`Alpacawork-Run ${first.runId}:${token}`);
     assert.deepEqual(await replay.json(), accepted, 'HTTP receipt is frozen on retry');
-    const feed = await readWorkspaceProjection(h.root);
-    const row = feed.index.tasks.find(item => item.id === h.task.id)!;
-    assert.equal(estimateOf(row, Date.now())!.pending, false);
-    assert.equal(row.stateLog.some((entry: { id: string }) => entry.id === input.opId), false);
-    assert.deepEqual(feed.history(h.task.id).events.filter((entry: { id: string }) => entry.id === input.opId)
-      .map((entry: { kind: string }) => entry.kind), ['request']);
+    await readWorkspaceProjection(h.root, (feed: any) => withFrozenReads(async () => {
+      const row = feed.index.tasks.find((item: { id: string }) => item.id === h.task.id)!;
+      assert.equal(estimateOf(row, Date.now())!.pending, false);
+      assert.equal(row.stateLog.some((entry: { id: string }) => entry.id === input.opId), false);
+      assert.deepEqual(feed.history(h.task.id).events.filter((entry: { id: string }) => entry.id === input.opId)
+        .map((entry: { kind: string }) => entry.kind), ['request']);
+    }));
   } finally { clearTimeout(timer); await server.close(); unlock(fd); closeSync(fd); }
   h.end(first.runId);
   if (!['succeeded','failed','cancelled'].includes(h.store.get(workerRun!)!.state)) { await h.start(workerRun!); h.end(workerRun!); }

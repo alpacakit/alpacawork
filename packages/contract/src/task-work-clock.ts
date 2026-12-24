@@ -1,12 +1,14 @@
 import type { TaskState } from '@alpacawork/raw';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
+import type { RequestPurpose } from './control-contract.js';
+import { isSeatContinuation } from './return-outcomes.js';
 
 type StateChange = Pick<TaskLog, 'at' | 'toState'>;
 type TaskStateInterval = { from: number; to: number; state: TaskState };
 
-/** Explicit instructions to the responsible person begin a new estimate round; automatic returns do not. */
-export const startsEstimateRound = (request: { purpose: string }, run: { role: string }): boolean =>
-  request.purpose !== 'return_continuation' && run.role === 'owner';
+/** Explicit instructions to the responsible person begin a new estimate round; seat continuations do not. */
+export const startsEstimateRound = (request: { purpose: RequestPurpose }, run: { role: string }): boolean =>
+  !isSeatContinuation(request.purpose) && run.role === 'owner';
 /** The repository's derived classification is preserved across every public projection. */
 export const invalidatesEstimate = (entry: { startsEstimateRound?: boolean }): boolean =>
   entry.startsEstimateRound === true;

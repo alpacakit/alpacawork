@@ -1,21 +1,24 @@
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationHookResultSchema } from "@alpacawork/contract/automation";
-import { automationCalendarSchema, automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
+import { automationApprovalSetResultSchema, automationCalendarSchema, automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type AutomationApprovalSettingInput, type AutomationResultChoice, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema } from "@alpacawork/contract/automation-program";
 import { taskStateSchema } from "@alpacawork/contract/fields";
 import { z } from "zod";
-import { useEffect, useMemo } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef } from "react";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LookTask } from "@/components/ui/tone";
 import { useNow } from "@/state/clock";
 import { api } from "@/data/resources";
 import { ApiError } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
+import { INPUT_EVENTS } from "@/data/presence";
 import { checkDirectIntent, sendDirectIntent } from "@/data/direct-write";
 import { intentKey, useCheckShownHere, useWriteIntentStore } from "@/data/write-intent";
-import { useTask, useWorkspaceInfo } from "@/data/queries";
+import { useTask, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
+import { isAgentView } from "@/lib/agent-view";
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
+import { useChangeHistorySummary, type ChangeHistoryScope } from "@/features/change-history/data";
 import { useViewStore } from "@/state/view-store";
 import { listRowFromAutomation, toAutomation, toPreview, toRunDetail, toRunSummary } from "./adapt";
 import type { Automation, AutomationList, Run } from "./shape";
@@ -83,6 +86,12 @@ export function useAutomationCalendar(start: string | undefined, end: string | u
   });
 }
 
+/** Moves when what an automation or the tasks it created changed may hold something new. */
+export function useAutomationChangeVersion(id: string) {
+  const version = useWorkspaceInfo(info => info.automationsVersion);
+  return `${version} ${useMadeTasks(id)}`;
+}
+
 /** The latest runs of one automation, newest first. */
 export function useAutomationRuns(id: string) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
@@ -91,6 +100,13 @@ export function useAutomationRuns(id: string) {
     placeholderData: (previous, query) => query?.queryKey[2] === id ? previous : undefined,
     queryFn: ({ signal }) => readRuns(id, RUNS_SHOWN, signal) });
 }
+/**
+ * The changes of a scope that belongs to one automation: read again when the automation or a task it created moves.
+ */
+export function useAutomationChangeSummary(id: string, scope: ChangeHistoryScope) {
+  return useChangeHistorySummary(scope, useAutomationChangeVersion(id));
+}
+
 const readRuns = (id: string, limit: number, signal: AbortSignal) =>
   api.request(`${commandRoute("automation/run/list")}?automation=${encodeURIComponent(id)}&limit=${limit}`, automationProgramRunsViewSchema, signal)
     .then(answer => answer.runs.map(run => toRunSummary(id, run)));
@@ -115,6 +131,24 @@ export function useAllRuns(project: string | null, ids: readonly string[] | null
   return { data: selection === "" ? [] : query.data, error: query.error, refetch: query.refetch };
 }
 
+/** The latest runs that started from, made or asked a task or the tasks below it, newest first. */
+export function useTaskTreeRuns(task: string) {
+  const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
+  const made = useMadeTasks(null);
+  return useQuery<Run[]>({
+    queryKey: ["automation-runs", root, "task-tree", task, version, made], enabled: !!root, staleTime: Infinity,
+    placeholderData: (previous, query) => query?.queryKey[3] === task ? previous : undefined,
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/list")}?${new URLSearchParams({ taskTree: task, limit: String(RUNS_SHOWN) })}`,
+      automationProgramRunsViewSchema, signal).then(answer => answer.runs.map(run => toRunSummary(run.automationId, run))),
+  });
+}
+
+/** How many runs `useTaskTreeRuns` found; undefined until read, and where there may be more. */
+export function useTaskRunCount(task: string): number | undefined {
+  const { data } = useTaskTreeRuns(task);
+  return data && data.length < RUNS_SHOWN ? data.length : undefined;
+}
+
 /** One run in full (what arrived, its operations, its report, the end of its output), read when a person opens it. */
 export function useRunDetail(automation: string, run: { number: number; version: number | string } | null) {
   const root = useWorkspaceInfo(info => info.root);
@@ -132,8 +166,8 @@ export function useAutomationVersions({ id, hash }: Automation) {
   const root = useWorkspaceInfo(info => info.root);
   return useQuery({ queryKey: ["automation-versions", root, id, hash], enabled: !!root, staleTime: Infinity,
     queryFn: ({ signal }) => api.request(`${commandRoute("automation/versions")}?automation=${encodeURIComponent(id)}`, automationVersionsResultSchema, signal)
-      .then(({ versions }) => versions.map(({ digest, savedAt, savedBy, timeoutMinutes }, index) => ({
-        digest, savedAt, builtin: (savedBy as { kind?: unknown } | null)?.kind === "system", number: versions.length - index, timeoutMinutes,
+      .then(({ versions }) => versions.map(({ digest, savedAt, savedBy, number, timeoutMinutes }) => ({
+        digest, savedAt, builtin: (savedBy as { kind?: unknown } | null)?.kind === "system", number, timeoutMinutes,
       }))) });
 }
 
@@ -151,12 +185,74 @@ function rereadAutomations(client: ReturnType<typeof useQueryClient>, root: stri
 }
 
 /**
- * What a person does to an automation from this screen. Turning on takes the latest version (and, when its AI's look
- * found something, says the person read it: `acknowledge`); dropping a new version puts back the one running.
- * Making its receiving URL and making it anew answer the automation, never the URL.
+ * What a person does to an automation from this screen. Turning on takes the latest version; dropping a new version puts
+ * back the one running. Making its receiving URL and making it anew answer the automation, never the URL.
  */
-export type AutomationAct = "enable" | "disable" | "delete" | "discard" | "hook-create" | "hook-rotate";
-const ACT_COMMAND: Record<AutomationAct, string> = { enable: "enable", disable: "disable", delete: "delete", discard: "restore", "hook-create": "hook/new", "hook-rotate": "hook/rotate" };
+export type AutomationAct = "enable" | "enable-without-review" | "disable" | "delete" | "discard" | "hook-create" | "hook-rotate" | "approval";
+const ACT_COMMAND: Record<Exclude<AutomationAct, "enable-without-review">, string> = { enable: "enable", disable: "disable", delete: "delete", discard: "restore", "hook-create": "hook/new", "hook-rotate": "hook/rotate", approval: "approval/set" };
+
+/** Whether a mutation affecting this automation (approval change, switch, discard, etc.) is currently in flight. */
+export function useAutomationBusy(id: string): boolean {
+  const root = useWorkspaceInfo(info => info.root);
+  return useIsMutating({
+    mutationKey: ["automation-act", root],
+    predicate: mutation => (mutation.state.variables as { automation?: { id?: string } } | undefined)?.automation?.id === id,
+  }) > 0;
+}
+
+const changeReason = (reason: string | undefined) => (reason ?? "").trim();
+
+/** Shows a write's answer at once: the list and the one open take it. */
+function useStoreSaved() {
+  const client = useQueryClient();
+  const root = useWorkspaceInfo(info => info.root);
+  return (answer: { automation: Parameters<typeof toAutomation>[0] | null }) => {
+    if (!answer.automation) return null;
+    const saved = toAutomation(answer.automation);
+    client.setQueriesData<AutomationList>({ queryKey: ["automations", root] }, list => list && { ...list,
+      automations: list.automations.map(item => item.id === saved.id ? listRowFromAutomation(saved) : item) });
+    client.setQueriesData<Automation>({ queryKey: ["automation", root, saved.id] }, () => saved);
+    return saved;
+  };
+}
+
+/** Chooses how one automation tells its results. */
+export function useResultChoice(automation: string) {
+  const storeSaved = useStoreSaved();
+  return useMutation({ mutationFn: async (choice: AutomationResultChoice) =>
+    storeSaved(await api.request(commandRoute("automation/result/set"), automationProgramViewResultSchema, undefined,
+      { automation, choice }, crypto.randomUUID(), workspaceWriteBasis())) });
+}
+
+/**
+ * Opening an automation's history reads its results. One that arrives while the history stays open waits for the person's
+ * next touch: a page left open must not silence the notification. An agent looking at the screen reads nothing.
+ */
+export function useReadResults({ id, results }: Pick<Automation, "id" | "results">) {
+  const storeSaved = useStoreSaved();
+  const { mutate } = useMutation({ meta: { errorToast: false }, mutationFn: async (number: number) =>
+    storeSaved(await api.request(commandRoute("automation/result/read"), automationProgramViewResultSchema, undefined,
+      { automation: id, number }, crypto.randomUUID(), workspaceWriteBasis())) });
+  const writeDisabled = useWriteDisabled();
+  const latest = results.unread > 0 ? results.latest?.run : undefined;
+  const opened = useRef<string>(undefined);
+  useEffect(() => {
+    if (writeDisabled || isAgentView()) return;
+    const opening = opened.current !== id;
+    opened.current = id;
+    if (latest === undefined) return;
+    const events = ["visibilitychange", ...INPUT_EVENTS];
+    const stop = () => { for (const event of events) document.removeEventListener(event, read); };
+    const read = () => {
+      if (document.visibilityState !== "visible") return;
+      stop();
+      mutate(latest);
+    };
+    for (const event of events) document.addEventListener(event, read, { passive: true });
+    if (opening) read();
+    return stop;
+  }, [id, latest, writeDisabled, mutate]);
+}
 
 /**
  * Sends one act. The answer is shown at once (the list and the one open take it), and the version's move reads
@@ -165,23 +261,52 @@ const ACT_COMMAND: Record<AutomationAct, string> = { enable: "enable", disable: 
 export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
-  return useMutation({ meta: errorToast === false ? { errorToast } : undefined, onError: error => {
+  const storeSaved = useStoreSaved();
+  return useMutation({ mutationKey: ["automation-act", root], meta: errorToast === false ? { errorToast } : undefined, onError: error => {
     // Refused because it changed since it was read: what it is now is read at once, to act on again.
     if (error instanceof ApiError && error.retry === "reread") rereadAutomations(client, root);
-  }, mutationFn: async ({ act, automation, acknowledge }: { act: AutomationAct; automation: Pick<Automation, "id" | "hash"> & { live?: { digest?: string } | null }; acknowledge?: boolean }) => {
-    const body = act === "disable" ? { automation: automation.id }
-      : { automation: automation.id, expectedHash: automation.hash, ...act === "discard" ? { version: automation.live?.digest } : {}, ...acknowledge ? { acknowledgeReview: true } : {} };
-    const answer = await api.request(commandRoute(`automation/${ACT_COMMAND[act]}`), automationProgramViewResultSchema, undefined, body, crypto.randomUUID(), workspaceWriteBasis());
+  }, mutationFn: async ({ act, automation, approval, reason }: { act: AutomationAct; automation: Pick<Automation, "id" | "hash"> & { live?: { digest?: string } | null }; approval?: AutomationApprovalSettingInput; reason?: string }) => {
+    const changing = act !== "hook-create" && act !== "hook-rotate";
+    const trimmedReason = changeReason(reason);
+    // Save "no review" first, update cached state immediately, then enable with the fresh hash and the same reason.
+    if (act === "enable-without-review") {
+      const approvalAnswer = await api.request(
+        commandRoute("automation/approval/set"),
+        automationApprovalSetResultSchema,
+        undefined,
+        { automation: automation.id, expectedHash: automation.hash, approval: "auto", reason: trimmedReason },
+        crypto.randomUUID(),
+        workspaceWriteBasis(),
+      );
+      const updated = storeSaved(approvalAnswer);
+      const nextHash = updated?.hash ?? automation.hash;
+      const enableAnswer = await api.request(
+        commandRoute("automation/enable"),
+        automationProgramViewResultSchema,
+        undefined,
+        { automation: automation.id, expectedHash: nextHash, reason: trimmedReason },
+        crypto.randomUUID(),
+        workspaceWriteBasis(),
+      );
+      return storeSaved(enableAnswer);
+    }
+    const body = act === "disable"
+      ? { automation: automation.id, ...changing ? { reason: trimmedReason } : {} }
+      : {
+        automation: automation.id,
+        expectedHash: automation.hash,
+        ...(act === "discard" ? { version: automation.live?.digest } : {}),
+        ...(act === "approval" ? { approval } : {}),
+        ...(changing ? { reason: trimmedReason } : {}),
+      };
+    const schema = act === "approval" ? automationApprovalSetResultSchema : automationProgramViewResultSchema;
+    const answer = await api.request(commandRoute(`automation/${ACT_COMMAND[act]}`), schema, undefined, body, crypto.randomUUID(), workspaceWriteBasis());
     // Deleted, it leaves the list.
     if (act === "delete") {
       client.setQueriesData<AutomationList>({ queryKey: ["automations", root] }, list => list && { ...list, automations: list.automations.filter(item => item.id !== automation.id) });
       return null;
     }
-    const saved = toAutomation(answer.automation);
-    client.setQueriesData<AutomationList>({ queryKey: ["automations", root] }, list => list && { ...list,
-      automations: list.automations.map(item => item.id === saved.id ? listRowFromAutomation(saved) : item) });
-    client.setQueriesData<Automation>({ queryKey: ["automation", root, saved.id] }, () => saved);
-    return saved;
+    return storeSaved(answer);
   } });
 }
 

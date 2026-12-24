@@ -63,13 +63,9 @@
     "ago_other": "{{count}} 天前",
     "agoOrMore_other": "{{count}} 天前及更早",
     "date": "{{date}} {{weekday}}",
-    "earlier": "更早",
     "today": "今天",
     "tomorrow": "明天",
     "yesterday": "昨天"
-  },
-  "dot": {
-    "attention": "出错"
   },
   "duration": {
     "days_other": "{{count}} 天",
@@ -78,9 +74,6 @@
     "underMinute": "不到 1 分钟"
   },
   "finish": {
-    "after": "{{time}} 之后",
-    "done": "{{time}} 完成",
-    "end": "预计 {{time}} 报告",
     "long": {
       "after_other": "不计 {{count}} 个没有预计时间的任务，最晚的预计报告时间是 {{time}}。在此之前报告不会全部到齐",
       "end": "已工作 {{used}}/{{total}} 分钟。预计 {{time}} 报告",
@@ -88,17 +81,11 @@
       "subtree_other": "{{count}} 个预计时间中最晚的一个。预计 {{time}} 报告",
       "subtreeOver": "比本任务及其下任务中最晚的预计时间（{{time}}）超出 {{length}}"
     },
-    "over": "已超过 {{time}} {{length}}",
     "overBy": {
       "days_other": "约 {{count}} 天",
       "hours_other": "约 {{count}} 小时",
       "minutes_other": "约 {{count}} 分钟"
-    },
-    "pending": "等待新的预计时间",
-    "reported": "$t(ui:state.waitingReview)，{{time}} 报告",
-    "review": "$t(ui:state.waitingReview)",
-    "stopped": "$t(people:dot.attention)",
-    "unknown": "$t(ui:state.doing)"
+    }
   },
   "line": {
     "children": "子任务 {{done}}/{{total}}"

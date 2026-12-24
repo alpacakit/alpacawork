@@ -40,14 +40,11 @@ import { controlTreeSchema,type ControlTreeDTO } from "@alpacawork/contract/cont
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { headOf,TestWorkspace,at,homeFixture,screenData,taskFixture,tree,dto,logEntry,run,userBall } from "./fixtures";
-import { setupForms,written,submit,reportData,reportPopup,reportTitleField,reportDescriptionField } from "./forms-fixture";
+import { setupForms,submit,reportData,reportPopup,reportMemoField } from "./forms-fixture";
 import { problemResponse } from "./problem";
 
 
 setupForms();
-
-/** A write's answer as the server sends it: the Task as written. */
-const answered = (task = dto()) => written(task);
 
 // Awaiting review and Send back need people: a control tree (the control contract fixture) with a responsible person.
 const fixture = (name: string): unknown => JSON.parse(readFileSync(join(import.meta.dirname, "../../../tests/fixtures/contract-examples", name), "utf8"));
@@ -109,7 +106,7 @@ test("popup composition-end Escape is ignored, while plain Escape later closes i
   const data = reportData();
   render(<TestWorkspace data={data}><StateControl task={data.tasks[0]!} /></TestWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: "Change state" }));
-  const field = reportTitleField();
+  const field = reportMemoField();
   fireEvent.change(field, { target: { value: "Typed report" } });
   fireEvent.compositionStart(field); fireEvent.compositionEnd(field);
   fireEvent.keyDown(field, { key: "Escape" });
@@ -118,7 +115,7 @@ test("popup composition-end Escape is ignored, while plain Escape later closes i
   fireEvent.keyDown(field, { key: "Escape" });
   await waitFor(() => expect(useDialogStore.getState().dialog).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "Change state" }));
-  expect(reportTitleField().value).toBe(i18n.t("forms:reportForm.holdTitle"));
+  expect(reportMemoField().value).toBe("");
 });
 
 test("on a phone the task's Done at the foot is labelled, while it awaits your review, and ready without a conversation input", () => {
@@ -128,14 +125,14 @@ test("on a phone the task's Done at the foot is labelled, while it awaits your r
   // on hover each says what it does, Change state and Done naming the task shown.
   const id = child(data).id;
   const row = [...document.querySelectorAll("[data-task-action-slot] button")].map(button => [button.textContent, button.getAttribute("aria-label"), button.getAttribute("title")]);
-  expect(row).toEqual([["", "Auto-swipe", i18n.t("reader:nextQuestion.autoSwipe.hint")], ["", "Change state", `Change the state of ${id}`], ["", "Mark this task done", `Mark ${id} as done`]]);
+  expect(row).toEqual([["", "Auto-swipe", i18n.t("reader:nextQuestion.autoSwipe.hint")], ["", "Change state", `Change the state of ${id}`], ["", "Complete task", `Mark ${id} as done`]]);
   expect(document.querySelector("[data-task-action-slot] textarea, [data-task-action-slot] [contenteditable]")).toBeNull();
   expect(document.querySelector("[data-approve]")).toBeNull();
   // No input to send with: the press would go nowhere.
-  expect((screen.getByRole("button", { name: "Mark this task done" }) as HTMLButtonElement).disabled).toBe(false);
+  expect((screen.getByRole("button", { name: "Complete task" }) as HTMLButtonElement).disabled).toBe(false);
   first.unmount();
   withInput(data, <TaskActions task={child(data)} phone />);
-  expect((screen.getByRole("button", { name: "Mark this task done" }) as HTMLButtonElement).disabled).toBe(false);
+  expect((screen.getByRole("button", { name: "Complete task" }) as HTMLButtonElement).disabled).toBe(false);
   cleanup();
   // A question asked of you, or a task at work, has no ✔ even with a visible slot; its state can still be changed.
   for (const ball of [question, null]) {
@@ -149,8 +146,8 @@ test("on a phone the task's Done at the foot is labelled, while it awaits your r
 
 test("on a computer the actions stand in the conversation's row with their words, as on a phone", () => {
   // Words stand only where the row has room for them (useRowWords measures it; jsdom has no widths): give it room.
-  useTaskActionSlot.setState({ labels: true });
-  onTestFinished(() => useTaskActionSlot.setState({ labels: false }));
+  useTaskActionSlot.setState({ words: "all" });
+  onTestFinished(() => useTaskActionSlot.setState({ words: "kept" }));
   const data = sendbackData();
   const view = render(<TestWorkspace data={data}><TaskActionSlot /><TaskActions task={child(data)} phone={false} /></TestWorkspace>);
   // The words a button shows: the pin keeps its other word laid out but hidden, so its width never changes.
@@ -158,7 +155,7 @@ test("on a computer the actions stand in the conversation's row with their words
     copy.querySelectorAll("[aria-hidden=true]").forEach(part => part.remove()); return copy.textContent; };
   const row = () => [...document.querySelectorAll("[data-task-action-slot] button")].map(shown);
   // Auto-swipe stands first while the task waits on you.
-  expect(row()).toEqual(["Auto-swipe", "Change state", "Done"]);
+  expect(row()).toEqual(["Auto-swipe", "Change state", "Complete task"]);
   // At work: Change state alone. Finished: Continue alone; R still opens the state form, which stands unseen at the reader's foot.
   const working = screenData(tree({ tasks: [taskFixture({ state: "doing", ball: null })] }));
   view.rerender(<TestWorkspace data={working}><TaskActionSlot /><TaskActions task={working.tasks[0]!} phone={false} /></TestWorkspace>);
@@ -177,7 +174,7 @@ test("Done reads as accepted only for its own approval of the version shown, not
     draft: { choice, title: "", description: "" }, attempt: "a", at: new Date(0).toISOString() } } }));
   try {
     render(<TestWorkspace data={data}><TaskActionSlot /><TaskActions task={task} phone={false} /></TestWorkspace>);
-    const done = () => screen.getByRole("button", { name: "Mark this task done" }) as HTMLButtonElement;
+    const done = () => screen.getByRole("button", { name: "Complete task" }) as HTMLButtonElement;
     // A hold accepted for this task (then taken back to review) leaves Done to press.
     sent("hold", task.hash);
     expect(done().disabled).toBe(false); expect(done().dataset.accepted).toBeUndefined();
@@ -192,7 +189,7 @@ test("Done reads as accepted only for its own approval of the version shown, not
 test("✔ sends Review OK of the reviewed Run directly with the versions shown", async () => {
   const data = sendbackData();
   const { reports, fetcher } = withInput(data, <TaskActions task={child(data)} phone />);
-  fireEvent.click(screen.getByRole("button", { name: "Mark this task done" }));
+  fireEvent.click(screen.getByRole("button", { name: "Complete task" }));
   // Done sends at once: no state form opens.
   expect(useDialogStore.getState().dialog).toBeNull();
   await waitFor(() => expect(reports).toHaveLength(1));
@@ -209,7 +206,7 @@ test("a ✔ the coordinator did not carry out (refused for an older version) bri
   const data = screenData(value);
   act(() => useViewStore.getState().openTask("T1", { reader: true }));
   const { reports, finish } = withInput(data, <Reader mode="embedded" />, true);
-  fireEvent.click(screen.getByRole("button", { name: "Mark this task done" }));
+  fireEvent.click(screen.getByRole("button", { name: "Complete task" }));
   // Serve holds it: its card leaves, and the reader is on the next question.
   await waitFor(() => expect(useViewStore.getState().selected).toBe("T2"));
   expect(reports.map(({ decision }) => decision)).toEqual(["adopted"]);
@@ -243,72 +240,27 @@ test("the state form offers only stateChoices, and saving writes that state dire
   const data = screenData(tree({ tasks: [taskFixture({ state: "waiting", ball: review, log: [logEntry(), reported] })] }));
   const { reports } = withInput(data, reportPopup(data.tasks[0]!));
   // A review's decision carries its explanation as the user's words.
+  fireEvent.click(screen.getByRole("radio", { name: "On hold" }));
+  fireEvent.change(reportMemoField(), { target: { value: "The acceptance cases all passed." } });
   fireEvent.click(screen.getByRole("radio", { name: "Done" }));
-  fireEvent.change(reportTitleField(), { target: { value: "Verified all acceptance cases" } });
-  fireEvent.change(reportDescriptionField(), { target: { value: "The acceptance cases all passed." } });
   fireEvent.click(sendReport());
   await waitFor(() => expect(reports).toHaveLength(1));
   expect(reports[0]).toMatchObject({ task: "T1", decision: "adopted", expectedTaskHash: "a".repeat(64),
-    title: "Verified all acceptance cases", description: "The acceptance cases all passed." });
+    description: "The acceptance cases all passed." });
+  expect(reports[0]).not.toHaveProperty("title");
   expect(useDialogStore.getState().dialog).toBeNull();
 });
 
-test("each state choice fills the title and body with its own words; a choice moves only the words left as they were", async () => {
-  const words = (key: string) => [i18n.t(`forms:reportForm.${key}Title`), i18n.t(`forms:reportForm.${key}Description`)];
-  const shown = () => [reportTitleField().value, reportDescriptionField().value];
-  const pick = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
-  const held = [logEntry(), reported, logEntry({ id: "L3", kind: "reported", fromState: "waiting", toState: "held" })];
-  const heldData = screenData(tree({ tasks: [taskFixture({ state: "held", baseState: "waiting", ball: review, log: held })] }));
-  withInput(heldData, reportPopup(heldData.tasks[0]!));
-  for (const [name, key] of [["Done", "approve"], ["Remove hold (state: Awaiting review)", "restore"], ["Stopped", "stop"]] as const) {
-    pick(name); expect(shown()).toEqual(words(key));
-  }
-  cleanup(); closeInput();
-  const data = screenData(tree({ tasks: [taskFixture({ state: "waiting", ball: review, log: [logEntry(), reported] })] }));
-  withInput(data, reportPopup(data.tasks[0]!));
-  expect(shown()).toEqual(words("approve"));
-  pick("On hold"); expect(shown()).toEqual(words("hold"));
-  // What the person wrote stays, an emptied body too; only the field left as it was follows the choice.
-  fireEvent.change(reportTitleField(), { target: { value: "Waiting on the design" } });
-  pick("Stopped"); expect(shown()).toEqual(["Waiting on the design", words("stop")[1]]);
-  fireEvent.change(reportDescriptionField(), { target: { value: "" } });
-  pick("Done"); expect(shown()).toEqual(["Waiting on the design", ""]);
-  // Written words stay even when they read like another choice's default.
-  fireEvent.change(reportTitleField(), { target: { value: words("approve")[0] } });
-  fireEvent.change(reportDescriptionField(), { target: { value: words("approve")[1] } });
-  pick("On hold"); pick("Stopped"); expect(shown()).toEqual(words("approve"));
-  cleanup(); closeInput();
-  // As shown, the words go as they are.
-  const sent = withInput(data, reportPopup(data.tasks[0]!));
-  pick("On hold"); fireEvent.click(sendReport());
-  await waitFor(() => expect(sent.reports).toHaveLength(1));
-  expect(sent.reports[0]).toMatchObject({ task: "T1", state: "held", title: words("hold")[0], description: words("hold")[1] });
-  // Opened again, or for another task, the form starts from that task's first choice.
-  const doing = screenData(tree({ tasks: [taskFixture({ state: "doing" })] }));
-  cleanup(); closeInput();
-  withInput(doing, reportPopup(doing.tasks[0]!));
-  expect(shown()).toEqual(words("hold"));
-});
-
-test("a refused report comes back with what the person wrote kept apart from the words that follow the choice", () => {
-  const data = screenData(tree({ tasks: [taskFixture({ state: "waiting", ball: review, log: [logEntry(), reported] })] }));
-  const key = intentKey(data.info.root, "task/report", "T1");
-  const refused = (draft: Record<string, string>) => act(() => useWriteIntentStore.setState({ unavailable: false, entries: { [key]: {
-    status: "conflict", operationId: "op", transport: "receipt", payload: { task: "T1" }, draft, attempt: "a", at: new Date(0).toISOString() } } }));
-  const shown = () => [reportTitleField().value, reportDescriptionField().value];
-  const pick = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
-  try {
-    // Written words that read like Done's defaults stay through later choices; the unwritten body follows them.
-    refused({ choice: "approve", title: i18n.t("forms:reportForm.approveTitle") });
-    withInput(data, reportPopup(data.tasks[0]!));
-    expect(shown()).toEqual([i18n.t("forms:reportForm.approveTitle"), i18n.t("forms:reportForm.approveDescription")]);
-    pick("On hold"); expect(shown()).toEqual([i18n.t("forms:reportForm.approveTitle"), i18n.t("forms:reportForm.holdDescription")]);
-    cleanup(); closeInput();
-    // An emptied field comes back empty and stays so.
-    refused({ choice: "hold", description: "" });
-    withInput(data, reportPopup(data.tasks[0]!));
-    pick("Stopped"); expect(shown()).toEqual([i18n.t("forms:reportForm.stopTitle"), ""]);
-  } finally { act(() => useWriteIntentStore.setState({ entries: {} })); }
+test.each(["", "  "])("the state form sends no report words for a blank memo (%j)", async memo => {
+  const data = reportData();
+  const { reports } = withInput(data, reportPopup(data.tasks[0]!));
+  expect(reportMemoField().value).toBe("");
+  if (memo) fireEvent.change(reportMemoField(), { target: { value: memo } });
+  fireEvent.click(sendReport());
+  await waitFor(() => expect(reports).toHaveLength(1));
+  expect(reports[0]).toMatchObject({ task: "T1", state: "held" });
+  expect(reports[0]).not.toHaveProperty("title");
+  expect(reports[0]).not.toHaveProperty("description");
 });
 
 test("H holds the open task regardless of its ball; an already held task sends nothing", async () => {
@@ -344,12 +296,12 @@ test("why the user's turn came is said by the ball: at the limit Continue, on a 
   ] as const) {
     const data = screenData(tree({ tasks: [taskFixture({ state: "doing", ball })] }));
     const task = data.tasks[0]!;
-    const { asked, reports } = withInput(data, <TurnReason turn={reasonedTurn(task.ball)!} task={task} />);
+    const { asked } = withInput(data, <TurnReason turn={reasonedTurn(task.ball)!} task={task} />);
     const reason = document.querySelector<HTMLElement>(`[data-turn-reason="${ball.holder === "user" ? ball.reason : ""}"]`)!;
     const buttons = [...reason.querySelectorAll<HTMLElement>("[data-turn-action]")];
     expect(buttons.map((button) => button.dataset.turnAction)).toEqual(actions);
     expect(reason.textContent).toBe([words, ...buttons.map((button) => button.textContent)].join(""));
-    for (const [count, button] of buttons.entries()) {
+    for (const button of buttons) {
       // A press goes once the input can send: one still on its way to serve holds the next.
       await waitFor(() => expect(useReaderSend.getState().post).not.toBeNull());
       fireEvent.click(button);
@@ -400,7 +352,7 @@ test.each(["offline", "read-only"])("%s blocks sending and the inline frame refu
   useViewStore.getState().openReader(task.id);
   const { view, fetcher } = withInput(data, <Reader mode="embedded" />);
   // The reader's direct ✔ shares the workspace's write availability.
-  const names = ["Mark this task done"];
+  const names = ["Complete task"];
   const buttons = screen.getAllByRole("button").filter((button) => names.includes(button.textContent?.trim() ?? "") || names.includes(button.getAttribute("aria-label") ?? ""));
   expect(buttons.length).toBe(names.length);
   buttons.forEach((button) => expect((button as HTMLButtonElement).disabled).toBe(true));
@@ -411,8 +363,8 @@ test.each(["offline", "read-only"])("%s blocks sending and the inline frame refu
   cleanup();
   fetcher.mockClear();
   render(<TestWorkspace data={data}>{reportPopup(task)}</TestWorkspace>);
-  fireEvent.change(reportTitleField(), { target: { value: "Cannot send" } });
-  await act(async () => fireEvent.submit(reportTitleField().closest("form")!));
+  fireEvent.change(reportMemoField(), { target: { value: "Cannot send" } });
+  await act(async () => fireEvent.submit(reportMemoField().closest("form")!));
   expect(fetcher).not.toHaveBeenCalled(); expect(submit("Update").disabled).toBe(true);
 });
 
@@ -463,21 +415,32 @@ test('report openers stay available while reconnecting, but sending and unavaila
   // The state form stands at the reader's foot once opened; its own opener stays available too.
   const anchor = document.querySelector<HTMLButtonElement>('[data-state-anchor]')!;
   expect(anchor.disabled).toBe(false);
-  fireEvent.change(reportTitleField(), { target: { value: 'Prepared while reconnecting' } });
+  fireEvent.change(reportMemoField(), { target: { value: 'Prepared while reconnecting' } });
   expect(submit('Update').disabled).toBe(true);
-  await act(async () => { fireEvent.submit(reportTitleField().closest('form')!); });
+  await act(async () => { fireEvent.submit(reportMemoField().closest('form')!); });
   expect(reports).toEqual([]);
   await act(async () => { useConnection.setState({ state: 'live', offline: false }); });
   expect(submit('Update').disabled).toBe(false);
   fireEvent.click(submit('Update'));
   await waitFor(() => expect(reports).toHaveLength(1));
-  expect(reports[0]).toMatchObject({ task: task.id, expectedTaskHash: task.hash, title: 'Prepared while reconnecting' });
+  expect(reports[0]).toMatchObject({ task: task.id, expectedTaskHash: task.hash, description: 'Prepared while reconnecting' });
   await act(async () => {
     const query = readQuery(queryClient, resources.taskView(data.info.root, task.id).queryKey)!;
     refuseRead(query, readIndex(queryClient)); query.setState({});
   });
   await waitFor(() => expect(opener.disabled).toBe(true));
   expect(anchor.disabled).toBe(true);
+});
+
+test('a second press on Change state closes its form', async () => {
+  const data = reportData(), task = data.tasks[0]!;
+  withInput(data, <TaskActions task={task} phone={false} />);
+  const opener = screen.getByRole('button', { name: 'Change state' });
+  fireEvent.click(opener);
+  expect(opener.getAttribute('aria-expanded')).toBe('true');
+  await act(async () => { fireEvent.click(opener); });
+  expect(useDialogStore.getState().dialog).toBeNull();
+  expect(opener.getAttribute('aria-expanded')).toBe('false');
 });
 
 test("the reader state control opens the report and keeps the state visible", () => {
@@ -507,7 +470,7 @@ test('a submitted reader turn disables its state form while another Task remains
  const data=screenData(tree({tasks:[awaiting('T1'),awaiting('T2')],home:homeFixture([{taskId:'T1',section:'review'},{taskId:'T2',section:'review'}])}));
  act(()=>useViewStore.getState().openTask('T1',{reader:true}));
  const {reports}=withInput(data,<Reader mode="embedded"/>);
- fireEvent.click(screen.getByRole('button',{name:'Mark this task done'}));
+ fireEvent.click(screen.getByRole('button',{name:'Complete task'}));
  await waitFor(()=>expect(useViewStore.getState().selected).toBe('T2'));
  await waitFor(()=>expect(reports).toHaveLength(1));
  act(()=>useViewStore.getState().openTask('T1',{reader:true}));
@@ -515,7 +478,7 @@ test('a submitted reader turn disables its state form while another Task remains
  expect(sendReport().disabled).toBe(true);
  for(const radio of screen.getAllByRole('radio'))expect((radio as HTMLInputElement).disabled).toBe(true);
  act(()=>{closeInput();useViewStore.getState().openTask('T2',{reader:true});});
- await waitFor(()=>expect((screen.getByRole('button',{name:'Mark this task done'}) as HTMLButtonElement).disabled).toBe(false));
+ await waitFor(()=>expect((screen.getByRole('button',{name:'Complete task'}) as HTMLButtonElement).disabled).toBe(false));
  expect(reports).toHaveLength(1);
 });
 

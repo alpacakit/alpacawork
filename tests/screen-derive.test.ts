@@ -9,7 +9,7 @@ import type { ChangeKey } from '@alpacawork/db';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
 import { ballsOf, ballSourceOf } from './helpers/ball-source.ts';
 import { seatSourceOf } from '@alpacawork/backend/test-dist/control/wake.js';
-import { affected, ballOfTask, deriveTask, recordReads, recordsSource, type RecordedRead } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
+import { affected, deriveTask, recordsSource } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
 import { taskViewRowSchema } from '@alpacawork/contract/control';
 import { IndexPatcher, aggregateResources, raiseRequiredPv } from '@alpacawork/backend/test-dist/receiver/index-rows.js';
 import type { Facet, RecordsReader, TaskBundle } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
@@ -50,7 +50,7 @@ function eagerSeats(bundles: readonly TaskBundle[]) {
   const seats = seatSourceOf(tasks, { records: bundles.flatMap(item => item.runs), runError: null,
     placements: bundles.flatMap(item => item.placements), requests: bundles.flatMap(item => item.requests),
     returns: bundles.flatMap(item => item.returns), waitCycles: [], headRunIds: new Map(), resultStates: new Map(),
-    questionClosures: new Map(), uncertainInputs: new Map(), inputClosed: new Set() }, { profiles: new Set(['fake']), automaticLimit: 20 });
+    questionClosures: new Map(), uncertainInputs: new Map(), inputClosed: new Set() }, { profiles: new Set(['fake']), automaticLimits: { global: 20, projects: {} } });
   return { tasks, seats };
 }
 /** The balls of the whole read. */
@@ -61,7 +61,7 @@ function eagerBalls(bundles: readonly TaskBundle[]) {
 const oneByOne = (bundles: readonly TaskBundle[], extras?: Extras) => {
   const read = records(bundles, extras);
   return Object.fromEntries(bundles.flatMap(item => {
-    const ball = ballOfTask(read, item.task.id);
+    const { ball } = deriveTask(read, item.task.id);
     return ball ? [[item.task.id, ball]] : [];
   }));
 };
@@ -101,20 +101,10 @@ test('a seat waits only on its open Requests across destinations shared with oth
   assert.deepEqual(oneByOne(bundles), eagerBalls(bundles));
 });
 
-test("reading one Task's ball reads only the Tasks its rules ask for", () => {
-  const sink: RecordedRead[] = [];
-  ballOfTask(recordReads(records(world()), sink, 'records'), 'T3');
-  const tasks = new Set(sink.filter(read => read.method === 'recordParts').map(read => read.args[0]));
-  assert.ok(!tasks.has('T4') && !tasks.has('T5'), `read ${[...tasks].join(', ')}`);
-  assert.ok(tasks.has('T3') && tasks.has('T2'), 'the failed Task and the seat its failure goes to');
-});
-
 test("a Task's derived row is its own: the ball it reads, its working Run carried live, and its part of the aggregates", () => {
-  const derive = deriveTask;
   const read = records(world());
-  const t2 = derive(read, 'T2'), t3 = derive(read, 'T3');
+  const t2 = deriveTask(read, 'T2'), t3 = deriveTask(read, 'T3');
   taskViewRowSchema.parse(t2.row);
-  assert.deepEqual(t3.ball, ballOfTask(read, 'T3'));
   assert.deepEqual([...t2.live.runs], ['R2'], 'its running Run');
   assert.equal(t2.contribution.running, true);
   assert.equal(t3.contribution.running, false);
@@ -179,9 +169,8 @@ test('settings, files, activity and the coordinator reach what they name, and no
   const config = change(bundles, bundles, [], [{ kind: 'config', id: '*' }]);
   for (const item of bundles) has(config, item.task.id, 'seat', 'row', 'view', 'history');
   assert.equal(config.meta, true);
-  // A file written under T5: its bundle's list gains it, and the change names its folder.
-  const written = { name: 'work/note.md', size: 4, revision: 'r1', at: time(5) };
-  const files = change(bundles, bundles.map(item => item.task.id === 'T5' ? { ...item, files: [...item.files ?? [], written] } : item), ['T5'], [{ kind: 'files', id: 'T5' }]);
+  // A file written under T5: its bundle's file version moves, and the change names its folder.
+  const files = change(bundles, bundles.map(item => item.task.id === 'T5' ? { ...item, fileVersion: 'written' as never } : item), ['T5'], [{ kind: 'files', id: 'T5' }]);
   // A working Task's folder changes far more often than its records: only the files read moves.
   has(files, 'T5', 'files');
   lacks(files, 'T5', 'view', 'row', 'history');

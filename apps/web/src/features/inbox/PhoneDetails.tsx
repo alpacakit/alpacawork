@@ -1,25 +1,25 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
-import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TAB, TabMarker } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import type { Task } from "@/data/types";
-import { CHECK_MARK } from "@/features/reader/turns/Checklist";
-import { navigate } from "@/lib/history";
 import { useViewStore } from "@/state/view-store";
 import { EntryFace } from "../reader/EntryFace";
 import type { ReaderInline } from "../reader/Reader";
-import { TurnWordsScope } from "../reader/turns/task-facts";
 import { useInboxTabEscape } from "./TaskTabs";
+import { AddTab } from "./AddTab";
 import { PhoneItemPanels } from "./PhoneItemPanels";
 import { usePhonePanel, usePhoneTabs } from "./phone-tabs";
-import { cardLabel, hasRightContent, stripButtonLabel, useWidgets, Widgets } from "./RightPanel";
-import { useSideTaskData } from "./side-shared";
-import { showInboxHistory, type InboxTab } from "./state";
+import { cardLabel, stripButtonLabel } from "./RightPanel";
+import { TaskOverviewView, useTaskOverview } from "./TaskOverview";
+import type { InboxTab } from "./state";
 import { tabAddress } from "./tab-kinds";
 import "./phone-details.css";
+import { CHECK_MARK } from "@/components/ui/check-look";
 
-const neverArrived = () => false;
+/** History and Overview: under 375px they close up to leave the figures their room. */
+const PHONE_TAB = cn(TAB, "max-[375px]:px-1.5");
 
 /** Keeps the detail sheet in place while item panels are over it. */
 export function usePhoneReaderInline(): ReaderInline {
@@ -29,20 +29,20 @@ export function usePhoneReaderInline(): ReaderInline {
   const foldFlow = useRef<HTMLDivElement>(null);
   const panel = usePhonePanel();
   useLayoutEffect(() => {
-    if (open && selected && panel) usePhoneTabs.getState().show(selected, panel);
+    if (!open || !selected) return;
+    usePhoneTabs.getState().turnTo(selected);
+    if (panel) usePhoneTabs.getState().show(selected, panel);
   }, [open, selected, panel]);
   const detailsOpen = open && summary && !!selected;
   const place = detailsOpen ? "details" : null;
-  const onChange = useCallback((show: boolean) => navigate(() => {
-    if (useViewStore.getState().reader.pane !== "task") showInboxHistory();
+  const onChange = useCallback((show: boolean) => {
     useViewStore.getState().setReaderSummary(show);
-  }, { bound: true }), []);
+  }, []);
   return useMemo(() => ({
     place,
-    pane: "task",
     handlesUrlView: !!(selected && panel && tabAddress(selected, panel).view),
     foldFlow: detailsOpen ? foldFlow : undefined,
-    render: (task, _pane, reading) => (
+    render: (task, reading) => (
       <PhoneDetails task={task} open={detailsOpen && task.id === selected} reading={reading}
         foldFlow={foldFlow} panel={task.id === selected ? panel : null} onChange={onChange} />
     ),
@@ -57,9 +57,8 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
 }) {
   const { t } = useTranslation("ui");
   const { t: reader } = useTranslation("reader");
-  const data = { ...useSideTaskData(), task };
-  const { widgets, checklist, loading, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useWidgets(data);
-  const loadOlder = useCallback(() => { void loadOlderTurns(); }, [loadOlderTurns]);
+  const { data, read } = useTaskOverview(task);
+  const { widgets, checklist } = read.content;
   const [visitedFor, setVisitedFor] = useState<string | null>(null);
   const visited = open || visitedFor === task.id;
   useEffect(() => {
@@ -70,7 +69,10 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
   useInboxTabEscape(!history && !panel, () => onChange(false));
 
   // Top two scannable summaries in desktop order (plus dependencies when no second brief exists), always labelled in words.
-  const summaryItems = widgets
+  // Say a task's figures once its cards are all here, not the ones that arrive first, and keep them while more is read.
+  const whole = useRef<{ task: string; widgets: typeof widgets }>(undefined);
+  if (read.complete) whole.current = { task: task.id, widgets };
+  const summaryItems = (whole.current?.task === task.id ? whole.current.widgets : [])
     .flatMap(card => {
       if (card.brief) return [{ card, brief: card.brief }];
       if (card.key === "dependencies" && card.count) {
@@ -121,21 +123,20 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
   return <div data-phone-details data-inbox-controls data-phone-reading={open ? "inline" : undefined}>
     <div data-phone-nav>
       <div data-reader-entries data-phone-tabbar>
-        <TabMarker key={task.id} current='[data-phone-tab][aria-current="page"]' />
-        <button type="button" data-reader-entry="task" data-phone-tab data-inbox-tab="history" data-active={history || undefined} className={TAB} aria-current={history ? "page" : undefined}
+        <TabMarker place key={task.id} current='[data-phone-tab][aria-current="page"]' />
+        <button type="button" data-reader-entry="task" data-phone-tab data-inbox-tab="history" data-active={history || undefined} className={PHONE_TAB} aria-current={history ? "page" : undefined}
           onClick={() => onChange(false)}>
           <EntryFace icon="history" label={t("inbox.history")} />
         </button>
-        <button type="button" data-phone-switch data-phone-tab data-inbox-tab="details" data-active={open || undefined} className={TAB} aria-current={open ? "page" : undefined}
+        <button type="button" data-phone-switch data-phone-tab data-inbox-tab="details" data-active={open || undefined} className={PHONE_TAB} aria-current={open ? "page" : undefined}
           onClick={() => { if (!open) onChange(true); }}>
           <EntryFace icon="sidebar" label={t("inbox.side")} />
         </button>
+        <AddTab task={task.id} />
         {history && summaryItems.length > 0 ? (
-          <button
-            type="button"
+          <span
             data-phone-summary
-            aria-label={`${t("inbox.side")} · ${summaryText}`}
-            onClick={() => onChange(true)}
+            aria-label={summaryText}
           >
             <span data-phone-figures aria-hidden="true">
               {summaryItems.map((entry, idx) => (
@@ -145,42 +146,14 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
                 </span>
               ))}
             </span>
-          </button>
+          </span>
         ) : null}
       </div>
       {reading}
     </div>
     <PhoneItemPanels key={task.id} data={data} tab={panel} checklist={checklist} />
-    {visited && <TurnWordsScope>
-      <div data-phone-fold-view hidden={!open}>
-        <div ref={foldFlow} data-widget-right aria-busy={loading}>
-          {loading && widgets.length === 0 ? (
-            <>
-              <div data-phone-skeleton><RegionSkeleton shape="overviewPrimary" /></div>
-              <div data-phone-skeleton><RegionSkeleton shape="overviewSecondary" /></div>
-            </>
-          ) : !hasRightContent(widgets, data.detail) ? (
-            <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>
-          ) : (
-            <Widgets
-              key={data.task.id}
-              task={data.task}
-              detail={data.detail}
-              shelves={data.shelves}
-              index={data.index}
-              lists={data.lists}
-              widgets={widgets}
-              checklist={checklist}
-              turns={turns}
-              hasOlderTurns={hasOlderTurns}
-              loadOlderTurns={loadOlder}
-              loadingOlderTurns={loadingOlderTurns}
-              arrived={neverArrived}
-              phone
-            />
-          )}
-        </div>
-      </div>
-    </TurnWordsScope>}
+    {visited && <div data-phone-fold-view hidden={!open}>
+      <TaskOverviewView read={read} phone foldFlow={foldFlow} />
+    </div>}
   </div>;
 }

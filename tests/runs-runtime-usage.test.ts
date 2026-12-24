@@ -1,4 +1,3 @@
-import { reconcileRunUsage } from '@alpacawork/contract/usage-observations';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 /** Configured readers, activity and measured usage across real fake-agent invocations. */
 import { test } from 'node:test';
@@ -7,14 +6,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { randomUUID } from 'node:crypto';
-import { AGENTS_TEMPLATE, parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';
 import { ClaudeUsageObservations } from '@alpacawork/backend/test-dist/agents/adapters/claude-usage-observations.js';
 import { readControlTree } from './helpers/control-tree.ts';
-import { fake, setup, until } from './runs-runtime.fixture.ts';
+import { setup, until } from './runs-runtime.fixture.ts';
 
 test('manager stores normalized conversation and Run token counts across resumed fake agents', async t => {
-  const h = await setup(t, {}, '/alpacawork-fake-only');
+  const h = await setup(t);
   const claude = h.create('claude', { usage: { inputTokens: 100, cacheReadInputTokens: 20,
     cacheCreationInputTokens: 5, outputTokens: 30 } });
   const codex = h.create('codex', { usage: { input_tokens: 120, cached_input_tokens: 25,
@@ -42,7 +40,7 @@ test('manager stores normalized conversation and Run token counts across resumed
 });
 
 test('an alias reads its fake CLI output through its explicit built-in adapter', async t => {
-  const h = await setup(t, {}, '/alpacawork-fake-only');
+  const h = await setup(t);
   const config = JSON.parse(JSON.stringify(h.config));
   config.agents.novel = fixtureAgentSetting('claude');
   writeFileSync(join(h.root, 'config.yaml'), stringify(config));
@@ -56,7 +54,7 @@ test('an alias reads its fake CLI output through its explicit built-in adapter',
 });
 
 for (const mismatch of [false, true]) test(`admitted assigned session ${mismatch ? 'rejects a different output ID' : 'runs through the manager'}`, async t => {
-  const h = await setup(t, {}, '/alpacawork-fake-only');
+  const h = await setup(t);
   const tree = await readControlTree(h.root);
   const receipt = await new RequestService(h.root).request({ taskId: h.taskId, mode: 'new',
     body: JSON.stringify({ mismatch, output: 'candidate reply' }), requestId: randomUUID(), expectedTaskHash: tree.tasks.find(task => task.id === h.taskId)!.hash,
@@ -74,7 +72,7 @@ for (const mismatch of [false, true]) test(`admitted assigned session ${mismatch
 });
 
 test('manager accumulates declared per-Run usage and keeps a missing predecessor unknown', async t => {
-  const h = await setup(t, {}, '/alpacawork-fake-only');
+  const h = await setup(t);
   const first = h.create('codex', { usage: { scope: 'run', counters: { input: 10, cacheRead: 2, cacheWrite: 1, output: 3 } } });
   await h.tick(); await h.waitState(first, 'succeeded');
   assert.deepEqual(h.store.get(first.id)!.usage, { conversation: { input: 10, cacheRead: 2, cacheWrite: 1, output: 3 },
@@ -96,7 +94,7 @@ test('manager accumulates declared per-Run usage and keeps a missing predecessor
 });
 
 test('manager handles unavailable, damaged-line, decreased, and stopped fake usage', async t => {
-  const h = await setup(t, {}, '/alpacawork-fake-only');
+  const h = await setup(t);
   const empty = h.create('claude');
   const broken = h.create('claude', { brokenLine: true, usage: { inputTokens: 1, cacheReadInputTokens: 0,
     cacheCreationInputTokens: 0, outputTokens: 1 } });
@@ -127,7 +125,7 @@ test('manager handles unavailable, damaged-line, decreased, and stopped fake usa
 });
 
 test('manager leaves fake usage unknown when timeout precedes the final result', async t => {
-  const h = await setup(t, { run_minutes: 0.03 }, '/alpacawork-fake-only'), clock = h.clock();
+  const h = await setup(t, { run_minutes: 0.03 }), clock = h.clock();
   const run = h.create('claude', { gate: h.gate('never-before-usage'), usage: {
     inputTokens: 10, cacheReadInputTokens: 1, cacheCreationInputTokens: 0, outputTokens: 2 } });
   assert.ok(run.launch.path.startsWith(h.root + '/agent-bin:'));
@@ -140,7 +138,7 @@ test('manager leaves fake usage unknown when timeout precedes the final result',
 });
 
 for (const reason of ['stopped', 'timeout'] as const) test(`manager retains final fake usage before ${reason}`, async t => {
-  const h = await setup(t, reason === 'timeout' ? { run_minutes: 0.03 } : {}, '/alpacawork-fake-only'), clock = h.clock();
+  const h = await setup(t, reason === 'timeout' ? { run_minutes: 0.03 } : {}), clock = h.clock();
   const run = h.create('claude', { usage: { inputTokens: 10, cacheReadInputTokens: 1,
     cacheCreationInputTokens: 0, outputTokens: 2 }, afterResultGate: h.gate('never-after-usage') });
   assert.ok(run.launch.path.startsWith(h.root + '/agent-bin:'));
@@ -158,7 +156,7 @@ for (const reason of ['stopped', 'timeout'] as const) test(`manager retains fina
 });
 
 test('Codex usage skips broken JSONL lines and rejects overlapping input classes', async t => {
-  const h = await setup(t, {}, '/alpacawork-fake-only');
+  const h = await setup(t);
   const damaged = h.create('codex', { brokenLine: true, usage: { input_tokens: 20,
     cached_input_tokens: 5, cache_write_input_tokens: 2, output_tokens: 3 } });
   const overlap = h.create('codex', { usage: { input_tokens: 4,
@@ -191,7 +189,7 @@ test('Claude reports unobserved agent transcripts when a child starts or ends wi
 });
 
 test('a completed Run stores each closed Claude call once and reconciles its four counters', async t => {
-  const h = await setup(t, {}, '/alpacawork-fake-only');
+  const h = await setup(t);
   const at = new Date(Date.now() + 30_000).toISOString();
   const session = { provider: 'claude', id: 'usage-session' };
   const config = join(h.root, 'claude-config');
@@ -232,7 +230,7 @@ test('a completed Run stores each closed Claude call once and reconciles its fou
   }, { session });
   assert.equal(h.store.usageEvidence(run.id), null);
   await h.tick();
-  const ended = await h.waitState(run, 'succeeded');
+  await h.waitState(run, 'succeeded');
   const evidence = h.store.usageEvidence(run.id)!;
   assert.deepEqual(evidence.issues, []);
   assert.deepEqual(evidence.observations.map(({ id, parentId, time, stepIds, final, reason }) => ({ id, parentId, time, stepIds, final, reason })), [
@@ -241,10 +239,4 @@ test('a completed Run stores each closed Claude call once and reconciles its fou
       stepIds: ['child-tool'], final: true, reason: null },
     { id: 'unfinished', parentId: null, time: null, stepIds: [], final: false, reason: 'incomplete_call' },
   ]);
-  const comparison = reconcileRunUsage(evidence, ended.usage);
-  assert.deepEqual(Object.values(comparison).map(({ observed, unallocated }) => [observed, unallocated]),
-    [[3, 0], [48, 1], [7, 0], [22, 1]]);
-  const resumedWithoutBaseline = { run: ended.usage!.run, includesEarlier: true };
-  assert.deepEqual(reconcileRunUsage(evidence, resumedWithoutBaseline).output,
-    { observed: 22, run: null, unallocated: null, reason: 'includes_earlier' });
 });

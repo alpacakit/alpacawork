@@ -46,6 +46,7 @@ export default defineConfig({
       "tree:status.tokens.*", // A token counter's name, by the counter's key (contract TOKEN_COUNTER_KEYS).
       "chrome:limits.window.*", // A limit window's name, by its kind (contract LIMIT_KINDS).
       "panels:agentSettings.context.source.*", // Where a model's context limit came from, by its source (contract CONTEXT_SOURCES).
+      "panels:models.*", // Model rule roles, version origins and validation feedback.
       "panels:settings.personal.*",
       "panels:telemetry.blocked.*", // Eligibility reasons come from telemetryGate.
       "setup:skills.items.*", // An offered skill's name and description, looked up by its ID (contract SKILL_OFFERS).
@@ -54,7 +55,9 @@ export default defineConfig({
       "panels:settings.skills.updateReason.*", // The update reason comes from the server.
       "panels:settings.show.*", "panels:settings.showShort.*",
       "panels:settings.server.limit.*", "panels:settings.server.agentIssue.*",
-      "reader:history.waiting.*", "reader:history.reasons.*", "reader:files.facet.*",
+      "panels:settings.scoped.*", // A project-decidable setting's words, by its key (contract scopedSettings).
+      "panels:project.tabs.*", // A project's settings tab, by its name.
+      "reader:history.reasons.*", "reader:files.facet.*",
       "reader:turns.*", // A turn's work says its figures, judgments and endings by the recorded codes (features/reader/turns).
       "reader:reportFeed.row.*", // A History row says its party, kind and ending by the record's own values.
       "translation:problem.*", "translation:validation.*",
@@ -64,12 +67,14 @@ export default defineConfig({
       "automations:band.*", // Failure and recovery messages are selected by the automation attention table.
       "automations:trigger.*", "automations:runs.state.*",
       "automations:attention.*", "automations:group.*", "automations:mark.*", "automations:pane.*", "automations:effect.*", "automations:field.*",
+      "automations:approval.*", // Edit approval descriptions and status lines are chosen from the setting and status value.
       "automations:filter.*", "automations:empty.examples.*",
       "automations:guide.steps.*", // The guide looks up each step by its ID.
       "panels:update.card.failedBody.*", // A failed update said by its category (features/update/UpdateView.tsx).
       "panels:telemetry.outcome.*", // What became of a request sent, by its outcome (features/telemetry/Telemetry.tsx).
       "panels:telemetry.fields.*", // A kind of information sent, by its field's name (features/telemetry/field-text.ts).
       "analysis:*", // The analysis writes its numbers and names through helpers and by the server's keys (features/analysis).
+      "changes:*", // Change history maps contract kinds, actions, statuses, and field labels via helpers (features/change-history).
     ],
     // Preserve existing catalog order so extracting a key does not reorder unrelated entries.
     sort: false,

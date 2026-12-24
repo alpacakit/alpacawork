@@ -4,13 +4,14 @@ import { isTokenUnit } from "@/domain/tokens";
 import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { subscribeStep } from "@/state/history-step";
 import { daysBetween, dayLabel, format, splitFigure, inUnit, monthLabel, numberText, spanLabel, ticks, unitOf, weekday } from "./format";
 import { axisLabels } from "./charts";
 import { useWidthBucket } from "@/lib/element-width";
-import { OpenMark, tipAround } from "./parts";
-import { ANALYSIS_GRID, ANALYSIS_LEADS, ANALYSIS_ROW } from "@/components/ui/skeleton";
+import { MarkRoom, OpenMark, tipAround } from "./parts";
+import { ANALYSIS_GRID, ANALYSIS_GRID_BODY, ANALYSIS_LEADS, ANALYSIS_ROW } from "@/components/ui/skeleton";
 import { Icon } from "@/components/ui/icon";
 import { TextMark } from "@/components/ui/text-mark";
 import type { Bucket, Group, ListSet, ListValue } from "./contract";
@@ -26,34 +27,33 @@ type Days = { from: string; to: string };
 
 /**
  * The rows' grid: the left (names and numbers) and the chart. On a wide page the left is as wide as one of the four lead
- * numbers above (a quarter, less their gaps); narrower (a window beside it), a third. It never goes under 15rem, the room
- * its names keep to one line each beside their numbers: below that the chart gives up its width instead.
+ * numbers above (a quarter, less their gaps); narrower (a window beside it), a third. Below 36rem the chart and its
+ * legend stack so each has room to be read.
  */
 export const GRID = ANALYSIS_GRID;
-export const LEFT = "col-start-1", RIGHT = "col-start-2 min-w-0";
+const LEFT = "col-start-1";
 
 /** Four numbers across the top, three columns each; on a phone two by two. */
 export function Leads({ children }: { children: ReactNode }) {
-  // Each number spans five shared rows (its name, value, its note, the span before, the whole record), so neighbours' lines stand
+  // Each number spans four shared rows (its name, value, its note, the span before), so neighbours' lines stand
   // level even where one of them wraps; a phone's second pair stands a step below the first.
   return <div className={ANALYSIS_LEADS}>{children}</div>;
 }
 
 /**
  * A lead number: its name, the value large on a line of one least height (the four share each line's height, so they stand
- * level; what is beside a value wraps under it where the column is too narrow for both),
- * what the value holds that reads otherwise (`note`, as the tokens' cache), the span before, and the whole record so far
- * (`ever`; left out when the span is the whole record). The lines after the value are in one small type.
+ * level), what the value holds that reads otherwise (`note`, as the tokens' cache) and the span before. The lines after
+ * the value are in one small type.
  */
-export function Lead({ name, value, beside, note, compare, ever }: { name: ReactNode; value: ReactNode; beside?: ReactNode; note?: ReactNode; compare: ReactNode; ever?: string | null }) {
-  const { t } = useTranslation("analysis");
-  return <div className="row-span-5 grid min-w-0 grid-rows-subgrid">
-    <div className="flex min-w-0 flex-wrap items-center text-base text-muted">{name}</div>
-    {/* What stands beside the value (the share) goes under it where the column has no room for both: never into the next number. */}
-    <div className="mt-1 flex min-w-0 flex-wrap content-start items-center gap-x-5 gap-y-1 narrow:gap-x-3">{value}{beside}</div>
+export function Lead({ name, value, note, compare }: { name: ReactNode; value: ReactNode; note?: ReactNode; compare: ReactNode }) {
+  return <div className="row-span-4 grid min-w-0 grid-rows-subgrid pb-0.5">
+    {/* On a phone a name takes the small step so it stays on one line in a half column; where it still cannot (the
+        narrowest screens, longer languages) it breaks in balanced phrases and stands on the number under it. */}
+    <div className="flex min-w-0 flex-wrap items-center text-base text-muted narrow:items-end narrow:text-sm narrow:text-balance narrow:[word-break:auto-phrase]">{name}</div>
+    <div className="mt-1 flex min-w-0 flex-wrap content-start items-center gap-x-5 gap-y-1 narrow:gap-x-3">{value}</div>
     <div className="mt-2 min-w-0 text-xs text-soft">{note}</div>
-    <div className="mt-0.5 min-w-0">{compare}</div>
-    <div className="mt-0.5 text-xs text-soft">{ever && t("lead.ever", { value: ever })}</div>
+    {/* Its line stays where there is no span before to compare with, so a change of span moves nothing below. */}
+    <div className="mt-0.5 min-h-lh min-w-0 text-xs">{compare}</div>
   </div>;
 }
 
@@ -78,25 +78,27 @@ export function Parts({ items = [], line }: { items?: PartItem[]; line?: Lines<L
   // Where the column is too narrow for a name beside its numbers (under 13rem: a window under about 900px), each name
   // takes a line of its own and its numbers stand under it, in the same two columns.
   const name = "flex min-w-0 items-baseline text-muted [overflow-wrap:anywhere] [word-break:auto-phrase] @max-[13rem]:col-span-3";
-  const value = "justify-self-end inline-flex items-baseline gap-0.5 text-end whitespace-nowrap @max-[13rem]:col-start-2";
-  const share = "justify-self-end text-end text-xs whitespace-nowrap";
+  const value = "justify-self-end inline-flex items-baseline gap-0.5 ps-2 text-end whitespace-nowrap @max-[13rem]:col-start-2";
+  // A column only where a row says something in it, so the room before it is its cells' own. It ends where the values do.
+  const share = "justify-self-end ps-2 pe-4 text-end text-xs whitespace-nowrap empty:p-0";
   return <div className="@container mt-3 text-base">
-    <div className="grid w-full grid-cols-[minmax(0,1fr)_var(--part-value,auto)_var(--part-share,auto)] gap-x-2 gap-y-1">
+    <div className="grid w-full grid-cols-[minmax(0,1fr)_var(--part-value,auto)_var(--part-share,auto)] gap-y-1">
       {items.map(item => {
         const cells = <>
-          <span className={name}>{item.color && <TextMark className="me-2"><i aria-hidden className={cn("inline-block size-2 flex-none rounded-xs", item.color)} /></TextMark>}{item.name}</span>
-          <span data-part-col="value" className={value}>{item.value}{item.onOpen ? <OpenMark /> : <i aria-hidden className="inline-block size-3 flex-none" />}</span>
+          <span className={name}>{item.color && <TextMark className="me-2"><i aria-hidden className={cn("inline-block size-2 flex-none rounded-mark", item.color)} /></TextMark>}{item.name}</span>
+          <span data-part-col="value" className={value}>{item.value}{item.onOpen ? <OpenMark /> : <MarkRoom />}</span>
           <span data-part-col="share" className={cn(share, "text-soft tabular-nums")}>{item.share ?? ""}</span>
         </>;
         // A part that opens its tasks: the whole line takes the press and the keys, as one way in.
         return item.onOpen ? <button key={item.name} type="button" data-part-index={item.index} onClick={item.onOpen}
-          className={cn(row, "group/open -mx-1.5 rounded-sm px-1.5 text-start hover:bg-hover focus-visible:bg-hover active:translate-y-px")}>{cells}</button>
-          : <div key={item.name} className={row}>{cells}</div>;
+          className={cn(row, "group/open -mx-2 rounded-control px-2 text-start hover:bg-hover focus-visible:bg-hover active:translate-y-px pointer-coarse:min-h-9")}>{cells}</button>
+          // A part that can open keeps the pressed line's height while it counts none, so a change of span moves nothing below.
+          : <div key={item.name} className={cn(row, "onOpen" in item && "pointer-coarse:min-h-9")}>{cells}</div>;
       })}
       {linesOf(line).map((item, index) => <Fragment key={item.name}>
-        <div className={cn(row, index === 0 && items.length > 0 && "mt-1.5")}>
+        <div className={cn(row, index === 0 && items.length > 0 && "mt-2")}>
           <span className={name}><LineMark color={item.color} />{item.name}</span>
-          <span data-part-col="value" className={value}>{item.value}</span>
+          <span data-part-col="value" className={value}>{item.value}<MarkRoom /></span>
           <span data-part-col="share" className={share}>{item.gap}</span>
         </div>
         {item.base && <span className="col-span-3 ps-6 text-xs text-soft">{item.base}</span>}
@@ -151,7 +153,7 @@ export function Row({ row, left, children, className }: { row?: number; left: Re
         from the first, the room of the tallest of the span's numbers and every day's legend (each unseen but the one
         shown), so pointing at a day never makes the row taller nor runs it into the next. */}
     <RowSpanLeft row={row} left={left} />
-    {children && <div className={cn(RIGHT, "row-start-1 narrow:mt-3")}>{children}</div>}
+    {children && <div className={ANALYSIS_GRID_BODY}>{children}</div>}
     {/* After the chart, so the keys go from the chart to its day's parts; drawn over the left's room. Escape there
         lets go of the day and gives the focus to the chart. */}
     <RowDayOverlay row={row} />
@@ -255,7 +257,7 @@ export type Changes = ChangeMark[] | "reading" | "failed";
  * What the group's charts are drawn from, the same while a day is pointed at, so pointing redraws none of their bars.
  * `pointedNow`: the day pointed at as of now, for what a key or a press does.
  */
-type GroupState = { bins: Bin[]; span: Days; bucket: Bucket; rows: RowSay[]; narrow: boolean;
+type GroupState = { bins: Bin[]; span: Days; bucket: Bucket; rows: RowSay[]; narrow: boolean; stacked: boolean;
   pointedNow: () => Pointed | null; dayName: (at: number) => string; names: string[]; openDay: (list: (bin: Bin) => DayList) => void;
   /** Shows a day (null: none) at once, dropping a day waiting to be shown. */
   point: (at: number | null, row?: number, box?: Box) => void;
@@ -338,6 +340,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
     return () => { removeEventListener("scroll", close, true); removeEventListener("pointerdown", away, true); };
   }, [pointed, narrow]);
   const self = useRef<HTMLDivElement>(null);
+  const [stacked, setStacked] = useState(false);
   // The first resize observation has the group's layout. Later commits also measure when the chart content changes
   // (never when only the hovered day moves).
   useLayoutEffect(() => {
@@ -353,6 +356,8 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
       // Growing or replacing the charts can change the group's height without affecting the number columns.
       if (next === width) return;
       width = next;
+      // The same container query as the row grid decides where day columns can receive the pointer.
+      if (!narrow) setStacked(getComputedStyle(root).getPropertyValue("--analysis-stacked") === "1");
       measureParts(root, true);
     });
     watch.observe(root);
@@ -361,7 +366,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
     if (document.fonts?.status === "loading")
       void document.fonts.ready.then(() => { if (live) measureParts(root, true); });
     return () => { live = false; watch.disconnect(); };
-  }, []);
+  }, [narrow]);
   const chartOf = (row: number) => self.current?.querySelector<HTMLElement>(`[data-row="${row}"] [data-chart-row]`) ?? null;
   // A list gives the focus back to what opened it, as every window does (Layers: only when the focus was in it or is
   // gone, never taking it from where the person moved it). What opens a list from here is a chart: it takes the focus
@@ -433,11 +438,11 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
     const widths = self.current && measuredParts.get(self.current)?.widths;
     return widths ? { "--part-value": widths.value, "--part-share": widths.share } as CSSProperties : undefined;
   };
-  const group = useMemo<GroupState>(() => ({ bins, span, bucket, rows, narrow, names, dayName: (at: number) => names[at]!,
+  const group = useMemo<GroupState>(() => ({ bins, span, bucket, rows, narrow, stacked, names, dayName: (at: number) => names[at]!,
     pointedNow: () => now.current, cancel, chartOf: (row: number) => self.current?.querySelector<HTMLElement>(`[data-row="${row}"] [data-chart-row]`) ?? null,
     partStyle,
     point: (...args) => acts.current.point(...args), pointSoon: (...args) => acts.current.pointSoon(...args),
-    press: (...args) => acts.current.press(...args), openDay: list => acts.current.openDay(list) }), [bins, span, bucket, rows, narrow, names, cancel]);
+    press: (...args) => acts.current.press(...args), openDay: list => acts.current.openDay(list) }), [bins, span, bucket, rows, narrow, stacked, names, cancel]);
   const hover = useMemo<PointedState>(() => ({ hovered: passing ?? shown?.at ?? null, chosen: chosen < 0 ? null : chosen }), [passing, shown, chosen]);
   // Index chart `[data-bin]` nodes once per bin/content commit (excluding ChangeStrip, which lights its own diamonds),
   // so following the pointer toggles only the previously and newly lit bin elements with zero querySelectorAll walks.
@@ -456,7 +461,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
       }
     }
     binIndex.current = index;
-  }, [bins, narrow, children]);
+  }, [bins, narrow, stacked, children]);
   useLayoutEffect(() => {
     const apply = (name: string, kept: { current: HTMLElement[] }, days: number[]) => {
       for (const element of kept.current) element.removeAttribute(name);
@@ -472,13 +477,13 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
       : hover.chosen === null || hover.chosen === hover.hovered ? [hover.hovered] : [hover.hovered, hover.chosen];
     apply("data-lit", litNodes, litDays);
     apply("data-chosen", chosenNodes, hover.chosen === null ? [] : [hover.chosen]);
-  }, [hover.hovered, hover.chosen, bins, narrow, children]);
+  }, [hover.hovered, hover.chosen, bins, narrow, stacked, children]);
   return <GroupContext value={group}><PointedContext value={hover}><PointedRowContext value={shown}>
     {!narrow && <span aria-live="polite" className="sr-only">{said}</span>}
-    <div ref={self} className="relative" onMouseLeave={narrow ? undefined : close} onKeyDownCapture={cancel} onFocusCapture={cancel}>
-      {!narrow && <Columns layer="back" />}
+    <div ref={self} className="relative @max-[36rem]/analysis:[--analysis-stacked:1]" onMouseLeave={narrow ? undefined : close} onKeyDownCapture={cancel} onFocusCapture={cancel}>
+      {!narrow && !stacked && <Columns layer="back" />}
       <div className="relative">{children}</div>
-      {!narrow && <Columns layer="front" />}
+      {!narrow && !stacked && <Columns layer="front" />}
     </div>
     {narrow && shown?.box && <MobileDayWindow bins={bins} day={dayName(shown.at)} say={rows[shown.row]!} room={roomOf(rows[shown.row]!)} at={shown.at} box={shown.box}
       onList={listOf(shown.at, shown.row) ? () => press(shown.at, shown.row) : null}
@@ -507,8 +512,8 @@ function under(x: number, y: number, self: Element) {
 }
 
 /**
- * The group's day columns over the charts' nine grid columns, through every row (a computer's). Behind the charts:
- * the chosen span's band and the day pointed at. In front: a column a day that takes the pointer and the press.
+ * Day columns run through the group when charts sit beside their legends. When they stack, each chart gets its
+ * own columns so the front layer cannot cover the metric buttons above it.
  */
 const Columns = memo(function Columns({ layer }: { layer: "back" | "front" }) {
   const group = useGroup();
@@ -523,9 +528,10 @@ const Columns = memo(function Columns({ layer }: { layer: "back" | "front" }) {
     if (same && dayIntent(from, trace) === "wait") group.pointSoon(at, row);
     else group.point(at, row);
   };
-  return <div aria-hidden={layer === "back"} className={cn(GRID, "pointer-events-none absolute inset-x-0 top-6 bottom-6", layer === "front" && "z-1")}>
+  return <div aria-hidden={layer === "back"} className={cn("pointer-events-none absolute",
+    group.stacked ? "inset-0 grid" : cn(GRID, "inset-x-0 top-6 bottom-6"), layer === "front" && "z-1")}>
     {/* Leaving the day columns lets go of the day, unless for the same row (its legend, on the left). */}
-    <div className={cn(RIGHT, "grid auto-cols-[minmax(0,1fr)] grid-flow-col")} onMouseLeave={layer === "front" ? event => {
+    <div className={cn("grid min-w-0 auto-cols-[minmax(0,1fr)] grid-flow-col", !group.stacked && "col-start-2")} onMouseLeave={layer === "front" ? event => {
       group.cancel();
       const row = group.pointedNow()?.row, to = event.relatedTarget;
       if (!(to instanceof Element && row !== undefined && to.closest(`[data-row="${row}"]`))) group.point(null);
@@ -595,16 +601,16 @@ function DayWindow({ day, changes, changeRoom, say, room, at, box, onList, onPar
   }, [day, say, at, box]);
   const parts = say.parts?.(at) ?? [];
   const lines = linesOf(say.line);
-  const step = (to: -1 | 1, off: boolean) => <button type="button" disabled={off} onClick={() => onStep(to)} aria-label={t(to < 0 ? "window.before" : "window.after")}
-    className="-my-1 flex size-7 items-center justify-center rounded-sm text-muted hover:bg-hover disabled:opacity-30">
-    <Icon name={to < 0 ? "left" : "right"} className="size-3.5" /></button>;
+  const step = (to: -1 | 1, off: boolean) => <Button type="button" variant="quiet" size="icon" disabled={off} onClick={() => onStep(to)}
+    aria-label={t(to < 0 ? "window.before" : "window.after")} className="-my-1">
+    <Icon name={to < 0 ? "left" : "right"} className="size-3.5" /></Button>;
   return <div ref={self} role="presentation" data-day-window=""
-    className="fixed z-(--layer-popover) w-max max-w-[calc(100vw-8px)] overflow-y-auto rounded-md border border-line bg-raised px-3 py-2.5 text-base shadow-float">
-    <div className="-mx-1.5 flex items-center justify-between gap-2 text-soft">{step(-1, first)}<span>{day}</span>{step(1, last)}</div>
+    className="surface-raised fixed z-(--layer-popover) w-max max-w-[calc(100vw-8px)] overflow-y-auto rounded-box border border-lit-line px-3 py-2 text-base shadow-float">
+    <div className="-mx-1 flex items-center justify-between gap-2 text-soft">{step(-1, first)}<span>{day}</span>{step(1, last)}</div>
     {/* Every day's list in one cell, each unseen but the day's, wrapping within the window's width (they never widen it);
         a day without any says so. Some lines at most, the rest read by scrolling it, so one busy day does not make every
         day's window tall. */}
-    {changeRoom.length > 0 && <div className="mt-1 mb-2 grid max-h-24 overflow-y-auto overscroll-contain border-b border-rule pb-2 text-sm text-ink [contain:inline-size] *:col-start-1 *:row-start-1">
+    {changeRoom.length > 0 && <div className="mt-1 mb-2 grid max-h-24 overflow-y-auto overscroll-contain border-b border-line pb-2 text-sm text-ink [contain:inline-size] *:col-start-1 *:row-start-1">
       {changeRoom.map((words, index) => <WindowChanges key={index} words={words} className="invisible" />)}
       {changes ? <WindowChanges data-window-changes="" words={changes} />
         : <p className="flex items-baseline text-soft"><TextMark className="me-2"><ChangeDiamond className="size-2" /></TextMark>{t("change.none")}</p>}
@@ -613,38 +619,38 @@ function DayWindow({ day, changes, changeRoom, say, room, at, box, onList, onPar
     {/* As wide, and its columns as wide, as the widest any of the row's days takes (legendRoom): stepping to another day
         moves nothing. The room is laid out unseen and of no height. */}
     <div aria-hidden className="invisible h-0 overflow-hidden whitespace-nowrap">
-      <div className="flex gap-2"><span className="size-7" />{room.day}<span className="size-7" /></div>
+      <div className="flex gap-2"><span className="w-(--control)" />{room.day}<span className="w-(--control)" /></div>
       <div className="flex gap-6"><span>{room.say.name}</span><Total written={room.say.total(0)} /></div>
       {linesOf(room.say.line).map(line => <Fragment key={line.name}>
         <div className="flex gap-6 ps-6"><span>{line.name}</span><b className="font-semibold">{line.value(0)}</b></div>
         {line.base && <div className="ps-5">{line.base(0)}</div>}
       </Fragment>)}
     </div>
-    {parts.length > 0 && <div className="mt-1.5 -mx-1.5 grid grid-cols-[auto_auto_auto] gap-x-4">
-      {(room.say.parts?.(0) ?? []).map((part, index) => <div key={`room-${index}`} aria-hidden className="invisible col-span-3 grid h-0 grid-cols-subgrid overflow-hidden px-1.5">
+    {parts.length > 0 && <div className="-mx-2 mt-2 grid grid-cols-[auto_auto_auto] gap-x-4">
+      {(room.say.parts?.(0) ?? []).map((part, index) => <div key={`room-${index}`} aria-hidden className="invisible col-span-3 grid h-0 grid-cols-subgrid overflow-hidden px-2">
         <span className="flex items-baseline whitespace-nowrap">{part.color && <TextMark className="me-2"><i className="inline-block size-2" /></TextMark>}{part.name}</span>
         <span className="font-semibold whitespace-nowrap tabular-nums">{part.value}</span>
         <span className="flex items-baseline gap-0.5 text-xs whitespace-nowrap tabular-nums">{part.share ?? ""}{part.list && <OpenMark />}</span>
       </div>)}
       {parts.map(part => {
         const cells = <>
-          <span className="flex items-baseline whitespace-nowrap text-muted">{part.color && <TextMark className="me-2"><i className={cn("inline-block size-2 rounded-xs", part.color)} /></TextMark>}{part.name}</span>
+          <span className="flex items-baseline whitespace-nowrap text-muted">{part.color && <TextMark className="me-2"><i className={cn("inline-block size-2 rounded-mark", part.color)} /></TextMark>}{part.name}</span>
           <span className="text-end font-semibold whitespace-nowrap text-ink tabular-nums decoration-ink underline-offset-4 group-hover/open:underline">{part.value}</span>
           <span className="flex items-baseline justify-end gap-0.5 text-xs whitespace-nowrap text-soft tabular-nums">{part.share ?? ""}{part.list && <OpenMark />}</span>
         </>;
-        const row = "group/open col-span-3 grid grid-cols-subgrid items-center rounded-sm px-1.5 py-1.5";
+        const row = "group/open col-span-3 grid grid-cols-subgrid items-center rounded-control px-2 py-1";
         return part.list ? <button key={part.name} type="button" data-part-index={parts.indexOf(part)} onClick={() => onPart(part.list!)} className={cn(row, "text-start hover:bg-hover")}>{cells}</button>
           : <div key={part.name} className={row}>{cells}</div>;
       })}
     </div>}
-    {lines.length > 0 && <div className="mt-2 border-t border-rule pt-2">
+    {lines.length > 0 && <div className="mt-2 border-t border-line pt-2">
       {lines.map(line => <Fragment key={line.name}>
         <div className="flex items-baseline justify-between gap-6"><span className="flex items-baseline text-muted"><LineMark color={line.color} />{line.name}</span>
           <b className="font-semibold text-ink tabular-nums">{line.value(at)}</b></div>
         {line.base && <div className="ps-5 text-soft">{line.base(at)}</div>}
       </Fragment>)}
     </div>}
-    {onList && <button type="button" data-window-list="" onClick={onList} className="group/open mt-2 flex w-full items-baseline gap-1 border-t border-rule pt-2 text-muted hover:text-ink">{t("window.list")}<OpenMark /></button>}
+    {onList && <button type="button" data-window-list="" onClick={onList} className="group/open mt-2 flex w-full items-baseline gap-1 border-t border-line pt-2 text-muted hover:text-ink">{t("window.list")}<OpenMark /></button>}
   </div>;
 }
 
@@ -672,7 +678,7 @@ function DayLegend({ say, at, day, onList, still }: { say: RowSay; at: number; d
     <Parts items={(say.parts?.(at) ?? []).map((part, index) => ({ color: part.color, name: part.name, share: part.share, index,
       value: figure(part.value), onOpen: part.list ? () => onList(part.list!) : undefined }))}
       line={linesOf(say.line).map(line => ({ ...line,
-        value: <>{figure(line.value(at))}<i aria-hidden className="inline-block size-3 flex-none" /></>, base: line.base?.(at) }))} />
+        value: figure(line.value(at)), base: line.base?.(at) }))} />
   </div>;
 }
 
@@ -680,13 +686,13 @@ function DayLegend({ say, at, day, onList, still }: { say: RowSay; at: number; d
 function Total({ written, className }: { written: string; className?: string }) {
   const { value, unit } = splitFigure(written);
   return <span className={cn("inline-flex items-baseline gap-0.5 whitespace-nowrap", className)}>
-    <b className="text-heading font-semibold tabular-nums">{value}</b>{unit && <span className="text-base text-muted">{unit}</span>}</span>;
+    <b className="text-xl font-semibold tabular-nums">{value}</b>{unit && <span className="text-base text-muted">{unit}</span>}</span>;
 }
 
 const TREND_COLOR = "var(--trend)";
 /** The mark of a chart line (─●), centred on the name's capitals. */
 export const LineMark = ({ color = TREND_COLOR }: { color?: string }) => <TextMark className="me-2"><svg viewBox="0 0 16 8" style={{ color }} className="h-2 w-4 flex-none overflow-visible">
-  <line x1="0" y1="4" x2="16" y2="4" className="stroke-current [stroke-width:1.5]" /><circle cx="8" cy="4" r="2.5" className="fill-current stroke-bg [stroke-width:1]" />
+  <line x1="0" y1="4" x2="16" y2="4" className="stroke-current [stroke-width:1.5]" /><circle cx="8" cy="4" r="2.5" className="fill-current stroke-surface [stroke-width:1]" />
 </svg></TextMark>;
 
 /* ── a chart: the scale's one mark over its top line, a line across its middle, bins over the group's days ── */
@@ -722,7 +728,7 @@ function Frame({ row, scale, lines, height, children }: { row: number; scale: Sc
       else if (event.key === "Escape" && pointed) { event.preventDefault(); group.point(null); }
     },
   };
-  return <>{row === 0 && <ChangeStrip />}<div data-chart-row={row} {...keys} className="rounded-xs outline-offset-2 focus-visible:outline-2 focus-visible:outline-ink">
+  return <>{row === 0 && <ChangeStrip />}<div data-chart-row={row} {...keys} className="rounded-mark">
     <div aria-hidden className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-soft">
       <span className="whitespace-nowrap">{scale.label}</span>
       {lines.length > 0 && <span className="ms-auto flex flex-wrap justify-end gap-x-3">
@@ -730,9 +736,11 @@ function Frame({ row, scale, lines, height, children }: { row: number; scale: Sc
       </span>}
     </div>
     <div className={cn("relative", height)}>
-      <i aria-hidden className="pointer-events-none absolute inset-x-0 top-0 border-t border-rule" />
-      <i aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-rule" />
+      <i aria-hidden className="pointer-events-none absolute inset-x-0 top-0 border-t border-line" />
+      <i aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-line" />
+      {!group.narrow && group.stacked && <Columns layer="back" />}
       <div className="absolute inset-0 border-b border-lit-line">{children}</div>
+      {!group.narrow && group.stacked && <Columns layer="front" />}
     </div>
   </div></>;
 }
@@ -801,7 +809,7 @@ function ChangeStrip() {
         : rawChanges === "failed" ? <span className="text-ink">{t("change.failed")}</span>
         : days !== null && <span className="text-ink">{days ? t("change.days", { count: days }) : t("change.none")}</span>}
     </p>
-    {cut && words && <ul data-change-list="" className="pointer-events-none absolute start-0 bottom-full z-2 mb-1 max-w-full rounded-md border-hairline border-lit-line bg-lit px-2.5 py-1.5 text-sm text-ink shadow-float">
+    {cut && words && <ul data-change-list="" className="pointer-events-none absolute start-0 bottom-full z-2 mb-1 max-w-full surface-raised rounded-control border-hairline border-lit-line px-2 py-1 text-sm text-ink shadow-float">
       {words.map(each => <li key={each} className="[overflow-wrap:anywhere]">{each}</li>)}
     </ul>}
     <div aria-hidden className="mt-1.5 grid h-2.5 auto-cols-[minmax(0,1fr)] grid-flow-col">
@@ -818,7 +826,7 @@ function ChangeStrip() {
  * inside), a dashed box when the bin is not whole, lit while pointed at. Under a finger a bin is the press that says its
  * day. `uncounted` bins (before counting began) lie on a hatched ground, with nothing drawn on them, and open nothing.
  */
-function Bins({ row, uncounted, partial, drawn }: { row: number; uncounted?: (at: number) => boolean; partial?: (at: number) => boolean;
+function Bins({ row, uncounted, drawn }: { row: number; uncounted?: (at: number) => boolean;
   /** Each bin's bars, made by the chart: the same while a day is pointed at, so only the bins' own lighting is drawn again. */
   drawn: ReactNode[] }) {
   const group = useGroup();
@@ -833,8 +841,8 @@ function Bins({ row, uncounted, partial, drawn }: { row: number; uncounted?: (at
         lit(bin, group.span) && "opacity-100", "data-lit:opacity-100",
         // Under a finger the band and the pressed day are drawn in each chart (a phone's rows stack their names between).
         group.narrow && cn("data-lit:bg-day-band", band && lit(bin, group.span) && "bg-span-band"),
-        (!bin.complete || partial?.(at)) && "outline outline-dashed outline-lit-line -outline-offset-1",
-        off && "bg-[repeating-linear-gradient(135deg,var(--rule)_0_1px,transparent_1px_6px)]",
+        !bin.complete && "outline outline-dashed outline-lit-line -outline-offset-1",
+        off && "bg-[repeating-linear-gradient(135deg,var(--line)_0_1px,transparent_1px_6px)]",
         edge && "border-e border-lit-line");
       if (!group.narrow || off) return <div key={bin.from} data-bin={at} className={look}>{!off && drawn[at]}</div>;
       return <button key={bin.from} type="button" data-day-column="" aria-label={t("chart.binLabel", { day: spanLabel(bin.from, bin.to), name: group.rows[row]?.name ?? "", value: group.rows[row]?.total(at) ?? "" })}
@@ -849,7 +857,7 @@ function Bins({ row, uncounted, partial, drawn }: { row: number; uncounted?: (at
 export type Overlay = { values: (number | null)[]; top: number; label: string; color?: string; faint?: (at: number) => boolean };
 
 /** A bar's colour for a one-colour row: its tone, deeper the taller it stands (45% at the foot to the full colour at the top). */
-const toneOf = (tone: Tone, share: number) => `color-mix(in oklab, var(--${tone}) ${Math.round(45 + 55 * Math.max(0, Math.min(1, share)))}%, var(--bg))`;
+const toneOf = (tone: Tone, share: number) => `color-mix(in oklab, var(--${tone}) ${Math.round(45 + 55 * Math.max(0, Math.min(1, share)))}%, var(--surface))`;
 export type Tone = "turn" | "working" | "muted";
 
 /**
@@ -858,13 +866,12 @@ export type Tone = "turn" | "working" | "muted";
  * outside it, it is thin and pale with none; where bins are narrower than 12px it has no points. A point resting on
  * fewer than ten tasks is hollow. Both scales are the chosen span's: a bar or point over the top is cut and marked.
  */
-export function BarChart({ row, height, scale, values, tone, overlay, uncounted, partial, grow, proportional }: {
+export function BarChart({ row, height, scale, values, tone, overlay, uncounted, grow, proportional }: {
   row: number; height: string; scale: Scale;
   /** A bin's bar: its parts, each its colour, amount and (stacked) the number of the row's part it draws, which a press on it opens. */
   values: (at: number) => [string, number, number?][]; tone?: Tone; overlay?: Lines<Overlay>;
   uncounted?: (at: number) => boolean;
-  /** Bins only part of which is counted (counting began inside them): boxed as a bin not whole is. */
-  partial?: (at: number) => boolean; grow?: boolean; proportional?: boolean;
+  grow?: boolean; proportional?: boolean;
 }) {
   const group = useGroup();
   const box = useRef<HTMLDivElement>(null);
@@ -909,7 +916,7 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
         return `${fill} ${from}, ${fill} ${to}${part < shown.length - 1 ? `, transparent ${to}, transparent calc(${to} + ${gap})` : ""}`;
       });
       return <i style={{ height: whole, background: `linear-gradient(to top, ${stops.join(", ")})` }}
-        className={cn("relative block min-w-px flex-none origin-bottom rounded-t-[3px] rounded-b-[1px]", grow && "animate-bar")} />;
+        className={cn("relative block min-w-px flex-none origin-bottom rounded-t-mark", grow && "animate-bar")} />;
     }
     // A bar of several parts stands as one column of them, its own height, and grows as one: a stacked chart moves as
     // many things as its bins, not its parts (each that moves is its own layer for the browser to put together).
@@ -917,14 +924,14 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
     const parts = all.map(([color, value, of], part) => value > 0 &&
       <i key={part} data-part={of} style={{ ...stacked ? { flex: `${value} 1 0px` } : { height: whole },
         background: paint(color) }}
-        className={cn("relative block origin-bottom rounded-[1px]", !stacked && "flex-none", part === last && "rounded-t-[3px]", grow && !stacked && "animate-bar")}>
-        {cut && part === last && <b data-cut="" className="absolute inset-x-0 top-1 block h-0.75 -skew-y-12 bg-bg" />}
+        className={cn("relative block origin-bottom", !stacked && "flex-none", part === last && "rounded-t-mark", grow && !stacked && "animate-bar")}>
+        {cut && part === last && <b data-cut="" className="absolute inset-x-0 top-1 block h-0.75 -skew-y-12 bg-surface" />}
       </i>);
     return stacked ? <span style={{ height: whole, gap }}
       className={cn("flex flex-none origin-bottom flex-col-reverse overflow-hidden", grow && "animate-bar")}>{parts}</span> : parts;
   };
   return <div ref={box}><Frame row={row} scale={scale} lines={overlays} height={height}>
-    <Bins row={row} uncounted={uncounted} partial={partial} drawn={group.bins.map((_, at) => bars(at))} />
+    <Bins row={row} uncounted={uncounted} drawn={group.bins.map((_, at) => bars(at))} />
     {overlays.map(({ values, top, faint, color = TREND_COLOR }, index) => {
       const { dots, lines } = lineDots(values, top, faint);
       const { withinD, outsideD } = linePaths(lines, inSpan);
@@ -956,8 +963,8 @@ function Dots({ dots, points, inSpan }: { dots: ReturnType<typeof lineDots>["dot
         className={cn("absolute h-1.25 w-2 -translate-x-1/2 -translate-y-full overflow-visible", !inSpan(at) && hovered !== at && "opacity-45")}>
         <path d="M0.5 4.5 L4 1 L7.5 4.5" className="fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.5]" /></svg>;
       return (inSpan(at) || hovered === at) && <em key={at} style={{ left: `${dot.x}%`, top: `${dot.y}%` }}
-        className={cn("absolute -translate-1/2 rounded-full ring-2 ring-bg", hovered === at ? "size-2.25" : "size-1.75",
-          dot.faint ? "border-[1.5px] border-current bg-bg" : "bg-current")} />;
+        className={cn("absolute -translate-1/2 rounded-full ring-2 ring-surface", hovered === at ? "size-2.25" : "size-1.75",
+          dot.faint ? "border-[1.5px] border-current bg-surface" : "bg-current")} />;
     })}
   </div>;
 }
@@ -1031,8 +1038,8 @@ function sameNumberSet(a: ReadonlySet<number>, b: ReadonlySet<number>): boolean 
 const sameDayAxisLayout = (a: DayAxisLayout, b: DayAxisLayout) =>
   sameNumberSet(a.named, b.named) && sameNumberSet(a.atEnd, b.atEnd);
 
-/** The days under a chart: as many names as its width holds; one day (`strong`, where counting began) in ink and bold. */
-export function DayAxis({ strong }: { strong?: { at: number; day: string } | null }) {
+/** The days under a chart: as many names as its width holds. */
+export function DayAxis() {
   const group = useGroup();
   const { bins, bucket } = group;
   const wide = bucket !== "day";
@@ -1041,7 +1048,7 @@ export function DayAxis({ strong }: { strong?: { at: number; day: string } | nul
     box,
     (width) => {
       const room = width || bins.length * 68;
-      const shown = axisLabels(bins.length, wide, at => wide || weekday(bins[at]!.from) === 0, room, strong?.at);
+      const shown = axisLabels(bins.length, wide, at => wide || weekday(bins[at]!.from) === 0, room);
       // A day's name that would run past the axis's end is drawn ending at it.
       const nextNamed = new Set<number>();
       const nextAtEnd = new Set<number>();
@@ -1053,12 +1060,11 @@ export function DayAxis({ strong }: { strong?: { at: number; day: string } | nul
     },
     { source: "client", equal: sameDayAxisLayout },
   );
-  const name = (bin: Bin, at: number) => at === strong?.at ? dayLabel(strong.day) : bucket === "month" ? monthLabel(bin.from) : dayLabel(bin.from);
+  const name = (bin: Bin) => bucket === "month" ? monthLabel(bin.from) : dayLabel(bin.from);
   return <div ref={box} aria-hidden className="mt-1.5 grid h-4.5 auto-cols-[minmax(0,1fr)] grid-flow-col">
-    {bins.map((bin, at) => <span key={bin.from} className={cn("overflow-visible text-xs whitespace-nowrap",
-      at === strong?.at ? "font-semibold text-ink" : "text-soft",
+    {bins.map((bin, at) => <span key={bin.from} className={cn("overflow-visible text-xs whitespace-nowrap text-soft",
       wide ? "w-full text-center" : atEnd.has(at) ? "flex w-full justify-end" : "w-0")}>
-      {named.has(at) ? name(bin, at) : ""}</span>)}
+      {named.has(at) ? name(bin) : ""}</span>)}
   </div>;
 }
 

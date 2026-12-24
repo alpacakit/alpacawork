@@ -10,12 +10,12 @@ type FixtureRoots = { tasks?: AiStackPrefix; coordinator?: AiStackPrefix };
 /** Seed explicit persisted orders, including rows that may have become unavailable since they were saved. */
 export function seedModelRoots(db: DatabaseSync, roots: FixtureRoots) {
   const insert = db.prepare(`INSERT INTO model_rule_versions
-    (kind, role, work, version, content, state, origin, reason, change_id, created_at)
-    VALUES ('order', ?, '*', 1 + coalesce((SELECT max(version) FROM model_rule_versions
-      WHERE kind='order' AND project IS NULL AND role=? AND work='*'), 0),
+    (kind, coordinator, version, content, state, origin, reason, change_id, created_at)
+    VALUES ('order', ?, 1 + coalesce((SELECT max(version) FROM model_rule_versions
+      WHERE kind='order' AND project IS NULL AND coordinator=? AND work IS NULL), 0),
       ?, 'normal', 'user', 'Fixture AI order', 'fixture-model-rules', ?)`);
-  for (const [role, prefix] of [['*', roots.tasks], ['coordinator', roots.coordinator]] as const)
-    if (prefix !== undefined) insert.run(role, role, JSON.stringify({ prefix }), new Date().toISOString());
+  for (const [coordinator, prefix] of [[0, roots.tasks], [1, roots.coordinator]] as const)
+    if (prefix !== undefined) insert.run(coordinator, coordinator, JSON.stringify({ prefix }), new Date().toISOString());
 }
 
 export function writeFixtureModelRoots(root: string, roots: FixtureRoots) {

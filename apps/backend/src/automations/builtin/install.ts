@@ -1,9 +1,11 @@
 import { Problem } from '@alpacawork/core';
 import { defaultUiLocale } from '@alpacawork/core/ui-language';
 import { ControlStore } from '@alpacawork/db';
+import { systemChangeReason } from '../../control/change-history-record.js';
 import { savedLanguage } from '../../receiver/person-state.js';
-import { automationBundleDigest, bundleLifecycle, createBundleAutomation, readBuiltinAutomation,
-  prepareAutomationVersion, saveBundleAutomation, type BundleAutomation } from '../bundle-store.js';
+import { AUTOMATION_SYSTEM_REASONS, automationBundleDigest, bundleLifecycle, bundleVersionEnableRefusal,
+  createBundleAutomation, readBuiltinAutomation, prepareAutomationVersion, saveBundleAutomation,
+  type BundleAutomation } from '../bundle-store.js';
 import { instructionLessons } from './instruction-lessons/source.js';
 
 const key = 'instruction-lessons';
@@ -24,24 +26,41 @@ export function installBuiltins(root: string, now = new Date()) {
       // Restoring a system version opts back into updates.
       const needsInstall = (current: ReturnType<typeof readBuiltinAutomation>) =>
         !current || current.systemVersion && (current.latest !== digest || current.name !== name);
-      const candidate = control.read(db => readBuiltinAutomation(db, null, key));
-      if (!needsInstall(candidate) && !(candidate?.systemVersion && candidate.enabled)) return;
+      const needsWork = control.read(db => {
+        const current = readBuiltinAutomation(db, null, key);
+        if (needsInstall(current)) return true;
+        if (!current?.systemVersion || current.live === null) return false;
+        return bundleVersionEnableRefusal(db, root, current, current.live, now)?.reason?.kind === 'automation_builtin_ai_unavailable';
+      });
+      if (!needsWork) return;
       const at = now.toISOString();
       control.write(db => {
         const current = readBuiltinAutomation(db, null, key);
         if (current && !current.systemVersion) return;
-        let automation: BundleAutomation;
-        if (!current || needsInstall(current)) {
+        if (!current) {
           const bundle = prepareAutomationVersion(root, files, now, false);
-          ({ automation } = current ? saveBundleAutomation(db, current, bundle, system, at, undefined, name)
-            : createBundleAutomation(db, null, name, bundle, system, at, undefined, key));
-        } else automation = current;
-        if (current && !current.enabled) return;
-        try {
-          bundleLifecycle(db, root, automation, { kind: 'enabled', acknowledge: false }, system, now);
-        } catch (error) {
-          if (!(error instanceof Problem && error.reason?.kind === 'automation_builtin_ai_unavailable')) throw error;
-          bundleLifecycle(db, root, automation, { kind: 'disabled', reason: 'ai_unavailable' }, system, now);
+          const { automation } = createBundleAutomation(db, null, name, bundle, system, at,
+            systemChangeReason(AUTOMATION_SYSTEM_REASONS.builtinInstall), undefined, key);
+          try {
+            bundleLifecycle(db, root, automation, { kind: 'enabled' },
+              systemChangeReason(AUTOMATION_SYSTEM_REASONS.builtinEnable), system, now);
+          } catch (error) {
+            if (!(error instanceof Problem && error.reason?.kind === 'automation_builtin_ai_unavailable')) throw error;
+            bundleLifecycle(db, root, automation, { kind: 'disabled', disabledReason: AUTOMATION_SYSTEM_REASONS.aiUnavailable },
+              systemChangeReason(AUTOMATION_SYSTEM_REASONS.aiUnavailable), system, now);
+          }
+          return;
+        }
+        let automation: BundleAutomation = current;
+        if (needsInstall(current)) {
+          const bundle = prepareAutomationVersion(root, files, now, false);
+          ({ automation } = saveBundleAutomation(db, root, current, bundle, system, now,
+            systemChangeReason(AUTOMATION_SYSTEM_REASONS.builtinUpdate), undefined, name));
+        }
+        if (automation.live === null) return;
+        if (bundleVersionEnableRefusal(db, root, automation, automation.live, now)?.reason?.kind === 'automation_builtin_ai_unavailable') {
+          bundleLifecycle(db, root, automation, { kind: 'disabled', disabledReason: AUTOMATION_SYSTEM_REASONS.aiUnavailable },
+            systemChangeReason(AUTOMATION_SYSTEM_REASONS.aiUnavailable), system, now);
         }
       });
     } finally { control.close(); }

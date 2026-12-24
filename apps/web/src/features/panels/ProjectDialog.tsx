@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { SettingRow } from "@/components/settings/SettingRow";
 import { CopyButton } from "@/components/ui/copy-button";
 import { FieldHint } from "@/components/ui/field";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import { Loadable, ReadFailure } from "@/components/ui/loadable";
 import { ProjectTile } from "@/components/ui/project-tile";
@@ -14,84 +12,84 @@ import { projectArchiveIntentKey } from "@/features/archive/archive-operations";
 import { useArchiveCatalog } from "@/features/archive/use-archive-catalog";
 import { afterSave } from "@/features/forms/drafts";
 import { textClip } from "@/lib/clipboard";
-import { useDialogStore, type ProjectDialogTarget } from "@/state/dialog-store";
+import { useDialogStore, type ProjectTab } from "@/state/dialog-store";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ModelSettings } from "./ModelSettings";
 import { CreateProject } from "./CreateProject";
-import { ProjectOptions } from "./ProjectOptions";
 import { ProjectSettings } from "./ProjectSettings";
-import { SettingsDraftNavigation } from "./settings-leave";
-import { useSettingsFrame } from "./SettingsFrame";
-import { projectSettingsTarget } from "./settings-face";
+import { SettingsDraftNavigation, useSettingsLeave } from "./settings-leave";
+import { SETTING_HEADING } from "@/components/settings/SettingSection";
+import { cn } from "@/lib/utils";
+import { SettingsBar, SettingsBody, SettingsFooter } from "./SettingsFrame";
 import type { Project } from "./use-project-save";
 
 /**
- * A project's settings, the one dialog it is made and changed in (the header's project menu): Create project when no
- * `project` is given, else that project's settings (`null`: every project is shown, and the dialog asks which).
+ * A project's settings, the one place it is made and changed in (the header's project menu): Create project when no
+ * `project` is given, else that project's settings.
  */
 export function ProjectDialog() {
-  const { Root } = useSettingsFrame();
   const opening = useDialogStore(state => state.dialog);
   if (opening?.kind !== "project") return null;
-  return <Root>{opening.project === undefined
+  return opening.project === undefined
     ? <CreateProject key={opening.request} />
-    : <SettingsDraftNavigation kind="project" key={`${opening.project ?? "all"}:${opening.request}`}>
-        <EditProject opening={opening} />
-      </SettingsDraftNavigation>}
-  </Root>;
+    : <SettingsDraftNavigation kind="project" key={`${opening.project}:${opening.request}`}>
+        <EditProject id={opening.project} />
+      </SettingsDraftNavigation>;
 }
 
+const PROJECT_TABS = ["basic", "models", "notifications", "behavior"] as const satisfies readonly ProjectTab[];
+
 /**
- * One project's settings. While every project is shown it asks which first, by title and ID, and moves to another
- * only with nothing unsaved; each project is a draft of its own, read afresh.
+ * One project's settings in four tabs; each project is a draft of its own, read afresh. Basic, Notifications and
+ * Behavior are one draft with one save; Models is the workspace's model table held to this project, with its own
+ * save, so a move between it and the others asks before unsaved changes are left.
  */
-function EditProject({ opening }: { opening: ProjectDialogTarget }) {
-  const { Footer } = useSettingsFrame();
-  const { t } = useTranslation("panels");
-  const choose = useDialogStore(state => state.chooseProject);
+function EditProject({ id }: { id: string }) {
+  const { t, i18n } = useTranslation("panels");
   const projects = useProjects();
   const root = useWorkspaceInfo(info => info.root);
-  const chosen = projectSettingsTarget(opening, projects);
-  const [unsaved, setUnsaved] = useState(false);
+  const navigation = useSettingsLeave()!;
+  const [tab, setTab] = useState<ProjectTab>("basic");
+  const show = (next: ProjectTab) => { if (next !== tab) navigation.leave(() => setTab(next), next); };
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
-  // Choose once when the first list arrives; losing that ID never selects another project's draft.
-  useEffect(() => {
-    if (opening.project === null && opening.choice === undefined && chosen !== null) choose(chosen);
-  }, [opening.project, opening.choice, chosen, choose]);
-  const project = projects.find(({ id }) => id === chosen);
+  const [modelActions, setModelActions] = useState<HTMLDivElement | null>(null);
+  const [modelsSaved, setModelsSaved] = useState(false);
+  const project = projects.find((each) => each.id === id);
+  const parent = project && projects.find((each) => each.id === project.parentId);
   // Archived, the dialog is done: it goes back to what it was opened from (Settings' Projects, the project now marked
   // there), or closes when it was opened on its own.
   const leave = useDialogStore((state) => state.back);
   const completion = useRef<ReturnType<typeof watchNewWriteConfirmation> | undefined>(undefined);
   useEffect(() => {
-    if (chosen === null) return;
-    const followed = watchNewWriteConfirmation(projectArchiveIntentKey(root, chosen), afterSave(leave));
+    const followed = watchNewWriteConfirmation(projectArchiveIntentKey(root, id), afterSave(leave));
     completion.current = followed;
     return () => { followed.stop(); completion.current = undefined; };
-  }, [root, chosen, leave]);
+  }, [root, id, leave]);
   const onArchived = () => completion.current?.check();
   // A project not listed is looked up among the archived ones: its settings come back once it is restored.
-  if (!project && chosen !== null) return <ShelvedProject id={chosen} />;
-  return <ProjectLayout project={project} asks={!!project} actions={<Footer ref={setActions} />}>
-    {opening.project === null && projects.length > 1 && <SettingRow id="project-settings-target" label={t("project.target")} className="mb-4"
-      hint={unsaved ? t("project.targetHeld") : undefined}>
-      <NativeSelect id="project-settings-target" value={chosen ?? ""} disabled={unsaved} onChange={event => choose(event.target.value)}
-        className="w-64 max-w-[50vw] min-w-0">
-        <ProjectOptions projects={projects} />
-      </NativeSelect>
-    </SettingRow>}
-    {project ? <ProjectSettings key={project.id} project={project} projects={projects} actions={actions}
-      onUnsaved={setUnsaved} onArchived={onArchived} /> : <FieldHint role="status">{t("project.gone")}</FieldHint>}
-  </ProjectLayout>;
+  if (!project) return <ShelvedProject id={id} />;
+  return <Tabs value={tab} activationMode="manual" className="min-h-0 flex-1" onValueChange={value => show(value as ProjectTab)}>
+    <SettingsBar>
+      <TabsList key={i18n.resolvedLanguage} aria-label={t("project.settingsTitle")} className="min-w-0 flex-auto gap-0.5 border-b-0 py-1">
+        {PROJECT_TABS.map(value => <TabsTrigger key={value} value={value}>{t(`project.tabs.${value}`)}</TabsTrigger>)}
+      </TabsList>
+    </SettingsBar>
+    {/* The words to ask an agent are about the Basic tab's fields; like Settings' tabs, a tab without its own shows none. */}
+    <SettingsBody heading={<ProjectHeading project={project} within={parent?.title} />} examples={tab === "basic"}>
+      <ProjectSettings key={project.id} project={project} projects={projects} actions={actions} tab={tab} onTab={show} onArchived={onArchived} />
+      <TabsContent value="models">
+        <FieldHint className="mt-0 mb-6 [word-break:auto-phrase]">{t("models.projectLead")}</FieldHint>
+        <ModelSettings project={project.id} actions={modelActions} saved={modelsSaved} onSaved={setModelsSaved} />
+      </TabsContent>
+    </SettingsBody>
+    {tab === "models" ? <SettingsFooter ref={setModelActions} data-settings-foot /> : <SettingsFooter ref={setActions} />}
+  </Tabs>;
 }
 
-function ProjectLayout({ project, asks, actions, children }: {
-  project?: Pick<Project, "id" | "title" | "color">; asks?: boolean; actions?: ReactNode; children: ReactNode;
-}) {
-  const { Bar, Body } = useSettingsFrame();
-  const heading = project && <ProjectHeading project={project} />;
+function ProjectLayout({ project, children }: { project?: Pick<Project, "id" | "title" | "color">; children: ReactNode }) {
   return <>
-    <Bar title={heading} />
-    <Body heading={heading} examples={asks}>{children}</Body>
-    {actions}
+    <SettingsBar />
+    <SettingsBody heading={project && <ProjectHeading project={project} />}>{children}</SettingsBody>
   </>;
 }
 
@@ -112,7 +110,7 @@ function ShelvedProject({ id }: { id: string }) {
           const target = shelved.shelf.restoreTarget, own = target?.id === shelved.id;
           if (target === null) return <FieldHint role="status" className="mt-0">{t("archive.list.insideDeleted")}</FieldHint>;
           return <section data-project-restore>
-            <h3 className="m-0 text-base font-medium">{t("archive.restore.title")}</h3>
+            <h3 className={cn("m-0", SETTING_HEADING)}>{t("archive.restore.title")}</h3>
             <FieldHint className="[word-break:auto-phrase]">{own ? t("archive.restore.note") : t("archive.list.inside", { title: target.title })}</FieldHint>
             {own && <Button variant="outline" disabled={restoreDisabled || !!restoring} onClick={() => onRestore(target)}>
               {restoring === target.id ? t("archive.list.restoring") : t("archive.list.restore")}</Button>}
@@ -123,13 +121,16 @@ function ShelvedProject({ id }: { id: string }) {
   </ProjectLayout>;
 }
 
-/** The dialog's title: the project's tile, its name and its ID with a copy mark. */
-function ProjectHeading({ project }: { project: Pick<Project, "id" | "title" | "color"> }) {
+/** The page's title: the project's tile, its name and its ID with a copy mark, then the project it is in (`within`). */
+function ProjectHeading({ project, within }: { project: Pick<Project, "id" | "title" | "color">; within?: string }) {
   const { t } = useTranslation("panels");
-  return <span className="flex min-w-0 items-center gap-2.5" data-project-heading>
+  return <span className="grid grid-cols-[auto_minmax(0,1fr)_fit-content(50%)] items-center gap-x-2 narrow:grid-cols-[auto_minmax(0,1fr)]" data-project-heading>
     <ProjectTile name={project.title} color={project.color} size={28} />
-    <span dir="auto" className="min-w-0 cap-truncate">{project.title}</span>
-    <span className="flex-none text-md font-normal text-soft tabular-nums cap-box">{project.id}</span>
-    <CopyButton clip={() => textClip(project.id)} label={t("project.copyId", { id: project.id })} className="flex-none" />
+    <span className="flex min-w-0 items-center gap-2">
+      <span dir="auto" className="min-w-0 cap-truncate">{project.title}</span>
+      <span className="flex-none text-md font-normal text-soft tabular-nums cap-box">{project.id}</span>
+      <CopyButton clip={() => textClip(project.id)} label={t("project.copyId", { id: project.id })} className="flex-none" />
+    </span>
+    {within && <span className="truncate text-sm font-normal text-muted narrow:col-start-2">{t("project.within", { title: within })}</span>}
   </span>;
 }

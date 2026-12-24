@@ -18,7 +18,7 @@ export function setupStack(stack: Readonly<AiStackPrefix>, agents: readonly Agen
 }
 
 /** Setup saves the switches in config and the first AI choice in the task order and an explicit coordinator order. */
-export function setupSave(loaded: ServerSettings & { hash: string }, drafts: AgentsDraft, rows: readonly StartAgent[], on: AgentSwitches,
+export function setupDraft(loaded: ServerSettings, drafts: AgentsDraft, rows: readonly StartAgent[], on: AgentSwitches,
   first: string | null) {
   const chosen = chosenAgents(drafts.agents, rows, on, first);
   const agents = chosen ?? drafts.agents;
@@ -27,11 +27,14 @@ export function setupSave(loaded: ServerSettings & { hash: string }, drafts: Age
     aiStack: readStack(setupStack(loaded.aiStack, agents, first)),
     coordinatorAiStack: loaded.modelRoots.coordinator.activeVersion === null ? []
       : readStack(setupStack(loaded.coordinatorAiStack, agents, first, coordinatorStart)) };
+  return { draft, configChanged: !!chosen, changes: rootChanges(loaded, draft, before) };
+}
+
+export function setupSave({ draft, configChanged, changes }: ReturnType<typeof setupDraft>, expected: string, reason: string) {
   const yaml = serverAgentsYaml(draft);
   if (!yaml.ok) throw new Error('Invalid agent settings');
-  const changes = rootChanges(loaded, draft, before);
   return {
-    ...(chosen ? { config: { yaml: configYaml(draft), agents: yaml.value, expected: loaded.hash } } : {}),
-    ...(changes.length ? { roots: { changes } } : {}),
+    ...(configChanged ? { config: { yaml: configYaml(draft), agents: yaml.value, expected } } : {}),
+    ...(changes.length ? { roots: { changes, reason } } : {}),
   };
 }

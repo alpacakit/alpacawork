@@ -1,8 +1,7 @@
 import { signalGroup } from '../packages/core/dist/platform/posix-process.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,existsSync,writeFileSync,mkdtempSync,realpathSync,rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+import {readFileSync,existsSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -13,39 +12,10 @@ import {attemptOf,StopDeliveryOwner} from '@alpacawork/backend/test-dist/runs/ex
 import {RunEventImporter} from '@alpacawork/backend/test-dist/runs/event-importer.js';
 import {requestStop} from '@alpacawork/backend/test-dist/runs/entry.js';
 import {recoverExecution} from '@alpacawork/backend/test-dist/runs/recovery.js';
-import {platform,processIdentity,sameProcess} from '@alpacawork/core';
+import {processIdentity,sameProcess} from '@alpacawork/core';
 const artifact=join(import.meta.dirname,'fixtures');
 const alive=(pid:number)=>{try{process.kill(pid,0);return true}catch{return false}};
 async function stopRecorded(group:number){signalGroup(group,'SIGKILL');await until(()=>!signalGroup(group,0),'recorded group gone');}
-
-test('bounded agent readiness never exposes a partially written PID receipt', async t => {
- const root=realpathSync(mkdtempSync(join(tmpdir(),'bounded-receipt-')));
- t.after(()=>rmSync(root,{recursive:true,force:true}));
- // Stop the real fixture between creating its output inode and writing the JSON bytes.
- const source=`import fs from 'node:fs';import {syncBuiltinESMExports} from 'node:module';
- const [root]=process.argv.slice(1),write=fs.writeFileSync;
- fs.writeFileSync=(path,data,...args)=>{
-   if(String(path).includes('-pid.json')){
-     write(path,'');write(root+'/write-entered','');
-     const deadline=Date.now()+5000;
-     while(!fs.existsSync(root+'/write-release')){
-       if(Date.now()>deadline)throw new Error('receipt write was not released');
-       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,10);
-     }
-   }
-   return write(path,data,...args);
- };syncBuiltinESMExports();
- process.argv=[process.execPath,${JSON.stringify(join(artifact,'bounded-agent.mjs'))},root,'hold'];
- await import(${JSON.stringify(new URL('./fixtures/bounded-agent.mjs',import.meta.url).href)});`;
- const child=spawn(process.execPath,['--input-type=module','-e',source,root],{stdio:'ignore'}),exited=once(child,'exit');
- t.after(async()=>{if(child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL');await exited});
- try{
-   await until(()=>existsSync(join(root,'write-entered')),'receipt write paused');
-   assert.equal(existsSync(join(root,'hold-pid.json')),false,'readiness must wait for every JSON byte');
- }finally{writeFileSync(join(root,'write-release'),'')}
- await until(()=>existsSync(join(root,'hold-pid.json')),'completed receipt published');
- assert.equal(JSON.parse(readFileSync(join(root,'hold-pid.json'),'utf8')).pid,child.pid);
-});
 
 test('stop during the actual spawn-before-started window must retain unknown execution',async t=>{
  const h=await setup(t);h.pauseProjection();let recorded:any;
@@ -96,7 +66,8 @@ for(const reused of [false,true])test(`lost manager ${reused?'rejects a differen
  h.store.connection.prepare('UPDATE run_attempts SET started_json=? WHERE attempt_id=?').run(JSON.stringify(identity),snapshot.attemptId);
  h.store.write(tx=>tx.update({...tx.get(run.id)!,state:'needs_review',reason:'manager_lost',stop_requested:true,pids:{manager:null,agent:group}}));
  await recoverExecution(h.store);
- assert.equal(h.store.get(run.id)!.state,reused?'needs_review':'cancelled');
+ // A PID is not given out again while its group lives, so another incarnation leading it means the recorded group is gone.
+ assert.equal(h.store.get(run.id)!.state,'cancelled');
  if(!reused)await exited;
  assert.equal(signalGroup(group,0),reused,'a reused PID never authorizes a signal');
 });

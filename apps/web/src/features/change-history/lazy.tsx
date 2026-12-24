@@ -1,0 +1,16 @@
+import { PendingRegion } from "@/components/ui/loadable";
+import { defineLazySurface } from "@/lib/lazy-surface";
+
+export const changeHistoryFaceSurface = defineLazySurface(
+  () => import("./ChangeHistoryFace"),
+  (mod) => mod.ChangeHistoryFace,
+  <PendingRegion pending shape="rows" />,
+);
+
+export const LazyChangeHistoryFace = changeHistoryFaceSurface.Surface;
+
+export const taskChangesSurface = defineLazySurface(
+  () => import("./TaskChangesTab"),
+  (mod) => mod.TaskChangesTab,
+  <PendingRegion pending shape="rows" />,
+);

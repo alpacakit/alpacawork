@@ -241,6 +241,9 @@ export class RunStepIndex {
     this.readTimes();
   }
 
+  /** Load the step journal's recorded times for the indexed steps (synchronous, for bounded offline readers). */
+  readJournalTimes(): void { this.readTimes(); }
+
   /**
    * The step journal's times, by the line and ID that name each step, read on from where the last read stopped. The
    * manager may write a time after this index read the step's line: a step whose times changed takes the next version,

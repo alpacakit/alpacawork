@@ -1,7 +1,7 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { agentLimitsResponseSchema } from "@alpacawork/contract/agent-limits";
 import { analysisCodecsModule } from "@/features/analysis/codecs-lazy";
-import { AGENT_CHECK_READ_MS, DESKTOP_PUSH_HEADER, foldersSchema, hostEpisodeMinutesSchema, hostStatusSchema, noticeStateResponseSchema, personalSettingsResponseSchema, applyIndexRunPatch, placeHomeRows, pushDevicesSchema, pushKeySchema, serverSettingsSchema } from "@alpacawork/contract";
+import { AGENT_CHECK_READ_MS, DESKTOP_PUSH_HEADER, foldersSchema, hostEpisodeMinutesSchema, hostStatusSchema, noticeStateResponseSchema, personalSettingsResponseSchema, applyIndexRunPatch, placeHomeRows, pushDevicesSchema, pushKeySchema, serverInspectionSchema, serverSettingsSchema } from "@alpacawork/contract";
 import { desktopShell } from "@/lib/desktop-shell";
 import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskProjectedFilesSchema, taskShelvedDetailSchema, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { CancelledError, QueryObserver, infiniteQueryOptions, keepPreviousData, queryOptions, type QueryClient, type QueryKey, type Query as QueryRecord } from "@tanstack/react-query";
@@ -9,7 +9,7 @@ import { ApiError, createApi, retryOf } from "./client";
 import { readCoordinator, type CoordinatorSnapshot } from './coordinator';
 import { historyResource, missingHistoryRange, trimClosedHistory } from './history-resource';
 import { pendingReadPage, readDemandPending, readDemandReady, readExecution, readHasLaterDemand, readPageFailed, readRecoveryPending, requestRead, requestReadRecovery } from './read-demand';
-import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, ensureReadCodecs, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, pageRow, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, requiredVersion, responseSource, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
+import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, ensureReadCodecs, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, requiredVersion, responseSource, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
 
 import { decodeText } from "@/domain/text-bytes";
 import { isWorking } from "@/domain/working";
@@ -63,6 +63,9 @@ const analysisInfinite = <T,>(root: string, name: AnalysisViewName, query: strin
   placeholderData: keepPreviousData,
   staleTime: Infinity,
 });
+
+export const agentProfilesKey = ['agent-profiles'] as const;
+export const agentProfilesFor = (root: string) => [...agentProfilesKey, root] as const;
 
 export const resources = {
   projectShelf: (root: string) => queryOptions({
@@ -122,7 +125,7 @@ export const resources = {
     getNextPageParam: (page) => page.nextAfter ?? undefined,
     staleTime: Infinity,
   }),
-  /** Archived and deleted Tasks: every project's, or those in `scope`'s subtree (the project Task in view). */
+  /** Archived Tasks: every project's, or those in `scope`'s subtree (the project Task in view). */
   shelved: (root: string, scope: string | null) => infiniteQueryOptions({
     queryKey: ["task-shelved", root, scope] as const,
     queryFn: ({ client, queryKey, signal, pageParam }) => readResource(client, queryKey, () => api.request(`task/shelved?limit=20${scope !== null ? `&scope=${encodeURIComponent(scope)}` : ""}`
@@ -223,7 +226,7 @@ export const resources = {
   },
   personalSettings: (root: string) => queryOptions({
     queryKey: ["person-settings", root] as const,
-    queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, () => api.request(commandRoute("settings/get"), personalSettingsResponseSchema, signal)),
+    queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, () => api.request(`${commandRoute("settings/get")}?own=true`, personalSettingsResponseSchema, signal)),
     staleTime: Infinity,
   }),
   /** This PC's config.yaml: its limits and agents. */
@@ -234,16 +237,17 @@ export const resources = {
   }),
   /** Each agent's executable and sign-in status. It runs the agents' own checks (a second or more), so it is read apart
    * from config.yaml and arrives after it. The server bounds those checks; this read waits past that bound, and a failed
-   * one is not asked again (each ask runs every check once more). */
+   * one is not asked again (each ask runs every check once more). The last answer is kept for the page's life, so it
+   * stands while the next check runs. */
   agentStatus: (root: string) => queryOptions({
     queryKey: ["agent-status", root] as const,
-    queryFn: ({ signal }) => api.runWithin(commandRoute('config/inspect'), serverSettingsSchema, {}, AGENT_CHECK_READ_MS, signal),
-    staleTime: 0, retry: false,
+    queryFn: ({ signal }) => api.runWithin(commandRoute('config/inspect'), serverInspectionSchema, {}, AGENT_CHECK_READ_MS, signal),
+    staleTime: 0, gcTime: Infinity, retry: false,
   }),
   /** The version of a typed executable path. */
   agentExecutable: (root: string, adapter: string, command: string) => queryOptions({
     queryKey: ["agent-executable", root, adapter, command] as const,
-    queryFn: async ({ signal }) => (await api.runWithin(commandRoute('config/inspect'), serverSettingsSchema, { adapter, command }, AGENT_CHECK_READ_MS, signal)).inspected ?? null,
+    queryFn: async ({ signal }) => (await api.runWithin(commandRoute('config/inspect'), serverInspectionSchema, { adapter, command }, AGENT_CHECK_READ_MS, signal)).inspected ?? null,
     staleTime: 0, retry: false,
   }),
   pushDevices: () => queryOptions({ queryKey: ["push-devices"] as const,

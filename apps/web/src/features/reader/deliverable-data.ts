@@ -1,18 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
-import { useInfiniteQuery, useQuery, type QueryClient, type UseQueryOptions } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { keepPreviousData, useInfiniteQuery, useQuery, type QueryClient, type UseQueryOptions } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { z } from "zod";
+import type { z } from "zod";
 import {
+  checkItemHistory,
   deliverableChecks,
   deliverableComparison,
   deliverableFrame,
+  deliverableOverview,
   deliverableReadResult,
-  deliverableSummary,
+  type DeliverableOverviewTurn,
 } from "@alpacawork/contract";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import type { deliverableReference } from "@alpacawork/contract/report-media";
 import { useWorkspaceInfo } from "@/data/queries";
 import { readDemandPending } from "@/data/read-demand";
+import { deliverableFrameOptions, deliverableReadOptions, taskDeliverablesOptions } from "@/data/deliverables";
 import { api, FILE_READ_BYTES, readDeliverable } from "@/data/resources";
 import { deliverableMediumId } from "@/domain/markdown";
 import { decodeText } from "@/domain/text-bytes";
@@ -24,6 +27,7 @@ import {
   resolveDeliverableView,
   toSliderImages,
   type DeliverableFrameOverride,
+  type DeliverableMediaSlide,
 } from "./deliverable-view";
 import type { SliderImage } from "./ImageSlider";
 
@@ -31,23 +35,18 @@ export const historyPage = deliverableReadResult.options[1];
 export type HistoryRow = ReturnType<typeof historyPage.parse>[number];
 export type HistoryFilter = "all" | "verdict";
 
-const listSchema = z.array(deliverableSummary);
 const EMPTY_NEEDLES: readonly string[] = [];
 const deliverableChecksParams = (id: string) => ({ id, checks: "true", all: "true" });
 const frameTask = (frame: DeliverableFrameData | undefined) =>
   typeof frame?.deliverable.task_id === "string" ? frame.deliverable.task_id : "";
 
-/** Single authoritative query key and fetch options for deliverable reads, shared by hooks and cache readers. */
-export function deliverableReadOptions<T>(root: string, schema: z.ZodType<T>, params: Record<string, string>, task = params.task ?? null) {
-  const search = new URLSearchParams(params).toString();
-  const queryKey = ["deliverables", root, search, task] as const;
-  return {
-    queryKey,
-    // Reopen from cache unless a task update still needs a read after the last response.
-    staleTime: params.from || params.item ? 0 : (query: Parameters<typeof readDemandPending>[0]) => readDemandPending(query) ? 0 : Infinity,
-    queryFn: ({ client, signal }: { client: QueryClient; signal: AbortSignal }) =>
-      readDeliverable(client, queryKey, signal, () => api.request(commandRoute("deliverable/get") + "?" + search, schema, signal)),
-  };
+export function useCheckItemHistory(task: string, item: string, seq?: number, keepPrevious = false) {
+  const root = useWorkspaceInfo(info => info.root);
+  return useQuery({
+    ...deliverableReadOptions(root, checkItemHistory, { task, item, ...(seq === undefined ? {} : { at: String(seq) }) }),
+    enabled: !!(root && task && item),
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
+  });
 }
 
 export function useDeliverableRead<T>(
@@ -135,34 +134,27 @@ export function deriveDeliverableFrame({
 }
 
 /**
- * Resolves the slider slides for an embedded deliverable from already-cached React Query data.
+ * The pictures and videos an embedded deliverable shows, from already-cached React Query data.
  * Delegates view/title/check derivation to `deriveDeliverableFrame` (same single Owner as DeliverableFrame).
  */
-export function resolveCachedDeliverableSlides(
+export function cachedFrameMedia(
   ref: ParsedDeliverableRef,
   {
-    key,
-    occurrence,
     caption,
     root,
     queryClient,
     override,
-    t,
+    formatVersion = String,
   }: {
-    key: string;
-    occurrence: number;
     caption?: string;
     root: string;
     queryClient: QueryClient;
     override?: DeliverableFrameOverride;
-    t: TFunction<"reader">;
+    formatVersion?: (n: number) => string;
   },
-): SliderImage[] {
+): DeliverableMediaSlide[] {
   if (!root) return [];
-  const frameParams: Record<string, string> = ref.version ? { id: ref.id, version: String(ref.version) } : { id: ref.id };
-  const data = queryClient.getQueryData<DeliverableFrameData>(
-    deliverableReadOptions(root, deliverableFrame, frameParams).queryKey,
-  );
+  const data = queryClient.getQueryData<DeliverableFrameData>(deliverableFrameOptions(root, ref).queryKey);
   if (!data?.version) return [];
 
   const requestedMode = override?.mode ?? ref.show;
@@ -208,7 +200,7 @@ export function resolveCachedDeliverableSlides(
     "final",
   );
 
-  const slides = resolveDeliverableMediaSlides({
+  return resolveDeliverableMediaSlides({
     id: ref.id,
     version: derived.current.number,
     base: derived.base,
@@ -216,66 +208,64 @@ export function resolveCachedDeliverableSlides(
     view: derived.view,
     scope: "frame",
     compareWhole: override?.compareWhole,
-    formatVersion: n => t("deliverable.version", { n }),
+    formatVersion,
     currentNgAnnotations: review.annotationsForLabel,
     previousNgAnnotations: previous.annotationsForLabel,
   });
-  return toSliderImages(slides, index => deliverableMediumId(key, occurrence, index));
+}
+
+/** The slider slides of an embedded deliverable, named by its place in the Markdown body. */
+export function resolveCachedDeliverableSlides(
+  ref: ParsedDeliverableRef,
+  { key, occurrence, t, ...from }: Omit<Parameters<typeof cachedFrameMedia>[1], "formatVersion"> & {
+    key: string;
+    occurrence: number;
+    t: TFunction<"reader">;
+  },
+): SliderImage[] {
+  return toSliderImages(cachedFrameMedia(ref, { ...from, formatVersion: n => t("deliverable.version", { n }) }),
+    index => deliverableMediumId(key, occurrence, index));
+}
+
+/**
+ * The reads an embedded deliverable draws from that have not answered yet, as far as what is held tells: its frame,
+ * then the comparison and the checks that frame calls for.
+ */
+export function unansweredFrameReads(
+  ref: ParsedDeliverableRef,
+  { root, queryClient, override }: { root: string; queryClient: QueryClient; override?: DeliverableFrameOverride },
+) {
+  if (!root) return [];
+  const unanswered = <T,>(options: ReturnType<typeof deliverableReadOptions<T>>) =>
+    (queryClient.getQueryState(options.queryKey)?.status ?? "pending") === "pending" ? [options] : [];
+  const frame = deliverableFrameOptions(root, ref);
+  const data = queryClient.getQueryData<DeliverableFrameData>(frame.queryKey);
+  if (!data) return unanswered(frame);
+  const derived = deriveDeliverableFrame({
+    data,
+    requestedMode: override?.mode ?? ref.show,
+    requestedPart: ref.part,
+    against: override?.against ?? ref.against,
+  });
+  if (!derived.current) return [];
+  return [
+    ...derived.needsComparison && derived.base ? unanswered(deliverableReadOptions(root, deliverableComparison, {
+      id: ref.id,
+      from: String(derived.base),
+      to: String(derived.current.number),
+    })) : [],
+    ...derived.needsChecks ? unanswered(deliverableReadOptions(root, deliverableChecks, deliverableChecksParams(ref.id), frameTask(data))) : [],
+  ];
 }
 
 /**
  * Ensures the queries needed to resolve a deep-linked deliverable slide are fetched (even when its report row is
  * collapsed). Returns true while a required query is still in flight so the URL is not cleared prematurely.
  */
-export function ensureDeliverableSlidesLoaded(
-  ref: ParsedDeliverableRef,
-  {
-    root,
-    queryClient,
-    override,
-  }: {
-    root: string;
-    queryClient: QueryClient;
-    override?: DeliverableFrameOverride;
-  },
-): boolean {
-  if (!root) return false;
-  const ensureQuery = <T,>(opts: ReturnType<typeof deliverableReadOptions<T>>): { pending: boolean; data?: T } => {
-    const state = queryClient.getQueryState<T>(opts.queryKey);
-    if (!state) {
-      void queryClient.prefetchQuery(opts);
-      return { pending: true };
-    }
-    return { pending: state.status === "pending", data: state.data };
-  };
-
-  const frameParams: Record<string, string> = ref.version ? { id: ref.id, version: String(ref.version) } : { id: ref.id };
-  const frameQuery = ensureQuery(deliverableReadOptions(root, deliverableFrame, frameParams));
-  if (frameQuery.pending) return true;
-  if (!frameQuery.data?.version) return false;
-
-  const derived = deriveDeliverableFrame({
-    data: frameQuery.data,
-    requestedMode: override?.mode ?? ref.show,
-    requestedPart: ref.part,
-    against: override?.against ?? ref.against,
-  });
-  if (!derived.current) return false;
-
-  let pending = false;
-  if (derived.needsComparison && derived.base) {
-    const compareQuery = ensureQuery(deliverableReadOptions(root, deliverableComparison, {
-      id: ref.id,
-      from: String(derived.base),
-      to: String(derived.current.number),
-    }));
-    if (compareQuery.pending) pending = true;
-  }
-  if (derived.needsChecks) {
-    const checksQuery = ensureQuery(deliverableReadOptions(root, deliverableChecks, deliverableChecksParams(ref.id), frameTask(frameQuery.data)));
-    if (checksQuery.pending) pending = true;
-  }
-  return pending;
+export function ensureDeliverableSlidesLoaded(ref: ParsedDeliverableRef, from: Parameters<typeof unansweredFrameReads>[1]): boolean {
+  const reads = unansweredFrameReads(ref, from);
+  for (const options of reads) void from.queryClient.prefetchQuery(options as Parameters<QueryClient["prefetchQuery"]>[0]);
+  return reads.length > 0;
 }
 
 /** Both sides of a comparison share a single check history. */
@@ -290,8 +280,27 @@ export function useDeliverableReviews(
   return { review, previous };
 }
 
+type DeliverableOverviewData = z.infer<typeof deliverableOverview>;
+type OverviewItem = DeliverableOverviewData["items"][number];
+type OverviewVersion = Omit<OverviewItem["turnVersions"][number], "turn"> & { turn: DeliverableOverviewTurn };
+export type DeliverableSummary = Omit<OverviewItem, "turnVersions"> & { turnVersions?: OverviewVersion[] };
+
+function overviewItems({ items, heads }: DeliverableOverviewData): DeliverableSummary[] {
+  const byTurn = new Map<number | null, DeliverableOverviewTurn>(heads.map(head => [head.number, head]));
+  byTurn.set(null, { number: null });
+  return items.map(item => ({
+    ...item,
+    turnVersions: item.turnVersions.map(version => ({ ...version, turn: byTurn.get(version.turn)! })),
+  }));
+}
+
 export function useTaskDeliverables(task?: string) {
-  return useDeliverableRead(listSchema, { task: task ?? "", active: "true" }, !!task);
+  const root = useWorkspaceInfo(info => info.root);
+  return useQuery({
+    ...taskDeliverablesOptions(root, task ?? ""),
+    enabled: !!(root && task),
+    select: overviewItems,
+  });
 }
 
 export function useDeliverableHistory(id: string, task: string, filter: HistoryFilter) {
@@ -411,16 +420,39 @@ export function useDeliverableFrameState({
     initial.needsComparison,
   );
 
-  const derived = comparison.data
+  const chosen = deriveDeliverableFrame({
+    data,
+    comparison: comparison.data,
+    requestedMode,
+    requestedPart: label,
+    against,
+    caption,
+  });
+
+  // A choice is drawn once what it takes to draw it is here; until then the view drawn last stays.
+  const awaiting = initial.needsComparison && !comparison.data && !comparison.error;
+  const of = chosen.current ? `${id}@${chosen.current.number}` : undefined;
+  const drawn = useRef<{
+    of: string;
+    mode?: DeliverableMode | null;
+    against?: number;
+    part?: string;
+    comparison?: DeliverableComparisonData;
+  }>(undefined);
+  useEffect(() => {
+    if (of && !awaiting && !comparison.error) drawn.current = { of, mode: requestedMode, against, part: label, comparison: comparison.data };
+  }, [of, awaiting, requestedMode, against, label, comparison.data, comparison.error]);
+  const standing = awaiting && drawn.current?.of === of ? drawn.current : undefined;
+  const derived = standing
     ? deriveDeliverableFrame({
         data,
-        comparison: comparison.data,
-        requestedMode,
-        requestedPart: label,
-        against,
+        comparison: standing.comparison,
+        requestedMode: standing.mode,
+        requestedPart: standing.part,
+        against: standing.against,
         caption,
       })
-    : initial;
+    : chosen;
 
   const taskId = frameTask(data);
 
@@ -432,6 +464,13 @@ export function useDeliverableFrameState({
     run,
     base: derived.base,
     ...derived.view,
+    /** What the controls show as selected. It is ahead of the view above while that choice is on its way. */
+    chosen: {
+      mode: chosen.view.mode,
+      base: chosen.base,
+      part: standing && derived.view.options.some(option => option.label === label) ? label : derived.view.selected,
+    },
+    comparisonSummary: (standing ? standing.comparison : comparison.data)?.summary ?? null,
     needsChecks: derived.needsChecks,
     name: derived.name,
     lead: derived.lead,

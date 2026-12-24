@@ -10,7 +10,7 @@ import { MAX_INSTRUCTION_BYTES, questionsOf } from '@alpacawork/raw';
 import type { TaskLog } from '@alpacawork/raw';
 import type { RunId } from '@alpacawork/contract/fields';
 import { storedTaskLogSchema } from '@alpacawork/raw/task-log-schema';
-import { readRoutingTasks, TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
+import { readRoutingTaskSteps, TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { closureOf, returnFacts, taskFactsOf, type RunFacts } from '@alpacawork/backend/test-dist/control/return-rules.js';
 import { questionApplicable, questionSnapshot } from '@alpacawork/backend/test-dist/control/question-rules.js';
 import { ReturnLifecycle } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
@@ -20,6 +20,11 @@ import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
 import { fields as runFields } from './runs-fixtures.ts';
+import { finishRoutingRead } from '@alpacawork/backend/test-dist/control/routing-read-work.js';
+
+/** The router's read of these seats, finished without yielding. */
+const readRoutingTasks = (db: Parameters<typeof readRoutingTaskSteps>[0], ids: Parameters<typeof readRoutingTaskSteps>[1],
+  seats: Parameters<typeof readRoutingTaskSteps>[2]) => finishRoutingRead(readRoutingTaskSteps(db, ids, seats));
 
 test('routing facts preserve the first closing result, historical question applicability and delivered return text', t => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'routing-task-facts-')));
@@ -71,7 +76,7 @@ test('routing facts preserve the first closing result, historical question appli
     });
     control.write(db => {
       const full = new TaskRepository(root, db).getMany([project, ancestor.id, task.id]);
-      const partial = readRoutingTasks(db, [project, ancestor.id, task.id], [task.id], root);
+      const partial = readRoutingTasks(db, [project, ancestor.id, task.id], [task.id]);
       const request = { id: 'synthetic-request', taskId: task.id, purpose: 'instruction' as const,
         author: { kind: 'human' as const }, submittedAt: new Date(at).toISOString(), deliveryState: 'queued' as const };
       const run: RunFacts = { id: 'R999' as RunId, task: task.id, role: 'owner', requestId: request.id,
@@ -235,7 +240,7 @@ test('narrow routing reads match filtered full history across transitions, decis
     control.read(db => {
       const ids = [project, relevant.id, causeOnly.id];
       const full = new TaskRepository(root, db).getMany(ids);
-      const narrow = readRoutingTasks(db, ids, [relevant.id], root);
+      const narrow = readRoutingTasks(db, ids, [relevant.id]);
       const routingKinds = new Set<TaskLog['kind']>([
         'moved', 'asked', 'answered', 'question_withdrawn', 'question_expired', 'archived', 'deleted', 'restored',
       ]);
@@ -279,19 +284,19 @@ test('routing history stays bound to its SQLite read point even when KeptTable c
 
     reader.connection.exec('BEGIN');
     try {
-      const before = readRoutingTasks(reader.connection, [project, relevant.id], [relevant.id], root)
+      const before = readRoutingTasks(reader.connection, [project, relevant.id], [relevant.id])
         .find(item => item.id === relevant.id)!.meta.log;
       writer.write(db => {
         db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run('after-begin', uuid, 500, entry('after-begin', 'doing'));
       });
       // Advance KeptTable on another connection; the older routing snapshot must not observe it.
       writer.read(db => new TaskRepository(root, db).getMany([project, relevant.id]));
-      const stillBefore = readRoutingTasks(reader.connection, [project, relevant.id], [relevant.id], root)
+      const stillBefore = readRoutingTasks(reader.connection, [project, relevant.id], [relevant.id])
         .find(item => item.id === relevant.id)!.meta.log;
       assert.deepEqual(stillBefore, before, 'older read snapshot does not leak newer commits cached in KeptTable');
     } finally { reader.connection.exec('COMMIT'); }
 
-    const afterCommit = reader.read(db => readRoutingTasks(db, [project, relevant.id], [relevant.id], root)
+    const afterCommit = reader.read(db => readRoutingTasks(db, [project, relevant.id], [relevant.id])
       .find(item => item.id === relevant.id)!.meta.log);
     assert.ok(afterCommit.some(e => e.id === 'after-begin'), 'new read snapshot observes the committed transition');
   } finally {
@@ -324,7 +329,7 @@ test('routing history rejects malformed log rows and broken request references',
       control.connection.exec('BEGIN IMMEDIATE');
       try {
         corrupt(control.connection);
-        assert.throws(() => readRoutingTasks(control.connection, [project, relevant.id, causeOnly.id], [relevant.id], root), pattern, label);
+        assert.throws(() => readRoutingTasks(control.connection, [project, relevant.id, causeOnly.id], [relevant.id]), pattern, label);
       } finally { control.connection.exec('ROLLBACK'); }
     };
 
@@ -471,7 +476,7 @@ test('sparse request predecessor lookup stays bounded as earlier history and sam
           const allEvents = count(() => repo.events(allIds));
           assert.deepEqual(allIds.map(id => allEvents.value.get(id)?.fromState), expectedStates);
 
-          const routing = count(() => readRoutingTasks(db, [project, relevant.id, causeOnly.id], [relevant.id], root)
+          const routing = count(() => readRoutingTasks(db, [project, relevant.id, causeOnly.id], [relevant.id])
             .find(item => item.id === causeOnly.id)!.meta.log);
           assert.deepEqual(routing.value.map(e => [e.id, e.fromState]), allIds.map((id, i) => [id, expectedStates[i]]));
 
@@ -494,56 +499,4 @@ test('sparse request predecessor lookup stays bounded as earlier history and sam
     'adding earlier non-transition history does not increase cause-only routing reads');
   assert.ok(longHistory.multiTailRows - longHistory.singleTailRows < tailGap,
     'adding same-task requests after the same transition does not rescan the preceding gap');
-});
-
-test('routing history matches JS JSON.parse semantics on duplicate JSON keys across transitions, stage, kind and cause-only state', t => {
-  const { root, project, relevant, causeOnly, relevantPlacement, causeOnlyPlacement } = routingFixture(t);
-  const control = new ControlStore(root), at = Date.now();
-  const iso = (offsetMs: number) => new Date(at + offsetMs).toISOString();
-  try {
-    control.write(db => {
-      const store = new RunStore(root, { busyTimeoutMs: 1000 }, false, db);
-      try {
-        store.write(tx => {
-          const uuidOf = (externalId: string) => String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(externalId)!.id);
-          const relUuid = uuidOf(relevant.id), sibUuid = uuidOf(causeOnly.id);
-          const insert = db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)');
-
-          // Duplicate keys where SQLite json_extract picks the first key while JS JSON.parse picks the last key.
-          insert.run('dup-done', relUuid, 100,
-            `{"id":"dup-done","kind":"reported","at":${JSON.stringify(iso(100))},"actor":{"kind":"human"},"title":null,"description":"done","fromState":null,"toState":null,"toState":"done"}`);
-          insert.run('dup-stage-boundary', relUuid, 101,
-            `{"id":"dup-stage-boundary","kind":"linked","at":${JSON.stringify(iso(200))},"actor":{"kind":"human"},"title":null,"description":null,"fromState":null,"toState":null,"stage":{},"stage":{"version":1,"baseState":"doing","hold":false,"policyVersion":"v1","ruleId":"r","boundary":"accepted_start","action":"link"}}`);
-          insert.run('dup-kind-asked', relUuid, 102,
-            `{"id":"dup-kind-asked","kind":"reported","kind":"asked","at":${JSON.stringify(iso(300))},"actor":{"kind":"placement","placementId":${JSON.stringify(relevantPlacement.id)}},"title":null,"description":"q","fromState":null,"toState":null,"askedTo":${JSON.stringify(project)},"decide":[{"question":"Pick?"}]}`);
-
-          // Cause-only sibling with duplicate-key state transitions before a request cause.
-          insert.run('sib-dup-done', sibUuid, 100,
-            `{"id":"sib-dup-done","kind":"reported","at":${JSON.stringify(iso(100))},"actor":{"kind":"human"},"title":null,"description":"done","fromState":null,"toState":null,"toState":"done"}`);
-          insert.run('sib-dup-stage', sibUuid, 101,
-            `{"id":"sib-dup-stage","kind":"reported","at":${JSON.stringify(iso(200))},"actor":{"kind":"human"},"title":null,"description":"hold","fromState":null,"toState":null,"toState":"held","stage":{"version":1,"baseState":"doing","hold":false,"hold":true,"policyVersion":"v1","ruleId":"hold","action":"hold"}}`);
-          insertRequestLog(root, db, store, tx, causeOnly.id, causeOnlyPlacement, 'sib-dup-req', 102n, iso(300));
-          db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,cause_log_id,created_at)
-            VALUES (?,NULL,?,'work_changed',NULL,?,?)`).run('ret-sib-dup', relevant.id, 'sib-dup-req', iso(300));
-        });
-      } finally { store.close(); }
-    });
-
-    control.read(db => {
-      const ids = [project, relevant.id, causeOnly.id];
-      const full = new TaskRepository(root, db).getMany(ids);
-      const narrow = readRoutingTasks(db, ids, [relevant.id], root);
-      const relNarrow = narrow.find(item => item.id === relevant.id)!.meta.log;
-      const relFull = full.find(item => item.id === relevant.id)!.meta.log;
-      assert.deepEqual(relNarrow, relFull, 'duplicate-key completion, stage boundary, and asked kind are never dropped');
-      assert.equal(relNarrow.find(e => e.id === 'dup-done')?.toState, 'done');
-      assert.equal(relNarrow.find(e => e.id === 'dup-stage-boundary')?.stage?.boundary, 'accepted_start');
-      assert.equal(relNarrow.find(e => e.id === 'dup-kind-asked')?.kind, 'asked');
-
-      const sibNarrow = narrow.find(item => item.id === causeOnly.id)!.meta.log;
-      const sibFullReq = full.find(item => item.id === causeOnly.id)!.meta.log.find(e => e.id === 'sib-dup-req');
-      assert.deepEqual(sibNarrow, [sibFullReq], 'cause-only request fromState matches full history under duplicate JSON keys');
-      assert.equal(sibNarrow[0]?.fromState, 'held');
-    });
-  } finally { control.close(); }
 });

@@ -1,7 +1,7 @@
 import { queryClient as client } from '@/data/query-client';
 import { readIndex, subscribeReads } from '@/data/read-model';
 import { useSendGrace } from '@/data/send-grace';
-import { replyIn, automationIn } from './editor/document';
+import { replyIn, drawnBadge } from './editor/document';
 import { createContext, startTransition, useContext, useEffect, useMemo, useSyncExternalStore, useOptimistic, type ReactNode } from "react";
 import type { CoordinatorTurn } from "@/data/coordinator";
 import { useShallow } from "zustand/react/shallow";
@@ -12,7 +12,7 @@ import { press, type Press } from "./press";
 import { isOutgoingIn, isLive, outgoing, outgoingDisplay, outgoingFinished, useOutbox, type Outgoing, type OutgoingDisplay } from "./editor/outbox";
 
 /** A message as it is drawn: serve's turn, or one sent from here that no snapshot holds yet. */
-export type SentTurn = Pick<CoordinatorTurn, "id" | "at" | "ask" | "automation" | "automationName" | "attachments" | "filesExpired" | "replyTo" | "joinRequested" | "deliveryError"> & { status?: CoordinatorTurn["status"]; waiting?: boolean };
+export type SentTurn = Pick<CoordinatorTurn, "id" | "at" | "ask" | "answers" | "intent" | "automation" | "automationName" | "automationRun" | "automationRunAt" | "attachments" | "filesExpired" | "replyTo" | "joinRequested" | "deliveryError"> & { status?: CoordinatorTurn["status"]; waiting?: boolean };
 /**
  * A request sent from here that no drawn snapshot holds yet, in the conversation it was sent to (`root`,
  * `conversationId`). `waiting`: fixed here, not sent yet; `sending`: an attempt at it is under way in this page, or serve was seen to have it (never drawn
@@ -27,6 +27,8 @@ export type Shown = {
   /** The partition all conversation surfaces draw, using serve's waiting facts and local send stages. */
   thread: CoordinatorTurn[]; waiting: CoordinatorTurn[]; joined: ReadonlyMap<string, CoordinatorTurn[]>;
   localThread: LocalTurn[]; localWaiting: LocalTurn[]; tail: TailTurn[];
+  /** Whether a waiting message sent now can reach the working coordinator Run (serve's `takesInput`). */
+  takesInput: boolean;
   /** Draws `turn` as sending while `work` runs, in a transition; `work`'s result is returned. */
   send: <T>(turn: LocalTurn, work: () => Promise<T>) => Promise<T>;
   pressed: ReadonlyMap<string, Press['action']>;
@@ -79,9 +81,28 @@ export function partitionTurns(turns: readonly CoordinatorTurn[], local: readonl
 }
 
 const toLocal = (root: string, item: Outgoing, live: boolean): LocalTurn => ({ id: item.requestId, at: item.at, ask: item.fixed.text,
-  ...(item.fixed.automation ? { automation: item.fixed.automation, ...automationIn(item.doc)?.name ? { automationName: automationIn(item.doc)!.name } : {} } : {}), attachments: item.fixed.attachments, files: item.files,
+  ...(item.fixed.answers ? { answers: item.fixed.answers } : {}), ...(item.fixed.intent ? { intent: item.fixed.intent } : {}),
+  ...drawnBadge(item.doc), attachments: item.fixed.attachments, files: item.files,
   ...(item.fixed.replyTo ? { replyTo: { id: item.fixed.replyTo, answeredAt: replyIn(item.doc)?.answeredAt ?? '', head: '' } } : {}), root, conversationId: item.fixed.conversationId,
   ...outgoingDisplay(item, live) });
+/**
+ * The message sent from here that answers `question` and whose arrival is not known, for the question's own surface to
+ * say so where it was answered, as the conversation does.
+ */
+export function useUnknownAnswer(task: string, question: string | undefined): LocalTurn | null {
+  const root = useConversation(state => state.root);
+  const conversationId = useConversation(state => state.conversation?.id);
+  const entries = useDraftStore(useShallow(state => Object.fromEntries(Object.entries(state.entries)
+    .filter(([key]) => isOutgoingIn(key, root)))));
+  const live = useOutbox(state => state.live);
+  for (const item of outgoing(entries, root)) {
+    if (item.taken || item.fixed.conversationId !== conversationId
+      || !item.fixed.answers?.some(each => each.task === task && each.question === question)) continue;
+    const turn = toLocal(root, item, isLive(item.key, item.last, live));
+    if (turn.stage === 'unknown') return turn;
+  }
+  return null;
+}
 const ShownConversation = createContext<Shown | null>(null);
 const NO_PRESSES: readonly Press[] = [];
 const subscribeRestore = (changed: () => void) => subscribeReads(client, changed);
@@ -99,6 +120,7 @@ export function ShownConversationProvider({ children }: { children: ReactNode })
   const turns = useConversation(state => state.conversation?.turns);
   const cancelled = useConversation(state => state.conversation?.cancelled);
   const busy = useConversation(state => state.conversation?.busy);
+  const takesInput = useConversation(state => state.conversation?.takesInput ?? false);
   const conversation = useMemo(() => id === undefined ? null : { id, turns: turns ?? [], cancelled: cancelled ?? [], busy: busy ?? false },
     [id, turns, cancelled, busy]);
   const root = useConversation(state => state.root);
@@ -139,18 +161,20 @@ export function ShownConversationProvider({ children }: { children: ReactNode })
     const pressed = new Map<string, Press['action']>();
     for (const each of presses) if (each.root === root && each.conversationId === conversation?.id) pressed.set(each.target, each.action);
     return { turns, local, ...partitionTurns(turns, local, conversation?.busy, rows), pressed, closing: pressed.get(conversation?.id ?? '') === 'clear',
+      takesInput,
       press: (target, action, work) => conversation ? press({ root, conversationId: conversation.id, target, action }, work, addPress) : Promise.resolve(),
       send: (turn, work) => new Promise((resolve, reject) => startTransition(async () => {
         addSending(turn);
         try { resolve(await work()); } catch (error) { reject(error); }
       })) };
-  }, [conversation, root, rows, addSending, presses, addPress]);
+  }, [conversation, root, rows, addSending, presses, addPress, takesInput]);
   return <ShownConversation.Provider value={value}>{children}</ShownConversation.Provider>;
 }
 /** Outside the card (a lone input in a test), what serve holds, with nothing drawn ahead of it. */
-const alone: Shown = { turns: [], local: [], ...partitionTurns([]), pressed: new Map(), closing: false, press: (_target, _action, work) => work(), send: (_turn, work) => work() };
+const alone: Shown = { turns: [], local: [], ...partitionTurns([]), takesInput: false, pressed: new Map(), closing: false, press: (_target, _action, work) => work(), send: (_turn, work) => work() };
 export function useShownConversation(fallback?: CoordinatorTurn[]): Shown {
   const shown = useContext(ShownConversation);
   const turns = useConversation(state => state.conversation?.turns);
-  return shown ?? { ...alone, turns: fallback ?? turns ?? [], ...partitionTurns(fallback ?? turns ?? []) };
+  const takesInput = useConversation(state => state.conversation?.takesInput ?? false);
+  return shown ?? { ...alone, takesInput, turns: fallback ?? turns ?? [], ...partitionTurns(fallback ?? turns ?? []) };
 }

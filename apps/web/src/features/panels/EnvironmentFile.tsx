@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { environmentFileSchema, type EnvironmentFile } from "@alpacawork/contract";
-import { CopyButton } from "@/components/ui/copy-button";
+import { SettingRow } from "@/components/settings/SettingRow";
+import { SettingReadFailure } from "@/components/settings/SettingReadFailure";
+import { useReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { api, useWorkspaceInfo } from "@/data/queries";
-import { textClip } from "@/lib/clipboard";
+import { PathHint } from "./PathHint";
 
 /**
  * What this server read of its environment file as it started: where the file is, whether it was read and which lines
@@ -26,7 +28,7 @@ export function EnvironmentFileProblems({ file }: { file: EnvironmentFile | unde
     duplicate: t("environmentFile.skipped.duplicate") };
   const reasons = file.state === "read" ? file.skipped.map((each) => t("environmentFile.line", { line: each.line, reason: skipped[each.reason] }))
     : [unread[file.state]];
-  return <Message data-environment-file-problems tone="caution" size="band" className="mb-4"
+  return <Message data-environment-file-problems tone="caution" size="band" className="mb-4 rounded-box"
     title={t(file.state === "read" ? "environmentFile.partly" : "environmentFile.notRead")}
     description={<>
       {reasons.map((reason) => <span key={reason} className="block">{reason}</span>)}
@@ -34,21 +36,18 @@ export function EnvironmentFileProblems({ file }: { file: EnvironmentFile | unde
     </>} />;
 }
 
-/** Where the file is and what it did, in small muted type at the foot of Server settings: looked up, not set here. */
-export function EnvironmentFileLine({ file }: { file: EnvironmentFile | undefined }) {
+/** Where the file is and what it did, a row of Server settings: looked up, not set here. */
+export function EnvironmentFileLine() {
   const { t } = useTranslation("panels");
-  if (!file) return null;
-  return (
-    <div data-environment-file className="mt-3 text-xs text-muted">
-      <div className="flex flex-wrap items-center gap-x-1">
-        <span>{t("environmentFile.label")}</span>
-        <span className="flex min-w-0 items-center gap-1">
-          <span data-environment-file-path className="min-w-0 font-mono [overflow-wrap:anywhere]">{file.path}</span>
-          <CopyButton clip={() => textClip(file.path)} label={t("settings.server.folderCopy")} className="size-6 min-h-6 flex-none narrow:size-11 narrow:min-h-11" />
-        </span>
-        <span data-environment-file-state>{file.state === "absent" ? t("environmentFile.absent")
-          : file.state === "read" ? t("environmentFile.applied", { count: file.applied }) : t("environmentFile.refused")}</span>
-      </div>
-    </div>
-  );
+  const read = useEnvironmentFile(), failure = useReadFailure(read);
+  const file = read.data;
+  if (!file) return failure.failed
+    ? <SettingReadFailure what={t("environmentFile.loadError")} error={failure.error} retry={failure.retry} /> : null;
+  return <div data-environment-file>
+    <SettingRow id="environment-file" group label={t("environmentFile.label")}
+      hint={<PathHint path={file.path} data-environment-file-path />}>
+      <span data-environment-file-state className="text-sm text-muted">{file.state === "absent" ? t("environmentFile.absent")
+        : file.state === "read" ? t("environmentFile.applied", { count: file.applied }) : t("environmentFile.refused")}</span>
+    </SettingRow>
+  </div>;
 }

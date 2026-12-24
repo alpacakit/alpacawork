@@ -1,14 +1,16 @@
 import { useTranslation } from "react-i18next";
 import { dayAge, dayHeading } from "@/domain/day-clock";
 import { useToday } from "@/state/clock";
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { calendarDayOffset, calendarDays } from "@/domain/time";
 import { deviceValue, jsonCodec, useDeviceValue } from "@/lib/device-storage";
 
 const defaults = {
-  doing: false, review: true, awaited: true, todo: true, held: true, done: false, "review/earlier": false,
+  doing: false, "doing/rest": false, awaited: true, todo: true, held: true, done: false,
 };
 type Section = keyof typeof defaults;
+/** How many In progress rows show before the rest fold (`doing/rest`). */
+export const FIRST_DOING = 5;
 type Choices = Partial<Record<Section, boolean>>;
 export const foldsOpen = deviceValue<Choices>("alpacawork.homeSections", jsonCodec((value) => {
   if (typeof value !== "object" || value === null) return null;
@@ -19,13 +21,14 @@ export const foldsOpen = deviceValue<Choices>("alpacawork.homeSections", jsonCod
 export function useSections(target: Section | undefined) {
   const stored = useDeviceValue(foldsOpen);
   const [revealed, reveal] = useState<Choices>({});
-  useLayoutEffect(() => {
-    if (!target) return;
-    const earlier = target === "review/earlier";
-    const section = earlier ? "review" : target;
-    const opened = earlier ? { review: true, "review/earlier": true } : { [section]: true };
-    reveal(opened);
-  }, [target]);
+  // Opened in the same commit as the row that comes in, so the section and what holds it unfold as one move.
+  const [last, setLast] = useState<Section>();
+  if (target !== last) {
+    setLast(target);
+    // The rest stands inside In progress: it opens with it, and going on to one of the first rows leaves it open.
+    const fold = target === "doing/rest" ? "doing" : target;
+    if (target && fold) reveal(current => ({ ...current[fold] && current, [fold]: true, [target]: true }));
+  }
   const openSections = useMemo(() => ({ ...defaults, ...stored, ...revealed }), [stored, revealed]);
   const toggleSection = (key: Section) => {
     const next = { ...stored, [key]: !openSections[key] };
@@ -40,39 +43,45 @@ export function useSections(target: Section | undefined) {
   return { openSections, toggleSection };
 }
 
-const OWN_DAYS = 2;
-export const isEarlier = (at: number, now: number) => calendarDayOffset(now, at) >= OWN_DAYS;
+/** Which waiting rows holding several tasks are open: none until pressed, and the one (`row`) holding the task being read. */
+export function useOpenWaitingRows(row: string | undefined, task: string | null) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const [last, setLast] = useState<string>();
+  // Told by the task too: going on to another one in a row folded by hand shows it.
+  const target = row && `${row} ${task}`;
+  if (target !== last) {
+    setLast(target);
+    if (row && !open.has(row)) setOpen(new Set(open).add(row));
+  }
+  const toggle = (key: string) => setOpen(current => {
+    const next = new Set(current);
+    if (!next.delete(key)) next.add(key);
+    return next;
+  });
+  return { openRows: open, toggleRow: toggle };
+}
+
 const OLD_DAYS = 7;
 
 /** One day, its rows latest first. `at`: its start, the same whichever rows it holds; null for the old days, which stand together. */
 export type Day<R> = { key: string; at: number | null; age: number; rows: R[] };
 
-/** A section's rows by day: its own days (OWN_DAYS), then the fold of the days before; null when there are none before. */
-type SectionDays<R> = { days: Day<R>[]; earlier: { count: number; days: Day<R>[] } | null };
-
-const startOf = (now: number, age: number) => { const day = new Date(now); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() - age); return day.getTime(); };
-
-/** A section's rows by day, no days when it holds no row. */
-export function sectionDays<R>(rows: readonly R[], at: (row: R) => number, now: number): SectionDays<R> {
-  if (!rows.length) return { days: [], earlier: null };
-  // An own day's key is its age, so its line stays as the day turns.
-  const days = Array.from({ length: OWN_DAYS }, (_, age): Day<R> => ({ key: `${age}`, at: startOf(now, age), age, rows: [] }));
-  const before: Day<R>[] = [];
+/** A section's rows by day, latest first: only the days that hold a row. */
+export function sectionDays<R>(rows: readonly R[], at: (row: R) => number, now: number): Day<R>[] {
+  const days: Day<R>[] = [];
   // A server clock a little ahead does not make a day after today.
   for (const day of calendarDays(rows, (row) => Math.min(at(row), now))) {
-    const age = calendarDayOffset(now, day.at), old = age >= OLD_DAYS, last = before.at(-1);
-    if (age < OWN_DAYS) days[age]!.rows.push(...day.rows);
-    else if (old && last?.at === null) last.rows.push(...day.rows);
-    else before.push({ key: old ? "old" : day.key, at: old ? null : new Date(day.at).setHours(0, 0, 0, 0), age, rows: day.rows });
+    const age = calendarDayOffset(now, day.at), old = age >= OLD_DAYS, last = days.at(-1);
+    if (old && last?.at === null) last.rows.push(...day.rows);
+    else days.push({ key: old ? "old" : day.key, at: old ? null : new Date(day.at).setHours(0, 0, 0, 0), age, rows: day.rows });
   }
-  const count = before.reduce((sum, { rows }) => sum + rows.length, 0);
-  return { days, earlier: count ? { count, days: before } : null };
+  return days;
 }
 
-export function useDayWords(day?: Day<unknown>) {
+export function useDayWords(day: Day<unknown>) {
   const { t, i18n } = useTranslation("people");
   const today = useToday();
-  const name = !day ? t("day.earlier") : day.at === null ? t("day.agoOrMore", { count: OLD_DAYS }) : dayAge(day.age, t);
-  const date = day?.at != null ? dayHeading(day.at, today, t, i18n.language).date : null;
+  const name = day.at === null ? t("day.agoOrMore", { count: OLD_DAYS }) : dayAge(day.age, t);
+  const date = day.at !== null ? dayHeading(day.at, today, t, i18n.language).date : null;
   return { name, date };
 }

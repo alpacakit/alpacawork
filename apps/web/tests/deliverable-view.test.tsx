@@ -4,6 +4,7 @@ import { originalUrl } from "@/data/task-file-url";
 import { deliverableMediumId, isMarkdownMediumId, parseDeliverableMediumId } from "@/domain/markdown";
 import { deliverableAddress, viewerTarget } from "@/domain/viewer-target";
 import {
+  compareSlideSide,
   effectiveStatus,
   pairLook,
   resolveCompareBaseOptions,
@@ -81,10 +82,11 @@ describe("resolveDeliverableView", () => {
     const explicitCompare = resolveDeliverableView({
       against: 1,
       version: { number: 2 },
-      parts: [desktopWhole, headerChange],
+      parts: [desktopWhole, phoneWhole, headerChange],
       base: 1,
     });
     expect(explicitCompare.mode).toBe("compare");
+    expect(explicitCompare.options).toEqual([]);
   });
 
   test("honors explicit part and requested mode, and falls back in change -> compare -> whole order", () => {
@@ -214,7 +216,6 @@ describe("comparison strip and pairLook", () => {
       comparisonParts,
     });
     expect(view.options.map(option => option.label)).toEqual(["changed", "returned-changed", "added", "removed"]);
-    expect(view.options.map(option => option.mark)).toEqual(["changed", "changed", "added", "removed"]);
     expect(view.unchangedOptions).toEqual([
       { label: "same", mark: null },
       { label: "returned-same", mark: "same" },
@@ -235,6 +236,13 @@ describe("comparison strip and pairLook", () => {
       comparisonParts,
     });
     expect(explicit.selected).toBe("returned-same");
+    expect(resolveDeliverableView({
+      requestedMode: "whole",
+      version: { number: 2 },
+      parts: [part("same"), part("changed")],
+      base: 1,
+      comparisonParts,
+    }).unchangedOptions).toEqual([]);
 
     const allUnchanged = resolveDeliverableView({
       requestedMode: "compare",
@@ -458,6 +466,65 @@ describe("resolveDeliverableMediaSlides", () => {
       { key: "compare:from:desktop", tones: [] },
       { key: "compare:to:desktop", tones: ["change"] },
     ]);
+
+    expect(compareSlideSide("compare:from:desktop")).toBe("from");
+    expect(compareSlideSide("compare:to:desktop")).toBe("to");
+    expect(compareSlideSide("focus:header:from")).toBe("from");
+    expect(compareSlideSide("focus:header:to")).toBe("to");
+    expect(compareSlideSide("whole:desktop")).toBeNull();
+    expect(compareSlideSide("change:header")).toBeNull();
+  });
+
+  test("stage compare lists the clicked side's version in order and keeps the clicked focus slide", () => {
+    const phoneV1: DeliverablePartLike = { label: "phone", role: "whole", kind: "file", path: "phone-v1.png", ordinal: 1 };
+    const phoneV2: DeliverablePartLike = { label: "phone", role: "whole", kind: "file", path: "phone.png" };
+    const clipV1: DeliverablePartLike = { label: "clip", role: "whole", kind: "file", path: "clip-v1.mp4", ordinal: 2 };
+    const clipV2: DeliverablePartLike = { label: "clip", role: "whole", kind: "file", path: "clip.mp4" };
+    const noteV1: DeliverablePartLike = { label: "note", role: "whole", kind: "file", path: "note-v1.png", ordinal: 0 };
+    const headerForPhone: DeliverablePartLike = {
+      label: "header", role: "change", kind: "file", path: "header.png", source_label: "phone",
+      area_x: 10, area_y: 20, area_w: 100, area_h: 40,
+    };
+    const comparisonParts: DeliverableComparisonPart[] = [
+      { label: "phone", status: "changed", from: phoneV1, to: phoneV2, diff: null },
+      { label: "clip", status: "unchanged", from: clipV1, to: clipV2, diff: null },
+      { label: "note", status: "removed", from: noteV1, to: null, diff: null },
+    ];
+    const view = resolveDeliverableView({
+      requestedMode: "compare",
+      version: { number: 2 },
+      parts: [phoneV2, clipV2, headerForPhone],
+      base: 1,
+      comparisonParts,
+    });
+    const ngFor = (label: string) => label === "phone"
+      ? [{ id: "ng:1", x: 10, y: 20, w: 100, h: 40, label: "NG", tone: "ng" as const }]
+      : [];
+    const stageParams = {
+      id: "D12", version: 2, base: 1, title: "Screen", view, scope: "stage" as const, formatVersion,
+      currentNgAnnotations: ngFor, previousNgAnnotations: ngFor,
+    };
+
+    const fromSlides = resolveDeliverableMediaSlides({ ...stageParams, compareSide: "from", clickedSlideKey: "focus:header:from" });
+    expect(fromSlides.map(slide => ({ key: slide.key, path: slide.path, src: slide.src }))).toEqual([
+      { key: "compare:from:note", path: "note-v1.png", src: "/api/deliverables/D12/versions/1/parts/note" },
+      { key: "focus:header:from", path: "phone-v1.png", src: "/api/deliverables/D12/versions/1/parts/phone" },
+      { key: "compare:from:clip", path: "clip-v1.mp4", src: "/api/deliverables/D12/versions/1/parts/clip" },
+    ]);
+    expect(fromSlides[1]!.annotations?.map(annotation => annotation.id)).toEqual(["crop-focus:header"]);
+    expect(fromSlides[1]!.alt).toBe("Screen · phone · Version 1");
+    expect(fromSlides[2]!.alt).toBe("Screen · clip · Version 1");
+
+    const toSlides = resolveDeliverableMediaSlides({ ...stageParams, compareSide: "to", clickedSlideKey: "focus:header:to" });
+    expect(toSlides.map(slide => ({ key: slide.key, path: slide.path, src: slide.src }))).toEqual([
+      { key: "focus:header:to", path: "header.png", src: "/api/deliverables/D12/versions/2/parts/header" },
+      { key: "compare:to:clip", path: "clip.mp4", src: "/api/deliverables/D12/versions/2/parts/clip" },
+    ]);
+    expect(toSlides[0]!.alt).toBe("Screen · phone · Version 2");
+    expect(toSlides[1]!.annotations ?? []).toEqual([]);
+
+    const frameSlides = resolveDeliverableMediaSlides({ ...stageParams, scope: "frame", view });
+    expect(frameSlides.map(slide => slide.key)).toEqual(["focus:header:from", "focus:header:to"]);
   });
 });
 

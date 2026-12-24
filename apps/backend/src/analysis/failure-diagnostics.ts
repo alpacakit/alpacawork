@@ -2,7 +2,7 @@ import { Worker } from 'node:worker_threads';
 import type { AnalysisFailureCause } from '@alpacawork/contract/analysis';
 import { backendEntry } from '../app-paths.js';
 import { failureCause } from './failure-cause.js';
-import type { FactLaunch, FailureRecord } from './facts.js';
+import type { FailureRecord } from './facts.js';
 import type { Slices } from './slices.js';
 
 export type DiagnosticRequest = { id: number; diagnostics: FailureRecord[] };
@@ -57,11 +57,10 @@ export class FailureDiagnostics {
     });
   }
 
-  async causes(runs: Iterable<FactLaunch>, slices: Slices) {
+  async causes(failures: Iterable<FailureRecord>, slices: Slices) {
     const causes = new Map<string, AnalysisFailureCause>(), diagnostics: FailureRecord[] = [];
-    for (const { failure } of runs) {
+    for (const failure of failures) {
       if (slices.due) await slices.pause();
-      if (!failure) continue;
       const { availability, reason } = failure;
       if ((reason === 'exit' || reason === 'output') && (!availability || availability.cause === 'agent_unavailable'))
         diagnostics.push(failure);

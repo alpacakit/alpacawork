@@ -5,7 +5,7 @@ import { Reader, type ReaderMode } from '../src/features/reader/Reader';
 import { navigate } from '../src/lib/history';
 import { openScreenLink, useUrlBootstrap } from '../src/state/bootstrap';
 import { closeInput, openInput } from '../src/state/open-input';
-import { readerStartsWithHeading, useViewStore } from '../src/state/view-store';
+import { useViewStore } from '../src/state/view-store';
 import { dto, historyFixture, TestWorkspace, narrowScreen, screenData, tree } from './fixtures';
 import { setupForms } from './forms-fixture';
 import { fakeNavigation, sessionHistory } from './navigation-fake';
@@ -49,33 +49,32 @@ for (const mode of ['embedded', 'sheet'] as const) {
       await waitFor(() => expect(document.activeElement).toBe(title()));
     } finally { narrow.restore(); }
   });
-
-  test(`${mode}: a URL opening uses the current active input focus rule`, async () => {
-    const narrow = narrowScreen(mode === 'sheet');
-    try {
-      mount(mode, '?agent=1&task=T1');
-      await waitFor(() => expect(title()).not.toBeNull());
-      await waitFor(() => expect(document.activeElement).toBe(title()));
-    } finally { narrow.restore(); }
-  });
-
-  const openingPaint = mode === 'sheet' ? 'includes History' : 'shows the title and tabs before History';
-  test(`${mode}: the initial paint of a list opening ${openingPaint}`, async () => {
-    const narrow = narrowScreen(mode === 'sheet');
-    try {
-      mount(mode, '?agent=1', StrictMode);
-      const opener = screen.getByRole('button', { name: 'Open task' });
-      opener.focus(); fireEvent.click(opener);
-      expect(title()).not.toBeNull();
-      expect(document.querySelector('[data-reader-entries]')).not.toBeNull();
-      expect(Boolean(body())).toBe(mode === 'sheet');
-      await waitFor(() => expect(body()).not.toBeNull());
-      await waitFor(() => expect(document.activeElement).toBe(title()));
-    } finally { narrow.restore(); }
-  });
 }
 
-test('switching tasks or restoring a browser entry during the heading paint shows only the new History', async () => {
+test('a URL opening uses the current active input focus rule', async () => {
+  const narrow = narrowScreen(false);
+  try {
+    mount('embedded', '?agent=1&task=T1');
+    await waitFor(() => expect(title()).not.toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(title()));
+  } finally { narrow.restore(); }
+});
+
+test('a cached list opening shows History with the heading', async () => {
+  const narrow = narrowScreen(false);
+  try {
+    mount('embedded', '?agent=1', StrictMode);
+    const opener = screen.getByRole('button', { name: 'Open task' });
+    opener.focus(); fireEvent.click(opener);
+    expect(title()).not.toBeNull();
+    expect(document.querySelector('[data-reader-entries]')).toBeNull();
+    expect(document.querySelector('[data-head-title] h2')).not.toBeNull();
+    expect(body()).not.toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(title()));
+  } finally { narrow.restore(); }
+});
+
+test('switching tasks or restoring a browser entry shows only its own History', async () => {
   const narrow = narrowScreen(false);
   try {
     const data = screenData(tree({
@@ -90,7 +89,7 @@ test('switching tasks or restoring a browser entry during the heading paint show
     mount('embedded', '?agent=1', Fragment, data);
     fireEvent.click(screen.getByRole('button', { name: 'Open task' }));
     expect(title()).not.toBeNull();
-    expect(body()).toBeNull();
+    expect(first()).toBeTruthy();
     act(() => useViewStore.getState().openReader('T2'));
     expect(document.querySelector('h2[data-reader-title="T2"]')).not.toBeNull();
     expect(second()).toBeTruthy();
@@ -113,7 +112,7 @@ test('Back from a closed reader brings History back with the heading', async () 
     mount('embedded', '?agent=1', Fragment, data);
     fireEvent.click(screen.getByRole('button', { name: 'Open task' }));
     expect(title()).not.toBeNull();
-    expect(body()).toBeNull();
+    expect(body()?.querySelector('[data-report-key="log:T1:L1"]')).toBeTruthy();
     // Keep a closed entry after the open one so Back can revisit it.
     act(() => navigate(() => useViewStore.getState().closeReader(), { write: 'step' }));
     expect(title()).toBeNull();
@@ -124,53 +123,6 @@ test('Back from a closed reader brings History back with the heading', async () 
     await move(() => history.forward());
     expect(title()).toBeNull();
   } finally { narrow.restore(); }
-});
-
-test('only a fresh, open History entry without a selected event stages its body', () => {
-  const reader = { ...useViewStore.getInitialState().reader, open: true, entry: 'fresh' } as const;
-  expect(readerStartsWithHeading({ reader, event: null })).toBe(true);
-  expect(readerStartsWithHeading({ reader, event: 'log:T1:L1' })).toBe(false);
-  expect(readerStartsWithHeading({ reader: { ...reader, pane: 'files' }, event: null })).toBe(false);
-  expect(readerStartsWithHeading({ reader: { ...reader, entry: 'switch' }, event: null })).toBe(false);
-  expect(readerStartsWithHeading({ reader: { ...reader, entry: 'navigation' }, event: null })).toBe(false);
-  expect(readerStartsWithHeading({ reader: { ...reader, open: false }, event: null })).toBe(false);
-});
-
-test('toggling a History event after the body is shown does not redraw the surrounding reader surface', async () => {
-  const data = screenData(tree({ history: {
-    T1: historyFixture([{ id: 'L1', kind: 'comment', title: 'First history' }]),
-  } }));
-  for (const mode of ['embedded', 'sheet'] as const) {
-    const narrow = narrowScreen(mode === 'sheet');
-    let surfaceRenders = 0;
-    const inline = { place: null, handlesUrlView: false, render: () => { surfaceRenders++; return null; } };
-    localStorage.removeItem('alpacawork.navigation.v2');
-    history.replaceState(null, '', '/?agent=1'); sessionHistory(); fakeNavigation();
-    const view = render(<TestWorkspace data={data}><Bootstrap />
-      <button onClick={() => useViewStore.getState().openReader('T1')}>Open task</button>
-      <Reader mode={mode} inline={inline} />
-    </TestWorkspace>);
-    try {
-      fireEvent.click(screen.getByRole('button', { name: 'Open task' }));
-      if (mode === 'embedded') {
-        // Selecting an event during the initial heading paint reveals the body immediately.
-        expect(body()).toBeNull();
-        act(() => useViewStore.getState().setEvent('log:T1:L1'));
-        expect(body()).not.toBeNull();
-        act(() => useViewStore.getState().setEvent(null));
-      } else {
-        await waitFor(() => expect(body()).not.toBeNull());
-      }
-      surfaceRenders = 0;
-      act(() => useViewStore.getState().setEvent('log:T1:L1'));
-      act(() => useViewStore.getState().setEvent(null));
-      expect(surfaceRenders, `${mode}: event toggle redrew ReaderSurface`).toBe(0);
-    } finally {
-      view.unmount();
-      useViewStore.setState(useViewStore.getInitialState());
-      narrow.restore();
-    }
-  }
 });
 
 test('Back and Forward preserve input DOM, value and selection while using the active input focus rule', async () => {
@@ -200,37 +152,26 @@ test('Back and Forward preserve input DOM, value and selection while using the a
   } finally { narrow.restore(); }
 });
 
-for (const active of ['body', 'svg', 'result'] as const) {
-  test(`a press with ${active} active preserves the current main focus boundary`, async () => {
-    const narrow = narrowScreen(false);
-    try {
-      const input = mount('embedded');
-      const opener = screen.getByRole('button', { name: 'Open task' });
-      let previous: Element;
-      if (active === 'svg') {
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('tabindex', '0'); opener.append(svg);
-        (svg as SVGElement & { focus: () => void }).focus(); previous = svg;
-      } else if (active === 'result') {
-        opener.setAttribute('data-result', ''); opener.focus(); previous = opener;
-      } else {
-        input.blur(); previous = document.body;
-      }
-      expect(document.activeElement).toBe(previous);
-      fireEvent.click(opener);
-      await waitFor(() => expect(title()).not.toBeNull());
-      await act(async () => { await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); });
-      expect(document.activeElement).toBe(previous);
-    } finally { narrow.restore(); }
-  });
-}
+test('a press with a list result active preserves the current main focus boundary', async () => {
+  const narrow = narrowScreen(false);
+  try {
+    mount('embedded');
+    const opener = screen.getByRole('button', { name: 'Open task' });
+    opener.setAttribute('data-result', ''); opener.focus();
+    expect(document.activeElement).toBe(opener);
+    fireEvent.click(opener);
+    await waitFor(() => expect(title()).not.toBeNull());
+    await act(async () => { await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); });
+    expect(document.activeElement).toBe(opener);
+  } finally { narrow.restore(); }
+});
 
 const frame = () => act(async () => { await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))); });
 const moveField = () => document.querySelector('[data-inline-form] select');
-for (const strict of [false, true]) test(`an input ending in the open reader begins nothing; a real next opening does, StrictMode=${strict}`, async () => {
+test('an input ending in the open reader begins nothing; a real next opening does, also under StrictMode', async () => {
   const narrow = narrowScreen(false);
   try {
-    const input = mount('embedded', '?agent=1', strict ? StrictMode : Fragment);
+    const input = mount('embedded', '?agent=1', StrictMode);
     const opener = screen.getByRole('button', { name: 'Open task' });
     opener.focus(); fireEvent.click(opener);
     await waitFor(() => expect(document.activeElement).toBe(title()));

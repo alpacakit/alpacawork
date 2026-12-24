@@ -6,13 +6,12 @@ import { RUN_FILES, runFolder, runNumber } from '@alpacawork/contract/run';
 import { runIdSchema } from '@alpacawork/contract';
 import { readControl } from '../control/task-store.js';
 import { supportsTally, TallyParser, type Tally } from '../agents/adapters/tally.js';
-import { RunStepIndex } from '../runs/run-steps.js';
 import { runtimeAdapter } from '../agents/registry.js';
-import { memberBasis, noOutputs, noProduced, stepTotals } from '../runs/step-evidence.js';
-import { JsonlReader, STEP_LINE_LIMIT } from '../runs/readers/jsonl.js';
+import { memberBasis, noOutputs, noProduced } from '../runs/step-evidence.js';
+import { readRunStepEvidence } from '../runs/run-step-evidence.js';
 import { writeRunFile } from '../runs/files.js';
 import { tallyEligible, TALLY_STDOUT_BYTES } from './tally-scope.js';
-import { ordinaryFile, readRunTallyObservation, type TallyObservation, type RunTallyObservation } from './tally-file.js';
+import { readRunTallyObservation, type RunTallyObservation } from './tally-file.js';
 
 const BATCH_SIZE = 32;
 const { root, tallySince } = workerData as { root: string; tallySince: number };
@@ -25,30 +24,20 @@ const runSource = `SELECT 'R' || id AS id, json_extract(record,'$.agent') AS pro
 const pending = new Set<string>(), done = new Set<string>();
 let history: TallyRun[] = [], recent: TallyRun[] = [], running = false, stopped = false;
 
-function tally({ id, provider, adapter, session, cwd, memberReply }: TallyRun): (TallyObservation & { written: boolean }) | undefined {
+function tally({ id, provider, adapter, session, cwd, memberReply }: TallyRun): (Omit<RunTallyObservation, 'id'> & { written: boolean }) | undefined {
   const folder = runFolder(root, id);
   if (!lstatSync(dirname(folder)).isDirectory() || !lstatSync(folder).isDirectory()) return;
   const existing = readRunTallyObservation(folder);
   if (existing) return { ...existing, written: false };
 
   const parser = new TallyParser(adapter, provider, session), reader = runtimeAdapter(adapter);
-  const steps = reader && new RunStepIndex(folder, reader, cwd, false);
   let state: Tally['state'] = 'unsupported';
+  let totals = { outputs: noOutputs(), produced: noProduced(), truncated: false };
   if (supportsTally(adapter)) {
-    try {
-      state = ordinaryFile(join(folder, RUN_FILES.stdout), (fd, size) => {
-        if (!size) return 'unsupported';
-        const lines = new JsonlReader(() => steps?.unreadable(), STEP_LINE_LIMIT, reader?.skipOutputLine);
-        const observe = (value: unknown, line: number) => { parser.observe(value); steps?.observeRow(value, line); };
-        lines.readFd(fd, observe, TALLY_STDOUT_BYTES);
-        if (size <= TALLY_STDOUT_BYTES) lines.finish(observe);
-        return size > TALLY_STDOUT_BYTES || lines.rejection ? 'partial' : 'complete';
-      });
-    } catch (error) {
-      if (!hasCode(error, 'ENOENT') && !hasCode(error, 'ELOOP')) throw error;
-    }
+    const read = readRunStepEvidence(folder, reader, cwd, { maxBytes: TALLY_STDOUT_BYTES, onRow: value => parser.observe(value) });
+    state = read.state;
+    totals = read.totals;
   }
-  const totals = steps ? stepTotals(steps.observations()) : { outputs: noOutputs(), produced: noProduced(), truncated: false };
   const result = parser.finish(state === 'complete' && totals.truncated ? 'partial' : state,
     { outputs: totals.outputs, produced: totals.produced, basis: memberBasis(memberReply ?? '') });
   writeRunFile(folder, RUN_FILES.tally, JSON.stringify(result));
@@ -83,8 +72,10 @@ function work() {
     try {
       const value = tally(run);
       if (value) {
-        done.add(run.id); batch.push({ id: run.id, tally: value.tally, observedAt: value.observedAt });
-        if (value.written) written.push(run.id);
+        done.add(run.id);
+        const { written: wrote, ...observation } = value;
+        batch.push({ id: run.id, ...observation });
+        if (wrote) written.push(run.id);
       }
     } catch (error) {
       // Usage remains available if a Run folder disappeared or could not be tallied.

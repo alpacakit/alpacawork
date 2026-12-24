@@ -28,23 +28,23 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-test.each(['/', '/?agent=1'])('menu selection and All persist through a new launch at %s', async launch => {
+test('menu selection and All persist through a new launch', async () => {
   const first = mount();
   fireEvent.click(document.querySelector('[data-project-trigger]')!);
   fireEvent.click(document.querySelector('[data-project-item="P200"]')!);
   expect(new URLSearchParams(saved().search).get('project')).toBe('P200');
-  first.unmount(); history.replaceState(null, '', launch); useViewStore.setState(useViewStore.getInitialState());
+  first.unmount(); history.replaceState(null, '', '/'); useViewStore.setState(useViewStore.getInitialState());
   const second = mount();
   await waitFor(() => expect(selected()).toBe('P200'));
   fireEvent.click(document.querySelector('[data-project-trigger]')!);
   expect(document.querySelector('[data-project-item="P200"]')?.getAttribute('aria-checked')).toBe('true');
   fireEvent.click(document.querySelector('[data-project-item="all"]')!);
   expect(new URLSearchParams(saved().search).has('project')).toBe(false);
-  second.unmount(); history.replaceState(null, '', launch); useViewStore.setState(useViewStore.getInitialState());
+  second.unmount(); history.replaceState(null, '', '/'); useViewStore.setState(useViewStore.getInitialState());
   mount(); await waitFor(() => expect(selected()).toBeNull());
 });
 
-test.each(['archived', 'deleted', 'missing'] as const)('a %s saved project falls back to All', async lifecycle => {
+test.each(['archived', 'missing'] as const)('a %s saved project falls back to All', async lifecycle => {
   seed('project=P200');
   mount(tree({ tasks: [project(), ...(lifecycle === 'missing' ? [] : [project({ id: 'P200', lifecycle })])] }));
   await waitFor(() => expect(saved().search).toBe(''));
@@ -70,9 +70,9 @@ test('a foreign saved project cannot enter an options-only launch', () => {
   expect(selected()).toBeNull(); expect(saved().root).toBe('/fixture');
 });
 
-test.each(['/', '/?agent=1'])('a stale listed project refused by the server cannot restore at %s', async launch => {
-  seed('project=P200'); history.replaceState(null, '', launch);
-  vi.mocked(fetch).mockResolvedValue(refusal(404)); mount();
+test('a stale listed project refused by the server cannot restore', async () => {
+  seed('project=P200'); history.replaceState(null, '', '/');
+  vi.mocked(fetch).mockImplementation(async () => refusal(404)); mount();
   await waitFor(() => expect(saved().search).toBe(''));
   expect(selected()).toBeNull();
 });

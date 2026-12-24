@@ -1,0 +1,237 @@
+{
+  "title": "变更历史",
+  "openItemHistory": "查看此项的变更历史",
+  "join": "、",
+  "scope": {
+    "global": "全局"
+  },
+  "tabs": {
+    "backToTimeline": "返回更改记录",
+    "label": "变更历史标签页"
+  },
+  "kind": {
+    "check": "检查",
+    "automation": "自动化",
+    "project-policy": "项目策略",
+    "git": "Git",
+    "model-rule": "模型表",
+    "automation-approval": "自动化新版本确认设置"
+  },
+  "action": {
+    "created": "创建",
+    "updated": "更新",
+    "removed": "删除",
+    "restored": "恢复",
+    "activated": "启用",
+    "deactivated": "停用",
+    "referenced": "引用",
+    "committed": "提交",
+    "merged": "合并"
+  },
+  "gitStatus": {
+    "merged": "已合并",
+    "open": "进行中",
+    "closed": "已关闭",
+    "unknown": "状态未知"
+  },
+  "field": {
+    "title": "标题",
+    "name": "名称",
+    "text": "内容",
+    "when": "适用条件",
+    "pass": "通过标准",
+    "how": "验证方式",
+    "path": "文件夹",
+    "scope": "范围",
+    "enabled": "启用状态",
+    "trigger": "触发器",
+    "condition": "条件",
+    "run": "执行操作",
+    "limits": "限制",
+    "destinations": "发送目标",
+    "policy": "策略",
+    "summary": "摘要",
+    "cwd": "工作目录",
+    "fields": "字段",
+    "status": "状态",
+    "branch": "分支",
+    "files": "文件",
+    "version": "版本",
+    "command": "测试命令",
+    "howText": "验证说明",
+    "code": "代码",
+    "savedVersion": "已保存版本",
+    "liveVersion": "运行版本",
+    "modelOrder": "AI 优先顺序",
+    "modelRow": "工作行",
+    "modelState": "有效期",
+    "modelExpiry": "到期时间",
+    "modelTrial": "试用检查人",
+    "modelReturnVersion": "恢复版本",
+    "editApproval": "新版本确认",
+    "ai": "AI",
+    "coordinator": "协调员权限"
+  },
+  "actor": {
+    "unknown": "未知",
+    "user": "你",
+    "system": "系统",
+    "run": "代理",
+    "coordinator": "协调者",
+    "automation": "自动化"
+  },
+  "day": {
+    "todayWithDate": "今天（{{date}}）",
+    "yesterdayWithDate": "昨天（{{date}}）",
+    "count_other": "{{count}} 项",
+    "countMore_other": "{{count}}+ 项"
+  },
+  "minor": {
+    "summary_other": "细微变更 {{count}} 项"
+  },
+  "pager": {
+    "range": "第 {{start}}–{{end}} / 共 {{total}} 项",
+    "rangeMore": "第 {{start}}–{{end}} / 共 {{total}}+ 项",
+    "newer": "较新 {{count}} 项",
+    "older": "较旧 {{count}} 项"
+  },
+  "filters": {
+    "searchPlaceholder": "搜索变更历史",
+    "searchLabel": "搜索变更历史",
+    "clearSearch": "清除搜索",
+    "kindLabel": "按类型筛选",
+    "kindAll": "全部类型",
+    "dayLabel": "按日期筛选",
+    "dayAll": "全部日期",
+    "dayPreset": {
+      "today": "今天",
+      "yesterday": "昨天",
+      "7d": "最近 7 天",
+      "30d": "最近 30 天"
+    },
+    "clear": "清除筛选",
+    "clearShort": "清除",
+    "scopedTarget": "当前仅显示 {{target}} 的变更历史",
+    "showAllItems": "显示所有项目"
+  },
+  "list": {
+    "failed": "无法加载变更历史",
+    "loadMore": "加载更早的变更",
+    "loadingMore": "加载中..."
+  },
+  "reason": {
+    "label": "更改原因（选填）",
+    "customLabel": "{{label}}（选填）",
+    "placeholder": "填写此次更改的原因"
+  },
+  "empty": {
+    "title": "尚无变更记录",
+    "body": "检查、自动化、项目策略、模型表和 Git 引用的变更将按时间顺序显示在这里。",
+    "filteredTitle": "没有符合条件的变更",
+    "filteredBody": "请尝试清除或调整搜索关键词、类型或日期筛选。",
+    "task": "此任务及子任务尚无变更记录"
+  },
+  "detail": {
+    "failed": "无法加载变更详情",
+    "actor": "来源",
+    "id": "ID",
+    "project": "项目",
+    "liveVersion": "运行版本：{{version}}",
+    "task": "任务",
+    "affectedProjects": "受影响的项目：{{projects}}",
+    "affected": "影响范围",
+    "relatedTitle_other": "同一任务中的关联记录（{{count}} 项）",
+    "reason": "更改原因",
+    "systemReason": "系统已更新此设置",
+    "systemReasons": {
+      "seed_model_recommendations": "已添加推荐的模型设置",
+      "consecutive_failures": "因连续运行失败而停止",
+      "program_contract_changed": "因自动化运行规范变更而停止",
+      "program_disabled": "自动化程序请求停止",
+      "ai_unavailable": "因 AI 不可用而停止",
+      "builtin_install": "已添加内置自动化",
+      "builtin_update": "已将内置自动化更新到新版本",
+      "builtin_enable": "已启用内置自动化",
+      "auto_apply_edit": "按免确认设置自动切换"
+    },
+    "reasonEmpty": "无记录",
+    "reasonRestricted": "由于访问权限限制，无法显示更改原因",
+    "sameOperationTitle": "同一操作中的其他变更",
+    "appliesTo": "适用范围",
+    "openModelSettings": "打开模型设置",
+    "restoreUndo": "撤销这项更改…",
+    "restorePoint": "撤销此后的更改…",
+    "openCheck": "打开检查",
+    "openAutomation": "打开自动化",
+    "openProjectPolicy": "打开项目设置",
+    "openDeliverable": "打开交付物",
+    "openGeneralSettings": "打开常规设置",
+    "openOnGitHub": "在 GitHub 中打开",
+    "openOnHost": "在 {{host}} 中打开",
+    "gitRefs": "该任务的 PR 和提交",
+    "at": "时间"
+  },
+  "diff": {
+    "empty": "（无）",
+    "noFieldChanges": "此记录没有字段级差异。",
+    "codeLines_other": "{{count}} 行",
+    "showCodeDiff": "查看差异",
+    "hideCodeDiff": "隐藏差异",
+    "showCode": "查看代码",
+    "hideCode": "隐藏代码"
+  },
+  "restore": {
+    "titleUndo": "确认撤销此变更的范围",
+    "titlePoint": "确认恢复设置的范围",
+    "subtitleUndo": "将撤销 {{title}}（{{time}}）。",
+    "subtitlePoint": "将应用设置恢复到 {{title}}（{{time}}）之后的状态。",
+    "conflictTitle": "确认期间设置已发生变化",
+    "conflictBody": "已使用最新状态重新计算恢复范围。请在确认更新后的内容后再执行。",
+    "applyFailed": "无法应用恢复",
+    "writeDisabledTitle": "工作区当前为只读",
+    "writeDisabledBody": "你可以在此查看恢复范围，但应用更改需要写入权限。",
+    "planFailed": "无法计算恢复范围",
+    "nothingTitle": "没有可恢复的设置",
+    "nothingBody": "此范围内没有可由应用恢复的设置变更。",
+    "itemsHeading": "范围内的应用设置",
+    "current": "当前",
+    "afterRestore": "恢复后",
+    "pointSelectHint": "请勾选要恢复的设置。你本人所做的更改和细微变更默认未勾选。",
+    "noneSelectedSummary": "请选择要恢复的设置",
+    "automationSavedOnlyNote": "仅恢复已保存版本。运行版本（{{version}}）保持不变。",
+    "effect": {
+      "removeTag": "将删除",
+      "removeCheck": "撤销创建会从列表中删除此检查。过去的任务结果会保留。",
+      "removeAutomation": "撤销创建会删除此自动化。由它创建的任务会保留。",
+      "clearPolicyTag": "清空策略",
+      "clearPolicy": "将清空项目策略内容。项目本身会保留。",
+      "recreateTag": "重新添加",
+      "recreate": "恢复此变更将重新找回已删除的设置。"
+    },
+    "selectableCount_other": "可恢复 {{count}} 项",
+    "minorToggle_other": "细微变更（已选 {{selected}}/{{count}} 项）",
+    "gitHeading": "仅供参考的 Git 变更",
+    "gitNote": "仅供参考，不计入应用设置恢复数量。请在 Git 中回滚仓库文件。",
+    "selectedSummary_other": "已选择恢复 {{count}} 项设置",
+    "cancel": "取消",
+    "submit_other": "恢复 {{count}} 项设置",
+    "submitting": "恢复中...",
+    "done_other": "已恢复 {{count}} 项设置",
+    "status": {
+      "changed-later": "之后已有更新",
+      "unsupported": "无法自动恢复"
+    },
+    "statusHint": {
+      "changed-later": "此项存在更新的变更，因此保持不变。",
+      "unsupported": "此项已被删除或不支持自动恢复。",
+      "liveOnly": "仅运行版本发生了变化。请打开自动化以停用或切换版本。",
+      "removeLiveAutomation": "此自动化正在运行，无法通过恢复删除。请先打开自动化将其停用。"
+    }
+  },
+  "git": {
+    "pulls_other": "{{count}} 个 PR",
+    "commits_other": "{{count}} 个提交"
+  },
+  "entryLine": "{{action}} {{target}}",
+  "entryLineKindOnly": "{{action}} {{target}}"
+}

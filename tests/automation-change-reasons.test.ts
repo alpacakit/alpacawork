@@ -1,0 +1,279 @@
+import assert from 'node:assert/strict';
+import { postScopedSettings } from './helpers/scoped-settings.ts';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import {
+  automationProgramSaveResultSchema, automationProgramViewResultSchema, type AutomationConfig,
+} from '@alpacawork/contract/automation-program';
+import { conversationHeaders } from './coordinator-caller.fixture.ts';
+import { listChangeHistory, planChangeRestore, readChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
+import { automationServerFixture } from './helpers/automation-fixture.ts';
+
+const config: AutomationConfig = { on: { event: 'signal' }, timezone: 'UTC', limits: { perDay: 5 } };
+const files = (summary: string) => [{ path: 'main.ts', source: `
+export const config = ${JSON.stringify(config)};
+/** ${summary} */
+export function run() { return { summary: ${JSON.stringify(summary)} }; }
+` }];
+
+function reasonRows(f: Awaited<ReturnType<typeof automationServerFixture>>, id: string) {
+  return f.store(({ connection: db }) => db.prepare(`SELECT h.action,r.source,r.body,o.kind AS operation_kind
+    FROM change_history h JOIN change_reasons r ON r.id=h.reason_id JOIN change_operations o ON o.id=r.operation_id
+    WHERE h.kind='automation' AND h.target_id=? ORDER BY h.seq`).all(id).map(row => ({ ...row })));
+}
+
+test('automation configuration requires reasons from AI callers and records supplied reasons with real changes', async t => {
+  const f = await automationServerFixture(t);
+  const counts = () => f.store(({ connection: db }) => ({
+    ...db.prepare(`SELECT
+      (SELECT count(*) FROM automations) AS automations,
+      (SELECT count(*) FROM change_history WHERE kind='automation') AS history,
+      (SELECT count(*) FROM change_reasons) AS reasons,
+      (SELECT count(*) FROM change_operations) AS operations`).get()!,
+  }));
+  const automationRow = (id: string) => f.store(({ connection: db }) => ({
+    ...db.prepare('SELECT name,latest_digest,live_digest,deleted,revision FROM automations WHERE external_id=?').get(id)!,
+  }));
+  const coordinator = conversationHeaders(randomUUID());
+  const refused = async (command: string, input: Record<string, unknown>) => {
+    const response = await f.postAutoRaw(command, input, coordinator);
+    const body = await response.json() as { error?: { code?: string; issues?: { path: string }[] } };
+    assert.equal(response.status, 400, `${command} without a reason should be refused`);
+    assert.equal(body.error?.code, 'invalid_input');
+    assert.equal(body.error?.issues?.[0]?.path, 'reason');
+  };
+
+  const beforeCreate = counts();
+  await refused('new', { under: f.project, name: 'Reasoned signal', files: files('v1') });
+  await refused('new', { under: f.project, name: 'Reasoned signal', files: files('v1'), reason: ' \n\t ' });
+  assert.deepEqual(counts(), beforeCreate);
+
+  const optional = async (command: string, input: Record<string, unknown>, action: string) => {
+    const result = await f.postAuto(command, input);
+    f.store(({ connection: db }) => {
+      const entry = listChangeHistory(db, { kind: 'automation', limit: 1 }).entries[0]!;
+      assert.equal(entry.action, action);
+      assert.deepEqual(readChangeHistory(db, entry.seq, () => true).reason, { status: 'missing' });
+    });
+    return result;
+  };
+  await optional('new', { under: f.project, name: 'Unreasoned signal', files: files('v1'), reason: '  ' }, 'created');
+
+  const createOpId = randomUUID();
+  const createInput = { under: f.project, name: 'Reasoned signal', files: files('v1'), reason: '  First reason  ', opId: createOpId };
+  const created = automationProgramSaveResultSchema.parse(await f.postAuto('new', createInput));
+  assert.equal(JSON.stringify(created).includes('First reason'), false, 'write responses do not repeat the reason body');
+  const id = created.automation.id;
+  assert.deepEqual(reasonRows(f, id), [
+    { action: 'created', source: 'user', body: 'First reason', operation_kind: 'automation/new' },
+  ]);
+
+  const afterCreate = counts();
+  const replay = automationProgramSaveResultSchema.parse(await f.postAuto('new', createInput));
+  assert.deepEqual(replay, created);
+  assert.deepEqual(counts(), afterCreate, 'a same-input resend does not write settings, history or reasons again');
+  const conflict = await f.postAutoRaw('new', { ...createInput, reason: 'Different reason' });
+  assert.equal(conflict.status, 409);
+  assert.equal((await conflict.json() as { error?: { code?: string } }).error?.code, 'idempotency_conflict');
+  assert.deepEqual(counts(), afterCreate, 'a different reason under the same operation ID is refused before writing');
+
+  let view = (await f.getAutomation(id)).automation;
+  const beforeSave = { counts: counts(), automation: automationRow(id) };
+  await refused('save', { automation: id, expectedHash: view.hash, files: files('v2') });
+  await refused('save', { automation: id, expectedHash: view.hash, files: files('v2'), reason: '   ' });
+  assert.deepEqual({ counts: counts(), automation: automationRow(id) }, beforeSave);
+
+  const saved = automationProgramSaveResultSchema.parse(await optional('save', {
+    automation: id, expectedHash: view.hash, files: files('v2'),
+  }, 'updated'));
+  view = saved.automation;
+
+  const beforeRestore = { counts: counts(), automation: automationRow(id) };
+  await refused('restore', { automation: id, expectedHash: view.hash, version: created.automation.latest.digest });
+  assert.deepEqual({ counts: counts(), automation: automationRow(id) }, beforeRestore);
+  const beforeRename = { counts: counts(), automation: automationRow(id) };
+  await refused('rename', { automation: id, expectedHash: view.hash, name: 'Renamed signal' });
+  assert.deepEqual({ counts: counts(), automation: automationRow(id) }, beforeRename);
+  await optional('rename', { automation: id, expectedHash: view.hash, name: 'Renamed signal' }, 'updated');
+  view = (await f.getAutomation(id)).automation;
+  const beforeEnable = { counts: counts(), automation: automationRow(id) };
+  const enableByAi = await f.postAutoRaw('enable', { automation: id, expectedHash: view.hash }, coordinator);
+  assert.equal(enableByAi.status, 403);
+  assert.deepEqual({ counts: counts(), automation: automationRow(id) }, beforeEnable);
+
+  const enabled = automationProgramViewResultSchema.parse(await optional('enable', {
+    automation: id, expectedHash: view.hash,
+  }, 'activated')).automation;
+  view = (await f.getAutomation(id)).automation;
+  assert.equal(view.enabled, true);
+  const beforeDisable = { counts: counts(), automation: automationRow(id) };
+  await refused('disable', { automation: id });
+  assert.deepEqual({ counts: counts(), automation: automationRow(id) }, beforeDisable);
+
+  await optional('disable', { automation: id }, 'deactivated');
+  view = (await f.getAutomation(id)).automation;
+  assert.equal(view.enabled, false);
+  const besideNoop = counts();
+  await f.postAuto('disable', { automation: id, reason: 'Noop disable' });
+  assert.equal(automationRow(id).live_digest, null);
+  view = (await f.getAutomation(id)).automation;
+  await f.postAuto('rename', { automation: id, expectedHash: view.hash, name: view.name, reason: 'Noop rename' });
+  view = (await f.getAutomation(id)).automation;
+  await f.postAuto('save', { automation: id, expectedHash: view.hash, files: files('v2'), reason: 'Noop save' });
+  view = (await f.getAutomation(id)).automation;
+  await f.postAuto('restore', { automation: id, expectedHash: view.hash, version: view.latest.digest, reason: 'Noop restore' });
+  view = (await f.getAutomation(id)).automation;
+  assert.deepEqual(counts(), besideNoop, 'operations without a settings change do not save a reason or history');
+
+  const restored = automationProgramViewResultSchema.parse(await optional('restore', {
+    automation: id, expectedHash: view.hash, version: created.automation.latest.digest,
+  }, 'restored')).automation;
+  assert.equal(restored.latest.digest, created.automation.latest.digest);
+  view = (await f.getAutomation(id)).automation;
+
+  // Edit approval writes are human-only (AI callers get 403) and record change history with optional human reasons.
+  const approvalHistory = () => f.store(({ connection: db }) => db.prepare(`SELECT h.kind,h.target_id,h.action,r.body,o.kind AS operation_kind
+    FROM change_history h JOIN change_reasons r ON r.id=h.reason_id JOIN change_operations o ON o.id=r.operation_id
+    WHERE h.kind='automation-approval' OR (h.kind='automation' AND h.target_id=? AND o.kind='automation/approval/set')
+    ORDER BY h.seq`).all(id).map(row => ({ ...row })));
+  const scoped = (approval: 'manual' | 'auto', options: Parameters<typeof postScopedSettings>[2] = {}) =>
+    postScopedSettings(f.server.url, { 'automations.edit_approval': approval }, options);
+  const savedScoped = async (response: Promise<Response>) => assert.equal((await response).status, 200);
+  const beforeApproval = counts();
+  for (const response of [
+    scoped('auto', { headers: coordinator }),
+    scoped('auto', { reason: '   ', headers: coordinator }),
+    scoped('manual', { project: f.project, headers: coordinator }),
+    f.postAutoRaw('approval/set', { automation: id, expectedHash: view.hash, approval: 'auto' }, coordinator),
+  ]) assert.equal((await response).status, 403);
+  assert.deepEqual(counts(), beforeApproval);
+
+  await savedScoped(scoped('auto', { reason: 'Global auto reason' }));
+  await savedScoped(scoped('manual', { project: f.project, reason: 'Project manual reason' }));
+  await f.postAuto('approval/set', { automation: id, expectedHash: view.hash, approval: 'auto', reason: 'Automation auto reason' });
+  assert.deepEqual(approvalHistory(), [
+    { kind: 'automation-approval', target_id: 'global', action: 'updated', body: 'Global auto reason', operation_kind: 'scoped-settings/set' },
+    { kind: 'automation-approval', target_id: f.project, action: 'updated', body: 'Project manual reason', operation_kind: 'scoped-settings/set' },
+    { kind: 'automation', target_id: id, action: 'updated', body: 'Automation auto reason', operation_kind: 'automation/approval/set' },
+  ]);
+  f.store(({ connection: db }) => {
+    for (const seq of db.prepare(`SELECT h.seq FROM change_history h JOIN change_reasons r ON r.id=h.reason_id
+      JOIN change_operations o ON o.id=r.operation_id WHERE o.kind IN ('automation/approval/set','scoped-settings/set') ORDER BY h.seq`).all()) {
+      const detail = readChangeHistory(db, Number(seq.seq), () => true);
+      assert.equal(detail.canUndo, false, `approval history entry ${seq.seq} must not offer undo`);
+    }
+  });
+  // Human callers may omit a reason on approval settings as well.
+  await savedScoped(scoped('manual'));
+  f.store(({ connection: db }) => {
+    const latestGlobal = listChangeHistory(db, { kind: 'automation-approval', target: 'global', limit: 1 }).entries[0]!;
+    const detail = readChangeHistory(db, latestGlobal.seq, () => true);
+    assert.deepEqual(detail.reason, { status: 'missing' });
+    assert.equal(detail.canUndo, false);
+    assert.equal(detail.canRestorePoint, false);
+  });
+  view = (await f.getAutomation(id)).automation;
+
+  const beforeDelete = { counts: counts(), automation: automationRow(id) };
+  await refused('delete', { automation: id, expectedHash: view.hash });
+  assert.deepEqual({ counts: counts(), automation: automationRow(id) }, beforeDelete);
+
+  const removed = automationProgramViewResultSchema.parse(await optional('delete', {
+    automation: id, expectedHash: view.hash,
+  }, 'removed')).automation;
+  assert.equal(removed.enabled, false);
+  assert.deepEqual(automationRow(id).deleted, 1);
+  assert.equal(enabled.id, id);
+
+  assert.deepEqual(reasonRows(f, id), [
+    { action: 'created', source: 'user', body: 'First reason', operation_kind: 'automation/new' },
+    { action: 'updated', source: 'user', body: 'Automation auto reason', operation_kind: 'automation/approval/set' },
+  ]);
+});
+
+test('canUndo and canRestorePoint match selectable restore items across approval and version sequences', async t => {
+  const f = await automationServerFixture(t);
+  const assertMatchesPlan = (seq: number, label: string, expected: { canUndo: boolean; canRestorePoint: boolean }) => {
+    f.store(({ connection: db }) => {
+      const detail = readChangeHistory(db, seq, () => true);
+      const undoItems = planChangeRestore(db, { seq, mode: 'undo' }).items;
+      const pointItems = planChangeRestore(db, { seq, mode: 'point' }).items;
+      const undoReady = undoItems.some(item => item.status === 'ready');
+      const pointReady = pointItems.some(item => item.status === 'ready');
+      assert.equal(detail.canUndo, undoReady, `${label}: canUndo must match selectable undo items`);
+      assert.equal(detail.canRestorePoint, pointReady, `${label}: canRestorePoint must match selectable point items`);
+      assert.equal(detail.canUndo, expected.canUndo, `${label}: unexpected canUndo`);
+      assert.equal(detail.canRestorePoint, expected.canRestorePoint, `${label}: unexpected canRestorePoint`);
+    });
+  };
+  const latestSeq = (filter: { kind: 'automation-approval' | 'automation'; target: string }) =>
+    f.store(({ connection: db }) => listChangeHistory(db, { ...filter, limit: 1 }).entries[0]!.seq);
+
+  // 1. Global and project approval-only changes (alone, then changed again).
+  const scoped = async (approval: 'manual' | 'auto' | null, project?: string) =>
+    assert.equal((await postScopedSettings(f.server.url, { 'automations.edit_approval': approval }, project ? { project } : {})).status, 200);
+  await scoped('auto');
+  const globalFirst = latestSeq({ kind: 'automation-approval', target: 'global' });
+  assertMatchesPlan(globalFirst, 'global approval alone', { canUndo: false, canRestorePoint: false });
+  await scoped('manual');
+  const globalSecond = latestSeq({ kind: 'automation-approval', target: 'global' });
+  assertMatchesPlan(globalFirst, 'global approval after another approval change', { canUndo: false, canRestorePoint: false });
+  assertMatchesPlan(globalSecond, 'global approval latest', { canUndo: false, canRestorePoint: false });
+
+  await scoped('auto', f.project);
+  const projectFirst = latestSeq({ kind: 'automation-approval', target: f.project });
+  assertMatchesPlan(projectFirst, 'project approval alone', { canUndo: false, canRestorePoint: false });
+  await scoped(null, f.project);
+  const projectSecond = latestSeq({ kind: 'automation-approval', target: f.project });
+  assertMatchesPlan(projectFirst, 'project approval after another approval change', { canUndo: false, canRestorePoint: false });
+  assertMatchesPlan(projectSecond, 'project approval latest', { canUndo: false, canRestorePoint: false });
+
+  // 2. Individual approval-only changes (alone, then changed again).
+  const created = automationProgramSaveResultSchema.parse(await f.postAuto('new', {
+    under: f.project, name: 'Restore rule check', files: files('v1'),
+  })).automation;
+  const id = created.id;
+  let view = automationProgramViewResultSchema.parse(await f.postAuto('enable', {
+    automation: id, expectedHash: created.hash,
+  })).automation;
+
+  await f.postAuto('approval/set', { automation: id, expectedHash: view.hash, approval: 'auto' });
+  const individualFirst = latestSeq({ kind: 'automation', target: id });
+  assertMatchesPlan(individualFirst, 'individual approval alone', { canUndo: false, canRestorePoint: false });
+  view = (await f.getAutomation(id)).automation;
+  await f.postAuto('approval/set', { automation: id, expectedHash: view.hash, approval: 'manual' });
+  const individualSecond = latestSeq({ kind: 'automation', target: id });
+  assertMatchesPlan(individualFirst, 'individual approval after another approval change', { canUndo: false, canRestorePoint: false });
+  assertMatchesPlan(individualSecond, 'individual approval latest', { canUndo: false, canRestorePoint: false });
+
+  // 3. Check-and-switch flow (save v2 -> set auto -> enable v2).
+  view = (await f.getAutomation(id)).automation;
+  view = automationProgramSaveResultSchema.parse(await f.postAuto('save', {
+    automation: id, expectedHash: view.hash, files: files('v2'),
+  })).automation;
+  const afterApproval = await f.postAuto('approval/set', { automation: id, expectedHash: view.hash, approval: 'auto' }) as { automation: { hash: string } };
+  const switchApprovalSeq = latestSeq({ kind: 'automation', target: id });
+  view = automationProgramViewResultSchema.parse(await f.postAuto('enable', {
+    automation: id, expectedHash: afterApproval.automation.hash,
+  })).automation;
+  const switchEnableSeq = latestSeq({ kind: 'automation', target: id });
+  assertMatchesPlan(switchApprovalSeq, 'check-and-switch approval entry', { canUndo: false, canRestorePoint: false });
+  assertMatchesPlan(switchEnableSeq, 'check-and-switch enable entry', { canUndo: false, canRestorePoint: false });
+
+  // 4. Revert individual setting to inherit, then save v3 (reproduction of dead undo button).
+  await f.postAuto('approval/set', { automation: id, expectedHash: view.hash, approval: 'inherit' });
+  const revertInheritSeq = latestSeq({ kind: 'automation', target: id });
+  view = (await f.getAutomation(id)).automation;
+  await f.postAuto('save', { automation: id, expectedHash: view.hash, files: files('v3') });
+  const saveV3Seq = latestSeq({ kind: 'automation', target: id });
+
+  assertMatchesPlan(revertInheritSeq, 'revert to inherit after later v3 save', { canUndo: false, canRestorePoint: true });
+  assertMatchesPlan(switchApprovalSeq, 'check-and-switch approval after later v3 save', { canUndo: false, canRestorePoint: true });
+  assertMatchesPlan(switchEnableSeq, 'check-and-switch enable after later v3 save', { canUndo: false, canRestorePoint: true });
+  assertMatchesPlan(saveV3Seq, 'non-approval latest v3 save', { canUndo: true, canRestorePoint: false });
+  f.store(({ connection: db }) => {
+    const undoPlan = planChangeRestore(db, { seq: revertInheritSeq, mode: 'undo' });
+    assert.equal(undoPlan.items.length, 1);
+    assert.equal(undoPlan.items[0]!.status, 'changed-later');
+  });
+});

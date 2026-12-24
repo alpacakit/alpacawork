@@ -9,9 +9,9 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { createHash } from 'node:crypto';
-import { InstallationStore, type Installation } from '@alpacawork/backend/test-dist/installation/store.js';
+import { InstallationStore } from '@alpacawork/backend/test-dist/installation/store.js';
 import { initializeInstallation, validateNewWorkspace } from '@alpacawork/backend/test-dist/installation/setup.js';
-import { findWorkspace, inspectWorkspace, selectWorkspace } from '@alpacawork/backend/test-dist/workspace.js';
+import { inspectWorkspace, selectWorkspace } from '@alpacawork/backend/test-dist/workspace.js';
 import { initializeWorkspace } from '@alpacawork/backend/test-dist/control/initialize.js';
 import { createOriginal, copyWorkspace, removeWorkspace, profiles } from '../scripts/dev-fixtures/fixture.ts';
 import { cleanCliEnv } from './helpers/http-cli.ts';
@@ -22,12 +22,11 @@ import { problemReasonSchema } from '@alpacawork/core';
 import { installationPath } from '@alpacawork/core/installation-path';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 
-import fs from 'node:fs';
-
 import { syntheticStatusApp } from './helpers/agent-inspection.ts';
 let backend: string;
 const setupUrl = new URL('../apps/backend/test-dist/installation/setup.js', import.meta.url).href;
 const storeUrl = new URL('../apps/backend/test-dist/installation/store.js', import.meta.url).href;
+const installationPathUrl = import.meta.resolve('@alpacawork/core/installation-path');
 const storageUrl = new URL('../apps/backend/test-dist/raw/storage.js', import.meta.url).href;
 let suite: string, original: string;
 const children = new Set<ChildProcess>();
@@ -266,9 +265,10 @@ test('normal serve discovery failure and explicit empty directory create no file
 });
 
 test('unregistered default, ancestor/default disagreement and nested workspaces stop for explicit selection', async t => {
-  const h = fixture(t), outer = h.copy(), inner = h.copy(join(outer, 'nested')), fallback = h.copy(join(h.home, 'alpacawork'));
+  const h = fixture(t), outer = h.copy(), inner = h.copy(join(outer, 'nested'));
+  h.copy(join(h.home, 'alpacawork'));
   const before = bytes(h.area);
-  assert.throws(() => findWorkspace(inner), /Different workspace candidates/);
+  assert.throws(() => selectWorkspace({ ...h.request, cwd: inner, record: null, intent: 'existing' }), /Different workspace candidates/);
   assert.throws(() => selectWorkspace({ ...h.request, record: null, intent: 'existing' }), /Unregistered workspace/);
   assert.throws(() => selectWorkspace({ ...h.request, cwd: outer, record: null, intent: 'existing' }), /Different workspace candidates/);
   assert.throws(() => selectWorkspace({ ...h.request, record: null, intent: 'initialize' }), /Existing data/);
@@ -435,7 +435,8 @@ test('concurrent initializers with different HOME/record paths share the RAW loc
 
 test('installation lock is process-owned and an interrupted holder releases it', async t => {
   const h = fixture(t);
-  const script = `import { InstallationStore, installationPath } from ${JSON.stringify(storeUrl)};
+  const script = `import { InstallationStore } from ${JSON.stringify(storeUrl)};
+    import { installationPath } from ${JSON.stringify(installationPathUrl)};
     await new InstallationStore(installationPath(process.env)).locked(async () => { console.log('locked'); await new Promise(() => {}); });`;
   // Keep an event-loop handle, so the holder really remains alive.
   const held = child(h.env, h.area, [], `setInterval(() => {}, 1000); ${script}`);
@@ -535,13 +536,11 @@ test('public installation read preserves an expected refusal with its record con
   assert.deepEqual(bytes(h.area), before);
 });
 
-const permissionsApply = { skip: process.getuid?.() === 0 && 'root ignores modes' };
 /** The refusal a person reads: the real CLI's last stderr line. */
 function refusalOf(result: ReturnType<typeof run>) {
   assert.notEqual(result.status, 0, result.stdout);
   return JSON.parse(result.stderr.trim().split('\n').at(-1)!).error as { code: string; retry: string; message: string; reason: Record<string, unknown> };
 }
-const documentedChmod = (mode: string, path: string) => assert.equal(spawnSync('chmod', [mode, path]).status, 0);
 
 for (const [name, config, explicit] of [['default config', false, false], ['separate XDG', true, false], ['separate XDG and explicit root', true, true]] as const)
 test(`absent HOME refuses init and creates nothing (${name})`, t => {

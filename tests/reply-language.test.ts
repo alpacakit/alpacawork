@@ -15,8 +15,8 @@ test('a reply language is saved as one canonical BCP 47 tag or none; the command
   assert.equal(save('ai.language', null).data?.value, null);
   for (const refused of ['', 'english!', 'ja_JP', 'ja,en', 'und', 'qaa', `x-${'a'.repeat(40)}`, true])
     assert.equal(save('ai.language', refused).success, false, String(refused));
-  assert.equal(save('push.done', 'true').data?.value, true);
-  assert.equal(save('push.done', false).data?.value, false);
+  assert.equal(save('push.quiet', 'true').data?.value, true);
+  assert.equal(save('push.quiet', false).data?.value, false);
   // The screen's language stays a choice of the screen's own translations.
   for (const language of ['en', 'ja', 'zh-CN', 'es', 'pt-BR'])
     assert.equal(save('language', language).data?.value, language);

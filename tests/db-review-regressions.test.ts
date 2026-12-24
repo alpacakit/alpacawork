@@ -44,7 +44,7 @@ test('archive, route a close, then restore never reopens the child Request or it
   assert.deepEqual(restored.cycles, closed.cycles, 'the closed cycle stays closed');
   transaction(f.root, (db, store) => {
     const tasks = new TaskRepository(f.root, db).snapshot(f.project).tasks;
-    const source = seatSourceOf(tasks, store.snapshot(f.project), { profiles: new Set(['fake']), automaticLimit: 2000 });
+    const source = seatSourceOf(tasks, store.snapshot(f.project), { profiles: new Set(['fake']), automaticLimits: { global: 2000, projects: {} } });
     assert.equal(seatFactsOf(source, parent.id).openRequests, 0, 'wake and ball use the same stable closure');
   });
 });
@@ -126,8 +126,10 @@ test('indexed estimate candidates match full scoring across offsets and project 
     });
   }
   const { databaseEstimateExamples, estimateExamples } = await import('@alpacawork/backend/test-dist/control/estimate-examples.js');
-  const { readControlSource } = await import('@alpacawork/backend/test-dist/control/task-views.js');
+  const { readControlSource } = await import('./helpers/control-source.ts');
   const condition = { agent: 'fake', values: { model: null, effort: null } };
+  // Usage counts only Runs whose agent process started.
+  transaction(f.root, db => { db.prepare("UPDATE runs SET record=json_set(record,'$.pids.agent',4242)").run(); });
   const full = await readControlSource(f.root);
   transaction(f.root, db => {
     assert.deepEqual(databaseEstimateExamples(f.root, db, condition), estimateExamples(full, condition));
@@ -185,15 +187,10 @@ test('a leaf boundary keeps historical callers of a moved request endpoint witho
     assert.ok(!tx.returns(f.project, ids).some(row => row.requestId === historical),
       'the moves closed the historical Request, and no pass has written its closing return yet');
     const endedAt = new Date().toISOString();
-    const truncated = { ...tx, returnRuns: (project?: string, taskIds?: readonly string[]) => tx.all(project, taskIds) };
-    assert.throws(() => new ReturnLifecycle(db, truncated, selected, f.project).awaiting(leaf.id, leafRun.runId, endedAt),
-      /has no caller seat/, 'removing dependency closure reproduces the original failure');
     assert.equal(new ReturnLifecycle(db, tx, selected, f.project).awaiting(leaf.id, leafRun.runId, endedAt), false);
     new ReturnLifecycle(db, tx, selected, f.project).reconcile();
     assert.equal(tx.returns(f.project, ids).find(row => row.requestId === historical)?.toTaskId, b.id,
       'the closing return goes to the seat that sent the Request, read from the leaf\'s selection');
-    assert.equal(new ReturnLifecycle(db, truncated, selected, f.project).awaiting(leaf.id, leafRun.runId, endedAt), false,
-      'once written, the closing return is read by its Request and its seat is not derived again');
   }));
   f.end(leafRun);
   assert.equal(await f.state(leaf.id), 'error', 'the actual boundary service applies the ordinary unreported-end rule');

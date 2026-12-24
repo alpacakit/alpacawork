@@ -15,6 +15,9 @@ export function executableIssue(path: string, isAbsolute: (path: string) => bool
     throw error;
   }
 }
+export function posixExecutablePaths(command: string, path: string, cwd: string): string[] {
+  return [...new Set(path.split(delimiter).map(directory => resolve(cwd, directory, command)))];
+}
 export function posixExecutableCandidates(command: string, path: string, cwd: string, isAbsolute: (path: string) => boolean): string[] {
-  return [...new Set(path.split(delimiter).map(directory => resolve(cwd, directory, command)))].filter(path => executableIssue(path, isAbsolute) === null);
+  return posixExecutablePaths(command, path, cwd).filter(path => executableIssue(path, isAbsolute) === null);
 }

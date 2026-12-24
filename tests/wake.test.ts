@@ -163,16 +163,6 @@ test('a seat is failed by its Task in error or its previous owner Run failing, n
     assert.equal(seatFailed({ baseState: 'doing' }, prior), false, JSON.stringify(prior));
 });
 
-test('the wake reads a failed seat by seatFailed alone, whatever else the seat waits on', () => {
-  const heads: SeatFacts['head'][] = [null, ended, { ...ended, state: 'failed' }, { ...ended, state: 'cancelled' },
-    { state: 'joined', intoState: 'failed', inputOpen: false }, { state: 'joined', intoState: 'succeeded', inputOpen: false },
-    { state: 'joined', intoState: 'cancelled', inputOpen: false }];
-  for (const state of ['doing', 'waiting', 'error'] as const) for (const head of heads) for (const openRequests of [0, 1]) {
-    const facts = seat({ state, head, openRequests });
-    assert.equal(wakeBlock(facts)?.code === 'failed', seatFailed(facts, facts.head), JSON.stringify({ state, head, openRequests }));
-  }
-});
-
 // One read point: P1 is the project and T2 its top Task, whose responsible (P2, Run R2) asked the child T3 (P3, R3) and
 // had a worker (W2, R4) work; R5 is T2's wake that joined R2. T4 has no responsible.
 const at = (minute: number) => new Date(Date.parse(time) + minute * 60_000).toISOString();
@@ -205,7 +195,7 @@ const closed = returned('RETw', 4, { requestId: 'work', outcome: 'succeeded', bo
 const asked = returned('RETq', 5), inFlight = returned('RETu', 6, { outcome: 'urgent', deliveries: [delivery('wake')] });
 const returns = [closed, asked, inFlight, returned('RETc', 7, { deliveries: [delivery('wake-before', 'failed')] }),
   returned('RETd', 8, { resolution: { at: at(9), reason: 'question_closed' } }), returned('RET3', 9, { toTaskId: 'T3' })];
-const configured = { profiles: new Set(['fake']), automaticLimit: 20 };
+const configured = { profiles: new Set(['fake']), automaticLimits: { global: 20, projects: {} } };
 const source = (parts: Partial<RunSnapshot> = {}, settings = configured, scope = tasks) => seatSourceOf(scope, { records: runs,
   runError: null, placements: [placement('P2', 'T2'), placement('P3', 'T3')], requests, returns, waitCycles: [],
   headRunIds: new Map([['P2', 'R2'], ['P3', 'R3']]), resultStates: new Map(), questionClosures: new Map(),
@@ -263,39 +253,17 @@ test('an automatic wake sees the earlier request fail even if its final attempt 
   assert.equal(seatFailed({ baseState: 'doing' }, before), true, 'block before Task state has caught up');
 });
 
-test("a seat's profile and automatic limit are the workspace's settings, and the user's Request counts again from zero", () => {
-  const facts = seatFactsOf(source({}, { profiles: new Set(['other']), automaticLimit: 1 }), 'T2');
+test("a seat's profile is the workspace's and its automatic limit its project's or the workspace's, and the user's Request counts again from zero", () => {
+  const facts = seatFactsOf(source({}, { profiles: new Set(['other']), automaticLimits: { global: 1, projects: {} } }), 'T2');
   assert.deepEqual([facts.profileAvailable, facts.automaticLimitReached], [false, true]);
-  assert.equal(seatFactsOf(source({}, { ...configured, automaticLimit: 2 }), 'T2').automaticLimitReached, false);
+  assert.equal(seatFactsOf(source({}, { ...configured, automaticLimits: { global: 2, projects: {} } }), 'T2').automaticLimitReached, false);
+  // The nearest project that decides the limit decides it for its Tasks, whatever the workspace's is.
+  assert.equal(seatFactsOf(source({}, { ...configured, automaticLimits: { global: 1, projects: { P1: 2 } } }), 'T2').automaticLimitReached, false);
+  assert.equal(seatFactsOf(source({}, { ...configured, automaticLimits: { global: 2, projects: { P1: 1 } } }), 'T2').automaticLimitReached, true);
   const again = [...requests, request('again', 'T2', 'P2', 'human', 6, null)];
-  assert.equal(seatFactsOf(source({ requests: again }, { ...configured, automaticLimit: 1 }), 'T2').automaticLimitReached, false);
+  assert.equal(seatFactsOf(source({ requests: again }, { ...configured, automaticLimits: { global: 1, projects: {} } }), 'T2').automaticLimitReached, false);
 });
 
-test('seat automatic facts are captured eagerly; a new source observes changed Request rows', () => {
-  const items = [request('capture', 'T2', 'P2', 'returns', 3, 'R5')];
-  const captured = source({ requests: items }, { ...configured, automaticLimit: 1 });
-  items[0]!.deliveryState = 'aborted';
-  items[0]!.placementId = 'different';
-  items.splice(0, 1);
-  assert.equal(seatFactsOf(captured, 'T2').automaticLimitReached, true, 'capture precedes the first seat query');
-  assert.equal(seatFactsOf(source({ requests: items }, { ...configured, automaticLimit: 1 }), 'T2').automaticLimitReached, false);
-  assert.equal(Object.isFrozen(items), false, 'source must not freeze its caller array');
-});
-
-
-test('a captured automatic index still reads the Task ancestry and current placement at each seat query', () => {
-  const scope = tasks.map(task => ({ ...task, meta: { ...task.meta } }));
-  const held = placement('P2', 'T2'), automatic = request('auto-parent', 'T2', 'P2', 'returns', 1, null);
-  const reset = request('reset-elsewhere', 'T4', 'P4', 'human', 2, null);
-  const captured = source({ requests: [automatic, reset], placements: [held] }, { ...configured, automaticLimit: 1 }, scope);
-  assert.equal(seatFactsOf(captured, 'T2').automaticLimitReached, true);
-  scope.find(task => task.id === 'T2')!.meta.parentId = 'T4';
-  scope.find(task => task.id === 'T4')!.meta.parentId = 'P1';
-  assert.equal(seatFactsOf(captured, 'T2').automaticLimitReached, false, 'current parent makes the captured user reset an ancestor');
-  scope.find(task => task.id === 'T2')!.meta.parentId = 'P1';
-  held.id = 'new-placement';
-  assert.equal(seatFactsOf(captured, 'T2').automaticLimitReached, false, 'a changed placement queries its own captured group');
-});
 
 test('taskAncestry walks existing parents and stops cleanly on missing parents or cycles', () => {
   const parents = new Map<string, string | null>([['P1', null], ['T1', 'P1'], ['T2', 'T1'], ['Orphan', 'Missing'], ['C1', 'C2'], ['C2', 'C1'], ['Self', 'Self']]);

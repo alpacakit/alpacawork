@@ -512,7 +512,6 @@ export const analysisUnitValuesSchema = z.strictObject({
   deliverablePrs: z.array(z.string()), skills: z.array(z.string()), tools: z.array(tallyTool), tallied,
 });
 
-export type AnalysisDay = z.infer<typeof analysisDaySchema>;
 export type AnalysisBucket = z.infer<typeof analysisBucketSchema>;
 export type AnalysisDays = z.infer<typeof days>;
 export type AnalysisHead = z.infer<typeof analysisHeadSchema>;
@@ -679,7 +678,6 @@ export const analysisDeliverableSchema = z.strictObject({
   id: deliverableId, task: taskIdSchema, name: z.string(), dropped: z.boolean(),
   versions: z.array(analysisDeliverableVersionSchema),
 });
-export type AnalysisDeliverableVersion = z.infer<typeof analysisDeliverableVersionSchema>;
 export type AnalysisDeliverable = z.infer<typeof analysisDeliverableSchema>;
 export const analysisTraceViewSchema = z.strictObject({
   /** `settled`: the numbers no longer change with the time of the read (the task is done or stopped and no wait runs to now). */
@@ -770,7 +768,6 @@ export type AnalysisSpan = z.infer<typeof analysisSpanSchema>;
 export type AnalysisMark = z.infer<typeof analysisMarkSchema>;
 export type AnalysisChange = z.infer<typeof changeSchema>;
 export type AnalysisTraceView = z.infer<typeof analysisTraceViewSchema>;
-export type AnalysisFinding = z.infer<typeof analysisFindingSchema>;
 export type AnalysisFindingsView = z.infer<typeof analysisFindingsViewSchema>;
 export type AnalysisAtView = z.infer<typeof analysisAtViewSchema>;
 
@@ -900,7 +897,7 @@ const drillHead = { head: analysisHeadSchema, source: analysisDrillSource,
   /** The selected dimension row on axis-filtered drill-downs, even when the filters leave no rows. */
   dimension: dimensionIdentity.optional(), ...viewPage };
 const drillLaunch = drillRun.omit({ cause: true, followUp: true });
-const drillTurn = z.strictObject({ task: taskIdSchema, turn: turnKeySchema, title: z.string(),
+const drillTurn = z.strictObject({ task: taskIdSchema, turn: turnKeySchema, historyTurn: turnKeySchema.optional(), title: z.string(),
   from: turnInstant, launches: count, tokens: count.nullable(), runMs: count });
 
 export const analysisDrilldownViewSchema = z.discriminatedUnion('tab', [
@@ -920,3 +917,13 @@ export type AnalysisDrilldownView = z.infer<typeof analysisDrilldownViewSchema>;
 export type AnalysisDrillRun = z.infer<typeof drillRun>;
 export type AnalysisDrillTask = z.infer<typeof drillTask>;
 export type AnalysisDrillDeliverable = z.infer<typeof drillDeliverable>;
+
+/** Client wait budget for rebuilding the whole history. */
+export const ANALYSIS_REBUILD_WAIT_MS = 10 * 60_000;
+export const analysisRebuildSchema = z.object({
+  rebuiltAt: z.iso.datetime(),
+  durationMs: z.number().int().nonnegative(),
+  tasks: z.number().int().nonnegative(),
+  units: z.number().int().nonnegative(),
+  runs: z.number().int().nonnegative(),
+}).strict();

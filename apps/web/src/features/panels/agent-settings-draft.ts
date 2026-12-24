@@ -1,10 +1,11 @@
 import { isMap, isNode, isScalar, isSeq, parseDocument, type Document, type Pair, type YAMLMap } from 'yaml';
 import { AGENT_ADAPTERS, LAUNCH_MODES, type BuiltinAdapterId, type LaunchMode } from '@alpacawork/contract/agent-adapters';
 import { agentSettingsSchema, agentSettingSchemaFor, agentSettingShapeSchema, agentSettingOverrides,
-  compileAgentSetting, parseParamValues, resolveAgentSetting, sameSettingValues, settingAdapter, type ResolvedAgentSetting,
+  compileAgentSetting, followsModelList, parseParamValues, resolveAgentSetting, sameSettingValues, settingAdapter, type ResolvedAgentSetting,
   type WrittenAgentSetting } from '@alpacawork/contract/agent-settings';
 import { completeOptionReferences, missingOptionParams, parseLaunchOptions, optionReferences, InvalidLaunchOptions } from '@alpacawork/contract/launch-options';
-import { selectionOffer, type SelectionOffer } from '@alpacawork/contract/agent-selection';
+import { duplicateListedAgent, selectionOffer, type SelectionOffer } from '@alpacawork/contract/agent-selection';
+import { modelListFor, type AgentModelLists } from '@alpacawork/contract';
 import { ZodError } from 'zod';
 import { agentDraftIssueDependsOnUnreadableParam } from './agent-settings-issues';
 
@@ -14,7 +15,9 @@ export type ParamRowDraft = { id: string; originalKey?: string; key: string; val
 export type AgentOptionsDraft = { base?: string; start: string; resume: string };
 export type AgentDraft = {
   id: string; originalName?: string; name: string; adapter?: BuiltinAdapterId; enabled?: boolean; command?: string;
-  params: ParamRowDraft[]; env?: string[]; envWritten?: true; without?: WrittenAgentSetting['without']; options?: AgentOptionsDraft;
+  params: ParamRowDraft[]; listed?: boolean; modelLists?: AgentModelLists;
+  initialModel?: WrittenAgentSetting['initialModel']; models?: WrittenAgentSetting['models']; env?: string[]; envWritten?: true; without?: WrittenAgentSetting['without']; options?: AgentOptionsDraft;
+  pricing?: WrittenAgentSetting['pricing'];
   /** Each model's window and compaction point as the person writes them (empty: the agent's own report, else the shipped value). */
   context?: WrittenAgentSetting['context'];
 };
@@ -26,11 +29,14 @@ export type AgentDraftIssue = {
 };
 export type DraftResult<T> = { ok: true; value: T } | { ok: false; issues: AgentDraftIssue[] };
 
-function toDraft(name: string, setting: WrittenAgentSetting, id: string, existing: boolean): AgentDraft {
+function toDraft(name: string, setting: WrittenAgentSetting, id: string, existing: boolean, modelLists?: AgentModelLists): AgentDraft {
   const adapter = settingAdapter(name, setting);
   const effective = adapter === null ? setting : resolveAgentSetting(adapter, setting);
   return { id, ...(existing ? { originalName: name } : {}), name, adapter: setting.adapter, enabled: setting.enabled,
     ...(setting.command === undefined ? {} : { command: setting.command }),
+    listed: adapter !== null && followsModelList(adapter, setting), modelLists,
+    initialModel: setting.initialModel, models: setting.models && structuredClone(setting.models),
+    pricing: setting.pricing && structuredClone(setting.pricing),
     params: Object.entries(effective.params ?? {}).map(([key, values]) => ({ id: `${id}-param-${key}`,
       originalKey: key, key, values: values.join(', '), ...(existing && Object.hasOwn(setting.params ?? {}, key) ? { written: true as const } : {}) })),
     env: effective.env?.slice(), ...(existing && setting.env !== undefined ? { envWritten: true as const } : {}), without: setting.without && structuredClone(setting.without),
@@ -40,6 +46,15 @@ export function newAgentDraft(name: string, adapter: BuiltinAdapterId, id: strin
   return toDraft(name, name === adapter ? {} : { adapter }, id, false);
 }
 export const draftAdapter = (agent: AgentDraft) => settingAdapter(agent.name, agent);
+export function draftModelList(agent: AgentDraft, adapter = draftAdapter(agent)) {
+  if (!adapter) return undefined;
+  // A new draft or the setup screen has no saved profile in a settings response yet.
+  if (agent.originalName && agent.modelLists) return agent.modelLists[agent.originalName];
+  return modelListFor({}, agent.name, adapter);
+}
+export function isCustomAgent(agent: AgentDraft, adapter = draftAdapter(agent)): boolean {
+  return !!(adapter && AGENT_ADAPTERS[adapter].modelDiscovery && !agent.listed);
+}
 export function draftOptions(agent: AgentDraft): Record<LaunchMode, string> | undefined {
   const adapter = draftAdapter(agent);
   return agent.options ?? (adapter ? AGENT_ADAPTERS[adapter].options : undefined);
@@ -77,9 +92,17 @@ export function editDraftParam(row: ParamRowDraft, change: Partial<Pick<ParamRow
  * What a launch of the agent offers to choose, as the contract reads it (`SelectionOffer`): the AI stacks' rows are read
  * and checked against it by the contract's own rules, as serve checks them. Null while the agent's settings do not read.
  */
-export function agentOffer(agent: AgentDraft): SelectionOffer | null {
+function compileDraftAgent(agent: AgentDraft) {
   const read = agentSettingSchemaFor(agent.name).safeParse(settingInput(agent).input);
-  return read.success ? selectionOffer(compileAgentSetting(agent.name, read.data)) : null;
+  return read.success ? compileAgentSetting(agent.name, read.data, draftModelList(agent)) : null;
+}
+export function agentOffer(agent: AgentDraft): SelectionOffer | null {
+  const compiled = compileDraftAgent(agent);
+  return compiled && selectionOffer(compiled);
+}
+export function duplicateAgentDraft(agent: AgentDraft, name: string, id: string): AgentDraft | null {
+  const compiled = compileDraftAgent(agent);
+  return compiled && toDraft(name, duplicateListedAgent(compiled), id, false);
 }
 export function editDraftEnv(agent: AgentDraft, env: string[]): AgentDraft {
   const { envWritten: _written, ...rest } = agent;
@@ -97,7 +120,10 @@ export function resetDraftEnv(agent: AgentDraft): AgentDraft {
 }
 /** Automatically discovered rows get deterministic identities, distinct from existing rows. */
 export function updateDraftOptions(agent: AgentDraft, options: AgentOptionsDraft): AgentDraft {
-  const params = Object.fromEntries(agent.params.map(row => [row.key, true]));
+  if (agent.listed) return { ...agent, options };
+  const previous = draftOptions(agent);
+  const known = completeOptionReferences(previous?.start ?? '', previous?.resume ?? '');
+  const params = Object.fromEntries([...known, ...agent.params.map(row => row.key)].map(key => [key, true]));
   const additions = missingOptionParams(params, options.start, options.resume);
   const ids = new Set(agent.params.map(row => row.id));
   return { ...agent, options, params: [...agent.params, ...additions.map(key => {
@@ -142,7 +168,7 @@ function fieldIssue(agent: AgentDraft, path: PropertyKey[], message: string, cod
     ...(field === 'env' && typeof key === 'number' ? { index: key } : typeof index === 'number' ? { index } : {}) };
 }
 /** `root` selects the API's agents: block; the mapping form is also useful for isolated components. */
-export function readAgentsDraft(source: string, root?: 'agents'): DraftResult<AgentsDraft> {
+export function readAgentsDraft(source: string, root?: 'agents', modelLists?: AgentModelLists): DraftResult<AgentsDraft> {
   const doc = parseDocument(source);
   if (doc.errors.length) return { ok: false, issues: doc.errors.map(error => ({ field: 'yaml', message: error.message })) };
   let data: unknown;
@@ -155,7 +181,7 @@ export function readAgentsDraft(source: string, root?: 'agents'): DraftResult<Ag
   for (const [name, input] of Object.entries(data)) {
     const setting = agentSettingShapeSchema.safeParse(input);
     if (!setting.success) return { ok: false, issues: setting.error.issues.map(issue => ({ field: 'yaml', message: `${name}: ${issue.message}` })) };
-    agents.push(toDraft(name, setting.data, `agent-${name}`, true));
+    agents.push(toDraft(name, setting.data, `agent-${name}`, true, modelLists));
   }
   return { ok: true, value: { source, agents, ...(root ? { root } : {}) } };
 }
@@ -166,7 +192,7 @@ function settingInput(agent: AgentDraft) {
   const params: [string, string[]][] = [];
   const keys = new Set<string>();
   const unreadable = new Set<string>();
-  for (const row of agent.params) {
+  for (const row of agent.listed ? [] : agent.params) {
     if (keys.has(row.key)) issues.push({ agentId: agent.id, rowId: row.id, field: 'key', message: 'Duplicate param name' });
     keys.add(row.key);
     try { params.push([row.key, parseParamValues(row.values)]); }
@@ -181,7 +207,11 @@ function settingInput(agent: AgentDraft) {
   }
   const input = { ...(agent.adapter === undefined ? {} : { adapter: agent.adapter }),
     ...(agent.enabled === undefined ? {} : { enabled: agent.enabled }),
-    ...(agent.command === undefined ? {} : { command: agent.command }), params: Object.fromEntries(params),
+    ...(agent.command === undefined ? {} : { command: agent.command }),
+    ...((!agent.listed) ? { params: Object.fromEntries(params) } : {}),
+    ...(agent.initialModel === undefined ? {} : { initialModel: agent.initialModel }),
+    ...(agent.models === undefined ? {} : { models: agent.models }),
+    ...(agent.pricing === undefined ? {} : { pricing: agent.pricing }),
     ...(agent.env === undefined ? {} : { env: agent.env }), ...(agent.without === undefined ? {} : { without: agent.without }),
     ...(agent.context === undefined || !Object.keys(agent.context).length ? {} : { context: agent.context }),
     ...(agent.options === undefined ? {} : { options: agent.options }) };
@@ -249,7 +279,7 @@ function syncMap(doc: Document, map: YAMLMap, entries: { key: string; originalKe
   if (map.flow && map.items.length === 0 && ordered.length > 0) map.flow = false;
   map.items = ordered;
 }
-export function writeAgentsDraft(draft: AgentsDraft): DraftResult<string> {
+export function writeAgentsDraft(draft: AgentsDraft, modelLists?: AgentModelLists): DraftResult<string> {
   const result = draftSettings(draft);
   if (!result.ok) return result;
   const doc: Document = parseDocument(draft.source);
@@ -259,6 +289,20 @@ export function writeAgentsDraft(draft: AgentsDraft): DraftResult<string> {
   if (!isMap(map)) return { ok: false, issues: [{ field: 'yaml', message: 'Expected an agents mapping' }] };
   const settings = Object.fromEntries(draft.agents.map(agent =>
     [agent.name, agentSettingOverrides(draftAdapter(agent)!, result.value[agent.name]!)]));
+  const previousDocument = doc.toJS();
+  const previousSettings = (draft.root ? previousDocument[draft.root] : previousDocument) as Record<string, unknown>;
+  for (const agent of draft.agents) {
+    const setting = settings[agent.name]!;
+    if (!agent.listed || !setting.models) continue;
+    const previous = agent.originalName && agentSettingSchemaFor(agent.originalName).safeParse(
+      previousSettings[agent.originalName]);
+    const adapter = draftAdapter(agent)!;
+    if (agent.name === agent.originalName && previous && previous.success &&
+      JSON.stringify(agentSettingOverrides(adapter, previous.data)) === JSON.stringify(setting)) continue;
+    const list = draftModelList(modelLists ? { ...agent, modelLists } : agent);
+    const newRows = list?.models.filter(({ id }) => !Object.hasOwn(setting.models!, id)) ?? [];
+    setting.models = { ...setting.models, ...Object.fromEntries(newRows.map(({ id }) => [id, {}])) };
+  }
   // Params need row identities for renamed keys. Synchronize them first, before the enclosing maps.
   for (const agent of draft.agents) {
     const written = settings[agent.name]!.params;

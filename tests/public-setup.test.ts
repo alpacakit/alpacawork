@@ -1,7 +1,7 @@
 
 
 import assert from 'node:assert/strict';
-import { after, before, test } from 'node:test';
+import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
 
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
@@ -17,7 +17,7 @@ import { publishRelease } from '@alpacawork/backend/test-dist/release/build.js';
 import { publicSetupSuite } from './helpers/public-setup-fixture.ts';
 
 const s = publicSetupSuite();
-const { fixture, publicFixture, hash, evidence } = s;
+const { fixture, hash, evidence } = s;
 
 test('new setup publishes before initialization, registers releases, and reuses the same release without reinitializing', { skip: process.platform !== 'linux' && 'runs a linux-x64-glibc fixture image (Koffi native)' }, async t => {
   const f = fixture(t); const preview = s.owner.inspectSetup(f.request);

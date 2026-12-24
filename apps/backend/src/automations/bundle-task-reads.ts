@@ -23,7 +23,7 @@ import { TASK_RECORD_COLUMNS, TASK_RECORD_JOINS, taskEvent } from '../control/ta
 import { withWaitingForPoint, waitingForOf, type TaskReadPoint } from '../control/waiting-for.js';
 import { boundedRunText } from '../runs/view.js';
 import {
-  automationTaskWriteConflict, evaluateAutomationTaskWrite, externalTaskCanRequest,
+  evaluateAutomationTaskWrite, externalTaskCanRequest,
   type AutomationTaskRow,
 } from './automation-task.js';
 import { wordsPrefix } from './bundle-events.js';
@@ -527,10 +527,6 @@ function readSdkRunCore(
     }
 
     if (isAutomationRun(requested)) {
-      // Only `agent` and `coordinator` runs are readable here (pre-enable `review` is never exposed).
-      if (requested.automation.kind !== 'agent' && requested.automation.kind !== 'coordinator') {
-        throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
-      }
       const { projectId } = requested.automation;
       if (projectId === null) {
         scope.authorizeProject(null, null);

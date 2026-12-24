@@ -1,12 +1,13 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { Icon } from "./icon";
 
 /**
  * A strut as high as the capitals of the words round it, over their baseline (text-box). First in a grid cell, it gives
- * the cell its baseline, and a mark centred in that cell centres on the capitals: TextMark, and the list's marks beside a
- * row's id (RowLines). A browser without text-box keeps the strut a whole line high and centres the marks on the line.
+ * the cell its baseline, and a mark centred in that cell centres on the capitals. A browser without text-box keeps the
+ * strut a whole line high and centres the marks on the line.
  */
-export function CapStrut({ className }: { className?: string }) {
+function CapStrut({ className }: { className?: string }) {
   return <span className={cn("cap-strut", className)} />;
 }
 
@@ -28,4 +29,9 @@ export function CapCentred({ className, children, ...props }: ComponentProps<"sp
 /** A mark beside words (who a History row was between, its arrow, an agent's logo before its name): CapCentred, unread. */
 export function TextMark({ className, children }: { className?: string; children: ReactNode }) {
   return <CapCentred aria-hidden="true" className={className}>{children}</CapCentred>;
+}
+
+/** After the words of a link that opens a file or a deliverable on this screen, as `↗` is after one that leaves it (base.css). */
+export function OpensHereMark() {
+  return <span aria-hidden="true" className="link-mark"><Icon name="externalLink" /></span>;
 }

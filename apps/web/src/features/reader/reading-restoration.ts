@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { noteReaderPlace, noteReaderPosition, noteReaderScroll, readerHistoryPosition, showingNavigation } from "@/state/reader-position";
 import { storedReaderTask, useViewStore, type ReaderPane } from "@/state/view-store";
+import type { ReaderPosition } from "@/state/history-step";
 import { isDisclosureMoving, onFoldSettled } from "@/components/ui/disclosure";
 import { tint } from "@/lib/motion";
 import { readerEventElement } from "./reader-event";
 import { onReadingMove } from "./reading-move";
-import { atHeldScrollLimit, cancelResetReadingScroll, resetReadingScroll, restoreHeldScrollLimit, takeResumedPlace, writeReadingScroll } from "./reading-position";
+import { atHeldScrollLimit, cancelResetReadingScroll, resetReadingScroll, takeResumedPlace, writeReadingScroll } from "./reading-position";
 import { cancelWorkAfterSend } from "./work-after-send";
 
 /** The file the view shows, if its pane shows one: what both a read request and "here" hold a file place to. */
 const shownFile = (view: ReturnType<typeof useViewStore.getState>) => view.reader.pane === "files" ? view.filePath?.path || null : null;
+
+/** How long the column's height must stand still before its end is taken as where a held position is put back. */
+const STILL_MS = 400;
 
 type ReadRequest = { moved: boolean; key: string; event: string | null; position: NonNullable<ReturnType<typeof readerHistoryPosition>> };
 
@@ -30,7 +34,10 @@ function isTaskRestoring(taskId: string) {
   for (const active of restoringByOwner.values()) if (active === taskId) return true;
   return false;
 }
-/** True while `useReaderRestoration` is placing a saved reading position for `taskId`. */
+/**
+ * True while `useReaderRestoration` is placing a saved reading position below the top for `taskId`: what stands above
+ * it has to be drawn first. A position at the top stands within the first screen, which is drawn as any opening is.
+ */
 export function useRestoringReading(taskId: string): boolean {
   return useSyncExternalStore(subscribeRestoring, () => isTaskRestoring(taskId), () => false);
 }
@@ -49,9 +56,9 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
   // The wait for the sizes of the records last put back: a newer one (a quick Back, Forward and Back) replaces it.
   const reported = useRef<{ sizes: ResizeObserver | null; frame: number } | null>(null);
   const restoringOwner = useRef<object>({});
-  const holdPlace = useCallback((key: string | null, taskId?: string) => {
+  const holdPlace = useCallback((key: string | null, position?: ReaderPosition) => {
     placing.current = key;
-    setRestoringTask(restoringOwner.current, key !== null ? taskId ?? null : null);
+    setRestoringTask(restoringOwner.current, key !== null && position && position.scroll > 0 ? position.task : null);
     const area = content.current;
     if (reported.current) { reported.current.sizes?.disconnect(); cancelAnimationFrame(reported.current.frame); reported.current = null; }
     if (key !== null) { area?.setAttribute("data-placing", ""); return; }
@@ -78,7 +85,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     noteReaderPlace();
     noteReaderPosition(original.position);
     original.moved = false;
-    holdPlace(original.key, original.position.task);
+    holdPlace(original.key, original.position);
     setAttempt(value => value + 1);
   }, [holdPlace]);
   const saveScroll = useCallback((scroll: number) => {
@@ -107,7 +114,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     const position = open && task && !resumed ? readerHistoryPosition(task, pane, shownPath) : null;
     request.current = position ? { moved: false, key: placeKey!,
       event: useViewStore.getState().event, position: { ...position } } : null;
-    holdPlace(request.current?.key ?? null, request.current?.position.task);
+    holdPlace(request.current?.key ?? null, request.current?.position);
     let cancelReset: (() => void) | null = null;
     if (resumed) {
       onStart(resumedTop > 0);
@@ -172,6 +179,8 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     // The reference followed from here, marked once it is drawn (it is counted inside the row the URL's event names,
     // the one it was read in).
     let marked = place.referenceId === undefined;
+    // The column's height while a held position waits at its end, and the wait for it to stand still.
+    let still: { height: number; timer: ReturnType<typeof setTimeout> } | null = null;
     // It is put back when it stands where it was read, whatever else it found on the way.
     const restore = () => {
       // Only the common move owner ends restoration for a person. Late acquisition must not put them back.
@@ -206,13 +215,22 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
       // Disclosure folds still change where that pixel falls. Their settled callback also retries restore.
       const unfolding = isDisclosureMoving(area);
       if (!marked || unfolding) return;
-      // Re-create the range of an already acquired report after leaving its pane cleared the old range.
-      if (place.heldRange && feed && acquired() && area.scrollTop < place.scroll - 1) restoreHeldScrollLimit(area, place.scroll);
-      if (Math.abs(area.scrollTop - place.scroll) <= 1 && acquired()) {
+      if (!acquired()) return;
+      const finish = () => {
         const body = reference?.closest<HTMLElement>("[data-turn-whole]");
         if (body && place.referenceScroll !== undefined) body.scrollTop = place.referenceScroll;
         settle();
-      }
+      };
+      if (Math.abs(area.scrollTop - place.scroll) <= 1) { finish(); return; }
+      // A held position stood in room lent under the end, and what it was lent for may be shorter now: that room is not
+      // lent again, and the column stands at its end. Rows still being drawn move the end, so it waits for a still height.
+      if (!place.heldRange || !feed || still?.height === area.scrollHeight) return;
+      clearTimeout(still?.timer);
+      still = { height: area.scrollHeight, timer: setTimeout(() => {
+        still = null;
+        // A fold under way is not still: its settled callback restores again.
+        if (request.current === original && placing.current === key && !isDisclosureMoving(area)) finish();
+      }, STILL_MS) };
     };
     const observer = new MutationObserver(restore);
     const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(restore);
@@ -224,7 +242,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     }, 30_000);
     let stopFolds: (() => void) | null = null;
     function stop() {
-      observer.disconnect(); sizes?.disconnect(); clearTimeout(cap);
+      observer.disconnect(); sizes?.disconnect(); clearTimeout(cap); clearTimeout(still?.timer);
       stopFolds?.(); stopFolds = null;
     }
     observer.observe(area, { childList: true, subtree: true, attributes: true });

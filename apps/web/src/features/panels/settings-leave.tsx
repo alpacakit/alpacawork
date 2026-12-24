@@ -2,16 +2,17 @@ import { createContext, useCallback, useContext, useLayoutEffect, useRef, useSta
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
-import { guardDialogLeave, type SettingsTab } from "@/state/dialog-store";
+import { guardDialogLeave, type DraftTab } from "@/state/dialog-store";
 import { desktopShell } from "@/lib/desktop-shell";
 import { useHoldReload } from "@/features/update/reload-holds";
 
-type Draft = { dirty: boolean; busy: boolean; tabs?: readonly SettingsTab[]; discard: () => void };
+/** `tabs`: the tabs of the open dialog the draft spans (the settings' or a project's); moving among them keeps it. */
+type Draft = { dirty: boolean; busy: boolean; tabs?: readonly DraftTab[]; discard: () => void };
 type ReadDraft = () => Draft;
 
 const SettingsLeave = createContext<{
   register: (read: ReadDraft) => () => void;
-  leave: (move: () => void, tab?: SettingsTab) => void;
+  leave: (move: () => void, tab?: DraftTab) => void;
 } | null>(null);
 
 export const useSettingsLeave = () => useContext(SettingsLeave);
@@ -42,7 +43,7 @@ export function SettingsDraftNavigation({ kind, children }: { kind: "settings" |
     drafts.current.add(read);
     return () => { drafts.current.delete(read); };
   }, []);
-  const leave = useCallback((move: () => void, tab?: SettingsTab) => {
+  const leave = useCallback((move: () => void, tab?: DraftTab) => {
     if (next) return;
     // A move within a draft's tabs retains that draft, even when its fields are split across tabs.
     const leaving = [...drafts.current].filter(read => !tab || !read().tabs?.includes(tab));
@@ -69,7 +70,7 @@ export function SettingsDraftNavigation({ kind, children }: { kind: "settings" |
       <DialogContent>
         <DialogHeading title={t("settings.leave.title")} description={t("settings.leave.description")} />
         <DialogBody>
-          <DialogFooter className="mt-0 flex-wrap border-t-0 pt-0 narrow:mt-0">
+          <DialogFooter className="flex-wrap">
             <Button type="button" onClick={dismiss}>{t("settings.leave.keepEditing")}</Button>
             <Button type="button" variant="outline" className="text-error" onClick={discard}>{t("settings.discard")}</Button>
           </DialogFooter>

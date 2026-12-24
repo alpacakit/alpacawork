@@ -1,5 +1,5 @@
 /** Request identities own screen records; no registration, timer or exclusive Task ownership replaces turns. */
-import { evidenceTest as test, rememberEvidenceWorkspace } from './helpers/failure-workspace.ts';
+import { evidenceTest as test } from './helpers/failure-workspace.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -14,7 +14,7 @@ import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinat
 import { deliveredMessages, dialoguesOf, messageForRun, outsideDialogues, resultsOf, sourceMessage } from
   '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { setMessageTasks } from '@alpacawork/backend/test-dist/coordinator/message-tasks.js';
-import { call, callerWorkspace, claudeConversation, post, run, conversationHeaders } from './coordinator-caller.fixture.ts';
+import { askUser, call, callerWorkspace, claudeConversation, post, run } from './coordinator-caller.fixture.ts';
 import { entry, task, time } from './helpers/fake-records.ts';
 
 const control = <T>(root: string, work: (db: DatabaseSync) => T): T => {
@@ -90,7 +90,7 @@ test('real CLI writes after a joined input keep explicit Request ownership and r
   const joined = w.screenRun({ words: 'Create B', session: null, running: false });
   joinInput(w.root, head, joined);
   const url = await w.start(); await w.startScreenRun(url, head);
-  const env = claudeConversation('screen');
+  const env = head.env;
   const args = (title: string, id: string, source?: string) => ['task', 'new', '--from-user', '--parent', w.project,
     '--title', title, '--op-id', id, ...(source === undefined ? [] : ['--source-request', source])];
   const a = await call(url, args('A', randomUUID()), env);
@@ -100,9 +100,14 @@ test('real CLI writes after a joined input keep explicit Request ownership and r
   assert.equal((await lastActor(b.task.id)).message, joined.requestId);
   assert.deepEqual(await call(url, bArgs, env), b);
   await assert.rejects(call(url, args('B', op, head.requestId), env), { code: 'idempotency_conflict' });
+  const turn = (id: string) => new CoordinatorConversation(w.root).read().turns.find(each => each.id === id)!;
+  const working = turn(head.requestId);
+  assert.equal(working.result, null);
+  assert.deepEqual(working.written!.map(write => write.task), [a.task.id], 'what it has written shows before it ends');
   const invalid = await run(url, args('Invalid source', randomUUID(), randomUUID()), env);
   assert.equal(JSON.parse(invalid.stderr).error.code, 'invalid_input');
   w.end(head);
+  assert.deepEqual([turn(head.requestId).written, turn(head.requestId).result!.writes], [undefined, working.written]);
   assert.deepEqual(await call(url, bArgs, env), b, 'an ended screen Run can replay its immutable receipt');
   const result = control(w.root, db => resultsOf(db, [head.requestId, joined.requestId]));
   assert.deepEqual(result.get(head.requestId)!.writes.map(write => write.task), [a.task.id]);
@@ -120,7 +125,7 @@ test('an ordinary screen reply with no write has an empty successful result', as
 test('input validation and authorization failures on an existing Task preserve their actual Problem on the screen Request', async t => {
   const w = callerWorkspace(t), head = w.screenRun({ words: `Update ${w.project}`, session: 'screen' });
   const url = await w.start(); await w.startScreenRun(url, head);
-  const headers = conversationHeaders('screen');
+  const headers = head.headers;
   const invalid = await post(url, '/api/commands/task/update', { task: w.project, title: 'Missing expected hash' }, headers);
   assert.equal(invalid.status, 400);
   const opId = randomUUID();
@@ -146,7 +151,7 @@ test('an HTTP operation waiting across a same-session Run change records its ref
     return original.apply(this, args);
   });
   const pending = post(url, '/api/commands/task/update', { task: w.project, title: 'Must not reach B', expectedTaskHash: shown.hash },
-    { ...conversationHeaders('shared-screen'), 'X-Alpacawork-Op-Id': opId });
+    { ...head.headers, 'X-Alpacawork-Op-Id': opId });
   await admitted;
   try {
     w.end(head);
@@ -155,7 +160,7 @@ test('an HTTP operation waiting across a same-session Run change records its ref
     finally { runs.close(); }
   } finally { release(); }
   const rejected = await pending;
-  assert.equal(rejected.status, 403); assert.equal(rejected.body.error.reason.kind, 'coordinator_run_changed');
+  assert.equal(rejected.status, 403); assert.equal(rejected.body.error.reason.kind, 'coordinator_run_not_running');
   const results = control(w.root, db => resultsOf(db, [head.requestId, next.requestId]));
   assert.deepEqual(results.get(head.requestId), { writes: [], refused: [{ task: w.project, ...rejected.body.error }], automations: [] });
   assert.deepEqual(results.get(next.requestId), { writes: [], refused: [], automations: [] });
@@ -182,7 +187,7 @@ test('a refused mutation and later async mutation keep their separate Request re
     if (input.title === 'Block B') { bEntered(); await gateB; }
     return original.apply(this, args);
   });
-  const headers = conversationHeaders('audit-race');
+  const headers = head.headers;
   const first = post(url, '/api/commands/task/update', { task: a.id, title: 'Reject A', expectedTaskHash: a.hash }, headers);
   await aStarted;
   const second = post(url, '/api/commands/task/update', { task: b.id, title: 'Block B', expectedTaskHash: b.hash }, headers);
@@ -211,7 +216,7 @@ test('an admitted refusal survives quiesce and drained observes its durable Prob
       { reason: { kind: 'task_changed_reload_before_review' } });
   });
   const first = post(url, '/api/commands/task/update', { task: task.id, title: 'Rejected', expectedTaskHash: task.hash },
-    conversationHeaders('audit-quiesce'));
+    head.headers);
   await started;
   let drainedReturned = false, savedWhenDrained = 0;
   const draining = fetch(new URL('/api/runtime/quiesce', url), { method: 'POST' }).then(response => {
@@ -239,7 +244,7 @@ test('an already delivered reply reference remains readable while another input 
     SELECT ?,attempt_id,?,?,'uncertain',0,'{}' FROM run_attempts WHERE run_no=?`)
     .run(inputId, Number(pending.id.slice(1)), 'a'.repeat(64), Number(head.id.slice(1))));
   const url = await w.start(); await w.startScreenRun(url, head);
-  const reply = await call(url, ['coordinator', 'reply', 'get', '--message', source.requestId], claudeConversation('reply-head'));
+  const reply = await call(url, ['coordinator', 'reply', 'get', '--message', source.requestId], head.env);
   assert.equal(reply.text, 'Original full answer', 'pending B cannot revoke the already delivered reference of A');
   control(w.root, db => {
     assert.equal(db.prepare('SELECT state FROM run_inputs WHERE input_id=?').get(inputId)!.state, 'uncertain',
@@ -252,7 +257,7 @@ test('message result lookup uses indexes for both disjoint canonical authors',as
   const w=callerWorkspace(t),screen=w.screenRun({words:'Index result source',session:'indexed'});
   const original=DatabaseSync.prototype.prepare,plans:string[][]=[];
   t.mock.method(DatabaseSync.prototype,'prepare',function(this:DatabaseSync,sql:string){
-    if(sql.startsWith('SELECT id,request_id,task FROM (')){
+    if(sql.startsWith('SELECT id,request_id,task,words FROM (')){
       const explain=original.call(this,'EXPLAIN QUERY PLAN '+sql);plans.push(explain.all(JSON.stringify([screen.requestId]),JSON.stringify([screen.requestId])).map(row=>String(row.detail)));
     }
     return original.call(this,sql);
@@ -294,31 +299,109 @@ test('an answer offers its steps when its Run began one, even when an unreadable
   assert.equal(turns.find(turn => turn.id === quiet.requestId)?.workedBy, undefined);
 });
 
+const outsideActor = (conversationId: string, quote?: string, provider: 'claude' | 'codex' = 'claude') => ({
+  actor: { kind: 'main' as const, provider, conversationId, ...(quote === undefined ? {} : { quote }) },
+});
+const relayedWords = (target: Parameters<typeof outsideDialogues>[0], heard?: readonly number[]) =>
+  outsideDialogues(target, heard).map(({ messageId, words }) => [messageId, words]);
+
 test('an outside conversation relaying one thing said with several quoted writes shows it once', () => {
-  const said = (conversationId: string, quote?: string, provider: 'claude' | 'codex' = 'claude') => ({ actor: { kind: 'main' as const,
-    provider, conversationId, ...(quote === undefined ? {} : { quote }) } });
   const relayed = task('T1', { log: [
-    entry('L1', 1, { kind: 'created', ...said('C1', 'Fix it') }),
-    entry('L2', 2, { kind: 'responsible_changed', ...said('C1', 'Fix it') }),
-    entry('L3', 3, { kind: 'body_updated', ...said('C1') }),
-    entry('L4', 4, { kind: 'request_accepted', ...said('C1', 'Fix it') }),
+    entry('L1', 1, { kind: 'created', ...outsideActor('C1', 'Fix it') }),
+    entry('L2', 2, { kind: 'responsible_changed', ...outsideActor('C1', 'Fix it') }),
+    entry('L3', 3, { kind: 'body_updated', ...outsideActor('C1') }),
+    entry('L4', 4, { kind: 'request_accepted', ...outsideActor('C1', 'Fix it') }),
     entry('L5', 5, { kind: 'linked' }),
-    entry('L6', 6, { kind: 'body_updated', ...said('C1', 'Fix it') }),
+    entry('L6', 6, { kind: 'body_updated', ...outsideActor('C1', 'Fix it') }),
     entry('L7', 7, { kind: 'reported', title: 'Fixed' }),
-    entry('L8', 8, { kind: 'body_updated', ...said('C1', 'Fix it') }),
-    entry('L9', 9, { kind: 'body_updated', ...said('C1', 'And the title') }),
-    entry('L10', 10, { kind: 'body_updated', ...said('C1', 'And the title', 'codex') }),
-    entry('L11', 11, { kind: 'request_accepted', ...said('C1', 'Only a request') }),
-    entry('L12', 12, { kind: 'body_updated', ...said('C1', 'Shorter') }),
-    entry('L14', 14, { kind: 'body_updated', ...said('C1', 'Shorter') }),
-    entry('L15', 15, { kind: 'reported', title: 'Its own note', ...said('C1') }),
-    entry('L16', 16, { kind: 'body_updated', ...said('C1', 'Shorter') }),
-    entry('L17', 17, { kind: 'body_updated', ...said('C1', 'Again') }),
-    entry('L18', 18, { kind: 'body_updated', ...said('C1', 'Again') }),
+    entry('L8', 8, { kind: 'body_updated', ...outsideActor('C1', 'Fix it') }),
+    entry('L9', 9, { kind: 'body_updated', ...outsideActor('C1', 'And the title') }),
+    entry('L10', 10, { kind: 'body_updated', ...outsideActor('C1', 'And the title', 'codex') }),
+    entry('L11', 11, { kind: 'request_accepted', ...outsideActor('C1', 'Only a request') }),
+    entry('L12', 12, { kind: 'body_updated', ...outsideActor('C1', 'Shorter') }),
+    entry('L14', 14, { kind: 'body_updated', ...outsideActor('C1', 'Shorter') }),
+    entry('L15', 15, { kind: 'reported', title: 'Its own note', ...outsideActor('C1') }),
+    entry('L16', 16, { kind: 'body_updated', ...outsideActor('C1', 'Shorter') }),
+    entry('L17', 17, { kind: 'body_updated', ...outsideActor('C1', 'Again') }),
+    entry('L18', 18, { kind: 'body_updated', ...outsideActor('C1', 'Again') }),
   ] });
   // A screen message or its answer between two writes is something heard, as a record that says something is; one at
   // the same instant as a write cannot be ordered, so the words show again.
-  assert.deepEqual(outsideDialogues(relayed, [Date.parse(time(13)), Date.parse(time(17))]).map(({ messageId, words }) => [messageId, words]),
+  assert.deepEqual(relayedWords(relayed, [Date.parse(time(13)), Date.parse(time(17))]),
     [['L1', 'Fix it'], ['L8', 'Fix it'], ['L9', 'And the title'], ['L10', 'And the title'], ['L12', 'Shorter'], ['L14', 'Shorter'],
       ['L16', 'Shorter'], ['L17', 'Again'], ['L18', 'Again']]);
+});
+
+test('outsideDialogues suppresses duplicate Dialogues when a quoted answer owns the same user words', () => {
+  const answered = task('T1', { log: [
+    // An earlier utterance remains in `said` so later answers cannot accidentally pop an unrelated Dialogue.
+    entry('U0', 1, { kind: 'body_updated', ...outsideActor('C1', '0-Earlier') }),
+    entry('R0', 2, { kind: 'reported', title: 'Question asked' }),
+    // A quoted answer alone displays its own quote and must not emit a separate Dialogue.
+    entry('A1', 3, { kind: 'answered', questionId: 'Q1', ...outsideActor('C1', '1-Option A') }),
+    // A following write relaying the same words must not emit a Dialogue either.
+    entry('U1', 4, { kind: 'body_updated', ...outsideActor('C1', '1-Option A') }),
+    // A preceding write relaying the same words has its provisional Dialogue retracted once answered arrives,
+    // and a second quoted answer with the same words must not pop an earlier utterance's Dialogue.
+    entry('U2', 5, { kind: 'body_updated', ...outsideActor('C1', '2-Option B') }),
+    entry('A2', 6, { kind: 'answered', questionId: 'Q2', ...outsideActor('C1', '2-Option B') }),
+    entry('A2b', 7, { kind: 'answered', questionId: 'Q2b', ...outsideActor('C1', '2-Option B') }),
+    // Separate utterances with the same text separated by another record keep the earlier Dialogue.
+    entry('U3', 8, { kind: 'body_updated', ...outsideActor('C1', '1-Option A') }),
+    entry('R1', 9, { kind: 'reported', title: 'Next question' }),
+    entry('A3', 10, { kind: 'answered', questionId: 'Q3', ...outsideActor('C1', '1-Option A') }),
+    // An unquoted answer does not carry the user's words, so an earlier quoted write keeps its Dialogue.
+    entry('U4', 11, { kind: 'body_updated', ...outsideActor('C1', '3-Option C') }),
+    entry('A4', 12, { kind: 'answered', questionId: 'Q4', ...outsideActor('C1') }),
+  ] });
+  assert.deepEqual(relayedWords(answered), [['U0', '0-Earlier'], ['U3', '1-Option A'], ['U4', '3-Option C']]);
+});
+
+test('answering a question via screen Run token or outside coordinator quote does not duplicate History entries', async t => {
+  type HistoryEvent = { kind: string; id: string; answers?: string; author?: { kind: string }; message?: string; quote?: string; turn?: { key: string; part: string } };
+  const w = callerWorkspace(t);
+  const first = await askUser(w.root, w.project, 'claude');
+  const second = await askUser(w.root, w.project, 'claude');
+  const head = w.screenRun({ words: '1-Option A', session: null,
+    answers: [{ task: first.task, question: first.question }] });
+  const url = await w.start();
+  await w.startScreenRun(url, head);
+
+  const answerQuestion = (target: { task: string; question: string }, name: string, text: string, env: NodeJS.ProcessEnv, extra: string[] = []) =>
+    call(url, ['task', 'answer', '--task', target.task, '--question', target.question, '--instruction-file', w.file(name, text), ...extra], env);
+  const historyEvents = async (taskId: string): Promise<HistoryEvent[]> =>
+    (await (await fetch(new URL(`/api/task/history?task=${taskId}&mode=latest`, url))).json()).events;
+
+  // Screen coordinator with only ALPACAWORK_COORDINATOR_TOKEN (no provider session env), omitting --source-request
+  // and explicitly linking the message via coordinator message set.
+  await answerQuestion(first, 'screen-answer.txt', '1-Option A', head.env);
+  await call(url, ['coordinator', 'message', 'set', '--message', head.requestId, '--tasks', first.task], head.env);
+  w.end(head, 'succeeded', 'Answered the question.');
+
+  const firstEvents = await historyEvents(first.task);
+  const screenDialogue = firstEvents.find(e => e.kind === 'dialogue' && e.id === head.requestId);
+  const screenAnswer = firstEvents.find(e => e.kind === 'answer' && e.answers === first.question);
+  assert.ok(screenDialogue, 'screen dialogue is recorded');
+  assert.ok(screenAnswer, 'screen answer is recorded');
+  assert.equal(screenAnswer.author?.kind, 'main');
+  assert.equal(screenAnswer.message, head.requestId);
+  assert.equal(screenDialogue.turn?.key, head.requestId);
+  assert.equal(screenDialogue.turn?.part, 'ask');
+  assert.equal(screenAnswer.turn?.key, head.requestId, 'screen dialogue and answer share one turn so History folds them');
+
+  // Outside coordinator quoting the user's answer across an update and task answer.
+  const outsideEnv = claudeConversation('outside-answer-session');
+  const taskBefore = await call(url, ['task', 'get', '--task', second.task], outsideEnv);
+  const valuesFile = w.file('outside-values.json', JSON.stringify({ notes: 'Recorded preference' }));
+  await call(url, ['task', 'update', '--task', second.task, '--values-file', valuesFile,
+    '--expected-task-hash', taskBefore.task.hash, '--quote', '1-Option B'], outsideEnv);
+  await answerQuestion(second, 'outside-answer.txt', '1-Option B', outsideEnv, ['--quote', '1-Option B']);
+
+  const secondEvents = await historyEvents(second.task);
+  const outsideDialoguesFound = secondEvents.filter(e => e.kind === 'dialogue');
+  const outsideAnswers = secondEvents.filter(e => e.kind === 'answer' && e.answers === second.question);
+  assert.equal(outsideDialoguesFound.length, 0, 'quoted outside answer must not also emit a dialogue row');
+  assert.equal(outsideAnswers.length, 1);
+  assert.equal(outsideAnswers[0]!.author?.kind, 'main');
+  assert.equal(outsideAnswers[0]!.quote, '1-Option B');
 });

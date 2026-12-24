@@ -1,7 +1,4 @@
-import { useVisibleTaskTab } from "../inbox/desk-tabs";
-import { iconForFile } from "../inbox/side-preview";
 import { baseName } from "@/domain/task-files";
-import { useViewStore } from "@/state/view-store";
 import { useContext, useEffect, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -22,8 +19,12 @@ import {
   type DeliverableFrameOverride,
   type DeliverableSlideKey,
 } from "./deliverable-view";
+import { DeliverableTabLink } from "./DeliverableTabLink";
+import { useDeliverableDeskView } from "./deliverable-desk-view";
 import { DeliverableModeToggle } from "./DeliverableModeToggle";
-import { DeliverableOpenActions } from "./DeliverableOpenActions";
+import { NG_NOTE_PRESS } from "./deliverable-look";
+import { EmbedFrame } from "./EmbedFrame";
+import { FrameOpenActions } from "./FrameOpenActions";
 import { DeliverableChangeStack, DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
 import { useImageViewer } from "./ImageSlider";
 import { deliverableFrameKey, MarkdownGallery } from "./markdown-gallery";
@@ -49,11 +50,6 @@ type Props = {
   occurrence?: number;
 };
 
-// Structured two-band surface matching DeliverableStage and SourceCode: a hairline-delimited header for
-// identity and mode switching, over a quiet content body so media and prose never compete with chrome.
-const SHELL = "flex min-w-0 flex-col overflow-hidden rounded-(--inbox-r-md) border border-line bg-lit";
-const CAPTION = "m-0 min-w-0 flex-1 text-sm font-semibold wrap-anywhere text-ink";
-
 /**
  * Compact inline/card deliverable preview for Markdown embeds; expanding routes directly
  * to the center deliverable tab without opening a modal dialog.
@@ -70,10 +66,6 @@ export function DeliverableFrame(props: Props) {
   const gallery = useContext(MarkdownGallery);
   const { open: openViewer, viewer } = useImageViewer();
   const id = props.deliverable;
-  const selected = useViewStore((state) => state.selected);
-  const { entry: shown } = useVisibleTaskTab(props.inHistory ? selected : undefined,
-    (ref) => ref.kind === "deliverable" && ref.deliverableId === id ? true : undefined);
-  const showing = shown?.at;
   const frameKey = props.mediaKey !== undefined && props.occurrence !== undefined
     ? deliverableFrameKey(props.mediaKey, props.occurrence)
     : null;
@@ -141,8 +133,19 @@ export function DeliverableFrame(props: Props) {
     noFileChanges,
     wholeParts,
     taskId,
+    chosen,
+    comparisonSummary,
   } = frame;
 
+  const against = againstOverride ?? props.against;
+  const opened = {
+    version: current?.number,
+    mode: modeOverride ?? props.show ?? (against ? "compare" : undefined),
+    against,
+    part: props.part,
+  } as const;
+  const openShownTab = useDeliverableDeskView(id, frame, opened,
+    props.inHistory && props.size === "inline" ? "reference" : null);
   const { review, previous } = useDeliverableReviews(id, current?.number, {
     task: taskId,
     base: isComparing ? base : undefined,
@@ -150,7 +153,7 @@ export function DeliverableFrame(props: Props) {
   });
 
   const caption = props.caption?.trim();
-  if (showing && props.size === "inline") {
+  if (openShownTab) {
     const title = lead ?? (name || caption || id);
     const singleFile = (props.part || wholeParts.length === 1) ? part?.path : null;
     const fileName = singleFile ? baseName(singleFile) : undefined;
@@ -159,52 +162,19 @@ export function DeliverableFrame(props: Props) {
       : lead && name && name !== title
         ? name
         : current ? t("deliverable.version", { n: current.number }) : undefined;
-    return (
-      <button
-        type="button"
-        data-deliverable-shown={id}
-        className={cn(
-          "@container/deliverable-shown flex w-full min-w-0 cursor-pointer items-center gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-line bg-lit px-(--inbox-sp-3) py-(--inbox-sp-2) text-left hover:bg-hover",
-          props.className,
-        )}
-        onClick={() => openInboxDeliverable(selected, id, { version: props.version, mode: props.show, against: props.against, part: props.part })}
-      >
-        <Icon name={singleFile ? iconForFile(singleFile) : "file"} className="size-(--inbox-list-icon) flex-none text-muted" />
-        <span className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2)">
-          <span className="min-w-0 cap-truncate text-sm font-medium text-ink">{title}</span>
-          {detail && (
-            <span data-deliverable-shown-detail="" className={cn("min-w-0 cap-truncate text-xs text-muted @max-[30rem]/deliverable-shown:hidden", fileName && detail === fileName && "font-mono")}>
-              {detail}
-            </span>
-          )}
-        </span>
-        <span className="shrink-0 cap-box text-xs font-medium text-muted">{t("deliverable.shownInTab")}</span>
-      </button>
-    );
+    return <DeliverableTabLink id={id} title={title} detail={detail} file={singleFile} className={props.className}
+      onOpen={openShownTab} />;
   }
   if (!data) {
     return (
-      <section data-deliverable-frame="" aria-label={caption || id} aria-busy={read.isPending || undefined} className={cn(SHELL, props.className)}>
-        {caption && (
-          <div data-frame-header="" className="border-b border-line px-(--inbox-sp-3) py-(--inbox-sp-2)">
-            <p data-frame-caption="" className={CAPTION}>{caption}</p>
-          </div>
-        )}
-        <div data-frame-body="" className="p-(--inbox-sp-3)">
-          {read.isPending
-            ? <RegionSkeleton shape="picture" />
-            : <ReadFailure error={read.error} what={t("deliverable.readFailed")} retry={() => read.refetch()} />}
-        </div>
-      </section>
+      <EmbedFrame data-deliverable-frame="" aria-label={caption || id} aria-busy={read.isPending || undefined} caption={caption} className={props.className}>
+        {read.isPending
+          ? <RegionSkeleton shape="picture" />
+          : <ReadFailure error={read.error} what={t("deliverable.readFailed")} retry={() => read.refetch()} />}
+      </EmbedFrame>
     );
   }
 
-  const opened = {
-    version: current?.number,
-    mode: modeOverride ?? props.show ?? (againstOverride ?? props.against ? "compare" : undefined),
-    against: againstOverride ?? props.against,
-    part: props.part,
-  };
   const compareBaseOptions = resolveCompareBaseOptions(current);
   const reasons = [...previous.ngVerdicts, ...review.ngVerdicts];
   const heading = lead ?? name;
@@ -266,69 +236,64 @@ export function DeliverableFrame(props: Props) {
   };
 
   return (
-    <section
+    <EmbedFrame
       data-deliverable-frame=""
       data-deliverable-view={mode}
       aria-label={heading}
-      className={cn(SHELL, props.className)}
-    >
-      <header data-frame-header="" className="flex flex-col gap-(--inbox-sp-2) border-b border-line px-(--inbox-sp-3) py-(--inbox-sp-2)">
-        <div className="flex min-w-0 items-center gap-(--inbox-sp-2)">
-          <p data-frame-caption="" className={CAPTION}>{heading}</p>
-          <div className="ms-auto flex shrink-0 items-center gap-(--inbox-sp-1)">
-            {current && data.latest && current.number !== data.latest && (
-              <Button
-                type="button"
-                variant="quiet"
-                className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) shrink-0 px-(--inbox-sp-1) text-xs whitespace-nowrap text-muted underline hover:text-ink"
-                onClick={() => openInboxDeliverable(taskId || undefined, id, { ...opened, version: data.latest ?? undefined })}
-              >
-                {t("deliverable.latest", { n: data.latest })}
-              </Button>
-            )}
-            <DeliverableOpenActions
-              name={name}
-              onOpenInTab={() => openInboxDeliverable(taskId || undefined, id, opened)}
-              onOpenMaximized={() => openInboxDeliverable(taskId || undefined, id, { ...opened, maximize: true })}
-            />
-          </div>
-        </div>
-        {showModes && (
-          <DeliverableModeToggle
-            availableModes={availableModes}
-            mode={mode}
-            onSelect={next => {
-              if (next === "compare") expandMobileSheetIfNarrow();
-              updateOverride({ mode: next });
-            }}
-          />
-        )}
-      </header>
-      <div
-        data-frame-body=""
-        data-frame-doc-open={canTapBodyToOpen || undefined}
-        onClick={canTapBodyToOpen ? openDocumentOnBodyClick : undefined}
-        className={cn("flex min-w-0 flex-col gap-(--inbox-sp-3) p-(--inbox-sp-3)", canTapBodyToOpen && "cursor-pointer")}
-      >
-        {!lead && current?.change && <p className="m-0 text-xs text-muted">{current.change}</p>}
-        {reasons.map(v => (
+      caption={heading}
+      className={props.className}
+      actions={<>
+        {current && data.latest && current.number !== data.latest && (
           <Button
-            key={`${v.task}:${v.item}:${v.seq}:${v.version}`}
             type="button"
             variant="quiet"
+            size="note"
+            className="touch-target-y shrink-0"
+            onClick={() => openInboxDeliverable(taskId || undefined, id, { ...opened, version: data.latest ?? undefined })}
+          >
+            {t("deliverable.latest", { n: data.latest })}
+          </Button>
+        )}
+        <FrameOpenActions
+          name={name}
+          onOpenInTab={() => openInboxDeliverable(taskId || undefined, id, opened)}
+          onOpenMaximized={() => openInboxDeliverable(taskId || undefined, id, { ...opened, maximize: true })}
+        />
+      </>}
+      modes={showModes && (
+        <DeliverableModeToggle
+          availableModes={availableModes}
+          mode={chosen.mode}
+          onSelect={next => {
+            if (next === "compare") expandMobileSheetIfNarrow();
+            updateOverride({ mode: next });
+          }}
+        />
+      )}
+      body={{
+        "data-frame-doc-open": canTapBodyToOpen || undefined,
+        onClick: canTapBodyToOpen ? openDocumentOnBodyClick : undefined,
+        className: canTapBodyToOpen ? "cursor-pointer" : undefined,
+      }}
+    >
+        {!lead && current?.change && <p className="m-0 text-xs text-muted">{current.change}</p>}
+        {reasons.map(v => (
+          <button
+            key={`${v.task}:${v.item}:${v.seq}:${v.version}`}
+            type="button"
             onClick={() => openInboxCheck(v.task, v.item, v.seq)}
-            className="min-h-(--inbox-ctrl-h) rounded-(--inbox-r-sm) bg-verdict-ng-wash px-(--inbox-sp-2) py-(--inbox-sp-2) text-left whitespace-normal text-ink hover:bg-verdict-ng-wash-hover narrow:min-h-11 pointer-coarse:min-h-11"
+            className={cn(NG_NOTE_PRESS, "flex min-h-(--control) items-center gap-2 text-sm narrow:min-h-11 pointer-coarse:min-h-11")}
           >
             {/* Two lines tell why; the whole reason is one press away, so frames of one version do not repeat a long block. */}
             <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere">
-              <span className="mr-1.5 inline-flex items-center gap-1 align-middle text-xs font-semibold text-(--sent-back)">
+              <span className="me-1.5 inline-flex items-center gap-1 align-middle text-xs font-semibold text-(--sent-back)">
                 <VerdictSquare kind="ng" />
                 {isComparing && t("deliverable.version", { n: v.version })} {t("deliverable.verdictNg")}
               </span>
               {v.note || v.text}
             </span>
             <Icon name="right" className="size-3.5 shrink-0 text-soft" />
-          </Button>
+          </button>
         ))}
         {/* A comparison that cannot be read says so and leaves the version already shown in place. */}
         {isComparing && base && comparison.error && (
@@ -341,7 +306,8 @@ export function DeliverableFrame(props: Props) {
             fromVersion={base}
             toVersion={current.number}
             pair={pair}
-            summary={comparison.data?.summary ?? null}
+            summary={comparisonSummary}
+            chosenBase={chosen.base}
             fileUnchanged={noFileChanges}
             unchangedParts={wholeParts}
             onOpenWholePart={label => openInboxDeliverable(taskId || undefined, id, { version: current.number, mode: "whole", part: label })}
@@ -384,8 +350,7 @@ export function DeliverableFrame(props: Props) {
         ) : !current ? (
           <Message tone="empty" size="line" title={data.deliverable.note || t("deliverable.noVersion")} />
         ) : null}
-      </div>
       {viewer}
-    </section>
+    </EmbedFrame>
   );
 }

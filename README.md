@@ -139,4 +139,4 @@ In a terminal, `alpacawork open` also opens it.
 
 ## License
 
-[MIT License](LICENSE)
+[MIT License](LICENSE). The alpacawork-betterreport skill bundles [@resvg/resvg-wasm](https://www.npmjs.com/package/@resvg/resvg-wasm) under the [Mozilla Public License 2.0](skills/alpacawork-betterreport/scripts/vendor/resvg-wasm/LICENSE).

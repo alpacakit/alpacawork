@@ -4,7 +4,7 @@ import { isRunMoving } from '@alpacawork/contract/run';
 import { Icon } from '@/components/ui/icon';
 import { useReaderPeople, useWriteDisabled } from '@/data/queries';
 import type { Task } from '@/data/types';
-import { markTool, useRowTool, useTaskActionSlot, type ActionLook } from '@/features/coordinator/task-action-slot';
+import { markTool, useRowTool, type ActionLook } from '@/features/coordinator/task-action-slot';
 import { crewOf } from '@/domain/people';
 import { stateChoices } from '@/domain/tasks';
 import { cn } from '@/lib/utils';
@@ -30,7 +30,7 @@ function useDoneAction(task: Task) {
 }
 
 /**
- * Done reports the task done directly, with the original Task's versions and the default title and body
+ * Done completes the task directly, with the original Task's versions
  * (useTaskReport); another Task's reader stays put. It is a tool in the conversation's action row (TaskActions).
  * On its way it turns its mark; accepted, it turns green until the finished task takes it away. Neither takes a second
  * press, nor does a press while the answered reader is leaving (it would land on the next task). A refusal is told where
@@ -48,16 +48,12 @@ export function ReviewApprove({ task, look }: { task: Task; look: ActionLook }) 
   const version = useShownTaskVersion(task.id);
   const steady = useSteadyControl(!ready, () => version);
   const tool = useRowTool();
-  const inThread = useTaskActionSlot(state => state.inThread);
   const sending = report.completion === 'pending';
   const accepted = report.completion === 'confirmed';
-  // Fill the mark on a phone and the labeled action in the conversation's foot.
-  const className = look === 'mark' || inThread
-    ? cn(tool, look === 'mark' && markTool, "border-ink bg-ink text-lit hover:bg-ink/85 hover:text-lit",
-      accepted && "border-done bg-done disabled:opacity-100")
-    : cn(tool, accepted && "border-done text-done disabled:opacity-100");
+  // The same outline tool on every screen; a phone shows only its mark.
+  const className = cn(tool, look === 'mark' && markTool, accepted && "border-done text-done disabled:opacity-100");
   return <button type="button" data-task-done data-sending={sending || undefined} data-accepted={accepted || undefined}
-    aria-label={t('coordinatorCard.complete')} title={t('coordinatorCard.completeHint', { id: task.id })} aria-busy={sending || undefined}
+    aria-label={t('coordinatorCard.done')} title={t('coordinatorCard.completeHint', { id: task.id })} aria-busy={sending || undefined}
     disabled={steady.disabled || sending || accepted} className={className}
     onClick={steady.press(() => { if (!readerActionsHeld()) void report.complete(); })}>
     <Icon name={sending ? 'pending' : 'check'} className={cn("size-4 flex-none", sending && "animate-spin")} />{look !== 'mark' && <span className="cap-box">{t('coordinatorCard.done')}</span>}

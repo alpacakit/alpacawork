@@ -22,7 +22,6 @@ import { agentEnvironment } from '@alpacawork/backend/test-dist/runs/env.js';
 import { isProcessUnit, processUnit } from '@alpacawork/backend/test-dist/runs/launch-agent.js';
 import { closeLaunches, launch, settleTransaction } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { openRunFile } from '@alpacawork/backend/test-dist/runs/files.js';
-import { manageRun } from '@alpacawork/backend/test-dist/runs/manager.js';
 import { requestStop } from '@alpacawork/backend/test-dist/runs/entry.js';
 import { readRunActivity } from '@alpacawork/backend/test-dist/runs/activity.js';
 import { attemptOf, blockedInvocations, coordinatorCwd, inspectExecution, planInputs,
@@ -31,7 +30,7 @@ import { EventJournal, executionFolder, identityOf, names } from '@alpacawork/ba
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
 import { recoverExecution } from '@alpacawork/backend/test-dist/runs/recovery.js';
 import { reconcileCompletedRunFiles } from '@alpacawork/backend/test-dist/runs/gc.js';
-import { deliveredMessages, dialoguesOf } from '@alpacawork/backend/test-dist/coordinator/messages.js';
+import { deliveredMessages } from '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { readControlTree } from './helpers/control-tree.ts';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { alive, fake, now, receipts, setup, until } from './runs-runtime.fixture.ts';
@@ -424,7 +423,8 @@ test('a coordinator agent gets the workspace but no Run identity or credential, 
   const message = h.createCoordinator({ environment: true });
   const expected = agentEnvironment(process.env, h.path, undefined, message.launch.env);
   await h.tick(); await h.waitState(message, 'succeeded');
-  assertEnvironment(JSON.parse(h.store.getText(message.id)!.result!), { ...expected, PWD: coordinatorCwd(h.root), ALPACAWORK_WORKSPACE: h.root });
+  assertEnvironment(JSON.parse(h.store.getText(message.id)!.result!), { ...expected, PWD: coordinatorCwd(h.root), ALPACAWORK_WORKSPACE: h.root,
+    ALPACAWORK_COORDINATOR_TOKEN: `${message.id}:${issueRunCredential(h.root, message.id)}` });
   const receipt = receipts(h.root).find(item => item.prompt.endsWith(JSON.stringify({ environment: true })));
   assert.equal(receipt?.cwd, coordinatorCwd(h.root));
 });

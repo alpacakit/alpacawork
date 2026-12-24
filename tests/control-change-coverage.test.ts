@@ -3,7 +3,6 @@ import { recordCoordinatorLimitRefusal } from '@alpacawork/backend/test-dist/aut
 import { bundleHookChange, bundleLifecycle, bundleVersion, prepareAutomationVersion, readBundleAutomation, saveBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
 import { BundleEngine } from '@alpacawork/backend/test-dist/automations/bundle-engine.js';
-import { BundleReviews } from '@alpacawork/backend/test-dist/automations/bundle-review.js';
 import { bundleRunsPage, closeRehearsalBundleRuns, enqueueBundleRun, pruneBundleHistory, settleBundleRun, settleFolderWrite } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { BundleRuntime, stopBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import { acceptSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
@@ -15,7 +14,6 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { stringify } from 'yaml';
 import { ChangeLog, ControlStore, keepControlChanges, touch } from '@alpacawork/db';
 import { Problem, PROBLEM_CODE, digestBytes } from '@alpacawork/core';
 import { DEFAULT_SCHEMA, DEFAULT_LIMITS } from '@alpacawork/contract';
@@ -26,7 +24,8 @@ import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
-import { writeFieldDef, deleteFieldDef, writeProjectSchema, writeTaskValues } from '@alpacawork/backend/test-dist/control/task-values-store.js';
+import { writeFieldDef, deleteFieldDef, writeProjectSchema } from '@alpacawork/backend/test-dist/control/task-values-store.js';
+import { writeTaskValues } from './helpers/task-values.ts';
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { linkDeliverable, recordVerdictVersions } from '@alpacawork/backend/test-dist/control/deliverable-checks.js';
 import { runNumber } from '@alpacawork/contract/run';
@@ -43,11 +42,16 @@ import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-setting
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
 import { EventJournal, executionFolder, identityOf, messageName } from '@alpacawork/backend/test-dist/runs/execution-files.js';
 import { claimCompaction, latestCompactions, requestCompaction, settleCompaction } from '@alpacawork/backend/test-dist/runs/compactions.js';
+import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
+import { acceptDueResume } from '@alpacawork/backend/test-dist/control/auto-resume.js';
+import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';
 import { closeUnrecoverableAutomationRun } from '@alpacawork/backend/test-dist/runs/automation-lifetime.js';
 import { changeFixture } from './helpers/change-fixture.ts';
+import { setScopedSettings } from './helpers/scoped-settings.ts';
 import { changeAudit } from './helpers/control-change-audit.ts';
 import { assignResponsible, grantFixtureRequest } from './helpers/control-fixture.ts';
 import { fields } from './runs-fixtures.ts';
+import { compileAgentSetting, modelListFor, prepareAgentLaunch } from '@alpacawork/contract';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { installAutomationAiStub } from './helpers/automation-ai-stub.ts';
 import { writeSites, siteId, trackedSite, writeSiteStatus, observeWriteSites, type WriteSite } from './helpers/control-write-inventory.ts';
@@ -65,7 +69,7 @@ test('all control write statements retain an explicit classification and count',
 
 test('seeded real operations cover writers and every committed row change has its own journal key', async t => {
   const { root, after } = changeFixture(t), previousPath = process.env.PATH;
-  const stub = installAutomationAiStub(root, { review: { state: 'fix', summary: 'Synthetic acknowledgment', findings: [] } });
+  const stub = installAutomationAiStub(root);
   process.env.PATH = stub.path;
   after(() => {
     for (const directory of ['agent-bin', 'tool-bin']) rmSync(join(root, directory), { recursive: true, force: true });
@@ -112,14 +116,13 @@ export async function run(event, context) {
 ` }];
   const ordered = async <T>(work: () => T | Promise<T>) => work();
   const runtime = new BundleRuntime(root, 'http://127.0.0.1:1', ordered);
-  const reviews = new BundleReviews(root, { timeoutMs: 150 });
-  const context = () => ({ caller: () => human, actor: human, bundleRuntime: runtime, bundleReviews: reviews, opId: randomUUID() });
+  const context = () => ({ caller: () => human, actor: human, bundleRuntime: runtime, opId: randomUUID() });
   const date = () => new Date();
   const syntheticEvent = () => ({ kind: 'signal' as const, ref: randomUUID(), at: date().toISOString(), manual: true,
     count: 1, firstAt: date().toISOString(), lastAt: date().toISOString(),
     items: [{ at: date().toISOString(), by: { kind: 'human' as const }, key: 'fixture', data: null }] });
   const lifecycleAt = async (id: string, action: Parameters<typeof bundleLifecycle>[3]) =>
-    write(db => bundleLifecycle(db, root, readBundleAutomation(db, id), action, human, date()));
+    write(db => bundleLifecycle(db, root, readBundleAutomation(db, id), action, 'Synthetic setup', human, date()));
   const engine = new BundleEngine(root, ordered, () => runtime.kick());
   const awaitRun = async (id: string, settled: boolean) => {
     for (let attempt = 0; attempt < 200; attempt++) {
@@ -133,9 +136,17 @@ export async function run(event, context) {
   try {
     const prepared = prepareAutomationVersion(root, files);
     await step('preview the bundle before saving', () => runtime.preview('P1', null, prepared, syntheticEvent(), human, 'run', human));
-    const { automation: draft } = await step('save and review an automation bundle', () =>
-      bundleCommands['automation/new'].run(root, { under: 'P1', name: 'Audit delivered signals', files }, context()));
+    const { automation: draft } = await step('save an automation bundle', () =>
+      bundleCommands['automation/new'].run(root, { under: 'P1', name: 'Audit delivered signals', files, reason: 'Synthetic setup' }, context()));
     const id = draft.id;
+    await step('set global edit approval policy', () => setScopedSettings(root, { 'automations.edit_approval': 'auto' }));
+    await step('set project edit approval policy', () => setScopedSettings(root, { 'automations.edit_approval': 'manual' }, 'P1'));
+    await step('clear project edit approval policy back to inherit', () => setScopedSettings(root, { 'automations.edit_approval': null }, 'P1'));
+    await step('reset global edit approval policy to manual', () => setScopedSettings(root, { 'automations.edit_approval': 'manual' }));
+    await step('set individual automation edit approval override', () =>
+      bundleCommands['automation/approval/set'].run(root, {
+        automation: id, expectedHash: control.read(db => readBundleAutomation(db, id)).hash, approval: 'manual', reason: 'Synthetic approval',
+      }, context()));
     const hook = (operation: 'create' | 'rotate' | 'delete') => write(db =>
       bundleHookChange(db, readBundleAutomation(db, id), operation, randomBytes(32).toString('base64url'), human, date().toISOString()));
     for (const operation of ['create', 'rotate', 'delete'] as const) await step(`${operation} hook`, () => hook(operation));
@@ -145,7 +156,7 @@ export async function run(event, context) {
       const verified = await bundleCommands['automation/destination/set'].prepareWrite(root, to, registration);
       return bundleCommands['automation/destination/set'].run(root, to, { ...registration, ...verified });
     });
-    await step('enable the automation bundle', () => lifecycleAt(id, { kind: 'enabled', acknowledge: true }));
+    await step('enable the automation bundle', () => lifecycleAt(id, { kind: 'enabled' }));
     await step('preview a saved automation', () => {
       const { automation, version } = control.read(db => {
         const automation = readBundleAutomation(db, id);
@@ -193,13 +204,17 @@ export async function run(event, context) {
       const recovered = enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date());
       settleBundleRun(db, automation, recovered.number, date(), { state: 'done', summary: 'Available again' });
     }));
+    await step('read an automation result', () => bundleCommands['automation/result/read'].run(root, { automation: id, number: 1 }, context()));
+    await step('choose how an automation tells its results', () =>
+      bundleCommands['automation/result/set'].run(root, { automation: id, choice: 'list' }, context()));
     await step('save a changed draft', () => bundleCommands['automation/save'].run(root, { automation: id,
       expectedHash: control.read(db => readBundleAutomation(db, id)).hash,
       files: files.map(file => ({ ...file, source: file.source.replace('Synthetic evidence', 'Updated synthetic evidence') })),
+      reason: 'Synthetic save',
     }, context()));
     await step('save a new name with an automation version', () => write(db => {
       const automation = readBundleAutomation(db, id);
-      saveBundleAutomation(db, automation, prepared, human, date().toISOString(), undefined, 'Renamed audit automation');
+      saveBundleAutomation(db, root, automation, prepared, human, date(), 'Synthetic rename', undefined, 'Renamed audit automation');
     }));
     await step('close a running automation in the rehearsal snapshot', () => write(db => {
       const automation = readBundleAutomation(db, id);
@@ -234,7 +249,6 @@ export async function run(event, context) {
       write(db => pruneBundleHistory(db, new Date(Date.now() + 100 * 86_400_000))));
   } finally {
     engine.close();
-    await reviews.close();
     await runtime.close();
   }
   const field = { id: 'audit_item', title: 'Audit item', type: 'text', many: false,
@@ -458,6 +472,63 @@ export async function run(event, context) {
   await step('diagnose broken execution event', () => importer.pass([importedRun.id]), ['input', 'attempt']);
   rmSync(brokenEvent);
   await step('recover execution diagnostic', () => importer.pass([importedRun.id]), ['input', 'attempt']);
+
+  // A turn stopped on a timed usage limit, which the server continues by itself once the limit lifts.
+  const resumeTask = await newTask('Automatic resume audit');
+  const resumeSeat = await step('place resume subject', () => placements.createAndPlace({ taskId: resumeTask.id,
+    profileKey: 'fake', responsible: true }));
+  const session = 'automatic-resume-audit';
+  const limited = await step('queue resume subject', () => runs.write(tx => {
+    const id = randomUUID();
+    tx.insertRequest({ id, taskId: resumeTask.id, placementId: resumeSeat.placement.id, placementRevision: 1,
+      taskHash: resumeTask.hash, waitCycleId: null, headRunId: null, mode: 'new', body: 'Resume audit',
+      purpose: 'instruction', author: human, submittedAt: new Date().toISOString(), deliveryState: 'queued' });
+    grantFixtureRequest(runs, tx, id);
+    return tx.create(fields({ task: resumeTask.id, placementId: resumeSeat.placement.id, requestId: id,
+      role: 'owner', agent: 'fake', cwd: root, session: { provider: 'fake', id: session },
+      // A continuation is admitted only when this Run started as the placement's profile starts one now.
+      launch: prepareAgentLaunch(compileAgentSetting('claude', setting, modelListFor({}, 'fake', 'claude')),
+        { mode: 'start', path: process.env.PATH! }).launch }), 'Resume audit');
+  }));
+  const limitedAttempt = await step('reserve resume subject', () => runs.write(tx => {
+    const reserved = reserveAttempt(runs, tx, limited, managerScript, DEFAULT_LIMITS);
+    tx.update({ ...limited, state: 'running', started_at: new Date().toISOString() }); return reserved;
+  }));
+  const limitedEvents = new EventJournal(executionFolder(root, limited.id, limitedAttempt.attemptId), identityOf(limitedAttempt));
+  limitedEvents.append('claimed', { managerPid: 4_194_305, managerStarted: 'synthetic', bootId: 'synthetic' });
+  limitedEvents.append('spawn_intent', { initialInputId: limitedAttempt.initialInputId });
+  limitedEvents.append('input_attempt', { inputId: limitedAttempt.initialInputId, instructionRunId: limited.id,
+    contentDigest: digestBytes(limitedAttempt.prompt) });
+  limitedEvents.append('input_taken', { inputId: limitedAttempt.initialInputId, receipt: { evidence: 'synthetic transfer' } });
+  await step('import resume subject receipt', () => importer.pass([limited.id]), ['input', 'attempt']);
+  limitedEvents.append('completed', { outcome: { state: 'failed', reason: 'exit' }, session, measuredUsage: null,
+    exit: { code: 1, signal: null }, result: { state: 'missing', digest: null, size: 0 },
+    resumeEvidence: { identity: { session, model: 'synthetic-model' }, answered: false, cleanExit: true,
+      limit: { window: 'seven_day', resetsAt: '2100-01-01T00:00:00Z' } } });
+  await step('import a stop on a timed limit', () => importer.pass([limited.id]),
+    ['wait_cycle', 'return', 'delivery', 'resolution', 'input', 'attempt']);
+  await step('record the stop on its Task', () => new ReturnRouter(root).pass(),
+    ['wait_cycle', 'return', 'delivery', 'resolution']);
+  const afterRelease = Date.parse('2101-01-01T00:00:00Z');
+  const setDue = () => runs.write(() => {
+    runs.connection.prepare('UPDATE run_attempts SET resume_due_at=? WHERE attempt_id=?')
+      .run('2100-01-01T00:01:00.000Z', limitedAttempt.attemptId);
+    touch(runs.connection, { kind: 'attempt', id: limitedAttempt.attemptId });
+  });
+  const due = () => runs.connection.prepare('SELECT resume_due_at FROM run_attempts WHERE attempt_id=?')
+    .get(limitedAttempt.attemptId)!.resume_due_at;
+  await step('arrange a due continuation whose admission fails', setDue);
+  const fault = t.mock.method(RequestService.prototype, 'requestIn', () => { throw new Error('synthetic admission fault'); });
+  const logged = t.mock.method(console, 'error', () => {});
+  await step('clear the deadline of a failed admission', () => acceptDueResume(runs, afterRelease));
+  fault.mock.restore(); logged.mock.restore();
+  assert.equal(logged.mock.callCount(), 1);
+  assert.equal(due(), null);
+  await step('arrange a due continuation', setDue);
+  await step('continue the stopped turn', () => acceptDueResume(runs, afterRelease),
+    ['wait_cycle', 'return', 'delivery', 'resolution']);
+  assert.equal(runs.connection.prepare('SELECT count(*) AS n FROM resume_acceptances').get()!.n, 1, 'the stop was continued');
+  assert.equal(due(), null);
 
   // A conversation whose later Runs compact it.
   const compactTask = await newTask('Compaction audit');

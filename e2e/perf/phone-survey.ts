@@ -7,7 +7,6 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadavg, cpus, freemem, totalmem } from 'node:os';
 import { chromium, type Browser, type Locator } from '@playwright/test';
-import { openFolds } from '../list-folds.ts';
 import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../../scripts/dev-fixtures/fixture.ts';
 
 import { patchTask, seedQuestion } from '../fixture/task-state.ts';
@@ -119,7 +118,7 @@ try {
     });
     writeFileSync(join(out,'count-patches.json'),JSON.stringify(patches,null,2));
   }
-  const conversation = { id: 'interaction-latency', nextLaunch: { agent: 'claude', values: {} }, busy: false, earlier: null, resets: [], context: null, autoReset: { tokens: 200_000, percent: 50, floorTokens: 200_000, floorPercent: 80 },
+  const conversation = { id: 'interaction-latency', nextLaunch: { agent: 'claude', values: {} }, busy: false, takesInput: false, earlier: null, resets: [], context: null, autoReset: { tokens: 200_000, percent: 50, floorTokens: 200_000, floorPercent: 80 },
     turns: Array.from({ length: 40 }, (_, i) => ({ id: `turn-${i}`, at: new Date(Date.UTC(2026, 9, 1, 0, i)).toISOString(),
       ask: `Measured request ${i} about T2 and T3`, attachments: [], status: 'succeeded', waiting: false, seen: true, error: null, result: null,
       answer: Array.from({ length: i === 39 ? Number(args.paragraphs) : 2 }, (_, n) => `### Result ${n}\nT2 continues after T3. **Check** the report and its result.\n\n- First point\n- Second point\n`).join(''),
@@ -205,7 +204,6 @@ try {
   await page.waitForTimeout(1500);
   if (args['expanded-list']) {
     for (const fold of await page.locator('[data-inbox-section=doing] button[aria-expanded=false]').all()) await fold.click();
-    await openFolds(page);
     await page.waitForTimeout(1500);
   }
   const measure = async (name: string, expect: string, action: () => Promise<unknown>, completion?: string) => {
@@ -266,21 +264,21 @@ try {
       await custom(`project-select-${i}`,()=>tap(page.locator('[data-project-item=P1]')),`!document.querySelector('[data-project-item]') && new URL(location.href).searchParams.get('project')==='P1' && !!document.querySelector('[data-inbox-task-list]')`);
       await tap(page.locator("[data-bar-menu-trigger]"));
       const gear=page.locator("[data-bar-menu-settings]");
-      await custom(`settings-open-${i}`,()=>tap(gear),`!!document.querySelector('[role=dialog]') && !!document.querySelector('[role=tab]')`);
+      await custom(`settings-open-${i}`,()=>tap(gear),`!!document.querySelector('[data-settings-column]') && !!document.querySelector('[role=tab]')`);
       // The AI panel stays mounted while hidden. Find its tab through the stack it edits, even with the save row
       // outside the panel, so comparisons with earlier builds still take the same route.
       const stack = '[role="tabpanel"] [data-ai-stack="tasks"]';
       await page.waitForSelector(stack, { state: 'attached' });
       const draft = await page.locator(stack).evaluate(element => {
         const panel = element.closest('[role="tabpanel"]')!;
-        return [...document.querySelectorAll('[role="dialog"] [role="tab"]')].findIndex(tab => tab.getAttribute('aria-controls') === panel.id);
+        return [...document.querySelectorAll('[data-settings-column] [role="tab"]')].findIndex(tab => tab.getAttribute('aria-controls') === panel.id);
       });
       if(draft<0) throw new Error('No tab for the settings draft');
-      const tabs=page.locator('[role=dialog] [role=tab]'); await tap(tabs.nth(draft===0?1:0)); await settle();
-      await custom(`settings-draft-tab-${i}`,()=>tap(tabs.nth(draft)),`[...document.querySelectorAll('[role=dialog] [role=tab]')][${draft}]?.getAttribute('aria-selected')==='true' && !!document.querySelector('[data-settings-foot]')?.checkVisibility()`);
+      const tabs=page.locator('[data-settings-column] [role=tab]'); await tap(tabs.nth(draft===0?1:0)); await settle();
+      await custom(`settings-draft-tab-${i}`,()=>tap(tabs.nth(draft)),`[...document.querySelectorAll('[data-settings-column] [role=tab]')][${draft}]?.getAttribute('aria-selected')==='true' && !!document.querySelector('[data-settings-foot]')?.checkVisibility()`);
       await page.screenshot({path:join(out,`settings-${i}.png`)});
-      await custom(`settings-close-${i}`,()=>page.keyboard.press('Escape'),`!document.querySelector('[role=dialog]')`);
-      await tap(page.locator('[data-inbox-open-other]'));
+      await custom(`settings-close-${i}`,()=>page.keyboard.press('Escape'),`!document.querySelector('[data-settings-column]')`);
+      await tap(page.locator('[data-inbox-mode-bar] [data-seg="other"]'));
       const done=page.locator('[data-section=done] button'); await done.scrollIntoViewIfNeeded();await settle();
       const finishedRow = '[data-inbox-section=done] [data-row]';
       await custom(`finished-expand-${i}`,()=>tap(done),`document.querySelector('[data-section=done] button')?.getAttribute('aria-expanded')==='true' && !!document.querySelector('${finishedRow}')`);
@@ -305,12 +303,9 @@ try {
       await page.evaluate(()=>{(window as any).interaction.scrollSelector='';});
     }
   } else if (args['list-scene']) {
-    const more=page.locator('[data-list-fold$="/earlier"]');const area=page.locator('[data-inbox-list-scroll]');
+    const area=page.locator('[data-inbox-list-scroll]');
     for(let i=0;i<Number(args.rounds);i++) {
-      if(i){await page.goto(url+'/?agent=1');await more.waitFor();await page.waitForTimeout(1000);}
-      await more.scrollIntoViewIfNeeded();if(await more.getAttribute('aria-expanded')==='true')await tap(more);await page.waitForTimeout(500);const before=await page.locator('li[data-row]').count();
-      await measure(`list-more-${i}`,'custom',()=>tap(more),`document.querySelector('[data-list-fold$="/earlier"]')?.getAttribute('aria-expanded')==='true' && document.querySelectorAll('li[data-row]').length>${before}`);
-      await page.screenshot({path:join(out,`more-${i}.png`)});
+      if(i){await page.goto(url+'/?agent=1');await page.locator('li[data-row]').first().waitFor();await page.waitForTimeout(1000);}
       await area.evaluate(el=>{el.scrollTop=0});await page.waitForTimeout(500);const from=await area.evaluate(el=>el.scrollTop);
       await page.evaluate(()=>{(window as any).interaction.scrollSelector='[data-inbox-list-scroll]';});
       await measure(`list-scroll-${i}`,'custom',async()=>{
@@ -322,8 +317,6 @@ try {
         await page.evaluate(()=>{(window as any).interaction.gesture=false;});
       },`document.querySelector('[data-inbox-list-scroll]').scrollTop>${from}+100`);
       await page.evaluate(()=>{(window as any).interaction.scrollSelector='';});
-      await more.scrollIntoViewIfNeeded();await page.waitForTimeout(500);
-      await measure(`list-less-${i}`,'custom',()=>tap(more),`document.querySelector('[data-list-fold$="/earlier"]')?.getAttribute('aria-expanded')==='false' && document.querySelectorAll('li[data-row]').length<=${before}`);
     }
   } else if (args.questions) {
     // The fake coordinator performs real local command writes, never a provider call.

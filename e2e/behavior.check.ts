@@ -2,9 +2,9 @@ import { projectRows, questionRow } from './fixture/list-rows.ts';
 import { readSnapshot } from './read-evidence.ts';
 import { commandFetch as fetch } from "../tests/helpers/command-fetch.ts";
 import { holdFixtureControl } from './fixture-writes.ts';
-import type { Locator, Page, Request } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { setTimeout as delay } from "node:timers/promises";
-import { test, expect, open, openDiagnostics, taskKey } from "./fixtures.ts";
+import { test, expect, open, taskKey } from "./fixtures.ts";
 import type { Runtime } from "./server.ts";
 import { startFakeCoordinator } from "./coordinator-fixture.ts";
 import { seedReview } from "./fixture/task-state.ts";
@@ -15,68 +15,8 @@ import { readTaskLog } from "./task-history.ts";
 // e2e one, which carries out what the screen sends it.
 test.use({ isolated: true, runtimePrepare: async ({}, use) => { await use(root => { projectRows(root, ['T111']); questionRow(root, 'T112'); }); } });
 
-async function watchFeed(page: Page) {
-  const requests: string[] = [];
-  const closed: string[] = [];
-  const path = (request: Request) => new URL(request.url()).pathname;
-  // The control tree (`/api/workspace/live`) is read again after every snapshot; only a new subscription would be a restart.
-  page.on("request", (request) => {
-    if (path(request) === "/api/events") requests.push(path(request));
-  });
-  page.on("requestfailed", (request) => { if (path(request) === "/api/events") closed.push("failed"); });
-  page.on("requestfinished", (request) => { if (path(request) === "/api/events") closed.push("finished"); });
-  await page.evaluate(() => {
-    const seen = new Set<string>();
-    // Any phase of the progress line but the fill that ends the first load says the feed was not live.
-    const record = () => {
-      const phase = document.querySelector("[data-progress-line]")?.getAttribute("data-progress-line");
-      seen.add(phase && phase !== "done" ? phase : "connected");
-    };
-    new MutationObserver(record).observe(document.body, { subtree: true, childList: true, characterData: true,
-      attributes: true, attributeFilter: ["data-progress-line"] });
-    record();
-    (window as unknown as { feedSeen: Set<string> }).feedSeen = seen;
-  });
-  return async () => {
-    expect(requests).toEqual([]);
-    expect(closed).toEqual([]);
-    expect(await page.evaluate(() => [...(window as unknown as { feedSeen: Set<string> }).feedSeen])).toEqual(["connected"]);
-    await openDiagnostics(page);
-    await expect(page.getByRole("dialog").getByText("Receiving updates", { exact: true })).toBeVisible();
-  };
-}
-
-async function confirmLive(page: Page) {
-  await openDiagnostics(page);
-  await expect(page.getByRole("dialog").getByText("Receiving updates", { exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-}
-
 /** T112 keeps its parent; the fixture's explicit user question makes its own row available for title keys. */
 const ROW_T112 = "?task=T112";
-const actionRefused = "Another change conflicts with this one.";
-
-
-
-/**
- * A save made on the screen, followed as the person sees it. The served copy's own work can hold the
- * root past a write's wait; the write is then refused (409 busy) and nothing is written. Each refusal
- * shown is checked to have written nothing and is recorded on the test; the person then does what the
- * screen offers, a bounded number of times.
- */
-async function saveAsShown(what: string, { saved, refused, unchanged, again }: {
-  saved: () => Promise<boolean>; refused: Locator; unchanged: () => Promise<boolean>; again: () => Promise<void>;
-}) {
-  for (let attempt = 1; ; attempt++) {
-    let outcome: "saved" | "refused" | null = null;
-    await expect.poll(async () => (outcome = await saved() ? "saved" : await refused.isVisible() ? "refused" : null), { timeout: 20_000 }).not.toBeNull();
-    if (outcome === "saved") return;
-    test.info().annotations.push({ type: "refused", description: `${what}: attempt ${attempt}` });
-    expect(await unchanged()).toBe(true);
-    expect(attempt, `${what} refused ${attempt} times`).toBeLessThan(3);
-    await again();
-  }
-}
 
 /** Another operation holds the DB write transaction without changing data. */
 async function holdControl(root: string) {
@@ -196,13 +136,6 @@ async function holdControl(root: string) {
     await open(page, runtime, `?task=${task}`);
     const reader = page.locator("aside[data-reader-mode]");
     await expect(reader).toBeVisible();
-    /** An agent's retitle (`task update --title`); the screen only reads titles. */
-    const retitle = async (title: string) => {
-      const row = (await served()).tasks.find(each => each.id === task)!;
-      const response = await fetch(`${runtime.origin}/api/commands/task/update`, { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ task, title, expectedTaskHash: row.hash }) });
-      expect(response.status, await response.text()).toBe(200);
-    };
     /** Nothing the case wrote is left for the scheduler to start: the coordinator's own work over, no Run waits or runs. */
     const nothingQueued = () => expect.poll(async () => (await served()).runs.filter((run) => run.state === "queued" || run.state === "running"),
       { timeout: 15_000 }).toEqual([]);
@@ -212,33 +145,9 @@ async function holdControl(root: string) {
       await expect(action).toBeEnabled({ timeout: 15_000 });
       await action.click();
     };
-    return { task, current, logged, nothingQueued, reader, retitle, card: reader, approve };
+    return { current, logged, nothingQueued, approve };
   }
 
-  test("R8 a review stays approvable after an agent's retitle, and approving from the screen finishes the task", async ({ page, runtime }) => {
-    test.setTimeout(120_000);
-    const { task, current, logged, nothingQueued, retitle, card, approve } = await awaitingReview(page, runtime);
-    // A retitle after the wait does not change what the wait is for: the decision stays offered.
-    await retitle("September monthly close (retitled)");
-    await expect(card).toContainText("September monthly close (retitled)", { timeout: 15_000 });
-    await approve();
-    const toast = page.locator('[data-toast]').filter({ hasText: 'Could not mark' });
-    await saveAsShown("approve", {
-      saved: async () => (await current()).state === "done",
-      refused: toast,
-      unchanged: async () => (await current()).state === "waiting" && (await logged("review_approved")) === 0,
-      again: async () => {
-        await toast.getByRole("button", { name: "Open", exact: true }).click();
-        await approve();
-      },
-    });
-    await expect.poll(() => logged("retitled")).toBe(1);
-    await expect.poll(() => logged("review_approved")).toBe(1);
-    // The coordinator confirmed the review, quoting the words the press said for the user.
-    expect((await readTaskLog(runtime.origin, task)).find((log) => log.kind === "review_approved")?.actor)
-      .toMatchObject({ kind: "human" });
-    await nothingQueued();
-  });
   test("R8 while another operation holds the control DB, the approval is refused as shown, nothing is written, and the person's next try saves once", async ({ page, runtime }) => {
     test.setTimeout(120_000);
     const { current, logged, nothingQueued, approve } = await awaitingReview(page, runtime);

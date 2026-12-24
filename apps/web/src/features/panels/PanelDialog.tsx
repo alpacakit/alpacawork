@@ -3,20 +3,18 @@ import { Dialog, DialogBody, DialogContent, DialogHeading } from "@/components/u
 import { useDialogBack, useDialogStore } from "@/state/dialog-store";
 
 /**
- * The frame for modal settings and diagnostics: the one modal
+ * The frame for diagnostics: the one modal
  * dialog with its title row and description, closed by the close button, Esc
  * or a click outside.
  */
 export function PanelDialog({
   title,
   description,
-  size,
   children,
 }: {
   title: string;
   /** Left out where the dialog's own tabs already say what it holds (settings). */
   description?: string;
-  size?: "default" | "large";
   children: React.ReactNode;
 }) {
   const close = useDialogStore((state) => state.close);
@@ -24,7 +22,7 @@ export function PanelDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       {/* Without a description, Radix is told so explicitly rather than pointed at nothing. */}
-      <DialogContent size={size} {...(description ? {} : { "aria-describedby": undefined })}>
+      <DialogContent {...(description ? {} : { "aria-describedby": undefined })}>
         <DialogHeading title={title} description={description} back={back} />
         <DialogBody>{children}</DialogBody>
       </DialogContent>

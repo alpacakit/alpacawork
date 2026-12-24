@@ -8,7 +8,7 @@ import { openControlDatabase } from '@alpacawork/db';
 import { taskLogSchema } from '@alpacawork/raw/task-log-schema';
 import { prepareReportDiffs } from '../../apps/cli/src/report-diffs.ts';
 import { fixtureAgentSetting } from '../../tests/helpers/agent-stub.ts';
-import { copyWorkspace, createOriginal, profiles } from './fixture.ts';
+import { copyWorkspace, createOriginal, profiles, stopAutomaticRequests } from './fixture.ts';
 /**
  * Development-only: reports with attached diffs, for reading the diff summary and viewer. Adds two Tasks to a fresh copy
  * of the small fixture, each waiting on a report whose diffs the CLI's own code took (prepareReportDiffs) and put in the
@@ -40,8 +40,8 @@ if (!values.base) {
 copyWorkspace(createOriginal({ ...profiles.small, seed: 'synthetic-v1' }).root, root);
 const config = parse(readFileSync(join(root, 'config.yaml'), 'utf8'));
 for (const id of ['claude'] as const) config.agents[id] = { ...fixtureAgentSetting(id), enabled: false };
-config.limits = { ...config.limits, automatic_per_placement: 0 };
 writeFileSync(join(root, 'config.yaml'), stringify(config));
+stopAutomaticRequests(root);
 
 /** A report as the CLI sends it: its git diffs taken, written to the Task's diffs/, the description with their references. */
 async function attach(task: string, description: string, cwd: string): Promise<string> {

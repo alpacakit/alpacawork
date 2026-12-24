@@ -1,0 +1,441 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterAll, expect, test, vi } from "vitest";
+import { checkAgentsText } from "@alpacawork/contract/config-yaml";
+import { defaultUiLocale } from "@alpacawork/core/ui-language";
+import { activateLocale } from "@alpacawork/i18n";
+import type { ModelRuleKey, ModelRuleView } from "@alpacawork/contract";
+import { SettingsDialog } from "./settings-fixture";
+import { Toaster } from "../src/components/ui/toaster";
+import { useDialogStore } from "../src/state/dialog-store";
+import { TestWorkspace, dto, project, screenData, serverSettingsFixture, tree, PROJECT_TASK } from "./fixtures";
+import { answer, setupForms } from "./forms-fixture";
+import { problemResponse } from "./problem";
+import { modelOrderKey } from "@alpacawork/contract";
+const buildRow = { kind: "row", project: null, work: "W1" } as const;
+
+setupForms();
+
+afterAll(async () => {
+  await activateLocale(defaultUiLocale);
+});
+
+const AGENTS = `agents:
+  claude:
+    params:
+      model: [opus, sonnet]
+      effort: [high, low]
+`;
+
+const serverSettings = () =>
+  serverSettingsFixture({
+    hash: "a".repeat(64),
+    agentsText: AGENTS,
+    agents: checkAgentsText(AGENTS).agents!,
+    aiStack: [{ agent: "claude", values: { model: "opus", effort: "high" } }],
+    coordinatorAiStack: [{ agent: "claude", values: { model: "sonnet", effort: "low" } }],
+  });
+
+const NOW = "2026-12-19T00:00:00Z";
+
+function rowView(
+  key: ModelRuleKey,
+  id: number,
+  content: NonNullable<ModelRuleView["active"]>["content"],
+): ModelRuleView & { availability: null } {
+  const version = {
+    id,
+    key,
+    version: 1,
+    content,
+    state: "normal" as const,
+    expiresAt: null,
+    returnVersion: null,
+    trial: null,
+    origin: "user" as const,
+    changeId: "seed",
+    createdAt: NOW,
+  };
+  return {
+    key,
+    latestVersion: 1,
+    activeVersion: id,
+    latest: version,
+    active: version,
+    expiry: null,
+    unavailable: [],
+    reviewTarget: false,
+    availability: null,
+  };
+}
+
+function makeModelRows() {
+  const globalRow = rowView(buildRow, 1, { name: "Build", description: "", parent: null, deleted: false });
+  const defaultOrder = rowView(modelOrderKey(null), 2, {
+    prefix: [{ agent: "claude", values: { model: "opus", effort: "high" } }],
+    exclude: [],
+    preferTo: [],
+  });
+  const coordinatorOrder = rowView(modelOrderKey(null, null, null, true), 3, {
+    prefix: [{ agent: "claude", values: { model: "sonnet", effort: "low" } }],
+    exclude: [],
+    preferTo: [],
+  });
+  const projectWorkOrder = rowView(modelOrderKey(PROJECT_TASK, "W1"), 4, {
+    prefix: [{ agent: "claude", values: { model: "sonnet", effort: "high" } }],
+    exclude: [],
+    preferTo: [],
+  });
+  return { globalRow, defaultOrder, coordinatorOrder, projectWorkOrder };
+}
+
+function mockModelsApi(options: {
+  coordinatorAvailable?: boolean;
+  nextWork?: () => string;
+  addedOrders?: () => Promise<ReturnType<typeof rowView>[]>;
+  child?: boolean;
+  deleted?: boolean;
+  onSet: (body: { changes: Array<{ key: ModelRuleKey; content?: unknown }> }) => Response;
+}) {
+  const { globalRow, defaultOrder, coordinatorOrder, projectWorkOrder } = makeModelRows();
+  const { availability: _availability, ...relatedOrder } = projectWorkOrder;
+  const child = rowView({ kind: 'row', project: null, work: 'W2' }, 5,
+    { name: 'Details', description: '', parent: 'W1', deleted: false });
+  const deletedKey = { kind: 'row', project: null, work: 'W3' } as const;
+  const deleted = rowView(deletedKey, 6, { name: 'Build', description: '', parent: null, deleted: true });
+  const { availability: _deletedAvailability, ...base } = deleted;
+  const previous = rowView(deletedKey, 7, { name: 'Build', description: '', parent: null, deleted: false }).active;
+  const available = { agent: "claude", effective: { agent: "claude", model: "opus", effort: "high" } };
+  const coordinatorFirst = options.coordinatorAvailable === false
+    ? null
+    : { agent: "claude", effective: { agent: "claude", model: "sonnet", effort: "low" } };
+
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (url: unknown, init?: RequestInit) => {
+    const href = String(url);
+    if (href.includes("/api/commands/config/get") || href.includes("/api/commands/config/inspect")) return answer(serverSettings());
+    if (href.includes("/api/update/status")) return answer({ kind: "unmanaged" });
+    if (href.includes("/api/telemetry/status")) return answer({ state: "blocked", blockedBy: "test", id: "00000000-0000-4000-8000-000000000000", digest: null });
+    if (href.includes("/api/environment-file")) return answer({ path: "/fixture-home/.config/alpacawork/env", state: "absent", applied: 0, skipped: [] });
+    if (href.includes("/api/commands/model/rules/get")) return answer({ rows: [], history: [] });
+    if (href.includes("/api/commands/model/rules/list")) {
+      const parsed = new URL(href, "http://localhost");
+      if (options.deleted && parsed.searchParams.get('deleted')) {
+        return answer({ rows: [deleted], ...(parsed.searchParams.has('work') && {
+          editor: { nextWork: 'W4', previews: [], targets: [], restoration: [{ base, version: previous }] },
+        }) });
+      }
+      const scope = parsed.searchParams.get("project");
+      const rows = scope === PROJECT_TASK
+        ? [globalRow, defaultOrder, coordinatorOrder, projectWorkOrder]
+        : [globalRow, defaultOrder, coordinatorOrder];
+      if (options.addedOrders) rows.push(...await options.addedOrders());
+      return answer({
+        rows: [...rows, ...(options.child ? [child] : [])],
+        editor: {
+          nextWork: options.nextWork?.() ?? "W2",
+          related: scope ? [] : [relatedOrder],
+          targets: [],
+          previews: [
+            { key: modelOrderKey(null), first: available },
+            { key: modelOrderKey(null, null, null, true), first: coordinatorFirst },
+            { key: modelOrderKey(scope, "W1"), first: available },
+          ],
+        },
+      });
+    }
+    if (href.includes("/api/commands/model/rules/set")) {
+      return options.onSet(JSON.parse(String(init?.body ?? "{}")));
+    }
+    throw new Error(`Unexpected request: ${href}`);
+  });
+}
+
+test('deleting a folded parent reveals its removed children and hands focus to undo and back', async () => {
+  mockModelsApi({ child: true, onSet: () => answer({ rows: [], hidden: [], changeId: 'unused' }) });
+  await act(async () => { await activateLocale('en'); });
+  await openModelsTab();
+  const details = screen.getByRole('heading', { name: 'Details' });
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse “Build” (1 row inside)' }));
+  expect(details.closest('[hidden]')).not.toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit “Build”' }));
+  const remove = screen.getByRole('button', { name: 'Delete “Build”' });
+  remove.focus();
+  fireEvent.click(remove);
+  expect(details.closest('[hidden]')).toBeNull();
+  const undo = screen.getByRole('button', { name: 'Undo' });
+  expect(document.activeElement).toBe(undo);
+  fireEvent.click(undo);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit “Build”' }));
+});
+
+test('retyping the year of an expiry keeps the date and time beside it', async () => {
+  // Years this old ran on local mean time, whose offset has seconds.
+  vi.stubEnv('TZ', 'Asia/Tokyo');
+  mockModelsApi({ onSet: () => answer({ rows: [], hidden: [], changeId: 'unused' }) });
+  await act(async () => { await activateLocale('en'); });
+  await openModelsTab();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit “Default”' }));
+  fireEvent.click(screen.getByRole('button', { name: /^More settings/ }));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Duration' }), { target: { value: 'temporary' } });
+  const until = screen.getByLabelText<HTMLInputElement>('Ends');
+  for (const year of ['2027', '0002', '0020', '0202', '2028']) {
+    fireEvent.change(until, { target: { value: `${year}-01-10T18:00` } });
+    expect(until.value).toBe(`${year}-01-10T18:00`);
+  }
+  vi.unstubAllEnvs();
+});
+
+test('a restoration conflict directs the user to the editable row with the same name', async () => {
+  const onSet = vi.fn(() => answer({ rows: [], hidden: [], changeId: 'unused' }));
+  mockModelsApi({ deleted: true, onSet });
+  await act(async () => { await activateLocale('en'); });
+  await openModelsTab();
+  fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Deleted rows' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Restore “Build”' }));
+  fireEvent.click(await screen.findByRole('button', { name: /^Save$/ }));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('Rename the existing row');
+  fireEvent.click(within(alert).getByRole('button', { name: 'Go to the row' }));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Row name' })));
+  expect(onSet).not.toHaveBeenCalled();
+});
+
+async function openModelsTab() {
+  const data = screenData(tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: "Alpha" })] }));
+  useDialogStore.getState().open("settings", { tab: "models" });
+  render(<TestWorkspace data={data}><SettingsDialog /><Toaster /></TestWorkspace>);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Edit “Default”" })).toBeTruthy());
+}
+
+test("work_in_use refusal keeps the deletion and its dependent edits so the user can retry", async () => {
+  const bodies: Array<{ changes: Array<{ key: ModelRuleKey; content?: unknown }> }> = [];
+  let attempt = 0;
+  mockModelsApi({
+    onSet: (body) => {
+      bodies.push(body);
+      attempt += 1;
+      if (attempt === 1) {
+        return problemResponse("invalid_input", 'Cannot remove work type "Build"', {
+          key: buildRow,
+          detail: {
+            kind: "work_in_use",
+            work: "W1",
+            placements: [{ id: "A1", task: "T15" }, { id: "A2", task: "T15" }],
+          },
+        });
+      }
+      return answer({ rows: [], hidden: [], changeId: "saved-1" });
+    },
+  });
+
+  await act(async () => { await activateLocale("en"); });
+  await openModelsTab();
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit “Build”" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete “Build”" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Drop Build" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+
+  await waitFor(() => {
+    const text = screen.getByRole("alert").textContent ?? "";
+    expect(text).toContain("Build");
+    expect(text).toContain("Tasks with an assigned AI: T15");
+    expect(text.indexOf("Tasks with an assigned AI: T15")).toBeLessThan(text.indexOf("Your changes have been kept."));
+  });
+
+  expect(bodies[0]).toMatchObject({ reason: "Drop Build" });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Enter a reason for each row" }));
+  const reasons = screen.getAllByRole("textbox", { name: /›/ });
+  expect(reasons).toHaveLength(2);
+  fireEvent.change(reasons[0]!, { target: { value: "Drop Build" } });
+  expect((screen.getByRole("button", { name: /^Save$/ }) as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+
+  await waitFor(() => expect(bodies).toHaveLength(2));
+  expect(bodies[1]).not.toHaveProperty("reason");
+  expect(bodies[1]!.changes).toMatchObject([{ reason: "Drop Build" }, { reason: "" }]);
+  expect(bodies[1]!.changes.map((c) => c.key)).toEqual(
+    expect.arrayContaining([buildRow, modelOrderKey(PROJECT_TASK, "W1")]),
+  );
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+});
+
+test("no_launch_candidates refusal shows the affected setting and recovery guidance, keeps drafts, and succeeds after fixing", async () => {
+  const bodies: Array<{ changes: Array<{ key: ModelRuleKey; content?: unknown }> }> = [];
+  let attempt = 0;
+  mockModelsApi({
+    onSet: (body) => {
+      bodies.push(body);
+      attempt += 1;
+      if (attempt === 1) {
+        return problemResponse("invalid_input", "The order has no eligible launch candidates", {
+          kind: "no_launch_candidates",
+          availability: { first: null, candidates: [], invalid: [] },
+        });
+      }
+      return answer({ rows: [], hidden: [], changeId: "saved-2" });
+    },
+  });
+
+  await act(async () => { await activateLocale("en"); });
+  await openModelsTab();
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit “Coordinator AI”" }));
+  const after = screen.getByRole("combobox", { name: "When none is available" });
+  fireEvent.change(after, { target: { value: "stop" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Pin coordinator" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+
+  await waitFor(() => {
+    const text = screen.getByRole("alert").textContent ?? "";
+    expect(text).toContain("Global › Coordinator AI");
+    expect(text).toContain("AI priority order");
+    expect(text).toContain("Default");
+    expect(text).toContain("Your changes have been kept.");
+  });
+  expect(screen.getByRole("button", { name: "Go to the row" })).toBeTruthy();
+
+  // Let other AIs take over again and re-save with the kept reason.
+  fireEvent.change(after, { target: { value: "continue" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+
+  await waitFor(() => expect(bodies).toHaveLength(2));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+});
+
+test("the model order controls show availability and mark only the order being edited as unsaved", async () => {
+  mockModelsApi({
+    coordinatorAvailable: false,
+    onSet: () => answer({ rows: [], hidden: [], changeId: "unused" }),
+  });
+
+  await act(async () => { await activateLocale("en"); });
+  await openModelsTab();
+
+  const defaultHeading = screen.getByRole("button", { name: "Edit “Default”" });
+  const coordinatorHeading = screen.getByRole("button", { name: "Edit “Coordinator AI”" });
+  expect(defaultHeading.textContent).toContain("opus(high)");
+  expect(coordinatorHeading.textContent).toContain("No AI available");
+
+  // Edit only Default AI and collapse it: Unsaved appears only on Default AI, not on Coordinator AI.
+  fireEvent.click(defaultHeading);
+  fireEvent.change(screen.getByRole("combobox", { name: "When none is available" }), { target: { value: "stop" } });
+  fireEvent.click(defaultHeading);
+
+  expect(defaultHeading.textContent).toContain("Unsaved");
+  expect(coordinatorHeading.textContent).not.toContain("Unsaved");
+  expect(coordinatorHeading.textContent).toContain("No AI available");
+});
+
+test("a saved custom order stays in the editor until the new version can be read", async () => {
+  const key = modelOrderKey(null, "W1");
+  const version = rowView(key, 5, {
+    prefix: [{ agent: "claude", values: { model: "opus", effort: "high" } }], exclude: [], preferTo: [],
+  });
+  let written = false;
+  let reloadStarted = false;
+  let releaseReload!: () => void;
+  const reload = new Promise<void>(resolve => { releaseReload = resolve; });
+  mockModelsApi({
+    addedOrders: async () => {
+      if (!written) return [];
+      reloadStarted = true;
+      await reload;
+      return [version];
+    },
+    onSet: () => {
+      written = true;
+      return answer({ rows: [{ key, latestVersion: 1, activeVersion: 5 }], changeId: "saved" });
+    },
+  });
+
+  await act(async () => { await activateLocale("en"); });
+  await openModelsTab();
+  const order = screen.getByRole<HTMLButtonElement>("button", { name: "Edit “Build”" });
+  fireEvent.click(order);
+  fireEvent.click(screen.getByRole("button", { name: "Set custom order" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Set Build order" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+  try {
+    await waitFor(() => expect(reloadStarted).toBe(true));
+    expect(order.matches(":disabled")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Set custom order" })).toBeNull();
+  } finally {
+    await act(async () => { releaseReload(); });
+  }
+
+  await waitFor(() => expect(order.matches(":disabled")).toBe(false));
+  expect(order.getAttribute("aria-expanded")).toBe("true");
+  expect(screen.queryByRole("button", { name: "Set custom order" })).toBeNull();
+});
+
+test("reload after a row ID conflict keeps new parents, children, and the reason together", async () => {
+  let next = "W2";
+  const bodies: Array<{ changes: Array<{ key: ModelRuleKey; content?: unknown }> }> = [];
+  mockModelsApi({
+    nextWork: () => next,
+    onSet: (body) => {
+      bodies.push(body);
+      if (bodies.length > 1) return answer({ rows: [], hidden: [], changeId: "saved" });
+      next = "W3";
+      return problemResponse("conflict", "New row IDs changed", { kind: "model_row_allocation", nextWork: next });
+    },
+  });
+  await act(async () => { await activateLocale("en"); });
+  await openModelsTab();
+  const add = () => screen.getByRole("button", { name: "Add row" });
+  const name = () => screen.getByRole("textbox", { name: "Row name" });
+  fireEvent.click(add());
+  fireEvent.change(name(), { target: { value: "Publish" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Add row inside" }));
+  const names = screen.getAllByRole("textbox", { name: "Row name" });
+  fireEvent.change(names.at(-1)!, { target: { value: "Release notes" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+  const reason = screen.getByRole("textbox", { name: "Change reason (optional)" });
+  fireEvent.change(reason, { target: { value: "Add a publication workflow" } });
+  const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+  fireEvent.click(save);
+  expect((await screen.findByRole("alert")).textContent).toContain("another row was added elsewhere");
+  expect(save.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Reload settings" }));
+  await waitFor(() => expect(save.disabled).toBe(false));
+  expect((reason as HTMLInputElement).value).toBe("Add a publication workflow");
+  fireEvent.click(save);
+  await waitFor(() => expect(bodies).toHaveLength(2));
+  expect(bodies[1]?.changes).toMatchObject([
+    { key: { work: "W3" }, content: { name: "Publish", parent: null } },
+    { key: { work: "W4" }, content: { name: "Release notes", parent: "W3" } },
+  ]);
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+});
+
+test("a sibling name already in use is explained before adding, or on refusal if the sibling was unseen", async () => {
+  const onSet = vi.fn(() => problemResponse("invalid_input", "A sibling row already has this name", {
+    kind: "duplicate_work_name",
+    row: { kind: "row", project: PROJECT_TASK, work: "W3" },
+  }));
+  mockModelsApi({ onSet });
+  await act(async () => { await activateLocale("en"); });
+  await openModelsTab();
+
+  fireEvent.click(screen.getByRole("button", { name: "Add row" }));
+  const input = screen.getByRole("textbox", { name: "Row name" });
+  const add = screen.getByRole<HTMLButtonElement>("button", { name: /^Add$/ });
+  fireEvent.change(input, { target: { value: " Build " } });
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(screen.getByRole("alert").textContent).toContain("already uses this name");
+  expect(add.disabled).toBe(true);
+  expect(onSet).not.toHaveBeenCalled();
+
+  fireEvent.change(input, { target: { value: "Analysis" } });
+  expect(add.disabled).toBe(false);
+  fireEvent.click(add);
+  fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Add an analysis workflow" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+  const refusal = (await screen.findByRole("alert")).textContent;
+  expect(refusal).toContain("Analysis");
+  expect(refusal).toContain("Alpha");
+  expect(onSet).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Edit “Analysis”" })).toBeTruthy();
+});

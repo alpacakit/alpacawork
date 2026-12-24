@@ -19,8 +19,7 @@ import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinat
 import { RunStore } from '@alpacawork/runs';
 import { readServerAgents } from '../src/features/panels/server-agent-draft';
 import { firstAgentOf, startAgents, usableAgents } from '../src/features/setup/rules';
-import { setupSave } from '../src/features/setup/save';
-import { newAgentDraft } from '../src/features/panels/agent-settings-draft';
+import { setupDraft, setupSave } from '../src/features/setup/save';
 import { AgentsStep } from '../src/features/setup/AgentsStep';
 import { TestWorkspace } from './fixtures';
 import { answer, refusal, setupForms } from './forms-fixture';
@@ -58,11 +57,11 @@ async function workspace(order: readonly ('claude' | 'codex')[] | null = ['claud
   return root;
 }
 
-function saveRoots(root: string, changes: ModelRuleEdit[]) {
+function saveRoots(root: string, changes: ModelRuleEdit[], reason: string) {
   const settings = readAgentsSettings(root);
   if (!settings.ok) throw settings.error;
   const store = new ControlStore(root, { busyTimeoutMs: 1_000 });
-  try { return store.write(db => new ModelRules(db, settings.config).set(changes)); }
+  try { return store.write(db => new ModelRules(db, settings.config).set(changes, { actor: 'human', caller: { kind: 'human' }, reason })); }
   finally { store.close(); }
 }
 
@@ -77,10 +76,10 @@ async function leaveSetup(root: string, on: Record<string, boolean>, picked: str
   if (!loaded.hash || !drafts.ok) throw new Error('unreadable');
   const rows = startAgents(drafts.value.agents, { availability: { claude: ready, codex: ready } }, false);
   const first = firstAgentOf(usableAgents(rows, on), picked, loaded.aiStack.filter(row => row !== 'stop'));
-  const saving = setupSave({ ...loaded, hash: loaded.hash }, drafts.value, rows, on, first);
+  const saving = setupSave(setupDraft(loaded, drafts.value, rows, on, first), loaded.hash, 'Pick the preferred agent');
   if (saving.config) await saveServerSettings(root, configSetInput.parse({ config: saving.config.yaml,
     agents: saving.config.agents, expectedConfigHash: saving.config.expected }));
-  if (saving.roots) saveRoots(root, saving.roots.changes);
+  if (saving.roots) saveRoots(root, saving.roots.changes, saving.roots.reason);
   const saved = await readServerSettings(root);
   const stack = saved.aiStack.flatMap(row => row === 'stop' ? [] : [row.agent]);
   const coordinator = saved.coordinatorAiStack;
@@ -99,7 +98,7 @@ async function leaveSetup(root: string, on: Record<string, boolean>, picked: str
 const codexRow = { agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'high', fast: null } };
 
 test('the first AI chosen in setup is row 1 of the tasks\' stack and the agent a new conversation is admitted to', async () => {
-  // The input's stack stays unsaved and runs on that agent; codex offers no low effort, so on its first values.
+  // With its own order unset, the coordinator inherits the saved default order.
   expect(await leaveSetup(await workspace(), { claude: true, codex: true }, 'codex'))
     .toEqual({ stack: ['codex', 'claude'], coordinator: [], offered: 'codex', admitted: codexRow });
   // Switching off the old first one leaves its saved choices dormant.
@@ -109,19 +108,12 @@ test('the first AI chosen in setup is row 1 of the tasks\' stack and the agent a
   expect(await leaveSetup(await workspace(), { claude: false, codex: false }, null)).toEqual({ stack: ['claude', 'codex'], coordinator: [], offered: null, admitted: null });
 });
 
-test("the input's AI starts on the chosen agent's first model at low effort where it offers low, and the first message runs so", async () => {
+test("the first message takes the saved default model at low effort when the coordinator order is unset", async () => {
   const root = await workspace(null);
   const left = await leaveSetup(root, { claude: true, codex: true }, 'claude');
   expect(left.stack).toEqual(['claude']);
   expect(left.coordinator).toEqual([]);
   expect(left.admitted).toMatchObject({ agent: 'claude', values: { model: 'fable', effort: 'low' } });
-});
-
-test('Antigravity is the third built-in candidate after Claude and Codex', () => {
-  const rows = startAgents([newAgentDraft('grok', 'grok', 'grok')], {
-    detected: { claude: ready, codex: ready, agy: ready, grok: ready },
-  }, false);
-  expect(rows.map(row => row.name)).toEqual(['claude', 'codex', 'agy', 'grok']);
 });
 
 test.each([
@@ -142,8 +134,11 @@ test.each([
     const input: unknown = JSON.parse(String(init?.body));
     if (path === '/api/commands/config/set')
       return refused === 'config' ? refusal(409) : answer(await saveServerSettings(root, configSetInput.parse(input)));
-    if (path === '/api/commands/model/rules/set')
-      return refused === 'AI order' ? refusal(409) : answer(saveRoots(root, modelRulesSetInput.parse(input).changes!));
+    if (path === '/api/commands/model/rules/set') {
+      const { changes, reason } = modelRulesSetInput.parse(input);
+      expect(reason).toBe('');
+      return refused === 'AI order' ? refusal(409) : answer(saveRoots(root, changes!, reason!));
+    }
     throw new Error(`Unexpected setup request: ${path}`);
   });
   const onNext = vi.fn();
@@ -154,6 +149,8 @@ test.each([
     return button!;
   });
   fireEvent.click(screen.getByRole('radio', { name: 'Codex' }));
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'AI priority order · Change reason (optional)' }).value).toBe('');
+  expect(next.disabled).toBe(false);
   fireEvent.click(next);
 
   const t = i18n.getFixedT(null, 'panels');

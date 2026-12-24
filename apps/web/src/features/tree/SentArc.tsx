@@ -5,20 +5,23 @@ import { useSentMark, type SentMark } from "@/features/coordinator/sent-mark";
 import { cn } from "@/lib/utils";
 
 /**
- * A thin arc turning around the row's state icon while an instruction sent to this Task waits for its work to
- * start, or a state change sent to it waits to show (`useSentMark` decides when). Its parent is the icon's box, positioned. Out of reach it stands still in grey
- * (nothing unseen is shown as moving); with reduced motion `animate-spin` is none, so it stands still too.
- * When the arc sits in decorative marks, SentWord supplies the accessible text in the row's button.
+ * A thin decorative inline arc turning beside the row's time while an instruction sent to this Task waits for its work
+ * to start, or a state change sent to it waits to show (`useSentMark` decides when). Out of reach it stands still in
+ * grey (nothing unseen is shown as moving); with reduced motion `animate-spin` is none, so it stands still too.
+ * `SentWord` supplies the matching accessible text inside the row's button.
  */
-export function SentArc({ task, say = true }: { task: Pick<Task, "id" | "state" | "stateLog" | "rowFacts">; say?: boolean }) {
+export function SentArc({ task }: {
+  task: Pick<Task, "id" | "state" | "stateLog" | "rowFacts">;
+}) {
   const marked = useSentMark(task);
   const offline = useOfflineShown();
   if (!marked) return null;
-  return <>
-    {say && <SentWords marked={marked} />}
-    <span data-sent-mark aria-hidden="true" className={cn("pointer-events-none absolute -inset-[3px] rounded-full border-[1.5px]",
-      offline ? "border-muted/20 border-t-muted" : "animate-spin border-working/20 border-t-working")} />
-  </>;
+  return (
+    <span data-sent-mark aria-hidden="true" className={cn(
+      "pointer-events-none block size-2.5 flex-none self-center rounded-full border-[1.5px]",
+      offline ? "border-muted/25 border-t-muted" : "animate-spin border-working/25 border-t-working",
+    )} />
+  );
 }
 
 export function SentWord({ task }: { task: Pick<Task, "id" | "state" | "stateLog" | "rowFacts"> }) {

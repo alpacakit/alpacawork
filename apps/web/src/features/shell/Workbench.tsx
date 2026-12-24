@@ -4,7 +4,8 @@ import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
 import { useDirectWriteRecovery } from "@/features/reader/recovery";
 import { TelemetryReaskDialog } from "@/features/telemetry/ReaskDialog";
 import { useConversation } from "@/features/coordinator/coordinator";
-import { memo, useRef, useEffect, type ReactNode } from "react";
+import { memo, useRef, useEffect, type ReactNode, type RefCallback } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { later } from "@/lib/later";
 import { warmMotionStyles } from "@/lib/motion";
@@ -22,11 +23,17 @@ import { ProgressLine } from "@/features/chrome/ProgressLine";
 import { useDocumentTitle } from "@/features/chrome/use-document-title";
 import { useGlobalShortcuts } from "@/features/chrome/use-shortcuts";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
-import { DialogHost } from "./DialogHost";
+import { useSurface } from "@/features/inbox/DeskWorkspace";
+import { DialogHost, SettingsHost } from "./DialogHost";
 import { useCoordinatorShortcut } from "@/features/coordinator/CoordinatorCard";
 import { GuideHost } from "@/features/guide/GuideHost";
-import "@/features/inbox/left.css";
-import "@/features/inbox/system.css";
+// In cascade order: where two of these rules weigh the same, the later file wins.
+import "@/features/chrome/header.css";
+import "@/features/inbox/list.css";
+import "@/features/coordinator/coordinator.css";
+import "@/features/shell/workbench.css";
+import "@/features/inbox/rows.css";
+import "@/features/reader/reading-surfaces.css";
 import "@/features/inbox/center.css";
 import "@/features/inbox/right.css";
 
@@ -34,6 +41,8 @@ export type WorkbenchParts = {
   ready: boolean;
   regionReady: boolean;
   progress: ReactNode;
+  /** Where this page shows the settings: they are one element at every width, so what is typed in them stays. */
+  settings: RefCallback<HTMLElement>;
   dialogs: ReactNode;
   guide: ReactNode;
 };
@@ -66,6 +75,7 @@ export function Workbench() {
   const ready = useFrameSelector((data) => data !== null);
   const navigationReady = useViewStore(state => state.navigationReady);
   const regionReady = ready && navigationReady;
+  const settings = useSurface("data-settings-surface");
   useEffect(() => { if (regionReady) later(warmMotionStyles, { priority: 'background' }); }, [regionReady]);
   return (
     <ListNavigationProvider>
@@ -75,15 +85,19 @@ export function Workbench() {
       <TooltipProvider>
         <Shell ready={ready} regionReady={regionReady}
           progress={<MemoProgressLine />}
+          settings={settings.place}
           dialogs={ready && <MemoDialogHost />}
           guide={ready && <MemoGuideBalloon />}
         />
+        <div hidden ref={settings.parked} />
+        {settings.element && createPortal(<MemoSettingsHost />, settings.element)}
       </TooltipProvider>
     </ListNavigationProvider>
   );
 }
 
 const MemoProgressLine = memo(ProgressLine);
+const MemoSettingsHost = memo(SettingsHost);
 const MemoDialogHost = memo(DialogHost);
 const MemoGuideBalloon = memo(GuideHost);
 const MemoTelemetryReaskDialog = memo(TelemetryReaskDialog);

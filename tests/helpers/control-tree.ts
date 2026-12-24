@@ -7,6 +7,7 @@ import { controlReplySchema, controlRequestSchema, controlTreeSchema,
   type ControlReplyDTO, type ControlRequestDTO, type ControlTreeDTO } from '@alpacawork/contract/control';
 import type { ControlTask } from '@alpacawork/raw';
 import { RunStore } from '@alpacawork/runs';
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { compareRunIds, hasContinuableSession, type ReadRunRecord } from '@alpacawork/contract/run';
 import { PROBLEM_CODE, hasCode, faultReason, type Problem, type ProblemReason } from '@alpacawork/core';
 import { dependencyStatuses } from '@alpacawork/backend/test-dist/control/dependencies.js';
@@ -16,11 +17,32 @@ import { workingOf } from './working-tree.ts';
 import { ballSourceOf, ballsOf } from './ball-source.ts';
 import { endedOwnWork } from '@alpacawork/backend/test-dist/control/return-rules.js';
 import { seatSettings, seatSourceOf } from '@alpacawork/backend/test-dist/control/wake.js';
+import { automaticLimits } from '@alpacawork/backend/test-dist/control/scoped-settings.js';
 import { tasksSchema } from '@alpacawork/backend/test-dist/control/task-values-store.js';
 import { taskFiles } from '@alpacawork/backend/test-dist/control/task-files.js';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
-import { coordinatorRunsOf, dialoguesOf, markMessages, requestedByUser, saidAt } from '@alpacawork/backend/test-dist/coordinator/messages.js';
+import { dialoguesOf, markMessages, messageCarrier, requestedByUser, saidAt } from '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { controlRuns, projectPlacements, readControlEnvironment } from '@alpacawork/backend/test-dist/control/tree.js';
+
+/**
+ * The Coordinator Run that took each of these screen messages: the profile it ran with and, when its launch chose them,
+ * the model and effort.
+ */
+function coordinatorRunsOf(db: Parameters<typeof saidAt>[0], requestIds: readonly string[]):
+  ControlTreeDTO['historyFacts']['coordinatorRuns'] {
+  if (!requestIds.length) return {};
+  const rows = db.prepare(`SELECT r.id AS message,json_extract(a.record,'$.agent') AS agent,
+      json_extract(a.record,'$.launch.adapter') AS adapter,json_extract(a.record,'$.launch.values') AS launch_values
+    FROM requests r JOIN runs a ON a.id=(${messageCarrier('r.id')})
+    WHERE r.id IN (SELECT value FROM json_each(?)) AND r.conversation_id IS NOT NULL`).all(JSON.stringify([...new Set(requestIds)]));
+  return Object.fromEntries(rows.flatMap(row => {
+    const agent = typeof row.agent === 'string' ? row.agent.trim() : '';
+    if (!agent) return [];
+    const values = typeof row.launch_values === 'string' ? JSON.parse(row.launch_values) : {};
+    const model = launchModelAndEffort({ adapter: typeof row.adapter === 'string' ? row.adapter : agent, values });
+    return [[String(row.message), { agent, ...model }]];
+  }));
+}
 
 type ReadError = { code: string; message: string; path: string; reason?: ProblemReason };
 const runsUnavailable = (error: Problem): ReadError =>
@@ -75,10 +97,10 @@ export async function readControlTree(root: string,
     const store = source ? source() : new RunStore(root, { busyTimeoutMs: 0 }, true, db);
     try {
       const snapshot = store.snapshot(project);
-      return { taskSnapshot, snapshot, startOrder };
+      return { taskSnapshot, snapshot, startOrder, limits: automaticLimits(db) };
     } finally { if (!source) store.close(); }
   });
-  const { taskSnapshot, snapshot, startOrder } = point;
+  const { taskSnapshot, snapshot, startOrder, limits } = point;
   const tasks = controlSnapshotView(taskSnapshot);
   const runError = snapshot.runError ? runsUnavailable(snapshot.runError) : null;
   const records: readonly ReadRunRecord[] | null = runError ? null : snapshot.records ?? [];
@@ -113,7 +135,7 @@ export async function readControlTree(root: string,
     });
   const settings = readAgentsSettings(root);
   // Unread Runs leave no ball to derive; their read error in `errors` tells that from a tree where none is awaited.
-  const ballSource = records ? ballSourceOf(seatSourceOf(taskSnapshot.tasks, snapshot, seatSettings(settings)), taskSnapshot.tasks) : null;
+  const ballSource = records ? ballSourceOf(seatSourceOf(taskSnapshot.tasks, snapshot, seatSettings(settings, limits)), taskSnapshot.tasks) : null;
   const balls = ballSource ? ballsOf(ballSource) : {};
   const working = workingOf(records);
   const environment = readControlEnvironment(root, settings);

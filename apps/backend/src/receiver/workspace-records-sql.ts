@@ -3,7 +3,7 @@ import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import type { ChangeKey } from '@alpacawork/db';
 import type { DatabaseChangeKind, KeyOwner, OwnerLookup, TaskBundle, TaskId } from './projection-contract.js';
 const text = (value: unknown) => value == null ? null : String(value);
-const runNumber = (id: string) => /^R?\d+$/.test(id) ? Number(id.replace(/^R/, '')) : null;
+export const runNumber = (id: string) => /^R?\d+$/.test(id) ? Number(id.replace(/^R/, '')) : null;
 const single = (read: (db: DatabaseSync, id: string) => KeyOwner | undefined) => (db: DatabaseSync, ids: readonly string[]) =>
   new Map(ids.flatMap(id => { const owner = read(db, id); return owner ? [[id, owner] as const] : []; }));
 const ownTask = single((db, id) => db.prepare('SELECT 1 FROM tasks WHERE external_id=?').get(id) ? { task: id, coordinator: null } : undefined);
@@ -58,7 +58,7 @@ export const ownerLookup: OwnerLookup = {
   refusal: single((db, id) => taskUuid(uuidOwner(id, true), db)),
   conversation: (_db, ids) => new Map(ids.map(id => [id, { task: null, coordinator: id }])),
   field_def: () => new Map(),
-  automation: () => new Map(), automation_run: () => new Map(), automation_signal: () => new Map(),
+  automation: () => new Map(), scoped_settings: () => new Map(), automation_run: () => new Map(), automation_signal: () => new Map(),
 };
 
 type BundlePart = keyof TaskBundle;
@@ -202,8 +202,8 @@ const recordTableLedger: Readonly<Record<string, TableChangeSpec>> = {
       fixed('ROWID id about_run_id answers_question author body head_run_id mode placement_id placement_revision purpose reason reply_to submitted_at task_hash wait_cycle_id',
         'requests_immutable (ROWID is from INSERT)', [requestRow, sharedMessage('request')]),
       mutable('delivery_state', requestRow, reads('request', 'sender', 'unclosedSent'), sharedMessage('request')),
-      mutable('coordinator_files_expired_at coordinator_tasks_set coordinator_input coordinator_turn_no ai_stack ai_explicit ai_prefix', sharedMessage('request')),
-      fixed('model_pick', 'requests_immutable', [requestRow, sharedMessage('request')]),
+      mutable('coordinator_files_expired_at coordinator_tasks_set coordinator_input coordinator_turn_no ai_stack', sharedMessage('request')),
+      fixed('model_pick ai_explicit ai_prefix', 'requests_immutable', [requestRow, sharedMessage('request')]),
     ],
   },
   runs: {
@@ -274,7 +274,7 @@ const recordTableLedger: Readonly<Record<string, TableChangeSpec>> = {
     pk: pairKey('request_id', 'task_uuid'),
     keyKind: 'refusal',
     link: colKey('task_uuid'),
-    rules: [mutable('request_id task_uuid refused_at problem_json code_only', own('refusal', 'dialogues'))],
+    rules: [mutable('id request_id task_uuid refused_at problem_json code_only', own('refusal', 'dialogues'))],
   },
   coordinator_conversations: {
     pk: colKey('id'),
@@ -406,15 +406,6 @@ export function recordChangeTriggerSpecs(): readonly RecordChangeTriggerSpec[] {
 export const RECORD_CHANGES_TABLE_SQL =
   'CREATE TABLE `record_changes` (\n\t`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL,\n\t`tbl` text NOT NULL,\n\t`op` text NOT NULL,\n\t`old_pk` text,\n\t`new_pk` text,\n\t`old_link` text,\n\t`new_link` text\n) STRICT';
 
-/** Format the complete DDL for the `record_changes` table and all ledger-derived triggers. */
-export function recordChangeTriggersSql(): string {
-  const statements = [
-    `${RECORD_CHANGES_TABLE_SQL};`,
-    ...recordChangeTriggerSpecs().map(spec => `${spec.sql};`),
-  ];
-  return statements.join('\n--> statement-breakpoint\n') + '\n';
-}
-
 /**
  * Recreate the `record_changes` table from empty and every trigger named by `recordChangeTriggerSpecs()`.
  * Never uses prefix matching so user-created triggers on ledger tables are preserved; triggers attached to
@@ -460,9 +451,12 @@ const parseJsonPair = (value: string | null): readonly [string | null, string | 
   } catch { return null; }
 };
 
-/** Decode one `record_changes` row into ChangeKeys plus extra owner/request links retained across DELETE/move. */
+export type RecordChangeOwner = 'task' | 'run' | 'attempt' | 'return' | 'verdict';
+type KnownOwner = (kind: 'run' | 'attempt' | 'return', id: string) => TaskId | null | undefined;
+
+/** Decode one row. Batch consumers may collect indirect owner references for resolution at the same read point. */
 export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
-  knownOwner?: (kind: 'run' | 'attempt' | 'return', id: string) => TaskId | null | undefined): DecodedRecordChange {
+  knownOwner?: KnownOwner, deferOwner?: (kind: RecordChangeOwner, id: string) => void): DecodedRecordChange {
   const keys: ChangeKey[] = [];
   const seenKeys = new Set<string>();
   const addKey = (key: ChangeKey) => {
@@ -471,13 +465,19 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
   };
   const extraOwners = new Set<TaskId>();
   const closedRequests = new Set<string>();
-  const uuidToExternal = (uuid: string | null) => {
-    if (!uuid) return undefined;
-    const found = db.prepare('SELECT external_id FROM tasks WHERE id=?').get(uuid);
-    return found ? String(found.external_id) : undefined;
+  const resolveOwner = (kind: RecordChangeOwner, id: string) => {
+    if (deferOwner) { deferOwner(kind, id); return undefined; }
+    if (kind === 'task') return taskUuid(id, db)?.task;
+    if (kind === 'verdict') {
+      const row = db.prepare('SELECT t.external_id FROM checklist_events e JOIN tasks t ON t.id=e.task_id WHERE e.seq=?').get(Number(id));
+      return row ? String(row.external_id) : undefined;
+    }
+    return ownerLookup[kind](db, [id]).get(id)?.task ?? knownOwner?.(kind, id);
   };
-  const addUuidOwner = (uuid: string | null) => { const ext = uuidToExternal(uuid); if (ext) extraOwners.add(ext); };
-  const addExtOwner = (ext: string | null) => { if (ext) extraOwners.add(ext); };
+  const addExtOwner = (ext: string | null | undefined) => { if (ext) extraOwners.add(ext); };
+  const addLinkedOwners = (kind: RecordChangeOwner) => {
+    for (const id of links) if (kind !== 'task' || id) addExtOwner(resolveOwner(kind, id));
+  };
   const links = [row.old_link, row.new_link].filter((value): value is string => value !== null);
   const pks: string[] = [];
   if (row.old_pk !== null) pks.push(row.old_pk);
@@ -494,7 +494,7 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
   switch (row.tbl) {
     case 'task_values':
       for (const linkVal of links) {
-        const ext = uuidToExternal(linkVal);
+        const ext = linkVal && resolveOwner('task', linkVal);
         if (ext) { extraOwners.add(ext); addKey({ kind: 'task_value', id: ext }); }
       }
       break;
@@ -505,7 +505,7 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
     case 'task_dialogues':
     case 'coordinator_refusals':
     case 'deliverables':
-      for (const linkVal of links) addUuidOwner(linkVal);
+      addLinkedOwners('task');
       break;
     case 'result_decisions':
     case 'placements':
@@ -522,16 +522,10 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
       break;
     case 'run_usage_observations':
     case 'run_attempts':
-      for (const linkVal of links) {
-        const owner = ownerLookup.run(db, [linkVal]).get(linkVal)?.task ?? knownOwner?.('run', linkVal);
-        if (owner) extraOwners.add(owner);
-      }
+      addLinkedOwners('run');
       break;
     case 'run_inputs':
-      for (const linkVal of links) {
-        const owner = ownerLookup.attempt(db, [linkVal]).get(linkVal)?.task ?? knownOwner?.('attempt', linkVal);
-        if (owner) extraOwners.add(owner);
-      }
+      addLinkedOwners('attempt');
       break;
     case 'returns':
       for (const linkVal of links) {
@@ -543,22 +537,18 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
       break;
     case 'return_deliveries':
     case 'return_resolutions':
-      for (const linkVal of links) {
-        const owner = ownerLookup.return(db, [linkVal]).get(linkVal)?.task ?? knownOwner?.('return', linkVal);
-        if (owner) extraOwners.add(owner);
-      }
+      addLinkedOwners('return');
       break;
     case 'checklist_events':
       for (const linkVal of links) {
-        const ext = uuidToExternal(linkVal);
+        const ext = linkVal && resolveOwner('task', linkVal);
         if (ext) { extraOwners.add(ext); addKey({ kind: 'checklist', id: ext }); }
       }
       break;
     case 'verdict_versions':
       for (const linkVal of links) {
-        const eventRow = db.prepare('SELECT t.external_id FROM checklist_events e JOIN tasks t ON t.id=e.task_id WHERE e.seq=?').get(Number(linkVal));
-        if (eventRow) {
-          const ext = String(eventRow.external_id);
+        const ext = resolveOwner('verdict', linkVal);
+        if (ext) {
           addKey({ kind: 'checklist', id: ext });
           extraOwners.add(ext);
         }
@@ -569,7 +559,7 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
       break;
     case 'project_fields':
       for (const linkVal of links) {
-        const ext = uuidToExternal(linkVal);
+        const ext = linkVal && resolveOwner('task', linkVal);
         if (ext) { extraOwners.add(ext); addKey({ kind: 'project_field', id: ext }); }
       }
       break;

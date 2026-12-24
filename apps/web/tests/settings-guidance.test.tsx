@@ -22,14 +22,13 @@ test("closing the settings face reveals the same task to the screen controls", (
   }
 });
 
-test("desktop project guidance follows the project picked by its name", () => {
+test("project guidance names the project the settings are of", () => {
   const projects = [{ id: "P1", title: "Studio" }, { id: "P2", title: "Workshop" }];
-  const opening: ProjectDialogTarget = { kind: "project", project: null, choice: "P2", request: 1 };
+  const opening: ProjectDialogTarget = { kind: "project", project: "P2", request: 1 };
   const t = ((_key: string, values?: { project?: string }) => values?.project ?? "") as unknown as TFunction<"panels">;
 
-  expect(settingsGuidance(t, opening, false, projects)?.placeholder).toBe(projects[1]!.title);
-  expect(settingsGuidance(t, opening, false, projects.slice(0, 1))).toBeNull();
-  expect(settingsGuidance(t, opening, true, projects)).toBeNull();
+  expect(settingsGuidance(t, opening, projects)?.placeholder).toBe(projects[1]!.title);
+  expect(settingsGuidance(t, opening, projects.slice(0, 1))).toBeNull();
 });
 
 test("project guidance keeps long placeholder names readable and passes full name and ID into inserted prompts", () => {
@@ -37,7 +36,7 @@ test("project guidance keeps long placeholder names readable and passes full nam
   const t = ((key: string, values?: { project?: string; id?: string }) =>
     values?.id ? `${values.project}:${values.id}` : values?.project ?? key) as unknown as TFunction<"panels">;
   const opening: ProjectDialogTarget = { kind: "project", project: "P1", request: 1 };
-  const guidance = settingsGuidance(t, opening, false, [{ id: "P1", title }]);
+  const guidance = settingsGuidance(t, opening, [{ id: "P1", title }]);
 
   expect(guidance?.placeholder.endsWith("…")).toBe(true);
   expect(guidance?.examples.map(example => example.label)).toEqual([
@@ -48,15 +47,14 @@ test("project guidance keeps long placeholder names readable and passes full nam
   expect(guidance?.examples.map(example => example.words)).toEqual([`${title}:P1`, `${title}:P1`, `${title}:P1`]);
 });
 
-test("desktop settings tabs share one unified placeholder and separate labels from prompt text", () => {
+test("settings tabs share one unified placeholder and separate labels from prompt text", () => {
   const tabs: SettingsTab[] = ["ai", "snippets", "skills", "notifications", "projects", "general", "apps", "host", "update"];
   const t = ((key: string) => key) as unknown as TFunction<"panels">;
   for (const tab of tabs) {
-    const guidance = settingsGuidance(t, { kind: "settings", tab, request: 1 }, false, []);
+    const guidance = settingsGuidance(t, { kind: "settings", tab, request: 1 }, []);
     expect(guidance?.placeholder).toBe("settings.ask.placeholder");
-    expect(settingsGuidance(t, { kind: "settings", tab, request: 1 }, true, [])).toBeNull();
   }
-  expect(settingsGuidance(t, { kind: "settings", tab: "skills", request: 1 }, false, [])?.examples).toEqual([]);
-  const hostExamples = settingsGuidance(t, { kind: "settings", tab: "host", request: 1 }, false, [])?.examples ?? [];
+  expect(settingsGuidance(t, { kind: "settings", tab: "skills", request: 1 }, [])?.examples).toEqual([]);
+  const hostExamples = settingsGuidance(t, { kind: "settings", tab: "host", request: 1 }, [])?.examples ?? [];
   expect(hostExamples).toEqual([{ label: "settings.ask.host.load.label", words: "settings.ask.host.load.words" }]);
 });

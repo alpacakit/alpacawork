@@ -1,35 +1,66 @@
 {
+  "agentModels": {
+    "removeNote": "Esta IA dejará de estar disponible al guardar.",
+    "removeRules_one": "Esta IA se omitirá en {{count}} fila de Modelos por trabajo.",
+    "removeRules_other": "Esta IA se omitirá en {{count}} filas de Modelos por trabajo.",
+    "initial": "Inicial",
+    "initialOption": "{{option}} inicial",
+    "singleChoice": "Solo hay un valor disponible.",
+    "keepChoice": "Mantén al menos un valor activado.",
+    "automatic": "Sin especificar",
+    "use": "Usar {{model}}",
+    "new": "Nuevo",
+    "newEnabled_one": "Se activó {{count}} modelo añadido a la lista. Desactívalo si no quieres usarlo.",
+    "newEnabled_other": "Se activaron {{count}} modelos añadidos a la lista. Desactiva los que no quieras usar.",
+    "refresh": "Actualizar",
+    "retry": "Reintentar",
+    "edit": "Editar",
+    "initialModel": "Modelo inicial",
+    "noModels": "No hay modelos activados",
+    "enableModel": "Activa al menos un modelo.",
+    "removed": "El modelo inicial {{old}} ya no está en la lista.",
+    "removedFallback": "El modelo inicial {{old}} ya no está en la lista. En su lugar, se usará {{model}}.",
+    "unused": "Modelos sin usar",
+    "refreshing": "Actualizando",
+    "stale": "No se pudo actualizar la lista de modelos. Se usa la lista del {{date}}.",
+    "unavailable": "No se pudo actualizar la lista de modelos. Se usa la lista integrada.",
+    "bundled": "Lista integrada",
+    "duplicateTitle": "¿Duplicar {{name}} para editar?",
+    "duplicateNote": "La lista de modelos, effort y demás opciones de la copia dejará de actualizarse automáticamente. {{name}} se conservará y seguirá actualizándose automáticamente.",
+    "duplicateRules_one": "{{count}} fila en Modelos por trabajo usa {{name}} y seguirá usando {{name}}.",
+    "duplicateRules_other": "{{count}} filas en Modelos por trabajo usan {{name}} y seguirán usando {{name}}.",
+    "nameRequired": "Introduce un nombre.",
+    "duplicateName": "Nombre de la copia",
+    "duplicate": "Duplicar y editar",
+    "custom": "Personalizado",
+    "rulesUnavailable": "No se pudo comprobar el uso en Modelos por trabajo."
+  },
   "agentSettings": {
     "adapter": "Adaptador",
     "add": "Añadir",
-    "addAgent": "+ Añadir agente",
-    "addRow": "+ Añadir fila",
+    "addAgent": "Añadir agente",
+    "addRow": "Añadir fila",
     "aiStack": {
-      "fixed": "Orden fijo: solo se usan las IA de esta lista (no se añaden automáticamente otros agentes habilitados).",
-      "add": "+ Añadir una IA alternativa",
-      "addFirst": "+ Añadir la IA principal",
+      "add": "Añadir una IA alternativa",
+      "addFirst": "Añadir la IA principal",
       "agentFor": "{{role}}: Agente",
-      "agentsNote": "Los agentes activados aparecen automáticamente en las dos listas de arriba.",
-      "agentsTitle": "Ajustes de cada agente",
-      "collapse": "Contraer",
-      "down": "Bajar {{role}}",
+      "agentsTitle": "Agentes",
       "fallback": "Alternativa {{n}}",
       "first": "Principal",
       "issue": {
         "missing": "No hay ningún agente llamado {{agent}}. Elige otro agente o quita esta fila.",
         "value": "{{row}} «{{value}}» no es un valor de {{agent}}. Vuelve a elegir."
       },
-      "lead": "Las alternativas toman el relevo en orden si el ejecutable de una IA no arranca o el modelo alcanza un límite de uso o capacidad. Si se detienen todas, el trabajo se detiene y se te avisa.",
       "remove": "Quitar {{role}}",
       "repeated": "Igual que {{role}}, así que esta fila nunca se usa.",
-      "saveRefused": "No se guardó: “{{list}}” contiene errores. Corrige los elementos marcados en rojo y vuelve a guardar.",
-      "showMore_one": "Mostrar {{count}} más",
-      "showMore_many": "Mostrar {{count}} más",
-      "showMore_other": "Mostrar {{count}} más",
+      "excluded": "No se usa porque está en «IA que no se usan».",
       "showRow": "Ir a la fila",
-      "title": "IA de ejecución de tareas",
-      "up": "Subir {{role}}",
-      "valueFor": "{{role}}: {{row}}"
+      "title": "IA predeterminada",
+      "valueFor": "{{role}}: {{row}}",
+      "agent": "Agente",
+      "move": "Reordenar {{role}}",
+      "moveHint": "Arrastra o pulsa ↑ o ↓ para reordenar",
+      "moved": "{{agent}} ahora es {{role}}"
     },
     "authNeeded": "Se requiere autenticación. Inicia sesión en {{adapter}} en el PC del servidor",
     "authNeededCommand": "Se requiere autenticación. En el PC del servidor, ejecuta <code>{{command}}</code>",
@@ -55,17 +86,14 @@
       "windowOf": "Ventana de contexto de {{model}} (tokens)"
     },
     "coordinatorStack": {
-      "lead": "Convierte las solicitudes del cuadro de entrada en tareas y las asigna a la IA de ejecución de tareas.",
       "title": "IA coordinadora"
     },
     "defaultsChanged": "Se actualizaron las opciones de inicio predeterminadas de este adaptador",
-    "disabled": "Desactivado",
     "duplicateName": "{{name}} ya existe. Elige otro nombre.",
     "editAdvanced": "Editar en la configuración avanzada",
     "edited": "Editado",
-    "editedWarning": "⚠ Editado: sin soporte",
+    "editedWarning": "Editado: sin soporte",
     "emptyOptional": "Déjalo vacío para omitirlo (valor predeterminado de la CLI)",
-    "enabled": "Activado",
     "envHint": "Nombres (separados por comas; los valores vienen del entorno del servidor)",
     "envHintFile": "Nombres (separados por comas). Define sus valores en {{path}} en el PC del servidor y luego reinicia el servidor",
     "envNames": "Variables de entorno adicionales",
@@ -125,7 +153,9 @@
     "unusedAdapter": "No disponible para este adaptador",
     "unusedOptions": "No se usa en las opciones de inicio",
     "useAgent": "Activar {{name}}",
-    "values": "Valores (separados por comas)"
+    "values": "Valores (separados por comas)",
+    "savedEffect": "Los cambios guardados se usan en las solicitudes posteriores.",
+    "referenceLink": "Documentación oficial de {{adapter}}"
   },
   "archive": {
     "confirm": {
@@ -150,7 +180,8 @@
       "inside": "Archivado por separado. Restaura primero “{{title}}”.",
       "insideDeleted": "Dentro de un proyecto eliminado.",
       "restore": "Restaurar",
-      "restoring": "Restaurando…"
+      "restoring": "Restaurando…",
+      "loadError": "No se pudieron leer los proyectos archivados."
     },
     "notice": {
       "archived": "Archivado",
@@ -229,7 +260,8 @@
       "owner": "Pertenece a un usuario distinto del que ejecuta el servidor.",
       "permissions": "Otros usuarios pueden leerlo o escribir en él. Ejecuta chmod 600 sobre él para que solo tú puedas.",
       "unreadable": "No se pudo leer. Debe ser texto UTF-8 que el usuario del servidor pueda leer."
-    }
+    },
+    "loadError": "No se pudo leer el estado del archivo de entorno."
   },
   "fields": {
     "add": "Añadir un campo",
@@ -281,12 +313,12 @@
     "own": "Campos propios de este proyecto. Los proyectos que contiene también los usan.",
     "remove": "Quitar",
     "removeHint": "Quitar (lo escrito se conserva y vuelve si añades el campo de nuevo)",
-    "system": "Todos los proyectos necesitan este campo, así que no se puede quitar"
+    "system": "Todos los proyectos necesitan este campo, así que no se puede quitar",
+    "loadError": "No se pudieron leer los campos."
   },
   "host": {
     "automationPreview": "Vista previa de automatización",
     "automationPreviewOf": "{{id}} (vista previa)",
-    "automationReviewOf": "{{id}} (revisión de IA)",
     "calm": "Con margen de sobra",
     "cpu": "CPU",
     "disk": "Espacio libre",
@@ -335,6 +367,9 @@
     "yesterday": "Ayer"
   },
   "project": {
+    "alias": "Nombre corto",
+    "aliasHint": "Se muestra como nombre del proyecto en la parte superior de la pantalla cuando hay poco espacio (opcional, hasta {{max}} caracteres).",
+    "aliasPlaceholder": "p. ej. Móvil",
     "color": "Color",
     "copyId": "Copiar {{id}}",
     "create": "Crear",
@@ -365,9 +400,19 @@
     "summary": "Resumen",
     "summaryEmpty": "Si queda vacío, el coordinador lo escribe con la próxima petición",
     "summaryHint": "Una frase sobre de qué trata este proyecto. El coordinador la lee para elegir dónde va una petición, y los agentes al trabajar aquí.",
-    "target": "Proyecto",
-    "targetHeld": "Guarda o descarta los cambios para elegir otro proyecto.",
-    "title": "Nuevo proyecto"
+    "title": "Nuevo proyecto",
+    "inheritedError": "No se pudo leer «{{title}}».",
+    "tabs": {
+      "basic": "Básico",
+      "models": "Modelos",
+      "notifications": "Notificaciones",
+      "behavior": "Comportamiento"
+    },
+    "scoped": {
+      "fix": "Corrige «{{name}}» en {{tab}} para poder guardar",
+      "fixHere": "Corrige «{{name}}» para poder guardar"
+    },
+    "within": "En {{title}}"
   },
   "push": {
     "unsupportedDesktop": "Las notificaciones no están disponibles en este PC.",
@@ -377,7 +422,7 @@
     "denied": "Las notificaciones están bloqueadas para este sitio. Permítelas en la configuración del navegador y vuelve a intentarlo.",
     "devices": "Dispositivos registrados",
     "hint": "Te avisa de los cambios elegidos en «{{events}}», incluso con la pantalla cerrada.",
-    "noDevices": "No hay ningún dispositivo registrado.",
+    "none": "Ninguno",
     "remove": "Quitar",
     "subscribe": "Recibir en este dispositivo",
     "subscribed": "Este dispositivo recibe notificaciones incluso con la pantalla cerrada. Toca la notificación de una tarea para abrir sus detalles.",
@@ -386,7 +431,8 @@
     "title": "Notificaciones push",
     "unsubscribe": "Dejar de recibir en este dispositivo",
     "unsubscribeFailed": "No se pudieron detener las notificaciones en este dispositivo",
-    "unsupported": "No disponible aquí. Abre la pantalla por HTTPS (en un iPhone, añádela primero a la pantalla de inicio)."
+    "unsupported": "No disponible aquí. Abre la pantalla por HTTPS (en un iPhone, añádela primero a la pantalla de inicio).",
+    "devicesError": "No se pudieron leer los dispositivos registrados."
   },
   "settings": {
     "ask": {
@@ -399,7 +445,7 @@
         },
         "fallback": {
           "label": "IA alternativa",
-          "words": "Por si la IA de tareas alcanza su límite de uso, sugiere opciones alternativas disponibles y su orden. Aplica el cambio cuando lo confirme."
+          "words": "Por si la IA predeterminada alcanza su límite de uso, sugiere opciones alternativas disponibles y su orden. Aplica el cambio cuando lo confirme."
         },
         "specialist": {
           "label": "Añadir agente dedicado",
@@ -471,50 +517,45 @@
       "openFailed": "No se pudo abrir la configuración de conexión. Inténtalo de nuevo."
     },
     "apps": {
-      "askBody": "En el PC donde se ejecuta alpacawork, abre un agente de IA como Claude Code o Codex en una terminal y pega esta instrucción (escrita para Tailscale). El agente prepara la URL HTTPS que abre tu teléfono.",
+      "askBody": "Pega esta instrucción en Claude Code o Codex abierto en una terminal del PC, no en el campo de texto de esta pantalla. La IA crea una URL que solo se abre en los dispositivos conectados a tu Tailscale.",
       "askPrompt": "Haz que alpacawork se pueda usar desde mi teléfono. Sigue la guía de configuración de la skill alpacawork (references/setup.md: “Connect” y la parte del sistema operativo de este PC): crea el punto de entrada HTTPS en este PC y dale su nombre a alpacawork con setup. La app de VPN (Tailscale) está instalada y con la sesión iniciada en este PC y en mi teléfono. Avísame cuando haya algo que solo yo pueda hacer, como un comando que necesite sudo. No lo expongas a internet.",
-      "askReady": "La conexión está configurada. Continúa con el paso 3.",
-      "askTitle": "Pide a una IA de tu PC que configure la conexión",
+      "askReady": "Lista",
+      "askTitle": "Crea una URL para tu teléfono",
       "checking": "Comprobando la URL configurada…",
       "copyPrompt": "Copiar instrucción",
       "copyUrl": "Copiar URL",
-      "desktopBody": "Abre esta pantalla en Chrome o Edge y haz clic en <ui>Instalar</ui>, en el extremo derecho de la barra de direcciones (en Edge, el icono que está en el mismo lugar). A partir de entonces, alpacawork se abre en su propia ventana desde el Dock, la barra de tareas o la lista de apps.",
-      "desktopImage": "La barra de direcciones de Chrome, con el botón Instalar marcado en su extremo derecho",
-      "desktopInstall": "Instalar",
-      "desktopInstalled": "Ahora estás usando la app instalada.",
-      "desktopOther": "Si el botón no aparece: en Safari en un Mac (macOS Sonoma o posterior), elige <ui>Archivo</ui> → <ui>Añadir al Dock</ui>. Si tu navegador no permite instalar, abre esta pantalla en Chrome o Edge.",
-      "desktopPromptBody": "Una vez instalada, alpacawork se abre en su propia ventana desde el Dock, la barra de tareas o la lista de apps.",
-      "desktopTitle": "Usar como app de escritorio",
-      "installAndroid": "Android: se recomienda Chrome",
-      "installAndroidBody": "En el menú de Chrome (⋮), elige <ui>Instalar y crear acceso directo</ui> → <ui>Instalar</ui>.",
-      "installIos": "iPhone y iPad: se recomienda Safari",
-      "installIosBody": "En el menú Compartir de Safari, elige <ui>Añadir a pantalla de inicio</ui>.",
-      "installIosWebApp": "Si aparece <ui>Abrir como app web</ui>, déjalo activado y luego añade la app.",
-      "installTitle": "Ábrela en tu teléfono y añádela a la pantalla de inicio",
-      "keepAwake": "Mientras usas la app, mantén el PC sin suspender, el servidor en ejecución y ambos dispositivos conectados a la VPN. La pantalla no tiene inicio de sesión, así que conecta a la VPN solo tus propios dispositivos.",
+      "installAndroidBody": "Menú (⋮) → <ui>Instalar y crear acceso directo</ui> → <ui>Instalar</ui>",
+      "installIos": "iPhone y iPad",
+      "installIosBody": "Menú Compartir → <ui>Añadir a pantalla de inicio</ui> (con <ui>Abrir como app web</ui> activado)",
+      "installTitle": "Añádelo a la pantalla de inicio",
+      "keepAwake": "Mientras lo usas, no dejes que el PC entre en suspensión y mantén Tailscale activado en el PC y en el teléfono.",
       "manualBody": "Crea en el PC una URL HTTPS que llegue a esta app, por ejemplo con Tailscale Serve. Luego define el host de esa URL con este comando.",
       "manualHost": "En <host>, usa la URL sin https:// y sin la barra final.",
       "manualLink": "Cómo configurar Tailscale Serve",
       "manualTitle": "Configurarlo por tu cuenta",
-      "notifyAway": "Las notificaciones se pausan mientras usas la app en tu PC o en tu teléfono.",
-      "notifyBody": "Las notificaciones se activan en cada dispositivo. En cada PC y teléfono que deba recibirlas, abre <ui>{{settings}}</ui> → <ui>{{notifications}}</ui>, selecciona <ui>{{subscribe}}</ui> y permite las notificaciones.",
-      "notifyIos": "En un iPhone o iPad, hazlo en la app abierta desde el icono de la pantalla de inicio. Requiere iOS / iPadOS 16.4 o posterior.",
-      "notifyOpen": "Abrir la configuración de notificaciones de este dispositivo",
-      "notifyTitle": "Recibir notificaciones",
-      "openInstalled": "Abre la app desde el icono que añadiste a la pantalla de inicio.",
-      "openLater": "Cuando termines el paso 2, aquí aparecerá un código QR. Escanéalo con la cámara de tu teléfono y abre el enlace en el navegador que se recomienda abajo.",
-      "openQr": "Escanea el código QR con la cámara de tu teléfono o escribe la URL. Abre el enlace en el navegador que se recomienda abajo.",
-      "phoneLead": "Tu teléfono abre, a través de una VPN, el alpacawork que se ejecuta en tu PC.",
+      "notifyBody": "Abre alpacawork desde el icono de la pantalla de inicio, pulsa <ui>{{subscribe}}</ui> en <ui>{{settings}}</ui> → <ui>{{notifications}}</ui> y permite las notificaciones.",
+      "notifyTitle": "Activa las notificaciones en el teléfono",
+      "phoneLead": "Abre en tu teléfono el alpacawork que se ejecuta en tu PC, también cuando estés fuera.",
       "phoneTitle": "Usar desde tu teléfono",
       "qrLabel": "Código QR para abrir esta app en tu teléfono",
       "readError": "No se pudo comprobar la URL configurada.",
-      "vpnBody": "Instala una app de VPN, como Tailscale, en ambos dispositivos. Inicia sesión con la misma cuenta y conecta los dos.",
-      "vpnLink": "Obtener Tailscale (ejemplo)",
-      "vpnTitle": "Instala una app de VPN en tu PC y en tu teléfono",
-      "vpnWindows": "En Windows, instálala en el propio Windows, no dentro de Ubuntu (WSL)."
+      "scanBody": "Ábrelo en Safari en un iPhone o iPad, o en Chrome en Android.",
+      "scanLater": "Cuando la URL esté lista, vuelve a abrir la configuración para ver aquí el código QR.",
+      "scanTitle": "Escanea el código QR con la cámara",
+      "vpnBody": "Es una app de VPN que conecta entre sí solo tus propios dispositivos. En el teléfono, instálala desde la tienda de apps, e inicia sesión con la misma cuenta (por ejemplo, de Google) en ambos. Los dispositivos conectados abren alpacawork sin contraseña, así que no añadas los de otras personas.",
+      "vpnLink": "Obtener Tailscale",
+      "vpnTitle": "Instala Tailscale en el PC y en el teléfono"
     },
     "discard": "Descartar cambios",
     "down": "Bajar",
+    "general": {
+      "display": "Visualización",
+      "guide": "Guías",
+      "data": "Datos",
+      "server": "Este servidor",
+      "behavior": "Comportamiento",
+      "behaviorNote": "Los cambios se guardan automáticamente y pasan a ser el valor predeterminado de todos los proyectos. Cada proyecto puede cambiarlos en su configuración › Comportamiento."
+    },
     "global": {
       "readError": "No se pudo leer la configuración del proyecto."
     },
@@ -531,8 +572,8 @@
       "guide": "Tutorial",
       "guideHelp": "Vuelve a mostrar el tutorial de primer uso desde el principio.",
       "guideShow": "Mostrar de nuevo",
-      "howItWorks": "Botón de roles",
-      "howItWorksHelp": "Muestra arriba el botón «Roles». Solo se aplica a este navegador.",
+      "howItWorks": "Roles",
+      "howItWorksHelp": "Muestra «Roles» en el menú que se abre desde el nombre del proyecto. Solo se aplica a este navegador.",
       "issue": {
         "conflict": "Cambió en otra vista. Comprueba el valor más reciente.",
         "error": "No se pudo guardar. Vuelve a intentarlo.",
@@ -578,7 +619,9 @@
       "saving": "Guardando…",
       "theme": "Tema",
       "themeHelp": "La opción Sistema usa la apariencia de este dispositivo",
-      "timeZone": "Zona horaria"
+      "timeZone": "Zona horaria",
+      "pushEventsNote": "Valores predeterminados para todos los proyectos. Cada proyecto puede cambiarlos en su configuración › Notificaciones.",
+      "pushThisPc": "Este equipo"
     },
     "scope": {
       "server": "Los cambios de idioma de la interfaz o de tema se guardan automáticamente y se aplican a todos los usuarios de este servidor."
@@ -592,7 +635,7 @@
       "commandSecondsUnavailable": "Los límites de tiempo por comando no están disponibles en este servidor",
       "commandSecondsHint": "Detiene los comandos que duran más. Las ejecuciones de responsables y miembros no se ven afectadas · predeterminado {{value}}",
       "defaultHint": "Predeterminado {{value}}",
-      "diagnostics": "Estado de carga y conexión…",
+      "diagnostics": "Ver estado",
       "effect": "Guardar no cambia el límite de tiempo de las ejecuciones en curso ni la configuración de agentes de las solicitudes ya aceptadas.",
       "folder": "Carpeta del espacio de trabajo",
       "folderCopy": "Copiar ruta",
@@ -612,7 +655,6 @@
       },
       "limit": {
         "attachment_mib": "Tamaño máximo por archivo adjunto (MiB)",
-        "automatic_per_placement": "Máximo de solicitudes automáticas a un agente en una tarea",
         "children_per_run": "Máximo de solicitudes por ejecución",
         "context_compaction_floor_percent": "Máximo de la ventana de contexto para el mínimo de compactación (%)",
         "context_compaction_floor_tokens": "Mínimo de compactación de conversaciones (tokens)",
@@ -622,8 +664,7 @@
         "coordinator_command_seconds": "Límite de comando de la IA coordinadora (segundos)",
         "coordinator_run_minutes": "Límite de ejecución de la IA coordinadora (minutos)",
         "depth": "Profundidad máxima de solicitudes",
-        "parallel": "Máximo de ejecuciones simultáneas",
-        "run_minutes": "Límite de tiempo por ejecución (minutos)"
+        "parallel": "Máximo de ejecuciones simultáneas"
       },
       "limits": "Límites de ejecución",
       "problem": {
@@ -632,7 +673,6 @@
       },
       "readError": "No se puede leer config.yaml. Corrígelo manualmente.",
       "reload": "Cargar lo más reciente",
-      "runMinutesHint": "0 significa sin límite · predeterminado {{value}}",
       "save": "Guardar",
       "saveUnconfirmed": "No se pudo confirmar el guardado. Al comprobarlo, se guardarán los mismos cambios si aún no se han aplicado.",
       "saveUnproven": "No se pudo comprobar el guardado. Copia el texto que necesites antes de cerrar esta configuración.",
@@ -641,26 +681,18 @@
       "rootsSaved": "Se guardó el orden de las IA, pero no se pudo guardar la configuración de agentes y límites.",
       "configFailed": "No se pudo guardar la configuración de agentes y límites.",
       "rootsFailed": "No se pudo guardar el orden de las IA.",
-      "bothFailed": "No se pudieron guardar la configuración de agentes y límites ni el orden de las IA."
+      "bothFailed": "No se pudieron guardar la configuración de agentes y límites ni el orden de las IA.",
+      "version": "Versión"
     },
     "skills": {
       "bulk": {
         "allFailed_one": "No se pudo actualizar 1 skill",
         "allFailed_many": "No se pudieron actualizar {{count}} skills",
         "allFailed_other": "No se pudieron actualizar {{count}} skills",
-        "available_one": "1 skill se puede actualizar",
-        "available_many": "{{count}} skills se pueden actualizar",
-        "available_other": "{{count}} skills se pueden actualizar",
-        "current": "No hay actualizaciones de skills disponibles",
         "partialFailed": "Actualización incompleta: {{done}} al día, {{failed}} sin actualizar",
         "retryFailed_one": "Reintentar 1 skill fallida",
         "retryFailed_many": "Reintentar {{count}} skills fallidas",
         "retryFailed_other": "Reintentar {{count}} skills fallidas",
-        "retryHint": {
-          "details": "Revisa los detalles de cada skill fallida antes de reintentar.",
-          "network": "Comprueba tu conexión de red y vuelve a intentarlo para completar la actualización.",
-          "retry": "Vuelve a intentarlo para completar la actualización."
-        },
         "updated_one": "Se actualizó 1 skill",
         "updated_many": "Se actualizaron {{count}} skills",
         "updated_other": "Se actualizaron {{count}} skills",
@@ -688,10 +720,29 @@
         "installed": "Instalada: {{version}}",
         "latest": "Última: {{version}}",
         "unchecked": "No se pudo comprobar la última",
-        "unknownInstalled": "Versión instalada desconocida (actualiza para tener la última)"
+        "unknownInstalled": "Versión instalada desconocida"
       },
       "waiting": "En espera",
-      "withApp": "Se actualiza con alpacawork"
+      "withApp": "Se actualiza con alpacawork",
+      "loadError": "No se pudieron leer las skills recomendadas.",
+      "groups": {
+        "update": "Actualizaciones disponibles",
+        "install": "Sin instalar",
+        "installed": "Instaladas"
+      },
+      "details": {
+        "open": "Mostrar los detalles de {{name}}",
+        "close": "Ocultar los detalles de {{name}}",
+        "name": "Nombre de la skill",
+        "source": "Origen",
+        "version": "Versión",
+        "tool": "Herramienta adicional",
+        "update": "Actualización"
+      },
+      "finished": {
+        "install": "Se instaló «{{name}}»",
+        "update": "Se actualizó «{{name}}»"
+      }
     },
     "snippets": {
       "add": "Añadir un fragmento",
@@ -709,11 +760,14 @@
       "lead": "Escribe {{mark}} en el cuadro de texto y después una clave o el comienzo de un texto para insertar el texto guardado aquí.",
       "noMatches": "No hay fragmentos que coincidan",
       "search": "Buscar claves, textos y categorías",
+      "searchPlaceholder": "Buscar claves o textos",
       "text": "Texto que se inserta",
       "textHint": "Escribe {{open}}tema{{close}} donde haya una parte que cambia cada vez. Con el texto ya insertado, Tab selecciona esas partes una tras otra; pulsar una también la selecciona",
       "textNeeded": "Escribe el texto",
       "uncategorized": "Sin categoría",
-      "undo": "Deshacer"
+      "undo": "Deshacer",
+      "addShort": "Añadir",
+      "loadError": "No se pudieron leer los fragmentos."
     },
     "status": {
       "dirty": "Cambios sin guardar",
@@ -723,7 +777,7 @@
     },
     "tabs": {
       "ai": "IA",
-      "apps": "App y teléfono",
+      "apps": "Teléfono",
       "fields": "Campos",
       "general": "General",
       "host": "Recursos",
@@ -731,10 +785,50 @@
       "projects": "Proyectos",
       "skills": "Skills recomendadas",
       "snippets": "Fragmentos",
-      "update": "Actualización"
+      "update": "Actualización",
+      "models": "Modelos"
     },
     "title": "Configuración",
-    "up": "Subir"
+    "up": "Subir",
+    "scoped": {
+      "on": "Activado",
+      "off": "Desactivado",
+      "own": "Definir en este proyecto",
+      "automation": "Automatizaciones",
+      "runs": "Ejecución de tareas",
+      "readFailed": "No se pudo cargar esta configuración",
+      "notSaved": "{{problem}} (no se ha guardado)",
+      "changedElsewhere": "El valor guardado cambió a «{{value}}» mientras editabas",
+      "limit": {
+        "run_minutes": "Límite de tiempo por ejecución de la IA de una tarea (minutos)",
+        "automatic_per_placement": "Máximo de solicitudes automáticas a un agente en una tarea"
+      },
+      "hint": {
+        "run_minutes": "0 significa sin límite · admite decimales",
+        "automatic_per_placement": "0 detiene las solicitudes automáticas"
+      },
+      "workspaceHint": {
+        "run_minutes": "0 significa sin límite · admite decimales · predeterminado {{value}}",
+        "automatic_per_placement": "0 detiene las solicitudes automáticas · predeterminado {{value}}"
+      },
+      "problem": {
+        "run_minutes": "Introduce un número igual o mayor que 0",
+        "automatic_per_placement": "Introduce un número entero igual o mayor que 0"
+      },
+      "unit": {
+        "run_minutes": "min",
+        "automatic_per_placement_one": "solicitud",
+        "automatic_per_placement_many": "solicitudes",
+        "automatic_per_placement_other": "solicitudes"
+      },
+      "shown": {
+        "run_minutes": "{{value}} min",
+        "automatic_per_placement_one": "{{count}} solicitud",
+        "automatic_per_placement_many": "{{count}} solicitudes",
+        "automatic_per_placement_other": "{{count}} solicitudes",
+        "unlimited": "sin límite"
+      }
+    }
   },
   "telemetry": {
     "blocked": {
@@ -921,7 +1015,6 @@
       "app": "alpacawork (la aplicación)",
       "appSkill": "La skill para usar alpacawork",
       "handEdits": "Si editaste manualmente alguna de estas skills, la nueva versión reemplaza tus cambios.",
-      "skill": "Skill",
       "targets": "Elementos a actualizar",
       "targetsNote": "alpacawork y las skills incluidas se actualizan juntos a la nueva versión. No es necesario actualizar cada skill por separado."
     },
@@ -931,7 +1024,8 @@
     "retry": "Reintentar",
     "start": "Actualizar",
     "startNow": "Actualizar ahora",
-    "unavailable": "La actualización no se puede iniciar en este momento. Vuelve a intentarlo más tarde."
+    "unavailable": "La actualización no se puede iniciar en este momento. Vuelve a intentarlo más tarde.",
+    "loadError": "No se pudo leer el estado de la actualización."
   },
   "workspaceStop": {
     "failed": "No se pudo mostrar la pantalla.",
@@ -948,5 +1042,170 @@
     "intro": "Las partes de config.yaml que se guardarán.",
     "label": "YAML de configuración",
     "note": "Todas las demás líneas quedan como están."
+  },
+  "models": {
+    "global": "Global",
+    "default": "Predeterminado",
+    "defaultHint": "Se usa cuando un trabajo no tiene un orden propio o ninguno de sus candidatos está disponible.",
+    "coordinatorHint": "Recibe peticiones desde el campo de entrada, trata el progreso y asigna tareas.",
+    "works": "Modelos por trabajo",
+    "name": "Nombre de la fila",
+    "editOrder": "Editar «{{name}}»",
+    "add": "Añadir fila",
+    "confirmAdd": "Añadir",
+    "description": "Cuándo usarlo",
+    "guide": "unos 100 caracteres",
+    "folder": "Categoría",
+    "checkCategory": "Categoría de comprobaciones",
+    "check": "Comprobación",
+    "addTarget": "Usar otra IA para una comprobación",
+    "local": "Personalizado",
+    "inherit": "Como en «{{name}}»",
+    "inheritScope": "Como en {{name}}",
+    "inheritGlobal": "Como en la configuración global",
+    "inheritModels": "Modelos de «{{name}}»",
+    "quotedName": "«{{name}}»",
+    "override": "Definir un orden propio",
+    "cleared": "Orden propio quitado",
+    "order": "Orden de prioridad de las IA",
+    "fixed": "Sin otras IA",
+    "disabled": "Las IA desactivadas ({{names}}) permanecen en este orden.",
+    "unavailable": "No hay IA disponible",
+    "draft": "Sin guardar",
+    "advanced": "Más ajustes",
+    "mode": "Duración",
+    "normal": "Sin fecha de fin",
+    "temporary": "Hasta una fecha",
+    "trial": "Prueba",
+    "until": "Finaliza",
+    "reviewer": "Revisor de la prueba",
+    "prefer": "Dar prioridad a este orden sobre las siguientes políticas de proyecto",
+    "exclude": "IA que no se usan",
+    "history": "Historial de cambios",
+    "restore": "Volver a esta versión",
+    "restoring": "Se volverá a v{{version}}. Guarda para aplicar el cambio.",
+    "restoringEndless": "Se volverá a v{{version}} sin su fecha de fin. Guarda para aplicar el cambio.",
+    "restorePending": "Se aplica al guardar",
+    "restoreBlocked": "Guarda o descarta los cambios para volver a una versión anterior.",
+    "current": "Actual",
+    "user": "Usuario",
+    "approved": "Aprobado",
+    "automatic": "Automático",
+    "separateReasons": "Indicar un motivo por fila",
+    "reason": "Motivo del cambio",
+    "retry": "Volver a cargar los ajustes",
+    "saveBlocked": "No se pudo iniciar el guardado. Comprueba el resultado del guardado anterior o el almacenamiento del navegador e inténtalo de nuevo.",
+    "duplicateName": "Ya hay una fila con este nombre en el mismo nivel. Escribe otro nombre.",
+    "invalidParent": "La fila superior no está disponible. Si se eliminó, restáurala primero.",
+    "changedParent": "Esta versión tenía otra fila superior. Elige una versión con la fila superior actual.",
+    "workUnavailable": "La fila «{{work}}» no está disponible. Restáurala antes de guardar su orden de modelos.",
+    "workInUse": "No se puede eliminar la fila «{{work}}». Cambia o quita los siguientes usos antes de guardar.",
+    "workInUseChildren": "Filas subordinadas: {{names}}",
+    "workInUseChecks": "Órdenes de modelos de comprobaciones: {{names}}",
+    "workInUseOverrides": "Proyectos con ajustes propios: {{names}}",
+    "workInUseTasks": "Tareas con una IA asignada: {{names}}",
+    "noLaunchCandidates": "No hay ninguna IA disponible para {{place}}. Revisa el orden de prioridad, «Si ninguna está disponible» y las IA que no se usan (incluido Predeterminado si se usa después).",
+    "issueAt": "No se pudo guardar {{place}}. {{message}}",
+    "kept": "Se han conservado los cambios.",
+    "reloadRow": "Descartar solo los cambios de la fila en conflicto y recargarla",
+    "expiryError": "Elige una fecha y hora futuras.",
+    "reviewerError": "Elige un revisor activado.",
+    "rowError": "Añade una opción válida o quita el orden.",
+    "nameError": "Escribe un nombre para la fila.",
+    "formatError": "Comprueba el formato y los valores.",
+    "coordinator": "IA coordinadora",
+    "expired": "El plazo venció. Vuelven a aplicarse los ajustes normales.",
+    "missingTarget": "Comprueba este elemento en la lista de comprobaciones.",
+    "replacing": "Al guardar, se sustituirán los ajustes temporales o de prueba activos.",
+    "filter": "Nombre o uso",
+    "noMatch": "No hay filas que coincidan.",
+    "addChild": "Añadir fila dentro",
+    "cancel": "Cancelar",
+    "fold": "Contraer «{{name}}» ({{children}})",
+    "unfold": "Expandir «{{name}}» ({{children}})",
+    "childCount_one": "{{count}} fila dentro",
+    "childCount_other": "{{count}} filas dentro",
+    "childCount_many": "{{count}} filas dentro",
+    "childRows": "Filas dentro",
+    "loadError": "No se pudieron leer los ajustes de modelos.",
+    "deleted": "Filas eliminadas",
+    "noDeleted": "No hay filas eliminadas.",
+    "deletedLoadError": "No se pudieron cargar las filas eliminadas.",
+    "rowId": "ID de fila {{id}}",
+    "undoDelete": "Deshacer",
+    "actions": "Más acciones",
+    "deleteNamed": "Eliminar «{{name}}»",
+    "clearNamed": "Quitar el orden propio de «{{name}}»",
+    "willDelete": "Se eliminará al guardar",
+    "willClear": "El orden propio se quitará al guardar",
+    "alsoClears": "Al guardar, también se quitarán los ajustes propios de las filas eliminadas en {{names}}.",
+    "resetRecommended": "Restaurar los valores recomendados",
+    "resetProject": "Usar los ajustes globales",
+    "resetDraft": "Se han puesto los ajustes recomendados. Guarda para aplicar el cambio.",
+    "projectResetDraft": "Se han puesto los ajustes globales. Guarda para aplicar el cambio.",
+    "restoreDraft": "Se restaurará «{{name}}». Guarda para aplicar el cambio.",
+    "restoreNamed": "Restaurar «{{name}}»",
+    "restoreWithParent": "Se restaura junto con su fila superior",
+    "restoreRow": "Restaurar",
+    "restoreError": "No se pudieron cargar los ajustes para restaurar. Inténtalo de nuevo.",
+    "batchLimit": "Puedes guardar hasta {{count}} cambios a la vez. Guárdalos en grupos más pequeños.",
+    "duplicateAt": "El nombre «{{name}}» ya se usa en {{place}}.",
+    "restoreDuplicateName": "Ya existe una fila con ese nombre. Cambia el nombre de la fila existente antes de guardar para restaurar esta.",
+    "endsOn": "Hasta el {{date}}",
+    "unavailableCandidates": "Candidatos no disponibles: {{count}}",
+    "allocationConflict": "No se pudo guardar porque se añadió otra fila en otro lugar. Vuelve a cargar los ajustes e inténtalo de nuevo.",
+    "fallbackModels": "Alternativas: {{models}}",
+    "unsaved": "Cambios sin guardar: {{count}}",
+    "orderLead": "Se usan de arriba abajo. Si una no está disponible, la sustituye la siguiente.",
+    "after": "Si ninguna está disponible",
+    "afterContinue": "Usar {{names}}",
+    "afterOthers": "Usar las demás IA activadas",
+    "afterStop": "Detener el trabajo y avisarme",
+    "afterNone": "No queda ninguna otra IA, así que el trabajo se detiene y recibes un aviso.",
+    "definition": "Nombre y uso",
+    "untilHint": "Al finalizar vuelven los ajustes anteriores.",
+    "excludeHint": "No se usan aunque estén en el orden de arriba, ni como sustitutas.",
+    "excludeAgent": "Agente que no se usa",
+    "excludeModel": "Modelo que no se usa",
+    "excludeChoose": "Elige un agente",
+    "excludeAllModels": "Todos los modelos",
+    "excludeAgentAll": "{{agent}} (todos los modelos)",
+    "excludeOther": "Modelos distintos de {{names}}",
+    "excludeEffort": "Esfuerzo inferior a {{effort}}",
+    "excludeRemove": "Quitar {{name}} de la lista",
+    "preferred": "Por delante de las políticas",
+    "restoreVersion": "Volver a v{{version}}",
+    "reasonGiven": "Motivo: {{reason}}",
+    "change": {
+      "first": "Primera configuración",
+      "added": "Se añadió {{names}}",
+      "changed": "{{from}} cambió a {{to}}",
+      "setting": "{{setting}} de {{name}} cambió de {{from}} a {{to}}",
+      "removed": "Se quitó {{names}}",
+      "reordered": "Se cambió el orden",
+      "stop": "Si ninguna está disponible, detener el trabajo y avisar",
+      "continue": "Si ninguna está disponible, continuar con otras IA",
+      "excluded": "Se añadió {{names}} a las IA que no se usan",
+      "allowed": "Se quitó {{names}} de las IA que no se usan",
+      "preferred": "Este orden va antes que la política de {{names}}",
+      "yielded": "La política de {{names}} va antes que este orden",
+      "trial": "A prueba hasta {{date}}, con {{reviewer}} como revisor",
+      "until": "En uso hasta {{date}}",
+      "endless": "Se quitó la fecha de fin",
+      "trialEnded": "Terminó la prueba y se quitó la fecha de fin",
+      "same": "Igual que la versión anterior"
+    },
+    "chooseTarget": "Elige una comprobación o categoría",
+    "excludedCount_one": "{{count}} IA sin usar",
+    "excludedCount_other": "{{count}} IA sin usar",
+    "excludedCount_many": "{{count}} IA sin usar",
+    "versionCount_one": "{{count}} versión",
+    "versionCount_other": "{{count}} versiones",
+    "versionCount_many": "{{count}} versiones",
+    "olderVersions_one": "Mostrar {{count}} versión anterior",
+    "olderVersions_other": "Mostrar {{count}} versiones anteriores",
+    "olderVersions_many": "Mostrar {{count}} versiones anteriores",
+    "lead": "Valores predeterminados para todos los proyectos. Cada proyecto puede cambiarlos en su configuración › Modelos.",
+    "projectLead": "Solo los elementos que cambies se aplican a este proyecto y a sus subproyectos. Los cambios de esta pestaña se guardan aparte de las demás pestañas."
   }
 }

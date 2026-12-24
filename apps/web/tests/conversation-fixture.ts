@@ -9,8 +9,8 @@ import { useConnection } from '../src/data/connection';
 import type { ProjectedIndexDTO } from '@alpacawork/contract/control';
 import { coordinatorMessageDigest } from '@alpacawork/contract/coordinator';
 
-/** What every served conversation carries besides its turns: nothing older, no reset, no usage yet, the default reset. */
-export const SERVED: Pick<CoordinatorConversation, 'earlier' | 'resets' | 'context' | 'autoReset'> = { earlier: null, resets: [], context: null, autoReset: { tokens: 200000, percent: 50, floorTokens: 200000, floorPercent: 80 } };
+/** What every served conversation carries besides its turns: nothing older, no reset, no usage yet, the default reset, no live input. */
+export const SERVED: Pick<CoordinatorConversation, 'earlier' | 'resets' | 'context' | 'autoReset' | 'takesInput'> = { earlier: null, resets: [], context: null, autoReset: { tokens: 200000, percent: 50, floorTokens: 200000, floorPercent: 80 }, takesInput: false };
 type Turn = CoordinatorConversation['turns'][number];
 /** A turn as a test writes it: serve's receipt is optional and, left out, is the one serve computes for its input. */
 export type FixtureTurn = Omit<Turn, 'inputDigest'> & { inputDigest?: string };

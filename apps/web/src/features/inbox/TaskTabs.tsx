@@ -1,23 +1,32 @@
-import { memo, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { NewDot } from "@/components/ui/new-mark";
+import { listTitle } from "@/features/analysis/lists";
+import { memo, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
-import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
-import type { TaskChecklistView } from "@alpacawork/contract";
+import { ViewerEntryId, ViewerReadingScope, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
+import { deliverableFrame, type TaskChecklistView } from "@alpacawork/contract";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useReaderTask, useReferenceTask, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead, useTaskTurnChecks } from "@/features/reader/turns/turn-checks";
 import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
+import { useComposedRefs } from "radix-ui/internal";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { jumpFromInboxTurns, openInboxCheck, showInboxHistory } from "./state";
-import { kinds, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
+import { ANALYSIS_DESK } from "./analysis-desk-address";
+import { ITEM_TAB, ITEM_TAB_CLOSE } from "@/components/ui/tabs";
+import { changeDeskTab, DeskTabsContext, useDeskTabReading } from "./desk-tabs";
+import { changePhoneTab } from "./phone-tabs";
+import { isFixedKind, kinds, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ReadFailure } from "@/components/ui/loadable";
+import { folderOf } from "@/domain/task-files";
 import { formatLogTime } from "@/domain/time";
-import { deliverableViewOf, viewerTarget } from "@/domain/viewer-target";
+import { deliverableViewOf, type DeliverableView, viewerTarget } from "@/domain/viewer-target";
 import { DockedFileViewer, HeadTakes, SourceViewToggle, UrlViewer } from "@/features/reader/viewer/Viewer";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { FilesTab, type FilesTask } from "@/features/reader/files/FilesTab";
@@ -29,14 +38,21 @@ import type { ContextTask } from "@/features/reader/TaskAbout";
 import { TaskStats } from "@/features/reader/turns/TaskStats";
 import { TurnWordsScope } from "@/features/reader/turns/task-facts";
 import { openTaskLink } from "@/state/bootstrap";
-import { CHECK_MARK, CHECK_TONE, checkFolders } from "@/features/reader/turns/Checklist";
+import { checkFolders } from "@/features/reader/turns/Checklist";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
-import { CheckStage } from "@/features/reader/CheckStage";
+import { useCheckItemHistory, useDeliverableRead, useTaskDeliverables } from "@/features/reader/deliverable-data";
+import { CheckStage, type CheckStageChecklist } from "@/features/reader/CheckStage";
+import { DeliverableHtml } from "@/features/reader/DeliverableHtml";
+import { DeliverableGitDiff } from "@/features/reader/DeliverableGitDiff";
+import { gitReference } from "@/features/reader/deliverable-git";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { COLUMN } from "@/features/reader/reading-column";
 import { useAutomation, useCachedAutomationList } from "@/features/automations/home-data";
 import { AutomationRunStage } from "@/features/automations/AutomationRunStage";
+import { taskAutomationsSurface } from "@/features/automations/lazy";
+import { taskChangesSurface } from "@/features/change-history/lazy";
+import { CHECK_TONE, CHECK_MARK } from "@/components/ui/check-look";
 
 function orderedCheckItems(list: TaskChecklistView) {
   return checkFolders(list, (item) => ({ item, status: item.status }))
@@ -89,7 +105,7 @@ export function useTabPresentation(
   deliverables: OpenTaskData["deliverables"],
   deliverableEntities: readonly DeliverableSummary[],
 ) {
-  const { t } = useTranslation(["ui", "reader"]);
+  const { t } = useTranslation(["ui", "reader", "analysis"]);
   // Fast map of check items by ID for tab titles & status icons.
   const checkById = useMemo(() => {
     const map = new Map<string, { text: string; status: "ok" | "ng" | "unchecked" | "excluded" }>();
@@ -116,13 +132,58 @@ export function useTabPresentation(
   }, [cachedAutomations]);
 
   const firstCheck = useMemo(() => checklist && orderedCheckItems(checklist)[0]?.item, [checklist]);
-  return (shown: TabRef) => {
-    const otherTask = "owner" in shown && shown.owner !== task ? shown.owner : undefined;
+  return (shown: TabRef, history?: ReturnType<typeof useCheckItemHistory>["data"]) => {
+    const ownerTask = "owner" in shown ? shown.owner : undefined;
+    const otherTask = shown.kind === "task-overview"
+      ? shown.owner
+      : ownerTask && ownerTask !== task && task !== "changes" ? ownerTask : undefined;
     let name: string;
     let icon: IconName;
     let tone = "text-muted";
     let mark: ReactNode | undefined;
     switch (shown.kind) {
+      case "automations":
+      case "app-automations":
+        name = t("inbox.view.automations");
+        icon = "reload";
+        break;
+      case "changes":
+      case "app-changes":
+        name = t("inbox.view.changes");
+        icon = "changes";
+        break;
+      case "automation-preview":
+        name = automationNames.get(shown.id) ?? shown.id;
+        icon = "reload";
+        break;
+      case "analysis":
+        name = t("inbox.view.analysis");
+        icon = "activity";
+        break;
+      case "analysis-check":
+        name = t("analysis:overview.checkDetail");
+        icon = "checks";
+        break;
+      case "analysis-drill":
+        name = t(`analysis:overview.source.${shown.place.drill!.source}`);
+        icon = "activity";
+        break;
+      case "analysis-list":
+        name = listTitle(shown.place.list!);
+        icon = "checks";
+        break;
+      case "analysis-card":
+        name = t("analysis:card.make");
+        icon = "image";
+        break;
+      case "task":
+        name = shown.owner;
+        icon = "history";
+        break;
+      case "task-overview":
+        name = t("inbox.side");
+        icon = "info";
+        break;
       case "history":
         name = t("inbox.tabs.history");
         icon = "history";
@@ -141,6 +202,16 @@ export function useTabPresentation(
         icon = entity?.thumbnail ? "image" : "file";
         break;
       }
+      case "deliverable-html":
+        name = `${shown.part} · ${t("reader:deliverable.version", { n: shown.version })}`;
+        icon = "file";
+        break;
+      case "deliverable-diff": {
+        const heading = t(shown.gitKind === "pr" ? "reader:deliverable.gitPr" : "reader:deliverable.gitCommit");
+        name = `${heading} · ${t("reader:deliverable.version", { n: shown.version })}`;
+        icon = "file";
+        break;
+      }
       case "automation":
         name = automationNames.get(shown.automationId) ?? shown.automationId;
         icon = "reload";
@@ -151,40 +222,66 @@ export function useTabPresentation(
         break;
       case "turns":
         name = t("reader:turns.navigation.heading");
-        icon = "checks";
+        icon = "list";
         break;
       case "context":
         name = t("inbox.page.context");
         icon = "file";
         break;
       case "files":
-        name = t("reader:entries.files");
+        name = t("reader:deliverable.list");
         icon = "folder";
         break;
       case "check-catalog":
-        name = t("reader:checkCatalog.title");
+        name = task === "changes" && shown.check ? `${t("reader:checkCatalog.title")} · ${shown.check}` : t("reader:checkCatalog.title");
         icon = "settings";
         break;
       case "checklist": {
         const check = otherTask ? undefined : (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
-        const status = check?.status ?? "unchecked";
-        name = check?.text ?? t("inbox.tabs.checklistTab");
-        icon = CHECK_MARK[status];
-        tone = CHECK_TONE[status];
+        const status = history?.asOf?.status ?? history?.now?.status ?? check?.status;
+        const itemId = shown.itemId || (otherTask ? undefined : firstCheck?.id) || history?.item;
+        const baseName = check?.text || history?.text || t("inbox.tabs.checklistTab");
+        name = itemId ? `${itemId} · ${baseName}` : baseName;
+        icon = status ? CHECK_MARK[status] : "checks";
+        if (status) tone = CHECK_TONE[status];
         if (status === "ok" || status === "ng") mark = <VerdictSquare kind={status} size="sm" />;
         break;
       }
     }
-    const prefix = otherTask ? `${otherTask} · ` : "";
-    const tip = shown.kind === "file" ? shown.path : name;
+    const prefix = otherTask && shown.kind !== "task" ? `${otherTask} · ` : "";
+    const tip = shown.kind === "file" ? shown.path
+      : shown.kind === "analysis-check" ? (shown.place.check ? `${name} · ${shown.place.check}` : name)
+      : name;
+    if (task === ANALYSIS_DESK && prefix && shown.kind !== "task-overview") return { name, accessibleName: prefix + name, icon, tone, mark, tip: prefix + tip };
     return { name: prefix + name, icon, tone, mark, tip: prefix + tip };
   };
 }
 
 export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabPresentation>) {
-  const automation = useAutomation(ref.kind === "automation" ? ref.automationId : null).data;
-  const presentation = describe(ref);
-  return automation ? { ...presentation, name: automation.name, tip: automation.name } : presentation;
+  const { t } = useTranslation("reader");
+  const id = ref.kind === "automation-preview" ? ref.id : ref.kind === "automation" ? ref.automationId : null;
+  const automation = useAutomation(id).data;
+  const task = useReaderTask(ref.kind === "task" ? ref.owner : null);
+  const check = ref.kind === "checklist" ? ref : undefined;
+  const owner = check?.owner ?? "";
+  const checklist = useCheckTabRead(check?.itemId ? "" : owner);
+  const first = checklist.state === "ready" ? checklist.item : undefined;
+  const history = useCheckItemHistory(owner, check?.itemId || first?.id || "", check?.seq);
+  const presentation = describe(ref, history.data);
+  // The open body fetches the frame; the tab only follows its cached title.
+  const deliverable = useDeliverableRead(deliverableFrame, ref.kind === "deliverable" || ref.kind === "deliverable-diff"
+    ? { id: ref.deliverableId, ...(ref.version === undefined ? {} : { version: String(ref.version) }) }
+    : {}, false);
+  if (ref.kind === "deliverable-diff") {
+    const reference = gitReference(deliverable.data?.parts.find(part => part.label === ref.part));
+    if (reference?.kind !== ref.gitKind) return presentation;
+    const heading = t(ref.gitKind === "pr" ? "deliverable.gitPr" : "deliverable.gitCommit");
+    const name = `${heading} ${reference.ref} · ${t("deliverable.version", { n: ref.version })}`;
+    const tip = deliverable.data ? `${deliverable.data.deliverable.name} — ${name}` : name;
+    return { ...presentation, name, tip };
+  }
+  const name = automation?.name ?? task?.title ?? deliverable.data?.deliverable.name;
+  return name ? { ...presentation, name, tip: name } : presentation;
 }
 
 export function PresentedItemTab({ refOfTab, describe, ...props }: Omit<Parameters<typeof ItemTab>[0], "kind" | "icon" | "name"> & {
@@ -194,47 +291,59 @@ export function PresentedItemTab({ refOfTab, describe, ...props }: Omit<Paramete
   return <ItemTab {...props} {...presentation} kind={refOfTab.kind} />;
 }
 
+/** A desk column's tab: it draws closer in a bar with no room for every name, moves to make room for a tab being
+ *  dragged (the only thing it animates), leaves a bar with no room for it even so, and lays no ground while it is the place a dragged tab left (center.css). */
+const DESK_TAB = "data-desk-tucked:hidden in-data-desk-compact:px-1 transition-transform duration-(--motion-base) data-active:transition-transform [&:not([data-active]):active]:duration-(--motion-base) motion-reduce:transition-none motion-reduce:data-active:transition-none data-desk-dragging:bg-transparent!";
+
 /** One opened item's tab: its face shows the item, its × closes it. */
-export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = name, active, onPick, onClose, desktopId, fresh, tabProps }: {
+export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibleName, tip = name, active, onPick, onClose, desktopId, fresh, tabProps, inStrip }: {
   kind: string;
   icon: IconName;
   tone?: string;
   mark?: ReactNode;
   name: string;
+  accessibleName?: string;
   tip?: string;
   active: boolean;
   onPick?: () => void;
   onClose?: () => void;
   desktopId?: string;
   fresh?: boolean;
+  /** In the phone's strip of opened items, which has no sliding mark: the tab shown lays its own ground, and a finger
+   *  reaches 44px. Elsewhere it stands in a tab bar. */
+  inStrip?: boolean;
   tabProps?: Pick<React.ComponentProps<"button">, "id" | "tabIndex" | "aria-controls">;
 }) {
   const { t } = useTranslation("ui");
-  const closeLabel = t("inbox.tabs.close", { name });
+  const closeLabel = t("inbox.tabs.close", { name: accessibleName ?? name });
   return (
-    <div data-inbox-tab={kind} data-desk-tab={desktopId} data-desk-fixed={desktopId && (kind === "history" || kind === "overview") ? "" : undefined} data-active={active || undefined} className="relative flex min-w-0 items-center">
+    <div data-inbox-tab={kind} data-desk-tab={desktopId} data-desk-fixed={desktopId && kind in kinds && isFixedKind(kind as keyof typeof kinds) ? "" : undefined} data-active={active || undefined}
+      className={cn(ITEM_TAB, desktopId && DESK_TAB, inStrip && "h-(--control) max-w-[clamp(8rem,56vw,14rem)] flex-none pe-0 data-active:bg-tint data-active:outline data-active:-outline-offset-1 data-active:outline-line narrow:h-(--control)")}>
       <button
         type="button"
         role="tab"
+        aria-label={accessibleName}
         aria-selected={active}
         onClick={onPick}
-        className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) pe-(--inbox-sp-1) text-left"
+        className={cn("flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-control pe-1 text-left", inStrip && "touch-target-y focus-inset", desktopId && "cursor-grab touch-none active:cursor-grabbing in-data-desk-compact:pe-0")}
         {...inboxTip(tip)}
         {...tabProps}
       >
-        {mark ?? <Icon name={icon} data-inbox-tab-icon className={cn("size-(--inbox-list-icon)", tone)} />}
+        {mark ?? <Icon name={icon} data-inbox-tab-icon className={tone} />}
         <span data-inbox-tab-name className="min-w-0 truncate">{name}</span>
-        {fresh && <span data-inbox-new-dot><span className="sr-only">{t("inbox.tabs.historyUpdated")}</span></span>}
+        {fresh && <NewDot><span className="sr-only">{t("inbox.tabs.historyUpdated")}</span></NewDot>}
       </button>
       {onClose && <button
         type="button"
         data-inbox-tab-close
         aria-label={closeLabel}
         onClick={onClose}
-        className="flex flex-none cursor-pointer items-center justify-center"
+        // Over its tab's name (a desk tab not shown, center.css), its ground stays opaque under the pointer.
+        className={cn(ITEM_TAB_CLOSE, inStrip ? "size-(--control) touch-target focus-inset" : "size-5 text-soft in-data-active:text-muted",
+          desktopId && !active && "hover:bg-(--surface-hover) [@media(hover:hover)]:active:bg-(--surface-hover)")}
         {...inboxTip(closeLabel)}
       >
-        <Icon name="close" className="size-(--inbox-sp-3)" />
+        <Icon name="close" className="size-3" />
       </button>}
     </div>
   );
@@ -264,6 +373,7 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   inPanel?: boolean;
 }) {
   const fileEntry = useViewerEntry();
+  const desk = useContext(DeskTabsContext);
   if (activeTab.kind === "file") {
     const { view } = tabAddress(task, activeTab);
     const target = view ? viewerTarget(view) : null;
@@ -282,13 +392,30 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   }
 
   if (activeTab.kind === "deliverable") {
+    const { deliverableId } = activeTab;
+    const changeView = inPanel
+      ? (changes: DeliverableView) => changePhoneTab(task, activeTab, changes)
+      : desk ? (changes: DeliverableView) => changeDeskTab(desk, activeTab, changes) : undefined;
     return (
       <DeliverableStage
-        key={activeTab.deliverableId}
-        target={{ kind: "deliverable", id: activeTab.deliverableId, ...deliverableViewOf(activeTab) }}
+        key={deliverableId}
+        target={{ kind: "deliverable", id: deliverableId, ...deliverableViewOf(activeTab) }}
         onFollow={openTaskLink}
         presentation={inPanel ? "panel" : "pane"}
+        onViewChange={changeView}
       />
+    );
+  }
+
+  if (activeTab.kind === "deliverable-html") {
+    return <DeliverableHtml key={tabId(activeTab)} target={activeTab} />;
+  }
+
+  if (activeTab.kind === "deliverable-diff") {
+    return (
+      <ViewerEntryId key={tabId(activeTab)} value={fileEntry}>
+        <DeliverableGitDiff target={activeTab} onFollow={openTaskLink} inPanel={!!inPanel} />
+      </ViewerEntryId>
     );
   }
 
@@ -313,7 +440,7 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
 
   if (activeTab.kind === "stats") {
     return (
-      <div data-widget-page="stats" className="min-h-0 flex-1 overflow-auto">
+      <div ref={measureScrollGutter} data-sheet-scroll data-widget-page="stats" className="min-h-0 flex-1 overflow-auto scroll-gutter">
         <div data-reading-column="" className={COLUMN.body}>
           <TurnWordsScope>
             <TaskStats taskId={task} />
@@ -328,16 +455,31 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   }
 
   if (activeTab.kind === "turns") {
-    return <OpenTaskTurnsBody key={task} taskId={task} focusedTurn={activeTab.turnKey} />;
+    const owner = tabOwner(task, activeTab);
+    return <OpenTaskTurnsBody key={owner} taskId={owner} focusedTurn={activeTab.turnKey} />;
+  }
+
+  const id = tabId(activeTab);
+  if (activeTab.kind === "app-changes" || activeTab.kind === "app-automations") {
+    const { Surface } = activeTab.kind === "app-changes" ? taskChangesSurface : taskAutomationsSurface;
+    return <DeskTabReading key={`${task}:${id}`} desk={desk} tabId={id}><Surface task={task} all={!!activeTab.all} /></DeskTabReading>;
   }
 
   const owner = tabOwner(task, activeTab);
-  return <OpenTaskChecklistBody taskId={owner} itemId={activeTab.itemId} seq={activeTab.seq} inPanel={inPanel} showTitle={!inPanel || owner !== task} />;
+  return <DeskTabReading key={id} desk={desk} tabId={id}>
+    <OpenTaskChecklistBody taskId={owner} itemId={activeTab.itemId} seq={activeTab.seq} inPanel={inPanel} showTitle={!inPanel || owner !== task} />
+  </DeskTabReading>;
 });
+
+/** Keeps a desk tab's place in its reading; a phone's panel keeps its own. */
+function DeskTabReading({ desk, tabId, children: body }: { desk: string | null; tabId: string; children: ReactNode }) {
+  const reading = useDeskTabReading(desk, tabId);
+  return reading ? <ViewerReadingScope value={reading}>{body}</ViewerReadingScope> : body;
+}
 
 function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTurn?: string }) {
   const { t } = useTranslation("reader");
-  const { turns, checklist, hasOlderTurns, checksLoading, loadOlderTurns, loadingOlderTurns, failure, retry } = useTaskTurnChecks(taskId);
+  const { turns, checklist, hasOlderTurns, checksLoading, turnsLoading, loadOlderTurns, loadingOlderTurns, failure, retry } = useTaskTurnChecks(taskId, focusedTurn);
   const list = useRef<HTMLDivElement>(null);
   const hasFocusedRow = !!checklist && turns.some(turn => turn.key === focusedTurn);
   useLayoutEffect(() => {
@@ -346,14 +488,15 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
 
   const hasTurns = !!checklist && (turns.length > 0 || hasOlderTurns);
   return (
-    <div data-widget-page="turns" className="min-h-0 flex-1 overflow-auto px-2 py-1 [scrollbar-gutter:stable]">
+    // The rows hang: their ground reaches past the line their words stand on.
+    <div ref={measureScrollGutter} data-sheet-scroll data-widget-page="turns" className="min-h-0 flex-1 overflow-auto scroll-gutter-ground">
       <div ref={list} data-reading-column="" className={COLUMN.body}>
         {hasTurns ? <TurnWordsScope>
           <TurnCheckIndexList taskId={taskId} checklist={checklist} turns={turns} mode="index"
             focusedTurn={focusedTurn} hasOlderTurns={hasOlderTurns} onLoadOlder={() => void loadOlderTurns()}
             loadingOlder={loadingOlderTurns} onJumpTurn={key => jumpFromInboxTurns(taskId, key)}
             onSelectItem={(id, seq) => openInboxCheck(taskId, id, seq)} />
-        </TurnWordsScope> : checksLoading ? <RegionSkeleton shape="checklist" />
+        </TurnWordsScope> : checksLoading || turnsLoading ? <RegionSkeleton shape="checklist" />
           : !failure && <Message tone="empty" title={t("turns.navigation.empty")} />}
         {failure && <ReadFailure error={failure} retry={retry} />}
       </div>
@@ -361,7 +504,7 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
   );
 }
 
-/** The Files tab's sheet and the file the URL opens over it, laid out as the reader draws the same pane. */
+/** The deliverables, the one read under them, and the file the URL opens over both. */
 function FilesPane({ task, project, savedPath, inPanel }: { task: FilesTask; project: string; savedPath?: string; inPanel: boolean }) {
   const filePath = useViewStore((state) => state.filePath);
   const ownsView = useViewStore((state) => state.reader.pane === "files");
@@ -369,18 +512,27 @@ function FilesPane({ task, project, savedPath, inPanel }: { task: FilesTask; pro
   const content = useRef<HTMLDivElement>(null);
   const placing = useRef<string | null>(null);
   const { noteScroll } = useReaderRestoration(content, true, task.id, "files", path, task.id, true, fixedHeader, fixedHeader, placing);
+  const scroller = useComposedRefs<HTMLDivElement>(content, measureScrollGutter);
+  const list = useTaskDeliverables(task.deliverableCount ? task.id : undefined);
+  const [picked, setPicked] = useState<string>();
+  const [filesPreference, setFilesPreference] = useState<boolean>();
+  const filesOpen = !task.deliverableCount || (filesPreference ?? !!folderOf(path));
+  // The other files unfold over the whole tab; folded, the deliverable read stands under the list.
+  const shown = filesOpen ? undefined : list.data?.find(item => item.id === picked) ?? list.data?.[0];
   // The files sheet is the reader's own, so it keeps the reader's style scope. The file viewer opened over it stands
   // outside that scope, on its own opaque surface.
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div data-inbox-center className="contents">
-        <div ref={content} data-widget-page="files" data-reader-content className="min-h-0 flex-1 overflow-auto text-base [overflow-wrap:anywhere]"
+        <div ref={scroller} data-sheet-scroll data-widget-page="files" data-reader-content className={cn("min-h-0 overflow-auto text-base scroll-gutter [overflow-wrap:anywhere]", shown ? "max-h-2/5 flex-none border-b border-line" : "flex-1")}
           onScroll={(event) => noteScroll(event.currentTarget.scrollTop)}>
           <div data-reading-column="" className={COLUMN.body}>
-            <FilesTab task={task} path={path} />
+            <FilesTab task={task} path={path} deliverables={list} shown={shown?.id} filesOpen={filesOpen} onFilesOpenChange={setFilesPreference}
+              onPick={id => { setPicked(id); setFilesPreference(false); }} />
           </div>
         </div>
       </div>
+      {shown && <DeliverableStage key={shown.id} target={{ kind: "deliverable", id: shown.id }} onFollow={openTaskLink} presentation={inPanel ? "panel" : "pane"} />}
       {ownsView && !inPanel && <UrlViewer task={{ id: task.id, projectId: project }} renderProse={renderFileProse} onFollow={openTaskLink} />}
     </div>
   );
@@ -392,38 +544,50 @@ function ContextTab({ task }: { task: ContextTask }) {
   const content = useRef<HTMLDivElement>(null);
   const placing = useRef<string | null>(null);
   const { noteScroll } = useReaderRestoration(content, true, task.id, "about", null, task.id, true, fixedHeader, fixedHeader, placing);
+  const scroller = useComposedRefs<HTMLDivElement>(content, measureScrollGutter);
   return (
-    <div ref={content} data-widget-page="context" data-reader-content className="min-h-0 flex-1 overflow-auto"
+    <div ref={scroller} data-sheet-scroll data-widget-page="context" data-reader-content className="min-h-0 flex-1 overflow-auto scroll-gutter"
       onScroll={event => noteScroll(event.currentTarget.scrollTop)}>
-      <div data-reading-column="" className={cn(COLUMN.body, "text-(length:--inbox-fs-ui)/[var(--inbox-lh-ui)]")}>
+      <div data-reading-column="" className={cn(COLUMN.body, "text-sm")}>
         <ContextPage task={task} onFollow={openTaskLink} />
       </div>
     </div>
   );
 }
 
-function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle }: { taskId: string; itemId: string; seq?: number; inPanel: boolean; showTitle: boolean }) {
-  const { t } = useTranslation("ui");
-  const root = useWorkspaceInfo((info) => info.root);
+function useCheckTabRead(taskId: string, itemId?: string): CheckStageChecklist {
+  const root = useWorkspaceInfo(info => info.root);
   const history = useTaskHistory(root, taskId);
+  const last = history.data?.pages[0]?.checklist;
+  const read = useChecklistRead(taskId, last);
+  const checklist = read.data?.checklist;
+  const ordered = useMemo(() => checklist ? orderedCheckItems(checklist) : [], [checklist]);
+  const item = (itemId ? ordered.find(entry => entry.item.id === itemId) : ordered[0])?.item;
+  // A held checklist stands while it is read again; only a first read without data waits or fails.
+  if (read.data !== undefined || (history.data !== undefined && last === undefined)) {
+    return { state: "ready", item };
+  }
+  const waitingOn = history.data === undefined ? history : read;
+  if (waitingOn.isError) {
+    return { state: "failed", error: waitingOn.error, retry: () => waitingOn.refetch({ cancelRefetch: false }) };
+  }
+  return { state: "pending" };
+}
+
+function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle }: { taskId: string; itemId: string; seq?: number; inPanel: boolean; showTitle: boolean }) {
+  const { t } = useTranslation(["ui", "reader"]);
   const task = useReaderTask(taskId);
   const { task: readTask } = useReferenceTask(taskId, !task);
   const projectId = task?.projectId ?? readTask?.projectId;
-  const lastCheck = history.data?.pages[0]?.checklist;
-  const checkRead = useChecklistRead(taskId, lastCheck);
-  const checklist = checkRead.data?.checklist;
-  const ordered = useMemo(() => (checklist ? orderedCheckItems(checklist) : []), [checklist]);
-  const resolvedEntry = itemId
-    ? ordered.find((entry) => entry.item.id === itemId) ?? null
-    : ordered[0] ?? null;
-  const resolvedId = itemId || resolvedEntry?.item.id || "";
+  const checklist = useCheckTabRead(taskId, itemId);
+  const resolvedId = itemId || (checklist.state === "ready" ? checklist.item?.id : undefined);
 
   if (resolvedId) {
     return (
       <CheckStage
         key={`${taskId}/${resolvedId}`}
         target={{ kind: "checklist", task: taskId, item: resolvedId, seq }}
-        checklistItem={resolvedEntry?.item ?? null}
+        checklist={checklist}
         projectId={projectId}
         presentation={inPanel ? "panel" : "pane"}
         showTitle={showTitle}
@@ -431,16 +595,24 @@ function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle }: { ta
     );
   }
 
-  if (checkRead.isPending && !checklist) {
+  if (checklist.state === "failed") {
     return (
-      <div className="p-(--inbox-sp-6)">
+      <div className="flex min-h-0 flex-1 flex-col p-4">
+        <ReadFailure error={checklist.error} what={t("reader:turns.checklist.unread")} retry={checklist.retry} size="region" />
+      </div>
+    );
+  }
+
+  if (checklist.state === "pending") {
+    return (
+      <div className="p-6">
         <RegionSkeleton shape="checklist" />
       </div>
     );
   }
 
   return (
-    <div className="flex flex-1 items-center justify-center p-(--inbox-sp-8)">
+    <div className="flex flex-1 items-center justify-center p-8">
       <Message tone="empty" title={t("inbox.tabs.emptyCheck")} />
     </div>
   );
@@ -460,34 +632,35 @@ function CenterFileViewer({
   onShowSource: (source: boolean) => void;
 }) {
   const { i18n } = useTranslation("reader");
-  const { body, file, canToggleSource, takes } = useTabFile(owner, path, showSource);
+  const { body, failed, file, canToggleSource, takes } = useTabFile(owner, path, showSource);
   const showPath = path !== tabLabel;
   const narrow = useNarrow();
   const attachScroll = useViewerScroll(useViewerReading());
+  const fileScroll = useComposedRefs<HTMLDivElement>(attachScroll, measureScrollGutter);
   const date = file && formatLogTime(file.at, i18n.language);
+  const hasTools = canToggleSource || takes.text !== null || !!takes.save;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div data-inbox-subbar data-inbox-file-bar className="flex flex-none items-center justify-between gap-(--inbox-sp-3)">
-        <div className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2)">
-          {showPath && (
-            <>
-              <Icon name={iconForFile(path)} className="size-(--inbox-list-icon) text-soft" />
-              <span className="min-w-0 truncate font-mono text-muted" {...inboxTip(path)}>{path}</span>
-            </>
-          )}
-          {date && (
-            <span data-inbox-file-date className="min-w-0 truncate tabular-nums text-soft" {...inboxTip(date)}>
-              {date}
-            </span>
-          )}
-        </div>
-        <div data-resource-tools className="flex flex-none items-center gap-(--inbox-sp-1)">
-          {canToggleSource && <SourceViewToggle showSource={showSource} onChange={onShowSource} variant="inbox" />}
+      {(!failed || showPath || date || hasTools) && <div data-inbox-subbar data-inbox-file-bar className="flex flex-none flex-wrap items-center gap-x-2 gap-y-1 py-1">
+        {/* The path takes its width first: what no longer fits beside it goes to the next line. */}
+        {showPath && (
+          <span className="flex min-w-0 items-center gap-2">
+            <Icon name={iconForFile(path)} className="text-soft" />
+            <span className="min-w-0 truncate font-mono text-muted" {...inboxTip(path)}>{path}</span>
+          </span>
+        )}
+        {date && (
+          <span data-inbox-file-date className="whitespace-nowrap tabular-nums text-soft" {...inboxTip(date)}>
+            {date}
+          </span>
+        )}
+        <div className="ms-auto flex flex-none items-center gap-1">
+          {canToggleSource && <SourceViewToggle showSource={showSource} onChange={onShowSource} />}
           <HeadTakes takes={takes} words={!narrow} />
         </div>
-      </div>
-      <div ref={attachScroll} data-inbox-file-scroll className="min-h-0 flex-1 overflow-auto">
+      </div>}
+      <div ref={fileScroll} data-sheet-scroll data-inbox-file-scroll className="min-h-0 flex-1 overflow-auto scroll-gutter-bleed">
         {body}
       </div>
     </div>

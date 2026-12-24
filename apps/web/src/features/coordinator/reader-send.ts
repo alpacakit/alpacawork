@@ -10,11 +10,12 @@ import type { CoordinatorIntent } from '@alpacawork/contract/coordinator';
 import type { Task } from '@/data/types';
 import type { CoordinatorConversation } from '@/data/coordinator';
 import { crewOf, type PeopleIndex } from '@/domain/people';
+import { titleTurn } from '@/domain/lead';
 import { acceptedInReader, projectDepartures, onScreen, useSitting, useReaderTurnHeld, type Answer, type ReaderCard, type ReaderAdmission, type Departure } from '@/features/reader/next-question';
 import { filterDocument, answeredQuestions, taskReferencesIn, answersIn, givenIn, saysFor, wordsAfter, type Document } from './editor/document';
 import { readerOutcome, readerResult, readerSubmissionKey, readerTurn, type ReaderSubmission } from '@/features/reader/submission';
 import { outgoing, restoreReaderDraft, returnReaderSubmission, useOutbox, type Fixed } from './editor/outbox';
-import { departureRelease, readerActionsHeld } from '@/features/reader/departure';
+import { departureRelease, readerActionsHeld, type Release } from '@/features/reader/departure';
 import { useViewStore } from '@/state/view-store';
 import { isOtherAnswer, type Question } from '@/domain/questions';
 import { cancelWorkAfterSend } from '@/features/reader/work-after-send';
@@ -50,7 +51,7 @@ type Status = "pending" | "confirmed" | "unconfirmed" | "refused" | "cancelled" 
  * for words and answer references, or the explicit operation's expected record. `admitted` records serve holding the submission.
  */
 type Receipt = SendScope & {
-  readonly release?: number; id: string; card: ReaderCard | null; task: Pick<Task, 'id' | 'title'>; binding: ReaderSubmission; status: Status; admitted: boolean; retry?: () => void;
+  readonly release?: Release; id: string; card: ReaderCard | null; task: Pick<Task, 'id' | 'title'>; binding: ReaderSubmission; status: Status; admitted: boolean; retry?: () => void;
   departure?: Departure; resultKnown?: boolean };
 const allReceipts = () => useReaderSend.getState().receipts;
 const receiptKey = (id: string, scope: SendScope & { task?: Pick<Task, 'id'>; binding?: ReaderSubmission }) => JSON.stringify([scope.root, scope.conversationId, id, scope.task?.id, scope.binding?.turn]);
@@ -215,7 +216,12 @@ function intentLine(action: SentIntent['action'], id: string) {
  */
 export function intentAbout(task: Task, action: SentIntent['action'], people: PeopleIndex): SentIntent {
   const turn = userTurn(task.ball), revision = crewOf(task.id, people).responsible?.revision;
+  const failed = action === 'retry' ? titleTurn(task) : null;
+  const failure = failed?.reason === 'failed' ? task.stateLog.find(entry => entry.id === failed.key) : undefined;
   return { task: task.id, action, ...(turn?.reason === 'review' ? { result: turn.key } : {}),
+    ...(failure && failure.runId && revision !== undefined && {
+      resumeFrom: { failureLogId: failure.id, runId: failure.runId, placementRevision: revision },
+    }),
     ...(turn?.questionId ? { question: turn.questionId } : {}), expectedTaskHash: task.hash,
     ...(revision === undefined ? {} : { expectedPlacementRevision: revision }) };
 }
@@ -233,7 +239,7 @@ export function retryReaderIntent(intent: SentIntent, task: Task, people: People
  * started (useReaderCard; null outside the reader, or for an input opened outside it): only that card can leave.
  */
 export function sendIntent(intent: SentIntent, card: ReaderCard | null, words = ''): ReaderAdmission {
-  // A resting stamp shields the next card's actions wherever their controls are drawn. A carried swipe has no hold.
+  // Until the next card can be seen, its actions are held wherever their controls are drawn, after a press or a swipe.
   if (card && onScreen(card, intent.task) && readerActionsHeld()) return 'rejected';
   const post = useReaderSend.getState().post;
   if (!post) return 'rejected';

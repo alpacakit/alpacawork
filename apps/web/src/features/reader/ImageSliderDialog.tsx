@@ -11,6 +11,7 @@ import { Icon } from "@/components/ui/icon";
 import { isComposingKey } from "@/components/ui/composing";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { useSurfaceDocument } from "@/lib/surface";
+import { useLeaveMotion } from "@/lib/leave-motion";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { mediaKind, showsInTab } from "@/domain/task-files";
@@ -55,6 +56,9 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
   const mixed = images.some(item => { const kind = mediaKind(item.path); return kind === "video" || kind === "audio"; });
   // Made before the first paint, so keys and buttons move the slides from the moment the viewer opens. The dialog
   // fills the viewer, so a finger or a sideways wheel (its plugin listens on the track's parent) moves it from anywhere.
+  const carousel = useRef<EmblaCarouselType>(undefined);
+  // Ended after the layout effects: ending it puts the slides back, which the picture the closing viewer leaves must not show.
+  useEffect(() => () => carousel.current?.destroy(), []);
   useLayoutEffect(() => {
     // duration 12 settles a key or button step in about a 240ms ease-out; a released drag
     // keeps Embla's own speed from the finger's.
@@ -65,8 +69,8 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
     created.on("pointerUp", () => {
       if (dialog.current!.classList.contains("is-wheel-dragging")) dialog.current!.querySelector("[data-image-slider-pager]")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
+    carousel.current = created;
     setEmbla(created);
-    return () => created.destroy();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one carousel per open viewer; `active` is only where it starts
   }, []);
   const image = images[active]!;
@@ -91,6 +95,7 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
     return () => { observer.disconnect(); at.removeEventListener("focusin", remember); };
   }, [at]);
   useEffect(() => { closeButton.current?.focus(); }, []);
+  const leaving = useLeaveMotion("viewer");
   useEffect(() => { pauseTaskMedia(); }, [active]);
   useEffect(() => () => { pauseTaskMedia(); }, []);
   useEffect(() => {
@@ -143,11 +148,12 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
     }
   };
   // Embla swallows the click that ends a drag, so a click reaching here is a tap on the backdrop.
-  return createPortal(<div data-image-slider-modal className="screen-cover fixed inset-0 z-(--layer-image-viewer) flex items-center justify-center bg-scrim/80 text-white"
+  return createPortal(<div ref={leaving.ref} data-image-slider-modal className="screen-cover fixed inset-0 z-(--layer-image-viewer) flex animate-fade items-center justify-center bg-scrim/80 text-white"
     onClick={event => {
       event.stopPropagation();
       if (!within(event.target, "button,a,video,audio,[data-video-controls],[data-video-poster],[data-image-slider-details],[data-image-slider-large],[data-image-slider-neighbor],[data-image-slider-pager]")) close();
     }}>
+    {leaving.departure}
     <div ref={dialog} role="dialog" aria-modal="true" aria-label={image.alt || image.path} tabIndex={-1}
       onKeyDown={onKeyDown} onClickCapture={event => {
         // Only a person's click: the one handed to Embla after a wheel leaves focus where it was.
@@ -184,15 +190,15 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
                 : kind === "audio"
                 ? current
                   ? <TaskAudio src={item.src} label={item.alt || item.path} onError={broken} />
-                  : <span {...neighbor} className={cn("block w-full max-w-md", look)}><AudioTile className="h-14 w-full rounded-lg" /></span>
+                  : <span {...neighbor} className={cn("block w-full max-w-md", look)}><AudioTile className="h-14 w-full rounded-box" /></span>
                 : kind === "video"
                 ? current
                   ? <TaskVideo viewer data-image-slider-large src={item.src} aria-label={item.alt || item.path}
                       startAt={videoPositions.current.get(item.src)}
                       onPositionChange={time => videoPositions.current.set(item.src, time)}
                       onError={broken}
-                      className="block h-auto min-h-0 max-h-[calc(100dvh-252px)] w-auto max-w-full rounded-lg object-contain" />
-                  : <><span {...neighbor} data-video-poster className={cn("block max-h-[calc(100dvh-252px)] max-w-full overflow-hidden rounded-lg", look)}>
+                      className="block h-auto min-h-0 max-h-[calc(100dvh-252px)] w-auto max-w-full rounded-box object-contain" />
+                  : <><span {...neighbor} data-video-poster className={cn("block max-h-[calc(100dvh-252px)] max-w-full overflow-hidden rounded-box", look)}>
                       <VideoPoster src={item.src} className="max-h-[calc(100dvh-252px)] max-w-full" badge={false} />
                     </span><div aria-hidden="true" className={cn("mt-2 flex-none", videoControlRowHeight)} /></>
                 : current && item.annotations?.length
@@ -204,7 +210,7 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
               {current ? <figcaption data-image-slider-details className="mt-2 flex w-full justify-center text-center text-sm text-white">
                 {item.source !== undefined ? <span data-image-slider-caption className="inline-flex min-h-11 items-center px-2">{item.alt}</span> : <a data-image-slider-caption href={link.href} {...link.saves ? { download: "" } : { target: "_blank", rel: "noreferrer noopener" }}
                   aria-label={link.saves ? t("imageSlider.saveOriginal", { name: item.alt || item.path }) : t("imageSlider.openOriginalInNewTab", { name: item.alt || item.path })}
-                  className="inline-flex min-h-11 min-w-0 max-w-full items-center gap-1 rounded px-2 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white [&::after]:hidden">
+                  className="inline-flex min-h-11 min-w-0 max-w-full items-center gap-1 rounded-control px-2 text-white focus-visible:outline-white [&::after]:hidden">
                   <span className="min-w-0 truncate">{item.alt}</span><span aria-hidden="true" className="flex-none">{link.saves ? "↓" : "↗"}</span>
                 </a>}
               </figcaption> : <div aria-hidden="true" className="mt-2 h-11" />}

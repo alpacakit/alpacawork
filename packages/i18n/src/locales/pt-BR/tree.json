@@ -54,12 +54,26 @@
   },
   "home": {
     "awaited": "Aguardando",
+    "created": "A tarefa “{{title}}” foi criada",
     "finished": "Concluídas",
     "held": "Adiadas",
+    "restFold_many": "Mostrar só {{count}}",
+    "restFold_one": "Mostrar só {{count}}",
+    "restFold_other": "Mostrar só {{count}}",
+    "restOverdue_many": "{{count}} em atraso",
+    "restOverdue_one": "{{count}} em atraso",
+    "restOverdue_other": "{{count}} em atraso",
+    "rest_many": "Mais {{count}}",
+    "rest_one": "Mais {{count}}",
+    "rest_other": "Mais {{count}}",
     "running": "Em andamento",
+    "started": "O trabalho em “{{title}}” começou",
     "todo": "Não iniciadas",
     "turn": "Aguardando revisão",
-    "turnNone": "Nenhuma tarefa aguardando revisão"
+    "turnNone": "Nenhuma tarefa aguardando revisão",
+    "unreadCount_many": "{{count}} não lidas para revisar",
+    "unreadCount_one": "{{count}} não lida para revisar",
+    "unreadCount_other": "{{count}} não lidas para revisar"
   },
   "row": {
     "review": "Revisar"
@@ -69,11 +83,8 @@
     "stateChange": "Mudança de status enviada"
   },
   "shelved": {
-    "archived": "Arquivada",
-    "count_one": "Arquivadas ou excluídas: {{count}}",
-    "count_many": "Arquivadas ou excluídas: {{count}}",
-    "count_other": "Arquivadas ou excluídas: {{count}}",
-    "deleted": "Excluída",
+    "name": "Arquivadas",
+    "project": "Projeto",
     "restore": "Restaurar"
   },
   "speed": {
@@ -81,7 +92,6 @@
     "helpBars": "As barras mostram o último minuto em passos de 5 segundos.",
     "helpSpeed": "A velocidade com que os agentes em andamento produzem tokens (média dos últimos 5 segundos em que produziam). A contagem chega ao fim de cada resposta, então a última velocidade permanece, esmaecida, até chegar a próxima (no máximo um minuto).",
     "helpZero": "Quando o valor fica em 0, o agente pode estar aguardando um comando ou algo parecido terminar (uma gravação de tela ou um processo no GitHub). Abra a tarefa para ver o que ele aguarda.",
-    "perSecond": "/s",
     "rowTip": "Velocidade de saída {{rate}} tok/s (média dos últimos 5 segundos de saída)\nMédia do último minuto, esperas incluídas: {{mean}}",
     "totalTip_many": "Velocidade de saída total de {{count}} tarefas em andamento (média dos últimos 5 segundos de saída)",
     "totalTip_one": "Velocidade de saída total de {{count}} tarefa em andamento (média dos últimos 5 segundos de saída)",
@@ -98,7 +108,6 @@
       "weeklyLimit": "Limite semanal"
     },
     "causeUntil": "até {{when}}",
-    "children": "Subtarefas {{progress}}",
     "failure": {
       "conversationBusy": "Conversa em uso",
       "exit": "Encerrou cedo",
@@ -134,7 +143,8 @@
         "short": "?"
       }
     },
-    "running": "Em execução",
+    "requesting": "Solicitando",
+    "running": "Em andamento",
     "runningRuns_one": "{{count}} agente em execução (incluindo as tarefas abaixo)",
     "runningRuns_many": "{{count}} agentes em execução (incluindo as tarefas abaixo)",
     "runningRuns_other": "{{count}} agentes em execução (incluindo as tarefas abaixo)",
@@ -163,7 +173,7 @@
       "depth": "Limite de profundidade",
       "failed": "Falhou",
       "limit": "Limite atingido",
-      "noProfile": "Sem perfil de inicialização",
+      "noProfile": "Agente sem configuração",
       "notResumable": "Não pode continuar",
       "refused": "Recusada",
       "responsibleUnavailable": "Não pode iniciar",

@@ -1,8 +1,9 @@
+import { resumeStatusInput, resumeStatusSchema } from './resume-continuation.js';
 import { modelRulesGetInput, modelRulesListInput, modelRulesPreviewInput, modelRulesPreviewResultSchema,
-  modelRulesReadResultSchema, modelRulesRestoreInput, modelRulesResultSchema, modelRulesSetInput } from './model-rules.js';
+  modelRulesDeleteInput, modelRulesReadResultSchema, modelRulesRestoreInput, modelRulesResultSchema, modelRulesSetInput } from './model-rules.js';
 import { addVersionInput, declareInput, deliverableReceipt, deliverableReadResult, dropInput, exportInput, exportManifest, getDeliverableInput, updateInput } from './deliverables.js';
 import { checkListInput, checkGetInput, checkFolderInput, checkSetInput, checkDeleteInput, checkPromoteInput, checkFollowInput, checkUnfollowInput,
-  checklistGetInput, checklistLinkInput, checklistAddInput, checklistExcludeInput, checklistReopenInput, checklistOkInput, checklistNgInput,
+  checklistGetInput, checklistLinkInput, checklistAddInput, checklistExcludeInput, checklistReopenInput, checklistStartInput, checklistStartResultSchema, checklistOkInput, checklistNgInput,
   checklistTestInput, checkListResultSchema, checkGetResultSchema, checkWriteResultSchema,
   checklistReadResultSchema, checklistAddResultSchema, checklistPreviewSchema, checklistSubmissionSchema } from './checklists.js';
 import { verdictQuestionSchema } from './history-turns.js';
@@ -17,7 +18,7 @@ import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTask
   analysisTasksProcessViewSchema, analysisTasksCheckViewSchema, analysisTasksWaitingViewSchema, analysisDrilldownViewSchema,
   analysisUsageOperationsViewSchema, analysisUsageDimensionsViewSchema, analysisTurnsActivityViewSchema,
   analysisJudgmentValues, analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues, analysisWaitingValues } from './analysis.js';
-import { analysisTurnsInput, analysisTurnsViewSchema } from './analysis.js';
+import { ANALYSIS_REBUILD_WAIT_MS, analysisRebuildSchema, analysisTurnsInput, analysisTurnsViewSchema } from './analysis.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { AGENT_CHECK_MS, agentInspectionInput } from './server-settings.js';
 import { codecs, createOutputContract, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryTree, optional, required, verifyEntryOutput,
@@ -29,7 +30,7 @@ import { parseInput } from '@alpacawork/core';
 import { commandPath, commandPrefix } from './command-path.js';
 import { errorEntrySchema, problemReasonSchema } from './problem.js';
 import type { JsonValue } from './json-value.js';
-import { personalSettingsResponseSchema } from './personal-settings.js';
+import { SCOPED_SETTING_KEYS, scopedSettingsGetInput, scopedSettingsResultSchema, scopedSettingsSetInput, settingsResultSchema } from './scoped-settings.js';
 import { SNIPPET_LIMITS, SNIPPET_MARK, SNIPPET_PLACEHOLDER, snippetDeleteInput, snippetGetInput, snippetListInput,
   snippetListResponseSchema, snippetSetInput, snippetsResponseSchema } from './snippets.js';
 import { RESOLUTION_REASONS, RETURN_OUTCOMES } from './return-outcomes.js';
@@ -37,16 +38,17 @@ import { agentNameSchema, automationRunListMetaSchema, runReasonSchema, runRoleS
 import { beforeRestoreOperationSchema, unknownAfterRestoreOperationSchema } from './recovery.js';
 import { attachmentResultSchema, taskGetPlacementSchema, startOrderSchema, taskLifecycleSchema, projectShelfInfoSchema, projectShelfSchema, taskPlanResultSchema, taskWriteResultSchema, taskReportResultSchema,
   taskRequestResultSchema, taskPlacementResultSchema, taskGetRunSchema, controlRunFilesSchema, workspaceUrlSchema } from './control-contract.js';
-import { serverSettingsSchema } from './server-settings.js';
+import { serverAgentChoicesSchema, serverInspectionSchema, serverSettingsSchema } from './server-settings.js';
 import {
-  automationIdSchema, automationListInput,
-  AUTOMATION_SIGNAL_DATA_BYTES, automationHookResultSchema, automationInputInput, automationInputResultSchema, automationRunStopInput,
+  automationListInput,
+  automationHookResultSchema, automationInputInput, automationInputResultSchema, automationRunStopInput,
   automationSignalResultSchema, automationRunInput, automationTargetInput,
 } from './automation.js';
 import {
+  automationApprovalSetResultSchema,
   automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationProgramInputs, automationProgramListResultSchema, jsonInput, jsonRecord, jsonValue,
   automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialCandidateDisplaySchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
-  automationProgramRunsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationReviewResultSchema, automationVersionsResultSchema,
+  automationProgramRunsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationVersionsResultSchema,
   AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema, coordinatorContextSchema,
   sdkCommandInputs, sdkCommandOutputs,
 } from './automation-program.js';
@@ -56,13 +58,13 @@ import { taskValuesAtSchema, taskValuesChangeSchema, fieldGetResultSchema, field
   fieldDeleteResultSchema, PROJECT_SCHEMA, PROJECT_SUMMARY, DEFAULT_DIRECTION_FIELDS } from './task-schema.js';
 import { ESTIMATE_MINUTES, MAX_CONTROL_BODY, MAX_DETAIL_LENGTH, MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
 import { ASPECTS, CAUSES, PLACED_AS, REQUEST_DECISIONS, TAKEN, TRIGGERS, REASON_MEANINGS, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
-import { digestSchema, REPORT_TITLE_GUIDE_WIDTH, REPORT_TITLE_MAX_WIDTH, reportStateSchema, runIdSchema, taskIdSchema, titleSchema, instructionSchema,
+import { digestSchema, REPORT_TITLE_GUIDE_WIDTH, REPORT_TITLE_MAX_WIDTH, reportStateSchema, runIdSchema, taskIdSchema,
   taskKindSchema, taskStateSchema } from './fields.js';
 import {
   dependencySetInput, dependencyClearInput, taskReturnsInput, taskValuesInput, taskListInput, taskGetInput, taskCreateInput, taskUpdateInput, taskReportInput,
   taskRequestInput, taskAnswerInput, taskDecideInput, taskCommentInput, taskMoveInput, taskLifecycleInput, agentAssignInput,
   agentHandoverInput, agentReleaseInput, runGetInput, runListInput, runStepsInput, singleRunInput, runStopInput,
-  fieldSetInput, configSetShape, emptyInput, personSettingsSetShape, fieldGetInput, fieldDeleteInput, fieldUseInput, coordinatorMessageSetInput, coordinatorMessageSetRules,
+  fieldSetInput, configSetShape, emptyInput, personSettingsSetShape, settingsGetInput, fieldGetInput, fieldDeleteInput, fieldUseInput, coordinatorMessageSetInput, coordinatorMessageSetRules,
   fieldUseRules, taskGetIncludes, type InputRule,
   ANSWER_DECISIONS, ruleHelp, taskListRules, taskCreateRules, taskUpdateRules, taskReportRules, taskRequestRules, agentAssignRules, validTaskFileName,
 } from './inputs.js';
@@ -104,6 +106,8 @@ const groups: Readonly<Record<string, string>> = {
   dependency: 'Task execution order',
   automation: 'Manage work that starts on a schedule or trigger',
   'automation run': 'Automation runs: list, read, stop, or run once now',
+  'automation approval': 'How edited versions of an automation are applied',
+  'automation result': 'How an automation tells its results',
   'automation destination': 'Named private HTTPS destinations for automations',
   'automation hook': 'Private HTTP hooks for signal automations',
   project: 'Project management',
@@ -126,7 +130,8 @@ const groups: Readonly<Record<string, string>> = {
   checklist: 'Checks to reuse in Tasks\' checklists: a project\'s own, and the global ones every project can use. A Task\'s own checklist and its OK and NG: task checklist',
   'checklist folder': 'Folders that sort the checks to reuse',
   snippet: 'Saved instructions the user calls in the input',
-  settings: 'Display, notification and reply-language settings (one set per server)',
+  settings: 'Display, notification, reply-language and run-limit settings; the ones a project can decide for itself take --project',
+  'scoped-settings': 'The settings a project can decide for itself',
   workspace: 'Workspace operations',
   operation: 'What a write saved, by its op-id',
   sdk: 'External SDK task and run operations',
@@ -167,6 +172,7 @@ const checkDefinitionOptions = [text('text', 'What to verify'), text('pass', 'Pa
   text('how', 'How to verify: review, self or test'), text('command', 'Default test command')];
 const checkCatalogOptions = [checkPath, checkWhen, ...checkDefinitionOptions, list('sourceTasks', 'Tasks whose instructions showed the check is needed')];
 const checkCause = text('because', 'ID of the decision, request or answer that prompted this change');
+const checkReason = text('reason', 'Why the check changes (required for AI and program callers)');
 const checkPin = [number('version', 'Item version when the check started'), number('generation', 'Generation when the check started', { allowZero: true })];
 const localParts = (key: string, description: string): CommandOption =>
   ({ key, description, kind: 'list', local: true, literalList: true, cliDetail: 'Repeatable.' });
@@ -187,7 +193,8 @@ const COMPACTION_REFUSALS = 'Copilot on Auto model selection cannot compact, nor
 const agentsHelp = 'agents: enabled profiles fill both AI stacks after their configured rows. The standard order is Claude, Codex, Antigravity, Grok, Copilot, then Pi Agent. ' +
   'Each can set adapter (for another name), enabled, ' +
   'command (an absolute executable path without arguments; omit for server PATH, unavailable for bundled runtimes), ' +
-  'params (candidate lists by key, first choice first; a leading - offers leaving the option out), ' +
+  'initialModel and models (per-model use, off and initial option values), ' +
+  'or params (manual candidate lists by key; a leading - offers leaving the option out). Supported adapters without params follow the model list. ' +
   'env (additional variable names), without (model-specific keys to omit), and options. Omitted settings use the defaults of this version. ' +
   'Use [] for an empty candidate or environment list, and {} for an empty without map.';
 
@@ -195,6 +202,11 @@ const agentsHelp = 'agents: enabled profiles fill both AI stacks after their con
 const settingsHelp = `language: the screen's language (${uiLocales.join(', ')}). ai.language: the language the AI replies to the user in, ` +
   'a BCP 47 tag such as ja-JP, or null while none is chosen; the screen does not show it. ' +
   'The others are the screen\'s theme and notification choices, as settings get lists them.';
+
+/** The settings under `scoped`: decided workspace-wide, and by a project for itself and the projects below it. */
+const scopedSettingsHelp = `scoped lists ${SCOPED_SETTING_KEYS.join(', ')} with the value in effect and the scope that decides it. ` +
+  'With --project, null as the value hands the decision back to the project above or the workspace. ' +
+  'A change applies from the next Run, automatic request, notification and saved automation edit.';
 
 /** The snippets, as the screen's Settings and the input's ; list show them. */
 const snippetHelp = `A snippet is a text the user calls in the input by typing ${SNIPPET_MARK} and its key, or the start of its text when it has no key; the text goes into the input as it is. ` +
@@ -218,6 +230,7 @@ type CommandDetails<Output extends z.ZodType = z.ZodType> = {
   mcp?: false;
   help?: string;
   cliHelp?: string;
+  runTimeoutMs?: number;
   attachesDiffs?: 'description';
   rules?: readonly InputRule<never>[];
   output: Output;
@@ -251,24 +264,23 @@ const decisionOptions = (choices: readonly string[] = TAKEN) => [
   ...causeOptions,
 ];
 const pickOptions = [
-  text('work', 'Work type listed in the model rules'),
+  text('work', 'Row name, path or ID from model rules list'),
   text('item', 'Main checklist item for the work, such as C1. Requires --work.'),
   json('exclude', 'Launch choices to exclude as a JSON array'),
   json('policyCandidates', 'Policy orders with their source project and work scope as a JSON array'),
 ];
 const ruleProject = text('project', 'Project ID');
-const ruleRole = text('role', 'Role: owner, make, review, coordinator or *');
-const ruleKind = text('kind', 'Rule kind: order or policy');
-const ruleWork = text('work', 'Work type, or * for all work');
+const ruleRole = text('role', 'Use coordinator for the workspace coordinator');
+const ruleWork = text('work', 'Row name, path or ID');
 const ruleKeyOptions = [
-  boolean('root', 'Use the workspace task order, or the coordinator order with --role coordinator'),
-  ruleProject, ruleRole, ruleWork, ruleKind,
+  boolean('root', 'Use the default order in this scope, or the workspace coordinator order with --role coordinator'),
+  ruleProject, ruleRole, ruleWork,
   text('folder', 'Full catalog folder path for a work rule'), text('check', 'Catalog check ID for a work rule, such as K1'),
 ];
 const modelWriteOptions = [
   number('expectedVersion', 'Latest number from model rules get, or 0 for a new row', { allowZero: true }),
   number('expectedActiveVersion', 'Effective version ID from model rules get, or null', { nullable: true }),
-  text('reason', 'One line on why the rule changed'),
+  text('reason', 'Why the rule changed (required for AI and program callers, up to 1,000 characters)'),
   boolean('replaceTemporary', 'Confirm replacement of a current temporary or trial version'),
 ];
 const placementOptions = [
@@ -314,6 +326,7 @@ const automationEventFile = {
 const automationId = text('automation', 'Automation ID (A<number>)');
 const automationUnder = text('under', 'Project ID (P<number>)');
 const automationName = text('name', 'Automation name');
+const automationReason = text('reason', 'Why this setting is changed (required for AI and program callers)');
 const destinationSecret = (key: 'url' | 'header', description: string) =>
   text(key, description, { fileAlternative: AUTOMATION_DESTINATION_MAX_CHARS * 4 });
 
@@ -421,6 +434,8 @@ const definitions = {
   'guide': command('read', 'Read a bundled alpacawork skill document',
     z.object({ name: mcpGuideName }).strict(), [text('name', 'Skill file name; start with SKILL.md')],
     { cli: false, output: z.object({ name: mcpGuideName, text: z.string() }).strict() }),
+  'analysis/rebuild': command('run', 'Rebuild the analysis totals across the entire workspace history', emptyInput, [],
+    { output: analysisRebuildSchema, mcp: false, runTimeoutMs: ANALYSIS_REBUILD_WAIT_MS }),
   'analysis/tasks': command('read', 'Count finished tasks, acceptance totals and user judgments by period and trend bucket, with counts by wait kind and age at the end of each bucket and period (now for today), lifetime totals, unfinished waits and active analysis work', analysisTasksInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, text('by', `Breakdown (${analysisTaskGroups})`),
     text('view', 'breakdown: return the --by breakdown alone; core: first acceptance and cost; rework: send-backs and questions; process: checks and revisions; check: one check in depth; waiting: current waiting and calendar'),
@@ -577,6 +592,7 @@ const definitions = {
     { output: automationVersionsResultSchema }),
   'automation/run/list': command('read', 'Read runs newest first, optionally by project, automation or task', automationProgramInputs.runs,
     [automationId, taskId, automationUnder, { ...text('ids', 'Comma-separated automation IDs'), apiOnly: true },
+      { ...text('taskTree', 'Runs started by, or that made or asked, this task or a task below it'), apiOnly: true },
       number('limit', 'Maximum runs (default 50, maximum 200)'), number('before', 'Run numbers below this number in one automation'),
       text('cursor', 'Cursor from the previous page')],
     { output: automationProgramRunsViewSchema }),
@@ -597,26 +613,34 @@ const definitions = {
       automationEventFile, { ...text('receipt', 'Return only the accepted run number'), apiOnly: true }],
     { output: automationProgramRunReceiptSchema.or(automationTrialReceiptSchema) }),
   'automation/new': command('write', 'Save a new automation as a draft', automationProgramInputs.new,
-    [automationName, automationUnder, { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest], { output: automationProgramSaveResultSchema }),
+    [automationName, automationUnder, { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest, automationReason], { output: automationProgramSaveResultSchema }),
   'automation/save': command('write', 'Save a new version of an automation', automationProgramInputs.save,
-    [automationId, text('expectedHash', 'Current hash returned by automation get'), { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest],
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest, automationReason],
     { output: automationProgramSaveResultSchema }),
   'automation/pull': command('read', 'Read source files of an automation version', automationProgramInputs.pull,
     [automationId, text('version', 'Version digest, or latest when omitted'), text('dir', 'Local destination directory', { local: true })],
     { output: automationPullResultSchema }),
-  'automation/review': command('write', 'Review one saved automation version', automationProgramInputs.review,
-    [automationId, text('version', 'Version digest')], { output: z.strictObject({ review: automationReviewResultSchema }) }),
   'automation/enable': command('write', 'Enable the latest version of an automation', automationProgramInputs.enable,
-    [automationId, text('expectedHash', 'Current hash returned by automation get'), boolean('acknowledgeReview', 'Acknowledge the review')],
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), automationReason],
     { output: automationProgramViewResultSchema }),
-  'automation/disable': command('write', 'Disable an automation', automationTargetInput, [automationId],
+  'automation/approval/set': command('write', 'Choose how edited versions of one automation are applied', automationProgramInputs.approvalSet,
+    [automationId, text('expectedHash', 'Current hash returned by automation get'),
+      text('approval', 'manual (a person enables edits), auto (saved edits apply while running), or inherit (use the project\'s or workspace\'s setting)'),
+      automationReason],
+    { output: automationApprovalSetResultSchema, help: help('The workspace-wide and project settings are automations.edit_approval in settings get and settings set.') }),
+  'automation/result/set': command('write', 'Choose how an automation tells its results', automationProgramInputs.resultSet,
+    [automationId, text('choice', 'urgent (list results and notify the urgent ones), list (list only), or history (run history only)')],
+    { output: automationProgramViewResultSchema }),
+  'automation/result/read': command('write', 'Mark an automation’s results as read up to one run', automationProgramInputs.resultRead,
+    [automationId, number('number', 'Run number within the automation')], { output: automationProgramViewResultSchema, cli: false }),
+  'automation/disable': command('write', 'Disable an automation', automationProgramInputs.disable, [automationId, automationReason],
     { output: automationProgramViewResultSchema }),
   'automation/rename': command('write', 'Change the automation display name', automationProgramInputs.rename,
-    [automationId, text('expectedHash', 'Current hash returned by automation get'), automationName], { output: automationProgramViewResultSchema }),
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), automationName, automationReason], { output: automationProgramViewResultSchema }),
   'automation/restore': command('write', 'Restore a saved version as the latest version', automationProgramInputs.restore,
-    [automationId, text('expectedHash', 'Current hash returned by automation get'), text('version', 'Version digest')], { output: automationProgramViewResultSchema }),
-  'automation/delete': command('write', 'Delete an automation', automationProgramInputs.version,
-    [automationId, text('expectedHash', 'Current hash returned by automation get')], { output: automationProgramViewResultSchema }),
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), text('version', 'Version digest'), automationReason], { output: automationProgramViewResultSchema }),
+  'automation/delete': command('write', 'Delete an automation', automationProgramInputs.delete,
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), automationReason], { output: automationProgramViewResultSchema }),
   'automation/destination/set': command('write', 'Set a named private HTTPS destination in one project', automationProgramInputs.destination,
     [automationUnder, text('name', 'Destination name'), destinationSecret('url', 'Private HTTPS URL (person only)'),
       destinationSecret('header', 'Optional private authentication header'),
@@ -661,6 +685,7 @@ const definitions = {
     taskCreateInput, [
       text('title', 'Task title'),
       text('color', 'Project color: six lowercase hex digits #rrggbb. Pass it only when the user names a color; left out, the often-used color farthest from the other projects\' colors'),
+      text('alias', 'Optional short project alias (up to 12 characters) shown in narrow headers'),
       text('kind', `${taskKindSchema.options.join(' or ')}; task when left out`),
       text('parent', 'Parent Task ID, or none for a top project. Runs must name it. Other callers can omit it when one project resolves.',
         { cliDetail: 'See the cwd rule in alpacawork -h.' }),
@@ -670,6 +695,7 @@ const definitions = {
       file('plan', MAX_CONTROL_BODY, 'Sibling Tasks made at once under the parent, with one mark: ' +
         'a JSON array of {"title", "values"?, "analysisSubject"?}', { jsonFile: true }),
       json('analysisSubject', subjectOption),
+      text('reason', 'Why the project policy changes; required for AI and program callers when creating a project with a policy'),
       fromUser, quote, sourceRequest,
     ], { rules: taskCreateRules, output: z.union([taskWriteResultSchema, taskPlanResultSchema]), help: help(
       'A Run creates below its own Task, with --parent and --expected-parent-hash; its Tasks are internal.',
@@ -685,6 +711,8 @@ const definitions = {
     valuesFile('Changed field values', PROJECT_VALUES_GUIDE),
     text('cwd', 'A project\'s code location on this PC (absolute, or ~/…); empty turns it off; null inherits', { nullable: true }),
     text('color', 'Project color: six lowercase hex digits #rrggbb; omitted keeps the current color'),
+    text('alias', 'Short project alias (up to 12 characters) for narrow headers; null clears it, omission keeps it', { nullable: true }),
+    text('reason', 'Why the project policy changes; required for AI and program callers when the policy changes'),
     ...directionOptions, fromUser, quote, sourceRequest, expectedTaskHash,
   ], { rules: taskUpdateRules, output: taskWriteResultSchema.extend({ ignoredTrigger: z.literal(true).optional() }), help: help(
     '--quote records the user’s words; permission to carry out their decision is governed by the skill.',
@@ -697,6 +725,8 @@ const definitions = {
     { output: z.union([taskValuesAtSchema, taskValuesChangeSchema]), help: help(
       'values is null before the Task existed (reason not-created) and before earlier values began to be kept (reason not-recorded); recordedSince says from when they are known.',
       'Who changed the values and when is in the log (body_updated and reports with values: task get --task <ID> --log <count>).') }),
+  'task/resume-status': command('read', 'Read when a stopped conversation continues by itself', resumeStatusInput,
+    [taskId], { cli: false, mcp: false, output: resumeStatusSchema }),
   'task/request': command('write', 'Ask a Task’s responsible or a member to work', taskRequestInput, [
     taskId,
     file('instruction', MAX_INSTRUCTION_BYTES, 'The instruction'),
@@ -711,6 +741,7 @@ const definitions = {
     json('aiStack', 'AI rows for this request, ahead of the placement and server rows, as JSON: [{"agent":"claude","values":{"model":"opus"}},"stop"]'),
     ...pickOptions, quote, sourceRequest, expectedTaskHash, placementRevision,
     text('expectedHeadRun', 'The target placement\'s conversation head: agents[].headRunId in task get'),
+    json('resumeFrom', 'Exact failed conversation: failureLogId, runId and placementRevision'),
     ...decisionOptions(REQUEST_DECISIONS), ...placementOptions,
   ], { rules: taskRequestRules, output: taskRequestResultSchema, help: help(
     TAKEN_GUIDE, ...takenMeanings, ...placementMeanings, 'For a review, use adopted when you take its advice; use fix when the review itself needs fixing.',
@@ -897,34 +928,43 @@ const definitions = {
   'workspace/returns': command('write', 'Retry returns and wakes now', emptyInput, [], { output: workspaceReturnsSchema }),
   'workspace/url': command('read', 'Read the running workspace UI URL', emptyInput, [], { output: workspaceUrlSchema }),
   'model/rules/list': command('read', 'List and search model rules', modelRulesListInput,
-    [ruleProject, ruleRole, ruleWork, ruleKind, text('text', 'Find work, targets, update reasons, agents or models'),
+    [text('editor', 'Include settings previews and visible check targets (settings)'), ruleProject, ruleWork, boolean('deleted', 'Show deleted rows with their IDs'), text('text', 'Find work, targets, agents or models'),
       boolean('available', 'Only orders with a candidate that can start now')], { output: modelRulesReadResultSchema }),
   'model/rules/get': command('read', 'Read one model rule and check the effective or specified version', modelRulesGetInput,
-    [text('key', 'Rule key as JSON'), ...ruleKeyOptions, number('version', 'An earlier version of the named row')], { output: modelRulesReadResultSchema }),
+    [text('key', 'Rule key as JSON'), ...ruleKeyOptions, number('version', 'An earlier version of the named row'), text('history', 'Include version history (all)')], { output: modelRulesReadResultSchema }),
   'model/rules/preview': command('read', 'See which model and effort can start for a task, project or the workspace coordinator', modelRulesPreviewInput,
-    [taskId, ruleProject, text('role', 'Role: owner (default), make, review or coordinator'),
+    [taskId, ruleProject, ruleRole,
       ...pickOptions.map(option => ({ ...option, kind: 'text' as const })),
       text('aiStack', 'Direct AI order as JSON, with an optional final stop'), text('selected', 'Launch values as a JSON object to apply to the first candidate')],
     { output: modelRulesPreviewResultSchema, help: help(
-      'Use --task or --project for owner, make or review. Use --role coordinator without --task, --project, --work or --item for the workspace coordinator.') }),
+      'Use --task or --project to preview a project’s settings. Use --role coordinator without --task, --project, --work or --item for the workspace coordinator.') }),
   'model/rules/set': command('write', 'Append model rule versions', modelRulesSetInput,
     [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, json('content', 'Complete rule content as JSON'),
       json('aiStack', 'Explicit order as JSON, with an optional final stop'),
       json('exclude', 'Launch choices to exclude as a JSON array'),
       list('preferTo', 'Projects whose policy candidates this work rule may precede'),
-      list('works', 'Work types registered by this policy'), json('efforts', 'Default effort by agent and model as a JSON array'),
-      text('until', 'Expiry date and time with an offset. A temporary policy can only change exclusions'), json('trial', 'Trial reviewer as JSON'),
+      text('description', 'Describe when to use the row'), text('rename', 'New row name'),
+      text('until', 'Expiry date and time with an offset'), json('trial', 'Trial reviewer as JSON'),
       text('origin', 'user or approved'), json('changes', 'Atomic batch of complete rule edits')],
-    { output: modelRulesResultSchema, help: help('Use --kind policy, --works or --efforts to edit a policy. Otherwise the default kind is order.',
-      'Omitted content options keep the base version’s values. Use --changes on its own for a batch.') }),
+    { output: modelRulesResultSchema, help: help('Use --work with --expected-version 0 to add a row. A row can exist without a model order.',
+      'Omitted content options keep the base version’s values. For a batch, one --reason covers all edits, or each edit can have its own reason.') }),
+  'model/rules/delete': command('write', 'Delete a work row whose references have been removed', modelRulesDeleteInput,
+    [ruleProject, ruleWork, number('expectedVersion', 'Latest version of the row definition'),
+      text('reason', 'Why the row was deleted (required for AI and program callers, up to 1,000 characters)')], { output: modelRulesResultSchema }),
   'model/rules/restore': command('write', 'Append a normal version from an earlier version', modelRulesRestoreInput,
     [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, number('to', 'Earlier version number to restore')], { output: modelRulesResultSchema }),
   'config/get': command('read', 'Read saved limits, agents and AI stacks', emptyInput, [],
     { output: serverSettingsSchema, help: help(agentsHelp,
-      'agentsText gives the YAML as written, agents gives effective values, and catalog gives adapter defaults.') }),
+      'agentsText gives the YAML as written, agents gives effective settings, modelLists gives effective model lists by profile, and catalog describes adapters.',
+      'offers gives the selectable values for profiles that accept requests. modelPricing gives schedules by profile, model and speed.') }),
+  'config/refresh-models': command('run', 'Refresh model lists for configured agents', emptyInput, [], {
+    output: serverAgentChoicesSchema, help: help(
+      'Returns modelLists and offers in the same form as config get. An unavailable CLI keeps its last usable list.',
+      'Also starts a refresh of the public prices available in config get.',
+      'When the wait expires, returns the current lists and choices while discovery continues.') }),
   'config/inspect': command('run', 'Check executable paths, versions and sign-in status', agentInspectionInput,
     [text('adapter', 'Adapter to inspect with --command'), text('command', 'Absolute executable path to inspect (version only)')],
-    { output: serverSettingsSchema, help: help(
+    { output: serverInspectionSchema, help: help(
       `Host observations share a ${AGENT_CHECK_MS / 1000}-second deadline and are never saved. availability is keyed by profile and detected by adapter.`,
       'With --adapter codex --command /absolute/path/to/codex, inspected gives a version-only observation.',
       'A lost response leaves the execution result unknown. The command is never resent automatically.') }),
@@ -932,41 +972,53 @@ const definitions = {
     text('config', 'Limits as YAML'), text('agents', 'The agents block as written'),
     text('expectedConfigHash', 'Current config.yaml hash'),
   ], { output: serverSettingsSchema, help: help(agentsHelp,
-    'The agents block is saved as written. Delete a setting to follow the defaults in future updates.',
+    'Saved choices are checked independently of list availability. Model and off entries absent from the current list stay as written.',
     'A new request or conversation uses the saved agents; a Run already accepted keeps the launch it was accepted with.') }),
-  'settings/get': command('read', 'Read the shared settings and their revision', emptyInput, [],
-    { output: personalSettingsResponseSchema, help: help(settingsHelp) }),
-  'settings/set': command('write', 'Save one shared setting', personSettingsSetShape, [
+  'settings/get': command('read', 'Read the shared settings and the settings a project can decide', settingsGetInput,
+    [text('project', 'Project whose values to read under scoped (workspace-wide when omitted)'),
+      boolean('own', 'Only the person\'s own settings, without scoped')],
+    { output: settingsResultSchema, help: help(settingsHelp, scopedSettingsHelp) }),
+  'settings/set': command('write', 'Save one setting', personSettingsSetShape, [
     text('key', 'Setting key, as settings get lists it'),
-    text('value', 'New value: text, true, false, or null', { jsonScalar: true }),
-    text('expectedRevision', 'Current settings revision (settings get)'),
+    text('value', 'New value: text, a number, true, false, or null', { jsonScalar: true }),
+    text('expectedRevision', 'Current revision: revision for the person\'s own settings, scoped.revision for a key listed under scoped'),
     text('timeZone', 'Browser time zone'),
-  ], { output: personalSettingsResponseSchema, help: help(settingsHelp,
+    text('project', 'Project to decide the value for (a key under scoped; workspace-wide when omitted)'),
+    text('reason', 'Why automations.edit_approval is changed (up to 1,000 characters)'),
+  ], { output: settingsResultSchema, help: help(settingsHelp, scopedSettingsHelp,
     'The values the server keeps itself (push.mutedUntil, push.quietResumedUntil) are refused. The screen shows a saved change at once.') }),
+  'scoped-settings/get': command('read', 'Read the settings a project can decide, workspace-wide or for one project', scopedSettingsGetInput,
+    [text('project', 'Project to read (workspace-wide when omitted)')], { cli: false, output: scopedSettingsResultSchema }),
+  'scoped-settings/set': command('write', 'Save settings a project can decide, workspace-wide or for one project', scopedSettingsSetInput,
+    [text('project', 'Project to decide the values for (workspace-wide when omitted)'),
+      number('expectedRevision', 'Revision read with scoped-settings get', { allowZero: true }),
+      json('values', 'Settings to change by key; null hands a decision back to the scope above'),
+      text('reason', 'Why automations.edit_approval is changed (up to 1,000 characters)')],
+    { cli: false, output: scopedSettingsResultSchema }),
   'checklist/list': command('read', 'List or search the checks a project can use: its own, its ancestors\' and the global ones', checkListInput,
     [checkProject, text('under', 'Folder to open'), text('text', 'Case-insensitive substring in a check\'s text or "when", or a folder\'s path or "when"'),
       text('scope', 'Only checks registered in one scope: global or project')], { output: checkListResultSchema }),
   'checklist/get': command('read', 'Read one check', checkGetInput,
     [text('project', 'Project ID (default: the calling Run’s project or the check’s registration for a person or coordinator)'), checkKey], { output: checkGetResultSchema }),
-  'checklist/folder/set': command('write', 'Create or update a folder of checks', checkFolderInput, [checkProject, checkPath, checkWhen, checkRevision], { output: checkWriteResultSchema }),
+  'checklist/folder/set': command('write', 'Create or update a folder of checks', checkFolderInput, [checkProject, checkPath, checkWhen, checkRevision, checkReason], { output: checkWriteResultSchema }),
   'checklist/set': command('write', 'Register a check in the project, or change one', checkSetInput,
     [checkProject, text('check', 'Check ID; left out, a new check is registered'), ...checkCatalogOptions,
-      text('source', 'instruction when the user asked for the new check; left out, the user\'s check list shows an AI\'s check as registered on its own judgment'), checkRevision], { output: checkWriteResultSchema,
+      text('source', 'instruction when the user asked for the new check; left out, the user\'s check list shows an AI\'s check as registered on its own judgment'), checkRevision, checkReason], { output: checkWriteResultSchema,
       help: help('With --check, an option left out keeps its current value. A registered check is answered with similar checks and promotion candidates.') }),
-  'checklist/delete': command('write', 'Delete a check', checkDeleteInput, [checkProject, checkKey, checkRevision], { output: checkWriteResultSchema }),
+  'checklist/delete': command('write', 'Delete a check', checkDeleteInput, [checkProject, checkKey, checkRevision, checkReason], { output: checkWriteResultSchema }),
   'checklist/promote': command('write', 'Make one global check from project checks that say the same', checkPromoteInput,
     [checkProject, list('checks', 'Source check IDs'), checkFit, checkPath, checkWhen,
       text('text', 'What to verify'), text('pass', 'Pass condition'), text('how', 'How to verify: review, self or test'),
-      text('source', 'instruction when the user asked for the global check; left out, the user\'s check list shows an AI\'s global check as made on its own judgment'), checkRevision],
+      text('source', 'instruction when the user asked for the global check; left out, the user\'s check list shows an AI\'s global check as made on its own judgment'), checkRevision, checkReason],
     { output: checkWriteResultSchema, help: help('Supply the global revision from checklist list.',
       'Choose a folder of the global checks or of a source project. Read other projects’ source revisions in the promotion candidates checklist set answers.') }),
   'checklist/follow': command('write', 'Make this project follow a global check, or change how it verifies one it follows', checkFollowInput,
     [checkProject, text('check', 'Project check ID: with --to, the check that comes to follow; alone, the following check to change'),
       text('to', 'Global check ID to follow'), text('howText', 'How this project verifies the global pass condition'),
-      text('how', 'How to verify: review, self or test (person or coordinator)'), text('command', 'Project test command'), checkRevision],
+      text('how', 'How to verify: review, self or test (person or coordinator)'), text('command', 'Project test command'), checkRevision, checkReason],
     { output: checkWriteResultSchema, help: help('Supply this project\'s revision from checklist list.') }),
   'checklist/unfollow': command('write', 'Stop following the global check in this project', checkUnfollowInput,
-    [checkProject, checkKey, checkRevision], { output: checkWriteResultSchema }),
+    [checkProject, checkKey, checkRevision, checkReason], { output: checkWriteResultSchema }),
   'deliverable/declare': command('write', 'Declare a task deliverable', declareInput,
     [checklistTask, text('name', 'Deliverable name'), deliveryNote], { output: deliverableReceipt }),
   'deliverable/add': command('write', 'Add a version or declare and add with --new', addVersionInput,
@@ -983,7 +1035,8 @@ const definitions = {
     [deliverable, text('reason', 'Why it is no longer needed')], { output: deliverableReceipt }),
   'deliverable/get': command('read', 'List task deliverables, inspect a version, browse history or compare versions', getDeliverableInput,
     [deliverable, checklistTask, boolean('checks', 'Include checklist evidence'), checkItem,
-      { ...boolean('active', 'Omit dropped deliverables'), apiOnly: true }, number('version', 'Version number'),
+      { ...boolean('active', 'Omit dropped deliverables'), apiOnly: true },
+      { ...boolean('turns', 'Include each turn’s latest versions'), apiOnly: true }, number('version', 'Version number'),
       boolean('versions', 'List versions'), number('before', 'Versions before this number'), number('limit', 'Page size'),
       text('only', 'Filter: marked or verdict with --versions; changed with --from and --to'), number('selected', 'Selected version'),
       number('from', 'Compare from version'), number('to', 'Compare to version'),
@@ -1004,6 +1057,10 @@ const definitions = {
   'task/checklist/exclude': command('write', 'Mark an item out of scope', checklistExcludeInput, [checklistTask, checkItem,
     text('reason', 'Why the check no longer applies'), text('trigger', `What prompted excluding the item: ${TRIGGERS.join(', ')} (left out: instruction when --because cites the user's approval, else found)`), checkCause], { output: checklistReadResultSchema }),
   'task/checklist/reopen': command('write', 'Return an item to unchecked', checklistReopenInput, [checklistTask, checkItem, checkCause], { output: checklistReadResultSchema }),
+  'task/checklist/start': command('write', 'Record that you begin checking items now, so that each result shows how long it took', checklistStartInput,
+    [checklistTask, list('items', 'Checklist item IDs')], { output: checklistStartResultSchema,
+      help: help('The OK or NG this Run sends next for each item ends its time. Items checked at the same time share the time equally.',
+        'Not needed for a test item, which task checklist test times, or for an item a review request names, which is timed from when the request arrived.') }),
   'task/checklist/ok': command('write', 'Send an OK result', checklistOkInput, checkResultOptions, { output: checklistReadResultSchema,
     help: help('HTTP evidence uploads use multipart/form-data: send JSON in input and files as file0, file1, ... in evidence order.') }),
   'task/checklist/ng': command('write', 'Send an NG result', checklistNgInput, checkResultOptions, { output: checklistReadResultSchema }),
@@ -1056,7 +1113,6 @@ export function byteBinding(id: ByteCommand): FileBinding {
   return binding;
 }
 export type CommandInput<Name extends CommandName> = z.output<(typeof definitions)[Name]['schema']>;
-export type CommandOutput<Name extends CommandName> = z.output<(typeof definitions)[Name]['output']>;
 export type CommandHandler<Context> = (input: Record<string, unknown>, context: Context) => unknown;
 export type Command = ReturnType<typeof command> & {
   id: CommandName;

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { parse, stringify } from "yaml";
 import { test as base, expect, request as apiRequest, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { readRuntime, start, type Runtime } from "./server.ts";
-import { SAMPLE_NOW, SAMPLE_PROJECT } from "./fixture/sample.ts";
+import { SAMPLE_PROJECT } from "./fixture/sample.ts";
 import { writeFixtureConfig } from "./fixture-writes.ts";
 import { assertGuardLoaded } from "./guard.ts";
 import { excludedAmbientPulse, motionHasSettled, type ObservedMotion } from './motion-settled.ts';
@@ -65,15 +65,13 @@ export const test = base.extend<{ isolated: boolean; fixedTime: boolean; runtime
       }
     }
   }, { auto: true }],
-  page: async ({ page, runtime, fixedTime, writeGraceMs, autoSwipe }, use) => {
+  page: async ({ page, runtime: _runtime, fixedTime, writeGraceMs, autoSwipe }, use) => {
     // Sample layouts fix Date while timers/frames advance. Cases using host-time
     // deliveries can retain the real clock while sharing this same capture lifetime.
     if (process.env.ALPACAWORK_E2E_SUBJECT_EVIDENCE === '1') await page.addInitScript({ path: new URL('./interaction-evidence.js', import.meta.url).pathname });
     await page.addInitScript(ms => { (window as Window & { __ALPACAWORK_WRITE_GRACE_MS__?: number }).__ALPACAWORK_WRITE_GRACE_MS__ = ms; }, writeGraceMs);
     if (autoSwipe) await turnAutoSwipeOn(page);
     await applyPageClock(page, fixedTime);
-    // Under the real clock the sample's rows are from before yesterday: they start open, as the checks read them.
-    if (!fixedTime) await page.addInitScript(() => { if (!localStorage.getItem('alpacawork.homeSections')) localStorage.setItem('alpacawork.homeSections', '{"review/earlier":true}'); });
     await use(page);
   },
 });
@@ -105,6 +103,7 @@ export async function settleMotion(page: Page, area?: Locator, finiteOnly = fals
       flowLive: target instanceof Element && target.matches('circle[data-flow-live]'),
       runningStep: target instanceof Element && target.matches('[data-run-step-mark]') && target.closest('[data-run-step="running"]') !== null,
       workMark: target instanceof Element && target.closest('[data-work-mark]') !== null,
+      passingLight: target instanceof Element && target.closest('[data-passing-light]') !== null,
       workingPill: target instanceof Element && target.closest('[data-coordinator-pill-state="running"]') !== null,
       deliveryStatus: target instanceof Element && target.matches('[role="status"]') && target.closest('[data-coordinator-row-control]') !== null,
       target: target instanceof Element ? target.outerHTML : null,
@@ -157,15 +156,24 @@ export async function open(page: Page, runtime: Runtime, search = "") {
  * Returns the viewer.
  */
 export async function openFile(page: Page, runtime: Runtime, task: string, path: string, search = "") {
+  await pressFileRow(page, runtime, task, path, search);
+  // A phone shows the file in a panel docked over the task; a computer's viewer stands in the page.
+  const viewer = page.locator('[data-viewer], [data-phone-panel="file"]');
+  await expect(viewer).toHaveCount(1);
+  return viewer;
+}
+
+/**
+ * The same way in as far as the row's press. Where the file then stands depends on its kind and the screen's width: a
+ * computer reads a Task's file in a tab of the middle column.
+ */
+export async function pressFileRow(page: Page, runtime: Runtime, task: string, path: string, search = "") {
   const folder = path.slice(0, path.lastIndexOf("/") + 1);
   await open(page, runtime, `?task=${task}&tab=files${folder ? `&path=${encodeURIComponent(folder)}` : ""}${search}`);
-  const row = page.locator(`[data-file-row="${path}"]`), work = page.locator('[data-files-chip="work/"]');
+  const row = page.locator(`[data-file-row="${path}"]`), work = page.locator('[data-files-folders] [data-seg="work/"]');
   await row.or(work).first().waitFor();
   if (!await row.count()) await work.click();
   await row.click();
-  const viewer = page.locator("[data-viewer]");
-  await expect(viewer).toHaveCount(1);
-  return viewer;
 }
 
 /** Diagnostics remain reachable without a permanent status footer. */
@@ -177,7 +185,7 @@ export async function openAbout(reader: Locator) {
   const about = page.locator("[data-task-about]:visible").first();
   if (!await about.count()) {
     // The way in is chosen from what the screen shows, so wait until it shows one.
-    await expect(reader.locator('[data-phone-switch], [data-reader-entry="about"]').or(page.locator("[data-inbox-right]")).first()).toBeAttached();
+    await expect(reader.locator('[data-phone-switch], [data-reader-overview-button]').or(page.locator("[data-inbox-right]")).first()).toBeAttached();
     if (await reader.locator("[data-phone-switch]").count()) {
       const details = reader.locator("[data-phone-switch]");
       if (await details.getAttribute("aria-current") !== "page") await details.click();
@@ -187,18 +195,12 @@ export async function openAbout(reader: Locator) {
       if (!await widget.isVisible()) await page.locator("[data-inbox-right]").hover();
       await widget.click();
     } else {
-      await reader.locator('[data-reader-entry="about"]').click();
+      await reader.locator("[data-reader-overview-button]").click();
+      await page.locator('[data-desk-body] [data-inbox-widget="context"]').click();
     }
   }
   await expect(about).toBeVisible();
   await settleMotion(page, about, true);
-}
-
-/** Read up a little to bring a phone's folded reading header back before pressing its controls. */
-export async function revealReaderHeader(reader: Locator) {
-  await reader.locator('[data-reader-content]').evaluate(element => element.scrollBy(0, -80));
-  await expect(reader.locator('[data-reader-header]')).toHaveAttribute('data-reader-header', 'shown');
-  await settleMotion(reader.page());
 }
 
 export function saveInboxWidths({ left, right }: { left?: number | null; right?: number | null }) {
@@ -227,7 +229,7 @@ export async function openDiagnostics(page: Page) {
   if (await page.getByRole("dialog").count()) await page.keyboard.press("Escape");
   await page.keyboard.press("Control+,");
   await page.getByRole("tab", { name: "General", exact: true }).click();
-  await page.getByRole("button", { name: "Loading and connection status…", exact: true }).click();
+  await page.getByRole("button", { name: "View status", exact: true }).click();
 }
 
 
@@ -290,8 +292,8 @@ export async function openCoordinator(page: Page) {
   await page.locator("[data-coordinator-expand]").first().click();
   await expect(page.locator("[data-coordinator-panel]")).toBeVisible();
 }
-/** The conversation, open over the input (a surface of its own). */
-export const coordinatorPanel = (page: Page) => page.locator("[data-coordinator-panel]");
+/** The folded line's mark of an unread answer, without the inert copy drawn while the line changes. */
+export const unseenAnswer = (page: Page) => page.locator("[data-coordinator-unseen]:not([inert] *)");
 /** Focus the input, opening the phone capsule first if folded. */
 export async function writeCoordinator(page: Page) {
   const field = page.locator("[data-one-input]");

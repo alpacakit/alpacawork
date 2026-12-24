@@ -5,6 +5,7 @@ import { useHoverCardInteraction, useHoverCardTarget } from "@/components/ui/hov
 import { useCanHover } from "@/lib/input-capabilities";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { LabelCard } from "./LabelPopover";
+import { Button } from '@/components/ui/button';
 
 type Follow = () => void;
 export type ReferenceCardSurface<T extends HTMLElement = HTMLElement> = {
@@ -20,7 +21,7 @@ export type ReferenceCardSurface<T extends HTMLElement = HTMLElement> = {
 export function useReferenceCardOn<T extends HTMLElement>(
   resolve: (anchor: T, previewed: boolean) => Follow | Promise<Follow | undefined>,
   renderCard: (surface: ReferenceCardSurface<T>) => ReactNode,
-  { opens = false }: { opens?: boolean } = {},
+  { opens = false, canPreview }: { opens?: boolean; canPreview?: (anchor: T) => boolean } = {},
 ) {
   const anchor = useRef<T>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -29,7 +30,7 @@ export function useReferenceCardOn<T extends HTMLElement>(
   const [mode, setMode] = useState<"hover" | "press" | null>(null);
   const close = () => { opening.current = null; setMode(null); };
   const hover = useHoverCardInteraction<T>({
-    enabled: canHover && mode !== "press", shown: mode === "hover", card: cardRef,
+    enabled: canHover && mode !== "press", shown: mode === "hover", card: cardRef, canOpen: canPreview,
     open: () => { if (!opening.current) setMode("hover"); },
     close: () => { if (!opening.current) close(); },
   });
@@ -79,6 +80,6 @@ export function ReferenceCardBody({ error, retry, pending, children }: {
 
 export function ReferenceOpenButton({ kind, open }: { kind: "task" | "deliverable" | "check"; open: () => void }) {
   const { t } = useTranslation("ui");
-  return <button type="button" {...{ [`data-${kind}-card-open`]: "" }} className="rounded-sm border border-line px-2 py-1"
-    onClick={open}>{t("input.openTask")}</button>;
+  return <Button type="button" variant="outline" size="small" {...{ [`data-${kind}-card-open`]: "" }}
+    onClick={open}>{t("input.openTask")}</Button>;
 }

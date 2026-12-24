@@ -6,9 +6,9 @@ import { publishFixtureFiles } from "./fixture-writes.ts";
 import { SAMPLE_PROJECT } from "./fixture/sample.ts";
 import { placeResponsible } from "./fixture/responsible.ts";
 import { seedReview, taskFolder } from "./fixture/task-state.ts";
-import { test, expect, open, openFile, keepShot } from "./fixtures.ts";
+import { test, expect, open, openFile } from "./fixtures.ts";
 import { configureCoordinator } from "./coordinator-fixture.ts";
-import { DELIMITED_MAX_BYTES, DELIMITED_MAX_ROWS } from "../apps/web/src/domain/delimited-file.ts";
+import { DELIMITED_MAX_ROWS } from "../apps/web/src/domain/delimited-file.ts";
 
 /**
  * A CSV or TSV file of a Task, read in the viewer, is a table: its records as written, the first the header until the reader
@@ -31,16 +31,10 @@ const tsv = (rows: string[][]) => rows.map(row => row.join("\t")).join("\n") + "
 /** A quoted line break, leading zeros, a quote and a comma in a cell, a duplicate and an empty header, uneven records and a huge cell. */
 const HUGE = "巨".repeat(3000) + "END";
 const QUIRKS = ['名前,名前,,備考', '"山田\n太郎",007,,"引用符 ""付き"" と, カンマ"', '佐藤,0012', '鈴木,1,2,3,4', `巨大,x,,${HUGE}`].join("\r\n") + "\r\n";
-/** A long Markdown file, its last line to be read clear of what floats at the foot. */
-const LAST_LINE = "The last line of the file.";
-const LONG_MD = Array.from({ length: 40 }, (_, i) => `Paragraph ${i + 1}. ${LONG}`).join("\n\n") + `\n\n${LAST_LINE}\n`;
 /** 名前,コード / 山田,007 in Shift_JIS. */
 const SJIS = Buffer.from([0x96, 0xbc, 0x91, 0x4f, 0x2c, 0x83, 0x52, 0x81, 0x5b, 0x83, 0x68, 0x0a, 0x8e, 0x52, 0x93, 0x63, 0x2c, 0x30, 0x30, 0x37, 0x0a]);
 /** UTF-8 with its byte order mark: the table reads past the mark, the original keeps it. */
 const BOM = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("名前,コード\r\n佐藤,0012\r\n")]);
-/** A record and then a lone lead byte: neither UTF-8 nor Shift_JIS. */
-const UNREADABLE = Buffer.from([0x61, 0x2c, 0x62, 0x0a, 0x81]);
-
 async function prepare(page: Page, runtime: { origin: string; root: string }) {
   const made = await commandPost(page.request, `${runtime.origin}/api/commands/task/new`, { data: { parent: SAMPLE_PROJECT.id, title: "Tables in files" } });
   expect(made.ok(), await made.text()).toBe(true);
@@ -50,24 +44,14 @@ async function prepare(page: Page, runtime: { origin: string; root: string }) {
   writeFileSync(join(folder, "quirks.csv"), QUIRKS);
   writeFileSync(join(folder, "sjis.csv"), SJIS);
   writeFileSync(join(folder, "bom.csv"), BOM);
-  writeFileSync(join(folder, "unreadable.csv"), UNREADABLE);
   writeFileSync(join(folder, "many.csv"), Array.from({ length: DELIMITED_MAX_ROWS + 20 }, (_, i) => `${i},value ${i}`).join("\n") + "\n");
-  writeFileSync(join(folder, "big.csv"), Buffer.alloc(DELIMITED_MAX_BYTES + 1, "a,b\n"));
-  writeFileSync(join(folder, "long.md"), LONG_MD);
   publishFixtureFiles(runtime.root);
   return id;
 }
 
 const reader = (page: Page) => page.locator("aside[data-reader-mode]");
 /** The table in the viewer it is read in. */
-const tableOf = (page: Page) => page.locator(":is([data-viewer], [data-phone-item], [data-inbox-center-pane]) section[data-delimited]");
-/** The file reads asked of the server, to tell a choice that reads nothing again. */
-function fileReads(page: Page) {
-  const asked: string[] = [];
-  page.on("request", request => { if (/\/api\/tasks\/[^/]+\/file\?/.test(request.url())) asked.push(new URL(request.url()).searchParams.get("path")!); });
-  return asked;
-}
-
+const tableOf = (page: Page) => page.locator(":is([data-viewer], [data-phone-panel], [data-inbox-center-pane]) section[data-delimited]");
 type Fit = { pageWide: boolean; readerWide: boolean; tableScrolls: boolean; covered: string[] };
 
 /**
@@ -78,7 +62,7 @@ type Fit = { pageWide: boolean; readerWide: boolean; tableScrolls: boolean; cove
  * CoordinatorCard), the same for any content: none of it is the table's own.
  */
 function coveredAtEnd(last: Element): Promise<string[]> {
-  const content = last.closest<HTMLElement>("[data-viewer-scroll]")!;
+  const content = last.closest<HTMLElement>("[data-inbox-file-scroll]")!;
   content.scrollTop = content.scrollHeight;
   return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
     const range = document.createRange(); range.selectNodeContents(last);
@@ -100,7 +84,7 @@ function coveredAtEnd(last: Element): Promise<string[]> {
 async function fit(page: Page): Promise<Fit> {
   await page.evaluate(`window.coveredAtEnd = ${coveredAtEnd.toString()}`);
   return tableOf(page).evaluate(async section => {
-    const content = section.closest<HTMLElement>("[data-viewer-scroll]")!;
+    const content = section.closest<HTMLElement>("[data-inbox-file-scroll]")!;
     const frame = section.querySelector("table")!.parentElement!;
     const covered = await (window as unknown as { coveredAtEnd: (last: Element) => Promise<string[]> }).coveredAtEnd(section.lastElementChild!);
     return {
@@ -125,67 +109,29 @@ async function copied(page: Page, target: Locator) {
   return clip;
 }
 
-for (const [size, viewport] of [["phone", { width: 390, height: 844 }], ["pc", { width: 1280, height: 900 }]] as const) {
-  test.describe(size, () => {
-    if (size === "phone") test.use({ viewport, hasTouch: true, isMobile: true });
-    else test.use({ viewport });
-
-    // What is read from the bytes is the same at any size (domain/delimited-file.ts): the phone also holds the tightest fit for the huge cell.
-    if (size === "phone") test(`what a file holds is shown as written, its oddities said, and what the table cannot hold never dropped quietly (${size})`, async ({ page, runtime }) => {
-      test.setTimeout(120_000);
-      await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: runtime.origin });
-      const id = await prepare(page, runtime);
-      const asked = fileReads(page);
-      await openFile(page, runtime, id, "quirks.csv", "&theme=light");
-      const table = tableOf(page);
-      await expect(table.locator("table")).toBeVisible();
-      // A duplicate and an empty header stay as written; a quoted line break, leading zeros, quotes and commas too.
-      await expect(table.locator("thead th[scope=col]")).toHaveText(["名前", "名前", "", "備考"]);
-      const first = table.locator("tbody tr").first();
-      await expect(first.locator("td").nth(0)).toHaveText("山田\n太郎");
-      expect(await copied(page, first.locator("td").nth(0))).toBe("山田\n太郎");
-      expect(await copied(page, first.locator("td").nth(1))).toBe("007");
-      expect(await copied(page, first.locator("td").nth(3))).toBe('引用符 "付き" と, カンマ');
-      // Records of other widths: said above the table, the cells a record lacks hatched, its extra cell kept.
-      await expect(table.getByRole("status")).toContainText("different numbers of columns");
-      expect(await table.locator("tbody tr").nth(1).locator("td").evaluateAll(cells => cells.map(cell => cell.hasAttribute("data-missing") ? null : cell.textContent)))
-        .toEqual(["佐藤", "0012", null, null, null]);
-      await expect(table.locator("tbody tr").nth(2).locator("td")).toHaveText(["鈴木", "1", "2", "3", "4"]);
-      // A huge cell is whole, folded within the screen, and copied whole.
-      const huge = table.locator("tbody tr").nth(3).locator("td").nth(3);
-      await expect(huge).toHaveText(HUGE);
-      expect(await copied(page, huge)).toBe(HUGE);
-      expect(await fit(page)).toMatchObject({ pageWide: false, readerWide: false, covered: [] });
-      await keepShot(page, `delimited-quirks-${size}`);
-
-      // Shift_JIS: read as it is, with nothing asked of the reader and no encoding to choose.
-      await openFile(page, runtime, id, "sjis.csv", "&theme=light");
-      await expect(tableOf(page).locator("thead th[scope=col]")).toHaveText(["名前", "コード"]);
-      await expect(tableOf(page).locator("tbody td")).toHaveText(["山田", "007"]);
-      await expect(tableOf(page).getByRole("status")).toHaveCount(0);
-      await expect(tableOf(page).getByRole("combobox")).toHaveCount(0);
-      expect(asked.filter(path => path === "sjis.csv")).toHaveLength(1);
-      await keepShot(page, `delimited-sjis-${size}`);
-
-      // Neither UTF-8 nor Shift_JIS: one plain reason and the original, no table and no marks over nothing.
-      await openFile(page, runtime, id, "unreadable.csv", "&theme=light");
-      await expect(tableOf(page).getByRole("status")).toContainText("character encoding could not be recognized");
-      await expect(tableOf(page).getByRole("link", { name: /^Original file/ })).toBeVisible();
-      await expect(tableOf(page).locator("table, [data-delimited-head]")).toHaveCount(0);
-
-      // Past the record limit: said, with the original's link; ten pages of what was read.
-      await openFile(page, runtime, id, "many.csv", "&theme=light");
-      await expect(tableOf(page).getByRole("status")).toContainText(`Only the first ${DELIMITED_MAX_ROWS} rows are shown`);
-      await expect(tableOf(page).getByText(`Rows 2–101 of ${DELIMITED_MAX_ROWS}`)).toBeVisible();
-
-      // Over 2 MB: not read at all, the original linked.
-      await openFile(page, runtime, id, "big.csv", "&theme=light");
-      await expect(page.locator("[data-viewer]").getByText(/Files over 2 MB are not shown as a table/)).toBeVisible();
-      await expect(page.locator("[data-viewer]").getByRole("link", { name: "big.csv" })).toBeVisible();
-      expect(asked).not.toContain("big.csv");
-    });
+// What a file's bytes are read as, and what the table cannot hold, is the same in any browser (apps/web/tests/delimited-file.test.tsx,
+// delimited-table.test.tsx): here, what a real selection copies and how the table fits a phone, its tightest.
+test.describe("phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("a table copies its values as written and fits a phone, a huge cell whole", async ({ page, runtime }) => {
+    test.setTimeout(120_000);
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: runtime.origin });
+    const id = await prepare(page, runtime);
+    await openFile(page, runtime, id, "quirks.csv", "&theme=light");
+    const table = tableOf(page);
+    await expect(table.locator("table")).toBeVisible();
+    const first = table.locator("tbody tr").first();
+    await expect(first.locator("td").nth(0)).toHaveText("山田\n太郎");
+    expect(await copied(page, first.locator("td").nth(0))).toBe("山田\n太郎");
+    expect(await copied(page, first.locator("td").nth(1))).toBe("007");
+    expect(await copied(page, first.locator("td").nth(3))).toBe('引用符 "付き" と, カンマ');
+    // A huge cell is whole, folded within the screen, and copied whole.
+    const huge = table.locator("tbody tr").nth(3).locator("td").nth(3);
+    await expect(huge).toHaveText(HUGE);
+    expect(await copied(page, huge)).toBe(HUGE);
+    expect(await fit(page)).toMatchObject({ pageWide: false, readerWide: false, covered: [] });
   });
-}
+});
 
 /** What a download mark saved: its name and its bytes, beside the file's on the server's disk. */
 async function saved(page: Page, root: string, id: string, mark: Locator, name: string) {

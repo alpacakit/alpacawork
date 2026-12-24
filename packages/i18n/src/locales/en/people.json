@@ -67,13 +67,9 @@
     "agoOrMore_one": "{{count}}+ day ago",
     "agoOrMore_other": "{{count}}+ days ago",
     "date": "{{weekday}} {{date}}",
-    "earlier": "Earlier",
     "today": "Today",
     "tomorrow": "Tomorrow",
     "yesterday": "Yesterday"
-  },
-  "dot": {
-    "attention": "Error"
   },
   "duration": {
     "days_one": "{{count}} day",
@@ -84,9 +80,6 @@
     "underMinute": "<1 min"
   },
   "finish": {
-    "after": "After {{time}}",
-    "done": "Done {{time}}",
-    "end": "Expected report {{time}}",
     "long": {
       "after_one": "Excluding {{count}} task without an estimate, the latest expected report is {{time}}. Not all reports will be in before then",
       "after_other": "Excluding {{count}} tasks without an estimate, the latest expected report is {{time}}. Not all reports will be in before then",
@@ -96,7 +89,6 @@
       "subtree_other": "The latest of {{count}} estimates. Expected report {{time}}",
       "subtreeOver": "Past the latest estimate of this task and the tasks under it ({{time}}) by {{length}}"
     },
-    "over": "{{length}} past {{time}}",
     "overBy": {
       "days_one": "~{{count}} day",
       "days_other": "~{{count}} days",
@@ -104,12 +96,7 @@
       "hours_other": "~{{count}} hours",
       "minutes_one": "~{{count}} min",
       "minutes_other": "~{{count}} min"
-    },
-    "pending": "Awaiting a new estimate",
-    "reported": "$t(ui:state.waitingReview), reported {{time}}",
-    "review": "$t(ui:state.waitingReview)",
-    "stopped": "$t(people:dot.attention)",
-    "unknown": "$t(ui:state.doing)"
+    }
   },
   "line": {
     "children": "Subtasks {{done}}/{{total}}"

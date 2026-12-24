@@ -4,7 +4,8 @@ import { historyCursor, compareHistoryEvents } from '@alpacawork/contract';
 import { taskHistoryWindowSchema, taskProjectedViewSchema, type TaskHistoryWindowDTO } from '@alpacawork/contract/control';
 import { Problem } from '@alpacawork/core';
 import { RunTallyCache } from '@alpacawork/backend/test-dist/receiver/history-turn-tallies.js';
-import { historyWindow, ProjectedHistory, projectedView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { historyWindow, ProjectedHistory } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { projectedView } from './helpers/projected-view.ts';
 import { recordedRun } from '@alpacawork/backend/test-dist/receiver/projected-records.js';
 import { historyWindowInput } from '@alpacawork/backend/test-dist/receiver/task-read-inputs.js';
 import { screenTree } from '@alpacawork/backend/test-dist/receiver/entries.js';
@@ -42,6 +43,14 @@ test('History windows protect a cursor through new arrivals, shrink by keep, ref
   assert.throws(() => historyWindow(many, { mode: 'protect', since: oldest, protect: oldest }),
     (error: unknown) => error instanceof Problem && error.reason?.kind === 'history_window_too_large' && error.reason.limit === 2000);
   assert.equal(historyWindow(many, { mode: 'latest' }).events.length, 80);
+  const at100 = historyCursor(event(100));
+  const positioned = historyWindow(many, { mode: 'latest', at: at100 });
+  assert.equal(positioned.events.length, 80);
+  assert.equal(positioned.events[0]!.id, 'L100');
+  assert.equal(positioned.oldestKey, historyCursor(event(21)));
+  assert.equal(positioned.hasOlder, true);
+  assert.deepEqual(historyWindow(many, { mode: 'protect', at: at100, since: oldest, protect: oldest }).events,
+    many.slice(-100));
   assert.throws(() => historyWindow(events, { mode: 'since', since: oldest, keep: 2001 }));
   assert.deepEqual(historyWindow([event(1)], { mode: 'since', since: historyCursor(event(2)), keep: 80 }),
     { events: [], oldestKey: null, hasOlder: true });

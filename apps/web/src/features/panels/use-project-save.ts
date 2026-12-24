@@ -6,16 +6,17 @@ import { retryOf } from "@/data/client";
 import { rowWriteBasis, workspaceWriteBasis, type WriteBasis } from "@/data/connection";
 import { useTask, useTaskView, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { saveSchema, useTaskSchema } from "@/data/fields";
+import { useSaveScopedSettings, useScopedSettings } from "@/data/scoped-settings";
 import type { WorkspaceInfo } from "@/data/types";
 import { intentKey, useWriteIntent } from "@/data/write-intent";
 import { useAnswerGuard } from "@/features/forms/answer-guard";
 import { useServerForm } from "@/features/forms/server-form";
-import { draftAfterResend, draftValues, projectChange, projectDraftSchema, saveProject, schemaChanged, type ProjectDraft, type ProjectUpdate } from "./settings-draft";
+import { draftAfterResend, draftValues, projectChange, projectDraftSchema, projectPolicyChanged, saveProject, schemaChanged, scopedChanges, scopedDraft, unreadableLimits, type ProjectDraft, type ProjectUpdate } from "./settings-draft";
 import { settingsWrites } from "./settings-writes";
 
 export type Project = WorkspaceInfo["projects"][number];
-/** What the draft was last read or saved as, and the project Task's hash a save expects. */
-type Base = { hash: string; draft: ProjectDraft };
+/** What the draft was last read or saved as, the project Task's hash a save expects, and the revision of the settings it decides itself. */
+type Base = { hash: string; revision: number; draft: ProjectDraft };
 
 /**
  * A project's settings as a draft to save: what it starts from, what a save writes, and what a lost or refused save
@@ -23,9 +24,11 @@ type Base = { hash: string; draft: ProjectDraft };
  *
  * Saving writes, each only when it changed: config.yaml's code location first (it leaves the Task's hash as it was
  * read), then the project's own fields (field use, so a field just added takes its value), then the Task once
- * (title, colour, its own values that changed). Each says its own failure, so one may be saved while another is not.
+ * (title, colour, its own values that changed), then the settings it decides in place of the workspace's (`scoped`:
+ * read and written only where they are shown). Each says its own failure, so one may be saved while another is not.
  */
-export function useProjectSave(project: Project) {
+export function useProjectSave(project: Project, options?: { scoped?: boolean }) {
+  const includeScoped = options?.scoped ?? false;
   const { t } = useTranslation("panels");
   const client = useQueryClient();
   const root = useWorkspaceInfo((info) => info.root);
@@ -34,7 +37,10 @@ export function useProjectSave(project: Project) {
   const { detail, query } = useTaskView(task);
   // The fields the project's Tasks use (field get at the project): its own values (summary, policy) are not among them.
   const tasksSchema = useTaskSchema(project.id);
+  const scopedQuery = useScopedSettings(project.id, includeScoped);
+  const saveScoped = useSaveScopedSettings();
   const [base, setBase] = useState<Base | null>(null);
+  const [reason, setReason] = useState("");
   const send = (input: ProjectUpdate, opId: string, basis?: WriteBasis) => saveProject(client, input, opId, basis);
   const taskIntent = useWriteIntent<ProjectUpdate, ControlTaskHeadDTO>(intentKey(root, "project-settings", project.id), body => ({ path: 'task/update', response: 'task', body }));
   const placeIntent = useWriteIntent<ProjectUpdate, ControlTaskHeadDTO>(intentKey(root, "project-location", project.id), body => ({ path: 'task/update', response: 'task', body }));
@@ -44,8 +50,10 @@ export function useProjectSave(project: Project) {
     submit: async (valid) => {
       if (base === null || writeDisabled || writes.busy) return false;
       const answer = capture();
-      const was = base.draft, sent = { ...valid, title: valid.title.trim(), cwd: valid.cwd.trim() };
-      const change = projectChange(was, sent);
+      const was = base.draft, sent = { ...valid, title: valid.title.trim(), alias: valid.alias.trim(), cwd: valid.cwd.trim() };
+      if (unreadableLimits(sent.scoped).length) return false;
+      const scoped = includeScoped ? scopedChanges(was.scoped, sent.scoped) : {};
+      const change = projectChange(was, sent, reason);
       // The location goes first: it writes config.yaml only, so the Task keeps the hash both writes were read with.
       let saved: Base = base, placeFailure: { error: unknown } | null = null;
       if (sent.cwd !== was.cwd) {
@@ -54,7 +62,7 @@ export function useProjectSave(project: Project) {
         try {
           const task = await writing;
           if (!answer.sameDraft()) return;
-          saved = { hash: task.hash, draft: { ...saved.draft, cwd: sent.cwd } };
+          saved = { ...saved, hash: task.hash, draft: { ...saved.draft, cwd: sent.cwd } };
         } catch (error) {
           if (!answer.sameDraft()) return;
           placeFailure = { error };
@@ -65,7 +73,7 @@ export function useProjectSave(project: Project) {
           // The fields before the values: a value of a field just added is written against the schema that has it.
           const written = await saveSchema(client, root, { task: project.id, fields: sent.ownFields ? sent.fields : null, expectedTaskHash: saved.hash }, crypto.randomUUID());
           if (!answer.sameDraft()) return;
-          saved = { hash: written.task.hash, draft: { ...saved.draft, fields: sent.fields, ownFields: sent.ownFields } };
+          saved = { ...saved, hash: written.task.hash, draft: { ...saved.draft, fields: sent.fields, ownFields: sent.ownFields } };
         }
         if (Object.keys(change).length) {
           // The location publishes a row with the expected hash. A schema save may advance the hash before the feed.
@@ -75,7 +83,13 @@ export function useProjectSave(project: Project) {
           if (writing === undefined) { keep(saved, valid); return false; }
           const task = await writing;
           if (!answer.sameDraft()) return;
-          saved = { hash: task.hash, draft: { ...sent, cwd: saved.draft.cwd, fields: saved.draft.fields, ownFields: saved.draft.ownFields } };
+          saved = { ...saved, hash: task.hash, draft: { ...sent, cwd: saved.draft.cwd, fields: saved.draft.fields, ownFields: saved.draft.ownFields, scoped: saved.draft.scoped } };
+        }
+        if (Object.keys(scoped).length) {
+          const written = await saveScoped({ project: project.id, expectedRevision: saved.revision, values: scoped,
+            reason: "automations.edit_approval" in scoped ? reason : undefined }, crypto.randomUUID());
+          if (!answer.sameDraft()) return;
+          saved = { ...saved, revision: written.revision, draft: { ...saved.draft, scoped: sent.scoped } };
         }
       } catch (error) {
         if (!answer.sameDraft()) return;
@@ -85,12 +99,14 @@ export function useProjectSave(project: Project) {
       if (placeFailure) {
         // What the Task took stays saved; the location says why it was not.
         keep(saved, valid);
+        if (projectPolicyChanged(was, sent)) setReason("");
         form.setError("cwd", { type: "server", message: t("project.locationNotSaved") });
         if (retryOf(placeFailure.error) !== "fix") throw placeFailure.error;
         return false;
       }
       setBase(saved);
       form.reset(saved.draft);
+      setReason("");
     },
   });
   const capture = useAnswerGuard(form);
@@ -108,13 +124,15 @@ export function useProjectSave(project: Project) {
   }, []);
   useEffect(() => {
     const schema = tasksSchema.data;
-    if (base !== null || !read || query.isFetching || !detail?.settings || !schema || tasksSchema.isFetching) return;
-    const start: ProjectDraft = { title: detail.title, color: detail.settings.color, cwd: project.cwd ?? "",
+    const scopedReady = !includeScoped || Boolean(scopedQuery.data && !scopedQuery.isFetching);
+    if (base !== null || !read || query.isFetching || !detail?.settings || !schema || tasksSchema.isFetching || !scopedReady) return;
+    const start: ProjectDraft = { title: detail.title, alias: detail.settings.alias ?? "", color: detail.settings.color, cwd: project.cwd ?? "",
       fields: [...schema.fields], ownFields: schema.from === project.id,
+      scoped: scopedDraft(includeScoped ? scopedQuery.data?.settings : undefined),
       ...draftValues(detail.values.values) };
     form.reset(start);
-    setBase({ hash: detail.hash, draft: start });
-  }, [base, read, query.isFetching, detail, tasksSchema.data, tasksSchema.isFetching, project.cwd, form]);
+    setBase({ hash: detail.hash, revision: scopedQuery.data?.revision ?? 0, draft: start });
+  }, [base, read, query.isFetching, detail, tasksSchema.data, tasksSchema.isFetching, includeScoped, scopedQuery.data, scopedQuery.isFetching, project.cwd, form]);
 
   /**
    * Load the latest. A save whose answer was lost is sent again first, as the same operation, and what it answers is
@@ -124,18 +142,24 @@ export function useProjectSave(project: Project) {
   const reread = async () => {
     if (base === null) return;
     const answer = capture(), typed = form.getValues();
-    let next = base;
+    let next = base, reasonSaved = false;
     const checked = writes.unconfirmed ? await writes.check(form, (sent, task) => {
-      next = { hash: task.hash, draft: draftAfterResend(next.draft, sent) };
+      next = { ...next, hash: task.hash, draft: draftAfterResend(next.draft, sent) };
+      if (sent.values && "project_policy" in sent.values) reasonSaved = true;
     }) : undefined;
     if (checked === "retained" || !answer.sameOpening()) return;
     writes.clear(form);
-    if (checked === "complete") { keep(next, typed); return; }
-    // The draft starts again from both reads: the Task and the fields its Tasks use (a refused schema write moved them).
-    await Promise.all([query.refetch(), tasksSchema.refetch()]);
+    if (checked === "complete") {
+      keep(next, typed);
+      if (reasonSaved) setReason("");
+      return;
+    }
+    // The draft starts again from all reads: the Task, the fields its Tasks use, and (when shown) the settings it decides.
+    await Promise.all([query.refetch(), tasksSchema.refetch(), ...(includeScoped ? [scopedQuery.refetch()] : [])]);
     if (!answer.sameOpening()) return;
+    setReason("");
     setBase(null);
   };
   const { pending, busy, unproven, unconfirmed, blocked } = writes;
-  return { form, base, task, query, tasksSchema, pending, busy, writeDisabled, reread, unproven, unconfirmed, blocked };
+  return { form, base, task, query, tasksSchema, scopedQuery, pending, busy, writeDisabled, reread, unproven, unconfirmed, blocked, reason, setReason };
 }

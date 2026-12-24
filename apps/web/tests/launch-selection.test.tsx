@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
 import { compileAgentSetting } from "@alpacawork/contract/agent-settings";
-import { agentChoices, resolveAgentSelection, selectionOffer } from "@alpacawork/contract/agent-selection";
+import { editOfferedSelection, resolveAgentSelection, selectionOffer } from "@alpacawork/contract/agent-selection";
 import { agentOffers } from "../src/features/forms/agent-offers";
 import { launchProfile } from "./fixtures";
 import { launchSelection } from "../src/features/forms/launch-selection";
 
-const offerOf = (key: string, setting: Parameters<typeof compileAgentSetting>[1]) => selectionOffer(compileAgentSetting(key, setting));
+const offerOf = (key: string, setting: Parameters<typeof compileAgentSetting>[1]) => selectionOffer(compileAgentSetting(key, setting, undefined));
 
 /** codex as configured: `fast` is written with a leading '-', so it may be left out, and starts so. */
 const codex = offerOf("codex", { params: {
@@ -33,9 +33,9 @@ test("a value chosen here that the settings stop offering stays to choose again,
 
 test("for an agent whose models omit rows, what the choice shows is what admission launches with", () => {
   const setting = { params: { model: ["model-with-effort", "fixed-first"], effort: ["high", "low"] }, without: { "fixed-first": ["effort"] } };
-  const served = compileAgentSetting("pi", setting);
+  const served = compileAgentSetting("pi", setting, undefined);
   // As serve lists it: the rows and each model's omitted rows.
-  const [offer] = agentOffers([{ key: "pi", choices: agentChoices(served), without: setting.without }]);
+  const [offer] = agentOffers([{ key: "pi", offer: selectionOffer(served) }]);
   const tries: Record<string, string | null>[] = [{}, { model: "fixed-first" }, { model: "fixed-first", effort: "low" }];
   for (const changes of tries) {
     const view = launchSelection(offer!.offer, changes);
@@ -51,4 +51,28 @@ test("a model named like an object's own property is chosen and shown when no ro
     const [offer] = agentOffers([launchProfile("codex", { model: [name], effort: ["high", "low"] })]);
     expect(launchSelection(offer!.offer, { model: name, effort: "low" }).shown).toEqual({ model: name, effort: "low" });
   }
+});
+
+test("validates a changed option against the selected model from the profile", () => {
+  const profile = selectionOffer(compileAgentSetting("codex", {}, {
+    recommendedModel: "first", fetchedAt: null, status: null,
+    models: [
+      { id: "first", aliases: [], options: { effort: { values: ["low"], recommended: "low" } } },
+      { id: "second", aliases: [], options: { effort: { values: ["high"], recommended: "high" } } },
+    ],
+  }));
+  expect(launchSelection(profile, { effort: "high", model: "second" })).toMatchObject({
+    shown: { model: "second", effort: "high" }, problems: [],
+  });
+  expect(launchSelection(profile, { effort: "low", model: "second" }).problems).toEqual([
+    { key: "effort", previous: "low", candidates: ["high"], reason: "invalid_value", recovery: "select_value" },
+  ]);
+});
+
+test("keeps options offered by the new model and drops unavailable options", () => {
+  const offered = selectionOffer(compileAgentSetting("codex", { params: {
+    model: ["a", "b"], effort: ["high", "low"], fast: ["-", "fast"],
+  }, without: { b: ["fast"] } }, undefined));
+  expect(editOfferedSelection(offered, { model: "a", effort: "low", fast: "fast" }, { model: "b" }))
+    .toEqual({ model: "b", effort: "low" });
 });

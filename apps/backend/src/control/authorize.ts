@@ -1,5 +1,7 @@
 /** Database facts and authorization on the entry's own connection. Pure permission rules live in contract. */
 import type { DatabaseSync } from 'node:sqlite';
+import { modelRuleKeySchema, type ModelRuleKey } from '@alpacawork/contract';
+import type { HistoryScope } from './change-history-record.js';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import type { TaskActor, TaskKind, TaskState, TaskBaseState } from '@alpacawork/raw';
 import { decide, isAutomationAiCaller, type Caller, type Action, type Decision, type Quote, type TaskFacts, type Facts } from '@alpacawork/contract/command-access';
@@ -63,4 +65,46 @@ export function authorize(db: DatabaseSync, caller: Caller, action: Action, targ
   if (action.name !== 'file.write') return decision;
   if (target.task === null || decision.readOnly) throw new Error('A file write names the Task whose files it writes');
   return { actor: decision.actor, task: target.task };
+}
+
+/** Scope is taken from the saved key even when a rule or its target has been removed. */
+export function canReadModelRule(db: DatabaseSync, caller: Caller, key: ModelRuleKey): boolean {
+  return canRead(() => {
+    authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });
+    if (key.project !== null) authorize(db, caller, { name: 'task.read' }, { task: key.project, quote: null });
+    const target = key.kind === 'order' ? key.target : null;
+    if (target?.kind === 'check' && target.project !== null && target.project !== key.project) {
+      authorize(db, caller, { name: 'task.read' }, { task: target.project, quote: null });
+    }
+    return true;
+  });
+}
+
+export function canReadHistoryScope(db: DatabaseSync, caller: Caller, scope: HistoryScope): boolean {
+  if (scope.kind === 'model-rule') {
+    const key = modelRuleKeySchema.parse(JSON.parse(scope.targetId));
+    return key.project === scope.project && canReadModelRule(db, caller, key);
+  }
+  return canRead(() => {
+    if (scope.kind === 'automation') {
+      const { readScope } = authorize(db, caller, { name: 'automation.get' }, { task: null, quote: null });
+      return readScope === null || scope.project === null || scope.project === readScope;
+    }
+    if (scope.kind === 'automation-approval') {
+      const { readScope } = authorize(db, caller, { name: 'scoped-settings.read' }, { task: scope.project, quote: null });
+      return readScope === null || scope.project === null || scope.project === readScope;
+    }
+    if (scope.project === null) authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });
+    else authorize(db, caller, { name: 'task.read' }, { task: scope.project, quote: null });
+    return true;
+  });
+}
+
+function canRead(authorizeRead: () => boolean): boolean {
+  try {
+    return authorizeRead();
+  } catch (error) {
+    if (error instanceof Problem && (error.code === PROBLEM_CODE.forbidden || error.code === PROBLEM_CODE.notFound)) return false;
+    throw error;
+  }
 }

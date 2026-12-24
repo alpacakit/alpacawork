@@ -80,15 +80,28 @@ function shown(db: DatabaseSync, tx: RunTransaction, conversation: Conversation,
   return run;
 }
 /**
+ * The working Run in this conversation that can take a waiting message now, or null when there is none: a working
+ * Run whose adapter accepts live input, with no pending reset. `sendNow` and the snapshot's `takesInput` both read it.
+ */
+function takingInputRun(db: DatabaseSync, conversation: Conversation, active = activeCoordinatorRuns(db, conversation.id)): CoordinatorRunRecord | null {
+  const working = active.find(run => run.state === 'running');
+  return working && runtimeAdapter(working.launch.adapter)?.acceptsLiveInput === true && !pendingCoordinatorReset(db, conversation.id)
+    ? working : null;
+}
+/**
  * What the coordinator is given for a message: its words, the automation its badge names, what a press meant, the
  * questions the words answer, the files.
  */
-function launchText(id: string, message: CoordinatorMessage, body: string, files: readonly (readonly [string, string])[]) {
-  return [`Request ID of this input: ${id}. Add --source-request ${id} to the records of what you do for this input, and if this exchange is about any tasks, link it to all of them with \`alpacawork coordinator message set --message ${id} --tasks <IDs>\` before you end the reply.`, body,
-    message.automation === undefined ? '' : `Automation badge: ${message.automation} (the person's words are about this automation).`,
+function launchText(id: string, message: CoordinatorMessage, body: string, files: readonly (readonly [string, string])[], reply: string) {
+  const before = [reply, `Request ID of this input: ${id}. Add --source-request ${id} to the records of what you do for this input, and if this exchange is about any tasks, link it to all of them with \`alpacawork coordinator message set --message ${id} --tasks <IDs>\` before you end the reply.`].filter(Boolean).join('\n');
+  const after = [
+    message.automation === undefined ? '' : message.automationRun === undefined
+      ? `Automation badge: ${message.automation} (the person's words are about this automation).`
+      : `Automation badge: ${message.automation} run ${message.automationRun} (the person's words are about this run's result; read it with \`alpacawork automation run get --automation ${message.automation} --number ${message.automationRun}\`).`,
     message.intent === null ? '' : `Screen action: ${JSON.stringify(message.intent)}`,
     message.answers === undefined ? '' : `Questions being answered: ${JSON.stringify(message.answers)}`,
     ...files.map(([name, file]) => `![${name}](${file})`)].filter(Boolean).join('\n');
+  return { text: [before, body, after].filter(Boolean).join('\n'), bodyOffset: before.length + 1 };
 }
 export class CoordinatorConversation {
   private readonly observations;
@@ -113,7 +126,7 @@ export class CoordinatorConversation {
     return { ...history, nextLaunch: next?.row ? { agent: next.row.agent, values: next.appliedValues,
       ...(next.row.agent !== next.launch.adapter && { adapter: next.launch.adapter }) } : null,
       context: run ? readRunActivityView(this.root, run, settings)?.context ?? null : null,
-      autoReset: conversationBoundaryPolicy(settings) };
+      autoReset: conversationBoundaryPolicy(settings), takesInput: takingInputRun(db, conversation, active) !== null };
   }
   /** Only this small projection is sampled for stdout changes. */
   work(): ControlIndexDTO['coordinatorWork'] {
@@ -187,7 +200,8 @@ export class CoordinatorConversation {
       const conversation = opened(db, conversationId);
       const saved = replayCoordinatorReset(db, conversationId, operation);
       if (!saved && coordinatorBusy(db, store, conversationId))
-        throw new Problem(PROBLEM_CODE.coordinatorBusy, 'The coordinator can be reset after its reply');
+        throw new Problem(PROBLEM_CODE.coordinatorBusy, 'The coordinator can be reset after its reply', undefined,
+          { reason: { kind: 'coordinator_reset_waits_for_reply' } });
       const reset = saved ?? reserveCoordinatorReset(db, conversationId, { kind: 'asked' }, new Date().toISOString(), operation);
       return { conversation: this.project(db, store, conversation), reset };
     });
@@ -216,25 +230,26 @@ export class CoordinatorConversation {
    * given (`text`) fixed now. It goes on in the conversation's agent session when it can, else starts one.
    */
   private queue(db: DatabaseSync, tx: RunTransaction, config: AgentsSettings, conversation: Conversation,
-    input: { id: string; body: string; message: CoordinatorMessage; replyTo?: string | null; text: string }) {
+    input: { id: string; body: string; message: CoordinatorMessage; replyTo?: string | null; text: string; bodyOffset: number }) {
     const head = tx.coordinatorHead(conversation.id), active = activeCoordinatorRuns(db, conversation.id);
     const next = coordinatorLaunchFor(db, config, conversation.id);
     if (next.row === null) throw next.error;
     const { launch, continued } = next, agent = next.row.agent;
     const captured = { text: input.text, language: coordinatorReplyLanguage(this.root) };
-    const text = coordinatorInputText(captured);
-    if (input.message.skills?.length) {
-      assertSkillInvocations(launch.adapter, input.body, input.message.skills);
-      assertManagedSkillsVersion(input.message.skills);
-    }
+    const skills = input.message.skills ?? [];
+    const invocation = assertSkillInvocations(launch.adapter, input.body, skills);
+    if (skills.length) assertManagedSkillsVersion(skills);
+    const skillBody = invocation === undefined ? undefined : { offset: input.bodyOffset, invocation };
+    const current = { ...captured, ...(skillBody && { body: { ...skillBody, text: input.body, skills } }) };
+    const text = coordinatorInputText(current, launch.adapter);
     const session = continued ? continued.session : assignedSession(launch, agent);
     assertRunReservation(this.root);
     tx.insertConversationRequest({ id: input.id, conversationId: conversation.id, headRunId: head?.id ?? null,
       mode: continued ? 'continue' : 'new', body: input.body, replyTo: input.replyTo, submittedAt: new Date().toISOString(),
-      deliveryState: admittedDelivery(!!continued, session, active), coordinatorInput: captured,
+      deliveryState: admittedDelivery(!!continued, session, active), coordinatorInput: { ...captured, ...(skillBody && { skillBody }) },
       aiStack: [next.row, ...next.following] });
     // Validate that the input can still start if the current session ends before it reaches the head of the queue.
-    if (!prepareCoordinatorStart(db, conversation.id, coordinatorTurnNumber(db, input.id), [captured]))
+    if (!prepareCoordinatorStart(db, conversation.id, coordinatorTurnNumber(db, input.id), [current], launch.adapter))
       throw new Problem(PROBLEM_CODE.tooLarge, 'Coordinator message is too large', undefined, { reason: { kind: 'coordinator_message_too_large' } });
     tx.createCoordinatorRun({ conversationId: conversation.id, requestId: input.id, agent, resumes: continued?.id ?? null,
       session, cwd: coordinatorCwd(this.root), launch, message: input.message }, text);
@@ -289,8 +304,7 @@ export class CoordinatorConversation {
         const reply = input.replyTo ? replySource(db, conversation.id, input.replyTo) : null;
         const files = message.attachments.map(name => [name, coordinatorAttachmentFile(this.root, conversation.id, input.id, name)] as const);
         this.queue(db, tx, settings.config, conversation, { id: input.id, body: input.text, message, replyTo: input.replyTo,
-          text: [reply ? replyPrompt(reply) : '',
-            launchText(input.id, message, input.text, files)].filter(Boolean).join('\n') });
+          ...launchText(input.id, message, input.text, files, reply ? replyPrompt(reply) : '') });
       });
       return this.project(db, store, conversation, settings);
     });
@@ -324,8 +338,7 @@ export class CoordinatorConversation {
         // Asking again, as when the HTTP answer was lost, changes nothing.
         if (run?.state === 'joined' || run?.state === 'queued' && run.joinRequested) return;
         if (run?.state !== 'queued') throw new Problem(PROBLEM_CODE.conflict, 'Message has already left the queue', undefined, { reason: { kind: 'message_has_already_left_queue' } });
-        const working = activeCoordinatorRuns(db, conversation.id).find(item => item.state === 'running');
-        if (!working || !runtimeAdapter(working.launch.adapter)?.acceptsLiveInput || pendingCoordinatorReset(db, conversation.id))
+        if (!takingInputRun(db, conversation))
           throw new Problem(PROBLEM_CODE.conflict, 'Message cannot reach the working agent; it remains queued', undefined,
             { reason: { kind: 'message_cannot_reach_working_agent_it_remains_queued' } });
         tx.setJoinRequested(run.id);

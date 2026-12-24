@@ -10,6 +10,8 @@
     "conversationNone": "引き継ぎ・圧縮なし"
   },
   "deliverable": {
+    "afterReport": "報告後に追加",
+    "beforeTurns": "それ以前の成果物",
     "history": "版の履歴",
     "older": "さらに前の版を表示",
     "import": "移行で取り込んだ版",
@@ -20,9 +22,21 @@
     "compareWhole": "全体を比較",
     "readFailed": "成果物を読み込めませんでした",
     "compareFailed": "版 {{n}} との比較を読み込めませんでした",
-    "production": "作成情報",
+    "info": "情報",
+    "gitPr": "PR",
+    "gitCommit": "コミット",
+    "gitOpen": "差分をタブで開く",
+    "gitUnavailable": "この版で表示できる差分はありません。",
+    "itemList": "項目一覧",
+    "itemTotal_other": "{{count}}件",
+    "itemSearch": "項目名で絞り込み",
+    "itemSearchClear": "絞り込みをクリア",
+    "itemNoMatch": "一致する項目はありません",
+    "previousItem": "前の項目",
+    "nextItem": "次の項目",
     "open": "開く",
     "openInTab": "タブで開く",
+    "openHtmlTab": "HTMLを別タブで最大化",
     "openMaximized": "最大化して開く",
     "shownInTab": "タブで表示中",
     "latest": "最新: 版 {{n}}",
@@ -57,7 +71,11 @@
     "restartPromptReason": "やり直す理由: ",
     "allVersions": "すべて",
     "verdictOnly": "判定のある版のみ",
-    "hourBucket": "{{hour}}時台",
+    "intermediateVersions_other": "途中の版 {{count}} 件",
+    "itemTurnBase": "ターン {{turn}} の版 {{version}} から",
+    "itemTurnCounts": "変更 {{changed}} · 新規 {{added}}",
+    "itemChanged": "変更",
+    "itemAdded": "新規",
     "viewingPastVerdict": "過去の判定（{{n}}回目 {{what}}）を表示中",
     "viewingPastState": "その時点の状態（{{state}}）を表示中",
     "latestVerdict": "最新: {{n}}回目 {{what}}",
@@ -65,7 +83,8 @@
     "comparePrevious": "前の版（版 {{n}}）",
     "compareInitial": "最初の版（版 1）",
     "subjects": "対象成果物",
-    "thumbnails": "サムネイル一覧"
+    "thumbnails": "サムネイル一覧",
+    "none": "成果物はありません"
   },
   "answer": {
     "chosen": "選択済み",
@@ -119,11 +138,18 @@
     "unreadable": "文字コードを判別できないため、表にしません。"
   },
   "diff": {
+    "added": "追加",
+    "collapseLines": "折りたたむ",
     "copied": "複製",
     "deleted": "削除",
     "line": "{{line}}行目",
     "new": "新規",
-    "renamed": "名前を変更"
+    "removed": "削除",
+    "renamed": "名前を変更",
+    "showChangesOnly": "変更箇所のみ",
+    "showFull": "全文を表示",
+    "showMoreLines_other": "残り{{count}}行を表示",
+    "showUnchangedLines_other": "変更のない{{count}}行を表示"
   },
   "diffCard": {
     "binary": "バイナリ",
@@ -148,28 +174,18 @@
     "unreadable": "差分を読み込めません: {{name}}"
   },
   "entries": {
-    "after": "待ち先",
-    "context": "コンテキスト",
-    "count_other": "{{count}}",
     "dependencies": "依存",
-    "files": "ファイル",
-    "history": "履歴",
-    "stats": "統計",
-    "waiters": "後続"
+    "history": "履歴"
   },
   "family": {
-    "close": "タスクツリーを閉じる",
-    "count_other": "{{count}}件",
     "deep_other": "{{count}}段下",
     "entry": "タスクツリー",
     "fold": "{{title}} の配下を折りたたむ",
-    "height": "タスクツリーの高さ",
     "here": "表示中",
     "more_other": "ほか {{count}}件",
     "rowDeep_other": "、{{count}}段下",
     "rowHere": "、表示中",
     "rowName": "{{id}} {{title}}、{{state}}",
-    "title": "タスクツリー",
     "tree": "{{title}} のタスクツリー",
     "unfold": "{{title}} の配下を展開"
   },
@@ -223,10 +239,6 @@
       "stopped_before_start": "開始前に停止しました。",
       "timeout": "制限時間を超過したため停止しました。作業は途中のままです。",
       "unknown": "終了理由が記録されていません。"
-    },
-    "waiting": {
-      "held": "保留",
-      "review": "$t(ui:state.waitingReview)"
     }
   },
   "image": {
@@ -296,7 +308,6 @@
     "stopped": "$t(ui:state.stopped)"
   },
   "order": {
-    "alsoWaits": "ほかに {{ids}} も待っています",
     "history": {
       "cleared": "始まる順序の指定を外しました",
       "previous": "前の指定: {{ids}}",
@@ -308,14 +319,8 @@
       "waitedMore_other": "後続 {{id}} ほか{{count}}件",
       "waitMore_other": "{{id}} ほか{{count}}件待ち"
     },
-    "onlyThis": "このタスクだけを待っています",
     "runEnding": "実行の終わり待ち",
     "separator": "・",
-    "startedLead": "このタスクは次のタスクのあとに始まりました",
-    "stuck": {
-      "error": "{{id}} はエラーで止まっています。直して完了するか中止し、実行が終わると、待ちが解けます。",
-      "held": "{{id}} は保留中です。保留が外れて完了するか中止し、実行が終わると、待ちが解けます。"
-    },
     "tip": "このタスクが待っているもの",
     "waitedTip": "このタスクを待っているもの"
   },
@@ -339,8 +344,7 @@
     "updatedAt": "更新 {{time}}"
   },
   "reader": {
-    "label": "タスクの全文",
-    "resize": "詳細の幅（左右の矢印キーで変える）"
+    "label": "タスクの全文"
   },
   "readerHeader": {
     "back": "戻る",
@@ -522,13 +526,6 @@
     "and": "、",
     "anew": "新しい会話で開始",
     "answerNotReceived": "まだ届いていません",
-    "asked": {
-      "none": "依頼"
-    },
-    "askedAgain": {
-      "none": "<b>修正依頼</b>"
-    },
-    "askedFrom": "依頼元",
     "because": {
       "another_ai": "（別の AI に交代）",
       "asked": "（依頼で指定）",
@@ -538,20 +535,9 @@
       "unresumable": "（前の会話を続けられなかったため）"
     },
     "checklist": {
-      "afterThis": "この依頼の後",
-      "clean": "未コミットの変更なし",
-      "commit": "コミット {{commit}}",
-      "dirty": "未コミットの変更あり",
-      "dirtyUnknown": "未コミットの変更は不明",
-      "event": {
-        "added": "チェックリストに追加",
-        "excluded": "対象外に変更",
-        "reopened": "未確認に変更"
-      },
-      "excluded": "対象外 {{n}}",
-      "exit": "終了コード {{code}}",
+      "workTimeNote": "確認以外も含む",
+      "took": "チェックにかかった時間",
       "follows": "グローバル {{check}} を引き継ぎ",
-      "heading": "チェックリスト",
       "how": {
         "review": "別 AI によるレビュー",
         "self": "作業した AI の自己確認",
@@ -561,11 +547,7 @@
       "skillsLabel": "AI が読んだスキル",
       "made": "このタスク専用のチェック",
       "ng": "NG {{n}}",
-      "noCommit": "コミット不明",
-      "nth": "{{n}}回目の点検で {{what}}",
-      "ok": "OK {{ok}}/{{total}}",
       "pass": "合格条件",
-      "passedBefore": "この依頼の前から OK（{{n}} 件）",
       "reasonLabel": "対象外の理由",
       "source": {
         "catalog": "登録済みチェック {{check}}",
@@ -583,46 +565,15 @@
         "unchecked": "未確認"
       },
       "timeline": {
-        "bodyUnknown": "本文の記録なし",
-        "heading": "点検の経緯",
-        "newestFirst": "新しい順",
         "nthResult": "{{n}}回目 {{what}}",
-        "oldestFirst": "古い順",
-        "relation": {
-          "answer": "回答",
-          "member_request": "依頼",
-          "parent_request": "親タスクの指示",
-          "run_request": "指示"
-        },
-        "runStart": "実行開始",
-        "show": "表示する",
-        "source": "参照元",
-        "sourceUnknown": "参照元を確認できません",
-        "unread": "経緯の補足記録を読み込めませんでした（点検結果はそのまま表示しています）",
-        "unreadBody": "全文を読み込めませんでした",
-        "countResults_other": "結果 {{count}}",
-        "countSaid_other": "やり取り {{count}}",
-        "countRuns_other": "実行 {{count}}",
-        "gapBefore": "{{n}}回目までの経緯",
-        "gapBeforeEvent": "「{{what}}」までの経緯",
-        "gapAfter": "その後の経緯",
-        "gapAll": "これまでの経緯"
+        "unread": "経緯の補足記録を読み込めませんでした（点検結果はそのまま表示しています）"
       },
-      "times": "{{what}} {{n}}回",
       "title": "この依頼のチェック",
-      "tries": "点検の結果",
       "turn": {
-        "none": "チェックはすべてこの依頼の前から OK",
         "ok": "OK {{n}}"
       },
       "unchecked": "未確認 {{n}}",
       "unread": "チェックリストを読み込めませんでした",
-      "via": {
-        "api": "AI の報告（API）",
-        "migration": "以前の完了条件から引き継ぎ",
-        "result": "AI の報告",
-        "test": "テスト実行"
-      },
       "turnView": {
         "targetSection": "↻ 解消・再確認 ({{n}})",
         "addedSection": "+ 新規追加 ({{n}})",
@@ -641,8 +592,9 @@
         "checksLabel_other": "チェック {{count}} 件",
         "currentTurn": "作業中",
         "noReport": "報告なし",
+        "olderTurns": "以前のターン",
         "loadOlder": "さらに古いターンを読み込む",
-        "earlier": "それ以前の確定項目 ({{n}})",
+        "earlier": "それ以前の確定項目",
         "openCheck": "{{id}} の詳細を開く"
       },
       "taskOnly": "専用",
@@ -664,7 +616,6 @@
       "failed": "エラーで終了",
       "interrupted": "途中で終了",
       "leftSentBack": "差し戻しのまま終了",
-      "reported": "報告済み",
       "sentBack": "再度差し戻し",
       "working": "修正中"
     },
@@ -772,11 +723,7 @@
     "placedFor": "{{model}} を選んだ理由",
     "placedWhy": "このモデルを選んだ理由",
     "reason": "理由",
-    "reported": {
-      "none": "結果を報告"
-    },
     "requestAnswer": "質問「{{title}}」に回答",
-    "requestAt": "{{at}} の依頼",
     "responsible": {
       "released": "責任者を解除",
       "replaced": "責任者を変更"
@@ -846,6 +793,7 @@
       "to": "{{task}} へ依頼を送信"
     },
     "stats": {
+      "checksUnrecorded": "時間の記録なし：",
       "cacheRead": "キャッシュ読み取り",
       "cacheWrite": "キャッシュ書き込み",
       "ended": "作業時間と実行回数は実行中の分も含みます。トークンとスキル・MCP は終了した実行の集計です。",
@@ -904,18 +852,30 @@
       "onCompletion": "完了の報告で",
       "question": "質問「{{title}}」"
     },
-    "whole": {
-      "report": "報告の全文",
-      "request": "依頼の全文"
-    },
     "within": "（{{what}}）",
     "work": "作業の詳細",
     "workUnread": "作業の詳細を読み込めませんでした",
-    "you": "あなた"
+    "you": "あなた",
+    "legend": {
+      "label": "担当と線・記号の説明",
+      "seats": "担当",
+      "lines": "線と記号",
+      "working": "動いていた時間",
+      "waiting": "待っていた時間",
+      "compacted": "会話を圧縮した",
+      "anew": "新しい会話で始めた",
+      "live": "まだ動いている",
+      "handover": "依頼や回答などを渡した",
+      "report": "報告した",
+      "question": "質問した",
+      "record": "記録や判断を残した",
+      "failed": "エラー・停止"
+    }
   },
   "viewer": {
     "collapsePanel": "パネルを折りたたむ",
     "binary": "テキストファイルではないため表示できません",
+    "browser": "ブラウザ",
     "cannotOpen": "このファイルは開けません",
     "close": "閉じる（Esc）",
     "copy": "コピー",
@@ -926,6 +886,7 @@
     "inGitFolder": "git 管理フォルダ内のファイルのため表示できません",
     "label": "差分とファイル",
     "missing": "このファイルはありません",
+    "openInBrowser": "ブラウザで開く",
     "outside": "プロジェクトの作業フォルダ外のため表示できません",
     "rendered": "整形",
     "shared": "別の場所と内容を共有しているため表示できません",

@@ -5,7 +5,6 @@ import type { RunId } from '@alpacawork/contract/fields';
 import type { z } from 'zod';
 import { runStopInput } from '@alpacawork/contract/inputs';
 import { RunStore, UNSETTLED_INPUTS_SQL, stopEffectForRun, type RunTransaction } from '@alpacawork/runs';
-import { settle } from './scheduler.js';
 import { StopDeliveryOwner, attemptOf } from './execution-control.js';
 
 const options = { busyTimeoutMs: 10_000 };

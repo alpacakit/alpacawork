@@ -2,6 +2,7 @@ import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffec
 import { useQuery } from "@tanstack/react-query";
 import { taskStatement } from "@alpacawork/contract/coordinator";
 import type { TurnJob, TurnSeat, TurnVerdict } from "@alpacawork/contract";
+import { Button } from "@/components/ui/button";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -16,11 +17,12 @@ import { agentLabel, agentModelName, modelLabel } from "@/domain/agent-label";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { reducedMotion } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 import { watchCut } from "@/lib/words-cut";
-import { useHandOver } from "../hand-over";
+import { HandedLine, useHandOver } from "@/components/ui/hand-over";
 import type { WorkNote, WorkRow } from "@/domain/work-rows";
 import type { MarkdownTask } from "../MarkdownBody";
-import { AgentNames } from "../feed-context";
+import { AgentNames, historyRecordHeading } from "../feed-context";
 import { forgetInnerScroll, noteExplicitScroll, readInnerScroll, rememberInnerScroll, type ReadingSurface } from "../reading-position";
 import { followReference } from "@/state/reader-position";
 import { ReportBody } from "../ReportBody";
@@ -115,7 +117,7 @@ function JobRow({ row, sender, receiver, home, reading, open, onOpenChange, emph
     {assignee && <><dt>{t("turns.flow.assignee")}</dt><dd>
       {assignee.role === "child" && assignee.task
         ? <button type="button" data-open-task={assignee.task} data-task-reference={assignee.task}
-            className="flow-detail-link inline-flex items-center gap-1"
+            className="inline-link focus-inset inline-flex items-center gap-1 rounded-control text-start"
             onClick={event => followReference(event.currentTarget, assignee.task!, () => reading.onFollow(assignee.task!))}>
             <SeatMark role={assignee.role} />{name(assignee)}
           </button>
@@ -125,7 +127,7 @@ function JobRow({ row, sender, receiver, home, reading, open, onOpenChange, emph
     {events.length > 0 && <><dt>{t("turns.flow.conversation")}</dt><dd><ConversationEvents events={events} /></dd></>}
     {request?.answers && <><dt>{t("reportFeed.row.kind.answer")}</dt><dd>{t("turns.requestAnswer", { title: request.answers.title })}</dd></>}
     {request?.again?.at && <><dt>{t("turns.flow.previous")}</dt><dd>
-      {previous && canJump ? <button type="button" className="flow-detail-link" onClick={() => jump(previous.id, "report")}>{t("turns.flow.previousReport", { at: clock(request.again!.at!) })}</button>
+      {previous && canJump ? <button type="button" className="inline-link focus-inset rounded-control text-start" onClick={() => jump(previous.id, "report")}>{t("turns.flow.previousReport", { at: clock(request.again!.at!) })}</button>
         : t("turns.flow.previousReport", { at: clock(request.again.at) })}</dd></>}
     {verdict && <><dt>{t("turns.flow.decision")}</dt><dd>{t(`turns.took.${verdict.code}`)}{judgeName && <> · {judgeName}</>}{verdict.at && <> · {clock(verdict.at)}</>}
       {detail.reason && <span className="basis-full text-soft">{detail.reason}</span>}<VerdictCompletion verdict={verdict} /></dd></>}
@@ -169,16 +171,13 @@ function DetailRow({ rowKey, at, kind, sender, senderName, from, receiver, recei
     ? { ...agentModelName(initialAgent.modelId, initialAgent.effort, initialAgent.agent), agent: initialAgent.agent } : undefined;
   // Name the recipient where a line can't identify them, including a request connected to a later attempt.
   const toShown = !!recipient && (!receiver || receiver !== sender);
-  const previewLine = useRef<HTMLSpanElement>(null);
+  // Opened onto a body that says its first line, the line hands over as History's rows hand theirs over.
+  const handsOver = shown && !!replacesPreview;
+  const hand = useHandOver(handsOver), previewLine = hand.line;
   const preview = useCallback((node: HTMLSpanElement | null) => {
     previewLine.current = node;
     if (node && !more && !shown) return watchCut(node, setCut);
-  }, [more, shown, text]);
-  // Opened onto a body that says its first line, the line hands over as History's rows hand theirs over: it folds away
-  // over the body's own step rather than going in a frame, so the rows under it only move down as it opens and up as it
-  // closes. The body is taller than the line, so the two on one curve never turn the row back.
-  const handsOver = shown && !!replacesPreview;
-  const leaving = useHandOver(handsOver, previewLine);
+  }, [more, shown, text, previewLine]);
   const openedNamed = useRef(false);
   useEffect(() => {
     if (!named) { openedNamed.current = false; return; }
@@ -220,7 +219,7 @@ function DetailRow({ rowKey, at, kind, sender, senderName, from, receiver, recei
       {afterRecipient && <span className="min-w-0 text-soft">{afterRecipient}</span>}
       {leading}
     </span>
-    {text && (!handsOver || leaving) && <span ref={preview} data-turn-preview className={`min-w-0 wrap-anywhere text-sm ${shown ? "text-ink" : "text-row-words"} line-clamp-2 narrow:line-clamp-1`}>{text}</span>}
+    {text && <HandedLine hand={hand}><span ref={preview} data-turn-preview className={`min-w-0 wrap-anywhere text-sm transition-colors duration-(--motion-fast) ease-(--ease-out) ${shown && !handsOver ? "text-ink" : "text-row-words"} line-clamp-2 narrow:line-clamp-1`}>{text}</span></HandedLine>}
     {summary && <span className="sr-only">{summary}</span>}
   </span>;
   const trigger = "flex w-full min-w-0 items-start gap-x-1.5 text-left";
@@ -231,24 +230,27 @@ function DetailRow({ rowKey, at, kind, sender, senderName, from, receiver, recei
   // room from its edge.
   const opens = canOpen && !shown;
   return <li data-flow-row={rowKey} data-flow-emphasized={emphasized || undefined} data-opens={opens || undefined} data-row-open={shown ? "" : undefined} onClick={opens ? event => { if (!(event.target as Element).closest("button, a")) setOpen(true); } : undefined}
-    className="turn-row relative -mr-1.5 min-w-0 pr-1.5 rounded-sm pl-(--turn-words) data-opens:cursor-pointer data-opens:hover:bg-(--card-hover)"
+    className="turn-row relative -mr-1.5 min-w-0 pr-1.5 rounded-control pl-(--turn-words) data-opens:cursor-pointer data-opens:hover:bg-(--hover)"
     data-turn-job={addressed?.job} data-turn-piece={addressed?.piece} data-turn-run={addressed?.run}
     data-turn-record={addressed?.record} data-report-key={addressed?.record} data-verdict={verdict}>
-    <div className="min-w-0 pt-2.5 pb-2">
+    <div className="min-w-0 py-2 narrow:py-3">
       {canOpen
         ? <button ref={button} type="button" data-turn-open={addressed?.open} aria-expanded={shown} onClick={() => toggleOpen(!shown)}
-          className={`${trigger} rounded-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink`}>{lead}
+          className={`${trigger} rounded-control`}>{lead}
           <span className="flex h-5 shrink-0 items-center"><DisclosureChevron open={shown} /></span></button>
         : <div className={trigger}>{lead}</div>}
       {outcome && <div className="mt-0.5 min-w-0 text-xs text-soft">{outcome}</div>}
       {action}
     </div>
-    {canOpen && <DisclosureBody release open={shown} swap={arrival} className="relative">
+    {canOpen && <DisclosureBody release open={shown} takes={replacesPreview ? hand : undefined} swap={arrival} className="turn-detail-panel relative">
       {expanded ? expanded(close, setArrival, shown ? readingAnchor : undefined)
         : text && <DetailBody readingAnchor={shown ? readingAnchor : undefined} readingSurface={readingSurface}>{renderText ? renderText(text) : text}</DetailBody>}
     </DisclosureBody>}
   </li>;
 }
+
+/** The ground a report or request body is read on, under its row. */
+const DETAIL_BOX = "mb-2 rounded-control bg-surface text-sm";
 
 /** Shared scrollable report/request body frame used across both the working card and History turn details. */
 export function DetailBody({ header, readingAnchor, readingSurface = "history", restoreKey, children }: {
@@ -275,9 +277,9 @@ export function DetailBody({ header, readingAnchor, readingSurface = "history", 
   // Keep optional row metadata (`header`) outside the scrollable reading anchor so the report body starts at the same
   // offset across the live flow (`live-flow`) and History (`history`) during handoff.
   if (header) {
-    if (!hasBody) return <div ref={box} data-turn-detail data-turn-whole className="mb-2 rounded-md bg-lit px-3 py-2 text-sm">{header}</div>;
-    return <div data-turn-detail className="mb-2 rounded-md bg-lit text-sm">
-      <div className="px-3 pt-2">{header}</div>
+    if (!hasBody) return <div ref={box} data-turn-detail data-turn-whole className={cn(DETAIL_BOX, "px-3 py-2")}>{header}</div>;
+    return <div data-turn-detail className={DETAIL_BOX}>
+      <div data-turn-detail-meta className="px-3 pt-2">{header}</div>
       <div ref={box} data-turn-whole onScroll={readingAnchor ? handleScroll : undefined}
         className="max-h-[70vh] overflow-y-auto px-3 py-2 narrow:max-h-none">
         {body}
@@ -285,7 +287,7 @@ export function DetailBody({ header, readingAnchor, readingSurface = "history", 
     </div>;
   }
   return <div ref={box} data-turn-whole onScroll={readingAnchor ? handleScroll : undefined}
-    className="mb-2 max-h-[70vh] overflow-y-auto rounded-md bg-lit px-3 py-2 text-sm narrow:max-h-none">
+    className={cn(DETAIL_BOX, "max-h-[70vh] overflow-y-auto px-3 py-2 narrow:max-h-none")}>
     {body}
   </div>;
 }
@@ -315,7 +317,7 @@ function Whole({ job, part, home, reading, readingAnchor, close, say, header }: 
     {waiting && !previewFallback ? <RegionSkeleton shape="text" />
       : shownText === null ? <ReadFailure error={read.error} what={t("turns.unread")} retry={() => read.refetch()} />
       : <ReportBody text={shownText} sourceTaskId={home} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />}
-    {(shownText?.length ?? 0) > 600 && <button type="button" onClick={event => {
+    {(shownText?.length ?? 0) > 600 && <Button variant="quiet" size="small" onClick={event => {
       const row = event.currentTarget.closest("li"), body = event.currentTarget.closest("[data-disclosure-body]");
       close();
       onArrival(body, () => {
@@ -323,7 +325,7 @@ function Whole({ job, part, home, reading, readingAnchor, close, say, header }: 
         if (area) noteExplicitScroll(area);
         row?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
       });
-    }} className="mt-2 min-h-8 rounded-sm px-1 text-xs text-soft hover:bg-(--card-hover) hover:text-ink narrow:min-h-11">{t("turns.close")}</button>}
+    }} className="mt-2 narrow:min-h-11">{t("turns.close")}</Button>}
   </DetailBody>;
 }
 
@@ -331,7 +333,7 @@ function RecordRow({ rowKey, row, at, sender, receiver, named, reading, readingA
   rowKey: string; row: HistoryRow; at: string; sender?: TurnSeat; receiver?: TurnSeat; named: boolean; emphasized?: boolean; reading: WorkReading; readingAnchor?: string;
   verdict: TurnVerdict | null; jump?: (id: string) => void; used: TurnJob | null; open: boolean; onOpenChange: (open: boolean) => void;
 }) {
-  const { t, clock } = useTurnWords();
+  const { t, ui, clock } = useTurnWords();
   const name = useSeatName();
   const { report } = row, answer = report.kind === "answer";
   // An end with no seat here is named as the record names it.
@@ -342,10 +344,14 @@ function RecordRow({ rowKey, row, at, sender, receiver, named, reading, readingA
   const sameEnd = !!end && end.party === start.party && end.taskId === start.taskId && (end.role === "member") === (start.role === "member");
   const recipient = receiver ? name(receiver) : end && !sameEnd ? said(end) : undefined;
   const saidAs = carriesAnswer(row) ? "answer" : report.kind === "dialogue" ? "request" : report.kind === "report" && report.set === "done" ? "done" : report.kind;
+  const kind = t(`reportFeed.row.kind.${saidAs}`);
   const original = report.note?.title ?? (answer ? report.answerText ?? report.quote ?? report.text : report.text);
   const picks = report.picks?.map(pick => pick.choice).join(" · ");
-  const text = compact(taskStatement([picks, answer ? answerWithoutPicks(original, report.picks) : original].filter(Boolean).join(" · "), reading.taskId));
   const body = report.note?.description ?? report.description;
+  const text = historyRecordHeading({
+    changed: report.changed, body, kind,
+    title: () => compact(taskStatement([picks, answer ? answerWithoutPicks(original, report.picks) : original].filter(Boolean).join(" · "), reading.taskId)),
+  }, t, ui);
   const more = !!body && body.trim() !== text;
   const detail = useVerdictDetails(verdict, jump);
   const outcome = report.kind === "question" ? row.outcome : null;
@@ -359,7 +365,7 @@ function RecordRow({ rowKey, row, at, sender, receiver, named, reading, readingA
   const extra = detail.reason || detail.after || options;
   const completion = verdict && <VerdictCompletion verdict={verdict} />;
   const renderText = (text: string) => <ReportBody text={text} sourceTaskId={report.taskId} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />;
-  return <DetailRow rowKey={rowKey} at={at} kind={t(`reportFeed.row.kind.${saidAs}`)} sender={sender} senderName={senderName} from={from} receiver={receiver} receiverName={receiverName} emphasized={emphasized}
+  return <DetailRow rowKey={rowKey} at={at} kind={kind} sender={sender} senderName={senderName} from={from} receiver={receiver} receiverName={receiverName} emphasized={emphasized}
     recipient={recipient} text={text} outcome={tail || used ? <>{tail && <span className="block truncate">{tail}</span>}{used && <Usage job={used} />}</> : undefined}
     named={named} more={more || !!extra} replacesPreview={!!body?.trimStart().startsWith(text.slice(0, 40))} readingAnchor={readingAnchor} readingSurface={reading.surface}
     open={open} onOpenChange={onOpenChange}
@@ -420,7 +426,7 @@ function Usage({ job }: { job: TurnJob }) {
   const mcp = job.mcp.map(each => each.calls > 1 ? `${each.name} ×${each.calls}` : each.name).join(t("turns.and"));
   // Each mark stands centred on its words' line, a small gap before them, as every other mark beside words here.
   return <span data-turn-used className="flex max-w-full min-w-0 items-center gap-1" title={[skills, mcp].filter(Boolean).join(" · ")}>
-    {skills && <Use kind="skill" flow="one" names={skills} />}
-    {mcp && <Use kind="mcp" flow="one" names={mcp} className={skills ? "ml-1.5" : ""} />}
+    {skills && <Use kind="skill" names={skills} />}
+    {mcp && <Use kind="mcp" names={mcp} className={skills ? "ml-1.5" : ""} />}
   </span>;
 }

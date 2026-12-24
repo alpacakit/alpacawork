@@ -1,10 +1,14 @@
 import { Fragment, memo, useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { TurnSeat, TurnWork } from "@alpacawork/contract";
 import { AgentMark } from "@/components/ui/agent-mark";
+import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tag } from "@/components/ui/tag";
+import { MENU_GROUP, menuRow } from "@/components/ui/menu-rows";
 import { reducedMotion } from "@/lib/motion";
 import { useWidthBucket } from "@/lib/element-width";
+import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { flowProjection, flowSeatMatches, flowTouches, NO_FLOW_FILTER, type FlowFilter, type FlowProjection } from "@/domain/flow-participants";
 import type { HistoryRow } from "@/domain/history-rows";
@@ -16,12 +20,19 @@ import { lightRow } from "../scroll-report";
 import { SeatNames, WorkDetailRow, type SeatName, type WorkReading } from "./TurnJob";
 import { SeatGlyph, seatModel, useTurnWords, WorkingTag } from "./turn-words";
 import { TurnFlowTrack, type FlowColumn, type GraphFocus } from "./TurnFlowGraph";
+import { FlowLegendHelp } from "./FlowLegend";
 import { ConversationSummary } from "./TurnConversation";
 
 type Attention = { row: string } | { seat: string };
 type ActiveSeat = { label: string; role: TurnSeat["role"] };
 const filterKeyOf = (seatFilter: string | null, jobsOnly: boolean) => `${seatFilter ?? ""}\0${jobsOnly ? 1 : 0}`;
 const orderKeyOf = (oldFirst: boolean, filterKey: string) => `${oldFirst ? 1 : 0}\0${filterKey}`;
+/** Where a press of the timeline's heading stands. On a phone it is as tall as the participant chip beside it (32px,
+ * a face of its own that note's 28px would leave short). */
+const HEAD_PRESS = "flex-none narrow:min-h-8";
+/** While a participant is picked, a compact card folds the sort to its mark: on a phone its reach leans to the free side,
+ * as the mark alone is narrow there. */
+const FOLDED_ORDER = "@max-[430px]:w-7 @max-[430px]:justify-center @max-[430px]:px-0 touch-target narrow:[--touch-inset-start:-0.125rem] narrow:[--touch-inset-end:-0.375rem]";
 const touches = (row: WorkRow, seat: string) => row.seat === seat || row.to === seat;
 const jobOf = (row: WorkRow) => row.kind === "note" ? row.note.of === "note" ? null : row.note.job : row.job;
 const jobView = (row: WorkRow) => row.kind === "request" || row.kind === "report" || jobOf(row) !== null;
@@ -167,27 +178,32 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, projection
   // Nothing went between anyone and nobody is at work: the list of who worked above it says all there is, so no empty
   // lanes and no word of their absence stand under it. Narrowed to nothing, it keeps its head, the way back to all.
   if (!projection.hasTimeline) return null;
-  const order = orders && <button type="button" data-flow-order onClick={() => { hold(); setShowAllFor(null); onOldFirstChange(!oldFirst); }}
+  const order = orders && <Button variant="quiet" size="note" data-flow-order onClick={() => { hold(); setShowAllFor(null); onOldFirstChange(!oldFirst); }}
     aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")} title={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
-    className={`flow-head-button flex-none ${oldFirst ? "bg-(--row-picked) font-semibold text-ink" : "text-soft"}`}>
-    <span className="flow-order-label">{t(oldFirst ? "turns.order.old" : "turns.order.new")}</span><Icon name="swap" className="size-3.5 flex-none rotate-90" />
-  </button>;
-  const jobsToggle = showJobsToggle && <button type="button" data-flow-jobs-toggle aria-pressed={jobsOnly} onClick={toggleJobs}
-    className={`flow-head-button min-w-0 text-soft ${jobsOnly ? "bg-(--row-picked) font-semibold text-ink" : ""}`}>
+    className={cn(HEAD_PRESS, hasSeatList && activeSeat && FOLDED_ORDER, oldFirst && "bg-tint font-semibold text-ink")}>
+    <span className={hasSeatList && activeSeat ? "@max-[430px]:hidden" : undefined}>{t(oldFirst ? "turns.order.old" : "turns.order.new")}</span><Icon name="swap" className="size-3.5 flex-none rotate-90" />
+  </Button>;
+  const jobsToggle = showJobsToggle && <Button variant="quiet" size="note" data-flow-jobs-toggle aria-pressed={jobsOnly} onClick={toggleJobs}
+    className={cn(HEAD_PRESS, "min-w-10 flex-initial aria-pressed:font-semibold")}>
     {jobsOnly && <Icon name="check" className="size-3 flex-none" />}
     <span className="min-w-0 truncate">{t("turns.filter.jobs")}</span>
-  </button>;
+  </Button>;
   const pill = activeSeat && <ActiveSeatPill seat={activeSeat} shown={rows.length} total={allRows.length} onClear={clearSeat} />;
-  return <div ref={root} data-turn-flow className="turn-lines @container px-4 pb-3 narrow:px-3" style={{
+  return <div ref={root} data-turn-flow className="turn-lines @container px-card pl-(--hang) pb-3 [--hang:--spacing(4)] narrow:[--hang:--spacing(3)]" style={{
     "--lane-pitch": `${pitch}px`, "--lane-inset": `${size.inset}px`, "--turn-track": `${width}px`, "--flow-bar": `${size.bar}px`,
   } as CSSProperties} onPointerLeave={() => setAttention(null)}>
     {showHead
       ? <div data-lane-head data-flow-head-seats={hasSeatList || undefined} data-seat-active={hasSeatList && activeSeat ? "" : undefined}
-        className="lane-head flow-head text-xs -mx-4 border-y border-line px-4 narrow:-mx-3 narrow:px-3">
-        {seatMarks && <LaneMarks columns={visibleColumns} narrow={narrow} focus={focus} setAttention={setAttention}
-          interactive={hasSeatList && !narrow} selected={seatFilter} projection={projection} onChoose={chooseSeat} />}
+        className="lane-head flow-head hang-start -mr-(--card-inset) pr-(--card-inset) border-y border-line text-xs">
+        {seatMarks && <span className={cn("flex flex-none items-center self-start", HEAD_MARK_GAP)}>
+          <LaneMarks columns={visibleColumns} narrow={narrow} focus={focus} setAttention={setAttention}
+            interactive={hasSeatList && !narrow} selected={seatFilter} projection={projection} onChoose={chooseSeat} />
+          <FlowLegendHelp columns={visibleColumns} oldFirst={oldFirst} />
+        </span>}
         {hasSeatList
-          ? (activeSeat || orders || showJobsToggle) && <span className="flow-head-controls">
+          // The last press's own padding stands past the line, so its words end on it; clipped at the head's edge.
+          ? (activeSeat || orders || showJobsToggle) && <span data-flow-controls
+              className="-me-(--card-inset) flex min-w-0 flex-1 items-center justify-end-safe gap-1 overflow-x-clip pe-[calc(var(--card-inset)-(--spacing(2)))]">
               {pill}{jobsToggle}{order}
             </span>
           : <span className="col-start-2 -mr-2 flex max-w-full min-w-0 items-center justify-self-end gap-x-1">
@@ -195,7 +211,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, projection
               {canFilter && <FlowFilter seatFilter={seatFilter} jobsOnly={jobsOnly} jobsFilter={jobsFilter} choices={choices}
                 marks={marks} seatLabel={activeSeat?.label ?? null} projection={projection} onChange={choose} />}
             </span>}
-      </div> : <div aria-hidden className="-mx-4 border-t border-line narrow:-mx-3" />}
+      </div> : <div aria-hidden className="hang-start -mr-(--card-inset) border-t border-line" />}
     {ordered.length || active > 0 ? <SeatNames.Provider value={seatName}>
       <TurnFlowTrack {...{ marks, size, width, pitch, focus, narrow, spans, requiredCount }} rows={ordered} columns={visibleColumns}
         all={mountAll} later={oldFirst ? 1 : -1} resetKey={`${oldFirst ? 1 : -1}:${seatFilter ?? ""}:${jobsOnly ? 1 : 0}`} nowLabel={active > 0 ? t("turns.flow.now") : null} seatMarks={seatMarks}
@@ -216,7 +232,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, projection
         }} />
     </SeatNames.Provider> : filtering ? <div data-flow-empty className="flex flex-col items-start gap-2 py-3 text-xs text-soft">
       <p className="m-0">{t("turns.filter.empty")}</p>
-      <button type="button" data-flow-clear onClick={clearAll} className="flow-head-button text-soft">{t("turns.filter.clear")}</button>
+      <Button variant="quiet" size="note" data-flow-clear onClick={clearAll}>{t("turns.filter.clear")}</Button>
     </div> : <p className="m-0 py-2 text-soft">{t("turns.nothing")}</p>}
   </div>;
 });
@@ -257,7 +273,7 @@ function LaneMarks({ columns, narrow, focus, setAttention, interactive, selected
 }) {
   const { t, clock } = useTurnWords();
   const withAgentMarks = !narrow && columns.length <= 8;
-  return <span className="flow-seats" aria-hidden={narrow || undefined}>
+  return <span className="flow-seats **:data-icon:size-3" aria-hidden={narrow || undefined}>
     {columns.map((column, index) => {
       const { seat, label, since, last } = column, model = seatModel(seat);
       const at = { left: `calc(var(--lane-inset) + var(--lane-pitch) * ${index})` };
@@ -274,7 +290,7 @@ function LaneMarks({ columns, narrow, focus, setAttention, interactive, selected
         onPointerLeave={narrow ? undefined : () => setAttention(null)}>
         {inner}
       </span>;
-      return <button key={seat.key} type="button" className="flow-seat text-micro" style={at} data-lane-mark-of={seat.key} data-live={!!since || undefined}
+      return <button key={seat.key} type="button" className="flow-seat focus-inset text-micro hover:bg-(--hover) active:bg-press aria-pressed:bg-tint data-lane-matched:bg-tint" style={at} data-lane-mark-of={seat.key} data-live={!!since || undefined}
         data-lane-matched={matched || undefined} aria-pressed={picked} aria-label={t(picked ? "turns.filter.clearParticipant" : "turns.filter.byParticipant", { name: label })} title={description}
         onClick={() => onChoose(picked ? null : seat.key)}
         onPointerEnter={event => { if (event.pointerType !== "touch") setAttention({ seat: seat.key }); }}
@@ -288,11 +304,16 @@ function LaneMarks({ columns, narrow, focus, setAttention, interactive, selected
 function ActiveSeatPill({ seat, shown, total, onClear }: { seat: ActiveSeat; shown: number; total: number; onClear: () => void }) {
   const { t } = useTurnWords();
   const clearLabel = t("turns.filter.clearParticipant", { name: seat.label });
-  return <button type="button" data-flow-seat-pill aria-label={clearLabel} title={clearLabel} onClick={onClear} className="flow-seat-pill text-xs">
-    <span aria-hidden className="flow-seat-pill-mark flex-none text-soft"><SeatGlyph role={seat.role} /></span>
-    <span className="flow-seat-pill-name">{seat.label}</span>
-    <span className="flow-seat-pill-count text-micro">{t("turns.filter.count", { shown, total })}</span>
-    <Icon name="close" className="size-3 flex-none text-soft" />
+  // It gives way first. On a narrow card the mark and the count go before the name can collapse; the least width stays
+  // under short real names, so their padding stays even, and keeps a long one legible with the × inside.
+  return <button type="button" data-flow-seat-pill aria-label={clearLabel} title={clearLabel} onClick={onClear}
+    className="group/pill focus-inset touch-target-y flex max-w-[min(--spacing(48),100%)] min-w-28 flex-[0_10000_auto] rounded-full @max-[540px]:min-w-16 narrow:@max-[540px]:min-w-15">
+    <Tag className="h-7 w-full min-w-0 border-0 bg-tint px-2 font-semibold text-ink transition-[background-color] duration-(--motion-base) ease-out group-hover/pill:bg-[color-mix(in_oklab,var(--tint),var(--hover))] narrow:h-8 narrow:gap-0.5">
+      <span aria-hidden className="inline-flex flex-none items-center justify-center text-soft @max-[540px]:hidden"><SeatGlyph role={seat.role} /></span>
+      <span className="min-w-0 truncate">{seat.label}</span>
+      <span className="flex-none text-micro font-medium text-soft tabular-nums @max-[540px]:hidden">{t("turns.filter.count", { shown, total })}</span>
+      <Icon name="close" className="size-3 flex-none text-soft" />
+    </Tag>
   </button>;
 }
 
@@ -309,51 +330,52 @@ function FlowFilter({ seatFilter, jobsOnly, jobsFilter, choices, marks, seatLabe
   const parts = [seatLabel, jobsOnly ? t("turns.filter.jobs") : null].filter(Boolean);
   const selected = parts.length ? parts.join(" · ") : t("turns.filter.all");
   const pick = (next: FlowFilter) => { onChange(next); setOpened(false); };
-  return <span className="inline-flex min-w-0 max-w-full items-center">
+  return <span className={cn("inline-flex min-w-0 max-w-full items-center narrow:[--touch-room-x:--spacing(1)]", HEAD_MARK_GAP)}>
     <Popover open={opened} onOpenChange={setOpened}>
-      <PopoverTrigger type="button" data-flow-filter aria-label={t("turns.filter.label")}
-        className={`flow-head-button min-w-0 max-w-full ${active ? "font-semibold text-ink" : "text-soft"}`}>
-        <span className="truncate">{selected}</span>
-        <Icon name="down" className="size-3 flex-none text-muted" />
+      <PopoverTrigger asChild>
+        <Button variant="quiet" size="note" data-flow-filter aria-label={t("turns.filter.label")}
+          className={cn(HEAD_PRESS, "min-w-0 max-w-full flex-initial data-[state=open]:bg-hover data-[state=open]:text-ink", active && "font-semibold text-ink")}>
+          <span className="truncate">{selected}</span>
+          <Icon name="down" className="size-3 flex-none text-muted" />
+        </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 max-h-[60dvh] p-1">
-        <button type="button" data-flow-filter-option="" aria-pressed={!active} className="flow-filter-option text-xs" onClick={() => pick(NO_FLOW_FILTER)}>
+      <PopoverContent align="end" pad="menu" className="w-80 max-h-[60dvh]">
+        <button type="button" data-flow-filter-option="" aria-pressed={!active} className={menuRow(!active)} onClick={() => pick(NO_FLOW_FILTER)}>
           <span className="min-w-0 flex-1 truncate">{t("turns.filter.all")}</span>
           {!active && <Icon name="check" className="size-3.5 flex-none text-ink" />}
         </button>
-        {(jobsFilter || jobsOnly) && <button type="button" data-flow-filter-option="@jobs" aria-pressed={jobsOnly} className="flow-filter-option text-xs"
+        {(jobsFilter || jobsOnly) && <button type="button" data-flow-filter-option="@jobs" aria-pressed={jobsOnly} className={menuRow(jobsOnly)}
           onClick={() => pick({ seatFilter, jobsOnly: !jobsOnly })}>
           <span className="min-w-0 flex-1 truncate">{t("turns.filter.jobs")}</span>
           {jobsOnly && <Icon name="check" className="size-3.5 flex-none text-ink" />}
         </button>}
-        {choices.length > 0 && <div role="group" aria-label={t("turns.flow.participants")} className="mt-1 border-t border-rule pt-1">
-          <div className="px-2.5 pt-0.5 pb-1 text-micro font-medium text-soft">{t("turns.flow.participants")}</div>
+        {choices.length > 0 && <div role="group" aria-label={t("turns.flow.participants")} className="mt-1 border-t border-line pt-1">
+          <div className={MENU_GROUP}>{t("turns.flow.participants")}</div>
           {choices.map(column => {
             const { seat, label, since, last } = column, model = seatModel(seat), picked = flowSeatMatches(projection, seatFilter, seat.key);
             return <button key={seat.key} type="button" data-flow-filter-option={seat.key} aria-pressed={picked}
-              className="flow-filter-option flow-filter-participant text-xs" onClick={() => pick({ seatFilter: picked ? null : seat.key, jobsOnly })}>
-              <span className="flex w-full min-w-0 items-center gap-1.5">
-                <span className="flex w-4 flex-none items-center justify-center font-semibold text-soft tabular-nums">{seatGlyph(column)}</span>
-                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5">
-                  {seat.agent && <AgentMark name={seat.agent} model={seat.modelId ?? undefined} />}
-                  <span className="font-semibold text-ink">{label}</span>
-                  {model && <span className="min-w-0 wrap-anywhere font-normal text-soft">{model}</span>}
+              className={cn(menuRow(picked), "grid grid-cols-[1rem_minmax(0,1fr)] gap-x-1.5 gap-y-0.5")} onClick={() => pick({ seatFilter: picked ? null : seat.key, jobsOnly })}>
+                <span className="flex items-center justify-center font-semibold text-soft tabular-nums">{seatGlyph(column)}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5">
+                    {seat.agent && <AgentMark name={seat.agent} model={seat.modelId ?? undefined} />}
+                    <span className="font-semibold text-ink">{label}</span>
+                    {model && <span className="min-w-0 wrap-anywhere text-xs font-normal text-soft">{model}</span>}
+                  </span>
+                  <span className="ml-auto flex flex-none items-center gap-1.5 text-xs">
+                    {since ? <WorkingTag since={since} /> : last && <time dateTime={last} className="text-soft">{clock(last)}</time>}
+                    {picked && <Icon name="check" className="size-3.5 flex-none text-ink" />}
+                  </span>
                 </span>
-                <span className="ml-auto flex flex-none items-center gap-1.5">
-                  {since ? <WorkingTag since={since} /> : last && <time dateTime={last} className="text-soft">{clock(last)}</time>}
-                  {picked && <Icon name="check" className="size-3.5 flex-none text-ink" />}
-                </span>
-              </span>
-              {seat.aim && <span className="block w-full truncate pl-5.5 text-soft">{seat.aim}</span>}
-              {marks.get(seat.key)?.length ? <span className="block w-full pl-5.5"><ConversationSummary events={marks.get(seat.key)!} /></span> : null}
+              {seat.aim && <span className="col-start-2 block truncate text-xs text-soft">{seat.aim}</span>}
+              {marks.get(seat.key)?.length ? <span className="col-start-2 block text-xs"><ConversationSummary events={marks.get(seat.key)!} /></span> : null}
             </button>;
           })}
         </div>}
       </PopoverContent>
     </Popover>
-    {active && <button type="button" aria-label={t("turns.filter.clear")} onClick={() => pick(NO_FLOW_FILTER)}
-      className="flow-head-button flow-head-icon flex-none text-soft">
+    {active && <Button variant="quiet" size="icon" aria-label={t("turns.filter.clear")} onClick={() => pick(NO_FLOW_FILTER)}>
       <Icon name="close" className="size-3.5" />
-    </button>}
+    </Button>}
   </span>;
 }

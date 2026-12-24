@@ -1,4 +1,4 @@
-import { deliverablePartPath, fileFormat } from "@alpacawork/contract";
+import { deliverablePartPath, fileFormat, isDeliverableItem } from "@alpacawork/contract";
 import type { DeliverableMode } from "@/domain/viewer-target";
 import type { MediaAnnotation } from "./AnnotatedMedia";
 import type { SliderImage } from "./ImageSlider";
@@ -17,6 +17,8 @@ export type DeliverablePartLike = {
   label: string;
   role: "whole" | "change";
   kind: string;
+  ordinal?: number;
+  bound_version?: number;
   path?: string | null;
   source_label?: string | null;
   area_x?: number | null;
@@ -288,6 +290,20 @@ export function resolveCompareBaseOptions(
 
 export type DeliverableSlideKey = string;
 
+/** The side of a comparison that a stage slide belongs to: the base version or the current version. */
+export type DeliverableSlideSide = "from" | "to";
+
+/** Which side of a comparison a stage slide trigger opens (from/current), or null outside a comparison side. */
+export function compareSlideSide(slideKey: DeliverableSlideKey): DeliverableSlideSide | null {
+  if (slideKey.startsWith("compare:from:")) return "from";
+  if (slideKey.startsWith("compare:to:")) return "to";
+  if (slideKey.startsWith("focus:")) {
+    const side = slideKey.slice(slideKey.lastIndexOf(":") + 1);
+    return side === "from" || side === "to" ? side : null;
+  }
+  return null;
+}
+
 export type DeliverableMediaSlide = {
   key: DeliverableSlideKey;
   path: string;
@@ -310,7 +326,7 @@ export function toSliderImages(
   }));
 }
 
-export type PartStripOption = { label: string; mark: PairMark | null };
+export type PartStripOption = { label: string; mark?: PairMark | null };
 
 const STATUS_ORDER: Record<DeliverableComparisonStatus, number> = { changed: 0, added: 1, removed: 2, unchanged: 3 };
 
@@ -341,13 +357,17 @@ export function resolveDeliverableView<P extends DeliverablePartLike>({
   base: number | null | undefined;
   comparisonParts?: readonly DeliverableComparisonPart<P>[] | null;
 }) {
-  const changeParts = parts.filter(p => p.role === "change");
-  const wholeParts = parts.filter(p => p.role === "whole");
-  const explicitPart = requestedPart ? (parts.find(p => p.label === requestedPart) ?? null) : null;
+  const items = parts.filter(part => isDeliverableItem(part.kind));
+  const changeParts = items.filter(p => p.role === "change");
+  const wholeParts = items.filter(p => p.role === "whole");
+  const explicitPart = requestedPart ? (items.find(p => p.label === requestedPart) ?? null) : null;
   const explicitIsChange = explicitPart?.role === "change";
   const explicitIsWhole = explicitPart?.role === "whole";
 
-  const pairs = comparisonParts ?? [];
+  const pairs = comparisonParts?.filter(pair => {
+    const item = pair.to ?? pair.from;
+    return item && isDeliverableItem(item.kind);
+  }) ?? [];
   const hasComparableParts = comparisonParts ? pairs.length > 0 : (wholeParts.length > 0 || changeParts.length > 0);
 
   const available: Record<DeliverableMode, boolean> = {
@@ -395,18 +415,16 @@ export function resolveDeliverableView<P extends DeliverablePartLike>({
     (linkedWholeLabel ? wholeParts.find(p => p.label === linkedWholeLabel) : null) ?? wholeParts[0] ?? null;
 
   // Comparison pair selection follows an explicit part, the linked whole part of a change part, or the first changed part.
-  const sortedCompare = comparisonParts
-    ? [...comparisonParts].sort((a, b) =>
-      STATUS_ORDER[effectiveStatus(a.status, a.earlier)] - STATUS_ORDER[effectiveStatus(b.status, b.earlier)])
-    : [];
+  const sortedCompare = [...pairs].sort((a, b) =>
+    STATUS_ORDER[effectiveStatus(a.status, a.earlier)] - STATUS_ORDER[effectiveStatus(b.status, b.earlier)]);
   const compareOptions: PartStripOption[] = sortedCompare
     .filter(pair => effectiveStatus(pair.status, pair.earlier) !== "unchanged")
     .map(pair => ({ label: pair.label, mark: pairMark(pair) }));
-  const unchangedOptions: PartStripOption[] = sortedCompare
+  const unchangedOptions: PartStripOption[] = (mode === "compare" ? sortedCompare : [])
     .filter(pair => effectiveStatus(pair.status, pair.earlier) === "unchanged")
     .map(pair => ({ label: pair.label, mark: pairMark(pair) }));
-  const noFileChanges = mode === "compare" && !!comparisonParts && comparisonParts.length > 0
-    && comparisonParts.every(pair => pair.status === "unchanged");
+  const noFileChanges = mode === "compare" && pairs.length > 0
+    && pairs.every(pair => pair.status === "unchanged");
   const defaultCompareLabel = compareOptions[0]?.label ?? pairs[0]?.label ?? null;
   const targetPairLabel = explicitIsChange
     ? (explicitPart.source_label ?? null)
@@ -466,10 +484,10 @@ export function resolveDeliverableView<P extends DeliverablePartLike>({
   };
 
   const options: PartStripOption[] = mode === "change"
-    ? changeParts.map(p => ({ label: p.label, mark: null }))
-    : mode === "compare" && comparisonParts
+    ? changeParts.map(p => ({ label: p.label }))
+    : mode === "compare"
       ? compareOptions
-      : wholeParts.map(p => ({ label: p.label, mark: null }));
+      : wholeParts.map(p => ({ label: p.label }));
 
   const part = mode === "change"
     ? selectedChangePart
@@ -516,6 +534,9 @@ export function resolveDeliverableMediaSlides<P extends DeliverablePartLike>({
   view,
   scope,
   compareWhole,
+  compareSide,
+  clickedSlideKey,
+  earlierParts,
   formatVersion,
   currentNgAnnotations,
   previousNgAnnotations,
@@ -528,64 +549,125 @@ export function resolveDeliverableMediaSlides<P extends DeliverablePartLike>({
   /** `frame` lists the media currently visible inside an embedded card; `stage` lists all whole media parts in whole mode. */
   scope: "frame" | "stage";
   compareWhole?: boolean;
+  /** Stage compare only: list every media part of the clicked side's version in that side's order. */
+  compareSide?: DeliverableSlideSide;
+  /** Stage compare only: the clicked slide keeps its own annotations, caption and crop as the starting slide. */
+  clickedSlideKey?: DeliverableSlideKey;
+  earlierParts?: readonly P[];
   formatVersion: (n: number) => string;
   currentNgAnnotations?: (partLabel: string) => readonly MediaAnnotation[];
   previousNgAnnotations?: (partLabel: string) => readonly MediaAnnotation[];
 }): DeliverableMediaSlide[] {
   const slides: DeliverableMediaSlide[] = [];
+  const stageComparison = scope === "stage" && compareSide;
   const altFor = (ver: number, sublabel?: string) =>
     sublabel ? `${title} · ${sublabel} · ${formatVersion(ver)}` : `${title} · ${formatVersion(ver)}`;
-  const pushPart = (key: DeliverableSlideKey, ver: number, part: P | null | undefined, sublabel?: string, annotations?: readonly MediaAnnotation[]) => {
+  const pushPart = (
+    key: DeliverableSlideKey,
+    ver: number,
+    part: P | null | undefined,
+    sublabel?: string,
+    annotations?: readonly MediaAnnotation[],
+    target: DeliverableMediaSlide[] = slides,
+  ) => {
     if (!part || !isDeliverableMediaPart(part)) return;
-    slides.push({
+    const caption = stageComparison ? part.source_label ?? part.label : sublabel;
+    target.push({
       key,
       path: part.path ?? part.label,
-      src: deliverablePartPath(id, ver, part.label),
-      alt: altFor(ver, sublabel),
+      src: deliverablePartPath(id, isImagePart(part) ? part.bound_version ?? ver : ver, part.label),
+      alt: altFor(ver, caption),
       ...(annotations && annotations.length > 0 ? { annotations } : {}),
     });
   };
 
   if (view.mode === "compare" && base && view.pair) {
+    const look = pairLook(view.pair, base, version);
+    const compareSlides: DeliverableMediaSlide[] = [];
+    const pushCompare = (
+      key: DeliverableSlideKey,
+      ver: number,
+      part: P | null | undefined,
+      sublabel?: string,
+      annotations?: readonly MediaAnnotation[],
+    ) => pushPart(key, ver, part, sublabel, annotations, compareSlides);
     const usingFocus = view.focusComparisons.length > 0 && !(compareWhole ?? view.preferWholeCompare);
     if (usingFocus) {
       for (const fc of view.focusComparisons) {
         const focusLabel = view.focusComparisons.length > 1 ? fc.label : undefined;
-        pushPart(`focus:${fc.label}:from`, base, fc.fromPart, focusLabel, [
+        pushCompare(`focus:${fc.label}:from`, base, fc.fromPart, focusLabel, [
           { id: `crop-focus:${fc.label}`, x: fc.crop.x, y: fc.crop.y, w: fc.crop.w, h: fc.crop.h, tone: "change" },
         ]);
-        pushPart(`focus:${fc.label}:to`, version, fc.toPart, focusLabel);
+        pushCompare(`focus:${fc.label}:to`, version, fc.toPart, focusLabel);
       }
-      return slides;
-    }
-    const look = pairLook(view.pair, base, version);
-    if (look.single) {
-      const column = look.right ?? look.left;
-      if (column?.content.kind === "part") {
-        const { version: partVersion, part } = column.content;
-        pushPart(`compare:to:${part.label}`, partVersion, part, undefined, view.annotationsFor(part, currentNgAnnotations));
+    } else {
+      if (look.single) {
+        const column = look.right ?? look.left;
+        if (column?.content.kind === "part") {
+          const { version: partVersion, part } = column.content;
+          pushCompare(`compare:to:${part.label}`, partVersion, part, undefined, view.annotationsFor(part, currentNgAnnotations));
+        }
+      } else {
+        const left = look.left?.content.kind === "part" ? look.left.content : null;
+        const right = look.right?.content.kind === "part" ? look.right.content : null;
+        pushCompare(
+          `compare:from:${left?.part.label ?? ""}`,
+          left?.version ?? base,
+          left?.part ?? null,
+          undefined,
+          left && !look.leftEarlier
+            ? view.annotationsFor(left.part, previousNgAnnotations, { includeChangeMarks: false })
+            : undefined,
+        );
+        pushCompare(
+          `compare:to:${right?.part.label ?? ""}`,
+          right?.version ?? version,
+          right?.part ?? null,
+          undefined,
+          right ? view.annotationsFor(right.part, currentNgAnnotations) : undefined,
+        );
       }
-      return slides;
     }
-    const left = look.left?.content.kind === "part" ? look.left.content : null;
-    const right = look.right?.content.kind === "part" ? look.right.content : null;
-    pushPart(
-      `compare:from:${left?.part.label ?? ""}`,
-      left?.version ?? base,
-      left?.part ?? null,
-      undefined,
-      left && !look.leftEarlier
-        ? view.annotationsFor(left.part, previousNgAnnotations, { includeChangeMarks: false })
-        : undefined,
-    );
-    pushPart(
-      `compare:to:${right?.part.label ?? ""}`,
-      right?.version ?? version,
-      right?.part ?? null,
-      undefined,
-      right ? view.annotationsFor(right.part, currentNgAnnotations) : undefined,
-    );
-    return slides;
+    if (stageComparison) {
+      const clicked = clickedSlideKey ? compareSlides.find(slide => slide.key === clickedSlideKey) : undefined;
+      const earlierVersion = compareSide === "from" && !usingFocus && look.leftEarlier ? look.left?.version : undefined;
+      const sideVersion = earlierVersion ?? (compareSide === "from" ? base : version);
+      const sideParts = (earlierVersion
+        ? earlierParts?.filter(part => part.role === view.pair?.earlier?.part.role) ?? []
+        : view.pairs.map(pair => compareSide === "from" ? pair.from : pair.to))
+        .filter((part): part is P => !!part && isDeliverableMediaPart(part))
+        .sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
+      const lineup: DeliverableMediaSlide[] = [];
+      const focusLabel = clicked?.key.startsWith("focus:")
+        ? clicked.key.slice("focus:".length, clicked.key.lastIndexOf(":"))
+        : null;
+      const focus = focusLabel ? view.focusComparisons.find(entry => entry.label === focusLabel) : undefined;
+      const clickedPartLabel = focus
+        ? focus.sourceLabel
+        : clicked?.key.startsWith(`compare:${compareSide}:`)
+          ? clicked.key.slice(`compare:${compareSide}:`.length)
+          : null;
+      const clickedAt = clickedPartLabel ? sideParts.findIndex(part => part.label === clickedPartLabel) : -1;
+      if (clickedSlideKey && (!clicked || clickedAt < 0)) return clicked ? [clicked] : compareSlides;
+      sideParts.forEach((part, index) => {
+        if (clicked && index === clickedAt) {
+          lineup.push(clicked);
+          return;
+        }
+        pushPart(
+          `compare:${compareSide}:${part.label}`,
+          sideVersion,
+          part,
+          undefined,
+          compareSide === "to"
+            ? view.annotationsFor(part, currentNgAnnotations)
+            : earlierVersion ? undefined : view.annotationsFor(part, previousNgAnnotations, { includeChangeMarks: false }),
+          lineup,
+        );
+      });
+      return lineup;
+    }
+    return compareSlides;
   }
 
   if (view.mode === "change" && view.visibleChangeParts.length > 0) {

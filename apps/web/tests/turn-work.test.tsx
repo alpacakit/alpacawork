@@ -22,7 +22,7 @@ import { TurnFlow } from "@/features/reader/turns/TurnFlow";
 import { VerdictHead } from "@/features/reader/turns/TurnVerdict";
 import { EVERYONE, HeldVerdicts, LastLiveTurn, plainlyAdopted, TurnWork, type TurnWorkProps, type WorkOpen } from "@/features/reader/turns/TurnWork";
 import { LiveFlow, LiveOutcome, partAim, personKey, useLiveTurn, type LiveDisclosure, type LiveTurn } from "@/features/reader/turns/LiveWork";
-import { AgentNames, FeedWords, Today, useFeedWords } from "@/features/reader/feed-context";
+import { FeedWords, Today, useFeedWords } from "@/features/reader/feed-context";
 import { FeedChosenContext, FeedChosenStore, useTurnLiveDisclosure } from "@/features/reader/feed-chosen";
 import { applyConnection } from "@/data/connection";
 
@@ -234,6 +234,40 @@ test("a record says whom it went to where that seat has no lane in the work", ()
   expect(container.querySelector('[data-turn-record="asked"] [data-turn-to]')?.textContent).toContain("reportFeed.row.party.child T2");
 });
 
+test("the parent history gives titleless child records a heading from the state change or note", () => {
+  const child = { id: "T2", parentId: "T1", title: "Child work" };
+  const stopped: ReportEvent = { key: "stop", id: "stop", at: at(5), kind: "report", taskId: child.id,
+    text: "", description: null, mark: null, by: "human", changed: "stopped", set: "stopped" };
+  const progress: ReportEvent = { key: "progress", id: "progress", at: at(4), kind: "report", taskId: child.id,
+    text: "", description: "Measured the baseline.\nThe details follow.", mark: null };
+  const rows = historyRows([stopped, progress], { id: "T1", parentId: null }, () => child);
+  const { container } = render(page(client(), <Flow work={work([])} records={rows} named={null}
+    task={task} taskId="T1" turnKey="t" onFollow={none} />));
+  expect(container.querySelector('[data-turn-record="stop"]')?.textContent).toContain("reportFeed.row.changedTo");
+  expect(container.querySelector('[data-turn-record="progress"] [data-turn-preview]')?.textContent).toBe("Measured the baseline.");
+});
+
+test("a line its body takes over leaves in the look it had closed", () => {
+  const still = { cancel() {}, finished: new Promise(() => {}), startTime: 0, currentTime: 0, playState: "running" };
+  HTMLElement.prototype.animate = () => still as unknown as Animation;
+  const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(20);
+  try {
+    const event: ReportEvent = { key: "progress", id: "progress", at: at(4), kind: "report", taskId: "T2",
+      text: "", description: "Measured the baseline.\nThe details follow.", mark: null };
+    const rows = historyRows([event], { id: "T1", parentId: null }, () => ({ id: "T2", parentId: "T1", title: "Child work" }));
+    const { container } = render(page(client(), <Flow work={work([])} records={rows} named={null}
+      task={task} taskId="T1" turnKey="t" onFollow={none} />));
+    const line = () => container.querySelector("[data-turn-preview]")!;
+    const closed = line().className;
+    fireEvent.click(line().closest("button")!);
+    expect(line().closest("[data-leaving]")).not.toBeNull();
+    expect(line().className).toBe(closed);
+  } finally {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
+    height.mockRestore();
+  }
+});
+
 test("the first request shows the worker’s model and mark, including a recorded change of agent", () => {
   const seats = [
     { ...seat("o", "owner"), agent: "claude", modelId: "opus", effort: "high" },
@@ -285,7 +319,7 @@ test("a mobile participant can filter the timeline from the single filter menu w
   const { container, getByRole, findByRole } = render(page(client(), <Flow work={value} records={records} named={null}
     task={task} taskId={task.id} turnKey="t" onFollow={none} />));
   // Only the filter button opens the menu; the lane legend is not a second filter trigger.
-  expect(container.querySelectorAll("[data-lane-head] button")).toHaveLength(1);
+  expect(container.querySelectorAll("[data-lane-head] button:not([data-flow-legend-open])")).toHaveLength(1);
   const trigger = getByRole("button", { name: "turns.filter.label" });
   fireEvent.click(trigger);
   const popup = await findByRole("dialog");
@@ -374,9 +408,9 @@ test("PC lane headings pick or clear any participant including one outside the a
   const fixture: Work = { ...work([jobBy("j1", 1, "m", "o"), jobBy("j2", 2, "m", "c")], "v1"),
     seats: [seat("o", "owner"), seat("m", "member"), seat("c", "coordinator")] };
   read.work.mockImplementation(async () => fixture);
-  const view = (narrow: boolean) => page(client(), <TurnWork embedded inTray turnKey="t" head={head("v1", 2)} records={records}
+  const view = () => page(client(), <TurnWork embedded inTray turnKey="t" head={head("v1", 2)} records={records}
     open={EVERYONE} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={none} task={task} onFollow={none} />);
-  const desktop = render(view(false));
+  const desktop = render(view());
   await waitFor(() => expect(desktop.container.querySelector("[data-turn-seats]")).not.toBeNull());
   const has = (root: HTMLElement, id: string) => root.querySelector(`[data-turn-job="${id}"]`) !== null;
   // The coordinator lane is selectable even though the agent list above has no row for it.
@@ -397,14 +431,14 @@ test("PC lane headings pick or clear any participant including one outside the a
   desktop.unmount();
 
   read.narrow = true;
-  const phone = render(view(true));
+  const phone = render(view());
   await waitFor(() => expect(phone.container.querySelector("[data-turn-seats]")).not.toBeNull());
   expect(phone.container.querySelectorAll("button[data-lane-mark-of]")).toHaveLength(0);
   expect(phone.container.querySelectorAll("[data-lane-mark-of]").length).toBeGreaterThan(1);
   expect(phone.container.querySelector(".flow-seats")?.getAttribute("aria-hidden")).toBe("true");
   expect(phone.container.querySelector("[data-flow-seat-pill]")).toBeNull();
   fireEvent.click(phone.container.querySelector<HTMLButtonElement>('[data-turn-seat="m"] button')!);
-  const controls = phone.container.querySelector(".flow-head-controls");
+  const controls = phone.container.querySelector("[data-flow-controls]");
   expect(controls).not.toBeNull();
   expect(controls!.querySelector("[data-flow-seat-pill]")).not.toBeNull();
   expect(phone.container.querySelector("[data-lane-head]")?.hasAttribute("data-seat-active")).toBe(true);
@@ -460,17 +494,6 @@ test("two placements of one model keep the aggregate row figures, uniform role m
   expect(has("2")).toBe(true);
   expect(has("3")).toBe(true);
   expect(container.querySelector("[data-flow-seat-pill]")).toBeNull();
-});
-
-test("agent rows stay static when no timeline renders beneath them", async () => {
-  const fixture: Work = { ...work([], "v1"), seats: [seat("o", "owner"), seat("m", "member")],
-    working: [{ seat: "m", run: "R1", from: at(1), to: at(2) }] };
-  read.work.mockImplementation(async () => fixture);
-  const { container } = render(page(client(), <TurnWork embedded inTray turnKey="t" head={head("v1", 2)} records={records}
-    open={EVERYONE} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={none} task={task} onFollow={none} />));
-  await waitFor(() => expect(container.querySelector("[data-turn-seats]")).not.toBeNull());
-  expect(container.querySelector("[data-turn-flow]")).toBeNull();
-  expect(container.querySelector("[data-turn-seats] button")).toBeNull();
 });
 
 test("a timeline without an agent list keeps the dropdown filter for both axes", async () => {
@@ -607,14 +630,14 @@ test("embedded and standalone work keep their totals when opened and label the s
   expect(flow.previousElementSibling?.hasAttribute("data-turn-seats")).toBe(true);
   expect(flow.querySelectorAll("[data-turn-job]").length).toBeGreaterThan(0);
   // Embedded in a result card, its head line opens and closes it, and lights when pointed at.
-  expect(container.querySelector("[data-turn-work-head]")?.className).toContain("hover:bg-(--card-hover)");
+  expect(container.querySelector("[data-turn-work-head]")?.className).toContain("hover:bg-(--hover)");
   fireEvent.click(container.querySelector("[data-turn-work-head]")!);
   expect(set).toHaveBeenLastCalledWith("t", null);
   // Where no result has come to embed it in, it stands on its own and folds the same until a press opens it.
   const loose = render(ui(null, false));
   await waitFor(() => expect(loose.container.querySelector("[data-turn-work-head]")?.getAttribute("aria-expanded")).toBe("false"));
   expect(loose.container.querySelector("[data-turn-work]")?.hasAttribute("data-turn-work-folded")).toBe(true);
-  expect(loose.container.querySelector("[data-turn-work-head]")?.className).toContain("aria-expanded:hover:bg-(--card-hover)");
+  expect(loose.container.querySelector("[data-turn-work-head]")?.className).toContain("aria-expanded:hover:bg-(--hover)");
   const looseSummary = () => loose.container.querySelector("[data-turn-work-head]")?.textContent;
   const folded = looseSummary();
   expect(folded).toContain("turns.untilResult");

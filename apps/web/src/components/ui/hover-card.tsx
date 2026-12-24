@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type PointerEvent, type RefObject }
 import { useSurfaceDocument } from "@/lib/surface";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 
-/* Hallmark · component: hover card · genre: modern-minimal · theme: the app's own tokens (bg-lit, lit-line, ink, muted)
+/* Hallmark · component: hover card · genre: modern-minimal · theme: the app's own tokens (bg-surface, lit-line, ink, muted)
  * states: resting (a task reference opens after REST_MS) · open · on the way to it (other cards wait) · leaving (closes after LEAVE_MS)
  */
 
@@ -19,6 +19,11 @@ const REST_MS = 300;
 const LEAVE_MS = 180;
 type Point = { x: number; y: number };
 type Box = { left: number; top: number; right: number; bottom: number };
+/** The box a card draws and receives pointer input on right now, including while its frame moves. */
+const boxOf = (element: HTMLElement): Box => {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  return { left, top, right: left + width, bottom: top + height };
+};
 /** Whether `point` is in `box`, its edge included. */
 const inBox = (box: Box, point: Point) => point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom;
 /** Pointer coordinates and open cards belong to the document that draws them (including a conversation's own window). */
@@ -29,9 +34,9 @@ function pointerState(at: Document): PointerState {
   if (!state) { state = { cards: [], from: null, last: null, waiting: null }; pointers.set(at, state); }
   return state;
 }
-const on = (each: HTMLElement, point: Point) => each.style.visibility !== "hidden" && inBox(each.getBoundingClientRect(), point);
+const on = (each: HTMLElement, point: Point) => each.style.visibility !== "hidden" && inBox(boxOf(each), point);
 const inside = (point: Point, cards: HTMLElement[]) => cards.some((each) => {
-  const box = each.getBoundingClientRect();
+  const box = boxOf(each);
   return each.style.visibility !== "hidden" && point.x > box.left && point.x < box.right && point.y > box.top && point.y < box.bottom;
 });
 /** Where the pointer rested on the reference, kept fixed while it travels to the card. */
@@ -46,9 +51,9 @@ export function onTheWay(point: Point, at = document): boolean {
   const { cards, from } = pointerState(at);
   const card = cards.at(-1);
   if (!card?.isConnected || !from || card.style.visibility === "hidden") return false;
-  const box = card.getBoundingClientRect();
+  const box = boxOf(card);
   // A card not yet laid out (or with nothing in it) is not somewhere to go.
-  if (!box.width || !box.height) return false;
+  if (box.right <= box.left || box.bottom <= box.top) return false;
   if (inBox(box, point)) return true;
   // Where it left is under the card now: there is no way to it to keep.
   if (inBox(box, from)) return false;
@@ -95,13 +100,15 @@ export function onReaderMove(run: () => void) {
   return useViewStore.subscribe((state, before) => { if (storedReaderTask(state) !== storedReaderTask(before)) run(); });
 }
 /** The shared hover lifecycle for task references and ancestor previews. */
-export function useHoverCardInteraction<T extends HTMLElement>({ enabled, shown, card, open, close }: {
+export function useHoverCardInteraction<T extends HTMLElement>({ enabled, shown, card, canOpen, open, close }: {
   enabled: boolean; shown: boolean; card: RefObject<HTMLElement | null>;
+  canOpen?: (anchor: T) => boolean;
   open: (anchor: T) => void; close: () => void;
 }) {
   const at = useSurfaceDocument();
-  const latest = useRef({ open, close, shown });
-  latest.current = { open, close, shown };
+  const latest = useRef({ canOpen, open, close, shown });
+  latest.current = { canOpen, open, close, shown };
+  const openedFrom = useRef<T | null>(null);
   const pending = useRef<() => void>(() => {});
   const cancel = () => { pending.current(); pending.current = () => {}; };
   const later = (run: () => void, ms: number) => { cancel(); const timer = setTimeout(run, ms); pending.current = () => clearTimeout(timer); };
@@ -112,6 +119,18 @@ export function useHoverCardInteraction<T extends HTMLElement>({ enabled, shown,
   };
   useEffect(() => { const stop = onReaderMove(shut); return () => { stop(); cancel(); }; }, []);
   useEffect(() => { if (!enabled) cancel(); }, [enabled]);
+  // A trigger's visible label can change while its preview is open.
+  useLayoutEffect(() => {
+    const target = openedFrom.current;
+    if (!shown || !target || !latest.current.canOpen) return;
+    const validate = () => {
+      if (latest.current.canOpen?.(target) === false) shut();
+    };
+    const observer = new MutationObserver(validate);
+    observer.observe(target, { subtree: true, childList: true, characterData: true, attributes: true });
+    validate();
+    return () => observer.disconnect();
+  }, [shown, at]);
   useEffect(() => {
     if (!shown) return;
     const moved = (event: Event) => { if (!card.current?.contains(event.target as Node)) shut(); };
@@ -122,11 +141,18 @@ export function useHoverCardInteraction<T extends HTMLElement>({ enabled, shown,
     cancel,
     handlers: enabled ? {
       onPointerEnter: (event: PointerEvent<T>) => {
-        if (event.pointerType !== 'mouse') return;
+        const target = event.currentTarget;
+        if (event.pointerType !== 'mouse' || canOpen?.(target) === false) return;
         cancel();
         if (latest.current.shown) return;
-        const target = event.currentTarget, point = { x: event.clientX, y: event.clientY };
-        const show = () => { cancel(); pointerOn(point, at); latest.current.open(target); };
+        const point = { x: event.clientX, y: event.clientY };
+        const show = () => {
+          cancel();
+          if (latest.current.canOpen?.(target) === false) return;
+          openedFrom.current = target;
+          pointerOn(point, at);
+          latest.current.open(target);
+        };
         if (!waitOnTheWay(point, show, at)) later(show, REST_MS);
       },
       onPointerLeave: leave,

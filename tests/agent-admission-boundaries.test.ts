@@ -1,17 +1,20 @@
+import { modelListFor } from '@alpacawork/contract';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, type AdapterDescription } from '@alpacawork/contract/agent-adapters';
+import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, defaultParamKeys, type AdapterDescription } from '@alpacawork/contract/agent-adapters';
 import { SYSTEM_VARIABLE_NAMES } from '@alpacawork/contract/agent-variables';
-import { defaultAgentSetting, compileAgentSetting, agentSettingSchemaFor, agentSettingsSchema, type AgentSetting } from '@alpacawork/contract/agent-settings';
+import { compileAgentSetting, agentSettingSchemaFor, agentSettingsSchema, type AgentSetting } from '@alpacawork/contract/agent-settings';
+import { defaultAgentSetting } from './helpers/agent-settings.ts';
 import { prepareAgentLaunch, prepareCoordinatorLaunch, InvalidLaunchAdmission, ConversationAdapterMismatch,
-  agentLaunchSchema, agentInvocationSchema, type LaunchAdmission } from '@alpacawork/contract/agent-launch';
+  agentLaunchSchema, type LaunchAdmission } from '@alpacawork/contract/agent-launch';
 import { resolveAgentSelection, SelectionRequired, InvalidAgentSelection, type SelectionProblem } from '@alpacawork/contract/agent-selection';
-import { parseLaunchOptions, resolveLaunchOptions, resolveLaunchArgv, MissingOptionValue, InvalidLaunchOptions } from '@alpacawork/contract/launch-options';
+import { parseLaunchOptions, resolveLaunchArgv, MissingOptionValue, InvalidLaunchOptions } from '@alpacawork/contract/launch-options';
+import { resolveLaunchOptions } from './helpers/launch-options.ts';
 const path = '/synthetic/bin';
 const edited = (params: Record<string, string[]>, start: string, resume = start): AgentSetting =>
   ({ params: { model: [], ...params }, options: { base: 'a'.repeat(64), start, resume } });
-const compiledCodex = () => compileAgentSetting('codex', defaultAgentSetting('codex'));
+const compiledCodex = () => compileAgentSetting('codex', defaultAgentSetting('codex'), modelListFor({}, 'codex', 'codex'));
 const problem = (call: () => unknown): SelectionProblem => {
   let result: SelectionProblem | undefined;
   assert.throws(call, (error: unknown) => {
@@ -57,7 +60,7 @@ for (const [name, prepare] of [['agent', prepareAgentLaunch], ['coordinator', pr
     for (const previous of [{ adapter: 'codex', values: { effort: 'deleted' } }, null, undefined])
       assert.throws(() => prepare(compiled, { mode: 'start', path, previous } as LaunchAdmission), InvalidLaunchAdmission);
     const { launch } = prepare(compiled, { mode: 'start', path });
-    assert.equal(launch.values.effort, 'high');
+    assert.equal(launch.values.effort, 'low');
     assert.equal(prepare(compiled, { mode: 'start', path, explicit: { fast: null } }).launch.values.fast, null);
   });
   test(`resume (${name}): retain actual previous values/null and refuse the wrong adapter`, () => {
@@ -77,7 +80,7 @@ for (const [name, prepare] of [['agent', prepareAgentLaunch], ['coordinator', pr
 
 for (const reason of ['removed', 'unused'] as const) for (const value of ['x', null])
   test(`recovery ${reason}, previous=${value}: new conversation required; null is not permission to delete history`, () => {
-    const compiled = compileAgentSetting('copilot', edited(reason === 'removed' ? {} : { extra: ['x'] }, 'literal'));
+    const compiled = compileAgentSetting('copilot', edited(reason === 'removed' ? {} : { extra: ['x'] }, 'literal'), undefined);
     const previous = { adapter: 'copilot' as const, values: { extra: value } };
     const issue = problem(() => prepareAgentLaunch(compiled, { mode: 'resume', path, previous }));
     assert.deepEqual(issue, { key: 'extra', previous: value, candidates: [], reason, recovery: 'new_conversation' });
@@ -87,7 +90,7 @@ for (const reason of ['removed', 'unused'] as const) for (const value of ['x', n
   });
 for (const [old, reason] of [['gone', 'invalid_value'], [null, 'null_required']] as const)
   test(`recovery ${reason}: caller can select an existing value and resume`, () => {
-    const compiled = compileAgentSetting('copilot', edited({ extra: ['x'] }, '--extra {extra}'));
+    const compiled = compileAgentSetting('copilot', edited({ extra: ['x'] }, '--extra {extra}'), undefined);
     const previous = { adapter: 'copilot' as const, values: { extra: old } };
     const issue = problem(() => prepareAgentLaunch(compiled, { mode: 'resume', path, previous }));
     assert.deepEqual(issue, { key: 'extra', previous: old, candidates: ['x'], reason, recovery: 'select_value' });
@@ -107,7 +110,7 @@ for (const id of BUILTIN_ADAPTER_IDS) for (const mode of ['start', 'resume'] as 
         assert.ok(validated.error!.issues.some(issue => issue.path.join('.') === `options.${mode}` && issue.message.includes(variable)));
       } else {
         assert.equal(validated.success, true);
-        const compiled = compileAgentSetting(id, setting);
+        const compiled = compileAgentSetting(id, setting, modelListFor({}, id, id));
         const admission: LaunchAdmission = mode === 'start' ? { mode, path } :
           { mode, path, previous: { adapter: id, values: resolveAgentSelection(compiled).values } };
         const { launch } = prepareAgentLaunch(compiled, admission);
@@ -121,10 +124,10 @@ test('system supply validation does not require protocol flags or session/result
   for (const id of BUILTIN_ADAPTER_IDS) {
     const setting = defaultAgentSetting(id);
     // Retain optional params used by hidden without; remove only system/protocol references.
-    const source = Object.keys(setting.params).map(key => `[{${key}}]`).join(' ');
+    const source = defaultParamKeys(id).map(key => `[{${key}}]`).join(' ');
     setting.options = { base: 'b'.repeat(64), start: source, resume: source };
     assert.equal(agentSettingSchemaFor(id).safeParse(setting).success, true);
-    const compiled = compileAgentSetting(id, setting);
+    const compiled = compileAgentSetting(id, setting, modelListFor({}, id, id));
     const fresh = prepareAgentLaunch(compiled, { mode: 'start', path }).launch;
     const resumed = prepareAgentLaunch(compiled, { mode: 'resume', path, previous: { adapter: id, values: fresh.values } }).launch;
     for (const launch of [fresh, resumed]) {
@@ -145,7 +148,7 @@ for (const id of BUILTIN_ADAPTER_IDS) test(`internal env rejection ${id}: config
   const setting = defaultAgentSetting(id); setting.env = ['CODEX_SQLITE_HOME'];
   const saved = agentSettingSchemaFor(id).safeParse(setting);
   assert.equal(saved.success, false); assert.ok(saved.error!.issues.some(issue => issue.path.join('.') === 'env.0'));
-  const compiled = compileAgentSetting(id, defaultAgentSetting(id));
+  const compiled = compileAgentSetting(id, defaultAgentSetting(id), modelListFor({}, id, id));
   compiled.setting.env = ['CODEX_SQLITE_HOME']; // Simulate an unvalidated/mutated caller; no environment values are read.
   for (const prepare of [prepareAgentLaunch, prepareCoordinatorLaunch])
     assert.throws(() => prepare(compiled, { mode: 'start', path }), (error: unknown) =>

@@ -3,6 +3,7 @@ import { useRef } from "react";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { useReaderReportPosition } from "../src/features/reader/reading-position";
 import { glide, scrollReport } from "../src/features/reader/scroll-report";
+import { subscribeScroll } from "../src/lib/scroll-hub";
 
 // A jump's goal can move while it glides (on a phone, the reading header leaves as the column scrolls down, and the
 // row's scroll-margin shrinks with it). The glide must bend toward the new goal and stop on it, never end on the old
@@ -82,6 +83,31 @@ test("a short History can bring an older report to the top without losing the po
   const landed = vi.fn();
   scrollReport(report, "start", landed);
   for (let n = 0; frames.length && n < 150; n++) frames.shift()!(1000 + n * 1000 / 60);
+
+  expect(report.getBoundingClientRect().top).toBe(0);
+  expect(landed).toHaveBeenCalledOnce();
+});
+
+test("a reduced-motion jump lands below the header as it stands after scrolling", () => {
+  const frames: FrameRequestCallback[] = [];
+  const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => frames.push(callback));
+  const motion = vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+  const area = document.createElement("div"), report = document.createElement("div");
+  area.setAttribute("data-reader-content", "");
+  area.style.scrollPaddingTop = "57px";
+  area.append(report);
+  document.body.append(area);
+  Object.defineProperties(area, { scrollHeight: { value: 1000 }, clientHeight: { value: 400 } });
+  report.getBoundingClientRect = () => new DOMRect(0, 150 - area.scrollTop, 300, 80);
+  const unsubscribe = subscribeScroll(area, () => { area.style.scrollPaddingTop = "0px"; }, "write");
+  onTestFinished(() => { unsubscribe(); frame.mockRestore(); motion.mockRestore(); area.remove(); });
+
+  const landed = vi.fn();
+  scrollReport(report, "start", landed);
+  frames.shift()!(1000);
+  // The browser emits the scroll event before the next frame, which the header handles through the scroll hub.
+  area.dispatchEvent(new Event("scroll"));
+  for (let n = 1; frames.length && n < 10; n++) frames.shift()!(1000 + n * 16);
 
   expect(report.getBoundingClientRect().top).toBe(0);
   expect(landed).toHaveBeenCalledOnce();

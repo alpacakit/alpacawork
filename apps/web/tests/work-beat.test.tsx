@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { startWorkBeat } from "@/lib/work-beat";
+import { stylesheet } from "./stylesheet";
 
 const BEAT = 3400;
 /** A sign of work as the sheet starts it: paused at its start. */
-const motion = (animationName: string) => {
+const motion = (animationName: string, endTime = Infinity) => {
   const animation = { animationName, playState: "paused", currentTime: 0 as number | null,
+    effect: { getComputedTiming: () => ({ endTime }) },
     play() { animation.playState = "running"; }, pause() { animation.playState = "paused"; } };
   return animation;
 };
@@ -43,15 +45,24 @@ test("the signs of work move together for a beat and stand as long, and leave ot
   expect(states()).toEqual(["running", "running"]);
 });
 
-test("a sign that appears during a beat joins it where the others are", () => {
-  const mark = motion("mark-weave-turn");
-  const { state, doc } = page(mark);
-  vi.advanceTimersByTime(1000);
-  const late = motion("mark-weave-turn");
-  state.motions = [mark, late];
-  doc.dispatchEvent(Object.assign(new Event("animationstart"), { animationName: "mark-weave-turn" }));
-  expect(late.playState).toBe("running");
-  expect(late.currentTime).toBe(1000);
+test("the beat plays every motion the sheet leaves paused for it", () => {
+  const signs = [...stylesheet.matchAll(/--animate-[a-z-]+:\s*([a-z-]+)[^;]*\binfinite paused;/g)].map(match => motion(match[1]!));
+  page(...signs);
+  expect(signs.length).toBeGreaterThan(0);
+  expect(signs.filter(sign => sign.playState !== "running").map(sign => sign.animationName)).toEqual([]);
+});
+
+test("a motion shorter than the beat is not started over by a sign that appears after its end", () => {
+  const short = motion("passing-light", 1800);
+  const { state, doc } = page(short);
+  short.playState = "finished";
+  vi.advanceTimersByTime(2000);
+  const again = motion("passing-light", 1800), mark = motion("motion-pulse");
+  state.motions = [short, again, mark];
+  doc.dispatchEvent(Object.assign(new Event("animationstart"), { animationName: "motion-pulse" }));
+  expect([short.playState, again.playState, mark.playState]).toEqual(["finished", "paused", "running"]);
+  vi.advanceTimersByTime(BEAT * 2 - 2000);
+  expect([short.playState, again.playState]).toEqual(["running", "running"]);
 });
 
 test("no beat comes while another app is in use; the page in use again starts one", () => {

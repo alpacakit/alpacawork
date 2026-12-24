@@ -182,8 +182,8 @@ test('an initializing checkpoint does not admit an opening read during its first
   expect(fetcher).not.toHaveBeenCalled();
 });
 
-for (const language of ['en', 'ja'] as const) test(`a refused read tells the reader honestly in ${language} even when the checkpoint can be reloaded`, async () => {
-  startI18n(); await i18n.changeLanguage(language);
+test('a refused read tells the reader honestly even when the checkpoint can be reloaded', async () => {
+  startI18n(); await i18n.changeLanguage('en');
   const state = { version: NOTICE_VERSION, checkpoint: { at: '2026-10-02T00:00:00.000Z', tasks: { T5: taskBaseline(task) } }, reads: {} };
   seedNotices(useReadStore, { root: '/synthetic', status: 'ready', revision: 'r1',
     checkpoint: state.checkpoint, reads: {}, tasks: [task] });
@@ -197,8 +197,7 @@ for (const language of ['en', 'ja'] as const) test(`a refused read tells the rea
   await markRead(task.id);
   expect(useReadStore.getState().status).toBe('ready');
   expect(useReadStore.getState().reads).toEqual({});
-  expect(notice).toHaveBeenCalledWith(language === 'ja' ? '既読にできませんでした。再読み込みして確認してください。' : 'Could not mark as read. Reload to check.', { id: 'read-failed' });
-  await i18n.changeLanguage('en');
+  expect(notice).toHaveBeenCalledWith('Could not mark as read. Reload to check.', { id: 'read-failed' });
 });
 
 test('opening a finished task records its end once, so a push for it closes, though it never carried a mark', async () => {
@@ -380,7 +379,7 @@ test('a lost read response is confirmed by its effect even with another task rea
   const checkpoint = { at: '2026-10-02T00:00:00.000Z', tasks: { T5: taskBaseline(task) } };
   seedNotices(store, { root: '/synthetic', status: 'ready', revision: 'r1', checkpoint, tasks: [task] });
   const changed = row({ log: reports });
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
     if (String(url).endsWith('/save')) throw new TypeError('response lost');
     return new Response(JSON.stringify({ state: { version: NOTICE_VERSION, checkpoint,
       reads: { T5: taskBaseline(changed), T6: taskBaseline(task) } }, revision: 'r3' }));

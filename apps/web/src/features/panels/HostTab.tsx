@@ -5,11 +5,15 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { heaviestText, memoryFreePercent, type HostEpisode, type HostKind, type HostStatus } from "@alpacawork/contract";
 import { formatAutomationRunTitle, isAutomationRun, isCoordinatorRun, type RunRole } from "@alpacawork/contract/run";
-import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
+import { SettingList } from "@/components/settings/SettingList";
+import { SETTING_HEADING, SettingSection } from "@/components/settings/SettingSection";
+import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
+import { SETTING_ROW_SIZE } from "@/components/settings/SettingRow";
 import { useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
-import { episodeReasons, formatGigabytes, formatPercent, formatVramUsed, gpuModels, spanMinutes, sparkShape, type SparkPoint } from "@/domain/host";
+import { episodeReasons, formatGigabytes, formatPercent, formatVramCapacity, gpuModels, spanMinutes, sparkShape, type SparkPoint } from "@/domain/host";
 import { calendarDayOffset, formatCalendarDate, formatClock } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useMoveToTask } from "./use-move-to-task";
@@ -24,6 +28,9 @@ const HOUR = 3_600_000;
 const SAMPLE = 10_000;
 const iso = (at: number) => new Date(at).toISOString();
 
+/** Three tiles to a line where the page has room for a value and its whole beside it, else two. */
+const TILES = "grid grid-cols-3 gap-2 @max-[36rem]/host-tiles:grid-cols-2";
+
 /**
  * Settings > Resources: is this machine keeping up, what is heavy now, and when was it tight before.
  * Read-only; the server samples every 10 s and this tab reads again at the same pace while it is open.
@@ -33,9 +40,25 @@ export function HostTab() {
   const root = useWorkspaceInfo((info) => info.root);
   const status = useQuery({ ...resources.hostStatus(root), enabled: !!root });
   if (status.isError && !status.data) return <ReadFailure what={t("host.loadError")} error={status.error} retry={() => void status.refetch()} />;
-  if (!status.data) return <RegionSkeleton shape="host" />;
+  if (!status.data) return <HostPlaceholder />;
   if (!status.data.supported) return <Message tone="info" title={t("host.unsupported", { platform: status.data.platform })} description={t("host.unsupportedHint")} />;
   return <Measured status={status.data} />;
+}
+
+/** The tab still being read: its frames and headings as the read ones stand, its rows drawn as other settings lists' are. */
+function HostPlaceholder() {
+  const { t } = useTranslation("panels");
+  return <div>
+    {/* The room of how the PC stands and what it is. */}
+    <div className="h-15" />
+    <div className="@container/host-tiles"><div className={TILES}>
+      {[0, 1, 2, 3].map(tile => <div key={tile} className={cn("h-23 rounded-box border border-line", tile === 3 && lastSpan(4))} />)}
+    </div></div>
+    {[{ title: t("host.heavy"), rows: 2 }, { title: t("host.episodes"), rows: 1 }].map(({ title, rows }) => <div key={title} className="mt-8">
+      <h2 className={cn("m-0", SETTING_HEADING)}>{title}</h2>
+      <SettingPlaceholder className="mt-2"><RegionSkeleton shape="settingRows" rows={rows} /></SettingPlaceholder>
+    </div>)}
+  </div>;
 }
 
 type Sample = NonNullable<Measured["sample"]>;
@@ -52,11 +75,17 @@ function Measured({ status }: { status: Measured }) {
   const gpus = sample?.gpus ?? [];
   return (
     <div data-host-status>
-      {current
-        ? <Message tone="caution" size="line" live className="mb-1" title={t("host.tight")}
-          description={t("host.since", { time: formatClock(iso(current.start)), minutes: spanMinutes(current.start, now) })} />
-        : !status.error && <p role="status" className="m-0 text-lg font-semibold">{t("host.calm")}</p>}
-      {facts && <p className="m-0 mb-3 truncate text-xs text-muted">
+      {/* How the machine stands, and at the line's right end when that was measured. */}
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        {current
+          ? <Message tone="caution" size="line" live title={t("host.tight")}
+            description={t("host.since", { time: formatClock(iso(current.start)), minutes: spanMinutes(current.start, now) })} />
+          : !status.error && <p role="status" className="m-0 flex items-baseline gap-2 text-lg font-semibold text-done">
+            <TextMark><Icon name="done" className="size-5" /></TextMark>{t("host.calm")}</p>}
+        {!status.error && sample && <p className="m-0 ms-auto text-xs text-soft tabular-nums">
+          {t("host.updated", { time: new Date(sample.at).toLocaleTimeString(i18n.language, { hour: "numeric", minute: "2-digit", second: "2-digit", hourCycle: "h23" }) })}</p>}
+      </div>
+      {facts && <p className="m-0 mb-3 text-xs text-muted [overflow-wrap:anywhere] [word-break:auto-phrase]">
         {[t("host.facts", { hostname: facts.hostname, cores: facts.cores, memory: formatGigabytes(facts.memoryBytes, locale) }),
           ...gpus.length ? [gpuModels(gpus)] : []].join(" · ")}</p>}
       {!sample ? <Message tone="waiting" size="line" live title={t("host.firstSample")} /> : <>
@@ -64,10 +93,7 @@ function Measured({ status }: { status: Measured }) {
         <Heavy sample={sample} models={models} />
       </>}
       <Episodes episodes={status.episodes} now={now} limits={limits} models={models} open={openEpisode} setOpen={setOpenEpisode} />
-      {status.error ? <Message tone="error" size="line" className="mt-4" title={t("host.error", { error: errorText(apiError(status.error)) })} />
-        : <p className="mt-4 mb-0 text-xs text-soft">
-          {sample ? t("host.updated", { time: new Date(sample.at).toLocaleTimeString(i18n.language, { hour: "numeric", minute: "2-digit", second: "2-digit", hourCycle: "h23" }) }) : ""}
-        </p>}
+      {status.error && <Message tone="error" size="line" className="mt-4" title={t("host.error", { error: errorText(apiError(status.error)) })} />}
     </div>
   );
 }
@@ -90,7 +116,7 @@ function Tiles({ status, sample, now }: { status: Measured; sample: Sample; now:
   const tight = new Set<HostKind>(status.tight);
   const window = { from: now - HOUR, to: now };
   const gpus = sample.gpus;
-  const tiles: ReactNode[] = [
+  const tiles = [
     <Tile key="cpu" label={t("host.cpu")} value={formatPercent(sample.cpu, locale)} tight={tight.has("cpu")}
       chart={<Spark points={status.history.map((point) => ({ at: point.at, value: point.cpu }))} window={window}
         line={limits.cpu} tightBelow={false} step={SAMPLE} live tight={tight.has("cpu")} />} />,
@@ -103,17 +129,16 @@ function Tiles({ status, sample, now }: { status: Measured; sample: Sample; now:
       tight={tight.has("disk")}
       chart={<Bar share={100 * (1 - sample.disk.freeBytes / sample.disk.totalBytes)} tick={100 * (1 - limits.diskFreeBytes / sample.disk.totalBytes)}
         tight={tight.has("disk")} className="mt-2" />} />,
-    <Tile key="runs" label={t("host.runs")} tight={false}
-      value={<>{sample.runs.length}{parallel !== null && <span className="text-sm font-normal text-muted"> / {parallel}</span>}</>}
+    <Tile key="runs" label={t("host.runs")} tight={false} className={lastSpan(gpus.length + 4)}
+      value={sample.runs.length} side={parallel !== null ? `/ ${parallel}` : undefined}
       chart={parallel !== null && <Bar share={100 * sample.runs.length / parallel} className="mt-2" />} />,
   ];
-  const span = lastSpan(tiles.length);
   return (
     // Three to a line where the page has room for a value and its whole beside it ("178 GB / 915 GB"), else two: asked of
     // the page's width, which Settings' side list narrows on a computer as a phone's screen does.
     <div className="@container/host-tiles">
-      <div className="grid grid-cols-3 gap-2 @max-[36rem]/host-tiles:grid-cols-2">
-        {tiles.map((tile, index) => index === tiles.length - 1 && span ? <div key="last" className={cn("grid", span)}>{tile}</div> : tile)}
+      <div className={TILES}>
+        {tiles}
       </div>
     </div>
   );
@@ -133,28 +158,37 @@ function GpuTile({ gpu, runs, label }: { gpu: Gpu; runs: Sample["runs"]; label: 
     const owner = user.taskId ?? (run ? runName(run, t) : user.runId !== null ? t("ui:role.coordinator") : null);
     return [owner, user.name, formatGigabytes(user.memoryBytes, locale)].filter(Boolean).join(" ");
   }) ?? [];
+  const capacity = gpu.memory && formatVramCapacity(gpu.memory, locale);
   return <Tile label={label} value={formatPercent(gpu.utilization, locale)} tight={false} gpu={gpu.id} note={holders}
-    chart={gpu.memory && <div className="mt-2.5">
-      <div className="truncate text-xs tabular-nums"><span className="text-muted">{t("host.vram")}</span> {formatVramUsed(gpu.memory, locale)}</div>
+    chart={gpu.memory && capacity && <div className="mt-2">
+      <div className="flex flex-wrap items-baseline gap-x-1 text-xs tabular-nums">
+        <span className="whitespace-nowrap"><span className="text-muted">{t("host.vram")}</span> {capacity.used}</span>{' '}
+        <span className="whitespace-nowrap">/ {capacity.total}</span>
+      </div>
       <Bar share={100 * gpu.memory.usedBytes / gpu.memory.totalBytes} className="mt-1" />
     </div>} />;
 }
 
 /** One measure's frame; while its measure is `tight` it takes the warning colour and a mark, so the problem is seen and heard. */
-function Tile({ label, value, side, tight, chart, note = [], gpu }: { label: string; value: ReactNode; side?: string; tight: boolean;
-  chart?: ReactNode; note?: readonly string[]; gpu?: string }) {
+function Tile({ label, value, side, tight, chart, note = [], gpu, className }: { label: string; value: ReactNode; side?: string; tight: boolean;
+  chart?: ReactNode; note?: readonly string[]; gpu?: string; className?: string }) {
   const { t } = useTranslation("panels");
   return (
     <div data-host-meter data-host-gpu={gpu} data-tight={tight || undefined}
-      className={cn("flex min-w-0 flex-col rounded-lg border px-3 pt-2 pb-2.5", tight ? "border-warn bg-strain" : "border-line")}>
-      <span className={cn("flex min-w-0 items-baseline gap-1 text-xs", tight ? "text-warn" : "text-muted")}>
-        {tight && <TextMark><Icon name="caution" className="size-3.5 shrink-0" /></TextMark>}
-        <span data-host-label className="truncate">{label}</span>
-        {tight && <span className="sr-only">{t("host.tight")}</span>}</span>
-      <span className={cn("truncate text-xl font-semibold tabular-nums", tight && "text-warn")}>{value}
-        {side && <span className="ml-1.5 text-sm font-normal text-muted">{side}</span>}</span>
-      {chart && <div className="mt-0.5">{chart}</div>}
-      {note.length > 0 && <div className="mt-1 flex flex-col text-xs text-muted">
+      className={cn("row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-box border px-3 py-2",
+        tight ? "border-warn bg-strain" : "border-line", className)}>
+      <div>
+        <span className={cn("flex min-w-0 items-baseline gap-1 text-xs", tight ? "text-warn" : "text-muted")}>
+          {tight && <TextMark><Icon name="caution" className="size-3.5 shrink-0" /></TextMark>}
+          <span data-host-label className="truncate">{label}</span>
+          {tight && <span className="sr-only">{t("host.tight")}</span>}</span>
+        <div className={cn("flex flex-wrap items-baseline gap-x-1.5 text-xl font-semibold tabular-nums", tight && "text-warn")}>
+          <span className="whitespace-nowrap">{value}</span>
+          {side && <>{" "}<span className="text-sm font-normal whitespace-nowrap text-muted">{side}</span></>}
+        </div>
+      </div>
+      {chart && <div className="row-start-2 self-end pt-0.5">{chart}</div>}
+      {note.length > 0 && <div className="row-start-3 mt-1 flex flex-col text-xs text-muted">
         {note.map((line, index) => <span key={index} title={line} className="truncate">{line}</span>)}</div>}
     </div>
   );
@@ -202,7 +236,6 @@ const runName = (
   : isAutomationRun(run) ? formatAutomationRunTitle(run.title, {
       preview: t("host.automationPreview"),
       previewFor: id => t("host.automationPreviewOf", { id }),
-      reviewFor: id => t("host.automationReviewOf", { id }),
     })
   : run.title;
 /** A Run's second line: who runs it and its heaviest command; a worker is named so two Runs of one Task can be told apart. */
@@ -212,17 +245,22 @@ function runDetail(run: { model: string | null; role: RunRole }, heaviest: strin
   return { short: text(model.short), full: text(model.full), model: run.model };
 }
 
+/** A row of this tab pressed as a whole: its own grid, the body's size. */
+const PRESSED = "row-press text-left text-base";
+
 /** One Run's row: its name, what it takes, and its second line; pressing it opens its Task. */
 function RunRow({ run, cpu, memory, detail, mark }: { run: { taskId: string | null; role: RunRole; title: string }; cpu: number | null; memory: number | null; detail: ReturnType<typeof runDetail>; mark?: string }) {
   const { t, i18n } = useTranslation("panels");
   const moveTo = useMoveToTask();
   return (
-    <Button variant="ghost" data-host-run={mark} onClick={() => { if (run.taskId !== null) moveTo(run.taskId); }}
-      className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-baseline justify-stretch gap-x-2.5 gap-y-0 rounded-none border-t border-line px-0 py-1.5 text-left text-base whitespace-normal">
-      <span className="truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
-      <span className="text-right tabular-nums">{formatPercent(cpu, i18n.language)} · {formatGigabytes(memory, i18n.language)}</span>
-      <span title={detail.full} aria-label={detail.full} className="col-span-2 truncate text-xs text-muted">{detail.model && <InlineAgentMark model={detail.model} />}{detail.short}</span>
-    </Button>
+    <div>
+      <button type="button" data-host-run={mark} onClick={() => { if (run.taskId !== null) moveTo(run.taskId); }}
+        className={cn(SETTING_ROW_SIZE, PRESSED, "grid grid-cols-[minmax(0,1fr)_auto] content-center items-baseline gap-x-2")}>
+        <span className="truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
+        <span className="text-right tabular-nums">{formatPercent(cpu, i18n.language)} · {formatGigabytes(memory, i18n.language)}</span>
+        <span title={detail.full} aria-label={detail.full} className="mt-type-close col-span-2 truncate text-sm text-muted">{detail.model && <InlineAgentMark model={detail.model} />}{detail.short}</span>
+      </button>
+    </div>
   );
 }
 
@@ -236,42 +274,41 @@ function Heavy({ sample, models }: { sample: Sample; models: readonly string[] }
   const top = sample.runs.slice(0, 3), rest = sample.runs.slice(3);
   const sum = (key: "cpu" | "memoryBytes") => rest.some(run => run[key] === null) ? null : rest.reduce((total, run) => total + run[key]!, 0);
   const columns = "grid-cols-[minmax(0,1fr)_3.25rem_4.5rem] items-baseline gap-x-2";
-  const row = cn("grid w-full border-t border-line py-1.5 text-left", columns);
+  const row = cn("grid content-center text-left", SETTING_ROW_SIZE, columns);
+  const still = cn(row, "row-inset");
   const numbers = (cpu: number | null, memory: number | null) => <>
     <span className="text-right tabular-nums">{formatPercent(cpu, i18n.language)}</span>
     <span className="text-right tabular-nums">{formatGigabytes(memory, i18n.language)}</span></>;
   const rows = [...top.map(run => ({ run, cpu: run.cpu, memory: run.memoryBytes })), { run: null, cpu: sample.outside.cpu, memory: sample.outside.memoryBytes }]
     .sort((a, b) => (b.cpu ?? -1) - (a.cpu ?? -1) || (b.memory ?? -1) - (a.memory ?? -1));
   return (
-    <section aria-labelledby="host-heavy">
-      <h3 className={cn("mt-8 mb-2 grid text-base font-semibold", columns)}>
-        <span id="host-heavy">{t("host.heavy")}</span>
-        <span className="text-right text-xs font-normal text-muted">{t("host.cpu")}</span>
-        <span className="text-right text-xs font-normal text-muted">{t("host.memoryColumn")}</span></h3>
-      {rows.map(({ run }) => {
-        if (!run) return <div key="outside" data-host-outside className={row}>
-          <span>{t("host.outside")}</span>
-          {numbers(sample.outside.cpu, sample.outside.memoryBytes)}
-          {sample.outside.names.length > 0 &&
-            <span className="col-span-3 truncate text-xs text-muted">{t("host.outsideNames", { names: sample.outside.names.join(" · ") })}</span>}
-        </div>;
-        const detail = runDetail(run, heaviestText(run.heaviest), t("host.worker"), models);
-        return <Button key={run.runId} variant="ghost" data-host-run={run.runId} onClick={() => { if (run.taskId !== null) moveTo(run.taskId); }}
-          className={cn(row, "justify-stretch gap-y-0 rounded-none px-0 text-base whitespace-normal")}>
-          <span className="truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
-          {numbers(run.cpu, run.memoryBytes)}
-          <span title={detail.full} aria-label={detail.full} className="col-span-3 truncate text-xs text-muted">{detail.short}</span>
-        </Button>;
-      })}
-      {rest.length > 0 && <div data-host-more className={cn(row, "text-sm text-muted")}>
-        <span>{t("host.moreRuns", { count: rest.length })}</span>{numbers(sum("cpu"), sum("memoryBytes"))}</div>}
-    </section>
+    <div className="mt-8">
+      <SettingSection id="host-heavy" title={t("host.heavy")}>
+        {/* What the two columns of numbers are. */}
+        <div className={cn("row-inset grid py-2 text-xs text-muted", columns)}>
+          <span /><span className="text-right">{t("host.cpu")}</span><span className="text-right">{t("host.memoryColumn")}</span></div>
+        {rows.map(({ run }) => {
+          if (!run) return <div key="outside" data-host-outside className={still}>
+            <span>{t("host.outside")}</span>
+            {numbers(sample.outside.cpu, sample.outside.memoryBytes)}
+            {sample.outside.names.length > 0 &&
+              <span className="mt-type-close col-span-3 truncate text-sm text-muted">{t("host.outsideNames", { names: sample.outside.names.join(" · ") })}</span>}
+          </div>;
+          const detail = runDetail(run, heaviestText(run.heaviest), t("host.worker"), models);
+          return <div key={run.runId}>
+            <button type="button" data-host-run={run.runId} onClick={() => { if (run.taskId !== null) moveTo(run.taskId); }}
+              className={cn(row, PRESSED)}>
+              <span className="truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
+              {numbers(run.cpu, run.memoryBytes)}
+              <span title={detail.full} aria-label={detail.full} className="mt-type-close col-span-3 truncate text-sm text-muted">{detail.short}</span>
+            </button>
+          </div>;
+        })}
+        {rest.length > 0 && <div data-host-more className={cn(still, "text-sm text-muted")}>
+          <span>{t("host.moreRuns", { count: rest.length })}</span>{numbers(sum("cpu"), sum("memoryBytes"))}</div>}
+      </SettingSection>
+    </div>
   );
-}
-
-function Heading({ id, title, note }: { id: string; title: string; note: string }) {
-  return <h3 id={id} className="mt-8 mb-2 flex items-baseline justify-between gap-2 text-base font-semibold">
-    {title}<span className="text-xs font-normal text-muted">{note}</span></h3>;
 }
 
 /** "Today 13:02" / "Yesterday 22:40" / "10/12 10:15" */
@@ -289,12 +326,13 @@ function Episodes({ episodes, now, limits, models, open, setOpen }: { episodes: 
   open: number | null; setOpen: (id: number | null) => void }) {
   const { t } = useTranslation("panels");
   return (
-    <section aria-labelledby="host-episodes">
-      <Heading id="host-episodes" title={t("host.episodes")} note={t("host.episodesNote")} />
-      {!episodes.length && <Message tone="empty" size="line" icon="history" className="border-t border-line py-2" title={t("host.noEpisodes")} description={t("host.noEpisodesHint")} />}
-      {episodes.map((episode) => <Episode key={episode.id} episode={episode} now={now} limits={limits}
-        models={models} open={open === episode.id} onToggle={() => setOpen(open === episode.id ? null : episode.id)} />)}
-    </section>
+    <div className="mt-8">
+      <SettingSection id="host-episodes" title={t("host.episodes")} note={t("host.episodesNote")}>
+        {!episodes.length && <div className="row-inset py-3"><Message tone="empty" size="line" icon="history" title={t("host.noEpisodes")} description={t("host.noEpisodesHint")} /></div>}
+        {episodes.map((episode) => <Episode key={episode.id} episode={episode} now={now} limits={limits}
+          models={models} open={open === episode.id} onToggle={() => setOpen(open === episode.id ? null : episode.id)} />)}
+      </SettingSection>
+    </div>
   );
 }
 
@@ -308,15 +346,17 @@ function Episode({ episode, now, limits, models, open, onToggle }: { episode: Ho
   const who = [t("host.runCount", { count: episode.runs.length }),
     ...episode.runs.slice(0, 3).map((run) => [run.taskId ?? runName(run, t), run.heaviest].filter(Boolean).join(" "))].join(" · ");
   return (
-    <div data-host-episode={episode.id} className={cn("border-t border-line", open && "-mx-6 bg-hover px-6 pb-3 narrow:-mx-4.5 narrow:px-4.5")}>
-      <Button variant="ghost" aria-expanded={open} onClick={onToggle}
-        className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-baseline justify-stretch gap-x-2.5 gap-y-0 rounded-none px-0 py-2 text-left text-base whitespace-normal hover:bg-transparent">
+    <div data-host-episode={episode.id} className={cn(open && "pb-3")}>
+      <button type="button" aria-expanded={open} onClick={onToggle}
+        className={cn(SETTING_ROW_SIZE, PRESSED, "grid grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-2")}>
         <span className="truncate whitespace-nowrap tabular-nums">{span}</span>
-        <span aria-hidden className="text-xs text-soft">{open ? "⌄" : "›"}</span>
-        <span className="col-span-2 truncate text-sm text-muted">
+        <span className="row-span-2 flex"><DisclosureChevron open={open} /></span>
+        <span className="mt-type-close truncate text-sm text-muted">
           <span className={episode.end === null ? "text-warn" : "text-ink"}>{reasons}</span> · {who}</span>
-      </Button>
-      {open && <EpisodeDetail episode={episode} now={now} limits={limits} models={models} />}
+      </button>
+      <DisclosureBody open={open} release swap="">
+        <EpisodeDetail episode={episode} now={now} limits={limits} models={models} />
+      </DisclosureBody>
     </div>
   );
 }
@@ -332,7 +372,8 @@ function EpisodeDetail({ episode, now, limits, models }: { episode: HostEpisode;
     value: kind === "cpu" ? row.cpuMax : row.memoryFreeMin }));
   const end = episode.end ?? now;
   return (
-    <div className="mt-1">
+    <div className="ms-6 mt-1">
+      <div className="row-inset">
       {kind !== "disk" && minutes.data && <>
         <Spark points={points} window={{ from: minutes.data.from, to: minutes.data.to }} line={kind === "cpu" ? limits.cpu : limits.memoryFreePercent}
           tightBelow={kind === "memory"} step={60_000} height={56} />
@@ -340,16 +381,18 @@ function EpisodeDetail({ episode, now, limits, models }: { episode: HostEpisode;
           <span>{formatClock(iso(minutes.data.from))}</span><span>{kind === "cpu" ? t("host.lineCpu") : t("host.lineMemory")}</span><span>{formatClock(iso(minutes.data.to))}</span>
         </div>
       </>}
-      <Heading id={`host-episode-${episode.id}`} title={t("host.episodeRuns")} note={t("host.episodeRunsNote")} />
-      {!episode.runs.length && <Message tone="empty" size="line" icon="runningRuns" className="border-t border-line py-2" title={t("host.noRuns")} />}
-      {episode.runs.map((run) => {
+      <h3 id={`host-episode-${episode.id}`} className="mt-4 mb-1 text-sm font-normal">
+        {t("host.episodeRuns")}<span className="mt-type-close block text-sm font-normal text-muted">{t("host.episodeRunsNote")}</span></h3>
+      {!episode.runs.length && <Message tone="empty" size="line" icon="runningRuns" className="py-2" title={t("host.noRuns")} />}
+      </div>
+      <SettingList>{episode.runs.map((run) => {
         const whole = run.firstSeen <= episode.start + SAMPLE && run.lastSeen >= end - SAMPLE;
         const presence = whole ? t("host.whole", { minutes: spanMinutes(episode.start, end) })
           : t("host.from", { time: formatClock(iso(run.firstSeen)) });
         const detail = runDetail(run, run.heaviest ?? "", t("host.worker"), models);
         return <RunRow key={run.runId} run={run} cpu={run.cpuPeak} memory={run.memoryPeakBytes}
           detail={{ ...detail, short: [detail.short, presence].join(" · "), full: [detail.full, presence].join(" · ") }} />;
-      })}
+      })}</SettingList>
     </div>
   );
 }

@@ -1,9 +1,10 @@
 import { createRef, Profiler } from "react";
-import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { startI18n } from "@alpacawork/i18n";
 import type { LiveRunDTO, ProjectedIndexDTO } from "@alpacawork/contract/control";
+import { applyConnection, useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
 import { mapWorkspace } from "../src/data/map";
 import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type WorkspaceData } from "../src/data/workspace-store";
@@ -14,7 +15,7 @@ import { openInboxPage, useInboxStore } from "../src/features/inbox/state";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { useViewStore } from "../src/state/view-store";
 import { automation, listOf, run as automationRun, seedAutomations } from "./automation-fixture";
-import { baselines, dto, indexOf, run, screenData, seedHistory, seedViews, tree } from "./fixtures";
+import { baselines, dto, indexOf, noFigures, run, screenData, seedHistory, seedViews, tree } from "./fixtures";
 
 let familyTreeRenders = 0;
 
@@ -52,7 +53,7 @@ function toWorkspaceData(index: ProjectedIndexDTO): WorkspaceData {
       root: index.root,
       rev: index.rev,
       checkpointAt: "",
-      automationsVersion: index.automationsVersion,
+      automationsVersion: index.automationsVersion, scopedSettingsRevisions: index.scopedSettingsRevisions,
       writable: true,
       migrationVerify: false,
       errors: [],
@@ -184,6 +185,150 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   expect(familyTreeRenders).toBe(1);
 });
 
+test("switching tasks keeps the rail's icons in place without the figures of the task left", async () => {
+  const both = tree({ tasks: [dto({ id: "T1", title: "First" }), dto({ id: "T2", title: "Second" })] });
+  const index = indexOf(both), { root } = index;
+  seedViews(both);
+  seedHistory(both);
+  seedAutomations(screenData(both), listOf([]));
+  queryClient.setQueryData(["task-history", root, "T1"], (held: { pages: object[] }) => ({ ...held, pages: [{ ...held.pages[0], checklist: "c1" }] }));
+  queryClient.setQueryData(["history-checklist", root, "T1"], { of: "c1", checklist: { summary: { unchecked: 1, ok: 2, ng: 0, excluded: 0 }, senders: {}, groups: [] } });
+  queryClient.removeQueries({ queryKey: ["task", root, "T2"] });
+  let refuse!: (answer: Response) => void;
+  vi.spyOn(globalThis, "fetch").mockImplementation((url) => new Promise((resolve) => { if (String(url).includes("/task/view")) refuse = resolve; }));
+  const select = (id: string) => useViewStore.setState((state) => ({ selected: id, view: "", reader: { ...state.reader, open: true, pane: "task" } }));
+  select("T1");
+  const { container } = render(
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceContext value={createWorkspaceStore(toWorkspaceData(index))}>
+        <TooltipProvider><InboxRightPanel placement="strip" /></TooltipProvider>
+      </WorkspaceContext>
+    </QueryClientProvider>,
+  );
+  const rail = () => [...container.querySelectorAll("[data-inbox-right-strip-widgets] button")];
+  const icons = rail().length;
+  expect(rail()[0]?.textContent).toBe("2/3");
+
+  act(() => select("T2"));
+  expect(rail()).toHaveLength(icons);
+  expect(rail().map((icon) => icon.textContent).join("")).toBe("");
+  // Past the wait after which the column shows its skeleton, the icons still stand.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  expect(rail()).toHaveLength(icons);
+
+  // A Task that cannot be read is no longer on its way: nothing of the Task left stays, only what is here of its own (its figures).
+  refuse(new Response(JSON.stringify({ error: { code: "forbidden", message: "no" } }), { status: 403, headers: { "content-type": "application/json" } }));
+  await vi.waitFor(() => expect(rail().map((icon) => icon.querySelector("[data-icon]")?.getAttribute("data-icon"))).toEqual(["activity"]));
+  vi.restoreAllMocks();
+});
+
+test("switching tasks keeps the overview shown until the next task's turns and figures are here, never its checks without them", async () => {
+  const both = tree({ tasks: [dto({ id: "T1", title: "First" }), dto({ id: "T2", title: "Second" })] });
+  const index = indexOf(both), { root } = index;
+  seedViews(both);
+  seedHistory(both);
+  seedAutomations(screenData(both), listOf([]));
+  const at = "2026-09-24T09:00:00Z";
+  const page = (id: string) => ({ turns: { [`${id}-turn`]: { from: at, to: null, live: false, number: 1, seats: 0, version: "v1", ask: null } }, nextBefore: null });
+  for (const id of ["T1", "T2"]) {
+    queryClient.setQueryData(["task-history", root, id], (held: { pages: object[] }) => ({ ...held, pages: [{ ...held.pages[0], checklist: "c1" }] }));
+    queryClient.setQueryData(["history-checklist", root, id], { of: "c1", checklist: { summary: { unchecked: 0, ok: 1, ng: 0, excluded: 0 }, senders: {}, groups: [] } });
+  }
+  queryClient.setQueryData(["task-history", root, "T2"], (held: { pages: object[] }) => ({ ...held, pages: [{ ...held.pages[0], figures: { self: "f1", subtree: "f1" } }] }));
+  queryClient.setQueryData(["history-turn-index", root, "T1"], { pages: [page("T1")], pageParams: [null] });
+  queryClient.removeQueries({ queryKey: ["history-turn-index", root, "T2"] });
+  queryClient.removeQueries({ queryKey: ["history-run-stats", root, "T2"] });
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  const select = (id: string) => useViewStore.setState((state) => ({ selected: id, view: "", reader: { ...state.reader, open: true, pane: "task" } }));
+  select("T1");
+  const { container } = render(
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceContext value={createWorkspaceStore(toWorkspaceData(index))}>
+        <TooltipProvider><InboxRightPanel placement="pinned" /></TooltipProvider>
+      </WorkspaceContext>
+    </QueryClientProvider>,
+  );
+  const listed = () => container.querySelector<HTMLElement>('[data-inbox-widget="checklist"] [data-turn-check-task]')?.dataset.turnCheckTask;
+  expect(listed()).toBe("T1");
+
+  // T2's checklist is here, its turns and figures are not.
+  act(() => select("T2"));
+  expect(listed()).toBe("T1");
+  act(() => { queryClient.setQueryData(["history-turn-index", root, "T2"], { pages: [page("T2")], pageParams: [null] }); });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(listed()).toBe("T1");
+  act(() => { queryClient.setQueryData(["history-run-stats", root, "T2", "self"], noFigures("f1")); });
+  await vi.waitFor(() => expect(listed()).toBe("T2"));
+  vi.restoreAllMocks();
+});
+
+test("tapping on through tasks still being read keeps the last overview; only one long wait blanks it", async () => {
+  const both = tree({ tasks: ["T1", "T2", "T3"].map((id) => dto({ id, title: id })) });
+  const index = indexOf(both), { root } = index;
+  seedViews(both);
+  seedHistory(both);
+  seedAutomations(screenData(both), listOf([]));
+  for (const id of ["T2", "T3"]) queryClient.removeQueries({ queryKey: ["task", root, id] });
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  const select = (id: string) => useViewStore.setState((state) => ({ selected: id, view: "", reader: { ...state.reader, open: true, pane: "task" } }));
+  select("T1");
+  const { container } = render(
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceContext value={createWorkspaceStore(toWorkspaceData(index))}>
+        <TooltipProvider><InboxRightPanel placement="pinned" /></TooltipProvider>
+      </WorkspaceContext>
+    </QueryClientProvider>,
+  );
+  const cards = () => container.querySelector("[data-widget-right] [data-inbox-widget]");
+  const last = cards();
+  expect(last).toBeTruthy();
+
+  vi.useFakeTimers();
+  onTestFinished(() => { vi.useRealTimers(); });
+  act(() => select("T2"));
+  act(() => { vi.advanceTimersByTime(100); });
+  act(() => select("T3"));
+  act(() => { vi.advanceTimersByTime(100); });
+  expect(cards()).toBe(last);
+  act(() => { vi.advanceTimersByTime(100); });
+  expect(cards()).toBeNull();
+  vi.restoreAllMocks();
+});
+
+test("phone Overview keeps its cards while the task open gets its first check, and while the next task is read", async () => {
+  const both = tree({ tasks: [dto({ id: "T1", title: "First", body: "First context" }), dto({ id: "T2", title: "Second", body: "Second context" })] });
+  const index = indexOf(both), { root } = index;
+  seedViews(both);
+  seedHistory(both);
+  seedAutomations(screenData(both), listOf([]));
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  const store = createWorkspaceStore(toWorkspaceData(index));
+  const phone = (id: string) => (
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceContext value={store}>
+        <TooltipProvider>
+          <PhoneDetails task={store.getState().tasks.find((item) => item.id === id)!} open panel={null} onChange={() => {}} foldFlow={createRef<HTMLDivElement>()} />
+        </TooltipProvider>
+      </WorkspaceContext>
+    </QueryClientProvider>
+  );
+  const { container, rerender } = render(phone("T1"));
+  const context = container.querySelector('[data-inbox-widget="context"]');
+  expect(context).toBeTruthy();
+
+  // The check itself is still being read, for longer than the wait after which another task's cards give way.
+  queryClient.setQueryData(["task-history", root, "T1"], (held: { pages: object[] }) => ({ ...held, pages: [{ ...held.pages[0], checklist: "c1" }] }));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  expect(container.querySelector('[data-inbox-widget="context"]')).toBe(context);
+  expect(container.querySelector("[data-widget-right]")?.hasAttribute("inert")).toBe(false);
+
+  queryClient.removeQueries({ queryKey: ["history-turn-index", root, "T2"] });
+  rerender(phone("T2"));
+  expect(container.querySelector('[data-inbox-widget="context"]')).toBe(context);
+  expect(container.querySelector("[data-widget-right]")?.hasAttribute("inert")).toBe(true);
+  vi.restoreAllMocks();
+});
+
 test("phone details builds a folded section's rows only once it is unfolded, and keeps them across Details and History tab switches", () => {
   const initialTree = tree({
     tasks: [
@@ -194,6 +339,7 @@ test("phone details builds a folded section's rows only once it is unfolded, and
   const initialIndex = indexOf(initialTree);
   seedViews(initialTree);
   seedHistory(initialTree);
+  seedAutomations(screenData(initialTree), listOf([]));
   useViewStore.setState((state) => ({
     selected: "T1",
     view: "",
@@ -233,4 +379,34 @@ test("phone details builds a folded section's rows only once it is unfolded, and
   rerender(ui(true));
   expect(head().getAttribute("aria-expanded")).toBe("true");
   expect(familyTreeRenders).toBe(1);
+});
+
+test("phone Overview draws its cards together once every read is here, and what it has while offline", () => {
+  const both = tree({ tasks: [dto({ id: "T1", title: "First", body: "Important context" })] });
+  const index = indexOf(both);
+  seedViews(both);
+  seedHistory(both);
+  seedAutomations(screenData(both), listOf([]));
+  queryClient.removeQueries({ queryKey: ["history-turn-index", index.root, "T1"] });
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  const store = createWorkspaceStore(toWorkspaceData(index));
+  const { container } = render(
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceContext value={store}>
+        <TooltipProvider>
+          <PhoneDetails task={store.getState().tasks.find((item) => item.id === "T1")!} open panel={null} onChange={() => {}} foldFlow={createRef<HTMLDivElement>()} />
+        </TooltipProvider>
+      </WorkspaceContext>
+    </QueryClientProvider>,
+  );
+  const context = () => container.querySelector('[data-inbox-widget="context"]');
+  expect(context()).toBeNull();
+  const before = useConnection.getState();
+  onTestFinished(() => { useConnection.setState(before); });
+  // As on a reload: reads are held while the feed opens, but nothing has failed, so what is unread is still awaited.
+  act(() => { applyConnection({ state: "connecting", failures: 0, fresh: false }); });
+  expect(context()).toBeNull();
+  act(() => { applyConnection({ failures: 1 }); });
+  expect(context()).toBeTruthy();
+  vi.restoreAllMocks();
 });

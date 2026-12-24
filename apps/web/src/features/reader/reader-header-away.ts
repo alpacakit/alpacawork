@@ -1,9 +1,18 @@
-import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
-import { watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, type RefObject } from "react";
+import { SCROLL_AWAY_END_ROOM, watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
 import { flipStickyHeads, setStickyHeadInset } from "./sticky-heads";
+
+export type ReadingFoot = {
+  setHidden: (hidden: boolean) => void;
+  isProtected: () => boolean;
+  attach: (reveal: () => void) => () => void;
+  reveal: () => void;
+};
+export const ReadingFootContext = createContext<ReadingFoot | null>(null);
 
 /** The header overlays its reading area on a phone: measure its room, then move only the header, never the text. */
 export function useReaderHeaderAway(header: RefObject<HTMLDivElement | null>, content: RefObject<HTMLDivElement | null>, enabled: boolean, place: string, placing: RefObject<string | null>) {
+  const foot = useContext(ReadingFootContext);
   const tracking = useRef<ReturnType<typeof watchScrollAway> | null>(null);
   useLayoutEffect(() => {
     const layer = header.current, area = content.current;
@@ -18,6 +27,7 @@ export function useReaderHeaderAway(header: RefObject<HTMLDivElement | null>, co
       layer.dataset.readerHeader = value;
       layer.inert = hidden;
       scope?.setAttribute("data-reading-header", value);
+      foot?.setHidden(hidden);
     };
     const setHidden = (hidden: boolean) => {
       const value = hidden ? "hidden" : "shown";
@@ -35,16 +45,20 @@ export function useReaderHeaderAway(header: RefObject<HTMLDivElement | null>, co
     tracking.current = watchScrollAway({
       source: area, accepts: element => element === area && placing.current === null,
       height: () => height, hidden: () => layer.dataset.readerHeader === "hidden", setHidden,
+      bottomRoom: () => SCROLL_AWAY_END_ROOM,
       controls: () => layer,
+      isProtected: foot?.isProtected,
     });
+    const detach = foot?.attach(tracking.current.reveal);
     return () => {
+      detach?.();
       tracking.current?.stop();
       tracking.current = null;
       unwatch();
       writeState(false);
       setStickyHeadInset(area, 0);
     };
-  }, [header, content, enabled, place, placing]);
+  }, [header, content, enabled, place, placing, foot]);
   const reset = useCallback(() => {
     if (content.current) tracking.current?.reset(content.current);
   }, [content]);

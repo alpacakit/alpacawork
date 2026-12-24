@@ -6,6 +6,8 @@
     "none": "なし",
     "problem": {
       "invalid_value": "{{row}}の前の値 {{previous}} は今は選べません。選び直してください",
+      "no_models": "この AI で使えるモデルがありません。設定 → AI でモデルを有効にしてください",
+      "required_option": "{{row}} は必須ですが、選べる値がありません。設定 → AI で候補を設定してください",
       "null_required": "{{row}}は今は「なし」にできません。値を選んでください",
       "removed": "{{row}}（前の値 {{previous}}）は設定から消えたため、この会話は続けられません。{{next}}",
       "unused": "{{row}}（前の値 {{previous}}）は今の起動オプションで使われないため、この会話は続けられません。{{next}}"
@@ -13,10 +15,6 @@
   },
   "draft": {
     "checking": "確認中…",
-    "closeKeep": "下書きを残して閉じる",
-    "discard": "下書きを破棄",
-    "discardConfirm": "この下書きを破棄しますか？元には戻せません。",
-    "reviewLatest": "最新の版を確認して編集を続ける",
     "saving": "保存中…",
     "storageUnavailable": "下書きを保存できないため、二重に送らないよう送信を止めています。この画面を閉じずに入力をコピーしてください。"
   },
@@ -80,31 +78,21 @@
     }
   },
   "reportForm": {
-    "approveDescription": "成果を確認しました。",
-    "approveTitle": "完了",
     "chooseAgain": "状態が変わりました。選び直してください",
     "heading": "{{id}} の状態を変更",
-    "holdDescription": "一時的に保留します。",
-    "holdTitle": "保留",
-    "reportDescription": "履歴の説明",
-    "reportDescriptionHint": "詳しい内容や画像を Markdown で",
-    "reportTitle": "履歴のタイトル",
-    "reportTitleHint": "報告の要点を1行で",
+    "memo": "履歴に残すメモ（任意）",
+    "memoHint": "理由やひとこと（Markdown が使えます）",
     "restoreChoice": "保留を解除（状態: {{state}}）",
-    "restoreDescription": "保留の間に届いた結果や回答があれば、続きが始まります。",
-    "restoreTitle": "保留を解除",
     "statePick": "状態を変更",
     "statePickHint": "{{id}}の状態を変更",
-    "stopDescription": "このタスクと下のタスクを止めます。",
-    "stopTitle": "中止",
-    "submit": "更新",
-    "words": "履歴に残す報告"
+    "submit": "更新"
   },
   "responsibleForm": {
     "change": "変更",
     "choiceUnavailable": "選んだエージェントまたは起動設定は、もう使えません。この欄を閉じました。",
     "decide": "設定",
     "effort": "effort",
+    "fast": "fast",
     "legend": "このタスクの責任者",
     "model": "モデル",
     "newPerson": "新しいエージェント",

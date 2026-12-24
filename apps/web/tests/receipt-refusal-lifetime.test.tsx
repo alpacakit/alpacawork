@@ -8,6 +8,7 @@ import { serverReadFacts, READ_TASK_AGE, taskReadState } from '../src/data/read-
 import { observeReadRefusals, receiveFullIndex, resources } from '../src/data/resources';
 import { useViewStore } from '../src/state/view-store';
 import { Reader } from '../src/features/reader/Reader';
+import { DeskReaderTab } from '../src/features/inbox/DeskReaderTab';
 import { dto, filesOf, historyFixture, screenData, TestWorkspace, tree } from './fixtures';
 import { setupForms } from './forms-fixture';
 import { historyWindowAnswer, jsonAnswer, serverPage, serverPageRow, serverView } from './receipt-fixture';
@@ -53,7 +54,14 @@ test(`403 A → ${loss} → old page/GET cannot revive actual Reader details; B 
   });
   useViewStore.setState(state => ({ selected: a.id, reader: { ...state.reader, open: true, pane: 'about' } }));
   observeReadRefusals(client);
-  render(<TestWorkspace data={data}><Reader mode="embedded" />{/* Another input mounted beside the Reader: it keeps its DOM, text and selection. */}<textarea aria-label="本文" /></TestWorkspace>);
+  function OracleReader() {
+    const pane = useViewStore(state => state.reader.pane);
+    const selected = useViewStore(state => state.selected);
+    return pane === 'about' && selected
+      ? <DeskReaderTab tab={{ kind: 'context', owner: selected }} />
+      : <Reader mode="embedded" />;
+  }
+  render(<TestWorkspace data={data}><OracleReader />{/* Another input mounted beside the Reader: it keeps its DOM, text and selection. */}<textarea aria-label="本文" /></TestWorkspace>);
   await settle();
   expect(document.body.textContent).toContain(String(a.values?.notes));
   await act(async () => { useViewStore.setState(state => ({ reader: { ...state.reader, pane: 'task' } })); });

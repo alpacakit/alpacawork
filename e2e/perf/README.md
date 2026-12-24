@@ -256,22 +256,6 @@ In this Chromium, moving/scaling the SVG itself involves layout on the main thre
 `compositor-block.ts <dir>` is an auxiliary experiment that captures a simple background color/transform/height during a 500ms main-thread block, to check whether compositing moves forward.
 Property names alone are not taken as proof that something can be composited. Moving an ancestor that contains a native select leaves a separate cause of layout.
 
-### Opening and closing the days before
-
-`day-fold-motion.ts` seeds 64 review rows through `seedListScroll` (4 today, 12 yesterday, 48 over the 8 days before that; the browser reads them in UTC)
-and presses Your turn's Earlier fold: it opens and closes. Today and Yesterday do not fold.
-Each press is measured over 900ms with `list-motion-probe.ts`. The defaults are 1440×900 and touch-configured 390×900, 3 rounds each.
-
-```sh
-node --import ./e2e/guard-loader.mjs e2e/perf/day-fold-motion.ts /abs/before-t1.json --throttle 1
-node --import ./e2e/guard-loader.mjs e2e/perf/day-fold-motion.ts /abs/before-t4.json --throttle 4
-# Then the same commands in the changed worktree, writing after-*.json
-```
-
-`--counts` adds per-component renders in each window, read from a React DevTools hook of its own. Component names need a `vite build --mode profiling` build,
-and the hook adds load, so run it apart from timing comparisons. `--trace`, `--film` and `--profile` (the hottest functions; read them on a `--minify false` build) are those of `list-motion-probe.ts`.
-The run expires after 18 minutes, and its runtimes are under `.local/day-fold-runtime/`.
-
 ### The full span of pull to refresh
 
 `pull-loading.ts` uses the existing isolated synthetic `seedListScroll` (64 rows) and measures, with touch at 390×900,
@@ -381,7 +365,7 @@ not evidence of what was finished at the completion boundary.
 For detail sheets use `interaction-latency.ts --detail` or `paired-interactions.ts --detail` with the same release/out flags.
 The common perf fixture is shown at 390×900 and CPU 4 by default. The first visible task row is opened (its ID is recorded).
 Each round opens and closes with the button, navigates Back, resizes then closes from the handle, and resizes then closes from the body.
-The kept sheet share is reset to 2/3 before each opening, outside measurement. `--expanded-list` opens More and Done before timing.
+The kept sheet share is reset to 2/3 before each opening, outside measurement. `--expanded-list` opens the In progress card before timing.
 Native pointerdown starts touch cases; native touchend timestamps also separate gesture time from the remaining motion.
 Back uses `page.goBack()` with a timestamp immediately before that browser command: it is a history-command proxy, not a physical Back-button latency.
 Completion requires the expected DOM, every collected finite animation ended, and 3 quiet RAF callbacks; elapsed time uses the callback's observed clock.

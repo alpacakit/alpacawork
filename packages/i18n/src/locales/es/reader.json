@@ -10,6 +10,8 @@
     "conversationNone": "Sin traspaso ni compactación"
   },
   "deliverable": {
+    "afterReport": "Añadido tras el informe",
+    "beforeTurns": "Entregables anteriores a estos turnos",
     "history": "Historial de versiones",
     "older": "Mostrar versiones anteriores",
     "import": "Importada en la migración",
@@ -20,9 +22,23 @@
     "compareWhole": "Comparar todo",
     "readFailed": "No se pudo cargar el entregable",
     "compareFailed": "No se pudo cargar la comparación con la versión {{n}}",
-    "production": "Datos de creación",
+    "info": "Información",
+    "gitPr": "PR",
+    "gitCommit": "Commit",
+    "gitOpen": "Abrir los cambios en una pestaña",
+    "gitUnavailable": "No hay cambios disponibles para esta versión.",
+    "itemList": "Elementos de la entrega",
+    "itemTotal_one": "{{count}} elemento",
+    "itemTotal_many": "{{count}} elementos",
+    "itemTotal_other": "{{count}} elementos",
+    "itemSearch": "Filtrar por nombre",
+    "itemSearchClear": "Borrar filtro",
+    "itemNoMatch": "No hay elementos que coincidan",
+    "previousItem": "Elemento anterior",
+    "nextItem": "Elemento siguiente",
     "open": "Abrir",
     "openInTab": "Abrir en pestaña",
+    "openHtmlTab": "Abrir HTML en una pestaña maximizada",
     "openMaximized": "Abrir maximizado",
     "shownInTab": "Abierto en pestaña",
     "latest": "Última versión: {{n}}",
@@ -65,7 +81,13 @@
     "restartPromptReason": "Motivo para rehacer: ",
     "allVersions": "Todas",
     "verdictOnly": "Solo con dictamen",
-    "hourBucket": "{{hour}}:00",
+    "intermediateVersions_one": "{{count}} versión intermedia",
+    "intermediateVersions_other": "{{count}} versiones intermedias",
+    "intermediateVersions_many": "{{count}} versiones intermedias",
+    "itemTurnBase": "Desde la versión {{version}} del turno {{turn}}",
+    "itemTurnCounts": "Modificados {{changed}} · Nuevos {{added}}",
+    "itemChanged": "Modificado",
+    "itemAdded": "Nuevo",
     "viewingPastVerdict": "Viendo dictamen anterior (#{{n}} {{what}})",
     "viewingPastState": "Viendo un estado anterior ({{state}})",
     "latestVerdict": "Más reciente: #{{n}} {{what}}",
@@ -73,7 +95,8 @@
     "comparePrevious": "Anterior (Versión {{n}})",
     "compareInitial": "Inicial (Versión 1)",
     "subjects": "Entregables revisados",
-    "thumbnails": "Miniaturas"
+    "thumbnails": "Miniaturas",
+    "none": "No hay entregables"
   },
   "answer": {
     "chosen": "Elegida",
@@ -135,11 +158,22 @@
     "unreadable": "No se pudo reconocer la codificación de caracteres de este archivo, así que no se muestra como tabla."
   },
   "diff": {
+    "added": "Añadido",
+    "collapseLines": "Mostrar menos",
     "copied": "Copiado",
     "deleted": "Eliminado",
     "line": "Línea {{line}}",
     "new": "Nuevo",
-    "renamed": "Renombrado"
+    "removed": "Eliminado",
+    "renamed": "Renombrado",
+    "showChangesOnly": "Solo cambios",
+    "showFull": "Mostrar texto completo",
+    "showMoreLines_one": "Mostrar {{count}} línea más",
+    "showMoreLines_many": "Mostrar {{count}} líneas más",
+    "showMoreLines_other": "Mostrar {{count}} líneas más",
+    "showUnchangedLines_one": "Mostrar {{count}} línea sin cambios",
+    "showUnchangedLines_many": "Mostrar {{count}} líneas sin cambios",
+    "showUnchangedLines_other": "Mostrar {{count}} líneas sin cambios"
   },
   "diffCard": {
     "binary": "binario",
@@ -172,28 +206,15 @@
     "unreadable": "No se pudieron leer las diferencias: {{name}}"
   },
   "entries": {
-    "after": "Espera a",
-    "context": "Contexto",
-    "count_one": "{{count}}",
-    "count_many": "{{count}}",
-    "count_other": "{{count}}",
     "dependencies": "Dependencias",
-    "files": "Archivos",
-    "history": "Historial",
-    "stats": "Cifras",
-    "waiters": "Le siguen"
+    "history": "Historial"
   },
   "family": {
-    "close": "Cerrar el árbol de tareas",
-    "count_one": "{{count}} tarea",
-    "count_many": "{{count}} tareas",
-    "count_other": "{{count}} tareas",
     "deep_one": "{{count}} nivel más abajo",
     "deep_many": "{{count}} niveles más abajo",
     "deep_other": "{{count}} niveles más abajo",
     "entry": "Árbol de tareas",
     "fold": "Contraer las tareas de {{title}}",
-    "height": "Altura del árbol de tareas",
     "here": "Actual",
     "more_one": "Mostrar {{count}} más",
     "more_many": "Mostrar {{count}} más",
@@ -203,7 +224,6 @@
     "rowDeep_other": ", {{count}} niveles más abajo",
     "rowHere": ", actual",
     "rowName": "{{id}} {{title}}, {{state}}",
-    "title": "Árbol de tareas",
     "tree": "Árbol de tareas de {{title}}",
     "unfold": "Expandir las tareas de {{title}}"
   },
@@ -257,10 +277,6 @@
       "stopped_before_start": "Se detuvo antes de empezar.",
       "timeout": "Se alcanzó el límite de tiempo. El trabajo queda sin terminar.",
       "unknown": "No se registró el motivo de la detención."
-    },
-    "waiting": {
-      "held": "En pausa",
-      "review": "$t(ui:state.waitingReview)"
     }
   },
   "image": {
@@ -330,7 +346,6 @@
     "stopped": "Detener"
   },
   "order": {
-    "alsoWaits": "También espera a {{ids}}",
     "history": {
       "cleared": "Se quitó el orden de inicio",
       "previous": "Antes: {{ids}}",
@@ -346,14 +361,8 @@
       "waitMore_many": "Espera a {{id}} y {{count}} más",
       "waitMore_other": "Espera a {{id}} y {{count}} más"
     },
-    "onlyThis": "Solo espera a esta tarea",
     "runEnding": "esperando a que termine su ejecución",
     "separator": ", ",
-    "startedLead": "Esta tarea empezó después de las siguientes tareas",
-    "stuck": {
-      "error": "{{id}} se detuvo con un error. La espera termina cuando se corrija y se marque como completada o detenida, y sus ejecuciones hayan terminado.",
-      "held": "{{id}} está en pausa. La espera termina cuando se le quite la pausa y se marque como completada o detenida, y sus ejecuciones hayan terminado."
-    },
     "tip": "A qué espera esta tarea",
     "waitedTip": "Qué espera a esta tarea"
   },
@@ -377,8 +386,7 @@
     "updatedAt": "Actualizada {{time}}"
   },
   "reader": {
-    "label": "Texto completo de la tarea",
-    "resize": "Ancho de los detalles (flechas izquierda y derecha)"
+    "label": "Texto completo de la tarea"
   },
   "readerHeader": {
     "back": "Atrás",
@@ -565,13 +573,6 @@
     "and": ", ",
     "anew": "Empezó una conversación nueva",
     "answerNotReceived": "Aún no se ha recibido",
-    "asked": {
-      "none": "Solicitud"
-    },
-    "askedAgain": {
-      "none": "<b>Corrección solicitada</b>"
-    },
-    "askedFrom": "Origen",
     "because": {
       "another_ai": " (siguió otra IA)",
       "asked": " (a petición)",
@@ -581,20 +582,9 @@
       "unresumable": " (la anterior no podía seguir)"
     },
     "checklist": {
-      "afterThis": "Después de esta solicitud",
-      "clean": "sin cambios sin confirmar",
-      "commit": "commit {{commit}}",
-      "dirty": "cambios sin confirmar",
-      "dirtyUnknown": "cambios sin confirmar: desconocido",
-      "event": {
-        "added": "Añadida a la lista",
-        "excluded": "Excluida",
-        "reopened": "Reabierta"
-      },
-      "excluded": "Excluidas {{n}}",
-      "exit": "código de salida {{code}}",
+      "workTimeNote": "Incluye también otro trabajo",
+      "took": "Tiempo dedicado a las comprobaciones",
       "follows": "Sigue la comprobación global {{check}}",
-      "heading": "Lista de comprobaciones",
       "how": {
         "review": "Revisión por otra IA",
         "self": "Autoverificación de la IA asignada",
@@ -604,11 +594,7 @@
       "skillsLabel": "Skills leídas por la IA",
       "made": "Solo para esta tarea",
       "ng": "Fallidas {{n}}",
-      "noCommit": "commit desconocido",
-      "nth": "Resultado {{n}}: {{what}}",
-      "ok": "Aprobadas {{ok}}/{{total}}",
       "pass": "Criterio de aprobación",
-      "passedBefore": "Aprobadas antes de esta solicitud ({{n}})",
       "reasonLabel": "Motivo de exclusión",
       "source": {
         "catalog": "Comprobación registrada {{check}}",
@@ -626,52 +612,15 @@
         "unchecked": "Sin comprobar"
       },
       "timeline": {
-        "bodyUnknown": "Texto sin registrar",
-        "heading": "Historial de comprobación",
-        "newestFirst": "Más reciente primero",
         "nthResult": "#{{n}} {{what}}",
-        "oldestFirst": "Más antiguo primero",
-        "relation": {
-          "answer": "Respuesta",
-          "member_request": "Solicitud",
-          "parent_request": "Solicitud del padre",
-          "run_request": "Instrucción"
-        },
-        "runStart": "Inicio de ejecución",
-        "show": "Mostrar",
-        "source": "Origen",
-        "sourceUnknown": "Fuente no disponible",
-        "unread": "No se pudieron cargar los registros adicionales (los resultados siguen visibles)",
-        "unreadBody": "No se pudo cargar el texto completo",
-        "countResults_one": "{{count}} resultado",
-        "countResults_many": "{{count}} resultados",
-        "countResults_other": "{{count}} resultados",
-        "countSaid_one": "{{count}} mensaje",
-        "countSaid_many": "{{count}} mensajes",
-        "countSaid_other": "{{count}} mensajes",
-        "countRuns_one": "{{count}} ejecución",
-        "countRuns_many": "{{count}} ejecuciones",
-        "countRuns_other": "{{count}} ejecuciones",
-        "gapBefore": "Hasta el #{{n}}",
-        "gapBeforeEvent": "Hasta «{{what}}»",
-        "gapAfter": "Desde entonces",
-        "gapAll": "Hasta ahora"
+        "unread": "No se pudieron cargar los registros adicionales (los resultados siguen visibles)"
       },
-      "times": "{{what}} ×{{n}}",
       "title": "Comprobaciones de esta solicitud",
-      "tries": "Resultados",
       "turn": {
-        "none": "Todas las comprobaciones ya estaban aprobadas antes de esta solicitud",
         "ok": "Aprobadas {{n}}"
       },
       "unchecked": "Sin comprobar {{n}}",
       "unread": "No se pudo cargar la lista de comprobaciones",
-      "via": {
-        "api": "Informado por la IA (API)",
-        "migration": "Traída de las condiciones de finalización",
-        "result": "Informado por la IA",
-        "test": "Ejecutó la prueba"
-      },
       "turnView": {
         "targetSection": "↻ Resolver / revisar ({{n}})",
         "addedSection": "+ Añadidas ({{n}})",
@@ -692,8 +641,9 @@
         "checksLabel_other": "{{count}} comprobaciones",
         "currentTurn": "En curso",
         "noReport": "Sin informe",
+        "olderTurns": "Turnos anteriores",
         "loadOlder": "Cargar turnos anteriores",
-        "earlier": "Aprobadas anteriormente ({{n}})",
+        "earlier": "Aprobadas anteriormente",
         "openCheck": "Abrir detalles de {{id}}"
       },
       "taskOnly": "Solo esta tarea",
@@ -715,7 +665,6 @@
       "failed": "Terminó con un error",
       "interrupted": "Terminó a mitad",
       "leftSentBack": "Quedó devuelto",
-      "reported": "Informe recibido",
       "sentBack": "Devuelto otra vez",
       "working": "En corrección"
     },
@@ -857,11 +806,7 @@
     "placedFor": "Por qué {{model}}:",
     "placedWhy": "Por qué este modelo:",
     "reason": "Motivo:",
-    "reported": {
-      "none": "Informó el resultado"
-    },
     "requestAnswer": "Respondió a la pregunta «{{title}}»",
-    "requestAt": "Solicitud de las {{at}}",
     "responsible": {
       "released": "Responsable liberado",
       "replaced": "Responsable cambiado"
@@ -925,12 +870,13 @@
     },
     "skills": "Skills",
     "slip": {
-      "answer": "Respuesta enviada a {{task}}",
-      "ownAnswer": "Respuesta enviada al responsable",
-      "ownTo": "Solicitud enviada al responsable",
-      "to": "Solicitud enviada a {{task}}"
+      "answer": "Respuesta a {{task}}",
+      "ownAnswer": "Respuesta al responsable",
+      "ownTo": "Solicitud al responsable",
+      "to": "Solicitud a {{task}}"
     },
     "stats": {
+      "checksUnrecorded": "Sin tiempo registrado:",
       "cacheRead": "Lectura de caché",
       "cacheWrite": "Escritura de caché",
       "ended": "El tiempo de trabajo y el número de ejecuciones incluyen las ejecuciones en curso. Los tokens, skills y MCP cuentan solo las terminadas.",
@@ -1013,18 +959,30 @@
       "onCompletion": "Al informar de la finalización",
       "question": "Pregunta «{{title}}»"
     },
-    "whole": {
-      "report": "Informe completo",
-      "request": "Solicitud completa"
-    },
     "within": " ({{what}})",
     "work": "Detalles del trabajo",
     "workUnread": "No se pudieron leer los detalles del trabajo",
-    "you": "ti"
+    "you": "ti",
+    "legend": {
+      "label": "Sobre los agentes, las líneas y los símbolos",
+      "seats": "Agentes",
+      "lines": "Líneas y símbolos",
+      "working": "Tiempo trabajando",
+      "waiting": "Tiempo en espera",
+      "compacted": "Conversación compactada",
+      "anew": "Empezó en una conversación nueva",
+      "live": "Sigue trabajando",
+      "handover": "Entregó una solicitud, una respuesta, etc.",
+      "report": "Informó",
+      "question": "Hizo una pregunta",
+      "record": "Dejó un registro o una decisión",
+      "failed": "Error o detenido"
+    }
   },
   "viewer": {
     "collapsePanel": "Contraer panel",
     "binary": "No es un archivo de texto, así que no se puede abrir",
+    "browser": "Navegador",
     "cannotOpen": "Este archivo no se puede abrir",
     "close": "Cerrar (Esc)",
     "copy": "Copiar",
@@ -1035,6 +993,7 @@
     "inGitFolder": "Está dentro de la carpeta propia de git, así que no se puede abrir",
     "label": "Diferencias y archivos",
     "missing": "No existe ese archivo",
+    "openInBrowser": "Abrir en el navegador",
     "outside": "Está fuera de la carpeta de trabajo registrada para el proyecto, así que no se puede abrir",
     "rendered": "Con formato",
     "shared": "Comparte su contenido con otra ubicación, así que no se puede abrir",

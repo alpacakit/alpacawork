@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { notify } from "@/lib/notify";
 import { problemText } from "@/features/forms/problem-text";
 import { useSkillInstall, useSkills } from "@/data/skills";
-import { FailureLine, StepButtons } from "./parts";
+import { FailureLine, StepAction, StepButtons } from "./parts";
 import { SkillOfferText } from "./SkillOfferRow";
 
 /**
@@ -49,16 +49,16 @@ export function SkillsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
   const toggle = (name: SkillName, on: boolean) => setTicked(before => { const next = new Set(before); if (on) next.add(name); else next.delete(name); return next; });
   return <div data-setup-panel="skills">
     <span role="status" className="sr-only">{loading && loadingText}</span>
-    <ul className="m-0 -mt-3 list-none p-0">
+    <ul className="m-0 list-none p-0">
       {SKILL_OFFERS.map(offer => {
         const item = job?.items.find(each => each.name === offer.name);
         const finished = done(offer.name);
-        return <li key={offer.name} data-setup-skill={offer.name} className="border-b border-line">
-          <label className={cn("grid grid-cols-[22px_minmax(0,1fr)] items-baseline gap-x-3 py-3",
+        return <li key={offer.name} data-setup-skill={offer.name} className="group grid grid-cols-[22px_minmax(0,1fr)] gap-x-3 border-b border-line">
+          <label className={cn("col-span-2 grid grid-cols-subgrid items-baseline py-3 group-first:pt-0",
             catalog && !finished && !installing && selectable(offer.name) && "cursor-pointer")}>
             {/* The box centres on the capitals of the skill's name (CapCentred), on its first line when it wraps. */}
             <CapCentred>{catalog
-              ? <input type="checkbox" checked={finished || ticked.has(offer.name)} disabled={finished || installing || !selectable(offer.name)}
+              ? <input type="checkbox" name="skill" checked={finished || ticked.has(offer.name)} disabled={finished || installing || !selectable(offer.name)}
                 onChange={event => toggle(offer.name, event.target.checked)} className="size-4.5 cursor-pointer accent-ink disabled:cursor-default" />
               : <span aria-hidden="true">{loading ? <Bar className="size-4.5 animate-placeholder" /> : null}</span>}
             </CapCentred>
@@ -67,7 +67,7 @@ export function SkillsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
                 : item?.state === "installing" && installing ? <span className="ml-auto text-sm whitespace-nowrap text-muted">{t("skills.installing")}</span> : null} />
           </label>
           {/* Under the row's words, outside its label: a failure is read, not part of what the checkbox names. */}
-          {item?.state === "failed" && <FieldError className="-mt-2 mb-3 ml-[34px] [overflow-wrap:anywhere]">
+          {item?.state === "failed" && <FieldError className="col-start-2 mb-3 [overflow-wrap:anywhere]">
             {t("skills.failed", { reason: t(`skills.reason.${item.reason}`) })}
             {/* Only a cause without words of its own carries the installer's (English) detail. */}
             {item.reason === "other" && item.detail && <span className="block text-xs text-soft">{item.detail}</span>}</FieldError>}
@@ -81,12 +81,12 @@ export function SkillsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
       failure={readFailed ? <ReadFailure className="mb-3" what={t("skills.title")} error={skills.error} retry={() => void skills.refetch()} />
         : install.phase === "failed" ? <FailureLine text={t("skills.failedRequest")} detail={problemText(install.error)} /> : null}
       other={loading || toInstall.length > 0
-        ? <Button variant="outline" data-setup-skip disabled={!catalog || installing} className="min-h-11 narrow:w-full" onClick={onNext}>{t("skills.skip")}</Button> : null}>
-      {!readFailed && <Button data-setup-install={showInstall ? "" : undefined} data-setup-next={catalog && !showInstall ? "" : undefined}
-        className={cn("min-h-11 px-6 narrow:w-full", (loading || showInstall) && "min-w-55 narrow:min-w-0")}
+        ? <Button variant="outline" size="touch" data-setup-skip disabled={!catalog || installing} className="narrow:w-full" onClick={onNext}>{t("skills.skip")}</Button> : null}>
+      {!readFailed && <StepAction data-setup-install={showInstall ? "" : undefined} data-setup-next={catalog && !showInstall ? "" : undefined}
+        className={cn((loading || showInstall) && "min-w-55 narrow:min-w-0")}
         disabled={!catalog || installing} onClick={showInstall ? () => void start(toInstall) : onNext}>
         {loading ? loadingText : installing ? t("skills.installing") : showInstall ? t("skills.install", { count: toInstall.length }) : t("next")}
-      </Button>}
+      </StepAction>}
     </StepButtons>
   </div>;
 }

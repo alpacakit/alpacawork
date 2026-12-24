@@ -4,10 +4,10 @@ import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, type HistoryWindowRequest } fr
 
 /** Exactly one window operation; the wire query cannot silently combine refresh and pagination. */
 export const historyWindowInput = z.discriminatedUnion('mode', [
-  z.object({ task: taskIdSchema, mode: z.literal('latest') }).strict(),
-  z.object({ task: taskIdSchema, mode: z.literal('since'), since: historyCursorSchema,
+  z.object({ task: taskIdSchema, mode: z.literal('latest'), at: historyCursorSchema.optional() }).strict(),
+  z.object({ task: taskIdSchema, mode: z.literal('since'), at: historyCursorSchema.optional(), since: historyCursorSchema,
     keep: z.coerce.number().int().min(1).max(HISTORY_WINDOW_MAX) }).strict(),
-  z.object({ task: taskIdSchema, mode: z.literal('protect'), since: historyCursorSchema, protect: historyCursorSchema }).strict(),
+  z.object({ task: taskIdSchema, mode: z.literal('protect'), at: historyCursorSchema.optional(), since: historyCursorSchema, protect: historyCursorSchema }).strict(),
   z.object({ task: taskIdSchema, mode: z.literal('older'), before: historyCursorSchema,
     limit: z.coerce.number().int().min(1).max(HISTORY_WINDOW_SIZE).default(HISTORY_WINDOW_SIZE) }).strict(),
 ]).superRefine((value, ctx) => {

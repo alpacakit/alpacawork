@@ -15,6 +15,3 @@ export function publicTaskId(kind: TaskKind, number: number): string {
   if (!Number.isSafeInteger(number) || number < 1 || number > MAX_TASK_NUMBER) throw new Error('Invalid Task number');
   return `${TASK_PREFIX[kind]}${number}`;
 }
-/** The generated column is the persisted projection of this same prefix mapping, never a second allocation. */
-export const PUBLIC_TASK_ID_SQL = `(CASE kind ${Object.entries(TASK_PREFIX).map(([kind, prefix]) =>
-  `WHEN '${kind}' THEN '${prefix}'`).join(' ')} END || number)`;

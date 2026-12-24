@@ -3,6 +3,14 @@ import { duration, easing, reducedMotion } from "@/lib/motion";
 import { listenSheetGrip } from "@/lib/sheet-press";
 import { leaveSheet, sheetHand, sheetMotion, SHEET_SHARE_RANGE } from "@/lib/sheet-motion";
 import { cn } from "@/lib/utils";
+import { useSurfaceReveal } from "./preserved-surface";
+
+/** A surface that rose as a sheet sinks as it goes (leaveSheet). `unname` takes off its copy the marks that name it. */
+export function useSheetDeparture(surface: RefObject<HTMLElement | null>, unname?: (copy: HTMLElement) => void) {
+  const latest = useRef(unname);
+  latest.current = unname;
+  useLayoutEffect(() => () => { if (surface.current) leaveSheet(surface.current, undefined, latest.current); }, [surface]);
+}
 
 /** Window height changes on resize, not on every parent commit. Reading it can flush pending layout. */
 export function useScreenHeight() {
@@ -22,7 +30,9 @@ type SheetOptions = {
   whole: boolean;
   onRest: (share: number) => void;
   onWhole: (whole: boolean) => void;
-  onAway: () => void;
+  /** Closes the sheet slid away; false when it stays open, and it goes back to where it stood. */
+  onAway: () => boolean | void;
+  /** Rises in when it is first shown. Shown again after another surface hid it, it already stands. */
   rising: boolean;
   on?: boolean;
   unname?: (copy: HTMLElement) => void;
@@ -52,10 +62,11 @@ export function useBottomSheet(options: SheetOptions) {
   const current = useRef<ReturnType<typeof sheetMotion> | null>(null);
   const motion = useCallback(() => current.current ??= sheetMotion(frame.current!, { stand }), [stand]);
 
+  const reveal = useSurfaceReveal(), firstShown = useRef(reveal);
   useLayoutEffect(() => {
     const el = frame.current;
     if (!el) return;
-    if (rising && on && typeof el.animate === "function") {
+    if (rising && on && reveal === firstShown.current && typeof el.animate === "function") {
       el.animate(reducedMotion() ? [{ opacity: 0 }, { opacity: 1 }]
         : [{ transform: "translateY(100%)" }, { transform: "translateY(0)" }],
       { duration: duration("slow"), easing: easing("out") });
@@ -92,7 +103,9 @@ export function useBottomSheet(options: SheetOptions) {
         if (landing.to === "whole") return toWhole(speed);
         if (landing.to === "away") {
           sent.current = speed;
-          sheet.onAway();
+          if (sheet.onAway() !== false) return;
+          sent.current = undefined;
+          motion().settle(stand() ?? from, undefined, stand);
           return;
         }
         // Keep a short sheet content-sized when a downward nudge settles at the same height.
@@ -116,7 +129,7 @@ export function useBottomSheet(options: SheetOptions) {
     if (saved !== null) return toRest(saved, saved * innerHeight);
     latest.current.onWhole(false);
   }, [toWhole, toRest]);
-  return { frame, grip: GRIP, height, motion, toggleWhole };
+  return { frame, grip: GRIP, height, toggleWhole };
 }
 
 /** The same fixed frame can be the content of a modal dialog or hold a non-modal panel. */
@@ -134,7 +147,7 @@ export function BottomSheetFrame({ on = true, whole, className, children, ...pro
 
 export function SheetGrip({ title }: { title: string }) {
   return <div {...GRIP} tabIndex={-1} data-sheet-handle data-task-sheet-grip title={title} className="flex h-3 flex-none items-end justify-center outline-none">
-    <span data-guide-part="grip" className="h-1 w-9 rounded-sm bg-line" />
+    <span data-guide-part="grip" className="h-1 w-9 rounded-control bg-line" />
   </div>;
 }
 

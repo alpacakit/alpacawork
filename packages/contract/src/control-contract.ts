@@ -1,15 +1,16 @@
+import { resumeTargetSchema } from './resume-continuation.js';
 import { modelPickShape } from './model-rules.js';
 import { checklistIdSchema, checklistSubmissionSchema, checklistWarningSchema } from './checklists.js';
 import { automationOriginSchema } from '@alpacawork/raw/automation';
 import { aiStackPrefixSchema } from './ai-stack.js';
 import { contextUsageSchema, contextViewSchema } from './agent-context.js';
 import { selectFields } from './project-fields.js';
-import { agentSettingShapeSchema, selectionSchema } from './agent-settings.js';
-import { runAvailabilitySchema, runErrorCauseSchema, runFailureSchema } from './run-failure.js';
+import { selectionSchema } from './agent-settings.js';
+import { runAvailabilitySchema, runFailureSchema } from './run-failure.js';
 import { restoreIdSchema } from './recovery.js';
 import { answerFilesSchema } from './coordinator-files.js';
-import { projectColorSchema, projectSettingsSchema } from '@alpacawork/raw/project-settings';
-import { launchChoicesSchema } from './agent-selection.js';
+import { projectAliasSchema, projectColorSchema, projectSettingsSchema } from '@alpacawork/raw/project-settings';
+import { selectionOfferSchema } from './agent-selection.js';
 import { coordinatorMarkerSchema } from './coordinator-contract.js';
 import { coordinatorWorkSchema, latestStepOf, runStepPreviewSchema } from './work-contract.js';
 import { absolutePathSchema } from './paths.js';
@@ -27,7 +28,7 @@ import { TASK_LIFECYCLES, TASK_STATE } from '@alpacawork/raw/task-enums';
 import { taskActorSchema as actorSchema, taskLogSchema } from '@alpacawork/raw/task-log-schema';
 import { agentNameSchema, runActivityKindSchema, runActivityViewSchema, runCallerSchema, runCompactionSchema, newConversationSchema, runReasonSchema, runResultStateSchema, runRoleSchema, runStateSchema, sessionProviderSchema, tokenCountersSchema } from './run-contract.js';
 import { bodyMarkSchema, descriptionSchema, reportTitleSchema, digestSchema, estimateMinutesSchema, logIdSchema, runIdSchema, taskIdSchema, projectIdSchema, taskKindSchema, taskStateSchema } from './fields.js';
-import { errorEntrySchema, problemErrorSchema } from './problem.js';
+import { errorEntrySchema } from './problem.js';
 import { hostNoticeSchema } from './host-contract.js';
 import { ballSchema, userTurn, type Ball } from './ball.js';
 import { HOME_SECTIONS, homeCountsSchema, homeRowSchema, taskActionSchema } from './home.js';
@@ -84,7 +85,6 @@ const TASK_ROW_COPIED = [...Object.keys(taskPlaceFields), ...Object.keys(taskSta
 /** One file of a Task's folder, as its list names it. */
 export const taskFileSchema = z.object({ name: z.string(), size: z.number().int().nonnegative(),
   revision: z.string().min(1), at: z.iso.datetime({ offset: true }), readable: z.literal(false).optional() }).strict();
-export type TaskFileDTO = z.infer<typeof taskFileSchema>;
 const controlTaskHeadFields = {
   ...taskPlaceFields,
   /** Whether the person asked for this Task (a project Task never is). */
@@ -326,7 +326,7 @@ export function taskGetRunOf(run: ControlRunDTO): TaskGetRunDTO {
   return { ...run, activity };
 }
 
-export const requestPurposeSchema = z.enum(['instruction', 'review_send_back', 'return_continuation']);
+export const requestPurposeSchema = z.enum(['instruction', 'review_send_back', 'return_continuation', 'resume_continuation']);
 export const requestModeSchema = z.enum(['continue', 'new']);
 export const deliveryStateSchema = z.enum(['queued', 'waiting_for_run', 'waiting_for_session', 'recorded_unconfirmed', 'aborted']);
 export const DELIVERY_STATE = deliveryStateSchema.enum;
@@ -355,7 +355,6 @@ export const startOrderSchema = z.object({
     finished: z.boolean() }).strict()),
   waiting: z.boolean(), started: z.boolean(),
 }).strict();
-export type StartOrderDTO = z.infer<typeof startOrderSchema>;
 export const controlTreeSchema = z.object({
   root: z.string(), tasks: z.array(controlTaskSchema), placements: z.array(controlTreePlacementSchema),
   runs: z.array(controlRunSchema), requests: z.array(controlRequestSchema),
@@ -384,8 +383,7 @@ export const controlTreeSchema = z.object({
     words: z.string(), answer: z.string().nullable(), answerFiles: answerFilesSchema.optional() }).strict()),
   /** When the user asked for each Task they asked for (its mark's utterance, else its mark's record). */
   requestedByUser: z.record(taskIdSchema, z.object({ at: z.iso.datetime({ offset: true }) }).strict()),
-  profiles: z.array(z.object({ key: z.string().min(1), choices: launchChoicesSchema,
-    without: agentSettingShapeSchema.shape.without.unwrap() }).strict()),
+  profiles: z.array(z.strictObject({ key: z.string().min(1), offer: selectionOfferSchema })),
   /** The workspace's fields (task-schema fieldCatalog: the defaults with the stored definitions over them). */
   fieldCatalog: z.array(fieldDefShape),
   /** Each project Task's fields in order as its Tasks use them, and the project they come from (null: the default). */
@@ -506,20 +504,29 @@ export const taskRowSchema = z.object({
       title: z.string().nullable(), at: isoSchema }).strict().nullable() }).strict(),
   /** The title of the Task's oldest open question (its `asked` record's), so a list shows what it asks; "" when none. */
   question: z.string(),
+  /** The oldest applicable open question addressed to the user, even when a delivery problem owns the ball. */
+  userQuestionId: logIdSchema.optional(),
   /**
    * The automation that created it, as it was named then, when one created it itself: the list marks its row. A Task
    * an agent created below one carries its origin in its History, not here.
    */
   madeBy: automationOriginSchema.optional(),
+  /**
+   * The screen coordinator's message that created this task (its turn's ID), where the conversation and the list place
+   * it. No message content travels with the row.
+   */
+  createdByMessage: z.string().min(1).optional(),
 }).strict();
 /** A closed Task's list row, with only its current state and latest report marks. */
-export const taskPageRowSchema = taskRowSchema.omit({ stateLog: true, ball: true, question: true, startOrder: true }).extend({
+export const taskPageRowSchema = taskRowSchema.omit({ createdByMessage: true, stateLog: true, ball: true, question: true, startOrder: true }).extend({
   startOrder: startOrderSchema.nullable().optional(),
   ball: ballSchema.nullable().optional(),
   question: z.string().optional(),
   stateMark: stateLogEntrySchema.nullable(),
   latestReport: stateLogEntrySchema.nullable(),
   childCounts: z.object({ live: z.number().int().nonnegative(), finished: z.number().int().nonnegative() }).strict(),
+  /** A project Task's colour, for its mark: an archived project is not among the index's projects. */
+  color: projectColorSchema.optional(),
 }).strict();
 export const taskPageSchema = z.object({
   rows: z.array(taskPageRowSchema), total: z.number().int().nonnegative(),
@@ -548,7 +555,12 @@ const indexFields = {
   projectShelfVersion: digestSchema,
   /** Moves whenever an automation or one of its runs is written: a screen rereads the automations it shows. */
   automationsVersion: z.string(),
-  projects: z.array(z.object({ id: projectIdSchema, title: z.string().min(1), parentId: projectIdSchema.nullable(),
+  /**
+   * The revision of each scope that has saved settings, `global` or a project's ID: a screen rereads the scoped settings
+   * it shows when their own scope or one above it moves.
+   */
+  scopedSettingsRevisions: z.record(z.string(), z.number().int().positive()),
+  projects: z.array(z.object({ id: projectIdSchema, title: z.string().min(1), alias: projectAliasSchema.optional(), parentId: projectIdSchema.nullable(),
     color: projectColorSchema, cwd: z.string().nullable(), depth: z.number().int().nonnegative(), counts: menuCountsSchema }).strict()),
   profiles: controlTreeSchema.shape.profiles,
   attachmentBytes: controlTreeSchema.shape.attachmentBytes,
@@ -573,7 +585,8 @@ export const controlIndexSchema = z.object({
   home: z.array(homeRowSchema), ...indexFields,
   counts: z.object({
     /**
-     * The top-level closed Tasks each scope lists: finished and shelved.
+     * The top-level closed Tasks each scope lists: finished and shelved (archived, and not
+     * inside an archived project; a deleted one is in neither).
      * The screen adds none up.
      */
     closed: z.record(countScopeSchema, z.object({ finished: z.number().int().nonnegative(),
@@ -581,7 +594,7 @@ export const controlIndexSchema = z.object({
     /** The home list's rows each scope lists, by section; the screen adds none up. */
     home: z.record(countScopeSchema, homeCountsSchema),
     /**
-     * Every Task each scope holds at any depth, whoever asked for it, live, finished or shelved (project Tasks not
+     * Every Task each scope holds at any depth, whoever asked for it, live, finished or archived (project and deleted Tasks not
      * counted): a scope with none is empty, and its list says how work starts.
      */
     tasks: z.record(countScopeSchema, z.number().int().nonnegative()),
@@ -720,11 +733,13 @@ export function taskRowFields(task: ControlTaskDTO) {
   task.log.forEach((entry, position) => {
     if (NOTICED_LOG_KINDS.has(entry.kind)) lastNoticed = { position, kind: entry.kind, title: entry.title, at: entry.at };
   });
+  const created = task.log.find(entry => entry.kind === 'created');
   return {
     ...(Object.fromEntries(TASK_ROW_COPIED.map(key => [key, task[key]])) as Pick<ControlTaskDTO, typeof TASK_ROW_COPIED[number]>),
     createdAt: task.log[0]?.at ?? null, updatedAt: task.log.at(-1)?.at ?? null,
-    ...(() => { const created = task.log.find(entry => entry.kind === 'created');
-      return created?.actor.kind === 'automation' && created.origin ? { madeBy: created.origin } : {}; })(),
+    ...(created?.actor.kind === 'automation' && created.origin ? { madeBy: created.origin } : {}),
+    // Only the screen coordinator's records name a message.
+    ...(created?.actor.kind === 'main' && created.actor.message ? { createdByMessage: created.actor.message } : {}),
     stateLog: task.log.filter(entry => entry.toState !== null || entry.estimateMinutes !== undefined ||
       STATE_LOG_KINDS.has(entry.kind) || entry.startsEstimateRound === true).map(entry => ({
       id: entry.id, kind: entry.kind, at: entry.at, actor: { kind: entry.actor.kind }, fromState: entry.fromState, toState: entry.toState,
@@ -745,7 +760,7 @@ export const requestInputSchema = z.object({
   cwd: z.string().min(1).optional(),
   requestId: z.string().min(1), expectedTaskHash: digestSchema,
   expectedPlacementRevision: z.number().int().positive(), expectedHeadRunId: runIdSchema.nullable().optional(),
-  targetPlacementId: z.string().min(1).optional(),
+  targetPlacementId: z.string().min(1).optional(), resumeFrom: resumeTargetSchema.optional(),
   review: z.array(checklistIdSchema).min(1).max(50).optional(),
   selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(), ...modelPickShape,
   /** Compact the conversation before this instruction, keeping `focus` in the summary. */
@@ -784,15 +799,6 @@ export const taskRequestResultSchema = taskWriteResultSchema.extend({
     z.object({ kind: z.literal('answered'), opId: z.string().min(1) }).strict(),
   ]),
 }).strict();
-export const requestRejectionDetailSchema = z.object({
-  currentTaskHash: digestSchema.nullable(),
-  currentPlacementRevision: z.number().int().positive().nullable(), currentHeadRunId: runIdSchema.nullable(),
-  preserveDraft: z.literal(true),
-}).strict();
-/** Same Problem envelope used by every HTTP endpoint; detail is present when a current version is known. */
-export const requestRejectionSchema = z.object({ error: problemErrorSchema.extend({
-  detail: requestRejectionDetailSchema.optional(),
-}).strict() }).strict();
 export const agentRecordSchema = z.object({
   id: z.string().min(1), createdAt: z.iso.datetime({ offset: true }),
 }).strict();
@@ -871,9 +877,7 @@ export type RequestHeadDTO = z.infer<typeof requestHeadSchema>;
 export type TaskHistoryDTO = z.infer<typeof taskHistorySchema>;
 export type RequestInput = z.infer<typeof requestInputSchema>;
 export type RequestReceipt = z.infer<typeof requestReceiptSchema>;
-export type RequestRejection = z.infer<typeof requestRejectionSchema>;
 export type PlaceAgentInput = z.infer<typeof placeAgentInputSchema>;
-export type PlaceAgentReceipt = z.infer<typeof placeAgentReceiptSchema>;
 export type SetResponsibleInput = z.infer<typeof setResponsibleInputSchema>;
 export type ReleaseAgentInput = z.infer<typeof releaseAgentInputSchema>;
 export type PlaceMemberInput = z.infer<typeof placeMemberInputSchema>;
@@ -946,15 +950,14 @@ export type TaskProjectedFilesDTO = z.infer<typeof taskProjectedFilesSchema>;
 export const HISTORY_WINDOW_SIZE = 80;
 export const HISTORY_WINDOW_MAX = 2000;
 /**
- * The three ways to read a Task's History window (one continuous range from `oldestKey` to the newest event):
- * the newest events (`latest`); everything from `since` on again, the newest `keep` of it (`since`), or that with the
- * newest HISTORY_WINDOW_SIZE kept and widened to reach the protected key (`protect`, refused with
- * history_window_too_large past HISTORY_WINDOW_MAX); the `limit` events before `before` (`older`).
+ * Read one continuous range. Its upper edge is the latest event or the inclusive cursor `at`. Refreshes
+ * keep the newest `keep` events since the lower edge, or widen to a protected key within HISTORY_WINDOW_MAX.
+ * An older page continues below `before`.
  */
 export const historyWindowRequestSchema = z.discriminatedUnion('mode', [
-  z.object({ mode: z.literal('latest') }).strict(),
-  z.object({ mode: z.literal('since'), since: historyCursorSchema, keep: z.number().int().min(1).max(HISTORY_WINDOW_MAX) }).strict(),
-  z.object({ mode: z.literal('protect'), since: historyCursorSchema, protect: historyCursorSchema }).strict(),
+  z.object({ mode: z.literal('latest'), at: historyCursorSchema.optional() }).strict(),
+  z.object({ mode: z.literal('since'), at: historyCursorSchema.optional(), since: historyCursorSchema, keep: z.number().int().min(1).max(HISTORY_WINDOW_MAX) }).strict(),
+  z.object({ mode: z.literal('protect'), at: historyCursorSchema.optional(), since: historyCursorSchema, protect: historyCursorSchema }).strict(),
   z.object({ mode: z.literal('older'), before: historyCursorSchema, limit: z.number().int().min(1).max(HISTORY_WINDOW_SIZE) }).strict(),
 ]);
 export type HistoryWindowRequest = z.infer<typeof historyWindowRequestSchema>;

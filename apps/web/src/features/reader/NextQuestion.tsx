@@ -6,8 +6,8 @@ import type { Task } from "@/data/types";
 import { readerHasTask } from "@/data/queries";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { readScheduler } from "@/data/read-scheduler";
-import { duration, easing, reducedMotion, rise } from "@/lib/motion";
-import { untilLeaving } from "./departure";
+import { duration, easing, reducedMotion } from "@/lib/motion";
+import { untilShown } from "./departure";
 import { useViewStore } from "@/state/view-store";
 import { closeReaderStep } from "@/state/history-step";
 import { leaveAnsweredCard, moveOn, movingOn, submittedAnswers, takeCompletionAnimation, turnToCard, useSitting, type Answer, type Departure } from "./next-question";
@@ -31,10 +31,51 @@ export function useMoveOn(waiting: readonly Task[]) {
   }, [selected]);
 }
 
-/** Start the selected Task's reads before the Reader draws it. */
+/** What a press here opens: a Task's row, or a control that names the Task it goes to. */
+const OPENS_TASK = "li[data-row], [data-opens-task]";
+/** A pointer passing over rows on its way elsewhere rests on none of them this long. */
+const REST_MS = 100;
+
+/** Start a Task's reads before the Reader draws it: when a mouse rests on what opens it, when a button to it is pressed, and when it is opened. */
 export function useReaderReads() {
   const client = useQueryClient();
   const workspace = useWorkspaceStore();
+  useEffect(() => {
+    let rest: ReturnType<typeof setTimeout> | undefined, over: Element | null = null;
+    const ahead = (target: Element) => {
+      const { row, opensTask = row } = (target as HTMLElement).dataset, { reader, selected } = useViewStore.getState();
+      if (!opensTask || reader.open && selected === opensTask || !readerHasTask(client, workspace.getState(), opensTask)) return;
+      readScheduler(client)?.ahead(opensTask, !reader.open || reader.pane === "task");
+    };
+    const settle = () => {
+      clearTimeout(rest);
+      readScheduler(client)?.passed();
+      if (over) rest = setTimeout(ahead, REST_MS, over);
+    };
+    // Under a pointer that stays, "next" comes to name another Task with each press: the pointer rests on it anew.
+    const renamed = new MutationObserver(settle);
+    // Nothing hovers before a finger. Its touch on a row may be the start of a scroll, so rows are left out; a control
+    // that names the Task it goes to is read as the finger lands on it.
+    const point = (event: PointerEvent) => {
+      const touch = event.pointerType === "touch";
+      const target = event.target instanceof Element ? event.target.closest(touch ? "[data-opens-task]" : OPENS_TASK) : null;
+      if (touch) {
+        if (target && event.type === "pointerdown") ahead(target);
+        return;
+      }
+      if (target !== over) {
+        over = target;
+        renamed.disconnect();
+        if (target) renamed.observe(target, { attributeFilter: ["data-row", "data-opens-task"] });
+        settle();
+      }
+      if (target && event.type === "pointerdown") ahead(target);
+    };
+    const listeners = new AbortController(), options = { passive: true, signal: listeners.signal };
+    document.addEventListener("pointerover", point, options);
+    document.addEventListener("pointerdown", point, options);
+    return () => { clearTimeout(rest); renamed.disconnect(); listeners.abort(); };
+  }, [client, workspace]);
   useEffect(() => {
     const stop = useViewStore.subscribe((view, before) => {
       const id = view.reader.open ? view.selected : null;
@@ -57,7 +98,7 @@ export function useReaderReads() {
  * After the last card has flown, the answered card says every question was answered: a ring cut into one
  * piece per answered task fills piece by piece, a tick draws itself inside and the ring settles with a small overshoot;
  * then how many tasks ended with each kind of answer (each task once, by the answer given to it last; together they
- * are the ring's pieces), and Close, which has the focus so Enter closes. It starts as the flying card is half gone (after its stamp's hold), so it is seen. With reduced motion it only fades in.
+ * are the ring's pieces), and Close, which has the focus so Enter closes. The words stand from the start, so that the stamp lies over them out of focus as over any next card; the ring starts once the stamp has gone and this shows from under its cover, so it is seen. With reduced motion nothing in it moves.
  */
 /** The completion surface and the region it covers must share this one visibility decision. */
 export function useEmptyDeck(taskId: string | undefined) {
@@ -92,11 +133,11 @@ function AllAnswered({ taskId, answers }: { taskId: string; answers: Departure[]
   const shelf = useSitting(state => state.shelf);
   const pieces = answers.length <= PIECES ? answers.length : 1;
   const gap = pieces > 1 ? 7 : 0, piece = ROUND / pieces - gap;
-  const ring = useRef<SVGSVGElement>(null), tick = useRef<SVGPathElement>(null), words = useRef<HTMLDivElement>(null), close = useRef<HTMLButtonElement>(null);
+  const ring = useRef<SVGSVGElement>(null), tick = useRef<SVGPathElement>(null);
   useLayoutEffect(() => {
     if (!takeCompletionAnimation(taskId)) return;
-    const start = untilLeaving() + duration("fling") / 2;
-    if (reducedMotion()) { for (const element of [ring.current, words.current, close.current]) rise(element, start); return; }
+    const start = untilShown();
+    if (reducedMotion()) return;
     // The pieces fill one after another, fast apart at most, the last one done within two slow lengths: many answers do
     // not make it longer.
     const step = pieces > 1 ? Math.min(duration("fast"), (duration("slow") * 2 - duration("base")) / (pieces - 1)) : 0;
@@ -106,15 +147,13 @@ function AllAnswered({ taskId, answers }: { taskId: string; answers: Departure[]
     const full = start + (pieces - 1) * step + duration("base");
     tick.current?.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: duration("base"), delay: full, easing: easing("out"), fill: "both" });
     ring.current?.animate([{ scale: 1 }, { scale: 1.08 }, { scale: 1 }], { duration: duration("slow"), delay: full, easing: easing("pop") });
-    rise(words.current, full + duration("fast"));
-    rise(close.current, full + duration("fast") * 2);
   }, [taskId, pieces, piece]);
   const said = { send: t("nextQuestion.kind.send"), done: t("nextQuestion.kind.done"), stop: t("nextQuestion.kind.stop"), hold: t("nextQuestion.kind.hold") };
   const totals: Record<Answer, number> = { send: 0, done: 0, stop: 0, hold: 0 };
   for (const answer of answers) totals[answer.answer]++;
   const counts = (Object.keys(said) as Answer[]).map(kind => [kind, totals[kind]] as const).filter(([, n]) => n > 0);
   return (
-    <div data-empty-deck className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-6 bg-lit px-6 pb-[10%] text-center">
+    <div data-empty-deck className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-6 bg-surface px-6 pb-[10%] text-center">
       <svg ref={ring} data-answered-ring={pieces} viewBox="0 0 120 120" className="size-28 flex-none" aria-hidden="true">
         <circle cx="60" cy="60" r={RING.r} fill="none" stroke="var(--line)" strokeWidth={RING.width} />
         <g transform="rotate(-90 60 60)">
@@ -124,12 +163,12 @@ function AllAnswered({ taskId, answers }: { taskId: string; answers: Departure[]
         <path ref={tick} d="M42 61 l12 12 l25 -27" pathLength={1} fill="none" stroke="var(--done)" strokeWidth={RING.width}
           strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1" />
       </svg>
-      <div ref={words}>
+      <div>
         <p className="m-0 text-xl font-semibold text-ink">{t(shelf === "held" ? "nextQuestion.allAnsweredHeld" : "nextQuestion.allAnswered")}</p>
         <p data-answered-count className="mt-type-close mb-0 text-sm text-muted tabular-nums">
           {counts.map(([kind, n]) => t("nextQuestion.countPart", { word: said[kind], n })).join(" · ")}</p>
       </div>
-      <Button ref={close} autoFocus className="min-h-control-lg px-8 narrow:min-h-11" onClick={closeReaderStep}>{t("nextQuestion.close")}</Button>
+      <Button autoFocus className="min-h-control-lg px-8 narrow:min-h-11" onClick={closeReaderStep}>{t("nextQuestion.close")}</Button>
     </div>
   );
 }

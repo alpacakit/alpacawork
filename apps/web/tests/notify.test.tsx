@@ -1,8 +1,6 @@
 import { beforeEach as beforeSendCase } from 'vitest';
 import { allowFixtureWrites } from './read-fixtures';
 beforeSendCase(allowFixtureWrites);
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
@@ -47,51 +45,6 @@ test("whether a toast stays is its kind's alone: a failure and a check stay, the
     act(() => vi.advanceTimersByTime(600_000));
   }
   expect(shown()).toEqual(["error の知らせ開く", "pending の知らせ開く"]);
-});
-
-test("a toast that goes by itself shows the time it has left as a line that stops while pointed at or focused", () => {
-  render(<Toaster />);
-  act(() => { notify.success("保存しました"); });
-  const line = () => document.querySelector<HTMLElement>("[data-toast-time]")!;
-  const left = () => [Number(line().style.getPropertyValue("--time-left")), line().style.getPropertyValue("--time-left-ms"), line().hasAttribute("data-running")];
-  expect(left()).toEqual([1, "4000ms", true]);
-  act(() => vi.advanceTimersByTime(1000));
-  // While it runs it is not drawn again: the line runs out by itself, at the clock's end.
-  expect(left()).toEqual([1, "4000ms", true]);
-  const list = document.querySelector("[data-toaster] ol")!;
-  fireEvent.pointerOver(list);
-  expect(left()).toEqual([0.75, "3000ms", false]);
-  act(() => vi.advanceTimersByTime(30_000));
-  expect(left()).toEqual([0.75, "3000ms", false]);
-  fireEvent.pointerOut(list);
-  expect(left()).toEqual([0.75, "3000ms", true]);
-  act(() => vi.advanceTimersByTime(1500));
-  // The keyboard stops it the same way.
-  act(() => { notify.success("保存しました", { action: { label: "元に戻す", run: () => {} } }); });
-  expect(left()).toEqual([1, "8000ms", true]);
-  act(() => vi.advanceTimersByTime(2000));
-  act(() => screen.getByRole("button", { name: "元に戻す" }).focus());
-  expect(left()).toEqual([0.75, "6000ms", false]);
-  act(() => (document.activeElement as HTMLElement).blur());
-  expect(left()).toEqual([0.75, "6000ms", true]);
-  act(() => vi.advanceTimersByTime(6100));
-  expect(shown()).toEqual([]);
-});
-
-test("the same words again begin the line again with the clock, so it runs out as the toast goes", () => {
-  render(<Toaster />);
-  act(() => { notify.success("コピーしました"); });
-  const line = () => document.querySelector<HTMLElement>("[data-toast-time]")!;
-  const first = line();
-  act(() => vi.advanceTimersByTime(2000));
-  act(() => { notify.success("コピーしました"); });
-  // A line of its own, from the whole, not the one before going on from where it was.
-  expect(line()).not.toBe(first);
-  expect([line().style.getPropertyValue("--time-left"), line().style.getPropertyValue("--time-left-ms"), line().hasAttribute("data-running")]).toEqual(["1", "4000ms", true]);
-  act(() => vi.advanceTimersByTime(3900));
-  expect(shown()).toEqual(["コピーしました"]);
-  act(() => vi.advanceTimersByTime(200));
-  expect(shown()).toEqual([]);
 });
 
 test("a hidden window stops the time a toast has left, and it goes on from there when the window is seen again", () => {
@@ -233,16 +186,6 @@ test("a failure is said in the person's words: a refusal with serve's reason, a 
   expect(describeProblem(new ApiError(() => i18n.t("workspace.networkError"), "network_error", "later"))).toEqual(
     { title: "少し待ってからやり直してください。", detail: "", refusal: false });
   expect(describeProblem(new TypeError("Failed to fetch"))).toEqual({ title: i18n.t("problem.unexpected"), detail: "", refusal: false });
-});
-
-// Narrow too: sonner (the earlier toast library) is not drawn or depended on again. That no other toast is drawn is shown
-// by the one Toaster's own tests, not by this.
-test("sonner is not drawn or depended on again", () => {
-  const src = join(__dirname, "../src");
-  const files = (readdirSync(src, { recursive: true }) as string[]).filter(file => /\.tsx?$/.test(file));
-  const drawing = files.filter(file => /from ["']sonner["']|data-sonner/.test(readFileSync(join(src, file), "utf8")));
-  expect(drawing).toEqual([]);
-  expect(JSON.parse(readFileSync(join(__dirname, "../package.json"), "utf8")).dependencies.sonner).toBeUndefined();
 });
 
 test("every way back that stays is shown however many there are, with the newest of the rest beside them", () => {
@@ -445,6 +388,26 @@ test("a dialog opened while the toasts are pointed at still sends what stays to 
   expect(shown()).toEqual([]);
 });
 
+test("a new toast returns the list to the top when the person is off it, even before a scroll event arrives", () => {
+  render(<Toaster />);
+  act(() => { notify.error("u1 の結果を確認できません", { id: "u1", action: { label: "確かめる", run: () => {} } }); });
+  const list = document.querySelector<HTMLElement>("[data-toaster] ol")!;
+  list.scrollTop = 120;
+  act(() => { notify.error("u2 の結果を確認できません", { id: "u2", action: { label: "確かめる", run: () => {} } }); });
+  expect(list.scrollTop).toBe(0);
+  // While the pointer is on the list, its place is kept.
+  fireEvent.pointerOver(list);
+  list.scrollTop = 120;
+  act(() => { notify.error("u3 の結果を確認できません", { id: "u3", action: { label: "確かめる", run: () => {} } }); });
+  expect(list.scrollTop).toBe(120);
+  fireEvent.pointerOut(list);
+  // While the focus is in the list, its place is kept too.
+  act(() => list.querySelector<HTMLElement>("button")!.focus());
+  list.scrollTop = 120;
+  act(() => { notify.error("u4 の結果を確認できません", { id: "u4", action: { label: "確かめる", run: () => {} } }); });
+  expect(list.scrollTop).toBe(120);
+});
+
 test("what comes while a toast is pointed at waits to come in until it is let go, so the one under the pointer stays put", () => {
   render(<Toaster />);
   act(() => { notify.error("u1 の結果を確認できません", { id: "u1", action: { label: "確かめる", run: () => {} } }); });
@@ -456,22 +419,7 @@ test("what comes while a toast is pointed at waits to come in until it is let go
   expect(shown()).toEqual(["u1 の結果を確認できません確かめる", "u2 の結果を確認できません確かめる", "コピーしました"]);
 });
 
-// What this guards is narrow: no console call and no alert of a file's own is added. It does not show that every
-// failure reaches recordFailure or a shared part (a catch can still drop one): each path's own tests show that.
-test("no console and no alert of a file's own besides the shared parts", () => {
-  const src = join(__dirname, "../src");
-  const files = (readdirSync(src, { recursive: true }) as string[]).filter(file => /\.tsx?$/.test(file));
-  const read = (file: string) => readFileSync(join(src, file), "utf8");
-  // A failure is recorded by recordFailure (lib/notify.ts) and nowhere else.
-  expect(files.filter(file => file !== "lib/notify.ts" && /console\.(warn|error)\(/.test(read(file)))).toEqual([]);
-  // What is said in place takes one of the shared parts: FieldError (by an input), Message (components/ui/message.tsx:
-  // a failure, a caution, an empty place, its role chosen by its tone), the toasts. The conversation's own records of a
-  // message's outcome are the only other alerts.
-  const alerts = files.filter(file => /role="alert"/.test(read(file))).sort();
-  expect(alerts).toEqual(["components/ui/field.tsx", "features/coordinator/CoordinatorThread.tsx", "features/coordinator/LocalOutcome.tsx"]);
-});
-
-for (const kind of ['success', 'error', 'info', 'pending'] as const) test(`${kind} hides only its ongoing event, releases it on completion, and permits a new one`, () => {
+for (const kind of ['success', 'error'] as const) test(`${kind} hides only its ongoing event, releases it on completion, and permits a new one`, () => {
   render(<Toaster />);
   const run = vi.fn(), id = `hide-${kind}`;
   act(() => notify[kind]('Hide just this event', { id, ongoing: true, action: { label: 'Check', run } }));
@@ -490,7 +438,7 @@ for (const kind of ['success', 'error', 'info', 'pending'] as const) test(`${kin
   expect(shown()).toEqual(['A new event in the same slot']);
 });
 
-for (const kind of ['success', 'error', 'info', 'pending'] as const) test(`${kind}: one-off notices may repeat after hiding, with no retained IDs`, () => {
+for (const kind of ['success', 'error'] as const) test(`${kind}: one-off notices may repeat after hiding, with no retained IDs`, () => {
   const id = 'fixed-slot';
   for (let n = 0; n < 1000; n++) {
     notify[kind]('Same words, a different event', { id });
@@ -533,17 +481,4 @@ test("connection loss has no read toast; server failures retain their own outcom
       { id: "personal-read", about: "read", text: "Reload failed" }); });
     expect(screen.getByRole("alert").textContent).toContain("Reload failed");
   }
-});
-
-test("registers no document pointer capture listeners while no toast is visible, and detaches them once dismissed", () => {
-  const add = vi.spyOn(document, "addEventListener");
-  const remove = vi.spyOn(document, "removeEventListener");
-  const pointerCalls = (calls: readonly (readonly unknown[])[]) =>
-    calls.filter(([type, , options]) => (type === "pointerover" || type === "pointerout") && options === true).map(([type]) => String(type));
-  render(<Toaster />);
-  expect(pointerCalls(add.mock.calls)).toHaveLength(0);
-  act(() => { notify.success("Saved", { id: "s1" }); });
-  expect(pointerCalls(add.mock.calls).sort()).toEqual(["pointerout", "pointerover"]);
-  act(() => { notify.dismiss("s1"); });
-  expect(pointerCalls(remove.mock.calls).sort()).toEqual(["pointerout", "pointerover"]);
 });

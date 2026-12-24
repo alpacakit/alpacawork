@@ -1,12 +1,10 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
-import { useTranslation } from "react-i18next";
 import { giveFocusBackLater, openerChain, rememberOpener } from "@/lib/focus-return";
 import { useNarrow } from "@/state/view-store";
 import { useSurfaceDocument } from "@/lib/surface";
 import { ModalSheet, SHEET_HEADING } from "./modal-sheet";
-import { cn } from "@/lib/utils";
-import { Popover, PopoverAnchor, PopoverContent } from "./popover";
+import { Popover, PopoverAnchor, PopoverContent, type PopoverPad } from "./popover";
 
 /**
  * A small surface beside the element that opened it. Wide, it is a popover
@@ -26,10 +24,12 @@ export function Popup({
   onOpenChange,
   anchor,
   anchorRef,
+  surfaceRef,
   label,
   heading,
   align = "start",
   className,
+  pad,
   children,
 }: {
   open: boolean;
@@ -38,13 +38,17 @@ export function Popup({
   anchor?: React.ReactNode;
   /** The trigger the popover sits under; closed menus mount only that trigger. */
   anchorRef: React.RefObject<{ getBoundingClientRect(): DOMRect } | null>;
+  /** Ref receiving the rendered dialog surface (popover content or modal sheet) while attached. */
+  surfaceRef?: React.Ref<HTMLElement>;
   label: string;
   /** The label as drawn over the content, popover or sheet alike (the same words, with their parts marked); it then
    * names the surface. */
   heading?: React.ReactNode;
   align?: "start" | "center" | "end";
-  /** The popover's box (its width, its padding); the sheet always spans the screen. */
+  /** The popover's box (its width); the sheet always spans the screen. */
   className?: string;
+  /** What the popover's box keeps round what it holds; the sheet keeps its own. */
+  pad?: PopoverPad;
   children: React.ReactNode;
 }) {
   // The document it opens in (the conversation's own window, when it is drawn there): its focus is what opened it.
@@ -57,18 +61,48 @@ export function Popup({
   // focus back on close. The anchor is not a Radix trigger and the sheet is mounted before it opens, so neither
   // surface can remember that itself.
   const opener = React.useRef<Element[]>([]);
+  const resolveSurface = React.useCallback(
+    () => host.closest<HTMLElement>('[role="dialog"]'),
+    [host],
+  );
+  const surfaceRefLatest = React.useRef(surfaceRef);
+  const currentSurface = React.useRef<HTMLElement | null>(null);
+  const publishSurface = React.useCallback((ref: React.Ref<HTMLElement> | undefined, next: HTMLElement | null) => {
+    if (typeof ref === "function") ref(next);
+    else if (ref) ref.current = next;
+  }, []);
+  const assignSurface = React.useCallback((next: HTMLElement | null) => {
+    if (currentSurface.current === next) return;
+    currentSurface.current = next;
+    publishSurface(surfaceRefLatest.current, next);
+  }, [publishSurface]);
+  React.useLayoutEffect(() => {
+    if (surfaceRefLatest.current !== surfaceRef) {
+      publishSurface(surfaceRefLatest.current, null);
+      surfaceRefLatest.current = surfaceRef;
+      publishSurface(surfaceRef, currentSurface.current);
+    }
+    return () => {
+      publishSurface(surfaceRef, null);
+    };
+  }, [surfaceRef, publishSurface]);
   // Kept on the body and on the whole surface (its heading's buttons included), each time it is written, so whatever
   // inside reads the opener of this opening: the nearest record to an element is the one it reads.
   const remember = React.useCallback(() => {
     rememberOpener(host, opener.current);
-    const surface = host.closest('[role="dialog"]');
+    const surface = resolveSurface();
     if (surface) rememberOpener(surface, opener.current);
-  }, [host]);
+  }, [host, resolveSurface]);
   // Reattaching even to the same slot removes the focused descendant from the
   // document. Only move the host when the surface actually changes.
   const attach = React.useCallback((slot: HTMLElement | null) => {
-    if (slot && host.parentNode !== slot) { slot.appendChild(host); remember(); }
-  }, [host, remember]);
+    if (!slot) {
+      assignSurface(null);
+      return;
+    }
+    if (host.parentNode !== slot) { slot.appendChild(host); remember(); }
+    assignSurface(resolveSurface() ?? host);
+  }, [host, remember, resolveSurface, assignSurface]);
   const wasOpen = React.useRef(false);
   // What has the focus inside the popup, for the surface that takes over when the width crosses 700px.
   const within = React.useRef<HTMLElement | null>(null);
@@ -99,12 +133,17 @@ export function Popup({
     target.focus({ preventScroll: !kept });
     return true;
   }, [host]);
+  // The moving portal host is physically inside the surface but outside its React subtree.
+  const keepHostInteraction = (event: Event) => {
+    if (event.target instanceof Node && host.contains(event.target)) event.preventDefault();
+  };
   return (
     <>
       {narrow ? (
         <>
           {anchor}
-          <ModalSheet open={open} onOpenChange={onOpenChange} label={label} heading={heading} returnTo={opener} takeFocus={takeFocus}>
+          <ModalSheet open={open} onOpenChange={onOpenChange} label={label} heading={heading} returnTo={opener} takeFocus={takeFocus}
+            onInteractOutside={keepHostInteraction}>
             <div ref={attach} />
           </ModalSheet>
         </>
@@ -113,7 +152,8 @@ export function Popup({
           <PopoverAnchor virtualRef={anchorRef} />
           {anchor}
           {open && (
-            <PopoverContent {...heading ? { "aria-labelledby": headingId } : { "aria-label": label }} align={align} className={className}
+            <PopoverContent {...heading ? { "aria-labelledby": headingId } : { "aria-label": label }} align={align} className={className} pad={pad}
+              onInteractOutside={keepHostInteraction}
               onOpenAutoFocus={(event) => {
                 if (takeFocus(event)) return;
                 // The first field or button that is enabled takes the focus, as the dialogs do.

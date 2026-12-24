@@ -8,7 +8,6 @@ import { writeFixtureAgentConfig } from '../../../tests/helpers/model-rules-fixt
 import { configSetInput } from '@alpacawork/contract/config-yaml';
 import { initializeControlFixture } from '../../../tests/helpers/control-fixture.ts';
 import { readServerSettings, saveServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
-import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { serverAgentDraftSchema, serverAgentsYaml } from '../src/features/panels/server-agent-draft';
 import { configYaml, rootChanges, serverDraft } from '../src/features/panels/settings-draft';
 import { activeStackRows, moveRow, pinStackOrder, rowChoices, syncAiStacks, writeStack } from '../src/features/panels/ai-stack-draft';
@@ -56,7 +55,7 @@ test('both AI stacks are sent back as they were read, values a model leaves unus
   expect(again.coordinatorAiStack).toEqual(read.coordinatorAiStack);
   // Only the rows below move: the first is sent as it came.
   const draft = serverDraft(again);
-  const moved = { ...draft, coordinatorAiStack: moveRow(draft.coordinatorAiStack, 1, 1) };
+  const moved = { ...draft, coordinatorAiStack: moveRow(draft.coordinatorAiStack, 1, 2) };
   expect((sent(moved).coordinatorAiStack as unknown[])[0]).toEqual(again.coordinatorAiStack![0]);
 });
 

@@ -2,11 +2,10 @@ import { useEffect, useState } from "react";
 import type { PushDevice } from "@alpacawork/contract";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { FieldHint } from "@/components/ui/field";
-import { Message } from "@/components/ui/message";
-import { Label } from "@/components/ui/label";
-import { SETTING_ROW } from "@/components/settings/SettingRow";
-import { cn } from "@/lib/utils";
+import { SettingRow } from "@/components/settings/SettingRow";
+import { SettingGroupLabel } from "@/components/settings/SettingGroupLabel";
+import { SettingReadFailure } from "@/components/settings/SettingReadFailure";
+import { useReadFailure } from "@/components/ui/loadable";
 import { currentSubscription, pushSupported, usePushDevices, useSubscribePush, useUnsubscribePush } from "@/data/push";
 import { formatNoticeTime } from "@/domain/time";
 import { desktopShell } from "@/lib/desktop-shell";
@@ -37,6 +36,7 @@ export function PushSection() {
     return () => { cancelled = true; };
   }, [web]);
   const devices = usePushDevices(supported);
+  const devicesFailure = useReadFailure(devices);
   const subscribe = useSubscribePush();
   const unsubscribe = useUnsubscribePush();
   const busy = subscribe.isPending || unsubscribe.isPending;
@@ -54,39 +54,25 @@ export function PushSection() {
     : permission === "denied" ? t("push.denied")
     : ownDevice ? (native ? t("push.desktopSubscribed") : t("push.subscribed"))
     : native ? t("push.desktopHint") : t("push.hint", { events: t("settings.personal.pushEvents") });
-  return (
-    <section aria-labelledby="push-title" className="text-base">
-      {/* A row of the list it ends: its name and what it says on the left, its one button on the right. */}
-      <div className={cn(SETTING_ROW, "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 narrow:gap-x-4")}>
-        <Label asChild><h3 id="push-title" className="m-0 font-normal outline-none">{t("push.title")}</h3></Label>
-        {supported && permission !== "denied" && own !== undefined && devices.data && (ownDevice
-          ? <Button variant="outline" disabled={busy} onClick={() => removeDevice(ownDevice)} className="row-span-2 narrow:row-span-1">{t("push.unsubscribe")}</Button>
-          : <Button disabled={busy} onClick={start} className="row-span-2 narrow:row-span-1">{t("push.subscribe")}</Button>)}
-        <FieldHint className="col-start-1 narrow:col-span-2">
-          {hint}
-        </FieldHint>
-      </div>
-      {supported && devices.data && (
-        <div className={cn(SETTING_ROW, "pb-0")}>
-          <h4 className="m-0 font-normal">{t("push.devices")}</h4>
-          {devices.data.devices.length ? (
-            <ul className="m-0 mt-1 flex list-none flex-col p-0">
-              {devices.data.devices.map((device) => (
-                <li key={device.id} className="flex min-h-control-md items-center justify-between gap-2 text-sm narrow:min-h-11">
-                  <span className="min-w-0 text-muted">
-                    <span className="text-ink">{device.label}</span>
-                    {isOwn(device) ? <span> · {t("push.thisDevice")}</span> : null}
-                    <span> · {formatNoticeTime(device.created_at, i18n.language)}</span>
-                  </span>
-                  <Button variant="quiet" disabled={busy} onClick={() => removeDevice(device)}>
-                    {t("push.remove")}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : <Message tone="empty" size="line" className="mt-1" title={t("push.noDevices")} />}
-        </div>
-      )}
-    </section>
-  );
+  return <>
+    <SettingRow id="push-this-device" group label={t("push.title")} hint={hint} layout="action">
+      {supported && permission !== "denied" && own !== undefined && devices.data && (ownDevice
+        ? <Button variant="outline" disabled={busy} onClick={() => removeDevice(ownDevice)}>{t("push.unsubscribe")}</Button>
+        : <Button disabled={busy} onClick={start}>{t("push.subscribe")}</Button>)}
+    </SettingRow>
+    {/* One row per registered device; with none, one row that says so. This device is removed by the row above. */}
+    {supported && <SettingGroupLabel>{t("push.devices")}</SettingGroupLabel>}
+    {supported && !devices.data && devicesFailure.failed && <SettingReadFailure what={t("push.devicesError")}
+      error={devicesFailure.error} retry={devicesFailure.retry} />}
+    {/* The list keeps one row's room until it is read, so what follows does not move down when it comes. */}
+    {supported && !devices.data && !devicesFailure.failed && <div aria-busy="true" className="min-h-13 narrow:min-h-14" />}
+    {supported && devices.data && (devices.data.devices.length ? devices.data.devices.map((device) => (
+      <SettingRow key={device.id} id={`push-device-${device.id}`} group label={device.label}
+        hint={[isOwn(device) ? t("push.thisDevice") : null, formatNoticeTime(device.created_at, i18n.language)].filter(Boolean).join(" · ")}>
+        {!isOwn(device) && <Button variant="outline" disabled={busy} aria-describedby={`push-device-${device.id}-label`} onClick={() => removeDevice(device)}>
+          {t("push.remove")}
+        </Button>}
+      </SettingRow>
+    )) : <div data-push-none className="row-inset flex min-h-13 items-center text-sm text-muted narrow:min-h-14">{t("push.none")}</div>)}
+  </>;
 }

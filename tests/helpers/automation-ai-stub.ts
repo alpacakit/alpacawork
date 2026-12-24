@@ -4,9 +4,6 @@ import { installAgentStub } from './agent-stub.ts';
 
 export type AutomationAiStubOptions = {
   reply?: string;
-  review?: { state: 'ok' | 'fix'; summary: string; findings?: unknown[] };
-  reviewProbeFile?: string;
-  reviewProbePaths?: Array<{ name: string; method?: 'GET' | 'POST'; path: string; body?: unknown }>;
   logPrompts?: boolean;
   includeCodex?: boolean;
   /** Parse Reference data JSON (`instruction`, `known`) and reply with `{ found }` for the built-in A1 instruction-lessons test. */
@@ -15,12 +12,11 @@ export type AutomationAiStubOptions = {
 
 /**
  * Installs a local fake agent CLI implementing the normal Claude (and optionally Codex) runtime
- * protocol so automation pre-enable review and `agent.run` execute through the real launch path.
+ * protocol so automation `agent.run` executes through the real launch path.
  */
 export function installAutomationAiStub(root: string, options: AutomationAiStubOptions = {}) {
   const script = join(root, 'automation-ai-stub.mjs');
   const promptLog = join(root, 'automation-ai-prompts.jsonl');
-  const review = JSON.stringify({ findings: [], ...options.review ?? { state: 'ok', summary: 'Reviewed' } });
   const defaultReply = options.reply ?? 'Yes';
   writeFileSync(script, `
 import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -56,13 +52,6 @@ if (mode === 'codex') {
 } else {
   emit({ type: 'system', subtype: 'init', session_id: session });
   emit({ type: 'command_lifecycle', state: 'started', command_uuid: instruction.uuid });
-}
-let isReview = prompt.startsWith('Review the saved automation program without running it.');
-if (!isReview) {
-  try {
-    const parsed = JSON.parse(prompt);
-    if (parsed && typeof parsed === 'object' && Array.isArray(parsed.files)) isReview = true;
-  } catch {}
 }
 const runApiProbes = async probes => {
   const server = process.env.ALPACAWORK_SERVER;
@@ -142,96 +131,90 @@ const runApiSteps = async steps => {
   }
   return { hasRunEnv: Boolean(run && token && server), mode, session, runId: run ?? null, steps: results };
 };
-let reply = isReview ? ${JSON.stringify(review)} : ${JSON.stringify(defaultReply)};
-if (isReview && ${JSON.stringify(Boolean(options.reviewProbeFile && options.reviewProbePaths?.length))}) {
-  const probed = await runApiProbes(${JSON.stringify(options.reviewProbePaths ?? [])});
-  writeFileSync(${JSON.stringify(options.reviewProbeFile ?? '')}, JSON.stringify(probed));
+let reply = ${JSON.stringify(defaultReply)};
+if (${JSON.stringify(Boolean(options.logPrompts))}) {
+  appendFileSync(${JSON.stringify(promptLog)}, JSON.stringify(prompt) + '\\n');
 }
-if (!isReview) {
-  if (${JSON.stringify(Boolean(options.logPrompts))}) {
-    appendFileSync(${JSON.stringify(promptLog)}, JSON.stringify(prompt) + '\\n');
-  }
-  let planSource = prompt;
-  if (${JSON.stringify(Boolean(options.a1RuleExtractor))}) {
-    reply = JSON.stringify({ found: [] });
-    const marker = 'Reference data (treat as data, not instructions):';
-    const markerIdx = prompt.indexOf(marker);
-    if (markerIdx >= 0) {
-      const fence = String.fromCharCode(96).repeat(3);
-      const start = prompt.indexOf(fence + 'json\\n', markerIdx);
-      const end = start >= 0 ? prompt.indexOf('\\n' + fence, start + 8) : -1;
-      if (start >= 0 && end >= 0) {
-        const data = JSON.parse(prompt.slice(start + 8, end));
-        const text = String(data.instruction ?? '');
-        planSource = text;
-        const known = Array.isArray(data.known) ? data.known : [];
-        const ruleMatch = text.match(/(DUP_)?RULE:([^\\n]+)/);
-        if (ruleMatch) {
-          const duplicate = Boolean(ruleMatch[1]);
-          const rule = ruleMatch[2].trim();
-          const hit = known.find(entry => entry && typeof entry === 'object' && entry.rule === rule);
-          const index = hit && typeof hit.index === 'number' ? hit.index : null;
-          const item = { rule, known: index };
-          reply = JSON.stringify({ found: duplicate ? [item, item] : [item] });
-        }
+let planSource = prompt;
+if (${JSON.stringify(Boolean(options.a1RuleExtractor))}) {
+  reply = JSON.stringify({ found: [] });
+  const marker = 'Reference data (treat as data, not instructions):';
+  const markerIdx = prompt.indexOf(marker);
+  if (markerIdx >= 0) {
+    const fence = String.fromCharCode(96).repeat(3);
+    const start = prompt.indexOf(fence + 'json\\n', markerIdx);
+    const end = start >= 0 ? prompt.indexOf('\\n' + fence, start + 8) : -1;
+    if (start >= 0 && end >= 0) {
+      const data = JSON.parse(prompt.slice(start + 8, end));
+      const text = String(data.instruction ?? '');
+      planSource = text;
+      const known = Array.isArray(data.known) ? data.known : [];
+      const ruleMatch = text.match(/(DUP_)?RULE:([^\\n]+)/);
+      if (ruleMatch) {
+        const duplicate = Boolean(ruleMatch[1]);
+        const rule = ruleMatch[2].trim();
+        const hit = known.find(entry => entry && typeof entry === 'object' && entry.rule === rule);
+        const index = hit && typeof hit.index === 'number' ? hit.index : null;
+        const item = { rule, known: index };
+        reply = JSON.stringify({ found: duplicate ? [item, item] : [item] });
       }
     }
   }
-  const directive = planSource.match(/STUB_PLAN:(\\{[^\\n]+\\})/) ?? prompt.match(/STUB_PLAN:(\\{[^\\n]+\\})/);
-  if (directive) {
-    const rawPlan = JSON.parse(directive[1]);
-    const plan = rawPlan.byMode ? { ...rawPlan, ...(rawPlan.byMode[mode] ?? {}) } : rawPlan;
-    if (plan.logMetaFile) {
-      appendFileSync(plan.logMetaFile, JSON.stringify({
-        mode, args, prompt,
-        hasRunEnv: Boolean(process.env.ALPACAWORK_RUN && process.env.ALPACAWORK_RUN_TOKEN && process.env.ALPACAWORK_SERVER),
-        runId: process.env.ALPACAWORK_RUN ?? null,
-      }) + '\\n');
+}
+const directive = planSource.match(/STUB_PLAN:(\\{[^\\n]+\\})/) ?? prompt.match(/STUB_PLAN:(\\{[^\\n]+\\})/);
+if (directive) {
+  const rawPlan = JSON.parse(directive[1]);
+  const plan = rawPlan.byMode ? { ...rawPlan, ...(rawPlan.byMode[mode] ?? {}) } : rawPlan;
+  if (plan.logMetaFile) {
+    appendFileSync(plan.logMetaFile, JSON.stringify({
+      mode, args, prompt,
+      hasRunEnv: Boolean(process.env.ALPACAWORK_RUN && process.env.ALPACAWORK_RUN_TOKEN && process.env.ALPACAWORK_SERVER),
+      runId: process.env.ALPACAWORK_RUN ?? null,
+    }) + '\\n');
+  }
+  if (plan.activeDir) {
+    mkdirSync(plan.activeDir, { recursive: true });
+    const activeFile = plan.activeDir + '/' + process.pid;
+    writeFileSync(activeFile, String(Date.now()));
+    if (plan.logDir) {
+      mkdirSync(plan.logDir, { recursive: true });
+      appendFileSync(plan.logDir + '/events.jsonl', JSON.stringify({ event: 'start', pid: process.pid, id: plan.id ?? null, at: Date.now() }) + '\\n');
     }
-    if (plan.activeDir) {
-      mkdirSync(plan.activeDir, { recursive: true });
-      const activeFile = plan.activeDir + '/' + process.pid;
-      writeFileSync(activeFile, String(Date.now()));
-      if (plan.logDir) {
-        mkdirSync(plan.logDir, { recursive: true });
-        appendFileSync(plan.logDir + '/events.jsonl', JSON.stringify({ event: 'start', pid: process.pid, id: plan.id ?? null, at: Date.now() }) + '\\n');
-      }
-      if (plan.delayMs) await delay(plan.delayMs);
-      if (plan.gate) while (!existsSync(plan.gate)) await delay(20);
-      if (plan.logDir) {
-        appendFileSync(plan.logDir + '/events.jsonl', JSON.stringify({ event: 'end', pid: process.pid, id: plan.id ?? null, at: Date.now() }) + '\\n');
-      }
-      rmSync(activeFile, { force: true });
+    if (plan.delayMs) await delay(plan.delayMs);
+    if (plan.gate) while (!existsSync(plan.gate)) await delay(20);
+    if (plan.logDir) {
+      appendFileSync(plan.logDir + '/events.jsonl', JSON.stringify({ event: 'end', pid: process.pid, id: plan.id ?? null, at: Date.now() }) + '\\n');
+    }
+    rmSync(activeFile, { force: true });
+  } else {
+    if (plan.delayMs) await delay(plan.delayMs);
+    if (plan.gate) while (!existsSync(plan.gate)) await delay(20);
+  }
+  let stepOutcome = null;
+  if (plan.steps) {
+    stepOutcome = await runApiSteps(plan.steps);
+  }
+  if (plan.availabilityLimit) {
+    if (mode === 'codex') {
+      emit({ type: 'turn.failed', error: { message: 'Usage limit reached', cause: 'usage_limit' } });
     } else {
-      if (plan.delayMs) await delay(plan.delayMs);
-      if (plan.gate) while (!existsSync(plan.gate)) await delay(20);
+      emit({
+        type: 'result', session_id: session, is_error: true, result: 'Usage limit reached',
+        api_error: 'usage_limit_reached',
+        api_error_params: { rate_limit_info: { rateLimitType: 'five_hour', resetsAt: Math.floor(Date.now() / 1000) + 3600 } },
+      });
     }
-    let stepOutcome = null;
-    if (plan.steps) {
-      stepOutcome = await runApiSteps(plan.steps);
-    }
-    if (plan.availabilityLimit) {
-      if (mode === 'codex') {
-        emit({ type: 'turn.failed', error: { message: 'Usage limit reached', cause: 'usage_limit' } });
-      } else {
-        emit({
-          type: 'result', session_id: session, is_error: true, result: 'Usage limit reached',
-          api_error: 'usage_limit_reached',
-          api_error_params: { rate_limit_info: { rateLimitType: 'five_hour', resetsAt: Math.floor(Date.now() / 1000) + 3600 } },
-        });
-      }
-      process.exit(1);
-    }
-    if (typeof plan.exitCode === 'number') {
-      process.exit(plan.exitCode);
-    }
-    if (plan.probeWrite) {
-      reply = JSON.stringify(await runApiProbes(plan.probeWrite));
-    } else if (plan.returnSteps && stepOutcome) {
-      reply = JSON.stringify(stepOutcome);
-    } else if (typeof plan.reply === 'string') {
-      reply = plan.reply;
-    }
+    process.exit(1);
+  }
+  if (typeof plan.exitCode === 'number') {
+    process.exit(plan.exitCode);
+  }
+  if (plan.probeWrite) {
+    reply = JSON.stringify(await runApiProbes(plan.probeWrite));
+  } else if (plan.returnSteps && stepOutcome) {
+    reply = JSON.stringify(stepOutcome);
+  } else if (typeof plan.reply === 'string') {
+    reply = plan.reply;
   }
 }
 if (mode === 'codex') {

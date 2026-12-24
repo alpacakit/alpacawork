@@ -195,7 +195,6 @@ test("a failed first History page keeps the jump, so the retry button's reading 
 test.each([
   { answer: "none", state: "doing", reason: "question", after: [] },
   { answer: "a choice", state: "doing", reason: "question", after: [{ id: "Q3", kind: "answered" as const, questionId: "L3", description: "1-Option1 Check the original" }] },
-  { answer: "a hold", state: "held", reason: "question", after: [{ id: "L4", kind: "reported" as const, fromState: "doing" as const, toState: "held" as const }] },
   { answer: "a send-back", state: "doing", reason: "review", after: [{ id: "Q3", kind: "review_sent_back" as const }], body: "Another preview option" },
 ] as const)("a question answered by $answer is drawn the same in the column and on the list", async ({ answer, state, reason, after, ...rest }) => {
   const asked = { id: "L3", at: "2026-10-10T13:00:00Z", actor: owner, title: "Which one?", description: "Option1 or Option2" };
@@ -207,14 +206,14 @@ test.each([
   const waiting = answer === "none";
   // History's event of the question (or of the report asking for the review); the answers' own rows are not looked at here.
   const asking = historyFixture([{ id: "L3", kind: reason === "review" ? "review" : "question", at: asked.at,
-    ...(reason === "review" ? { state: "waiting" as const } : { open: answer === "none" || answer === "a hold" }),
+    ...(reason === "review" ? { state: "waiting" as const } : { open: answer === "none" }),
     title: asked.title, summary: asked.description }]);
   const data = screenData(tree({ tasks: [dto({ state, log: [question, ...answered] })],
     placements: [placement], requests: reply ? [reply] : [],
     balls: waiting ? { T1: userBall("question", "L3", question.at, { questionId: "L3" }) } : {}, history: { T1: asking } }));
   await openAt("/?task=T1&event=log:T1:L3", data);
   expect(row("log:T1:L3").querySelector(":scope > [data-rail-line]")?.getAttribute("class")).toContain(waiting ? `bg-current ${TONE.turn}` : "bg-(--rail-ink)");
-  expect(row("log:T1:L3").querySelector("[data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain(waiting ? TONE.turn : "text-(--tint)");
+  expect(row("log:T1:L3").querySelector("[data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain(waiting ? TONE.turn : "text-(--party)");
 });
 
 test("a progress report's line stays in its party's colour as its mark does", async () => {
@@ -223,7 +222,7 @@ test("a progress report's line stays in its party's colour as its mark does", as
     history: { T1: historyFixture([{ id: "L3", kind: "comment", at: progress.at, state: "doing", title: "Checking" }]) } }));
   await openAt("/?task=T1&event=log:T1:L3", data);
   expect(row("log:T1:L3").querySelector(":scope > [data-rail-line]")?.getAttribute("class")).toContain("bg-(--rail-ink)");
-  expect(row("log:T1:L3").querySelector("[data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain("text-(--tint)");
+  expect(row("log:T1:L3").querySelector("[data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain("text-(--party)");
 });
 
 test('an old projected user question waits for History to reach its position, then scrolls once from the existing pick', async () => {

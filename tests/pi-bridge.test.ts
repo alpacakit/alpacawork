@@ -82,6 +82,16 @@ test('Pi new/resume preserves complete session, provider/model with slashes, off
  assert.deepEqual(read.usage, { scope: 'conversation', counters: { input: 23, cacheRead: 8, cacheWrite: 2, output: 9 } });
 });
 
+test('Pi confirms a named skill turn from the expanded message and its original arguments', async t => {
+ const h = setup(t, 'skill'), bridge = h.start();
+ bridge.send('skill-turn', '/skill:preview Reply in Japanese.\nCheck the layout.');
+ await bridge.until(rows => rows.some(row => ['turn.completed', 'turn.failed'].includes(row.type)));
+ bridge.child.stdin.end();
+ assert.equal(await bridge.exited, 0, bridge.stderr());
+ assertInputOutcomes(bridge.events(), { 'skill-turn': 'taken' });
+ assert.match(readFileSync(join(h.area, RUN_FILES.resultTemp), 'utf8'), /synthetic reply/);
+});
+
 test('Pi succeeds through the Run reader with tool input and result over the stdout line limit', async t => {
  const h = setup(t, 'large-tool'), bridge = h.start();
  bridge.send('one', 'Print the catalog');

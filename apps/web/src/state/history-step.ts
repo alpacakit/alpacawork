@@ -1,8 +1,12 @@
+import type { DeliverableView } from "@/domain/viewer-target";
+import { closeFaceReaderTab } from "@/features/inbox/desk-tabs";
 import { currentStepKey, goBack, navigate, pushStep, replaceStep, traverse, type Write } from "@/lib/history";
-import { placeFor, slots, type DeskStep } from "@/features/inbox/desk-layout";
-import { gathering, isNarrow, readerFocusReturn, readerOn, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
-import { automationsMoved, readOpenAutomation } from "@/features/automations/place";
-import { analysisMoved, analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
+import { slots, type DeskStep } from "@/features/inbox/desk-layout";
+import { tabFromView } from "@/features/inbox/tab-kinds";
+import { isNarrow, readerFocusReturn, stepMoved, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
+import { readOpenAutomation } from "@/features/automations/place";
+import { analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
+import { changeHistorySurfaces, readChangeHistory } from "@/features/change-history/place";
 
 const HISTORY_KEY = "alpacaworkNavigation";
 /**
@@ -13,17 +17,19 @@ const HISTORY_KEY = "alpacaworkNavigation";
 /** `rows`: on a Task's reports, the History rows the person opened or closed there, so the pixel lands on the same layout. */
 export type ReaderPosition = { task: string; pane: ReaderPane; path: string | null; scroll: number; referenceId?: string; occurrence?: number;
   rows?: Record<string, boolean>;
-  /** The saved pixel was at the end of the scroll range held for the report being read. */
+  /** The saved pixel stood in room lent under the end for the report being read: put back, it stands at the end. */
   heldRange?: true;
   /** The inner scroll of the report containing the followed reference. */
   referenceScroll?: number };
 /**
  * `opened`, for each surface of the step's stack (`surfacesOf`), the step to go back to when it closes: its Navigation
  * API entry key (`key`), with `here` when this page opened the surface by a step of its own (the key is the step before
- * that one) or not (a URL opened straight on it: the key is the first step showing it, written over without it).
+ * that one) or not (a URL opened straight on it: the key is the first step showing it, written over without it). No key:
+ * it closes on the step it stands on.
  */
 type Opened = { key: string | null; here: boolean };
-export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: boolean; checks?: Record<string, number | null> };
+export type CheckSubjectPosition = { verdict: number; index: number; view?: DeliverableView };
+export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: boolean; checkSubject?: CheckSubjectPosition };
 type ViewerEntry = { id: string; position?: ViewerPosition };
 export type HistoryEntry = { [HISTORY_KEY]: 1; desk?: DeskStep; readerPosition?: ReaderPosition; viewer?: ViewerEntry;
   turnSequence?: boolean; opened?: Opened[] };
@@ -93,8 +99,11 @@ export function surfacesOf(search: string): string[] {
     task, pane: paneAt(url), view: url.get("view"), image: url.get("image"), path: url.get("path"),
   }).map(([kind, value]) => `${kind}:${value}`)];
 }
-/** The face's own surfaces, under the reader's window: on the analysis face, its layers (a list, a task's values, the card). */
-const faceSurfaces = (url: URLSearchParams): string[] => analysisSurfaces(readAnalysis(url));
+/** The face's own surfaces, under the reader's window: analysis layers or a change history detail tab. */
+const faceSurfaces = (url: URLSearchParams): string[] => [
+  ...analysisSurfaces(readAnalysis(url)),
+  ...changeHistorySurfaces(readChangeHistory(url)),
+];
 /** Where the reader's window stands in the stack (`surfacesOf`): over the face's own surfaces. */
 const readerDepth = (search: string) => faceSurfaces(new URLSearchParams(search)).length;
 
@@ -109,7 +118,7 @@ type ReaderAddress = Pick<Navigation, "task" | "pane" | "path" | "view" | "image
 /** The resource panel is one phone surface, even as its tab or folder changes. Image zoom can sit above it. */
 function overReader({ task, pane, view, image, path }: ReaderAddress): [OverReader, string][] {
   const pictures: [OverReader, string][] = image ? [["image", image]] : [];
-  if (task && isNarrow() && placeFor("phone", { task, pane, view, path: path ?? undefined })) {
+  if (task && isNarrow() && tabFromView(task, pane, view, path ?? undefined, "phone")) {
     return [["panel", task], ...pictures];
   }
   return view ? [...pictures, ["view", view]] : pictures;
@@ -122,6 +131,10 @@ const surfaceKind = (surface: string) => {
 };
 const ANALYSIS_LAYERS = new Set(["list", "unit", "card", "check", "drill"]);
 const sameStack = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((item, at) => item === b[at]);
+
+/** The kinds of a stack's surfaces up to `depth`, the one there included; null when none stands there. */
+const surfacesOver = (stack: readonly string[], depth: number) =>
+  depth < stack.length ? stack.slice(0, depth + 1).map(surfaceKind).join(" ") : null;
 
 const STEP_WRITTEN = "alpacawork-history-changed";
 /** Calls `notify` whenever the browser stands on another step, or the one it stands on is written anew. */
@@ -155,6 +168,8 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
     // another kind (an automation opened from a task, a task from an automation) is opened by this step.
     const standing = depth < was.length && surfaceKind(was[depth]!) === surfaceKind(surface) && sameStack(was.slice(0, depth), now.slice(0, depth));
     if (standing && prior[depth]) return prior[depth]!;
+    // Kept open while what it stands on was replaced (the next task under a phone's panel): it closes over that.
+    if (push && surfacesOver(was, depth) === surfacesOver(now, depth)) return { key: null, here: false };
     return push ? { key: here, here: true } : { key: here, here: false };
   });
   if (push) pushStep({ ...entry, opened, viewer }, url);
@@ -197,6 +212,7 @@ export const closePhonePanel = () => closeOver("panel", () => {
 
 /** The reader's ×, Esc, and every other way a person closes it (a finger sliding a phone's sheet away, a press behind it). */
 export function closeReaderStep() {
+  if (closeFaceReaderTab()) return;
   navigate(() => closeSurface(readerDepth(location.search), () => useViewStore.getState().closeReader(), readerFocusReturn()), { bound: true, write: "over" });
 }
 
@@ -205,6 +221,14 @@ export function closeAnalysisLayer(depth: number) {
   navigate(() => closeSurface(depth, () => {
     const { analysis, showAnalysis } = useViewStore.getState();
     if (analysis) showAnalysis(belowLayer(analysis, depth));
+  }), { write: "over" });
+}
+
+/** A detail tab opened from change history closed (its ×, Esc, or clicking the timeline tab). */
+export function closeChangeHistoryView() {
+  navigate(() => closeSurface(0, () => {
+    const { changes, showChanges } = useViewStore.getState();
+    if (changes?.view) showChanges({ ...changes, view: undefined });
   }), { write: "over" });
 }
 
@@ -222,13 +246,6 @@ export function isStep(before: Navigation, after: Navigation, beforeUrl: URL, af
   const opened = now.length > was.length && sameStack(now.slice(0, was.length), was);
   const selectedTab = !!beforeDesk && !!afterDesk && beforeDesk.task === afterDesk.task
     && (slots.some(at => beforeDesk.shown[at] !== afterDesk.shown[at]) || beforeDesk.maximized !== afterDesk.maximized);
-  const moved = before.project !== after.project || before.list !== after.list
-    || before.summary !== after.summary || selectedTab
-    || automationsMoved(before.automations, after.automations)
-    || after.automation?.id !== before.automation?.id && !!after.automation || !!after.automation && before.automation?.pane !== after.automation.pane
-    || analysisMoved(before.analysis, after.analysis)
-    || !before.automations && !after.automations && gathering(before) !== gathering(after)
-    || !!readerOn(after) && (readerOn(before) !== readerOn(after) || before.pane !== after.pane || before.path !== after.path
-      || !!before.view && !!after.view && before.view !== after.view);
+  const moved = selectedTab || stepMoved(before, after);
   return opened || moved;
 }

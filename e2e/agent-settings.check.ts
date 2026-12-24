@@ -4,16 +4,15 @@ import { parse, stringify } from 'yaml';
 import type { Page } from '@playwright/test';
 import { writeFixtureConfig } from './fixture-writes.ts';
 import { fixtureAgentSetting, installAgentStub } from '../tests/helpers/agent-stub.ts';
-import { test, expect, open, openCoordinator } from './fixtures.ts';
+import { test, expect, open, openCoordinator, settleMotion } from './fixtures.ts';
 
 // The agent is the claude adapter run through a local stub on the test's own PATH: it reports the --model it was given.
 const fake = new URL('../tests/fixtures/fake-coordinator-agent.mjs', import.meta.url).pathname;
 test.use({ isolated: true, viewport: { width: 1280, height: 720 } });
 
 async function openAgent(page: Page) {
-  await page.locator('[data-inbox-rail]').hover();
-  await page.getByRole('button', { name: /^Settings/ }).click();
-  await page.getByRole('button', { name: 'All settings…' }).click();
+  await page.locator('[data-project-trigger]').click();
+  await page.locator('[data-bar-menu-settings]').click();
   await page.getByRole('tab', { name: 'AI', exact: true }).click();
   await page.getByRole('button', { name: 'Expand fake' }).click();
   return page.locator('[data-agent-name="fake"]');
@@ -32,8 +31,21 @@ test('a model added in the settings is kept, offered when asking, and given to t
   { tasks: [{ agent: 'fake', values: {} }], coordinator: [{ agent: 'fake', values: {} }] });
   await open(page, runtime);
 
+  // The list waits for the first check of this PC, so what the check finds moves no row that was already drawn.
+  let release!: () => void;
+  const checked = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/commands/config/inspect', async route => { await checked; await route.continue(); }, { times: 1 });
+  await page.locator('[data-project-trigger]').click();
+  await page.locator('[data-bar-menu-settings]').click();
+  await page.getByRole('tab', { name: 'AI', exact: true }).click();
+  const settings = page.getByRole('region', { name: 'Settings', exact: true });
+  await expect(settings.locator('[data-skeleton="settingRows"]')).toBeVisible();
+  await expect(settings.locator('[data-agent-name]')).toHaveCount(0);
+  release();
+
   // A model the adapter does not know is the person's to add: saved, and there after the screen is read again.
-  let agent = await openAgent(page);
+  await page.getByRole('button', { name: 'Expand fake' }).click();
+  let agent = page.locator('[data-agent-name="fake"]');
   const agy = () => page.locator('[data-agent-name="agy"]').getByRole('switch');
   await expect(agy()).not.toBeChecked();
   const cards = page.getByRole('region', { name: 'Settings', exact: true }).locator('[data-agent-name]');
@@ -45,25 +57,19 @@ test('a model added in the settings is kept, offered when asking, and given to t
     await expect(toggle).not.toBeChecked();
     await toggle.click();
   }
-  for (const [kind, effort] of [['tasks', 'medium'], ['coordinator', 'low']] as const) {
-    const stack = page.locator(`[data-ai-stack="${kind}"]`);
-    await expect(stack.getByRole('listitem')).toHaveCount(2);
-    await stack.getByRole('button', { name: 'Show 4 more' }).click();
-    await expect.poll(() => stack.locator('[data-ai-stack-row]').evaluateAll(items => items.map(item => item.getAttribute('data-ai-stack-row'))))
-      .toEqual(['fake', 'agy', 'grok', 'copilot', 'pi', 'opencode']);
-    await expect(stack.locator('[data-ai-stack-row="agy"] [data-ai-stack-choice="effort"] select')).toHaveValue(effort);
-    for (const name of ['grok', 'pi']) {
-      await expect(stack.locator(`[data-ai-stack-row="${name}"] [data-ai-stack-choice="effort"] select`))
-        .toHaveValue(kind === 'coordinator' ? 'low' : '-');
-    }
-  }
   await save(page).click();
   await saved(page);
+  await page.getByRole('tab', { name: 'Models' }).click();
+  await page.getByRole('button', { name: 'Edit “Default”', exact: true }).click();
+  // Agents turned on take over after the order's own rows, without being written into it.
+  const stack = page.locator('[data-ai-stack="tasks"]');
+  await expect(stack.locator('[data-ai-stack-row]')).toHaveCount(1);
+  await expect.poll(() => stack.locator('[data-trail-agent]').evaluateAll(items => items.map(item => item.getAttribute('data-trail-agent'))))
+    .toEqual(['agy', 'grok', 'copilot', 'pi', 'opencode']);
   await page.reload();
   agent = await openAgent(page);
-  await expect(page.locator('[data-ai-stack-row="agy"]')).toHaveCount(2);
   await agy().click();
-  await expect(page.locator('[data-ai-stack-row="agy"]')).toHaveCount(0);
+  await expect(agy()).not.toBeChecked();
   const models = agent.getByRole('textbox', { name: 'Available values for model' });
   await models.fill(`${await models.inputValue()}, my-model`);
   await save(page).click();
@@ -72,7 +78,14 @@ test('a model added in the settings is kept, offered when asking, and given to t
   agent = await openAgent(page);
   await expect(agent.getByRole('textbox', { name: 'Available values for model' })).toHaveValue(/, my-model$/);
   // It is offered for the input's AI, and the launch carries it.
+  await page.getByRole('tab', { name: 'Models' }).click();
+  const unchanged = page.getByRole('button', { name: 'Edit “Default”', exact: true });
+  const available = await unchanged.innerText();
+  // The Models tab's bar stands only while there is something to save, or a save just made.
+  await expect(save(page)).toBeHidden();
+  await page.getByRole('button', { name: 'Edit “Coordinator AI”', exact: true }).click();
   await page.locator('[data-ai-stack="coordinator"]').getByLabel('Primary: Model').selectOption('my-model');
+  await expect(unchanged).toHaveText(available, { useInnerText: true });
   await save(page).click();
   await saved(page);
   await page.keyboard.press('Escape');
@@ -105,11 +118,11 @@ test('a model added in the settings is kept, offered when asking, and given to t
   await saved(page);
   expect(savedAgent(runtime.root).options).toBeUndefined();
 
-  // Adding is offered beside the section's heading as well as after its list: the same form, picked by the kind's
-  // logo and name, and closed, the focus is back on the button that opened it.
-  const fromHeading = page.getByRole('button', { name: '+ Add agent' }).first();
+  // Adding is offered beside the section's heading: the form picks the kind by its logo and name, and closed, the
+  // focus is back on the button that opened it.
+  const fromHeading = page.getByRole('button', { name: 'Add agent', exact: true });
   await fromHeading.click();
-  const form = page.getByRole('dialog', { name: '+ Add agent' });
+  const form = page.getByRole('dialog', { name: 'Add agent', exact: true });
   await form.getByRole('button', { name: 'Codex', exact: true }).click();
   await form.getByRole('textbox', { name: 'Name' }).fill('codex-review');
   await form.getByRole('button', { name: 'Add', exact: true }).click();
@@ -120,7 +133,7 @@ test('a model added in the settings is kept, offered when asking, and given to t
 test.describe('AI stack controls on a phone', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
-  test('short choices share a line and a long model fits at a narrower width', async ({ page, runtime }) => {
+  test('a long model fits at a narrow width and its box opens the choice', async ({ page, runtime }) => {
     const longModel = 'example-provider/long-reasoning-model-preview-2026-12';
     writeFixtureConfig(runtime.root, stringify({
       agents: {
@@ -134,19 +147,21 @@ test.describe('AI stack controls on a phone', () => {
     });
     await open(page, runtime);
     await page.keyboard.press('Control+,');
-    await page.getByRole('tab', { name: 'AI', exact: true }).click();
+    await page.getByRole('tab', { name: 'Models' }).click();
+    await page.getByRole('button', { name: 'Edit “Default”', exact: true }).click();
 
     const pi = page.locator('[data-ai-stack="tasks"] [data-ai-stack-row="pi"]');
     const agent = pi.getByLabel('Primary: Agent');
     await expect(agent).toHaveValue('pi');
-    const [agentBox, effortBox] = await Promise.all([
-      pi.locator('label').filter({ has: page.getByLabel('Primary: Agent') }).boundingBox(),
-      pi.locator('label').filter({ has: page.getByLabel('Primary: Effort') }).boundingBox(),
-    ]);
-    expect(agentBox!.y).toBeCloseTo(effortBox!.y, 0);
-    expect(effortBox!.height).toBeGreaterThanOrEqual(44);
+    // Nothing in the opened order may make the window itself scroll: its title and tabs would leave the screen.
+    expect(await page.locator('[data-settings-column]').evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
+    // What a finger presses is the select laid over the box, which reaches past the box's face.
+    expect((await pi.getByLabel('Primary: Effort').boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
     await page.setViewportSize({ width: 320, height: 844 });
+    await page.getByRole('button', { name: 'Edit “Coordinator AI”', exact: true }).click();
+    // The order unfolds: what is pressed below is measured where it comes to rest.
+    await settleMotion(page);
     const row = page.locator('[data-ai-stack="coordinator"] [data-ai-stack-row="codex"]');
     const model = row.getByLabel('Primary: Model');
     const choice = row.locator('[data-ai-stack-choice="model"]');

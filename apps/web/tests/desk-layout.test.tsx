@@ -1,11 +1,16 @@
 import { act, cleanup, render } from "@testing-library/react";
+import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
-import { closeTab, defaultLayout, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
-import { deskLayout } from "@/features/inbox/desk-preferences";
-import { toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
-import { openInboxDeliverable, openReaderFile } from "@/features/inbox/state";
+import { closeTab, defaultAnalysisLayout, defaultLayout, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
+import { analysisDeskLayout, deskLayout } from "@/features/inbox/desk-preferences";
+import { activateDeskTab, closeDeskTab, deskModel, moveDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
+import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
+import { tabsToTuck, useCompactDeskTabs } from "@/features/inbox/DeskWorkspace";
+import { useTabPresentation } from "@/features/inbox/TaskTabs";
+import { analysisHome, normalizeDrill } from "@/features/analysis/place";
+import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openInboxDeliverableDiff, openInboxOverview, openReaderFile } from "@/features/inbox/state";
 import { useUrlBootstrap } from "@/state/bootstrap";
-import { useViewStore } from "@/state/view-store";
+import { screenNavigation, useViewStore } from "@/state/view-store";
 import { dto, narrowScreen, screenData, TestWorkspace, tree } from "./fixtures";
 import { fakeNavigation, sessionHistory } from "./navigation-fake";
 
@@ -18,19 +23,31 @@ afterEach(() => {
   vi.unstubAllGlobals();
   history.replaceState(null, "", "/");
   deskLayout.set(defaultLayout());
+  analysisDeskLayout.set(defaultAnalysisLayout());
+  const { store } = deskModel(ANALYSIS_DESK);
+  store.setState(store.getInitialState());
   useDeskTabs.setState(useDeskTabs.getInitialState());
   useViewStore.setState(useViewStore.getInitialState());
 });
 
 test("a file link brings its tab forward even while the address still names that file", () => {
+  const address = "T1/notes.md";
+  const url = new URL("/?task=T1", location.origin);
+  url.searchParams.set("view", address);
+  history.replaceState(null, "", url);
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement("T1", true);
+    return null;
+  }
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
   const layout = defaultLayout();
   const opened = openTab(layout, emptyTabs, file, { from: "center.top", rightVisible: true, now: 1 }).tabs;
   const overview = openTab(layout, opened, { kind: "overview" }, { rightVisible: true, now: 2 }).tabs;
   useDeskTabs.setState({ tasks: { T1: overview }, rightVisible: true });
-  const address = "T1/notes.md";
-  useViewStore.setState((state) => ({ selected: "T1", view: address, reader: { ...state.reader, open: true, pane: "task" } }));
 
-  openReaderFile("T1", file.path);
+  act(() => openReaderFile("T1", file.path));
 
   expect(shownAt(layout, useDeskTabs.getState().tasks.T1!, "right.top")?.id).toBe("file:notes.md");
   expect(useViewStore.getState().view).toBe(address);
@@ -72,12 +89,30 @@ test("switching tasks returns an item slot to its face when its source is in ano
   const previousVisit = openTab(layout, emptyTabs, file, { from: "center.top", rightVisible: true, now: 2 }).tabs;
   expect(shownAt(layout, switchTask(layout, before, previousVisit), "right.top")?.id).toBe("overview");
   expect(shownAt(layout, switchTask(layout, before, previousVisit), "center.top")?.id).toBe("history");
-  const files = { kind: "files" } as const;
-  const filesOnRight = openTab(layout, emptyTabs, files, { from: "center.top", rightVisible: true, now: 3 }).tabs;
-  const filesOnCenter = openTab(layout, emptyTabs, files, { from: "right.top", rightVisible: true, now: 4 }).tabs;
-  const switched = switchTask(layout, filesOnRight, filesOnCenter);
-  expect(shownAt(layout, switched, "center.top")?.id).toBe("files");
-  expect(shownAt(layout, switched, "right.top")?.id).toBe("overview");
+});
+
+test("a shared tab is open for every task or for none, where and as it was for the task before", () => {
+  const layout = defaultLayout();
+  const changes = { kind: "app-changes", all: true } as const;
+  const open = (tabs: typeof emptyTabs, ref: Parameters<typeof openTab>[2], at: "center.top" | "right.top", now: number) =>
+    openTab(layout, tabs, ref, { at, rightVisible: true, now }).tabs;
+  const ids = (tabs: typeof emptyTabs, at: "center.top" | "right.top") => tabsAt(layout, tabs, at).map(tab => tab.id);
+  const before = open(open(emptyTabs, { kind: "turns" }, "center.top", 1), changes, "right.top", 2);
+  const own = open(open(open(emptyTabs, { kind: "app-changes" }, "center.top", 3), { kind: "stats" }, "right.top", 4), file, "right.top", 5);
+
+  const next = switchTask(layout, before, own);
+  expect(ids(next, "center.top")).toEqual(["history", "turns"]);
+  expect(new Set(ids(next, "right.top"))).toEqual(new Set(["overview", "app-changes", "file:notes.md"]));
+  expect(shownAt(layout, next, "center.top")?.id).toBe("turns");
+  expect(shownAt(layout, next, "right.top")?.ref).toEqual(changes);
+});
+
+test("shared tabs do not use up the places kept for opened items", () => {
+  const layout = defaultLayout();
+  const items = [1, 2, 3].map(id => ({ ...deliverable, deliverableId: `D${id}` }));
+  const tabs = [...items, { kind: "turns" } as const, { kind: "context" } as const].reduce((tabs, ref, now) =>
+    openTab(layout, tabs, ref, { at: "right.top", rightVisible: true, now }).tabs, emptyTabs);
+  expect(tabsAt(layout, tabs, "right.top")).toHaveLength(6);
 });
 
 test("an unused split disappears while a saved home keeps a split available", () => {
@@ -218,7 +253,7 @@ test("opening with maximize records one history snapshot, Back and Forward resto
 
   function DeskHost() {
     useUrlBootstrap();
-    useDeskPlacement(true);
+    useDeskPlacement("T1", true);
     return <div data-desk-slot="center.top"><button type="button" data-opener="" /></div>;
   }
 
@@ -287,4 +322,462 @@ test("opening a deliverable on a narrow viewport with no task selected does not 
   } finally {
     phone.restore();
   }
+});
+
+test("the analysis keeps drill-down, check history and deliverable tabs together through Back and Forward", async () => {
+  sessionHistory();
+  fakeNavigation();
+  history.replaceState(null, "", "/?face=analysis&agent=1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "First" }), dto({ id: "T2", title: "Second" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, true);
+    return null;
+  }
+  const move = (delta: number) => new Promise<void>(resolve => {
+    window.addEventListener("popstate", () => setTimeout(resolve, 0), { once: true });
+    history.go(delta);
+  });
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  const { store } = deskModel(ANALYSIS_DESK);
+  const tabs = () => store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs;
+  const selected = (at: "center.top" | "right.top") => shownAt(analysisDeskLayout.get(), tabs(), at)?.ref.kind;
+  expect(visibleSlots(analysisDeskLayout.get(), tabs(), true)).toEqual(["center.top"]);
+  expect(selected("center.top")).toBe("analysis");
+
+  const check = { ...analysisHome(), check: "K42" };
+  act(() => useViewStore.getState().showAnalysis(check));
+  act(() => useViewStore.getState().showAnalysis({ ...check, drill: normalizeDrill({ source: "checkNg", tab: "history" }) }));
+  act(() => openInboxCheck("T1", "C1", 12));
+  act(() => openDeliverableFromCheck("T1", "D1", "C1", { version: 2, maximize: true }));
+  expect(location.search).toContain("face=analysis");
+  expect(location.search).toContain("task=T1");
+  expect(tabsAt(analysisDeskLayout.get(), tabs(), "right.top").map(tab => tab.ref.kind))
+    .toEqual(["analysis-check", "analysis-drill", "checklist", "deliverable"]);
+  expect(selected("right.top")).toBe("deliverable");
+  expect(analysisDeskLayout.get().maximized).toBe("right.top");
+
+  await act(() => move(-1));
+  expect(selected("right.top")).toBe("checklist");
+  expect(analysisDeskLayout.get().maximized).toBeNull();
+  await act(() => move(-1));
+  expect(selected("right.top")).toBe("analysis-drill");
+  await act(() => move(1));
+  await act(() => move(1));
+  expect(selected("right.top")).toBe("deliverable");
+
+  act(() => toggleDeskMaximize("right.top"));
+  const item = tabs().open.find(tab => tab.ref.kind === "checklist")!;
+  const taskLayout = deskLayout.get();
+  act(() => moveDeskTab(ANALYSIS_DESK, item.id, { column: "center", split: "bottom" }));
+  expect(visibleSlots(analysisDeskLayout.get(), tabs(), true)).toContain("center.bottom");
+  expect(deskLayout.get()).toBe(taskLayout);
+  act(() => resetDeskLayout(item.id));
+  expect(analysisDeskLayout.get().split.center).toBeNull();
+
+  const drill = tabs().open.find(tab => tab.ref.kind === "analysis-drill")!;
+  act(() => activateDeskTab(ANALYSIS_DESK, drill));
+  expect(location.search).toContain("drill=checkNg");
+  expect(location.search).not.toContain("task=");
+  expect(tabs().open.some(tab => tab.ref.kind === "deliverable")).toBe(true);
+});
+
+test("analysis opens a Git diff beside the comparison it came from", () => {
+  history.replaceState(null, "", "/?face=analysis&agent=1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, true);
+    return <button type="button" data-desk-slot="right.top">PR diff</button>;
+  }
+  const mounted = render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  act(() => openInboxDeliverable("T1", "D1", { version: 2, against: 1 }));
+  const opener = mounted.getByRole("button", { name: "PR diff" });
+  act(() => {
+    opener.focus();
+    openInboxDeliverableDiff("T1", { deliverableId: "D1", version: 2, part: "PR", gitKind: "pr" });
+  });
+
+  const tabs = deskModel(ANALYSIS_DESK).store.getState().tasks[ANALYSIS_DESK]!;
+  expect(shownAt(analysisDeskLayout.get(), tabs, "center.top")?.ref.kind).toBe("deliverable-diff");
+  expect(shownAt(analysisDeskLayout.get(), tabs, "right.top")?.ref).toMatchObject(
+    { kind: "deliverable", version: 2, against: 1 },
+  );
+});
+
+test("reopening a covered analysis deliverable shows the requested version immediately", () => {
+  history.replaceState(null, "", "/?face=analysis&agent=1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, true);
+    return null;
+  }
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  act(() => openInboxDeliverable("T1", "D1", { version: 1 }));
+  act(() => openInboxCheck("T1", "C1"));
+  const { store } = deskModel(ANALYSIS_DESK);
+  const shownVersions: (number | undefined)[] = [];
+  const stop = store.subscribe(state => {
+    const ref = shownAt(analysisDeskLayout.get(), state.tasks[ANALYSIS_DESK]!, "right.top")?.ref;
+    if (ref?.kind === "deliverable") shownVersions.push(ref.version);
+  });
+  try {
+    act(() => openInboxDeliverable("T1", "D1", { version: 2 }));
+    expect(shownVersions).toEqual([2]);
+  } finally { stop(); }
+});
+
+test("analysis detail tabs update in place, keep task and deliverable tabs, and follow Back and Forward", async () => {
+  sessionHistory();
+  fakeNavigation();
+  history.replaceState(null, "", "/?face=analysis&agent=1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "First" }), dto({ id: "T2", title: "Second" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, true);
+    return null;
+  }
+  const move = (delta: number) => new Promise<void>(resolve => {
+    window.addEventListener("popstate", () => setTimeout(resolve, 0), { once: true });
+    history.go(delta);
+  });
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  const { store } = deskModel(ANALYSIS_DESK);
+  const tabs = () => store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs;
+  const refs = () => tabs().open.map(tab => tab.ref);
+  const drillTabs = () => tabs().open.filter(tab => tab.id === "analysis-drill");
+  const selected = () => shownAt(analysisDeskLayout.get(), tabs(), "right.top")?.ref;
+  const span = { period: "7d" } as const;
+  const days = (day: string) => ({ from: day, to: day });
+  const showDrill = (selection: Parameters<typeof normalizeDrill>[0], nextSpan: typeof span | { period: "28d" } = span) =>
+    act(() => useViewStore.getState().showAnalysis({ span: nextSpan, list: null, card: null, drill: normalizeDrill(selection) }));
+
+  act(() => useViewStore.getState().openTask("T1", { reader: true }));
+  act(() => openInboxDeliverable("T1", "D1", { version: 2 }));
+  expect(refs().some(ref => ref.kind === "task")).toBe(true);
+  expect(refs().some(ref => ref.kind === "deliverable")).toBe(true);
+
+  showDrill({ source: "acceptance", days: days("2026-12-12") });
+  expect(drillTabs()).toHaveLength(1);
+  expect(drillTabs()[0]!.ref).toMatchObject({ kind: "analysis-drill", place: { drill: { days: days("2026-12-12") } } });
+  showDrill({ source: "acceptance", days: days("2026-12-13") });
+  expect(drillTabs()).toHaveLength(1);
+  expect(drillTabs()[0]!.ref).toMatchObject({ kind: "analysis-drill", place: { drill: { days: days("2026-12-13") } } });
+  await act(() => move(-1));
+  expect(selected()).toMatchObject({ kind: "analysis-drill", place: { drill: { source: "acceptance", days: days("2026-12-12") } } });
+  await act(() => move(1));
+  expect(selected()).toMatchObject({ kind: "analysis-drill", place: { drill: { source: "acceptance", days: days("2026-12-13") } } });
+  showDrill({ source: "runFailures", days: days("2026-12-13"), cause: "timeout", model: "opus" });
+  expect(drillTabs()).toHaveLength(1);
+  expect(drillTabs()[0]!.ref).toMatchObject({ kind: "analysis-drill", place: { drill: { source: "runFailures", cause: "timeout", model: "opus" } } });
+  showDrill({ source: "runFailures", days: days("2026-12-13"), cause: "session_limit", model: "opus" });
+  expect(drillTabs()).toHaveLength(1);
+  expect(drillTabs()[0]!.ref).toMatchObject({ kind: "analysis-drill", place: { drill: { source: "runFailures", cause: "session_limit" } } });
+  showDrill({ source: "checkNg", check: "K42", tab: "tasks" }, { period: "28d" });
+  expect(drillTabs()).toHaveLength(1);
+  expect(drillTabs()[0]!.ref).toMatchObject({ kind: "analysis-drill", place: { span: { period: "28d" }, drill: { source: "checkNg", check: "K42" } } });
+  expect(refs().some(ref => ref.kind === "task" && ref.owner === "T1")).toBe(true);
+  expect(refs().some(ref => ref.kind === "deliverable" && ref.deliverableId === "D1")).toBe(true);
+
+  await act(() => move(-1));
+  expect(selected()).toMatchObject({ kind: "analysis-drill", place: { span: { period: "7d" }, drill: { source: "runFailures", cause: "session_limit" } } });
+  await act(() => move(-1));
+  expect(selected()).toMatchObject({ kind: "analysis-drill", place: { drill: { source: "runFailures", cause: "timeout" } } });
+  await act(() => move(1));
+  await act(() => move(1));
+  expect(selected()).toMatchObject({ kind: "analysis-drill", place: { span: { period: "28d" }, drill: { source: "checkNg", check: "K42" } } });
+  expect(drillTabs()).toHaveLength(1);
+});
+
+test("analysis lists and checks reuse their tab and a drill-down from a check opens beside it", async () => {
+  sessionHistory();
+  fakeNavigation();
+  history.replaceState(null, "", "/?face=analysis&agent=1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "First" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, true);
+    return null;
+  }
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  const { store } = deskModel(ANALYSIS_DESK);
+  const tabs = () => store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs;
+  const only = (id: string) => tabs().open.filter(tab => tab.id === id);
+  const span = { period: "7d" } as const;
+  const list = (set: "finished" | "passed", day: string) => ({
+    span, card: null,
+    list: { set, value: set === "passed" ? "lead" as const : null, group: null, member: null, days: { from: day, to: day } },
+  });
+
+  act(() => useViewStore.getState().showAnalysis(list("finished", "2026-12-12")));
+  expect(only("analysis-list")).toHaveLength(1);
+  expect(only("analysis-list")[0]!.ref).toMatchObject({ kind: "analysis-list", place: { list: { set: "finished", days: { from: "2026-12-12", to: "2026-12-12" } } } });
+  act(() => useViewStore.getState().showAnalysis(list("passed", "2026-12-13")));
+  expect(only("analysis-list")).toHaveLength(1);
+  expect(only("analysis-list")[0]!.ref).toMatchObject({ kind: "analysis-list", place: { list: { set: "passed", value: "lead", days: { from: "2026-12-13", to: "2026-12-13" } } } });
+
+  act(() => useViewStore.getState().showAnalysis({ span, list: null, card: null, check: "K42" }));
+  act(() => useViewStore.getState().showAnalysis({ span, list: null, card: null, check: "K43" }));
+  expect(only("analysis-check")).toHaveLength(1);
+  expect(only("analysis-check")[0]!.ref).toMatchObject({ kind: "analysis-check", place: { check: "K43" } });
+  act(() => useViewStore.getState().showAnalysis({ span, list: null, card: null, check: "K43",
+    drill: normalizeDrill({ source: "checkNg", check: "K43", metric: "firstNg", tab: "tasks" }) }));
+  expect(only("analysis-check")).toHaveLength(1);
+  expect(only("analysis-drill")).toHaveLength(1);
+  expect(only("analysis-drill")[0]!.ref).toMatchObject({ kind: "analysis-drill", place: { check: "K43", drill: { source: "checkNg", check: "K43", metric: "firstNg" } } });
+});
+
+test("selecting the same analysis while a task tab is shown brings its detail tab back to the front", async () => {
+  sessionHistory();
+  fakeNavigation();
+  history.replaceState(null, "", "/?face=analysis&agent=1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "First" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, true);
+    return null;
+  }
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  const { store } = deskModel(ANALYSIS_DESK);
+  const tabs = () => store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs;
+  const selected = () => shownAt(analysisDeskLayout.get(), tabs(), "right.top")?.ref;
+  const place = { span: { period: "7d" } as const, list: null, card: null,
+    drill: normalizeDrill({ source: "acceptance", days: { from: "2026-12-12", to: "2026-12-12" } }) };
+  act(() => useViewStore.getState().showAnalysis(place));
+  expect(selected()?.kind).toBe("analysis-drill");
+  act(() => useViewStore.getState().openTask("T1", { reader: true }));
+  expect(selected()?.kind).toBe("task");
+  expect(useViewStore.getState().reader.open).toBe(true);
+
+  act(() => useViewStore.getState().showAnalysis(place));
+  expect(useViewStore.getState().reader.open).toBe(false);
+  expect(selected()).toMatchObject({ kind: "analysis-drill", place: { drill: { source: "acceptance" } } });
+  expect(tabs().open.filter(tab => tab.id === "analysis-drill")).toHaveLength(1);
+  expect(tabs().open.some(tab => tab.id === "task:T1")).toBe(true);
+  expect(new URL(location.href).searchParams.has("task")).toBe(false);
+});
+
+test("one shared task Overview tab updates in place and follows Back, Forward, closing and reloading", async () => {
+  sessionHistory();
+  fakeNavigation();
+  history.replaceState(null, "", "/?face=analysis&agent=1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "First" }), dto({ id: "T2", title: "Second" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, true);
+    return null;
+  }
+  const move = (delta: number) => new Promise<void>(resolve => {
+    window.addEventListener("popstate", () => setTimeout(resolve, 0), { once: true });
+    history.go(delta);
+  });
+  const view = render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  const { store } = deskModel(ANALYSIS_DESK);
+  const tabs = () => store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs;
+  const overviews = () => tabs().open.filter(entry => entry.id === "task-overview");
+  const selected = () => shownAt(analysisDeskLayout.get(), tabs(), "right.top");
+  const query = () => new URL(location.href).searchParams;
+
+  act(() => { useViewStore.getState().openTask("T1", { reader: true }); });
+  act(() => { openInboxOverview("T1"); });
+  expect(overviews()).toHaveLength(1);
+  expect(overviews()[0]!.ref).toEqual({ kind: "task-overview", owner: "T1" });
+  expect(selected()?.id).toBe("task-overview");
+  expect(query().get("summary")).toBe("1");
+  expect(query().get("task")).toBe("T1");
+
+  act(() => { closeDeskTab(ANALYSIS_DESK, overviews()[0]!); });
+  expect(overviews()).toHaveLength(0);
+  expect(selected()?.id).toBe("task:T1");
+  expect(query().get("summary")).toBeNull();
+  expect(query().get("task")).toBe("T1");
+
+  act(() => { openInboxOverview("T1"); });
+  act(() => { useViewStore.getState().openTask("T2", { reader: true }); });
+  expect(selected()?.id).toBe("task:T2");
+  expect(tabs().open.some(entry => entry.id === "task:T1")).toBe(true);
+  expect(overviews()).toHaveLength(1);
+  expect(query().get("summary")).toBeNull();
+  act(() => { openInboxOverview("T2"); });
+  expect(overviews()).toHaveLength(1);
+  expect(overviews()[0]!.ref).toEqual({ kind: "task-overview", owner: "T2" });
+  expect(selected()?.id).toBe("task-overview");
+  expect(query().get("task")).toBe("T2");
+
+  await act(() => move(-1));
+  expect(selected()?.id).toBe("task:T2");
+  expect(query().get("summary")).toBeNull();
+  await act(() => move(-1));
+  expect(selected()?.id).toBe("task-overview");
+  expect(overviews()[0]!.ref).toEqual({ kind: "task-overview", owner: "T1" });
+  expect(query().get("summary")).toBe("1");
+  await act(() => move(1));
+  await act(() => move(1));
+  expect(selected()?.id).toBe("task-overview");
+  expect(overviews()[0]!.ref).toEqual({ kind: "task-overview", owner: "T2" });
+
+  view.unmount();
+  store.setState(store.getInitialState());
+  useViewStore.setState(useViewStore.getInitialState());
+  history.replaceState(null, "", "/?face=analysis&task=T1&summary=1&agent=1");
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  const reloaded = (store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs).open.filter(item => item.id === "task-overview");
+  expect(reloaded).toHaveLength(1);
+  expect(reloaded[0]!.ref).toEqual({ kind: "task-overview", owner: "T1" });
+  expect(shownAt(analysisDeskLayout.get(), store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs, "right.top")?.id).toBe("task-overview");
+});
+
+test("reloading with higher saved lastUsed keeps newly selected tabs ahead of older tabs under the cap", () => {
+  sessionHistory();
+  fakeNavigation();
+  history.replaceState(null, "", "/?face=analysis&task=T3&agent=1");
+  const data = screenData(tree({
+    tasks: [
+      dto({ id: "T1", title: "First" }),
+      dto({ id: "T2", title: "Second" }),
+      dto({ id: "T3", title: "Third" }),
+      dto({ id: "T4", title: "Fourth" }),
+    ],
+  }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, true);
+    return null;
+  }
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  const { store } = deskModel(ANALYSIS_DESK);
+  const step = {
+    task: ANALYSIS_DESK,
+    maximized: null,
+    shown: { "center.top": "analysis", "right.top": "task:T3" },
+    items: [
+      {
+        ref: { kind: "analysis-list" as const, place: { span: { period: "7d" as const }, list: { set: "finished" as const, value: null, group: null, member: null, days: null }, card: null } },
+        at: "right.top" as const,
+        lastUsed: 500,
+      },
+      { ref: { kind: "task" as const, owner: "T1" }, at: "right.top" as const, lastUsed: 501 },
+      { ref: { kind: "task" as const, owner: "T2" }, at: "right.top" as const, lastUsed: 502 },
+      { ref: { kind: "task" as const, owner: "T3" }, at: "right.top" as const, lastUsed: 503 },
+    ],
+  };
+  act(() => showDesk(screenNavigation(), step));
+  const tabs = () => store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs;
+  const listTab = tabs().open.find(item => item.id === "analysis-list")!;
+  // Selecting the list tab after reload must advance its recency past the restored tasks.
+  act(() => activateDeskTab(ANALYSIS_DESK, listTab));
+  const refreshedList = tabs().open.find(item => item.id === "analysis-list")!;
+  expect(refreshedList.lastUsed).toBeGreaterThan(503);
+
+  act(() => useViewStore.getState().openTask("T4", { reader: true }));
+  const remaining = tabs().open.map(item => item.id);
+  expect(remaining).toContain("analysis-list");
+  expect(remaining).toContain("task:T4");
+  expect(remaining).not.toContain("task:T1");
+});
+
+test("different checklist items of the same task open separate tabs while switching verdict sequence updates in place", () => {
+  sessionHistory();
+  fakeNavigation();
+  history.replaceState(null, "", "/?face=analysis&agent=1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "First" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, true);
+    return null;
+  }
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  const { store } = deskModel(ANALYSIS_DESK);
+  const tabs = () => store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs;
+  const checks = () => tabs().open.filter(tab => tab.ref.kind === "checklist");
+
+  act(() => openInboxCheck("T1", "C1", 2));
+  act(() => openInboxCheck("T1", "C2", 4));
+  expect(checks().map(tab => tab.id)).toEqual(["checklist:T1/C1", "checklist:T1/C2"]);
+  expect(shownAt(analysisDeskLayout.get(), tabs(), "right.top")?.id).toBe("checklist:T1/C2");
+
+  act(() => openInboxCheck("T1", "C1", 9));
+  expect(checks().map(tab => tab.id)).toEqual(["checklist:T1/C1", "checklist:T1/C2"]);
+  expect(checks().find(tab => tab.id === "checklist:T1/C1")?.ref).toMatchObject({ kind: "checklist", owner: "T1", itemId: "C1", seq: 9 });
+});
+
+test("separate checklist tabs of the same task have distinct visible and accessible names", () => {
+  let described!: ReturnType<typeof useTabPresentation>;
+  function Probe() {
+    described = useTabPresentation(ANALYSIS_DESK, undefined, [], []);
+    return null;
+  }
+  render(<TestWorkspace><Probe /></TestWorkspace>);
+  const c1 = { kind: "checklist", owner: "T1", itemId: "C1", seq: 2 } as const;
+  const c2 = { kind: "checklist", owner: "T1", itemId: "C2", seq: 4 } as const;
+
+  const loading1 = described(c1);
+  const loading2 = described(c2);
+  expect(loading1.name).not.toBe(loading2.name);
+  expect(loading1.accessibleName).not.toBe(loading2.accessibleName);
+  expect(loading1.name).toContain("C1");
+  expect(loading2.name).toContain("C2");
+  expect(loading1.accessibleName).toContain("T1");
+  expect(loading1.accessibleName).toContain("C1");
+
+  const loaded1 = described(c1, {
+    task: "T1", item: "C1", text: "First check passes", verdicts: [],
+    now: { status: "ng", verdict: null }, asOf: null,
+  });
+  const loaded2 = described(c2, {
+    task: "T1", item: "C2", text: "Second check passes", verdicts: [],
+    now: { status: "ok", verdict: null }, asOf: null,
+  });
+  expect(loaded1.name).toBe("C1 · First check passes");
+  expect(loaded2.name).toBe("C2 · Second check passes");
+  expect(loaded1.accessibleName).toBe("T1 · C1 · First check passes");
+  expect(loaded2.accessibleName).toBe("T1 · C2 · Second check passes");
+});
+
+test("a tab row whose padding shrinks with compaction keeps one form for one width", () => {
+  // The row is 310 wide and its tab needs 290: it does not fit inside the expanded padding, but would inside the compact one.
+  const padding = (element: Element) => element.hasAttribute("data-desk-compact") ? 4 : 16;
+  let report = () => {};
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: ResizeObserverCallback) {
+      report = () => {
+        const bar = document.querySelector("[data-bar]")!;
+        callback([{ target: bar, contentRect: { width: 310 - 2 * padding(bar) } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+      };
+    }
+    observe() {}
+    disconnect() {}
+  });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return { width: this.hasAttribute("data-bar") ? 310 : 290 } as DOMRect;
+  });
+  vi.spyOn(window, "getComputedStyle").mockImplementation((element) => (
+    { paddingLeft: `${padding(element)}px`, paddingRight: `${padding(element)}px`, columnGap: "0px" } as CSSStyleDeclaration
+  ));
+  function Row() {
+    const bar = useRef<HTMLDivElement>(null);
+    useCompactDeskTabs(bar);
+    return <div ref={bar} data-bar><span data-desk-tab /></div>;
+  }
+  render(<Row />);
+  const bar = document.querySelector("[data-bar]")!;
+
+  // Compacting changes the content box, which the observer reports again.
+  report();
+  expect(bar.hasAttribute("data-desk-compact")).toBe(true);
+  report();
+  expect(bar.hasAttribute("data-desk-compact")).toBe(true);
+});
+
+test("a crowded row tucks tabs away from its end and keeps the selected one", () => {
+  const row = (selected: string) => ["a", "b", "c", "d"].map(id => ({ id, width: id === selected ? 100 : 30, selected: id === selected }));
+
+  expect(tabsToTuck(row("d"), 190, 30)).toEqual([]);
+  // +N takes room of its own, so two tabs give theirs up.
+  expect(tabsToTuck(row("d"), 170, 30)).toEqual(["b", "c"]);
+  expect(tabsToTuck(row("a"), 170, 30)).toEqual(["c", "d"]);
+  // Nothing but the selected tab is left when even it has no room.
+  expect(tabsToTuck(row("b"), 40, 30)).toEqual(["a", "c", "d"]);
 });

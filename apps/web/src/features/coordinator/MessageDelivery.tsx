@@ -16,6 +16,7 @@ import { useShownConversation, type LocalTurn, type SentTurn } from './shown';
 import { deliveryLine, deliveryOf } from './delivery-line';
 import { LocalOutcome } from './LocalOutcome';
 import { cn } from '@/lib/utils';
+import { STATE_LINE, STATE_ROOM } from './delivery-presentation';
 
 /** One sent message's status and actions, wherever that message is drawn. */
 export function MessageDelivery({ turn, local, children, panel = false }: { turn: SentTurn; local?: LocalTurn; children?: ReactNode; panel?: boolean }) {
@@ -53,9 +54,8 @@ export function MessageDelivery({ turn, local, children, panel = false }: { turn
   const status = outcome && (!panel || ['unknown', 'refused', 'cancelled'].includes(outcome.stage))
     ? <LocalOutcome turn={outcome} cancellation={inlineCancellation ? 'inline' : 'external'} /> : null;
   // At work, what the work is doing and for how long is the turn's own work (TurnWork), drawn beside this line.
-  if (!panel && line.kind === 'working') return null;
-  // Under a message its state is a line beside it, at the size of the answer's own line (who, when): the work line's.
-  return <div className={panel ? 'contents' : 'flex flex-wrap items-center gap-x-3 text-xs'}>
+  if (!panel && (line.kind === 'working' || line.kind === 'none')) return null;
+  const content = <>
     {panel ? <div className="min-w-0 flex-1">{children}{status}</div> : status}
     {!panel && line.kind === 'waiting' && <WaitingStatus>{t('coordinatorCard.queuedLocally')}</WaitingStatus>}
     {/* Under a message its state is said in the conversation's own words at its states' size, from the reply's edge (as "Working on it…" is);
@@ -63,18 +63,21 @@ export function MessageDelivery({ turn, local, children, panel = false }: { turn
     {!panel && line.kind === 'moving' && words}
     {/* Its buttons say their words at the line's size and in its quiet tone (the ink comes under the pointer), a worded one
         underlined as the line's other worded actions (LINE_ACTION) so it reads as one without a pointer, keep a finger's
-        height, overhanging the line evenly, so the state's words stand where "Working on it…" does, and stand the line's one gap
-        apart. The panel's compact row keeps its small type. */}
+        height without moving the line's words (on a phone they take the line's own box, their words level with its), and
+        stand the line's one gap apart. The panel's compact row keeps its small type. */}
     {(!outcome || !outgoingFinished(outcome)) && (panel ? !!words || buttons : buttons) && <span {...focus} data-coordinator-row-control={control}
-      className={cn("flex min-h-7 flex-none items-center gap-x-2 whitespace-nowrap narrow:min-h-11", panel ? "text-xs" : "-my-[calc((--spacing(7)-1lh)/2)] narrow:-my-[calc((--spacing(11)-1lh)/2)]")}>
+      className={cn("flex min-h-7 flex-none items-center gap-x-2 whitespace-nowrap narrow:min-h-11", panel ? "text-xs" : "-my-[calc((--spacing(7)-1lh)/2)] narrow:-mt-(--press-up) narrow:-mb-(--press-down) narrow:*:pt-(--half-leading)")}>
       {panel && words && <span className="px-1.5">{words}</span>}
       {control === 'send-now' && <button type="button" data-coordinator-send-now data-action-focus-target="send-now" disabled={disabled} title={t("coordinatorCard.sendNowHint")}
-          onClick={() => void act("send-now")} className={cn("group/send-now inline-flex h-7 items-center gap-1 rounded-sm px-1.5 hover:bg-hover disabled:opacity-40 narrow:h-11", !panel && "text-muted hover:text-ink")}>
+          onClick={() => void act("send-now")} className={cn("group/send-now inline-flex h-7 items-center gap-1 rounded-control px-1.5 hover:bg-hover disabled:opacity-40 narrow:h-11", !panel && "text-muted hover:text-ink")}>
           <Icon name="up" className="size-3.5" /><span className={cn("cap-box", !panel && "underline decoration-line underline-offset-3 group-hover/send-now:decoration-ink group-disabled/send-now:no-underline")}>{t("coordinatorCard.sendNow")}</span></button>}
       {withdrawHere && <button type="button" data-coordinator-withdraw data-action-focus-target="withdraw" aria-label={t("coordinatorCard.withdraw")} title={t("coordinatorCard.withdraw")}
         disabled={mode === 'server' && disabled} onClick={() => void act("withdraw")}
-        className="grid size-7 place-items-center rounded-sm text-muted hover:bg-hover hover:text-ink disabled:opacity-40 narrow:size-11">
+        className="grid size-7 place-items-center rounded-control text-muted hover:bg-hover hover:text-ink disabled:opacity-40 narrow:size-11">
         <Icon name="close" className="size-3.5" /></button>}
     </span>}
-  </div>;
+  </>;
+  // Under a message its state is a line beside it, placed as the work line that follows it is (STATE_LINE).
+  return panel ? <div className="contents">{content}</div>
+    : <div className={STATE_ROOM}><div className={cn(STATE_LINE, "flex flex-wrap items-center gap-x-3")}>{content}</div></div>;
 }

@@ -29,6 +29,10 @@ type LaunchModel = { modelId: string | null; effort: string | null };
 export type AdapterDescription = {
   id: BuiltinAdapterId;
   defaultParams: Readonly<Record<string, readonly string[]>>;
+  modelDiscovery?: {
+    keys: readonly string[];
+    recommendedEffort: string | null;
+  };
   prefix: readonly string[];
   options: Readonly<Record<LaunchMode, string>>;
   /** Decode a model or effort that is not stored in the standard selection fields. */
@@ -59,7 +63,7 @@ export type AdapterDescription = {
 };
 const bridge = <Id extends BridgeAdapterId>(id: Id, defaultParams: AdapterDescription['defaultParams'], start: string, resume: string,
   referenceUrl: string, defaultEnv: readonly string[] = [], fixedEnv: readonly string[] = [],
-  overrides: Partial<Pick<AdapterDescription, 'command' | 'auth' | 'limits' | 'limitsModelPrefix' | 'compaction' | 'contextDefaults' | 'readLaunchModel'>> = {}): AdapterDescription & { id: Id } =>
+  overrides: Partial<Pick<AdapterDescription, 'command' | 'auth' | 'limits' | 'limitsModelPrefix' | 'compaction' | 'contextDefaults' | 'readLaunchModel' | 'modelDiscovery'>> = {}): AdapterDescription & { id: Id } =>
   ({ id, command: id, auth: null, limits: false, compaction: { instructions: true, needsModel: false }, contextDefaults: {}, ...overrides, defaultParams, prefix: ['alpacawork-agent', id], options: { start, resume },
     system: { start: ['result'], resume: ['result', 'session'] }, fixedEnv, defaultEnv, referenceUrl });
 const me = '[--model {model}] [--effort {effort}]';
@@ -76,7 +80,7 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
       sonnet: { window: 1_000_000 }, haiku: { window: 1_000_000 },
     },
     auth: { args: ['auth', 'status'], ready: 0, signedOut: 1, nextAction: 'claude auth login' },
-    defaultParams: { model: ['opus', 'fable', 'sonnet', 'haiku'], effort: ['medium', 'high', 'low', 'xhigh', 'max'] },
+    defaultParams: {}, modelDiscovery: { keys: ['model', 'effort'], recommendedEffort: 'medium' },
     prefix: ['claude'], fixedEnv: ['CLAUDE_CONFIG_DIR'], defaultEnv: ['ANTHROPIC_API_KEY'],
     system: { start: ['session'], resume: ['session'] },
     // The agent's own subagents run outside alpacawork's placements, so the defaults leave them out.
@@ -86,13 +90,11 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
     }, referenceUrl: 'https://code.claude.com/docs/en/cli-reference',
   },
   // `agents.enabled=false` leaves out Codex's own subagents, as `--disallowedTools` does for Claude.
-  codex: bridge('codex', {
-    model: ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
-    effort: ['high', 'low', 'medium', 'xhigh', 'max', 'ultra'], fast: ['-', 'fast'],
-  }, '[-m {model}] [-c model_reasoning_effort={effort}] [-c service_tier={fast}] -c agents.enabled=false -s danger-full-access -o {result}',
+  codex: bridge('codex', {}, '[-m {model}] [-c model_reasoning_effort={effort}] [-c service_tier={fast}] -c agents.enabled=false -s danger-full-access -o {result}',
   '[-m {model}] [-c model_reasoning_effort={effort}] [-c service_tier={fast}] -c agents.enabled=false -s danger-full-access resume -o {result} -- {session}',
   'https://learn.chatgpt.com/docs/cli/reference', ['OPENAI_API_KEY'], ['CODEX_HOME'],
-  { auth: { args: ['login', 'status'], ready: 0, signedOut: 1, nextAction: 'codex login' }, limits: true,
+  { modelDiscovery: { keys: ['model', 'effort', 'fast'], recommendedEffort: 'high' },
+    auth: { args: ['login', 'status'], ready: 0, signedOut: 1, nextAction: 'codex login' }, limits: true,
     compaction: { instructions: false, needsModel: false },
     // The usable context windows in Codex 0.177.3, after reserved headroom (`modelContextWindow`).
     contextDefaults: {
@@ -100,13 +102,13 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
       'gpt-6.1-terra': { window: 475_000 }, 'gpt-6-luna': { window: 258_400 },
     } }),
   // Grok 4.7 defaults to high; leave room for the CLI's configured effort.
-  grok: bridge('grok', { model: ['grok-4.7'], effort: ['-', 'high', 'low', 'medium', 'xhigh'] },
+  grok: bridge('grok', {},
     `${me} ${result}`, `${me} ${result} --session {session}`, 'https://docs.x.ai/build/cli/reference', ['XAI_API_KEY'], ['GROK_HOME'],
-    { limits: true, compaction: { instructions: false, needsModel: false } }),
-  agy: bridge('agy', {
-    model: ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-helium'], effort: ['medium', 'low', 'high', 'xhigh'],
-  }, `${me} ${result}`, `${me} ${result} --conversation {session}`, 'https://antigravity.google/docs/cli/headless', [], [],
-  { limits: true, compaction: { instructions: false, needsModel: false },
+    { modelDiscovery: { keys: ['model', 'effort'], recommendedEffort: null },
+      limits: true, compaction: { instructions: false, needsModel: false } }),
+  agy: bridge('agy', {}, `${me} ${result}`, `${me} ${result} --conversation {session}`, 'https://antigravity.google/docs/cli/headless', [], [],
+  { modelDiscovery: { keys: ['model', 'effort'], recommendedEffort: 'medium' },
+    limits: true, compaction: { instructions: false, needsModel: false },
     contextDefaults: { 'gemini-4-neon': { window: 512_000 }, 'gemini-helium': { window: 512_000 } } }),
   // Leave model and reasoning effort to the SDK so account and organization settings apply.
   copilot: bridge('copilot', { model: [] }, `[-m {model}] ${result}`, `[-m {model}] ${result} resume {session}`,
@@ -131,7 +133,7 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
 };
 // Keep descriptors immutable even when imported by a mutable form draft.
 deepFreeze(AGENT_ADAPTERS);
-export const defaultParamKeys = (id: BuiltinAdapterId): string[] => Object.keys(AGENT_ADAPTERS[id].defaultParams);
+export const defaultParamKeys = (id: BuiltinAdapterId): string[] => [...(AGENT_ADAPTERS[id].modelDiscovery?.keys ?? Object.keys(AGENT_ADAPTERS[id].defaultParams))];
 
 /** Display facts derived from a launch snapshot, without changing the choices sent to the agent. */
 export function launchModelAndEffort({ adapter, values }: { adapter: string | null; values: LaunchValues }): LaunchModel {

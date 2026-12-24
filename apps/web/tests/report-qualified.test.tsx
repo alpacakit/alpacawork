@@ -15,8 +15,7 @@ import { reportRequest, taskReportTarget } from '../src/data/task-report';
 import { StateControl } from '../src/features/forms/ReportInputs';
 import { closeInput, openInput } from '../src/state/open-input';
 import { useViewStore } from '../src/state/view-store';
-import { useDraftStore } from '../src/features/forms/draft-store';
-import { hasSubmission, type Fixed } from '../src/features/coordinator/editor/outbox';
+import { deliveryOutcome, type Fixed } from '../src/features/coordinator/editor/outbox';
 import type { CoordinatorConversation } from '../src/data/coordinator';
 import { headOf, TestWorkspace, screenData, tree, dto, taskFixture, homeFixture, userBall, logEntry, at } from './fixtures';
 import { jsonAnswer } from './receipt-fixture';
@@ -86,7 +85,7 @@ test('W3 POST200 confirms the fixed receipt across ABA without applying to the r
 test('W4 confirmation uses the immutable old payload and operation while detail is refused',async()=>{
  const {result}=mount(), fetcher=vi.spyOn(globalThis,'fetch').mockRejectedValueOnce(new TypeError('lost')).mockImplementation(async()=>ok());
  let sent!:ReturnType<typeof result.current.submit>;
- act(()=>{sent=result.current.submit('approve',{title:'Fixed title',description:'Fixed input'});});if(sent.admission==='rejected')throw sent.reason;
+ act(()=>{sent=result.current.submit('approve','Fixed input');});if(sent.admission==='rejected')throw sent.reason;
  const pending=sent.result;
  await act(async()=>{await expect(pending).rejects.toMatchObject({code:'network_error'});});
  const held=structuredClone(useWriteIntentStore.getState().entries[result.current.key]);
@@ -113,17 +112,16 @@ test('save admission checks authority before writing any durable receipt or call
  const data=setup(), basis=detailWriteBasis('T1',data.tasks[0]!.hash);refuseRead(query(),readIndex(client));
  const admitted=vi.fn(), fetcher=vi.spyOn(globalThis,'fetch'), storage=vi.spyOn(Storage.prototype,'setItem');
  expect(()=>sendDirectIntent(client,intentKey('/fixture','task/report','T1'),{path:'task/report',response:'task',label:'Title'},
-  ()=>reportRequest(taskReportTarget(data.tasks[0]!,data.people),'approve',{}),basis,{admitted})).toThrow();
+  ()=>reportRequest(taskReportTarget(data.tasks[0]!,data.people),'approve'),basis,{admitted})).toThrow();
  expect(storage).not.toHaveBeenCalled();expect(admitted).not.toHaveBeenCalled();expect(fetcher).not.toHaveBeenCalled();
  expect(useWriteIntentStore.getState().entries).toEqual({});
 });
 
-test('reselect after scope ABA recovers explicitly while keeping title and description',async()=>{
+test('reselect after scope ABA recovers explicitly while keeping the memo',async()=>{
  const data=setup(), view=query().state.data, fetcher=vi.spyOn(globalThis,'fetch').mockImplementation(async(url)=>String(url).includes('/task/view')?jsonAnswer(view):ok());
  openInput({form:'report',taskId:'T1',answerCard:null});
  render(<TestWorkspace data={data}><StateControl task={data.tasks[0]!}/></TestWorkspace>);
- fireEvent.change(screen.getByRole('textbox',{name:'Title in History'}),{target:{value:'Keep title'}});
- fireEvent.change(screen.getByRole('textbox',{name:'Description in History'}),{target:{value:'Keep description'}});
+ fireEvent.change(screen.getByRole('textbox',{name:'Note for History (optional)'}),{target:{value:'Keep description'}});
  const index=readIndex(client)!;
  act(()=>{receiveFullIndex(client,{...index,generation:'B'});receiveFullIndex(client,index);});
  await act(async()=>{await client.fetchQuery({...resources.taskView(index.root,'T1'),staleTime:0});});
@@ -135,7 +133,7 @@ test('reselect after scope ABA recovers explicitly while keeping title and descr
  fireEvent.click(screen.getByRole('radio',{name:'Done'}));
  fireEvent.click(screen.getByRole('button',{name:'Update'}));
  await waitFor(()=>expect(fetcher).toHaveBeenCalledOnce());
- expect(JSON.parse(String(fetcher.mock.calls[0]![1]!.body))).toMatchObject({title:'Keep title',description:'Keep description'});
+ expect(JSON.parse(String(fetcher.mock.calls[0]![1]!.body))).toMatchObject({description:'Keep description'});
 });
 
 for(const state of ['pending','unconfirmed','confirmed'] as const) test(`W5 ${state}: deck and submitted controls use only qualified server turns and retain fixed input`,async()=>{
@@ -164,6 +162,6 @@ for(const historical of [{task:'T1',action:'approve'}, {nonsense:'recorded'}] as
  const fixed:Fixed={conversationId:'c',text:'original words',attachments:[]};
  const turn={id:'fixed',at,ask:fixed.text,attachments:[],intent:historical,status:'queued' as const,waiting:true,answer:null,seen:false,answeredAt:null,error:null,result:null};
  const conversation:CoordinatorConversation=served({id:'c',nextLaunch: { agent: 'claude', values: {} },...SERVED,busy:false,cancelled:[],admitted:{},turns:[turn]});
- expect(()=>hasSubmission(conversation,'fixed',fixed)).not.toThrow();expect(hasSubmission(conversation,'fixed',fixed)).toBe(false);
+ expect(()=>deliveryOutcome(conversation,'fixed',fixed)).not.toThrow();expect(deliveryOutcome(conversation,'fixed',fixed)).not.toBe('accepted');
  expect(turn.ask).toBe('original words');
 });

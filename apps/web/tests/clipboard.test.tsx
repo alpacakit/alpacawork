@@ -1,10 +1,11 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { Toaster } from "../src/components/ui/toaster";
 import { piecesClip, readPieces, textClip, writeClip, type Piece } from "../src/lib/clipboard";
 import { LONG_PRESS_MS, useLongPress } from "../src/lib/long-press";
 import { contentPieces, messagePieces, piecesContent } from "../src/features/coordinator/editor/clip";
+import { SentMessage } from "../src/features/coordinator/SentMessage";
 import { splitMessage } from "../src/features/coordinator/editor/wire";
 
 beforeAll(() => startI18n());
@@ -180,4 +181,18 @@ test("a press held still is long when let go; moved, cancelled, or let go sooner
   // Outside a press, the menu is the page's own.
   expect(fireEvent.contextMenu(button)).toBe(true);
   vi.useRealTimers();
+});
+
+test("a Pi skill keeps its name and full invocation in the message and through copy and paste", () => {
+  const parts = splitMessage("Use /skill:preview", new Set(["preview"]));
+  const { container } = render(<SentMessage parts={parts} />);
+  expect(container.querySelector('[data-label="skill"]')?.textContent).toBe("preview");
+  const clip = piecesClip(messagePieces(parts));
+  expect(readPieces(transfer({ "text/plain": clip.plain, "text/html": clip.html! }))).toEqual([
+    { kind: "text", text: "Use " },
+    { kind: "skill", invocation: "/skill:", name: "preview" },
+  ]);
+  const claude = messagePieces(splitMessage("Use /skill:preview", new Set(["skill:preview"])));
+  const namespaced = piecesClip(claude);
+  expect(readPieces(transfer({ "text/plain": namespaced.plain, "text/html": namespaced.html! }))).toEqual(claude);
 });

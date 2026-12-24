@@ -1,6 +1,6 @@
 /** A historic completed Task is reviewed as a Task snapshot, without inventing a Run or a placement. */
 import type { TestContext } from 'node:test';
-import { evidenceTest as test, rememberEvidenceWorkspace } from './helpers/failure-workspace.ts';
+import { evidenceTest as test } from './helpers/failure-workspace.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';

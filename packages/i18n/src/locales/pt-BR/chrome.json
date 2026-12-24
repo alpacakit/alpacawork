@@ -24,7 +24,8 @@
     "automationsAttention_many": "{{count}} automações requerem atenção",
     "automationsAttention_other": "{{count}} automações requerem atenção",
     "label": "Tela",
-    "use": "Tarefas"
+    "use": "Tarefas",
+    "changes": "Histórico de alterações"
   },
   "gathered": {
     "markAllRead": "Marcar tudo como lido"
@@ -33,7 +34,7 @@
     "button": "Papéis",
     "child": "O responsável de uma subtarefa entrega o resultado ao responsável da tarefa pai, não a você.",
     "coordinator": "A IA com quem você interage no campo de entrada. Transforma solicitações em tarefas e as atribui a um responsável.",
-    "hide": "Ocultar este botão",
+    "hide": "Ocultar do menu",
     "hideHint": "Mostre novamente em {{settings}} → {{tab}}, em “{{name}}”.",
     "member": "Um membro designado pelo responsável quando necessário. Retorna os resultados ao responsável.",
     "owner": "O responsável atribuído a cada tarefa. Executa o trabalho, envia perguntas e relatórios e divide tarefas grandes em subtarefas.",
@@ -126,7 +127,6 @@
   },
   "presence": {
     "ariaAway": "Notificações: enviadas imediatamente enquanto você está ausente",
-    "ariaMuted": "Notificações pausadas {{until}}",
     "ariaPresent": "Notificações: não enviadas enquanto você está presente",
     "away": "Ausente",
     "menuLabel": "Status das notificações",
@@ -146,29 +146,25 @@
   },
   "projects": {
     "all": "Todos os projetos",
+    "elsewhereUnread": "Há tarefas não lidas aguardando revisão em outro projeto",
     "menu": "Projetos",
     "new": "Novo projeto",
-    "settings": "Configurações de {{name}}…",
-    "settingsAll": "Configurações do projeto…",
-    "settingsOf": " – configurações…"
+    "settings": "Configurações de {{name}}…"
   },
   "search": {
-    "clear": "Limpar tudo",
     "count_one": "{{count}} tarefa",
     "count_many": "{{count}} tarefas",
     "count_other": "{{count}} tarefas",
     "empty": "Nenhuma tarefa encontrada.",
-    "emptyHint": "Mude uma condição ou limpe tudo.",
+    "emptyHint": "Tente outras palavras.",
     "failedFirst": "Não foi possível buscar.",
     "failedWhat": "Não foi possível ler mais resultados da busca.",
     "loading": "Buscando…",
-    "more": "Mostrar mais",
-    "queryCondition": "“{{query}}”",
-    "removeCondition": "Remover esta condição",
-    "removeNamedCondition": "Remover condição: {{name}}"
+    "more": "Mostrar mais"
   },
   "toolbar": {
+    "searchInputLabel": "Buscar por título, texto ou ID",
     "searchLabel": "Buscar tarefas",
-    "searchPlaceholder": "Buscar por título, texto ou ID"
+    "searchPlaceholder": "Buscar"
   }
 }

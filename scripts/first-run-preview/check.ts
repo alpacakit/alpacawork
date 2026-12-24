@@ -37,6 +37,8 @@ export async function checkJourney(url: string, root: string, language: string, 
     await expect(agents.locator('[data-setup-agent="claude"] [role=switch]')).toHaveCount(0);
     const consent = agents.locator('[data-setup-consent] input');
     await expect(consent).toBeChecked();
+    const reason = agents.getByRole('textbox');
+    if (await reason.isVisible()) await reason.fill(en ? 'Prefer the signed-in agent' : 'ログイン済みの AI を優先する');
     await agents.locator('[data-setup-next]').click();
     // 3 Skills: the two recommended are ticked, the add-ons are not; the button names how many it installs.
     const skills = setup.locator('[data-setup-panel="skills"]');
@@ -46,9 +48,8 @@ export async function checkJourney(url: string, root: string, language: string, 
     // 4 Project: reached once every ticked skill is installed, with an empty policy.
     const project = setup.locator('[data-setup-panel="project"]');
     await expect(project).toBeVisible({ timeout: 40_000 });
-    for (const name of ['askmeclearly', 'doyourjob'])
+    for (const name of ['alpacawork-betterreport', 'alpacawork-betterdecision'])
       assert.ok(existsSync(join(marker.home, '.agents/skills', name, 'SKILL.md')), `${name} was not installed`);
-    assert.match(readFileSync(join(marker.home, '.agents/skills/askmeclearly/SKILL.md'), 'utf8'), /Synthetic preview/);
     await expect(project.locator('#project-policy')).toHaveValue('');
     // A reload reopens on the step reached.
     await page.reload();

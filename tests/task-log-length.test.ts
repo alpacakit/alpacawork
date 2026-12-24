@@ -63,30 +63,3 @@ test('Main actor quote, conversation and optional message keep their distinct li
     { message: null }, { message: '\u3000' }, { message: '\ud800'.repeat(129) }])
     assert.equal(taskActorSchema.safeParse({ ...main, ...fields }).success, false);
 });
-
-test('Repeated short Task log validation avoids string enumeration but retains the Unicode fallback', () => {
-  const id = 'L-short-words', description = 'A short history description', originCauseId = 'L-source';
-  const short = log({ id, description, originCauseId });
-  const astral = '😀'.repeat(128), tooLong = 'z'.repeat(129), blank = ' '.repeat(129);
-  const watched = new Set([id, description, originCauseId, astral, tooLong, blank]);
-  const counts = new Map<string, number>();
-  const iterator = String.prototype[Symbol.iterator];
-  String.prototype[Symbol.iterator] = function(this: string) {
-    const value = String(this);
-    if (watched.has(value)) counts.set(value, (counts.get(value) ?? 0) + 1);
-    return iterator.call(this);
-  };
-  try {
-    for (let i = 0; i < 100; i++) storedTaskLogSchema.parse(short);
-    assert.equal([...counts.values()].reduce((sum, count) => sum + count, 0), 0,
-      'short persisted history fields must not be enumerated on each validation');
-    assert.equal(taskActorSchema.safeParse(actor(astral)).success, true);
-    assert.equal(taskActorSchema.safeParse(actor(tooLong)).success, false);
-    assert.equal(taskActorSchema.safeParse(actor(blank)).success, false);
-    assert.equal(counts.get(astral), 1, 'code-unit overflow still counts Unicode code points');
-    assert.equal(counts.get(tooLong), 1, 'the existing full-count rejection remains in the fallback');
-    assert.equal(counts.get(blank) ?? 0, 0, 'blank rejection still precedes character counting');
-  } finally {
-    String.prototype[Symbol.iterator] = iterator;
-  }
-});

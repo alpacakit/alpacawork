@@ -1,14 +1,15 @@
 import { backendUnitLibrary } from './backend-unit-library.ts';
+import { setScopedSettings } from './scoped-settings.ts';
 import type { UpdateRuntime } from '../../apps/backend/src/release/update-runtime.ts';
 import { prepareUpdateFixtureRuntime, writeUpdateServiceAdapter, stopUpdateFixtureProcesses } from './update-service.ts';
 /** Dedicated synthetic managed installation with the actual emitted backend. No scope override. */
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import { preserveTestFailure } from './failure-workspace.ts';
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { cpSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, lstatSync,
-  writeFileSync, symlinkSync, rmSync, statSync, existsSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, lstatSync,
+  writeFileSync, symlinkSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -24,7 +25,7 @@ export async function managedUpdateFixture(t: TestContext, options:{prepare?:(bu
   mkdirSync(built); mkdirSync(releases); mkdirSync(home, { mode: 0o700 });
   const source = createOriginal({ tasks: 14, logs: 19, runs: 7, seed: 'managed-update' }, join(root, 'fixture-cache')).root;
   copyWorkspace(source, workspace);
-  writeFileSync(join(workspace,'config.yaml'),readFileSync(join(workspace,'config.yaml'),'utf8')+'limits:\n  automatic_per_placement: 0\n');
+  setScopedSettings(workspace, { 'limits.automatic_per_placement': 0 });
   const cleanup: (() => unknown)[] = [];
   t.after(async () => {
     try { await preserveTestFailure(t, workspace); }

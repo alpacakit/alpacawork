@@ -39,7 +39,11 @@ export function scheduleText(t: T, cron: string, timezone: string): string {
   const shape = scheduleShape(cron);
   const times = "times" in shape ? shape.times.map(clockText).join(t("schedule.partsJoin")) : "";
   const text = shape.kind === "weekly" ? t("schedule.weekly", { days: shape.days.map(day => say(t, `weekday.${day}`)).join(t("schedule.partsJoin")), times })
-    : shape.kind === "monthly" ? t("schedule.monthly", { day: shape.day, times })
+    : shape.kind === "monthly" ? t("schedule.monthly", { count: shape.days.length, day: shape.days.join(t("schedule.partsJoin")), times })
+    // A leap year, so that 29 February is a date.
+    : shape.kind === "yearly" ? t("schedule.yearly", {
+      dates: shape.dates.map(({ month, day }) => t("schedule.date", { date: Date.UTC(2024, month - 1, day) })).join(t("schedule.partsJoin")), times,
+    })
     : shape.kind === "everyMinutes" ? t("schedule.everyMinutes", { count: shape.minutes })
     : shape.kind === "hourly" ? t("schedule.hourly", { minute: shape.minute })
     : shape.kind === "everyHours" ? t("schedule.everyHours", { count: shape.hours, minute: String(shape.minute).padStart(2, "0") })
@@ -128,7 +132,7 @@ export type LimitItem = { key: string; label: string; value: string };
  * Every limit declared in `config.limits` (plus `config.timezone`), separated into named rows so per-day run limits
  * and AI call limits are immediately distinguishable and no configured setting is silently omitted.
  */
-export function limitItems(t: T, facts: Facts): LimitItem[] {
+export function limitItems(t: T, facts: Pick<Facts, "limits">): LimitItem[] {
   const { limits } = facts;
   const items: LimitItem[] = [
     { key: "perDay", label: t("limits.label.perDay"), value: t("limits.perDay", { count: limits.perDay }) },

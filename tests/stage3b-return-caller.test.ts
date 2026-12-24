@@ -9,7 +9,8 @@ import { packagedMigrations, prepareControlConnection } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { ReturnLifecycle } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
 import { deliverable } from '@alpacawork/backend/test-dist/control/wake.js';
-import { AGENTS_TEMPLATE, parseAgentsSettings, launchSnapshot } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { parseAgentsSettings, launchSnapshot } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { AGENTS_TEMPLATE } from './helpers/agents-template.ts';
 import { policyBall } from '@alpacawork/contract/task-policy';
 import { ballSchema } from '@alpacawork/contract';
 
@@ -32,7 +33,7 @@ test('real admission refusal survives hold, DB read and wake projection without 
     catch (error) { if (error instanceof Problem) problem = error; else throw error; }
     assert.equal(problem?.reason?.kind, 'selection_required');
     store.write(tx => new ReturnLifecycle(db, tx, [{ id: 'T2' }] as any).hold(['held'], problem!.code, problem!.reason));
-    config.agents.codex!.params.model!.push('removed-model');
+    (config.agents.codex!.params ??= {}).model = ['removed-model'];
     const row = store.readReturns()[0]!;
     assert.equal(row.holdProblemReason?.kind, 'selection_required');
     const seat = { lifecycle: 'active', state: 'doing', baseState: 'doing', hold: false, head: null,

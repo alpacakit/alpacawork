@@ -14,8 +14,8 @@ import { routingRequests, type RoutingTasks } from './routing-work.js';
 import { returnHold } from '@alpacawork/runs';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import { isSeatContinuation, type RESOLUTION_REASONS } from '@alpacawork/contract';
-import { terminal, TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
+import type { RESOLUTION_REASONS } from '@alpacawork/contract';
+import { TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { carrierOf, compareRunIds, type ReadRunRecord, type RunRecord } from '@alpacawork/contract/run';
 import { questionsOf, speaksForUser, type TaskLog } from '@alpacawork/raw';
@@ -53,13 +53,7 @@ export function activeDelivery(row: StoredReturn) { return row.deliveries.find(d
  * wake's input, and the Run whose work it went into (a joined Run's `into`).
  */
 type ReturnReceipt<Run> = { received: boolean; unknown: boolean; actual: Run | null };
-export function returnReceipt<Run extends ReadRunRecord>(db: DatabaseSync, records: readonly Run[], delivery: ReturnDelivery): ReturnReceipt<Run> {
-  const wake = records.find(run => run.requestId === delivery.wakeRequestId);
-  const states = wake ? inputStatesByRequest(db, [delivery.wakeRequestId]).get(delivery.wakeRequestId) ?? [] : [];
-  return receiptFrom(wake, states, id => records.find(run => run.id === id));
-}
-
-/** The one receipt rule for both single reads and batches. */
+/** The one receipt rule every batch applies to a delivery's wake Run. */
 function receiptFrom<Run extends ReadRunRecord>(wake: Run | undefined, states: readonly string[],
   find: (id: string) => Run | undefined): ReturnReceipt<Run> {
   if (!wake) return { received: false, unknown: false, actual: null };
@@ -70,7 +64,7 @@ function receiptFrom<Run extends ReadRunRecord>(wake: Run | undefined, states: r
 }
 
 /** One operation's input evidence; callers do not retain receipts across writes to run_inputs. */
-function returnReceipts<Run extends ReadRunRecord>(db: DatabaseSync, records: readonly Run[],
+export function returnReceipts<Run extends ReadRunRecord>(db: DatabaseSync, records: readonly Run[],
   deliveries: readonly ReturnDelivery[]): Map<string, ReturnReceipt<Run>> {
   if (!deliveries.length) return new Map();
   const byRequest = new Map<string, Run>(), byId = new Map<string, Run>();
@@ -164,7 +158,10 @@ export class ReturnLifecycleRead {
     this.refresh();
     return this.runRecords ??= this.routingRuns();
   }
-  /** Ancestors supply user resets. Return rules read only a seed Run's direct caller and joined-into Run. */
+  /**
+   * Ancestors supply user resets. Return rules read the work a seed Run went on in (the Run it joined, the Run that
+   * replaced it), to its end, and the direct caller of each Run that carried a seed's Request; never a caller's own history.
+   */
   protected routingRuns(extra: readonly StoredReturn[] = []): RunRecord[] {
     // Keep Requests for automatic-limit accounting. A permanent closing Return
     // already answers their closure without reading the historical Run again.
@@ -183,22 +180,22 @@ export class ReturnLifecycleRead {
     for (const row of this.db.prepare(`SELECT r.id FROM runs r JOIN requests q ON q.id=r.request_id
       WHERE r.task_id IN (SELECT value FROM json_each(?)) AND r.state='queued' AND q.purpose='return_continuation'`)
       .all(JSON.stringify([...this.routing.tasks]))) seeds.add(`R${row.id}` as RunRecord['id']);
-    const records = this.tx.decidingMany([...seeds]);
-    let boundary = [...records.values()];
-    while (boundary.length) {
-      const references = new Set<RunRecord['id']>();
-      for (const run of boundary) {
-        for (const id of [run.caller?.run, run.state === 'joined' ? run.into : null, run.supersededBy])
-          if (id && !records.has(id)) references.add(id);
-      }
-      boundary = [...this.tx.decidingMany([...references]).values()];
-      for (const run of boundary) records.set(run.id, run);
+    const records = this.tx.decidingMany([...seeds]), carriers = new Set(records.keys());
+    const read = (ids: Iterable<RunRecord['id'] | null | undefined>) => {
+      const found = [...this.tx.decidingMany([...new Set(ids)].filter(id => id != null && !records.has(id)) as RunRecord['id'][]).values()];
+      for (const run of found) records.set(run.id, run);
+      return found;
+    };
+    for (let work = [...records.values()]; work.length;) {
+      for (const run of work) if (run.supersededBy && carriers.has(run.id)) carriers.add(run.supersededBy);
+      work = read(work.flatMap(run => [run.state === 'joined' ? run.into : null, run.supersededBy]));
     }
+    read([...carriers].map(id => records.get(id)?.caller?.run));
     return [...records.values()].sort(compareRunIds);
   }
   protected get requests() {
     this.refresh();
-    return this.requestRecords ??= routingRequests(this.db, this.tx, this.routing, this.root);
+    return this.requestRecords ??= routingRequests(this.db, this.tx, this.routing);
   }
   protected get rows() { this.refresh(); return this.returnRecords ??= pendingReturns(this.db, [...this.routing.tasks], undefined, true); }
   /** The return rules' facts of this read point, indexed once; a Task is responsible while a responsible holds it. */
@@ -295,7 +292,7 @@ export class ReturnLifecycleRead {
     const end = Date.parse(endedAt), rows = pendingReturns(this.db, [taskId], endedAt);
     const closing = new Map(rows.flatMap(row => row.requestId === null ? [] : [[row.requestId, row] as const]));
     const historical = this.tx.getRequests(rows.flatMap(row => row.requestId === null ? [] : [row.requestId]));
-    const sent = new Set(unclosedSent(this.db, this.root, [taskId]).get(taskId));
+    const sent = new Set(unclosedSent(this.db, [taskId]).get(taskId));
     const requests = [...new Map([...this.requests.filter(request => sent.has(request.id)), ...historical.values()].map(request => [request.id, request])).values()]
       .filter(request => !(Date.parse(request.submittedAt) > end) && awaitsClosure(request));
     const notices = rows.filter(row => row.requestId === null && row.toTaskId === taskId && this.applicable(row, endedAt) &&
@@ -590,7 +587,7 @@ export class ReturnLifecycle extends ReturnLifecycleRead {
     return true;
   }
   /**
-   * Aborts the continuations still queued for a seat that wake.seatFailed says is failed, and carries their
+   * Aborts the return continuations still queued for a seat that wake.seatFailed says is failed, and carries their
    * deliveries, so a failed seat is not woken; the server's own Request (wake.isServerRequest, W0) goes on.
    * Only the work set's seats are considered. ReturnRouter calls it after reconciliation.
    */
@@ -603,7 +600,7 @@ export class ReturnLifecycle extends ReturnLifecycleRead {
     let aborted = false;
     for (const run of this.records) {
       const request = requests.get(run.requestId), task = tasks.get(run.task);
-      if (!work.tasks.has(run.task) || run.state !== 'queued' || !request || !isSeatContinuation(request.purpose) || !task ||
+      if (!work.tasks.has(run.task) || run.state !== 'queued' || request?.purpose !== 'return_continuation' || !task ||
         !seatFailed(task.meta, seatRunBefore(this.tx.conversationRuns(run.placementId), run))) continue;
       if (!failedDeliveryBlocked(true, this.rows.filter(row => row.deliveries.some(delivery => delivery.wakeRequestId === request.id &&
         !delivery.releasedAt)))) continue;

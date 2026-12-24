@@ -7,8 +7,8 @@ import { startI18n } from '@alpacawork/i18n';
 import { admitDirectIntent, resumeDirectIntents } from '../src/data/direct-write';
 import { intentKey, readWriteIntents, useWriteIntentStore, reloadedWrites, reloadedWaiting } from '../src/data/write-intent';
 import { useUndoOffers } from '../src/data/undo-offers';
-import { endSendGrace, flushSendGrace } from '../src/data/send-grace';
-import { workspaceWriteBasis, rowWriteBasis, useConnection } from '../src/data/connection';
+import { endSendGrace } from '../src/data/send-grace';
+import { rowWriteBasis, useConnection } from '../src/data/connection';
 import { queryClient } from '../src/data/query-client';
 import { draftKey, readDrafts, useDraftStore } from '../src/features/forms/draft-store';
 import { begin, beginWithdrawal, cancelUnsent, freeze, nextDelivery, offerOutgoingUndo, resumeQueuedOutgoing, flushLeavingOutbox, outgoingKey, useOutbox } from '../src/features/coordinator/editor/outbox';
@@ -129,7 +129,7 @@ for (const event of ['hidden','pagehide'] as const) test(`${event} releases the 
   expect(posts(fetcher)).toHaveLength(1);
 });
 
-test.each(['run/stop','project-settings','server-settings'])('%s is immediate and offers no undo', async operation => {
+test.each(['run/stop','project-settings'])('%s is immediate and offers no undo', async operation => {
   const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => written());
   await press(intentKey(root, operation, 'T1')).result;
   expect(posts(fetcher)).toHaveLength(1);

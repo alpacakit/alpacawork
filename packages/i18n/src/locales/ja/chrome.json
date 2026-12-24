@@ -20,7 +20,8 @@
     "automations": "自動化",
     "automationsAttention_other": "対応待ちの自動化 {{count}}件",
     "label": "画面",
-    "use": "タスク"
+    "use": "タスク",
+    "changes": "変更履歴"
   },
   "gathered": {
     "markAllRead": "すべて既読に"
@@ -29,7 +30,7 @@
     "button": "役割の説明",
     "child": "子タスクの責任者は、結果をあなたではなく親のタスクの責任者に返します。",
     "coordinator": "入力欄で対話する AI。依頼をタスク化し、責任者へ割り当てます。",
-    "hide": "このボタンを隠す",
+    "hide": "メニューから隠す",
     "hideHint": "{{settings}} → {{tab}}の「{{name}}」で戻せます。",
     "member": "責任者が必要に応じて呼び出す作業者。結果は責任者へ返します。",
     "owner": "各タスクに配置される責任者。作業を進め、質問や報告を行います。大きな作業は子タスクに分割します。",
@@ -110,14 +111,13 @@
   },
   "presence": {
     "ariaAway": "通知: 離席中は即時送信",
-    "ariaMuted": "通知: {{until}} 停止中",
     "ariaPresent": "通知: 在席中は送信しない",
     "away": "離席",
     "menuLabel": "通知の状態",
     "mutedUntil": "今日 {{time}} まで",
     "mutedUntilTomorrow": "明日 {{time}} まで",
     "notSent": "通知オフ",
-    "pausedUntil": "{{until}} まで通知を停止中",
+    "pausedUntil": "{{until}}通知を停止中",
     "pauseHour": "1時間停止",
     "pauseMorning": "明日 {{time}} まで停止",
     "pauseMorningToday": "今日 {{time}} まで停止",
@@ -130,27 +130,23 @@
   },
   "projects": {
     "all": "すべてのプロジェクト",
+    "elsewhereUnread": "別のプロジェクトに未読の確認待ちがあります",
     "menu": "プロジェクト",
     "new": "プロジェクトを作成",
-    "settings": "{{name}} の設定…",
-    "settingsAll": "プロジェクトの設定…",
-    "settingsOf": " の設定…"
+    "settings": "{{name}} の設定…"
   },
   "search": {
-    "clear": "条件をクリア",
     "count_other": "{{count}}件のタスク",
     "empty": "一致するタスクはありません。",
-    "emptyHint": "条件を変えるか、すべて外してください。",
+    "emptyHint": "言葉を変えて検索してください。",
     "failedFirst": "検索できませんでした。",
     "failedWhat": "検索の続きを読めませんでした。",
     "loading": "検索中…",
-    "more": "続きを表示",
-    "queryCondition": "「{{query}}」",
-    "removeCondition": "この条件を解除",
-    "removeNamedCondition": "{{name}}: 条件を解除"
+    "more": "続きを表示"
   },
   "toolbar": {
+    "searchInputLabel": "タイトル・本文・ID を検索",
     "searchLabel": "タスクを検索",
-    "searchPlaceholder": "タイトル・本文・ID を検索"
+    "searchPlaceholder": "検索"
   }
 }

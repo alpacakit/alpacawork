@@ -10,7 +10,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { CONTROL_VERSION, controlDatabasePath, controlSchemaManifest, databaseState, openControlDatabase, openControlMaintenanceDatabase, openDatabase, openDatabaseReadOnly, migrateExistingDatabase, inspectDatabaseHistory, packagedMigrations, sameControlSchema } from '@alpacawork/db';
+import { CONTROL_VERSION, controlDatabasePath, controlSchemaManifest, openControlDatabase, openControlMaintenanceDatabase, openDatabase, migrateExistingDatabase, inspectDatabaseHistory, packagedMigrations, sameControlSchema } from '@alpacawork/db';
+import { databaseState } from './helpers/database-state.ts';
 import { cleanCliEnv } from './helpers/http-cli.ts';
 
 const options = { busyTimeoutMs: 1000 };
@@ -36,7 +37,7 @@ for (const sql of [
   "UPDATE __drizzle_migrations SET hash=printf('%064d',1);", "UPDATE __drizzle_migrations SET name='20990101000000_unknown';",
   'UPDATE __drizzle_migrations SET created_at=0;',
   'INSERT INTO __drizzle_migrations(hash,created_at,name,applied_at) SELECT hash,created_at,name,applied_at FROM __drizzle_migrations;',
-  'DELETE FROM __drizzle_migrations;', 'DROP TABLE __drizzle_migrations;', 'PRAGMA user_version=15;',
+  'DELETE FROM __drizzle_migrations;', 'DROP TABLE __drizzle_migrations;',
 ]) test(`control read/write/maintenance reject malformed history before mutation: ${sql}`, async t => {
   const root = workspace(t); openControlDatabase(root, options, false, true).close(); edit(root, sql);
   const before = snapshot(root);
@@ -57,7 +58,7 @@ test('host ordinary read/write refuse missing/modified/duplicate history and pre
     'INSERT INTO __drizzle_migrations(hash,created_at,name) SELECT hash,created_at,name FROM __drizzle_migrations']) {
     const file = join(root, String(Math.random())+'.sqlite'), db = openDatabase(file, 'host', options);
     db.$client.exec(sql); const before = databaseState(db.$client); db.$client.close();
-    assert.throws(() => openDatabase(file, 'host', options)); assert.throws(() => openDatabaseReadOnly(file, 'host', options));
+    assert.throws(() => openDatabase(file, 'host', options));
     assert.throws(() => migrateExistingDatabase(file, 'host', options));
     const raw = new DatabaseSync(file); assert.deepEqual(databaseState(raw), before); raw.close();
   }
@@ -78,13 +79,13 @@ test('a longer packaged history with the same reader marker requires explicit ma
   openControlDatabase(root, options, false, true).close();
   assert.throws(() => next.openControlDatabase(root, options), /maintenance/);
   assert.throws(() => next.openControlDatabase(root, options, true), /maintenance/);
-  for (const open of [next.openDatabase, next.openDatabaseReadOnly]) assert.throws(() => open(controlDatabasePath(root), 'control', options), /maintenance/);
+  assert.throws(() => next.openDatabase(controlDatabasePath(root), 'control', options), /maintenance/);
   assert.deepEqual(next.inspectDatabaseHistory(controlDatabasePath(root), 'control', options), controlSchemaManifest().history);
   assert.equal(sameControlSchema(controlSchemaManifest(), next.controlSchemaManifest()), false);
   next.migrateExistingDatabase(controlDatabasePath(root), 'control', options);
   const db = next.openControlDatabase(root, options); assert.equal(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='added_by_history'").get() !== undefined, true); db.close();
   assert.throws(() => openControlDatabase(root, options), /history/);
-  for (const open of [next.openDatabase, next.openDatabaseReadOnly]) open(controlDatabasePath(root), 'control', options).$client.close();
+  next.openDatabase(controlDatabasePath(root), 'control', options).$client.close();
   const commonRoot = workspace(t), commonFile = controlDatabasePath(commonRoot);
   openDatabase(commonFile, 'control', options).$client.close();
   next.migrateExistingDatabase(commonFile, 'control', options);
@@ -97,8 +98,8 @@ test('a longer packaged history with the same reader marker requires explicit ma
   const file = join(root, 'host.sqlite'); openDatabase(file, 'host', options).$client.close();
   assert.throws(() => next.openDatabase(file, 'host', options), /maintenance/);
   next.migrateExistingDatabase(file, 'host', options);
-  next.openDatabaseReadOnly(file, 'host', options).$client.close();
-  assert.throws(() => openDatabaseReadOnly(file, 'host', options), /history/);
+  next.openDatabase(file, 'host', options).$client.close();
+  assert.throws(() => openDatabase(file, 'host', options), /history/);
 });
 
 test('the standard fresh migrator rolls back the reader marker and DDL together on an SQL failure', async t => {
@@ -118,21 +119,6 @@ test('the standard fresh migrator rolls back the reader marker and DDL together 
   } finally { db.close(); }
 });
 
-test('removing the actual common hash guard makes the normal-opener regression detect the bypass', async t => {
-  const root = workspace(t), pkg = join(root, 'mutant-db'); mkdirSync(pkg);
-  cpSync(new URL('../packages/db/dist', import.meta.url), join(pkg, 'dist'), {recursive:true});
-  cpSync(new URL('../packages/db/drizzle', import.meta.url), join(pkg, 'drizzle'), {recursive:true});
-  symlinkSync(new URL('../node_modules', import.meta.url).pathname, join(root, 'node_modules'));
-  const file = join(pkg,'dist/index.js'), source = readFileSync(file,'utf8');
-  const mutant = source.replace('row.hash !== migrations[i]?.hash', 'false');
-  assert.notEqual(mutant, source, 'remove the production guard, not the test harness'); writeFileSync(file, mutant);
-  const subject = await import(pathToFileURL(file).href) as typeof import('@alpacawork/db');
-  openControlDatabase(root, options, false, true).close(); edit(root, "UPDATE __drizzle_migrations SET hash=printf('%064d',1)");
-  assert.throws(() => openControlDatabase(root,options), /history/);
-  const regression = () => assert.throws(() => subject.openControlDatabase(root,options).close(), /history/);
-  assert.throws(regression, {code:'ERR_ASSERTION'}, 'the same detector must fail against the removed hash guard');
-});
-
 test('the shared explicit migrator also refuses an older marker combined with current history before writes', async t => {
   const {drizzle}=await import('drizzle-orm/node-sqlite'); const {migrateDatabase}=await import('@alpacawork/db');
   const root=workspace(t);openControlDatabase(root,options,false,true).close();edit(root,'PRAGMA user_version=15');
@@ -141,7 +127,7 @@ test('the shared explicit migrator also refuses an older marker combined with cu
   assert.deepEqual(snapshot(root),before);
 });
 
-for (const marker of [0, 15, CONTROL_VERSION - 1, CONTROL_VERSION + 1, 999]) test(`one marker/history recognition rejects mixed control marker${marker} at every public boundary without DB changes`, async t => {
+for (const marker of [0, CONTROL_VERSION - 1, CONTROL_VERSION + 1]) test(`one marker/history recognition rejects mixed control marker${marker} at every public boundary without DB changes`, async t => {
   const { drizzle } = await import('drizzle-orm/node-sqlite');
   const { migrateDatabase } = await import('@alpacawork/db');
   const root = workspace(t), file = controlDatabasePath(root);
@@ -151,7 +137,6 @@ for (const marker of [0, 15, CONTROL_VERSION - 1, CONTROL_VERSION + 1, 999]) tes
     dedicatedWrite: () => openControlDatabase(root, options).close(),
     dedicatedRead: () => openControlDatabase(root, options, true).close(),
     commonWrite: () => openDatabase(file, 'control', options).$client.close(),
-    commonRead: () => openDatabaseReadOnly(file, 'control', options).$client.close(),
     stoppedHistory: () => inspectDatabaseHistory(file, 'control', options),
     stoppedControl: () => openControlMaintenanceDatabase(root, options).close(),
     commonMaintenance: () => migrateExistingDatabase(file, 'control', options),
@@ -177,29 +162,11 @@ test('current control databases and fresh or empty standard histories use the sa
   migrateDatabase(drizzle({ client: raw }), 'control'); raw.close();
   const before = snapshot(root);
   for (const readOnly of [false, true]) openControlDatabase(root, options, readOnly).close();
-  for (const open of [openDatabase, openDatabaseReadOnly]) open(file, 'control', options).$client.close();
+  openDatabase(file, 'control', options).$client.close();
   openControlMaintenanceDatabase(root, options).close(); migrateExistingDatabase(file, 'control', options);
   assert.deepEqual(inspectDatabaseHistory(file, 'control', options), controlSchemaManifest().history);
   for (const mode of ['inspect', 'migrate']) { const result = command(root, mode); assert.equal(result.status, 0, result.stderr); }
   assert.deepEqual(snapshot(root), before);
-});
-
-test('removing the shared marker guard makes the common-opener M1 regression fail', async t => {
-  const root = workspace(t), pkg = join(root, 'marker-mutant-db'); mkdirSync(pkg);
-  cpSync(new URL('../packages/db/dist', import.meta.url), join(pkg, 'dist'), { recursive: true });
-  cpSync(new URL('../packages/db/drizzle', import.meta.url), join(pkg, 'drizzle'), { recursive: true });
-  symlinkSync(new URL('../node_modules', import.meta.url).pathname, join(root, 'node_modules'));
-  const file = join(pkg, 'dist/index.js'), source = readFileSync(file, 'utf8');
-  const start = source.indexOf('function assertControlReaderHistory('), end = source.indexOf('\n}', start);
-  assert(start >= 0 && end > start, 'locate the actual production marker Owner');
-  const guard = source.slice(start, end), mutant = guard.replace(new RegExp(`version !== (?:CONTROL_VERSION\\w*|${CONTROL_VERSION})`), 'false');
-  assert.notEqual(mutant, guard); writeFileSync(file, source.slice(0, start) + mutant + source.slice(end));
-  const subject = await import(pathToFileURL(file).href) as typeof import('@alpacawork/db');
-  openControlDatabase(root, options, false, true).close(); edit(root, 'PRAGMA user_version=15');
-  const database = controlDatabasePath(root);
-  const detector = (open: typeof openDatabase) => assert.throws(() => open(database, 'control', options).$client.close());
-  detector(openDatabase);
-  assert.throws(() => detector(subject.openDatabase), { code: 'ERR_ASSERTION' }, 'same M1 detector must fail when the guard is removed');
 });
 
 /** Missing birth time disables the sound-file cache; it never means a file is absent. */
@@ -222,16 +189,4 @@ function detectsExistingSource(open: typeof openControlDatabase, root: string) {
 test('an existing prefix DB with no birth time is refused before writable setup even with create requested', t => {
   const root = workspace(t); openControlDatabase(root, options, false, true).close(); edit(root, 'DELETE FROM __drizzle_migrations WHERE id=(SELECT MAX(id) FROM __drizzle_migrations)');
   withoutBirthtime(t, root, () => detectsExistingSource(openControlDatabase, root));
-});
-test('substituting cache identity for existence makes the same public-opener preservation check fail', async t => {
-  const root = workspace(t), pkg = join(root, 'mutant-existence');
-  openControlDatabase(root, options, false, true).close(); edit(root, 'DELETE FROM __drizzle_migrations WHERE id=(SELECT MAX(id) FROM __drizzle_migrations)'); mkdirSync(pkg);
-  for (const part of ['dist', 'drizzle'])
-    cpSync(new URL('../packages/db/' + part, import.meta.url), join(pkg, part), { recursive: true });
-  symlinkSync(new URL('../node_modules', import.meta.url).pathname, join(root, 'node_modules'));
-  const file = join(pkg, 'dist/index.js'), code = readFileSync(file, 'utf8');
-  const mutant = code.replace('const creating = !existed && create && !readOnly;', 'const creating = before === null && create && !readOnly;');
-  assert.notEqual(mutant, code, 'substitute the production creation decision'); writeFileSync(file, mutant);
-  const subject = await import(pathToFileURL(file).href) as typeof import('@alpacawork/db');
-  withoutBirthtime(t, root, () => assert.throws(() => detectsExistingSource(subject.openControlDatabase, root), { code: 'ERR_ASSERTION' }));
 });

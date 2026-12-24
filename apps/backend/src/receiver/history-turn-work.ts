@@ -1,7 +1,7 @@
 import { placedLaunchModel } from '../control/placement-launch-values.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { createHash } from 'node:crypto';
-import { noteSpeaks, requestHeading, RESULT_HEAD_LENGTH, turnTakenLine, type TurnFollow, type TurnHead, type TurnJob, type TurnNote, type TurnOutcome,
+import { historyCursor, historyEventKey, noteSpeaks, requestHeading, RESULT_HEAD_LENGTH, turnTakenLine, type TurnFollow, type TurnHead, type TurnJob, type TurnNote, type TurnOutcome,
   type TurnInterruption, type TurnSeat, type TurnSeatRole, type TurnVerdict, type TurnWork } from '@alpacawork/contract';
 import { isRunEnded, isRunMoving, isRunStopped, runReplyAt } from '@alpacawork/contract/run';
 import { runUsage, runUsageSource, sumRunUsage, totalTokenCounters, type UsageTotal } from '@alpacawork/contract';
@@ -16,12 +16,19 @@ import type { RunTallyCache } from './history-turn-tallies.js';
 import type { RunId } from '@alpacawork/contract';
 import { settlesResult, type TaskActor, type TaskLog } from '@alpacawork/raw';
 import type { StoredRequestFacts } from '@alpacawork/runs';
+import type { HistoryEvent } from './task-reads.js';
 
 const order: TurnSeatRole[] = ['user', 'coordinator', 'parent', 'owner', 'member', 'child'];
 /** `here`: whose line it is, those who only asked from it included; `placements`: whose work it lists. */
 type Seat = { row: TurnSeat; placements: Set<string>; here: Set<string>; runs: TurnRun[] };
 type Inputs = { work: TurnWork; jobs: Map<string, readonly TurnRun[]>; seats: Map<string, Seat>; facts: ReturnType<typeof turnFacts> };
 type Summary = { head: TurnHead; dependencies: ReadonlySet<string>; readiness: ReadonlyMap<RunId, boolean> };
+
+const heading = (event: HistoryEvent) => ({ text: event.title,
+  ...(event.note?.title != null && { noteTitle: event.note.title }),
+  ...(event.kind === 'answer' && { answer: event.quote || event.answerText || event.summary }),
+});
+const replyHead = (event: HistoryEvent) => ({ key: historyEventKey(event), cursor: historyCursor(event), heading: heading(event) });
 
 const started = (run: TurnRun) => run.started_at ?? run.created_at;
 const sentBack = (verdict: Pick<TurnVerdict, 'code'> | undefined) => verdict?.code === 'fix' || verdict?.code === 'redo';
@@ -431,7 +438,12 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
   facts.decisions.forEach(decide);
   const takenLine = turnTakenLine(facts.decisions.map(decision => decision.taken));
   const version = createHash('sha256').update(JSON.stringify(versionInputs)).digest('base64url');
-  const head = { number: boundary.order + 1, from: boundary.from, to: turn.to, seats: seats.size, tokens: facts.tokens, version, live, reasons: facts.reasons, ...(takenLine && { takenLine }) };
+  const { result, start, asks, waiting } = boundary;
+  const ask = asks[0];
+  const head: TurnHead = { number: boundary.order + 1, from: boundary.from, to: turn.to, seats: seats.size, tokens: facts.tokens, version, live, reasons: facts.reasons,
+    ...(takenLine && { takenLine }), ...(start && { start }), ...(ask && { ask: heading(ask) }),
+    ...(result && { result: replyHead(result) }), ...(waiting && waiting !== result && { waiting: replyHead(waiting) }),
+  };
   return { head, dependencies, readiness };
 }
 

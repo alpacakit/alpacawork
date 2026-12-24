@@ -2,7 +2,7 @@ import { receiveFullIndex } from '../src/data/resources';
 import { useConnection } from '../src/data/connection';
 /** E2E presence: real person state and HTTP writes; only rendering runs in jsdom. */
 import { afterEach,beforeAll,beforeEach,expect,test,vi } from 'vitest';
-import { act,cleanup,fireEvent,render,screen,waitFor } from '@testing-library/react';
+import { cleanup,fireEvent,render,screen,waitFor } from '@testing-library/react';
 import { spawn,spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
@@ -13,7 +13,7 @@ import { i18n,startI18n } from '@alpacawork/i18n';
 
 import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { openIndexStream } from '../../../tests/index-stream';
-import { RailSettingsControl } from '../src/features/inbox/TenantRail';
+import { ProjectMenu } from '../src/features/chrome/ProjectMenu';
 import { SettingsDialog } from './settings-fixture';
 import { Toaster } from '../src/components/ui/toaster';
 import { usePersonalSettings } from '../src/data/personal-settings';
@@ -84,34 +84,23 @@ async function fixture() {
   receiveFullIndex(queryClient, index);
   useConnection.setState({ state: 'live', fresh: true, writable: index.writable, offline: false });
   await usePersonalSettings.getState().load(root);
-  const ui = () => <TestWorkspace data={data()}><RailSettingsControl /><Toaster /></TestWorkspace>;
+  const ui = () => <TestWorkspace data={data()}><ProjectMenu /><Toaster /></TestWorkspace>;
   const view = render(ui());
   return { settings,
-    follow: async (state: string) => {
-      do { index = await feed.index(); } while (index.presence.state !== state);
-      await act(async () => { receiveFullIndex(queryClient, index); view.rerender(ui()); });
-    },
-    showSettings: () => { view.rerender(<TestWorkspace data={data()}><RailSettingsControl /><SettingsDialog /><Toaster /></TestWorkspace>); },
+    showSettings: () => { view.rerender(<TestWorkspace data={data()}><ProjectMenu /><SettingsDialog /><Toaster /></TestWorkspace>); },
   };
 }
-const trigger = () => document.querySelector<HTMLButtonElement>('[data-inbox-settings]')!;
-const action = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-const label = () => trigger().getAttribute('aria-label');
-
-test('a slow browser clock still pauses for one hour from real server time', async () => {
-  const before = Date.now(); const h = await fixture();
-  vi.spyOn(Date, 'now').mockReturnValue(before - 3_600_000);
-  fireEvent.click(trigger()); action('Pause for 1 hour'); await h.follow('muted');
-  expect(label()).toMatch(/Notifications paused/);
-  const until = Date.parse((await h.settings()).values['push.mutedUntil']);
-  expect(until).toBeGreaterThanOrEqual(before + 3_600_000);
-  expect(until).toBeLessThanOrEqual(new Date().getTime() + 3_600_000);
-});
+const openMenu = () => fireEvent.click(document.querySelector('[data-project-trigger]')!);
+const openPresence = async () => {
+  openMenu(); fireEvent.click(document.querySelector('[data-bar-menu-presence]')!);
+  await screen.findByRole('dialog', { name: 'Notification status' });
+};
+const action = (name: string) => fireEvent.click(screen.getByRole('menuitem', { name }));
 
 test('notification menu opens settings and controls persist threshold and quiet hours over real HTTP', async () => {
-  const h = await fixture(); fireEvent.click(trigger()); action('Notification settings…');
+  const h = await fixture(); await openPresence(); action('Notification settings…');
   expect(useDialogStore.getState().dialog).toMatchObject({ kind: 'settings', tab: 'notifications', focus: 'notifications' }); h.showSettings();
-  expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
+  expect(screen.getByRole('region', { name: 'Settings' })).toBeTruthy();
   const away = screen.getByLabelText('Idle time before away') as HTMLSelectElement;
   const from = screen.getByLabelText('Start time') as HTMLSelectElement;
   await waitFor(() => expect(away.disabled).toBe(false));

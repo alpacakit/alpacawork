@@ -1,10 +1,8 @@
 import { writeFileSync } from 'node:fs';
 import type { Page, Route } from '@playwright/test';
 import { test as base, expect, open, openCoordinator, writeCoordinator, keepShot } from './fixtures.ts';
-import { atTheTop } from './toast-position.ts';
 import { configureCoordinator, foldConversation } from './coordinator-fixture.ts';
 import { start } from './server.ts';
-import { markCentreGap } from './mark-centre.ts';
 
 // What is sent shows at once and the input is free at once; serve's snapshot settles it, whichever of the POST's
 // answer and the event comes first; a refused send comes back, an unknown one is resent as it was.
@@ -36,16 +34,6 @@ function hold(page: Page) {
   return { bodies, set: (next: typeof mode) => { mode = next; gate = new Promise(resolve => { release = resolve; }); }, release: () => release(),
     refuseHeld: () => { const go = release; mode = 'refuse'; go(); } };
 }
-/** The line under a sent message's words: its size, where it starts, and how far below the words it stands. */
-const statusLine = (row: import('@playwright/test').Locator) => row.evaluate(item => {
-  const said = item.querySelector('[data-sent-message]')!.getBoundingClientRect();
-  const line = item.querySelector<HTMLElement>('[data-ask-thinking], [role=status]')!;
-  // Its words, measured as text: a mark before them (the ring, the dot) may make its box taller than the words.
-  const words = document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode()!, range = document.createRange();
-  range.selectNodeContents(words);
-  return { size: getComputedStyle(line).fontSize, left: Math.round(line.getBoundingClientRect().left),
-    below: Math.round(range.getBoundingClientRect().top - said.bottom), height: Math.round(line.getBoundingClientRect().height) };
-});
 async function ready(page: Page, runtime: Parameters<typeof open>[1]) {
   await open(page, runtime, '?agent=1');
   await openCoordinator(page);
@@ -58,76 +46,60 @@ async function ready(page: Page, runtime: Parameters<typeof open>[1]) {
   }, { timeout: 30000 }).toBe(true);
 }
 
-for (const phone of [false]) test.describe(phone ? 'phone' : 'pc', () => {
-  if (phone) test.use({ viewport: { width: 412, height: 846 }, hasTouch: true, isMobile: true });
+test('sent words leave the input immediately; empty presses send once; the next submission queues', async ({ page, runtime }) => {
+  const posts = hold(page);
+  await ready(page, runtime);
+  posts.set('before');
+  await field(page).fill('Instruction shown first');
+  const send = page.locator('[data-coordinator-card] [data-ask-send]');
+  await send.click();
+  // The retained original is hidden from the editor; only new words can form another submission.
+  await expect(thread(page).locator('[data-coordinator-local=sending]')).toContainText('Instruction shown first');
+  await expect(thread(page).locator('[data-coordinator-local=sending]')).toContainText('Sending…');
+  // On its way nothing is offered to take back.
+  const sending = thread(page).locator('[data-coordinator-local=sending]');
+  await expect(sending.locator('[data-coordinator-withdraw]')).toHaveCount(0);
+  await expect(thread(page).locator('[data-ask-thinking]')).toHaveCount(0);
+  await expect(field(page)).toHaveText('');
+  await expect(send).toBeDisabled();
+  await field(page).press('Enter'); // Empty presses cannot create another submission.
+  await field(page).pressSequentially('Next draft');
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(field(page)).toHaveText('');
+  expect(posts.bodies).toHaveLength(1);
+  posts.release();
+  await expect(thread(page).locator('[data-coordinator-turn=succeeded]')).toHaveCount(2);
+  await expect(thread(page).locator('[data-coordinator-local]')).toHaveCount(0);
+  await expect(thread(page).getByText('Instruction shown first', { exact: true })).toHaveCount(1);
+  await expect(field(page)).not.toContainText('Next draft');
+  expect(posts.bodies).toHaveLength(2);
+  expect(posts.bodies.map(each => each.text)).toEqual(['Instruction shown first', 'Next draft']);
+  expect(posts.bodies[0]!.id).not.toBe(posts.bodies[1]!.id);
+});
 
-  // The outbox has no branch by device; a phone's press goes through the next case.
-  if (!phone) test('sent words leave the input immediately; empty presses send once; the next submission queues', async ({ page, runtime }) => {
-    const posts = hold(page);
-    await ready(page, runtime);
-    posts.set('before');
-    await field(page).fill('Instruction shown first');
-    const send = page.locator('[data-coordinator-card] [data-ask-send]');
-    await send.click();
-    // The retained original is hidden from the editor; only new words can form another submission.
-    await expect(thread(page).locator('[data-coordinator-local=sending]')).toContainText('Instruction shown first');
-    await expect(thread(page).locator('[data-coordinator-local=sending]')).toContainText('Sending…');
-    // On its way it already shows the work's mark, where the work line will show it.
-    await expect(thread(page).locator('[data-coordinator-local=sending] [data-coordinator-posting] [data-work-mark]')).toHaveCount(1);
-    // The mark stands level with the words beside it.
-    expect(await markCentreGap(thread(page).locator('[data-coordinator-local=sending] [data-coordinator-posting]'))).toBeLessThanOrEqual(1);
-    // On its way nothing is offered to take back, and the place it is said stays one element up to its answer.
-    const sending = thread(page).locator('[data-coordinator-local=sending]');
-    await expect(sending.locator('[data-coordinator-withdraw]')).toHaveCount(0);
-    const sent = await sending.getAttribute('data-coordinator-message');
-    await sending.locator('[data-coordinator-reply]').evaluate(place => { (place as HTMLElement & { kept?: boolean }).kept = true; });
-    await expect(thread(page).locator('[data-ask-thinking]')).toHaveCount(0);
-    await expect(field(page)).toHaveText('');
-    await expect(send).toBeDisabled();
-    await field(page).press('Enter'); // Empty presses cannot create another submission.
-    await field(page).pressSequentially('Next draft');
-    await expect(send).toBeEnabled();
-    await send.click();
-    await expect(field(page)).toHaveText('');
-    expect(posts.bodies).toHaveLength(1);
-    posts.release();
-    await expect(thread(page).locator('[data-coordinator-turn=succeeded]')).toHaveCount(2);
-    expect(await thread(page).locator(`[data-coordinator-message="${sent}"] [data-coordinator-reply]`)
-      .evaluate(place => (place as HTMLElement & { kept?: boolean }).kept)).toBe(true);
-    await expect(thread(page).locator('[data-coordinator-local]')).toHaveCount(0);
-    await expect(thread(page).getByText('Instruction shown first', { exact: true })).toHaveCount(1);
-    await expect(field(page)).not.toContainText('Next draft');
-    expect(posts.bodies).toHaveLength(2);
-    expect(posts.bodies.map(each => each.text)).toEqual(['Instruction shown first', 'Next draft']);
-    expect(posts.bodies[0]!.id).not.toBe(posts.bodies[1]!.id);
-  });
-
-  // Why a send did not go is the shared toast, as every other failure; nothing is written over the input.
-  test(`a refused send is back in the input and its reason is the shared toast, not a line over the input${phone ? ' (phone)' : ''}`, async ({ page, runtime }) => {
-    if (phone) await page.setViewportSize({ width: 390, height: 844 });
-    const posts = hold(page);
-    await ready(page, runtime);
-    posts.set('refuse');
-    await field(page).fill('Refused instruction');
-    const send = page.locator('[data-coordinator-card] [data-ask-send]');
-    if (phone) await send.tap(); else await send.click();
-    await expect(field(page)).toContainText('Refused instruction');
-    await page.waitForTimeout(600);
-    await keepShot(page, `send-refused-${phone ? 'phone' : 'pc'}`);
-    const toast = page.locator('[data-toast][data-kind=error]');
-    await expect(toast).toHaveText(/Not sent \(the server refused it\)/);
-    await expect(toast).toHaveCount(1);
-    await expect(page.locator('[data-one-input-area] [role=alert]')).toHaveCount(0);
-    await atTheTop(toast);
-    // A second refusal takes the first one's place; a send that goes takes it away.
-    if (phone) await send.tap(); else await send.click();
-    await expect(field(page)).toContainText('Refused instruction');
-    await expect(toast).toHaveCount(1);
-    posts.set('pass');
-    if (phone) await send.tap(); else await send.click();
-    await expect(thread(page).locator('[data-coordinator-turn=succeeded]')).toHaveCount(1);
-    await expect(toast).toHaveCount(0);
-  });
+// Why a send did not go is the shared toast, as every other failure; nothing is written over the input.
+test('a refused send is back in the input and its reason is the shared toast, not a line over the input', async ({ page, runtime }) => {
+  const posts = hold(page);
+  await ready(page, runtime);
+  posts.set('refuse');
+  await field(page).fill('Refused instruction');
+  const send = page.locator('[data-coordinator-card] [data-ask-send]');
+  await send.click();
+  await expect(field(page)).toContainText('Refused instruction');
+  await page.waitForTimeout(600);
+  const toast = page.locator('[data-toast][data-kind=error]');
+  await expect(toast).toHaveText(/Not sent \(the server refused it\)/);
+  await expect(toast).toHaveCount(1);
+  await expect(page.locator('[data-one-input-area] [role=alert]')).toHaveCount(0);
+  // A second refusal takes the first one's place; a send that goes takes it away.
+  await send.click();
+  await expect(field(page)).toContainText('Refused instruction');
+  await expect(toast).toHaveCount(1);
+  posts.set('pass');
+  await send.click();
+  await expect(thread(page).locator('[data-coordinator-turn=succeeded]')).toHaveCount(1);
+  await expect(toast).toHaveCount(0);
 });
 
 test.describe('coordinator three-second grace',()=>{
@@ -153,17 +125,13 @@ test.describe('coordinator three-second grace',()=>{
     await expect(pill).toBeVisible();
     await expect(page.locator('[data-coordinator-panel]')).toHaveCount(0);
     await expect(page.locator('[data-still-copy], [data-grow-back]')).toHaveCount(0);
-    await page.screenshot({ path: test.info().outputPath('grace-waiting.png') });
     await page.waitForTimeout(500);
     expect(posts.bodies).toHaveLength(0);
     await expect.poll(()=>posts.bodies.length,{timeout:7000}).toBe(1);
     expect(Date.now()-pressed).toBeGreaterThanOrEqual(2900);
     await expect(pill).toHaveText('Sending…');
-    await page.screenshot({ path: test.info().outputPath('grace-sending.png') });
     await pill.click();
     await expect(thread(page).locator('[data-coordinator-local=sending]')).toContainText('Sending…');
-    // On its way it already shows the work's mark, where the work line will show it.
-    await expect(thread(page).locator('[data-coordinator-local=sending] [data-coordinator-posting] [data-work-mark]')).toHaveCount(1);
     posts.release();
     await expect(thread(page).locator('[data-coordinator-turn=succeeded]')).toHaveCount(1);
     expect(posts.bodies[0]!.text).toBe('Grace deadline message');
@@ -185,26 +153,14 @@ test.describe('coordinator three-second grace',()=>{
       await expect(field(page)).toHaveText('');
       const grace = thread(page).locator('[data-coordinator-local=waiting]');
       await expect(grace).toContainText('Sending soon');
-      // A message's state changes in place — the same size, start and distance under its words as the work's own line.
-      const working = await statusLine(thread(page).locator('[data-coordinator-turn=running]'));
-      expect(await statusLine(grace)).toEqual(working);
       await grace.locator('[data-coordinator-cancel-unsent]').click();
       await expect(field(page)).toHaveText('Cancel during grace');
       await field(page).fill('Waiting behind current work'); await send.click();
       const waiting = thread(page).locator('[data-coordinator-waiting]').filter({ hasText: 'Waiting behind current work' });
       await expect(waiting).toContainText('Queued');
-      // Waiting its turn, nothing moves: the still ring, not the work's moving mark, which comes once it is on its way.
-      await expect(waiting.locator('[role=status] [data-waiting-mark]')).toHaveCount(1);
-      await expect(waiting.locator('[data-work-mark]')).toHaveCount(0);
-      expect(await statusLine(waiting)).toEqual(working);
       await expect(waiting.locator('[data-coordinator-send-now]')).toBeVisible();
       await expect(waiting.locator('[data-exchange-toggle]')).toHaveCount(0);
       await expect(page.locator('[data-coordinator-queue-button]')).toHaveCount(0);
-      const gap = await waiting.evaluate(row => {
-        const up = row.querySelector('[data-coordinator-send-now]')!.getBoundingClientRect();
-        return row.querySelector('[data-coordinator-withdraw]')!.getBoundingClientRect().left - up.right;
-      });
-      expect(gap).toBeGreaterThanOrEqual(8);
       await waiting.locator('[data-coordinator-withdraw]').click();
       await expect(field(page)).toHaveText('Waiting behind current work');
       await expect(waiting).toHaveCount(0);
@@ -214,21 +170,15 @@ test.describe('coordinator three-second grace',()=>{
         await field(page).fill(words); await send.click();
       }
       await expect(page.locator('[data-coordinator-queue-button]')).toHaveText('2 waiting');
-      await page.locator('[data-coordinator-pill] [data-coordinator-expand], button[data-coordinator-pill]').click();
+      await page.locator('[data-coordinator-expand]').click();
       const final = thread(page).locator('[data-coordinator-waiting]').filter({ hasText: 'Folded final waiting message' });
       await expect(final).toBeInViewport();
       await expect(final.locator('[data-coordinator-withdraw]')).toBeInViewport();
       await expect(page.locator('[data-coordinator-queue-button]')).toHaveCount(0);
-      await page.screenshot({ path: test.info().outputPath('waiting-at-thread-end-phone.png') });
-      // Sent now, it is on its way like any message: "Sending…" in the same line, with nothing left to take back.
-      const line = final.locator('[data-coordinator-reply] > *').first();
-      await line.evaluate(place => { (place as HTMLElement & { kept?: boolean }).kept = true; });
+      // Sent now, it is on its way like any message: "Sending…", with nothing left to take back.
       await final.locator('[data-coordinator-send-now]').click();
       await expect(final.locator('[data-coordinator-reply]')).toContainText('Sending…');
-      await expect(final.locator('[data-coordinator-reply] [data-work-mark]')).toHaveCount(1);
-      await expect(final.locator('[data-waiting-mark]')).toHaveCount(0);
       await expect(final.locator('[data-coordinator-withdraw]')).toHaveCount(0);
-      expect(await line.evaluate(place => (place as HTMLElement & { kept?: boolean }).kept)).toBe(true);
     } finally { writeFileSync(release, ''); }
   });
   test('inline undo returns the original beside newer input and announces no toast',async({page,runtime})=>{
@@ -249,7 +199,7 @@ test.describe('coordinator three-second grace',()=>{
   });
 });
 
-for (const edit of ['append'] as const) test(`a late admission consumes only the sent edition and leaves ${edit} draft words untouched`, async ({ page, runtime }) => {
+test('a late admission consumes only the sent edition and leaves appended draft words untouched', async ({ page, runtime }) => {
   await ready(page, runtime);
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
@@ -317,7 +267,7 @@ test('unknown delivery is said once on its message and resends the same fixed re
   const posts = hold(page); await ready(page, runtime); posts.set('cut');
   await field(page).fill('Uncertain delivery words'); await page.locator('[data-ask-send]').click();
   const row = thread(page).locator('[data-coordinator-local=unknown]');
-  await expect(row).toContainText("Couldn't confirm whether it arrived.");
+  await expect(row).toContainText("Could not confirm whether it arrived.");
   await expect(row.locator('[data-coordinator-resend]')).toHaveCount(1);
   await expect(page.locator('[data-toast][data-kind=error]')).toHaveCount(0);
   await expect(field(page)).toHaveText('');

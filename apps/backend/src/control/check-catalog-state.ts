@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import type { CatalogCheck, CheckMethod } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 
@@ -8,6 +8,8 @@ export type Confirmation = { text: string; when: string; pass: string };
 export type Method = { how: CheckMethod; command?: string; howText?: string };
 export type Definition = Folder & Confirmation & Method & { from: string[] };
 export type Link = Method & { global: string; original?: Confirmation; promoted: Confirmation };
+/** The complete stored state of one check registration, as a restored event sets it. */
+export type CheckSnapshot = { definition?: Definition; link?: Link; method?: Method; auto?: true };
 export type CatalogEvent =
   | { kind: 'folder'; detail: Folder }
   | { kind: 'added'; detail: Definition & { auto?: true } }
@@ -16,7 +18,9 @@ export type CatalogEvent =
   | { kind: 'followed'; detail: Link }
   | { kind: 'overridden'; detail: Method & { global: string } }
   | { kind: 'deleted'; detail: null }
-  | { kind: 'unfollowed'; detail: { global: string } };
+  | { kind: 'unfollowed'; detail: { global: string } }
+  | { kind: 'restored'; detail: CheckSnapshot };
+export type CheckFields = Pick<CatalogCheck, 'text' | 'path' | 'when' | 'pass' | 'how' | 'command' | 'howText'>;
 /** `auto`: kept from the event that made the check (`added`, or `promoted` for a global one) alone, so later changes do not touch it. */
 export type Entry = { id: string; scope: Scope; revision: number; definition?: Definition; link?: Link; method?: Method; auto?: true };
 
@@ -30,7 +34,8 @@ export function catalogProjects(db: DatabaseSync, project: string): Scope[] {
       UNION ALL SELECT t.id,t.kind,t.parent_id,t.external_id,t.title,a.depth+1 FROM tasks t JOIN ancestry a ON a.parent_id=t.id
     )
     SELECT id,external_id,title FROM ancestry WHERE kind='project' ORDER BY depth DESC`).all(project);
-  if (!rows.length) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist', { project });
+  if (!rows.length) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist', { project },
+    { reason: { kind: 'project_does_not_exist' } });
   return [globalScope, ...rows.map(scopeOf)];
 }
 
@@ -42,13 +47,20 @@ export function allCatalogProjects(db: DatabaseSync, { includeInactive = false }
 export const catalogRevision = (db: DatabaseSync, scope: Scope) => Number(db.prepare(
   'SELECT max(seq) AS revision FROM check_catalog_events WHERE project_task_id IS ?').get(scope.uuid)?.revision ?? 0);
 
-export function catalogState(db: DatabaseSync, scopes: readonly Scope[], check?: string) {
+export function catalogState(db: DatabaseSync, scopes: readonly Scope[], check?: string, throughSeq?: number) {
   const rows = db.prepare(`SELECT e.seq,e.project_task_id,e.entry,e.kind,e.definition FROM check_catalog_events e
     WHERE (e.project_task_id IN (SELECT value FROM json_each(?)) OR (e.project_task_id IS NULL AND ?))
-    ${check === undefined ? '' : 'AND e.entry=?'} ORDER BY e.seq`).iterate(
+    ${check === undefined ? '' : 'AND e.entry=?'}
+    ${throughSeq === undefined ? '' : 'AND e.seq<=?'} ORDER BY e.seq`).iterate(
     JSON.stringify(scopes.map(scope => scope.uuid)), Number(scopes.some(scope => scope.id === null)),
-    ...(check === undefined ? [] : [check]));
+    ...(check === undefined ? [] : [check]), ...(throughSeq === undefined ? [] : [throughSeq]));
   const byScope = new Map(scopes.map(scope => [scope.uuid, scope]));
+  return foldCatalogEvents(rows, byScope);
+}
+
+type CatalogRow = Record<string, SQLOutputValue>;
+
+function foldCatalogEvents(rows: Iterable<CatalogRow>, byScope: ReadonlyMap<string | null, Scope>) {
   const folders = new Map<Scope['uuid'], Map<string, Folder>>(), entries = new Map<string, Entry>();
   for (const row of rows) {
     const scope = byScope.get(row.project_task_id as string | null)!;
@@ -74,10 +86,73 @@ export function catalogState(db: DatabaseSync, scopes: readonly Scope[], check?:
       case 'overridden': entry.method = detail; break;
       case 'unfollowed': delete entry.link; delete entry.method; break;
       case 'deleted': delete entry.definition; delete entry.link; delete entry.method; break;
+      case 'restored': {
+        const snapshot = detail as CheckSnapshot;
+        if (snapshot?.definition) entry.definition = snapshot.definition; else delete entry.definition;
+        if (snapshot?.link) entry.link = snapshot.link; else delete entry.link;
+        if (snapshot?.method) entry.method = snapshot.method; else delete entry.method;
+        if (snapshot?.auto) entry.auto = snapshot.auto; else delete entry.auto;
+        break;
+      }
     }
     entries.set(id, entry);
   }
   return { folders, entries };
+}
+
+/** A registration keeps the same project for all of its events, including its first and restored events. */
+export function checkOwner(db: DatabaseSync, entry: string): Scope | undefined {
+  const row = db.prepare(`SELECT e.project_task_id,p.external_id,p.title FROM check_catalog_events e
+    LEFT JOIN tasks p ON p.id=e.project_task_id WHERE e.entry=? ORDER BY e.seq LIMIT 1`).get(entry);
+  if (!row) return undefined;
+  if (row.project_task_id === null) return globalScope;
+  if (row.external_id === null) return undefined;
+  return { uuid: String(row.project_task_id), id: String(row.external_id), name: String(row.title) };
+}
+
+function registrationAt(db: DatabaseSync, scope: Scope, entry: string, throughSeq: number): Entry | undefined {
+  return catalogState(db, [scope], entry, throughSeq).entries.get(entry);
+}
+
+/** Read each selected registration at its own boundary, using the catalog event named by the timeline as its owner. */
+export function checkSnapshotsAt(db: DatabaseSync, versions: readonly { entry: string; anchor: number; through: number | null }[])
+  : Map<string, { scope: Scope; snapshot: CheckSnapshot }> {
+  if (!versions.length) return new Map();
+  // Seek by entry and its boundary so each request reads only that check's events, even in a large catalog.
+  const rows = db.prepare(`WITH requested AS MATERIALIZED (
+      SELECT json_extract(value,'$.entry') AS entry, json_extract(value,'$.anchor') AS anchor,
+        json_extract(value,'$.through') AS boundary FROM json_each(?)
+    ) SELECT requested.entry, a.project_task_id, t.external_id, t.title, e.seq, e.kind, e.definition
+    FROM requested JOIN check_catalog_events a ON a.seq=requested.anchor AND a.entry=requested.entry
+    LEFT JOIN tasks t ON t.id=a.project_task_id
+    LEFT JOIN check_catalog_events e INDEXED BY check_catalog_entry
+      ON e.entry=requested.entry AND e.project_task_id IS a.project_task_id AND e.seq<=requested.boundary
+    ORDER BY e.seq`).all(JSON.stringify(versions));
+  const scopes = new Map<string | null, Scope>();
+  const result = new Map<string, { scope: Scope; snapshot: CheckSnapshot }>();
+  for (const row of rows) {
+    const uuid = row.project_task_id as string | null;
+    let scope = scopes.get(uuid);
+    if (!scope) {
+      scope = uuid === null ? globalScope : { uuid, id: String(row.external_id), name: String(row.title) };
+      scopes.set(uuid, scope);
+    }
+    result.set(String(row.entry), { scope, snapshot: {} });
+  }
+  const { entries } = foldCatalogEvents(rows.filter(row => row.seq !== null), scopes);
+  for (const [entry, stored] of entries) {
+    const { definition, link, method, auto } = stored;
+    result.get(entry)!.snapshot = { definition, link, method, auto };
+  }
+  return result;
+}
+
+/** A check's visible fields at an event boundary, including changes to any linked global definition. */
+export function checkFieldsAt(db: DatabaseSync, scope: Scope, entry: string, seq: number): CheckFields | null {
+  const state = registrationAt(db, scope, entry, seq);
+  if (!state) return null;
+  const global = state.link && registrationAt(db, globalScope, state.link.global, seq);
+  return registeredCheck(state, global, state.revision) ?? null;
 }
 
 export function visibleFolders(scopes: readonly Scope[], folders: ReturnType<typeof catalogState>['folders']) {
@@ -123,5 +198,5 @@ export function catalogView(db: DatabaseSync, scopes: readonly Scope[]) {
     effective.set(check.global?.check ?? check.id, check);
   }
   const byId = (id: string) => effective.get(registrations.get(id)?.global?.check ?? id);
-  return { folders: visibleFolders(scopes, folders), checks: [...effective.values()], revisions, registrations, byId };
+  return { folders: visibleFolders(scopes, folders), entries, checks: [...effective.values()], revisions, registrations, byId };
 }

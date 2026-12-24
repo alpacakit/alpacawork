@@ -13,7 +13,7 @@ import { attemptOf, StopDeliveryOwner } from '@alpacawork/backend/test-dist/runs
 import { recoverExecution } from '@alpacawork/backend/test-dist/runs/recovery.js';
 import { reconcileCompletedRunFiles } from '@alpacawork/backend/test-dist/runs/gc.js';
 import { requestStop } from '@alpacawork/backend/test-dist/runs/entry.js';
-import { digestBytes, platform } from '@alpacawork/core';
+import { digestBytes } from '@alpacawork/core';
 import { EventJournal, executionFolder, identityOf } from '@alpacawork/backend/test-dist/runs/execution-files.js';
 
 for (const cause of ['natural', 'stop', 'timeout'] as const) test(`lost manager preserves a late result on ${cause} completion through the Importer`, async t => {

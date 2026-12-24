@@ -1,12 +1,13 @@
+import { turnResources } from "../src/data/turns";
 import { createRef, Profiler, useState } from "react";
 import { foldsOpen } from "../src/features/tree/section-fold";
-import { InboxDesk, useDeskShape } from "@/features/inbox/CenterWorkspace";
+import { InboxDesk } from "@/features/inbox/CenterWorkspace";
+import { useDeskShape } from "@/features/inbox/DeskWorkspace";
 import { moveDeskTab, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { deskLayout } from "@/features/inbox/desk-preferences";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
 import { useConversation } from "@/features/coordinator/coordinator";
-import { MIN_DOCK_VIEWPORT_WIDTH, readerWidth } from "@/state/screen-settings";
 import { useViewStore } from "@/state/view-store";
 import {
   openInboxCheck,
@@ -22,26 +23,29 @@ import { resources } from "@/data/resources";
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { expect,test,vi } from "vitest";
 import { i18n,startI18n } from "@alpacawork/i18n";
+import { historyCursor } from "@alpacawork/contract";
+import { HISTORY_WINDOW_MAX } from "@alpacawork/contract/control";
 import type { CheckStatus,ChecklistSummary,TaskChecklistView,TaskHistoryDTO } from "@alpacawork/contract";
+import { ApiError } from "@/data/client";
+import { markdownMediumId } from "@alpacawork/contract/markdown";
 import { fileShelves } from "@/domain/task-files";
 import { indexTasks,type TaskIndex } from "@/domain/tasks";
 import { relatedListsOf } from "@/features/reader/related-lists";
-import { ChatHeightEdge, restorableHeight, useChatHeightStyle } from "@/features/inbox/chat-height";
-import { ColumnEdge } from "@/features/inbox/column-width";
-import { useRightPeek } from "@/features/inbox/right-peek";
+import { ChatHeightEdge, useChatHeightStyle } from "@/features/inbox/chat-height";
 import { EMPTY_CHECKLIST } from "@/features/reader/turns/turn-checks";
 import { filesBeyondRows,showsFilesEntry,stripButtonLabel,widgetsOf,type WidgetFacts } from "@/features/inbox/RightPanel";
 import { deliverablesOf } from "@/features/inbox/side-shared";
-import { titleTipPlace,TooltipProvider } from "@/features/inbox/ui/tooltip";
-import { latestFirst } from "@/features/tree/waiting";
+import { TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { HomeTaskList } from "@/features/inbox/HomeTaskList";
 import { ListPager } from "@/features/reader/ReaderHeader";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
-import { automation, listOf, run as automationRun, seedAutomations } from "./automation-fixture";
-import { dto, historyFixture, homeFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
+import { automation, listOf, run as automationRun, seedAutomations, version } from "./automation-fixture";
+import { useFocusedRun } from "../src/features/automations/open";
+import { Workbench } from "../src/features/shell/Workbench";
+import { dto, historyFixture, homeFixture, narrowScreen, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
 function TestInboxDesk({ placement = "strip" }: { placement?: "strip" | "pinned" }) {
-  useDeskPlacement(placement === "pinned");
+  useDeskPlacement("T1", placement === "pinned");
   useUrlBootstrap();
   return <InboxDesk placement={placement} {...useDeskShape("T1")} />;
 }
@@ -223,77 +227,11 @@ test("the folded task tree draws its children as one bar and names the ones that
   expect(leaf.lines.map((line) => `${line.item.key}${line.quiet ? " quiet" : ""}`)).toEqual(["T1 quiet"]);
 });
 
-test("stripButtonLabel reads figures from brief and words from i18n", () => {
-  const dict: Record<string, string> = {
-    "inbox.widgets.card.checklist": "Checks",
-    "inbox.widgets.card.artifacts": "Deliverables",
-    "inbox.widgets.card.stats": "Stats",
-    "inbox.right.ok": "PASS {{n}}",
-    "inbox.right.ng": "FAIL {{n}}",
-  };
-  const t = ((key: string, opts?: Record<string, unknown>) =>
-    (dict[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, k) => String(opts?.[k] ?? ""))) as Parameters<
-    typeof stripButtonLabel
-  >[1];
-
-  const withNg = widgetsOf(baseFacts({ checklist: checklistView(["ok", "ok", "ng"]) }));
-  expect(stripButtonLabel(withNg.find((w) => w.key === "checklist")!, t)).toBe("Checks PASS 2/3 · FAIL 1");
-
-  const allOk = widgetsOf(baseFacts({ checklist: checklistView(["ok", "ok", "ok"]) }));
-  expect(stripButtonLabel(allOk.find((w) => w.key === "checklist")!, t)).toBe("Checks PASS 3/3");
-
-  const manyDeliverables = Array.from({ length: 100 }, (_, i) => ({
-    file: { name: `f${i}.txt`, size: 10, revision: "1", at: "2026-12-12T00:00:00Z" },
-    label: `f${i}.txt`,
-  }));
-  const over = widgetsOf(
-    baseFacts({
-      deliverables: manyDeliverables,
-      hasStats: true,
-    }),
-  );
-  expect(stripButtonLabel(over.find((w) => w.key === "artifacts")!, t)).toBe("Deliverables 99+");
-  expect(stripButtonLabel(over.find((w) => w.key === "stats")!, t)).toBe("Stats");
-});
-
-test("a column border that cannot move keeps no width; one that moves keeps the width that was drawn", async () => {
-  startI18n();
-  await i18n.changeLanguage("ja");
-  localStorage.clear();
-  const { container } = render(<main><div data-list><ColumnEdge column="left" /></div></main>);
-  const main = container.querySelector("main")!;
-  const edge = container.querySelector('[data-inbox-col-edge="left"]')!;
-  // The grid's part (jsdom lays nothing out): the list is drawn at the width asked for, up to what the middle leaves.
-  let most = 276;
-  container.querySelector<HTMLElement>("[data-list]")!.getBoundingClientRect = () => {
-    const asked = parseFloat(main.style.getPropertyValue("--inbox-left-w"));
-    return new DOMRect(0, 0, Math.min(most, Number.isNaN(asked) ? 276 : asked), 0);
-  };
-  const kept = () => JSON.parse(localStorage.getItem("alpacawork.inbox.leftWidth") ?? "null");
-
-  fireEvent.keyDown(edge, { key: "ArrowRight" });
-  expect(kept()).toBeNull();
-  expect(main.style.getPropertyValue("--inbox-left-w")).toBe("");
-
-  most = 285;
-  fireEvent.keyDown(edge, { key: "ArrowRight" });
-  expect(kept()).toBe(285);
-  expect(main.style.getPropertyValue("--inbox-left-w")).toBe("285px");
-});
-
-test("restoring a maximized conversation skips heights that would still fill the shorter window", () => {
-  const room = { least: 120, tallest: 600 };
-  expect(restorableHeight(500, room)).toBe(500);
-  expect(restorableHeight(500, { ...room, tallest: 520 })).toBeNull();
-  expect(restorableHeight(100, { least: 120, tallest: 125 })).toBeNull();
-  expect(restorableHeight(null, room)).toBeNull();
-});
-
 test("double-clicking the conversation height edge returns it to the first height", () => {
   startI18n();
   const column = createRef<HTMLDivElement>(), stage = createRef<HTMLDivElement>();
   const key = "alpacawork.inbox.chatHeight";
-  const variable = "--inbox-chat-h";
+  const variable = "--layout-chat-h";
   let panelEl: HTMLDivElement | null = null;
   function ConversationColumn() {
     const style = useChatHeightStyle();
@@ -323,12 +261,6 @@ test("double-clicking the conversation height edge returns it to the first heigh
   }
 });
 
-test("what waits for the person is one list, latest first, whichever kind each row is", () => {
-  const stopped = [{ id: "T4", at: 40 }, { id: "T1", at: 10 }];
-  const toJudge = [{ id: "T3", at: 30 }, { id: "T2", at: 10 }];
-  expect(latestFirst([stopped, toJudge], (row) => row.at).map((row) => row.id)).toEqual(["T4", "T3", "T1", "T2"]);
-});
-
 test("a native title shows as the inbox's tip while pointed at, and the element gets it back after", () => {
   vi.useFakeTimers();
   // Unmounted at the end: the layer listens on the document, so one left on the page would answer the next test too.
@@ -350,41 +282,6 @@ test("a native title shows as the inbox's tip while pointed at, and the element 
   }
 });
 
-test("the next title's tip shows at once after the pointer moved on, and waits after a press closed the last one", () => {
-  vi.useFakeTimers();
-  const view = render(
-    <TooltipProvider>
-      <button type="button" title="First">a</button>
-      <button type="button" title="Second">b</button>
-    </TooltipProvider>,
-  );
-  try {
-    const [first, second] = view.getAllByRole("button");
-    const shown = () => document.querySelector("[data-inbox-title-tip]")?.textContent ?? null;
-
-    fireEvent.pointerOver(first!, { pointerType: "mouse" });
-    act(() => { vi.advanceTimersByTime(600); });
-    fireEvent.pointerDown(first!);
-    expect(shown()).toBeNull();
-    // The page can move under a still pointer after the press: what comes under it waits like any other.
-    fireEvent.pointerOver(second!, { pointerType: "mouse" });
-    expect(shown()).toBeNull();
-    act(() => { vi.advanceTimersByTime(600); });
-    expect(shown()).toBe("Second");
-
-    fireEvent.pointerOver(first!, { pointerType: "mouse" });
-    expect(shown()).toBe("First");
-  } finally {
-    view.unmount();
-    vi.useRealTimers();
-  }
-});
-
-test("a title's tip stays inside the window: over the thing when there is no room under it", () => {
-  const corner = { left: 1400, top: 870, bottom: 890, width: 30 };
-  expect(titleTipPlace(corner, 100, 26, { width: 1440, height: 900 })).toEqual({ left: 1334, top: 838 });
-});
-
 test("the reader can step into a task group only while it is open", async () => {
   foldsOpen.remove();
   startI18n();
@@ -402,19 +299,29 @@ test("the reader can step into a task group only while it is open", async () => 
       </ListNavigationProvider>
     </TestWorkspace>,
   );
-  const previous = view.getByRole("button", { name: "Previous" }) as HTMLButtonElement;
-  const heading = view.getByText(i18n.t("tree:home.running"));
-  expect(previous.disabled).toBe(true);
-  fireEvent.click(heading);
-  expect(previous.disabled).toBe(false);
-  fireEvent.click(heading);
-  expect(previous.disabled).toBe(true);
-  view.unmount();
+  try {
+    const previous = view.getByRole("button", { name: "Previous" }) as HTMLButtonElement;
+    const heading = view.getByText(i18n.t("tree:home.running"));
+    expect(previous.disabled).toBe(true);
+    fireEvent.click(heading);
+    expect(previous.disabled).toBe(false);
+    fireEvent.click(heading);
+    expect(previous.disabled).toBe(true);
+  } finally {
+    view.unmount();
+  }
 });
 
-test("opening a patch or a gallery in History leaves the reader in control", () => {
+test("opening a patch or a gallery in History leaves the reader in control", async () => {
   startI18n();
-  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  const at = "2026-09-24T13:00:00Z";
+  const picture = { name: "picture.png", size: 128, at, revision: "1" };
+  const data = screenData(tree({
+    tasks: [dto({ id: "T1", files: [picture] })],
+    history: { T1: historyFixture([
+      { id: "picture", kind: "comment", at, title: "Preview", summary: `![Picture](${picture.name})` },
+    ]) },
+  }));
   seedAutomations(data, listOf([]));
   useViewStore.getState().openTask("T1", { reader: true });
   function HistoryDesk() {
@@ -425,8 +332,11 @@ test("opening a patch or a gallery in History leaves the reader in control", () 
     act(() => useViewStore.getState().setView("T1/change.patch"));
     expect.soft(view.container.querySelector("[data-diff-viewer]")).toBeTruthy();
     act(() => useViewStore.getState().setView(null));
-    act(() => useViewStore.getState().setImage("T1/picture.png"));
-    expect(useViewStore.getState().image).toBe("T1/picture.png");
+    fireEvent.click(view.getByRole("button", { name: "Picture" }));
+    expect(useViewStore.getState().image).toBe(markdownMediumId("log:T1:picture", {
+      kind: "file", occurrence: 0, path: picture.name, alt: "Picture",
+    }));
+    expect(await view.findByRole("dialog", { name: "Picture" })).toBeTruthy();
   } finally {
     view.unmount();
     useViewStore.setState(useViewStore.getInitialState());
@@ -483,21 +393,27 @@ test("Overview offers a jump to History while the URL still names a file on the 
     const page: TaskHistoryDTO = {
       events: historyFixture([{ id: "report", kind: "report", title: "The notes are ready", turn: { key: "first", part: "result" } }]),
       nextBefore: null, live: null,
-      turns: { first: { number: 1, from: "2026-09-24T10:00:00Z", to: null, seats: 1, tokens: null, version: "first", live: false, reasons: [] } },
+      turns: { first: { number: 1, from: "2026-09-24T10:00:00Z", to: null, seats: 1, tokens: null, version: "first", live: false, reasons: [],
+        result: { key: "log:T1:report", cursor: "result", heading: { text: "The notes are ready" } } } },
     };
-    act(() => queryClient.setQueryData(resources.history(data.info.root, "T1").queryKey, { pages: [page], pageParams: [null] }));
+    act(() => {
+      queryClient.setQueryData(resources.history(data.info.root, "T1").queryKey, { pages: [page], pageParams: [null] });
+      queryClient.setQueryData(turnResources.index(data.info.root, "T1", "a:0").queryKey, {
+        pages: [{ turns: page.turns ?? {}, of: "a:0", nextBefore: null }], pageParams: [null],
+      });
+    });
     fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
     act(() => openInboxFile("T1", "notes.md"));
     act(() => moveDeskTab("T1", "file:notes.md", { column: "right", split: "bottom" }));
     const overview = view.container.querySelector('[data-desk-tab="overview"] [role="tab"]')!;
     fireEvent.click(overview);
     expect(useViewStore.getState().view).toBe("T1/notes.md");
-    const jump = view.container.querySelector<HTMLButtonElement>("[data-widget-right] button[data-turn-index-row]");
+    const jump = view.container.querySelector<HTMLButtonElement>("[data-widget-right] button[data-turn-accordion-jump]");
     expect(jump).not.toBeNull();
     expect(jump?.textContent).toContain("The notes are ready");
     expect(jump?.querySelector('[data-turn-tag="1"]')).not.toBeNull();
     fireEvent.click(jump!);
-    expect(jump?.hasAttribute("data-turn-focused")).toBe(true);
+    expect(useInboxStore.getState().historyMove).toMatchObject({ taskId: "T1", target: { kind: "turn", turnKey: "first" } });
 
     fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="right.top"]')!);
     act(() => openInboxFiles("T1"));
@@ -546,62 +462,75 @@ function renderDesktop(data: ReturnType<typeof screenData>) {
     <TestWorkspace data={data}>
       <ListNavigationProvider>
         <TooltipProvider>
-          <InboxWorkbench ready regionReady progress={null} dialogs={null} guide={null} />
+          <InboxWorkbench ready regionReady progress={null} settings={() => {}} dialogs={null} guide={null} />
         </TooltipProvider>
       </ListNavigationProvider>
     </TestWorkspace>,
   );
 }
 
-test("automations face overlays the window when stage width is below MIN_DOCK_VIEWPORT_WIDTH and splits when wide enough", async () => {
+test("choosing another automation updates the same workspace tab", async () => {
   startI18n();
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
-  seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" })]));
-  useViewStore.setState({ navigationReady: true });
-  pickInboxTarget("automations");
-  const view = renderDesktop(data);
+  seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" }), automation({ id: "A3", name: "Evening" })]));
+  history.replaceState(null, "", "/?face=automations&agent=1");
+  const view = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
   try {
-    expect(view.container.querySelector("[data-inbox-left] [data-inbox-task-list]")).toBeTruthy();
-    await waitFor(() => expect(view.container.querySelector("[data-inbox-face-pane] [data-automations]")).toBeTruthy());
-    expect(view.container.querySelector("[data-inbox-face-window]")).toBeNull();
+    const tab = '[data-desk-tab="automation-preview"]';
+    const automationRow = (id: string) => view.container.querySelector('[data-automation-open="' + id + '"]');
+    await waitFor(() => expect(automationRow("A2")).toBeTruthy());
+    fireEvent.click(automationRow("A2")!);
+    await waitFor(() => expect(view.container.querySelector(tab)).toBeTruthy());
+    expect(new URL(location.href).searchParams.get("automation")).toBe("A2");
 
-    act(() => useViewStore.getState().openAutomation("A2"));
-    expect(view.container.querySelector('[data-inbox-face-stage="overlay"]')).toBeTruthy();
-    await waitFor(() => expect(view.container.querySelector('[data-inbox-face-window] [data-automation-window="A2"]')).toBeTruthy());
-    expect(view.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(true);
+    fireEvent.click(automationRow("A3")!);
+    await waitFor(() => expect(view.container.querySelector(tab)?.textContent).toContain("Evening"));
+    expect(view.container.querySelectorAll(tab)).toHaveLength(1);
+    expect(new URL(location.href).searchParams.get("automation")).toBe("A3");
   } finally {
     view.unmount();
+    history.replaceState(null, "", "/");
     useViewStore.setState(useViewStore.getInitialState());
-    useInboxStore.setState(useInboxStore.getInitialState());
     useConversation.setState(useConversation.getInitialState());
     queryClient.clear();
   }
+});
 
-  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    const width = this.hasAttribute("data-inbox-face-stage") ? 1200 : 0;
-    return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 600, width, height: 600, toJSON: () => ({}) } as DOMRect;
-  });
-  readerWidth.set(600);
+test.each(["automations", "changes"] as const)("a task over %s opens automation runs from Overview and shows no strip above History", async (face) => {
+  startI18n();
+  await i18n.changeLanguage("en");
+  const base = version();
+  const taskEvent = { ...base, facts: { ...base.facts, when: { event: "task.message" as const, where: {}, textKey: "trigger.message", filter: null } } };
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Task with automation runs" })] }));
+  seedAutomations(data, listOf([automation({ id: "A1", name: "Rule checker", latest: taskEvent, live: taskEvent })]));
+  queryClient.setQueryData(["automation-task-runs", data.info.root, "T1", data.info.automationsVersion],
+    [automationRun(7, { automationId: "A1", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "Synthetic failure" })]);
   useViewStore.setState({ navigationReady: true });
-  pickInboxTarget("automations");
-  const wide = renderDesktop(data);
+  history.replaceState(null, "", `/?face=${face}&agent=1`);
+  const view = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
   try {
-    act(() => useViewStore.getState().openAutomation("A2"));
-    const stage = wide.container.querySelector<HTMLElement>('[data-inbox-face-stage="split"]');
-    expect(stage).toBeTruthy();
-    expect(stage?.style.getPropertyValue("--face-window-w")).toBe("600px");
-    await waitFor(() => expect(wide.container.querySelector('[data-inbox-face-window] [data-automation-window="A2"]')).toBeTruthy());
-    expect(wide.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(false);
+    act(() => useViewStore.getState().openTask("T1", { reader: true }));
+    await waitFor(() => expect(view.container.querySelector("[data-desk-slot] [data-report-feed]")).toBeTruthy());
+    expect(view.container.querySelector("[data-task-automation-runs]")).toBeNull();
+    expect(view.container.querySelector("[data-task-automation-run]")).toBeNull();
 
-    const edge = wide.container.querySelector<HTMLElement>("[data-face-window-edge]");
-    expect(edge).toBeTruthy();
-    fireEvent.doubleClick(edge!);
-    expect(readerWidth.get()).toBeNull();
-    expect(stage?.style.getPropertyValue("--face-window-w")).toBe("");
+    fireEvent.click(view.container.querySelector("[data-desk-slot] [data-reader-overview-button]")!);
+    const widget = await waitFor(() => {
+      expect(view.container.querySelector('[data-desk-slot] [data-desk-tab="task-overview"]')).toBeTruthy();
+      const found = view.container.querySelector("[data-desk-slot] [data-widget-right] [data-inbox-widget='automations']");
+      expect(found?.textContent).toContain("Rule checker");
+      expect(found?.textContent).toContain("Failed");
+      return found!;
+    });
+    expect(useViewStore.getState().reader.pane).toBe("task");
+    expect(useViewStore.getState().reader.summary).toBe(true);
+    fireEvent.click(widget.querySelector("[data-inbox-scan-row]")!);
+    expect(useViewStore.getState().automation).toEqual({ id: "A1", pane: "log" });
+    expect(useFocusedRun.getState()).toEqual({ id: "A1", number: 7 });
+    await waitFor(() => expect(view.container.querySelector('[data-desk-tab="automation-preview"]')?.textContent).toContain("Rule checker"));
   } finally {
-    rectSpy.mockRestore();
-    readerWidth.remove();
-    wide.unmount();
+    view.unmount();
+    useFocusedRun.setState(null);
     useViewStore.setState(useViewStore.getInitialState());
     useInboxStore.setState(useInboxStore.getInitialState());
     useConversation.setState(useConversation.getInitialState());
@@ -609,58 +538,116 @@ test("automations face overlays the window when stage width is below MIN_DOCK_VI
   }
 });
 
-test("analysis windows follow the face stage canFitDock rule without covering the left column", async () => {
+test("the Overview link generated on desktop opens the same task's Overview on a phone", async () => {
   startI18n();
-  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
-  useViewStore.setState({ navigationReady: true });
-  pickInboxTarget("analysis");
-  const view = renderDesktop(data);
+  await i18n.changeLanguage("en");
+  const data = screenData(tree({
+    tasks: [dto({ id: "T1", title: "Shared overview task", body: "Task context for the shared overview" })],
+    home: homeFixture([{ taskId: "T1", section: "doing" }]),
+  }));
+  seedAutomations(data, listOf([automation({ id: "A1", name: "Rule checker" })]));
+  useViewStore.setState(useViewStore.getInitialState());
+  useConversation.setState(useConversation.getInitialState());
+  history.replaceState(null, "", "/?face=automations&task=T1&agent=1");
+  const desktop = narrowScreen(false);
+  const pc = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+  let shared = "";
   try {
-    expect(view.container.querySelector("[data-inbox-face-window]")).toBeNull();
-    const base = useViewStore.getState().analysis!;
-    act(() => useViewStore.getState().showAnalysis({ ...base, list: { set: "passed", value: null, group: null, member: null } }));
-    expect(view.container.querySelector('[data-inbox-face-stage="overlay"]')).toBeTruthy();
-    await waitFor(() => expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy());
-    expect(view.container.querySelector("[data-inbox-left]")).toBeTruthy();
-    expect(view.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(true);
+    const overview = await waitFor(() => {
+      const found = pc.container.querySelector<HTMLElement>("[data-desk-slot] [data-reader-overview-button]");
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    fireEvent.click(overview);
+    await waitFor(() => expect(pc.container.querySelector("[data-desk-slot] [data-widget-right] [data-inbox-widget='context']")).toBeTruthy());
+    const url = new URL(location.href);
+    expect(url.searchParams.get("task")).toBe("T1");
+    expect(url.searchParams.get("summary")).toBe("1");
+    expect(url.searchParams.get("tab")).toBeNull();
+    shared = url.href;
+    pc.unmount();
 
-    // Opening a task from the list shares the same face window while hiding the layer underneath.
-    act(() => useViewStore.getState().openTask("T1", { reader: true }));
-    expect(view.container.querySelector('[data-inbox-face-window] [data-reader-mode="embedded"]')).toBeTruthy();
-    expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')?.parentElement?.className).toContain("hidden");
-
-    // Closing the task restores the analysis list in the same window slot.
-    act(() => useViewStore.getState().closeReader());
-    expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')?.parentElement?.className).toContain("contents");
-
-    // Share card uses the same face window rule.
-    act(() => useViewStore.getState().showAnalysis({ ...base, list: null, card: { length: "7d", end: null } }));
-    expect(view.container.querySelector('[data-inbox-face-stage="overlay"]')).toBeTruthy();
-    await waitFor(() => expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy());
+    history.replaceState(null, "", shared);
+    useViewStore.setState(useViewStore.getInitialState());
+    const phone = narrowScreen(true);
+    try {
+      const mobile = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+      try {
+        await waitFor(() => expect(useViewStore.getState()).toMatchObject({
+          selected: "T1",
+          reader: { open: true, pane: "task", summary: true },
+        }));
+        const details = mobile.container.querySelector<HTMLElement>("[data-phone-details]")!;
+        expect(details).toBeTruthy();
+        expect(details.querySelector("[data-phone-switch]")?.getAttribute("aria-current")).toBe("page");
+        await waitFor(() => expect(details.querySelector("[data-widget-right] [data-inbox-widget='context']")).toBeTruthy());
+      } finally { mobile.unmount(); }
+    } finally { phone.restore(); }
   } finally {
-    view.unmount();
+    pc.unmount();
+    desktop.restore();
+    history.replaceState(null, "", "/");
     useViewStore.setState(useViewStore.getInitialState());
     useInboxStore.setState(useInboxStore.getInitialState());
     useConversation.setState(useConversation.getInitialState());
     queryClient.clear();
   }
+});
 
-  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    const width = this.hasAttribute("data-inbox-face-stage") ? MIN_DOCK_VIEWPORT_WIDTH : 0;
-    return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 600, width, height: 600, toJSON: () => ({}) } as DOMRect;
-  });
-  useViewStore.setState({ navigationReady: true });
-  pickInboxTarget("analysis");
-  const wide = renderDesktop(data);
+test("a task over a face desk opens in History, Overview opens in its own tab, and History keeps its latest and refusal actions", async () => {
+  startI18n();
+  await i18n.changeLanguage("en");
+  const data = screenData(tree({
+    tasks: [dto({ id: "T1", title: "Task with History", body: "Task context" })],
+    home: homeFixture([{ taskId: "T1", section: "doing" }]),
+  }));
+  seedAutomations(data, listOf([automation({ id: "A1", name: "Rule checker" })]));
+  useViewStore.setState(useViewStore.getInitialState());
+  useInboxStore.setState(useInboxStore.getInitialState());
+  useConversation.setState(useConversation.getInitialState());
+  history.replaceState(null, "", "/?face=automations&task=T1&agent=1");
+  const moveHistoryTo = vi.spyOn(useInboxStore.getState(), "moveHistoryTo").mockImplementation(() => {});
+  const view = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
   try {
-    const base = useViewStore.getState().analysis!;
-    act(() => useViewStore.getState().showAnalysis({ ...base, list: { set: "passed", value: null, group: null, member: null } }));
-    expect(wide.container.querySelector('[data-inbox-face-stage="split"]')).toBeTruthy();
-    await waitFor(() => expect(wide.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy());
-    expect(wide.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(false);
+    await waitFor(() => expect(view.container.querySelector("[data-desk-slot] [data-report-feed]")).toBeTruthy());
+    expect(view.container.querySelector("[data-desk-slot] [data-reader-entries]")).toBeNull();
+    const key = resources.history(data.info.root, "T1").queryKey;
+    const events = historyFixture([{ id: "E1", kind: "report", title: "Earlier report", at: "2026-09-24T09:05:00Z", turn: { key: "first", part: "result" } }]);
+    const page = { at: historyCursor(events[0]!), events, nextBefore: null, live: null };
+    act(() => {
+      queryClient.setQueryData(key, { pages: [page], pageParams: [null] });
+      queryClient.setQueryData(turnResources.index(data.info.root, "T1", "a:0").queryKey, {
+        pages: [{ turns: {}, of: "a:0", nextBefore: null }], pageParams: [null],
+      });
+    });
+    const jumpButtons = () => within(view.container).queryAllByRole("button", { name: "Jump to latest" });
+    await waitFor(() => expect(jumpButtons()).toHaveLength(1));
+    fireEvent.click(jumpButtons()[0]!);
+    expect(moveHistoryTo).toHaveBeenLastCalledWith("T1", { kind: "latest" });
+
+    fireEvent.click(view.container.querySelector("[data-desk-slot] [data-reader-overview-button]")!);
+    await waitFor(() => expect(view.container.querySelector('[data-desk-slot] [data-desk-tab="task-overview"] [role="tab"][aria-selected="true"]')).toBeTruthy());
+    expect(view.container.querySelector("[data-desk-slot] [data-widget-right] [data-inbox-widget='context']")).toBeTruthy();
+    expect(jumpButtons()).toHaveLength(0);
+    expect(view.container.querySelector("[data-read-failure]")).toBeNull();
+
+    fireEvent.click(view.container.querySelector('[data-desk-slot] [data-desk-tab="task:T1"] [role="tab"]')!);
+    await waitFor(() => expect(jumpButtons()).toHaveLength(1));
+    const refusal = new ApiError("History window is too large", "conflict", "reread", undefined, [], { kind: "history_window_too_large", limit: HISTORY_WINDOW_MAX });
+    act(() => { queryClient.getQueryCache().find({ queryKey: key })?.setState({ status: "error", error: refusal, fetchStatus: "idle" }); });
+    await waitFor(() => expect(view.container.querySelector("[data-desk-slot] [data-read-failure]")).toBeTruthy());
+    expect(jumpButtons()).toHaveLength(1);
+    fireEvent.click(jumpButtons()[0]!);
+    expect(moveHistoryTo).toHaveBeenLastCalledWith("T1", { kind: "latest" });
+
+    fireEvent.click(view.container.querySelector('[data-desk-slot] [data-desk-tab="task-overview"] [role="tab"]')!);
+    await waitFor(() => expect(view.container.querySelector("[data-desk-slot] [data-widget-right] [data-inbox-widget='context']")).toBeTruthy());
+    expect(view.container.querySelector("[data-desk-slot] [data-read-failure]")).toBeNull();
+    expect(jumpButtons()).toHaveLength(0);
   } finally {
-    rectSpy.mockRestore();
-    wide.unmount();
+    moveHistoryTo.mockRestore();
+    view.unmount();
+    history.replaceState(null, "", "/");
     useViewStore.setState(useViewStore.getInitialState());
     useInboxStore.setState(useInboxStore.getInitialState());
     useConversation.setState(useConversation.getInitialState());
@@ -757,19 +744,16 @@ test("automations face keeps automation search in the filter row while the left 
     expect(useViewStore.getState().query).toBe("Morning");
     expect(view.container.querySelector("[data-inbox-search]")).toBeNull();
 
-    const openTaskSearch = view.container.querySelector<HTMLButtonElement>('[data-inbox-left-head] [data-inbox-icon-button]');
-    expect(openTaskSearch).toBeTruthy();
-    fireEvent.click(openTaskSearch!);
+    fireEvent.click(view.container.querySelector("[data-project-trigger]")!);
+    fireEvent.click(document.querySelector("[data-bar-menu-search]")!);
     const taskSearch = view.container.querySelector<HTMLInputElement>('[data-inbox-search] [data-search-input][data-search-scope="tasks"]');
     expect(taskSearch).toBeTruthy();
     expect(taskSearch!.value).toBe("");
-    expect(view.container.querySelector("[data-inbox-search]")?.textContent).not.toContain("⌘ K");
 
     fireEvent.change(taskSearch!, { target: { value: "Alpha" } });
     act(() => { vi.advanceTimersByTime(200); });
     expect(useViewStore.getState().automations).toBeNull();
     expect(useViewStore.getState().query).toBe("Alpha");
-    expect(view.container.querySelector("[data-inbox-search]")?.textContent).toContain("⌘ K");
   } finally {
     vi.useRealTimers();
     view.unmount();
@@ -806,22 +790,6 @@ test("switching tasks does not repaint the list frame but still reveals a folded
   expect(view.container.querySelector('[data-row="T1"][data-picked]')).toBeTruthy();
   view.unmount();
   useViewStore.setState(useViewStore.getInitialState());
-});
-
-test("fitting the pinned column ends a temporary opening before the window narrows again", () => {
-  function Panel({ pinned }: { pinned: boolean }) {
-    const panel = useRightPeek(pinned);
-    return <div ref={panel.rootRef}>
-      <button onClick={event => panel.openSection("stats", event)} aria-expanded={panel.mode !== "closed"} />
-    </div>;
-  }
-  const view = render(<Panel pinned={false} />);
-  const button = view.getByRole("button");
-  fireEvent.click(button, { detail: 0 });
-  expect(button.getAttribute("aria-expanded")).toBe("true");
-  view.rerender(<Panel pinned />);
-  view.rerender(<Panel pinned={false} />);
-  expect(button.getAttribute("aria-expanded")).toBe("false");
 });
 
 test("tasks with no deliverable entities and only root logs/data omit the deliverables card and keep the Files entry", () => {

@@ -1,9 +1,11 @@
-import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useState, useRef, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useState, useRef, type ReactNode, type Ref, type RefObject } from "react";
 import { COORDINATOR_HISTORY_LIMIT } from "@/data/coordinator-history";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/components/ui/copy-button";
+import { makeRoomForWords, wordsFade } from "@/lib/motion";
 import { textClip } from "@/lib/clipboard";
+import { InlineDisclosureMark, SwapBody, type SwapBodyHandle } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { HelpTip } from "@/components/ui/tip";
 import { ON_DISC, ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
@@ -18,7 +20,7 @@ import { opening } from "./read-boundary";
 import { firstSentence } from "./foot";
 import { answerBodyFiles, MessageFiles, type OpenMessageImages } from "./MessageFiles";
 import { SentMessage, useMessageCopy, useMessageParts } from "./SentMessage";
-import { Attempts, coordinatorErrorReason, Thinking, TurnWork } from "./parts";
+import { Attempts, coordinatorErrorReason, Thinking, TurnWork, useWorkOf } from "./parts";
 import { AutomationResults } from "./AutomationResults";
 import { partitionTurns, useShownConversation, type LocalTurn, type SentTurn } from "./shown";
 import { ReplyLabel } from './ReplyLabel';
@@ -43,7 +45,7 @@ import { HandoffLines } from "./HandoffLines";
  */
 function MessageHead({ turn, mark, more }: { turn: SentTurn; mark?: ReactNode; more?: ReactNode }) {
   const { t, i18n } = useTranslation("ui");
-  return <div className="relative mb-type-close flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted">
+  return <div data-message-head className="relative mb-type-close flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted">
     {/* The mark hangs on the rail from "you", boxed to its capitals, and centres on them. */}
     <span className="relative font-medium text-ink cap-box">
       {mark && <span data-coordinator-mark className={`${ON_RAIL} -ml-(--gutter) inset-y-0 flex items-center`}>{mark}</span>}{t("coordinatorCard.you")}</span>
@@ -59,8 +61,8 @@ function Message({ turn, open, skills, mark, fold }: { turn: SentTurn; open: Ope
   const copy = useMessageCopy(parts);
   return <div data-coordinator-said className="mt-type-block first:mt-0">
     <MessageHead turn={turn} mark={mark} more={fold} />
-    {/* Your words stand on the app's ground. Not --bg: inside the screen it is the surface's own colour (inbox/system.css). */}
-    <div data-coordinator-origin={turn.id} data-held={copy.held || undefined} className={cn("w-fit max-w-full rounded-md bg-(--app-bg) px-2.5 py-1.5", HELD)}>
+    {/* Your words stand on the app's ground. */}
+    <div data-coordinator-origin={turn.id} data-held={copy.held || undefined} className={cn("w-fit max-w-full rounded-control bg-well px-3 py-2", HELD)}>
       {(turn.ask || turn.replyTo) && <p {...copy.props} data-sent-message className="m-0 whitespace-pre-wrap">{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} /></p>}
       {!!turn.attachments.length && <div className={turn.ask ? "mt-1.5" : undefined}><MessageFiles turn={turn} open={open} /></div>}
     </div>
@@ -91,41 +93,76 @@ function Exchange({ turn, open, skills, joined, mark, fold, reply }: { turn: Sen
   </>;
 }
 /**
- * The room over an answer's signature. Under the answer's words it is a head's room, as "you" keeps over a message. Under
- * the answer's slips (HandoffLines) it is the room between blocks, the room the slips keep from the words: a slip's box
- * has no leading of its own to stand it off, so a head's room would set the signature against it.
+ * The room over a reply's foot. Under the answer's words it is a head's room, as "you" keeps over a message. Under
+ * the reply's slips (HandoffLines) it is the room between blocks, the room the slips keep from the words: a slip's box
+ * has no leading of its own to stand it off, so a head's room would set the foot against it.
  */
-const ANSWER_FOOT = { words: "mt-type-close", slips: "mt-type-block" };
+const REPLY_FOOT = { words: "mt-type-close", slips: "mt-type-block" };
 /** On its way or at work: said on the message's one delivery line, not an answer yet. */
 const delivering = (turn: CoordinatorTurn) => turn.status === "queued" || turn.status === "sending" || turn.status === "running";
-function Answer({ turn, retry, handoff }: { turn: CoordinatorTurn; retry: (turn: CoordinatorTurn) => void; handoff: Handoff }) {
+/**
+ * The reply place of a message serve has taken: its work, its words (the latest at work, then the answer's), the Tasks its
+ * words went to, and at its foot how it stands (on its way, at work, answered, failed). Each keeps its place here
+ * throughout: the work's line never moves, the last words at work stand on as the answer, and the slips of what a message
+ * sent while at work are the same elements under its answer, with what was unfolded in them.
+ */
+function Reply({ turn, joined, retry, handoff }: { turn: CoordinatorTurn; joined: readonly CoordinatorTurn[]; retry: (turn: CoordinatorTurn) => void; handoff: Handoff }) {
+  const answered = turn.status === "succeeded" && turn.answer !== null, work = useWorkOf(turn);
+  const said = answered ? turn.answer! : turn.status === "running" ? work?.words ?? null : null;
+  const words = useRef<HTMLDivElement>(null), slips = useRef<HTMLDivElement>(null), foot = useRef<HTMLDivElement>(null);
+  useWordsArrive(said, words, slips, foot);
+  return <>
+    <TurnWork turn={turn} work={work} />
+    {said !== null && <div ref={words}>{answered
+      ? <AnswerBody id={turn.id} answer={said} answerFiles={turn.answerFiles} filesExpired={turn.filesExpired} />
+      : <div data-working-words dir="auto" className="[overflow-wrap:anywhere]"><MarkdownBody text={said} task={null} variant="note" onFollow={followTask} /></div>}</div>}
+    {handoff && <HandoffLines ref={slips} handoff={handoff} live={delivering(turn)} apart={said !== null} />}
+    {delivering(turn) ? <MessageDelivery turn={turn} /> : answered ? <AnswerFoot ref={foot} turn={turn} under={handoff ? "slips" : "words"} /> : <Failure ref={foot} turn={turn} retry={retry} className={handoff ? REPLY_FOOT.slips : undefined} />}
+    <Attempts turn={turn} />
+    <AutomationResults turn={turn} joined={joined} />
+  </>;
+}
+/** New words (`said`) fade in, and the slips under them go from where they stood to their place, as they do when the words
+ * go (a reply that failed). The last words at work are the answer's already, so nothing moves as it comes. */
+function useWordsArrive(said: string | null, words: RefObject<HTMLDivElement | null>, slips: RefObject<HTMLDivElement | null>, foot: RefObject<HTMLDivElement | null>) {
+  // Where the slips stood is read as the change is drawn, before the thread is laid out for it.
+  const drawn = useRef(said), stood = useRef<number | null>(null);
+  if (drawn.current !== said) stood.current ??= slips.current?.offsetTop ?? null;
+  useLayoutEffect(() => {
+    const from = stood.current, changed = drawn.current !== said;
+    drawn.current = said; stood.current = null;
+    if (from !== null && slips.current) makeRoomForWords(words.current, [slips.current, foot.current], from - slips.current.offsetTop);
+    // Each time but the first: words the conversation opens with stand there.
+    if (changed) wordsFade(words.current);
+  }, [said]);
+}
+/** Who answered, when, and what can be done with the answer. */
+function AnswerFoot({ turn, under, ref }: { turn: CoordinatorTurn; under: keyof typeof REPLY_FOOT; ref: Ref<HTMLDivElement> }) {
   const { t, i18n } = useTranslation("ui");
   const disabled = useWriteDisabled();
-  if (turn.status === "succeeded" && turn.answer !== null) {
-    const seconds = Math.max(0, Math.round((Date.parse(turn.answeredAt ?? turn.at) - Date.parse(turn.at)) / 1000));
-    return <div>
-      <AnswerBody id={turn.id} answer={turn.answer} answerFiles={turn.answerFiles} filesExpired={turn.filesExpired} />
-      <HandoffLines handoff={handoff} apart />
-      <div data-coordinator-answer-meta className={cn(handoff ? ANSWER_FOOT.slips : ANSWER_FOOT.words, "flex flex-wrap items-center gap-x-1.5 text-xs text-muted")}>
-        {/* A line high on its own, so a line it keeps when the presses wrap under it. */}
-        <span className="flex min-h-lh items-center gap-x-1.5"><span className="cap-box font-medium text-ink">{t("coordinatorCard.title")}</span>
-        {turn.answeredAt && <><time dateTime={turn.answeredAt} className="cap-box tabular-nums">{messageTime(turn.answeredAt, i18n.language)}</time>
-          <span className="cap-box">· {seconds < 60 ? t("coordinatorCard.seconds", { count: seconds }) : t("coordinatorCard.minutes", { count: Math.round(seconds / 60) })}</span></>}</span>
-        <span className="inline-flex gap-0">
-          <CopyButton clip={() => textClip(turn.answer!)} label={t("coordinatorCard.copyAnswer")} className="-my-1 h-8 w-7 narrow:-my-2 narrow:h-10 narrow:w-9" />
-          <Button type="button" variant="quiet" size="icon" disabled={disabled} data-reply-answer={turn.id}
-            aria-label={t('coordinatorCard.replyAnswer')} title={t('coordinatorCard.replyAnswer')}
-            className="-my-1 h-8 w-7 text-muted hover:text-ink narrow:-my-2 narrow:h-10 narrow:w-9"
-            onClick={() => replyInDraft({ id: turn.id, answeredAt: turn.answeredAt ?? turn.at })}><Icon name="reply" className="size-3.5" /></Button>
-        </span>
-      </div>
-    </div>;
-  }
+  const seconds = Math.max(0, Math.round((Date.parse(turn.answeredAt ?? turn.at) - Date.parse(turn.at)) / 1000));
+  return <div ref={ref} data-coordinator-answer-meta className={cn(REPLY_FOOT[under], "flex flex-wrap items-center gap-x-1.5 text-xs text-muted")}>
+    {/* A line high on its own, so a line it keeps when the presses wrap under it. */}
+    <span className="flex min-h-lh items-center gap-x-1.5"><span className="cap-box font-medium text-ink">{t("coordinatorCard.title")}</span>
+    {turn.answeredAt && <><time dateTime={turn.answeredAt} className="cap-box tabular-nums">{messageTime(turn.answeredAt, i18n.language)}</time>
+      <span className="cap-box">· {seconds < 60 ? t("coordinatorCard.seconds", { count: seconds }) : t("coordinatorCard.minutes", { count: Math.round(seconds / 60) })}</span></>}</span>
+    <span className="inline-flex gap-0">
+      <CopyButton clip={() => textClip(turn.answer!)} label={t("coordinatorCard.copyAnswer")} className="-my-1 h-8 w-7 narrow:-my-2 narrow:h-10 narrow:w-9" />
+      <Button type="button" variant="quiet" size="icon" disabled={disabled} data-reply-answer={turn.id}
+        aria-label={t('coordinatorCard.replyAnswer')} title={t('coordinatorCard.replyAnswer')}
+        className="-my-1 h-8 w-7 text-muted hover:text-ink narrow:-my-2 narrow:h-10 narrow:w-9"
+        onClick={() => replyInDraft({ id: turn.id, answeredAt: turn.answeredAt ?? turn.at })}><Icon name="reply" className="size-3.5" /></Button>
+    </span>
+  </div>;
+}
+function Failure({ turn, retry, className, ref }: { turn: CoordinatorTurn; retry: (turn: CoordinatorTurn) => void; className?: string; ref: Ref<HTMLDivElement> }) {
+  const { t } = useTranslation("ui");
+  const disabled = useWriteDisabled();
   // The Run's own error words follow in full, even with a known cause: only they carry details such as when a limit resets.
-  return <><div role="alert" className="text-error">{t("coordinatorCard.failed", { reason: coordinatorErrorReason(turn) })}
+  return <div ref={ref} role="alert" className={cn(className, "text-error")}>{t("coordinatorCard.failed", { reason: coordinatorErrorReason(turn) })}
     {turn.status === "failed" && !turn.attachments.length && !turn.sentAgain && <button type="button" disabled={disabled} className={LINE_ACTION}
       onClick={() => retry(turn)}>{t("coordinatorCard.retry")}</button>}
-    {turn.failure && <span data-coordinator-failure-message className="mt-type-close block whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">{turn.failure.message}</span>}</div></>;
+    {turn.failure && <span data-coordinator-failure-message className="mt-type-close block whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">{turn.failure.message}</span>}</div>;
 }
 
 /**
@@ -137,7 +174,7 @@ const HELD = "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:n
 function FoldedMessage({ turn, skills }: { turn: SentTurn; skills: readonly { name: string }[] }) {
   const parts = useMessageParts(turn.ask, skills, turn);
   const copy = useMessageCopy(parts);
-  return <p {...copy.props} data-sent-message className={cn("m-0 line-clamp-2 rounded-sm text-ink", HELD)}>{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} /></p>;
+  return <p {...copy.props} data-sent-message className={cn("m-0 line-clamp-2 rounded-control text-ink **:focus-inset", HELD)}>{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} /></p>;
 }
 
 /** A folded exchange sent with files and no words: their names stand where the words would, so its answer is not read as yours. */
@@ -182,14 +219,14 @@ function EarlierRow({ count, beyond, reveal }: { count: number; beyond: boolean;
   const { t } = useTranslation("ui");
   const focus = useActionFocus();
   const label = useId(), open = useId();
-  return <li {...focus} data-earlier="folded" className="group relative scroll-mt-14 border-b border-rule pl-(--gutter)">
+  return <li {...focus} data-earlier="folded" className="group relative scroll-mt-14 border-b border-line pl-(--gutter)">
     <div className="flex min-h-11 w-full items-center gap-1.5 py-2 text-xs text-muted narrow:min-h-12">
       <span id={label} className="relative font-medium text-ink cap-box">
         <span className={`${ON_RAIL} -ml-(--gutter) inset-y-0 flex items-center`}><Icon name="unfold" className={cn("size-3.5 text-muted", ON_DISC)} /></span>{t("coordinatorCard.earlierCount", { count })}</span>
       {beyond && <HistoryLimitHelp />}
       {/* The whole row is its press (before:inset-0), under the help. */}
       <button type="button" data-earlier-open aria-expanded={false} aria-labelledby={`${label} ${open}`} onClick={reveal}
-        className="ml-auto rounded-sm px-2 cap-box underline decoration-line underline-offset-3 outline-none before:absolute before:inset-0 before:content-[''] focus-visible:ring-2 focus-visible:ring-ink/40 group-hover:text-ink group-hover:decoration-ink">
+        className="ml-auto rounded-control px-2 cap-box underline decoration-line underline-offset-3 before:absolute before:inset-0 before:content-[''] group-hover:text-ink group-hover:decoration-ink">
         <span id={open}>{t("coordinatorCard.exchangeOpen")}</span></button>
     </div>
   </li>;
@@ -230,22 +267,46 @@ function ReadOlder({ held, full, reading, failed, read }: { held: number; full: 
     sight.observe(mark);
     return () => sight.disconnect();
   }, [waiting, held]);
-  if (full) return <li ref={place} data-earlier-more="full" className="relative flex min-h-11 items-center gap-1.5 border-b border-rule py-2 pl-(--gutter) text-xs text-muted narrow:min-h-12">
+  if (full) return <li ref={place} data-earlier-more="full" className="relative flex min-h-11 items-center gap-1.5 border-b border-line py-2 pl-(--gutter) text-xs text-muted narrow:min-h-12">
     <p role="status" className="m-0 cap-box">{t("coordinatorCard.earlierLimit", { limit: COORDINATOR_HISTORY_LIMIT })}</p>
     <HistoryLimitHelp />
   </li>;
   // Pressed while it reads, it does nothing, and keeps the focus of whoever pressed it.
-  return <li ref={place} data-earlier-more={reading ? "reading" : failed ? "failed" : ""} className="relative border-b border-rule pl-(--gutter)">
+  return <li ref={place} data-earlier-more={reading ? "reading" : failed ? "failed" : ""} className="relative border-b border-line pl-(--gutter)">
     <button type="button" aria-disabled={reading || undefined} onClick={() => { if (!reading) read(); }}
       className="group flex min-h-11 w-full items-center gap-1.5 py-2 text-left text-xs text-muted aria-disabled:cursor-default narrow:min-h-12">
       <span className="relative cap-box">
         <span className={`${ON_RAIL} -ml-(--gutter) inset-y-0 flex items-center`}><Icon name="up" className={cn("size-3.5 text-muted", ON_DISC)} /></span>
         <span role={reading || failed ? "status" : undefined} className={cn(failed && "text-error", reading && "motion-safe:animate-pulse")}>
           {reading ? t("coordinatorCard.earlierReading") : failed ? t("coordinatorCard.earlierFailed") : null}</span></span>
-      <span className="ml-auto rounded-sm px-2 cap-box underline decoration-line underline-offset-3 group-hover:text-ink group-hover:decoration-ink group-aria-disabled:no-underline">
+      <span className="ml-auto rounded-control px-2 cap-box underline decoration-line underline-offset-3 group-hover:text-ink group-hover:decoration-ink group-aria-disabled:no-underline">
         {t("coordinatorCard.earlierMore")}</span>
     </button>
   </li>;
+}
+/** Everything a row holds but its message's head line. */
+function underHead(row: HTMLElement | null) {
+  const parts: HTMLElement[] = [];
+  for (let at = row?.querySelector<HTMLElement>("[data-message-head]"); at && at !== row; at = at.parentElement)
+    parts.push(...[...at.parentElement!.children].filter((each): each is HTMLElement => each !== at && each instanceof HTMLElement));
+  return parts;
+}
+/**
+ * A row turned over by a press: its other form takes its place at once, as what is dismissed goes, and fades in under
+ * the head while the row's height moves to it (`turned`, the SwapBody's `turn`), so the two are never seen at once.
+ * The head stays as it is. A row that changes for any other reason changes as it is drawn.
+ */
+function useTurnOver() {
+  const row = useRef<HTMLDivElement>(null), body = useRef<SwapBodyHandle>(null);
+  const [turned, setTurned] = useState(0);
+  const turnOver = (change: () => void) => {
+    // Held at its height until the move starts from it: measured at its new one first, a thread read at its end would
+    // be cut back by the browser and then take that for the reader's own scroll.
+    body.current?.hold();
+    change(); setTurned(count => count + 1);
+  };
+  useLayoutEffect(() => { if (turned) underHead(row.current).forEach(wordsFade); }, [turned]);
+  return { row, body, turned, turnOver };
 }
 /**
  * One message of the thread, open or folded, sent from here or serve's: drawn again only when what it shows changes
@@ -261,32 +322,36 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
   joined: readonly CoordinatorTurn[]; skills: readonly { name: string }[]; retry: (turn: CoordinatorTurn) => void;
   toggle: (id: string, open: boolean) => void; viewer: OpenMessageImages; clock?: string }) {
   const { t, i18n } = useTranslation("ui");
+  const { row, body, turned, turnOver } = useTurnOver();
+  // Both forms of a row, and a press's own row and serve's that takes it, stand in the same box.
+  const framed = (content: ReactNode) => <SwapBody ref={body} turn={turned}><div ref={row} className="py-3">{content}</div></SwapBody>;
   if (local) {
     const turn = local;
     // The same request key survives admission; recoverable refused words have their own identity.
-      return <li data-action-focus-place tabIndex={-1} data-coordinator-local={turn.stage} data-coordinator-waiting={waiting ? turn.id : undefined} data-coordinator-message={turn.id} className="relative animate-rise border-b border-rule py-3 pl-(--gutter) last:border-b-0">
-        <Exchange key={EXCHANGE} turn={turn} open={viewer} skills={skills} joined={NONE}
+      return <li data-action-focus-place tabIndex={-1} data-coordinator-local={turn.stage} data-coordinator-waiting={waiting ? turn.id : undefined} data-coordinator-message={turn.id} className="relative animate-rise border-b border-line pl-(--gutter) last:border-b-0">
+        {framed(<Exchange key={EXCHANGE} turn={turn} open={viewer} skills={skills} joined={NONE}
           mark={<TimelineMark kind={turn.stage === "refused" ? "error" : "request"} tone={turn.stage === "refused" ? "error" : "quiet"} />}
-          reply={<MessageDelivery turn={turn} local={turn} />} />
+          reply={<MessageDelivery turn={turn} local={turn} />} />)}
       </li>;
   }
   const turn = served!;
+    const press = (next: boolean) => turnOver(() => toggle(turn.id, next));
     const mark = <TimelineMark kind={turn.status === "running" ? "start" : turn.status === "failed" ? "error" : "request"}
       tone={turn.status === "running" ? "working" : turn.status === "failed" ? "error" : "quiet"} />;
-    // Said in words, not an arrow: an arrow on the conversation is what closes it (its ∨ at the top right). Taller than
-    // its line, it overhangs it evenly, so the line keeps its height.
+    // Words with the shared fold mark after them (a bare ∨ on the conversation, at its top right, closes the whole of it).
+    // Taller than its line, it overhangs it evenly, so the line keeps its height.
     const button = <button type="button" data-exchange-toggle aria-expanded={open}
       aria-label={t(open ? "coordinatorCard.foldExchange" : "coordinatorCard.openExchange", { time: messageTime(turn.at, i18n.language) })}
-      onClick={() => toggle(turn.id, !open)} className="-my-[calc((--spacing(7)-1lh)/2)] ml-auto flex h-7 flex-none items-center self-center rounded-sm px-2 text-xs text-muted underline decoration-line underline-offset-3 hover:bg-hover hover:text-ink hover:decoration-ink narrow:-my-[calc((--spacing(10)-1lh)/2)] narrow:h-10">
-      {t(open ? "coordinatorCard.exchangeFold" : "coordinatorCard.exchangeOpen")}</button>;
+      onClick={() => press(!open)} className="-my-[calc((--spacing(7)-1lh)/2)] ml-auto flex h-7 flex-none items-center self-center rounded-control px-2 text-xs text-muted underline decoration-line underline-offset-3 hover:bg-hover hover:text-ink hover:decoration-ink narrow:-my-[calc((--spacing(10)-1lh)/2)] narrow:h-10">
+      <span>{t(open ? "coordinatorCard.exchangeFold" : "coordinatorCard.exchangeOpen")}<InlineDisclosureMark open={open} /></span></button>;
     return <li data-action-focus-place tabIndex={-1} data-coordinator-turn={turn.status} data-coordinator-waiting={turn.waiting ? turn.id : undefined} data-coordinator-message={turn.id} data-exchange={open ? "open" : "folded"}
-      className="relative animate-rise border-b border-rule py-3 pl-(--gutter) last:border-b-0">
-      {open ? <Exchange key={EXCHANGE} turn={turn} open={viewer} skills={skills} joined={joined} mark={mark} fold={turn.waiting ? undefined : button}
-        reply={<><TurnWork turn={turn} />{delivering(turn) ? <MessageDelivery turn={turn} /> : <Answer turn={turn} retry={retry} handoff={handoff} />}<Attempts turn={turn} /><AutomationResults turn={turn} joined={joined} /></>} />
+      className="relative animate-rise border-b border-line pl-(--gutter) last:border-b-0">
+      {framed(open ? <Exchange key={EXCHANGE} turn={turn} open={viewer} skills={skills} joined={joined} mark={mark} fold={turn.waiting ? undefined : button}
+        reply={<Reply turn={turn} joined={joined} retry={retry} handoff={handoff} />} />
       : <div className="cursor-pointer" onClick={event => {
         // A press opens it, on a slip that reached no Task too; a press on what it holds (a task's label, a handed slip and
         // its words), or a drag that selects its words, does not.
-        if (!(event.target as Element).closest("button, a, [data-handoff=\"handed\"]") && (event.currentTarget.ownerDocument.defaultView?.getSelection()?.isCollapsed ?? true)) toggle(turn.id, true);
+        if (!(event.target as Element).closest("button, a, [data-handoff=\"handed\"]") && (event.currentTarget.ownerDocument.defaultView?.getSelection()?.isCollapsed ?? true)) press(true);
       }}>
         <MessageHead turn={turn} mark={mark} more={<>
           {!!joined.length && <span>· {t("coordinatorCard.joinedCount", { count: joined.length })}</span>}
@@ -294,11 +359,11 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
           {button}
         </>} />
         {turn.ask ? <FoldedMessage turn={turn} skills={skills} /> : !!turn.attachments.length && <FoldedFiles names={turn.attachments} />}
-        <div data-exchange-outcome className="mt-type-close flex min-h-lh min-w-0 items-center gap-1.5 text-sm">
-          <Icon name="right" className="size-3 flex-none text-muted" /><Outcome turn={turn} />
+        <div data-exchange-outcome className="mt-type-close flex min-h-lh min-w-0 items-center text-sm">
+          <Outcome turn={turn} />
         </div>
-        <HandoffLines handoff={handoff} />
-      </div>}
+        {handoff && <HandoffLines handoff={handoff} live={delivering(turn)} />}
+      </div>)}
     </li>;
 });
 /** The hand's key for the earlier row (an exchange's is its ID). */
@@ -310,7 +375,6 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
   // even when this memo's conversation inputs are otherwise unchanged.
   turns: CoordinatorTurn[]; retry: (turn: CoordinatorTurn) => void; skills?: readonly { name: string }[]; clock?: string; empty: boolean;
 }) {
-  const { t, i18n } = useTranslation("ui");
   const viewer = useImageViewer();
   // Each fact the thread draws from, by itself: the usage figure changes none of them.
   const served = useConversation(useShallow(state => ({ id: state.conversation?.id, earlier: state.conversation?.earlier, resets: state.conversation?.resets })));
@@ -434,8 +498,10 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
   // pixels; a turn's mark stands on it from its head, a gutter further in. A word with no place to fold (a path, an
   // address, a file's name) folds at any letter where it would outrun the conversation, as in the reader.
   // Empty is no message at all: the first one sent stands in the greeting's place as any message does.
+  // The sheet's lines count from the surface's outer edge, so a framed surface's edge (--surface-edge) comes out of
+  // the list's own padding.
   return <>
-    <ol ref={thread} data-action-focus-scope tabIndex={-1} data-coordinator-thread data-reading-above={earlierOpen && earlier.reading || undefined} className={cn("relative m-0 list-none px-3 pt-1 pb-2 [overflow-wrap:anywhere] [--gutter:--spacing(6)] [--rail:7px] before:absolute before:top-5 before:bottom-5 before:left-[calc(--spacing(3)+var(--rail))] before:w-px before:bg-rule", empty && "before:hidden")}>
+    <ol ref={thread} data-action-focus-scope tabIndex={-1} data-coordinator-thread data-reading-above={earlierOpen && earlier.reading || undefined} className={cn("pane-sheet relative m-0 list-none px-(--words) pt-1 pb-2 [overflow-wrap:anywhere] [--words:calc(var(--pane-inset)-var(--surface-edge,0px))] [--gutter:--spacing(6)] [--rail:7px] [--rail-nudge:0.5px] before:absolute before:top-5 before:bottom-5 before:left-[calc(var(--words)+var(--rail))] before:w-px before:bg-line", empty && "before:hidden")}>
       {empty && <ConversationStart />}
       {earlierOpen && (earlier.more || earlier.full) && <ReadOlder held={earlier.turns.length} full={earlier.full} reading={earlier.reading} failed={earlier.failed} read={readOlder} />}
       {rows}

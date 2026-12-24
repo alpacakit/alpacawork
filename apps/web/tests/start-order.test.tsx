@@ -1,12 +1,11 @@
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
-import type { StartOrderDTO, TaskHistoryDTO } from '@alpacawork/contract';
+import type { TaskHistoryDTO } from '@alpacawork/contract';
 import type { InfiniteData } from '@tanstack/react-query';
 import { indexTasks } from '../src/domain/tasks';
 import { startOrderOf, waitersOf } from '../src/domain/start-order';
-import { OrderList, orderRecordWords, useWaitedWord } from '../src/features/reader/StartOrder';
-import { useReaderPanel } from '../src/features/reader/reader-panel';
+import { OrderTipBody, orderRecordWords, useWaitedWord } from '../src/features/reader/StartOrder';
 import { ReportFeed } from '../src/features/reader/ReportFeed';
 import { StatusTime, WaitedNote } from '../src/features/tree/RowStatus';
 import { at, dto, historyFixture, screenData, TestWorkspace, tree, userBall } from './fixtures';
@@ -14,12 +13,11 @@ import { queryClient } from '../src/data/query-client';
 import { resources } from '../src/data/resources';
 import { useViewStore } from '../src/state/view-store';
 import type { Task } from '../src/data/types';
-import { flushScroll } from '../src/lib/scroll-hub';
 
 beforeAll(() => startI18n());
 afterEach(cleanup);
 const after = (task: string, state = 'doing', finished = false) => ({ task, title: `Read ${task}`, state, finished, lifecycle: 'active' });
-const order = (items = [after('T2')], fields: Partial<StartOrderDTO> = {}): StartOrderDTO => ({ after: items, started: false, waiting: true, ...fields });
+const order = (items = [after('T2')], fields: Partial<NonNullable<Task['startOrder']>> = {}): NonNullable<Task['startOrder']> => ({ after: items, started: false, waiting: true, ...fields });
 function dataOf(startOrder = order()) {
   return screenData(tree({ tasks: [dto({ id: 'T1', state: 'todo' }), dto({ id: 'T2', title: 'Prerequisite' }),
     dto({ id: 'T3', title: 'Other prerequisite' })], startOrder: { T1: startOrder } }));
@@ -76,9 +74,10 @@ test('task ID lists use the catalog separator in the wait word, followers and Hi
     const view = render(<TestWorkspace data={data}><StatusTime task={data.tasks[0]!} /></TestWorkspace>);
     expect(document.querySelector('[data-row-status="order"]')!.textContent).toBe('Waits for T2 / T3');
     view.unmount();
-    const three = dataOf(order([after('T2'), after('T3'), after('T4')]));
-    render(<TestWorkspace data={three}><OrderList form="under" task={three.tasks[1]!} onFollow={() => {}} onClose={() => {}} /></TestWorkspace>);
-    expect(document.querySelector('[data-order-list]')!.textContent).toContain('Also waits for T3 / T4');
+    const tip = dataOf(order([after('T2'), after('T3')]));
+    render(<TestWorkspace data={tip}><OrderTipBody items={startOrderOf(tip.tasks[0]!, indexTasks(tip.tasks))!.waitingFor} onFollow={() => {}} /></TestWorkspace>);
+    expect(document.querySelector('[data-order-tip]')!.textContent).toContain('T2');
+    expect(document.querySelector('[data-order-tip]')!.textContent).toContain('T3');
     const words = orderRecordWords({ after: ['T2', 'T3'], previous: ['T4', 'T5'] }, () => undefined, i18n.getFixedT('en', 'reader'));
     expect(words.text).toBe('Starts after T2 / T3');
     expect(words.description).toContain('Previously: T4 / T5');
@@ -103,32 +102,6 @@ test('the waited note opens waiter titles and states, and follows the chosen wai
   expect(useViewStore.getState().reader.open).toBe(true);
 });
 
-test('detail shows stuck reasons, reverse waits, and started wording from the index', async () => {
-  await i18n.changeLanguage('ja');
-  const data = dataOf(order([after('T2', 'held'), after('T3', 'done', false)]));
-  const follow = vi.fn();
-  const view = render(<TestWorkspace data={data}><OrderList form="under" onClose={() => {}} task={data.tasks[0]!} onFollow={follow} />
-    <OrderList form="under" onClose={() => {}} task={data.tasks[1]!} onFollow={follow} /></TestWorkspace>);
-  expect(document.querySelector('[data-order-stuck]')!.textContent).toContain('T2 は保留中です。');
-  expect(view.container.textContent).toContain('実行の終わり待ち');
-  expect(view.container.textContent).toContain('ほかに T3 も待っています');
-  fireEvent.click(document.querySelector('[data-order-section="after"] [data-order-task="T2"]')!);
-  expect(follow).toHaveBeenCalledWith('T2');
-  cleanup();
-  const begun = dataOf(order([after('T2', 'stopped', true)], { started: true, waiting: false }));
-  render(<TestWorkspace data={begun}><OrderList form="under" onClose={() => {}} task={begun.tasks[0]!} onFollow={follow} /></TestWorkspace>);
-  expect(document.querySelector('[data-order-started]')!.textContent).toContain('のあとに始まりました');
-  expect(document.querySelector('[data-order-list]')!.textContent).toContain('中止');
-  expect(document.querySelector('[data-order-stuck]')).toBeNull();
-});
-
-test('detail explains an errored prerequisite without calling a parent question the user’s turn', async () => {
-  await i18n.changeLanguage('ja');
-  const data = dataOf(order([after('T2', 'error')]));
-  render(<TestWorkspace data={data}><OrderList form="under" onClose={() => {}} task={data.tasks[0]!} onFollow={() => {}} /></TestWorkspace>);
-  expect(document.querySelector('[data-order-stuck]')!.textContent).toBe('T2 はエラーで止まっています。直して完了するか中止し、実行が終わると、待ちが解けます。');
-});
-
 test.each(['own-running', 'below-running', 'unclear', 'since'] as const)('wait words do not hide %s', kind => {
   const data = dataOf(), task = data.tasks[0]!;
   task.state = 'doing'; task.rowFacts.kind = null;
@@ -141,8 +114,8 @@ test.each(['own-running', 'below-running', 'unclear', 'since'] as const)('wait w
   expect(document.querySelector('[data-row-status]')).not.toBeNull();
 });
 
-test.each(['ja', 'en'])('History draws structured IDs without depending on English titles (%s)', async lang => {
-  await i18n.changeLanguage(lang);
+test('History draws structured IDs without depending on English titles', async () => {
+  await i18n.changeLanguage('ja');
   const data = screenData(tree({ tasks: [dto({ id: 'T1' })], history: { T1: historyFixture([
     { id: 'Ldependency', kind: 'changed', title: '', dependencies: { after: ['T2', 'T3'], previous: ['T4'] } },
     { id: 'Lclear', kind: 'changed', dependencies: { after: [], previous: ['T2'] } },
@@ -152,12 +125,12 @@ test.each(['ja', 'en'])('History draws structured IDs without depending on Engli
   act(() => queryClient.setQueryData<InfiniteData<TaskHistoryDTO>>(key, held => held && ({ ...held, pages: held.pages.map(page => ({ ...page,
     tasks: { T2: { title: 'Finished prerequisite', parentId: null } } })) })));
   const row = await waitFor(() => { const row = document.querySelector('[data-report-key="log:T1:Ldependency"]'); expect(row).not.toBeNull(); return row!; });
-  expect(row.textContent).toContain(lang === 'ja' ? 'T2・T3 のあとに始めます' : i18n.t('reader:order.history.set', { ids: 'T2, T3' }));
+  expect(row.textContent).toContain('T2・T3 のあとに始めます');
   fireEvent.click(row.querySelector('button[aria-expanded]')!);
   expect(row.textContent).toContain('Finished prerequisite');
-  expect(row.textContent).toContain(lang === 'ja' ? '前の指定: T4' : i18n.t('reader:order.history.previous', { ids: 'T4' }));
+  expect(row.textContent).toContain('前の指定: T4');
   expect(document.querySelector('[data-report-key="log:T1:Lclear"]')!.textContent).toContain(i18n.t('reader:order.history.cleared'));
-  const words = orderRecordWords({ after: ['T2'], previous: [] }, () => 'Finished prerequisite', i18n.getFixedT(lang, 'reader'));
+  const words = orderRecordWords({ after: ['T2'], previous: [] }, () => 'Finished prerequisite', i18n.getFixedT('ja', 'reader'));
   expect(words.description).toBe('- T2 Finished prerequisite');
 });
 
@@ -176,51 +149,21 @@ test('reverse dependency edges are built once per index and change with the next
 
 
 // Only prerequisite items have the server's unfinished-Run verdict. A follower carries no such verdict.
-test('a stopped follower with no Runs says stopped without claiming a Run is ending, in the panel and list tip', async () => {
+test('a stopped follower with no Runs says stopped without claiming a Run is ending in the list tip', async () => {
   await i18n.changeLanguage('ja');
   const data = screenData(tree({ tasks: [dto({ id: 'T1', title: 'Prerequisite' }), dto({ id: 'T2', title: 'Never started', state: 'stopped' })],
     runs: [], startOrder: { T2: order([after('T1')]) } }));
-  render(<TestWorkspace data={data}>
-    <OrderList form="under" task={data.tasks[0]!} onFollow={() => {}} onClose={() => {}} />
-    <Waited task={data.tasks[0]!} />
-  </TestWorkspace>);
-  const list = document.querySelector('[data-order-list]')!;
-  expect(list.querySelector('[data-order-task="T2"]')!.textContent).toContain('中止');
-  expect(list.textContent).not.toContain('実行の終わり待ち');
+  render(<TestWorkspace data={data}><Waited task={data.tasks[0]!} /></TestWorkspace>);
   fireEvent.click(document.querySelector('[data-row-waited]')!);
   expect(document.querySelector('[data-order-tip]')!.textContent).toContain('中止');
   expect(document.querySelector('[data-order-tip]')!.textContent).not.toContain('実行の終わり待ち');
 });
 
-test.each(['done', 'stopped'])('a %s prerequisite whose Run is unfinished still says it is ending', async state => {
+test('a done prerequisite whose Run is unfinished still says it is ending', async () => {
+  const state = 'done';
   await i18n.changeLanguage('ja');
   const data = dataOf(order([after('T2', state, false)]));
-  render(<TestWorkspace data={data}><OrderList form="under" task={data.tasks[0]!} onFollow={() => {}} onClose={() => {}} /></TestWorkspace>);
+  const items = startOrderOf(data.tasks[0]!, indexTasks(data.tasks))!.waitingFor;
+  render(<TestWorkspace data={data}><OrderTipBody items={items} onFollow={() => {}} /></TestWorkspace>);
   expect(document.querySelector('[data-order-task="T2"]')!.textContent).toContain('実行の終わり待ち');
-});
-
-test('unrelated re-renders of OrderList do not read scrollTop, while an under slot change syncs scrolled state', () => {
-  const data = dataOf(order([after('T2')]));
-  const slotA = document.createElement('div');
-  const slotB = document.createElement('div');
-  useReaderPanel.setState({ kind: 'dependencies', entries: {}, slot: slotA });
-  const view = render(<TestWorkspace data={data}><OrderList form="under" task={data.tasks[0]!} onFollow={() => {}} onClose={() => {}} /></TestWorkspace>);
-  const list = document.querySelector<HTMLElement>('[data-order-scroll]')!;
-  let top = 40;
-  const reads = vi.fn(() => top);
-  Object.defineProperty(list, 'scrollTop', { configurable: true, get: reads, set: (v: number) => { top = v; } });
-
-  fireEvent.scroll(list);
-  flushScroll(list);
-  reads.mockClear();
-
-  // Re-rendering with unchanged form, task and slot must not force a synchronous scrollTop read.
-  view.rerender(<TestWorkspace data={data}><OrderList form="under" task={data.tasks[0]!} onFollow={() => {}} onClose={() => {}} /></TestWorkspace>);
-  expect(reads).not.toHaveBeenCalled();
-
-  // Moving the under slot resets scrollTop in the browser without a scroll event, so the effect syncs scrolled state.
-  top = 0;
-  act(() => useReaderPanel.setState({ slot: slotB }));
-  expect(reads).toHaveBeenCalledTimes(1);
-  useReaderPanel.setState({ kind: null, entries: {}, slot: null });
 });

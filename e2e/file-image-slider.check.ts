@@ -11,8 +11,9 @@ function prepare(root: string) {
   const paragraphs = Array.from({ length: 32 }, (_, at) => `Paragraph ${at + 1} of the comparison.`).join("\n\n");
   writeFileSync(join(folder, "comparison.md"),
     `# Comparison\n\n${paragraphs}\n\n| View | Detail |\n| --- | --- |\n| [Result](first.png) | [Details](linked.png) |\n\n<a href="last.png">Open the original image</a>\n\n${paragraphs}\n`);
+  const notes = Array.from({ length: 32 }, (_, at) => `Comparison note ${at + 1}.`).join("\n\n");
   seedReview(root, "T112", { title: "Comparison report",
-    description: "![First](images/first.png)\n\n[Details](images/linked.png)\n\n![Last](images/last.png)" });
+    description: `![First](images/first.png)\n\n[Details](images/linked.png)\n\n${notes}\n\n![Last](images/last.png)` });
 }
 
 test.use({ isolated: true, runtimePrepare: async ({}, use) => { await use(prepare); } });
@@ -20,9 +21,9 @@ test.use({ isolated: true, runtimePrepare: async ({}, use) => { await use(prepar
 test("History slides follow the report body across embedded and linked images", async ({ page, runtime }) => {
   await open(page, runtime, "?task=T112&agent=1");
   const reader = page.getByRole("complementary");
+  const details = reader.getByRole("link", { name: "Details", exact: true });
   const modal = page.locator("[data-image-slider-modal]");
   const slide = modal.locator("[data-image-slider-current] img");
-  const details = reader.getByRole("link", { name: "Details", exact: true });
   await reader.getByRole("button", { name: "First", exact: true }).click();
   await expect(slide).toHaveAttribute("alt", "First");
   await modal.getByRole("button", { name: "Next image" }).click();
@@ -45,40 +46,74 @@ test("History slides follow the report body across embedded and linked images", 
 test.describe("phone file viewer", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test("Close and browser Back return to the same place in the Markdown file", async ({ page, runtime }) => {
-    await openFile(page, runtime, "T112", "images/comparison.md", "&agent=1");
-    const viewer = page.locator("[data-viewer]");
-    const scroll = viewer.locator("[data-viewer-scroll]");
+  test("closing an image tab returns to its folder from the list and a direct link", async ({ page, runtime }) => {
+    const start = "?agent=1&task=T112&tab=files";
+    const folder = page.locator('[data-phone-panel="files"] [data-seg="images/"]');
+    const thumbnail = page.locator('[data-phone-panel="files"]').getByRole("button", { name: "first.png", exact: true });
+    const image = page.locator('[data-phone-panel="file"] img');
+    const closeImageTab = page.locator('[data-phone-panel-tabs] [data-inbox-tab="file"] [data-inbox-tab-close]');
+    const expectFolder = async () => {
+      await expect(folder).toHaveAttribute("aria-current", "true");
+      await expect(image).toHaveCount(0);
+      await expect(page).toHaveURL(url => url.searchParams.get("path") === "images/" && !url.searchParams.has("view"));
+    };
+    const expectImage = async () => {
+      await expect(image).toHaveAttribute("src", /first\.png/);
+      await expect(page).toHaveURL(url => url.searchParams.get("view") === "T112/images/first.png");
+    };
+
+    await open(page, runtime, start);
+    await folder.tap();
+    await expectFolder();
+    await thumbnail.tap();
+    await expectImage();
+    await page.goBack();
+    await expect(folder).not.toHaveAttribute("aria-current", "true");
+    await expect(image).toHaveCount(0);
+    await page.goForward();
+    await expectImage();
+    await closeImageTab.tap();
+    await expectFolder();
+
+    await thumbnail.tap();
+    await expectImage();
+    await page.locator('[data-phone-panel-tabs] [data-inbox-tab="files"]').getByRole("tab").tap();
+    await expectFolder();
+
+    await open(page, runtime, `${start}&path=images%2F&view=T112%2Fimages%2Ffirst.png`);
+    await expectImage();
+    await page.goBack();
+    await expectFolder();
+    await page.goForward();
+    await expectImage();
+    await closeImageTab.tap();
+    await expectFolder();
+  });
+
+  test("a tab press and browser Back return to the same place in the Markdown file", async ({ page, runtime }) => {
+    const viewer = await openFile(page, runtime, "T112", "images/comparison.md", "&agent=1");
+    const scroll = viewer.locator("[data-inbox-file-scroll]");
     const result = viewer.getByRole("link", { name: "Result", exact: true });
-    const details = viewer.getByRole("link", { name: "Details", exact: true });
-    const modal = page.locator("[data-image-slider-modal]");
     await result.evaluate(link => link.scrollIntoView({ block: "center" }));
     const position = await scroll.evaluate(element => element.scrollTop);
     expect(position).toBeGreaterThan(0);
-    const location = page.url();
+    const expectPlace = async () => {
+      await expect(page).toHaveURL(url => url.searchParams.get("view") === "T112/images/comparison.md");
+      await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(position);
+    };
+    // A phone opens a linked picture as its own tab of the panel.
+    const picture = (name: RegExp) => expect(viewer.getByRole("img")).toHaveAttribute("src", name);
 
     await result.tap();
-    await expect(modal.locator("[data-image-slider-current] img")).toHaveAttribute("src", /first\.png/);
-    await modal.getByRole("button", { name: "Close image" }).tap();
-    await expect(modal).toHaveCount(0);
-    await expect(page).toHaveURL(location);
-    await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(position);
+    await picture(/first\.png/);
+    await page.locator('[data-phone-panel-tabs] [data-inbox-tab="file"]').getByRole("tab", { name: "comparison.md" }).tap();
+    await expectPlace();
 
-    await details.tap();
-    await expect(modal.locator("[data-image-slider-current] img")).toHaveAttribute("src", /linked\.png/);
-    await page.goBack();
-    await expect(modal).toHaveCount(0);
-    await expect(page).toHaveURL(location);
-    await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(position);
-
-    await viewer.getByRole("link", { name: "Open the original image" }).tap();
-    await expect(modal.locator("[data-image-slider-current] img")).toHaveAttribute("src", /last\.png/);
-    await expect(page).toHaveURL(location);
-    await page.keyboard.press("Escape");
-    await expect(modal).toHaveCount(0);
-    await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(position);
-
-    await page.goBack();
-    await expect(viewer).toHaveCount(0);
+    for (const [link, name] of [["Details", /linked\.png/], ["Open the original image", /last\.png/]] as const) {
+      await viewer.getByRole("link", { name: link, exact: true }).tap();
+      await picture(name);
+      await page.goBack();
+      await expectPlace();
+    }
   });
 });

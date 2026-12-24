@@ -100,5 +100,5 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
   await aw.folder.put({
     path: PATH, content: fitRules(fitted.rules).content, expectedDigest: saved.digest,
   });
-  return { summary: words.asked.replace('{taskId}', taskId), notify: true };
+  return { summary: words.asked.replace('{taskId}', taskId) };
 };

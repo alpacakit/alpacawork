@@ -6,21 +6,23 @@ import { act,cleanup,fireEvent,render,screen,waitFor,within } from "@testing-lib
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { DEFAULT_LIMITS,DEFAULT_SCHEMA } from "@alpacawork/contract";
 import { Workbench } from "../src/features/shell/Workbench";
-import { DialogHost } from "../src/features/shell/DialogHost";
+import { SettingsHost } from "../src/features/shell/DialogHost";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
 import { useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
 import { useReaderShelf } from "../src/features/reader/next-question";
 import {
-headOf,PROJECT_TASK,TestWorkspace,homeFixture,indexOf,logEntry,narrowScreen,project,screenData,taskFixture,tree,userBall,viewsOf,
+headOf,PROJECT_TASK,TestWorkspace,baselines,homeFixture,indexOf,logEntry,project,rowOf,screenData,taskFixture,tree,userBall,viewsOf,
 type TaskFixture,fieldList
 } from "./fixtures";
+import { taskBaseline } from "../src/data/notice-model";
 import { type InfiniteData } from "@tanstack/react-query";
 import type { TaskProjectedPageDTO } from "@alpacawork/contract/control";
 import { indexKey,resources,showWrittenTask } from "../src/data/resources";
 import { ProjectDialog } from "./settings-fixture";
 import { RowProjectTile } from "../src/features/tree/RowProjectTile";
+import { scopedAnswer } from "./scoped-fixture";
 /** `field get` as the server answers a project: the fields its Tasks use (the default ones here). */
 const schemaOfTasks = (url: URL) => ({ task: url.searchParams.get("task"), from: null, fields: [...DEFAULT_SCHEMA], version: "v".repeat(64), schema: {} });
 
@@ -28,8 +30,8 @@ const schemaOfTasks = (url: URL) => ({ task: url.searchParams.get("task"), from:
  * The screen of every project: one list of every project's tasks, each named by its own ID; a project is a
  * project Task, one nested in another under it. The header's name narrows the list to a project's tree, its nested
  * projects' included (a menu with each project indented under its own, the numbers of its tree and ⌘ keys), a phone's
- * too, where a dot on the name tells Your turn waits outside the tree in view; what the detail counts (Remaining) is
- * what is in view. A project is made with its name and the project it is in, and its goal and guidance are its body.
+ * too; a dot on its menu icon tells Your turn waits outside the tree in view. What the detail counts (Remaining) is what is in view. A project is made with its name and the project it
+ * is in, and its goal and guidance are its body.
  */
 beforeAll(() => startI18n());
 beforeEach(() => {
@@ -38,7 +40,7 @@ beforeEach(() => {
   useDialogStore.setState({ dialog: null });
   useViewStore.setState(useViewStore.getInitialState());
   history.replaceState(null, "", "/");
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => new Response(JSON.stringify(
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify(
     {}), { headers: { "Content-Type": "application/json" } }));
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -71,7 +73,19 @@ const HOME = homeFixture([{ taskId: "T2", section: "doing" },
 /** The projects with `tasks`, listed as `home` says. */
 const projectsTree = (tasks: TaskFixture[] = TASKS, home = HOME) => tree({ tasks: [...tasks, ...PROJECTS], home });
 const mount = (value = projectsTree()) => render(<TestWorkspace data={screenData(value)}><Workbench /></TestWorkspace>);
+/** The screen data with `read` Tasks read under the same notice baseline the fixtures use. */
+const screenWithRead = (value: ReturnType<typeof projectsTree>, read: readonly string[]) => {
+  const baseline = baselines(value.tasks);
+  for (const id of read) {
+    const task = value.tasks.find((item) => item.id === id);
+    if (task) baseline.reads[id] = taskBaseline(rowOf(task, value));
+  }
+  return screenData(value, baseline);
+};
 const rowIds = () => [...document.querySelectorAll<HTMLElement>("li[data-row]")].map((row) => row.dataset.row).sort();
+const projectTrigger = (name?: string) => within(screen.getByRole("heading", { level: 1 })).getByRole("button", { name });
+const isIndented = (row: HTMLElement) => [...row.querySelectorAll<HTMLElement>("[style]")]
+  .some(element => Number.parseFloat(element.style.marginInlineStart) > 0);
 
 test("a task's project mark shows for a parent with a nested project, but not a single or absent project", () => {
   const { container } = render(<TestWorkspace data={screenData(projectsTree())}><RowProjectTile project="P300" /></TestWorkspace>);
@@ -104,43 +118,54 @@ test("every project's tasks are one list, each named by its own ID alone", async
   expect(row.textContent).toContain("T3");
   // A project Task is no row: the menu lists it.
   expect(document.querySelector('li[data-row="P200"]')).toBeNull();
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(i18n.t("chrome:projects.all"));
+  expect(projectTrigger(i18n.t("chrome:projects.all"))).toBeTruthy();
 });
 
 test("with one project the header is the project's title", async () => {
   render(<TestWorkspace data={screenData(tree({ tasks: [alpWaits], home: homeFixture([{ taskId: "T1", section: "review" }]) }))}>
     <Workbench /></TestWorkspace>);
   await waitFor(() => expect(rowIds()).toEqual(["T1"]));
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("default");
+  expect(projectTrigger("default")).toBeTruthy();
   expect(document.querySelector("[data-turn-elsewhere]")).toBeNull();
 });
 
 test("the header's name lists every project, a nested one indented under its own, with its tree's numbers and keys; choosing one narrows the list to its tree", async () => {
   mount();
-  fireEvent.click(document.querySelector("[data-project-trigger]")!);
+  fireEvent.click(projectTrigger(i18n.t("chrome:projects.all")));
   const menu = await screen.findByRole("menu", { name: i18n.t("chrome:projects.menu") });
   const all = within(menu).getByRole("menuitemradio", { name: new RegExp(i18n.t("chrome:projects.all")) });
   expect(all.getAttribute("aria-checked")).toBe("true");
-  // Orange is the tree's Your turn as the index counts it, every project's for All.
+  // Purple is the unread waiting count, every project's for All.
   expect(all.querySelector('[data-count="turn"]')!.textContent).toBe("3");
+  expect(all.querySelector('[data-count="unread"]')!.textContent).toBe("3");
+  expect(all.querySelector('[data-count="unread"]')!.getAttribute("title")).toBe(i18n.t("tree:home.unreadCount", { count: 3 }));
   const item = (id: string) => menu.querySelector<HTMLElement>(`[data-project-item="${id}"]`)!;
-  // Each project follows the one it is in; its counts include nested projects, and its public P number follows its title.
+  // Each project follows the one it is in; its counts include nested projects, and the settings button is on the row of the project in view alone.
   expect([...menu.querySelectorAll<HTMLElement>("[data-project-item]")].map((each) => each.dataset.projectItem))
     .toEqual(["all", "P100", "P200", "P300"]);
-  // A nested project's title is indented by how deep it is; a top one's is not.
-  const indent = (id: string) => item(id).querySelector<HTMLElement>("[dir=auto]")!.style.paddingInlineStart;
-  expect(["P100", "P200", "P300"].map(indent)).toEqual(["", "", "1em"]);
+  expect(["P100", "P200", "P300"].map(id => isIndented(item(id)))).toEqual([false, false, true]);
   expect(item("P100").querySelector('[data-count="turn"]')!.textContent).toBe("1");
-  expect(item("P200").textContent).toContain("Mobile rewrite P200");
+  expect(item("P100").querySelector('[data-count="unread"]')!.textContent).toBe("1");
+  expect(item("P100").getAttribute("aria-label")).toContain(i18n.t("tree:home.turn"));
+  expect(item("P100").getAttribute("aria-label")).toContain(i18n.t("tree:home.unreadCount", { count: 1 }));
+  expect(item("P200").textContent).toContain("Mobile rewrite");
+  expect(menu.querySelector("[data-project-settings]")).toBeNull();
   expect(item("P200").querySelector('[data-count="turn"]')!.textContent).toBe("2");
+  expect(item("P200").querySelector('[data-count="unread"]')!.textContent).toBe("2");
   expect(item("P300").querySelector('[data-count="turn"]')!.textContent).toBe("1");
+  expect(item("P300").querySelector('[data-count="unread"]')!.textContent).toBe("1");
   expect(item("P200").textContent).toMatch(/(⌘|Ctrl\+)2/);
   expect(item("P300").textContent).toMatch(/(⌘|Ctrl\+)3/);
   expect(within(menu).getByRole("menuitem", { name: i18n.t("chrome:projects.new") })).toBeTruthy();
   fireEvent.click(item("P200"));
   await waitFor(() => expect(rowIds()).toEqual(["T3", "T4"]));
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Mobile rewrite");
+  expect(projectTrigger("Mobile rewrite")).toBeTruthy();
   await waitFor(() => expect(new URL(location.href).searchParams.get("project")).toBe("P200"));
+  fireEvent.click(projectTrigger("Mobile rewrite"));
+  expect([...document.querySelectorAll("[data-project-settings]")].map((each) => each.getAttribute("aria-label")))
+    .toEqual([i18n.t("chrome:projects.settings", { name: "Mobile rewrite" })]);
+  fireEvent.click(document.querySelector("[data-project-settings]")!);
+  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: "P200" }));
 });
 
 test("a project whose parent project is archived (not listed) stands at the top, narrows to its own tree and opens as any other", async () => {
@@ -151,6 +176,7 @@ test("a project whose parent project is archived (not listed) stands at the top,
     const url = new URL(String(input), "http://screen");
     const answer = url.pathname === "/api/task/view" ? viewsOf(value).find((view) => view.task.id === url.searchParams.get("task"))
       : url.pathname === "/api/commands/field/get" ? schemaOfTasks(url) : url.pathname === "/api/commands/field/list" ? fieldList()
+      : url.pathname === "/api/commands/scoped-settings/get" ? scopedAnswer(url.searchParams.get("project"))
       : { hash: "b".repeat(64), agentsText: "agents: {}\n", agents: {}, catalog: [], limits: { ...DEFAULT_LIMITS } };
     return new Response(JSON.stringify(answer), { headers: { "Content-Type": "application/json" } });
   });
@@ -159,7 +185,7 @@ test("a project whose parent project is archived (not listed) stands at the top,
   const menu = await screen.findByRole("menu", { name: i18n.t("chrome:projects.menu") });
   const item = (id: string) => menu.querySelector<HTMLElement>(`[data-project-item="${id}"]`)!;
   expect([...menu.querySelectorAll<HTMLElement>("[data-project-item]")].map((each) => each.dataset.projectItem)).toEqual(["all", "P100", "P300"]);
-  expect(item("P300").querySelector<HTMLElement>("[dir=auto]")!.style.paddingInlineStart).toBe("");
+  expect(isIndented(item("P300"))).toBe(false);
   fireEvent.click(item("P300"));
   // Its tree's tasks are the list's top level; another project's are not in it.
   await waitFor(() => expect(rowIds()).toEqual(["T4"]));
@@ -185,53 +211,114 @@ test("⌘ and a number narrow to that project; ⌘0 shows every project again", 
   await waitFor(() => expect(rowIds()).toHaveLength(4));
 });
 
-const choose = async (id: string) => {
-  fireEvent.click(document.querySelector("[data-project-trigger]")!);
-  fireEvent.click(await waitFor(() => document.querySelector<HTMLElement>(`[data-project-item="${id}"]`)!));
-};
 const dot = () => document.querySelector("h1 [data-turn-elsewhere]");
+const inboxDot = () => document.querySelector<HTMLElement>('[data-face="inbox"] [data-inbox-view-dot]');
+const inboxLabel = () => document.querySelector<HTMLElement>('[data-face="inbox"]')?.getAttribute("aria-label") ?? null;
+const unreadText = (count: number) => i18n.t("tree:home.unreadCount", { count });
+const turnMark = (menu: HTMLElement, id: string) =>
+  menu.querySelector<HTMLElement>(`[data-project-item="${id}"] [data-count="turn"]`)?.textContent ?? null;
+const unreadMark = (menu: HTMLElement, id: string) =>
+  menu.querySelector<HTMLElement>(`[data-project-item="${id}"] [data-count="unread"]`)?.textContent ?? null;
 
-test("while one project is in view, Waiting for you outside its tree is a dot on the name; with every project in view there is none", async () => {
-  const narrow = narrowScreen(true);
-  try {
-    mount();
-    await waitFor(() => expect(rowIds()).toContain("T3"));
-    expect(dot()).toBeNull();
-    await choose("P100");
-    await waitFor(() => expect(rowIds()).toEqual(["T1", "T2"]));
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("alpacawork");
-    // Mobile rewrite's tree waits: the dot says only that something waits, for the reader to find in the menu.
-    expect(dot()).not.toBeNull();
-    expect(document.querySelector("[data-project-trigger]")!.getAttribute("aria-description")).toBe(i18n.t("tree:home.turn"));
-    await choose("all");
-    await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(i18n.t("chrome:projects.all")));
-    expect(dot()).toBeNull();
-  } finally { narrow.restore(); }
+test("unread waiting notifications follow the current tree, other projects, both together, and all projects; read waiting rows remain", async () => {
+  const value = projectsTree();
+  // T1 waits in P100; T3 waits in P200; T4 waits in P300 (nested in P200). T3 starts read.
+  const view = render(<TestWorkspace data={screenWithRead(value, ["T3"])}><Workbench /></TestWorkspace>);
+  await waitFor(() => expect(rowIds()).toEqual(["T1", "T2", "T3", "T4"]));
+  // All projects: unread waits show a dot on the inbox button and the exact count in its label; the menu shows both waiting and unread counts.
+  expect(inboxDot()).not.toBeNull();
+  expect(document.querySelector('[data-face="inbox"] [data-inbox-view-count]')).toBeNull();
+  expect(inboxLabel()).toBe(`${i18n.t("ui:inbox.view.inbox")} · ${unreadText(2)}`);
+  expect(document.querySelector('[data-face="inbox"]')?.getAttribute("data-inbox-tip")).toBe(inboxLabel());
+  expect(document.querySelectorAll('[data-inbox-section="review"] [data-row]')).toHaveLength(3);
+  expect(document.querySelector('[data-inbox-mode-bar] [data-seg="inbox"]')?.textContent).toContain("3");
+  expect(dot()).toBeNull();
+  fireEvent.click(document.querySelector("[data-project-trigger]")!);
+  let menu = await screen.findByRole("menu", { name: i18n.t("chrome:projects.menu") });
+  expect(turnMark(menu, "all")).toBe("3");
+  expect(turnMark(menu, "P100")).toBe("1");
+  expect(turnMark(menu, "P200")).toBe("2");
+  expect(turnMark(menu, "P300")).toBe("1");
+  expect(unreadMark(menu, "all")).toBe("2");
+  expect(unreadMark(menu, "P100")).toBe("1");
+  expect(unreadMark(menu, "P200")).toBe("1");
+  expect(unreadMark(menu, "P300")).toBe("1");
+  fireEvent.click(menu.querySelector('[data-project-item="P100"]')!);
+  await waitFor(() => expect(rowIds()).toEqual(["T1", "T2"]));
+  // Current only? Still P100 unread and P300 unread: both scopes coexist.
+  await waitFor(() => expect(inboxDot()).not.toBeNull());
+  expect(inboxLabel()).toBe(`${i18n.t("ui:inbox.view.inbox")} · ${unreadText(1)}`);
+  expect(dot()).not.toBeNull();
+  fireEvent.click(document.querySelector("[data-project-trigger]")!);
+  menu = await screen.findByRole("menu", { name: i18n.t("chrome:projects.menu") });
+  fireEvent.click(menu.querySelector('[data-project-item="P100"]')!);
+
+  // Only the current project has unread waiting: no elsewhere dot, inbox dot stays visible.
+  view.rerender(<TestWorkspace data={screenWithRead(value, ["T3", "T4"])}><Workbench /></TestWorkspace>);
+  await waitFor(() => expect(inboxDot()).not.toBeNull());
+  expect(dot()).toBeNull();
+  expect(rowIds()).toEqual(["T1", "T2"]);
+
+  // Only another project has unread waiting: no inbox dot for the current tree, the elsewhere dot stands.
+  view.rerender(<TestWorkspace data={screenWithRead(value, ["T1", "T3"])}><Workbench /></TestWorkspace>);
+  await waitFor(() => expect(inboxDot()).toBeNull());
+  expect(inboxLabel()).toBe(i18n.t("ui:inbox.view.inbox"));
+  expect(dot()).not.toBeNull();
+  fireEvent.click(document.querySelector("[data-project-trigger]")!);
+  menu = await screen.findByRole("menu", { name: i18n.t("chrome:projects.menu") });
+  expect(turnMark(menu, "all")).toBe("3");
+  expect(turnMark(menu, "P100")).toBe("1");
+  expect(unreadMark(menu, "all")).toBe("1");
+  expect(unreadMark(menu, "P100")).toBeNull();
+  expect(unreadMark(menu, "P200")).toBe("1");
+  expect(unreadMark(menu, "P300")).toBe("1");
+  fireEvent.click(menu.querySelector('[data-project-item="all"]')!);
+  await waitFor(() => expect(rowIds()).toEqual(["T1", "T2", "T3", "T4"]));
+  await waitFor(() => expect(inboxDot()).not.toBeNull());
+  expect(dot()).toBeNull();
+
+  // All waits read: no inbox dot, no elsewhere dot, no unread marks; waiting counts remain visible.
+  view.rerender(<TestWorkspace data={screenWithRead(value, ["T1", "T3", "T4"])}><Workbench /></TestWorkspace>);
+  await waitFor(() => expect(inboxDot()).toBeNull());
+  expect(inboxLabel()).toBe(i18n.t("ui:inbox.view.inbox"));
+  expect(dot()).toBeNull();
+  expect(document.querySelectorAll('[data-inbox-section="review"] [data-row]')).toHaveLength(3);
+  expect(document.querySelector('[data-inbox-mode-bar] [data-seg="inbox"]')?.textContent).toContain("3");
+  fireEvent.click(document.querySelector("[data-project-trigger]")!);
+  menu = await screen.findByRole("menu", { name: i18n.t("chrome:projects.menu") });
+  expect(turnMark(menu, "all")).toBe("3");
+  expect(turnMark(menu, "P100")).toBe("1");
+  expect(turnMark(menu, "P200")).toBe("2");
+  expect(turnMark(menu, "P300")).toBe("1");
+  expect(unreadMark(menu, "all")).toBeNull();
+  expect(unreadMark(menu, "P100")).toBeNull();
+  expect(unreadMark(menu, "P200")).toBeNull();
+  expect(unreadMark(menu, "P300")).toBeNull();
 });
 
-test("a project's own Waiting for you and another's work under way put no dot on its name", async () => {
-  // Only alpacawork waits on the reader; Mobile rewrite has a task at work, which is not Your turn.
-  mount(projectsTree([alpWaits, taskFixture({ id: "T3", parentId: "P200", title: "Mob works", state: "doing", projectId: "P200" })],
-    homeFixture([{ taskId: "T3", section: "doing" }, { taskId: "T1", section: "review" }])));
-  await waitFor(() => expect(rowIds()).toHaveLength(2));
-  await choose("P100");
-  await waitFor(() => expect(rowIds()).toEqual(["T1"]));
-  expect(dot()).toBeNull();
-  await choose("P200");
-  await waitFor(() => expect(rowIds()).toEqual(["T3"]));
-  expect(dot()).not.toBeNull();
-});
-
-test("a nested project's Waiting for you is in its parent's tree: no dot while the parent is in view", async () => {
-  mount(projectsTree([webWaits], homeFixture([{ taskId: "T4", section: "review" }])));
-  await waitFor(() => expect(rowIds()).toEqual(["T4"]));
-  await choose("P200");
-  await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Mobile rewrite"));
-  expect(rowIds()).toEqual(["T4"]);
-  expect(dot()).toBeNull();
-  await choose("P100");
-  await waitFor(() => expect(rowIds()).toEqual([]));
-  expect(dot()).not.toBeNull();
+test("unread waiting counts include Error rows, follow nested projects, and exclude read or non-waiting rows", async () => {
+  const { unreadWaitingOf, unreadWaitingInView, unreadWaitingElsewhere } = await import("../src/data/unread-waiting");
+  const projects = [{ id: "P100", parentId: null }, { id: "P200", parentId: null }, { id: "P300", parentId: "P200" }];
+  const tasks = [
+    { id: "T1", projectId: "P100" }, { id: "T2", projectId: "P100" },
+    { id: "T3", projectId: "P200" }, { id: "T4", projectId: "P300" }, { id: "T5", projectId: "P300" },
+  ];
+  const home = [
+    { taskId: "T1", section: "review" }, { taskId: "T2", section: "error" },
+    { taskId: "T3", section: "review" }, { taskId: "T4", section: "error" },
+    { taskId: "T5", section: "doing" },
+  ] as const;
+  const unread = unreadWaitingOf({ home, tasks, projects, readIds: new Set(["T2"]) });
+  expect(unread.all).toBe(3);
+  expect(unread.projects.get("P100")).toBe(1);
+  expect(unread.projects.get("P200")).toBe(2);
+  expect(unread.projects.get("P300")).toBe(1);
+  expect(unreadWaitingInView(unread, "P100")).toBe(1);
+  expect(unreadWaitingElsewhere(unread, "P100")).toBe(2);
+  expect(unreadWaitingInView(unread, "P200")).toBe(2);
+  expect(unreadWaitingElsewhere(unread, "P200")).toBe(1);
+  expect(unreadWaitingInView(unread, null)).toBe(3);
+  expect(unreadWaitingElsewhere(unread, null)).toBe(0);
 });
 
 test("what waits on the reader (remaining) is counted in view: every project's, or the one project's tree", async () => {
@@ -281,30 +368,6 @@ test("a written finished top-level task leaves its place to the server: no finis
   }
 });
 
-test("the project in settings is chosen by its title and public ID; it cannot be changed while its goal (its body) holds unsaved words; saved, it can", async () => {
-  const value = projectsTree();
-  vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
-    const url = new URL(String(input), "http://screen");
-    const answer = url.pathname === "/api/task/view" ? viewsOf(value).find((view) => view.task.id === url.searchParams.get("task"))
-      : url.pathname === "/api/commands/field/get" ? schemaOfTasks(url) : url.pathname === "/api/commands/field/list" ? fieldList()
-      : { hash: "b".repeat(64), agentsText: "agents: {}\n", agents: {}, catalog: [], limits: { ...DEFAULT_LIMITS, run_minutes: 120 } };
-    return new Response(JSON.stringify(answer), { headers: { "Content-Type": "application/json" } });
-  });
-  useDialogStore.getState().openProject(null);
-  render(<TestWorkspace data={screenData(value)}><ProjectDialog /></TestWorkspace>);
-  const goal = () => document.getElementById("project-policy") as HTMLTextAreaElement;
-  const select = () => document.getElementById("project-settings-target") as HTMLSelectElement;
-  await waitFor(() => expect(goal()?.value).toBe("# alp"));
-  expect([...select().options].map((option) => [option.value, option.textContent]))
-    .toEqual([["P100", "alpacawork P100"], ["P200", "Mobile rewrite P200"], ["P300", "\u00a0\u00a0Mobile web P300"]]);
-  expect(select().disabled).toBe(false);
-  fireEvent.change(goal(), { target: { value: "# unsaved" } });
-  await waitFor(() => expect(select().disabled).toBe(true));
-  // Back to what is saved: nothing is unsaved, the project can be changed.
-  fireEvent.change(goal(), { target: { value: "# alp" } });
-  await waitFor(() => expect(select().disabled).toBe(false));
-});
-
 test("a new project is named and put in the project chosen (the one in view at first), made as a project Task, then shown", async () => {
   const made = project({ id: "P400", parentId: "P200", title: "Mobile tools" });
   const value = projectsTree();
@@ -316,7 +379,7 @@ test("a new project is named and put in the project chosen (the one in view at f
     return new Response(JSON.stringify({ task: headOf(made) }), { headers: { "Content-Type": "application/json" } });
   });
   act(() => useViewStore.getState().setProject("P200"));
-  render(<TestWorkspace data={screenData(value)}><DialogHost /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(value)}><SettingsHost /></TestWorkspace>);
   act(() => useDialogStore.getState().openProject());
   const parent = await waitFor(() => {
     const select = document.getElementById("project-parent") as HTMLSelectElement | null;
@@ -343,7 +406,7 @@ async function madeBeforeListed() {
   const value = projectsTree();
   queryClient.setQueryData(indexKey, indexOf(value));
   vi.mocked(globalThis.fetch).mockImplementation(async () => new Response(JSON.stringify({ task: headOf(made) }), { headers: { "Content-Type": "application/json" } }));
-  render(<TestWorkspace data={screenData(value)}><DialogHost /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(value)}><SettingsHost /></TestWorkspace>);
   act(() => useDialogStore.getState().openProject());
   await waitFor(() => expect(document.getElementById("project-new-name")).not.toBeNull());
   fireEvent.change(document.getElementById("project-new-name")!, { target: { value: "Mobile tools" } });
@@ -377,9 +440,7 @@ test('a loaded workspace with zero listed projects has a real name menu and Crea
   const data = screenData(tree({tasks:[{...PROJECTS[0]!,lifecycle:'archived'}]}));
   expect(data.info.projects).toEqual([]);
   render(<TestWorkspace data={data}><ProjectMenu /></TestWorkspace>);
-  const trigger = document.querySelector('[data-project-trigger]')!;
-  expect(trigger).not.toBeNull(); expect(trigger.textContent).toContain('All projects');
-  fireEvent.click(trigger);
+  fireEvent.click(projectTrigger(i18n.t("chrome:projects.all")));
   expect(document.querySelector('[data-project-settings]')).toBeNull();
   fireEvent.click(document.querySelector('[data-project-new]')!);
   await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({kind:'project'}));

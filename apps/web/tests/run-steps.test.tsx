@@ -1,18 +1,13 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { Profiler } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { createStore } from 'zustand';
-import { WorkspaceContext, type WorkspaceStore } from '../src/data/workspace-store';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { startI18n, i18n } from '@alpacawork/i18n';
-import type { ProjectedIndexDTO } from '@alpacawork/contract/control';
 import type { RunStep, RunStepDetail, RunStepEntry } from '@alpacawork/contract/run';
-import { StepList, WorkLine, WorkMark, takeIn, useRunSteps } from '../src/features/people/RunSteps';
-import { stylesheet } from './stylesheet';
+import { StepList, WorkLine, takeIn, useRunSteps } from '../src/features/people/RunSteps';
 import { ApiError } from '../src/data/client';
 import { TurnWork } from '../src/features/coordinator/parts';
 import { applyConnection } from '../src/data/connection';
 /** An answered turn whose Run took steps: its work opens from the line above its answer. */
-const AnswerSteps = ({ run }: { run: string }) => <TurnWork turn={{ id: 'turn', at: '2026-11-01T00:00:00.000Z', status: 'succeeded', workedBy: run }} />;
+const AnswerSteps = ({ run }: { run: string }) => <TurnWork turn={{ id: 'turn', at: '2026-11-01T00:00:00.000Z', status: 'succeeded', workedBy: run }} work={null} />;
 
 // The server's side: one Run's steps, each with the version it last changed at, and what each ran.
 const server = vi.hoisted(() => ({
@@ -57,9 +52,12 @@ test('the work line shows the shell command and extra lines, or how many steps a
   expect(screen.getByText('$')).toBeTruthy();
   expect(screen.getByText('+2 lines')).toBeTruthy();
   expect(screen.getByText('pnpm test --filter web')).toBeTruthy();
+  expect(container.querySelector('[data-passing-light]')).toBeTruthy();
   rerender(<WorkLine step={latest} label="12 steps so far" />);
   expect(screen.queryByText('pnpm test --filter web')).toBeNull();
   expect(screen.getByText('12 steps so far')).toBeTruthy();
+  // The count heads the list; it is not what is being done, so no light passes over it.
+  expect(container.querySelector('[data-passing-light]')).toBeNull();
 });
 
 test('an answer\'s steps are read only once opened, the latest first, and every earlier one a page at a time', async () => {
@@ -254,52 +252,4 @@ test('steps that cannot be read say so', async () => {
   render(<AnswerSteps run="R7" />);
   fireEvent.click(screen.getByRole('button'));
   expect((await screen.findByRole('alert')).textContent).toBe('Could not load steps');
-});
-
-test('the work mark moves its own boxes by rotate and translate alone, so its motion neither lays out nor paints', () => {
-  const { container } = render(<WorkMark />);
-  const mark = container.querySelector('[data-work-mark]')!;
-  expect(mark.querySelector('svg')).toBeNull();
-  for (const name of ['mark-weave-turn', 'mark-weave-dot']) {
-    const frames = stylesheet.slice(stylesheet.indexOf(`@keyframes ${name}`)).match(/^@keyframes[^{]*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/)![1]!;
-    const properties = new Set([...frames.matchAll(/([a-z-]+)\s*:/g)].map(match => match[1]));
-    expect([...properties].every(property => ['rotate', 'translate', 'animation-timing-function'].includes(property!))).toBe(true);
-  }
-});
-
-test('a change reaching a long opened list draws again the changed step alone, not every row', () => {
-  const rows = Array.from({ length: 600 }, (_, n) => ({ ...entry(n, `echo ${n}`), changed: n + 1 }));
-  const listed = takeIn(null, { steps: rows, total: 600, generation: 1 }, { caughtUp: 600 })!;
-  // As the list's hook gives them: the same callbacks from one read to the next.
-  const earlier = () => {}, again = () => {};
-  const read = (value: typeof listed) => ({ run: 'R7', listed: value, failed: false, earlier, again });
-  const durations: { actual: number; base: number }[] = [];
-  const page = (value: typeof listed) => <Profiler id="list" onRender={(_id, _phase, actual, base) => durations.push({ actual, base })}>
-    <StepList steps={read(value)} open /></Profiler>;
-  const { rerender } = render(page(listed));
-  rerender(page(takeIn(listed, { steps: [{ ...rows[300]!, state: 'failed', changed: 601 }], total: 600, generation: 1 }, { caughtUp: 601 })!));
-  const update = durations.at(-1)!;
-  expect(document.querySelectorAll('[data-run-step=failed]')).toHaveLength(1);
-  // The rows that did not change are not drawn again: the update costs a small part of drawing them all.
-  expect(update.actual).toBeLessThan(update.base / 4);
-});
-
-test("a running turn's work changing draws that turn again, not an answered turn's work", () => {
-  const at = '2026-11-01T00:00:00.000Z';
-  // The live work of the turn at work, as the index carries it, at its nth step.
-  const work = (n: number): ProjectedIndexDTO['coordinatorWork'] => ({
-    conversation: undefined as unknown as string, turn: 'now', run: 'R8', name: null, words: null, stepEvents: n, stepsStarted: n,
-    latestStep: { tool: 'Bash', kind: 'command', text: `echo ${n}`, more: 0, about: null },
-  });
-  const store = createStore(() => ({ info: { coordinatorWork: work(1) } })) as unknown as WorkspaceStore;
-  const drawn = { answered: 0, running: 0 };
-  render(<WorkspaceContext.Provider value={store}>
-    <Profiler id="answered" onRender={() => { drawn.answered++; }}><TurnWork turn={{ id: 'done', at, status: 'succeeded', workedBy: 'R7' }} /></Profiler>
-    <Profiler id="running" onRender={() => { drawn.running++; }}><TurnWork turn={{ id: 'now', at, status: 'running' }} /></Profiler>
-  </WorkspaceContext.Provider>);
-  const before = { ...drawn };
-  for (let n = 2; n <= 7; n++) act(() => { store.setState({ info: { coordinatorWork: work(n) } } as never); });
-  expect(screen.getByText('echo 7')).toBeTruthy();
-  expect(drawn.running - before.running).toBeGreaterThanOrEqual(6);
-  expect(drawn.answered - before.answered, 'the answered turn is not drawn again').toBe(0);
 });

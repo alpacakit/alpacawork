@@ -1,5 +1,5 @@
 import { deepFreeze } from '@alpacawork/core';
-import { isRunEnded, valuesText, type RunId } from '@alpacawork/contract';
+import { isRunEnded, valuesText } from '@alpacawork/contract';
 import { latestResetPosition, sameResetPosition, type ResetPosition } from '@alpacawork/runs';
 import { taskEnd } from '../analysis/rules.js';
 import { closingsOf } from '../control/return-rules.js';
@@ -19,7 +19,7 @@ export function summarizeTask(bundle: Pick<TaskBundle, 'task' | 'fileVersion'>):
   const { path, meta, settings } = bundle.task;
   const { id, parentId, kind, lifecycle, state, baseState, hold, title, userRequested, analysisSubject } = meta;
   return { id, parentId, kind, lifecycle, state, baseState, hold, title, userRequested, analysisSubject, path,
-    color: settings?.color, fileVersion: bundle.fileVersion };
+    color: settings?.color, alias: settings?.alias, fileVersion: bundle.fileVersion };
 }
 
 /** Facts that may scan the bundle are evaluated only by readers that need them. */
@@ -36,8 +36,6 @@ const taskFacts: { [K in keyof TaskSummaryFacts]: (bundle: TaskBundle) => TaskSu
 export function taskFactOf<K extends keyof TaskSummaryFacts>(bundle: TaskBundle | undefined, fact: K): TaskSummaryFacts[K] | undefined {
   return bundle && taskFacts[fact](bundle);
 }
-
-export const runErrorCauseOfTask = (bundle: TaskBundle | undefined, run: RunId) => bundle?.runFiles?.get(run)?.errorCause;
 
 /** Close over the frame's holding table so a spread or a detached read sees the same immutable values. */
 export function projectedSummaryOf(values: Pick<ReadonlyMap<TaskId, TaskDerived>, 'get'>): ProjectedSummaryReader['projectedSummary'] {

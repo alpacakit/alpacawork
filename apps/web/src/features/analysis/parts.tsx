@@ -1,13 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { InlineAgentMark } from "@/components/ui/agent-mark";
-import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
-import { ReadFailure, ReadNote } from "@/components/ui/loadable";
+import { ReadFailure, ReadNote, useReadAppearance } from "@/components/ui/loadable";
 import { useOfflineShown } from "@/data/reach";
 import { Icon } from "@/components/ui/icon";
 import { TextMark } from "@/components/ui/text-mark";
 import { subscribeStep } from "@/state/history-step";
-import { useNarrow } from "@/state/view-store";
 import { comparison, parts, type Kind } from "./format";
 import type { AnalysisModel } from "@alpacawork/contract/analysis";
 import { Shown } from "./today";
@@ -31,20 +29,26 @@ export const rowName = (row: { label: string; model?: { name: string } | Analysi
 
 /** A small square of a chart's colour before a name: the legend and the name at once. */
 export const Square = ({ className }: { className: string }) =>
-  <i aria-hidden className={cn("me-1.5 inline-block size-2 flex-none rounded-xs", className)} />;
+  <i aria-hidden className={cn("me-1.5 inline-block size-2 flex-none rounded-mark", className)} />;
 
 /**
  * Whatever opens tasks says so with one mark everywhere (the lead numbers, a row's numbers, a day's legend, the tables):
- * a faint › after it, at rest too, as a finger has no pointing to find it by. Pointed at or reached with the keys, it
+ * a › after it, at rest too, as a finger has no pointing to find it by. Pointed at or reached with the keys, it
  * stands on a ground and is underlined.
  */
-export const OPEN = "group/open inline-flex items-baseline gap-0.5 whitespace-nowrap rounded-sm -mx-1 px-1 decoration-ink underline-offset-4 hover:bg-hover hover:underline focus-visible:underline active:translate-y-px";
+export const OPEN = "group/open inline-flex items-baseline gap-0.5 whitespace-nowrap rounded-control -mx-1 px-1 decoration-ink underline-offset-4 hover:bg-hover hover:underline focus-visible:underline active:translate-y-px";
 /**
- * The › of what opens tasks: faint at rest, in ink while pointed at (`OPEN`'s group), centred on the capitals of the
+ * The › of what opens tasks: muted at rest, in ink while pointed at (`OPEN`'s group), centred on the capitals of the
  * number before it (TextMark); `type` is that number's size where it is not the line's own.
  */
 export const OpenMark = ({ big, type }: { big?: boolean; type?: string }) =>
-  <TextMark className={type}><Icon name="right" className={cn("flex-none text-soft opacity-70 group-hover/open:text-ink group-hover/open:opacity-100", big ? "size-4" : "size-3")} /></TextMark>;
+  <TextMark className={type}><Icon name="right" className={cn("flex-none text-muted group-hover/open:text-ink group-focus-visible/open:text-ink", big ? "size-4" : "size-3.5")} /></TextMark>;
+
+/**
+ * The room of OpenMark, kept where nothing opens: the numbers down a face end on one line, the mark's place past them.
+ */
+export const MarkRoom = ({ big }: { big?: boolean }) =>
+  <i aria-hidden className={cn("inline-block flex-none", big ? "size-4" : "size-3.5")} />;
 
 /**
  * A value with its unit drawn small beside it; pressed, it opens the tasks behind it. Its sizes are the analysis's
@@ -52,14 +56,14 @@ export const OpenMark = ({ big, type }: { big?: boolean; type?: string }) =>
  */
 export function Value({ kind, value, big, small, onOpen }: { kind: Kind; value: number | null; big?: boolean; small?: boolean; onOpen?: () => void }) {
   const written = value === null ? { value: "—", unit: "" } : parts(kind, value);
-  const type = big ? "text-figure narrow:text-figure-compact" : small ? "text-base" : "text-heading";
+  const type = big ? "text-figure narrow:text-figure-compact" : small ? "text-base" : "text-xl";
   const body = <>
     <b className={cn("font-semibold tabular-nums decoration-ink underline-offset-4 group-hover/open:underline group-focus-visible/open:underline", type)}>{written.value}</b>
     {written.unit && <span className="text-base text-muted">{written.unit}</span>}
   </>;
   // One that could open tasks but has none (0) keeps the room of the mark, so a column of numbers stays one column.
-  if (!onOpen || !value) return <span className="inline-flex items-baseline gap-0.5 whitespace-nowrap">{body}{onOpen && <i aria-hidden className={cn("inline-block flex-none", big ? "size-4" : "size-3")} />}</span>;
-  return <button type="button" onClick={onOpen} className={OPEN}>{body}<OpenMark big={big} type={type} /></button>;
+  if (!onOpen || !value) return <span className="inline-flex items-baseline gap-0.5 whitespace-nowrap">{body}{onOpen && <MarkRoom big={big} />}</span>;
+  return <button type="button" onClick={onOpen} className={cn(OPEN, "pointer-coarse:min-h-9")}>{body}<OpenMark big={big} type={type} /></button>;
 }
 
 /** The line under a number: the same span just before, and the gap. */
@@ -70,7 +74,7 @@ export function Value({ kind, value, big, small, onOpen }: { kind: Kind; value: 
 export function Compare({ kind, value, previous, length, better }: { kind: Kind; value: number; previous: number | null; length: number; better?: "up" | "down" }) {
   const line = comparison(kind, value, previous, length);
   if (!line) return null;
-  return <div className="flex flex-wrap gap-x-2.5 text-xs text-soft">
+  return <div className="flex flex-wrap gap-x-2 text-xs text-soft">
     <span className="whitespace-nowrap">{line.before}</span>{line.gap && <b className={cn("font-normal whitespace-nowrap", gapTone(value, previous!, better))}>{line.gap}</b>}
   </div>;
 }
@@ -176,7 +180,7 @@ function TipBox({ words, x, top, bottom, tipRef, onEnter, onLeave }: { words: st
   }, [words, x, top, bottom, tipRef]);
   // One that scrolls takes the pointer and the finger, so what is past its height can be read.
   return <div ref={tipRef} role="presentation" style={{ left: x, top }} onMouseEnter={onEnter} onMouseLeave={onLeave}
-    className={cn("fixed z-(--layer-popover) max-w-[calc(100vw-8px)] overflow-y-auto overscroll-contain rounded-md border border-line bg-raised px-2 py-1 text-xs whitespace-pre-line shadow-float",
+    className={cn("fixed z-(--layer-popover) max-w-[calc(100vw-8px)] overflow-y-auto overscroll-contain surface-raised rounded-control border border-line px-2 py-1 text-xs whitespace-pre-line shadow-float",
       !scrolls && "pointer-events-none")}>{words}</div>;
 }
 
@@ -211,10 +215,11 @@ export function useReadSet(kind: string, reads: readonly PartRead<unknown>[]): R
 export function ReadPart({ set, skeleton, children }: { set: ReadSet; skeleton: ReactNode; children: (data: readonly unknown[]) => ReactNode }) {
   const offline = useOfflineShown();
   const failed = set.current ? undefined : set.reads.find(read => read.isError);
+  const appearance = useReadAppearance(set.data !== null && !failed);
   if (failed) return <ReadFailure error={failed.error} retry={() => {
     for (const read of set.reads) if (read.isError || read.data === undefined || read.isPlaceholderData) void read.refetch();
   }} />;
-  if (set.data) return <Shown current={set.current}>{children(set.data)}</Shown>;
+  if (set.data) return <Shown current={set.current} className={appearance.className}>{children(set.data)}</Shown>;
   if (offline) return <ReadNote kind="absent" />;
   return <>{skeleton}</>;
 }

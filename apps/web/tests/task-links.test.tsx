@@ -11,7 +11,7 @@ import { useViewStore } from "../src/state/view-store";
 import { useHistoryEvent } from "../src/state/history-event";
 import * as motion from "../src/lib/motion";
 import {
-at,dto,historyFixture,logEntry,narrowScreen,openReference,pointerCanHover,decideItem,questionFixture,run,screenData,taskFixture,TestWorkspace,tree,
+at,dto,historyFixture,logEntry,narrowScreen,openReference,pointerCanHover,decideItem,questionFixture,run,screenData,TestWorkspace,tree,
 userBall
 } from "./fixtures";
 
@@ -69,26 +69,6 @@ test("a desktop reference shows its actionable task card on hover, whose Open fo
     expect(follow).not.toHaveBeenCalled();
     fireEvent.click(card.querySelector<HTMLElement>("[data-task-card-open]")!);
     expect(follow).toHaveBeenCalledWith("T2");
-  } finally { vi.useRealTimers(); }
-});
-
-test("comments do not replace the title and Open in the shared task card", () => {
-  vi.useFakeTimers();
-  pointerCanHover();
-  try {
-    const commented = dto({ ...target, log: [...target.log, logEntry({ id: "Lcomment", kind: "reported",
-      at: "2026-09-24T11:00:00Z", title: "Human comment", actor: { kind: "human" } })] });
-    const workspace = screenData(tree({ tasks: [source, commented],
-      placements: [{ ...placement, id: "P1", taskId: "T1" }, placement], runs: [targetRun] }));
-    expect(workspace.tasks[1]!.logs.map(log => log.id)).toEqual(["Lnew", "Lcomment"]);
-    render(<TestWorkspace data={workspace}><MarkdownBody task={workspace.tasks[0]!} text="T2" onFollow={vi.fn()} /></TestWorkspace>);
-    fireEvent.pointerEnter(screen.getByRole("button", { name: "T2" }), { pointerType: "mouse" });
-    act(() => vi.advanceTimersByTime(600));
-    const card = screen.getByRole("dialog", { name: "T2" });
-    expect(card.textContent).toContain("Destination");
-    expect(card.textContent).not.toContain("Human comment");
-    expect(card.textContent).not.toContain("Latest report");
-    expect(card.querySelector("[data-task-card-open]")).not.toBeNull();
   } finally { vi.useRealTimers(); }
 });
 
@@ -161,6 +141,9 @@ test("Back comes back to where a reference was read: the source scroll, and the 
   expect(content().scrollTop).toBe(137);
   expect(marked(content().querySelector('[data-task-reference="T2"]'))).toBe(true);
   expect(frame).toHaveBeenCalled();
+  // And stays: the row the reference was read in is not jumped to once the timers have run.
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
+  expect(content().scrollTop).toBe(137);
 });
 
 test("Back reopens a repeat folded in its row before restoring its reference", async () => {
@@ -323,27 +306,6 @@ test("a report's file link opens the file in the viewer over the report as a ste
   expect(content().scrollTop).toBe(240);
 });
 
-test("Context and the files stand as entries under the title, each a step Back comes back from", async () => {
-  history.replaceState(null, "", "/?task=T1");
-  render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
-  // The head keeps neither: no tab for Context or the files.
-  expect(document.querySelector("header")?.textContent).not.toMatch(/Context|file/i);
-  fireEvent.click(document.querySelector<HTMLElement>('[data-reader-entry="about"]')!); await flush();
-  expect(param("tab")).toBe("about");
-  expect(document.querySelector("[data-task-about]")).not.toBeNull();
-  await pressBack(); await flush();
-  expect(param("tab")).toBeNull();
-  fireEvent.click(document.querySelector<HTMLElement>('[data-reader-entry="files"]')!); await flush();
-  expect(param("tab")).toBe("files");
-  fireEvent.click(screen.getByRole("button", { name: /Task files/ }));
-  fireEvent.click(screen.getByRole("button", { name: /notes\.md/ })); await flush();
-  expect(param("view")).toBe("T1/notes.md");
-  await browserBack(); await flush();
-  expect([param("tab"), param("path"), param("view")]).toEqual(["files", null, null]);
-  await pressBack(); await flush();
-  expect(param("tab")).toBeNull();
-});
-
 test("a link to another state of the screen pressed in the reader is a step its Back comes back from", async () => {
   history.replaceState(null, "", "/?task=T1");
   render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
@@ -356,20 +318,21 @@ test("a link to another state of the screen pressed in the reader is a step its 
 test("Back and Forward land where each place was last read, not where it was first left", async () => {
   history.replaceState(null, "", "/?task=T1");
   vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-  render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
+  render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
   readTo(240);
-  fireEvent.click(screen.getByRole("link", { name: "Instructions" })); await flush();
+  act(() => useViewStore.getState().openTask("T2", { reader: true })); await flush();
   readTo(300);
   await pressBack(); await flush();
+  expect(param("task")).toBe("T1");
   expect(content().scrollTop).toBe(240);
   // Read on, and stop: the step keeps the new place.
   readTo(50);
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 260)); });
   await act(async () => { const done = new Promise<void>((resolve) => addEventListener("popstate", () => resolve(), { once: true })); history.forward(); await done; }); await flush();
-  expect(param("path")).toBe("docs/");
+  expect(param("task")).toBe("T2");
   expect(content().scrollTop).toBe(300);
   await act(async () => { const done = new Promise<void>((resolve) => addEventListener("popstate", () => resolve(), { once: true })); history.back(); await done; }); await flush();
-  expect(param("path")).toBeNull();
+  expect(param("task")).toBe("T1");
   expect(content().scrollTop).toBe(50);
 });
 
@@ -462,13 +425,12 @@ test("coming back while the text is still coming, the scrolls the reader makes i
   try {
     history.replaceState(null, "", "/?task=T1");
     vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-    render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
+    render(<TestWorkspace data={withFiles("docs/steps.md")}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
     readTo(500);
-    fireEvent.click(screen.getByRole("link", { name: "Instructions" })); await flush();
-    readTo(300);
+    act(() => useViewStore.getState().openTask("T2", { reader: true })); await flush();
     // Back on the reports before their text is there: nothing to scroll yet.
     clamp.state.room = 0;
-    await pressBack(); await flush();
+    await browserBack(); await flush();
     expect(content().scrollTop).toBe(0);
     // The reader's own scroll (to the top, on the way back) is no reading: past the keeping's wait, the step still says 500.
     fireEvent.scroll(content());
@@ -513,35 +475,16 @@ test("a place noted on one browser entry is not kept on another the browser goes
   expect(history.state.readerPosition.scroll).toBe(320);
 });
 
-test("in Context, a reference to the task itself opens its reports as a step, and a file opened there closes Back to Context", async () => {
-  history.replaceState(null, "", "/?task=T1&tab=about");
-  const self = screenData(tree({ tasks: [dto({ ...source, values: { goal: "This checks T1 itself", notes: "Steps are [Instructions](docs/steps.md)" },
-    files: [file("docs/steps.md")] }), target],
-    placements: [{ ...placement, id: "P1", taskId: "T1", agentId: "A1" }, placement], history: histories }));
-  render(<TestWorkspace data={self}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
-  expect(document.querySelector("[data-task-about]")).not.toBeNull();
-  fireEvent.click(screen.getByRole("link", { name: "Instructions" })); await flush();
-  expect([param("tab"), param("view")]).toEqual(["about", "T1/docs/steps.md"]);
-  await browserBack(); await flush();
-  expect([param("tab"), param("view")]).toEqual(["about", null]);
-  expect(document.querySelector("[data-task-about]")).not.toBeNull();
-  // The task named in its own Context is the task's own place, its reports; Back comes back to Context.
-  openReference(content().querySelector<HTMLElement>('[data-task-about] [data-task-reference="T1"]')!); await flush();
-  expect(param("tab")).toBeNull();
-  await pressBack(); await flush();
-  expect(param("tab")).toBe("about");
-});
-
 test("left again while still being put back, a place keeps where it was read and the reference followed from it", async () => {
   const clamp = clampReaderScroll();
   try {
     history.replaceState(null, "", "/?task=T1");
     vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-    render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
+    render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
     readTo(500);
-    fireEvent.click(screen.getByRole("link", { name: "Instructions" })); await flush();
+    act(() => useViewStore.getState().openTask("T2", { reader: true })); await flush();
     clamp.state.room = 0;
-    await pressBack(); await flush();
+    await browserBack(); await flush();
     expect(content().scrollTop).toBe(0);
     // Another task opened from the list before the reports' text came, then Back.
     act(() => useViewStore.getState().openTask("T2", { reader: true })); await flush();
@@ -624,44 +567,4 @@ test("Retry after the person took over chooses the whole place again, the follow
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 260)); });
     expect(history.state.readerPosition).toMatchObject({ task: "T1", scroll: 137, referenceId: "T2", occurrence: 0 });
   } finally { clamp.restore(); }
-});
-
-test.each(['settled', 'taken'] as const)('phone header ignores intermediate placing and reads from its %s baseline', async outcome => {
-  const narrow = narrowScreen(true), clamp = clampReaderScroll();
-  clamp.state.room = 100;
-  vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { callback(0); return 1; });
-  try {
-    history.replaceState({ alpacaworkNavigation: 1, readerPosition: { task: 'T1', pane: 'task', path: null, scroll: 500 } }, '', '/?task=T1');
-    act(() => useViewStore.getState().openTask('T1', { reader: true }));
-    render(<TestWorkspace data={data()}><Reader mode="sheet" /></TestWorkspace>);
-    // History rows are drawn in a render after the head (a feed mounted afresh); the place is put back once they land.
-    await act(async () => { await Promise.resolve(); });
-    const area = content(), layer = () => document.querySelector<HTMLElement>('[data-reader-header]')!;
-    Object.defineProperties(area, { scrollHeight: { configurable: true, value: 3000 }, clientHeight: { configurable: true, value: 800 } });
-    expect(area.scrollTop).toBe(100);
-    fireEvent.scroll(area); expect(layer().dataset.readerHeader).toBe('shown');
-    clamp.state.room = 300;
-    await act(async () => { area.append(document.createElement('div')); await Promise.resolve(); });
-    expect(area.scrollTop).toBe(300);
-    fireEvent.scroll(area); expect(layer().dataset.readerHeader).toBe('shown');
-    if (outcome === 'settled') {
-      clamp.state.room = 2000;
-      await act(async () => { area.append(document.createElement('div')); await Promise.resolve(); });
-      expect(area.scrollTop).toBe(500);
-      fireEvent.scroll(area); expect(layer().dataset.readerHeader).toBe('shown');
-    } else {
-      // The person chooses this vertical position before the remaining text arrives.
-      fireEvent.wheel(area, { deltaY: 60 });
-      clamp.state.room = 2000;
-      await act(async () => { area.append(document.createElement('div')); await Promise.resolve(); });
-      expect(area.scrollTop).toBe(300);
-    }
-    const baseline = area.scrollTop;
-    area.scrollTop = baseline + 17; fireEvent.scroll(area);
-    expect(layer().dataset.readerHeader).toBe('hidden');
-    // Once taken over, subsequent input must not keep resetting the header while the person reads.
-    fireEvent.wheel(area, { deltaY: 60 }); expect(layer().dataset.readerHeader).toBe('hidden');
-    area.scrollTop = baseline; fireEvent.scroll(area);
-    expect(layer().dataset.readerHeader).toBe('shown');
-  } finally { clamp.restore(); narrow.restore(); }
 });

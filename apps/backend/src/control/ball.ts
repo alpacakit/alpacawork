@@ -5,13 +5,12 @@ import { questionSnapshot, questionApplicable } from './question-rules.js';
  */
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { currentReview, isTaskReview, isSeatContinuation, reviewTarget } from '@alpacawork/contract';
-import type { RunId } from '@alpacawork/contract/fields';
-import { openQuestions, type ControlTask, type TaskLifecycle, type TaskState } from '@alpacawork/raw';
+import { openQuestions, type ControlMetadata, type ControlTask } from '@alpacawork/raw';
 import type { StoredRequestFacts } from '@alpacawork/runs';
 import { requesterOf, requesterSeat } from './return-rules.js';
-import { seatFactsOf, wakeBlock, type SeatSource, type WakeBlock } from './wake.js';
+import { seatFactsOf, wakeBlock, type SeatSource } from './wake.js';
 
-import type { BallCode, BallFacts } from '@alpacawork/contract/task-policy';
+import type { BallFacts } from '@alpacawork/contract/task-policy';
 export { policyBall as ballOf, type BallCode, type BallFacts } from '@alpacawork/contract/task-policy';
 
 /**
@@ -28,6 +27,17 @@ export interface BallSource extends SeatSource {
   requestsTo(taskId: string): readonly StoredRequestFacts[];
 }
 
+/** Returning a hold restores the existing failure; a Run that fails while held is a new linked failure. */
+export function currentTaskFailure({ baseState, log }: {
+  baseState: ControlMetadata['baseState']; log: readonly ControlMetadata['log'][number][];
+}) {
+  if (baseState !== 'error') return undefined;
+  for (let index = log.length - 1; index >= 0; index--) {
+    const entry = log[index]!;
+    if (entry.toState === 'error' && (entry.kind !== 'reported' || entry.fromState !== 'held')) return entry;
+  }
+}
+
 /**
  * A Task's ball facts at the source's read point: the only assembly of BallFacts (review-target for the hold and the
  * review, raw questions for the open questions, return-rules requesterOf, wake.seatFactsOf for the block).
@@ -35,11 +45,9 @@ export interface BallSource extends SeatSource {
 export function ballFactsOf(source: BallSource, taskId: string): BallFacts {
   const task = source.task(taskId);
   if (!task) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: taskId }, { reason: { kind: 'task_does_not_exist' } });
-  const { lifecycle, state, baseState, log } = task.meta, latest = [...log].reverse();
+  const { lifecycle, state, baseState, log } = task.meta;
   const mark = currentReview(task.meta, source.moving(taskId));
-  // Returning a hold restores the existing failure; a Run that fails while held is a new linked failure.
-  const failed = baseState === 'error' ? latest.find(entry => entry.toState === 'error' &&
-    (entry.kind !== 'reported' || entry.fromState !== 'held')) : undefined;
+  const failed = currentTaskFailure(task.meta);
   const responsible = source.responsible(taskId), seat = seatFactsOf(source, taskId);
   const requester = requesterOf(taskId, source.requestsTo(taskId), source.facts);
   const failureSeat = failed ? failureRequester(source, taskId, failed.runId) : undefined;

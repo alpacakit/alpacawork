@@ -2,7 +2,7 @@
 
 ## Open the screen again
 
-The screen's URL (in the form `http://127.0.0.1:43127/`) stays the same after you close the browser or restart the PC. Bookmark it, or install it as an app: in Chrome or Edge with "Install" in "Settings (the gear) → App & phone", in Safari on a Mac with "File → Add to Dock" in the menu (macOS Sonoma or later).
+The screen's URL (in the form `http://127.0.0.1:43127/`) stays the same after you close the browser or restart the PC. Bookmark it.
 
 If you forgot the URL, run `alpacawork open` in a terminal and the screen opens in your browser. Where a browser can't be opened, such as on a PC you connect to over SSH, it prints the URL and how to open it.
 
@@ -42,7 +42,7 @@ Stopping the server doesn't stop AI work in progress. To stop the work, [stop](g
 
 ## Update
 
-When a new version is out, a mark appears on Settings (the gear). Open Settings, press "Update", and press "Update" again on the confirmation screen. When it finishes and "Reload" appears, press it.
+When a new version is out, a mark appears on the menu icon beside the project name at the top left and on "Settings" inside the menu. Open "Settings", press "Update", and press "Update" again on the confirmation screen. When it finishes and "Reload" appears, press it.
 
 - AIs at work carry on without stopping. You can't go back to the earlier version.
 - For a version that shows "Copy the pause instruction" instead of "Update", install it after the AIs at work have stopped. Send the copied instruction in the input box, update once the AIs have stopped, then ask "Resume the work you paused."

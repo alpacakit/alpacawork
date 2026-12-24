@@ -1,15 +1,16 @@
+import { scopedSettingsOfTasks } from '../control/scoped-settings.js';
+import { hasDueResume } from '../control/auto-resume.js';
 import { defaultAiStack } from '../control/model-rules.js';
 import { publicReceipt } from '../deliverable-entries.js';
 import { owner as deliverableOwner } from '../control/deliverable-reads.js';
 import { attachmentLimit } from '../agents-settings.js';
-import { commandUpload, deliverableFileResponse } from './deliverable-transport.js';
+import { commandUpload, deliverableFileResponse, deliverableGitDiff } from './deliverable-transport.js';
 import { installBuiltins } from '../automations/builtin/install.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { BundleEngine } from '../automations/bundle-engine.js';
 import { CommittedRefusal } from '../control/task-transition.js';
 import { settleRecoveredFolderWrites } from '../automations/bundle-runs.js';
 import { BundleRuntime, bundleNowWrite } from '../automations/bundle-runtime.js';
-import { BundleReviews } from '../automations/bundle-review.js';
 import type { PrepareHttp, VerifyHttpDestination } from '../automations/http-transport.js';
 import { AutomationIngress, assertRawSignalDataSize, assertSignalDepth, canonicalTriggerJson } from '../automations/signals.js';
 import { isHookIngressPath, readHookUrl } from '../automations/hooks.js';
@@ -21,6 +22,8 @@ import { AnalysisReader, warmAnalysisWhenIdle } from '../analysis/reads.js';
 import { saveRunSkills } from '../analysis/run-skills.js';
 import { startTallyJob } from '../analysis/tally-job.js';
 import { openTallyScope } from '../analysis/tally-scope.js';
+import { openRunGitScope } from '../runs/run-git-scope.js';
+import { startRunGitImport } from './run-git-import.js';
 import { mcpRequestBytes, type McpFileReadOptions } from '@alpacawork/contract/mcp';
 import { installMcpRoute } from './mcp-route.js';
 import { readMcpFile } from './mcp-file.js';
@@ -36,9 +39,8 @@ import { monitorUpdates } from '../release/update-discovery.js';
 import { clientContract } from './client-contract.js';
 import { beforeRestoreOperationSchema,unknownAfterRestoreOperationSchema } from '@alpacawork/contract/recovery';
 import { priorRecoveryOperation,assertRestoredMutation } from '../release/recovery-operations.js';
-import { assertServeAdmission, assertMutationIdentity, restoreId, restoreIdentity, releaseAdmission, RESTORE_HEADER, RECOVERY_PROTOCOL, workspaceJournal } from '../release/journal.js';
+import { assertServeAdmission, restoreId, restoreIdentity, releaseAdmission, RESTORE_HEADER, RECOVERY_PROTOCOL } from '../release/journal.js';
 import { awaitRecoveryCommit } from '../release/recovery-readiness.js';
-import { readGroup } from '../release/recovery-data.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { publishedProjectLocations } from '../control/project-settings.js';
@@ -46,7 +48,6 @@ import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'nod
 import { createHash, randomUUID } from 'node:crypto';
 import {
   readFileSync,
-  statSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { constants as zlib, createGzip, type Gzip } from 'node:zlib';
@@ -58,9 +59,9 @@ import { type ContentfulStatusCode } from 'hono/utils/http-status';
 import { getRequestListener } from '@hono/node-server';
 import { compress } from 'hono/compress';
 import { collectHttpRoutes, type HttpRegistration } from '@alpacakit/channels/http';
-import { defaultSettings, DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, desktopPushTokenSchema } from '@alpacawork/contract';
+import { defaultSettings, DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, desktopPushTokenSchema, modelRulesResultSchema, SCOPED_PUSH_KEYS } from '@alpacawork/contract';
 import { cleanBlobDirectory } from '../control/deliverable-blobs.js';
-import { ControlStore, keepControlChanges, keepControlTables, openServerWriter, pruneKeptTasks, holdControlWriter, restoreControlWal } from '@alpacawork/db';
+import { ControlStore, keepControlChanges, keepControlTables, openServerWriter, pruneKeptTasks, holdControlWriter, restoreControlWal, readOperationSlot } from '@alpacawork/db';
 import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, type ControlTreeDTO } from '@alpacawork/contract/control';
 import { type RawValueMap } from '@alpacakit/channels';
 import { commandLinks, commandOrigin } from './command-links.js';
@@ -68,12 +69,11 @@ import { screenTree, serverCommandTree, serverCommands, PUBLIC_HOST_PATTERN, typ
 import { answerOnFrame, historyReads, requireListedTask } from './task-read-entries.js';
 import { claimOf, identify, jsonHeaders, requestScope, preflightEntryClaim, requireOperationId } from './request-scope.js';
 import { startReadThread, type ReadThread } from './read-thread.js';
-import { errorBody, failure, faultReason, platform, PROBLEM_CODE, Problem, RETRY } from '@alpacawork/core';
+import { errorBody, failure, faultReason, platform, PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { CONFIG_FILE } from '@alpacawork/raw';
 import { entryActFor, entryExecutionFor, requestLimitFor, SCREEN } from '../entries.js';
 import { operationReadActions } from '@alpacawork/contract/access-boundaries';
 import { RunStore } from '@alpacawork/runs';
-import { controlDatabasePath } from '@alpacawork/db';
 import { ExplicitMigrationRequired } from '@alpacawork/db';
 import { refuseSandboxedCaller } from '../runs/entry.js';
 import { RunReviewState } from '../runs/reviews.js';
@@ -101,7 +101,11 @@ import { hostPushEvent } from '../host/alert.js';
 import type { RunRoot } from '../host/measure.js';
 import { readUnfinishedRunRecords } from '../runs/view.js';
 import { readAgentsSettings } from '../agents-settings.js';
-import { readServerSettings } from '../server-settings.js';
+import { MODEL_LISTS_CHANGED_EVENT, MODEL_LIST_UPDATES_HEADER } from '@alpacawork/contract';
+import { initializeVercelPricing, releaseVercelPricing } from '../agents/vercel-pricing.js';
+import { initializeModelLists, releaseModelLists } from '../agents/model-lists.js';
+import { ModelRules } from '../control/model-rules.js';
+import { readServerSettings, refreshConfiguredModelLists } from '../server-settings.js';
 import type { EnvironmentFile, HostNotice } from '@alpacawork/contract';
 import { Presence, type PresenceStatus } from './presence.js';
 import { readControlEnvironment } from '../control/tree.js';
@@ -109,22 +113,23 @@ import { taskFolder } from '../control/task-store.js';
 import { FileJournal } from '../control/file-journal.js';
 import { installTaskFileRoutes, installAttachmentFileRoutes } from './file-routes.js';
 import { installCoordinatorRoutes } from './coordinator-routes.js';
+import { installChangeHistoryRoutes } from './change-history-routes.js';
 import { installRunStepsRoutes } from './run-steps-routes.js';
 import { CoordinatorConversation } from '../coordinator/conversation.js';
 import { ReturnRouter } from '../control/return-router.js';
 import { createFirstRunState, createNoticeState, createPersonSettings, createSnippets, UNSAVED_SETTINGS } from './person-state.js';
 import { FirstRunSkills } from '../installation/first-run-skills.js';
 import { resolveCaller, type CallerClaim } from '../control/credentials.js';
-import { authorize, automationProgramCommands, reportTaskFacts, type Action, type Caller } from '../control/authorize.js';
-import { refuse, messageForRun, sourceMessage, deliveredMessages, pendingInput } from '../coordinator/messages.js';
+import { authorize, canReadModelRule, automationProgramCommands, reportTaskFacts, type Action, type Caller } from '../control/authorize.js';
+import { refuse, messageForRun, messageWrote, sourceMessage, deliveredMessages, pendingInput } from '../coordinator/messages.js';
 import { taskIdSchema, runIdSchema } from '@alpacawork/contract/fields';
-import { automationRunTitle, isAutomationRun, RUN_FILES, runFolder, runNumber } from '@alpacawork/contract/run';
+import { automationRunTitle, isAutomationRun, runNumber } from '@alpacawork/contract/run';
 import { POLL_INTERVAL_MS } from '../poll-interval.js';
 import { commitMigrationOpen, isMigrationVerifying } from '../migration/state.js';
 
 /** `environmentFile`: what `serve` read as it started (environment-file.ts); a receiver started without one read none. */
 export type ServerOptions = ServeOptions & { pushSender?: PushSender; prepareAutomationHttp?: PrepareHttp; verifyAutomationHttp?: VerifyHttpDestination; hostSource?: HostSource; environmentFile?: EnvironmentFile;
-  agentInspection?: import('../agents/availability.js').InspectionEnvironment; installBuiltinAutomations?: boolean;
+  agentInspection?: import('../agents/availability.js').InspectionEnvironment; installBuiltinAutomations?: boolean; scheduleModelRefresh?: boolean;
   automationTiming?: import('../automations/bundle-ipc.js').AutomationTimingOptions };
 
 async function body(request: Request, limit: number, checkSource?: (source: string) => void): Promise<RawValueMap> {
@@ -163,6 +168,21 @@ const automationReceipt = z.looseObject({
 /** What a saved Task command response names: a Task, a plan's Tasks, or a stop's Runs. */
 const receiptNames = z.object({ task: z.object({ id: z.string() }).optional(), tasks: z.array(z.object({ id: z.string() })).optional(),
   cancelled: z.array(z.string()).optional(), stop_requested: z.array(z.string()).optional() });
+function isModelWrite(operation: string): boolean {
+  return operation === 'model/rules/set' || operation === 'model/rules/restore' || operation === 'model/rules/delete';
+}
+
+/** Only currently visible model rule references leave this boundary. */
+function modelWriteReceipt(db: DatabaseSync, caller: Caller, saved: unknown) {
+  authorize(db, caller, { name: 'model.rules.write' }, { task: null, quote: null });
+  const result = modelRulesResultSchema.parse(saved);
+  return {
+    rows: result.rows.filter(row => canReadModelRule(db, caller, row.key)),
+    ...(result.hidden && { hidden: result.hidden.filter(key => canReadModelRule(db, caller, key)) }),
+    changeId: result.changeId,
+  };
+}
+
 /** The Tasks a saved command response is about, read on `db`: the Tasks it names and those of the Runs it names. */
 function receiptTasks(root: string, db: DatabaseSync, body: unknown): string[] {
   const names = receiptNames.safeParse(body);
@@ -188,7 +208,8 @@ function authorizeWriteAct(
     ...(options?.message !== undefined ? { message: options.message } : {}),
   });
   if (decision.readOnly) {
-    throw new Problem(PROBLEM_CODE.forbidden, 'This operation requires write permission');
+    throw new Problem(PROBLEM_CODE.forbidden, 'This operation requires write permission', undefined,
+      { reason: { kind: 'write_permission_required' } });
   }
   return decision;
 }
@@ -263,10 +284,11 @@ function connectionFile(root: string, url: string, publicUrl: string | null, gen
   return filename;
 }
 /** An SSE response, gzip-compressed when the client accepts it; every write is flushed as one event. */
-type Subscriber = { open(): void; write(text: string): void; end(): void; destroyed(): boolean; backlog(): number };
-function subscribe(res: ServerResponse, gzip: boolean, webBuild: string | undefined): Subscriber {
+type Subscriber = { modelListUpdates: boolean; open(): void; write(text: string): void; end(): void; destroyed(): boolean; backlog(): number };
+function subscribe(res: ServerResponse, gzip: boolean, webBuild: string | undefined, modelListUpdates: boolean): Subscriber {
   let zip: Gzip | undefined;
   return {
+    modelListUpdates,
     open() {
       res.writeHead(200, {
         'Content-Type': 'text/event-stream',
@@ -312,6 +334,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const releaseRecords = keepControlTables(root, task => task === null || projection?.keepsTaskRecords(task) === true);
   const startupCleanup: (() => void | Promise<void>)[] = [];
   try {
+  startupCleanup.push(() => releaseVercelPricing(root), () => releaseModelLists(root));
+  let notifyModelLists = () => {};
+  await Promise.all([initializeModelLists(root, options.agentInspection, () => notifyModelLists()), initializeVercelPricing(root)]);
   let migrationVerifying = isMigrationVerifying(root);
   const bootstrap = new ControlStore(root, { busyTimeoutMs: 1000 }, migrationVerifying); bootstrap.close();
   const walRestored = migrationVerifying ? false : restoreControlWal(root);
@@ -407,11 +432,13 @@ export async function startServer(root: string, port: number, options: ServerOpt
     }
   }
   const tallySince = openTallyScope(root);
+  const runGitSince = openRunGitScope(root);
   const analysis = new AnalysisReader(root, tallySince, changes.log);
   startupCleanup.push(() => analysis.close());
-  let stopAnalysisTally: (() => Promise<void>) | undefined, stopAnalysisWarm: (() => void) | undefined;
+  let stopAnalysisTally: (() => Promise<void>) | undefined, stopRunGitHistory: (() => Promise<void>) | undefined,
+    stopAnalysisWarm: (() => void) | undefined;
   const context: Context = { root, webBuild: web.build, push, presence, analysis, agentInspection: options.agentInspection,
-    verifyAutomationHttp: options.verifyAutomationHttp, bundleReviews: new BundleReviews(root) };
+    verifyAutomationHttp: options.verifyAutomationHttp };
   const generation = randomUUID();
   startupCleanup.push(() => runs?.close());
   const stopDelivery = new StopDeliveryOwner(runStore());
@@ -420,7 +447,6 @@ export async function startServer(root: string, port: number, options: ServerOpt
     readAbort.abort(new Problem(PROBLEM_CODE.unavailable, 'Serve is quiescing', undefined, { reason: { kind: 'serve_quiescing' } }));
     projection?.pause();
     automationEngine?.close();
-    await context.bundleReviews?.close();
     await context.bundleRuntime?.close();
   });
   /** One read of the control database, on its own connection. */
@@ -450,7 +476,13 @@ export async function startServer(root: string, port: number, options: ServerOpt
   context.personSettings = personSettings;
   context.noticeState = noticeState;
   context.snippets = snippets;
-  const firstRun = createFirstRunState(root);
+  const firstRun = createFirstRunState(root, () => {
+    const settings = readAgentsSettings(root);
+    if (!settings.ok) throw settings.error;
+    const control = new ControlStore(root);
+    try { control.write(db => new ModelRules(db, settings.config).seedRecommended(uiLocaleOrDefault(personSettings.values().language))); }
+    finally { control.close(); }
+  });
   context.firstRun = firstRun;
   const firstRunSkills = new FirstRunSkills({ locale: () => uiLocaleOrDefault(personSettings.values().language) });
   context.skills = firstRunSkills;
@@ -527,6 +559,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
           if (key.kind !== 'request') updateRunsChanged = true;
         }
         if (['conversation', 'dialogue', 'refusal', 'config'].includes(key.kind) || key.kind === 'person' && key.id === 'coordinator') coordinatorDirty = true;
+        // What a message has written on Tasks so far shows in the conversation while it is still at work.
+        if (!coordinatorDirty && key.kind === 'log') coordinatorDirty = readControl(db => messageWrote(db, key.id));
         if (!coordinatorDirty && ['run', 'activity', 'request'].includes(key.kind)) {
           coordinatorDirty = readControl(db => {
             const row = key.kind === 'request' ? db.prepare('SELECT task_id FROM requests WHERE id=?').get(key.id)
@@ -579,7 +613,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (!frame || frame.records.environment().errors.length) return;
       const pending = [...pushPending], ids = pending.map(([id]) => id), changed = new Map<string, Map<string, HeldNotice>>();
       for (const id of ids) changed.set(id, projection.notices(id));
-      await push.observeChanged(changed, latestSettings, Date.now());
+      // Each Task notifies as its own project decides.
+      const noticed = ids.filter(id => changed.get(id)!.size > 0);
+      const decided = noticed.length ? readControl(db => scopedSettingsOfTasks(db, noticed, SCOPED_PUSH_KEYS)) : new Map<string, never>();
+      await push.observeChanged(changed, { language: latestSettings.language ?? null, notifies: (task, kind) => decided.get(task)?.[kind] === true }, Date.now());
       for (const [id, version] of pending) if (pushPending.get(id) === version) pushPending.delete(id);
       pushObservationError = false;
     }).catch(error => {
@@ -647,7 +684,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       // The worker sends the observation from the walk before resolving this request.
       const listing = await watcher.readFiles(task);
       if (fileVersion(task) !== listing.version)
-        throw new Problem(PROBLEM_CODE.readFailed, 'Task files could not be read');
+        throw new Problem(PROBLEM_CODE.readFailed, 'Task files could not be read', undefined,
+          { reason: { kind: 'task_files_unreadable' } });
       // Let the version read by this request reach a frame before publishing further changes to this Task.
       // Only the newest pending version is needed. Other Tasks continue to publish normally.
       const publication: NonNullable<FileReadQueue['publication']> = {};
@@ -659,7 +697,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
         requireListedTask(frame, task);
         const summary = frame.records.summary(task);
         if (queue.publication !== publication || summary && summary.fileVersion !== listing.version)
-          throw new Problem(PROBLEM_CODE.readFailed, 'Task files could not be read');
+          throw new Problem(PROBLEM_CODE.readFailed, 'Task files could not be read', undefined,
+            { reason: { kind: 'task_files_unreadable' } });
         return { frame, listing };
       } finally {
         if (queue.publication === publication) {
@@ -715,7 +754,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       return settings.ok ? { agents: settings.config.agents, rows: readControl(db => defaultAiStack(db, settings.config)) } : null;
     } });
   /** One SSE event. A subscriber that has stopped reading is dropped rather than buffered without bound. */
-  function publish(subscriber: Subscriber, event: 'index' | 'patch' | typeof DESKTOP_PUSH_EVENT, data: string, id?: string): boolean {
+  function publish(subscriber: Subscriber, event: 'index' | 'patch' | typeof DESKTOP_PUSH_EVENT | typeof MODEL_LISTS_CHANGED_EVENT, data: string, id?: string): boolean {
     try {
       if (!subscriber.destroyed() && subscriber.backlog() <= 4 * 1024 * 1024) {
         subscriber.write((id ? `id: ${id}\n` : '') + `event: ${event}\ndata: ${data}\n\n`);
@@ -726,6 +765,16 @@ export async function startServer(root: string, port: number, options: ServerOpt
     try { subscriber.end(); } catch { /* The socket is already closed. */ }
     return false;
   }
+  let modelListsChanged = false;
+  const modelListProfiles = () => JSON.stringify(readControlEnvironment(root).profiles);
+  notifyModelLists = () => {
+    if (lifecycle.state !== 'accepting') return;
+    modelListsChanged = true;
+    const watchers = [...streams].filter(subscriber => subscriber.modelListUpdates);
+    if (watchers.length === 0) return;
+    const profiles = modelListProfiles();
+    for (const subscriber of watchers) publish(subscriber, MODEL_LISTS_CHANGED_EVENT, profiles);
+  };
   context.changed = () => { changes.log.append([{ kind: 'config', id: CONFIG_FILE }]); };
   context.personChanged = (kind, revision) => {
     if (personRevisions[kind] === revision) return;
@@ -747,8 +796,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (fileRead) mcpReads.set(request, fileRead);
       return api.fetch(request);
     },
-    authorizeUpload: (claim, task, path) => {
-      const caller = identify(root, claim);
+    identify: claim => identify(root, claim),
+    authorizeUpload: (caller, task, path) => {
       readControl(db => authorizeFileWrite(db, caller, task, path));
     },
   });
@@ -767,8 +816,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
     return scope.caller ??= identify(root, scope.claim);
   };
   /** Whether an operation ID already saved a command's or a file's write. */
-  const operationRecorded = (id: string) =>
-    readControl(db => !!db.prepare('SELECT 1 FROM cli_operations WHERE op_id=? UNION ALL SELECT 1 FROM file_operations WHERE op_id=?').get(id, id));
+  const operationRecorded = (id: string) => readControl(db => {
+    const { receipt, file } = readOperationSlot(db, id);
+    return !!receipt || file;
+  });
   api.use('/api/*', clientContract());
   api.use('/api/*', async (c, next) => {
     const url = new URL(c.req.url);
@@ -808,8 +859,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
     }
     if(!['/api/update/status','/api/update/review','/api/update/confirm','/api/update/cancel','/api/runtime/readiness','/api/runtime/preflight','/api/runtime/quiesce','/api/runtime/reserve-update','/api/runtime/recovery'].includes(url.pathname)&&releaseAdmission(root)==='maintenance')
       throw new Problem(PROBLEM_CODE.unavailable,'Release maintenance is incomplete',undefined,{reason:{kind:'release_maintenance_incomplete'}});
-    // A command's caller is resolved before it runs: a refused claim reads and writes nothing, and a coordinator Run's
-    // session is imported before its write begins (resolveCaller). The screen's routes ask when they need.
+    // Resolve a CLI caller before the command runs. Identifying an outside conversation may import managed sessions.
+    // Screen routes identify the caller when they need it.
     if (cli) {
       preflightEntryClaim(root, routeActs.get(`${c.req.method} ${c.req.path}`), scopeOf(c.req.raw).claim);
       callerOf(c.req.raw);
@@ -822,6 +873,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
     recorded: operationRecorded }));
   installTelemetryRoutes(api, telemetry, request => { authorizeRead(callerOf(request), SCREEN); });
   installVoiceRoutes(api, root, request => { authorizeRead(callerOf(request), SCREEN); });
+  installChangeHistoryRoutes(api, {
+    root, read: readControl, caller: callerOf, mutate: orderedWrite,
+    callerIn: (db, request) => identifyIn(root, db, scopeOf(request).claim),
+    readJson: request => body(request, 32 * 1024),
+  });
   api.get('/api/automations/:id/hook', c => {
     authorizeRead(callerOf(c.req.raw), { name: 'automation.hook.get' });
     const origin = publicHost === undefined ? commandOrigin(c.req.raw) : `https://${publicHost}`;
@@ -871,6 +927,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
     const { id, version, label } = c.req.param();
     return deliverableFileResponse(root, callerOf(c.req.raw), c.req.raw, id, version, label);
   });
+  api.get('/api/deliverables/:id/versions/:version/git-diff/:label', async c => {
+    const { id, version, label } = c.req.param();
+    return c.json(await deliverableGitDiff(root, callerOf(c.req.raw), id, version, label), 200);
+  });
   installTaskFileRoutes(api, root, fileOptions);
   installAttachmentFileRoutes(api, root, fileOptions);
   // The conversation lives in the control database: its writes take the ordered lane, so their commits reach the index
@@ -905,7 +965,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         const read = (tasks: readonly string[]) => {
           for (const { action, task } of operationReadActions(tasks)) authorize(db, caller, action, { task, quote: null });
         };
-        const row = db.prepare('SELECT operation,status,response_json FROM cli_operations WHERE op_id=?').get(opId);
+        const { receipt: row } = readOperationSlot(db, opId);
         const file = db.prepare(`SELECT o.state,o.result_json,t.external_id AS task FROM file_operations o
           LEFT JOIN tasks t ON t.id = o.task_uuid WHERE o.op_id=?`).get(opId);
         const fileTasks = file?.task === null || file?.task === undefined ? [] : [String(file.task)];
@@ -916,10 +976,13 @@ export async function startServer(root: string, port: number, options: ServerOpt
             const receipt = body as { id: number };
             read([deliverableOwner(db, receipt.id)]);
             body = publicReceipt(receipt);
+          } else if (isModelWrite(String(row.operation))) {
+            body = modelWriteReceipt(db, caller, body);
           } else if (savedAutomation.success) {
             const { readScope } = authorize(db, caller, { name: 'automation.get' }, { task: null, quote: null });
-            if (readScope !== null && readScope !== savedAutomation.data.automation.project)
-              throw new Problem(PROBLEM_CODE.notFound, 'Automation does not exist');
+            if (readScope !== null && savedAutomation.data.automation.project !== null && readScope !== savedAutomation.data.automation.project)
+              throw new Problem(PROBLEM_CODE.notFound, 'Automation does not exist', undefined,
+                { reason: { kind: 'automation_does_not_exist' } });
             if (caller.kind !== 'human') {
               const { automation, saved, ...fields } = savedAutomation.data;
               body = { ...fields, automation: { ...automation, latest: { ...automation.latest, sourceRequest: null },
@@ -934,15 +997,6 @@ export async function startServer(root: string, port: number, options: ServerOpt
           return { state: 'committed', status: Number(row.status), body };
         }
         if (!file) {
-          const pending = db.prepare(`SELECT p.external_id AS project FROM automation_save_requests r
-            JOIN automations a ON a.id=r.automation_id JOIN tasks p ON p.id=a.project_task_id WHERE r.op_id=?`).get(opId);
-          if (pending) {
-            const { readScope } = authorize(db, caller, { name: 'automation.get' }, { task: null, quote: null });
-            if (readScope !== null && readScope !== pending.project)
-              throw new Problem(PROBLEM_CODE.notFound, 'Automation does not exist');
-            return { state: 'committed_pending_delivery',
-              message: 'Retry the original write with the same input, operation ID and restore ID.' };
-          }
           const restored=restoreIdentity(root);
           if(!restored)return {state:'not_found'};
           const prior=priorRecoveryOperation(root,opId);
@@ -990,7 +1044,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (implementation?.uploads) {
         checkedValues = route.input.parse(rawValues!);
         if (implementation.uploads(checkedValues as Record<string, unknown>) !== (multipart?.uploads.length ?? 0))
-          throw new Problem(PROBLEM_CODE.invalidInput, 'Supply exactly one multipart file per file part');
+          throw new Problem(PROBLEM_CODE.invalidInput, 'Supply exactly one multipart file per file part', undefined,
+            { reason: { kind: 'request_parameters_invalid' } });
       }
       if (implementation?.automationIngress) {
         if (rawValues && typeof rawValues === 'object' && 'data' in rawValues) assertSignalDepth(rawValues.data);
@@ -1089,12 +1144,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
                 ? canonicalTriggerJson(identity as AutomationSignalData) : JSON.stringify(identity)).digest('hex');
               const authorizeWrite = () => {
                 const db = control.connection;
-                // Keep the HTTP-start Run pinned; a newer Run in the same session never inherits this operation.
                 const current = identifyIn(root, db, claim);
-                if (pinned?.kind === 'coordinator' && pinned.source === 'screen' &&
-                    (current.kind !== 'coordinator' || current.source !== 'screen' || current.runId !== pinned.runId))
-                  throw new Problem(PROBLEM_CODE.forbidden, 'Coordinator Run changed while the operation waited', undefined,
-                    { reason: { kind: 'coordinator_run_changed' } });
                 screenRunning(db, current);
                 const sourceRequest = values && typeof values === 'object' && 'sourceRequest' in values
                   ? values.sourceRequest as string | undefined : undefined;
@@ -1124,13 +1174,15 @@ export async function startServer(root: string, port: number, options: ServerOpt
                   }
                   throw error;
                 }
-              }, implementation?.automationIngress || caller.kind === 'program' ? () => {
+              }, implementation?.automationIngress || caller.kind === 'program' || isModelWrite(operation) ? () => {
                 authorized = authorizeWrite();
               } : undefined);
               // The Owner applies the same success contract to fresh and immutable replayed receipts.
               stopDelivery.completeOperation(opId);
               for (const effect of afterCommit) effect();
-              return c.json(receipt.status >= 400 ? receipt.body : links(receipt.body), receipt.status as ContentfulStatusCode, jsonHeaders);
+              const body = receipt.status < 400 && isModelWrite(operation)
+                ? readControl(db => modelWriteReceipt(db, authorized!.current, receipt.body)) : receipt.body;
+              return c.json(receipt.status >= 400 ? body : links(body), receipt.status as ContentfulStatusCode, jsonHeaders);
             } finally { control.close(); }
           }
           const result = await route.handler(values as never, requestContext as never);
@@ -1167,7 +1219,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
     if (!updates || migrationVerifying || lifecycle.state !== 'accepting') return c.json({ kind: 'deferred' }, 200, jsonHeaders);
     const raw = await body(c.req.raw, 1024);
     const input = z.object({ opId: z.uuid() }).strict().safeParse(raw);
-    if (!input.success) throw new Problem(PROBLEM_CODE.invalidInput, 'Expected an update operation ID');
+    if (!input.success) throw new Problem(PROBLEM_CODE.invalidInput, 'Expected an update operation ID', undefined,
+      { reason: { kind: 'request_parameters_invalid' } });
     const result = await orderedWrite(() => {
       readPersonalSettings();
       const store = runStore();
@@ -1263,7 +1316,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
           admit: () => {
             lifecycle.admit();
             if (releaseAdmission(root) !== 'accepting')
-              throw new Problem(PROBLEM_CODE.unavailable, 'Release maintenance is incomplete');
+              throw new Problem(PROBLEM_CODE.unavailable, 'Release maintenance is incomplete', undefined,
+                { reason: { kind: 'release_maintenance_incomplete' } });
           },
           write: work => orderedWrite(() => {
             const control = new ControlStore(root);
@@ -1315,7 +1369,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
         if (cursor !== undefined && (typeof cursor !== 'string' || !/^[-\w]+:[0-9]+$/.test(cursor)))
           throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid Last-Event-ID', undefined, { reason: { kind: 'invalid_last_event_id' } });
         authorizeRead(identify(root, claimOf(toHeaders(req.headers))), SCREEN);
-        const subscriber = subscribe(res, /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')), web.build);
+        const subscriber = subscribe(res, /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')), web.build,
+          req.headers[MODEL_LIST_UPDATES_HEADER] === '1');
         // The client may leave during the initial scan. Register cleanup before
         // awaiting it, or that response can enter streams after its close event.
         const token = desktopPushTokenSchema.safeParse(req.headers[DESKTOP_PUSH_HEADER.toLowerCase()]).data;
@@ -1338,7 +1393,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
         if (res.destroyed) return;
         subscriber.open();
         streams.add(subscriber);
-        if (publish(subscriber, 'index', projection.index(), `${projection.current!.generation}:${projection.rev}`) && token && connection) {
+        if (!publish(subscriber, 'index', projection.index(), `${projection.current!.generation}:${projection.rev}`)) return;
+        if (subscriber.modelListUpdates && modelListsChanged && !publish(subscriber, MODEL_LISTS_CHANGED_EVENT, modelListProfiles())) return;
+        if (token && connection) {
           // During a rejected switch the original window keeps receiving notices.
           const feeds = desktopStreams.get(token) ?? new Set();
           feeds.add(connection);
@@ -1361,7 +1418,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         req.once('close', () => clearTimeout(deadline));
         res.once('close', () => clearTimeout(deadline));
       }
-      const reading = req.method === 'GET' && ['/api/task/view', '/api/task/files', '/api/task/history', '/api/task/turns', '/api/task/run-stats', '/api/task/checklist', '/api/task/checklist/timeline', '/api/commands/analysis/turns', '/api/task/search',
+      const reading = req.method === 'GET' && ['/api/task/view', '/api/task/files', '/api/task/history', '/api/task/turn-index', '/api/task/turns', '/api/task/run-stats', '/api/task/checklist', '/api/task/checklist/timeline', '/api/commands/analysis/turns', '/api/task/search',
         '/api/task/finished', '/api/task/shelved', '/api/workspace/live'].includes(url.pathname);
       if (reading) {
         queuedReads++;
@@ -1385,6 +1442,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
   // The address everyone uses: its thread answers reads and passes everything else to `server`, on a port of its own.
   let readThread: ReadThread | undefined;
   let starting = true;
+  let modelRefreshTimer: ReturnType<typeof setInterval> | undefined;
+  function refreshModels() {
+    void refreshConfiguredModelLists(root, context.agentInspection).catch(error => console.error('Cannot refresh agent model lists', error));
+  }
   let startupRecoveryDone = false;
   let writableServicesStarted = false;
   let serverBaseUrl = '';
@@ -1407,6 +1468,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
     if (writableServicesStarted) return;
     writableServicesStarted = true;
     runStartupRecovery();
+    if (options.scheduleModelRefresh !== false) {
+      refreshModels();
+      modelRefreshTimer = setInterval(refreshModels, 86_400_000);
+    }
     updates = monitorUpdates(root, {
       accepting: () => lifecycle.state === 'accepting',
       awayIn: () => presence.updateAwayIn(settingsReadable ? latestSettings : null),
@@ -1440,6 +1505,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         if (lifecycle.state === 'accepting') console.error('Run skill usage could not be saved', faultReason(error));
       });
     });
+    stopRunGitHistory = startRunGitImport(root, runGitSince, changes.log, orderedWrite);
     stopAnalysisWarm = warmAnalysisWhenIdle(analysis, () => lifecycle.state === 'accepting' && !queuedWrites && !queuedReads);
   }
   function close(): Promise<void> {
@@ -1450,12 +1516,14 @@ export async function startServer(root: string, port: number, options: ServerOpt
       await stopTelemetry?.();
       stopAnalysisWarm?.();
       await stopAnalysisTally?.();
+      await stopRunGitHistory?.();
       analysis.close();
       await firstRunSkills.close();
       await updates?.close();
       clearInterval(timer);
+      clearInterval(modelRefreshTimer);
+      await Promise.all([releaseModelLists(root), releaseVercelPricing(root)]);
       automationEngine?.close();
-      await context.bundleReviews?.close();
       await context.bundleRuntime?.close();
       recordLoopDelay(); loopDelay?.disable();
       releaseExecutionDemand();
@@ -1516,7 +1584,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       projection.checkCalendar(now);
       if (!migrationVerifying) {
       const settleDue = now - lastPeriodicSettle >= 30_000;
-      const executionDue = executionPrompt || !settling && (new RunEventImporter(runStore()).hasPublishedTail() || hasDueAutomationRun(runStore(), now));
+      const executionDue = executionPrompt || !settling && (new RunEventImporter(runStore()).hasPublishedTail() ||
+        hasDueAutomationRun(runStore(), now) || hasDueResume(runStore(), now));
       if (!settling && (settleDue || executionDue)) {
         executionPrompt = false;
         settling = lifecycle.run(async () => {

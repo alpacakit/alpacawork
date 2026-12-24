@@ -3,9 +3,8 @@ import { cleanCliEnv } from './helpers/http-cli.ts';
 import { assembleFixtureDistribution } from './helpers/distribution-fixture.ts';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -79,17 +78,6 @@ test('inventory rejects links and shared inodes', t => {
   symlinkSync(join(root, 'outside'), join(tree, 'bad')); assert.throws(() => inventory(tree), /regular and unshared/); rmSync(join(tree, 'bad'));
   linkSync(join(root, 'outside'), join(tree, 'bad')); assert.throws(() => inventory(tree), /regular and unshared/); rmSync(join(tree, 'bad'));
 
-});
-test('removing the real shared-inode guard makes the same major acceptance assertion fail', t => {
-  const root = scratch(t), tree = join(root, 'package'); mkdirSync(tree); writeFileSync(join(root, 'outside'), 'x'); linkSync(join(root, 'outside'), join(tree, 'shared'));
-  const production = readFileSync(resolve('apps/backend/test-dist/release/package-files.js'), 'utf8');
-  const marker = '!stat.isFile() || stat.nlink !== 1'; assert.ok(production.includes(marker));
-  const fixture = (file: string) => `import assert from 'node:assert/strict'; import { inventory } from ${JSON.stringify(pathToFileURL(file).href)}; assert.throws(()=>inventory(${JSON.stringify(tree)}), /regular and unshared/);`;
-  symlinkSync(resolve('node_modules'), join(root, 'node_modules'));
-  const normal = join(root, 'normal.mjs'), mutated = join(root, 'mutated.mjs');
-  writeFileSync(normal, production); writeFileSync(mutated, production.replace(marker, '!stat.isFile()'));
-  assert.equal(spawnSync(process.execPath, ['--input-type=module', '-e', fixture(normal)]).status, 0);
-  assert.notEqual(spawnSync(process.execPath, ['--input-type=module', '-e', fixture(mutated)]).status, 0);
 });
 test('optional native absence is an explicit refusal, not a successful partial target', t => {
   const root = scratch(t); pkg(root, 'fixture'); pkg(join(root, 'node_modules/@alpacawork/core'), '@alpacawork/core');

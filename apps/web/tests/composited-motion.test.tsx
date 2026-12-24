@@ -1,7 +1,8 @@
 import { useRef } from "react";
-import { render } from "@testing-library/react";
+import { render, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { clipFramedBox, flipTranslateY, glideFlowAround, glideFramedBox, growBack, growOut, shapeOf, useListMotion } from "@/lib/motion";
+import { clipFramedBox, flipTranslateY, glideFlowAround, glideFramedBox, growBack, growOut, shapeOf, useListMotion, useWidthMove } from "@/lib/motion";
+import { flushFrame } from "@/lib/scroll-hub";
 
 const LAYOUT_PROPS = new Set(["left", "top", "right", "bottom", "width", "height", "maxHeight", "marginBottom", "borderRadius"]);
 
@@ -248,6 +249,33 @@ describe("motion rules", () => {
     }
   });
 
+  test("less motion asked for: a frame round shorter words stays as wide as the longer ones until they have faded, then is narrow at once", () => {
+    const spy = installAnimateSpy(true);
+    try {
+      const line = document.createElement("div");
+      line.style.border = "1px solid rgb(0, 0, 0)";
+      document.body.append(line);
+      const place = { current: line };
+      const { rerender } = renderHook(({ words }) => useWidthMove(place, words), { initialProps: { words: "a long notice" } });
+      // Its width is read before the change is drawn, and again after it.
+      const widths = [300];
+      line.getBoundingClientRect = () => new DOMRect(0, 0, widths.shift() ?? 100, 32);
+      rerender({ words: "work" });
+      expect(spy.calls).toHaveLength(1);
+      expect(parseRingBounds(String(spy.calls[0]!.frames[0]!.clipPath))!.outer.right).toBeCloseTo(300, 0);
+      expect(spy.calls[0]!.options).toMatchObject({ easing: "step-end" });
+      // Longer words have their room at once.
+      spy.calls.length = 0;
+      line.getBoundingClientRect = () => new DOMRect(0, 0, 400, 32);
+      rerender({ words: "a longer notice" });
+      expect(spy.calls).toHaveLength(0);
+      expect(line.querySelector("[data-clip-frame]")).toBeNull();
+      line.remove();
+    } finally {
+      spy.restore();
+    }
+  });
+
   test("clipFramedBox hands an easing ground to its frame and back at once, so the ground never fades out and in", async () => {
     const spy = installAnimateSpy(false);
     try {
@@ -262,13 +290,21 @@ describe("motion rules", () => {
       expect([card.style.backgroundColor, card.style.transition]).toEqual(["transparent", "none"]);
       for (const call of spy.calls) call.finish();
       await grow!.finished;
-      expect([card.style.backgroundColor, card.style.transition]).toEqual(["rgb(80, 60, 40)", "background-color 150ms"]);
+      // It eases again only once it has been drawn with its ground back.
+      expect([card.style.backgroundColor, card.style.transition]).toEqual(["rgb(80, 60, 40)", "none"]);
+      // Handed over once more before that, it keeps the easing it had.
+      const again = clipFramedBox(card, { ...to, height: 120 }, to, { fromRadius: "6px", toRadius: "6px", duration: 120, easing: "ease-out" });
+      for (const call of spy.calls) call.finish();
+      await again!.finished;
+      flushFrame();
+      flushFrame();
+      expect(card.style.transition).toBe("background-color 150ms");
     } finally {
       spy.restore();
     }
   });
 
-  test("a glide that may stack runs on the compositor unless something else already moves the row", () => {
+  test("glides that stack on one row run on the compositor, each by a property of its own, until none is free", () => {
     const spy = installAnimateSpy(false);
     try {
       const row = document.createElement("div");
@@ -276,7 +312,9 @@ describe("motion rules", () => {
       const timing: KeyframeAnimationOptions = { duration: 120, composite: "add" };
       flipTranslateY(row, -40, timing);
       flipTranslateY(row, -20, timing);
-      expect(spy.calls.map(call => (call.options as KeyframeAnimationOptions).composite)).toEqual(["replace", "add"]);
+      flipTranslateY(row, -10, timing);
+      expect(spy.calls.map(call => [Object.keys((call.frames as Keyframe[])[0]!)[0], (call.options as KeyframeAnimationOptions).composite]))
+        .toEqual([["transform", "replace"], ["translate", "replace"], ["transform", "add"]]);
     } finally {
       spy.restore();
     }
@@ -498,7 +536,50 @@ describe("motion rules", () => {
 
       flow.cleanup();
       expect(tray.querySelector(":scope > [data-surface-edge]")).toBeNull();
+
+      // An outline drawn inside the box stops at the moving edge too: it is drawn by its own frame, over the content.
+      Object.assign(tray.style, { outlineStyle: "solid", outlineWidth: "1px", outlineOffset: "-1px", outlineColor: "rgb(100, 110, 120)" });
+      const outlined = glideFlowAround(body, { from: -60, to: 0 }, { duration: 180, easing: "ease-out" });
+      const rim = [...tray.querySelectorAll<HTMLElement>(":scope > [data-surface-edge]")].find(edge => Number(edge.style.zIndex) > 0);
+      expect((rim?.firstElementChild?.firstElementChild as HTMLElement | undefined)?.style.borderBottomWidth).toBe("1px");
+      expect(tray.style.outlineColor).toBe("transparent");
+      outlined.cleanup();
+      expect(tray.querySelector(":scope > [data-surface-edge]")).toBeNull();
+      expect(tray.style.outlineColor).toBe("rgb(100, 110, 120)");
       expect(card.querySelector(":scope > [data-surface-edge]")).toBeNull();
+      expectNoLayoutAnimations(spy.calls);
+    } finally {
+      spy.restore();
+    }
+  });
+
+  test("glideFlowAround skips siblings placed above or beside the folding element and glides only flow below it", () => {
+    const spy = installAnimateSpy(false);
+    try {
+      const card = document.createElement("div");
+      const head = document.createElement("div");
+      head.style.display = "grid";
+      const foot = document.createElement("div");
+      const turnTrigger = document.createElement("button");
+      const thumb = document.createElement("div");
+      const body = document.createElement("div");
+      head.append(foot, turnTrigger, thumb);
+      card.append(head, body);
+      document.body.append(card);
+
+      setBox(card, { left: 0, top: 100, width: 400, height: 300 });
+      setBox(head, { left: 0, top: 100, width: 400, height: 90 });
+      setBox(foot, { left: 0, top: 170, width: 400, height: 20 });
+      setBox(turnTrigger, { left: 300, top: 108, width: 64, height: 18 });
+      setBox(thumb, { left: 320, top: 140, width: 48, height: 32 });
+      setBox(body, { left: 0, top: 190, width: 400, height: 210 });
+
+      const flow = glideFlowAround(foot, { from: 0, to: -20 }, { duration: 180, easing: "ease-out" });
+
+      expect(flow.siblingGlides.map(glide => glide.element)).toEqual([body]);
+      expect(spy.calls.some(call => call.target === turnTrigger)).toBe(false);
+      expect(spy.calls.some(call => call.target === thumb)).toBe(false);
+      flow.cleanup();
       expectNoLayoutAnimations(spy.calls);
     } finally {
       spy.restore();

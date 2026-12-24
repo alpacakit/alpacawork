@@ -1,0 +1,91 @@
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { i18n, startI18n } from "@alpacawork/i18n";
+import { TestCoordinatorCard } from "./coordinator-card-fixture";
+import { servedTurn, setConversationState, SERVED, snapshotJson } from "./conversation-fixture";
+import { useConversation } from "../src/features/coordinator/coordinator";
+import { opening } from "../src/features/coordinator/read-boundary";
+import type { CoordinatorTurn } from "../src/data/coordinator";
+import { TestWorkspace, dto, logEntry, screenData, tree } from "./fixtures";
+
+const at = "2026-10-19T08:00:00.000Z";
+const turn = (id: string, extra: Partial<CoordinatorTurn>) => servedTurn("conversation-1", { id, at, ask: id, attachments: [],
+  status: "running", waiting: false, answer: null, answeredAt: null, seen: true, error: null, result: null, ...extra });
+const made = (id: string, message: string, extra: Parameters<typeof dto>[0] = {}) => dto({ id, title: `Title of ${id}`, state: "todo",
+  log: [logEntry({ at, actor: { kind: "main", provider: "screen", conversationId: "conversation-1", message } })], ...extra });
+
+beforeAll(() => startI18n());
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); setConversationState(useConversation.getInitialState()); });
+
+const wrote = (task: string, kind: "created" | "request_accepted", words?: string) => ({ task, record: `${task}-${kind}`, kind, toState: null, ...words ? { words } : {} });
+
+test("a message shows a slip for each Task it has told something while it works, and keeps the same slips under its answer", () => {
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response(snapshotJson(useConversation.getState().conversation)))));
+  const data = screenData(tree({ tasks: [made("T1", "ask"), made("T2", "added"), made("T3", "earlier")] }));
+  const mine = [wrote("T1", "created")], theirs = [wrote("T2", "created"), wrote("T2", "request_accepted", "Fix the margin.")];
+  const show = (status: CoordinatorTurn["status"], ours = mine) => {
+    const receipt = (writes: typeof mine) => status === "running" ? { written: writes } : { result: { writes, refused: [], automations: [] } };
+    const turns = [turn("ask", { status, ...(status === "succeeded" && { answer: "Done.", answeredAt: at }), ...receipt(ours) }),
+      turn("added", { status: "joined", into: "ask", ...receipt(theirs) })];
+    setConversationState({ conversation: { id: "conversation-1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: status === "running", admitted: {}, cancelled: [], turns },
+      open: true, expanded: true, opening: opening(turns) });
+  };
+  const list = () => document.querySelector<HTMLElement>('[data-coordinator-message="ask"] [data-coordinator-handoff]')!;
+  const rows = () => [...list().querySelectorAll<HTMLElement>("[data-handoff]")];
+  const says = () => rows().map(row => row.querySelector("[data-handoff-open-task]")!.previousElementSibling!.textContent + "|" + row.querySelector("[data-handoff-open-task]")!.textContent);
+  const gliding = () => list().querySelectorAll(".motion-safe\\:animate-plane-glide").length;
+  const sent = (task: string) => i18n.t("reader:turns.slip.to", { task });
+  show("running");
+  render(<TestWorkspace data={data}><TestCoordinatorCard /></TestWorkspace>);
+  // T1 is only created so far: nothing has been sent to it yet.
+  expect(says()).toEqual([`${sent("T2")}|Title of T2`]);
+  fireEvent.click(rows()[0]!.querySelector("[aria-expanded]")!);
+  expect(list().textContent).toContain("Fix the margin.");
+  const slip = rows()[0]!;
+  act(() => show("running", [...mine, wrote("T1", "request_accepted", "Print it.")]));
+  expect(says()).toEqual([`${sent("T1")}|Title of T1`, `${sent("T2")}|Title of T2`]);
+  expect(gliding()).toBe(2);
+  act(() => show("succeeded", [...mine, wrote("T1", "request_accepted", "Print it.")]));
+  expect(rows()[1]).toBe(slip);
+  expect(slip.querySelector("[aria-expanded]")!.getAttribute("aria-expanded")).toBe("true");
+  expect(list().compareDocumentPosition(document.querySelector("[data-ask-answer]")!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  expect(gliding()).toBe(0);
+});
+
+test("words coming in at work move the slips under them, never the work's line; standing on as the answer they move nothing", () => {
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response(snapshotJson(useConversation.getState().conversation)))));
+  // Laid out: the words 100px tall, over the slips.
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(() => document.querySelector("[data-working-words], [data-ask-answer]") ? 100 : 0);
+  vi.stubGlobal("DOMMatrixReadOnly", class { m42 = 0; });
+  const moved: [Element, Keyframe][] = [], own = (name: string) => Object.getOwnPropertyDescriptor(Element.prototype, name), native = { animate: own("animate"), getAnimations: own("getAnimations") };
+  Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
+  Object.defineProperty(Element.prototype, "animate", { configurable: true, writable: true, value(this: Element, frames: Keyframe[]) {
+    moved.push([this, frames[0]!]);
+    return { id: "", cancel() {}, finished: new Promise(() => {}), addEventListener() {} };
+  } });
+  try {
+    const base = screenData(tree({ tasks: [made("T1", "ask")] }));
+    const working = (words: string | null) => ({ ...base, info: { ...base.info, coordinatorWork: { conversation: "conversation-1", turn: "ask", run: "R1", name: null, latestStep: null, stepEvents: 0, stepsStarted: 0, words } } });
+    const writes = [wrote("T1", "request_accepted", "Print it.")];
+    const show = (extra: Partial<CoordinatorTurn>) => {
+      const turns = [turn("ask", extra)];
+      setConversationState({ conversation: { id: "conversation-1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: extra.status !== "succeeded", admitted: {}, cancelled: [], turns },
+        open: true, expanded: true, opening: opening(turns) });
+    };
+    const page = (words: string | null) => <TestWorkspace data={working(words)}><TestCoordinatorCard /></TestWorkspace>;
+    show({ written: writes });
+    const view = render(page(null));
+    const slips = document.querySelector("[data-coordinator-handoff]")!;
+    moved.length = 0;
+    view.rerender(page("Done."));
+    const words = document.querySelector("[data-working-words]")!.parentElement!;
+    expect(moved).toEqual([[slips, { transform: "translateY(-100px)" }], [words, { clipPath: "inset(0px 0px 100px 0px)" }], [words, { opacity: 0 }]]);
+    moved.length = 0;
+    act(() => show({ status: "succeeded", answer: "Done.", answeredAt: at, result: { writes, refused: [], automations: [] } }));
+    expect(document.querySelector("[data-ask-answer]")!.parentElement).toBe(words);
+    expect(moved.filter(([element]) => element === slips || element === words)).toEqual([]);
+  } finally {
+    for (const [name, had] of Object.entries(native)) if (had) Object.defineProperty(Element.prototype, name, had); else Reflect.deleteProperty(Element.prototype, name);
+    vi.restoreAllMocks();
+  }
+});

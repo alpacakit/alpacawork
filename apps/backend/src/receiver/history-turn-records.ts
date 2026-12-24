@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { eventOf, type ReadRunRecord, type RunId } from '@alpacawork/contract';
+import { eventOf, isSeatContinuation, type ReadRunRecord, type RunId } from '@alpacawork/contract';
 import { conversationChangesByRun, recordedConversationChanges, type ConversationChange } from '@alpacawork/contract/run';
 import { isRequestLog, type TaskLog } from '@alpacawork/raw';
 import type { StoredRequestFacts, StoredReturn } from '@alpacawork/runs';
@@ -8,7 +8,6 @@ import type { Boundary, HistoryTurnBoundaries } from './history-turn-boundaries.
 import type { TurnCauses, TurnRunChanges } from './history-turn-causes.js';
 import type { CoordinatorRunFact, RecordsReader } from './projection-contract.js';
 import { nameConversationReports } from './projected-records.js';
-import type { HistoryEvent } from './task-reads.js';
 import { requestRecipient } from './history-request-run.js';
 import { finishRecords } from './record-work.js';
 
@@ -165,7 +164,7 @@ export function* turnRecordSteps(records: RecordsReader, id: string, { boundarie
   }
   for (const request of requests.values()) {
     yield;
-    if (request.purpose === 'return_continuation' || request.deliveryState === 'aborted') continue;
+    if (isSeatContinuation(request.purpose) || request.deliveryState === 'aborted') continue;
     if (!jobOfRequest.has(request.id) && !request.runId)
       assign(request.id, request.taskId, turnOf(request.id, creator.get(request.id)?.id)?.turn.key, [request]);
   }
@@ -259,7 +258,7 @@ export function advanceTurnRuns(index: HistoryTurnRecords, records: RecordsReade
   };
   for (const boundary of boundaryChanges) {
     const turn = index.turns.get(boundary.key)!;
-    if (turn.boundary.result !== boundary.result || boundary.asks.some((ask, i) => ask !== turn.boundary.asks[i]))
+    if (turn.boundary.result !== boundary.result || turn.boundary.waiting !== boundary.waiting || boundary.asks.some((ask, i) => ask !== turn.boundary.asks[i]))
       invalid.turns.add(boundary.key);
     turn.boundary = boundary;
   }

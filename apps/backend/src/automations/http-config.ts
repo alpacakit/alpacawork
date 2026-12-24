@@ -17,7 +17,8 @@ export function safeSigningKey(input: string | undefined): string {
   if (input === undefined) return '';
   const encoded = input.slice('whsec_'.length), key = Buffer.from(encoded, 'base64');
   if (!input.startsWith('whsec_') || key.length < 24 || key.length > 64 || key.toString('base64').replace(/=+$/, '') !== encoded.replace(/=+$/, ''))
-    throw new Problem(PROBLEM_CODE.invalidInput, 'Enter a valid Standard Webhooks signing key');
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Enter a valid Standard Webhooks signing key', undefined,
+      { reason: { kind: 'automation_signing_key_invalid' } });
   return key.toString('base64');
 }
 

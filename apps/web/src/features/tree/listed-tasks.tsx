@@ -1,43 +1,42 @@
 import { useHomeAttention } from "@/features/automations/AttentionRows";
-import { latestFirst } from "./waiting";
-import { homeRowAt } from "@alpacawork/contract";
+import { type Listed, waitingAt, waitingKey, waitingRows } from "./waiting";
 import { useTitleKeys } from "@/features/forms/title-keys";
 import { turnKind } from "@/features/guide/guide-definition";
 import { countPageOpened } from "@/features/telemetry/count";
 import { useToday } from "@/state/clock";
-import { storedReaderTask, useCurrentReader, useViewStore } from "@/state/view-store";
-import { isEarlier, sectionDays, useSections } from "./section-fold";
+import { storedReaderTask, type TaskList, useCurrentReader, useViewStore } from "@/state/view-store";
+import { FIRST_DOING, sectionDays, useOpenWaitingRows, useSections } from "./section-fold";
 import { isDatedRead, subscribeReads } from '@/data/read-model';
 import type { ReadAssessment } from '@/data/read-model';
 import { rowTask } from '@/data/map';
-import { useCallback, useSyncExternalStore, useEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
+import { useCallback, useSyncExternalStore, useEffect, useMemo, useRef, type RefObject } from "react";
 import { useQueryClient, useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
 import type { TaskProjectedPageDTO, TaskPageRowDTO } from "@alpacawork/contract/control";
-import { useClosedCounts, useHomeList, useIsTaskRead, readerTask, useReadState, useTaskChildProgress, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
+import { useClosedCounts, useIsTaskRead, readerTask, useReadState, useTaskChildProgress, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
 import type { Task, WorkspaceInfo } from "@/data/types";
 import { pageRow } from "@/data/read-model";
+import { useHandedHome } from "@/features/coordinator/handed-home";
 import { homeTaskSection, pathTo, type TaskIndex, type TaskSection } from "@/domain/tasks";
-import { SECTION_MARK } from "./SectionHead";
 import { PageReadFailure, type PageRead, type ReadView } from "./PageReadFailure";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import type { TFunction } from "i18next";
 import type { HomeSection } from "@alpacawork/contract";
 
 export type HomeRow = WorkspaceInfo["home"][number];
-export type Listed = { task: Task; row: HomeRow | null; dated?: boolean };
 
-const waitingAt = ({ task, row }: Listed) => homeRowAt(row?.section ?? "review", task.ball, task.movedAt);
-
+/** Every row waiting for a look in view, read or not (the waiting section's count and empty check); unread notifications read use-unread-waiting. */
 export function useWaitingCount() {
-  const { counts } = useHomeList();
+  const { counts } = useHandedHome();
   return counts.error + counts.review + useHomeAttention();
 }
 
 /** Only a change of fold target concerns the list. Rows subscribe to their own selection. */
-function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: string, today: number) {
+function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: string) {
   const client = useQueryClient();
+  // Where the selected In progress row stood when it was selected: the list reorders as tasks move, and that alone opens no fold.
+  const doing = useRef<{ id: string; fold: "doing" | "doing/rest" } | null>(null);
   return useSyncExternalStore(useCallback((notify: () => void) => {
     const view = useViewStore.subscribe(notify);
     const reads = subscribeReads(client, notify);
@@ -48,19 +47,25 @@ function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: st
     const row = rows.find(row => row.taskId === id);
     const task = readerTask(client, root, id) ?? index.byId.get(id);
     const section = homeTaskSection(row?.section, task?.state);
-    return section === "review" && task && row && isEarlier(waitingAt({ task, row }), today) ? "review/earlier" : section;
+    // The waiting section never folds; a row of it holding several tasks opens on its own (useOpenWaitingRows).
+    if (section !== "doing" || !row) { doing.current = null; return section === "review" ? undefined : section; }
+    if (doing.current?.id !== id) {
+      const first = rows.filter(row => row.section === "doing").slice(0, FIRST_DOING);
+      doing.current = { id, fold: first.includes(row) ? "doing" : "doing/rest" };
+    }
+    return doing.current.fold;
   });
 }
 
-export function useListedTasks(mode: "inbox" | "other") {
-  const home = useHomeList();
+export function useListedTasks(mode: TaskList) {
+  const home = useHandedHome();
   useEffect(() => { if (home.rows.length) countPageOpened(); }, [home.rows.length]);
   const index = useTaskIndex();
   const closedCounts = useClosedCounts();
   const root = useWorkspaceInfo(info => info.root);
   const project = useViewStore(state => state.project);
   const today = new Date(useToday()).setHours(23, 59, 59, 999);
-  const target = useSelectedSection(home.rows, index, root, today);
+  const target = useSelectedSection(home.rows, index, root);
   const { openSections, toggleSection } = useSections(target);
   const doneOpen = mode === "other" && openSections.done;
   const finishedOptions = resources.finished(root, null, project);
@@ -89,16 +94,22 @@ export function useListedTasks(mode: "inbox" | "other") {
     }
     // Keep the original row for its reason icon, even in the combined waiting section.
     const { error, ...sections } = listed;
-    return { ...sections, review: latestFirst([error, sections.review], waitingAt) };
+    return { ...sections, review: [...error, ...sections.review] };
   }, [home.rows, index.byId, finishedPageIds, finishedRows, finishedDated]);
-  const reviewDays = useMemo(() => sectionDays(bySection.review, waitingAt, today), [bySection.review, today]);
-  return { bySection, reviewDays, finished, finishedRead, home, index, closedCounts, openSections, toggleSection };
+  // Each row stands at the time of its newest task, the first it holds.
+  const reviewRows = useMemo(() => waitingRows(bySection.review), [bySection.review]);
+  const reviewDays = useMemo(() => sectionDays(reviewRows, ([newest]) => waitingAt(newest!), today), [reviewRows, today]);
+  const shared = useMemo(() => new Map(reviewRows.filter(row => row.length > 1).flatMap(row => row.map(({ task }) => [task.id, waitingKey(task)]))), [reviewRows]);
+  // Only a task in one of these rows concerns the list: going on among the others repaints nothing here.
+  const reading = useViewStore(state => { const id = storedReaderTask(state); return id && shared.has(id) ? id : null; });
+  const { openRows, toggleRow } = useOpenWaitingRows(shared.get(reading ?? ""), reading);
+  return { bySection, reviewDays, openRows, toggleRow, finished, finishedRead, home, index, closedCounts, openSections, toggleSection };
 }
 
-export function PageTail({ page, read, root, style }: { page: PageRead; read: ReadView; root: RefObject<HTMLDivElement | null>; style?: CSSProperties }) {
+export function PageTail({ page, read, root }: { page: PageRead; read: ReadView; root: RefObject<HTMLDivElement | null> }) {
   const sentinel = useRef<HTMLDivElement>(null);
   usePageSentinel(sentinel, page, root);
-  return <div ref={sentinel} data-page-tail style={style} className="sticky left-0 min-h-2 text-xs text-muted">
+  return <div ref={sentinel} data-page-tail className="sticky left-0 min-h-2 text-xs text-muted">
     {(page.isPending && page.isFetching || page.isFetchingNextPage) && <RegionSkeleton shape="rows" />}
     <PageReadFailure page={page} read={read} />
   </div>;
@@ -125,10 +136,6 @@ function usePageTasks(data: InfiniteData<TaskProjectedPageDTO> | undefined, asse
   }, [data, display]);
 }
 
-/** A section's colour, on the small square before its name (system.md: the name itself is in ink), so every name starts on one line. */
-export const TASK_SECTION_MARK = { review: SECTION_MARK.review, awaited: SECTION_MARK.muted, held: SECTION_MARK.muted,
-  doing: SECTION_MARK.working, todo: SECTION_MARK.todo, done: SECTION_MARK.done } satisfies Record<TaskSection, string>;
-
 export function sectionName(t: TFunction<"tree">, section: TaskSection) {
   return { doing: t("home.running"), review: t("home.turn"), awaited: t("home.awaited"), held: t("home.held"), todo: t("home.todo"), done: t("home.finished") }[section];
 }
@@ -140,7 +147,7 @@ export function sectionTops(rows: readonly Listed[], index: TaskIndex) {
 }
 
 /** A node's task as its row in the home list is drawn: with the section the row is listed in. */
-const listedTask = ({ task, row }: Listed): Task => row ? { ...task, homeRow: row } : task;
+export const listedTask = ({ task, row }: Listed): Task => row ? { ...task, homeRow: row } : task;
 
 /** Opens a task from the task list, leaving any non-task face so the task screen takes center stage. */
 export function openListedTask(id: string) {

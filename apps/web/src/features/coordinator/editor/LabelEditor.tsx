@@ -12,7 +12,7 @@ import { Fragment, Slice } from '@tiptap/pm/model';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { useTranslation } from 'react-i18next';
 import { userTurn } from '@alpacawork/contract';
-import { Button, HEAD_MARK } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Message } from '@/components/ui/message';
 import { TaskIcon } from '@/components/ui/state-label';
@@ -23,9 +23,10 @@ import { currentReader, useCurrentReader } from '@/state/view-store';
 import { useEscapeLayer, ESCAPE_LAYER } from '@/lib/escape-layer';
 import { useCloseOnPhoneBack } from '@/lib/close-on-back';
 import { useSurfaceDocument } from '@/lib/surface';
+import { bringIntoRow, useScrollMore } from '@/lib/scroll-more';
 import { cn } from '@/lib/utils';
 import { formatTask, taskTokens, TASK_TRIGGERS, SKILL_TRIGGERS } from './wire';
-import { parseDocument, draftDocument, type Document } from './document';
+import { parseDocument, draftDocument, type AutomationBadge } from './document';
 import { useDraftStore } from '@/features/forms/draft-store';
 import { draftPlaceholder } from './draft-placeholder';
 import { atomSurface, labelView, type LabelProps } from './atom-surface';
@@ -47,10 +48,9 @@ import { afterAtom, changeInputDraft, currentInputDraftDocument, currentInputDra
 import { VOICE_TRANSACTION } from '@/features/reader/VoiceInput';
 import { resolveReference, taskAtAddress } from '@/domain/tasks';
 import { skillsUnverified, type SkillCatalog } from './skills';
-import { useProjectMarks } from '@/data/project-marks';
 import { SNIPPET_MARK, SNIPPET_MARKS, type Snippet } from '@alpacawork/contract';
 import { callsSnippet, categoriesOf, ENDS_STATEMENT, findSnippets, inUseOrder } from '@/domain/snippets';
-import { NewMark, SnippetFace, useSnippetExample } from '@/features/snippets/SnippetFace';
+import { SNIPPET_COLUMNS, SnippetFace, useSnippetExample } from '@/features/snippets/SnippetFace';
 import { useConversation, type FocusAt } from '../coordinator';
 import { useSnippetMarks, useSnippets } from '@/data/snippets';
 import { openSettings } from '@/state/dialog-store';
@@ -85,8 +85,8 @@ function AnswerBadge({ node, editor, getPos }: LabelProps) {
   />;
 }
 /** The automation the draft is about: its face and its own way out. */
-function AutomationBadge({ node, editor, getPos }: LabelProps) {
-  return <AutomationLabelView id={String(node.attrs.id)} name={String(node.attrs.name)} remove={() => removeLabel(editor, getPos)} />;
+function AutomationBadgeLabel({ node, editor, getPos }: LabelProps) {
+  return <AutomationLabelView {...node.attrs as AutomationBadge} remove={() => removeLabel(editor, getPos)} />;
 }
 const SkillAvailability = createContext<SkillCatalog | null>(null);
 function SkillBadge({ node }: LabelProps) {
@@ -106,7 +106,7 @@ const TaskLabel = labelNode('taskLabel', { id: '', title: '' }, TaskBadge, a => 
 const AnswerLabel = labelNode('answerLabel', { question: '', task: '', n: '', name: '', answer: '' }, AnswerBadge, a => `${a.task} ${a.answer}`);
 const ReplyNode = labelNode('replyLabel', { id: '', answeredAt: '' }, ReplyBadge, () => '');
 const SkillLabel = labelNode('skillLabel', { name: '', invocation: '/' }, SkillBadge, a => `${a.invocation}${a.name}`);
-const AutomationNode = labelNode('automationLabel', { id: '', name: '' }, AutomationBadge, a => a.id);
+const AutomationNode = labelNode('automationLabel', { id: '', name: '', run: null }, AutomationBadgeLabel, a => a.id);
 
 export const composing = (event: KeyboardEvent, view?: EditorView) => !!view?.composing || isComposingKey(event);
 // Tiptap's Mac Ctrl+A/E move to the textblock's ends, skipping hardBreaks.
@@ -172,7 +172,7 @@ function typedTasks(lookup: (id: string) => { id: string; title: string } | unde
 type Item = { id: string; label: ReactNode; apply: (editor: Editor, range: { from: number; to: number }) => void; project?: { name: string }; snippet?: Snippet };
 type MenuKind = 'task' | 'skill' | 'snippet';
 /** What a list holds. The ; list: the categories of what is typed, and the one it is narrowed to (null: all). */
-type Found = { items: Item[]; categories?: string[]; category?: string | null };
+type Found = { items: Item[]; skillLimitReached?: boolean; categories?: string[]; category?: string | null };
 /** `index` is -1 while nothing is chosen, so Enter is the input's. `called`: its mark is first or after a space. */
 type Menu = Found & { key: PluginKey; kind: MenuKind; query: string; called: boolean; index: number; pick: (item: Item) => void };
 /** Whether an open list is being chosen from, so the keys are its; one only offering is the input's to write past. */
@@ -199,7 +199,7 @@ const toCaret: typeof findSuggestionMatch = ({ char, $position }) => {
   return at < 0 ? null : { range: { from: $position.pos - text.length + at, to: $position.pos }, query: text.slice(at + 1), text: text.slice(at) };
 };
 const fold = (s: string) => s.normalize('NFKC').toLowerCase();
-function suggestions(kind: MenuKind, char: string, find: (query: string, called: boolean, category: string | null) => Found | null, show: (menu: Menu | null) => void, current: () => Menu | null) {
+function suggestions(kind: MenuKind, char: string, find: (query: string, called: boolean, category: string | null, doc: EditorView['state']['doc']) => Found | null, show: (menu: Menu | null) => void, current: () => Menu | null) {
   const key = new PluginKey(`${kind}-${char}`);
   return Extension.create({ name: `${kind}-${char}`, addProseMirrorPlugins() {
     return [Suggestion<Item>({ editor: this.editor, char, pluginKey: key, allowedPrefixes: null, ...MARKS[kind].punctuation ? { allowSpaces: true, findSuggestionMatch: toCaret } : {},
@@ -210,7 +210,7 @@ function suggestions(kind: MenuKind, char: string, find: (query: string, called:
         // Another mark's list, opened further on, is not this one's to close.
         const hide = () => { if (current()?.key === key) show(null); };
         const open = (p: { editor: Editor; range: { from: number }; query: string; command: (item: Item) => void }, before: Menu | null) => {
-          const called = !/\S/.test(justBefore(p.editor.state.doc, p.range.from)), found = find(p.query, called, before?.category ?? null);
+          const called = !/\S/.test(justBefore(p.editor.state.doc, p.range.from)), found = find(p.query, called, before?.category ?? null, p.editor.state.doc);
           if (!found) return hide();
           const menu = { kind, query: p.query, called, ...found };
           show({ ...menu, key, index: firstChoice({ ...menu, kept: before?.items[before.index]?.id }), pick: item => p.command(item) });
@@ -227,7 +227,7 @@ function suggestions(kind: MenuKind, char: string, find: (query: string, called:
             if (menu.categories?.length && menu.called) {
               const all = [null, ...menu.categories], at = all.indexOf(menu.category ?? null) + step;
               if (at < 0) return false;
-              const found = find(menu.query, menu.called, all[Math.min(at, all.length - 1)]!);
+              const found = find(menu.query, menu.called, all[Math.min(at, all.length - 1)]!, view.state.doc);
               if (found) show({ ...menu, ...found, index: firstChoice({ ...menu, ...found }) }); return true;
             }
             const index = sideways(menu.items, menu.index, step);
@@ -240,6 +240,23 @@ function suggestions(kind: MenuKind, char: string, find: (query: string, called:
       },
     })];
   } });
+}
+/**
+ * What the input's #, / and ; buttons have under way in an editor: the list now open and how to close it, and the mark the
+ * button that opened it typed. Pressing a button again takes that mark back with its list, while the document is as the
+ * button left it; a list closed any other way leaves the mark in the input.
+ */
+type Triggered = { list?: { kind: MenuKind; close: () => void }; typed?: { doc: EditorView['state']['doc']; from: number; to: number } };
+const triggered = new WeakMap<Editor, Triggered>();
+function triggerState(editor: Editor): Triggered {
+  let state = triggered.get(editor);
+  if (!state) triggered.set(editor, state = {});
+  return state;
+}
+const triggerKind = (char: string): MenuKind => char === '#' ? 'task' : char === '/' ? 'skill' : 'snippet';
+/** Takes out the mark a button typed. Later than its list's close: that is told from within the editor's update. */
+function takeBackMark(editor: Editor, typed: Triggered['typed']) {
+  if (typed) queueMicrotask(() => { if (!editor.isDestroyed && editor.state.doc === typed.doc) editor.commands.deleteRange(typed); });
 }
 const insert = (type: string, attrs: Record<string, unknown>) => (editor: Editor, range: { from: number; to: number }) => editor.chain().focus().insertContentAt(range, labelContent(type, attrs)).run();
 
@@ -299,7 +316,15 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
   const lastSyncedDoc = useRef<string | undefined>(undefined);
   // What the ; list saw is written as it closes, so its dots stay while it is open.
   const marks = useSnippetMarks();
-  const show = (m: Menu | null) => { if (m?.kind !== 'snippet') marks.close(); menuRef.current = m; setMenu(m); };
+  const show = (m: Menu | null) => {
+    const was = menuRef.current, field = editorRef.current;
+    if (m?.kind !== 'snippet') marks.close();
+    menuRef.current = m; setMenu(m);
+    if (!field) return;
+    const state = triggerState(field);
+    state.list = m ? { kind: m.kind, close: () => { exitSuggestion(field.view, m.key); show(null); } } : undefined;
+    if (was && !m) state.typed = undefined;
+  };
   // What was typed narrows the list. The projects lead it, as a row of their labels; of the tasks left, the one
   // the detail panel shows comes first, then the rest in their order.
   const projectItems = (query: string): Item[] => {
@@ -315,9 +340,16 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       return { id: task.id, apply: insert('taskLabel', { id: task.id, title: task.title }), label: <><TaskIcon task={task} className="size-4" /><span className="flex-none text-muted">{task.id}</span><span className="min-w-0 flex-1 truncate">{task.title}</span></> };
     })];
   };
-  const skillItems = (query: string): Item[] => {
+  const skillItems = (query: string, doc: EditorView['state']['doc']): Found => {
+    const { catalog } = latest.current;
+    let selected = 0;
+    if (catalog.skillLimit !== undefined) {
+      doc.descendants(node => { if (node.type.name === SkillLabel.name) selected++; });
+      if (selected >= catalog.skillLimit) return { items: [], skillLimitReached: true };
+    }
     const foldedQuery = fold(query);
-    return (latest.current.catalog.status === 'ready' ? latest.current.catalog.skills : []).filter(skill => fold(`${skill.name} ${skill.description}`).includes(foldedQuery)).map(skill => ({ id: skill.name, apply: insert('skillLabel', skill), label: <><span className="flex flex-none items-center gap-1.5 font-medium"><UseMark kind="skill" />{skill.name}</span><span className="min-w-0 flex-1 truncate text-muted">{skill.description}</span></> }));
+    const items = (catalog.status === 'ready' ? catalog.skills : []).filter(skill => fold(`${skill.name} ${skill.description}`).includes(foldedQuery)).map(skill => ({ id: skill.name, apply: insert('skillLabel', skill), label: <><span className="flex flex-none items-center gap-1.5 font-medium"><UseMark kind="skill" />{skill.name}</span><span className="min-w-0 flex-1 truncate text-muted">{skill.description}</span></> }));
+    return { items, skillLimitReached: false };
   };
   const foundSnippets = (query: string, called: boolean, wanted: string | null): Found | null => {
     const { saved, example } = latest.current, all = findSnippets(saved?.length === 0 ? [example] : inUseOrder(saved ?? []), query, !called), named = categoriesOf(all);
@@ -328,7 +360,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
     return { categories: category !== null || named.length > 1 ? named : [], category, items: all.filter(each => category === null || each.category === category).map(snippet => ({ id: snippet.id, snippet,
       // Counted before it goes in: putting it in closes the list, and that writes what the list saw.
       apply: (editor, range) => { if (snippet !== example) marks.used(snippet.id); insertSnippet(snippet)(editor, range); },
-      label: <><NewMark snippet={snippet} className="left-1.5" shown={marks.shown} /><SnippetFace snippet={snippet} />{snippet === example && <span data-snippet-example className="flex-none text-xs text-muted">{t('input.snippetExampleMark')}</span>}</> })) };
+      label: <><SnippetFace snippet={snippet} shown={marks.shown} />{snippet === example && <span data-snippet-example className="flex-none text-xs text-muted">{t('input.snippetExampleMark')}</span>}</> })) };
   };
   const narrowTo = (menu: Menu, category: string | null) => {
     const found = foundSnippets(menu.query, menu.called, category);
@@ -340,7 +372,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
   }, [saved]);
   useEffect(() => {
     const current = menuRef.current;
-    if (current?.kind === 'skill') show({ ...current, items: skillItems(current.query), index: 0 });
+    if (editor && current?.kind === 'skill') show({ ...current, ...skillItems(current.query, editor.state.doc), index: 0 });
   }, [catalog]);
   useEffect(() => {
     const current = menuRef.current;
@@ -380,7 +412,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
         },
       }) }),
       ...TASK_TRIGGERS.map(char => suggestions('task', char, query => ({ items: taskItems(query) }), show, () => menuRef.current)),
-      ...SKILL_TRIGGERS.map(char => suggestions('skill', char, query => ({ items: skillItems(query) }), show, () => menuRef.current)),
+      ...SKILL_TRIGGERS.map(char => suggestions('skill', char, (query, _called, _category, doc) => skillItems(query, doc), show, () => menuRef.current)),
       ...SNIPPET_MARKS.map(char => suggestions('snippet', char, foundSnippets, show, () => menuRef.current)),
       snippetPlaceholderKeys(() => chosenFrom(menuRef.current)),
       Extension.create({ name: 'voicePreview', addProseMirrorPlugins: () => [new Plugin({ props: { decorations: state => {
@@ -537,7 +569,9 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       // Its own window's nodes too (picture-in-picture), so no instanceof of this window's classes.
       const target = event.target as globalThis.Node | null;
       const opens = !!(target as Partial<globalThis.Element> | null)?.closest && pressOpensRow(target as globalThis.Element);
-      if (target && !opens && !list.current?.contains(target) && !frame.current?.contains(target)) closeMenu();
+      // A mark button deals with the open list by its click (typeTrigger).
+      const button = !!(target as Partial<globalThis.Element> | null)?.closest?.('[data-input-trigger]');
+      if (target && !opens && !button && !list.current?.contains(target) && !frame.current?.contains(target)) closeMenu();
     };
     at.addEventListener('pointerdown', away, true);
     return () => at.removeEventListener('pointerdown', away, true);
@@ -554,8 +588,29 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
     place(); view.addEventListener('resize', place); at.addEventListener('scroll', place, true);
     return () => { view.removeEventListener('resize', place); at.removeEventListener('scroll', place, true); };
   }, [!!menu, menu?.items.length, at]);
-  useEffect(() => { list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [menu?.index]);
-  useEffect(() => { list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [menu?.category]);
+  const [chipRow, setChipRow] = useState<HTMLDivElement | null>(null);
+  const moreChips = useScrollMore(chipRow);
+  const showChip = (row: HTMLElement, chip: Element) => {
+    const fade = parseFloat(at.defaultView!.getComputedStyle(row).scrollPaddingInlineStart) || 0;
+    const clear = Math.min(fade + 4, Math.max(0, (row.clientWidth - chip.getBoundingClientRect().width) / 2));
+    bringIntoRow(row, chip, clear);
+  };
+  useEffect(() => {
+    const selected = list.current?.querySelector('[role="option"][aria-selected="true"]');
+    if (!selected) return;
+    if (chipRow?.contains(selected)) showChip(chipRow, selected);
+    selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [menu?.index, menu?.kind, chipRow]);
+  useEffect(() => {
+    const selected = chipRow?.querySelector('[aria-pressed="true"]');
+    if (chipRow && selected) showChip(chipRow, selected);
+  }, [menu?.category, chipRow]);
+  const chipRowProps = {
+    ref: setChipRow,
+    'data-more': moreChips,
+    className: "scroll-more-x flex gap-1.5 overflow-x-auto px-2 py-1 [scrollbar-width:none]",
+    onFocus: (event: React.FocusEvent<HTMLDivElement>) => showChip(event.currentTarget, event.target),
+  };
   useLayoutEffect(() => {
     const root = editor?.view.dom.closest('[data-label-editor]');
     return () => { if (root) stopChipMotion(root); };
@@ -566,35 +621,33 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       <SkillAvailability value={catalog}><EditorContent editor={editor} className="col-start-1 row-start-1 min-w-0" /></SkillAvailability>
       <div ref={labelLayer} data-label-layer className={LABEL_LAYER_CLASS} />
     </div>
-    {menu && createPortal(<div ref={list} role="listbox" aria-label={menuName[menu.kind]} style={position} onMouseDown={e => e.preventDefault()} className={cn('fixed z-(--layer-popover) rounded-md border border-lit-line bg-raised py-1 text-sm text-ink shadow-float', menu.kind === 'snippet' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto')}>
+    {menu && createPortal(<div ref={list} role="listbox" aria-label={menuName[menu.kind]} style={position} onMouseDown={e => e.preventDefault()} className={cn('fixed z-(--layer-popover) rounded-box border border-lit-line surface-raised p-1 text-sm text-ink shadow-float', menu.kind === 'snippet' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto')}>
       {/* The snippets' head holds the gear's whole 32px circle: 4px clear of the list's edge above and right and of
           the first row below, its name centred on it. */}
-      <div className={cn('flex flex-none items-center justify-between gap-3 px-3 text-xs text-muted', menu.kind === 'snippet' ? 'pb-1' : 'py-1')}>{menuName[menu.kind]}
+      <div className={cn('flex flex-none items-center justify-between gap-3 px-2 text-xs text-muted', menu.kind === 'snippet' ? 'pb-1' : 'py-1')}>{menuName[menu.kind]}
         {/* The gear that opens the snippets in Settings, as the gear in other heads opens theirs. */}
-        {menu.kind === 'snippet' && <Button variant="ghost" size="icon" data-manage-snippets aria-label={t('input.snippetsManage')} title={t('input.snippetsManage')}
-          onClick={() => manageSnippets(menu)} className={cn(HEAD_MARK, '-mr-2 text-muted hover:text-ink')}><Icon name="settings" className="size-3.5" /></Button>}</div>
-      {!menu.items.length && (menu.kind === 'skill' && catalog.status !== 'ready'
-        ? <Message tone="caution" size="line" live className="px-3 py-2" title={skillsUnverified(t, catalog)} />
+        {menu.kind === 'snippet' && <Button variant="quiet" size="icon" data-manage-snippets aria-label={t('input.snippetsManage')} title={t('input.snippetsManage')}
+          onClick={() => manageSnippets(menu)} className="-mr-2"><Icon name="settings" className="size-3.5" /></Button>}</div>
+      {!menu.items.length && (menu.kind === 'skill' && (menu.skillLimitReached || catalog.status !== 'ready')
+        ? <Message tone="caution" size="line" live className="px-3 py-2" title={menu.skillLimitReached ? t('input.skillLimitReached') : skillsUnverified(t, catalog)} />
         : menu.kind === 'snippet' && !saved && !snippets.isError ? <Message tone="waiting" size="line" live className="px-3 py-2" title={t('loading')} />
         : menu.kind === 'snippet' && !saved ? <Message tone="caution" size="line" live className="px-3 py-2" title={t('input.snippetsUnread')} />
         : <Message tone="empty" size="line" live icon="search" className="px-3 py-2" title={t('input.noMatches')} />)}
       {/* The projects lead the list as one row of their labels, scrolled sideways, its far end faded when more follow. */}
-      {menu.items.some(item => item.project) && <div role="group" aria-label={t('input.projects')} data-project-row
-        className="flex gap-1.5 overflow-x-auto border-b border-line px-3 pt-0.5 pb-2 [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)]">
+      {menu.items.some(item => item.project) && <div className="border-b border-line pb-1">
+        <div role="group" aria-label={t('input.projects')} data-project-row {...chipRowProps}>
         {menu.items.map((item, index) => item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} title={item.id} onClick={() => menu.pick(item)}
-          className={cn('inline-flex flex-none items-center gap-1.5 rounded-sm border border-line px-2 py-1 pointer-coarse:min-h-10', index === menu.index && 'border-muted bg-hover')}>{item.label}</button>)}
-        <span aria-hidden="true" className="w-6 flex-none" />
+          className="inline-flex flex-none items-center gap-1.5 rounded-control border border-line min-h-(--control) px-2 py-1 aria-selected:border-muted aria-selected:bg-tint pointer-coarse:min-h-10">{item.label}</button>)}
+        </div>
       </div>}
       {/* The ; list's rows scroll between its name and its categories. These stand by the input, so narrowing the list does not move them. */}
-      <div className={menu.kind === 'snippet' ? 'grid max-h-84 min-h-0 grid-cols-[fit-content(9rem)_minmax(0,1fr)_auto] overflow-y-auto' : 'contents'}>
-      {menu.items.map((item, index) => !item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} onClick={() => menu.pick(item)} className={cn('w-full items-center gap-2 px-3 py-1.5 text-left pointer-coarse:min-h-11', menu.kind === 'snippet' ? 'relative col-span-full grid grid-cols-subgrid' : 'flex', index === menu.index && 'bg-hover')}>{item.label}{menu.kind === 'task' && item.id === viewing && <span data-viewing className="flex-none text-xs text-muted">{t('input.viewing')}</span>}</button>)}
+      <div className={menu.kind === 'snippet' ? cn('grid max-h-84 min-h-0 overflow-y-auto', SNIPPET_COLUMNS) : 'contents'}>
+      {menu.items.map((item, index) => !item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} onClick={() => menu.pick(item)} className={cn('min-h-(--control) w-full items-center gap-2 rounded-control px-2 py-1.5 text-left aria-selected:bg-tint pointer-coarse:min-h-11', menu.kind === 'snippet' ? 'col-span-full grid grid-cols-subgrid' : 'flex')}>{item.label}{menu.kind === 'task' && item.id === viewing && <span data-viewing className="flex-none text-xs text-muted">{t('input.viewing')}</span>}</button>)}
       </div>
-      {!!menu.categories?.length && <div className="mt-1 flex-none border-t border-line pt-2 pb-1">
-        <div role="group" aria-label={t('input.snippetCategories')} data-snippet-categories
-          className="flex scroll-px-8 gap-1.5 overflow-x-auto px-3 [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)]">
+      {!!menu.categories?.length && <div className="mt-1 flex-none border-t border-line pt-1">
+        <div role="group" aria-label={t('input.snippetCategories')} {...chipRowProps}>
           {[null, ...menu.categories].map(name => <button key={name ?? ''} type="button" dir="auto" aria-pressed={menu.category === name} onClick={() => narrowTo(menu, name)}
-            className={cn('max-w-[12em] flex-none truncate rounded-sm border border-line px-2 py-1 pointer-coarse:min-h-10', menu.category === name && 'border-muted bg-hover')}>{name ?? t('input.snippetsAll')}</button>)}
-          <span aria-hidden="true" className="w-6 flex-none" />
+            className="max-w-[12em] flex-none truncate rounded-control border border-line px-2 py-1 aria-pressed:border-muted aria-pressed:bg-tab-shown pointer-coarse:min-h-10">{name ?? t('input.snippetsAll')}</button>)}
         </div>
       </div>}
     </div>, at.body)}
@@ -602,6 +655,17 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
 }
 export function typeTrigger(editor: Editor | null, char: '#' | '/' | typeof SNIPPET_MARK) {
   if (!editor || !editor.isEditable) return;
-  const before = justBefore(editor.state.doc, editor.state.selection.from);
+  const state = triggerState(editor), open = state.list;
+  if (open) {
+    const typed = state.typed;
+    open.close();
+    takeBackMark(editor, typed);
+    // Its own list open, the button only closes it; another's goes first.
+    if (open.kind === triggerKind(char)) editor.commands.focus();
+    else queueMicrotask(() => typeTrigger(editor, char));
+    return;
+  }
+  const { from } = editor.state.selection, before = justBefore(editor.state.doc, from);
   editor.chain().focus().insertContent(`${(char === SNIPPET_MARK ? /\S/ : INSIDE_WORD).test(before) ? ' ' : ''}${char}`).run();
+  state.typed = { doc: editor.state.doc, from, to: editor.state.selection.from };
 }

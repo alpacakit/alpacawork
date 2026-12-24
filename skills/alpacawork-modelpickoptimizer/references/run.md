@@ -71,7 +71,7 @@ Read the records first; trials are paid for after. If the records alone settle a
 
 ## Report
 
-Draft the report and the question with the skill the policy names for that purpose, or an available one such as askmeclearly. Use the plain terms of a system report in the user's language (requirements, evaluation, verification, token usage), not spoken phrases. Only these parts, in this order, each entry one line. Write all of them to `report.md` in the task folder; where the task report is shorter than that, keep parts 1 to 5 in it and link the file for the rest:
+Draft the report and the question with the skill the policy names for that purpose, or an available one such as alpacawork-betterreport. Use the plain terms of a system report in the user's language (requirements, evaluation, verification, token usage), not spoken phrases. Only these parts, in this order, each entry one line. Write all of them to `report.md` in the task folder; where the task report is shorter than that, keep parts 1 to 5 in it and link the file for the rest:
 
 1. **Conclusion**: what one can say of the lighter setting and of its faults, on how many cases, whether a rule change is proposed, the rule for proposing one, and what applies until then.
 2. **Overview**, a table: the hypothesis (aim, expected saving, what would end it); what was done; the baseline (model and effort); the candidate (model and effort); the evaluator (model and effort, and that it did not know whose result was whose).

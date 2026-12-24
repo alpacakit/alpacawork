@@ -2,7 +2,7 @@
 
 ## Volver a abrir la pantalla
 
-La URL de la pantalla (con la forma `http://127.0.0.1:43127/`) no cambia aunque cierres el navegador o reinicies el PC. Guárdala en marcadores o instálala como app: en Chrome o Edge con “Instalar” en “Configuración (el engranaje) → App y teléfono”; en Safari en un Mac con “Archivo → Añadir al Dock” en el menú (macOS Sonoma o posterior).
+La URL de la pantalla (con la forma `http://127.0.0.1:43127/`) no cambia aunque cierres el navegador o reinicies el PC. Guárdala en marcadores.
 
 Si olvidaste la URL, ejecuta `alpacawork open` en una terminal y la pantalla se abrirá en el navegador. Donde no se puede abrir un navegador, como en un PC al que te conectas por SSH, el comando muestra la URL y cómo abrirla.
 
@@ -42,7 +42,7 @@ Detener el servidor no detiene el trabajo de las IA en marcha. Para detener el t
 
 ## Actualizar
 
-Cuando sale una versión nueva, aparece una marca en la configuración (el engranaje). Abre la configuración, pulsa “Actualizar” y vuelve a pulsar “Actualizar” en la pantalla de confirmación. Cuando termine y aparezca “Recargar”, púlsalo.
+Cuando sale una versión nueva, aparece una marca en el icono de menú junto al nombre del proyecto, arriba a la izquierda, y en “Configuración” dentro del menú. Abre “Configuración”, pulsa “Actualizar” y vuelve a pulsar “Actualizar” en la pantalla de confirmación. Cuando termine y aparezca “Recargar”, púlsalo.
 
 - Las IA que estén trabajando siguen sin detenerse. No se puede volver a la versión anterior.
 - En las versiones en que aparece “Copiar instrucción de pausa” en lugar de “Actualizar”, la actualización se instala cuando se han detenido las IA que estaban trabajando. Envía en el cuadro de texto la instrucción copiada, actualiza cuando las IA se detengan y después pide “Reanuda el trabajo que se había detenido”.

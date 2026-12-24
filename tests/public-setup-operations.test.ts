@@ -6,7 +6,7 @@ import { parse } from 'yaml';
 
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { after, before, test } from 'node:test';
+import { test } from 'node:test';
 
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -24,7 +24,7 @@ import { publicSetupSuite } from './helpers/public-setup-fixture.ts';
 import { bundledPlatformPreload } from './helpers/backend-bundle.ts';
 
 const s = publicSetupSuite();
-const { fixture, publicFixture, hash, evidence } = s;
+const { publicFixture, hash } = s;
 
 import { canRestorePreviousApplication } from '../apps/backend/test-dist/release/journal.js';
 

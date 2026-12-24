@@ -6,6 +6,8 @@
     "none": "None",
     "problem": {
       "invalid_value": "The previous {{row}}, {{previous}}, is no longer available. Choose again",
+      "no_models": "No models are enabled for this AI. Enable a model in Settings → AI",
+      "required_option": "{{row}} is required, but no values are available. Set available values in Settings → AI",
       "null_required": "{{row}} can no longer be None. Choose a value",
       "removed": "{{row}} (previously {{previous}}) was removed from the settings, so this conversation cannot be continued. {{next}}",
       "unused": "{{row}} (previously {{previous}}) is no longer used by the launch options, so this conversation cannot be continued. {{next}}"
@@ -13,10 +15,6 @@
   },
   "draft": {
     "checking": "Checking…",
-    "closeKeep": "Close · keep draft",
-    "discard": "Discard draft",
-    "discardConfirm": "Discard this draft? This cannot be undone.",
-    "reviewLatest": "Review the latest version and keep editing",
     "saving": "Saving…",
     "storageUnavailable": "Draft storage is unavailable. Sending is paused to prevent duplicates. Keep this page open and copy your draft."
   },
@@ -80,31 +78,21 @@
     }
   },
   "reportForm": {
-    "approveDescription": "Reviewed the result.",
-    "approveTitle": "Done",
     "chooseAgain": "The task has changed. Choose its state again",
     "heading": "Change the state of {{id}}",
-    "holdDescription": "Placed on hold temporarily.",
-    "holdTitle": "On hold",
-    "reportDescription": "Description in History",
-    "reportDescriptionHint": "Details and images in Markdown",
-    "reportTitle": "Title in History",
-    "reportTitleHint": "One-line summary of the report",
+    "memo": "Note for History (optional)",
+    "memoHint": "Reason or note (Markdown supported)",
     "restoreChoice": "Remove hold (state: {{state}})",
-    "restoreDescription": "If results or answers arrived during the hold, work continues with them.",
-    "restoreTitle": "Hold removed",
     "statePick": "Change state",
     "statePickHint": "Change the state of {{id}}",
-    "stopDescription": "Stops this task and the tasks under it.",
-    "stopTitle": "Stopped",
-    "submit": "Update",
-    "words": "Report in History"
+    "submit": "Update"
   },
   "responsibleForm": {
     "change": "Change",
     "choiceUnavailable": "The selected agent or launch profile is no longer available. This form was closed.",
     "decide": "Assign",
     "effort": "Effort",
+    "fast": "Speed",
     "legend": "Owner of this task",
     "model": "Model",
     "newPerson": "New agent",

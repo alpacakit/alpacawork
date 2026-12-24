@@ -13,9 +13,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { mutateInput } from '../src/features/coordinator/editor/draft';
 import { badged, observed } from '../src/features/coordinator/editor/lifecycle';
-import { availableInput, inputDraftFiles, canTakeBack, begin, cancelUnsent, freeze, holds, outgoingDisplay, holdsReaderTurn, awaitsReaderResult, observeReaderTurns, nextDelivery, outgoing, outgoingKey, reconcileOutbox, refuse, restoreReaderDraft, parkedReaderDraft, returnReaderSubmission, takeBack, useOutbox } from "../src/features/coordinator/editor/outbox";
+import { availableInput, inputDraftFiles, canTakeBack, begin, cancelOutgoing, cancelUnsent, freeze, holds, holdsReaderTurn, awaitsReaderResult, observeReaderTurns, nextDelivery, outgoing, outgoingKey, reconcileOutbox, refuse, restoreReaderDraft, parkedReaderDraft, returnReaderSubmission, takeBack, useOutbox } from "../src/features/coordinator/editor/outbox";
 import { draftKey, readDrafts, updateDraft, useDraftStore } from "../src/features/forms/draft-store";
-import { automationIn, choiceAnswer, draftDocument, emptyDocument, markReaderOperation, textDocument, toggleAnswer } from "../src/features/coordinator/editor/document";
+import { answersIn, automationIn, choiceAnswer, draftDocument, emptyDocument, markReaderOperation, textDocument, toggleAnswer } from "../src/features/coordinator/editor/document";
 import { decideOf } from "../src/domain/questions";
 import { api } from "../src/data/resources";
 import { useConversation } from "../src/features/coordinator/coordinator";
@@ -453,13 +453,13 @@ test('browsing a refused answer cannot take the input from a pending answer; exp
   const doc=JSON.parse(input.doc!);doc.content[0].content.push({type:'text',text:'later free words'});
   return {...input,doc:JSON.stringify(doc),phase:'composing'};
  });});
- const appended=availableInput(useDraftStore.getState().entries,root,key)!;
+ const appended=availableInput(useDraftStore.getState().entries, key)!;
  expect(appended.doc).toContain('later free words');expect(appended.doc).not.toContain('original A');
  const fixedA=useDraftStore.getState().entries[outgoingKey(root,original)]!.values.submitted;
  returnReaderSubmission(root,original,'refused');
  expect(useDraftStore.getState().entries[outgoingKey(root,original)]!.values.submitted).toBe(fixedA);
  expect(restoreReaderDraft(root,cid,'T1')).toBe(true);
- const together=availableInput(useDraftStore.getState().entries,root,key)!;
+ const together=availableInput(useDraftStore.getState().entries, key)!;
  expect(JSON.parse(together.doc!).content.flatMap((block:any)=>block.content??[]).filter((node:any)=>node.type==='text').map((node:any)=>node.text).join('')).toBe('original A');
  // A later Task's words keep their own recipient, parked instead of joining the recovered original.
  expect(together.doc).not.toContain('T2');expect(together.readerDraftTask).toBe('T1');
@@ -470,7 +470,7 @@ test('browsing a refused answer cannot take the input from a pending answer; exp
  freeze(root,fixed('original A'),rawA,{from:key},[binding]);returnReaderSubmission(root,a,'refused');
  act(()=>{mutateInput(key,input=>({...input,doc:JSON.stringify(emptyDocument()),phase:'composing'}));});
  act(()=>{mutateInput(key,input=>({...input,doc:JSON.stringify(labelled(textDocument('original B'),{id:'T2',title:'Other'})),phase:'composing'}));});
- const rawB=availableInput(useDraftStore.getState().entries,root,key)!,b=rawB.requestId!,other={...binding,taskId:'T2',turn:'Q2'};
+ const rawB=availableInput(useDraftStore.getState().entries, key)!,b=rawB.requestId!,other={...binding,taskId:'T2',turn:'Q2'};
  const payload=fixed('original B');
  expect(freeze(root,payload,rawB,{from:key},[other])).toBe(b);
  act(()=>{mutateInput(key,input=>observed(input,{panel:{id:'T1',title:'Question'},project:null}));});
@@ -481,14 +481,14 @@ test('browsing a refused answer cannot take the input from a pending answer; exp
  const attempt=begin(root,b)!;expect(attempt.fixed).toEqual(payload);expect(attempt.requestId).toBe(b);attempt.check();attempt.finish();
  returnReaderSubmission(root,b,'refused');
  expect(restoreReaderDraft(root,cid,'T2')).toBe(true);
- expect(availableInput(useDraftStore.getState().entries,root,key)!.readerDraftTask).toBe('T2');
+ expect(availableInput(useDraftStore.getState().entries, key)!.readerDraftTask).toBe('T2');
  expect(restoreReaderDraft(root,cid,'T1')).toBe(true);
  expect(restoreReaderDraft(root,cid,'T1')).toBe(false);
- expect(availableInput(useDraftStore.getState().entries,root,key)!.doc).toContain('original A');
- expect(availableInput(useDraftStore.getState().entries,root,key)!.doc).not.toContain('original B');
+ expect(availableInput(useDraftStore.getState().entries, key)!.doc).toContain('original A');
+ expect(availableInput(useDraftStore.getState().entries, key)!.doc).not.toContain('original B');
  expect(restoreReaderDraft(root,cid,'T2')).toBe(true);
- expect(availableInput(useDraftStore.getState().entries,root,key)!.doc).toContain('original B');
- expect(availableInput(useDraftStore.getState().entries,root,key)!.doc).not.toContain('original A');
+ expect(availableInput(useDraftStore.getState().entries, key)!.doc).toContain('original B');
+ expect(availableInput(useDraftStore.getState().entries, key)!.doc).not.toContain('original A');
  expect(parkedReaderDraft(useDraftStore.getState().entries,root,cid,'T1')?.values.doc).toContain('original A');
  expect(parkedReaderDraft(useDraftStore.getState().entries,root,cid,'T1')?.values.doc).not.toContain('original B');
  for(const text of ['original A','original B'])
@@ -727,7 +727,7 @@ test('a file sent with only an automation badge stays with its send when another
   updateDraft(key, { values: { ...values('', id), doc: JSON.stringify(doc), attachments: JSON.stringify(files), phase: 'composing' } });
   freeze(root, { ...fixed(''), automation: 'A1', attachments: ['a.txt'] }, useDraftStore.getState().entries[key]!.values, { from: key });
   mutateInput(key, values => badged(values, { id: 'A7', name: 'Other' }, true));
-  const visible = availableInput(useDraftStore.getState().entries, root, key)!;
+  const visible = availableInput(useDraftStore.getState().entries, key)!;
   expect(attachmentsOf(visible)).toEqual([]);
   expect(automationIn(draftDocument(visible))?.id).toBe('A7');
 });
@@ -741,16 +741,16 @@ test('immediate undo restores files after the prepared input follows another Tas
   updateDraft(key, { values: { ...values('', id), doc: JSON.stringify(doc), attachments: JSON.stringify(files), phase: 'composing', seen: 'T1' } });
   freeze(root, { ...fixed(), attachments: ['a.txt'] }, useDraftStore.getState().entries[key]!.values, { from: key });
   mutateInput(key, values => observed(values, { panel: { id: 'T2', title: 'Next' }, project: null }));
-  expect(attachmentsOf(availableInput(useDraftStore.getState().entries, root, key)!)).toEqual([]);
-  const next = availableInput(useDraftStore.getState().entries, root, key)!.requestId!;
+  expect(attachmentsOf(availableInput(useDraftStore.getState().entries, key)!)).toEqual([]);
+  const next = availableInput(useDraftStore.getState().entries, key)!.requestId!;
   const laterFiles = [{ name: 'b.txt', path: `attachments/${next}/b.txt`, absolutePath: '/b.txt', size: 2 }];
   mutateInput(key, values => ({ ...values, phase: 'composing', attachments: JSON.stringify(laterFiles),
     doc: JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [
       { type: 'taskLabel', attrs: { id: 'T2', title: 'Next' } }, { type: 'text', text: 'later' }
     ] }] }) }));
-  freeze(root, { ...fixed('later'), attachments: ['b.txt'] }, availableInput(useDraftStore.getState().entries, root, key)!, { from: key });
+  freeze(root, { ...fixed('later'), attachments: ['b.txt'] }, availableInput(useDraftStore.getState().entries, key)!, { from: key });
   expect(cancelUnsent(root, id)).toBe('cancelled');
-  const visible = () => availableInput(useDraftStore.getState().entries, root, key)!;
+  const visible = () => availableInput(useDraftStore.getState().entries, key)!;
   expect(attachmentsOf(visible())).toEqual(files);
   expect(visible().doc).toContain('Original');
   expect(visible().doc).not.toContain('later');
@@ -764,13 +764,48 @@ test('immediate undo restores files after the prepared input follows another Tas
 
 test("a question's choices wait only until serve admits the message sent on its card, not for the coordinator's reply", async () => {
  const data=screenData(tree({tasks:[taskFixture({id:'T1',state:'doing',ball:userBall('question','Q1',at,{questionId:'Q1'})})],
-  questions:[questionFixture({id:'Q1',decide:[decideItem('Storage location',[['OptionA','Local']])]})]}));
- const id=setup();
- freeze(root,fixed(),values('sent',id),{from:key},[{...binding,turn:readerTurn(data.tasks[0]!).turn}]);
+  questions:[questionFixture({id:'Q1',decide:[decideItem('Storage location',[['OptionA','Local','Stays here'],['OptionB','Shared']])]})]}));
+ const id=setup(), task=data.tasks[0]!, question=decideOf(task.questions[0]!.decide)[0]!;
+ const doc=toggleAnswer(emptyDocument(),task,choiceAnswer(task,'Q1',question,question.choices[0]!));
+ freeze(root,fixed(),{...values('sent',id),doc:JSON.stringify(doc)},{from:key},[{...binding,turn:readerTurn(task).turn}]);
  render(<TestWorkspace data={data}><WaitingReportActions task={data.tasks[0]!} question="Q1" onFollow={() => {}} /></TestWorkspace>);
- const choice=()=>screen.getByRole('button',{name:'OptionA'}) as HTMLButtonElement;
+ const choice=()=>screen.getByRole('button',{name:/^OptionA/}) as HTMLButtonElement;
  expect(choice().disabled).toBe(true);
+ // Sent, it waits on the person no more: the recommendation drops the colour of their turn as its choice is marked.
+ for(const part of ['[data-recommended]','[data-recommended-why]'])expect(document.querySelector(part)!.className).not.toContain('text-turn');
  // Admitted, and the coordinator still answering it: the next answer can be chosen.
  act(()=>{reconcileOutbox(conv(cid,[sentTurn(id)]),root,null);});
  await waitFor(()=>expect(choice().disabled).toBe(false));
+ // Meanwhile the choice given is marked as the answer.
+ expect(choice().textContent).toContain(i18n.t('reader:answer.chosen'));
+});
+
+test("a choice can be changed while the message can still be taken back, and keeps its place when it is", async () => {
+ window.__ALPACAWORK_WRITE_GRACE_MS__=5000;
+ const data=screenData(tree({tasks:[taskFixture({id:'T1',state:'doing',ball:userBall('question','Q1',at,{questionId:'Q1'})})],
+  questions:[questionFixture({id:'Q1',decide:[decideItem('Storage location',[['OptionA','Local'],['OptionB','Shared']])]})]}));
+ const id=setup(), task=data.tasks[0]!, question=decideOf(task.questions[0]!.decide)[0]!;
+ const doc=toggleAnswer(emptyDocument(),task,choiceAnswer(task,'Q1',question,question.choices[0]!));
+ updateDraft(key,{values:{...values('',id),doc:JSON.stringify(doc)}});
+ freeze(root,fixed(),useDraftStore.getState().entries[key]!.values,{from:key},[{...binding,turn:readerTurn(task).turn}]);
+ render(<TestWorkspace data={data}><WaitingReportActions task={data.tasks[0]!} question="Q1" onFollow={() => {}} /></TestWorkspace>);
+ const other=screen.getByRole('button',{name:/^OptionB/}) as HTMLButtonElement;
+ expect(other.disabled).toBe(false);
+ fireEvent.click(other);
+ act(()=>{expect(cancelOutgoing(root,id,key)).toBe('restored');});
+ expect(answersIn(draftDocument(useDraftStore.getState().entries[key]!.values),'T1').map(each=>each.answer)).toEqual(['1-OptionB']);
+ delete window.__ALPACAWORK_WRITE_GRACE_MS__;
+});
+
+test("an answer whose arrival is not known says so under its question, with the way to send it again", async () => {
+ const data=screenData(tree({tasks:[taskFixture({id:'T1',state:'doing',ball:userBall('question','Q1',at,{questionId:'Q1'})})],
+  questions:[questionFixture({id:'Q1',decide:[decideItem('Storage location',[['OptionA','Local']])]})]}));
+ const id=setup(), resend=vi.fn(async()=>{});
+ freeze(root,{...fixed(),answers:[{task:'T1',question:'Q1'}]},values('sent',id),{from:key},[{...binding,turn:readerTurn(data.tasks[0]!).turn}]);
+ const attempt=begin(root,id)!; attempt.check(); attempt.finish();
+ useOutbox.setState({resend});
+ render(<TestWorkspace data={data}><WaitingReportActions task={data.tasks[0]!} question="Q1" onFollow={() => {}} /></TestWorkspace>);
+ expect(screen.getByRole('alert').textContent).toContain(i18n.t('ui:coordinatorCard.resend'));
+ fireEvent.click(screen.getByRole('button',{name:i18n.t('ui:coordinatorCard.resend')}));
+ expect(resend).toHaveBeenCalledWith(id);
 });

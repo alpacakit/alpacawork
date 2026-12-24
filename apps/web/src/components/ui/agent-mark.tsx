@@ -26,7 +26,7 @@ export const AgentMark = memo(function AgentMark({ name, model, kind: given, lab
 }) {
   const { data } = useServerSettings();
   const agents = data?.agents;
-  const who = name !== undefined ? { name, kind: agentKind(name, given ?? agents?.[name]?.adapter) } : model ? modelAgent(model, agents) : null;
+  const who = name !== undefined ? { name, kind: agentKind(name, given ?? agents?.[name]?.adapter) } : model ? modelAgent(model, agents, data?.modelLists) : null;
   if (!who) return null;
   const words = label ? name ?? model : undefined;
   const a11y = { role: words ? "img" : undefined, "aria-label": words, "aria-hidden": words ? undefined : true } as const;

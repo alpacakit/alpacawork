@@ -6,10 +6,12 @@ import { CopyButton } from "@/components/ui/copy-button";
 import type { FenceMedium } from "@/domain/markdown";
 import { textClip } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
+import { SMALL_MARK } from "./CodeBlock";
 import { MermaidImage } from "./MermaidImage";
 import { DiffBlock } from "./diff/DiffBlock";
 import { readDiffCommand } from "@alpacawork/contract/report-diff";
-import { DiffSummaryCard, type DiffSource } from "./diff/DiffSummary";
+import { DiffSummaryCard } from "./diff/DiffSummary";
+import { HtmlFileFrame } from "./files/HtmlFileFrame";
 
 /**
  * How the screen draws each kind of Markdown the contract's EMBEDS table names (markdown-embeds.ts): one part per kind,
@@ -57,7 +59,7 @@ function Diagram({ medium, space, plain, figureClassName, captionClassName, gall
         className="block max-w-full cursor-zoom-in">{image}</button>
         {/* The name and the source's copy stand under the drawing, as an image's caption does, so the copy covers none of it. */}
         <figcaption className={cn("flex items-center justify-between gap-2", captionClassName)}><span>{alt}</span>
-          <CopyButton clip={() => textClip(medium.source)} label={t("markdownBody.copyCode")} className="-my-1.5 size-7 min-h-7" /></figcaption></figure>} />
+          <CopyButton clip={() => textClip(medium.source)} label={t("markdownBody.copyCode")} className={cn(SMALL_MARK, "-my-1.5")} /></figcaption></figure>} />
   </div>;
 }
 
@@ -67,9 +69,12 @@ function Diagram({ medium, space, plain, figureClassName, captionClassName, gall
  * `standsFor` reads the code block right above it that the piece stands in for: the lines the piece shows in its place
  * (`standing`), or null to leave that block as it is.
  */
+export type EmbedSource = { owner: string; path: string; alt: string };
+/** `space` is the room above the piece; `after`, the room a frame keeps before the words under it (none where the body ends). */
+type OwnParagraph = { space: string; after?: string; standing: readonly string[] };
 type FilePart = {
   inSentence: "media" | "link";
-  ownParagraph?: (sources: DiffSource[], at: { space: string; standing: readonly string[] }) => ReactNode;
+  ownParagraph?: (sources: EmbedSource[], at: OwnParagraph) => ReactNode;
   standsFor?: (code: string) => string[] | null;
 };
 export const FILE_PARTS: { [K in FileKind]: FilePart } = {
@@ -79,6 +84,9 @@ export const FILE_PARTS: { [K in FileKind]: FilePart } = {
   diff: { inSentence: "link",
     ownParagraph: (sources, { space, standing }) => <DiffSummaryCard sources={sources} commands={standing} className={space} />,
     standsFor: diffCommands },
+  html: { inSentence: "link",
+    ownParagraph: (sources, { space, after }) => sources.map(({ owner, path, alt }, i) =>
+      <HtmlFileFrame key={i} owner={owner} path={path} caption={alt} className={cn(space, i === sources.length - 1 && after)} />) },
 };
 
 /**

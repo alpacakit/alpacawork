@@ -16,11 +16,12 @@ import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { mcpCredentialHeaders } from '@alpacawork/cli/test-dist/mcp.js';
 import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contract';
 import { commandCatalog } from '@alpacawork/contract/commands';
-import { mcpReadTool, mcpSourceHeader, mcpWriteTool } from '@alpacawork/contract/mcp';
+import { mcpReadTool, mcpRelayHeader, mcpSourceHeader, mcpWriteTool } from '@alpacawork/contract/mcp';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { PROBLEM_CODE, tryLock, unlock } from '@alpacawork/core';
 import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
 import { RunStore } from '@alpacawork/runs';
+import { callerWorkspace } from './coordinator-caller.fixture.ts';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 import { cliRun } from './helpers/http-cli.ts';
@@ -62,6 +63,23 @@ test('Funnel detection uses the forwarding target including foreground handlers'
   assert.equal(mcpFunnelExposure({ AllowFunnel: { [host]: true }, TCP: { 443: { TCPForward: '127.0.0.1:5499' } } }, 5499), 'funnel');
   assert.equal(mcpFunnelExposure({ AllowFunnel: { [host]: true }, Web: web }, 443), 'private');
   assert.equal(mcpFunnelExposure({ AllowFunnel: { [host]: true } }, 5499), 'unknown');
+});
+
+test('a screen coordinator using the stdio relay is a coordinator and cannot transfer a local file', async t => {
+  const w = callerWorkspace(t);
+  const screen = w.screenRun({ words: 'Confirm MCP access', session: null });
+  const url = await w.start({ mcp: true });
+  await w.startScreenRun(url, screen);
+  const reply = await cliRun(url, ['mcp'], screen.env, JSON.stringify(initialize()) + '\n');
+  assert.equal(reply.code, 0, reply.stderr);
+  assert.match(JSON.parse(reply.stdout).result.instructions, /user’s coordinator/);
+
+  const guide = text(await (await send(url, read('guide', { name: 'SKILL.md' }), screen.headers)).json());
+  const upload = write('task file put', guide.restoreId,
+    { task: w.project, path: 'note.txt', file: join(w.root, 'note.txt') }, randomUUID());
+  const refused = text(await (await send(url, upload, { ...screen.headers, [mcpRelayHeader]: '1' })).json());
+  assert.equal(refused.error.code, PROBLEM_CODE.invalidInput);
+  assert.equal(refused.error.issues[0].path, 'file');
 });
 
 test('HTTP and stdio MCP share authorization, restore fencing, receipts and file transport', { timeout: 45_000 }, async t => {
@@ -207,7 +225,7 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
   assert.equal(text(await call(get(20))).task.log.filter((entry: { title: string }) => entry.title === comment.title).length, 1);
 
   const newAutomation = (ownerProject: string) => ({
-    under: ownerProject, name: 'Synthetic automation',
+    under: ownerProject, name: 'Synthetic automation', reason: 'Check automation visibility over MCP',
     files: [{ path: 'main.ts', source: `
 export const config = { on: { event: 'schedule', where: { cron: '0 9 * * *' } }, timezone: 'UTC', limits: { perDay: 1 } };
 /** Report the synthetic run. */
@@ -222,7 +240,7 @@ export function run() { return { summary: 'Reviewed fixture data' }; }
   const outsideAutomation = text(await call(write('automation new', identity, newAutomation('P1'), outsideOperation))).automation;
   assert.deepEqual(text(await call(read('operation get', { opId: draftOperation }))).body.automation, draft);
   assert.equal(text(await call(read('operation get', { opId: outsideOperation }), runHeaders)).error.code, PROBLEM_CODE.notFound);
-  const activate = { automation: draft.id, expectedHash: draft.hash };
+  const activate = { automation: draft.id, expectedHash: draft.hash, reason: 'Check MCP activation authorization' };
   assert.equal(text(await call(write('automation enable', identity, activate, randomUUID()))).error.code, PROBLEM_CODE.forbidden);
   assert.equal(text(await call(read('automation get', { automation: draft.id }), runHeaders)).automation.id, draft.id);
   assert.deepEqual(text(await call(read('automation run list', { automation: draft.id }), runHeaders)).runs, []);

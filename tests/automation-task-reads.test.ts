@@ -108,7 +108,7 @@ test('tasks.get returns full TaskDetail: owner, lastRun, canRequest, full report
   const member = await new PlacementCommands(flow.root).placeMember({
     taskId,
     profileKey: 'codex',
-    placedAs: 'default',
+    placedAs: 'user',
     expectedTaskHash: (await flow.get(taskId)).hash,
     expectedResponsibleRevision: ownerRev,
   }, ownerActor);
@@ -365,7 +365,7 @@ test('runs.get follows joined and supersededBy chains, normalizes states/replySt
 
   const {
     runJoinId, runMidId, runFinalId, runCancelledId, runNeedsReviewId, runTooLargeId, coordRunId,
-    autoRunId, autoSavedPreviewRunId, autoUnsavedPreviewRunId, autoOtherProjectRunId, autoReviewRunId,
+    autoRunId, autoSavedPreviewRunId, autoUnsavedPreviewRunId, autoOtherProjectRunId,
   } = flow.store(s => s.write(tx => {
     const baseSpec = {
       task: created.taskId,
@@ -488,21 +488,6 @@ test('runs.get follows joined and supersededBy chains, normalizes states/replySt
       },
     }, 'other project automation prompt');
 
-    const rAutoReview = tx.createAutomationRun({
-      agent: run1.agent,
-      session: null,
-      launch: run1.launch,
-      automation: {
-        automationId: auto.id,
-        runNumber: null,
-        previewId: null,
-        operationId: null,
-        kind: 'review',
-        projectId: null,
-        deadlineAt: new Date(Date.now() + 60_000).toISOString(),
-      },
-    }, 'review prompt');
-
     return {
       runJoinId: rJoin.id,
       runMidId: rMid.id,
@@ -515,7 +500,6 @@ test('runs.get follows joined and supersededBy chains, normalizes states/replySt
       autoSavedPreviewRunId: rAutoSavedPreview.id,
       autoUnsavedPreviewRunId: rAutoUnsavedPreview.id,
       autoOtherProjectRunId: rAutoOtherProject.id,
-      autoReviewRunId: rAutoReview.id,
     };
   }));
 
@@ -576,10 +560,9 @@ test('runs.get follows joined and supersededBy chains, normalizes states/replySt
   assert.equal(autoUnsavedPreviewView.taskId, null);
   assert.deepEqual(autoUnsavedPreviewView.automation, { automationId: null, runNumber: null, kind: 'agent' });
 
-  // Coordinator run, other-project agent.run, pre-enable review run, nonexistent run, and other-project task run -> not_found.
+  // Coordinator run, other-project agent.run, nonexistent run, and other-project task run -> not_found.
   await expectError(() => operate('runs.get', { runId: coordRunId }, signal), 'not_found');
   await expectError(() => operate('runs.get', { runId: autoOtherProjectRunId }, signal), 'not_found');
-  await expectError(() => operate('runs.get', { runId: autoReviewRunId }, signal), 'not_found');
   await expectError(() => operate('runs.get', { runId: 'R999999' }, signal), 'not_found');
   const bSeat = await flow.request(await flow.task('B task', { parentId: projectB.id }));
   await expectError(() => operate('runs.get', { runId: bSeat.runId }, signal), 'not_found');

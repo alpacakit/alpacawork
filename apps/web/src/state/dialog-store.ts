@@ -1,27 +1,33 @@
 import { create } from "zustand";
 import type { ReaderCard } from "@/features/reader/next-question";
 
-/** The settings dialog's tabs; Resources can be opened from its banner and its push, Projects from the archive notices. */
-export type SettingsTab = "ai" | "snippets" | "skills" | "notifications" | "projects" | "general" | "apps" | "host" | "update";
+/**
+ * The settings' tabs in the order shown: the app as a whole, what the AI works with, projects, notifications and
+ * phone, then this PC and updates. The settings open on the first one until another has been picked.
+ * Resources can be opened from its banner and its push, Projects from the archive notices.
+ */
+export const SETTINGS_TABS = ["general", "ai", "models", "skills", "snippets", "projects", "notifications", "apps", "host", "update"] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
+/** The tabs of one project's settings. Basic, Notifications and Behavior are one draft; Models saves on its own. */
+export type ProjectTab = "basic" | "models" | "notifications" | "behavior";
+/** A tab of the dialog that is open, as a draft names the tabs it spans. */
+export type DraftTab = SettingsTab | ProjectTab;
 /** A part of the settings an opening brings into view and focuses: Notifications, the tasks' AI or the input's AI (AI). */
 export type SettingsFocus = "notifications" | "tasksAi" | "coordinatorAi";
 
-/** A missing project creates one; null opens the picker and remembers its choice. */
-export type ProjectDialogTarget = { kind: "project"; project?: string | null; choice?: string; request: number };
+/** A missing project creates one. */
+export type ProjectDialogTarget = { kind: "project"; project?: string; request: number };
 
 /**
- * The one thing open at a time: a modal dialog (settings,
- * diagnostics, the close confirmation of a run) or an input drawn in
+ * The one thing open at a time: the settings (settingsSurfaceKind), a modal
+ * dialog (diagnostics, the close confirmation of a run) or an input drawn in
  * the reader. Retained input data lives in draft-store, independently of this display state.
  */
 export type OpenDialog =
   /** `request` counts openings, so asking for a tab while the dialog is open moves it there without remounting it. */
   | { kind: "settings"; tab?: SettingsTab; focus?: SettingsFocus; request?: number }
   | { kind: "diagnostics" }
-  /**
-   * A project's settings: Create project (`project` left out), or one project's (`null`: every project is shown, and
-   * the dialog asks which).
-   */
+  /** A project's settings, or Create project (`project` left out). */
   | ProjectDialogTarget
   | ({ kind: "run" } & RunFormTarget)
   | OpenInput;
@@ -51,9 +57,8 @@ type DialogState = {
   rememberSettingsTab: (tab: SettingsTab) => void;
   openRun: (target: RunFormTarget) => void;
   open: (kind: "settings" | "diagnostics", options?: { tab?: SettingsTab; focus?: SettingsFocus }) => void;
-  /** Create project with no `project`; a project's settings with its ID, or `null` to choose it there. */
-  openProject: (project?: string | null) => void;
-  chooseProject: (project: string) => void;
+  /** Create project with no `project`; a project's settings with its ID. */
+  openProject: (project?: string) => void;
   openInput: (input: Omit<OpenInput, "kind">) => void;
   /** Back to the nearest dialog behind the open one; with none behind, closes it. */
   back: () => void;
@@ -71,7 +76,7 @@ const behindOf = (state: Pick<DialogState, "dialog" | "behind">, next: OpenDialo
 };
 const show = (state: Pick<DialogState, "dialog" | "behind">, next: OpenDialog) => ({ dialog: next, behind: behindOf(state, next) });
 
-type LeaveGuard = (leave: () => void, tab?: SettingsTab) => void;
+type LeaveGuard = (leave: () => void, tab?: DraftTab) => void;
 type DialogKind = OpenDialog["kind"];
 const leaveGuards = new Map<DialogKind, LeaveGuard>();
 
@@ -85,7 +90,8 @@ export const useDialogStore = create<DialogState>((set, get) => {
   const leaveDialog = (leave: () => void, next?: OpenDialog) => {
     const { dialog } = get();
     const guard = dialog && leaveGuards.get(dialog.kind);
-    if (guard) guard(leave, next?.kind === "settings" ? next.tab : undefined);
+    // A tab is named only for a move inside the open dialog: another dialog leaves every draft of this one.
+    if (guard) guard(leave, next?.kind === "settings" && dialog.kind === "settings" ? next.tab : undefined);
     else leave();
   };
   const openDialog = (next: OpenDialog) => leaveDialog(() => set(state => show(state, next)), next);
@@ -93,7 +99,7 @@ export const useDialogStore = create<DialogState>((set, get) => {
   return {
     dialog: null,
     behind: [],
-    settingsTab: "ai",
+    settingsTab: SETTINGS_TABS[0],
     // The open Settings' record names the tab it shows, so kept behind another dialog it comes back there.
     rememberSettingsTab: (tab) => set((state) => ({ settingsTab: tab,
       ...state.dialog?.kind === "settings" && state.dialog.tab !== tab ? { dialog: { ...state.dialog, tab, focus: undefined } } : {} })),
@@ -108,9 +114,6 @@ export const useDialogStore = create<DialogState>((set, get) => {
       const { dialog } = get();
       openDialog({ kind: "project", project, request: (dialog?.kind === "project" ? dialog.request : 0) + 1 });
     },
-    chooseProject: (project) => set(({ dialog }) =>
-      dialog?.kind === "project" && dialog.project === null && dialog.choice !== project
-        ? { dialog: { ...dialog, choice: project } } : {}),
     openInput: (input) => leaveDialog(() => set({ dialog: { kind: "input", ...input }, behind: [] })),
     back: () => leaveDialog(() => set((state) => ({ dialog: state.behind.at(-1) ?? null, behind: state.behind.slice(0, -1) }))),
     close: (afterClose) => leaveDialog(() => { set({ dialog: null, behind: [] }); afterClose?.(); }),
@@ -133,11 +136,9 @@ export const useDialogBack = (): (() => void) | undefined => {
 export const SETTINGS_TITLE = { settings: "settings.title", project: "project.settingsTitle", create: "project.title" } as const;
 export type SettingsSurface = keyof typeof SETTINGS_TITLE;
 
+/** The openings drawn as a face of the page: the right-hand column on a wide screen, the sheet on a phone. */
 export function settingsSurfaceKind(dialog: OpenDialog | null): SettingsSurface | null {
   if (dialog?.kind === "settings") return "settings";
   if (dialog?.kind === "project") return dialog.project === undefined ? "create" : "project";
   return null;
 }
-
-/** The wide workbench draws these openings in its right-hand column. */
-export const settingsFaceKind = (dialog: OpenDialog | null, narrow: boolean) => narrow ? null : settingsSurfaceKind(dialog);

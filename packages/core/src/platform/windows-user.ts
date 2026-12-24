@@ -5,7 +5,7 @@ import { workspaceLocationIssueWin32 } from './windows-boundaries.js';
 import { native, windowsError } from './windows-native.js';
 import { createPrivateDirectory, currentToken, currentUserSid, inspectPrivateFileFd, ownsWindowsFile, restrictPrivateFile } from './windows-security.js';
 import type { HostAdapter } from './types.js';
-import { claudeManagedPaths } from './user-config.js';
+import { claudeManagedPaths, grokManagedPaths } from './user-config.js';
 
 const reserved = /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\$|CONOUT\$)$/i;
 const forbiddenNameCharacter = /[<>:"/\\|?*\x00-\x1f]/;
@@ -54,12 +54,16 @@ export const windowsPaths: HostAdapter['paths'] = {
     !!value && !value.includes('\0') && absolute(value) && path.normalize(value) === value && path.dirname(value) !== value,
   workspaceLocationIssue: (value, env = process.env) => workspaceLocationIssueWin32(value, env, windowsPaths.contains),
   managedAgentConfigPaths(kind, env = process.env) {
-    if (kind === 'claude') {
-      const programFiles = env.ProgramFiles || env.PROGRAMFILES || 'C:\\Program Files';
-      return claudeManagedPaths(path.join(programFiles, 'ClaudeCode'));
-    }
     const programData = env.ProgramData || env.PROGRAMDATA || 'C:\\ProgramData';
-    return [path.join(programData, 'OpenAI', 'Codex', 'requirements.toml')];
+    switch (kind) {
+      case 'claude': {
+        const programFiles = env.ProgramFiles || env.PROGRAMFILES || 'C:\\Program Files';
+        return claudeManagedPaths(path.join(programFiles, 'ClaudeCode'));
+      }
+      case 'codex': return [path.join(programData, 'OpenAI', 'Codex', 'requirements.toml')];
+      case 'grok': return grokManagedPaths();
+      case 'opencode': return [path.join(programData, 'opencode')];
+    }
   },
 };
 

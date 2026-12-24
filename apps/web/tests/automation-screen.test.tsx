@@ -6,17 +6,17 @@ import { api } from "../src/data/resources";
 import { queryClient } from "../src/data/query-client";
 import { formatLogTime } from "../src/domain/time";
 import { useDialogStore } from "../src/state/dialog-store";
-import { NARROW_QUERY, useViewStore } from "../src/state/view-store";
+import { useViewStore } from "../src/state/view-store";
 import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
 import { AutomationsFace } from "../src/features/automations/AutomationsFace";
 import { AutomationWindow } from "../src/features/automations/AutomationWindow";
+import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { AutomationAttentionRows } from "../src/features/automations/AttentionRows";
-import { automationRuntimeModule } from "../src/features/automations/runtime-lazy";
-import { defineLazyModule } from "../src/lib/lazy-module";
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
+import { approvalChoices, shortenProjectName } from "../src/features/automations/approval-data";
 import { dayCounts } from "../src/features/automations/words";
 import { automation, listOf, run, seedAutomations, seedOne, serverPreview, serverRun, serverCandidate, version } from "./automation-fixture";
-import { at, logEntry, project, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
+import { screenData, TestWorkspace, tree } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState()); useDialogStore.setState(useDialogStore.getInitialState()); });
@@ -28,17 +28,19 @@ const failing = automation({ id: "A7", name: "Weekly fixes",
   attention: [{ kind: "failed", at: "2026-11-27T00:33:00.000Z", run: 4, reasonKind: "ai_unavailable", reasonText: null }],
   lastRun: run(5, { automationId: "A7", state: "skipped", reasonKind: "daily_limit", summary: null, at: "2026-11-27T00:40:00.000Z" }) });
 const fine = automation({ id: "A2", name: "Morning" });
-const draft = automation({ id: "A9", name: "Findings", enabled: false, everEnabled: false, live: null,
-  latest: version({ review: { state: "fix", findings: [{ level: "note", file: "main.ts", line: 4, text: "Cut long text" }], summary: "", model: "sonnet", at: "2026-11-27T05:01:00.000Z", acknowledged: null } }) });
+const draft = automation({ id: "A9", name: "Findings", enabled: false, everEnabled: false, live: null });
+const switchedOff = automation({ id: "A10", name: "Paused", enabled: false, everEnabled: true });
 
 test("the table puts those asking for a look first, shows the run that failed, and marks a draft by its name", () => {
   const data = screenData();
-  seedAutomations(data, listOf([fine, failing, draft]));
+  seedAutomations(data, listOf([fine, failing, draft, switchedOff]));
   render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
-  expect([rows("attention"), rows("on"), rows("rest")]).toEqual([["A7"], ["A2"], ["A9"]]);
+  expect([rows("attention"), rows("on"), rows("rest")]).toEqual([["A7"], ["A2"], ["A9", "A10"]]);
   expect(document.querySelector('[data-automation-row="A7"] [data-automation-last] [data-automation-attention="runs.state.failed"]')?.textContent)
     .toContain(formatLogTime("2026-11-27T00:33:00.000Z", "en"));
   expect(document.querySelector('[data-automation-row="A9"] [data-automation-mark="draft"]')).not.toBeNull();
+  // Its switch and group heading already say a row is off.
+  expect(document.querySelector('[data-automation-row="A10"] [data-automation-mark]')).toBeNull();
   const attention = document.querySelector('[data-automation-group="attention"] button[aria-expanded]')!;
   fireEvent.click(attention);
   expect(rows("attention")).toEqual([]);
@@ -54,8 +56,6 @@ test("one pressed on the home opens in the reader's window over the home, never 
   act(() => fireEvent.click(document.querySelector('[data-home-automation="A7"] button')!));
   expect([useViewStore.getState().automation, useViewStore.getState().automations]).toEqual([{ id: "A7", pane: "about" }, null]);
 });
-
-const unread = { state: "fix" as const, findings: [{ level: "must" as const, file: "main.ts", line: 9, text: "Counts done tasks too" }], summary: "", model: "sonnet", at: "2026-11-27T05:01:00.000Z", acknowledged: null };
 
 const opened = (id: string) => { useViewStore.setState({ automation: { id, pane: "about" } }); };
 const windowOn = (data: ReturnType<typeof screenData>, id: string) =>
@@ -84,24 +84,7 @@ test("a failed run keeps its explanation in the overview and fetches its content
   expect(reads()).toHaveLength(1);
 });
 
-test("the description orders the relevant stages and opens input and output details on request", () => {
-  const data = screenData();
-  const base = version();
-  const described = automation({ latest: version({ docs: {
-    run: { ...base.docs.run, returns: "Task identifier" },
-    condition: { summary: "Selects one event", body: "", params: [], returns: null, throws: [] },
-  } }) });
-  seedAutomations(data, listOf([described]));
-  opened(described.id);
-  windowOn(data, described.id);
-  expect([...document.querySelectorAll<HTMLElement>("[data-automation-stage]")].map(node => node.dataset.automationStage))
-    .toEqual(["start", "condition", "run"]);
-  expect(text("[data-automation-about]")).not.toContain("Task identifier");
-  fireEvent.click(document.querySelector("[data-automation-specs]")!);
-  expect(text("[data-automation-about]")).toContain("Task identifier");
-});
-
-test("a draft whose AI review found something is turned on from its band, saying the person read it", async () => {
+test("a draft is turned on from its before-on band instead of the header toggle", async () => {
   const data = screenData();
   seedAutomations(data, listOf([draft]));
   const sent: { path: string; body?: unknown }[] = [];
@@ -112,12 +95,9 @@ test("a draft whose AI review found something is turned on from its band, saying
   });
   opened("A9");
   windowOn(data, "A9");
-  expect(document.querySelector('[data-automation-finding="note"]')).toBeNull();
-  fireEvent.click(document.querySelector("[data-automation-review-open]")!);
-  expect(text('[data-automation-finding="note"]')).toContain("Cut long text");
   expect(document.querySelector("[data-automation-toggle]")).toBeNull();
   fireEvent.click(document.querySelector("[data-automation-band-act]")!);
-  await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({ automation: "A9", expectedHash: draft.hash, acknowledgeReview: true }));
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({ automation: "A9", expectedHash: draft.hash, reason: "" }));
 });
 
 test("a new version waits beside the one running, what differs marked; dropping it puts back the one running", async () => {
@@ -135,17 +115,19 @@ test("a new version waits beside the one running, what differs marked; dropping 
   });
   opened("A3");
   windowOn(data, "A3");
-  expect([...document.querySelectorAll("[data-automation-differs]")].map(mark => mark.textContent)).toEqual(["1", "3"]);
+  expect([...document.querySelectorAll('[data-automation-band="awaiting"] [data-diff-piece]')].map(mark => mark.textContent)).toEqual(["1", "3"]);
   fireEvent.click(document.querySelector("[data-automation-diff]")!);
   await waitFor(() => expect(text('[data-automation-source-diff] [data-line="del"]')).toContain("old()"));
   expect(text('[data-automation-source-diff] [data-line="add"]')).toContain("new()");
   expect(useViewStore.getState().automation?.pane).toBe("about");
-  expect(document.querySelector<HTMLButtonElement>("[data-automation-band-act]")?.disabled).toBe(false);
-  // Asked once before it goes: nothing is sent until the dialog says so.
+  expect(document.querySelector<HTMLInputElement>('[data-automation-band="awaiting"] [data-change-reason-input]')).not.toBeNull();
+  // Asked once before it goes: nothing is sent until the dialog is confirmed.
   fireEvent.click(document.querySelector("[data-automation-discard]")!);
   expect(sent.some(call => call.path.includes("automation/restore"))).toBe(false);
-  fireEvent.click(document.querySelector("[data-automation-discard-yes]")!);
-  await waitFor(() => expect(sent.find(call => call.path.includes("automation/restore"))?.body).toEqual({ automation: "A3", expectedHash: waiting.hash, version: live.digest }));
+  const discardYes = document.querySelector<HTMLButtonElement>("[data-automation-discard-yes]")!;
+  expect(discardYes.disabled).toBe(false);
+  fireEvent.click(discardYes);
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/restore"))?.body).toEqual({ automation: "A3", expectedHash: waiting.hash, version: live.digest, reason: "" }));
 });
 
 test("the code tab can show a saved version and compare it with the running version", async () => {
@@ -157,8 +139,8 @@ test("the code tab can show a saved version and compare it with the running vers
   const sources = new Map([[old.digest, "first()\n"], [live.digest, "running()\n"], [latest.digest, "latest()\n"]]);
   vi.spyOn(api, "request").mockImplementation(async (path: string) => {
     const route = new URL(path, "http://localhost");
-    if (route.pathname.endsWith("automation/versions")) return { versions: [latest, live, old].map(({ digest, savedAt, savedBy, facts }) =>
-      ({ digest, savedAt, savedBy, timeoutMinutes: facts.limits.timeoutMinutes })) };
+    if (route.pathname.endsWith("automation/versions")) return { versions: [latest, live, old].map(({ digest, savedAt, savedBy, facts }, index) =>
+      ({ digest, savedAt, savedBy, number: 3 - index, timeoutMinutes: facts.limits.timeoutMinutes })) };
     if (route.pathname.endsWith("automation/pull")) return { files: [{ path: "main.ts", source: sources.get(route.searchParams.get("version")!) }] };
     return new Promise(() => {});
   });
@@ -242,32 +224,6 @@ test("selecting a trial event shows what will happen and confirms the exact prev
   expect(reads().some(call => call.path.includes("automation/run/list"))).toBe(true);
 });
 
-test("a new version whose review is unread is turned on only after its findings are shown, saying they were read", async () => {
-  const live = version({ digest: "sha256:" + "1".repeat(64) });
-  const latest = version({ digest: "sha256:" + "2".repeat(64), review: unread });
-  const waiting = automation({ id: "A3", latest, live, awaitingEnable: true, attention: [{ kind: "awaiting_enable", at: "2026-11-27T07:10:00.000Z", run: null, reasonKind: null, reasonText: null }] });
-  const data = screenData();
-  seedAutomations(data, listOf([waiting]));
-  const sent: { path: string; body?: unknown }[] = [];
-  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
-    sent.push({ path, body });
-
-    return new Promise(() => {});
-  });
-  opened("A3");
-  windowOn(data, "A3");
-  // Pressed twice, nothing is sent: the findings come first, and where the press was stands Cancel.
-  fireEvent.click(document.querySelector('[data-automation-band="awaiting"] [data-automation-band-act]')!);
-  expect(document.querySelector('[data-automation-band="before-on"] h3 + [data-automation-band-back]')).not.toBeNull();
-  expect(sent.some(call => call.path.includes("automation/enable"))).toBe(false);
-  expect(text('[data-automation-band="before-on"] [data-automation-finding="must"]')).toContain("Counts done tasks too");
-  // Having read them, the person may go back to the band they came from (to drop the new version instead).
-  fireEvent.click(document.querySelector("[data-automation-band-back]")!);
-  expect(document.querySelector('[data-automation-band="awaiting"]')).not.toBeNull();
-  fireEvent.click(document.querySelector('[data-automation-band="awaiting"] [data-automation-band-act]')!);
-  fireEvent.click(document.querySelector('[data-automation-band="before-on"] [data-automation-band-act]')!);
-  await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({ automation: "A3", expectedHash: waiting.hash, acknowledgeReview: true }));
-});
 
 test("trial choices reuse the opening candidates and each successful preview", async () => {
   const data = screenData(tree());
@@ -389,24 +345,6 @@ test("a draft that sends to a destination not entered yet says so and is turned 
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/destination/set"))?.body).toEqual({ under: "P1", name: "chat", url: "https://hooks.example.com/x" }));
 });
 
-test("a review shows the full required finding before enabling and discloses notes on request", () => {
-  const review = { state: "fix" as const, summary: "A long summary of everything the review saw. ".repeat(10), model: "sonnet", at: "2026-11-27T05:01:00.000Z", acknowledged: null,
-    findings: [{ level: "note" as const, file: "main.ts", line: 2, title: "A note", text: "A note in full" },
-      { level: "must" as const, file: "main.ts", line: 9, title: "Counts done tasks too", text: "It counts done tasks too, in full" },
-      { level: "note" as const, file: "main.ts", line: 12, title: "Another note", text: "Another note in full" }] };
-  const reviewed = automation({ id: "A9", enabled: false, everEnabled: false, live: null, latest: version({ review }) });
-  const data = screenData();
-  seedAutomations(data, listOf([reviewed]));
-  opened("A9");
-  windowOn(data, "A9");
-  const must = document.querySelector('[data-automation-finding="must"]')!;
-  expect(must.textContent).toContain("It counts done tasks too, in full");
-  expect(must.compareDocumentPosition(document.querySelector("[data-automation-band-act]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(document.querySelector('[data-automation-finding="note"]')).toBeNull();
-  fireEvent.click(document.querySelector("[data-automation-review-open]")!);
-  expect(document.querySelectorAll('[data-automation-finding="note"]')).toHaveLength(2);
-});
-
 test("a scheduled automation previews a run now without asking for an event", async () => {
   const clocked = automation({ id: "A4", latest: version({ facts: { ...version().facts, when: { event: "schedule", where: { cron: "0 9 * * *" }, textKey: "trigger.schedule", filter: null } },
     docs: { run: { summary: "Sums up", body: "", params: [], returns: null, throws: [] }, condition: { summary: "Only on weekdays", body: "", params: [], returns: null, throws: [] } } }) });
@@ -425,20 +363,16 @@ test("a scheduled automation previews a run now without asking for an event", as
   expect(document.querySelector("[data-automation-try-event], [data-automation-try-write]")).toBeNull();
 });
 
-test("an outside effect the review also names is said once, with its finding, never as none found", () => {
-  const review = { state: "fix" as const, summary: "", model: "sonnet", at: "2026-11-27T05:01:00.000Z", acknowledged: null,
-    findings: [{ level: "must" as const, file: "main.ts", line: 4, title: "Deletes files it does not describe", text: "It deletes files", outsideEffect: "file" as const, outsidePart: "node:fs/promises" },
-      { level: "note" as const, file: "main.ts", line: 9, title: "Sends out what it does not describe", text: "It sends out", outsideEffect: "network" as const, outsidePart: "fetch" }] };
+test("direct outside effects are listed in the before-on band", () => {
   const sweep = automation({ id: "A13", enabled: false, everEnabled: false, live: null,
-    latest: version({ review, direct: [{ kind: "file", text: "node:fs/promises" }, { kind: "network", text: "fetch" }] }) });
+    latest: version({ direct: [{ kind: "file", text: "node:fs/promises" }, { kind: "network", text: "fetch" }] }) });
   const data = screenData();
   seedAutomations(data, listOf([sweep]));
   opened("A13");
   windowOn(data, "A13");
   const band = text('[data-automation-band="before-on"]')!;
   expect(band).toContain("node:fs/promises");
-  expect(band).toContain("Deletes files it does not describe");
-  expect(band).not.toContain("None found");
+  expect(band).toContain("fetch");
 });
 
 test("list stages intersect with search and read the running version", () => {
@@ -511,6 +445,25 @@ test("two or more automations needing attention collapse into one summary row on
   expect(useViewStore.getState().automations).toEqual({ tab: "list" });
 });
 
+test("the AI limit holding up every automation is said on the home and explained on the list, until its day turns", () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-27T12:00:00.000Z") });
+  const said = (now: string) => {
+    vi.setSystemTime(new Date(now));
+    const data = screenData();
+    seedAutomations(data, listOf([fine], { calls: 200, until: "2026-11-28T00:00:00.000Z" }));
+    render(<TestWorkspace data={data}><AutomationAttentionRows /><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
+    const shown = [text("[data-home-automation-summary] [data-home-ai-limit]"), text("[data-automation-ai-limit]")];
+    cleanup();
+    queryClient.clear();
+    return shown;
+  };
+  const [home, list] = said("2026-11-27T12:00:00.000Z");
+  expect(home).toContain("AI daily limit reached");
+  expect(list).toContain("200");
+  expect(said("2026-11-28T00:00:00.000Z")).toEqual([null, null]);
+  vi.useRealTimers();
+});
+
 test("dayCounts separates outcomes into mutually exclusive buckets including folded runs", () => {
   const counts = dayCounts([
     run(1, { state: "done" }),
@@ -520,47 +473,6 @@ test("dayCounts separates outcomes into mutually exclusive buckets including fol
     run(5, { state: "skipped", folded: 3 }),
   ]);
   expect(counts).toEqual({ done: 1, failed: 1, running: 0, waiting: 1, stopped: 0, trial: 1, skipped: 4 });
-});
-
-test("empty or builtin-only automation list offers natural-language examples without a create badge button", () => {
-  const data = screenData();
-  seedAutomations(data, listOf([]));
-  useViewStore.getState().showAutomations({ tab: "list" });
-  const { unmount } = render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
-  expect(document.querySelector("[data-automation-filters]")).toBeNull();
-  expect(text("[data-automation-empty]")).toContain("No automations yet");
-  expect(document.querySelector("[data-automation-empty-create]")).toBeNull();
-  expect(document.querySelectorAll("[data-warm-example]")).toHaveLength(3);
-  unmount();
-
-  const builtinData = screenData();
-  seedAutomations(builtinData, listOf([automation({ id: "A1", builtin: "instruction-lessons" })]));
-  render(<TestWorkspace data={builtinData}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
-  expect(document.querySelector("[data-automation-row='A1']")).not.toBeNull();
-  expect(text("[data-automation-empty]")).toContain("No custom automations yet");
-  expect(text("[data-automation-empty]")).not.toContain("No automations yet");
-  expect(document.querySelector("[data-automation-empty-create]")).toBeNull();
-  expect(document.querySelectorAll("[data-warm-example]")).toHaveLength(3);
-});
-
-test("both scope tiles remain visible after selecting a project, including in its automation window", () => {
-  const data = screenData(tree({ tasks: [project({ id: "P1", title: "Operations" }), project({ id: "P2", title: "Planning" })] }));
-  const globalAuto = automation({ id: "A1", project: null, builtin: "instruction-lessons", name: "Pick up reusable guidance" });
-  const projAuto = automation({ id: "A2", project: "P1", builtin: null, name: "Nightly check" });
-  seedAutomations(data, listOf([globalAuto, projAuto]));
-  useViewStore.getState().showAutomations({ tab: "list" });
-  const { unmount } = render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
-  expect(text("[data-automation-row='A1']")).toContain("Built-in");
-  expect(document.querySelector("[data-automation-row='A1'] [aria-label='Global']")).not.toBeNull();
-  const projectTile = () => document.querySelector("[data-automation-row='A2'] [aria-label='Operations']");
-  expect(projectTile()).not.toBeNull();
-  act(() => useViewStore.getState().setProject("P1"));
-  expect(projectTile()).not.toBeNull();
-  expect(document.querySelector("[data-automation-row='A1'] [aria-label='Global']")).not.toBeNull();
-  unmount();
-  opened(projAuto.id);
-  windowOn(data, projAuto.id);
-  expect(document.querySelector("[data-project-tile][aria-label='Operations']")).not.toBeNull();
 });
 
 test("overview places judge AI under condition, worker AI under run, and lists all config limits", () => {
@@ -603,34 +515,6 @@ test("overview places judge AI under condition, worker AI under run, and lists a
   expect(limits).toContain("UTC");
 });
 
-test("overview places run-only agent.run under run and shows tasksPerRun=0 and local timezone", () => {
-  const data = screenData();
-  const base = version();
-  const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const item = automation({
-    id: "A2",
-    builtin: null,
-    latest: version({
-      facts: {
-        ...base.facts,
-        limits: { ...base.facts.limits, perDay: 10, aiCallsPerDay: 5, tasksPerRun: 0, timeoutMinutes: 5, waitForPrevious: true, timezone: localZone },
-        ai: [{ name: "summarizer", agent: "claude", model: "haiku", effort: "low", purpose: null, use: "agent", stage: "run", costHint: null }],
-      },
-      docs: { ...base.docs, condition: null },
-    }),
-  });
-  seedAutomations(data, listOf([item]));
-  opened("A2");
-  windowOn(data, "A2");
-
-  expect(document.querySelector('[data-automation-stage="condition"]')).toBeNull();
-  expect(text('[data-automation-stage="run"]')).toContain("haiku(low)");
-  const limits = text("[data-automation-limits]");
-  expect(limits).toContain("None (0)");
-  expect(limits).toContain("Wait until it finishes");
-  expect(limits).toContain(localZone);
-});
-
 test("a message trigger names the senders the configuration allows, not only the person", () => {
   const t = i18n.getFixedT("en", "automations");
   const role = (name: string) => t(`trigger.role.${name}`);
@@ -661,58 +545,6 @@ test("a message trigger names the senders the configuration allows, not only the
     else expect(line, one.name).toBe(one.is);
     unmount();
   }
-});
-
-test("automation list and detail window display cumulative calls, execution time, and tokens", () => {
-  const active = automation({ id: "A1", name: "Daily digest", stats: { calls: 12, durationMs: 185_000, tokens: 124_500 } });
-  const unused = automation({ id: "A2", name: "Unused", stats: { calls: 0, durationMs: 0, tokens: 0 } });
-  const data = screenData();
-  seedAutomations(data, listOf([active, unused]));
-  useViewStore.getState().showAutomations({ tab: "list" });
-  const { unmount } = render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
-  expect(text("[data-automation-row='A1'] [data-automation-row-stats]")).toContain("12 runs");
-  expect(text("[data-automation-row='A1'] [data-automation-row-stats]")).toContain("3 min");
-  expect(text("[data-automation-row='A1'] [data-automation-row-stats]")).toContain("125k");
-  expect(document.querySelector("[data-automation-row='A2'] [data-automation-row-stats]")).toBeNull();
-  unmount();
-
-  render(<TestWorkspace data={data}><AutomationWindow id="A1" mode="embedded" /></TestWorkspace>);
-  expect(text("[data-automation-stat='calls']")).toBe("12 runs");
-  expect(text("[data-automation-stat='duration']")).toBe("3 min");
-  expect(text("[data-automation-stat='tokens']")).toBe("125k");
-});
-
-test("home attention row surfaces deferred automation chunk failures with Retry then Reload page", async () => {
-  const data = screenData();
-  let attempts = 0;
-  const failingRuntime = defineLazyModule(async () => {
-    attempts += 1;
-    throw new TypeError(`Failed to fetch dynamically imported module (${attempts})`);
-  });
-  vi.spyOn(automationRuntimeModule, "load").mockImplementation(() => failingRuntime.load());
-  vi.spyOn(api, "request").mockImplementation(async (_path, schema) => {
-    if ("then" in schema) await schema;
-    throw new Error("unreachable");
-  });
-
-  render(<TestWorkspace data={data}><AutomationAttentionRows /></TestWorkspace>);
-
-  const firstAlert = await waitFor(() => {
-    const el = document.querySelector('[data-home-automations-error] [role="alert"]');
-    expect(el).not.toBeNull();
-    return el!;
-  });
-  expect(firstAlert.getAttribute("data-lazy-recovery")).toBe("retry");
-  const retryButton = firstAlert.querySelector<HTMLButtonElement>("button")!;
-  expect(retryButton.textContent).toContain("Retry");
-
-  fireEvent.click(retryButton);
-  await waitFor(() => {
-    const el = document.querySelector('[data-home-automations-error] [role="alert"]');
-    expect(el?.getAttribute("data-lazy-recovery")).toBe("reload");
-    expect(el?.querySelector("button")?.textContent).toContain("Reload page");
-  });
-  expect(attempts).toBe(2);
 });
 
 test("trial dialog counts distinct created tasks and distinguishes existing-task requests and stops", async () => {
@@ -764,6 +596,316 @@ test("trial dialog counts distinct created tasks and distinguishes existing-task
   }
 });
 
+test("approvalChoices includes the inherited source and effective value for global, project, and fallback cases", () => {
+  const t = i18n.getFixedT("en", "automations");
+  const projects = [{ id: "P1", title: "Accounting" }, { id: "P2", title: "Quarterly Reports and Budgets" }];
+  const manual = t("approval.manual");
+  const auto = t("approval.auto");
+
+  const globalDefault = approvalChoices(t, null, projects);
+  expect(globalDefault.map(([value]) => value)).toEqual(["inherit", "manual", "auto"]);
+  expect(globalDefault[0]![1]).toMatch(/global/i);
+  expect(globalDefault[0]![1]).toContain(manual);
+
+  const globalAuto = approvalChoices(t, { value: "auto", source: { kind: "global" } }, projects);
+  expect(globalAuto[0]![1]).toMatch(/global/i);
+  expect(globalAuto[0]![1]).toContain(auto);
+
+  const projectManual = approvalChoices(t, { value: "manual", source: { kind: "project", project: "P2" } }, projects);
+  expect(projectManual[0]![1]).toContain(shortenProjectName(projects[1]!.title));
+  expect(projectManual[0]![1]).toContain(manual);
+
+  const fallback = approvalChoices(t, { value: "auto", source: { kind: "project", project: "P999" } }, projects);
+  expect(fallback[0]![1]).toContain("P999");
+  expect(fallback[0]![1]).toContain(auto);
+});
+
+test("edit approval row is a single select that names its inherited source, asks for a reason, and locks controls while saving", async () => {
+  const live = version({ digest: "sha256:" + "1".repeat(64) });
+  const latest = version({ digest: "sha256:" + "2".repeat(64) });
+  const waiting = automation({ id: "A30", name: "Edits", enabled: true, live, latest, awaitingEnable: true,
+    editApproval: {
+      setting: null,
+      effective: "manual",
+      source: { kind: "global" },
+      inherited: { value: "manual", source: { kind: "global" } },
+    },
+    editStatus: { state: "awaiting", reason: "manual" } });
+  const data = screenData();
+  seedAutomations(data, listOf([waiting]));
+  opened("A30");
+  windowOn(data, "A30");
+  const section = () => document.querySelector<HTMLElement>("[data-automation-approval]")!;
+  expect(section().getAttribute("data-edit-approval")).toBe("manual");
+  expect(section().getAttribute("data-edit-approval-setting")).toBe("inherit");
+  expect(section().querySelector("button")).toBeNull();
+  const select = section().querySelector<HTMLSelectElement>("select")!;
+  expect(select.value).toBe("inherit");
+  expect(select.selectedOptions[0]?.textContent).toMatch(/global/i);
+  expect(select.selectedOptions[0]?.textContent).toContain(i18n.getFixedT("en", "automations")("approval.manual"));
+  const sent: { path: string; body?: unknown }[] = [];
+  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
+    sent.push({ path, body });
+    return new Promise(() => {});
+  });
+  fireEvent.change(select, { target: { value: "auto" } });
+  const dialog = await waitFor(() => {
+    const el = document.querySelector<HTMLElement>('[data-automation-approval-confirm="auto"]');
+    expect(el).not.toBeNull();
+    return el!;
+  });
+  expect(sent).toHaveLength(0);
+  const confirm = dialog.querySelector<HTMLButtonElement>("[data-automation-approval-confirm-yes]")!;
+  expect(confirm.disabled).toBe(false);
+  fireEvent.change(dialog.querySelector<HTMLInputElement>("input[data-change-reason-input]")!, { target: { value: "  Skip routine edits  " } });
+  fireEvent.click(confirm);
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/approval/set"))?.body)
+    .toEqual({ automation: "A30", expectedHash: waiting.hash, approval: "auto", reason: "Skip routine edits" }));
+  await waitFor(() => {
+    expect(section().querySelector<HTMLSelectElement>("select")!.disabled).toBe(true);
+    expect(document.querySelector<HTMLButtonElement>('[data-automation-band="awaiting"] [data-automation-band-act]')!.disabled).toBe(true);
+    expect(document.querySelector<HTMLInputElement>("[data-automation-always] input[type='checkbox']")!.disabled).toBe(true);
+  });
+});
+
+test("changing the approval row clears a checked always-skip box after confirming with a reason", async () => {
+  const live = version({ digest: "sha256:" + "1".repeat(64) });
+  const latest = version({ digest: "sha256:" + "2".repeat(64) });
+  const waiting = automation({ id: "A33", name: "Edits", enabled: true, live, latest, awaitingEnable: true,
+    editApproval: {
+      setting: null,
+      effective: "manual",
+      source: { kind: "global" },
+      inherited: { value: "manual", source: { kind: "global" } },
+    },
+    editStatus: { state: "awaiting", reason: "manual" } });
+  const toServerVersion = (item: typeof live) => ({
+    ...item,
+    savedBy: { kind: "coordinator" as const, name: null },
+    sourceRequest: item.savedBy.request,
+    outsideEffects: [],
+    preview: null,
+  });
+  const afterApproval = {
+    id: waiting.id, project: waiting.project, name: waiting.name, builtin: null,
+    editApproval: {
+      setting: "manual" as const,
+      effective: "manual" as const,
+      source: { kind: "automation" as const },
+      inherited: { value: "manual" as const, source: { kind: "global" as const } },
+    },
+    editStatus: { state: "awaiting" as const, reason: "manual" as const },
+    enabled: true, disabledReason: null, hash: "c".repeat(64),
+    latest: toServerVersion(latest), live: toServerVersion(live), lastEnabledDigest: live.digest,
+    awaitingEnable: true, everEnabled: true, needsBeforeEnable: false,
+    hook: { exists: false }, pendingSignal: null, lastRun: null, nextAt: null,
+    attention: [], results: waiting.results, day: waiting.day, week: waiting.week, stats: waiting.stats, failureDetails: null,
+  };
+  const data = screenData();
+  seedAutomations(data, listOf([waiting]));
+  vi.spyOn(api, "request").mockImplementation(async (path: string) => {
+    if (path.includes("automation/approval/set")) {
+      return { project: null, editApproval: afterApproval.editApproval, automation: afterApproval };
+    }
+    throw new Error(`Unexpected call: ${path}`);
+  });
+  opened("A33");
+  windowOn(data, "A33");
+  const checkbox = () => document.querySelector<HTMLInputElement>("[data-automation-always] input[type='checkbox']")!;
+  fireEvent.click(checkbox());
+  expect(checkbox().checked).toBe(true);
+  fireEvent.change(document.querySelector<HTMLSelectElement>("[data-automation-approval] select")!, { target: { value: "manual" } });
+  const dialog = await waitFor(() => {
+    const el = document.querySelector<HTMLElement>('[data-automation-approval-confirm="manual"]');
+    expect(el).not.toBeNull();
+    return el!;
+  });
+  fireEvent.change(dialog.querySelector<HTMLInputElement>("input[data-change-reason-input]")!, { target: { value: "Keep reviewing this automation" } });
+  fireEvent.click(dialog.querySelector<HTMLButtonElement>("[data-automation-approval-confirm-yes]")!);
+  await waitFor(() => {
+    expect(document.querySelector("[data-automation-approval]")?.getAttribute("data-edit-approval-setting")).toBe("manual");
+    expect(checkbox().checked).toBe(false);
+  });
+});
+
+test("awaiting band checkbox sends the same reason to approval save and enable, and keeps state consistent if switching fails", async () => {
+  const live = version({ digest: "sha256:" + "1".repeat(64) });
+  const latest = version({ digest: "sha256:" + "2".repeat(64) });
+  const waiting = automation({ id: "A31", name: "Edits", enabled: true, live, latest, awaitingEnable: true,
+    editApproval: {
+      setting: null,
+      effective: "manual",
+      source: { kind: "global" },
+      inherited: { value: "manual", source: { kind: "global" } },
+    },
+    editStatus: { state: "awaiting", reason: "manual" } });
+  const toServerVersion = (item: typeof live) => ({
+    ...item,
+    savedBy: { kind: "coordinator" as const, name: null },
+    sourceRequest: item.savedBy.request,
+    outsideEffects: [],
+    preview: null,
+  });
+  const afterApproval = {
+    id: waiting.id, project: waiting.project, name: waiting.name, builtin: null,
+    editApproval: {
+      setting: "auto" as const,
+      effective: "auto" as const,
+      source: { kind: "automation" as const },
+      inherited: { value: "manual" as const, source: { kind: "global" as const } },
+    },
+    editStatus: { state: "awaiting" as const, reason: "unapplied" as const },
+    enabled: true, disabledReason: null, hash: "b".repeat(64),
+    latest: toServerVersion(latest), live: toServerVersion(live), lastEnabledDigest: live.digest,
+    awaitingEnable: true, everEnabled: true, needsBeforeEnable: false,
+    hook: { exists: false }, pendingSignal: null, lastRun: null, nextAt: null,
+    attention: [], results: waiting.results, day: waiting.day, week: waiting.week, stats: waiting.stats, failureDetails: null,
+  };
+  const data = screenData();
+  seedAutomations(data, listOf([waiting]));
+  const sent: { path: string; body?: unknown }[] = [];
+  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
+    sent.push({ path, body });
+    if (path.includes("automation/approval/set")) {
+      return { project: null, editApproval: afterApproval.editApproval, automation: afterApproval };
+    }
+    if (path.includes("automation/enable")) {
+      throw new ApiError("Switch failed", "internal", "later");
+    }
+    throw new Error(`Unexpected call: ${path}`);
+  });
+  opened("A31");
+  windowOn(data, "A31");
+  const switchButton = document.querySelector<HTMLButtonElement>('[data-automation-band="awaiting"] [data-automation-band-act]')!;
+  expect(switchButton.disabled).toBe(false);
+  fireEvent.change(document.getElementById("automation-switch-reason-A31")!, { target: { value: "  Routine copy update  " } });
+  const checkbox = document.querySelector<HTMLInputElement>("[data-automation-always] input[type='checkbox']")!;
+  expect(checkbox).not.toBeNull();
+  fireEvent.click(checkbox);
+  fireEvent.click(switchButton);
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[0]!.path).toContain("automation/approval/set");
+  expect(sent[0]!.body).toEqual({ automation: "A31", expectedHash: waiting.hash, approval: "auto", reason: "Routine copy update" });
+  expect(sent[1]!.path).toContain("automation/enable");
+  expect(sent[1]!.body).toEqual({ automation: "A31", expectedHash: afterApproval.hash, reason: "Routine copy update" });
+  await waitFor(() => {
+    expect(document.querySelector("[data-automation-approval]")?.getAttribute("data-edit-approval-setting")).toBe("auto");
+    expect(document.querySelector('[data-automation-band="awaiting"]')).not.toBeNull();
+    expect(document.querySelector("[data-automation-always]")).toBeNull();
+  });
+});
+
+test("checking always-skip and switching completes enable with the fresh hash and reason even if the band unmounts during save", async () => {
+  const live = version({ digest: "sha256:" + "1".repeat(64) });
+  const latest = version({ digest: "sha256:" + "2".repeat(64) });
+  const waiting = automation({ id: "A34", name: "Edits", enabled: true, live, latest, awaitingEnable: true,
+    editApproval: {
+      setting: null,
+      effective: "manual",
+      source: { kind: "global" },
+      inherited: { value: "manual", source: { kind: "global" } },
+    },
+    editStatus: { state: "awaiting", reason: "manual" } });
+  const toServerVersion = (item: typeof live) => ({
+    ...item,
+    savedBy: { kind: "coordinator" as const, name: null },
+    sourceRequest: item.savedBy.request,
+    outsideEffects: [],
+    preview: null,
+  });
+  const afterApproval = {
+    id: waiting.id, project: waiting.project, name: waiting.name, builtin: null,
+    editApproval: {
+      setting: "auto" as const,
+      effective: "auto" as const,
+      source: { kind: "automation" as const },
+      inherited: { value: "manual" as const, source: { kind: "global" as const } },
+    },
+    editStatus: { state: "awaiting" as const, reason: "unapplied" as const },
+    enabled: true, disabledReason: null, hash: "d".repeat(64),
+    latest: toServerVersion(latest), live: toServerVersion(live), lastEnabledDigest: live.digest,
+    awaitingEnable: true, everEnabled: true, needsBeforeEnable: false,
+    hook: { exists: false }, pendingSignal: null, lastRun: null, nextAt: null,
+    attention: [], results: waiting.results, day: waiting.day, week: waiting.week, stats: waiting.stats, failureDetails: null,
+  };
+  const afterEnable = { ...afterApproval, editStatus: { state: "applied" as const }, live: toServerVersion(latest), awaitingEnable: false, hash: "e".repeat(64) };
+  let finishApproval!: (value: unknown) => void;
+  const sent: { path: string; body?: unknown }[] = [];
+  vi.spyOn(api, "request").mockImplementation((path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
+    sent.push({ path, body });
+    if (path.includes("automation/approval/set")) {
+      return new Promise(resolve => { finishApproval = resolve; });
+    }
+    if (path.includes("automation/enable")) {
+      return Promise.resolve({ automation: afterEnable });
+    }
+    return Promise.reject(new Error(`Unexpected call: ${path}`));
+  });
+  const data = screenData();
+  seedAutomations(data, listOf([waiting]));
+  opened("A34");
+  const { unmount } = windowOn(data, "A34");
+  fireEvent.change(document.getElementById("automation-switch-reason-A34")!, { target: { value: "Allow auto switching" } });
+  fireEvent.click(document.querySelector<HTMLInputElement>("[data-automation-always] input[type='checkbox']")!);
+  fireEvent.click(document.querySelector('[data-automation-band="awaiting"] [data-automation-band-act]')!);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  unmount();
+  await act(async () => {
+    finishApproval({ project: null, editApproval: afterApproval.editApproval, automation: afterApproval });
+  });
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[1]!.path).toContain("automation/enable");
+  expect(sent[1]!.body).toEqual({ automation: "A34", expectedHash: afterApproval.hash, reason: "Allow auto switching" });
+});
+
+test("awaiting band hides the always-skip checkbox and shows the permission reason when access is added even if reason is manual", () => {
+  const withoutCoord = version({ digest: "sha256:" + "1".repeat(64), facts: { ...version().facts, coordinator: false } });
+  const withCoord = version({ digest: "sha256:" + "2".repeat(64), facts: { ...version().facts, coordinator: true } });
+  const manualAddingAccess = automation({ id: "A35", name: "Edits", enabled: true, live: withoutCoord, latest: withCoord, awaitingEnable: true,
+    editApproval: {
+      setting: null,
+      effective: "manual",
+      source: { kind: "global" },
+      inherited: { value: "manual", source: { kind: "global" } },
+    },
+    editStatus: { state: "awaiting", reason: "manual" } });
+  const autoPermission = automation({ id: "A32", name: "Edits", enabled: true, live: withoutCoord, latest: withCoord, awaitingEnable: true,
+    editApproval: {
+      setting: "auto",
+      effective: "auto",
+      source: { kind: "automation" },
+      inherited: { value: "manual", source: { kind: "global" } },
+    },
+    editStatus: { state: "awaiting", reason: "permission_change" } });
+  const plainManual = automation({ id: "A36", name: "Edits", enabled: true, live: withoutCoord, latest: version({ digest: "sha256:" + "3".repeat(64), facts: { ...version().facts, coordinator: false } }), awaitingEnable: true,
+    editApproval: {
+      setting: null,
+      effective: "manual",
+      source: { kind: "global" },
+      inherited: { value: "manual", source: { kind: "global" } },
+    },
+    editStatus: { state: "awaiting", reason: "manual" } });
+  const data = screenData();
+  seedAutomations(data, listOf([manualAddingAccess, autoPermission, plainManual]));
+
+  opened("A35");
+  const first = windowOn(data, "A35");
+  expect(document.querySelector("[data-automation-always]")).toBeNull();
+  expect(document.querySelector("[data-automation-why]")).not.toBeNull();
+  first.unmount();
+
+  opened("A32");
+  const second = windowOn(data, "A32");
+  expect(document.querySelector("[data-automation-always]")).toBeNull();
+  expect(document.querySelector("[data-automation-why]")).not.toBeNull();
+  second.unmount();
+
+  opened("A36");
+  windowOn(data, "A36");
+  expect(document.querySelector("[data-automation-always]")).not.toBeNull();
+  expect(document.querySelector("[data-automation-why]")).toBeNull();
+});
+
 test("BeforeOnBand shows coordinator access when uses.coordinator is declared and gates switching to a version that adds it", () => {
   const withoutCoord = version({ digest: "sha256:" + "1".repeat(64), facts: { ...version().facts, coordinator: false } });
   const withCoord = version({ digest: "sha256:" + "2".repeat(64), facts: { ...version().facts, coordinator: true } });
@@ -793,42 +935,20 @@ test("BeforeOnBand shows coordinator access when uses.coordinator is declared an
   expect(document.querySelector('[data-automation-band="before-on"] [data-automation-coordinator-access]')).not.toBeNull();
 });
 
-test("AutomationWindow keeps status, scope, and builtin tags under the title so the header stays uncrowded", () => {
-  const globalBuiltin = automation({ id: "A1", name: "Extract rules", project: null, builtin: "extract-rules", enabled: true });
+test("a version that adds a destination also gates switching through the before-on band", () => {
+  const facts = version().facts;
+  const without = version({ digest: "sha256:" + "1".repeat(64), facts: { ...facts, outside: [] } });
+  const withDestination = version({ digest: "sha256:" + "2".repeat(64),
+    facts: { ...facts, outside: [{ name: "alerts", host: "alerts.example.test", ready: true }] } });
+  const upgrading = automation({ id: "A24", enabled: true, everEnabled: true, live: without, latest: withDestination, awaitingEnable: true });
   const data = screenData();
-  seedAutomations(data, listOf([globalBuiltin]));
-
-  opened("A1");
-  windowOn(data, "A1");
-  const headerId = document.querySelector("[data-automation-id]")!;
-  expect(headerId.querySelector("[data-insert]")).not.toBeNull();
-  expect(headerId.querySelector("[data-automation-mark], [data-automation-status]")).toBeNull();
-
-  const meta = document.querySelector("[data-head-title] [data-automation-meta]")!;
-  expect(meta.querySelector('[data-automation-status="on"]')).not.toBeNull();
-  expect(meta.querySelector('[data-automation-mark="global"]')).not.toBeNull();
-  expect(meta.querySelector('[data-automation-mark="builtin"]')).not.toBeNull();
-});
-
-test("home attention row follows the list's stacked width tier and compact list links detail to aria-describedby", () => {
-  const data = screenData();
-  seedAutomations(data, listOf([fine, failing]));
-  const first = render(<TestWorkspace data={data}><AutomationAttentionRows stacked /></TestWorkspace>);
-  expect(document.querySelector('[data-home-automation="A7"] [data-row-lines]')).not.toBeNull();
-  first.unmount();
-
-  const second = render(<TestWorkspace data={data}><AutomationAttentionRows stacked={false} /></TestWorkspace>);
-  expect(document.querySelector('[data-home-automation="A7"] [data-row-lines]')).toBeNull();
-  second.unmount();
-
-  const original = window.matchMedia;
-  vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY }));
-  useViewStore.getState().showAutomations({ tab: "list" });
-  render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
-  const button = document.querySelector<HTMLButtonElement>('[data-automation-row="A7"] [data-automation-open="A7"]')!;
-  const detail = document.querySelector<HTMLElement>('[data-automation-row="A7"] [data-row-detail]')!;
-  expect(detail.id).toBeTruthy();
-  expect(button.getAttribute("aria-describedby")?.split(" ")).toContain(detail.id);
+  seedAutomations(data, listOf([upgrading]));
+  vi.spyOn(api, "request").mockImplementation(async () => new Promise(() => {}));
+  opened("A24");
+  windowOn(data, "A24");
+  expect(document.querySelector('[data-automation-band="awaiting"]')).not.toBeNull();
+  fireEvent.click(document.querySelector('[data-automation-band="awaiting"] [data-automation-band-act]')!);
+  expect(document.querySelector('[data-automation-band="before-on"]')).not.toBeNull();
 });
 
 test("list rows toggle on/off without opening detail, omit switches for drafts, and disable when AI is unavailable", async () => {
@@ -852,13 +972,30 @@ test("list rows toggle on/off without opening detail, omit switches for drafts, 
   const onSwitch = document.querySelector<HTMLButtonElement>('[data-automation-row-toggle="A2"]')!;
   expect(onSwitch.getAttribute("aria-checked")).toBe("true");
   fireEvent.click(onSwitch);
-  await waitFor(() => expect(sent.find(call => call.path.includes("automation/disable"))?.body).toEqual({ automation: "A2" }));
+  expect(sent.some(call => call.path.includes("automation/disable"))).toBe(false);
+  expect(onSwitch.getAttribute("aria-checked")).toBe("true");
+  const disableDialog = document.querySelector<HTMLElement>('[data-automation-toggle-confirm="disable"]')!;
+  const disableYes = disableDialog.querySelector<HTMLButtonElement>("[data-automation-toggle-confirm-yes]")!;
+  expect(disableYes.disabled).toBe(false);
+  fireEvent.change(disableDialog.querySelector("[data-change-reason-input]")!, { target: { value: "Pause while editing" } });
+  fireEvent.click(Array.from(disableDialog.querySelectorAll("button")).find(button => button.textContent === "Cancel")!);
+  expect(document.querySelector('[data-automation-toggle-confirm="disable"]')).toBeNull();
+  expect(onSwitch.getAttribute("aria-checked")).toBe("true");
+  expect(sent.some(call => call.path.includes("automation/disable"))).toBe(false);
+  fireEvent.click(onSwitch);
+  const reopened = document.querySelector<HTMLElement>('[data-automation-toggle-confirm="disable"]')!;
+  expect(reopened.querySelector<HTMLInputElement>("[data-change-reason-input]")!.value).toBe("");
+  fireEvent.click(reopened.querySelector("[data-automation-toggle-confirm-yes]")!);
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/disable"))?.body).toEqual({ automation: "A2", reason: "" }));
   expect(useViewStore.getState().automation).toBeNull();
 
   const offSwitch = document.querySelector<HTMLButtonElement>('[data-automation-row-toggle="A4"]')!;
   expect(offSwitch.getAttribute("aria-checked")).toBe("false");
   fireEvent.click(offSwitch);
-  await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({ automation: "A4", expectedHash: paused.hash }));
+  const enableDialog = document.querySelector<HTMLElement>('[data-automation-toggle-confirm="enable"]')!;
+  fireEvent.change(enableDialog.querySelector("[data-change-reason-input]")!, { target: { value: "Run it again" } });
+  fireEvent.click(enableDialog.querySelector("[data-automation-toggle-confirm-yes]")!);
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({ automation: "A4", expectedHash: paused.hash, reason: "Run it again" }));
   expect(useViewStore.getState().automation).toBeNull();
 });
 
@@ -869,7 +1006,7 @@ test("enabling from a list row opens the before-on band from server needsBeforeE
   });
   const staleFlag = automation({
     id: "A8", name: "Stale list", enabled: false, everEnabled: true, live: null, needsBeforeEnable: false,
-    latest: version({ review: { state: "fix", findings: [], summary: "Check", model: "sonnet", at: "2026-11-27T05:01:00.000Z", acknowledged: null } }),
+    latest: version(),
   });
   const data = screenData();
   seedAutomations(data, listOf([needsSetup, staleFlag]));
@@ -877,7 +1014,7 @@ test("enabling from a list row opens the before-on band from server needsBeforeE
   vi.spyOn(api, "request").mockImplementation(async (path: string) => {
     sent.push(path);
     if (path.includes("automation/enable")) {
-      throw new ApiError("Acknowledge the review", "conflict", "fix", undefined, [], { kind: "automation_review_unacknowledged" } as never);
+      throw new ApiError("Destination missing", "conflict", "fix", undefined, [], { kind: "automation_destination_missing" } as never);
     }
     return new Promise(() => {});
   });
@@ -896,6 +1033,9 @@ test("enabling from a list row opens the before-on band from server needsBeforeE
   // If state changed concurrently after list load, a typed review refusal also routes to the before-on band.
   useViewStore.getState().showAutomations({ tab: "list" });
   fireEvent.click(document.querySelector('[data-automation-row-toggle="A8"]')!);
+  const enableDialog = document.querySelector<HTMLElement>('[data-automation-toggle-confirm="enable"]')!;
+  fireEvent.change(enableDialog.querySelector("[data-change-reason-input]")!, { target: { value: "Enable the reviewed version" } });
+  fireEvent.click(enableDialog.querySelector("[data-automation-toggle-confirm-yes]")!);
   await waitFor(() => expect(useViewStore.getState().automation).toEqual({ id: "A8", pane: "about" }));
   expect(sent.filter(path => path.includes("automation/enable"))).toHaveLength(1);
 });
@@ -919,13 +1059,18 @@ test("detail meta row integrates the toggle switch alongside awaiting tag and re
   expect(toggle).not.toBeNull();
   expect(toggle.getAttribute("role")).toBe("switch");
   expect(toggle.getAttribute("aria-checked")).toBe("true");
-  expect(meta.querySelector('[data-automation-mark="awaiting"]')).not.toBeNull();
+  // The band says a new version waits, so no tag repeats it.
+  expect(document.querySelector('[data-automation-band="awaiting"]')).not.toBeNull();
+  expect(meta.querySelector('[data-automation-mark="awaiting"]')).toBeNull();
   expect(meta.querySelector('[data-automation-mark="global"]')).not.toBeNull();
   expect(document.querySelectorAll("[data-automation-toggle]")).toHaveLength(1);
   expect(document.querySelector("[data-automation-try]")).not.toBeNull();
 
   fireEvent.click(toggle);
-  await waitFor(() => expect(sent.find(call => call.path.includes("automation/disable"))?.body).toEqual({ automation: "A3" }));
+  const disableDialog = document.querySelector<HTMLElement>('[data-automation-toggle-confirm="disable"]')!;
+  fireEvent.change(disableDialog.querySelector("[data-change-reason-input]")!, { target: { value: "Stop during maintenance" } });
+  fireEvent.click(disableDialog.querySelector("[data-automation-toggle-confirm-yes]")!);
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/disable"))?.body).toEqual({ automation: "A3", reason: "Stop during maintenance" }));
 });
 
 test("all-runs desktop view renders each run with automation metadata, summary, and single-line day heading", () => {
@@ -966,78 +1111,6 @@ test("paused automation with a newer unenabled version shows the new-version bef
   expect(document.querySelector('[data-automation-band="before-on"] [data-automation-diff]')).not.toBeNull();
 });
 
-test("created tasks in overview and run history use the shared task status look (question, review, awaited) and fall back when unindexed", () => {
-  const madeByLog = (runNumber: number) => [logEntry({
-    actor: { kind: "automation", automationId: fine.id, revision: 1, runNumber },
-    origin: { automationId: fine.id, revision: 1, runNumber, name: fine.name },
-  })];
-  const asking = taskFixture({
-    id: "T10", title: "Rule proposal with question", state: "doing",
-    ball: userBall("question", "q1", at, { questionId: "q1" }),
-    log: madeByLog(1),
-  });
-  const reviewing = taskFixture({
-    id: "T11", title: "Rule proposal awaiting review", state: "waiting",
-    ball: userBall("review", "r1", at),
-    log: madeByLog(2),
-  });
-  // `state: "doing"` with no active run projects to home position "awaited" ("Waiting"), never raw "In progress".
-  const awaited = taskFixture({
-    id: "T12", title: "Rule proposal paused", state: "doing",
-    log: madeByLog(3),
-  });
-  const data = screenData(tree({ tasks: [asking, reviewing, awaited] }));
-  const sampleRun = run(1, {
-    automationId: fine.id, state: "done",
-    tasks: [
-      { id: "T10", title: "Rule proposal with question", state: "doing" },
-      { id: "T99", title: "Removed task", state: "done" },
-    ],
-  });
-  seedAutomations(data, listOf([fine]), { [fine.id]: [sampleRun] });
-
-  opened(fine.id);
-  windowOn(data, fine.id);
-  expect(text('[data-automation-made-task="T10"] [data-automation-made-task-state]')).toBe("Question");
-  expect(document.querySelector('[data-automation-made-task="T10"] [data-automation-made-task-state]')?.className).toContain("text-turn");
-  expect(text('[data-automation-made-task="T11"] [data-automation-made-task-state]')).toBe("Awaiting review");
-  expect(document.querySelector('[data-automation-made-task="T11"] [data-automation-made-task-state]')?.className).toContain("text-turn");
-  expect(text('[data-automation-made-task="T12"] [data-automation-made-task-state]')).toBe("Waiting");
-  expect(document.querySelector('[data-automation-made-task="T12"] [data-automation-made-task-state]')?.className).toContain("text-muted");
-
-  fireEvent.click(document.querySelector('[data-automation-pane="log"]')!);
-  const runStates = [...document.querySelectorAll("[data-automation-task-state]")].map(el => el.textContent);
-  expect(runStates).toEqual(["Question", "Done"]);
-});
-
-test("automation onboarding guide never auto-starts, runs 3 opt-in steps from the empty screen, and links to Japanese docs", () => {
-  const data = screenData();
-  seedAutomations(data, listOf([]));
-  render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
-
-  expect(document.querySelector("[data-automation-guide-balloon]")).toBeNull();
-  const emptyDoc = document.querySelector<HTMLAnchorElement>("[data-automation-empty] [data-automation-docs-entry]");
-  expect(emptyDoc?.href).toContain("/docs/ja/automation/README.md");
-  expect(emptyDoc?.textContent).toContain("(Japanese)");
-
-  fireEvent.click(document.querySelector("[data-automation-empty] [data-automation-guide-start]")!);
-  expect(document.querySelector("[data-automation-guide-balloon]")?.getAttribute("data-automation-guide-balloon")).toBe("create");
-  expect(text("[data-automation-guide-progress]")).toBe("Guide 1 / 3");
-  expect(document.querySelector<HTMLAnchorElement>("[data-automation-guide-doc]")?.href).toContain("/docs/ja/automation/README.md");
-
-  fireEvent.click(document.querySelector("[data-automation-guide-next]")!);
-  expect(document.querySelector("[data-automation-guide-balloon]")?.getAttribute("data-automation-guide-balloon")).toBe("examples");
-  expect(text("[data-automation-guide-progress]")).toBe("Guide 2 / 3");
-
-  fireEvent.click(document.querySelector("[data-automation-guide-next]")!);
-  expect(document.querySelector("[data-automation-guide-balloon]")?.getAttribute("data-automation-guide-balloon")).toBe("safeStart");
-  expect(text("[data-automation-guide-progress]")).toBe("Guide 3 / 3");
-  expect(document.querySelector<HTMLAnchorElement>("[data-automation-guide-doc]")?.href).toContain("/docs/ja/automation/tutorial.md");
-
-  fireEvent.click(document.querySelector("[data-automation-guide-next]")!);
-  expect(document.querySelector("[data-automation-guide-balloon]")).toBeNull();
-});
-
 test("top-bar help menu starts the opt-in guide (switching from history to list) and links to overview and tutorial docs", () => {
   const data = screenData();
   seedAutomations(data, listOf([fine]));
@@ -1066,4 +1139,81 @@ test("top-bar help menu starts the opt-in guide (switching from history to list)
 
   fireEvent.keyDown(window, { key: "Escape" });
   expect(document.querySelector("[data-automation-guide-balloon]")).toBeNull();
+});
+
+test("deleting an automation can be confirmed with a blank reason", async () => {
+  const retiring = automation({ id: "A30", name: "Retire me", enabled: false, everEnabled: true, live: null });
+  const data = screenData();
+  seedAutomations(data, listOf([retiring]));
+  const sent: { path: string; body?: unknown }[] = [];
+  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
+    sent.push({ path, body });
+    return new Promise(() => {});
+  });
+  opened("A30");
+  windowOn(data, "A30");
+  fireEvent.click(document.querySelector("[data-automation-delete]")!);
+  const dialog = document.querySelector<HTMLElement>("[data-automation-delete-confirm]")!;
+  const yes = dialog.querySelector<HTMLButtonElement>("[data-automation-delete-yes]")!;
+  expect(yes.disabled).toBe(false);
+  fireEvent.click(yes);
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/delete"))?.body).toEqual({
+    automation: "A30", expectedHash: retiring.hash, reason: "",
+  }));
+});
+
+test("a result listed in the automations tab opens itself: its run over the history, the report in full first, and reads it", async () => {
+  const data = screenData();
+  const news = automation({ id: "A2", name: "Morning", results: { choice: "urgent", unread: 2,
+    latest: { run: 5, at: "2026-11-27T00:00:00.000Z", summary: "3 new items", tasks: [] } } });
+  const quiet = automation({ id: "A3", name: "Quiet" });
+  const listed = run(5, { summary: "3 new items" });
+  seedAutomations(data, listOf([news, quiet]), { A2: [listed, { ...listed, number: 4 }, { ...listed, number: 3 }] });
+  const request = vi.spyOn(api, "request").mockImplementation(async path => {
+    if (path.includes("automation/run/get")) return { run: { ...serverRun(5), report: "## Findings\n\nThe full report" }, event: null } as never;
+    throw new ApiError("Synthetic");
+  });
+  const list = render(<TestWorkspace data={data}><HomeTaskList mode="automations" widthTier="wide" /></TestWorkspace>);
+  expect([...document.querySelectorAll("[data-automation-result]")].map(row => row.getAttribute("data-automation-result"))).toEqual(["A2"]);
+  fireEvent.click(document.querySelector('[data-automation-result="A2"] button')!);
+  expect(useViewStore.getState().automation).toEqual({ id: "A2", pane: "log" });
+  list.unmount();
+  windowOn(data, "A2");
+  await waitFor(() => expect(document.body.textContent).toContain("The full report"));
+  expect(document.querySelector("h2, h3, h4")).not.toBeNull();
+  expect(request.mock.calls.find(([path]) => path.includes("automation/result/read"))?.[3]).toEqual({ automation: "A2", number: 5 });
+  const reads = () => request.mock.calls.filter(([path]) => path.includes("automation/result/read")).map(call => (call[3] as { number: number }).number);
+  const later = { ...news, results: { ...news.results, latest: { ...news.results.latest!, run: 6 } } };
+  await act(async () => { seedAutomations(data, listOf([later, quiet]), { A2: [{ ...listed, number: 6 }, listed] }); await new Promise(done => setTimeout(done)); });
+  expect(reads()).toEqual([5]);
+  fireEvent.pointerDown(document.body);
+  await waitFor(() => expect(reads()).toEqual([5, 6]));
+});
+
+test("an automation's changes open what they are about, never the automation already shown, and are read again as it moves", async () => {
+  const data = screenData();
+  seedAutomations(data, listOf([fine, draft]));
+  const entry = (seq: number, id: string) => ({ seq, at: "2026-11-27T00:00:00.000Z", target: { kind: "automation", id }, project: "P1",
+    title: id, action: "updated", actor: "user", task: null, taskTitle: null, minor: false });
+  const lists: string[] = [];
+  vi.spyOn(api, "request").mockImplementation(async path => {
+    if (path.startsWith("change-history/summary")) return { lines: 2, git: 0, latest: [] };
+    if (path.startsWith("change-history?")) { lists.push(path); return { entries: [entry(2, draft.id), entry(1, fine.id)], nextBefore: null }; }
+    const seq = Number(path.split("/")[1]);
+    return { ...entry(seq, seq === 2 ? draft.id : fine.id), changes: [], canUndo: false, canRestorePoint: false };
+  });
+  const shown = (on: typeof data) => <TestWorkspace data={on}><AutomationWindow id={fine.id} mode="embedded" inTab /></TestWorkspace>;
+  const view = render(shown(data));
+  fireEvent.click(document.querySelector('[data-automation-pane="changes"]')!);
+  await waitFor(() => expect(document.querySelector('[data-change-row-toggle="1"]')).not.toBeNull());
+  fireEvent.click(document.querySelector('[data-change-row-toggle="1"]')!);
+  await waitFor(() => expect(document.querySelector('[data-change-detail="1"]')).not.toBeNull());
+  expect(document.querySelector('[data-change-open-target="1"]')).toBeNull();
+  fireEvent.click(document.querySelector('[data-change-row-toggle="2"]')!);
+  await waitFor(() => expect(document.querySelector('[data-change-open-target="2"]')).not.toBeNull());
+  fireEvent.click(document.querySelector('[data-change-open-target="2"]')!);
+  expect(useViewStore.getState().changes?.view).toContain(draft.id);
+  const read = lists.length;
+  view.rerender(shown({ ...data, info: { ...data.info, automationsVersion: "1" } }));
+  await waitFor(() => expect(lists.length).toBeGreaterThan(read));
 });

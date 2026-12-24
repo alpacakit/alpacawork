@@ -7,7 +7,6 @@ import { readFileSync, readlinkSync, writeFileSync, existsSync, mkdirSync } from
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { platform } from '@alpacawork/core';
 import { managedUpdateFixture } from './helpers/managed-update.ts';
 import { simpleUpdateCandidate } from './helpers/simple-update-candidate.ts';
 const ok=(r:any)=>{assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
@@ -123,7 +122,8 @@ test('cancelling a later aborted update cannot recover the backup preceding a co
   import{randomUUID}from'node:crypto';
   const operation=await import(${JSON.stringify(pathToFileURL(join(f.output,'release/update-operation.js')).href)});
   const runtime=await import(${JSON.stringify(pathToFileURL(join(f.output,'release/update-runtime.js')).href)});
-  const {InstallationStore,installationPath}=await import(${JSON.stringify(pathToFileURL(join(f.output,'installation/store.js')).href)});
+  const {InstallationStore}=await import(${JSON.stringify(pathToFileURL(join(f.output,'installation/store.js')).href)});
+  const {installationPath}=await import(${JSON.stringify(import.meta.resolve('@alpacawork/core/installation-path'))});
   const facts=readPackageVersion(${JSON.stringify(f.release)}),candidate={kind:'prepared',origin:'Synthetic second deployment',candidateId:randomUUID(),
    exactVersion:facts.version,edition:facts.edition,facts,expectedActive:${JSON.stringify(target)}};
   console.log(operation.acceptPreparedUpdate(runtime.resolveUpdateRuntime(${JSON.stringify(f.workspace)}),candidate,

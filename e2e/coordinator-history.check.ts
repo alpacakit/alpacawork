@@ -12,7 +12,7 @@ const turn = (i: number) => ({ id: `turn-${i}`, at: new Date(Date.UTC(2026, 9, 1
 // The latest answer is long: the screen is then sized so that the thread is a little taller than its area, where a
 // reading a little short of its end is still taken for following the end.
 const latest = { ...turn(older + 19), answer: Array.from({ length: 30 }, (_, n) => `Line ${n + 1} of the latest answer.`).join('\n\n') };
-const conversation = { id: 'history', nextLaunch: { agent: 'claude', values: {} }, busy: false, resets: [], context: null,
+const conversation = { id: 'history', nextLaunch: { agent: 'claude', values: {} }, busy: false, takesInput: false, resets: [], context: null,
   autoReset: { tokens: 200_000, percent: 50, floorTokens: 200_000, floorPercent: 80 }, earlier: { count: older, before: `turn-${older}` },
   turns: [...Array.from({ length: 19 }, (_, n) => turn(older + n)), latest] };
 

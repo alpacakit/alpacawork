@@ -9,7 +9,7 @@
 import { finishRecords, type RecordWork } from './record-work.js';
 import { isDeepStrictEqual } from 'node:util';
 import { controlReplySchema, taskViewRowSchema, type ControlRunDTO, type PlacementDTO, type TaskViewRunDTO, type TaskViewRowDTO } from '@alpacawork/contract/control';
-import { isRunEnded, runUsage, sumUsage, userTurn, PARENT_VISIBLE_EVENTS, eventOf, type Ball } from '@alpacawork/contract';
+import { isRunEnded, runUsage, sumUsage, userTurn, PARENT_VISIBLE_EVENTS, eventOf } from '@alpacawork/contract';
 import { taskRowFields } from '@alpacawork/contract/control';
 import { compareRunIds, hasContinuableSession, isRunMoving, runFailureResolution, type ReadRunRecord } from '@alpacawork/contract/run';
 import { FACETS } from './projection-contract.js';
@@ -35,32 +35,6 @@ import { resetPosition } from './task-summary.js';
 export { resetPosition };
 import type { AffectedSet, AggregateContribution, BallRecordsReader, DeriveTask, Facet, ProjectedTaskSummary, RecordsChange, RecordsReader, TaskBundle,
   TaskDerived, TaskId, TaskSummary } from './projection-contract.js';
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Recording reads (the dependency test's hook)
-
-/** One read of the records or the aggregates: the method and its arguments. */
-export type RecordedRead = { readonly from: string; readonly method: string; readonly args: readonly unknown[] };
-/**
- * `target` with every method call recorded in `sink` under `from` ('records', 'aggregate'), the result unchanged. The
- * dependency test wraps the records it hands deriveTask and the view and History reads, then checks every Task read
- * against `affected`.
- */
-export function recordReads<T extends object>(target: T, sink: RecordedRead[], from: string): T {
-  return new Proxy(target, {
-    get(object, property, receiver) {
-      const value = Reflect.get(object, property, receiver);
-      if (typeof value !== 'function') {
-        if (typeof property === 'string') sink.push({ from, method: property, args: [] });
-        return value;
-      }
-      return (...args: unknown[]) => {
-        if (typeof property === 'string') sink.push({ from, method: property, args });
-        return value.apply(object, args);
-      };
-    },
-  });
-}
 
 // ---------------------------------------------------------------------------------------------------------------------
 // A seat and ball source over the records, reading only what the rules ask for
@@ -185,7 +159,7 @@ export function recordsSource(records: BallRecordsReader): BallSource {
     // Lazy getter so the proof collector records settings only when read; an eager property would widen proof inputs.
     get profiles() { return records.seatSettings().profiles; },
     // Lazy getter so the proof collector records settings only when read; an eager property would widen proof inputs.
-    get automaticLimit() { return records.seatSettings().automaticLimit; },
+    get automaticLimits() { return records.seatSettings().automaticLimits; },
     get tasks(): readonly Pick<ControlTask, 'id' | 'meta'>[] { return refuse('the Tasks'); },
     // The question rules only look a Task up (questionApplicable); the source's type names the snapshot's Map.
     questions: questions as Map<string, QuestionNode>,
@@ -197,12 +171,6 @@ export function recordsSource(records: BallRecordsReader): BallSource {
 
 function taskBallFacts(records: RecordsReader, task: TaskId): BallFacts | null {
   return runRecordsAvailable(records) ? ballFactsOf(recordsSource(records), task) : null;
-}
-
-/** A Task's ball at the records' point (null when nobody's move is awaited). */
-export function ballOfTask(records: RecordsReader, task: TaskId): Ball | null {
-  const facts = taskBallFacts(records, task);
-  return facts && ballOf(facts);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -268,8 +236,10 @@ export const deriveTask: DeriveTask = (records, id) => {
   const base = taskRowFields(view);
   const usage = sumUsage(runs, null);
   const order = startOrder(records, bundle);
+  const userQuestion = ballFacts?.openQuestions.find(question => question.askedTo === null);
   const row = pick({ ...base, projectId: records.projectOf(id), ball, usage,
     notice: { ...base.notice, turnKey: userTurn(ball)?.key ?? null }, question: openQuestions(view.log)[0]?.title ?? '',
+    ...(userQuestion && { userQuestionId: userQuestion.id }),
     startOrder: order });
   const presentation = rowPresentation(row, placements, runs);
   const contribution: AggregateContribution = {
@@ -596,6 +566,12 @@ function keyRelations(key: ChangeKey, change: RecordsChange, gather: Gather, own
     case 'config':
       // B10, A9, A10: the agents and limits every seat reads, and the index's small fields.
       gather.addAll(new Set([...before.taskIds(), ...after.taskIds()]), [...BALL, 'view', 'history']);
+      gather.meta = true;
+      return;
+    case 'scoped_settings':
+      // Every seat reads the automatic limits; the other settings reach the screen through the index's versions.
+      if (!isDeepStrictEqual(before.seatSettings().automaticLimits, after.seatSettings().automaticLimits))
+        gather.addAll(new Set([...before.taskIds(), ...after.taskIds()]), BALL);
       gather.meta = true;
       return;
     case 'person': case 'conversation': case 'automation': case 'automation_run':

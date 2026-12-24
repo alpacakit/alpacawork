@@ -26,10 +26,10 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
   const model = (row: typeof view.initialModels[number]["identity"]) =>
     row ? [row.model, row.effort].filter(Boolean).join(" · ") : metric("modelUnrecorded");
   const ng = (criteria: "firstNg" | "regressed" | "repeated") =>
-    detailDrill({ source: "checkNg", check: check.key, metric: criteria, tab: "tasks" });
-  return <div className="space-y-4 pb-5" data-analysis-detail="check">
+    detailDrill(place, { source: "checkNg", check: check.key, metric: criteria, tab: "tasks" });
+  return <div className="@container space-y-4 pb-5" data-analysis-detail="check">
     <DetailHeading title={`${check.key} · ${check.label}`} days={head.period} />
-    <div className="grid gap-x-4 rounded-lg border border-rule p-3 sm:grid-cols-2">
+    <div className="grid gap-x-4 rounded-box border border-line p-3 @min-[32rem]:grid-cols-2">
       <Figure label={metric("firstNg")} value={count(check.firstNg)} open={check.firstNg ? () => ng("firstNg") : undefined} />
       <Figure label={metric("regressed")} value={count(check.regressed)} open={check.regressed ? () => ng("regressed") : undefined} />
       <Figure label={metric("callsPerTurn")} value={rate(calls.perTurn.value)} />
@@ -43,7 +43,7 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
         followUp.runMs.value === null ? "—" : duration(followUp.runMs.value),
       ].join(" · ")} />
     </div>
-    <div className="grid gap-x-4 sm:grid-cols-2">
+    <div className="grid gap-x-4 @min-[32rem]:grid-cols-2">
       <Figure label={metric("repeated")} value={count(check.repeated)} open={check.repeated ? () => ng("repeated") : undefined} />
       {convergence.map(key => <Figure key={key} label={metric(key)} value={count(view.convergence[key])} />)}
     </div>

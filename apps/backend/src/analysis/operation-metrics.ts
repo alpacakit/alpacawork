@@ -1,9 +1,8 @@
 import { runUsageMs, runUsageTokens, sumRunUsage, totalTokenCounters } from '@alpacawork/contract';
-import { perAcceptedTask, type AnalysisDrillRun, type AnalysisFailureCause, type AnalysisHead,
+import { perAcceptedTask, type AnalysisDrillRun, type AnalysisHead,
   type AnalysisUsageOperationsView } from '@alpacawork/contract/analysis';
 import { accumulatorAt, metricDays } from './daily-metrics.js';
 import type { FactLaunch } from './facts.js';
-import type { FailureDiagnostics } from './failure-diagnostics.js';
 import { iso } from './rules.js';
 import type { Slices } from './slices.js';
 import { usageIdentity } from './usage-axes.js';
@@ -19,10 +18,10 @@ export function launchTotals(runs: Iterable<FactLaunch>, now: number | null) {
     tokens: tokens === null ? 0 : totalTokenCounters(tokens) };
 }
 
-function opsPoint(runs: readonly FactLaunch[], causes: ReadonlyMap<string, AnalysisFailureCause>, now: number): OpsPoint {
+function opsPoint(runs: readonly FactLaunch[], now: number): OpsPoint {
   const failures = [], counts: OpsPoint['causes'] = {};
   for (const run of runs) {
-    const cause = causes.get(run.id);
+    const cause = run.failure;
     if (!cause) continue;
     failures.push(run);
     counts[cause] = (counts[cause] ?? 0) + 1;
@@ -36,14 +35,14 @@ function opsPoint(runs: readonly FactLaunch[], causes: ReadonlyMap<string, Analy
   };
 }
 
-function opsDay(day: string, runs: readonly FactLaunch[], causes: ReadonlyMap<string, AnalysisFailureCause>, now: number): OpsDay {
+function opsDay(day: string, runs: readonly FactLaunch[], now: number): OpsDay {
   let failed = 0;
-  for (const run of runs) if (causes.has(run.id)) failed++;
+  for (const run of runs) if (run.failure) failed++;
   const { measured, tokensUnknown, live, tokens } = launchTotals(runs, now);
   return { day, usage: { measured, tokensUnknown, live, tokens }, failures: { failed } };
 }
 
-export async function operationMetrics(diagnostics: FailureDiagnostics, head: AnalysisHead, launches: readonly DatedRun[], now: number, slices: Slices) {
+export async function operationMetrics(head: AnalysisHead, launches: readonly DatedRun[], now: number, slices: Slices) {
   const days = new Map<string, FactLaunch[]>();
   const runs: FactLaunch[] = [];
   for (const { day, run } of launches) {
@@ -51,13 +50,12 @@ export async function operationMetrics(diagnostics: FailureDiagnostics, head: An
     runs.push(run);
     accumulatorAt(days, day, () => []).push(run);
   }
-  const causes = await diagnostics.causes(runs, slices);
   const daily: Ops['daily'] = [];
   for (const { day, value } of metricDays(head.period, days)) {
-    daily.push(opsDay(day, value ?? [], causes, now));
+    daily.push(opsDay(day, value ?? [], now));
     if (slices.due) await slices.pause();
   }
-  return { ...opsPoint(runs, causes, now), daily };
+  return { ...opsPoint(runs, now), daily };
 }
 
 export function followUpOf(failed: FactLaunch, later: readonly FactLaunch[]): AnalysisDrillRun['followUp'] {
@@ -82,14 +80,13 @@ export function launchRow(run: FactLaunch, now: number, models: ReadonlyMap<stri
     runMs: runUsageMs(run, now) };
 }
 
-export async function failureRows(diagnostics: FailureDiagnostics, selected: readonly DatedRun[],
+export async function failureRows(selected: readonly DatedRun[],
   lookup: (task: string) => readonly FactLaunch[], now: number, models: ReadonlyMap<string, string>, slices: Slices) {
   const rows: AnalysisDrillRun[] = [];
-  const causes = await diagnostics.causes(selected.map(({ run }) => run), slices);
   for (const { run } of selected) {
     if (slices.due) await slices.pause();
     if (!run.failure) continue;
-    rows.push({ ...launchRow(run, now, models), cause: causes.get(run.id)!, followUp: followUpOf(run, lookup(run.task)) });
+    rows.push({ ...launchRow(run, now, models), cause: run.failure, followUp: followUpOf(run, lookup(run.task)) });
   }
   return rows;
 }

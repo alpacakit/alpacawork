@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { mediaKind, type MediaKind } from "@/domain/task-files";
 import { durationText } from "@/lib/media-time";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
+import { emptyPicture, mediaSize, noteMediaSize } from "./media-size";
 import { VideoControls, VideoSpeed, type VideoControlsLook } from "./VideoControls";
 import { notify, recordFailure } from "@/lib/notify";
 
@@ -70,6 +71,11 @@ function TaskVideoSource({ src, className, frameClassName, controls = true, view
   const { t } = useTranslation("reader");
   const [video, setVideo] = useState<WebKitVideo | null>(null);
   const [failed, setFailed] = useState(false);
+  // Until the video's own size is here, an empty poster of the size it is known to have keeps its room.
+  const [room, setRoom] = useState(() => viewer ? undefined : mediaSize(src));
+  // With no size to keep, the player would stand as a small box and then grow. It says so until it has its size, or
+  // until the browser stops loading without one, so that it can still be pressed.
+  const [unsized, setUnsized] = useState(() => !viewer && !mediaSize(src));
   const [look, setLook] = useState(initialLook);
   const [busy, setBusy] = useState(false);
   // What a press on the video comes to when it fails is said as the app says any failure, in the video's window.
@@ -213,13 +219,17 @@ function TaskVideoSource({ src, className, frameClassName, controls = true, view
   const setSpeed = (speed: number) => change(element => { element.playbackRate = speed; shareSpeed(element); });
   const player = <video ref={setVideo} data-task-video data-video-fullscreen={viewer && busy ? "" : undefined}
     src={`${src}#t=0.001`} controls={viewer ? busy : controls} playsInline preload="metadata"
-    className={className} {...props} onPlay={event => { pauseTaskMedia(event.currentTarget); onPlay?.(event); }}
+    data-unsized={unsized ? "" : undefined} poster={room && emptyPicture(room)} className={className} {...props} onPlay={event => { pauseTaskMedia(event.currentTarget); onPlay?.(event); }}
     onLoadedMetadata={event => {
+      noteMediaSize(src, event.currentTarget.videoWidth, event.currentTarget.videoHeight);
+      setRoom(undefined);
+      setUnsized(false);
       if (viewer && Number.isFinite(restoreAt)) change(media => { media.currentTime = Math.max(0, Number.isFinite(media.duration) ? Math.min(restoreAt, media.duration) : restoreAt); });
       onLoadedMetadata?.(event);
       refresh();
     }}
     onClick={event => { if (viewer && !busy) void toggle(); onClick?.(event); }}
+    onSuspend={() => setUnsized(false)}
     onError={event => { setFailed(true); onError?.(event); }} />;
   if (!viewer) return controls
     ? <span data-video-frame className={cn("relative block w-fit max-w-full", frameClassName)}>{player}
@@ -270,7 +280,7 @@ function VideoPosterSource({ src, className, badge = true, onError }: VideoPoste
       onLoadedMetadata={event => setDuration(event.currentTarget.duration)} onLoadedData={capture} onSeeked={capture}
       onError={() => { setFailed(true); onError?.(); }} />}
     <canvas ref={canvas} hidden={!captured} aria-hidden="true" className={frameClassName} />
-    {badge && !failed && <span aria-hidden="true" className="absolute bottom-1 left-1 flex items-center gap-1 rounded bg-scrim/70 px-1 py-0.5 text-xs leading-none tabular-nums text-white">
+    {badge && !failed && <span aria-hidden="true" className="absolute bottom-1 left-1 flex items-center gap-1 rounded-mark bg-scrim/70 px-1 py-0.5 text-xs leading-none tabular-nums text-white">
       <span>▶</span>{duration !== undefined && Number.isFinite(duration) ? durationText(duration) : null}
     </span>}
   </span>;
@@ -301,7 +311,7 @@ export function TaskAudio({ src, label, className, onError }: { src: string; lab
 
 /** A sound's still picture: its mark on a tile, where an image or a video shows a frame. */
 export function AudioTile({ className }: { className?: string }) {
-  return <span data-audio-tile className={cn("grid place-items-center bg-lit text-muted", className)}><Icon name="sound" className="size-5" /></span>;
+  return <span data-audio-tile className={cn("grid place-items-center bg-surface text-muted", className)}><Icon name="sound" className="size-5" /></span>;
 }
 
 /** A media file's still picture: a video's first frame, a sound's tile, or the image itself (a report row, a coordinator message). */
@@ -314,13 +324,13 @@ export function MediaThumb({ name, src, className, badge }: { name: string; src:
 }
 
 /** The small overlay opens a video in the common slider without taking over playback controls. */
-export function ExpandVideo({ onClick, className, buttonRef, triggerProps }: {
-  onClick: () => void; className?: string; buttonRef?: Ref<HTMLButtonElement>; triggerProps?: Record<string, string | undefined>;
+export function ExpandVideo({ onClick, buttonRef, triggerProps }: {
+  onClick: () => void; buttonRef?: Ref<HTMLButtonElement>; triggerProps?: Record<string, string | undefined>;
 }) {
   const { t } = useTranslation("reader");
   const label = t("imageSlider.expandVideo");
   return <button ref={buttonRef} type="button" aria-label={label} title={label} onClick={onClick} {...triggerProps}
-    className={cn("absolute right-2 top-2 z-10 grid size-7 place-items-center rounded-full border border-white/30 bg-scrim/55 text-white narrow:size-11", className)}>
+    className="absolute right-2 top-2 z-10 grid size-7 place-items-center rounded-full border border-white/30 bg-scrim/55 text-white narrow:size-11">
     <Icon name="expand" className="size-4" />
   </button>;
 }
@@ -343,7 +353,7 @@ export function ExpandableTaskVideo({
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   return (
-    <span className="relative block w-fit max-w-full">
+    <span className="relative block w-fit max-w-full has-data-unsized:opacity-0">
       <TaskVideo src={src} aria-label={label} onError={onError} className={className} />
       {onExpand && (
         <ExpandVideo

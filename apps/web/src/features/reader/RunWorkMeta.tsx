@@ -7,9 +7,10 @@ import { AgentLabel } from "@/features/people/AgentLabel";
 import { cn } from "@/lib/utils";
 import { useTurnWords } from "./turns/turn-words";
 
-export const RUN_WORK_COLUMNS = "grid-cols-[--spacing(22)_minmax(0,1fr)] gap-x-(--inbox-sp-3) gap-y-1.5 narrow:grid-cols-[--spacing(22)_minmax(0,1fr)]";
+export const RUN_WORK_COLUMNS = "grid-cols-[--spacing(22)_minmax(0,1fr)] gap-x-3 gap-y-1.5 narrow:grid-cols-[--spacing(22)_minmax(0,1fr)]";
 
-export function RunWorkMetaRows({ run }: { run: RunWorkSummary }) {
+/** `timeNote`: what the work time also holds, said beside it. */
+export function RunWorkMetaRows({ run, timeNote }: { run: RunWorkSummary; timeNote?: string }) {
   const { t, length } = useTurnWords();
   const working = run.endedAt === null;
   const elapsed = run.endedAt && run.startedAt ? Date.parse(run.endedAt) - Date.parse(run.startedAt) : NaN;
@@ -23,7 +24,7 @@ export function RunWorkMetaRows({ run }: { run: RunWorkSummary }) {
     <dt>{t("workMeta.agent")}</dt>
     <dd className="min-w-0 text-ink"><AgentLabel data-run-work-agent="" label={runModelLabel(run)} agent={run.agent} /></dd>
     <dt>{t("workMeta.workTime")}</dt>
-    <dd className={cn("tabular-nums", time === null ? "text-muted" : "text-ink")}>{time ?? missing}</dd>
+    <dd className={cn("tabular-nums", time === null ? "text-muted" : "text-ink")}>{time ?? missing}{timeNote && time !== null && <span className="ms-2 whitespace-nowrap text-xs text-soft">{timeNote}</span>}</dd>
     <dt>{t("workMeta.tokens")}</dt>
     <dd className={cn("tabular-nums", working || tokens === null ? "text-muted" : "text-ink")}>{working ? missing : tokens ?? missing}</dd>
     <dt>{t("workMeta.conversation")}</dt>

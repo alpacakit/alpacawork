@@ -25,8 +25,8 @@ function lock(root: string, run: string) {
   return () => { unlock(fd); closeSync(fd); };
 }
 
-// The restore rule (task-policy I01, HR01) reads no particular base; only the parent's own path branches here. Every base as
-// the person over HTTP: migration-b-hold-http.test.ts.
+// The restore rule (task-policy I01, HR01) reads no particular base; only the parent's own path branches here, so the person and
+// the coordinator take one or two bases.
 const restores = [...TASK_BASE_STATES.map(base => ['parent', base] as const), ['human', 'waiting'], ['coordinator', 'todo'], ['coordinator', 'waiting']] as const;
 for (const [manager, base] of restores) test(`${manager} CLI explicitly restores held ${base}, preserving its base and review`, async t => {
   const f = await taskFlow(t), parent = await f.task('Parent'), own = await f.work(parent);

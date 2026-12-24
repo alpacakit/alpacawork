@@ -1,3 +1,4 @@
+import { parseSkillToken, skillInvocationSchema, type SkillInvocation } from '@alpacawork/contract/coordinator';
 import { notify, recordFailure } from "./notify";
 import { i18n } from "@alpacawork/i18n";
 import { webTarget } from "@/domain/web-link";
@@ -16,7 +17,7 @@ import { screenLink } from "@/state/screen-settings";
  * where it is pasted, so a reference from another server, or one not known here, stays the words it was shown as.
  */
 export type Piece = { kind: "text"; text: string } | { kind: "task"; address: string; label: string }
-  | { kind: "skill"; name: string; invocation: "/" | "$" }
+  | { kind: "skill"; name: string; invocation: SkillInvocation }
   /** Words this page keeps more of (`at`, in the copy named `copy`, as read): elsewhere they are their words. */
   | { kind: "kept"; text: string; at: number; copy?: string };
 export type Clip = { plain: string; html: string | null };
@@ -42,7 +43,7 @@ export function piecesClip(pieces: readonly Piece[], copy?: string): Clip {
       html += `<a href="${escape(href)}" ${MARK}="task">${htmlText(piece.label)}</a>`;
     } else if (piece.kind === "skill") {
       plain += piece.invocation + piece.name;
-      html += `<span ${MARK}="skill">${htmlText(piece.invocation + piece.name)}</span>`;
+      html += `<span ${MARK}="skill" ${MARK}-invocation="${piece.invocation}">${htmlText(piece.invocation + piece.name)}</span>`;
     } else {
       plain += piece.text;
       html += `<span ${MARK}="kept" ${MARK}-at="${piece.at}">${htmlText(piece.text)}</span>`;
@@ -97,7 +98,6 @@ export function putClip(data: DataTransfer, clip: Clip) {
 }
 
 const BLOCK = /^(?:P|DIV|LI|TR|H[1-6]|BLOCKQUOTE|PRE|UL|OL|TABLE)$/;
-const SKILL = /^([/$])([\p{L}\p{N}_][\p{L}\p{N}_:.-]*)$/u;
 /** Past this a pasted HTML is not read for references (the paste is the place's own). */
 const MAX_HTML = 256 * 1024;
 /**
@@ -147,8 +147,9 @@ export function readPieces(data: DataTransfer, at: Document = document): Piece[]
       return;
     }
     if (mark === "skill") {
-      const skill = own !== null ? SKILL.exec(words) : null;
-      if (skill) add({ kind: "skill", invocation: skill[1] as "/" | "$", name: skill[2]! }); else text(words);
+      const invocation = skillInvocationSchema.safeParse(element.getAttribute(`${MARK}-invocation`)).data;
+      const skill = own !== null ? parseSkillToken(words, undefined, invocation) : null;
+      if (skill) add({ kind: "skill", ...skill }); else text(words);
       return;
     }
     if (mark === "kept") {

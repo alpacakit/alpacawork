@@ -1,12 +1,13 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { validateHeaderName, validateHeaderValue } from 'node:http';
+import { validateChangeReason } from '../control/change-history-record.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { CommandInput } from '@alpacawork/contract/commands';
 import type { Caller } from '@alpacawork/contract/command-access';
 import { runNumber } from '@alpacawork/contract/run';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
-import { AUTOMATION_AI_CALL_OPERATIONS, automationEventSchema, automationEvents, automationTrialExpiredDetailSchema, type AutomationProgramView } from '@alpacawork/contract/automation-program';
+import { AUTOMATION_AI_CALL_OPERATIONS, automationEventSchema, automationEvents, automationTrialExpiredDetailSchema } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { ControlStore, controlChanges, touch, type ChangeLog } from '@alpacawork/db';
 import { authorize } from '../control/authorize.js';
@@ -22,18 +23,21 @@ import {
   bundleRunScope, sqlOperationList,
 } from './bundle-run-scope.js';
 import {
-  bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, bundleRunRow, enqueueBundleRun, runProject, bundleRunsPage, readBundleEvent, readBundleRun,
+  bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, enqueueBundleRun, runProject, bundleRunsPage, readBundleEvent, readBundleRun,
 } from './bundle-runs.js';
+import { reachedAiLimit, workspaceDay } from './bundle-operation-ledger.js';
 import { bundleNowRead, bundleNowWrite, stopBundleRun } from './bundle-runtime.js';
 import {
-  bundleHookChange, bundleLifecycle, bundleMissingDestinations, bundleProject, bundleRunnableVersion, bundleTrialSettings,
-  bundleVersion, bundleVersionSummaries, bundleVersionView, createBundleAutomation,
-  editableBundleAutomation, listBundleAutomations, prepareAutomationVersion, readBundleAutomation, saveBundleAutomation,
-  type BundleAutomation,
+  bundleHookChange, bundleLifecycle, bundleMissingDestinations, bundleProject, bundleRunnableVersion,
+  bundleTrialSettings, bundleVersion, bundleVersionSummaries, bundleVersionView, createBundleAutomation,
+  editableBundleAutomation, listBundleAutomations, prepareAutomationVersion, readBundleAutomation,
+  resolveAutomationEditApproval, saveBundleAutomation,
+  setBundleEditApproval, type BundleAutomation,
 } from './bundle-store.js';
 import { readHookUrl } from './hooks.js';
 import { parseDestination, safeSigningKey } from './http-config.js';
 import { verifyHttpDestination } from './http-transport.js';
+import { chooseAutomationResults, readAutomationResults } from './results.js';
 import { receiveSignal, recordTriggerReceipt, signalTarget } from './signals.js';
 
 const bodyLimit = 4 * 1024 * 1024;
@@ -47,12 +51,9 @@ function actor(context: Context) {
   return context.actor;
 }
 function runtime(context: Context) {
-  if (!context.bundleRuntime) throw new Problem(PROBLEM_CODE.unavailable, 'Automation runtime is not available');
+  if (!context.bundleRuntime) throw new Problem(PROBLEM_CODE.unavailable, 'Automation runtime is not available', undefined,
+    { reason: { kind: 'automation_runtime_unavailable' } });
   return context.bundleRuntime;
-}
-function reviewed(context: Context) {
-  if (!context.bundleReviews) throw new Problem(PROBLEM_CODE.unavailable, 'Automation reviews are not available');
-  return context.bundleReviews;
 }
 const includeSource = (context: Context) => caller(context).kind === 'human';
 const view = (db: DatabaseSync, root: string, a: BundleAutomation, context: Context, scope: string | null = null) =>
@@ -61,8 +62,10 @@ const view = (db: DatabaseSync, root: string, a: BundleAutomation, context: Cont
 function trialAutomation(db: DatabaseSync, context: Context, id: string, version: string) {
   const { readScope } = authorize(db, caller(context), { name: 'automation.preview' }, { task: null, quote: null });
   const automation = readBundleAutomation(db, id, readScope);
-  if (automation.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation project does not exist');
-  if (automation.latest !== version) throw new Problem(PROBLEM_CODE.conflict, 'Automation version changed');
+  if (automation.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation project does not exist', undefined,
+    { reason: { kind: 'automation_does_not_exist' } });
+  if (automation.latest !== version) throw new Problem(PROBLEM_CODE.conflict, 'Automation version changed', undefined,
+    { reason: { kind: 'automation_changed' } });
   const project = automation.project ?? readScope;
   if (project !== null) bundleProject(db, project);
   return { automation, project, canReadCount: bundleRunScope(readScope).workspaceTotals(automation.project) };
@@ -93,38 +96,27 @@ function messageFor(db: DatabaseSync, context: Context, request: string | undefi
   return { id, badge: typeof badge !== 'string' ? 'no_badge' as const : expected !== null && badge === expected ? 'match' as const : 'mismatch' as const };
 }
 
-async function saved(root: string, input: CommandInput<'automation/new'> | CommandInput<'automation/save'>, context: Context) {
+function saved(root: string, input: CommandInput<'automation/new'> | CommandInput<'automation/save'>, context: Context) {
   const opId = context.opId;
   if (!opId) throw new Error('Automation save must have an operation ID');
   const by = actor(context);
   const isNew = 'name' in input;
   const operation = isNew ? 'automation/new' : 'automation/save';
   const fingerprint = createHash('sha256').update(JSON.stringify([input, by])).digest('hex');
-  const request = bundleNowWrite(root, db => {
-    const previous = db.prepare(`SELECT r.*,a.external_id FROM automation_save_requests r JOIN automations a
-      ON a.id=r.automation_id WHERE r.op_id=?`).get(opId);
-    if (previous) {
-      if (previous.fingerprint !== fingerprint) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to a different save');
-      return { automation: readBundleAutomation(db, String(previous.external_id)), digest: String(previous.digest) };
-    }
-    if (db.prepare('SELECT 1 FROM cli_operations WHERE op_id=? UNION ALL SELECT 1 FROM file_operations WHERE op_id=?').get(opId, opId))
-      throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to a different save');
-    const bundle = prepareAutomationVersion(root, input.files), at = new Date().toISOString();
-    const result = isNew
-      ? createBundleAutomation(db, input.under ?? null, input.name, bundle, by, at, messageFor(db, context, input.sourceRequest, null))
-      : saveBundleAutomation(db, editableBundleAutomation(db, input.automation, input.expectedHash), bundle, by, at,
-        messageFor(db, context, input.sourceRequest, input.automation));
-    db.prepare('INSERT INTO automation_save_requests VALUES (?,?,?,?)').run(opId, fingerprint, result.automation.uuid, bundle.digest);
-    return { ...result, digest: bundle.digest };
-  });
-  await reviewed(context).ensure(request.automation, request.digest);
   const control = new ControlStore(root);
   try {
     return control.writeOperation({ opId, operation, fingerprint }, db => {
-      const automation = readBundleAutomation(db, request.automation.id), now = new Date();
+      const now = new Date(), at = now.toISOString();
+      const reason = validateChangeReason(caller(context), input.reason);
+      const bundle = prepareAutomationVersion(root, input.files, now);
+      const { automation } = isNew
+        ? createBundleAutomation(db, input.under ?? null, input.name, bundle, by, at, reason,
+          messageFor(db, context, input.sourceRequest, null))
+        : saveBundleAutomation(db, root, editableBundleAutomation(db, input.automation, input.expectedHash), bundle, by, now,
+          reason, messageFor(db, context, input.sourceRequest, input.automation));
       const include = includeSource(context);
       return { status: 200, body: { automation: bundleAutomationView(db, root, automation, now, include),
-        saved: bundleVersionView(db, root, automation, request.digest, now, include) } };
+        saved: bundleVersionView(db, root, automation, bundle.digest, now, include) } };
     }).body;
   } finally { control.close(); }
 }
@@ -164,7 +156,8 @@ function destinationHeader(input: string | undefined) {
       throw new Error('Use an authentication header');
     validateHeaderName(name); validateHeaderValue(name, value);
   } catch {
-    throw new Problem(PROBLEM_CODE.invalidInput, 'Use an authentication header such as Authorization: value');
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Use an authentication header such as Authorization: value', undefined,
+      { reason: { kind: 'automation_auth_header_invalid' } });
   }
   return { name, value };
 }
@@ -210,7 +203,7 @@ export function operateProblem(error: unknown): never {
     code: error.code,
     operation: error.operation,
     ...(error.detail !== null ? { detail: error.detail } : {}),
-  });
+  }, { reason: { kind: 'automation_preview_outdated' } });
 }
 
 export const bundleCommands = {
@@ -259,25 +252,25 @@ export const bundleCommands = {
       const ids = checkpoint?.ids;
       const automations = fits && ids?.length !== 0 ? listBundleAutomations(db, project, ids) : [];
       const entries = bundleListEntries(db, root, automations, now, readScope);
+      const aiLimit = reachedAiLimit(db, now);
       if (checkpoint && ids !== undefined) {
         const found = new Set(entries.map(entry => entry.id));
-        return { automations: entries, cursor: checkpoint.cursor, removed: ids.filter(id => !found.has(id)) };
+        return { automations: entries, aiLimit, cursor: checkpoint.cursor, removed: ids.filter(id => !found.has(id)) };
       }
       const read = bundleRunScope(readScope);
-      const day = new Intl.DateTimeFormat('en-CA').format(now);
       const today = fits ? db.prepare(`SELECT count(*) FILTER(WHERE o.name IN (${AUTOMATION_AI_CALL_OPERATIONS_SQL}) AND o.call_id IS NOT NULL AND o.trial=0) AS ai,
         count(*) FILTER(WHERE o.name IN (${AUTOMATION_DESTINATION_OPERATIONS_SQL}) AND o.preview_id IS NULL AND o.trial=0 AND o.outcome='done') AS outside
         FROM automation_operations o
         WHERE o.workspace_day=? AND o.name IN (${sqlOperationList([...AUTOMATION_AI_CALL_OPERATIONS, ...AUTOMATION_DESTINATION_OPERATIONS])})
         ${readScope !== null ? 'AND ' + read.operation('o')
           : project !== null ? 'AND (o.project_task_id=(SELECT id FROM tasks WHERE external_id=?) OR o.project_task_id IS NULL)' : ''}`)
-        .get(read.params, day, ...(readScope === null && project !== null ? [project] : [])) : undefined;
+        .get(read.params, workspaceDay(now), ...(readScope === null && project !== null ? [project] : [])) : undefined;
       const counts = {
         enabled: entries.filter(v => v.enabled).length,
         draft: entries.filter(v => !v.everEnabled && !v.disabledReason).length,
         stopped: entries.filter(v => !v.enabled && (v.everEnabled || v.disabledReason)).length,
       };
-      return { automations: entries, counts, today: { aiCalls: Number(today?.ai ?? 0), outside: Number(today?.outside ?? 0) },
+      return { automations: entries, aiLimit, counts, today: { aiCalls: Number(today?.ai ?? 0), outside: Number(today?.outside ?? 0) },
         ...(checkpoint && { cursor: checkpoint.cursor }) };
     }),
   },
@@ -287,20 +280,12 @@ export const bundleCommands = {
       return bundleCalendar(db, input, readScope, new Date());
     }),
   },
-  'automation/review': {
-    act: () => ({ action: { name: 'automation.review' }, task: null }), journaled: true,
-    run: async (root, input, context) => {
-      const a = bundleNowRead(root, db => readBundleAutomation(db, input.automation));
-      if (a.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation was deleted');
-      return { review: await reviewed(context).ensure(a, input.version, true) };
-    },
-  },
   'automation/run/list': {
     run: (root, input, context) => bundleNowRead(root, db => {
       const { readScope } = authorize(db, caller(context), { name: 'automation.run.list' }, { task: null, quote: null });
       const automation = input.automation === undefined ? undefined : readBundleAutomation(db, input.automation, readScope);
       return bundleRunsPage(db, { automation, task: input.task, scope: readScope, limit: input.limit ?? 50, before: input.before, cursor: input.cursor,
-        under: input.under, ids: input.ids?.split(',') });
+        under: input.under, ids: input.ids?.split(','), taskTree: input.taskTree });
     }),
   },
   'automation/run/get': {
@@ -335,14 +320,16 @@ export const bundleCommands = {
           const trial = { directEffects, ...(scheduled && canReadCount && { dailyLimit: bundleDailyLimitReached(db, automation.uuid, config, now) }) };
           if (directEffects) return { automation, project, trial, choice: null };
           const event = bundleEventChoice(db, root, config, project, automation, input, now);
-          if (!event) throw new Problem(PROBLEM_CODE.invalidInput, 'Choose an event or supply an event file');
+          if (!event) throw new Problem(PROBLEM_CODE.invalidInput, 'Choose an event or supply an event file', undefined,
+            { reason: { kind: 'automation_event_required' } });
           return { automation, project, trial, choice: { event, version } };
         });
         if (!choice) return { trial, preview: null };
         const preview = await runtime(context).preview(project, automation, choice.version, choice.event, actor(context), 'trial', caller(context));
         bundleNowRead(root, db => {
           if (!db.prepare('SELECT 1 FROM automations WHERE id=? AND latest_digest=? AND deleted=0').get(automation.uuid, choice.version.digest))
-            throw new Problem(PROBLEM_CODE.conflict, 'Automation version changed');
+            throw new Problem(PROBLEM_CODE.conflict, 'Automation version changed', undefined,
+              { reason: { kind: 'automation_changed' } });
         });
         return { trial, preview };
       }
@@ -351,7 +338,8 @@ export const bundleCommands = {
         const { readScope } = authorize(db, caller(context), { name: 'automation.preview' }, { task: null, quote: null });
         const automation = input.automation ? readBundleAutomation(db, input.automation, readScope) : null;
         const project = (automation ? automation.project : input.under) ?? readScope;
-        if (readScope !== null && project !== null && readScope !== project || automation?.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation project does not exist');
+        if (readScope !== null && project !== null && readScope !== project || automation?.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation project does not exist', undefined,
+          { reason: { kind: 'automation_does_not_exist' } });
         if (project !== null) bundleProject(db, project);
         const version = prepared || bundleRunnableVersion(db, automation!.uuid, automation!.latest);
         const now = new Date();
@@ -368,7 +356,8 @@ export const bundleCommands = {
   'automation/try': {
     act: () => ({ action: { name: 'automation.try' }, task: null }), limit: bodyLimit,
     run: (root, input, context) => bundleTriggerWrite(root, input.automation, context, (db, automation, now) => {
-      if (automation.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation was deleted');
+      if (automation.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation was deleted', undefined,
+        { reason: { kind: 'automation_does_not_exist' } });
       const version = bundleRunnableVersion(db, automation.uuid, automation.latest);
       const missingDestinations = bundleMissingDestinations(db, root, automation.projectUuid, version.config.uses?.destinations ?? []);
       if (missingDestinations.length)
@@ -378,14 +367,18 @@ export const bundleCommands = {
         FROM automation_previews WHERE automation_id=? AND digest=? AND at>=?
         AND json_extract(result,'$.hash')=?`).get(automation.uuid, automation.latest, new Date(now.getTime() - 7 * 86_400_000).toISOString(), input.previewHash);
       if (!selected) throw new Problem(PROBLEM_CODE.conflict, 'Preview changed; run the preview again',
-        automationTrialExpiredDetailSchema.parse({ kind: 'automation_preview_expired' }));
-      if (selected.state !== 'done' || selected.should_run === 0) throw new Problem(PROBLEM_CODE.conflict, 'Choose an event that passed its preview');
+        automationTrialExpiredDetailSchema.parse({ kind: 'automation_preview_expired' }),
+        { reason: { kind: 'automation_preview_outdated' } });
+      if (selected.state !== 'done' || selected.should_run === 0) throw new Problem(PROBLEM_CODE.conflict, 'Choose an event that passed its preview', undefined,
+        { reason: { kind: 'automation_event_required' } });
       const stored = automationEventSchema.parse(JSON.parse(String(selected.event)));
       const event = input.event !== undefined || input.syntheticEvent !== undefined
         ? bundleEventChoice(db, root, version.config, automation.project, automation, input, now) : stored;
-      if (!event || !isDeepStrictEqual(event, stored)) throw new Problem(PROBLEM_CODE.conflict, 'Event changed; run the preview again');
+      if (!event || !isDeepStrictEqual(event, stored)) throw new Problem(PROBLEM_CODE.conflict, 'Event changed; run the preview again', undefined,
+        { reason: { kind: 'automation_preview_outdated' } });
       if (db.prepare("SELECT 1 FROM automation_runs WHERE automation_id=? AND mode='trial' AND state IN ('waiting','running')").get(automation.uuid))
-        throw new Problem(PROBLEM_CODE.conflict, 'An automation trial is already running');
+        throw new Problem(PROBLEM_CODE.conflict, 'An automation trial is already running', undefined,
+          { reason: { kind: 'automation_trial_running' } });
       const snapshot = selected.folder_snapshot === null ? null : folderSnapshotSchema.parse(JSON.parse(String(selected.folder_snapshot)));
       if (snapshot) {
         const projectUuid = runProject(db, automation, event);
@@ -393,7 +386,8 @@ export const bundleCommands = {
         try { assertFolderSnapshot(db, root, automation.id, project ? String(project.external_id) : null, automation.project, snapshot); }
         catch (error) {
           if (!(error instanceof Problem) || error.code !== PROBLEM_CODE.conflict) throw error;
-          throw new Problem(PROBLEM_CODE.conflict, error.message, automationTrialExpiredDetailSchema.parse({ kind: 'automation_preview_expired' }));
+          throw new Problem(PROBLEM_CODE.conflict, error.message, automationTrialExpiredDetailSchema.parse({ kind: 'automation_preview_expired' }),
+            { reason: { kind: 'automation_preview_outdated' } });
         }
       }
       const admitted = enqueueBundleRun(db, automation, automation.latest, event, 'trial', now, null, snapshot);
@@ -404,10 +398,12 @@ export const bundleCommands = {
   'automation/run/now': {
     act: () => ({ action: { name: 'automation.run.now' }, task: null }), limit: bodyLimit,
     run: (root, input, context) => bundleTriggerWrite(root, input.automation, context, (db, automation, now) => {
-      if (!automation.live || automation.deleted) throw new Problem(PROBLEM_CODE.conflict, 'Enable the automation before running it');
+      if (!automation.live || automation.deleted) throw new Problem(PROBLEM_CODE.conflict, 'Enable the automation before running it', undefined,
+        { reason: { kind: 'automation_not_enabled' } });
       const version = bundleRunnableVersion(db, automation.uuid, automation.live);
       const event = bundleEventChoice(db, root, version.config, automation.project, automation, input, now);
-      if (!event) throw new Problem(PROBLEM_CODE.invalidInput, 'Choose an event or supply an event file');
+      if (!event) throw new Problem(PROBLEM_CODE.invalidInput, 'Choose an event or supply an event file', undefined,
+        { reason: { kind: 'automation_event_required' } });
       const admitted = enqueueBundleRun(db, automation, version.digest, event, 'live', now, bundleLimit(db, automation, version.config, now));
       return { automation: { id: automation.id, project: automation.project }, run: bundleAdmissionView(db, automation, admitted) };
     }),
@@ -424,27 +420,61 @@ export const bundleCommands = {
   'automation/enable': {
     act: () => ({ action: { name: 'automation.enable' }, task: null }),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
-      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'enabled', acknowledge: !!input.acknowledgeReview }, actor(context), new Date()), context)),
+      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'enabled' },
+      validateChangeReason(caller(context), input.reason), actor(context), new Date()), context)),
+  },
+  'automation/approval/set': {
+    act: () => ({ action: { name: 'automation.approval.set' }, task: null }),
+    run: (root, input, context) => bundleNowWrite(root, db => {
+      const now = new Date(), at = now.toISOString();
+      const reason = validateChangeReason(caller(context), input.reason);
+      const updated = setBundleEditApproval(db, editableBundleAutomation(db, input.automation, input.expectedHash),
+        input.approval === 'inherit' ? null : input.approval, reason, actor(context), at);
+      return {
+        project: updated.project,
+        editApproval: resolveAutomationEditApproval(db, updated),
+        automation: bundleAutomationView(db, root, updated, now, includeSource(context)),
+      };
+    }),
+  },
+  'automation/result/set': {
+    act: () => ({ action: { name: 'automation.result.set' }, task: null }),
+    run: (root, input, context) => bundleNowWrite(root, db => {
+      const automation = readBundleAutomation(db, input.automation);
+      chooseAutomationResults(db, automation, input.choice);
+      return view(db, root, automation, context);
+    }),
+  },
+  'automation/result/read': {
+    act: () => ({ action: { name: 'automation.result.read' }, task: null }),
+    run: (root, input, context) => bundleNowWrite(root, db => {
+      const automation = readBundleAutomation(db, input.automation);
+      readAutomationResults(db, automation, input.number);
+      return view(db, root, automation, context);
+    }),
   },
   'automation/disable': {
     act: input => ({ action: { name: 'automation.disable', automation: input.automation }, task: null }),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
-      readBundleAutomation(db, input.automation), { kind: 'disabled' }, actor(context), new Date()), context)),
+      readBundleAutomation(db, input.automation), { kind: 'disabled' }, validateChangeReason(caller(context), input.reason), actor(context), new Date()), context)),
   },
   'automation/restore': {
     act: () => ({ action: { name: 'automation.restore' }, task: null }),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
-      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'restored', digest: input.version }, actor(context), new Date()), context)),
+      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'restored', digest: input.version },
+      validateChangeReason(caller(context), input.reason), actor(context), new Date()), context)),
   },
   'automation/rename': {
     act: () => ({ action: { name: 'automation.rename' }, task: null }),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
-      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'renamed', name: input.name }, actor(context), new Date()), context)),
+      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'renamed', name: input.name },
+      validateChangeReason(caller(context), input.reason), actor(context), new Date()), context)),
   },
   'automation/delete': {
     act: () => ({ action: { name: 'automation.delete' }, task: null }),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
-      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'deleted' }, actor(context), new Date()), context)),
+      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'deleted' },
+      validateChangeReason(caller(context), input.reason), actor(context), new Date()), context)),
   },
   'automation/hook/get': {
     run: (root, input, context) => bundleNowRead(root, db => {
@@ -511,10 +541,12 @@ export const bundleCommands = {
       if (!row && input.request === undefined) {
         const matches = db.prepare(`${select} LIMIT 2`).all(input.task);
         if (matches.length > 1)
-          throw new Problem(PROBLEM_CODE.invalidInput, 'This task has more than one automation input. Specify --request.');
+          throw new Problem(PROBLEM_CODE.invalidInput, 'This task has more than one automation input. Specify --request.', undefined,
+            { reason: { kind: 'automation_input_ambiguous' } });
         row = matches[0];
       }
-      if (!row) throw new Problem(PROBLEM_CODE.notFound, 'No automation input found');
+      if (!row) throw new Problem(PROBLEM_CODE.notFound, 'No automation input found', undefined,
+        { reason: { kind: 'automation_input_does_not_exist' } });
       const automation = typeof row.automation_id === 'string' ? readBundleAutomation(db, row.automation_id, readScope).id : null;
       return {
         automation,

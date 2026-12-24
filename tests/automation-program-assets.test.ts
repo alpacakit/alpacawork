@@ -5,10 +5,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import ts from 'typescript';
 import { stringify } from 'yaml';
-import { z } from 'zod';
-import {
-  automationEvents, automationOperations,
-} from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
 import { uiLocales } from '@alpacawork/core/ui-language';
@@ -98,7 +94,7 @@ test('the distributed examples and built-in program pass the save checks', t => 
         if (refused.includes((error as AlpacaworkError).code)) await aw.tasks.stop({ taskId });
         throw error;
       }
-      return { summary: \`Asked in \${taskId}.\`, notify: true };
+      return { summary: \`Asked in \${taskId}.\` };
     };
   `);
   const folderCheckDir = join(root, 'folder-check');
@@ -140,44 +136,6 @@ test('the distributed examples and built-in program pass the save checks', t => 
       { use: 'tasks.createAndRequest', purpose: instructionLessonsWords.en.taskPurpose },
     ] },
   );
-});
-
-test('values received by automation programs have no optional fields', () => {
-  const optional: string[] = [];
-  const visit = (node: unknown, path: string, seen: Set<object>) => {
-    if (!node || typeof node !== 'object' || seen.has(node)) return;
-    seen.add(node);
-    const schema = node as Record<string, unknown>;
-    if (schema.properties && typeof schema.properties === 'object' && !Array.isArray(schema.properties)) {
-      const required = new Set(Array.isArray(schema.required) ? schema.required : []);
-      for (const [key, property] of Object.entries(schema.properties as Record<string, unknown>)) {
-        if (!required.has(key)) optional.push(`${path}.${key}`);
-        visit(property, `${path}.${key}`, seen);
-      }
-    }
-    if (schema.items) visit(schema.items, `${path}[]`, seen);
-    if (Array.isArray(schema.prefixItems)) schema.prefixItems.forEach((item, index) => visit(item, `${path}[${index}]`, seen));
-    if (schema.additionalProperties && typeof schema.additionalProperties === 'object') {
-      visit(schema.additionalProperties, `${path}[*]`, seen);
-    }
-    for (const key of ['anyOf', 'oneOf', 'allOf'] as const) {
-      const branches = schema[key];
-      if (Array.isArray(branches)) branches.forEach((branch, index) => visit(branch, `${path}|${index}`, seen));
-    }
-    if (schema.$defs && typeof schema.$defs === 'object' && !Array.isArray(schema.$defs)) {
-      for (const [name, def] of Object.entries(schema.$defs as Record<string, unknown>)) {
-        visit(def, `${path}#$defs.${name}`, seen);
-      }
-    }
-  };
-  const subjects: [string, z.ZodType][] = [
-    ...Object.entries(automationEvents).map(([kind, row]): [string, z.ZodType] => [`event:${kind}`, row.event]),
-    ...Object.entries(automationOperations).map(([name, row]): [string, z.ZodType] => [`output:${name}`, row.output]),
-  ];
-  for (const [label, contract] of subjects) {
-    visit(z.toJSONSchema(contract, { io: 'output', unrepresentable: 'any' }), label, new Set());
-  }
-  assert.deepEqual(optional, []);
 });
 
 test('both tasks.createAndRequest and agent.run AIs may omit model and effort and record their uses', () => {

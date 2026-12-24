@@ -1,7 +1,6 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
-import { RegionSkeleton } from "../src/components/ui/skeleton";
 import { stillCopy } from "../src/lib/motion";
 import { Reader } from "../src/features/reader/Reader";
 import { queryClient } from "../src/data/query-client";
@@ -20,16 +19,6 @@ afterEach(() => {
   document.documentElement.style.removeProperty("--motion-fast");
   document.documentElement.style.removeProperty("--motion-shift-far");
   document.body.replaceChildren();
-});
-
-test("RegionSkeleton applies animate-placeholder once on its container rather than per Bar", () => {
-  const { container } = render(<RegionSkeleton shape="reader" waitFrom={performance.now()} />);
-  const root = container.querySelector<HTMLElement>('[data-skeleton="reader"]');
-  expect(root).not.toBeNull();
-  expect(root!.classList.contains("animate-placeholder")).toBe(true);
-  expect(root!.hasAttribute("data-placeholder-at")).toBe(true);
-  expect(root!.style.getPropertyValue("--placeholder-at")).toMatch(/^-?\d+ms$/);
-  expect(root!.querySelectorAll(".animate-placeholder")).toHaveLength(0);
 });
 
 test("stillCopy preserves scroll through display:contents, skips hidden subtrees, and strips non-styled ids/data-*", () => {
@@ -53,6 +42,7 @@ test("stillCopy preserves scroll through display:contents, skips hidden subtrees
   hidden.style.display = "none";
   hidden.checkVisibility = () => false;
   const hiddenInner = document.createElement("div");
+  hiddenInner.checkVisibility = () => false;
   hiddenInner.scrollTop = 90;
   hiddenInner.append(document.createElement("span"));
   hidden.append(hiddenInner);
@@ -74,6 +64,29 @@ test("stillCopy preserves scroll through display:contents, skips hidden subtrees
   expect(copiedScroller.hasAttribute("data-temp")).toBe(false);
   expect(copiedScroller.scrollTop).toBe(120);
   expect(copiedHiddenInner.scrollTop).toBe(0);
+});
+
+test("stillCopy leaves rows skipped by content-visibility alone without reading their computed style", () => {
+  const root = document.createElement("div");
+  const row = document.createElement("div");
+  // An offscreen content-visibility: auto row: skipped when its content visibility is considered, drawn otherwise.
+  row.checkVisibility = (options?: CheckVisibilityOptions) => !options?.contentVisibilityAuto;
+  const scroller = document.createElement("div");
+  scroller.checkVisibility = (options?: CheckVisibilityOptions) => !options?.contentVisibilityAuto;
+  scroller.scrollTop = 90;
+  scroller.append(document.createElement("span"));
+  row.append(scroller);
+  root.append(row);
+  document.body.append(root);
+  const computed = vi.spyOn(window, "getComputedStyle");
+  const { copy, place } = stillCopy(root);
+  expect(computed).not.toHaveBeenCalledWith(row);
+  expect(computed).not.toHaveBeenCalledWith(scroller);
+  document.body.append(copy);
+  place();
+  expect(copy.querySelector("span")).not.toBeNull();
+  expect((copy.firstElementChild!.firstElementChild as HTMLElement).scrollTop).toBe(0);
+  root.remove();
 });
 
 test("switching tasks in an open Reader does not create a data-still-copy overlay", () => {

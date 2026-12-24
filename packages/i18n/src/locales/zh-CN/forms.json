@@ -6,6 +6,8 @@
     "none": "无",
     "problem": {
       "invalid_value": "之前的 {{row}}（{{previous}}）已不再提供。请重新选择",
+      "no_models": "此 AI 没有已启用的模型。请在“设置 → AI”中启用模型",
+      "required_option": "{{row}} 为必填项，但没有可选值。请在“设置 → AI”中设置可选值",
       "null_required": "{{row}} 不能再设为“无”。请选择一个值",
       "removed": "{{row}}（之前为 {{previous}}）已从设置中移除，因此无法继续此对话。{{next}}",
       "unused": "启动选项已不再使用 {{row}}（之前为 {{previous}}），因此无法继续此对话。{{next}}"
@@ -13,10 +15,6 @@
   },
   "draft": {
     "checking": "正在检查…",
-    "closeKeep": "保留草稿并关闭",
-    "discard": "放弃草稿",
-    "discardConfirm": "放弃此草稿？此操作无法撤销。",
-    "reviewLatest": "查看最新版本后继续编辑",
     "saving": "正在保存…",
     "storageUnavailable": "无法保存草稿。为避免重复发送，已暂停发送。请不要关闭此页面，先复制输入的内容。"
   },
@@ -80,31 +78,21 @@
     }
   },
   "reportForm": {
-    "approveDescription": "已验收结果。",
-    "approveTitle": "已完成",
     "chooseAgain": "任务已发生变化。请重新选择状态",
     "heading": "更改 {{id}} 的状态",
-    "holdDescription": "暂时搁置。",
-    "holdTitle": "已搁置",
-    "reportDescription": "写入历史的说明",
-    "reportDescriptionHint": "用 Markdown 写详情和图片",
-    "reportTitle": "写入历史的标题",
-    "reportTitleHint": "用一行写出报告的要点",
+    "memo": "写入历史的备注（选填）",
+    "memoHint": "原因或简短说明（支持 Markdown）",
     "restoreChoice": "取消搁置（状态：{{state}}）",
-    "restoreDescription": "如果搁置期间收到了结果或回答，工作将继续执行。",
-    "restoreTitle": "取消搁置",
     "statePick": "更改状态",
     "statePickHint": "更改 {{id}} 的状态",
-    "stopDescription": "停止此任务及其下的任务。",
-    "stopTitle": "已停止",
-    "submit": "更新",
-    "words": "写入历史的报告"
+    "submit": "更新"
   },
   "responsibleForm": {
     "change": "更改",
     "choiceUnavailable": "所选的智能体或启动配置已不可用。此表单已关闭。",
     "decide": "指派",
     "effort": "推理强度",
+    "fast": "速度",
     "legend": "此任务的负责人",
     "model": "模型",
     "newPerson": "新智能体",

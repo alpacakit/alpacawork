@@ -114,7 +114,7 @@ const commandPositionals: Readonly<Record<string, { key: string; variadic?: true
   'checklist/follow': { key: 'check' }, 'checklist/unfollow': { key: 'check' },
   'task/checklist/get': { key: 'item' }, 'task/checklist/add': { key: 'checks', variadic: true },
   'task/checklist/exclude': { key: 'item' }, 'task/checklist/reopen': { key: 'item' },
-  'task/checklist/ok': { key: 'item' }, 'task/checklist/ng': { key: 'item' }, 'task/checklist/test': { key: 'item' },
+  'task/checklist/start': { key: 'items', variadic: true }, 'task/checklist/ok': { key: 'item' }, 'task/checklist/ng': { key: 'item' }, 'task/checklist/test': { key: 'item' },
 };
 
 const checklistPin = z.object({ version: z.number().int().positive(), generation: z.number().int().nonnegative() });
@@ -158,7 +158,7 @@ async function execute(spec: RemoteCommand, input: Record<string, unknown>, { or
   if (opId) headers.set('X-Alpacawork-Op-Id', opId);
   const send = (path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', input: Record<string, unknown> | Uint8Array | undefined) =>
     opId ? writeAttempt(prepareRequest(origin, path, method, input, headers), opId, origin, undefined, undefined, pinRestore)
-      : request(origin, path, method, input, headers);
+      : request(origin, path, method, input, headers, spec.runTimeoutMs);
   if (uploads?.length) return send(spec.path, spec.method, encodeParts(input, uploads, headers));
   if (spec.id === 'deliverable/export') {
     if (typeof options.to !== 'string' || !options.to) throw new Problem(PROBLEM_CODE.invalidInput, 'Provide --to');

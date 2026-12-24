@@ -7,25 +7,25 @@ import { runFolder, runNumber } from '@alpacawork/contract/run';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { ChangeLog, ControlStore, controlDatabasePath, keepControlChanges, keepControlTables, keptTaskOf, openControlDatabase, openReadPointObserver, openServerWriter, pruneKeptTasks, recordSequence, type ChangeKey } from '@alpacawork/db';
+import { ChangeLog, ControlStore, keepControlChanges, keepControlTables, keptTaskOf, openControlDatabase, openReadPointObserver, openServerWriter, pruneKeptTasks, recordSequence, type ChangeKey } from '@alpacawork/db';
 import { productWrite } from './helpers/product-write.ts';
 import { constants, DatabaseSync } from 'node:sqlite';
 import { DEFAULT_SCHEMA, historyCursor } from '@alpacawork/contract';
 import { HISTORY_WINDOW_MAX, type ProjectionVersion } from '@alpacawork/contract/control';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import {
-  bundleContributions, emptyWorkspaceRecords, isSource, ownerLookup, recordRelationNames, resultHeadOf,
-  runEdges, sourceOf, visitBundleEdges, visitRunEdges, visitSenderEdges, DatabaseWorkspaceRecords,
+  emptyWorkspaceRecords, ownerLookup, recordRelationNames, resultHeadOf,
+  DatabaseWorkspaceRecords,
 } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
-import { bundleReadsForKey, conversationTaskColumns, joinedMessagesAt, readPoint, recordChangeTriggerSpecs, recordColumnRules, recordKeys, type RecordChangeRow } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
+import { bundleReadsForKey, conversationTaskColumns, joinedMessagesAt, recordColumnRules, recordKeys, type RecordChangeRow } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
 import { unobservedColumns } from './helpers/control-write-inventory.ts';
-import { finishRecords } from '@alpacawork/backend/test-dist/receiver/record-work.js';
 import { aggregateFactsOf } from '@alpacawork/backend/test-dist/receiver/workspace-aggregate-facts.js';
 import { readTask } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { affected, deriveTask, recordsSource, taskViewRun } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
-import { ProjectedHistory, projectedView as buildView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { ProjectedHistory } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { projectedView as buildView } from './helpers/projected-view.ts';
 import { answerOnFrame } from '@alpacawork/backend/test-dist/receiver/task-read-entries.js';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { coordinatorRecord } from './runs-fixtures.ts';
@@ -512,6 +512,7 @@ test('key advances preserve old publications and agree with full reads across Ta
   assert.deepEqual(records.schemaUsers('P15'), ['P15']);
   step([{ kind: 'task', id: 'P15' }], () => h.db.prepare("UPDATE tasks SET lifecycle='archived',revision=revision+1 WHERE external_id='P15'").run());
   assert.deepEqual(records.scopes('T16'), ['root']);
+  assert.deepEqual(records.scopes('P15'), ['root', 'P1'], 'a shelved project counts in the project above it');
   step([{ kind: 'project_field', id: 'P15' }], () => h.db.prepare("DELETE FROM project_fields WHERE project_task_id=(SELECT id FROM tasks WHERE external_id='P15')").run());
   assert.deepEqual(records.fieldUsers(custom.id), ['P1', 'P15']);
   step([{ kind: 'project_field', id: 'P1' }], () => h.db.prepare("DELETE FROM project_fields WHERE project_task_id=(SELECT id FROM tasks WHERE external_id='P1')").run());
@@ -589,7 +590,7 @@ test('folder observations, Request ordering and personal count facts all read th
   const files = new Map<string, RunFileRecord>();
   const fileVersions = new Map<string, string>();
   const config = { environment: { root: h.root, profiles: [], attachmentBytes: 1024, writable: true, errors: [] },
-    settings: { profiles: new Set(['synthetic']), automaticLimit: 3 } };
+    settings: { profiles: new Set(['synthetic']), automaticLimits: { global: 3, projects: {} } } };
   const observations = { runFiles: (run: { id: string }) => files.get(run.id) ?? { activity: null, errorCause: undefined },
     fileVersion: (task: string) => fileVersions.get(task) ?? '', configuration: () => config };
   const before = emptyWorkspaceRecords(h.root, observations).load(h.db, pv(1), h.observer.marks());
@@ -623,23 +624,6 @@ test('folder observations, Request ordering and personal count facts all read th
   assert.equal(withConfig.environment().attachmentBytes, 2048);
   assert.equal(withConfig.seatSettings().profiles.has('later'), true);
   assert.equal(withConfig.bundle('T5'), withFiles.bundle('T5'));
-});
-
-test('mixed Task updates read each modified Request once for its owner', t => {
-  const h = fixture(t), before = h.load();
-  const { resultHead: _, ...run } = before.run('R7')!;
-  h.db.prepare(`UPDATE requests SET delivery_state='aborted' WHERE id='fixture-request-3'`).run();
-  h.db.prepare(`INSERT INTO runs(id,record,prompt) VALUES (8,?,'Synthetic retry')`).run(
-    JSON.stringify({ ...run, id: 'R8', firstRunId: run.id, attempt: 1 }));
-
-  const requests = t.mock.method(RunStore.prototype, 'getRequest');
-  const after = before.advance(h.db, [{ kind: 'request', id: 'fixture-request-3' }, { kind: 'run', id: 'R8' }], pv(2)).next;
-
-  assert.equal(after.bundle('T4')!.requests.find(request => request.id === 'fixture-request-3')?.deliveryState, 'aborted');
-  assert.equal(after.bundle('T8')!.requests.find(request => request.id === 'fixture-request-7')?.runId, 'R8');
-  const changed = requests.mock.calls.map(({ arguments: [id] }) => id)
-    .filter(id => id === 'fixture-request-3' || id === 'fixture-request-7').sort();
-  assert.deepEqual(changed, ['fixture-request-3', 'fixture-request-7']);
 });
 
 test('History reverse references cover exactly the Tasks named across all own and direct-child events', async t => {
@@ -806,64 +790,6 @@ test('a context window written in the settings reaches every working Run\'s ring
   writeFileSync(file, stringify(config));
   const after = before.advance(h.db, [{ kind: 'config', id: 'config.yaml' }], pv(2)).next;
   assert.deepEqual([window(after)!.windowTokens, window(after)!.windowFrom], [300_000, 'setting']);
-});
-
-test('record_changes triggers in SQLite match recordChangeTriggerSpecs and watch rowid, ledger columns, and unique columns without table functions or WITHOUT ROWID', t => {
-  const h = fixture(t);
-  const expected = recordChangeTriggerSpecs().map(spec => ({
-    name: spec.name,
-    table: spec.table,
-    sql: spec.sql.replace(/\s+/g, ' ').trim(),
-  })).sort((a, b) => a.name.localeCompare(b.name));
-  const actual = h.db.prepare(
-    "SELECT name, tbl_name AS tbl, sql FROM sqlite_schema WHERE type='trigger' AND name LIKE 'record_changes_%' ORDER BY name",
-  ).all().map(row => ({
-    name: String(row.name),
-    table: String(row.tbl),
-    sql: String(row.sql).replace(/\s+/g, ' ').trim(),
-  }));
-  // 3 triggers (i/u/d) per ledger table.
-  assert.equal(actual.length, Object.keys(recordColumnRules).length * 3);
-  assert.deepEqual(actual, expected);
-  for (const trigger of actual) {
-    assert.ok(!/\bpragma_/i.test(trigger.sql), `${trigger.name}: trigger must not use pragma table-valued functions`);
-  }
-  const byName = new Map(actual.map(item => [item.name, item]));
-  for (const [table, rules] of Object.entries(columnRules)) {
-    const tableSql = String(h.db.prepare("SELECT sql FROM sqlite_schema WHERE type='table' AND name=?").get(table)!.sql);
-    assert.ok(!/\bwithout\s+rowid\b/i.test(tableSql), `${table}: ledger tables must not be WITHOUT ROWID`);
-    assert.doesNotThrow(() => h.db.prepare(`SELECT rowid FROM "${table}" LIMIT 0`).all(), `${table}: rowid must be selectable`);
-
-    const updateTrigger = byName.get(`record_changes_${table}_u`);
-    assert.ok(updateTrigger, `${table}: missing UPDATE trigger`);
-    const whenMatch = /\bWHEN\s+([\s\S]+?)\s+BEGIN\b/i.exec(updateTrigger.sql);
-    assert.ok(whenMatch, `${table}: UPDATE trigger missing WHEN clause`);
-    const whenClause = whenMatch[1]!;
-    const watches = (col: string) => whenClause.includes(`OLD.${col} IS NOT NEW.${col}`);
-    assert.ok(watches('rowid'), `${table}: UPDATE trigger must watch rowid`);
-    for (const col of rules.flatMap(rule => rule.columns.split(' ')).map(c => c === 'ROWID' ? 'rowid' : c)) {
-      assert.ok(watches(col), `${table}: UPDATE trigger must watch ledger column ${col}`);
-    }
-    const tableCols = (h.db.prepare(`PRAGMA table_xinfo("${table}")`).all() as { name: string }[]).map(c => c.name);
-    const indexes = h.db.prepare(`PRAGMA index_list("${table}")`).all() as { name: string; unique: number }[];
-    for (const idx of indexes) {
-      if (idx.unique !== 1) continue;
-      const idxCols = h.db.prepare(`PRAGMA index_info("${idx.name}")`).all() as { cid: number; name: string | null }[];
-      for (const info of idxCols) {
-        if (info.name !== null) {
-          assert.ok(watches(info.name), `${table}: UPDATE trigger must watch unique index column ${idx.name}.${info.name}`);
-        } else {
-          const idxSql = String(h.db.prepare("SELECT sql FROM sqlite_schema WHERE type='index' AND name=?").get(idx.name)?.sql ?? '');
-          const exprPart = idxSql.slice(idxSql.indexOf('('));
-          for (const col of tableCols) {
-            if (new RegExp(`\\b${col}\\b`).test(exprPart)) {
-              assert.ok(watches(col), `${table}: UPDATE trigger must watch expression unique index column ${idx.name}.${col}`);
-            }
-          }
-        }
-      }
-    }
-  }
 });
 
 test('no-op UPDATEs emit zero record_changes rows', t => {
@@ -1093,7 +1019,7 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
   });
   verifyStep('placements UPDATE model selection', 'placements', ['model_pick'], () => {
     h.db.prepare('UPDATE placements SET model_pick=? WHERE id=?').run(JSON.stringify({ project: null,
-      key: { role: 'make', work: null, target: null }, profile: null, userNamed: false, input: {} }), 'cov-pl-1');
+      key: { coordinator: false, work: null, target: null }, profile: null, userNamed: false, input: {} }), 'cov-pl-1');
   });
   const replaceRows = verifyStep('placements INSERT OR REPLACE', 'placements', ['id', 'task_id', 'revision'], () => {
     h.db.prepare(`INSERT OR REPLACE INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at,ended_at)
@@ -1173,28 +1099,30 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
     h.db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state,model_pick)
       SELECT 'cov-req-1',task_id,placement_id,placement_revision,task_hash,mode,'Coverage req',purpose,'{"kind":"human"}',submitted_at,'queued',?
       FROM requests WHERE id='fixture-request-4'`).run(JSON.stringify({
-      project: 'P1', key: { role: 'owner', work: null, target: null },
-      workVersion: null, rootVersion: null, policyVersions: [], candidates: [], excluded: [], selected: null,
+      project: 'P1', key: { coordinator: false, work: null, target: null },
+      workVersion: null, rootVersion: null, candidates: [], excluded: [], selected: null,
       inputs: { request: {}, requestSelected: null, userNamed: false, automation: false, placement: null },
       summary: 'Workspace defaults',
     }));
   });
   assert.throws(() => h.db.prepare("UPDATE requests SET model_pick=NULL WHERE id='cov-req-1'").run(), /request ownership is immutable/);
+  assert.throws(() => h.db.prepare("UPDATE requests SET ai_explicit=1 WHERE id='cov-req-1'").run(), /request ownership is immutable/);
+  assert.throws(() => h.db.prepare("UPDATE requests SET ai_prefix='[\"c\"]' WHERE id='cov-req-1'").run(), /request ownership is immutable/);
   const convReqRows = verifyStep('requests INSERT coordinator request', 'requests', ['conversation_id', 'coordinator_files_expired_at', 'coordinator_tasks_set', 'coordinator_input', 'coordinator_turn_no', 'ai_stack', 'ai_explicit', 'ai_prefix'], () => {
     h.db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state,coordinator_turn_no)
       VALUES ('cov-creq-1',?,'new','Coordinator msg','instruction','{"kind":"human"}',?,'queued',1)`).run(convId, at);
   });
   assert.deepEqual([...new Set(convReqRows.map(row => row.tbl))], ['requests'],
     'adding a coordinator Request must emit only requests rows (visible_turns trigger must not emit coordinator_conversations)');
-  verifyStep('requests UPDATE mutable columns', 'requests', ['delivery_state', 'coordinator_files_expired_at', 'coordinator_tasks_set', 'coordinator_input', 'coordinator_turn_no', 'ai_stack', 'ai_explicit', 'ai_prefix'], () => {
-    h.db.prepare(`UPDATE requests SET delivery_state='aborted', coordinator_files_expired_at=?, coordinator_tasks_set=1, coordinator_input='{}', coordinator_turn_no=2, ai_stack='["claude"]', ai_explicit=1, ai_prefix='["c"]' WHERE id='cov-creq-1'`).run(at);
+  verifyStep('requests UPDATE mutable columns', 'requests', ['delivery_state', 'coordinator_files_expired_at', 'coordinator_tasks_set', 'coordinator_input', 'coordinator_turn_no', 'ai_stack'], () => {
+    h.db.prepare(`UPDATE requests SET delivery_state='aborted', coordinator_files_expired_at=?, coordinator_tasks_set=1, coordinator_input='{}', coordinator_turn_no=2, ai_stack='["claude"]' WHERE id='cov-creq-1'`).run(at);
   });
 
   // 11. task_dialogues & 12. coordinator_refusals: INSERT & DELETE
   verifyStep('task_dialogues INSERT', 'task_dialogues', ['task_uuid', 'request_id'], () => {
     h.db.prepare("INSERT INTO task_dialogues(task_uuid,request_id) VALUES (?,'cov-creq-1')").run(t5Uuid);
   });
-  verifyStep('coordinator_refusals INSERT', 'coordinator_refusals', ['request_id', 'task_uuid', 'refused_at', 'problem_json', 'code_only'], () => {
+  verifyStep('coordinator_refusals INSERT', 'coordinator_refusals', ['id', 'request_id', 'task_uuid', 'refused_at', 'problem_json', 'code_only'], () => {
     h.db.prepare(`INSERT INTO coordinator_refusals(request_id,task_uuid,problem_json,refused_at)
       VALUES ('cov-creq-1',?,'{"code":"denied"}',?)`).run(t5Uuid, at);
   });
@@ -1366,160 +1294,6 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
     const covered = touchedColumns.get(table) ?? new Set<string>();
     const missing = [...expectedCols].filter(col => !covered.has(col));
     assert.deepEqual(missing, [], `uncovered columns in ${table}`);
-  }
-});
-
-test('sourceOf and isSource agree across two-part, three-part, empty, and colon-bearing inputs', () => {
-  const cases: readonly [string, string, string?][] = [
-    ['T5', 'log'],
-    ['T5', 'task'],
-    ['T5', 'requests', 'req-1'],
-    ['T5', 'returns', 'ret-1'],
-    ['run', 'R12'],
-    ['sender', 'R12'],
-    ['schema', 'P1'],
-    ['', 'log'],
-    ['T5', ''],
-    ['T5', 'requests', ''],
-    ['a:b', 'c'],
-    ['a', 'b:c'],
-    ['a:b', 'c:d', 'e:f'],
-  ];
-  for (const [a, b, c] of cases) {
-    const built = sourceOf(a, b, c);
-    assert.equal(isSource(built, a, b, c), true, `exact match for ${built}`);
-    assert.equal(isSource(`${built}x`, a, b, c), false, `extra suffix rejected for ${built}`);
-    assert.equal(isSource(`x${built}`, a, b, c), false, `extra prefix rejected for ${built}`);
-    assert.equal(isSource(built.slice(0, -1), a, b, c), false, `truncated string rejected for ${built}`);
-    if (c === undefined) assert.equal(isSource(`${built}:extra`, a, b), false);
-    else assert.equal(isSource(sourceOf(a, b), a, b, c), false);
-  }
-  assert.equal(isSource('a:b:c', 'a:b', 'c'), 'a:b:c' === sourceOf('a:b', 'c'));
-  assert.equal(isSource('a:b:c', 'a', 'b:c'), 'a:b:c' === sourceOf('a', 'b:c'));
-  assert.equal(isSource('a:b:c', 'a', 'b', 'c'), 'a:b:c' === sourceOf('a', 'b', 'c'));
-  assert.equal(isSource('a-b:c', 'a', 'b', 'c'), false);
-});
-
-test('visitor edge rules match bundleContributions, runEdges, and resident reverse indexes exactly', t => {
-  const syntheticBundle = {
-    task: {
-      id: 'T9',
-      meta: {
-        parentId: 'P1',
-        log: [
-          {
-            id: 'L1', runId: 'R1', askedTo: 'T2',
-            actor: { kind: 'main', message: 'M1' },
-            dependencies: { after: ['T3'], previous: ['T4'] },
-          },
-          {
-            id: 'L2', runId: null, askedTo: null,
-            actor: { kind: 'placement', placementId: 'PL1' },
-          },
-        ],
-      },
-    },
-    placements: [{ id: 'PL1' }],
-    after: ['T3'],
-    requests: [
-      { id: 'REQ1', author: { kind: 'main', message: 'M2' } },
-      { id: 'REQ2', author: { kind: 'placement', placementId: 'PL2' } },
-    ],
-    returns: [
-      { id: 'RET1', requestId: 'REQ1', causeLogId: 'L1', deliveries: [{ wakeRequestId: 'REQ2' }] },
-      { id: 'RET2', requestId: 'REQ2', causeLogId: 'L2', deliveries: [] },
-    ],
-    returnCauseTasks: new Map([['RET1', 'T8']]),
-    dialogues: [{ messageId: 'M3' }],
-  } as unknown as Parameters<typeof visitBundleEdges>[0];
-
-  const visitedBundle: [string, readonly [string, string, string]][] = [];
-  visitBundleEdges(syntheticBundle, (index, key, value, a, b, c) => {
-    visitedBundle.push([sourceOf(a, b, c), [index, key, value]]);
-  });
-  const expectedBundle: [string, readonly [string, string, string]][] = [
-    ['T9:log', ['logOwner', 'L1', 'T9']],
-    ['T9:log', ['runWritesTo', 'R1', 'T9']],
-    ['T9:log', ['messageTasks', 'M1', 'T9']],
-    ['T9:log', ['questionsByDestination', 'T2', 'T9']],
-    ['T9:log', ['historyReferrers', 'T2', 'T9']],
-    ['T9:log', ['historyReferrers', 'T3', 'T9']],
-    ['T9:log', ['historyReferrers', 'T4', 'T9']],
-    ['T9:log', ['logOwner', 'L2', 'T9']],
-    ['T9:log', ['placementWritesTo', 'PL1', 'T9']],
-    ['T9:task', ['children', 'P1', 'T9']],
-    ['T9:placements', ['placementOwner', 'PL1', 'T9']],
-    ['T9:placements', ['placementsByTask', 'T9', 'PL1']],
-    ['T9:requests:REQ1', ['requestsByReceiver', 'T9', 'REQ1']],
-    ['T9:requests:REQ1', ['requestOwner', 'REQ1', 'T9']],
-    ['T9:requests:REQ1', ['messageTasks', 'M2', 'T9']],
-    ['T9:requests:REQ2', ['requestsByReceiver', 'T9', 'REQ2']],
-    ['T9:requests:REQ2', ['requestOwner', 'REQ2', 'T9']],
-    ['T9:requests:REQ2', ['placementWritesTo', 'PL2', 'T9']],
-    ['T9:returns:RET1', ['returnOwner', 'RET1', 'T9']],
-    ['T9:returns:RET1', ['closedRequests', 'REQ1', 'RET1']],
-    ['T9:returns:RET1', ['returnsByCauseLog', 'L1', 'RET1']],
-    ['T9:returns:RET1', ['returnCauseLog', 'RET1', 'L1']],
-    ['T9:returns:RET1', ['returnsByCauseTask', 'T8', 'RET1']],
-    ['T9:returns:RET1', ['deliveriesByWakeRequest', 'REQ2', 'RET1']],
-    ['T9:returns:RET2', ['returnOwner', 'RET2', 'T9']],
-    ['T9:returns:RET2', ['closedRequests', 'REQ2', 'RET2']],
-    ['T9:returns:RET2', ['returnsByCauseLog', 'L2', 'RET2']],
-    ['T9:returns:RET2', ['returnCauseLog', 'RET2', 'L2']],
-    ['T9:after', ['dependents', 'T3', 'T9']],
-    ['T9:dialogues', ['dialogueTasks', 'M3', 'T9']],
-    ['T9:dialogues', ['messageTasks', 'M3', 'T9']],
-  ];
-  assert.deepEqual(visitedBundle, expectedBundle);
-  assert.deepEqual(bundleContributions(syntheticBundle), expectedBundle);
-
-  const taskRun = {
-    id: 'R10', requestId: 'REQ1', task: 'T9', placementId: 'PL1', role: 'owner', state: 'running',
-    caller: { run: 'R2' }, resumes: 'R2', into: 'R3',
-  } as unknown as Parameters<typeof visitRunEdges>[0];
-  const coordRun = {
-    id: 'R11', requestId: 'REQ9', task: null, placementId: '', role: 'coordinator', state: 'joined',
-    into: 'M9',
-  } as unknown as Parameters<typeof visitRunEdges>[0];
-  const collectRun = (run: Parameters<typeof visitRunEdges>[0]) => {
-    const out: [string, readonly [string, string, string]][] = [];
-    visitRunEdges(run, (index, key, value, a, b, c) => { out.push([sourceOf(a, b, c), [index, key, value]]); });
-    return out;
-  };
-  assert.deepEqual(collectRun(taskRun), [
-    ['run:R10', ['runByRequest', 'REQ1', 'R10']],
-    ['run:R10', ['runsByTask', 'T9', 'R10']],
-    ['run:R10', ['runsByPlacement', 'PL1', 'R10']],
-    ['run:R10', ['runReferrers', 'R2', 'R10']],
-    ['run:R10', ['runReferrers', 'R3', 'R10']],
-    ['run:R10', ['requestsByCaller', 'R2', 'REQ1']],
-  ]);
-  assert.deepEqual(runEdges(taskRun), collectRun(taskRun).map(([, edge]) => edge));
-  assert.deepEqual(collectRun(coordRun), [
-    ['run:R11', ['runByRequest', 'REQ9', 'R11']],
-    ['run:R11', ['runReferrers', 'M9', 'R11']],
-    ['run:R11', ['joinedMessages', 'M9', 'REQ9']],
-  ]);
-  assert.deepEqual(runEdges(coordRun), collectRun(coordRun).map(([, edge]) => edge));
-
-  const h = fixture(t);
-  const loaded = h.load();
-  // Sender edge rule: a Run with a caller emits ('sender', run.id) -> ['requesterTasks', callerTask, run.task].
-  const callerTask = loaded.runOwner('R2');
-  assert.ok(callerTask);
-  const visitedSender: [string, readonly [string, string, string]][] = [];
-  visitSenderEdges(taskRun, loaded['runs'], (index, key, value, a, b, c) => {
-    visitedSender.push([sourceOf(a, b, c), [index, key, value]]);
-  });
-  assert.deepEqual(visitedSender, [['sender:R10', ['requesterTasks', callerTask, 'T9']]]);
-  assert.deepEqual(loaded['senderEdges'](taskRun), visitedSender.map(([, edge]) => edge));
-  const noSender: [string, readonly [string, string, string]][] = [];
-  visitSenderEdges(coordRun, loaded['runs'], (index, key, value, a, b, c) => {
-    noSender.push([sourceOf(a, b, c), [index, key, value]]);
-  });
-  assert.deepEqual(noSender, []);
-  for (const id of loaded.taskIds()) {
-    assert.equal(loaded.verifyReverseIndexes(id), true, `verifyReverseIndexes(${id}) on fresh load`);
   }
 });
 

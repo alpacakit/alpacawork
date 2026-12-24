@@ -93,6 +93,8 @@ export const historyEventSchema = z.object({
   cause: runErrorCauseSchema.optional(),
   /** The stopped Run's recipient is the agent that took over its request. */
   carriedOn: z.literal(true).optional(),
+  /** On a Request row, that the server continued a usage-limit stop by itself: the screen says it, not the body. */
+  autoResumed: z.literal(true).optional(),
   /** Independent Task annotation, never part of the body delivered to the agent. */
   note: z.object({ title: z.string().min(1), description: z.string().nullable() }).strict().optional(),
   /** Its turn and the role of this event, attached when building a History window. */
@@ -100,6 +102,7 @@ export const historyEventSchema = z.object({
 }).strict().refine(event => (event.open !== undefined) === (event.kind === 'question' || event.kind === 'review'),
   { path: ['open'], message: 'Questions and reviews say whether they are open' }).refine(event =>
   event.note === undefined || event.kind === 'request', { path: ['note'], message: 'Only a Request row has a Task note' }).refine(event =>
+  event.autoResumed === undefined || event.kind === 'request', { path: ['autoResumed'], message: 'Only a Request row continues by itself' }).refine(event =>
   event.cause === undefined || event.kind === 'error', { path: ['cause'], message: 'Only a failed Run row has a cause' }).refine(event => event.picks === undefined || event.kind === 'answer',
   { path: ['picks'], message: 'Only an answer names choices' }).refine(event =>
   event.carriedOn === undefined || event.kind === 'error' && event.recipient != null,
@@ -130,13 +133,6 @@ export function historyCount(events: readonly Pick<HistoryEvent, 'turn'>[], coun
   while (at < events.length && left > 0) if (!told(at++)) left--;
   return at;
 }
-/**
- * Whether an event is on the page a reader asks for: older than `before` (a historyCursor, the previous page's edge),
- * and at `after` or later (the newest time the reader holds: records of that same time come again, so one recorded at
- * that time after the reader's read is not missed).
- */
-export const onHistoryPage = (event: Pick<HistoryEvent, 'at' | 'taskId' | 'id' | 'kind'>, before?: string, after?: string) =>
-  (before === undefined || historyCursor(event) < before) && (after === undefined || Date.parse(event.at) >= Date.parse(after));
 
 type LogKind = TaskLog['kind'];
 /**
@@ -205,8 +201,6 @@ export const PARENT_VISIBLE_EVENTS: ReadonlySet<HistoryEventKind> = new Set(
 export const logKey = (taskId: string, logId: string): string => `log:${taskId}:${logId}`;
 /** One identity for each phase of a Run in History. */
 export const runPhaseKey = (runId: string, phase: 'accepted' | 'started' | 'finished') => `run:${runId}:${phase}`;
-/** Kept only for tests on a pending branch that import it; goes once that branch is in. */
-export const runFinishedKey = (runId: string) => runPhaseKey(runId, 'finished');
 /** A Request's row, wherever it is read from: its History event, or its log line. */
 export const requestKey = (requestId: string) => `request:${requestId}`;
 /**

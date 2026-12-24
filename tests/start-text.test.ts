@@ -23,8 +23,10 @@ import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore, TaskTree, controlSnapshotView, readControl } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { readContextFacts, taskContexts } from '@alpacawork/backend/test-dist/control/task-context.js';
-import { writeTaskValues } from '@alpacawork/backend/test-dist/control/task-values-store.js';
+import { readTaskValues } from '@alpacawork/backend/test-dist/control/task-values-store.js';
+import { writeTaskValues } from './helpers/task-values.ts';
 import { ControlStore } from '@alpacawork/db';
+import { saveChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { DEFAULT_LIMITS, DEFAULT_SCHEMA, fieldCatalog, renderContext, type TaskValues } from '@alpacawork/contract';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';
@@ -72,7 +74,17 @@ async function workspace(t: TestContext) {
    */
   const write = async (id: string, values: TaskValues) => {
     const store = new ControlStore(root);
-    try { store.write(db => writeTaskValues(db, id, values)); } finally { store.close(); }
+    try { store.write(db => {
+      const at = new Date().toISOString();
+      const task = db.prepare('SELECT kind FROM tasks WHERE external_id=?').get(id);
+      const before = readTaskValues(db, [id]).get(id)?.project_policy;
+      const after = values.project_policy;
+      const reasonId = task?.kind === 'project' && (typeof after === 'string' ? after.trim() : undefined) !==
+        (typeof before === 'string' ? before : undefined)
+        ? saveChangeReason(db, { at: Date.parse(at), actor: 'human', kind: 'project-policy', reason: 'Set project policy in test' })
+        : undefined;
+      writeTaskValues(db, id, values, at, null, reasonId === undefined ? undefined : { changeReason: () => reasonId });
+    }); } finally { store.close(); }
     await commands.update({ id, values: {}, expectedTaskHash: (await tasks.get(id)).hash });
   };
   /** What a launch reads, as RequestService reads it at admission. */
@@ -160,7 +172,7 @@ test('a continuation repeats the project policy only when a project of the chain
   }
   // A removed policy is said to be gone, since the system instructions may still carry it.
   await w.commands.update({ id: w.project, values: { project_summary: null, project_policy: null },
-    expectedTaskHash: (await w.tasks.get(w.project)).hash });
+    reason: () => 'Clear project policy in test', expectedTaskHash: (await w.tasks.get(w.project)).hash });
   for (const responsible of [true, false])
     assert.ok((await launch(w, work, { responsible, mode: 'continue', since })).includes(`${POLICY}\nNone since your previous request.`));
 });

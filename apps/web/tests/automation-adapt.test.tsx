@@ -8,13 +8,14 @@ import { automation, serverPreview } from "./automation-fixture";
 
 test("directory deltas retain unchanged rows and remove deleted rows without aggregate counts", () => {
   const automations = ["A1", "A2", "A3"].map(id => listRowFromAutomation(automation({ id })));
-  const previous = { automations, cursor: "first" };
-  const zero = toList({ automations: [], removed: [], cursor: "zero" }, previous);
+  const previous = { automations, aiLimit: null, cursor: "first" };
+  const aiLimit = { calls: 200, until: "2026-11-28T00:00:00.000Z" };
+  const zero = toList({ automations: [], aiLimit, removed: [], cursor: "zero" }, previous);
   expect(zero.automations).toBe(automations);
-  expect(zero.cursor).toBe("zero");
+  expect([zero.cursor, zero.aiLimit]).toEqual(["zero", aiLimit]);
   const { next: _next, attention: _attention, latest, ...row } = automations[0]!;
   const version = { ...latest, when: { ...latest.when, where: {} } };
-  const changed = toList({ automations: [{ ...row, latest: version, live: version, nextAt: null, attention: [], name: "Changed" }],
+  const changed = toList({ automations: [{ ...row, latest: version, live: version, nextAt: null, attention: [], name: "Changed" }], aiLimit: null,
     removed: ["A2"], cursor: "next" }, zero);
   expect(changed.automations.map(({ id, name }) => [id, name])).toEqual([["A1", "Changed"], ["A3", "Morning"]]);
 });
@@ -24,7 +25,7 @@ test("a version the coordinator saved says so, with the person's words it was as
     limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 0, timezone: "UTC" }, ai: [], outside: [], directNetwork: false, coordinator: false } as AutomationVersion["facts"];
   const version = (savedBy: unknown) => toVersion({ digest: "sha256:" + "a".repeat(64), contractVersion: 1, savedAt: "2026-11-27T00:00:00.000Z", savedBy, files: [],
     facts, docs: { run: { summary: "s", body: "", params: [], returns: null, throws: [] }, condition: null }, parts: [], outsideEffects: [], sourceRequest: null, missingDestinations: [],
-    review: { state: "ok", findings: [], summary: "", reasonKind: null, model: null, at: "2026-11-27T00:00:00.000Z", acknowledged: null }, preview: null });
+    preview: null });
   expect(version({ kind: "main", provider: "claude", conversationId: "c1", quote: "only from 3 on" }).savedBy).toEqual({ kind: "coordinator", name: null, request: "only from 3 on" });
   expect(version({ kind: "main", provider: "claude", conversationId: "c1" }).savedBy).toEqual({ kind: "coordinator", name: null, request: null });
   expect(version({ kind: "human" }).savedBy.kind).toBe("person");
@@ -57,7 +58,7 @@ test("an AI row is said as a short judgement or as whom a task goes to only when
   const shown = toVersion({ digest: "sha256:" + "a".repeat(64), contractVersion: 1, savedAt: "2026-11-27T00:00:00.000Z", savedBy: { kind: "main", provider: "claude", conversationId: "c1" },
     files: [], facts, docs: { run: { summary: "s", body: "", params: [], returns: null, throws: [] }, condition: null }, parts: [], missingDestinations: [],
     outsideEffects: [{ kind: "file", text: "Reads ~/.agents/skills" }], sourceRequest: { id: "m1", text: "only from 3 on" },
-    review: { state: "ok", findings: [], summary: "", reasonKind: null, model: null, at: "2026-11-27T00:00:00.000Z", acknowledged: null }, preview: null } as AutomationVersion);
+    preview: null } as AutomationVersion);
   expect(shown.facts.ai.map(row => [row.use ?? null, row.stage ?? null])).toEqual([
     ["agent", "condition"], ["agent", "run"], ["coordinator", "run"], [null, "run"], ["task", "run"], [null, "both"], ["agent", "both"], ["agent", null], [null, null],
   ]);
@@ -112,7 +113,7 @@ test("aiPills says the current owner or default model for tasks.request with omi
   const say = (key: string, options: Record<string, unknown>) =>
     (t as unknown as (key: string, options?: Record<string, unknown>) => string)(key, options);
   const { aiPills } = await import("../src/features/automations/words");
-  const row = (purpose: string | null, uses: string[]) => ({
+  const row = (purpose: string | null, uses: ("tasks.request" | "tasks.createAndRequest")[]) => ({
     name: null, agent: "claude", model: "haiku", effort: "low", purpose, uses, costHint: null,
   });
   const shown = toVersion({
@@ -125,9 +126,8 @@ test("aiPills says the current owner or default model for tasks.request with omi
       outside: [], directNetwork: false, coordinator: false,
     },
     docs: { run: { summary: "s", body: "", params: [], returns: null, throws: [] }, condition: null },
-    review: { state: "ok", findings: [], summary: "", reasonKind: null, model: null, at: "2026-11-27T00:00:00.000Z", acknowledged: null },
     preview: null,
-  } as Parameters<typeof toVersion>[0]);
+  });
   const owner = say("ai.ownerOrDefault", { ai: "haiku(low)" });
   expect(aiPills(t, shown.facts).run).toEqual([
     say("ai.taskRequest", { ai: owner }),
@@ -184,7 +184,7 @@ test("an operation's target is said in the person's words: a destination by name
   const run = toRunDetail("A6", {
     number: 1, version: 1, digest: "sha256:" + "a".repeat(64), activationRevision: null, event: { kind: "signal", ref: "s1", manual: false }, mode: "live", state: "failed",
     phase: null, at: "2026-11-27T00:00:00.000Z", lastAt: "2026-11-27T00:00:00.000Z", startedAt: null, phaseStartedAt: null, runStartedAt: null, finishedAt: null, count: 1,
-    reasonKind: "temporary", reason: null, condition: null, summary: null, report: null, notify: false, error: { code: "temporary", message: null, file: null, line: null }, output: [],
+    reasonKind: "temporary", reason: null, condition: null, summary: null, report: null, notify: false, delivery: null, error: { code: "temporary", message: null, file: null, line: null }, output: [],
     operations: [
       { ordinal: 1, at: "2026-11-27T00:00:00.000Z", durationMs: 1, taskState: null, outcome: "done", name: "destinations.get", target: { name: "status", host: "status.example.com" }, input: {}, replaced: false, result: { status: 200 }, code: null, usage: null },
       { ordinal: 2, at: "2026-11-27T00:00:00.000Z", durationMs: 1, taskState: null, outcome: "done", name: "tasks.comment", target: { task: "preview-1" }, input: {}, replaced: true, result: null, code: null, usage: null },

@@ -20,7 +20,7 @@ import { deliverOutgoing } from '../src/features/coordinator/deliver';
 import { useDraftStore, draftKey } from '../src/features/forms/draft-store';
 import { textDocument } from '../src/features/coordinator/editor/document';
 import { edited } from '../src/features/coordinator/editor/lifecycle';
-import { indexOf, tree } from './fixtures';
+import { indexOf, screenData, TestWorkspace, tree } from './fixtures';
 import { messageJson, serving } from './conversation-fixture';
 /** serve's answers, holding this conversation (its `cancelled`: the withdrawals serve knows of). */
 const serve = (fixture: Parameters<typeof serving>[0]) => (url: RequestInfo | URL, init?: RequestInit) => serving(fixture)(String(url), init);
@@ -177,7 +177,11 @@ test.each(['en', 'ja'] as const)('kept cancellation rows and folded words preser
       expect(canTakeBack(useDraftStore.getState().entries, root, id, input)).toBe(false);
       const text = i18n.t(unknown ? 'ui:coordinatorCard.withdrawKeptUnknown' : 'ui:coordinatorCard.withdrawn');
       function Read() { const turn = useShownConversation().local.find(x => x.id === id); return <>{turn && <LocalOutcome turn={turn} />}<LastWordsPill style={{}} /></>; }
-      const view = render(<QueryClientProvider client={queryClient}><ShownConversationProvider><Read /></ShownConversationProvider></QueryClientProvider>);
+      const view = render(
+        <TestWorkspace data={screenData(tree({ root }))}>
+          <ShownConversationProvider><Read /></ShownConversationProvider>
+        </TestWorkspace>,
+      );
       const back = document.querySelector<HTMLButtonElement>('[data-coordinator-take-back]')!;
       expect(back).not.toBeNull(); expect(back.disabled).toBe(true);
       expect(back.parentElement?.textContent).toContain(text);

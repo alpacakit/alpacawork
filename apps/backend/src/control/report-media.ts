@@ -1,4 +1,3 @@
-import { platform } from '@alpacawork/core';
 /** Reject invalid or broken media references before any report-like log is committed. */
 import { openSync, readSync, closeSync, realpathSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
@@ -29,8 +28,12 @@ const embedChecks: { [K in ReportFileKind]: EmbedCheck } = {
   video: { content: videoContentProblem },
   audio: { content: audioContentProblem },
   diff: {
-    content: diffContentProblem,
+    content: textContentProblem('diff'),
     tooLarge: (path, limit) => ({ message: `Report diff exceeds the ${limit / 1024 / 1024} MiB attachment limit: ${path}` }),
+  },
+  html: {
+    content: textContentProblem('HTML'),
+    tooLarge: (path, limit) => ({ message: `Report HTML exceeds the ${limit / 1024 / 1024} MiB attachment limit: ${path}` }),
   },
 };
 
@@ -71,20 +74,23 @@ export function mediaContentProblem(name: string, absolute: string): ContentProb
   return kind && reportEmbeds(kind) ? embedChecks[kind].content(name, absolute) : null;
 }
 
-function diffContentProblem(name: string, absolute: string): ContentProblem | null {
-  const fd = openSync(absolute, 'r'), bytes = Buffer.alloc(64 * 1024), decoder = new TextDecoder('utf-8', { fatal: true });
-  try {
-    for (;;) {
-      const length = readSync(fd, bytes, 0, bytes.length, null);
-      if (!length) break;
-      decoder.decode(bytes.subarray(0, length), { stream: true });
-    }
-    decoder.decode();
-    return null;
-  } catch (error) {
-    if (!(error instanceof TypeError)) throw error;
-    return { message: `Report diff must be UTF-8: ${name}` };
-  } finally { closeSync(fd); }
+/** Text the screen reads as UTF-8; `what` names it in the refusal. */
+function textContentProblem(what: string) {
+  return (name: string, absolute: string): ContentProblem | null => {
+    const fd = openSync(absolute, 'r'), bytes = Buffer.alloc(64 * 1024), decoder = new TextDecoder('utf-8', { fatal: true });
+    try {
+      for (;;) {
+        const length = readSync(fd, bytes, 0, bytes.length, null);
+        if (!length) break;
+        decoder.decode(bytes.subarray(0, length), { stream: true });
+      }
+      decoder.decode();
+      return null;
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      return { message: `Report ${what} must be UTF-8: ${name}` };
+    } finally { closeSync(fd); }
+  };
 }
 
 function prefix(absolute: string): { bytes: Buffer; length: number } {

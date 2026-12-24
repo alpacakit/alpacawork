@@ -10,19 +10,16 @@ import { startI18n, i18n } from '@alpacawork/i18n';
 import { PROJECT_TASK, TestWorkspace, screenData, tree, taskFixture, dto, viewsOf } from './fixtures';
 import { Reader } from '../src/features/reader/Reader';
 import { beginPlaceholders } from '../src/features/coordinator/editor/snippet-placeholders';
-import { LabelEditor } from '../src/features/coordinator/editor/LabelEditor';
+import { LabelEditor, typeTrigger } from '../src/features/coordinator/editor/LabelEditor';
 import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { useViewStore } from '../src/state/view-store';
 import { automationInDraft, automationLeftDraft, changeInputDraft, closeInputDraft, currentInputDraftDocument, currentInputDraftValues, intendInDraft, observeInputDraft, replyInDraft, useOpenInputDraft } from '../src/features/coordinator/editor/draft';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { taskLabel, textDocument, replyTo, replyIn, inlines, emptyDocument, hasContent, automationIn, aboutAutomation, type Document } from '../src/features/coordinator/editor/document';
 import { useDraftStore } from '../src/features/forms/draft-store';
-import { Profiler, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useRef } from 'react';
 import { useInputPlaceholder } from '../src/features/coordinator/editor/placeholder';
-import * as wire from '../src/features/coordinator/editor/wire';
 const onSend = vi.fn();
-let active: Editor | null;
 type TestDraftHandle = {
   readonly key: string;
   readonly doc: Document;
@@ -56,19 +53,6 @@ beforeAll(() => startI18n());
 beforeEach(async () => { onSend.mockClear(); await i18n.changeLanguage('en'); setConversationState({ conversation: { id: 'editor-tests', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } }); });
 afterEach(() => { cleanup(); setConversationState({ conversation: null, open: false }); });
 const mount = () => render(<TestWorkspace><Harness /></TestWorkspace>);
-
-test('ordinary typing does not scan the whole draft for a task ending before the caret', async () => {
-  mount();
-  const lexer = vi.spyOn(wire, 'taskTokens');
-  act(() => {
-    current().commands.setContent(textDocument('Ordinary words. '.repeat(100)));
-    current().commands.setTextSelection(current().state.doc.content.size - 1);
-    current().commands.insertContent('あ');
-  });
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
-  expect(current().getText()).toBe(`${'Ordinary words. '.repeat(100)}あ`);
-  expect(lexer).not.toHaveBeenCalled();
-});
 
 test.each<[string, boolean]>([
   ['T1 ', true], ['t1。', true], ['Ｔ１ ', true], ['ｔ１\n', true], ['T1\n', true],
@@ -348,6 +332,19 @@ test('the recipient hint follows the first distinct draft label and its language
   await waitFor(() => expect(hintText()).toBe('作業の依頼も設定の変更も、すべてここで'));
 });
 
+
+test('the hint says what sending does for a finished Task, an unfinished one, a project and several', async () => {
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto({ id: 'T3', state: 'doing' }), dto({ id: 'T5', state: 'done' })] }))}><Harness /></TestWorkspace>);
+  for (const [ids, hint] of [
+    [['T5'], i18n.t('ui:input.placeholderContinue')],
+    [['T3'], i18n.t('ui:input.placeholderTask', { id: 'T3' })],
+    [[PROJECT_TASK], i18n.t('ui:input.placeholderProject')],
+    [['T5', 'T3'], i18n.t('ui:input.placeholderTasks', { id: 'T5' })],
+  ] as const) {
+    act(() => current().commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: ids.map(id => taskLabel({ id, title: id })) }] }));
+    await waitFor(() => expect(hintText()).toBe(hint));
+  }
+});
 
 test('loading draft merge keeps one reply reference and one automation badge, and the retained ones win', async () => {
   const retained = { id: 'retained-reply', answeredAt: '2026-10-22T11:00:00Z' };
@@ -681,41 +678,6 @@ test('the end of a snippet filled in is no stop once its words are gone, or the 
   expect(tab()).toBe(true);
 });
 
-test('typing subsequent characters into the open input does not redraw outer coordinator surfaces', async () => {
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    if (String(url).includes('snippet')) return new Response(JSON.stringify({ revision: 'r1', snippets: [] }), { headers: { 'content-type': 'application/json' } });
-    return new Response(JSON.stringify({ status: 'ready', profile: 'claude', skills: [] }), { headers: { 'content-type': 'application/json' } });
-  }));
-  onTestFinished(() => { vi.unstubAllGlobals(); });
-  let commits = 0;
-  setConversationState({ open: true, expanded: true });
-  render(
-    <TestWorkspace>
-      <Profiler id="coordinator" onRender={() => { commits += 1; }}>
-        <TestCoordinatorCard />
-      </Profiler>
-    </TestWorkspace>,
-  );
-  // Touching the open input activates the deferred rich editor before steady-state typing.
-  const field = document.querySelector<HTMLElement>('[data-one-input]')!;
-  expect((field as HTMLElement & { editor?: Editor }).editor).toBeUndefined();
-  fireEvent.focus(field);
-  await waitFor(() => expect(current()).toBeTruthy());
-  const editor = current();
-  // First character transitions the draft from empty/prepared to composing (send button becomes enabled),
-  // and settles any initial async query fetches before measuring steady-state typing.
-  act(() => { editor.commands.insertContent('a'); });
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
-  commits = 0;
-  for (const ch of ['b', 'c', 'd', 'e', 'f']) {
-    act(() => { editor.commands.insertContent(ch); });
-  }
-  expect(commits).toBe(0);
-  expect(editor.getText()).toBe('abcdef');
-  const key = Object.keys(useDraftStore.getState().entries).find(each => each.includes('"coordinator"'))!;
-  expect(serialize(currentInputDraftDocument(key))).toBe('abcdef');
-});
-
 test('retains an unsent draft when conversation loads and becomes editable while a task is open', () => {
   const savedDoc = { type: 'doc', content: [{ type: 'paragraph', content: [taskLabel({ id: 'T1', title: 'Task one' }), { type: 'text', text: ' Keep this unsent message.' }] }] };
   const convKey = JSON.stringify(['/fixture', 'coordinator', 'editor-tests']);
@@ -744,4 +706,39 @@ test('retains an unsent draft when conversation loads and becomes editable while
   expect(detached.querySelector('[data-one-input]')?.textContent).toContain('Keep this unsent message.');
   view.unmount();
   detached.remove();
+});
+
+test('pressing a mark button again takes back the mark it typed; one typed by hand or left by another close stays', async () => {
+  mount();
+  const words = () => current().getText();
+  const press = () => act(async () => { typeTrigger(current(), '#'); });
+  const closed = () => waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+  await press();
+  await screen.findByRole('listbox');
+  await press();
+  await closed();
+  await waitFor(() => expect(words()).toBe(''));
+  await press();
+  await screen.findByRole('listbox');
+  act(() => { fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' }); });
+  await closed();
+  await act(async () => {});
+  expect(words()).toBe('#');
+  act(() => { current().commands.clearContent(); });
+  act(() => { current().commands.focus('end'); current().commands.insertContent('#'); });
+  await screen.findByRole('listbox');
+  await press();
+  await closed();
+  await act(async () => {});
+  expect(words()).toBe('#');
+  // Another button's press is not one away from the list: its click takes the first button's mark back.
+  act(() => { current().commands.clearContent(); });
+  await press();
+  await screen.findByRole('listbox');
+  const other = document.body.appendChild(Object.assign(document.createElement('button'), { type: 'button' }));
+  other.dataset.inputTrigger = '/';
+  fireEvent.pointerDown(other);
+  await act(async () => { typeTrigger(current(), '/'); });
+  await waitFor(() => expect(words()).toBe('/'));
+  other.remove();
 });

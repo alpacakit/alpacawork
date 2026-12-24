@@ -7,21 +7,24 @@ import { SoonRing } from './SoonRing';
 import { isOutgoingIn, latestOutgoing, outgoingFinished, useOutbox } from './editor/outbox';
 import { localDeliveryText } from './delivery-copy';
 import { deliveryLine, deliveryLineWords, deliveryOf, type DeliveryFacts, type DeliveryLine } from './delivery-line';
+import { useChatArrival } from "@/state/chat-arrival";
+import { answerOnItsWay } from "@/domain/handed-over";
+import { taskIndex, useTask } from "@/data/queries";
+import { useWorkspaceSelector } from "@/data/workspace-store";
 import { useDraftStore } from '@/features/forms/draft-store';
 import { useShallow } from 'zustand/react/shallow';
-import type { CSSProperties } from "react";
+import { useRef, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { Icon } from "@/components/ui/icon";
+import { Swap } from "@/components/ui/swap";
+import { PassingLight } from "@/components/ui/passing-light";
 import { cn } from "@/lib/utils";
+import { useOneAtATime, useWidthMove } from "@/lib/motion";
 import { useConversation } from "./coordinator";
 import { useShownConversation, type SentTurn, type Shown } from "./shown";
 import { firstSentence } from "./foot";
-import { coordinatorErrorReason, useWorkingWords } from "./parts";
-import { UnreadMark } from "./unread-mark";
-
-/** Shared pill frame for the folded coordinator status button and its phone loading skeleton. */
-export const COORDINATOR_PILL_FRAME = "flex h-9 max-w-full items-center gap-2 rounded-full border border-lit-line bg-raised pr-3.5 pl-3 text-sm shadow-float";
+import { coordinatorErrorReason, useWorkingWords, WorkSeconds } from "./parts";
+import { COORDINATOR_PILL_FRAME } from "@/components/ui/coordinator-frame";
 
 /**
  * What the conversation says last while it is folded: what the open conversation says under its latest message at work
@@ -29,9 +32,9 @@ export const COORDINATOR_PILL_FRAME = "flex h-9 max-w-full items-center gap-2 ro
  * it failed or was stopped), unread until its end has been on screen (`read`: read-boundary).
  * Said by the one way into the folded conversation over the input (LastWordsPill).
  */
-/** `saying`: what it says while running, when not that it thinks. */
-type LastWords = { running: true; said: null; unread: false; saying: string; waiting?: never }
-  | { running: false; said: string | null; unread: boolean; waiting?: boolean; saying?: never };
+/** `saying`: what it says while running: the work, how the message goes, or the word on the row of the task it answers. `since`: when the message was sent, once at work on it (not while it is sent or taken back). */
+type LastWords = { running: true; said: null; unread: false; saying: string; since?: string; waiting?: never }
+  | { running: false; said: string | null; unread: boolean; waiting?: boolean; saying?: never; since?: never };
 type Speaking = { turn: SentTurn; line: DeliveryLine };
 /**
  * The message the folded line speaks for: the latest whose line says more than that it waits; else the latest waiting
@@ -45,7 +48,7 @@ function speaking(shown: Shown, facts: DeliveryFacts): Speaking | undefined {
   return lines.filter(({ line }) => !waits(line)).at(-1) ?? lines.at(-1);
 }
 const waits = (line: DeliveryLine) => line.kind === 'waiting' || line.kind === 'outcome' && line.turn.stage === 'queued';
-function lastWords(shown: Shown, now: Speaking | undefined, read: boolean, working: string, t: TFunction<'ui'>): LastWords {
+function lastWords(shown: Shown, now: Speaking | undefined, requesting: string | undefined, read: boolean, working: string, t: TFunction<'ui'>): LastWords {
   const mine = latestOutgoing(shown.local);
   const last = shown.thread.at(-1);
   // The last turn's own words: its answer's first sentence, or that it failed or was stopped (not an older answer).
@@ -54,11 +57,13 @@ function lastWords(shown: Shown, now: Speaking | undefined, read: boolean, worki
   const unread = !read && !!answer;
   if (now) {
     const words = deliveryLineWords(now.line, t) ?? '';
-    if (now.line.kind === 'working') return { running: true, said: null, unread: false, saying: working };
+    // A message on its way or at work whose answer is yet to be taken says what the answered task's row says, over its own words.
+    if (now.line.kind === 'working') return { running: true, said: null, unread: false, saying: requesting ?? working, since: now.turn.at };
     // An answer not read yet stays the notice over a message that only waits.
     if (waits(now.line)) return unread ? { running: false, said: answer, unread } : { running: false, said: words, unread: false, waiting: true };
     if (now.line.kind === 'outcome' && now.line.turn.stage !== 'sending') return { running: false, said: words, unread: true };
-    return { running: true, said: null, unread: false, saying: words };
+    const withdrawing = now.line.kind === 'moving' && now.line.key === 'coordinatorCard.withdrawing';
+    return { running: true, said: null, unread: false, saying: withdrawing ? words : requesting ?? words };
   }
   // A send that did not go, when nothing is under way, is the conversation's last word.
   if (mine) return { running: false, said: localDeliveryText(mine, t), unread: true };
@@ -79,46 +84,96 @@ function useLastWords(): LastWords {
   const live = useOutbox(state => state.live);
   const now = speaking(shown, { root, conversationId, entries, live, shown });
   const working = useWorkingWords(now?.line.kind === 'working' ? now.turn : undefined);
+  const answering = useWorkspaceSelector(data => !!now && answerOnItsWay(now.turn, taskIndex(data.tasks).byId));
   const read = useConversation(state => state.read);
-  return lastWords(shown, now, read, working, t);
+  return lastWords(shown, now, answering ? t('tree:status.requesting') : undefined, read, working, t);
 }
-/** A finger's press just under the pill still lands, as on the tools beside it. */
-const TOUCH_BELOW = "relative pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:top-0 pointer-coarse:before:-bottom-2 pointer-coarse:before:content-['']";
+/** Keep both sides of the translated title intact, including verbs that follow the title. */
+function TitledLine({ line, title, id }: { line: "created" | "started"; title: string; id: string }) {
+  const { t } = useTranslation("tree");
+  const slot = "￼";
+  const [before, after] = t(`home.${line}`, { title: slot }).split(slot);
+  return <>
+    <span className="shrink-0 whitespace-pre">{before}</span>
+    <bdi className="min-w-0 truncate">{title}</bdi>
+    <span className="shrink-0 whitespace-pre">{after}</span>
+    <bdi className="ms-1 shrink-0 whitespace-nowrap">{id}</bdi>
+  </>;
+}
+
+/**
+ * The pill is a row's tool of the folded row: its height and corner, quiet on a computer and framed on a phone. Its
+ * ground and hairline are the shared frame's (COORDINATOR_PILL_FRAME); the loading skeleton draws the same one.
+ */
+const PILL = "h-(--control) px-0";
+const PILL_QUIET = "border-0 bg-transparent text-muted narrow:border narrow:bg-raised narrow:text-ink";
+/** Each of the pill's presses (the way in, and the word that takes a message back in the grace before it goes). */
+const PILL_PART = "flex h-full items-center rounded-control hover:bg-hover hover:text-ink touch-target-y";
+/** One room for every mark, so the words beside it start at the same place whichever it is. */
+const MARK = "size-3 flex-none justify-center";
+/** The line's one mark: a point whose colour and fill say how the conversation stands. */
+const POINT = "size-2 flex-none rounded-full";
+
+/** What the line says now: its state, its mark by name, and its words, by a name that changes only when they do. */
+type Said = { state: string; mark: string; drawn: ReactNode; words: string; since?: string; children: ReactNode; soon?: ReturnType<typeof useSoon> };
+/** A task just created or started is said for a moment in place of the words alone: how the conversation stands is still its mark's to say. */
+function useSaid(): Said {
+  const standing = useStanding(), soon = useSoon();
+  const arrival = useChatArrival();
+  const task = useTask(arrival?.id);
+  if (!arrival || !task || soon) return standing;
+  return { ...standing, state: "arrival", words: `${arrival.phase} ${task.id} ${task.title}`,
+    children: <span role="status" className="flex min-w-0 items-center text-muted"><TitledLine line={arrival.phase === "running" ? "started" : "created"} title={task.title} id={task.id} /></span> };
+}
+function useStanding(): Said {
+  const { t } = useTranslation("ui");
+  const { running, said, unread, saying, since, waiting } = useLastWords();
+  const soon = useSoon();
+  const plain = (words: string, className = "text-muted") => ({ words, children: <span className={cn("min-w-0 cap-truncate", className)}>{words}</span> });
+  if (soon) return { soon, state: "waiting", mark: `soon ${soon.id}`, drawn: <SoonRing until={soon.due} className="size-3" />,
+    words: t("coordinatorCard.soon"), children: <span role="status" className="min-w-0 cap-truncate text-muted">{t("coordinatorCard.soon")}</span> };
+  if (running) return { state: "running", mark: "working", drawn: <i aria-hidden="true" className={cn(POINT, "bg-working motion-safe:animate-pulse")} />, words: saying, since,
+    children: <span className="flex min-w-0 items-center gap-1 text-muted">
+      {since ? <PassingLight><span className="min-w-0 cap-truncate">{saying}</span></PassingLight> : <span className="min-w-0 cap-truncate">{saying}</span>}
+      {since && " "}{/* The seconds begin while the words may stay the same: they come into their place as words do. */}
+      <Swap name={since ?? ""} className="flex-none">{since && <WorkSeconds at={since} />}</Swap></span> };
+  const words = said ?? t("coordinatorCard.expand");
+  if (waiting) return { state: "waiting", mark: "waiting", drawn: <i aria-hidden="true" className={cn(POINT, "border-[1.5px] border-muted")} />, ...plain(words) };
+  if (unread) return { state: "unread", mark: "unread", drawn: <i role="img" aria-label={t("coordinatorCard.newAnswer")} data-coordinator-unseen className={cn(POINT, "bg-changed")} />,
+    ...plain(words, "font-medium text-ink") };
+  return { state: said ? "read" : "none", mark: "read", drawn: <i aria-hidden="true" className={cn(POINT, "bg-lit-line")} />, ...plain(words) };
+}
+
 /**
  * The one way into the folded conversation: always over the input's left end while the conversation is folded,
- * the input up or down to its one line (`style` places it), saying what the conversation says last with its mark: a
- * blue dot pulsing while it thinks, the conversation's mark with its not-yet-read point on an answer not read yet
- * (UnreadMark), the same mark without the point beside an answer read; with nothing said yet, where it opens. A press
- * opens the conversation.
+ * the input up or down to its one line (`style` places it), saying what the conversation says last with its mark, one
+ * point in one place: blue and pulsing while it runs (a light passing over its words once at work, PassingLight), a ring
+ * while it waits, violet on an answer not read yet, and faint on one read or, with nothing said yet, where it opens. A press opens the conversation.
+ * Within the grace before a message goes it says so, as the open conversation's line does, and only the word beside it
+ * takes the message back: the rest of the pill, the space before that word included, opens the conversation as at any
+ * other time. Short of room, its words give way and the word that takes it back stays whole; nothing that only waits
+ * stands beside it (useSoon).
+ * It is one line whatever it says: its mark, its words and that word each change in place, all in the one way
+ * (Swap) and at one time, and the line turns to one thing before the next (useOneAtATime).
  */
 export function LastWordsPill({ style }: { style: CSSProperties }) {
   const { t } = useTranslation("ui");
-  const { running, said, unread, saying, waiting } = useLastWords();
-  const soon = useSoon();
+  const said = useSaid();
+  const { state, mark, drawn, words, since, children, soon } = useOneAtATime(said, `${said.mark} ${said.words}`);
+  const pill = useRef<HTMLDivElement>(null);
   const root = useConversation(state => state.root);
   const mine = latestOutgoing(useShownConversation().local);
   useDeliverySurface(root, useToolsHere(true), mine && !outgoingFinished(mine) ? mine.id : undefined, mine?.last === 'withdraw' ? 'withdrawal-unknown' : 'delivery');
-  // Within the grace it says that the message goes soon, as the open conversation's line does, and only the word
-  // beside it takes the message back: the rest of the pill, the space before that word included, opens the conversation
-  // as at any other time. Short of room, its words give way and the word that takes it back stays whole; nothing that
-  // only waits stands beside it (useSoon).
-  if (soon) return <div data-coordinator-pill data-coordinator-pill-split="" data-coordinator-pill-state="waiting" style={style}
-    className={cn(ROW_GIVES_WAY, "pointer-events-auto relative flex h-9 max-w-full items-center rounded-full border border-lit-line bg-raised text-sm shadow-float")}>
-    <button type="button" data-coordinator-expand title={t('coordinatorCard.expand')} onClick={() => useConversation.getState().setExpanded(true)}
-      className={cn(TOUCH_BELOW, "flex h-full min-w-0 items-center gap-2 rounded-l-full px-3 text-muted hover:bg-hover")}>
-      <SoonRing until={soon.due} /><span role="status" className="min-w-0 cap-truncate">{t('coordinatorCard.soon')}</span></button>
-    <CancelUnsent turn={soon} className={cn(LINE_ACTION, TOUCH_BELOW, 'ml-0 flex h-full flex-none items-center rounded-r-full pl-2.5 pr-3.5 hover:bg-hover')}><span className="cap-box">{i18n.t('undo.toast.undo')}</span></CancelUnsent>
+  useWidthMove(pill, `${since ?? ""} ${words}`);
+  return <div ref={pill} data-coordinator-pill data-coordinator-pill-split={soon && ""} data-coordinator-pill-state={state} style={style}
+    className={cn(ROW_GIVES_WAY, "pointer-events-auto", COORDINATOR_PILL_FRAME, "gap-0", PILL, PILL_QUIET)}>
+    {/* Its name is what it says (the work, the answer and its dot's "new answer"); what a press does is its title. */}
+    <button type="button" data-coordinator-expand title={t("coordinatorCard.expand")} onClick={() => useConversation.getState().setExpanded(true)}
+      className={cn(PILL_PART, "min-w-0 gap-1.5 ps-4 pe-3 narrow:ps-3")}>
+      <Swap name={mark} className={MARK}>{drawn}</Swap>
+      <Swap name={words} className="min-w-0">{children}</Swap>
+    </button>
+    <Swap control name={soon?.id ?? ""} className="h-full flex-none">{soon && <CancelUnsent turn={soon} className={cn(LINE_ACTION, PILL_PART, 'ml-0 flex-none px-2 narrow:pe-3')}>
+      <span className="cap-box">{i18n.t('undo.toast.undo')}</span></CancelUnsent>}</Swap>
   </div>;
-  return <button type="button" data-coordinator-pill data-coordinator-expand data-coordinator-pill-state={running ? "running" : waiting ? "waiting" : unread ? "unread" : said ? "read" : "none"}
-    // Its name is what it says (the work, the answer and its dot's "new answer"); what a press does is its title.
-    onClick={() => useConversation.getState().setExpanded(true)} title={t("coordinatorCard.expand")}
-    style={style} className={cn(ROW_GIVES_WAY, "pointer-events-auto relative hover:bg-hover", COORDINATOR_PILL_FRAME, TOUCH_BELOW)}>
-    {running ? <i aria-hidden="true" className="size-2 flex-none rounded-full bg-working motion-safe:animate-pulse" />
-      : waiting ? <i aria-hidden="true" className="size-2 flex-none rounded-full border border-muted" />
-      : unread ? <UnreadMark data-coordinator-unseen label={t("coordinatorCard.newAnswer")} className="size-4 flex-none" />
-      : <Icon name="chat" className="size-4 flex-none text-muted" />}
-    {/* At work only its dot pulses: the words stay as legible as the rest. */}
-    <span className={cn("min-w-0 flex-1 cap-truncate", running ? "text-muted tabular-nums" : unread ? "font-medium text-ink" : "text-muted")}>
-      {running ? saying : said ?? t("coordinatorCard.expand")}</span>
-  </button>;
 }

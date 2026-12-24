@@ -10,9 +10,19 @@ import { readRunFile } from '../../runs/files.js';
 import { JsonlReader, MAX_LINE } from '../../runs/readers/jsonl.js';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { object, resultFile, scanOutput } from './output.js';
-import { catalogContext } from './skills.js';
 import type { AgentAdapter, InputProtocol, LimitsProbe, ModelOutputEvent } from './types.js';
 import type { CompactionOutcome } from '@alpacawork/contract/run-protocol';
+import { resumeIdentitySchema, timedLimitSchema, type ResumeIdentity, type TimedLimit } from '@alpacawork/contract';
+
+function openedIdentity(row: Record<string, unknown>): ResumeIdentity | undefined {
+  return row.type === 'thread.started' ? resumeIdentitySchema.safeParse({ session: row.thread_id, model: row.model }).data : undefined;
+}
+
+function readyToResume(folder: string): ResumeIdentity | null {
+  let identity: ResumeIdentity | undefined;
+  const { rejection } = scanOutput(folder, value => { identity ??= openedIdentity(object(value)); });
+  return rejection ? null : identity ?? null;
+}
 
 // Non-tool items do not attest to external work. Unknown item kinds with a lifecycle require a completion.
 const textItems = new Set(['agent_message', 'agent_configuration', 'reasoning', 'plan']);
@@ -28,8 +38,8 @@ function bridgeFailure(error: Record<string, unknown>): RunFailure | undefined {
 }
 
 export const bridgeInput: InputProtocol = {
-  encode: (id, text, compaction): BridgeInstruction[] =>
-    [{ id, text, ...compaction ? { compact: { instructions: compaction.instructions } } : {} }],
+  encode: (id, text, compaction, resumeIdentity): BridgeInstruction[] =>
+    [{ id, text, ...compaction ? { compact: { instructions: compaction.instructions } } : {}, ...(resumeIdentity && { resumeIdentity }) }],
   receipt(value) {
     const row = object(value);
     if (typeof row.id !== 'string') return null;
@@ -80,7 +90,7 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
     input: bridgeInput, acceptsLiveInput: id === 'codex' || id === 'copilot' || id === 'pi',
     activity: bridgeActivity, modelOutputReader: () => value => bridgeModelOutput(value, countsFollowTools),
     contextReader: () => bridgeContext, limits: AGENT_ADAPTERS[id].limits ? bridgeLimits : null,
-    skillCatalogContext: input => catalogContext(id, input),
+    ...(id === 'copilot' ? { readyToResume } : {}),
     earlySession(invocation, folder) {
       try {
         let session: string | null = null;
@@ -94,6 +104,7 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
     read(invocation, folder, exit, collect) {
       let session: string | null = null, ended: 'completed' | 'failed' | null = null, turnCompleted = false, unsettled = false;
       let usage: AgentUsage | null = null, failure: RunFailure | undefined, runFailure: RunFailure | undefined;
+      let identity: ResumeIdentity | undefined, timedLimit: TimedLimit | undefined, answered = false;
       let invalid = false, invalidDiagnostic = false;
       let diagnosticSession: string | null = null, diagnosticTurnEnded = false, compaction: CompactionOutcome | null = null;
       const tools = new ToolResults();
@@ -132,13 +143,22 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
           diagnosticSession = typeof row.thread_id === 'string' ? row.thread_id : null;
           failure = undefined;
           diagnosticTurnEnded = false;
+          identity = openedIdentity(row);
         } else if (diagnosticOwner && diagnosticSession && (!invocation.session || invocation.session === diagnosticSession) &&
           (row.thread_id == null || row.thread_id === diagnosticSession)) {
           // A terminal event owns the failure. Standalone errors have no identity linking them to it.
-          if (row.type === 'turn.started') { failure = undefined; diagnosticTurnEnded = false; }
-          if (row.type === 'turn.completed') { failure = undefined; diagnosticTurnEnded = true; }
-          if (row.type === 'turn.failed') { failure = bridgeFailure(object(row.error)); diagnosticTurnEnded = true; }
+          if (row.type === 'turn.started') { failure = undefined; timedLimit = undefined; diagnosticTurnEnded = false; }
+          if (row.type === 'turn.completed') { failure = undefined; timedLimit = undefined; diagnosticTurnEnded = true; }
+          if (row.type === 'turn.failed') {
+            failure = bridgeFailure(object(row.error));
+            timedLimit = timedLimitSchema.safeParse(row.timedLimit).data;
+            diagnosticTurnEnded = true;
+          }
           if (row.type === 'error' && !diagnosticTurnEnded) failure = bridgeFailure(row);
+          const item = object(row.item);
+          if (row.type === 'response.started' || row.type === 'item.completed' && item.type === 'agent_message' &&
+            typeof item.text === 'string' && item.text.length > 0) answered = true;
+          if (row.type === 'model.changed') identity = undefined;
         }
         if (!session && row.type === 'thread.started' && typeof row.thread_id === 'string' && row.thread_id) session = row.thread_id;
         if (row.type === 'thread.started' && row.thread_id !== session) invalid = true;
@@ -172,7 +192,8 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
         // A Run's own cut-off explains it when no conversation owns a failure. A session-less Run shows only this.
         ...(trusted && runFailure ? { runFailure } : {}),
         // Only a bridge that reports each tool call's start can tell that none was cut off.
-        ...(trusted && sameSession ? { turnCompleted, ...toolEvents ? { toolsSettled: tools.complete && !unsettled, toolsUsed: tools.used || unsettled } : {} } : {}) };
+        ...(trusted && sameSession ? { turnCompleted, answered, identity, timedLimit,
+          ...toolEvents ? { toolsSettled: tools.complete && !unsettled, toolsUsed: tools.used || unsettled } : {} } : {}) };
       if (id === 'codex' && invocation.mode === 'resume' && exit.code === 1 && exit.signal === null) {
         try {
           if (readRunFile(folder, RUN_FILES.stderr, MAX_LINE).toString('utf8').includes('already has an active writer'))

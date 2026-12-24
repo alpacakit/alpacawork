@@ -10,10 +10,12 @@
  *   node --import ./e2e/guard-loader.mjs e2e/perf/ui-survey.ts --release <built checkout> --out /abs/out.json
  *     [--widths 1440,390] [--throttle 1] [--rounds 3] [--counts] [--hidden-ms 15000] [--only next-task,state-menu]
  *
- * `--counts` adds per-component renders (names need a `--mode profiling` build); read times from a run without it.
+ * `--counts` adds per-component renders (names need a `--mode profiling` build), the elements whose style was computed
+ * again, the API reads and how many of them answered the same as before; read times from a run without it.
  * MOTION_TRACE=1 keeps a trace per window. `--only` keeps the windows whose names start with one of the given prefixes.
  * Summarise with ui-survey-summary.ts.
  */
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -56,6 +58,21 @@ try {
       page.on('console', message => { if (['error', 'warning'].includes(message.type())) errors.push(`${width} ${message.type()} ${message.text().slice(0, 300)}`); });
       // The console names a failed response's status, not what was asked: keep the request too.
       page.on('response', response => { if (response.status() >= 500) errors.push(`${width} ${response.status()} ${response.request().method()} ${response.url()}`); });
+      // Each read of a window, and whether it brought back what the same request had already brought (streams never end).
+      const reads = { count: 0, same: 0 }, answers = new Map<string, string>();
+      // A loaded page keeps nothing of the one before it, so what it reads is not a read again.
+      page.on('request', request => { if (request.isNavigationRequest()) answers.clear(); });
+      if (args.counts) page.on('response', response => {
+        const request = response.request(), url = new URL(request.url());
+        if (!url.pathname.startsWith('/api/') || /stream|events|watch/.test(url.pathname)) return;
+        void response.body().then(body => {
+          const key = `${request.method()} ${url.pathname}${url.search} ${request.postData() ?? ''}`;
+          const answer = createHash('sha1').update(body).digest('hex');
+          reads.count++;
+          if (answers.get(key) === answer) reads.same++;
+          answers.set(key, answer);
+        }).catch(() => {});
+      });
       await installProbe(page);
       await page.addInitScript((counts: boolean) => {
         const w = window as any;
@@ -78,18 +95,19 @@ try {
         };
         hook.onCommitFiberRoot = (...params: any[]) => { commit(...params); walk(params[1].current); };
       }, !!args.counts);
-      const measure = await measurer(page, context, { output, width, throttle }, results);
+      const measure = await measurer(page, context, { output, width, throttle, restyled: !!args.counts }, results);
       const cdp = await context.newCDPSession(page);
       /** One window; a step that fails is recorded and the survey goes on with the next. */
       const run = async (name: string, span: number, work: () => Promise<unknown>, valid: () => Promise<boolean> = async () => true) => {
         if (!wanted(name)) return;
         try {
           await page.evaluate(() => { (window as any).surveyCSS = []; (window as any).surveyRenders = {}; });
+          Object.assign(reads, { count: 0, same: 0 });
           const result = await measure(name, span, work);
           const css: Record<string, number> = {};
           for (const each of await page.evaluate(() => (window as any).surveyCSS as string[])) css[each] = (css[each] ?? 0) + 1;
           Object.assign(result, { css, elements: await page.evaluate(() => document.querySelectorAll('*').length),
-            ...(args.counts ? { renders: await page.evaluate(() => (window as any).surveyRenders) } : {}), valid: await valid().catch(() => false) });
+            ...(args.counts ? { renders: await page.evaluate(() => (window as any).surveyRenders), reads: { ...reads } } : {}), valid: await valid().catch(() => false) });
         } catch (error) { errors.push(`${width} ${name}: ${(error as Error).message.split('\n')[0]}`); console.error(width, name, (error as Error).message.split('\n')[0]); }
         save();
       };
@@ -107,7 +125,7 @@ try {
       const rows = page.locator('[data-inbox-line-open]'), reader = page.locator('[data-reader-content]'), listScroll = page.locator('[data-inbox-list-scroll]');
       // Rows stand under the other tasks: open them first when `--only` skipped that window.
       const open = async () => {
-        if (!await rows.nth(3).count()) { await press(page.locator('[data-inbox-open-other]')); await page.waitForTimeout(1500); }
+        if (!await rows.nth(3).count()) { await press(page.locator('[data-inbox-mode-bar] [data-seg="other"]')); await page.waitForTimeout(1500); }
         await press(rows.nth(3)); await page.waitForTimeout(2500);
       };
 
@@ -118,8 +136,8 @@ try {
         await page.waitForTimeout(1500);
         // The list: loading, the other tasks, a section folded and opened, a scroll. Every round loads the start address: the
         // URL keeps the task the last round left open, and the list opens that task's section, under the other tasks.
-        await run(`load-${round}`, 3000, () => page.goto(start, { waitUntil: 'domcontentloaded' }), async () => await page.locator('[data-inbox-open-other]').count() > 0);
-        await run(`open-other-${round}`, 900, () => press(page.locator('[data-inbox-open-other]')), async () => await page.locator('[data-inbox-task-list="other"]').count() > 0);
+        await run(`load-${round}`, 3000, () => page.goto(start, { waitUntil: 'domcontentloaded' }), async () => await page.locator('[data-inbox-mode-bar] [data-seg="other"]').count() > 0);
+        await run(`open-other-${round}`, 900, () => press(page.locator('[data-inbox-mode-bar] [data-seg="other"]')), async () => await page.locator('[data-inbox-task-list="other"]').count() > 0);
         const fold = page.locator('[data-inbox-section] button[aria-expanded]').first();
         await run(`fold-close-${round}`, 900, () => press(fold), async () => await fold.getAttribute('aria-expanded') === 'false');
         await run(`fold-open-${round}`, 900, () => press(fold), async () => await fold.getAttribute('aria-expanded') === 'true');
@@ -138,7 +156,7 @@ try {
         await run(`prev-task-${round}`, 1500, () => press(page.locator('[data-list-previous]')), moved(from));
         // History: a scroll, an entry and the work under it opened and closed.
         await reader.first().evaluate((el: HTMLElement) => { el.scrollTop = 0; }); await page.waitForTimeout(400);
-        await run(`history-scroll-${round}`, 700, () => scroll(reader, 4800), () => reader.first().evaluate(el => el.scrollTop > 0));
+        await run(`history-scroll-${round}`, 700, () => scroll(reader, 4000), () => reader.first().evaluate(el => el.scrollTop > 0));
         await reader.first().evaluate((el: HTMLElement) => { el.scrollTop = 0; }); await page.waitForTimeout(400);
         const entry = reader.locator('li[data-report-key] button[aria-expanded]').first();
         await run(`entry-open-${round}`, 800, () => press(entry), async () => await entry.getAttribute('aria-expanded') === 'true');
@@ -150,9 +168,9 @@ try {
         }
         // The right column (desktop) or the phone's tabs.
         if (!phone) {
-          const tree = page.locator('[data-widget-tree] button[aria-expanded]');
-          await run(`tree-close-${round}`, 800, () => press(tree));
-          await run(`tree-open-${round}`, 800, () => press(tree));
+          const fold = page.locator('[data-family-panel] [data-family-fold]').first();
+          await run(`tree-close-${round}`, 800, () => press(fold), async () => await fold.getAttribute('aria-expanded') === 'false');
+          await run(`tree-open-${round}`, 800, () => press(fold), async () => await fold.getAttribute('aria-expanded') === 'true');
           await run(`context-open-${round}`, 900, () => press(page.locator('[data-inbox-widget="context"]')));
           await run(`history-tab-${round}`, 900, () => press(page.locator('[data-inbox-tab="history"]')));
         } else {
@@ -171,7 +189,7 @@ try {
           }
           await run(`search-open-${round}`, 700, () => press(page.locator('[data-bar-menu-search]')));
         } else {
-          await run(`search-open-${round}`, 700, () => press(page.locator('[data-search-toggle]')));
+          await run(`search-open-${round}`, 700, () => page.keyboard.press('Meta+k'));
         }
         await run(`search-close-${round}`, 700, () => page.keyboard.press('Escape'));
         await page.keyboard.press('Escape'); await page.waitForTimeout(300);
@@ -189,7 +207,7 @@ try {
         // A record arriving on another listed task while a detail is open.
         await run(`arrival-${round}`, 2500, () => comment('T2', `Arrival ${width}-${round}`));
         // Resizing: across the layout's step (desktop 1440 to 1100 and back), within it (80px down and back in 4px steps
-        // 50ms apart), pinning the rail twice (desktop), and turning a phone to landscape and back.
+        // 50ms apart), and turning a phone to landscape and back.
         if (!phone) {
           await run(`resize-narrow-${round}`, 1200, () => page.setViewportSize({ width: 1100, height: 900 }));
           await run(`resize-wide-${round}`, 1200, () => page.setViewportSize({ width, height: 900 }));
@@ -197,10 +215,6 @@ try {
             for (const step of [...Array(20).keys(), ...[...Array(20).keys()].reverse()]) { await page.setViewportSize({ width: width - 4 * (step + 1), height: 900 }); await page.waitForTimeout(50); }
             await page.setViewportSize({ width, height: 900 });
           });
-          const pin = page.locator('[data-inbox-rail-pin]');
-          const pinned = await pin.getAttribute('aria-pressed');
-          await run(`rail-pin-${round}`, 1200, async () => { await press(pin); await page.waitForTimeout(1200); await press(pin); },
-            async () => await pin.getAttribute('aria-pressed') === pinned);
         } else {
           await run(`rotate-${round}`, 1200, async () => {
             await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(800);

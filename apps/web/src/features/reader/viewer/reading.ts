@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useLayoutEffect, useState, useS
 import { onFoldSettled } from "@/components/ui/disclosure";
 import { noteViewerPosition, subscribeStep, viewerEntryId, viewerPosition, type ViewerPosition } from "@/state/history-step";
 import { onReadingMove } from "../reading-move";
+import { layOutLines } from "./LineRows";
 
 export function useViewerEntry() {
   return useSyncExternalStore(subscribeStep, viewerEntryId);
@@ -22,13 +23,7 @@ export function useViewerReading() {
     if (scope) scope.note(change);
     else if (id) noteViewerPosition(id, change);
   }, [scope, id]);
-  const noteChecks = (item: string, open: boolean, seq: number | null) => {
-    if (!scope && !id) return;
-    const checks = { ...read()?.checks };
-    if (open) checks[item] = seq; else delete checks[item];
-    note({ checks });
-  };
-  return { initial, note, noteChecks };
+  return { initial, note };
 }
 
 /** Restore a viewer's own scrollport as its content arrives, yielding to the first reading move. */
@@ -52,6 +47,7 @@ export function useViewerScroll({ initial, note }: ReturnType<typeof useViewerRe
     function restore() {
       if (!area || !placing) return;
       for (const child of area.children) sizes?.observe(child);
+      layOutLines(area, top - area.scrollTop + area.clientHeight);
       area.scrollTop = top;
       if (Math.abs(area.scrollTop - top) <= 1) settle();
     }

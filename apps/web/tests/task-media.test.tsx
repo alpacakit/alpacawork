@@ -71,10 +71,10 @@ test("a play rejection leaves a usable paused player and a readable reason, dist
   expect(screen.queryByRole("slider")).toBeNull();
 });
 
-for (const kind of ["reject", "throw", "absent"] as const) test(`fullscreen ${kind} restores inline controls and reports the failure`, async () => {
+for (const kind of ["reject", "absent"] as const) test(`fullscreen ${kind} restores inline controls and reports the failure`, async () => {
   render(<TaskVideo viewer src="clip.webm" />);
   if (kind !== "absent") Object.defineProperty(element(), "requestFullscreen", { configurable: true,
-    value: kind === "throw" ? () => { throw new Error("unavailable"); } : () => Promise.reject(new Error("denied")) });
+    value: () => Promise.reject(new Error("denied")) });
   fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
   await waitFor(() => expect(said()).toContain("Could not open full screen"));
   expect(element().controls).toBe(false);

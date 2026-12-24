@@ -557,6 +557,9 @@ test("a turn jump that first lands on the fallback working card opens the enclos
     askedTo: "user",
     turn: { key: "turn-delayed", part: "result" },
   }]);
+  const arrivedHead = { ...head, result: {
+    key: eventKey(arrivedEvents[0]!), cursor: historyCursor(arrivedEvents[0]!), heading: { text: arrivedEvents[0]!.title },
+  } };
   let releaseOlder: ((response: Response) => void) | undefined;
   vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -578,7 +581,7 @@ test("a turn jump that first lands on the fallback working card opens the enclos
   expect(questionToggle().getAttribute("aria-expanded")).toBe("false");
 
   // Jump while the older page holding Q1's turn head has not arrived yet: lands on the fallback WorkingCard.
-  act(() => { useInboxStore.getState().jumpToTurn("T1", "turn-delayed", true); });
+  act(() => { useInboxStore.getState().showHistory("T1", "shown"); useInboxStore.getState().moveHistoryTo("T1", { kind: "turn", turnKey: "turn-delayed" }); });
   expect(document.querySelector('[data-working-row][data-turn="turn-delayed"] [data-working-turn-checks]')).not.toBeNull();
   expect(questionToggle().getAttribute("aria-expanded")).toBe("false");
 
@@ -592,8 +595,8 @@ test("a turn jump that first lands on the fallback working card opens the enclos
       sourcePv: 0,
       events: arrivedEvents,
       hasOlder: false,
-      live: liveProjection,
-      turns: { "turn-delayed": head },
+      live: { ...liveProjection, head: arrivedHead },
+      turns: { "turn-delayed": arrivedHead },
       checklist: "1:",
       oldestKey: historyCursor(arrivedEvents[0]!),
     })));
@@ -604,7 +607,7 @@ test("a turn jump that first lands on the fallback working card opens the enclos
   expect(document.querySelectorAll("[data-question-turn-checks]")).toHaveLength(1);
   expect(document.querySelectorAll("[data-working-turn-checks]")).toHaveLength(0);
 
-  // Closing the question manually afterwards must stay closed (same turnJump nonce does not reopen it).
+  // Closing the question manually afterwards must stay closed (same move nonce does not reopen it).
   fireEvent.click(questionToggle());
   await waitFor(() => expect(questionToggle().getAttribute("aria-expanded")).toBe("false"));
 });

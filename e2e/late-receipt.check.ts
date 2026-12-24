@@ -1,4 +1,3 @@
-import { commandFetch as fetch } from "../tests/helpers/command-fetch.ts";
 import { commandPost } from "./command-post.ts";
 /**
  * In a real browser: an answer sent from the coordinator on a question, delivered only after the person went back
@@ -40,7 +39,7 @@ async function prepare(page: Page, runtime: Runtime) {
   seedReview(runtime.root, next.id, { title: 'Please review', description: 'Swipe left here to hold.' });
   // The question is reached through the ordinary search results.
   await waitingOn(page, runtime, '?agent=1');
-  await page.locator('[data-search-toggle]').click();
+  await page.keyboard.press('Meta+k');
   await page.locator('input[data-search-input]:visible').fill('Check swipe recovery');
   await page.locator(`[data-result="${task.id}"]`).click();
   await expect(shown(page)).toHaveText(task.id);

@@ -1,9 +1,10 @@
 import { RegionSkeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { personalSettings, quietTimes, type SettingDefinition, type SettingValues } from '@alpacawork/contract';
+import { personalSettings, quietTimes, type SettingDefinition } from '@alpacawork/contract';
 import { Button } from '@/components/ui/button';
-import { FieldHint } from '@/components/ui/field';
+import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
 import { SettingSection } from '@/components/settings/SettingSection';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { SettingControl } from '@/components/settings/SettingControl';
@@ -16,6 +17,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { ReadFailure } from "@/components/ui/loadable";
 import { useReadState, useWriteDisabled } from '@/data/queries';
+import { WorkspaceBehaviorRows, WorkspacePushRows } from './ScopedSettings';
 import { resources } from '@/data/resources';
 import { useConnection } from '@/data/connection';
 import { useDialogStore } from '@/state/dialog-store';
@@ -25,10 +27,10 @@ import { useGuideScreen } from '@/features/guide/use-guide';
 import { desktopShell } from '@/lib/desktop-shell';
 
 /**
- * What one row says and allows while its values are saved, a row of three as a row of one. A change made elsewhere or a
- * save not known is put right here, and a refused save is a toast (data/personal-settings.ts). While one value is saving
- * or not known, the row waits (`locked`); `held` leaves out the saving, for a row whose choice shows at once. Settings are
- * sent only where the shared predicate admits them for the read they were made on.
+ * What one row says and allows about its saved values, a row of three as a row of one. A save on the way says nothing and
+ * holds nothing: the pick shows at once, a later one waits its turn (data/personal-settings.ts), and no line comes and goes
+ * under the name. A change made elsewhere or a save not known is put right here, and a refused save is a toast. Settings
+ * are sent only where the shared predicate admits them for the read they were made on.
  */
 function useSettingRow(keys: readonly string[]) {
   const { t } = useTranslation('panels');
@@ -40,8 +42,7 @@ function useSettingRow(keys: readonly string[]) {
   const saving = statuses.includes('pending');
   const denied = useWriteDisabled(resources.personalSettings(state.root ?? '').queryKey);
   const held = denied || state.status !== 'ready' || issue === 'unconfirmed';
-  return { state, held, locked: held || saving,
-    status: saving ? t('settings.personal.saving') : undefined,
+  return { state, held,
     error: unproven ? t('forms:writeFailure.unproven') : !saving && issue ? t(`settings.personal.issue.${issue}`) : undefined,
     retry: !unproven && issue === 'unconfirmed' && state.root && <Button variant="quiet"
       onClick={() => void state.load(state.root!, true)}>{t('settings.personal.retry')}</Button> };
@@ -53,76 +54,74 @@ const PersonalSettingRow = ({ definition }: { definition: SettingDefinition }) =
 
 function ControlRow({ definition }: { definition: SettingDefinition }) {
   const { t } = useTranslation('panels');
-  const { state, locked, status, error, retry } = useSettingRow([definition.key]);
+  const { state, held, error, retry } = useSettingRow([definition.key]);
   const id = `setting-${definition.key.replaceAll('.', '-')}`;
   const label = t(definition.labelKey);
   const value = visibleSettingValue(definition.key, state) ?? definition.defaultValue;
-  return <SettingRow id={id} label={label}
-    hint={definition.helpKey ? t(definition.helpKey) : undefined} status={status} error={error}>
-    {/* On a phone the way to read again stands under the choice, so the choice keeps its width beside the name. */}
-    <div className="flex items-center gap-2 narrow:flex-col-reverse narrow:items-end">
+  // A yes or no is a switch and stays beside the name; a choice can run long.
+  const layout = definition.kind === 'select' ? 'drop' : 'control';
+  return <SettingRow id={id} label={label} layout={layout}
+    hint={definition.helpKey ? t(definition.helpKey) : undefined} error={error}>
+    {/* On a phone the way to read again stands under the control. */}
+    <div className={cn('flex min-w-0 items-center gap-2 narrow:flex-col-reverse', layout === 'drop' ? 'narrow:items-stretch' : 'narrow:items-end')}>
       {retry}
       <SettingControl definition={definition} id={id} value={value} label={label}
-        disabled={locked}
+        disabled={held}
         optionLabel={(optionLabelKey) => t(optionLabelKey)} onChange={(next) => void state.save(definition.key, next)} />
     </div>
   </SettingRow>;
 }
 
-/**
- * The theme, chosen from pictures of the page as in setup and usable while it saves as there: the page shows the pick at
- * once, so no saving line moves the pictures. Beside the name where the row has room, under it where it has not and on
- * a phone.
- */
+/** The theme, chosen from pictures of the page as in setup. */
 function ThemeRow({ definition }: { definition: SettingDefinition }) {
   const { t } = useTranslation('panels');
   const { state, held, error, retry } = useSettingRow([definition.key]);
   const id = 'setting-theme';
   const label = t(definition.labelKey);
   const hint = definition.helpKey ? t(definition.helpKey) : undefined;
-  return <div className="@container/theme-row">
-    <SettingRow id={id} label={label} hint={hint} error={error} className="items-start @max-[34rem]/theme-row:grid-cols-1 narrow:grid-cols-1">
-      <div className="flex items-start gap-2 @max-[34rem]/theme-row:mt-3 @max-[34rem]/theme-row:flex-col-reverse @max-[34rem]/theme-row:items-stretch narrow:mt-3 narrow:flex-col-reverse narrow:items-stretch">
-        {retry}
-        <ThemeOptions labelledBy={`${id}-label`} describedBy={hint ? `${id}-hint` : undefined} value={visibleSettingValue(definition.key, state)}
-          disabled={held} onPick={next => void state.save(definition.key, next)} className="w-88 @max-[34rem]/theme-row:w-full narrow:w-full" />
-      </div>
-    </SettingRow>
-  </div>;
+  return <SettingRow id={id} group label={label} hint={hint} error={error} layout="field" className="items-start">
+    <div className="flex flex-col-reverse items-end gap-2">
+      {retry}
+      <ThemeOptions labelledBy={`${id}-label`} describedBy={hint ? `${id}-hint` : undefined} value={visibleSettingValue(definition.key, state)}
+        disabled={held} onPick={next => void state.save(definition.key, next)} className="w-full" />
+    </div>
+  </SettingRow>;
 }
 
 const QUIET_KEYS = ['push.quiet', 'push.quietFrom', 'push.quietTo'];
 const quietTimeOptions = quietTimes.map(time => <option key={time} value={time}>{time}</option>);
 /** A quiet time not read yet: what its definition says it starts as. */
-const quietTime = (key: string, values: SettingValues) => String(values[key] ?? personalSettings.find(item => item.key === key)?.defaultValue);
+const quietTime = (key: string, state: Parameters<typeof visibleSettingValue>[1]) =>
+  String(visibleSettingValue(key, state) ?? personalSettings.find(item => item.key === key)?.defaultValue);
 
 function QuietHoursRow() {
   const { t } = useTranslation('panels');
-  const { state, locked, status, error, retry } = useSettingRow(QUIET_KEYS);
-  const enabled = state.values['push.quiet'] === true;
+  const { state, held, error, retry } = useSettingRow(QUIET_KEYS);
+  const enabled = visibleSettingValue('push.quiet', state) === true;
   const save = (key: string, value: string | boolean) => state.save(key, value);
-  const times = <div className="flex items-center gap-2 narrow:col-span-2 narrow:row-start-3 narrow:mt-2">
+  // In a narrow list the switch stays beside the name and the two times stand under the words.
+  const times = <div className="flex items-center gap-2 @max-[32rem]/setting-list:order-2 @max-[32rem]/setting-list:basis-full">
     <NativeSelect variant="field" className="w-24" aria-label={t('settings.personal.quietFrom')}
-      value={quietTime('push.quietFrom', state.values)} disabled={locked || !enabled}
+      value={quietTime('push.quietFrom', state)} disabled={held || !enabled}
       onChange={event => void save('push.quietFrom', event.target.value)}>
       {quietTimeOptions}
     </NativeSelect>
     <span aria-hidden="true">{t('settings.personal.quietSeparator')}</span>
     <NativeSelect variant="field" className="w-24" aria-label={t('settings.personal.quietTo')}
-      value={quietTime('push.quietTo', state.values)} disabled={locked || !enabled}
+      value={quietTime('push.quietTo', state)} disabled={held || !enabled}
       onChange={event => void save('push.quietTo', event.target.value)}>
       {quietTimeOptions}
     </NativeSelect>
   </div>;
   return <SettingRow id="setting-push-quiet" label={t('settings.personal.quiet')}
     hint={t('settings.personal.quietHelp')}
-    status={status} error={error}>
-    <div className="flex items-center gap-4 narrow:contents">
+    error={error}>
+    <div className="flex items-center gap-4 @max-[32rem]/setting-list:contents">
       {retry}
       {times}
       <Switch id="setting-push-quiet" aria-label={t('settings.personal.quiet')} checked={enabled}
-        disabled={locked} onCheckedChange={value => void save('push.quiet', value)}
-        className="narrow:col-start-2 narrow:row-start-1" />
+        disabled={held} onCheckedChange={value => void save('push.quiet', value)}
+        className="@max-[32rem]/setting-list:ms-auto" />
     </div>
   </SettingRow>;
 }
@@ -134,7 +133,7 @@ function QuietHoursRow() {
 function GuideRow() {
   const { t } = useTranslation('panels');
   if (useGuideScreen() !== "computer") return null;
-  return <SettingRow id="setting-guide" label={t('settings.personal.guide')} hint={t('settings.personal.guideHelp')}>
+  return <SettingRow id="setting-guide" group label={t('settings.personal.guide')} hint={t('settings.personal.guideHelp')}>
     {/* Named by its own words ("Show again"), the row's name said after it: the row's label names the setting, not the press. */}
     <Button variant="outline" aria-describedby="setting-guide-label" onClick={() => useDialogStore.getState().close(restartGuide)}>
       {t('settings.personal.guideShow')}</Button>
@@ -170,7 +169,8 @@ function PersonalReadState() {
   </>;
 }
 
-const shown = (definitions: readonly SettingDefinition[]) => definitions.filter(item => item.owner === 'person' && !item.hidden);
+const definitions: readonly SettingDefinition[] = personalSettings;
+const shownIn = (group: SettingDefinition['group']) => definitions.filter(item => item.owner === 'person' && !item.hidden && item.group === group);
 
 function DesktopConnectionRow() {
   const shell = desktopShell();
@@ -185,55 +185,66 @@ function DesktopConnectionRow() {
       setFailed(true);
     }
   };
-  return <div className="mb-6 border-b border-line">
-    <SettingRow id="desktop-connection" label={t('settings.desktopConnection.label')}
-      error={failed ? t('settings.desktopConnection.openFailed') : undefined}>
-      <Button variant="outline" aria-describedby="desktop-connection-label" onClick={() => void open()}>
-        {t('settings.desktopConnection.change')}
-      </Button>
-    </SettingRow>
-  </div>;
+  return <SettingRow id="desktop-connection" label={t('settings.desktopConnection.label')}
+    error={failed ? t('settings.desktopConnection.openFailed') : undefined}>
+    <Button variant="outline" aria-describedby="desktop-connection-label" onClick={() => void open()}>
+      {t('settings.desktopConnection.change')}
+    </Button>
+  </SettingRow>;
 }
 
 /**
- * General: who the values reach, how the screen looks, the guide shown again, How it works in the bar, then usage data, where settings lists usually keep it; what the
- * dialog adds (`children`, its Advanced options) closes the list.
+ * General, in five groups: how the screen looks, the ways to learn it, how every project's agents and automations
+ * behave unless the project decides otherwise, what is sent by itself, and this server
+ * (the desktop app's connection, then what the dialog adds, `children`: its advanced options, folder, environment file
+ * and version).
  */
-export function GeneralSettingsTab({ definitions = personalSettings, children }: { definitions?: readonly SettingDefinition[]; children?: ReactNode }) {
+export function GeneralSettingsTab({ children }: { children?: ReactNode }) {
+  const { t } = useTranslation('panels');
   const loading = usePersonalLoading();
   return <>
-    <DesktopConnectionRow />
-    <div className="border-b border-line">
-      <PersonalReadState />
-      {loading ? <RegionSkeleton shape="settingRows" rows={3} />
-        : shown(definitions).filter(item => item.group === 'display').map(item => <PersonalSettingRow key={item.key} definition={item} />)}
+    <PersonalReadState />
+    <SettingSection id="settings-general-display" title={t('settings.general.display')}>
+      {loading ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={2} /></SettingPlaceholder>
+        : shownIn('display').map(item => <PersonalSettingRow key={item.key} definition={item} />)}
+    </SettingSection>
+    <SettingSection id="settings-general-guide" title={t('settings.general.guide')}>
       <GuideRow />
       <HowItWorksRow />
+    </SettingSection>
+    <SettingSection id="settings-general-behavior" title={t('settings.general.behavior')} note={t('settings.general.behaviorNote')}>
+      <WorkspaceBehaviorRows />
+    </SettingSection>
+    <SettingSection id="settings-general-data" title={t('settings.general.data')}>
       <TelemetrySection />
+    </SettingSection>
+    <SettingSection id="settings-general-server" title={t('settings.general.server')}>
+      <DesktopConnectionRow />
       {children}
-    </div>
+    </SettingSection>
   </>;
 }
 
 const TIMING_KEYS = ['push.awayAfter', 'push.quiet'];
 /**
  * Notifications, in the order they are set up: the devices that receive them (nothing arrives until one is registered),
- * what is told, then when it is held back.
+ * what every project's tasks tell (a project can decide its own), what this PC tells, then when it is held back.
  */
-export function NotificationSettingsTab({ definitions = personalSettings }: {
-  definitions?: readonly SettingDefinition[];
-}) {
+export function NotificationSettingsTab() {
   const { t } = useTranslation('panels');
-  const notifications = shown(definitions).filter(item => item.group === 'notifications');
-  const hasQuietHours = definitions.some(item => item.key === 'push.quiet');
+  const notifications = shownIn('notifications');
+  const hasQuietHours = personalSettings.some(item => item.key === 'push.quiet');
   const loading = usePersonalLoading();
   return <div>
     <PersonalReadState />
     <SettingSection id="settings-notifications" title={t('settings.personal.pushDevices')}>
       <PushSection />
     </SettingSection>
-    <SettingSection id="settings-notification-events" title={t('settings.personal.pushEvents')}>
-      {loading ? <RegionSkeleton shape="settingRows" rows={3} />
+    <SettingSection id="settings-notification-events" title={t('settings.personal.pushEvents')} note={t('settings.personal.pushEventsNote')}>
+      <WorkspacePushRows />
+    </SettingSection>
+    <SettingSection id="settings-notification-host" title={t('settings.personal.pushThisPc')}>
+      {loading ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder>
         : notifications.filter(item => !TIMING_KEYS.includes(item.key)).map(item => <PersonalSettingRow key={item.key} definition={item} />)}
     </SettingSection>
     <SettingSection id="settings-notification-timing" title={t('settings.personal.pushTiming')}>

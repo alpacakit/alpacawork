@@ -2,7 +2,6 @@ import { parse, stringify } from 'yaml';
 import { fixtureAgentSetting, installAgentStub } from './agent-stub.ts';
 /** Shared setup only; each case owns its root, server and cleanup. */
 import { coordinatorMessageResponseSchema, coordinatorSnapshotSchema, type CoordinatorConversation } from "@alpacawork/contract/coordinator";
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

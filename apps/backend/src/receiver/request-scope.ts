@@ -4,7 +4,7 @@ import { DIGEST_PATTERN, RUN_ID_PATTERN } from '@alpacawork/raw';
 import { PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { RunStore } from '@alpacawork/runs';
 import { ACTIONS, decide, runMayDo, type Action, type Act, type Caller } from '../control/authorize.js';
-import { resolveCaller, type CallerClaim } from '../control/credentials.js';
+import { outsideProviders, resolveCaller, type CallerClaim } from '../control/credentials.js';
 
 const RUN_CREDENTIAL = new RegExp(`^Alpacawork-Run (${RUN_ID_PATTERN}):(${DIGEST_PATTERN})$`);
 const PROGRAM_CREDENTIAL = new RegExp(`^Alpacawork-Program (${DIGEST_PATTERN})$`);
@@ -31,8 +31,9 @@ export function claimOf(headers: Headers, report = false, internalMcp = false): 
     throw new Problem(PROBLEM_CODE.forbidden, 'Invalid Run authorization header', undefined, { reason: { kind: 'invalid_run_authorization_header' } });
   const provider = headers.get('x-alpacawork-provider');
   const conversationId = headers.get('x-alpacawork-conversation');
+  const directProvider = outsideProviders.find(source => source === provider);
   if ((provider === null) !== (conversationId === null) ||
-      provider !== null && provider !== 'claude' && provider !== 'codex' ||
+      provider !== null && directProvider === undefined ||
       conversationId !== null && (!conversationId || conversationId.length > 256) ||
       (credential || program) && provider !== null || program && internalMcp)
     throw new Problem(PROBLEM_CODE.forbidden, 'Invalid direct conversation headers', undefined, { reason: { kind: 'invalid_direct_conversation_headers' } });
@@ -41,7 +42,7 @@ export function claimOf(headers: Headers, report = false, internalMcp = false): 
     ...(internalMcp ? { mcp: true as const } : {}),
     ...(credential ? { run: { runId: credential[1]!, token: credential[2]! } } : {}),
     ...(program ? { program: program[1]! } : {}),
-    ...((provider === 'claude' || provider === 'codex') && conversationId ? { direct: { provider, conversationId } } : {}),
+    ...(directProvider && conversationId ? { direct: { provider: directProvider, conversationId } } : {}),
     ...(replayOpId ? { replayOpId } : {}),
   };
 }

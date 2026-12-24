@@ -26,13 +26,13 @@
       "edited": "Se actualizó <open>{{id}}</open>",
       "notBadge": " (distinta de {{id}}, que estaba seleccionada)"
     },
+    "checkingSetup": "Comprobando…",
     "clear": "Borrar conversación",
     "clearAbout": "Borra los mensajes y la nota. No se puede deshacer",
     "clearConfirm": "Haz clic otra vez para borrar",
     "clearFailed": "No se pudo borrar la conversación.",
     "clearingHint": "Borrando la conversación",
     "clearUnknown": "No se pudo confirmar si la conversación se borró.",
-    "complete": "Marcar esta tarea como completada",
     "completeHint": "Marcar {{id}} como completada",
     "conflict": "ya llegó otro contenido con el mismo ID",
     "context": {
@@ -46,7 +46,7 @@
     "coordinatorAiChanged": "No se envió: la IA coordinadora cambió. Revisa las skills y vuelve a enviar.",
     "copyAnswer": "Copiar respuesta",
     "deliveryRefused": "El agente no pudo recibir el mensaje. Sigue en cola.",
-    "done": "Completar",
+    "done": "Completar tarea",
     "draft": "Borrador",
     "earlierCount_one": "{{count}} mensaje anterior",
     "earlierCount_many": "{{count}} mensajes anteriores",
@@ -87,6 +87,8 @@
     "foldHint": "Cerrar la conversación (Esc)",
     "goToReply": "Ir a la respuesta original",
     "handoff": {
+      "changed": "{{task}} actualizada",
+      "created": "{{task}} creada",
       "none": "Sin instrucción a una tarea",
       "openTask": "Abrir tarea",
       "openTaskNamed": "Abrir tarea {{task}}",
@@ -167,6 +169,7 @@
     "seconds_many": "{{count}} segundos",
     "seconds_other": "{{count}} segundos",
     "send": "Enviar",
+    "sendAnswer": "Enviar respuesta",
     "sendFailed": "No se pudo enviar. Vuelve a intentarlo.",
     "sendNow": "Enviar ahora",
     "sendNowFailed": "No se pudo enviar. El mensaje sigue en cola.",
@@ -225,7 +228,7 @@
     "withdrawRestoredUnknown": "Volvió al cuadro de texto. No se pudo confirmar el resultado de la ejecución anterior.",
     "withdrawStarted": "Ya había empezado, así que no se pudo cancelar.",
     "withdrawUnknown": "No se pudo confirmar si se canceló.",
-    "working": "{{words}} {{seconds}} s",
+    "workSeconds": "{{seconds}} s",
     "you": "Tú"
   },
   "copied": "Copiado",
@@ -331,6 +334,8 @@
     "placeholder": "Pide trabajo o cambios de ajustes aquí",
     "placeholderAutomation": "Instrucciones o preguntas para {{id}} (p. ej.: cambia el horario a las 8:30)",
     "placeholderAutomations": "Describe una automatización para crear o editar (p. ej.: crea una automatización para informar tareas pendientes de revisión cada mañana a las 9)",
+    "placeholderResult": "Pide más o pregunta",
+    "resultOf": "Resultado {{time}}",
     "placeholderContinue": "Envía más para continuar desde donde quedó",
     "placeholderFolded": "Pide aquí lo que necesites",
     "placeholderProject": "Instrucciones o preguntas sobre este proyecto",
@@ -342,7 +347,9 @@
     "recording": "Grabando",
     "remove": "Quitar",
     "shrink": "Reducir el cuadro de texto",
+    "skillLimitReached": "Este agente admite una skill por mensaje. Quita la skill seleccionada para elegir otra.",
     "skillReasons": {
+      "invocation": "Este agente no puede invocar skills por nombre desde el campo de entrada",
       "launch": "Este perfil de inicio no admite listas de skills",
       "limit": "La lista de skills supera el límite de lectura",
       "managed": "No se puede verificar la configuración de skills de la organización",
@@ -371,6 +378,11 @@
     "viewing": "En pantalla"
   },
   "loading": "Cargando",
+  "resume": {
+    "autoResumed": "Siguió automáticamente",
+    "exhausted": "Siguió automáticamente {{tries}} veces y cada vez se volvió a detener por el límite. Para seguir, pulsa “Seguir con la misma IA”.",
+    "scheduled": "Seguirá automáticamente con la misma IA ({{when}})."
+  },
   "role": {
     "coordinator": "Coordinador",
     "coordinatorDescription": "Coordina a los agentes en tu nombre"
@@ -421,7 +433,7 @@
       "limit_one": "Las ejecuciones automáticas se detuvieron en el límite ({{count}} en espera)",
       "limit_many": "Los intercambios automáticos se detuvieron al llegar al límite ({{count}} en espera)",
       "limit_other": "Las ejecuciones automáticas se detuvieron en el límite ({{count}} en espera)",
-      "noProfile": "No hay un perfil de inicio para este agente. Revisa la configuración y envía una instrucción",
+      "noProfile": "El agente de la tarea no tiene un perfil de inicio.",
       "notResumable": "La conversación anterior del agente no se puede continuar. Envía una instrucción para iniciar una conversación nueva",
       "refused": "Se rechazó la solicitud de continuación. Comprueba el motivo y envía una nueva instrucción",
       "responsibleUnavailable": "No se pudo iniciar la solicitud al responsable. Comprueba la asignación del responsable y el perfil de inicio, y reenvía la instrucción",
@@ -429,7 +441,8 @@
     },
     "retry": "Seguir con la misma IA",
     "stop": "Detener",
-    "switch": "Seguir con otra IA"
+    "switch": "Seguir con otra IA",
+    "taskSettings": "Configuración de IA de tareas"
   },
   "undo": {
     "offer": {
@@ -493,25 +506,15 @@
     "web": "Búsqueda web"
   },
   "inbox": {
-    "railLabel": "Proyectos y configuración",
-    "railPin": {
-      "pin": "Fijar barra lateral",
-      "unpin": "Desfijar"
-    },
-    "allProjects": "Todos los proyectos",
-    "notifySection": "Notificaciones",
-    "notifySettings": "Configuración de notificaciones…",
-    "howItWorks": "Roles",
-    "projectSettings": "Configuración del proyecto…",
-    "allSettings": "Toda la configuración…",
     "view": {
       "inbox": "Tareas",
       "analysis": "Análisis",
-      "automations": "Automatizaciones"
+      "automations": "Automatizaciones",
+      "changes": "Historial de cambios"
     },
     "otherHeading": "Otras tareas",
-    "searchOpen": "Buscar",
     "searchClose": "Cerrar búsqueda",
+    "moreActions": "Más acciones",
     "right": {
       "ok": "OK {{n}}",
       "ng": "NG {{n}}"
@@ -524,8 +527,11 @@
       "reopen_one": "Volver a abrir {{name}} ({{count}} pestaña)",
       "reopen_other": "Volver a abrir {{name}} ({{count}} pestañas)",
       "showHidden_one": "{{count}} pestaña oculta. Ir a la más cercana",
+      "tucked_one": "{{count}} pestaña oculta",
       "showHidden_other": "{{count}} pestañas ocultas. Ir a la más cercana",
+      "tucked_other": "{{count}} pestañas ocultas",
       "showHidden_many": "{{count}} pestañas ocultas. Ir a la más cercana",
+      "tucked_many": "{{count}} pestañas ocultas",
       "dropHere": "Colocar aquí",
       "dropUp": "Dividir arriba",
       "dropDown": "Dividir abajo",
@@ -542,9 +548,24 @@
       "history": "Historial",
       "historyUpdated": "Novedades en Historial",
       "close": "Cerrar {{name}}",
-      "checklistTab": "Detalle de revisión",
+      "checklistTab": "Historial de comprobación",
       "emptyCheck": "No se encontró el elemento",
-      "reopen_many": "Volver a abrir {{name}} ({{count}} pestañas)"
+      "reopen_many": "Volver a abrir {{name}} ({{count}} pestañas)",
+      "add": "Añadir pestaña",
+      "shown": "Abierta",
+      "count_one": "{{count}} elemento",
+      "count_many": "{{count}} elementos",
+      "count_other": "{{count}} elementos",
+      "taskCount_one": "Esta tarea e inferiores: {{count}}",
+      "taskCount_many": "Esta tarea e inferiores: {{count}}",
+      "taskCount_other": "Esta tarea e inferiores: {{count}}",
+      "scope": {
+        "label": "Mostrar",
+        "task": "Esta tarea",
+        "tree": "Esta tarea e inferiores",
+        "all": "Todo"
+      },
+      "wholeApp": "Toda la aplicación"
     },
     "page": {
       "stats": "Estadísticas",
@@ -578,18 +599,17 @@
         "waitsFor": "Espera a",
         "waiter": "Siguiente",
         "done": "Previa"
+      },
+      "changes": {
+        "git_one": "{{count}} PR o commit",
+        "git_many": "{{count}} PR y commits",
+        "git_other": "{{count}} PR y commits"
       }
     },
     "side": "Resumen",
     "history": "Historial",
     "nothingChosen": "No hay ninguna tarea seleccionada",
     "none": "Ninguna",
-    "emptyTitle": "Selecciona una tarea para ver su historial",
-    "others_many": "Otros {{count}}",
-    "others_one": "Otro {{count}}",
-    "others_other": "Otros {{count}}",
-    "runningFolded_many": "Mostrar {{count}} en curso",
-    "runningFolded_one": "Mostrar {{count}} en curso",
-    "runningFolded_other": "Mostrar {{count}} en curso"
+    "emptyTitle": "Selecciona una tarea para ver su historial"
   }
 }

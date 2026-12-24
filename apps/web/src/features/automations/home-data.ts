@@ -1,14 +1,17 @@
 import type { TFunction } from "i18next";
 import { useMemo } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationInputResultSchema } from "@alpacawork/contract/automation";
 import { api } from "@/data/resources";
-import { useWorkspaceInfo } from "@/data/queries";
-import { useWorkspaceSelector } from "@/data/workspace-store";
+import { useProjects, useWorkspaceInfo } from "@/data/queries";
+import { useFrameSelector, useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
+import { useClockValue } from "@/state/clock";
 import { useViewStore } from "@/state/view-store";
+import { formatNoticeTime } from "@/domain/time";
 import { inProject, triggerCategory } from "@/domain/automations";
 import { automationAttention } from "./attention";
 import { automationRuntimeModule } from "./runtime-lazy";
@@ -40,11 +43,13 @@ export function useMadeTasks(automation: string | null): string {
   return useWorkspaceSelector(data => madeTasksKey(data.tasks, automation));
 }
 
+const automationListKey = (root: string, version: string) => ["automations", root, version] as const;
+
 /** Subscribes to the already-loaded automation list without triggering a fetch from isolated components like Reader. */
 export function useCachedAutomationList() {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
   return useQuery<AutomationList>({
-    queryKey: ["automations", root, version],
+    queryKey: automationListKey(root, version),
     enabled: false,
     staleTime: Infinity,
     queryFn: ({ signal }) => fetchAutomation(
@@ -56,22 +61,33 @@ export function useCachedAutomationList() {
   });
 }
 
+const taskAutomationRunsOptions = (root: string, taskId: string, version: string) => queryOptions<Run[]>({
+  queryKey: ["automation-task-runs", root, taskId, version],
+  staleTime: Infinity,
+  queryFn: ({ signal }) => fetchAutomation(
+    `${commandRoute("automation/run/list")}?task=${encodeURIComponent(taskId)}&limit=10`,
+    mod => mod.automationProgramRunsViewSchema,
+    (answer, mod) => answer.runs.map(run => mod.toRunSummary(run.automationId, run)),
+    signal,
+  ),
+});
+
+/** Only an automation started by a task's events has runs on a task. */
+const startsOnTasks = (list: AutomationList | undefined) =>
+  !!list?.automations.some(item => triggerCategory((item.live ?? item.latest).when.event) === "task");
+
+/** The runs `useTaskAutomationRuns` will ask for, for a read ahead of the screen; null when it asks for none. */
+export const taskAutomationRunsAhead = (client: QueryClient, root: string, taskId: string, version: string) =>
+  startsOnTasks(client.getQueryData<AutomationList>(automationListKey(root, version))) ? taskAutomationRunsOptions(root, taskId, version) : null;
+
 /** Live automation runs that were triggered by events on `taskId`, newest first (skipped unless task-event automations exist). */
 export function useTaskAutomationRuns(taskId: string | null) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
-  const automations = useCachedAutomationList().data?.automations;
-  const hasTaskAutomations = !!automations?.some(item => triggerCategory((item.live ?? item.latest).when.event) === "task");
-  return useQuery<Run[]>({
-    queryKey: ["automation-task-runs", root, taskId, version],
-    enabled: !!root && !!taskId && hasTaskAutomations,
-    staleTime: Infinity,
+  const asked = startsOnTasks(useCachedAutomationList().data);
+  return useQuery({
+    ...taskAutomationRunsOptions(root, taskId ?? "", version),
+    enabled: !!root && !!taskId && asked,
     placeholderData: (previous, query) => query?.queryKey[2] === taskId ? previous : undefined,
-    queryFn: ({ signal }) => fetchAutomation(
-      `${commandRoute("automation/run/list")}?task=${encodeURIComponent(taskId!)}&limit=10`,
-      mod => mod.automationProgramRunsViewSchema,
-      (answer, mod) => answer.runs.map(run => mod.toRunSummary(run.automationId, run)),
-      signal,
-    ),
   });
 }
 
@@ -79,7 +95,7 @@ export function useTaskAutomationRuns(taskId: string | null) {
  * One directory serves the table, the home's waiting rows and the face's dot.
  */
 export function useAutomationList() {
-  const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
+  const root = useFrameSelector(data => data?.info.root ?? ""), version = useFrameSelector(data => data?.info.automationsVersion ?? "");
   const client = useQueryClient();
   return useQuery<AutomationList>({ queryKey: ["automations", root, version], enabled: !!root, staleTime: Infinity,
     placeholderData: (previous, query) => query?.queryKey[1] === root ? previous : undefined,
@@ -103,7 +119,7 @@ export function useAutomationList() {
 export function useAutomationsInView(): { automations: ListedAutomation[] | undefined; list: AutomationList | undefined; failed: unknown; retry: () => unknown } {
   const list = useAutomationList();
   const project = useViewStore(state => state.project);
-  const projects = useWorkspaceInfo(info => info.projects);
+  const projects = useProjects();
   const automations = useMemo(() => list.data?.automations.filter(automation => inProject(automation.project, project, projects)), [list.data, project, projects]);
   return { automations, list: list.data,
     failed: list.error, retry: list.refetch };
@@ -119,6 +135,20 @@ export function useAutomationsAttention() {
     const attention = automationAttention(automation);
     return attention ? [{ automation, attention }] : [];
   });
+}
+
+/** The workspace's daily AI limit while it holds up the automations in view: it is over by itself once its day turns. */
+export function useAiLimit(): NonNullable<AutomationList["aiLimit"]> | null {
+  const { automations, list } = useAutomationsInView();
+  const limit = automations?.length ? list?.aiLimit ?? null : null;
+  const holds = useClockValue(now => limit !== null && now < Date.parse(limit.until));
+  return holds ? limit : null;
+}
+
+/** When the limit is over, shortly, as the clock beside the screen says it. */
+export function useLimitUntil(limit: ReturnType<typeof useAiLimit>): string {
+  const { i18n } = useTranslation();
+  return useClockValue(now => limit ? formatNoticeTime(limit.until, i18n.language, new Date(now)) : "");
 }
 
 /** One automation by its ID, deleted ones too (a task made by one names it after it is gone). */

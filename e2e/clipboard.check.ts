@@ -4,7 +4,7 @@ import type { Runtime } from './server.ts';
 import { test, expect, open, keepShot, settleMotion, openCoordinator } from './fixtures.ts';
 import { formatTask } from '../apps/web/src/features/coordinator/editor/wire.ts';
 import { configureCoordinator } from './coordinator-fixture.ts';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 /*
  * A sent message held long is copied, with its tasks and skills as references: text/plain is Markdown (a task
@@ -14,8 +14,6 @@ import type { Locator, Page } from '@playwright/test';
  */
 const card = (page: Page) => page.locator('[data-coordinator-card], [data-coordinator-panel]');
 const field = (page: Page) => page.locator('[data-one-input]');
-// Await the real coordinator reply before timing the clipboard gestures.
-const answered = (surface: Locator) => expect(surface.locator('[data-ask-answer]')).toHaveCount(1, { timeout: 30_000 });
 test.use({ isolated: true });
 test.describe.configure({ timeout: 120_000 });
 
@@ -105,7 +103,7 @@ for (const phone of [false]) test.describe(phone ? 'phone' : 'pc', () => {
     expect(copied.types.sort()).toEqual(['text/html', 'text/plain']);
     expect(copied.plain).toBe(`[T112 ${title('T112')}](${link}) Open the sample\nLine 2 /letmesketch`);
     expect(copied.html).toContain(`data-alpacawork="task"`);
-    expect(copied.html).toContain(`<span data-alpacawork="skill">/letmesketch</span>`);
+    expect(copied.html).toContain(`<span data-alpacawork="skill" data-alpacawork-invocation="/">/letmesketch</span>`);
 
     // Touch differs in how a copy is made, above and in the last step; what a paste makes has no branch by device.
     if (!phone) {

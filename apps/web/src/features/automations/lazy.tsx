@@ -1,6 +1,5 @@
 import { PendingRegion } from "@/components/ui/loadable";
 import { defineLazySurface } from "@/lib/lazy-surface";
-export { automationRuntimeModule } from "./runtime-lazy";
 
 export const automationsFaceSurface = defineLazySurface(
   () => import("./AutomationsFace"),
@@ -11,6 +10,12 @@ export const automationsFaceSurface = defineLazySurface(
 export const automationWindowSurface = defineLazySurface(
   () => import("./AutomationWindow"),
   (mod) => mod.AutomationWindow,
+);
+
+export const taskAutomationsSurface = defineLazySurface(
+  () => import("./TaskAutomationsTab"),
+  (mod) => mod.TaskAutomationsTab,
+  <PendingRegion pending shape="reports" />,
 );
 
 export const LazyAutomationsFace = automationsFaceSurface.Surface;

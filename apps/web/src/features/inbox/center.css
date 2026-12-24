@@ -1,506 +1,235 @@
-/* Tabs */
-[data-inbox] [data-inbox-tabbar] {
-  gap: var(--inbox-gap-seg);
-  padding-inline: var(--inbox-sp-3);
-}
-[data-inbox="columns"] [data-inbox-tab] {
-  max-inline-size: var(--inbox-file-tab-max);
-}
-[data-inbox="columns"] [data-inbox-tab="checklist"] {
-  max-inline-size: var(--inbox-check-tab-max);
-}
-[data-inbox] [data-inbox-tab] [role="tab"] {
-  color: inherit;
-  font: inherit;
-  border-radius: inherit;
-}
-@media (hover: hover) {
-  [data-inbox] [data-inbox-tab] [data-inbox-tab-close] {
-    opacity: 0;
-    transition-property: background-color, color, opacity;
-  }
-  [data-inbox] [data-inbox-tab]:is([data-active], :hover, :focus-within) [data-inbox-tab-close] {
-    opacity: 1;
-  }
-  [data-inbox="columns"] [data-desk-tab]:not([data-active]) [data-inbox-tab-close] {
-    position: absolute;
-    inset-inline-end: var(--inbox-sp-1);
-    pointer-events: none;
-  }
-  [data-inbox="columns"] [data-desk-tab]:not([data-active]):is(:hover, :focus-within) [data-inbox-tab-close] {
-    background: var(--inbox-here-hover);
-    pointer-events: auto;
-  }
-}
+@reference "../../styles.css";
 
-/* Viewer bars */
-[data-inbox="columns"] [data-inbox-subbar] {
-  height: var(--inbox-subbar-h);
-  padding-inline: var(--inbox-pad-read);
-  border-bottom: var(--inbox-hair) solid var(--inbox-line);
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-}
-[data-inbox="columns"] [data-deliverable-stage] > [data-inbox-subbar] {
-  height: auto;
-  min-height: var(--inbox-subbar-h);
-}
-[data-inbox="columns"] [data-inbox-subbar] [data-inbox-icon-button] {
-  width: var(--inbox-ctrl-sm-h);
-  height: var(--inbox-ctrl-sm-h);
-}
+/* The middle column: its tabs, viewer bars, the reader's head and the task desk. */
 
-/* Reader heading: the reading inset of the middle column. Its row has the same room over it (to the tab bar's line)
-   as under it (to its own line once the reports scroll under it), and the head keeps its height, so the title does not move. */
-[data-inbox-center-pane] [data-inbox-center] [data-reader-header] header {
-  padding: var(--inbox-sp-1) var(--inbox-pad-read);
-}
-[data-inbox-center-pane] [data-inbox-center] [data-reader-head-row] {
-  margin-inline: calc(var(--inbox-sp-2) * -1);
-  padding-inline-end: 0;
-}
-[data-inbox-center-pane] [data-inbox-center] [data-reader-content] {
-  padding-inline: var(--inbox-pad-read);
-}
-[data-inbox-center-pane] [data-inbox-center] [data-head-title] {
-  margin-inline: calc(-1 * var(--inbox-pad-read));
-  padding: 0 var(--inbox-pad-read) var(--inbox-sp-3);
-}
-
-/* File, deliverable and check reading surfaces */
-[data-inbox] :is([data-inbox-file-scroll], [data-widget-page], [data-deliverable-stage], [data-check-stage]) :is([data-markdown-body], [data-annotated-document], [data-document-diff]) {
-  font-size: var(--inbox-fs-read);
-  line-height: var(--inbox-lh-read);
-}
-/* Use the same reading inset for every file format. */
-[data-inbox] [data-inbox-center-pane] [data-inbox-file-scroll] > div {
-  padding: var(--inbox-sp-4) var(--inbox-pad-read);
-}
-[data-inbox] [data-phone-panel] [data-inbox-file-scroll] > div {
-  padding: var(--inbox-sp-4);
-}
-[data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-markdown-body] :is(td, th) {
-  border: var(--inbox-hair) solid var(--inbox-line);
-  padding: var(--inbox-sp-1) var(--inbox-sp-3);
-}
-[data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-markdown-body] thead :is(td, th),
-[data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-markdown-body] tbody:first-child tr:first-child :is(td, th) {
-  background: var(--inbox-fill);
-  font-weight: var(--inbox-fw-medium);
-}
-[data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-html-frame] {
-  border: var(--inbox-hair) solid var(--inbox-line);
-  border-radius: var(--inbox-r-md);
-  background: transparent;
-}
-/* Deliverable & check stage controls and history rail rows: quiet at rest, --inbox-tint when active/selected. */
-[data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle] {
-  border: 0;
-  border-radius: var(--inbox-r-sm);
-  background: transparent;
-  color: var(--inbox-ink-2);
-  font-size: var(--inbox-fs-ui);
-  line-height: var(--inbox-lh-ui);
-  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
-}
-/* In a frame among read words the toggles are the frame's small print, a step under its caption, as its name is. */
-[data-inbox] [data-deliverable-frame] [data-stage-toggle] {
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-}
-@media (hover: hover) {
-  [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle]:not([aria-pressed="true"], [aria-expanded="true"]):hover {
-    background: var(--inbox-hover);
-    color: var(--inbox-ink);
-  }
-}
-[data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle]:not([aria-pressed="true"], [aria-expanded="true"]):active {
-  background: var(--inbox-press);
-}
-[data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle]:is([aria-pressed="true"], [aria-expanded="true"]) {
-  background: var(--inbox-tint);
-  color: var(--inbox-ink);
-  font-weight: var(--inbox-fw-medium);
-}
-[data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle]:is([aria-pressed="true"], [aria-expanded="true"]):active {
-  background: var(--inbox-tint-strong);
-}
-
-/* Single CSS owner for view toggle buttons inside a segmented track (both desktop and sheet/coarse). */
-[data-inbox] [data-view-toggle-group] :is([data-stage-toggle], [data-inbox-icon-button]) {
-  min-width: calc(var(--inbox-ctrl-sm-h) - 4px);
-  width: calc(var(--inbox-ctrl-sm-h) - 4px);
-  min-height: calc(var(--inbox-ctrl-sm-h) - 4px);
-  height: calc(var(--inbox-ctrl-sm-h) - 4px);
-  padding: 0;
-  border-radius: calc(var(--inbox-r-sm) - 2px);
-}
-
-/* Stage controls on touch/narrow viewports: keep --inbox-ctrl-h visual height while expanding hit area to --inbox-bar-h (44px). */
-[data-inbox="sheet"] [data-stage-parts] {
-  row-gap: var(--inbox-sp-2);
-  padding-block: var(--inbox-sp-1);
-}
-[data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) :is([data-stage-toggle], [data-deliverable-latest], [data-deliverable-restart]) {
-  position: relative;
-  height: var(--inbox-ctrl-h);
-  min-height: var(--inbox-ctrl-h);
-}
-[data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) :is([data-stage-toggle], [data-deliverable-latest])::after {
-  content: "";
-  position: absolute;
-  inset-block: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
-  inset-inline: 0;
-}
-[data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle][data-inbox-icon-button] {
-  width: var(--inbox-ctrl-h);
-  min-width: var(--inbox-ctrl-h);
-}
-[data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle][data-inbox-icon-button]::after {
-  inset: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
-}
-/* Bordered outline button: absolute ::after positions from the padding box, so compensate for --inbox-hair border. */
-[data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-deliverable-restart]::after {
-  content: "";
-  position: absolute;
-  inset-block: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2 - var(--inbox-hair));
-  inset-inline: calc(-1 * var(--inbox-hair));
-}
-[data-inbox="sheet"] [data-view-toggle-group] {
-  height: var(--inbox-ctrl-h);
-}
-[data-inbox="sheet"] [data-view-toggle-group] :is([data-stage-toggle], [data-inbox-icon-button]) {
-  position: relative;
-  min-width: calc(var(--inbox-ctrl-h) - 4px);
-  width: calc(var(--inbox-ctrl-h) - 4px);
-  min-height: calc(var(--inbox-ctrl-h) - 4px);
-  height: calc(var(--inbox-ctrl-h) - 4px);
-  padding: 0;
-  border-radius: calc(var(--inbox-r-sm) - 2px);
-}
-[data-inbox="sheet"] [data-view-toggle-group] :is([data-stage-toggle], [data-inbox-icon-button])::after {
-  content: "";
-  position: absolute;
-  inset-block: calc((var(--inbox-ctrl-h) - 4px - var(--inbox-bar-h)) / 2);
-  inset-inline: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
-}
-@media (pointer: coarse) {
-  [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) :is([data-stage-toggle], [data-deliverable-latest], [data-deliverable-restart]) {
-    position: relative;
-    height: var(--inbox-ctrl-h);
-    min-height: var(--inbox-ctrl-h);
-  }
-  [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) :is([data-stage-toggle], [data-deliverable-latest])::after {
-    content: "";
-    position: absolute;
-    inset-block: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
-    inset-inline: 0;
-  }
-  [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle][data-inbox-icon-button] {
-    width: var(--inbox-ctrl-h);
-    min-width: var(--inbox-ctrl-h);
-  }
-  [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle][data-inbox-icon-button]::after {
-    inset: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
-  }
-  [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-deliverable-restart]::after {
-    content: "";
-    position: absolute;
-    inset-block: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2 - var(--inbox-hair));
-    inset-inline: calc(-1 * var(--inbox-hair));
-  }
-  [data-inbox] [data-view-toggle-group] {
-    height: var(--inbox-ctrl-h);
-  }
-  [data-inbox] [data-view-toggle-group] :is([data-stage-toggle], [data-inbox-icon-button]) {
-    position: relative;
-    min-width: calc(var(--inbox-ctrl-h) - 4px);
-    width: calc(var(--inbox-ctrl-h) - 4px);
-    min-height: calc(var(--inbox-ctrl-h) - 4px);
-    height: calc(var(--inbox-ctrl-h) - 4px);
-    padding: 0;
-    border-radius: calc(var(--inbox-r-sm) - 2px);
-  }
-  [data-inbox] [data-view-toggle-group] :is([data-stage-toggle], [data-inbox-icon-button])::after {
-    content: "";
-    position: absolute;
-    inset-block: calc((var(--inbox-ctrl-h) - 4px - var(--inbox-bar-h)) / 2);
-    inset-inline: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
-  }
-}
-[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row] {
-  border-radius: var(--inbox-r-sm);
-  background: transparent;
-  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
-}
-@media (hover: hover) {
-  [data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row]:not([aria-pressed="true"]):hover {
-    background: var(--inbox-hover);
-  }
-}
-[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row]:not([aria-pressed="true"]):active {
-  background: var(--inbox-press);
-  transition-duration: 0s;
-}
-[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row][aria-pressed="true"] {
-  background: var(--inbox-tint);
-  color: var(--inbox-ink);
-}
-[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row][aria-pressed="true"] :is(time) {
-  color: var(--inbox-ink-2);
-}
-/* The one inset for Files, Context and Stats: the reader's room on the desktop, the phone panel's 12px on a phone. */
-[data-inbox="columns"] [data-widget-page] {
-  padding: var(--inbox-sp-5) var(--inbox-pad-read);
-}
-[data-phone-panel] [data-widget-page] {
-  padding: var(--inbox-sp-2) var(--inbox-sp-3);
-}
-
-/* Stats and context — shared across desktop tabs and the phone sheet. */
-[data-inbox] [data-widget-page] {
-  font-size: var(--inbox-fs-body);
-  line-height: var(--inbox-lh-body);
-}
-/* TaskStats, VersionJournal and DeliverableModeToggle use the shared Seg control. */
-[data-inbox] [data-deliverable-modes] [role="group"] {
-  border-radius: var(--inbox-r-sm);
-  background: var(--inbox-fill);
-  padding: var(--inbox-sp-0);
-}
-[data-inbox] :is(:where([data-widget-page]) [data-run-stats], [data-version-journal-filter], [data-deliverable-modes]) [role="group"] button {
-  border: 0;
-  border-radius: var(--inbox-r-sm);
-  background: transparent;
-  color: var(--inbox-ink-2);
-  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
-
-  @media (hover: hover) {
-    &:not([aria-current="true"]):hover {
-      background: var(--inbox-hover);
-      color: var(--inbox-ink);
-    }
-  }
-  &:not([aria-current="true"]):active {
-    background: var(--inbox-press);
-  }
-  &[aria-current="true"] {
-    background: var(--inbox-selected);
-    color: var(--inbox-ink);
-    font-weight: var(--inbox-fw-medium);
-  }
-}
-[data-inbox="columns"] :is([data-widget-page] [data-run-stats], [data-version-journal-filter], [data-deliverable-modes]) [role="group"] button {
-  height: var(--inbox-ctrl-sm-h);
-  padding-inline: var(--inbox-sp-2);
-  font-size: var(--inbox-fs-ui);
-  line-height: var(--inbox-lh-ui);
-}
-[data-inbox="columns"] [data-deliverable-modes] [role="group"] button {
-  height: calc(var(--inbox-ctrl-sm-h) - 4px);
-  border-radius: calc(var(--inbox-r-sm) - 2px);
-}
-[data-inbox="sheet"] [data-deliverable-modes] [role="group"] button {
-  position: relative;
-  height: calc(var(--inbox-ctrl-h) - 4px);
-  padding-inline: var(--inbox-sp-2);
-  border-radius: calc(var(--inbox-r-sm) - 2px);
-  font-size: var(--inbox-fs-ui);
-  line-height: var(--inbox-lh-ui);
-}
-[data-inbox="sheet"] [data-deliverable-modes] [role="group"] button::after {
-  content: "";
-  position: absolute;
-  inset-block: calc((var(--inbox-ctrl-h) - 4px - var(--inbox-bar-h)) / 2);
-  inset-inline: 0;
-}
-[data-inbox] [data-deliverable-frame] [data-deliverable-modes] [role="group"] button {
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-}
-[data-inbox] :is([data-widget-page] [data-run-stats], [data-version-journal-filter], [data-deliverable-modes]) [data-tab-marker] {
-  display: none;
-}
-[data-inbox] [data-widget-page] [data-run-stats] h3 {
-  color: var(--inbox-ink);
-  font-size: var(--inbox-fs-ui);
-  line-height: var(--inbox-lh-ui);
-  font-weight: var(--inbox-fw-strong);
-}
-[data-inbox] [data-widget-page] :is([data-stats-total] dt, [data-stats-total] p, [data-task-dates], [data-stats-model-meta]) {
-  color: var(--inbox-ink-3);
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-}
-
-[data-desk-history], [data-desk-overview] {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-
-[data-desk-tab] [role="tab"] {
-  cursor: grab;
-  touch-action: none;
-}
-[data-desk-tab] [role="tab"]:active { cursor: grabbing; }
-
-[data-desk-slot] { container-type: inline-size; }
-[data-inbox="columns"] [data-desk-fixed] {
-  flex: none;
-  max-inline-size: none;
-}
-[data-desk-tab] [data-inbox-tab-icon] { flex: none; }
-[data-desk-compact] [data-desk-fixed] [data-inbox-tab-name] {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
-@container (max-width: 360px) {
-  :is([data-inbox-file-bar], [data-deliverable-stage] > [data-inbox-subbar]) [data-viewer-take-word] {
-    display: none;
-  }
-}
-
-[data-desk-grabbing], [data-desk-grabbing] * {
-  cursor: grabbing !important;
-  user-select: none;
-}
-
-[data-inbox] [data-desk-tab][data-desk-dragging] {
-  background: transparent;
-  outline: var(--inbox-hair) dashed var(--inbox-line-strong);
-  outline-offset: -1px;
-}
-[data-desk-dragging] > *, [data-desk-landing=""] > * { visibility: hidden; }
-[data-inbox-tabbar]:has([data-desk-dragging][data-active], [data-desk-gap], [data-desk-landing=""]) > [data-tab-marker] { visibility: hidden; }
-[data-inbox] [data-inbox-tabbar]:has([data-desk-gap]) [data-desk-tab][data-active]:not([data-desk-dragging]) { background: var(--inbox-selected); }
-[data-inbox] [data-desk-tab] {
-  transform: translateX(var(--desk-gap-shift, 0px));
-  transition: transform 160ms var(--ease-out);
-}
-[data-desk-gap], [data-desk-drop-zone] {
-  box-sizing: border-box;
-  pointer-events: none;
-  border-radius: var(--inbox-r-sm);
-  background: var(--inbox-accent-wash);
-}
-[data-desk-gap] {
-  position: absolute;
-  border: var(--inbox-hair) solid var(--inbox-accent-line);
-  animation: desk-fade-in 120ms var(--ease-out);
-}
-[data-desk-drop-zone], [data-desk-drag-ghost], [data-desk-menu] {
-  position: fixed;
-  z-index: var(--layer-dialog);
-}
-[data-desk-preview-frame] {
-  position: fixed;
-  z-index: var(--layer-dialog);
-  inset: 0;
-  pointer-events: none;
-}
-[data-desk-drop-zone] {
-  border-radius: var(--inbox-r-md);
-  transform-origin: top left;
-  border: 1.5px solid color-mix(in oklch, var(--inbox-accent) 50%, transparent);
-  opacity: 0;
-  transition: opacity 120ms var(--ease-out), transform 180ms var(--ease-out);
-}
-[data-desk-drag-ghost] {
-  inset: 0 auto auto 0;
-  pointer-events: none;
-  transform-origin: top left;
-}
-[data-inbox] [data-desk-ghost-chip][data-active] {
-  max-inline-size: calc(100vw - 2rem);
-  background: var(--inbox-selected);
-}
-[data-desk-caption] {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: center;
-  margin-block-start: var(--inbox-sp-1);
-  color: var(--inbox-ink-2);
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-}
-[data-desk-caption] span {
-  grid-area: 1 / 1;
-  width: max-content;
-  max-inline-size: calc(100vw - 1rem);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  border-radius: var(--inbox-r-sm);
-  background: var(--inbox-sheet);
-  padding-inline: var(--inbox-sp-2);
-}
-[data-desk-landing="wash"]::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: color-mix(in oklch, var(--inbox-accent) 26%, transparent);
-  animation: desk-fade-in 600ms var(--ease-out) reverse both;
-}
-@keyframes desk-fade-in { from { opacity: 0; } to { opacity: 1; } }
-
-@media (prefers-reduced-motion: reduce) {
-  [data-inbox] [data-desk-tab] { transition-duration: 0ms; }
-  [data-desk-drop-zone] { transition-property: opacity; }
-}
-
-[data-desk-menu] {
-  box-sizing: border-box;
-  border-radius: .5rem;
-  font-size: .8125rem;
-  border: 1px solid var(--line);
-  background: var(--lit);
-  color: var(--ink);
-}
-[data-desk-menu] {
-  min-width: 10rem;
-  padding: .25rem;
-}
-[data-desk-menu] button {
-  display: block;
-  width: 100%;
-  padding: .375rem .5rem;
-  text-align: start;
-  border-radius: .375rem;
-  cursor: pointer;
-}
-[data-desk-menu] button:is(:hover, :focus-visible) { background: var(--hover); }
-
-[data-desk-column], [data-desk-row] {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-[data-desk-column] { row-gap: var(--desk-gutter); }
-[data-desk-row] { position: relative; }
 @property --desk-split-ratio {
   syntax: "<number>";
   inherits: false;
   initial-value: 0.5;
 }
-[data-desk-column][data-desk-divided] {
-  --desk-split-space: calc(100% - var(--desk-gutter));
-  --desk-split-min: min(140px, var(--desk-split-space) / 2);
-  display: grid;
-  grid-template-rows: clamp(var(--desk-split-min), calc(var(--desk-split-space) * var(--desk-split-ratio)), calc(var(--desk-split-space) - var(--desk-split-min))) minmax(0, 1fr);
+
+@layer components {
+  [data-inbox="columns"] [data-inbox-tab] {
+    max-inline-size: var(--layout-file-tab-max);
+  }
+  [data-inbox="columns"] [data-inbox-tab="checklist"] {
+    max-inline-size: var(--layout-check-tab-max);
+  }
+  @media (hover: hover) {
+    [data-inbox] [data-inbox-tab] [data-inbox-tab-close] {
+      opacity: 0;
+    }
+    [data-inbox] [data-inbox-tab]:is([data-active], :hover, :focus-within) [data-inbox-tab-close] {
+      opacity: 1;
+    }
+  }
+
+  [data-desk-surface] {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  [data-desk-slot] { container-type: inline-size; }
+  [data-inbox="columns"] [data-desk-fixed] {
+    flex: none;
+    max-inline-size: none;
+  }
+  [data-desk-tab] [data-inbox-tab-icon] { flex: none; }
+  [data-inbox="columns"] [data-desk-compact] > [data-desk-tab]:not([data-active]) {
+    flex: none;
+  }
+  [data-inbox="columns"] [data-desk-compact] > [data-desk-tab][data-active] {
+    flex: 0 1 auto;
+  }
+  [data-desk-compact] > [data-desk-tab]:not([data-active]) [data-inbox-tab-name] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  [data-desk-compact] > [data-desk-tab][data-active] [data-inbox-tab-icon] {
+    display: none;
+  }
+
+  @container (max-width: 360px) {
+    :is([data-inbox-file-bar], [data-deliverable-stage] > [data-inbox-subbar]) [data-viewer-take-word] {
+      display: none;
+    }
+  }
+
+  [data-desk-column], [data-desk-row] {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  [data-desk-column] { row-gap: var(--desk-gutter); }
+  [data-desk-row] { position: relative; }
+
+  /* A tab's words stand on the pane's line: its ground hangs out by the pane's hang, and its own room is as much. Where
+     the pane's scroller has a thin bar wider than that room, both take the bar's width, as its rows do. */
+  [data-inbox] [data-inbox-tabbar] {
+    gap: --spacing(0.5);
+    padding-inline: max(calc(var(--pane-inset, --spacing(5)) - var(--hang, --spacing(2))), var(--thin-gutter, 0px));
+  }
+  [data-change-history-face] [data-inbox-tabbar] [data-inbox-tab] {
+    flex: none;
+    max-inline-size: var(--layout-file-tab-max);
+  }
+  [data-change-history-face] [data-inbox-tabbar] [data-inbox-tab="history"] {
+    max-inline-size: none;
+  }
+  [data-inbox="columns"] [data-desk-measuring] > [data-desk-tab],
+  [data-inbox="columns"] [data-desk-measuring] > [data-desk-tab][data-active] {
+    flex: none;
+  }
+  @media (hover: hover) {
+    [data-inbox="columns"] [data-desk-compact] > [data-desk-tab]:not([data-active]) [data-inbox-tab-close]:not(:focus-visible) {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+
+  /* Viewer bars */
+  [data-inbox="columns"] [data-inbox-subbar] {
+    height: var(--header-sub-h);
+    padding-inline: var(--pane-inset);
+    border-bottom: 1px solid var(--line);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+  }
+  [data-inbox="columns"] :is([data-deliverable-stage] > [data-inbox-subbar], [data-inbox-file-bar]) {
+    height: auto;
+    min-height: var(--header-sub-h);
+  }
+
+  /* The one inset for Files, Context, Stats and the turns list: the pane's, on the desktop and in the phone's sheet. */
+  [data-inbox="columns"] [data-widget-page] {
+    padding: --spacing(5) var(--pane-inset);
+  }
+  [data-phone-panel] [data-widget-page] {
+    padding-block-start: --spacing(2);
+    padding-inline: var(--pane-inset);
+  }
+  /* Stats and context — shared across desktop tabs and the phone sheet. */
+  [data-inbox] [data-widget-page] {
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+  }
+
+  /* Dragging a desk tab */
+  [data-desk-grabbing], [data-desk-grabbing] * {
+    cursor: grabbing !important;
+    user-select: none;
+  }
+  [data-desk-dragging] > *, [data-desk-landing=""] > * { visibility: hidden; }
+  [data-inbox-tabbar]:has([data-desk-dragging][data-active], [data-desk-gap], [data-desk-landing=""]) > [data-tab-marker] { visibility: hidden; }
+  [data-inbox] [data-inbox-tabbar]:has([data-desk-gap]) [data-desk-tab][data-active]:not([data-desk-dragging]) { background: var(--tint); }
+  [data-desk-gap], [data-desk-drop-zone] {
+    box-sizing: border-box;
+    pointer-events: none;
+    border-radius: var(--radius-control);
+    background: var(--accent-wash);
+  }
+  [data-desk-gap] {
+    position: absolute;
+    border: 1px solid var(--accent-line);
+    animation: motion-fade var(--motion-fast) var(--ease-out);
+  }
+  [data-desk-drop-zone], [data-desk-drag-ghost] {
+    position: fixed;
+    z-index: var(--layer-dialog);
+  }
+  [data-desk-preview-frame] {
+    position: fixed;
+    z-index: var(--layer-dialog);
+    inset: 0;
+    pointer-events: none;
+  }
+  [data-desk-drop-zone] {
+    border-radius: var(--radius-box);
+    transform-origin: top left;
+    border: 1.5px solid color-mix(in oklch, var(--accent) 50%, transparent);
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-base) var(--ease-out);
+  }
+  [data-desk-drag-ghost] {
+    inset: 0 auto auto 0;
+    pointer-events: none;
+    transform-origin: top left;
+  }
+  [data-inbox] [data-desk-ghost-chip][data-active] {
+    max-inline-size: calc(100vw - 2rem);
+    background: var(--tint);
+  }
+  [data-desk-caption] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    margin-block-start: --spacing(1);
+    color: var(--muted);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+  }
+  [data-desk-caption] span {
+    grid-area: 1 / 1;
+    width: max-content;
+    max-inline-size: calc(100vw - 1rem);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border-radius: var(--radius-control);
+    background: var(--sheet);
+    padding-inline: --spacing(2);
+  }
+  [data-desk-landing="wash"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: color-mix(in oklch, var(--accent) 26%, transparent);
+    animation: motion-fade var(--motion-read) var(--ease-out) reverse both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-desk-drop-zone] { transition-property: opacity; }
+  }
+  [data-desk-column][data-desk-divided] {
+    --desk-split-space: calc(100% - var(--desk-gutter));
+    --desk-split-min: min(140px, var(--desk-split-space) / 2);
+    display: grid;
+    grid-template-rows: clamp(var(--desk-split-min), calc(var(--desk-split-space) * var(--desk-split-ratio)), calc(var(--desk-split-space) - var(--desk-split-min))) minmax(0, 1fr);
+  }
+
+  /* A desk tab that is not shown keeps its × over its name's end, where the pointer is on it. */
+  @media (hover: hover) {
+    [data-inbox="columns"] [data-desk-tab]:not([data-active]) [data-inbox-tab-close] {
+      position: absolute;
+      inset-inline-end: --spacing(1);
+      pointer-events: none;
+    }
+    [data-inbox="columns"] [data-desk-tab]:not([data-active]):is(:hover, :focus-within) [data-inbox-tab-close] {
+      background: var(--surface-hover);
+      pointer-events: auto;
+    }
+  }
+
+  /* A bar with no room for every name: tabs draw closer (TaskTabs has the tabs' own). */
+  [data-inbox] [data-inbox-tabbar][data-desk-compact] {
+    padding-inline: --spacing(1);
+  }
+
+  [data-inbox] [data-desk-tab] {
+    transform: translateX(var(--desk-gap-shift, 0px));
+  }
+  [data-inbox] [data-desk-tab][data-desk-dragging] {
+    outline: 1px dashed var(--lit-line);
+    outline-offset: -1px;
+  }
 }
-[data-desk-column] [data-desk-split-edge] {
-  inset-block-start: calc(-1 * var(--desk-gutter));
-  height: var(--desk-gutter);
-}
-[data-desk-menu] button:disabled { color: var(--muted); opacity: .55; cursor: default; }

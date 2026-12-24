@@ -1,7 +1,7 @@
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { perAcceptedTask, type AnalysisTasksCheckView, type AnalysisTasksInput, type AnalysisHead } from '@alpacawork/contract/analysis';
 import type { Tally } from '../agents/adapters/tally.js';
-import { activeCheck, countedVerdicts, subjectComparisons, summarizeChecks, type AcceptedCheck } from './check-metrics.js';
+import { activeCheck, countedVerdicts, subjectComparisons, summarizeAcceptedCheck, summarizeChecks, type AcceptedCheck } from './check-metrics.js';
 import { accumulatorAt, fraction } from './daily-metrics.js';
 import type { FactLaunch } from './facts.js';
 import { pageBytes, pageOf } from './paging.js';
@@ -28,11 +28,17 @@ function convergenceOf(groups: Iterable<Verdict[]>) {
   return counts;
 }
 
+function* checkSummaries(items: readonly AcceptedCheck[]) {
+  for (const item of items)
+    yield { ...summarizeAcceptedCheck(item), task: item.task, at: Date.parse(item.unit.outcome.acceptedAt!) };
+}
+
 export async function checkDetail(head: AnalysisHead, input: AnalysisTasksInput, items: readonly AcceptedCheck[],
   index: TurnIndex, models: ReadonlyMap<string, string>, tallies: ReadonlyMap<string, Tally>, slices: Slices): Promise<Detail> {
-  const { rows: checks } = await summarizeChecks(items, 'firstNg', slices);
+  const { rows: checks } = await summarizeChecks(checkSummaries(items), 'firstNg', slices);
   const check = checks[0];
-  if (!check) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the selected first-acceptance cohort');
+  if (!check) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the selected first-acceptance cohort', undefined,
+    { reason: { kind: 'analysis_check_does_not_exist' } });
   const modelOf = (verdict: Verdict): Model => {
     const run = verdict.event.run && index.runsById.get(verdict.event.run)?.run;
     if (!run) return null;

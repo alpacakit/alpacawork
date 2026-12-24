@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { automationActorSchema, automationOriginSchema } from './automation.js';
 import { resultDecisionSchema, actionReasonSchema } from './reasons.js';
 import { conversationCheckpointSchema } from './conversation-context.js';
-import { LOG_KIND, TASK_STATE, TASK_BASE_STATES } from './task-enums.js';
+import { COORDINATOR_SOURCES, LOG_KIND, TASK_STATE, TASK_BASE_STATES } from './task-enums.js';
 import { TASK_SEGMENT, MAX_TASK_ID_LENGTH } from './task-id.js';
 import { DIGEST_PATTERN, ESTIMATE_MINUTES, MAX_DETAIL_LENGTH, RUN_ID_PATTERN, selectedValuesSchema } from './values.js';
 
@@ -31,7 +31,7 @@ export const dependencyChangeSchema = z.object({
 export const MAX_QUOTE_LENGTH = 1000;
 export const taskActorSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('human') }).strict(),
-  z.object({ kind: z.literal('main'), provider: z.enum(['claude', 'codex', 'mcp']),
+  z.object({ kind: z.literal('main'), provider: z.enum(COORDINATOR_SOURCES),
     conversationId: nonempty(200), quote: nonempty(MAX_QUOTE_LENGTH).optional(), message: nonempty(128).optional() }).strict(),
   z.object({ kind: z.literal('placement'), placementId: nonempty(128) }).strict(),
   automationActorSchema,
@@ -78,7 +78,7 @@ export const taskLogSchema = z.object({
     z.number().int().min(ESTIMATE_MINUTES.min).max(ESTIMATE_MINUTES.max)).optional(),
   operationFingerprint: digest.optional(),
   /** Fields supplied by this body/settings update; null extracts removes only that key. */
-  changedFields: z.array(z.enum(['body', 'values', 'color', 'extracts', 'schema', 'analysisSubject'])).min(1).optional(),
+  changedFields: z.array(z.enum(['body', 'values', 'color', 'alias', 'extracts', 'schema', 'analysisSubject'])).min(1).optional(),
   /** Derived solely from the Request and its admitted Run role. */
   startsEstimateRound: z.boolean().optional(),
   /** Canonical Request's closed question, projected on its history reference. */

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { Slot } from "@/features/inbox/tab-kinds";
 
 /**
  * The browser's history has one writer and one order: every change of what the URL shows is an intent given
@@ -24,7 +25,7 @@ import { useSyncExternalStore } from "react";
  * The part of the browser's Navigation API the page uses: the entry it stands on and those of this page it keeps, each
  * by its key, and a move to one by its key. Missing it (an old browser), the page has none of that to go by.
  */
-type NavigationEntry = { key: string };
+type NavigationEntry = { key: string; url: string | null };
 type Navigation = EventTarget & {
   canGoBack: boolean;
   canGoForward: boolean;
@@ -39,6 +40,15 @@ const navigationApi = (): Navigation | null => {
 
 /** The key of the step the page stands on, or null without the Navigation API. */
 export const currentStepKey = () => navigationApi()?.currentEntry?.key ?? null;
+
+export function previousStepAt(url: URL): string | undefined {
+  const navigation = navigationApi();
+  if (!navigation) return;
+  const entries = navigation.entries();
+  const index = entries.findIndex(entry => entry.key === navigation.currentEntry?.key);
+  const previous = entries[index - 1];
+  if (previous?.url === url.href) return previous.key;
+}
 function subscribeReach(notify: () => void) {
   const navigation = navigationApi();
   navigation?.addEventListener("currententrychange", notify);
@@ -55,9 +65,17 @@ export function useHistoryReach() {
   return { back, forward };
 }
 
+export type DeskIntent = {
+  fromSlot?: Slot | null;
+  /** An explicit opening must also be applied when the address already names it. */
+  opening?: { maximize: boolean; at?: Slot };
+};
+
 export type Screen = {
   /** Runs an intent's changes of the screen and writes what it then shows into the URL (as `write` says, if it says). */
-  change: (run: () => void, write?: Write) => void;
+  change: (run: () => void, write?: Write, desk?: DeskIntent) => void;
+  /** The workspace slot an intent starts from, captured before the intent can be queued. */
+  sourceSlot?: () => Slot | null;
   /** Shows the browser's URL, with the source when the person moved Back or Forward. */
   show: (source?: "history") => void;
   /**
@@ -78,9 +96,9 @@ export function attachScreen(next: Screen) {
 /** Shows the URL where the browser is, on the screen showing it. */
 export const showScreen = () => screen?.show();
 
-/** How an intent's change is written: a step of its own, or over the current step. */
-export type Write = "step" | "over";
-type Intent = { run: () => void; on?: string | null; write?: Write };
+/** How an intent is recorded: a new step, an update, or a close that can return to the previous step. */
+export type Write = "step" | "over" | "close";
+type Intent = { run: () => void; on?: string | null; write?: Write; desk?: DeskIntent };
 type Move = { target: string; source: string | null; landed?: () => void; failed?: () => void };
 /** The page's own move under way, one at a time, and the intents given meanwhile. */
 let move: Move | null = null;
@@ -98,18 +116,18 @@ const shownTask = () => screen ? screen.shown() : new URLSearchParams(location.s
 export const readerNow = () => ({ from: shownTask() });
 
 /** Gives an intent: now, or once the page's own move under way is there. */
-export function navigate(run: () => void, { bound = false, from, write }: { bound?: boolean; from?: string | null; write?: Write } = {}) {
+export function navigate(run: () => void, { bound = false, from, write, fromSlot, opening }: { bound?: boolean; from?: string | null; write?: Write } & DeskIntent = {}) {
   if (depth) { run(); return; }
   const on = from !== undefined ? from : bound ? shownTask() : undefined;
-  const intent: Intent = { run, ...on !== undefined ? { on } : {}, ...write ? { write } : {} };
+  const intent: Intent = { run, on, write, desk: { fromSlot: fromSlot === undefined ? screen?.sourceSlot?.() : fromSlot, opening } };
   if (move) waiting.push(intent);
   else apply(intent);
 }
 
-function apply({ run, on, write }: Intent) {
+function apply({ run, on, write, desk }: Intent) {
   if (on !== undefined && shownTask() !== on) return;
   depth++;
-  try { if (screen) screen.change(run, write); else run(); } finally { depth--; }
+  try { if (screen) screen.change(run, write, desk); else run(); } finally { depth--; }
 }
 
 function drain() {
@@ -124,7 +142,6 @@ let closingLocalStep = false;
 const localStepListeners = new Set<() => void>();
 
 export const currentLocalStep = () => localStep?.id ?? null;
-export const currentLocalStepValue = () => localStep?.value;
 export function subscribeLocalStep(listener: () => void) {
   localStepListeners.add(listener);
   return () => { localStepListeners.delete(listener); };
@@ -191,7 +208,7 @@ export function traverse(key: string, landed?: () => void, failed?: () => void) 
     // Given up. Moved on meanwhile, the popstate says where to (a person's own move); still here, `failed` applies.
     if (move !== current || currentStepKey() !== current.source) return;
     move = null;
-    if (current.failed) apply({ run: current.failed });
+    if (current.failed) apply({ run: current.failed, write: "over" });
     drain();
   });
 }
@@ -201,7 +218,7 @@ function arrive(done: Move, pageMoved: boolean) {
   if (pageMoved) screen?.show();
   // The move's own outcome first (a URL opened straight on the surface written without it), then the intents given
   // meanwhile, in turn.
-  if (done.landed) apply({ run: done.landed });
+  if (done.landed) apply({ run: done.landed, write: "over" });
   drain();
 }
 

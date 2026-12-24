@@ -6,6 +6,8 @@
     "none": "Ninguno",
     "problem": {
       "invalid_value": "El valor anterior de {{row}}, {{previous}}, ya no está disponible. Elige de nuevo",
+      "no_models": "No hay modelos activados para esta IA. Activa un modelo en Configuración → IA",
+      "required_option": "El campo {{row}} es obligatorio, pero no hay valores disponibles. Configura los valores disponibles en Configuración → IA",
       "null_required": "{{row}} ya no puede ser Ninguno. Elige un valor",
       "removed": "{{row}} (antes {{previous}}) se quitó de la configuración, así que esta conversación no se puede continuar. {{next}}",
       "unused": "{{row}} (antes {{previous}}) ya no se usa en las opciones de inicio, así que esta conversación no se puede continuar. {{next}}"
@@ -13,10 +15,6 @@
   },
   "draft": {
     "checking": "Comprobando…",
-    "closeKeep": "Cerrar y conservar borrador",
-    "discard": "Descartar borrador",
-    "discardConfirm": "¿Descartar este borrador? No se puede deshacer.",
-    "reviewLatest": "Revisar la versión más reciente y seguir editando",
     "saving": "Guardando…",
     "storageUnavailable": "El almacenamiento de borradores no está disponible. El envío está en pausa para evitar duplicados. Mantén esta página abierta y copia tu borrador."
   },
@@ -80,31 +78,21 @@
     }
   },
   "reportForm": {
-    "approveDescription": "Se revisó el resultado.",
-    "approveTitle": "Completada",
     "chooseAgain": "La tarea cambió. Elige su estado de nuevo",
     "heading": "Cambiar el estado de {{id}}",
-    "holdDescription": "En pausa temporalmente.",
-    "holdTitle": "En pausa",
-    "reportDescription": "Descripción en el Historial",
-    "reportDescriptionHint": "Detalles e imágenes en Markdown",
-    "reportTitle": "Título en el Historial",
-    "reportTitleHint": "Lo esencial del informe, en una línea",
+    "memo": "Nota para el Historial (opcional)",
+    "memoHint": "Motivo o nota (admite Markdown)",
     "restoreChoice": "Quitar la pausa (estado: {{state}})",
-    "restoreDescription": "Si llegaron resultados o respuestas durante la pausa, el trabajo continúa con ellos.",
-    "restoreTitle": "Reanudada",
     "statePick": "Cambiar estado",
     "statePickHint": "Cambiar el estado de {{id}}",
-    "stopDescription": "Detiene esta tarea y sus tareas inferiores.",
-    "stopTitle": "Detenida",
-    "submit": "Actualizar",
-    "words": "Informe en el Historial"
+    "submit": "Actualizar"
   },
   "responsibleForm": {
     "change": "Cambiar",
     "choiceUnavailable": "El agente o el perfil de inicio seleccionado ya no está disponible. Este formulario se cerró.",
     "decide": "Asignar",
     "effort": "Esfuerzo",
+    "fast": "Velocidad",
     "legend": "Responsable de esta tarea",
     "model": "Modelo",
     "newPerson": "Nuevo agente",

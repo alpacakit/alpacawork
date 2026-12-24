@@ -51,16 +51,6 @@
     "lead": "Escolha o idioma e o tema do alpacawork.",
     "title": "Idioma e tema"
   },
-  "done": {
-    "appBody": "Mesmo depois de fechar a aba, você pode abrir o alpacawork pelo ícone no Dock ou na barra de tarefas.",
-    "appTitle": "Instalar como app",
-    "browser": "Começar no navegador",
-    "install": "Instalar e começar",
-    "later": "Você também pode instalar depois em {{settings}} → {{apps}}.",
-    "menuBody": "Instale com <ui>Arquivo</ui> → <ui>Adicionar ao Dock</ui> no menu (macOS Sonoma ou posterior) para abri-lo novamente pelo ícone no Dock.",
-    "start": "Começar",
-    "title": "Configuração concluída"
-  },
   "language": "Idioma de exibição",
   "next": "Avançar",
   "project": {
@@ -93,27 +83,30 @@
     "items": {
       "agent-browser": {
         "title": "Deixar a IA operar o navegador",
-        "what": "Para quando você quiser que a IA abra sites, pesquise ou digite informações por você. Precisa do Chrome. Seus logins habituais não são usados."
+        "what": "Permite deixar com a IA o trabalho de abrir sites, pesquisar ou digitar informações. Precisa do Chrome.",
+        "more": "Seus logins habituais não são usados."
       },
       "agent-desktop": {
         "title": "Deixar a IA operar apps do PC",
-        "what": "Para quando você quiser que a IA veja a tela dos apps, clique e digite por você. No Mac, é preciso dar permissão antes de usar."
+        "what": "Permite deixar com a IA o trabalho de ver a tela dos apps, clicar e digitar. No Mac, é preciso configurar a permissão antes."
+      },
+      "alpacawork-betterdecision": {
+        "title": "Menos perguntas para você",
+        "what": "A IA pergunta a você só o que apenas você pode decidir, e descobre o resto sozinha."
       },
       "alpacawork-betterquality": {
         "title": "Resultados melhores, do planejamento ao acabamento",
-        "what": "Antes de construir, a IA define o propósito e o que conta como pronto, e nas decisões grandes compara versões preliminares antes de refinar. Depois, outra IA, que recebe só as suas palavras, verifica o resultado, e o que ela encontra é corrigido. Isso leva mais tempo e mais tokens (o trabalho leve é só conferido pela própria IA)."
+        "what": "A IA define o que conta como pronto antes de construir; depois, outra IA verifica o resultado e ele é corrigido. Usa mais tempo e mais tokens.",
+        "more": "Nas decisões grandes, compara versões preliminares antes de refinar. A IA que verifica recebe só as suas palavras. O trabalho leve é conferido só pela IA que o fez."
       },
-      "alpacawork-modelpickoptimizer": {
-        "title": "Escolha de modelo otimizada",
-        "what": "Testa antes, com um modelo mais leve ou menos esforço, trabalhos que passam por revisão. Quando você pede, a IA também busca em turnos passados trabalhos em que a configuração pareça desajustada, refaz alguns em uma cópia isolada para confirmar e guarda o resultado no projeto para continuar de onde parou na próxima vez. Se a opção mais leve der conta, ela propõe ajustar a regra na política do projeto."
-      },
-      "askmeclearly": {
+      "alpacawork-betterreport": {
         "title": "Perguntas e relatórios mais curtos e fáceis de ler",
         "what": "Quando a IA pede que você decida algo ou relata um resultado, ela mostra com imagens ou vídeos onde olhar."
       },
-      "doyourjob": {
-        "title": "Menos perguntas para você",
-        "what": "A IA pergunta a você só o que apenas você pode decidir, e descobre o resto sozinha."
+      "alpacawork-modelpickoptimizer": {
+        "title": "Escolha de modelo otimizada",
+        "what": "Testa antes, com um modelo mais leve ou menos esforço, trabalhos que passam por revisão.",
+        "more": "Quando você pede, a IA também busca em turnos passados trabalhos em que a configuração pareça desajustada, refaz alguns em uma cópia isolada para confirmar e guarda o resultado no projeto para continuar de onde parou na próxima vez. Se a opção mais leve der conta, ela propõe ajustar a regra na política do projeto."
       }
     },
     "lead": "As skills alteram a forma como a IA trabalha e o que ela consegue fazer.",

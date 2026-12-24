@@ -3,20 +3,19 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { stringify } from 'yaml';
 import { automationProgramViewResultSchema } from '@alpacawork/contract/automation-program';
 import { automationHookResultSchema, automationInputResultSchema, automationSignalResultSchema } from '@alpacawork/contract/automation';
 import { AUTOMATION_HOOK_STATUS } from '@alpacawork/contract/automation-hook';
 import { runAutomationBundle } from '@alpacawork/backend/test-dist/automations/bundle-process.js';
 import type { BundleLaunch } from '@alpacawork/backend/test-dist/automations/bundle-ipc.js';
-import { createBundleAutomation, prepareAutomationVersion, updateBundleReview }
+import { createBundleAutomation, prepareAutomationVersion }
   from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { pruneBundleHistory } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
@@ -49,9 +48,7 @@ function draftAt(rootPath: string, project: string, name: string, source: string
   try {
     return store.write(db => {
       const at = new Date().toISOString();
-      const { automation } = createBundleAutomation(db, project, name, prepareAutomationVersion(rootPath, files), human, at);
-      updateBundleReview(db, automation, automation.latest,
-        { state: 'ok', findings: [], summary: '', reasonKind: null, model: null, at, acknowledged: null });
+      const { automation } = createBundleAutomation(db, project, name, prepareAutomationVersion(rootPath, files), human, at, 'Synthetic setup');
       return automation;
     });
   } finally { store.close(); }
@@ -127,7 +124,7 @@ export function run() { return { summary: 'Delivery reviewed' }; }`;
   const draft = draftAt(f.root, f.project, 'SDK deliveries', files);
   const client = new AlpacaworkClient({ server: server.url });
   const current = await view(draft.id);
-  const enabled = await edit('enable', { automation: draft.id, expectedHash: current.hash, acknowledgeReview: true });
+  const enabled = await edit('enable', { automation: draft.id, expectedHash: current.hash, reason: 'Synthetic enable' });
   const hook = await edit('hook/new', { automation: draft.id, expectedHash: enabled.automation.hash });
   const hookUrl = automationHookResultSchema.parse(await (await fetch(
     new URL(`/api/automations/${hook.automation.id}/hook`, server.url))).json()).url;
@@ -170,7 +167,7 @@ export function run() { return { summary: 'Delivery reviewed' }; }`;
       assert.equal(resent.result.duplicate, true);
       assert.equal(resent.result.receipt.runNumber, delivered.result.receipt.runNumber);
     }
-    await edit('disable', { automation: draft.id });
+    await edit('disable', { automation: draft.id, reason: 'Synthetic disable' });
     assert.deepEqual(await sendHook({ url: hookUrl, key: 'hook-2', data: {} }), { automationEnabled: false, result: null });
 
     assert.deepEqual(await client.coordinator.getContext(), { memo: null, messages: [], truncated: false });
@@ -225,7 +222,7 @@ export function run() { return { summary: 'unused' }; }`;
   const draft = draftAt(f.root, f.project, 'SDK folded skips', files);
   const client = new AlpacaworkClient({ server: server.url });
   const current = await view(draft.id);
-  await edit('enable', { automation: draft.id, expectedHash: current.hash, acknowledgeReview: true });
+  await edit('enable', { automation: draft.id, expectedHash: current.hash, reason: 'Synthetic enable' });
   try {
     const first = await client.automations.signal({ automationId: draft.id, key: 'fold-1', data: { n: 1 } });
     assert.equal(first.receipt.runNumber, 1);
@@ -492,11 +489,10 @@ test('tasks.*, runs.get, opId deduplication, external data input, and Run creden
         (error: unknown) => error instanceof AlpacaworkError && error.code === 'forbidden' && error.operation === 'tasks.answer',
       );
 
-      // 9b. External runs.get reads automation agent Runs (respecting readScope) and hides pre-enable review Runs.
+      // 9b. External runs.get reads automation agent Runs (respecting readScope).
       let ownAgentRunId = '';
       let globalAgentRunId = '';
       let otherAgentRunId = '';
-      let reviewRunId = '';
       {
         const runs = new RunStore(f.root, { busyTimeoutMs: 5_000 });
         try {
@@ -559,24 +555,6 @@ test('tasks.*, runs.get, opId deduplication, external data input, and Run creden
             tx.update({ ...otherAgent, state: 'running', started_at: startedAt, pids: { manager: 1, agent: 2 } });
             tx.finish({ ...tx.runtimeGet(otherAgent.id)!, state: 'succeeded', ended_at: endedAt }, { state: 'present', text: 'Other agent reply' });
             otherAgentRunId = otherAgent.id;
-
-            const review = tx.createAutomationRun({
-              agent: baseRun.agent,
-              session: null,
-              launch: baseRun.launch,
-              automation: {
-                automationId: 'A1',
-                runNumber: null,
-                previewId: null,
-                operationId: null,
-                kind: 'review',
-                projectId: null,
-                deadlineAt,
-              },
-            }, 'review prompt');
-            tx.update({ ...review, state: 'running', started_at: startedAt, pids: { manager: 1, agent: 2 } });
-            tx.finish({ ...tx.runtimeGet(review.id)!, state: 'succeeded', ended_at: endedAt }, { state: 'present', text: 'Review reply' });
-            reviewRunId = review.id;
           });
         } finally { runs.close(); }
       }
@@ -588,10 +566,6 @@ test('tasks.*, runs.get, opId deduplication, external data input, and Run creden
       assert.equal(globalAgentDetail.run.id, globalAgentRunId);
       assert.equal(globalAgentDetail.run.reply, 'Global agent reply');
       assert.deepEqual(globalAgentDetail.run.automation, { automationId: 'A2', runNumber: 1, kind: 'agent' });
-      await assert.rejects(
-        client.runs.get({ runId: reviewRunId }),
-        (error: unknown) => error instanceof AlpacaworkError && error.code === 'not_found' && error.operation === 'runs.get',
-      );
 
       // 10. Task Run credential (ALPACAWORK_RUN + ALPACAWORK_RUN_TOKEN):
       //     can read own project & comment, cross-project read -> not_found, writes & coordinator -> forbidden.
@@ -613,10 +587,6 @@ test('tasks.*, runs.get, opId deduplication, external data input, and Run creden
         );
         await assert.rejects(
           client.runs.get({ runId: globalAgentRunId }),
-          (error: unknown) => error instanceof AlpacaworkError && error.code === 'not_found',
-        );
-        await assert.rejects(
-          client.runs.get({ runId: reviewRunId }),
           (error: unknown) => error instanceof AlpacaworkError && error.code === 'not_found',
         );
         await assert.rejects(
@@ -661,7 +631,7 @@ export async function run() {
   const draft = draftAt(f.root, f.project, 'SDK long run', files);
   const client = new AlpacaworkClient({ server: server.url });
   const current = await view(draft.id);
-  await edit('enable', { automation: draft.id, expectedHash: current.hash, acknowledgeReview: true });
+  await edit('enable', { automation: draft.id, expectedHash: current.hash, reason: 'Synthetic enable' });
   try {
     const sent = await client.automations.signal({ automationId: draft.id, key: 'stop-1', data: {} });
     const running = await until(() => client.automations.runs.list({ automationId: draft.id }), page =>
@@ -704,7 +674,7 @@ export async function run(_event, context) {
     const draft = draftAt(f.root, f.project, 'SDK program token bridge', files);
     const client = new AlpacaworkClient({ server: server.url });
     const current = await view(draft.id);
-    await edit('enable', { automation: draft.id, expectedHash: current.hash, acknowledgeReview: true });
+    await edit('enable', { automation: draft.id, expectedHash: current.hash, reason: 'Synthetic enable' });
     try {
       await client.automations.signal({ automationId: draft.id, key: 'prog-live-1', data: {} });
       const credential = await until(async () => {
@@ -756,7 +726,7 @@ export async function run(_event, context) {
         assert.equal(detail.task.owner?.agent, 'claude');
       });
 
-      await edit('disable', { automation: draft.id });
+      await edit('disable', { automation: draft.id, reason: 'Synthetic disable' });
     } finally {
       await server.close();
     }
@@ -1277,7 +1247,7 @@ test('automations.runs.wait polls until a run finishes and follows the wait rule
     at, lastAt: at, startedAt: state === 'waiting' ? null : at, phaseStartedAt: null,
     runStartedAt: state === 'waiting' ? null : at, finishedAt: state === 'done' ? at : null,
     count: 1, reasonKind: null, reason: null, condition: null, summary: state === 'done' ? 'Done' : null,
-    report: null, notify: false, error: null, operations: [], output: [],
+    report: null, notify: false, delivery: null, error: null, operations: [], output: [],
   });
   let attempts = 0;
   const recovering = await fakeServer(t, (request, response) => {

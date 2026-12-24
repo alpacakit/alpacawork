@@ -4,7 +4,7 @@ import { initializeControlFixture, currentTaskHash } from './helpers/control-fix
 /** Request admission tests inspect saved records; launching is disabled in this fixture. */
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync, rmSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, readdirSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -14,7 +14,7 @@ import { RunStore, depth } from '@alpacawork/runs';
 import { requestReceiptSchema } from '@alpacawork/contract/control';
 import { userTurn } from '@alpacawork/contract';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
-import { AGENTS_TEMPLATE } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { AGENTS_TEMPLATE } from './helpers/agents-template.ts';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
@@ -27,12 +27,13 @@ import { removeTaskAttachment, saveTaskAttachment } from '@alpacawork/backend/te
 import { settleTransaction, closeLaunches } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { readControlTree } from './helpers/control-tree.ts';
+import { setScopedSettings } from './helpers/scoped-settings.ts';
 
 /** A person's Request, as authorize decides its actor. */
 const human = { purpose: 'instruction', actor: { kind: 'human' } } as const;
 
-/** `limits` are config.yaml's, by their keys. */
-async function setup(t: TestContext, limits: Record<string, number> = {}) {
+/** `limits` are config.yaml's, by their keys; `automatic` is the workspace's limit on automatic requests per agent. */
+async function setup(t: TestContext, limits: Record<string, number> = {}, automatic?: number) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-request-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const writer = new FileWriter(root);
@@ -40,6 +41,7 @@ async function setup(t: TestContext, limits: Record<string, number> = {}) {
   let project: string;
   try { writer.save('config.yaml', null, Buffer.from(config)); project = initializeControlFixture(root); }
   finally { writer.close(); }
+  if (automatic !== undefined) setScopedSettings(root, { 'limits.automatic_per_placement': automatic });
   const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: false, tasks: [{ title: 'Request target' }] })).tasks[0];
   const placements = new PlacementStore(root);
   const agent = placements.createAgent();
@@ -350,7 +352,7 @@ test('a seat\'s own continuation is called by its last owner Run: it adds no dep
 });
 
 test('a seat stopped at its automatic limit is the user\'s turn, and the user\'s next Request carries what waited', async t => {
-  const h = await setup(t, { automatic_per_placement: 1 });
+  const h = await setup(t, {}, 1);
   const workers = [member(h.root, h.task.id), member(h.root, h.task.id)];
   const { store, start, end } = runsOf(t, h.root);
   const delegate = async (worker: { id: string; revision: number }, caller: string, requestId: string) =>
@@ -414,7 +416,7 @@ for (const prior of ['failed', 'cancelled'] as const) test(`a queued continuatio
 
 
 test('a router-selected wake is refused when another automatic admission reaches the limit before its fresh RequestService read', async t => {
-  const h = await setup(t, { automatic_per_placement: 1 });
+  const h = await setup(t, {}, 1);
   const worker = member(h.root, h.task.id), { store, start, end } = runsOf(t, h.root);
   const first = await h.service.request({ taskId: h.task.id, body: 'Do the work', requestId: 'Q-before-race',
     expectedTaskHash: currentTaskHash(h.root, h.task.id), expectedPlacementRevision: h.placement.revision }, human);

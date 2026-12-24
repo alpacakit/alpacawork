@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { assignResponsible, initializeControlFixture } from '../../tests/helpers/control-fixture.ts';
+import { setScopedSettings } from '../../tests/helpers/scoped-settings.ts';
 import { reconcileLinks } from '../../tests/return-handling.fixture.ts';
 import { RunStore } from '@alpacawork/runs';
 import { RUN_FILES } from '@alpacawork/contract/run';
@@ -28,7 +29,8 @@ import { test } from '../fixtures.ts';
 export async function reviewTimes() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-review-times-')));
   const project = initializeControlFixture(root);
-  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { parallel: 8, automatic_per_placement: 2000 }, agents: { fake: fixtureAgentSetting('codex') } }));
+  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { parallel: 8 }, agents: { fake: fixtureAgentSetting('codex') } }));
+  setScopedSettings(root, { 'limits.automatic_per_placement': 2000 });
   const commands = new ControlTaskCommands(root, { kind: 'human' });
   const store = new RunStore(root, { busyTimeoutMs: 1000 });
   const requests = new TaskRequestService(root), reports = new TaskReportService(root);
@@ -49,7 +51,12 @@ export async function reviewTimes() {
   /** The Run's last output, now: a page clock set later sees it as old. */
   const output = (id: string) => writeFileSync(join(store.folder(id), RUN_FILES.activity),
     JSON.stringify({ at: new Date().toISOString(), kind: 'output', toolName: null, doing: null, note: null, context: null, steps: [] }));
-  const end = (id: string) => store.write(tx => tx.finish({ ...tx.get(id)!, state: 'succeeded', reason: null, ended_at: new Date().toISOString() }, { state: 'present', text: 'result' }));
+  const end = (id: string) => store.write(tx => {
+    const run = tx.get(id)!;
+    // Preserve when the Run started and give even an immediate finish a measurable duration.
+    const endedAt = new Date(Math.max(Date.now(), Date.parse(run.started_at!) + 1)).toISOString();
+    tx.finish({ ...run, state: 'succeeded', reason: null, ended_at: endedAt }, { state: 'present', text: 'result' });
+  });
   /**
    * A task whose owner's Run has started: a user-requested one on the user's request, or a child of `from` on its owner's
    * request.

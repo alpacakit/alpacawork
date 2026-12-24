@@ -1,4 +1,5 @@
 import { RECOVERY_PROTOCOL } from '@alpacawork/contract/recovery';
+import { localManagementClaim } from './control/credentials.js';
 import { authorizeFailureRecovery, readFailureOperation } from './release/maintenance-authorization.js';
 import { maintenance } from './maintenance.js';
 
@@ -8,9 +9,7 @@ import { maintenance } from './maintenance.js';
     process.stdout.write(JSON.stringify(readFailureOperation(root,extra[0]!,extra[1]!,process.env))+'\n');
   }
   else if(mode==='recovery-authorize'&&root&&extra.length===1) {
-    const env=process.env;
-    authorizeFailureRecovery(root,extra[0]!,env.ALPACAWORK_RUN!==undefined||env.ALPACAWORK_RUN_TOKEN!==undefined
-      ?{run:{runId:env.ALPACAWORK_RUN??'',token:env.ALPACAWORK_RUN_TOKEN??''}}:{});
+    authorizeFailureRecovery(root,extra[0]!,localManagementClaim(process.env));
     process.stdout.write('{}\n');
   }
   else {

@@ -14,8 +14,10 @@ export const WEB_ASSET_TYPES: Readonly<Record<string, string>> = {
 export const MERMAID_FRAME = "/mermaid-frame.html";
 /** Explains a blank screen in a browser too old for the bundle; it sits outside `/assets/`, so it is not content-hashed. */
 export const BROWSER_CHECK = "/browser-check.js";
+/** Gives the page its theme before it is first painted; outside `/assets/` like `BROWSER_CHECK`. */
+export const THEME_START = "/theme-start.js";
 export const WEB_ASSET_FOLDERS = ["assets", "icons"] as const;
-export const WEB_ASSET_ROOT_PATHS = [MERMAID_FRAME, BROWSER_CHECK] as const;
+export const WEB_ASSET_ROOT_PATHS = [MERMAID_FRAME, BROWSER_CHECK, THEME_START] as const;
 
 export type WebAssetEncoding = "br" | "gzip";
 export const WEB_ASSET_ENCODINGS = [["br", ".br"], ["gzip", ".gz"]] as const satisfies readonly (readonly [WebAssetEncoding, string])[];

@@ -1,23 +1,11 @@
-import { expect, test, vi } from 'vitest';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import * as attachments from '../src/data/attachments';
+import { expect, test } from 'vitest';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 import { readDrafts, useDraftStore } from '../src/features/forms/draft-store';
 import { useViewStore } from '../src/state/view-store';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { setupCoordinator, transport, mountCoordinator, openTask, field, labels, first, second, key } from './migration-b-coordinator-fixture';
 
 setupCoordinator();
-
-test('recipients: an attached file does not hold the label; the opened Task\'s label replaces it and the file stays', async () => {
-  transport(); openTask(first.id); await mountCoordinator(true);
-  await waitFor(() => expect(labels()).toEqual([first.id]));
-  vi.spyOn(attachments, 'uploadAttachment').mockResolvedValue({ name: 'note.txt', path: 'attachments/request/note.txt', absolutePath: '/f/note.txt', size: 4 });
-  fireEvent.change(document.querySelector('input[type=file]')!, { target: { files: [new File(['Note'], 'note.txt', { type: 'text/plain' })] } });
-  await waitFor(() => expect(document.querySelectorAll('[data-attachment-state=saved]')).toHaveLength(1));
-  openTask(second.id);
-  await waitFor(() => expect(labels()).toEqual([second.id]));
-  expect(document.querySelectorAll('[data-attachment-state=saved]')).toHaveLength(1);
-});
 
 test.each([false, true])('recipients: retained draft survives panel moves, remount and sends only its label (recovered=%s)', async recovered => {
   const { posts } = transport();

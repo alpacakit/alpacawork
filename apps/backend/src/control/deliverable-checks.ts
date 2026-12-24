@@ -62,7 +62,12 @@ export function recordVerdictVersions(db: DatabaseSync, caller: Caller, task: st
     const parts = group.map(entry => ({
       kind: 'file' as const, role: entry.source ? 'change' as const : 'whole' as const,
       label: entry.label, path: entry.path, blob: entry.blob,
-      source: entry.source && { versionId: resolveVersion(entry.source.version).version, label: entry.source.label, area: entry.source.area },
+      // Reconstruct the 4-tuple for non-strict configs (e.g. tsconfig.tests.json) where Zod widens z.tuple output.
+      source: entry.source && {
+        versionId: resolveVersion(entry.source.version).version,
+        label: entry.source.label,
+        area: [entry.source.area[0], entry.source.area[1], entry.source.area[2], entry.source.area[3]] as const,
+      },
     }));
     validatePartSelection(parts);
     const added = appendVersion(db, id, { parts }, run, at, readTask);

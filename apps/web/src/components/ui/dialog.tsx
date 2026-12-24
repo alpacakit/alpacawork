@@ -8,9 +8,11 @@ import { Icon } from "@/components/ui/icon";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { giveFocusBack, openerChain, rememberOpener } from "@/lib/focus-return";
 import { useCloseOnPhoneBack } from "@/lib/close-on-back";
+import { useLeaveMotion } from "@/lib/leave-motion";
 import { notify } from "@/lib/notify";
 import { useSurfaceDocument } from "@/lib/surface";
 import { ScrollEdgeBox } from "@/lib/scroll-edge";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { useComposedRefs } from "radix-ui/internal";
 import { keepFocusInSurface, ModalSurface, SurfaceScrim, useIsolatedSurface } from "./surface-scrim";
 
@@ -25,7 +27,7 @@ import { keepFocusInSurface, ModalSurface, SurfaceScrim, useIsolatedSurface } fr
  *
  *   <Dialog open onOpenChange={...}>
  *     <DialogContent size="large">
- *       <DialogHeading title="Global settings" description="..." />
+ *       <DialogHeading title="Usage data history" description="..." />
  *       <DialogBody>... <DialogFooter>...</DialogFooter></DialogBody>
  *     </DialogContent>
  *   </Dialog>
@@ -58,13 +60,19 @@ function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.C
 }
 
 /** The dialog's backdrop: a third of black over the screen. */
-function DialogOverlay({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+function DialogOverlay({ ref, className, children, ...props }: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+  const leaving = useLeaveMotion("dialog-scrim");
   return (
     <DialogPrimitive.Overlay
+      // The portal hands the backdrop a ref of its own.
+      ref={useComposedRefs(ref, leaving.ref)}
       data-slot="dialog-overlay"
       className={cn("fixed inset-0 z-(--layer-dialog) animate-fade bg-dim-dialog", className)}
       {...props}
-    />
+    >
+      {leaving.departure}
+      {children}
+    </DialogPrimitive.Overlay>
   );
 }
 
@@ -74,10 +82,10 @@ function DialogCloseButton() {
   return (
     <DialogPrimitive.Close asChild>
       <Button
-        variant="ghost"
+        variant="quiet"
         size="icon"
         aria-label={t("dialog.close")}
-        className="press-end press-reach"
+        className="press-end [--edge-press:var(--control)]"
       >
         <Icon name="close" />
       </Button>
@@ -123,7 +131,8 @@ function DialogSurface({
   const attachRef = React.useCallback((content: HTMLDivElement | null) => {
     rememberOpener(content, opener);
   }, [opener]);
-  const isolated = useIsolatedSurface(useComposedRefs(ref, attachRef), onClick);
+  const leaving = useLeaveMotion(surfaceSlot === "drawer-content" ? "drawer" : "dialog");
+  const isolated = useIsolatedSurface(useComposedRefs(ref, attachRef, leaving.ref), onClick);
   // Only which staying toasts are shown is affected by a covering surface, never its position.
   React.useLayoutEffect(() => notify.cover(at), [at]);
   // A press inside the surface may put the focus on its box (starting to select its words): that one stays there.
@@ -185,6 +194,7 @@ function DialogSurface({
           {...props}
           {...isolated}
         >
+          {leaving.departure}
           {children}
         </DialogPrimitive.Content>
       </ModalSurface>
@@ -205,10 +215,10 @@ function DialogContent({
       overlay={<DialogOverlay />}
       data-size={size}
       className={cn(
-        "dialog-pane-inset fixed inset-x-0 top-(--screen-top) bottom-(--screen-foot) z-(--layer-dialog) m-auto flex h-fit animate-rise max-h-[calc(var(--screen-height)-56px)] w-dialog max-w-[calc(var(--screen-width)-32px)] flex-col overflow-hidden rounded-pane border border-lit-line bg-raised p-0 text-ink outline-none",
+        "pane-dialog fixed inset-x-0 top-(--screen-top) bottom-(--screen-foot) z-(--layer-dialog) m-auto flex h-fit animate-rise max-h-[calc(var(--screen-height)-56px)] w-dialog max-w-[calc(var(--screen-width)-32px)] flex-col overflow-hidden rounded-surface border border-lit-line surface-raised p-0 text-ink outline-none",
         // A large one keeps one height whatever it holds, so moving among its pages or tabs never moves its edges.
         "data-[size=large]:h-[min(50rem,calc(var(--screen-height)-56px))] data-[size=large]:w-dialog-wide narrow:data-[size=large]:h-[calc(var(--screen-height)-28px)]",
-        // The pages one moves among (the large ones: Settings, a project's settings; and any opened from another,
+        // The pages one moves among (the large ones, and any opened from another,
         // with Back) stand at one height from the top, so a head stays where it was whatever the page below holds.
         "data-[size=large]:mt-7 narrow:data-[size=large]:mt-3.5 has-[[data-dialog-back]]:mt-7 narrow:has-[[data-dialog-back]]:mt-3.5",
         "narrow:max-h-[calc(var(--screen-height)-28px)] narrow:max-w-[calc(var(--screen-width)-24px)]",
@@ -221,16 +231,22 @@ function DialogContent({
 
 function DrawerContent({
   className,
+  side = "start",
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content>) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  side?: "start" | "end";
+}) {
   return (
     <DialogSurface
       surfaceSlot="drawer-content"
-      overlay={<SurfaceScrim slot="drawer-overlay" className="bg-dim-dialog" />}
+      overlay={<SurfaceScrim slot="drawer-overlay" className="bg-dim-dialog" leaving />}
       scrimModal
       aria-describedby={undefined}
       className={cn(
-        "fixed inset-y-0 start-0 z-(--layer-dialog) m-0 flex h-dvh w-[min(22rem,88vw)] animate-drawer flex-col overflow-hidden rounded-none border-e border-lit-line bg-raised p-0 pt-(--screen-top) pb-(--screen-foot) pl-(--screen-left) text-ink outline-none",
+        "pane-dialog fixed inset-y-0 z-(--layer-dialog) m-0 flex h-dvh flex-col overflow-hidden rounded-none surface-raised p-0 pt-(--screen-top) pb-(--screen-foot) text-ink outline-none",
+        side === "end"
+          ? "end-0 w-[min(32rem,100vw)] animate-drawer-end border-s border-lit-line pr-(--screen-right)"
+          : "start-0 w-[min(22rem,88vw)] animate-drawer border-e border-lit-line pl-(--screen-left)",
         className,
       )}
       {...props}
@@ -243,7 +259,8 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"header">) {
   return (
     <header
       data-slot="dialog-header"
-      className={cn("flex-none px-6 pt-5.5 pb-4 narrow:px-4.5 narrow:pt-5 narrow:pb-3", className)}
+      // A body that opens with its buttons takes 4px of the head's foot as room for their focus rings (DialogFooter).
+      className={cn("flex-none px-pane pt-6 pb-4 narrow:pt-4 narrow:pb-3 has-[+[data-slot=dialog-body]>[data-slot=dialog-footer]:first-child]:pb-3 narrow:has-[+[data-slot=dialog-body]>[data-slot=dialog-footer]:first-child]:pb-2", className)}
       {...props}
     />
   );
@@ -272,7 +289,7 @@ function DialogTitle({ className, onKeyDown, ...props }: React.ComponentProps<ty
     <DialogPrimitive.Title
       data-slot="dialog-title"
       tabIndex={-1}
-      className={cn("min-w-0 text-lg outline-none", className)}
+      className={cn("min-w-0 text-balance text-lg outline-none wrap-anywhere", className)}
       onKeyDown={(event) => { onKeyDown?.(event); if (!event.defaultPrevented) scrollBodyByKey(event); }}
       {...props}
     />
@@ -290,12 +307,12 @@ function DialogDescription({ className, ...props }: React.ComponentProps<typeof 
 }
 
 /**
- * Title, an optional action beside it, close button and optional description: the whole `.dialog-head` of every dialog.
+ * Title, close button and optional description: the whole `.dialog-head` of every dialog.
  * A dialog opened from another (`back`) stands as the reader does: Back at the head's left end and × at its right, on
  * one row above the title, so the title keeps the whole width.
  */
-function DialogHeading({ title, description, action, back }: {
-  title: React.ReactNode; description?: React.ReactNode; action?: React.ReactNode; back?: () => void;
+function DialogHeading({ title, description, back }: {
+  title: React.ReactNode; description?: React.ReactNode; back?: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -308,8 +325,6 @@ function DialogHeading({ title, description, action, back }: {
       </div>}
       <div className="flex items-center justify-between gap-2">
         <DialogTitle>{title}</DialogTitle>
-        {/* As tall as the action's button, so the title does not move when the action comes or goes. */}
-        {action ? <div className="ml-auto flex min-h-control-sm items-center narrow:min-h-11">{action}</div> : null}
         {!back && <DialogCloseButton />}
       </div>
       {description ? <DialogDescription>{description}</DialogDescription> : null}
@@ -324,16 +339,12 @@ function DialogHeading({ title, description, action, back }: {
  * parts the head from a body scrolled under it, and the body's last lines fade into the box's foot.
  */
 function DialogBody({ className, ref, ...props }: React.ComponentProps<"div">) {
-  const measure = React.useCallback((body: HTMLDivElement | null) => {
-    if (body) body.style.setProperty("--scroll-gutter", `${body.offsetWidth - body.clientWidth}px`);
-    if (typeof ref === "function") ref(body);
-    else if (ref) ref.current = body;
-  }, [ref]);
+  const measure = useComposedRefs(ref, measureScrollGutter);
   return (
     <ScrollEdgeBox
       ref={measure}
       data-slot="dialog-body"
-      className={cn("pane-scroll min-h-0 flex-1 border-t border-transparent pb-3 data-scrolled:border-line", className)}
+      className={cn("scroll-body min-h-0 flex-1 border-t border-transparent pb-3 data-scrolled:border-line", className)}
       {...props}
     />
   );
@@ -345,7 +356,9 @@ function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="dialog-footer"
       className={cn(
-        "mt-6 flex items-center justify-end gap-2 border-t border-line pt-4 narrow:mt-4.5 narrow:[&_button]:min-h-control-lg",
+        "mt-6 flex items-center justify-end gap-2 border-t border-line pt-4 narrow:mt-4.5",
+        // Opening a body, it has no words above to stand apart from.
+        "[[data-slot=dialog-body]>&:first-child]:mt-0 [[data-slot=dialog-body]>&:first-child]:border-t-0 [[data-slot=dialog-body]>&:first-child]:pt-1",
         className,
       )}
       {...props}

@@ -13,9 +13,10 @@ import { optionsBase } from '@alpacawork/contract/agent-adapters';
 import { resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
 import { stringify } from 'yaml';
 import { coordinatorLaunchSnapshot, parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
-import { automaticCoordinatorReset, coordinatorLaunchFor, coordinatorTurnNumber, prepareCoordinatorStart, readCoordinatorContext } from '@alpacawork/backend/test-dist/coordinator/continuation.js';
+import { automaticCoordinatorReset, coordinatorInputText, coordinatorLaunchFor, coordinatorTurnNumber, prepareCoordinatorStart, readCoordinatorContext } from '@alpacawork/backend/test-dist/coordinator/continuation.js';
 import { view } from '@alpacawork/backend/test-dist/coordinator/conversation-view.js';
 import { aiHolds } from '@alpacawork/backend/test-dist/runs/ai-holds.js';
+import { assertSkillInvocations } from '@alpacawork/backend/test-dist/coordinator/skill-invocations.js';
 
 import { reserveCoordinatorReset, startCoordinatorReset } from '@alpacawork/backend/test-dist/coordinator/resets.js';
 
@@ -188,13 +189,13 @@ test('an unsaved coordinator stack starts with the task default and includes oth
   const claudeStart = { agent: 'claude', values: { model: 'opus', effort: 'low' } };
   const claudeMedium = { agent: 'claude', values: { model: 'opus', effort: 'medium' } };
   const cases = [
-    { name: 'uses the agent from the task stack with its own starting values', config: { agents, aiStack }, selected: codexStart, following: [claudeStart] },
+    { name: 'uses the task default order as saved', config: { agents, aiStack }, selected: aiStack[0]!, following: [claudeStart] },
     { name: 'uses the first enabled agent without a task stack', config: { agents }, selected: claudeStart, following: [codexStart] },
     { name: 'uses the first enabled agent with an empty task stack', config: { agents, aiStack: [] }, selected: claudeStart, following: [codexStart] },
     { name: 'keeps the starting effort when low is not offered',
-      config: { agents: { claude: { ...claude, params: { effort: ['medium', 'high'] } } } }, selected: claudeMedium },
+      config: { agents: { claude: { ...claude, params: { model: ['opus'], effort: ['medium', 'high'] } } } }, selected: claudeMedium },
     { name: 'keeps the latent starting value when the first model does not use effort',
-      config: { agents: { claude: { ...claude, without: { opus: ['effort'] } } } }, selected: claudeMedium },
+      config: { agents: { claude: { ...claude, params: { model: ['opus'], effort: ['medium', 'high', 'low'] }, without: { opus: ['effort'] } } } }, selected: claudeMedium },
     { name: 'no enabled agents', config: { agents: { skipped: agents.skipped } }, selected: null },
   ];
   for (const { name, config, selected, following } of cases) {
@@ -249,7 +250,7 @@ test('the DB decision keeps a plan limit only until the reported reset or the de
 
 test('a pending reset prevents resuming and its first turn defines the next segment', t => {
   const fixture = historyFixture(t);
-  const settings = parseAgentsSettings(stringify({ agents: { sample: { adapter: 'claude', command: process.execPath, params: {} } } }));
+  const settings = parseAgentsSettings(stringify({ agents: { sample: { adapter: 'claude', command: process.execPath, params: { effort: ['low'] } } } }));
   const launch = coordinatorLaunchSnapshot(settings, 'sample', 'start', '/bin');
   assert.ok(launch.ok);
   const row = { agent: 'sample', values: { ...launch.launch.values, effort: 'low' } };
@@ -359,12 +360,25 @@ test('prepareCoordinatorStart skips oversized earlier messages without dropping 
   });
 
   // Oversized message in the middle: both older messages and the newer one stay in <earlier-user-messages>.
-  const withMiddleGap = prepareCoordinatorStart(fixture.db, id, 5, [{ language: '', text: 'Current turn' }]);
+  const withMiddleGap = prepareCoordinatorStart(fixture.db, id, 5, [{ language: '', text: 'Current turn' }], 'claude');
   assert.ok(withMiddleGap);
   assert.match(withMiddleGap, /<earlier-user-messages>\n"old-1"\n"old-2"\n"new-1"\n<\/earlier-user-messages>/);
 
   // Oversized message as the latest prior turn (before turn 4): older messages before it still appear.
-  const withLatestOversized = prepareCoordinatorStart(fixture.db, id, 4, [{ language: '', text: 'Current turn' }]);
+  const withLatestOversized = prepareCoordinatorStart(fixture.db, id, 4, [{ language: '', text: 'Current turn' }], 'claude');
   assert.ok(withLatestOversized);
   assert.match(withLatestOversized, /<earlier-user-messages>\n"old-1"\n"old-2"\n<\/earlier-user-messages>/);
+});
+
+test('a leading skill command precedes the role and language instructions in a new turn', t => {
+  const fixture = historyFixture(t);
+  const { id } = fixture.history([]);
+  const text = 'Use /skill:preview to check the layout.';
+  const input = { language: 'Reply in Japanese.', text, body: { offset: 0, text, skills: ['preview'], invocation: '/skill:' as const } };
+  const start = prepareCoordinatorStart(fixture.db, id, 1, [input], 'pi')!;
+  assert.match(start, /^\/skill:preview Reply in Japanese\.\nYou are the workspace coordinator\./);
+  assert.equal(start.split('/skill:preview').length, 2);
+  assert.equal(coordinatorInputText(input, 'pi'), '/skill:preview Reply in Japanese.\nUse preview to check the layout.');
+  assert.equal(coordinatorInputText({ ...input, body: { ...input.body, offset: 1 } }, 'pi'), `Reply in Japanese.\n${text}`);
+  assert.throws(() => assertSkillInvocations('pi', '/skill:one /skill:two', ['one', 'two']), { reason: { kind: 'one_skill_command_per_message' } });
 });

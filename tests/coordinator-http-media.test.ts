@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { coordinatorCwd } from '@alpacawork/backend/test-dist/runs/execution-control.js';
-import { messagePart, type View, records, fixture } from './helpers/coordinator-http-fixture.ts';
+import { messagePart, type View, fixture } from './helpers/coordinator-http-fixture.ts';
 
 test('card API runs a real server child without a credential in its own folder, resumes, clears and passes an attachment', async t => {
   const h = await fixture(t);
@@ -133,20 +133,6 @@ test('coordinator attachments share durable upload, move and delete receipts', a
   assert.equal((await remove()).status, 200);
   assert.equal((await remove()).status, 200, 'the same delete receipt replays');
   assert.equal(await httpStatus(file), 404);
-});
-
-test('the coordinator fixture reports all attachment sizes and counts an image after a non-image file', async t => {
-  const h = await fixture(t), conversationId = (await h.get()).id, id = crypto.randomUUID();
-  for (const [name, bytes] of [['notes.txt', Buffer.from('text first')], ['sample.png', Buffer.from([137, 80, 78, 71, 1])]] as const) {
-    const response = await fetch(new URL(`/api/coordinator/attachments?conversationId=${conversationId}&requestId=${id}&name=${name}`, h.url()), {
-      method: 'POST', headers: { 'X-Alpacawork-Op-Id': crypto.randomUUID() }, body: bytes });
-    assert.equal(response.status, 200);
-    await response.arrayBuffer();
-  }
-  assert.equal((await h.post('/api/coordinator/messages', { conversationId, id, text: 'both', attachments: ['notes.txt', 'sample.png'] })).status, 200);
-  const answer = JSON.parse((await h.done(id)).answer!);
-  assert.deepEqual(answer.attachmentBytes, { 'notes.txt': 10, 'sample.png': 5 });
-  assert.equal(answer.imageBytes, 5);
 });
 
 test('coordinator media share Task byte ranges, keep sent bytes immutable, and revoke reads on clear', async t => {

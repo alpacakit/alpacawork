@@ -14,7 +14,7 @@ So: write down before building what the result is for and how it will be judged;
 
 The process is the same for every kind of result. What differs by use is which checks the frame sets, and what follows from them: which kind of fresh AI looks, how options are compared, the round cap, and whether a final check is run.
 
-This skill does not change the alpacawork skill's guardrails or its delivery mechanism, and the scope of approval follows "Approval defaults" there. Requests, the choice of conversation, verification, records and reports follow the alpacawork skill; how to place and ask other agents is in [references/alpacawork.md](references/alpacawork.md). The sections are in the order of what to think about; they do not fix the shape of the process. Write records and messages to the user in the user's language.
+This skill does not change the alpacawork skill's guardrails or its delivery mechanism, and the scope of approval follows "Approval defaults" in its `SKILL.md`. Requests, the choice of conversation, verification, records and reports follow the alpacawork skill; how to place and ask other agents is in [references/alpacawork.md](references/alpacawork.md). The sections are in the order of what to think about; they do not fix the shape of the process. Write records and messages to the user in the user's language.
 
 ## Terms
 
@@ -27,7 +27,7 @@ This skill does not change the alpacawork skill's guardrails or its delivery mec
 
 ## Who uses which part
 
-- Framing, building, showing and handling findings: the agent responsible for the result. How much of this the coordinator takes on is governed by [alpacawork's "Principles of the role"](../alpacawork/references/coordinator.md#principles-of-the-role).
+- Framing, building, showing and handling findings: the agent responsible for the result. How much of this the coordinator takes on is governed by "Principles of the role" in the alpacawork skill's `references/coordinator.md`.
 - Reviewing: the agent asked for a review follows [references/reviewer.md](references/reviewer.md).
 
 ## What to read

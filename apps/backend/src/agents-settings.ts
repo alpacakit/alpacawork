@@ -9,15 +9,14 @@ import type { RunRecord } from '@alpacawork/contract/run';
 import { checkAgentsConfigText } from '@alpacawork/contract/config-yaml';
 import { attachmentBytes, DEFAULT_LIMITS, limitsShape,
   compileAgentSetting, prepareAgentLaunch, prepareCoordinatorLaunch,
-  agentChoices, SelectionRequired, InvalidAgentSelection, AgentUnavailable, ConversationAdapterMismatch,
-  type AgentSetting, type ResolvedAgentSetting, type Selection, type LaunchAdmission } from '@alpacawork/contract';
+  selectionOffer, settingAdapter, modelListFor, SelectionRequired, InvalidAgentSelection, AgentUnavailable, ConversationAdapterMismatch,
+  type AgentModelLists, type AgentSetting, type ResolvedAgentSetting, type Selection, type LaunchAdmission } from '@alpacawork/contract';
 import { AGENT_ADAPTERS, builtinAdapterIdSchema } from '@alpacawork/contract/agent-adapters';
 import { stringify } from 'yaml';
 import { commandPrefix, launchCommand } from './agents/availability.js';
 import type { DetectedSetupAgent } from './installation/setup-ai.js';
+import { modelListSnapshot, modelListsForAgents } from './agents/model-lists.js';
 import { FileWriter } from './raw/storage.js';
-
-export const AGENTS_TEMPLATE = stringify({ agents: { claude: {}, codex: {} } });
 
 /**
  * Creation only: lists the adapters whose sign-in was confirmed, all enabled. Any other is left out rather than written
@@ -34,12 +33,15 @@ const settingsSchema = z.object({
 }).strict();
 export type AgentsSettings = z.infer<typeof settingsSchema> & {
   agents: Record<string, ResolvedAgentSetting>;
+  modelLists?: AgentModelLists;
 };
-export const agentFields = (key: string, agent: AgentSetting) => agentChoices(compileAgentSetting(key, agent));
-/** The selection data is one projection of the validated setting, in its original order. */
-export function agentProfile(key: string, agent: AgentSetting) {
-  const compiled = compileAgentSetting(key, agent);
-  return { key, choices: agentChoices(compiled), without: compiled.setting.without };
+export function compileProfile(config: AgentsSettings, key: string) {
+  const setting = config.agents[key];
+  const adapter = setting && settingAdapter(key, setting);
+  return compileAgentSetting(key, setting, adapter ? modelListFor(config.modelLists ?? {}, key, adapter) : undefined);
+}
+export function agentProfile(config: AgentsSettings, key: string) {
+  return { key, offer: selectionOffer(compileProfile(config, key)) };
 }
 export type AgentsSettingsResult = { ok: true; config: AgentsSettings } | { ok: false; error: Problem };
 
@@ -71,13 +73,17 @@ export function parseAgentsSettings(text: string): AgentsSettings {
  * The last text parsed and its settings. Serve reads config.yaml for each project's tree, each routing and each settle;
  * the file is small to read, while parsing and checking it costs more than the rest of a quiet project's read.
  */
-let lastParsed: { text: string; config: AgentsSettings } | undefined;
+let lastParsed: { root: string; text: string; lists: AgentModelLists; config: AgentsSettings } | undefined;
 export function readAgentsSettings(root: string): AgentsSettingsResult {
   let writer: FileWriter | undefined;
   try {
     writer = new FileWriter(root);
     const text = new TextDecoder('utf-8', { fatal: true }).decode(requireConfigBytes(writer));
-    if (lastParsed?.text !== text) lastParsed = { text, config: parseAgentsSettings(text) };
+    const lists = modelListSnapshot(root);
+    if (lastParsed?.root !== root || lastParsed.text !== text || lastParsed.lists !== lists) {
+      const config = lastParsed?.text === text ? lastParsed.config : parseAgentsSettings(text);
+      lastParsed = { root, text, lists, config: { ...config, modelLists: modelListsForAgents(root, config.agents) } };
+    }
     return { ok: true, config: lastParsed.config };
   } catch (error) {
     return { ok: false, error: error instanceof Problem && error.code === PROBLEM_CODE.invalidSettings ? error : invalid(error) };
@@ -120,7 +126,7 @@ function snapshotAdmission(config: AgentsSettings, agentName: string, mode: 'sta
     input = { mode, path, explicit: selected, previous: { adapter: previous.adapter, values: previous.values, applied: previous.applied },
       ...(previous.selectionBase === undefined ? {} : { initial: previous.selectionBase }) };
   } else input = { mode, path, explicit: selected, ...(previous ? { initial: previous.values } : {}) };
-  return { ok: true as const, compiled: compileAgentSetting(agentName, setting), input };
+  return { ok: true as const, compiled: compileProfile(config, agentName), input };
 }
 export function launchSnapshot(config: AgentsSettings, agentName: string, mode: 'start' | 'resume', path: string,
   selected: Selection = {}, previous?: PreviousLaunch | { values: Selection }) {
@@ -170,7 +176,7 @@ function bindCommand(launch: RunRecord['launch'], setting: AgentSetting): Execut
 /** Placement selects a profile; executable resolution belongs to Run admission. */
 export function validateAgentSelection(config: AgentsSettings, key: string, selected: Selection) {
   return admission(() => {
-    const compiled = compileAgentSetting(key, config.agents[key]);
+    const compiled = compileProfile(config, key);
     prepareAgentLaunch(compiled, { mode: 'start', path: platform.commands.path(process.env) || platform.commands.defaultPath(), explicit: selected });
     return compiled.adapter;
   });

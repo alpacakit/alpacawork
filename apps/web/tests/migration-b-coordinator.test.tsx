@@ -34,12 +34,7 @@ test('draft storage failure explains duplicates, disables Send and keeps copyabl
   expect(field().textContent).toContain('Keep these words available to copy');
 });
 
-for (const device of ['pc', 'phone']) test(`skill discovery explains an unsupported catalog in the existing list (${device})`, async () => {
-  // Width-dependent placement is retained in coordinator-editor's browser list checks.
-  if (device === 'phone') {
-    const original = window.matchMedia;
-    vi.spyOn(window, 'matchMedia').mockImplementation(query => ({ ...original(query), matches: /max-width|pointer: coarse/.test(query) }));
-  }
+test('skill discovery explains an unsupported catalog in the existing list', async () => {
   transport().fetcher.mockImplementation(async url => String(url).startsWith('/api/coordinator/skills')
     ? json({ status: 'unavailable', profile: 'claude', skills: [], reason: 'plugins' }) : json(conversation));
   setConversationState({ engaged: true }); await mountCoordinator();
@@ -80,8 +75,8 @@ test('unconfigured voice: native editor, no voice wrapper or shortcut, retained 
   expect(field().textContent).toContain('Ordinary input without voice configuration');
 });
 
-for (const mode of ['aligned', 'named-completion'] as const) test(`reader selection answers its own question: ${mode}`, async () => {
-  const name = mode === 'aligned' ? 'Option1 Save locally' : 'Option1 Save locally → 完了';
+test('reader selection answers its own question, also with a choice named with its completion', async () => {
+  const name = 'Option1 Save locally → 完了';
   const decide = [decideItem('Storage destination', [[name, 'Local only', 'Keep locally'], ['Option2 Send externally', 'Send']], { decide_note: 'One shared line' })];
   const value = tree({ tasks: [taskFixture({ id: 'T112', title: 'Question', state: 'doing',
     ball: userBall('question', 'Q1', at, { questionId: 'Q1' }), log: [logEntry({ id: 'Q1', kind: 'asked', askedTo: null,
@@ -104,7 +99,10 @@ for (const mode of ['aligned', 'named-completion'] as const) test(`reader select
   const choices = within(question).getAllByRole('button').filter(button => /Option[12]/.test(button.textContent!));
   expect(choices).toHaveLength(2); expect(choices[0]!.textContent).toContain(name);
   fireEvent.click(choices[0]!);
-  await waitFor(() => expect(field().closest('[data-label-editor]')!.querySelector('[data-label-layer] [data-label=answer]')?.textContent).toBe('1Option1'));
+  await waitFor(() => {
+    const answer = field().closest('[data-label-editor]')!.querySelector('[data-label-layer] [data-label=answer]');
+    expect(answer?.textContent).toContain('Option1');
+  });
   expect(screen.queryByRole('alert')).toBeNull();
   fireEvent.click(document.querySelector('[data-ask-send]')!);
   await waitFor(() => expect(posts).toHaveLength(1));

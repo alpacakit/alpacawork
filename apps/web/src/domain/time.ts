@@ -79,6 +79,19 @@ export function formatClock(iso: string): string {
   return clockOf(date);
 }
 
+/** A `datetime-local` field's value for an instant, in the reader's time zone; empty for none. */
+export function localInputOf(iso: string): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return "";
+  return new Date(localCalendarTime(date)).toISOString().slice(0, 16);
+}
+
+/** The instant a `datetime-local` field names in the reader's time zone; empty while it is incomplete. */
+export function isoOfLocalInput(value: string): string {
+  const date = new Date(value);
+  return value && Number.isFinite(date.getTime()) ? date.toISOString() : "";
+}
+
 /** "14:12" on the day of `now`, otherwise "09/25 14:12" (notification rows). */
 export function formatNoticeTime(iso: string, locale: string, now = new Date()): string {
   const date = new Date(iso);

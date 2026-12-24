@@ -1,7 +1,7 @@
 import { setConversationState, SERVED, servedTurn } from './conversation-fixture';
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
-import { useConversationReading, opening } from "../src/features/coordinator/read-boundary";
+import { hasNewUnreadReply, useConversationReading, opening } from "../src/features/coordinator/read-boundary";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import type { CoordinatorTurn } from "../src/data/coordinator";
 
@@ -85,4 +85,13 @@ test("opening only the input leaves a closed conversation unread", () => {
   act(() => setConversationState({ conversation: conversation([reply("old", true), reply("unread"), reply("closed")]) }));
   touch();
   expect(read()).toEqual([]);
+});
+
+test("a completed unread reply arrives even when the same update ends with work in progress", () => {
+  const working: CoordinatorTurn = { ...reply("later"), status: "running", answeredAt: null };
+  const first = reply("first");
+  const before = conversation([first, working]);
+  expect(hasNewUnreadReply(conversation([first, working]), before)).toBe(false);
+  expect(hasNewUnreadReply(conversation([first, reply("new", true), working]), before)).toBe(false);
+  expect(hasNewUnreadReply(conversation([first, reply("new"), working]), before)).toBe(true);
 });

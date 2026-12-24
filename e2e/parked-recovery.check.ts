@@ -114,6 +114,19 @@ for (const width of [1440]) test.describe(`${width}`, () => {
       await expect(page.locator('[data-coordinator-panel]')).toHaveCount(0); await settleMotion(page, page.locator('[data-coordinator-fold-row]'));
       await expect(page.locator('[data-coordinator-fold-row] [data-coordinator-take-back-parked]')).toBeVisible();
       await page.screenshot({ path: test.info().outputPath('entrance-folded.png') });
+      // As narrow as a phone, the entrance still reads whole and nothing in the row covers anything else.
+      await page.setViewportSize({ width: 360, height: 800 });
+      await expect.poll(() => page.locator('[data-coordinator-fold-row]').evaluate(line => {
+        const boxes = [...line.querySelectorAll('button')].map(button => button.getBoundingClientRect()).filter(box => box.width);
+        const words = line.querySelectorAll('[data-coordinator-take-back-parked] span');
+        return {
+          covered: boxes.some((a, i) => boxes.slice(i + 1).some(b => Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top))),
+          outside: boxes.some(box => box.left < 0 || box.right > innerWidth),
+          cut: [...words].some(span => span.scrollWidth > span.clientWidth + 1),
+        };
+      })).toEqual({ covered: false, outside: false, cut: false });
+      await page.screenshot({ path: test.info().outputPath('entrance-folded-phone.png') });
+      await page.setViewportSize({ width, height: 900 }); await settleMotion(page, page.locator('[data-coordinator-fold-row]'));
       await entrance(page).click(); await ensureOpen(page);
       await expect(input(page)).toContainText('PARKED A ORIGINAL');
       expect(((await input(page).textContent()) ?? '').split('PARKED A ORIGINAL').length - 1).toBe(1);

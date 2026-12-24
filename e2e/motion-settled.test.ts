@@ -29,6 +29,11 @@ test('only source-identified ambient pulses are excluded', () => {
     assert.equal(motionHasSettled([mark], false), false);
     assert.equal(motionHasSettled([{ ...mark, workMark: false }], true), false);
   }
+  for (const name of ['passing-light', 'passing-light-words']) {
+    const light = { state: 'running', endTime: Infinity, name, passingLight: true };
+    assert.equal(motionHasSettled([light], true), true);
+    assert.equal(motionHasSettled([{ ...light, passingLight: false }], true), false);
+  }
   const delivery = { state: 'running', endTime: Infinity, name: 'motion-pulse', deliveryStatus: true };
   assert.equal(motionHasSettled([delivery], true), true);
   assert.equal(motionHasSettled([delivery], false), false);

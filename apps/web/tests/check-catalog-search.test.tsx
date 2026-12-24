@@ -293,7 +293,7 @@ test("a closed folder does not read the detail of a check opened inside it when 
   const { container } = render(<QueryClientProvider client={client}><Catalog project="P1" /></QueryClientProvider>);
   const folder = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Screens"]'));
   fireEvent.click(folder.querySelector("button")!);
-  const row = await once(() => container.querySelector<HTMLButtonElement>('[data-check="K7"] button'));
+  await once(() => container.querySelector<HTMLButtonElement>('[data-check="K7"] button'));
   // Cache the global folder's empty read before opening the check in the all scope.
   const global = container.querySelector<HTMLButtonElement>('[data-seg="global"]')!;
   fireEvent.click(global);

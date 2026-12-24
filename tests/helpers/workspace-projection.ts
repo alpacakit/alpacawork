@@ -2,7 +2,8 @@
 import { ChangeLog } from '@alpacawork/db';
 import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
-import { ProjectedHistory, projectedView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { ProjectedHistory } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { projectedView } from './projected-view.ts';
 import { ProjectedPages } from '@alpacawork/backend/test-dist/receiver/index-pages.js';
 
 function projectionReads(owner: ProjectionOwner) {

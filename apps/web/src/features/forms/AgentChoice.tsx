@@ -1,7 +1,8 @@
+import { editOfferedSelection } from "@alpacawork/contract/agent-selection";
 import { useState } from "react";
 import { shallow } from "zustand/shallow";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useWorkspaceInfo } from "@/data/queries";
+import { useAgentProfiles } from "@/data/queries";
 import { useTranslation } from "react-i18next";
 import { FieldError } from "@/components/ui/field";
 import { modelLabel } from "@/domain/agent-label";
@@ -21,7 +22,7 @@ const UNSPECIFIED = "", UNSETTLED = " ";
  * server keeps what the placement starts with.
  */
 export function useAgentChoice(initial?: { profile: string; selected: Values }) {
-  const offers = agentOffers(useWorkspaceInfo((info) => info.profiles));
+  const offers = agentOffers(useAgentProfiles());
   const [opening] = useState(() => ({ profile: initial?.profile ?? offers[0]?.key ?? "", changes: initial?.selected ?? {} }));
   const [profile, setProfile] = useState(opening.profile);
   const [changes, setChanges] = useState<Values>(opening.changes);
@@ -30,14 +31,13 @@ export function useAgentChoice(initial?: { profile: string; selected: Values }) 
   const view = offer ? launchSelection(offer.offer, changes) : { choices: [], shown: {}, problems: [] };
   const chooseProfile = (key: string, overrides: Values = {}) => { setProfile(key); setChanges(overrides); };
   // A change the settings stop offering stays to choose again (launchSelection), even when another row changes.
-  const setSelected = (update: Values) => setChanges(before => ({ ...before, ...update }));
+  const setSelected = (update: Values) => setChanges(before => offer ? editOfferedSelection(offer.offer, before, update) : { ...before, ...update });
   return { profiles: offers, profile, choices: view.choices, selected: view.shown, problems: view.problems, ready: selectionReady(view),
     setSelected, chooseProfile };
 }
 
-export function AgentChoiceFields({ choice, disabled = false }: {
+export function AgentChoiceFields({ choice }: {
   choice: ReturnType<typeof useAgentChoice> & { issues?: { profile?: string } };
-  disabled?: boolean;
 }) {
   const { t } = useTranslation("forms");
   const text = useChoiceText();
@@ -46,9 +46,9 @@ export function AgentChoiceFields({ choice, disabled = false }: {
   return <div className="flex flex-wrap items-end gap-2">
     <label className="flex flex-col gap-1 text-xs text-muted">
       <span>{t("responsibleForm.type")}</span>
-      <NativeSelect value={choice.profile} disabled={disabled || !choice.profiles.length} aria-invalid={!!choice.issues?.profile}
+      <NativeSelect value={choice.profile} disabled={!choice.profiles.length} aria-invalid={!!choice.issues?.profile}
         aria-label={t("responsibleForm.type")}
-        onChange={event => choice.chooseProfile(event.target.value)} className="text-sm">
+        onChange={event => choice.chooseProfile(event.target.value)}>
         {choice.profiles.map(item => <option key={item.key} value={item.key}>{item.key}</option>)}
       </NativeSelect>
       {choice.issues?.profile && <FieldError className="mt-0">{choice.issues.profile}</FieldError>}
@@ -58,9 +58,9 @@ export function AgentChoiceFields({ choice, disabled = false }: {
       .map(({ key, candidates }) => <label key={`${choice.profile}:${key}`}
       className="flex flex-col gap-1 text-xs text-muted">
       <span>{text.row(key)}</span>
-      <NativeSelect value={!Object.hasOwn(choice.selected, key) ? UNSETTLED : choice.selected[key] ?? UNSPECIFIED} disabled={disabled}
+      <NativeSelect value={!Object.hasOwn(choice.selected, key) ? UNSETTLED : choice.selected[key] ?? UNSPECIFIED}
         aria-invalid={!Object.hasOwn(choice.selected, key) || undefined} title={text(choice.selected[key] ?? null)}
-        onChange={event => choice.setSelected({ [key]: event.target.value === UNSPECIFIED ? null : event.target.value })} className="text-sm">
+        onChange={event => choice.setSelected({ [key]: event.target.value === UNSPECIFIED ? null : event.target.value })}>
         {!Object.hasOwn(choice.selected, key) && <option value={UNSETTLED} disabled>—</option>}
         {candidates.map(value => <option key={value ?? UNSPECIFIED} value={value ?? UNSPECIFIED} title={text(value)} aria-label={text(value)}>
           {key === "model" && value !== null ? modelLabel(value, models).short : text(value)}</option>)}

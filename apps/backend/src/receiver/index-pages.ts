@@ -34,8 +34,8 @@ function projectedRow(frame: PageFrame, id: string): TaskRowDTO {
   return composeRow(derived, frame.aggregate);
 }
 function projectedPageRow(frame: PageFrame, id: string): TaskPageRowDTO {
-  const children = frame.aggregate.children(id);
-  return pageRow({ children: children ? { [id]: children } : {} }, projectedRow(frame, id), new Map([[id, frame.aggregate.movedAt(id)]]));
+  const children = frame.aggregate.children(id), color = frame.records.summary(id)?.color;
+  return { ...pageRow({ children: children ? { [id]: children } : {} }, projectedRow(frame, id), new Map([[id, frame.aggregate.movedAt(id)]])), ...(color ? { color } : {}) };
 }
 
 /** Opaque pagination positions carry the resource's required version, never a digest of the whole result. */

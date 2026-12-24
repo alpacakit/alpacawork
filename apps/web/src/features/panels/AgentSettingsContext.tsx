@@ -6,7 +6,7 @@ import type { ServerSettings } from '@alpacawork/contract';
 import { FieldError } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SettingRow } from '@/components/settings/SettingRow';
-import { draftAdapter, type AgentDraft, type AgentDraftIssue } from './agent-settings-draft';
+import { agentOffer, draftAdapter, type AgentDraft, type AgentDraftIssue } from './agent-settings-draft';
 import { agentDraftIssueText } from './agent-settings-issues';
 
 /* Hallmark · component: per-model context windows · genre: modern-minimal · theme: the app's own tokens (settings rows) */
@@ -15,12 +15,14 @@ import { agentDraftIssueText } from './agent-settings-issues';
 export type ReportedContext = ServerSettings['reportedContext'];
 
 /**
- * The models a window can be written for: the draft's model candidates (`-` among them when a Run may choose none, and
- * alone when it lists none), then any model a window is still written for that the candidates no longer list, so it can
+ * The models a window can be written for: the draft's configured models (`-` among them when a Run may choose none, and
+ * alone when it lists none), then any model a window is still written for that the settings no longer list, so it can
  * be cleared.
  */
 export function contextModelKeys(agent: AgentDraft): string[] {
-  const listed = (agent.params.find(row => row.key === 'model')?.values ?? '').split(',').map(value => value.trim()).filter(Boolean);
+  const offer = agent.listed ? agentOffer(agent) : undefined;
+  const catalog = offer?.model ? Object.keys(offer.models) : undefined;
+  const listed = catalog ?? (agent.params.find(row => row.key === 'model')?.values ?? '').split(',').map(value => value.trim()).filter(Boolean);
   const candidates = listed.length ? [...listed.filter(value => value !== '-'), ...listed.includes('-') ? ['-'] : []] : ['-'];
   return [...candidates, ...Object.keys(agent.context ?? {}).filter(model => !candidates.includes(model))];
 }
@@ -50,16 +52,17 @@ export function AgentContextRows({ agent, onChange, issues, reported }: {
   const count = new Intl.NumberFormat(i18n.language);
   const errors = issues.filter(issue => issue.field === 'context');
   const candidates = contextModelKeys(agent);
-  return <SettingRow id={`${id}-0`} label={t('agentSettings.context.title')} className="grid-cols-[10rem_minmax(0,1fr)] items-start narrow:grid-cols-1 narrow:gap-y-2">
-    <div className="min-w-0 space-y-3">
+  return <SettingRow id={id} group label={t('agentSettings.context.title')} layout="editor">
+    <div role="group" aria-labelledby={`${id}-label`} className="min-w-0 space-y-3">
       <p className="m-0 text-sm text-muted">{t('agentSettings.context.hint')}</p>
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,12rem)] items-center gap-x-3 gap-y-2">
+      {/* The placeholder names the figure and where it came from, so a narrow list gives the field the whole row. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,16rem)] items-center gap-x-3 gap-y-2 @max-[22rem]/setting-list:grid-cols-1">
         {candidates.map((model, index) => {
           const shown = resolveContextLimits({ reported: reported?.[adapter]?.[model], default: AGENT_ADAPTERS[adapter].contextDefaults[model] });
           const name = model === '-' ? t('agentSettings.context.noModel') : model;
           const written = agent.context?.[model]?.window;
-          return <label key={model} data-context-model={model} className="contents">
-            <span className="min-w-0 truncate font-mono text-sm" title={name}>{name}</span>
+          return <label key={model} data-context-model={model} className="contents @max-[22rem]/setting-list:grid @max-[22rem]/setting-list:gap-1">
+            <span className="min-w-0 font-mono text-sm [overflow-wrap:anywhere]" title={name}>{name}</span>
             <Input id={`${id}-${index}`} inputMode="numeric" className="text-right tabular-nums" value={written === undefined ? '' : typing === model ? String(written) : count.format(written)}
               onFocus={() => setTyping(model)} onBlur={() => setTyping(null)}
               placeholder={shown.windowTokens === null ? t('agentSettings.context.unset')

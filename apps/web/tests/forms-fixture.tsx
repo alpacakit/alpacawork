@@ -35,8 +35,6 @@ export const errorToasts = () => useToasts.getState().toasts.filter(toast => toa
 /** Every toast goes, through notify (so its clock goes too): one test's toasts are not the next one's. */
 export const clearToasts = () => { for (const toast of useToasts.getState().toasts) notify.dismiss(toast.id); };
 
-export const alertText = () => screen.queryByRole("alert")?.textContent ?? "";
-
 export function reportData(hash = "a".repeat(64)) { return screenData(tree({ tasks: [dto({ hash })] })); }
 
 
@@ -46,9 +44,8 @@ export const isOpen = (form: string, taskId: string | null) => { const dialog = 
 /** The state popover of the card (State and report), opened as its label opens it. */
 export const reportPopup = (task: Task) => { if (!isOpen("report", task.id)) openInput({ form: "report", taskId: task.id, answerCard: null }); return <StateControl task={task} />; };
 
-export const reportTitleField = () => screen.getByRole("textbox", { name: i18n.t("forms:reportForm.reportTitle") }) as HTMLInputElement;
 
-export const reportDescriptionField = () => screen.getByRole("textbox", { name: i18n.t("forms:reportForm.reportDescription") }) as HTMLTextAreaElement;
+export const reportMemoField = () => screen.getByRole("textbox", { name: i18n.t("forms:reportForm.memo") }) as HTMLTextAreaElement;
 
 export const enter = (element: Element) => fireEvent.keyDown(element, { key: "Enter" });
 

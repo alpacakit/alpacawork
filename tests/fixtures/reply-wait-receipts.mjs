@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { callerWorkspace,call,claudeConversation } from '../coordinator-caller.fixture.ts';
+import { callerWorkspace,call } from '../coordinator-caller.fixture.ts';
 import { controlDatabasePath } from '@alpacawork/db';
 // This fixture drives Run lifecycles itself. No real agent owns these Runs, so the production
 // interval must not recover or launch them between a version read and a CLI write.
@@ -42,7 +42,7 @@ const human={kind:'human'};
  const detail=async()=>{const response=await fetch(new URL(`/api/task/view?task=${task.id}`,url));if(!response.ok)throw new Error(await response.text());return response.json();};
  const q1=await ask(),q2=await ask();
  const replacedView=await detail();
- const env=claudeConversation('receipt-screen');
+ const env=head.env;
  const late=await call(url,['task','answer','--task',task.id,'--question',q1,'--instruction-file','-'],env,'Late words');
  const db=new DatabaseSync(controlDatabasePath(w.root));
  const take=()=>resultsOf(db,[head.requestId]).get(head.requestId);

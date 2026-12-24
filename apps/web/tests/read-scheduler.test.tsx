@@ -2,13 +2,12 @@ import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import type { TurnHead } from '@alpacawork/contract';
 import type { IndexPatchDTO, ProjectedIndexDTO } from '@alpacawork/contract/control';
-import { readScheduler, startReadScheduler } from '../src/data/read-scheduler';
+import { readScheduler, startReadScheduler, useFramesAwaited } from '../src/data/read-scheduler';
 import { applyConnection, useConnection } from '../src/data/connection';
 import { observeReadProofs } from '../src/data/read-model';
 import { indexKey, receiveFullIndex, receivePatch, recheckHeldRead, recheckShownReads, resources } from '../src/data/resources';
-import { turnResources } from '../src/data/turns';
 import { useViewStore } from '../src/state/view-store';
-import { dto, homeFixture, indexOf, tree, viewsOf } from './fixtures';
+import { dto, historyFixture, homeFixture, indexOf, tree, viewsOf } from './fixtures';
 
 // The real scheduler, resources and Query; fetch answers each read when the test lets it, and records the order.
 const clients: QueryClient[] = [];
@@ -20,7 +19,7 @@ function setVisible(visible: boolean) { visibility = visible ? 'visible' : 'hidd
 const ids = ['T1', 'T2', 'T3', 'T4'];
 const plain = tree({ tasks: ids.map(id => dto({ id })) });
 
-function screen(value = plain, navigationReady = true, turnsByTask: Record<string, Record<string, TurnHead>> = {}) {
+function screen(value = plain, navigationReady = true, turnsByTask: Record<string, Record<string, TurnHead>> = {}, checklists: Record<string, string> = {}, events: unknown[] = []) {
   useViewStore.setState({ navigationReady, project: null, query: '', analysis: null });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   clients.push(client); observeReadProofs(client);
@@ -32,7 +31,7 @@ function screen(value = plain, navigationReady = true, turnsByTask: Record<strin
   const failing = new Set<string>();
   vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => new Promise<Response>(resolve => {
     const query = new URL(String(url), 'http://x'), id = query.searchParams.get('task')!;
-    const kind = query.pathname.split('/').pop() as 'view' | 'files' | 'history' | 'checklist' | 'turns';
+    const kind = query.pathname.split('/').pop() as 'view' | 'files' | 'history' | 'checklist' | 'turns' | 'turn-index';
     if (kind === 'turns' && init?.signal) turnSignals.push(init.signal);
     const turnKeys = kind === 'turns' ? (query.searchParams.get('turns') ?? '').split(',').filter(Boolean) : [];
     asked.push(kind === 'turns' ? `turns ${id} ${turnKeys.join(',')}` : `${kind} ${id}`);
@@ -41,8 +40,9 @@ function screen(value = plain, navigationReady = true, turnsByTask: Record<strin
     const body = kind === 'view' ? { ...viewsOf(value, sourcePv).find(each => each.task.id === id)! }
       : kind === 'files' ? { generation: 'a', sourcePv, files: [] }
       : kind === 'checklist' ? { summary: { unchecked: 0, ok: 1, ng: 0, excluded: 0 }, senders: {}, groups: [] }
+      : kind === 'turn-index' ? { turns: {}, nextBefore: null }
       : kind === 'turns' ? { turns: Object.fromEntries(turnKeys.map(key => [key, { version: taskTurns?.[key]?.version ?? 'v1', ms: 100, tokens: 10, toResult: true, seats: [], jobs: [], notes: [], working: [], verdicts: [] }])) }
-      : { generation: 'a', sourcePv, events: [], live: null, oldestKey: null, hasOlder: false, tasks: {}, ...(taskTurns ? { turns: taskTurns } : {}) };
+      : { generation: 'a', sourcePv, events, live: null, oldestKey: null, hasOlder: false, tasks: {}, ...(taskTurns ? { turns: taskTurns } : {}), ...(checklists[id] ? { checklist: checklists[id] } : {}) };
     const answer = () => resolve(failing.has(`${kind} ${id}`)
       ? new Response(JSON.stringify({ error: { code: 'unavailable', message: 'busy' } }), { status: 503, headers: { 'content-type': 'application/json' } })
       : new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } }));
@@ -74,23 +74,23 @@ test('a held view catches up when opened after a live update', async () => {
   expect(s.asked).toEqual([]);
 
   s.scheduler.opened('T1', true);
-  await eventually(() => expect(s.asked).toEqual(['view T1']));
+  await eventually(() => expect(s.asked).toEqual(['view T1', 'turn-index T1']));
 });
 
 test('opening while the feed reconnects reads the held work again, then treats it as current; a failed check leaves it standing', async () => {
   const s = screen();
   s.scheduler.opened('T1', true);
-  await eventually(() => expect(s.asked).toEqual(['view T1', 'files T1', 'history T1']));
+  await eventually(() => expect(s.asked).toEqual(['view T1', 'files T1', 'turn-index T1', 'history T1']));
   // With the feed live, a held read that matches the list is current: opening it reads nothing.
   s.scheduler.opened('T1', true);
   await new Promise(resolve => setTimeout(resolve, 10));
-  expect(s.asked).toHaveLength(3);
+  expect(s.asked).toHaveLength(4);
 
   // Back on the page the feed subscribes again. The held reads still match the retained list, but that list cannot be
   // called the latest until the new subscription is live, so opening the work reads it now.
   applyConnection({ state: 'connecting', failures: 0 });
   s.scheduler.opened('T1', true);
-  await eventually(() => expect(s.asked).toEqual(['view T1', 'files T1', 'history T1',
+  await eventually(() => expect(s.asked).toEqual(['view T1', 'files T1', 'turn-index T1', 'history T1',
     'view T1', 'files T1', 'history T1']));
   // A read received after the feed stopped being live was answered under this visit: opening it again reads nothing.
   const settled = () => eventually(() => expect([resources.taskView('/fixture', 'T1'), resources.taskFiles('/fixture', 'T1'), resources.history('/fixture', 'T1')]
@@ -98,7 +98,7 @@ test('opening while the feed reconnects reads the held work again, then treats i
   await settled();
   s.scheduler.opened('T1', true);
   await new Promise(resolve => setTimeout(resolve, 10));
-  expect(s.asked).toHaveLength(6);
+  expect(s.asked).toHaveLength(7);
 
   // A later return starts a new visit: what is already open on screen is read again, through the same recheck.
   applyConnection({ state: 'connecting', failures: 0, leftLiveAt: Date.now() });
@@ -124,7 +124,7 @@ test('opening while the feed reconnects reads the held work again, then treats i
 test('an answer from another server generation is discarded and the held detail stands', async () => {
   const s = screen();
   s.scheduler.opened('T1', true);
-  await eventually(() => expect(s.asked).toEqual(['view T1', 'files T1', 'history T1']));
+  await eventually(() => expect(s.asked).toEqual(['view T1', 'files T1', 'turn-index T1', 'history T1']));
   const key = resources.taskView('/fixture', 'T1').queryKey;
   await eventually(() => expect(s.client.getQueryState(key)?.status).toBe('success'));
   const held = s.client.getQueryData(key);
@@ -148,10 +148,10 @@ test('an unread review list issues no detail reads until a task is opened', asyn
   expect(s.asked).toEqual([]);
 
   s.scheduler.opened('T41', true);
-  await eventually(() => expect(s.asked).toEqual(['view T41', 'files T41', 'history T41']));
+  await eventually(() => expect(s.asked).toEqual(['view T41', 'files T41', 'turn-index T41', 'history T41']));
   raise(s.client, { T1: 3 });
   await new Promise(resolve => setTimeout(resolve, 0));
-  expect(s.asked).toEqual(['view T41', 'files T41', 'history T41']);
+  expect(s.asked).toEqual(['view T41', 'files T41', 'turn-index T41', 'history T41']);
 });
 
 test('opening a task on History prefetches newest worked turns in one batch while History is the selected pane', async () => {
@@ -203,4 +203,45 @@ test('opening a task on History prefetches newest worked turns in one batch whil
   s.scheduler.closed();
   expect(s.turnSignals.at(-1)?.aborted).toBe(true);
   s.answerAll();
+});
+
+test('a Task pointed at is read once, with what its History calls for, and opening it asks for nothing more', async () => {
+  const s = screen(plain, true, {}, { T1: 'c1', T2: 'c2' });
+  s.scheduler.ahead('T1', true);
+  await eventually(() => expect(s.asked).toEqual(['view T1', 'files T1', 'turn-index T1', 'history T1', 'checklist T1']));
+  s.scheduler.opened('T1', true);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(s.asked).toHaveLength(5);
+
+  // The pointer went on to another row before T2's History came: T2's reads stop.
+  s.hold(true);
+  s.scheduler.ahead('T2', true);
+  await eventually(() => expect(s.asked).toContain('history T2'));
+  s.scheduler.ahead('T3', true);
+  expect(s.client.getQueryState(resources.taskView('/fixture', 'T2').queryKey)?.fetchStatus).toBe('idle');
+  s.answerAll();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(s.asked).not.toContain('checklist T2');
+});
+
+test('the opened Task waits for the frames of its open report, no longer than the limit, and not again', async () => {
+  const s = screen(plain, true, {}, {}, historyFixture([{ id: 'e1', kind: 'question', open: true, summary: '![Screen](deliverable:D1@1)' }]));
+  const waiting = () => useFramesAwaited.getState().task;
+  s.failing.add('get null');
+  s.scheduler.opened('T1', true);
+  expect(waiting()).toBe('T1');
+  s.hold(true);
+  await eventually(() => expect(s.asked).toContain('get null'));
+  expect(waiting()).toBe('T1');
+  await eventually(() => expect(waiting()).toBeNull());
+  expect(s.pending).toHaveLength(1);
+
+  s.hold(false);
+  s.answerAll();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  s.scheduler.opened('T2', true);
+  expect(waiting()).toBe('T2');
+  await vi.waitFor(() => expect(waiting()).toBeNull(), { interval: 1, timeout: 200 });
+  s.scheduler.opened('T1', true);
+  expect(waiting()).toBeNull();
 });

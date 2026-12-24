@@ -32,15 +32,15 @@ export type RunResultState = z.infer<typeof runResultStateSchema>;
 /** A bounded display projection of the last complete agent stdout event. */
 export const runActivityKindSchema = z.enum(['output', 'tool_start', 'tool_end', 'message', 'result', 'error']);
 export { workCommandSchema, runWorkSchema, type WorkCommand } from './work-contract.js';
-export { workNameSchema, workLabelSchema, type WorkName, type WorkLabel } from './work-contract.js';
-export { rawDigestSchema, stepHeadSchema, type StepHead, runStepSchema, runStepsSchema, runStepKindSchema, RUN_STEP_LIMIT, RUN_STEP_TEXT_LIMIT, RUN_TOOL_ID_LIMIT,
+export { workLabelSchema, type WorkName, type WorkLabel } from './work-contract.js';
+export { type StepHead, runStepsSchema, RUN_STEP_LIMIT, RUN_STEP_TEXT_LIMIT, RUN_TOOL_ID_LIMIT,
   RUN_TOOL_NAME_LIMIT, RUN_NOTE_LIMIT, type RunStep, type RunStepKind, type RunStepLine } from './work-contract.js';
 export { latestStepOf, type RunStepPreview } from './work-contract.js';
-export { runStepsPageSchema, runStepEntrySchema, runStepDetailSchema, runStepTextSchema, RUN_STEPS_PAGE_LIMIT,
+export { runStepsPageSchema, runStepDetailSchema, RUN_STEPS_PAGE_LIMIT,
   RUN_STEP_FULL_TEXT_LIMIT, type RunStepsPage, type RunStepEntry, type RunStepDetail, type RunStepText } from './work-contract.js';
-export { stepJournalEntrySchema, stepTimeSourceSchema, stepFingerprintSchema, stepOutputSchema,
+export { stepJournalEntrySchema,
   type StepJournalEntry, type StepTimeSource, type StepFingerprint, type StepOutput } from './work-contract.js';
-export { clipRunText, previewRunLine, previewToolInput, toolInputText, toolInputDocument, toolInputParts, inputDocument, fullRunText, runOutputSize, toolResultText, toolArgumentText, type InputParts } from './work-preview.js';
+export { clipRunText, previewRunLine, previewToolInput, toolInputDocument, inputDocument, fullRunText, runOutputSize, toolResultText, toolArgumentText } from './work-preview.js';
 import { runWorkSchema, runStepsSchema, RUN_NOTE_LIMIT, RUN_TOOL_NAME_LIMIT } from './work-contract.js';
 import { runOutputSchema } from './run-output.js';
 export { runOutputSpeed, OUTPUT_WINDOW_SECONDS, SAMPLE_COUNT as OUTPUT_BARS, type RunOutput, type RunOutputSpeed } from './run-output.js';
@@ -238,21 +238,14 @@ export const runRoleSchema = z.enum(['owner', 'worker', 'coordinator', 'automati
 export type RunRole = z.infer<typeof runRoleSchema>;
 export const RUN_ROLE = runRoleSchema.enum;
 export const AUTOMATION_SDK_RUN_KINDS = ['agent', 'coordinator'] as const;
-export const AUTOMATION_REVIEW_RUN_KIND = 'review' as const;
-export const AUTOMATION_RUN_KINDS = [...AUTOMATION_SDK_RUN_KINDS, AUTOMATION_REVIEW_RUN_KIND] as const;
 export const automationSdkRunKindSchema = z.enum(AUTOMATION_SDK_RUN_KINDS);
-export type AutomationSdkRunKind = z.infer<typeof automationSdkRunKindSchema>;
-export const automationRunKindSchema = z.enum(AUTOMATION_RUN_KINDS);
-export type AutomationRunKind = z.infer<typeof automationRunKindSchema>;
 /**
- * Identity and hard time bounds for an automation AI call (`agent.run`, `coordinator.run`, or pre-enable `review`).
- * Three mutually exclusive ownership shapes:
+ * Identity and hard time bounds for an automation AI call (`agent.run` or `coordinator.run`).
+ * Two mutually exclusive ownership shapes:
  * - Saved automation run (`previewId: null`, `kind: 'agent' | 'coordinator'`): has both external `automationId` (`A<number>`),
  *   positive `runNumber`, and non-empty `operationId`.
  * - Preview (`previewId` non-empty, `runNumber: null`, `kind: 'agent' | 'coordinator'`): has `previewId` and `operationId`,
  *   with `automationId` set to `A<number>` when previewing a saved automation or `null` when previewing an unsaved draft.
- * - Pre-enable review (`kind: 'review'`): has `automationId`, with `runNumber`, `previewId`, `operationId`, and `projectId`
- *   all `null`. Access is refused by kind (not by `projectId: null`).
  * `automationId` stores the public external ID (`A<number>`) directly: `automations.external_id` is generated from
  * the immutable `number` column, matching how `runs.task_id` and `task_log` `origin.automationId` store external IDs.
  * `deadlineAt` is the call's overall absolute UTC ceiling (when `timeoutMs` is explicit, creation + `timeoutMs`
@@ -280,53 +273,34 @@ const automationPreviewRunIdFields = {
   runNumber: z.null(),
   previewId: z.string().min(1),
 };
-const automationReviewRunIdFields = {
-  automationId: automationIdSchema,
-  runNumber: z.null(),
-  previewId: z.null(),
-};
 export const automationRunMetaSchema = z.union([
   z.object({ ...automationLiveRunIdFields, ...automationSdkRunMetaCommon }).strict(),
   z.object({ ...automationPreviewRunIdFields, ...automationSdkRunMetaCommon }).strict(),
-  z.object({
-    ...automationReviewRunIdFields,
-    operationId: z.null(),
-    kind: z.literal(AUTOMATION_REVIEW_RUN_KIND),
-    projectId: z.null(),
-    deadlineAt: z.iso.datetime({ offset: true }),
-  }).strict(),
 ]);
 export const automationRunListMetaSchema = z.union([
   z.object({ ...automationLiveRunIdFields, kind: automationSdkRunKindSchema }).strict(),
   z.object({ ...automationPreviewRunIdFields, kind: automationSdkRunKindSchema }).strict(),
-  z.object({ ...automationReviewRunIdFields, kind: z.literal(AUTOMATION_REVIEW_RUN_KIND) }).strict(),
 ]);
 export type AutomationRunMeta = z.infer<typeof automationRunMetaSchema>;
 /**
  * Locale-neutral display key for an automation Run stored in host/machine snapshots:
- * `<automationId> review` for a pre-enable review, `<automationId> #<runNumber>` for a saved run,
- * `<automationId>` for a saved automation preview, or `""` for an unsaved preview.
+ * `<automationId> #<runNumber>` for a saved run, `<automationId>` for a saved automation preview,
+ * or `""` for an unsaved preview.
  * Readers render it through `formatAutomationRunTitle` in the viewer's language.
  */
-export function automationRunTitle(meta: Pick<AutomationRunMeta, 'automationId' | 'runNumber' | 'previewId' | 'kind'>): string {
-  if (meta.kind === 'review') return `${meta.automationId} review`;
+export function automationRunTitle(meta: Pick<AutomationRunMeta, 'automationId' | 'runNumber' | 'previewId'>): string {
   if (meta.previewId === null) return `${meta.automationId} #${meta.runNumber}`;
   return meta.automationId ?? '';
 }
 /**
  * Single owner turning an automation Run's locale-neutral title (`automationRunTitle`) into a localized display label:
- * distinguishes saved runs (`A1 #3`), pre-enable reviews (`A1 (review)`), saved automation previews (`A1 (preview)`),
- * and unsaved previews (`Automation preview`).
+ * distinguishes saved runs (`A1 #3`), saved automation previews (`A1 (preview)`), and unsaved previews (`Automation preview`).
  */
 export function formatAutomationRunTitle(
   title: string,
-  labels: { preview: string; previewFor: (automationId: string) => string; reviewFor: (automationId: string) => string },
+  labels: { preview: string; previewFor: (automationId: string) => string },
 ): string {
   if (!title) return labels.preview;
-  if (title.endsWith(' review')) {
-    const id = title.slice(0, -' review'.length);
-    if (automationIdSchema.safeParse(id).success) return labels.reviewFor(id);
-  }
   if (automationIdSchema.safeParse(title).success) return labels.previewFor(title);
   return title;
 }

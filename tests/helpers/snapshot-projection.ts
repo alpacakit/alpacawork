@@ -1,12 +1,13 @@
 /** Translate synthetic input facts to a reader; every screen rule is the production projection's. */
 import type { ControlTreeDTO, ProjectionVersion, HistoryWindowRequest } from '@alpacawork/contract/control';
-import { fieldCatalog, type TaskValues } from '@alpacawork/contract';
+import { fieldCatalog, scopedSettingDefaults, type TaskValues } from '@alpacawork/contract';
 import { record } from '../runs-fixtures.ts';
 import { bundle, FakeRecords } from './projection-read-fixture.ts';
 import { deriveTask } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
 import { createScreenAggregate } from '@alpacawork/backend/test-dist/receiver/screen-aggregate.js';
 import { aggregateFactsOf } from '@alpacawork/backend/test-dist/receiver/workspace-aggregate-facts.js';
-import { ProjectedHistory, projectedView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { ProjectedHistory } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { projectedView } from './projected-view.ts';
 import { composeRow, liveRow } from '@alpacawork/backend/test-dist/receiver/index-rows.js';
 import { ProjectedPages } from '@alpacawork/backend/test-dist/receiver/index-pages.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
@@ -48,7 +49,8 @@ export function snapshotFrame(tree: ControlTreeDTO, pv: ProjectionVersion): Publ
   for (const parent of new Set(items.map(item => item.task.meta.parentId)))
     if (parent && !items.some(item => item.task.id === parent)) items.push(bundle(parent));
   const records = new FakeRecords(items, pv);
-  records.seatSettings = () => seatSettings(readAgentsSettings(tree.root));
+  records.seatSettings = () => seatSettings(readAgentsSettings(tree.root),
+    { global: scopedSettingDefaults['limits.automatic_per_placement'], projects: {} });
   records.environment = () => tree;
   records.catalog = () => fieldCatalog(tree.fieldCatalog);
   records.schemaOf = (id?: string) => {

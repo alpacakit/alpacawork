@@ -1,30 +1,27 @@
 import { countUse } from '@/features/telemetry/count';
-import { useReadState } from '@/data/queries';
-import { useQueryClient } from '@tanstack/react-query';
-import { readerPresentation, subscribeReads } from '@/data/read-model';
 import { useServerTask, useTask } from '@/data/queries';
 import { coordinatorIntentSchema } from '@alpacawork/contract/coordinator';
 import { readerTurn } from '@/features/reader/submission';
 import { useSitting } from '@/features/reader/next-question';
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { Toaster } from "@/components/ui/toaster";
-import { useActionFocus } from './use-action-focus';
-import { notify, recordFailure } from "@/lib/notify";
-import { Button, HEAD_MARK, HEAD_MARK_GAP } from "@/components/ui/button";
+import { notify } from "@/lib/notify";
+import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { useCloseOnBack } from "@/lib/close-on-back";
-import { SurfaceDocument, useSurfaceDocument } from "@/lib/surface";
+import { SurfaceDocument } from "@/lib/surface";
 import { cn } from "@/lib/utils";
-import { useWorkspaceWritable, useWriteDisabled } from "@/data/queries";
+import { useWorkspaceWritable } from "@/data/queries";
 import { CoordinatorInput } from './CoordinatorInput';
 import { preloadLabelEditor, usePreloadLabelEditor } from './editor/DeferredLabelEditor';
 import { applyCoordinatorFocus, automationLeftDraft, closeInputDraft, focusCoordinator, observeInputDraft, useInputDraftKey, useInputDraftLocked, useInputDraftSelector } from './editor/draft';
 import type { AutomationBadge } from './editor/document';
 import { useAutomation } from '@/features/automations/home-data';
+import { useOpenedResult } from '@/features/automations/open';
 import { admitOutgoingIdentity, restoreReaderDraft, useOutbox } from './editor/outbox';
 import { useReaderSend } from './reader-send';
 import { composing, emptied } from './editor/lifecycle';
@@ -32,14 +29,13 @@ import { useBar } from '@/state/bar';
 import { PhoneSheet } from './PhoneSheet';
 import { useCoordinatorSkills } from './editor/skills';
 import { currentReader, subscribeCurrentReader, useCurrentReader, useViewStore } from "@/state/view-store";
-import { useFrameSelector } from "@/data/workspace-store";
 import { foldConversation, useConversation } from "./coordinator";
+import { useCoordinatorLaunch } from './coordinator-launch';
 import { useConversationReading } from "./read-boundary";
 import { scrollThreadToEnd, useThreadPosition } from './thread-position';
 import { ToLatest } from './ToLatest';
 import { MentionMarks } from "./parts";
-import { TaskActionSlot, conversationTool, markTool, useRowWords, useTaskActionSlot } from "./task-action-slot";
-import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { RowReturns, TaskActionSlot, conversationTool, markTool, useRowWords } from "./task-action-slot";
 import { ReplyReturn } from './ReplyReturn';
 import { ParkedReturn } from './ParkedReturn';
 import { ThreadQueue } from "./ThreadQueue";
@@ -52,25 +48,8 @@ import { usePageFlag } from "@/features/inbox/inbox-page";
 import { useFoldOnPressAway } from "./fold-on-press-away";
 import { COLUMN } from "@/features/reader/reading-column";
 import { BETWEEN, useFramePlacement, type PlacementMode } from "./use-frame-placement";
+import { COORDINATOR_COLUMN_SLOT, COORDINATOR_VIEWPORT_FOOT, COORDINATOR_VIEWPORT_FADE } from "@/components/ui/coordinator-frame";
 
-/** Column slot placing the coordinator input below LeftColumn's list. */
-export const COORDINATOR_COLUMN_SLOT = "relative col-start-1 row-start-2 mt-(--inbox-sp-2) min-w-0";
-/** Viewport foot anchor and solid ground for the phone coordinator input. */
-export const COORDINATOR_VIEWPORT_FOOT = "fixed inset-x-0 bottom-[var(--coordinator-viewport-foot,0px)] px-3 pb-[max(0.5rem,var(--screen-foot))] before:pointer-events-auto before:absolute before:inset-0 before:-z-10 before:bg-(--foot-ground) before:content-['']";
-/** Upward fade behind the folded phone coordinator controls so scrolled content blends into the foot ground. */
-export const COORDINATOR_VIEWPORT_FADE = "after:absolute after:inset-x-0 after:bottom-full after:-z-10 after:h-[calc(var(--height-control-md)+var(--foot-gap)*3)] after:bg-linear-to-b after:from-transparent after:to-(--foot-ground) after:to-70% after:content-['']";
-
-/**
- * The AI the conversation's next message goes to, as the server says it (`nextLaunch`: its coordinator AI stack, and the
- * row the conversation is on); null when no row can run. Chosen in the settings, never here.
- */
-function useCoordinatorLaunch() {
-  const read = useFrameSelector(data => data !== null);
-  const conversation = useConversation(state => state.conversation);
-  const next = conversation?.nextLaunch ?? null, ready = read && conversation !== null;
-  // The same object while it says the same: the input is not drawn again for each update the footer observes.
-  return useMemo(() => ({ next, ready }), [next, ready]);
-}
 const CoordinatorFooter = memo(function CoordinatorFooter() {
   const launch = useCoordinatorLaunch();
   // The input owns its draft. Typing must not commit the card's geometry, footer, or thread.
@@ -88,8 +67,8 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
   const conversation = useConversation(state => state.conversation);
   const selectedTask = useCurrentReader(reader => reader.task);
   // What the screen shows, on its two layers: the Task the panel shows or awaits, over the project in view (the list's).
-  // Nothing is shown before the address is read; then the panel's Task once its read presents it, the project once the
-  // index holds it. Until then nothing is observed, so a reload is not taken for the list showing every project, nor a
+  // Nothing is shown before the address is read; then the panel's Task and the project, once the
+  // index holds each. Until then nothing is observed, so a reload is not taken for the list showing every project, nor a
   // Task still awaited for the project behind it. The draft decides what an opening does (lifecycle.ts).
   const ready = useViewStore(state => state.navigationReady);
   // The reader moving on from a Task it was answered from (next-question's `retired`: to the next waiting Task, or to
@@ -100,14 +79,12 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
   const showing = useCurrentReader(reader => reader.address), panel = showing === answered ? null : showing;
   const automationId = useCurrentReader(reader => reader.automation?.id ?? null);
   const shownAutomation = useAutomation(automationId).data;
+  const openedResult = useOpenedResult(automationId);
   const project = useViewStore(state => state.project);
   const behind = useTask(project);
   const front = useTask(panel);
-  const client = useQueryClient(), root = JSON.parse(draftKey)[0] as string;
+  const root = JSON.parse(draftKey)[0] as string;
   const selectedServerTask = useServerTask(selectedTask);
-  const subscribePresentation = useCallback((changed: () => void) => subscribeReads(client, changed), [client]);
-  const presentation = useSyncExternalStore(subscribePresentation,
-    () => panel ? readerPresentation(client, root, panel).kind : 'absent');
   // The screen leaving a Task or automation, on either layer: the panel closing on it (its ×, Esc, Back, a swipe, the
   // address; a Task still being looked up is no close) or the reader moving on from it, or the project in view
   // changing from it. A move from one panel item to another, or a panel opening over the list, is an opening alone.
@@ -141,14 +118,14 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
     // A project the index does not hold yet is not known: the panel is observed alone meanwhile.
     if (automationId) {
       if (!ready || shownAutomation?.id !== automationId) return;
-      observeInputDraft(draftKey, { panel: { kind: 'automation', id: shownAutomation.id as AutomationBadge['id'], title: shownAutomation.name },
+      observeInputDraft(draftKey, { panel: { kind: 'automation', id: shownAutomation.id as AutomationBadge['id'], title: shownAutomation.name, run: openedResult },
         project: behind ? { id: behind.id, title: behind.title } : project ? undefined : null });
       return;
     }
-    if (!ready || panel && (!front || presentation === 'refused' || presentation === 'absent') || !panel && project && !behind) return;
+    if (!ready || panel && !front || !panel && project && !behind) return;
     observeInputDraft(draftKey, { panel: front ? { id: front.id, title: front.title } : null,
       project: behind ? { id: behind.id, title: behind.title } : project ? undefined : null });
-  }, [ready, panel, automationId, shownAutomation?.id, shownAutomation?.name, project, behind, front, selectedServerTask, presentation, root, draftKey, draftLocked, draftState.phase, draftState.seen,
+  }, [ready, panel, automationId, shownAutomation?.id, shownAutomation?.name, openedResult, project, behind, front, selectedServerTask, root, draftKey, draftLocked, draftState.phase, draftState.seen,
     draftState.seenProject, draftState.emptied, draftState.composing, revision, live, conversation?.id]);
 
   return <CoordinatorInput launch={launch} />;
@@ -156,19 +133,18 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
 
 /**
  * At the end of the conversation: the way back to a reply, a parked return, and the
- * task actions (TaskActionSlot). On a computer the actions say their words beside their marks while the foot has room
- * for all of them (else, and on a phone, they are marks alone).
+ * task actions (TaskActionSlot). One line while it holds them all, the actions giving up words first; a way back the
+ * line cannot hold whole stands above it (useRowWords).
  */
 function ThreadEnd({ area, active, phone }: { area: React.RefObject<HTMLDivElement | null>; active: boolean; phone: boolean }) {
   const row = useRef<HTMLDivElement>(null);
   const tools = useRef<HTMLDivElement>(null);
   useRowWords(row, tools, active, phone);
-  // One line in every state, at any width.
-  return <div ref={row} data-coordinator-end className="flex items-center gap-2 whitespace-nowrap p-(--foot-inset) narrow:pt-1 narrow:pl-2 [&:not(:has(button))]:hidden">
-    <ReplyReturn /><ParkedReturn />
+  return <div ref={row} data-coordinator-end className="flex items-center gap-2 whitespace-nowrap p-(--foot-inset) data-[row-split]:flex-wrap narrow:pt-1 narrow:pl-2 [&:not(:has(button))]:hidden">
     {active && <ToLatest area={area} />}
+    <RowReturns><ReplyReturn /><ParkedReturn /></RowReturns>
     <div ref={tools} className="ml-auto flex min-w-0 items-center justify-end gap-2">
-      {active && <TaskActionSlot inThread />}
+      {active && <TaskActionSlot />}
     </div>
   </div>;
 }
@@ -177,13 +153,12 @@ function ThreadEnd({ area, active, phone }: { area: React.RefObject<HTMLDivEleme
  * A conversation surface is its area (its head over its thread) over its foot. The head holds the pane's own controls
  * at its right end; the foot holds the end row's tools at the right, and on a phone the sheet's own (SheetControls) at
  * the left. Lower than both, the thread gives way first and the foot stays whole, with what closes the surface. The
- * foot's inset equals the pane's corner radius minus the tool's corner radius (--foot-inset = --radius-pane - --foot-tool-r,
- * defaulting to half a round 36px tool = 18px) so controls sit concentric with the outer corner. What passes under the
- * head or the foot fades (parts.css pane-head-fade, pane-foot-fade). The end row's tools say their words on a computer
+ * foot's inset is the pane's corner less a control's (--foot-inset), so controls sit concentric with the outer corner.
+ * What passes under the head or the foot fades (parts.css pane-head-fade, pane-foot-fade). The end row's tools say their words on a computer
  * while they fit (ThreadEnd).
  */
 const AREA_UNDER_HEAD = "relative flex min-h-5 flex-1 flex-col [&>[data-card-scroll]]:min-h-0";
-const PANE_FOOT = "pane-foot-fade flex flex-none items-end [--foot-inset:calc(var(--radius-pane)-var(--foot-tool-r,var(--spacing)*4.5))]";
+const PANE_FOOT = "pane-foot-fade flex flex-none items-end [--foot-inset:calc(var(--radius-surface)-var(--radius-control))]";
 const END_ROW = "min-w-0 flex-1";
 /**
  * What scrolls in a conversation surface, and the height of its head (--pane-head): 32px on a phone, only its grip, tall
@@ -212,17 +187,16 @@ const HEAD_ROW = "pointer-events-none absolute inset-x-2 top-2 flex items-center
 
 /**
  * The pane's own controls, at the head row's right end: each circle 8px inside the pane's top and side as the input's
- * round action is, so the last one shares its corner's centre (tokens.css --radius-pane). They are the reader's frame
- * buttons' face and room (HEAD_MARK, HEAD_MARK_GAP): a mark alone, no ground until pointed at.
+ * round action is. They are the reader's frame buttons' face and room (icon buttons, HEAD_MARK_GAP): a mark alone, no
+ * ground until pointed at.
  */
 function HeadControls({ children }: { children: React.ReactNode }) {
   return <div data-coordinator-pane-controls className={cn("pointer-events-auto flex flex-none items-center", HEAD_MARK_GAP)}>{children}</div>;
 }
 
-function HeadButton({ icon, label, title = label, pressed, expanded, onPress, ...data }: { icon: IconName; label: string; title?: string; pressed?: boolean;
+function HeadButton({ icon, label, title = label, expanded, onPress, ...data }: { icon: IconName; label: string; title?: string;
   expanded?: boolean; onPress: () => void; [data: `data-${string}`]: unknown }) {
-  return <Button variant="ghost" size="icon" {...data} aria-pressed={pressed} aria-expanded={expanded} aria-label={label} title={title} onClick={onPress}
-    className={HEAD_MARK}><Icon name={icon} /></Button>;
+  return <Button variant="quiet" size="icon" {...data} aria-expanded={expanded} aria-label={label} title={title} onClick={onPress}><Icon name={icon} /></Button>;
 }
 
 /** What folds the conversation into its input: ∨ where the input is under it, ∧ where it is over it. */
@@ -246,7 +220,7 @@ function PaneHeadControls({ popOut, maximize }: { popOut?: () => void; maximize:
   <HeadControls>
     {popOut && <HeadButton data-coordinator-pop-out icon="popOut" label={t("coordinatorCard.popOut")} title={t("coordinatorCard.popOutHint")} onPress={popOut} />}
     <HeadButton data-coordinator-maximize icon={maximized ? "minimize" : "maximize"} label={t(maximized ? "coordinatorCard.restore" : "coordinatorCard.maximize")}
-      pressed={maximized} onPress={() => { if (!maximized) countUse('coord.max'); maximize.toggle(); }} />
+      onPress={() => { if (!maximized) countUse('coord.max'); maximize.toggle(); }} />
     <HeadButton data-coordinator-fold icon="down" label={fold.label} title={fold.title} expanded onPress={fold.press} />
   </HeadControls>
   </div>;
@@ -263,12 +237,12 @@ function SheetControls() {
   const { t } = useTranslation("ui");
   const fold = useFold(true);
   return <div data-coordinator-pane-controls className="flex flex-none items-center gap-2 pb-(--foot-inset) pl-(--foot-inset)">
-    {/* Two marks wide, so a thumb finds it, and of the round tools' own edge and ground beside them; its two lines, the
-        place-to-hold sign, a step softer than their marks, as it is no press. Held (the sheet in the hand, from anywhere),
-        it takes the pressed step, so the hand sees it has it. The foot stays under the finger, so it sizes the sheet twice
-        the finger's way (data-grab-gain). */}
+    {/* Wider than a mark, so a thumb finds it, yet narrow enough that a Task's actions fit beside it on a 360px phone;
+        of the other tools' own edge and ground; its two lines, the place-to-hold sign, a step softer than their marks,
+        as it is no press. Held (the sheet in the hand, from anywhere), it takes the pressed step, so the hand sees it has
+        it. The foot stays under the finger, so it sizes the sheet twice the finger's way (data-grab-gain). */}
     <span data-coordinator-size-area data-card-grab data-sheet-tip aria-hidden="true" title={t("coordinatorCard.heightHint")}
-      className={cn(conversationTool, "w-20 cursor-ns-resize touch-none justify-center px-0 text-soft transition-colors duration-100 [[data-sheet-sizing]_&]:border-press-line [[data-sheet-sizing]_&]:bg-press [[data-sheet-sizing]_&]:text-ink")}><Icon name="dragHandle" className="size-7" /></span>
+      className={cn(conversationTool, "w-14 cursor-ns-resize touch-none justify-center px-0 text-soft [[data-sheet-sizing]_&]:border-press-line [[data-sheet-sizing]_&]:bg-press [[data-sheet-sizing]_&]:text-ink")}><Icon name="dragHandle" className="size-7" /></span>
     <button type="button" data-coordinator-fold aria-label={fold.label} title={fold.title} aria-expanded onClick={fold.press}
       className={cn(conversationTool, markTool)}><Icon name="down" className="size-4" /></button>
   </div>;
@@ -314,10 +288,8 @@ function Card({ column, foldedAccessory }: CardProps) {
   const mode: PlacementMode = column ? "flow" : "viewport";
   const ceiling = useBar(state => mode === "viewport" ? 8 + state.height : 12);
   const retryIds = useRef(new Map<string, { conversationId: string; id: string }>());
-  const disabled = useWriteDisabled();
   const canWrite = useWorkspaceWritable() && conversationId !== null;
   const launch = useCoordinatorLaunch();
-  const engaged = useConversation(state => state.engaged);
   const catalog = useCoordinatorSkills(launch.next?.agent ?? '');
   const card = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null), entrance = useRef<HTMLDivElement>(null), ground = useRef<HTMLDivElement>(null);
   const [own, setOwn] = useState<Window | null>(null);
@@ -465,7 +437,7 @@ function Card({ column, foldedAccessory }: CardProps) {
       retryIds.current.set(retryKey, again);
     }
     scrollThreadToEnd(drawn.body);
-    try { await useConversation.getState().ask({ conversationId: again.conversationId, id: again.id, retryOf: turn.id, text: turn.ask, ...(turn.automation ? { automation: turn.automation } : {}), attachments: [],
+    try { await useConversation.getState().ask({ conversationId: again.conversationId, id: again.id, retryOf: turn.id, text: turn.ask, ...(turn.automation ? { automation: turn.automation } : {}), ...(turn.automationRun ? { automationRun: turn.automationRun } : {}), attachments: [],
       ...(turn.replyTo ? { replyTo: turn.replyTo.id } : {}), ...(intent?.success ? { intent: intent.data } : {}), ...(turn.answers ? { answers: turn.answers.map(({ task, question }) => ({ task, question })) } : {}) }); }
     // Pressed again, it goes under the same ID (a lost answer is said as unknown, not as this; lib/notify.ts failure).
     catch (error) { notify.failure(error, { about: "coordinator retry", from: "coordinator", text: t("coordinatorCard.sendFailed") }); }
@@ -508,17 +480,17 @@ function Card({ column, foldedAccessory }: CardProps) {
         ? (folded ? undefined : { display: "none" })
         : { display: folded ? undefined : "none", left: "var(--coordinator-left, 12px)", top: ceiling,
           bottom: `calc(var(--coordinator-input-top, 0px) + ${BETWEEN}px)`, width: "var(--coordinator-width, 440px)" }}>
-      <div ref={foldRow} data-coordinator-fold-row className="pointer-events-none absolute inset-x-0 bottom-0 flex h-9 items-center gap-2 whitespace-nowrap">
+      <div ref={foldRow} data-coordinator-fold-row className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 whitespace-nowrap text-sm data-[row-split]:flex-wrap">
         <LastWordsPill style={{}} />
         {folded && !soon && <ThreadQueue area={entrance} />}
-        {folded && !soon && <ParkedReturn folded />}
+        {folded && !soon && <RowReturns><ParkedReturn folded /></RowReturns>}
         {folded && foldedAccessory}
         {folded && <TaskActionSlot ref={foldTools} className="ml-auto" />}
       </div>
     </div>
     {last && <MentionMarks text={`${last.ask}\n${last.answer ?? ""}`} />}
     {own ? createPortal(<div data-coordinator-card data-inbox-controls data-coordinator-own-window aria-label={t("coordinatorCard.title")}
-      className="flex h-dvh flex-col bg-raised text-base text-ink">
+      className="flex h-dvh flex-col surface-raised text-base text-ink">
       <div className="flex min-h-0 flex-1 flex-col">
         <div ref={holdArea} className="relative flex min-h-0 flex-1 flex-col [&>[data-card-scroll]]:min-h-0">
           <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]", NO_HEAD)}><div ref={drawn.holdBody} /></div>
@@ -533,7 +505,7 @@ function Card({ column, foldedAccessory }: CardProps) {
         // The input's frame, or its one line, floats by itself (its own edge and shadow). On a computer it lives in
         // LeftColumn's grid flow with no band round it; what scrolls shows round it and passes behind it. On a phone
         // it stands across the screen's foot on the ground of what it stands over (--foot-ground), from its top down.
-        className={cn("pointer-events-none z-(--layer-coordinator-input) flex flex-col text-base text-ink *:pointer-events-auto [&_[data-one-input-area]]:border-0 [&_[data-one-input-area]]:bg-transparent [&_[data-one-input-area]]:p-0 [&_[data-composer-frame]]:shadow-float",
+        className={cn("pointer-events-none z-(--layer-coordinator-input) flex flex-col text-base text-ink *:pointer-events-auto [&_[data-one-input-area]]:border-0 [&_[data-one-input-area]]:bg-transparent [&_[data-one-input-area]]:p-0",
           mode === "viewport"
             ? cn(COORDINATOR_VIEWPORT_FOOT,
               // The folded conversation's one line floats over what scrolls: that fades into the foot's ground
@@ -545,24 +517,24 @@ function Card({ column, foldedAccessory }: CardProps) {
       </div>
       {/* The conversation: a surface of its own over the input, with room between them and nothing round it. On a phone
           the input's ground (--foot-ground) lies under its foot too, from the screen's foot up to where its corners have
-          turned (no pane's corner is larger than --radius-pane): its edge and its shadow are drawn whole on that ground,
+          turned (no pane's corner is larger than --radius-surface): its edge and its shadow are drawn whole on that ground,
           and what scrolls shows neither between it and the input nor round its corners. The ground is laid under the
           conversation, never over it: laid over, a start a fraction of a pixel off covered its foot line. */}
       {shown && (mode === "viewport" ? <><div ref={ground} data-coordinator-ground aria-hidden="true" className="fixed inset-x-0 bottom-0 z-(--layer-coordinator) bg-(--foot-ground)"
-        style={{ bottom: footSize.offset, height: `calc(${footSize.below}px + var(--radius-pane))` }} />
+        style={{ bottom: footSize.offset, height: `calc(${footSize.below}px + var(--radius-surface))` }} />
       <PhoneSheet ref={panel} data-coordinator-panel data-coordinator-phone role="dialog" aria-label={t("coordinatorCard.title")} label={t("coordinatorCard.height")}
         below={footSize.below} footOffset={footSize.offset} room={footSize.room} expanded={expanded} onLetGo={() => useConversation.getState().setExpanded(false)}
-        className={cn("inset-x-3 z-(--layer-coordinator) origin-bottom rounded-pane border-hairline border-lit-line bg-raised text-base text-ink shadow-float", HEAD_GRIP_ONLY)}>
+        className={cn("[--surface-edge:1px] inset-x-(--list-line) z-(--layer-coordinator) origin-bottom rounded-surface border-hairline border-lit-line surface-raised text-base text-ink shadow-float", HEAD_GRIP_ONLY)}>
         <div ref={holdArea} className={cn(AREA_UNDER_HEAD, "min-h-(--pane-head)")}>
           <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]")}><PanelHead /><div ref={drawn.holdBody} /></div>
         </div>
         <div data-card-grab data-grab-gain="2" className={cn(PANE_FOOT, "touch-none")}><SheetControls /><div ref={drawn.holdEnd} className={END_ROW} /></div>
       </PhoneSheet></> : column && <div ref={attachPanel} role="dialog" aria-label={t("coordinatorCard.title")} data-coordinator-panel
         inert={!expanded}
-        className={cn("relative col-start-1 row-start-1 z-(--layer-coordinator) flex min-h-0 w-full self-end origin-bottom flex-col text-base text-ink transition-opacity duration-150", !expanded && "pointer-events-none")}>
+        className={cn("relative col-start-1 row-start-1 z-(--layer-coordinator) flex min-h-0 w-full self-end origin-bottom flex-col text-base text-ink transition-opacity duration-(--motion-fast)", !expanded && "pointer-events-none")}>
         {expanded && column.chatEdge}
         {/* The surface owns a scrolling body and a fixed end row; its still copy keeps the same structure. */}
-        <div data-coordinator-surface className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-pane border-hairline border-lit-line bg-raised shadow-float">
+        <div data-coordinator-surface className="[--surface-edge:1px] flex min-h-0 flex-1 flex-col overflow-hidden rounded-surface border-hairline border-lit-line surface-raised shadow-float">
           <div ref={holdArea} className={AREA_UNDER_HEAD}>
             <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]", HEAD_WITH_CONTROLS)}><div data-card-content><PanelHead><PaneHeadControls maximize={column.maximize} popOut={documentPip() ? () => void popOut() : undefined} /></PanelHead><div ref={drawn.holdBody} /></div></div>
           </div>

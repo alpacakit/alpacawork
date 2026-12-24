@@ -11,12 +11,16 @@ import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle
 import {
   appendBundleSignal, bundleAutomationView, enqueueBundleRun, pruneBundleHistory, settleBundleRun,
 } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
+import { workspaceDay } from '@alpacawork/backend/test-dist/automations/bundle-operation-ledger.js';
 import { bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import {
-  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, updateBundleReview, type BundleAutomation,
+  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, readBundleAutomation, type BundleAutomation,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { automationNotices } from '@alpacawork/backend/test-dist/automations/push.js';
+import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
+import { callerWorkspace } from './coordinator-caller.fixture.ts';
 import { assignResponsible } from './helpers/control-fixture.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 
@@ -36,7 +40,7 @@ async function fixture(t: TestContext, options: { destinations?: string[] } = {}
   }]);
   const write = <T>(work: (db: DatabaseSync) => T) => bundleNowWrite(root, work);
   const create = (db: DatabaseSync, name: string) =>
-    createBundleAutomation(db, project, name, prepared, human, '2025-12-31T00:00:00Z').automation;
+    createBundleAutomation(db, project, name, prepared, human, '2025-12-31T00:00:00Z', 'Synthetic setup').automation;
   return { root, project, write, create };
 }
 
@@ -58,7 +62,7 @@ test('enabling names the same missing destinations shown before enabling', async
   assert.equal(automations.find(row => row.id === draft.id)?.latest.hasDestinations, true);
   await assert.rejects(
     async () => bundleCommands['automation/enable'].run(root, {
-      automation: draft.id, expectedHash: draft.hash, acknowledgeReview: true,
+      automation: draft.id, expectedHash: draft.hash, reason: 'Synthetic enable',
     }, context),
     error => {
       const result = errorBody(error).error;
@@ -83,9 +87,7 @@ test('the overview summarizes an earlier failure and leaves its payload to the r
   const result = { status: 503, body: 'Synthetic response', detail: nested(65) };
   const { id, number } = await write(db => {
     const draft = create(db, 'Synthetic delivery');
-    updateBundleReview(db, draft, draft.latest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null,
-      at: now.toISOString(), acknowledged: null });
-    const a = bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, human, now);
+    const a = bundleLifecycle(db, root, draft, { kind: 'enabled' }, 'Synthetic setup', human, now);
     const failedAt = '2026-01-08T12:00:01.000Z';
     const failed = admit(db, a, 'failure', failedAt);
     db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)
@@ -127,8 +129,9 @@ test('shared automation reads show only execution evidence from the caller’s p
         /** Record a synthetic result. */
         export function run() { return { summary: 'Recorded' }; }
       ` }]);
-      const draft = createBundleAutomation(db, owner, name, version, { kind: 'system' }, at).automation;
-      return bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, { kind: 'system' }, start);
+      const reason = systemChangeReason('synthetic_setup');
+      const draft = createBundleAutomation(db, owner, name, version, { kind: 'system' }, at, reason).automation;
+      return bundleLifecycle(db, root, draft, { kind: 'enabled' }, reason, { kind: 'system' }, start);
     }
     const a = create(null, 'Shared task automation', "{ event: 'task.state_changed', where: { to: 'done' } }");
     const record = (taskId: string, number: number, state: 'done' | 'failed') => {
@@ -140,7 +143,7 @@ test('shared automation reads show only execution evidence from the caller’s p
       }, 'live', time);
       settleBundleRun(db, a, run.number, time, { state, report: `Report ${number}`,
         ...(state === 'failed' ? { reason: 'Nested failure', error: { code: null, message: 'Nested failure', file: null, line: null } }
-          : { notify: true as const }) });
+          : {}) });
       return run.number;
     };
     const ownRun = record(own.id, 1, 'done'), foreignRun = record(foreign, 2, 'failed');
@@ -170,7 +173,7 @@ test('shared automation reads show only execution evidence from the caller’s p
   assert.equal(ownView.day.tasks, 1);
   assert.equal(ownView.week.matched, 1);
   assert.equal(ownView.week.done, 1);
-  assert.deepEqual(ownView.week.operations, ['notify']);
+  assert.deepEqual(ownView.week.operations, ['report']);
   assert.equal(ownView.stats, null);
   assert.equal(overview(person).stats?.calls, 2);
   assert.equal(overview(person).day.tasks, 2);
@@ -204,9 +207,7 @@ test('weekly counts use local days and count runs independently of trials and fo
   const { root, write, create } = await fixture(t);
   const week = await write(db => {
     const draft = create(db, 'Weekly signal totals');
-    updateBundleReview(db, draft, draft.latest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null,
-      at: '2025-12-31T00:00:00.000Z', acknowledged: null });
-    const a = bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, human, when('2025-12-31T00:00:00Z'));
+    const a = bundleLifecycle(db, root, draft, { kind: 'enabled' }, 'Synthetic setup', human, when('2025-12-31T00:00:00Z'));
     const start = (number: number, date: string) =>
       db.prepare('UPDATE automation_runs SET run_started_at=? WHERE automation_id=? AND number=?')
         .run(when(date).toISOString(), a.uuid, number);
@@ -279,6 +280,41 @@ test('the all-automation runs command pages by time with stable ties', async t =
   assert.deepEqual(page(filtered.nextCursor, { under: project, ids: second.id }).runs.map(run => run.number), [1]);
 });
 
+test('the runs of a task are those its events started and those that made or asked it, the tasks below it included', async t => {
+  const flow = await taskFlow(t);
+  const { root, project } = flow;
+  const parent = await flow.task('Parent task'), child = await flow.plan('Child task', { parentId: parent.id });
+  const other = await flow.task('Other task');
+  const prepared = prepareAutomationVersion(root, [{ path: 'main.ts', source: `
+    export const config = { on: { event: 'task.state_changed', where: { to: 'done' } }, timezone: 'UTC', limits: { perDay: 9 } };
+    /** Record a synthetic result. */
+    export function run() { return { summary: 'Recorded' }; }
+  ` }]);
+  const automation = await bundleNowWrite(root, db => {
+    const a = createBundleAutomation(db, project, 'Task automation', prepared, human, '2025-12-31T00:00:00Z', 'Synthetic setup').automation;
+    for (const [index, task] of [parent.id, child, other.id].entries()) {
+      const at = new Date(now.getTime() + index * 1000);
+      enqueueBundleRun(db, a, a.latest, { kind: 'task.state_changed', ref: task, at: at.toISOString(), manual: false,
+        from: 'doing', to: 'done', task: { id: task, title: '', state: 'done', userRequested: true, origin: null }, title: '',
+        description: '', descriptionTruncated: false }, 'live', at);
+    }
+    admit(db, a, 'made a task', '2026-01-08T13:00:00Z');
+    const asked = admit(db, a, 'asked a task', '2026-01-08T14:00:00Z');
+    db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
+      VALUES('asked-by-automation',?,?,1,'synthetic','continue','Do the work','instruction',?,'2026-01-08T14:00:00Z','recorded_unconfirmed')`)
+      .run(other.id, other.placementId, JSON.stringify({ kind: 'automation', automationId: a.id, runNumber: asked.number }));
+    return a;
+  });
+  const made = withControlWrite(root, tx => ControlTaskCommands.createAutomationTask(tx, { project, title: 'Made task', awaitReview: false,
+    origin: { automationId: automation.id, revision: automation.revision, runNumber: 4, digest: automation.latest, name: automation.name } }));
+  const of = (taskTree: string) => automationProgramRunsViewSchema.parse(
+    bundleCommands['automation/run/list'].run(root, { taskTree }, { actor: human, caller: () => human })).runs.map(run => run.number);
+  assert.deepEqual(of(parent.id), [2, 1]);
+  assert.deepEqual(of(child), [2]);
+  assert.deepEqual(of(made.id), [4]);
+  assert.deepEqual(of(other.id), [5, 3]);
+});
+
 test('the directory checkpoint returns changed rows and deletions, with a full read after an unknown write', async t => {
   const { root, write, create } = await fixture(t);
   const journal = keepControlChanges(root);
@@ -289,12 +325,12 @@ test('the directory checkpoint returns changed rows and deletions, with a full r
   const original = read();
   assert.ok(original.cursor);
   assert.deepEqual(original.automations.map(automation => automation.id), [first.id, second.id]);
-  assert.deepEqual(read(original.cursor), { automations: [], removed: [], cursor: original.cursor });
+  assert.deepEqual(read(original.cursor), { automations: [], aiLimit: null, removed: [], cursor: original.cursor });
 
   await write(db => {
     admit(db, first, 'recorded', '2026-01-08T03:00:00Z');
     touch(db, { kind: 'task', id: 'T1' });
-    bundleLifecycle(db, root, second, { kind: 'deleted' }, human, now);
+    bundleLifecycle(db, root, second, { kind: 'deleted' }, 'Synthetic delete', human, now);
   });
   const changed = read(original.cursor);
   assert.deepEqual(changed.automations.map(automation => [automation.id, automation.lastRun?.number]), [[first.id, 1]]);
@@ -310,7 +346,7 @@ test('the directory checkpoint returns changed rows and deletions, with a full r
 
 test('automation stats aggregate live runs, agent.run tokens, and descendant task runs, and refresh when a descendant run finishes', async t => {
   const flow = await taskFlow(t);
-  const { root, project, store, plan, task, request } = flow;
+  const { root, project, store, task, request } = flow;
   const journal = keepControlChanges(root);
   t.after(journal.close);
   const prepared = prepareAutomationVersion(root, [{
@@ -321,10 +357,8 @@ test('automation stats aggregate live runs, agent.run tokens, and descendant tas
     `,
   }]);
   const a = await bundleNowWrite(root, db => {
-    const draft = createBundleAutomation(db, project, 'Stats target', prepared, human, '2025-12-31T00:00:00Z').automation;
-    updateBundleReview(db, draft, draft.latest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null,
-      at: '2025-12-31T00:00:00.000Z', acknowledged: null });
-    const live = bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, human, when('2025-12-31T00:00:00Z'));
+    const draft = createBundleAutomation(db, project, 'Stats target', prepared, human, '2025-12-31T00:00:00Z', 'Synthetic setup').automation;
+    const live = bundleLifecycle(db, root, draft, { kind: 'enabled' }, 'Synthetic setup', human, when('2025-12-31T00:00:00Z'));
 
     // 1. Live done run (5s own duration) + live agent.run (100 in + 50 out = 150 tokens) + trial/preview agent.run (ignored)
     const run1 = admit(db, live, 'live-1', '2026-01-08T01:00:00Z');
@@ -416,4 +450,130 @@ test('automation stats aggregate live runs, agent.run tokens, and descendant tas
   // 5. Pruning old automation runs never shrinks canonical cumulative stats
   await bundleNowWrite(root, db => pruneBundleHistory(db, when('2026-06-01T00:00:00Z')));
   assert.deepEqual(readOne().stats, { calls: 3, durationMs: 24_000, tokens: 1_350 });
+});
+
+test('a result is listed until opened, and only an urgent one the person has not opened yet notifies', async t => {
+  const { root, project, write, create } = await fixture(t);
+  const context = { actor: human, caller: () => human };
+  let minute = 0;
+  const settle = (id: string, outcome: Partial<Parameters<typeof settleBundleRun>[4]>, mode: 'live' | 'trial' = 'live') => write(db => {
+    const at = `2026-01-08T12:${String(++minute).padStart(2, '0')}:00Z`, automation = readBundleAutomation(db, id);
+    const { number } = admit(db, automation, `result-${minute}`, at, mode);
+    settleBundleRun(db, automation, number, when(at), { state: 'done', summary: `Result ${number}`, ...outcome });
+    return number;
+  });
+  const { id } = await write(db => bundleLifecycle(db, root, create(db, 'Synthetic results'), { kind: 'enabled' }, 'Synthetic setup', human, now));
+  const read = () => automationProgramViewResultSchema.parse(bundleCommands['automation/get'].run(root, { automation: id }, context)).automation;
+  const delivery = (number: number) => automationProgramRunViewSchema.parse(
+    bundleCommands['automation/run/get'].run(root, { automation: id, number }, context)).run.delivery;
+  const notified = () => write(db => automationNotices(db, 'en').map(item => item.payload.url));
+  const url = (number: number) => `/?automation=${id}&automationTab=log&automationRun=${number}`;
+  const open = (number: number) => bundleCommands['automation/result/read'].run(root, { automation: id, number }, context);
+  const choose = (choice: 'urgent' | 'list' | 'history') => bundleCommands['automation/result/set'].run(root, { automation: id, choice }, context);
+  const { hash } = read();
+
+  // Nothing to read: a summary alone, a trial and a failure stay in the history.
+  for (const [outcome, mode] of [[{}, 'live'], [{ report: 'Body', notify: true }, 'trial'],
+    [{ state: 'failed', kind: 'program_failed', report: 'Body', notify: true }, 'live']] as const) {
+    assert.equal(delivery(await settle(id, outcome, mode)), null);
+  }
+  assert.deepEqual(read().results, { choice: 'urgent', unread: 0, latest: null });
+
+  const report = await settle(id, { report: 'Body' });
+  assert.equal(delivery(report), 'list');
+  assert.deepEqual([read().results.unread, read().results.latest?.run], [1, report]);
+
+  const first = await settle(id, { notify: true }), second = await settle(id, { notify: true });
+  assert.equal(delivery(first), 'urgent');
+  assert.deepEqual([read().results.unread, read().results.latest?.run], [3, second]);
+  assert.deepEqual((await notified()).filter(item => item.includes('automationRun')), [url(first)]);
+  await open(second);
+  assert.equal(read().results.unread, 0);
+  assert.deepEqual((await notified()).filter(item => item.includes('automationRun')), []);
+  await open(report);
+  assert.equal(read().results.unread, 0, 'opening an older result does not make a newer one unread');
+
+  await choose('list');
+  await settle(id, { notify: true });
+  assert.equal(read().results.unread, 1);
+  assert.deepEqual((await notified()).filter(item => item.includes('automationRun')), []);
+  await choose('history');
+  assert.deepEqual([read().results.unread, read().results.latest], [0, null]);
+  await choose('urgent');
+  assert.equal(read().results.unread, 0, 'results that came while kept off the list are not news');
+  assert.equal(read().hash, hash, 'reading and choosing do not disturb an edit in progress');
+
+  // A task that was only created has no work under way that would end in a review, so the run still tells its own result.
+  const at = '2026-01-08T13:00:00Z';
+  const number = await write(db => admit(db, readBundleAutomation(db, id), 'created-only', at).number);
+  const made = withControlWrite(root, tx => ControlTaskCommands.createAutomationTask(tx, { project, title: 'To review', awaitReview: true,
+    origin: { automationId: id, revision: 1, runNumber: number, digest: read().latest.digest, name: 'Synthetic results' } }));
+  await write(db => settleBundleRun(db, readBundleAutomation(db, id), number, when(at), { state: 'done', notify: true }));
+  assert.equal(delivery(number), 'urgent');
+  assert.deepEqual(read().results.latest?.tasks, [{ id: made.id, title: 'To review', state: 'todo' }]);
+});
+
+test('the list says the workspace has used up its AI calls for the day, also to a reader who asks only for what changed', async t => {
+  const { root, write } = await fixture(t);
+  const journal = keepControlChanges(root);
+  t.after(journal.close);
+  const context = { actor: human, caller: () => human };
+  const list = (cursor?: string) => automationProgramListResultSchema.parse(bundleCommands['automation/list'].run(root, { cursor }, context));
+  const at = new Date();
+  const call = (from: number, to: number) => write(db => {
+    const add = db.prepare(`INSERT INTO automation_operations(id,ordinal,name,at,local_day,workspace_day,outcome,call_id)
+      VALUES (?,1,'agent.run',?,?,?,'done',?)`);
+    for (let n = from; n <= to; n++) add.run(`call-${n}`, at.toISOString(), workspaceDay(at), workspaceDay(at), `call-${n}`);
+  });
+  await call(1, 199);
+  const before = list();
+  assert.equal(before.aiLimit, null);
+  await call(200, 200);
+  const { aiLimit } = list(before.cursor);
+  assert.equal(aiLimit?.calls, 200);
+  assert.equal(workspaceDay(when(aiLimit!.until)) > workspaceDay(at), true);
+});
+
+test('a task created from a follow-up on a result is news of the automation and listed with that result, to a reader of the task\'s project', async t => {
+  const w = callerWorkspace(t), { root, project } = w;
+  const prepared = prepareAutomationVersion(root, [{ path: 'main.ts', source: `
+    export const config = { on: { event: 'signal' }, timezone: 'UTC', limits: { perDay: 5 } };
+    /** Record a synthetic result. */
+    export function run() { return { summary: 'Recorded' }; }
+  ` }]);
+  const [id, asked] = await bundleNowWrite(root, db => {
+    const draft = createBundleAutomation(db, project, 'Synthetic digest', prepared, human, '2025-12-31T00:00:00Z', 'Synthetic setup').automation;
+    const automation = bundleLifecycle(db, root, draft, { kind: 'enabled' }, 'Synthetic setup', human, now);
+    return [draft.id, ...['2026-01-08T12:01:00Z', '2026-01-08T12:02:00Z'].map(at => {
+      const { number } = admit(db, automation, at, at);
+      settleBundleRun(db, automation, number, when(at), { state: 'done', report: 'Body' });
+      return number;
+    })] as const;
+  });
+  const context = { actor: human, caller: () => human };
+  const results = (reader: Parameters<typeof bundleCommands['automation/run/list']['run']>[2] = context) => automationProgramRunsViewSchema.parse(
+    bundleCommands['automation/run/list'].run(root, { automation: id }, reader)).runs.map(run => [run.number, run.tasks]);
+  const say = async (title: string, about: { automation: string; automationRun?: number }, parentId = project) => {
+    const { conversation, requestId } = w.screenRun({ words: title, session: null, running: false, about });
+    const commands = new ControlTaskCommands(root, { kind: 'main', provider: 'screen', conversationId: conversation, message: requestId });
+    return (await commands.create({ parentId, userRequested: true, tasks: [{ title }] })).tasks[0]!;
+  };
+  const journal = keepControlChanges(root);
+  t.after(journal.close);
+  const list = (cursor?: string) => automationProgramListResultSchema.parse(bundleCommands['automation/list'].run(root, { cursor }, context));
+  const { cursor } = list();
+  await say('Change its hour', { automation: id });
+  assert.deepEqual(list(cursor).automations, []);
+  const followed = await say('Look into it', { automation: id, automationRun: asked });
+  assert.deepEqual(list(cursor).automations.map(automation => automation.id), [id]);
+  const own = { id: followed.id, title: 'Look into it', state: 'todo' };
+  assert.deepEqual(results(), [[asked + 1, []], [asked, [own]]]);
+
+  const other = (await new ControlTaskCommands(root, human).create({ kind: 'project', color: '#39659b', parentId: null, userRequested: null, tasks: [{ title: 'Other project' }] })).tasks[0]!;
+  const elsewhere = await say('Tell the other project', { automation: id, automationRun: asked }, other.id);
+  const placement = await assignResponsible(root, followed, 'claude');
+  const scoped = { actor: { kind: 'placement', placementId: placement.id } as const,
+    caller: () => ({ kind: 'run', runId: 'R1', role: 'owner', responsible: true, taskId: followed.id, placementId: placement.id } as const) };
+  assert.deepEqual(results().at(-1), [asked, [own, { id: elsewhere.id, title: 'Tell the other project', state: 'todo' }]]);
+  assert.deepEqual(results(scoped).at(-1), [asked, [own]]);
 });

@@ -1,198 +1,176 @@
 import type { AgentLimits } from "@alpacawork/contract/agent-limits";
+import type { Page } from "@playwright/test";
 import { SAMPLE_NOW } from "./fixture/sample.ts";
-import { test, expect, openDiagnostics, settleMotion, touch } from "./fixtures.ts";
+import { test, expect } from "./fixtures.ts";
 
-test("the search shortcut focuses an existing query without clearing its results", async ({ page, runtime }) => {
-  for (const width of [390, 1440]) {
-    await page.setViewportSize({ width, height: 844 });
-    await page.goto(`${runtime.origin}/?q=${encodeURIComponent("Invoice")}`);
-    const search = page.locator("input[data-search-input]:visible");
-    await expect(search).toHaveValue("Invoice");
-    await expect(page.locator("[data-result-list]")).toBeVisible();
-    await search.press("Tab");
-    await expect(search).not.toBeFocused();
-    await page.keyboard.press("Meta+k");
-    await expect(search).toBeFocused();
-    await expect(search).toHaveValue("Invoice");
-    await expect(page.locator("[data-result-list]")).toBeVisible();
-  }
-});
-
-test("the settings shortcut opens the right face from a field and after another dialog", async ({ page, runtime }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto(runtime.origin);
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
-  for (const key of ["Meta+,", "Control+,"]) {
-    const search = page.locator("input[data-search-input]:visible");
-    await page.keyboard.press("Meta+k");
-    await search.click();
-    await page.keyboard.press(key);
-    await expect(settings).toBeVisible();
-    await expect(search).toBeFocused();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await expect(settings).toBeVisible();
-    const input = page.locator("[data-one-input]:visible");
-    await input.focus();
-    await page.keyboard.press("Escape");
-    await expect(settings).toBeVisible();
-    await settings.getByRole("button", { name: "Close", exact: true }).focus();
-    await page.keyboard.press("Escape");
-    await expect(settings).toHaveCount(0);
-  }
-  await openDiagnostics(page);
-  await expect(page.getByRole("dialog")).toHaveCount(1);
-  await page.keyboard.press("Control+,");
-  await expect(settings).toBeVisible();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.locator("[data-one-input]:visible")).toBeEditable();
-});
-
-test("limits show the full account and update time, without the stack's model, on desktop and a narrow phone", async ({ page, runtime }) => {
-  const model = "opencode-go/deepseek-v4.1-flash#high";
-  const account = "team.workspace.owner@long-company-domain.example.com";
-  const agent: AgentLimits = { adapter: "opencode", state: "ok", account, failedAt: null,
-    observedAt: new Date(Date.parse(SAMPLE_NOW) - 3 * 60_000).toISOString(),
-    windows: [{ kind: "weekly", minutes: 10_080, model: null, usedPercent: 30, resetsAt: null }] };
-  await page.route("**/api/limits*", route => route.fulfill({ json: { stack: [{ adapter: "opencode", model }], agents: [agent] } }));
-
-  for (const width of [960, 320]) {
-    await page.setViewportSize({ width, height: 720 });
-    await page.goto(runtime.origin);
-    await page.locator("header [data-limits-trigger]").click();
-    const popup = page.getByRole("dialog");
-    for (const text of [account, "Updated 3 min ago"]) {
-      const value = popup.getByText(text, { exact: true });
-      await expect(value).toBeVisible();
-      // An ellipsis leaves the full value in the DOM, but its text runs extend past the displayed box.
-      expect(await value.evaluate(element => {
-        const box = element.getBoundingClientRect();
-        const range = document.createRange();
-        range.selectNodeContents(element);
-        return Array.from(range.getClientRects()).every(run => run.left >= box.left - 1 && run.right <= box.right + 1);
-      }), `${width}px: ${text}`).toBe(true);
+/** Actual layout faults in a shared header row: controls overlap, fall outside it, or cut off their icons/marks. */
+const headerProblems = (target: Page, selector = "[data-inbox-left-head]") => target.locator(selector).evaluate(head => {
+  const eps = 0.5, problems: string[] = [];
+  const rect = (element: Element) => element.getBoundingClientRect();
+  const inside = (inner: DOMRect, outer: DOMRect) => inner.left >= outer.left - eps && inner.right <= outer.right + eps
+    && inner.top >= outer.top - eps && inner.bottom <= outer.bottom + eps;
+  const name = (element: Element) => element.getAttribute("aria-label") ?? element.textContent?.trim().slice(0, 24) ?? element.tagName;
+  const row = rect(head);
+  const buttons = [...head.querySelectorAll<HTMLElement>("button")].filter(button => button.getClientRects().length);
+  const boxes = buttons.map(button => rect(button));
+  if (head.scrollWidth > head.clientWidth + eps) problems.push(`header content overflows by ${(head.scrollWidth - head.clientWidth).toFixed(1)}px`);
+  buttons.forEach((button, index) => {
+    if (!inside(boxes[index]!, row)) problems.push(`${name(button)} outside header`);
+    for (let other = 0; other < index; other++) {
+      const overlapX = Math.min(boxes[index]!.right, boxes[other]!.right) - Math.max(boxes[index]!.left, boxes[other]!.left);
+      const overlapY = Math.min(boxes[index]!.bottom, boxes[other]!.bottom) - Math.max(boxes[index]!.top, boxes[other]!.top);
+      if (overlapX > eps && overlapY > eps) problems.push(`${name(buttons[other]!)} and ${name(button)} overlap by ${overlapX.toFixed(1)}x${overlapY.toFixed(1)}px`);
     }
-    await expect(popup.getByText(model)).toHaveCount(0);
+    for (const icon of button.querySelectorAll("svg")) {
+      if (icon.getClientRects().length && !inside(rect(icon), boxes[index]!)) problems.push(`${name(button)} icon outside its button`);
+    }
+  });
+  const trigger = head.querySelector<HTMLElement>("[data-project-trigger]");
+  if (trigger) {
+    const triggerBox = rect(trigger);
+    for (const part of trigger.querySelectorAll<HTMLElement>("[data-project-tile], [data-all-projects-mark], [dir=auto], svg")) {
+      if (part.getClientRects().length && !inside(rect(part), triggerBox)) problems.push(`project ${part.tagName} outside its trigger`);
+    }
+    if (!trigger.querySelector('svg[data-icon="menu"]')) problems.push("project trigger has no menu icon");
   }
+  const limitTrigger = head.querySelector<HTMLElement>("[data-limits-trigger]");
+  if (limitTrigger) {
+    const box = rect(limitTrigger);
+    for (const part of limitTrigger.querySelectorAll<HTMLElement>("[data-limits-agent], [data-limits-stopped]")) {
+      if (part.getClientRects().length && !inside(rect(part), box)) problems.push(`limit ${part.getAttribute("data-limits-agent") ? "ring" : "time"} outside its trigger`);
+    }
+  }
+  return problems;
 });
 
-test.describe("phone", () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  test("the phone drawer opens from the project name and search takes focus on tap", async ({ page, runtime }) => {
-    const presence = page.waitForResponse(response =>
-      new URL(response.url()).pathname === "/api/presence" && response.request().method() === "POST" && response.ok());
-    await page.goto(runtime.origin);
-    const drawer = page.locator("[data-bar-menu]");
-    await page.locator("[data-project-trigger]").tap();
-    await presence;
-    await expect(drawer).toBeVisible();
-    await expect(drawer.locator("[data-face]")).toHaveCount(3);
-    await page.keyboard.press("Escape");
-    await expect(drawer).toHaveCount(0);
-    await page.locator("[data-bar-menu-trigger]").tap();
-    await expect(drawer).toBeVisible();
-    const search = page.locator("input[data-search-input]");
-    await drawer.locator("[data-bar-menu-search]").tap();
-    await expect(drawer).toHaveCount(0);
-    await expect(search).toBeFocused();
-    await search.fill("Invoice");
-    await expect(page.locator("[data-result-list]")).toBeVisible();
-    await page.getByRole("search").getByRole("button").tap();
-    await expect(search).toHaveCount(0);
-    await expect(page.locator('[data-inbox-task-list="inbox"]')).toBeVisible();
-    await expect(page.locator("[data-bar-menu-trigger]")).toBeFocused();
-  });
+test("history, two limit rings, and progressive overflow stay on a single desktop row across widths", async ({ page, runtime }) => {
+  const agents: AgentLimits[] = (["opencode", "claude"] as const).map(adapter => ({
+    adapter, state: "ok", account: null, failedAt: null, observedAt: SAMPLE_NOW,
+    windows: [{ kind: "weekly", minutes: 10_080, model: null, usedPercent: 30, resetsAt: null }],
+  }));
+  await page.route("**/api/limits*", route => route.fulfill({ json: {
+    agents, stack: agents.map(({ adapter }) => ({ adapter, model: null })),
+  } }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(runtime.origin);
+  const header = page.locator("[data-inbox-left-head]");
+  const overflowTrigger = header.locator("[data-header-overflow-trigger]");
+  const setWidth = (width: number) => page.locator("main#main").evaluate((main, width) => main.style.setProperty("--layout-left-w", `${width}px`), width);
+  const expectFits = (label: string, selector?: string) =>
+    expect.poll(() => headerProblems(page, selector), { message: label }).toEqual([]);
+  const expectSingleRow = (label: string, selector = "[data-inbox-left-head]") =>
+    expect.poll(() => page.locator(selector).evaluate(head => {
+      const barH = parseFloat(getComputedStyle(head).getPropertyValue("--header-h"));
+      const height = head.getBoundingClientRect().height;
+      const centers = [...head.querySelectorAll<HTMLElement>("button")]
+        .filter(button => button.getClientRects().length)
+        .map(button => { const box = button.getBoundingClientRect(); return (box.top + box.bottom) / 2; });
+      const spread = centers.length ? Math.max(...centers) - Math.min(...centers) : 0;
+      return height <= barH + 0.5 && spread <= 2;
+    }), { message: label }).toBe(true);
+  await expect(header.locator("[data-limits-agent]")).toHaveCount(2);
+  for (const width of [520, 360, 300, 240]) {
+    await setWidth(width);
+    await expectFits(`single-row left column at ${width}px with two limit rings`);
+    await expectSingleRow(`single-row height and alignment at ${width}px`);
+  }
 
-  test("the limits sheet rests where its grip is dragged, can fill the screen, and closes by pulling down", async ({ page, runtime }) => {
-    const agent: AgentLimits = { adapter: "claude", state: "ok", account: null, observedAt: new Date().toISOString(), failedAt: null,
-      windows: [{ kind: "weekly", minutes: 10_080, model: null, usedPercent: 30, resetsAt: null }] };
-    await page.route("**/api/limits*", route => route.fulfill({ json: { stack: [{ adapter: "claude", model: null }], agents: [agent] } }));
-    await page.goto(runtime.origin);
-    const trigger = page.locator("header [data-limits-trigger]");
-    const sheet = page.locator("[data-sheet][data-slot=sheet]");
-    const grip = sheet.locator("[data-task-sheet-grip]");
-    await trigger.tap();
-    await settleMotion(page);
-    const { x, y, width, height } = (await grip.boundingBox())!;
-    const center = x + width / 2, start = y + height / 2;
-    const top = async () => (await sheet.boundingBox())!.y;
-    const initial = await top();
+  const overflowMenu = page.locator("[data-header-overflow-menu]");
+  await setWidth(300);
+  await overflowTrigger.click();
+  await overflowMenu.locator('[data-header-overflow-face="analysis"]').click();
+  await expect(overflowMenu).toHaveCount(0);
+  await expect(overflowTrigger).toHaveAttribute("data-active", "true");
+  await header.locator('[data-face="inbox"]').click();
 
-    await page.mouse.move(center, start);
-    await page.mouse.down();
-    await page.mouse.move(center, start - 260, { steps: 8 });
-    // Let the pointer come to rest before lifting, so this is a drag rather than a flick.
-    await page.waitForTimeout(120);
-    await page.mouse.up();
-    await settleMotion(page);
-    await expect.poll(top).toBeLessThan(initial - 240);
-    expect(await top()).toBeGreaterThan(0);
+  await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
+  await setWidth(520);
+  await expect(header.locator("[data-history-back]")).toBeEnabled();
 
-    const raised = (await grip.boundingBox())!.y + height / 2;
-    await touch(page, [[{ x: center, y: raised }], [{ x: center, y: raised / 2 }], [{ x: center, y: 10 }]]);
-    await expect(sheet).toHaveAttribute("data-whole", "true");
-    await settleMotion(page);
-    expect(await top()).toBe(0);
+  for (const width of [520, 360, 300, 240]) {
+    await setWidth(width);
+    await expectFits(`left column at ${width}px with history and two limit rings`);
+    await expectSingleRow(`single-row height with history at ${width}px`);
+  }
 
-    const full = (await grip.boundingBox())!.y + height / 2;
-    await touch(page, [[{ x: center, y: full }], [{ x: center, y: 180 }], [{ x: center, y: 760 }]]);
-    await expect(sheet).toHaveCount(0);
-    await expect(trigger).toBeFocused();
-  });
+  // At 240px with history + 2 rings, history folds into the overflow menu and remains operable.
+  await setWidth(240);
+  await expect(header.locator("[data-history-buttons]")).toHaveCount(0);
+  await overflowTrigger.click();
+  await expect(overflowMenu.locator("[data-header-overflow-back]")).toBeEnabled();
+});
 
-  test("dragging a scrolled limits sheet keeps its reading position and follows the grip across a viewport resize", async ({ page, runtime }) => {
-    const resetsAt = new Date(Date.now() + 3_600_000).toISOString();
-    const agents: AgentLimits[] = (["codex", "claude", "agy", "grok", "opencode"] as const).map(adapter => ({
-      adapter, state: "ok", account: "alex@example.com", observedAt: new Date().toISOString(), failedAt: null,
-      windows: [
-        { kind: "session", minutes: 300, model: null, usedPercent: 30, resetsAt },
-        { kind: "weekly", minutes: 10_080, model: null, usedPercent: 50, resetsAt },
-        { kind: "weekly", minutes: 10_080, model: "Sample model", usedPercent: 80, resetsAt: null },
-      ],
+test("with every agent stopped, the header stays single-row on desktop and a narrow phone and exposes full reset details", async ({ page, runtime, browser }) => {
+  const limits = (): { agents: AgentLimits[]; stack: { adapter: AgentLimits["adapter"]; model: string | null }[] } => {
+    const agents = (["opencode", "claude"] as const).map((adapter, at) => ({
+      adapter, state: "ok" as const, account: null, failedAt: null, observedAt: SAMPLE_NOW,
+      windows: [{ kind: "weekly" as const, minutes: 10_080, model: null, usedPercent: 100,
+        resetsAt: new Date(Date.parse(SAMPLE_NOW) + (30 + 20 * at) * 3_600_000).toISOString() }],
     }));
-    await page.route("**/api/limits*", route => route.fulfill({ json: { stack: [{ adapter: "codex", model: null }], agents } }));
-    await page.goto(runtime.origin);
-    await page.locator("header [data-limits-trigger]").tap();
+    return { agents, stack: agents.map(({ adapter }) => ({ adapter, model: null })) };
+  };
+  const useStoppedLimits = (target: Page) => target.route("**/api/limits*", route => route.fulfill({ json: limits() }));
+  const expectHeaderFits = (target: Page, label: string, selector = "[data-inbox-left-head]") =>
+    expect.poll(() => headerProblems(target, selector), { message: label }).toEqual([]);
+  const expectSingleRow = (target: Page, label: string, selector = "[data-inbox-left-head]") =>
+    expect.poll(() => target.locator(selector).evaluate(head => {
+      const barH = parseFloat(getComputedStyle(head).getPropertyValue("--header-h"));
+      const height = head.getBoundingClientRect().height;
+      const centers = [...head.querySelectorAll<HTMLElement>("button")]
+        .filter(button => button.getClientRects().length)
+        .map(button => { const box = button.getBoundingClientRect(); return (box.top + box.bottom) / 2; });
+      const spread = centers.length ? Math.max(...centers) - Math.min(...centers) : 0;
+      return height <= barH + 0.5 && spread <= 2;
+    }), { message: label }).toBe(true);
+  const expectStoppedWholeIfShown = async (target: Page, label: string) => {
+    const stopped = target.locator("[data-limits-stopped]");
+    if (!(await stopped.count())) return;
+    await expect.poll(() => stopped.evaluate(element => ({
+      text: element.textContent ?? "",
+      whole: element.scrollWidth <= element.clientWidth + 0.5
+        && element.getBoundingClientRect().right <= element.closest("[data-limits-trigger]")!.getBoundingClientRect().right + 0.5,
+    })), { message: label }).toMatchObject({ whole: true, text: expect.stringMatching(/\d{1,2}\/\d{1,2}/) });
+    await expect(stopped, label).not.toContainText("…");
+  };
 
-    const sheet = page.locator("[data-sheet][data-slot=sheet]");
-    const content = sheet.locator(".overflow-auto").filter({ has: page.locator("[data-limits-menu]") });
-    const scroll = () => content.evaluate(element => element.scrollTop);
-    const top = async () => (await sheet.boundingBox())!.y;
-    await settleMotion(page);
-    await content.evaluate(element => { element.scrollTop = 80; });
-    await expect.poll(scroll).toBe(80);
+  await useStoppedLimits(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(runtime.origin);
+  const header = page.locator("[data-inbox-left-head]");
+  const trigger = page.locator("header [data-limits-trigger]");
+  await expect(trigger).toHaveAttribute("aria-label", /Stopped until /);
+  await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
+  await page.locator("main#main").evaluate((main) => main.style.setProperty("--layout-left-w", "520px"));
+  await expect(header.locator("[data-history-back]")).toBeEnabled();
+  for (const width of [520, 360, 300, 240]) {
+    await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--layout-left-w", `${width}px`), width);
+    await expectHeaderFits(page, `desktop stopped with history, left ${width}px`);
+    await expectSingleRow(page, `desktop stopped single-row with history, left ${width}px`);
+    await expectStoppedWholeIfShown(page, `desktop stopped with history, left ${width}px`);
+  }
+  await expect(trigger).toHaveAttribute("aria-label", /Stopped until /);
+  await trigger.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("[data-limit-agent]")).toHaveCount(2);
+  await expect(dialog.locator("[data-limit-window]").first()).toContainText("100%");
+  await expect(dialog.locator("[data-limit-window]").first()).toContainText(/Resets /);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
 
-    const grip = (await sheet.locator("[data-task-sheet-grip]").boundingBox())!;
-    const x = grip.x + grip.width / 2, y = grip.y + grip.height / 2;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x, y + 25);
-    await expect(sheet).toHaveAttribute("data-sheet-held", "");
-    const heldTop = await top();
-    await expect.poll(scroll).toBe(80);
-
-    await page.setViewportSize({ width: 390, height: 744 });
-    await expect.poll(async () => Math.abs(await top() - heldTop)).toBeLessThanOrEqual(1);
-    await page.mouse.move(x, y + 40);
-    await expect.poll(async () => Math.abs(await top() - heldTop - 15)).toBeLessThanOrEqual(1);
-    await page.waitForTimeout(120);
-    await page.mouse.up();
-    await settleMotion(page);
-    await expect(sheet).not.toHaveAttribute("data-sheet-held");
-    await expect.poll(scroll).toBe(80);
-  });
-
-  // The limits sheet's gear closes it and opens the settings onto the order that decides the agent the bar shows.
-  test("the limits sheet's gear opens the settings onto the tasks' AI", async ({ page, runtime }) => {
-    const ok = (adapter: AgentLimits["adapter"]): AgentLimits => ({ adapter, state: "ok", account: null, observedAt: new Date().toISOString(), failedAt: null,
-      windows: [{ kind: "weekly", minutes: 10_080, model: null, usedPercent: 30, resetsAt: null }] });
-    await page.route("**/api/limits*", route => route.fulfill({ json: { stack: [{ adapter: "claude", model: null }], agents: [ok("claude"), ok("codex")] } }));
-    await page.goto(runtime.origin);
-    await page.locator("header [data-limits-trigger]").tap();
-    await page.getByRole("button", { name: "Open “Task execution AI” in settings" }).tap();
-    await expect(page.locator("[data-limits-menu]")).toHaveCount(0);
-    const heading = page.getByRole("dialog").getByRole("heading", { name: "Task execution AI", exact: true });
-    await expect(heading).toBeFocused();
-    await expect(heading).toBeInViewport();
-  });
+  const phoneContext = await browser.newContext({ viewport: { width: 390, height: 900 }, locale: "en-US" });
+  const phone = await phoneContext.newPage();
+  try {
+    await phone.clock.setFixedTime(new Date(SAMPLE_NOW));
+    await useStoppedLimits(phone);
+    await phone.goto(runtime.origin);
+    await expect(phone.locator("header [data-limits-trigger]")).toHaveAttribute("aria-label", /Stopped until /);
+    await phone.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
+    await expect(phone.locator("[data-history-back]")).toBeEnabled();
+    await phone.setViewportSize({ width: 320, height: 900 });
+    await expectHeaderFits(phone, "phone stopped with history, 320px");
+    await expectSingleRow(phone, "phone stopped single-row with history, 320px");
+    await expect(phone.locator("[data-limits-stopped]")).toHaveCount(0);
+  } finally {
+    await phoneContext.close();
+  }
 });

@@ -1,16 +1,13 @@
 /** Production Owner regressions for the selected receipt boundaries. */
 import { expect, test, vi, beforeEach, afterEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { taskWriteResultSchema, type ProjectedIndexDTO } from '@alpacawork/contract/control';
 import { queryClient as client } from '../src/data/query-client';
 import { captureReadBoundary, cutReadScope, displayReadFacts, readEntry, readProtections, readScope, serverReadFacts, losesReadProtection, taskReadState, getReadProof, readQuery } from '../src/data/read-model';
-import { receiveFullIndex, receivePatch, resources, showWrittenTask, recoverReads } from '../src/data/resources';
+import { receiveFullIndex, receivePatch, resources, recoverReads } from '../src/data/resources';
 import { rowWriteBasis, workspaceWriteBasis, canSendWrites, useConnection } from '../src/data/connection';
 import { writeTask } from '../src/data/task-write';
-import { useDraftStore, draftKey } from '../src/features/forms/draft-store';
-import { useDialogStore } from '../src/state/dialog-store';
 import { setupForms } from './forms-fixture';
-import { headOf, dto, tree, indexOf, screenData, TestWorkspace } from './fixtures';
+import { headOf, dto, tree, indexOf } from './fixtures';
 import { jsonAnswer, serverView, serverPatch } from './receipt-fixture';
 setupForms();
 beforeEach(() => useConnection.setState({ state: 'live', offline: false }));

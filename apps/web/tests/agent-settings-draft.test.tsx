@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import { render } from '@testing-library/react';
 import { parse, stringify } from 'yaml';
 import { AGENT_ADAPTERS, optionsBase } from '@alpacawork/contract/agent-adapters';
-import { defaultAgentSetting } from '@alpacawork/contract/agent-settings';
+import type { AgentModelLists } from '@alpacawork/contract';
+import { i18n, startI18n } from '@alpacawork/i18n';
+import { AgentModelSettings } from '../src/features/panels/AgentModelSettings';
+import { serverAgentsYaml } from '../src/features/panels/server-agent-draft';
+import { changeModel, isNewModel } from '../src/features/panels/agent-model-draft';
+import { defaultAgentSetting } from '../../../tests/helpers/agent-settings.ts';
 import { agentOptionsVersion } from '../src/features/panels/agent-options-version';
 import { optionPartText } from '../src/features/panels/agent-options-display';
 import { parseLaunchOptions } from '@alpacawork/contract/launch-options';
 import { withFirstAgent } from '../src/features/panels/agent-settings-order';
-import { beginDraftOptionsEdit, followsDefaultEnv, followsDefaultParam, newAgentDraft, readAgentsDraft,
-  resetDraftEnv, resetDraftOptions, resetDraftParam, unusedParamReason,
+import { agentOffer, beginDraftOptionsEdit, followsDefaultEnv, followsDefaultParam, newAgentDraft, readAgentsDraft,
+  resetDraftEnv, resetDraftOptions, unusedParamReason,
   updateDraftOptions, isOptionalDraftParam, validateAgentsDraft, writeAgentsDraft, type AgentsDraft, type DraftResult } from '../src/features/panels/agent-settings-draft';
 
 function value<T>(result: DraftResult<T>): T {
@@ -48,7 +54,93 @@ describe('agent form YAML boundary', () => {
     expect(yaml).toContain('# server note');
     expect(yaml).toContain('# agents note');
   });
-  it('saves only changed values and restores overwritten rows to omitted defaults', () => {
+  const discovered: AgentModelLists = { codex: {
+    models: [{ id: 'current', aliases: [], options: { effort: { values: ['medium'], recommended: 'medium' } } }],
+    recommendedModel: 'current', fetchedAt: '2026-12-21T00:00:00.000Z', status: 'ok',
+  } };
+
+  const withModels = (...ids: string[]): AgentModelLists => ({
+    codex: { ...discovered.codex!, models: ids.map(id => ({ id, aliases: [], options: {} })) },
+  });
+
+  it('keeps a temporary missing initial model selected after saving unrelated settings', () => {
+    const draft = readAgentsDraft('agents:\n  codex: { initialModel: beta }\n', 'agents', withModels('alpha'));
+    const saved = value(serverAgentsYaml({ agents: draft }));
+    expect(parse(saved).agents.codex).toEqual({ initialModel: 'beta' });
+    const agent = value(readAgentsDraft(saved, 'agents', withModels('alpha', 'beta'))).agents[0]!;
+    expect(agentOffer(agent)?.model).toMatchObject({ initial: 'beta', candidates: ['alpha', 'beta'] });
+  });
+
+  it('preserves a temporarily absent initial model after a switch edit and marks a later arrival as new', () => {
+    const draft = value(readAgentsDraft('agents:\n  codex: { initialModel: beta }\n', 'agents', withModels('alpha', 'other')));
+    draft.agents[0] = changeModel(draft.agents[0]!, 'alpha', { use: false });
+    const saved = value(serverAgentsYaml({ agents: { ok: true, value: draft } }));
+    expect(parse(saved).agents.codex.models).toEqual({ alpha: { use: false }, other: {} });
+    const agent = value(readAgentsDraft(saved, 'agents', withModels('alpha', 'other', 'beta', 'recent'))).agents[0]!;
+    expect(isNewModel(agent, 'recent')).toBe(true);
+    expect(agentOffer(agent)?.model).toMatchObject({ initial: 'beta', candidates: ['other', 'beta', 'recent'] });
+  });
+
+  it('acknowledges new models only for the edited profile and preserves registered prices', () => {
+    const pricing = { alpha: { standard: [{ minInputTokensInclusive: 0, input: '2.10' }] } };
+    const models = { alpha: {}, off: { use: false } };
+    const source = stringify({ agents: { codex: { models, pricing }, other: { adapter: 'codex', models }, agy: {} } },
+      { aliasDuplicateObjects: false });
+    const lists = withModels('alpha', 'off', 'recent');
+    lists.other = lists.codex!;
+    const draft = value(readAgentsDraft(source, 'agents', lists));
+    expect(isNewModel(draft.agents[0]!, 'recent')).toBe(true);
+    draft.agents[0]!.initialModel = 'recent';
+    const saved = value(writeAgentsDraft(draft));
+    const next = value(readAgentsDraft(saved, 'agents', lists));
+    expect(isNewModel(next.agents[0]!, 'recent')).toBe(false);
+    expect(isNewModel(next.agents[1]!, 'recent')).toBe(true);
+    expect(parse(saved).agents).toEqual({
+      codex: { initialModel: 'recent', models: { ...models, recent: {} }, pricing },
+      other: { adapter: 'codex', models }, agy: {},
+    });
+  });
+
+  it('registers a Grok price without making the existing models appear new', async () => {
+    await startI18n();
+    await i18n.changeLanguage('en');
+    const model = 'grok-4.7-build-fast';
+    const pricing = { [model]: { standard: [{ minInputTokensInclusive: 0, input: '2.10', output: '6.20', cacheRead: '0.50' }] } };
+    const draft = value(readAgentsDraft(stringify({ agents: { grok: { pricing } } }), 'agents'));
+    const saved = value(writeAgentsDraft(draft));
+    expect(parse(saved).agents.grok).toEqual({ pricing });
+    const agent = value(readAgentsDraft(saved, 'agents')).agents[0]!;
+    const view = render(<AgentModelSettings agent={agent} savedAgent={agent} onChange={() => {}} onEdit={() => {}} />);
+    try {
+      expect(view.getByRole('switch', { name: `Use ${model}` }).getAttribute('aria-checked')).toBe('true');
+      expect(view.queryByText('New', { exact: true })).toBeNull();
+      expect(view.queryByText(/newly listed models? (?:was|were) enabled/)).toBeNull();
+    } finally { view.unmount(); }
+  });
+
+  it('offers the replacement executable’s models after saving a command-only edit', () => {
+    const draft = value(readAgentsDraft('agents:\n  codex: { command: /mock/a }\n', 'agents', withModels('only-a')));
+    draft.agents[0]!.command = '/mock/b';
+    const saved = value(serverAgentsYaml({ agents: { ok: true, value: draft } }));
+    expect(parse(saved).agents.codex).toEqual({ command: '/mock/b' });
+    const agent = value(readAgentsDraft(saved, 'agents', withModels('only-b'))).agents[0]!;
+    expect(agentOffer(agent)?.model?.candidates).toEqual(['only-b']);
+  });
+
+  it('keeps settings for missing models and values when saving a listed model edit', () => {
+    const codex = { initialModel: 'retired', models: {
+      retired: { use: false, effort: 'high', fast: 'fast', off: ['low'] },
+      current: { off: ['ultrafast'] },
+    } };
+    const draft = value(readAgentsDraft(stringify({ agents: { codex } }), 'agents', discovered));
+    const changed = changeModel(draft.agents[0]!, 'current', { effort: 'medium' });
+    const saved = value(serverAgentsYaml({ agents: { ok: true, value: { ...draft, agents: [changed] } } }));
+    expect(parse(saved)).toEqual({ agents: { codex: {
+      initialModel: 'retired', models: { retired: codex.models.retired, current: { off: ['ultrafast'], effort: 'medium' } },
+    } } });
+  });
+
+  it('keeps written candidate lists manual while resetting the environment to follow defaults', () => {
     const source = '# workspace note\ncodex: # profile note\n  enabled: true\n  params:\n    model: [gpt-6.1-sol] # model note\n    effort: [high, low, medium, xhigh, max, ultra]\n  env: []\n';
     const draft = value(readAgentsDraft(source));
     const agent = draft.agents[0]!;
@@ -59,12 +151,13 @@ describe('agent form YAML boundary', () => {
     expect(followsDefaultParam(agent, model)).toBe(false);
     expect(followsDefaultEnv(agent)).toBe(false);
     const written = value(writeAgentsDraft(draft));
-    expect(parse(written)).toEqual({ codex: { params: { model: ['gpt-6.1-sol'] }, env: [] } });
+    const params = { model: ['gpt-6.1-sol'], effort: ['high', 'low', 'medium', 'xhigh', 'max', 'ultra'] };
+    expect(parse(written)).toEqual({ codex: { params, env: [] } });
     for (const comment of ['workspace note', 'profile note', 'model note']) expect(written).toContain(`# ${comment}`);
-    const reset = resetDraftEnv(resetDraftParam(agent, model.id));
+    const reset = resetDraftEnv(agent);
     expect(followsDefaultEnv(reset)).toBe(true);
-    expect(followsDefaultParam(reset, reset.params.find(row => row.key === 'model')!)).toBe(true);
-    expect(parse(value(writeAgentsDraft({ ...draft, agents: [reset] })))).toEqual({ codex: {} });
+    expect(followsDefaultParam(reset, reset.params.find(row => row.key === 'model')!)).toBe(false);
+    expect(parse(value(writeAgentsDraft({ ...draft, agents: [reset] })))).toEqual({ codex: { params } });
   });
   it('writes new overrides in block style and keeps an existing populated flow map inline', () => {
     const draft = value(readAgentsDraft('agents:\n  claude: {}\n  codex: { env: [EXISTING_KEY] }\n', 'agents'));
@@ -122,7 +215,8 @@ describe('agent form YAML boundary', () => {
   });
 
   it('adds complete new option variables once, preserves existing rows and reports unused status', () => {
-    const agent = newAgentDraft('codex', 'codex', 'codex');
+    const agent = value(readAgentsDraft('codex: { params: { model: [synthetic-model], effort: [high] } }')).agents[0]!;
+    agent.id = 'codex';
     const edited = updateDraftOptions(agent, { base,
       start: AGENT_ADAPTERS.codex.options.start + ' [-c model_verbosity={verbosity}] [--new {custom}]',
       resume: AGENT_ADAPTERS.codex.options.resume + ' [--verbose {verbosity}] [--session {session}] {reserved',
@@ -138,7 +232,8 @@ describe('agent form YAML boundary', () => {
   });
 
   it('maps shared validation errors to candidate rows, keys, option modes and environment names', () => {
-    const agent = newAgentDraft('codex', 'codex', 'codex');
+    const agent = value(readAgentsDraft('codex: { params: { model: [synthetic-model], effort: [high] } }')).agents[0]!;
+    agent.id = 'codex';
     const draft: AgentsDraft = { source: '{}', agents: [{ ...agent, env: ['CODEX_HOME'],
       params: [...agent.params.map(row => row.key === 'model' ? { ...row, values: 'one,,one' } : row),
         { id: 'reserved-row', key: 'session', values: 'bad' }],
@@ -155,7 +250,7 @@ describe('agent form YAML boundary', () => {
   });
 
   it('defers errors derived from unreadable candidate values while retaining independent errors', () => {
-    const agent = { ...newAgentDraft('claude', 'claude', 'claude'), without: { 'claude-fable-5-1': ['effort'] } };
+    const agent = { ...value(readAgentsDraft(input)).agents[1]!, without: { 'claude-fable-5-1': ['effort'] } };
     const candidates = (model: string, effort = 'high, low') => ({ ...agent, params: agent.params.map(row =>
       row.key === 'model' ? { ...row, values: model } : row.key === 'effort' ? { ...row, values: effort } : row) });
     const draft = (edited: typeof agent): AgentsDraft => ({ source: '{}', agents: [edited] });
@@ -173,7 +268,8 @@ describe('agent form YAML boundary', () => {
   });
 
   it('refuses duplicate rows/names and maps invalid profile names without silently overwriting input', () => {
-    const agent = newAgentDraft('codex', 'codex', 'codex');
+    const agent = value(readAgentsDraft('codex: { params: { model: [synthetic-model], effort: [high] } }')).agents[0]!;
+    agent.id = 'codex';
     expect(validateAgentsDraft({ source: '{}', agents: [{ ...agent, params: [...agent.params, { id: 'duplicate', key: 'model', values: 'another' }] }] }))
       .toContainEqual(expect.objectContaining({ rowId: 'duplicate', field: 'key' }));
     expect(validateAgentsDraft({ source: '{}', agents: [agent, { ...agent, id: 'another' }] }))

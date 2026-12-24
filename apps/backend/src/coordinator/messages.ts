@@ -1,5 +1,4 @@
 /** Request relationships and projections for coordinator messages. No clock, admission token or turn state lives here. */
-import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import type { DatabaseSync } from 'node:sqlite';
 import { touch } from '@alpacawork/db';
 import { TaskRepository } from '../control/task-store.js';
@@ -70,6 +69,9 @@ export function refuse(db: DatabaseSync, request: string, taskId: string, proble
   }
 }
 
+/** What makes a Task's record a message's: its own actor (`l`), or the author of the Request it carries (`q`). */
+const ACTED = "json_extract(l.entry,'$.actor.kind')='main' AND json_extract(l.entry,'$.actor.message') IS NOT NULL";
+const ASKED = "json_extract(q.author,'$.kind')='main' AND json_extract(q.author,'$.message') IS NOT NULL";
 type Write = CoordinatorResult['writes'][number];
 /** Successes come solely from effect logs (automations' from their change records); refuses from complete immutable Problem snapshots. */
 export function resultsOf(db: DatabaseSync, requestIds: readonly string[]): Map<string, CoordinatorResult> {
@@ -83,12 +85,12 @@ export function resultsOf(db: DatabaseSync, requestIds: readonly string[]): Map<
     SELECT l.rowid AS sequence,l.id,json_extract(l.entry,'$.actor.message') AS request_id,k.external_id AS task,
       (SELECT text FROM log_texts WHERE log_id=l.id) AS words
       FROM task_log l JOIN tasks k ON k.id=l.task_id
-      WHERE json_extract(l.entry,'$.actor.kind')='main' AND json_extract(l.entry,'$.actor.message') IS NOT NULL
+      WHERE ${ACTED}
         AND json_extract(l.entry,'$.actor.message') IN (SELECT value FROM json_each(?))
     UNION ALL
     SELECT l.rowid AS sequence,l.id,json_extract(q.author,'$.message') AS request_id,k.external_id AS task,q.body AS words
       FROM requests q JOIN task_log l ON l.request_id=q.id JOIN tasks k ON k.id=l.task_id
-      WHERE json_extract(q.author,'$.kind')='main' AND json_extract(q.author,'$.message') IS NOT NULL
+      WHERE ${ASKED}
         AND json_extract(q.author,'$.message') IN (SELECT value FROM json_each(?))
     ) ORDER BY sequence`).all(ids,ids);
   const events = new TaskRepository('', db).events(records.map(row => String(row.id)));
@@ -109,6 +111,11 @@ export function resultsOf(db: DatabaseSync, requestIds: readonly string[]): Map<
   }
   return results;
 }
+
+/** Whether a Task's record was left by a message: resultsOf reads it into that message's writes. */
+export const messageWrote = (db: DatabaseSync, log: string): boolean => !!db.prepare(`SELECT 1 FROM task_log l
+  LEFT JOIN requests q ON q.id=l.request_id WHERE l.id=? AND
+  (${ACTED} OR ${ASKED})`).get(log);
 
 export function saidAt(db: DatabaseSync, requestIds: readonly string[]): Map<string, string> {
   return new Map(db.prepare('SELECT id,submitted_at FROM requests WHERE id IN (SELECT value FROM json_each(?))')
@@ -164,12 +171,13 @@ export function dialoguesOf(db: DatabaseSync, tasks: readonly Pick<ControlTask, 
  * Run's records that say nothing, such as its start, do not end it. Where the records cannot tell, the same instant
  * included, the words show again rather than hide something said: only the same words with nothing heard between them
  * are taken as one. A Request's author is part of that Request, not a Dialogue of its own: a Request alone shows no
- * Dialogue, yet keeps the words it shares with the writes around it one thing said.
+ * Dialogue, yet keeps the words it shares with the writes around it one thing said. An Answer's row displays its own
+ * quote, so a quoted Answer neither emits a Dialogue nor leaves one from earlier writes relaying the same words.
  */
 export function outsideDialogues(task: Pick<ControlTask, 'id' | 'meta'>, heard: readonly number[] = []): Dialogue[] {
   const said: Dialogue[] = [];
-  /** The thing said that the latest records relay: the conversation relaying it, its words, whether it is shown, and when it was last relayed. */
-  let relayed = null as { conversation: string; words: string | null; shown: boolean; at: number } | null;
+  /** The thing said that the latest records relay: the conversation, its words, how it is shown, and when it was last relayed. */
+  let relayed = null as { conversation: string; words: string | null; shown: 'none' | 'dialogue' | 'answer'; at: number } | null;
   for (const entry of task.meta.log) {
     const actor = entry.actor, at = Date.parse(entry.at);
     const relays = actor.kind === 'main' && actor.message == null ? actor : null;
@@ -178,31 +186,19 @@ export function outsideDialogues(task: Pick<ControlTask, 'id' | 'meta'>, heard: 
     if (!relays) continue;
     const conversation = `${relays.provider}:${relays.conversationId}`, words = relays.quote ?? null;
     if (relayed?.conversation !== conversation || words !== null && relayed.words !== words)
-      relayed = { conversation, words, shown: false, at };
+      relayed = { conversation, words, shown: 'none', at };
     relayed.at = at;
-    if (words === null || relayed.shown || isRequestLog(entry.kind)) continue;
-    relayed.shown = true;
+    if (words === null) continue;
+    if (entry.kind === 'answered') {
+      if (relayed.shown === 'dialogue') said.pop();
+      relayed.shown = 'answer';
+      continue;
+    }
+    if (relayed.shown !== 'none' || isRequestLog(entry.kind)) continue;
+    relayed.shown = 'dialogue';
     said.push({ taskId: task.id, messageId: entry.id, at: entry.at, words, answer: null });
   }
   return said;
-}
-/**
- * The Coordinator Run that took each of these screen messages (the Run it joined into, when it did), with what it ran
- * with: the Coordinator end of a dialogue, and of a record the Coordinator wrote while working on that message.
- */
-export function coordinatorRunsOf(db: DatabaseSync, requestIds: readonly string[]): Record<string, { agent: string; modelId: string | null; effort: string | null }> {
-  if (!requestIds.length) return {};
-  const rows = db.prepare(`SELECT r.id AS message,json_extract(a.record,'$.agent') AS agent,
-      json_extract(a.record,'$.launch.adapter') AS adapter,json_extract(a.record,'$.launch.values') AS launch_values
-    FROM requests r JOIN runs a ON a.id=(${messageCarrier('r.id')})
-    WHERE r.id IN (SELECT value FROM json_each(?)) AND r.conversation_id IS NOT NULL`).all(JSON.stringify([...new Set(requestIds)]));
-  return Object.fromEntries(rows.flatMap(row => {
-    const agent = typeof row.agent === 'string' ? row.agent.trim() : '';
-    if (!agent) return [];
-    const values = typeof row.launch_values === 'string' ? JSON.parse(row.launch_values) : {};
-    const model = launchModelAndEffort({ adapter: typeof row.adapter === 'string' ? row.adapter : agent, values });
-    return [[String(row.message), { agent, ...model }]];
-  }));
 }
 /** A reply is readable only when an actual delivered message in this Run references it. */
 export function mayReadReply(db: DatabaseSync, speaker: Screen, id: string): boolean {

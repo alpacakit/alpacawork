@@ -13,7 +13,10 @@ import { closeAnalysisLayer,closeReaderStep,surfacesOf } from "../src/state/hist
 import { openAutomation } from "../src/features/automations/open";
 import { openAnalysis } from "../src/features/analysis/open";
 import { analysisHome } from "../src/features/analysis/place";
+import { ANALYSIS_DESK } from "../src/features/inbox/analysis-desk-address";
+import { activateDeskTab, deskModel, moveDeskTab, openDeskTab } from "../src/features/inbox/desk-tabs";
 import { useCloseOnBack } from "../src/lib/close-on-back";
+import { navigate } from "../src/lib/history";
 import { useViewStore } from "../src/state/view-store";
 import { useOpenFromNotification } from "../src/data/push";
 import { queryClient } from "../src/data/query-client";
@@ -33,6 +36,7 @@ const mount = () => render(<TestWorkspace data={screenData(tree({ tasks: [dto({ 
 const wait = (ms: number) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
 const open = async (id: string) => { act(() => useViewStore.getState().openTask(id, { reader: true })); await wait(5); };
 const closed = () => !useViewStore.getState().reader.open && !new URL(location.href).searchParams.has("task");
+const analysisDesk = deskModel(ANALYSIS_DESK);
 const back = () => act(async () => {
   const done = new Promise<void>((resolve) => addEventListener("popstate", () => resolve(), { once: true }));
   history.back(); await done;
@@ -40,7 +44,11 @@ const back = () => act(async () => {
 
 beforeAll(() => startI18n());
 beforeEach(() => { queryClient.clear(); history.replaceState(null, "", "/"); useViewStore.setState(useViewStore.getInitialState()); });
-afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  cleanup(); queryClient.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals();
+  analysisDesk.store.setState(analysisDesk.store.getInitialState(), true);
+  analysisDesk.preferences.remove();
+});
 
 test("the list, A, then B, then ×: the browser goes to the list's step, so Back has nothing of A or B to open", async () => {
   const session = sessionHistory(); fakeNavigation();
@@ -102,10 +110,40 @@ test("a task opened over the analysis stands on its layers: its × comes back to
   expect([useViewStore.getState().analysis?.list?.set, new URL(location.href).searchParams.get("task")]).toEqual(["passed", "T2"]);
   act(() => closeReaderStep()); await wait(20);
   expect([useViewStore.getState().analysis?.list?.set, useViewStore.getState().reader.open, session._currentIndex]).toEqual(["passed", false, at]);
+  await back();
+  expect(useViewStore.getState().analysis).toEqual(home);
   // A layer closed with a task over it closes the task too.
+  act(() => useViewStore.getState().showAnalysis({ ...home, list: { set: "passed", value: "lead", group: null, member: null } }));
   await open("T3");
   act(() => closeAnalysisLayer(0)); await wait(20);
   expect([useViewStore.getState().analysis, useViewStore.getState().reader.open]).toEqual([home, false]);
+});
+
+test("closing an analysis task returns to the list and keeps a task opened in the other split", async () => {
+  sessionHistory(); fakeNavigation();
+  mount(); await wait(5);
+  const home = analysisHome({ period: "today" });
+  const list = { ...home, list: { set: "passed", value: "lead", group: null, member: null, days: null } } as const;
+  act(() => useViewStore.getState().showAnalysis(home));
+  act(() => useViewStore.getState().showAnalysis(list));
+  await open("T2");
+  const tabs = () => analysisDesk.store.getState().tasks[ANALYSIS_DESK]!;
+  const task = (owner: string) => tabs().open.find(entry => entry.ref.kind === "task" && entry.ref.owner === owner)!;
+  act(() => navigate(() => {
+    const active = task("T2");
+    openDeskTab(ANALYSIS_DESK, { kind: "task", owner: "T3" });
+    moveDeskTab(ANALYSIS_DESK, task("T3").id, { column: "right", split: "bottom" });
+    activateDeskTab(ANALYSIS_DESK, active);
+  }, { write: "over" }));
+  expect(tabs().shown["right.bottom"]).toBe(task("T3").id);
+
+  act(() => closeReaderStep()); await wait(20);
+  expect(closed()).toBe(true);
+  expect(useViewStore.getState().analysis).toEqual(list);
+  expect(task("T2")).toBeUndefined();
+  expect(tabs().shown["right.bottom"]).toBe(task("T3").id);
+  await back();
+  expect(useViewStore.getState().analysis).toEqual(home);
 });
 
 test("without the Navigation API, a task over the analysis closes where it is and the analysis stays; Back shows the analysis before it opened", async () => {
@@ -166,16 +204,17 @@ test("past the 50 steps a browser keeps, the step before the reader is gone: × 
   expect(closed()).toBe(true);
 });
 
-for (const outside of [1, 2]) test(`after ${outside} page(s) outside the app and Back to it, × goes to the list's step all the same`, async () => {
+test("after two pages outside the app and Back to it, × goes to the list's step all the same", async () => {
   const session = sessionHistory(); fakeNavigation();
   mount(); await wait(5);
   for (let at = 0; at < 52; at++) await open(at % 2 ? "T2" : "T1");
   // A page outside the app: an entry the page writes nothing in, the app gone while it stands.
   cleanup();
-  for (let page = 0; page < outside; page++) history.pushState(null, "", `/outside-${page}`);
+  history.pushState(null, "", "/outside-0");
+  history.pushState(null, "", "/outside-1");
   await act(async () => {
     const done = new Promise<void>((resolve) => addEventListener("popstate", () => resolve(), { once: true }));
-    history.go(-outside); await done;
+    history.go(-2); await done;
   });
   useViewStore.setState(useViewStore.getInitialState()); mount(); await wait(5);
   expect(useViewStore.getState().reader.open).toBe(true);

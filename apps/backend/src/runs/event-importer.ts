@@ -10,7 +10,7 @@ import { lstatSync } from 'node:fs';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { digestBytes, hasCode, publishImmutable, readImmutable, strictJson } from '@alpacawork/core';
 import { ackSchema, eventSchema, launchSchema, protocolFingerprint, PROTOCOL_LIMITS, type RunEvent } from '@alpacawork/contract/run-protocol';
-import { isAutomationRun, isCoordinatorRun, runNumber, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { isAutomationRun, isCoordinatorRun, isTaskRun, runNumber, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { RunId } from '@alpacawork/contract/fields';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { UNFINISHED_SQL, type RunStore, type RunTransaction } from '@alpacawork/runs';
@@ -24,6 +24,10 @@ import { reserveAutomaticCoordinatorReset } from '../coordinator/continuation.js
 import { executionImportCandidates, executionReference } from './execution-obligations.js';
 import { runtimeAdapter } from '../agents/registry.js';
 import { recordCompaction, settleCompaction } from './compactions.js';
+import { isDeepStrictEqual } from 'node:util';
+import { queuedStart } from './execution-control.js';
+import { initialResumeInput } from '../control/resume-stop.js';
+import { autoResumeAt } from '../control/auto-resume.js';
 const importFormat = protocolFingerprint();
 
 /**
@@ -180,7 +184,7 @@ export class RunEventImporter {
             if (cursor.completed_digest !== null) throw new Error('Event after completion');
             const run = tx.runtimeGet(launch.runId);
             if (!run) throw new Error('Execution Run disappeared');
-            this.apply(tx, run, event, text, digest, answer, usageEvidence);
+            this.apply(tx, run, event, launch, text, digest, answer, usageEvidence);
             this.store.connection.prepare('UPDATE run_attempts SET next_seq=?,last_digest=? WHERE attempt_id=?')
               .run(event.seq + 1, digest, launch.attemptId);
             return true;
@@ -189,9 +193,11 @@ export class RunEventImporter {
           next++; previous = digest;
         }
         // Ack publication follows commit. Its durable cursor keeps completion eligible after a crash before publication.
-        const cursor = this.store.connection.prepare('SELECT next_seq,last_digest,acked_seq FROM run_attempts WHERE attempt_id=?').get(launch.attemptId)!;
+        const cursor = this.store.connection.prepare('SELECT next_seq,last_digest,acked_seq,resume_spawn,resume_input FROM run_attempts WHERE attempt_id=?').get(launch.attemptId)!;
         if (Number(cursor.next_seq) - 1 > Number(cursor.acked_seq)) {
-          const ack = ackSchema.parse({ ...identityOf(launch), throughSeq: Number(cursor.next_seq) - 1, eventDigest: cursor.last_digest });
+          const decision = (value: SQLOutputValue | undefined) => value == null ? null : value === 1;
+          const ack = ackSchema.parse({ ...identityOf(launch), throughSeq: Number(cursor.next_seq) - 1, eventDigest: cursor.last_digest,
+            ...(launch.resumeIdentity && { resume: { spawn: decision(cursor.resume_spawn), input: decision(cursor.resume_input) } }) });
           publishImmutable(join(spool, 'acks'), `${ack.throughSeq}-${ack.eventDigest}.json`, JSON.stringify(ack));
           this.store.write(() => this.store.connection.prepare('UPDATE run_attempts SET acked_seq=max(acked_seq,?) WHERE attempt_id=?')
             .run(ack.throughSeq, launch.attemptId));
@@ -221,7 +227,7 @@ export class RunEventImporter {
     }
     return imported;
   }
-  private apply(tx: RunTransaction, run: RuntimeRunRecord, event: RunEvent, text: string | null, digest: string,
+  private apply(tx: RunTransaction, run: RuntimeRunRecord, event: RunEvent, launch: ReturnType<typeof launchSchema.parse>, text: string | null, digest: string,
     answer: AnswerCapture, usageEvidence: RunUsageEvidence | undefined): void {
     const db = this.store.connection, attempt = event.attemptId;
     const row = db.prepare('SELECT * FROM run_attempts WHERE attempt_id=?').get(attempt)!;
@@ -229,8 +235,16 @@ export class RunEventImporter {
       if (row.claimed) throw new Error('Duplicate execution claim');
       db.prepare('UPDATE run_attempts SET claimed=1 WHERE attempt_id=?').run(attempt);
       tx.update({ ...run, pids: { ...run.pids, manager: event.payload.managerPid } });
+    } else if (event.type === 'resume_permission') {
+      if (!isTaskRun(run) || !launch.resumeIdentity || !row.claimed) throw new Error('Unexpected resume permission request');
+      const input = event.payload.stage === 'input', column = input ? 'resume_input' : 'resume_spawn';
+      if (row[column] !== null || (input ? row.started_json === null || row.resume_spawn !== 1 : row.spawn_intent))
+        throw new Error('Invalid resume permission sequence');
+      const same = event.payload.stage === 'spawn' || isDeepStrictEqual(event.payload.identity, launch.resumeIdentity);
+      const allow = same && run.state === 'running' && !row.diagnostic && queuedStart(this.store, tx, run).kind === 'go';
+      db.prepare(`UPDATE run_attempts SET ${column}=? WHERE attempt_id=?`).run(Number(allow), attempt);
     } else if (event.type === 'spawn_intent') {
-      if (!row.claimed || row.spawn_intent) throw new Error('Invalid spawn intent');
+      if (!row.claimed || row.spawn_intent || launch.resumeIdentity && row.resume_spawn !== 1) throw new Error('Invalid spawn intent');
       db.prepare('UPDATE run_attempts SET spawn_intent=1 WHERE attempt_id=?').run(attempt);
     } else if (event.type === 'started') {
       if (!row.spawn_intent || row.started_json !== null) throw new Error('Invalid process start');
@@ -243,6 +257,7 @@ export class RunEventImporter {
       const input = db.prepare('SELECT * FROM run_inputs WHERE input_id=? AND attempt_id=?').get(event.payload.inputId, attempt);
       if (!input || input.state !== 'reserved' || input.instruction_run_no !== runNumber(event.payload.instructionRunId) ||
         input.content_digest !== event.payload.contentDigest) throw new Error('Input attempt identity/state mismatch');
+      if (launch.resumeIdentity && (!input.initial || row.resume_input !== 1)) throw new Error('Input attempted without resume permission');
       db.prepare("UPDATE run_inputs SET state='attempted' WHERE input_id=?").run(event.payload.inputId);
       touch(db, { kind: 'input', id: event.payload.inputId });
     } else if (event.type === 'input_taken' || event.type === 'input_not_sent' || event.type === 'input_uncertain') {
@@ -257,7 +272,11 @@ export class RunEventImporter {
       recordCompaction(tx, db, this.store.root, run, fill, observedAt ?? event.occurredAt);
     } else if (event.type === 'completed') {
       const observation = event.payload;
-      const outcome = { state: observation.outcome.state, ...(observation.outcome.reason ? { reason: observation.outcome.reason } : {}) } as Outcome;
+      let outcome = { state: observation.outcome.state, reason: observation.outcome.reason } as Outcome;
+      if (isTaskRun(run) && launch.resumeIdentity) {
+        const input = initialResumeInput(db, attempt);
+        if (input === 'attempted' || input === 'uncertain') outcome = { state: 'needs_review', reason: null };
+      }
       // Spelled out: the tests' non-strict program reads the protocol's nullable exit fields as optional.
       const exit = observation.exit && { code: observation.exit.code, signal: observation.exit.signal };
       const end: EndObservation = { outcome, usageEvidence, session: observation.session, measuredUsage: observation.measuredUsage, exit,
@@ -269,7 +288,12 @@ export class RunEventImporter {
       recordEnd(db, tx, run, end, event.occurredAt, answer, next);
       if (isCoordinatorRun(run) && !next && outcome.state === 'succeeded' && answer !== 'unsaved')
         reserveAutomaticCoordinatorReset(db, this.store.root, run, event.occurredAt);
-      db.prepare('UPDATE run_attempts SET completed_digest=? WHERE attempt_id=?').run(digest, attempt);
+      // A Task Run stopped on a timed limit is continued by the server once the limit lifts (`acceptDueResume`).
+      const evidence = observation.resumeEvidence, resumeAt = evidence && isTaskRun(run) && outcome.state === 'failed'
+        ? autoResumeAt(db, run.id, evidence.limit, event.occurredAt) : null;
+      db.prepare('UPDATE run_attempts SET completed_digest=?,resume_evidence=?,resume_due_at=? WHERE attempt_id=?')
+        .run(digest, evidence ? JSON.stringify(evidence) : null, resumeAt, attempt);
+      touch(db, { kind: 'attempt', id: attempt });
     }
   }
 }

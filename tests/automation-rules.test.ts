@@ -225,31 +225,21 @@ test('automation Run schema, titles, and deadline calculations enforce queued wa
     cwd: automationRunCwd('/tmp/root', 'R31'),
     automation: { automationId: null, runNumber: null, previewId: 'prev-unsaved', operationId: 'op-prev-unsaved', kind: 'agent' as const, projectId: null, deadlineAt },
   };
-  const validReview = {
-    ...validAutomation,
-    id: 'R32',
-    cwd: automationRunCwd('/tmp/root', 'R32'),
-    automation: { automationId: 'A1', runNumber: null, previewId: null, operationId: null, kind: 'review' as const, projectId: null, deadlineAt },
-  };
 
   assert.equal(automationRunTitle(validAutomation.automation), 'A1 #1');
   assert.equal(automationRunTitle(validSavedPreview.automation), 'A1');
   assert.equal(automationRunTitle(validUnsavedPreview.automation), '');
-  assert.equal(automationRunTitle(validReview.automation), 'A1 review');
   const previewLabels = {
     preview: 'Automation preview',
     previewFor: (id: string) => `${id} (preview)`,
-    reviewFor: (id: string) => `${id} (review)`,
   };
   assert.equal(formatAutomationRunTitle(automationRunTitle(validAutomation.automation), previewLabels), 'A1 #1');
   assert.equal(formatAutomationRunTitle(automationRunTitle(validSavedPreview.automation), previewLabels), 'A1 (preview)');
   assert.equal(formatAutomationRunTitle(automationRunTitle(validUnsavedPreview.automation), previewLabels), 'Automation preview');
-  assert.equal(formatAutomationRunTitle(automationRunTitle(validReview.automation), previewLabels), 'A1 (review)');
 
   assert.equal(automationRunRecordSchema.safeParse(validAutomation).success, true);
   assert.equal(automationRunRecordSchema.safeParse(validSavedPreview).success, true);
   assert.equal(automationRunRecordSchema.safeParse(validUnsavedPreview).success, true);
-  assert.equal(automationRunRecordSchema.safeParse(validReview).success, true);
   for (const forbidden of [
     { ...validAutomation, attempt: 1 },
     { ...validAutomation, firstRunId: 'R1' },

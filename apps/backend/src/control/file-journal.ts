@@ -3,7 +3,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { closeSync, constants, readFileSync, writeSync, openSync, statSync, mkdirSync, unlinkSync, copyFileSync } from 'node:fs';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
-import { ControlStore, touch } from '@alpacawork/db';
+import { ControlStore, readOperationSlot, touch } from '@alpacawork/db';
 import { existsSync, lstatSync, readdirSync } from 'node:fs';
 import { thisRelease } from '../release/location.js';
 import { assertServeAdmission } from '../release/journal.js';
@@ -396,7 +396,8 @@ export class FileJournal {
     if (outcome) return outcome;
     const store = this.store();
     try { return store.read(db => {
-      if (db.prepare('SELECT 1 FROM cli_operations WHERE op_id=?').get(opId))
+      const { receipt } = readOperationSlot(db, opId);
+      if (receipt)
         throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to different input', undefined,
           { reason: { kind: 'operation_id_belongs_different_input' } });
       return null;
@@ -459,8 +460,8 @@ export class FileJournal {
       if (task.uuid !== p.task.uuid) throw new Problem(PROBLEM_CODE.conflict, 'Task changed before reservation', undefined, { reason: { kind: 'task_changed_before_reservation' } });
     }
     if (prior) return savedOutcome(prior, p.fingerprint, p.kind);
-    const ledger = db.prepare('SELECT fingerprint FROM cli_operations WHERE op_id=?').get(p.opId);
-    if (ledger) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID is already used', undefined, { reason: { kind: 'operation_id_already_used' } });
+    const { receipt } = readOperationSlot(db, p.opId);
+    if (receipt) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID is already used', undefined, { reason: { kind: 'operation_id_already_used' } });
     const paths = [p.source, p.destination].filter((path): path is string => !!path);
     for (const path of paths) {
       const automation = projectAutomationPath(path);
@@ -638,9 +639,9 @@ export class FileJournal {
     if (existing) return existing as FileOutcome<T>;
     const store=this.store();
     try { return store.read(db=>{
-      const row=db.prepare('SELECT operation,fingerprint,status,response_json FROM cli_operations WHERE op_id=?').get(opId);
+      const { receipt: row } = readOperationSlot(db, opId);
       if (!row) return null;
-      if (row.operation!==operation || row.fingerprint!==wanted)
+      if (row.operation !== operation || row.fingerprint !== wanted)
         throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to different input', undefined,
           { reason: { kind: 'operation_id_belongs_different_input' } });
       return {state:'published',status:Number(row.status),body:JSON.parse(String(row.response_json)) as T,replayed:true};

@@ -80,8 +80,8 @@ async function liveUpdate(page: Page, runtime: Runtime, change: () => void | Pro
 
 /** T112 remains a child; its explicit user question supplies the row used to open these forms. */
 const ROW_T112 = '?agent=1&task=T112';
-// One form holds both fields (ReportInputs.tsx), and a live update reaches it the same at any width: each width runs one field.
-for (const [width, name] of [[412, 'Description in History']] as const) {
+// A live update reaches the same memo field in the popover and the sheet.
+for (const [width, name] of [[412, 'Note for History (optional)']] as const) {
   test(`report ${name} keeps focus, selection and draft across a live task update at ${width}px`, async ({ page, runtime }) => {
     await page.setViewportSize({ width, height: 846 });
     await open(page, runtime, ROW_T112);

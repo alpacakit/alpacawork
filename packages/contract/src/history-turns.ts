@@ -28,7 +28,9 @@ export const eventTurnSchema = z.object({ key: turnKeySchema, part: turnPartSche
 
 /** Why History may be narrowed to a turn: a result sent back or set aside (by cause), an agent chosen, the direction rewritten. */
 export const turnReasonSchema = z.string().regex(/^(?:decision|placed|trigger):[a-z_]+$/);
-/** What a History window says of each turn its events are of, from the records it already holds. */
+export const turnHeadingSchema = z.strictObject({ text: z.string(), noteTitle: z.string().optional(), answer: z.string().optional() });
+const turnRecordAddressSchema = z.strictObject({ key: z.string(), cursor: z.string().min(1) });
+/** A turn’s summary from the complete History, also sent with the windows that contain its records. */
 export const turnHeadSchema = z.object({
   /** 1-based canonical turn number across the entire Task history (oldest = 1). */
   number: z.number().int().positive(),
@@ -43,10 +45,24 @@ export const turnHeadSchema = z.object({
   version: z.string().min(1),
   /** A Run of it is still going. */
   live: z.boolean(),
+  /** The result and its address, even when its row is outside the History window. */
+  result: turnRecordAddressSchema.extend({ heading: turnHeadingSchema }).optional(),
+  /** A pending reply to act on when it is distinct from the result. */
+  waiting: turnRecordAddressSchema.extend({ heading: turnHeadingSchema }).optional(),
+  /** Where to go when the turn has no reply. */
+  start: turnRecordAddressSchema.optional(),
+  ask: turnHeadingSchema.optional(),
   reasons: z.array(turnReasonSchema),
   /** The result's last settling decision, when it calls for a coloured line. */
   takenLine: takenLineSchema.optional(),
 }).strict();
+
+export const TURN_INDEX_PAGE_SIZE = 20;
+export const taskTurnIndexSchema = z.strictObject({
+  turns: z.record(turnKeySchema, turnHeadSchema),
+  nextBefore: z.number().int().positive().nullable(),
+});
+export type TaskTurnIndex = z.infer<typeof taskTurnIndexSchema>;
 
 const seatKey = z.string().min(1);
 /** A turn's lines: who asked, the Task's own owner and members, and each direct child as one (its members' work counted on it). */

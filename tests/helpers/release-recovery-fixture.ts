@@ -1,6 +1,7 @@
 /** Each recovery case owns its data, immutable releases, service and evidence. */
 import { assembleFixtureDistribution, fixtureCommit } from './distribution-fixture.ts';
 import { preserveTestFailure } from './failure-workspace.ts';
+import { openTree } from './managed-skills-fixture.ts';
 import { appendTestMigration } from './packaged-migration.ts';
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
@@ -13,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ControlStore, holdControlWriter, controlSchemaManifest, canMigrateControlSchema, migrationPrefix, packagedMigrations, openDatabase } from '@alpacawork/db';
-import { createOriginal, copyWorkspace, removeWorkspace } from '../../scripts/dev-fixtures/fixture.ts';
+import { createOriginal, copyWorkspace } from '../../scripts/dev-fixtures/fixture.ts';
 import { readGroup } from '@alpacawork/backend/test-dist/release/recovery-data.js';
 import { backupStoppedWorkspace } from '@alpacawork/backend/test-dist/release/switch.js';
 import { saveJournal, loadJournal, type SwitchJournal } from '@alpacawork/backend/test-dist/release/journal.js';
@@ -28,6 +29,9 @@ async function completed(child:ChildProcess,ms=30_000) {
 export async function setup(t:TestContext,future:boolean|'ungated'|'protocol1'=false,config?:string,prepare?: (built:string,name:string)=>void){
  const evidence:unknown[]=[];
  const base=realpathSync(mkdtempSync(join(tmpdir(),'release-recovery-'))),workspace=join(base,'data'),releases=join(base,'releases');
+ // Preparation copies about 1.3 GB, so removal is registered before it. Until the service environment exists there is nothing to stop.
+ let stopService=async()=>{};
+ t.after(async()=>{await stopService();openTree(base);rmSync(base,{recursive:true,force:true});});
  // The optional evidence path is a prefix; each private root writes its own file.
  const evidenceFile=process.env.ALPACAWORK_RECOVERY_EVIDENCE ? process.env.ALPACAWORK_RECOVERY_EVIDENCE+'.'+basename(base)+'.json' : undefined;
  mkdirSync(releases);const original=createOriginal({tasks:14,logs:19,runs:7,seed:'recovery-v1'},join(base,'originals'));copyWorkspace(original.root,workspace);
@@ -73,7 +77,7 @@ export async function setup(t:TestContext,future:boolean|'ungated'|'protocol1'=f
  await registerInstallation({cwd:base,env,explicit:workspace},releases);
  await recordInstallationService(releases,workspace,await inspectInstallationService(releases,workspace,env,place.service),env);
  const serviceModule=resolve('tests/fixtures/recovery-service.mjs');
- const exec=async(args:string[],options:{kill?:string;cli?:boolean;diagnostic?:string;backup?:string}={})=>{
+ const exec=async(options:{kill?:string;cli?:boolean;diagnostic?:string;backup?:string}={})=>{
   let script=join(base,'driver.mjs');
   if(!existsSync(script))writeFileSync(script,`import {recoverBackup}from ${JSON.stringify(new URL('../../apps/backend/test-dist/release/switch.js',import.meta.url).href)};import{holdReleases}from ${JSON.stringify(new URL('../../apps/backend/test-dist/release/layout.js',import.meta.url).href)};import{readFileSync}from'node:fs';const p=JSON.parse(readFileSync(${JSON.stringify(join(base,'service.json'))},'utf8'));p.say=()=>{};const close=holdReleases(p.releases);try{console.log(JSON.stringify(await recoverBackup(p,process.argv[2],(phase)=>{if(phase===process.env.KILL_PHASE)process.kill(process.pid,'SIGKILL');})));}finally{close();}`);
   const started=performance.now(),startedAt=new Date().toISOString();
@@ -82,7 +86,7 @@ export async function setup(t:TestContext,future:boolean|'ungated'|'protocol1'=f
   // Recovery includes several independently bounded maintenance/readiness steps, not one 40-second operation.
   const out:Buffer[]=[],err:Buffer[]=[];child.stdout!.on('data',c=>out.push(c));child.stderr!.on('data',c=>err.push(c));const result={...await completed(child,120_000),stdout:Buffer.concat(out).toString('utf8'),stderr:Buffer.concat(err).toString('utf8'),pid:child.pid,elapsedMs:performance.now()-started,startedAt,finishedAt:new Date().toISOString()};evidence.push({action:'recover',kill:options.kill,cli:options.cli,diagnostic:options.diagnostic,...result});return result;
  };
- t.after(async()=>{
+ stopService=async()=>{
   await preserveTestFailure(t,base,{databaseRoot:workspace,diagnostics:()=>({journal:loadJournal(place),serveLog:existsSync(join(base,'serve.log'))?readFileSync(join(base,'serve.log'),'utf8'):null,serviceEvents:existsSync(join(base,'service-events.jsonl'))?readFileSync(join(base,'service-events.jsonl'),'utf8'):null})});
   const stop=spawnSync(process.execPath,['--import',serviceModule,'--input-type=module','-e',`import{platform}from'@alpacawork/core';if(!platform.service.stop('fixture'))process.exit(1)`],{env,encoding:'utf8',timeout:20_000});
   let writerReleased=false,writerReleaseError:string|undefined;
@@ -92,12 +96,11 @@ export async function setup(t:TestContext,future:boolean|'ungated'|'protocol1'=f
   try {
    assert.equal(stop.status,0,stop.error?.message??stop.stderr??'Recovery fixture service did not stop');
    assert.equal(writerReleased,true,writerReleaseError??'Stopped recovery fixture retained its writer lease');
-   removeWorkspace(workspace);removeWorkspace(original.root);rmSync(base,{recursive:true,force:true});
   } catch(error) {
    await preserveTestFailure(t,base,{databaseRoot:workspace,failure:{error},diagnostics:()=>({journal:loadJournal(place),stop:{status:stop.status,signal:stop.signal,error:stop.error,stderr:stop.stderr},serveLog:existsSync(join(base,'serve.log'))?readFileSync(join(base,'serve.log'),'utf8'):null,serviceEvents:existsSync(join(base,'service-events.jsonl'))?readFileSync(join(base,'service-events.jsonl'),'utf8'):null})});
    throw error;
   }
- });
+ };
  const start=async()=>{
    const result=spawnSync(process.execPath,['--import',serviceModule,'--input-type=module','-e',`import{startReady}from ${JSON.stringify(new URL('../fixtures/recovery-service.mjs',import.meta.url).href)};if(!await startReady())process.exit(1)`],{env,encoding:'utf8',timeout:20_000});assert.equal(result.status,0,result.error?.message??result.stderr);
    for(let n=0;n<100;n++){try{const c=JSON.parse(readFileSync(join(workspace,'.alpacawork/connection.json'),'utf8'));const r=await fetch(new URL('/api/runtime/readiness',c.url));if(r.ok&&(await r.json()).state==='accepting')return c.url as string;}catch{}await delay(30);}throw Error('Fixture serve did not start');

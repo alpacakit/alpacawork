@@ -1,5 +1,5 @@
 import { projectRows } from './fixture/list-rows.ts';
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Response } from "@playwright/test";
 import { taskProjectedFilesSchema } from "@alpacawork/contract/control";
@@ -39,6 +39,13 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     writeFileSync(join(folder, "files", "old.txt"), "Earlier copy");
     writeFileSync(join(folder, "images", "screen-desktop-light.png"), image);
     writeFileSync(join(folder, "images", "screen-desktop-dark.png"), image);
+    // The newest set is first; keep the loose chart ahead of the light/dark comparison.
+    const comparisonTime = new Date("2026-09-25T00:00:00Z");
+    const chartTime = new Date("2026-09-25T00:01:00Z");
+    for (const theme of ["light", "dark"]) {
+      utimesSync(join(folder, "images", `screen-desktop-${theme}.png`), comparisonTime, comparisonTime);
+    }
+    utimesSync(join(folder, "images", "chart.png"), chartTime, chartTime);
     mkdirSync(join(folder, "work"));
     writeFileSync(join(folder, "work", "log.txt"), "Work log");
     const before = taskProjectedFilesSchema.parse(await (await observed).json());
@@ -46,7 +53,7 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
       ["files/old.txt", "images/chart.png", "images/screen-desktop-dark.png", "images/screen-desktop-light.png",
         "notes/plan.md", "report.md", "work/log.txt"]);
     const reader = page.locator('aside[data-reader-mode="embedded"]');
-    // The right column counts deliverables, with work files in their own filter.
+    // The right column counts reader-facing deliverables separately from the folder filters.
     const panel = page.locator('[data-inbox-right-panel] [data-inbox-widget="artifacts"]');
     await expect(panel.locator('[data-widget-caption-count]')).toHaveText("5");
     await panel.locator('[data-widget-more]').click();
@@ -55,21 +62,29 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     await expect(panel.getByRole("button", { name: /chart\.png/ })).toBeVisible();
     await expect(panel.getByRole("button", { name: /screen-desktop-dark\.png/ })).toBeVisible();
     await expect(panel).not.toContainText("index.md");
-    await expect(panel).not.toContainText("log.txt");
-    await expect(panel).not.toContainText("old.txt");
-    const work = panel.getByRole("button", { name: /Work files\s*2/ });
+
+    const folders = panel.getByRole("toolbar");
+    const taskFiles = folders.getByRole("button", { name: "Task files 6", exact: true });
+    const work = folders.getByRole("button", { name: "Work files 1", exact: true });
+    const earlierCopy = panel.getByRole("button", { name: /files\/old\.txt/ });
+    const workLog = panel.getByRole("button", { name: /log\.txt/ });
+    await expect(taskFiles).toHaveAttribute("aria-pressed", "true");
+    await expect(earlierCopy).toBeVisible();
+    await expect(workLog).toBeHidden();
+
     await work.click();
-    await expect(panel).toContainText("log.txt");
-    await expect(panel).toContainText("files/old.txt");
     await expect(work).toHaveAttribute("aria-pressed", "true");
-    await panel.getByRole("button", { name: /^Deliverables/ }).click();
-    await expect(panel).not.toContainText("log.txt");
+    await expect(workLog).toBeVisible();
+    await expect(earlierCopy).toBeHidden();
+
+    await taskFiles.click();
+    await expect(taskFiles).toHaveAttribute("aria-pressed", "true");
+    await expect(earlierCopy).toBeVisible();
+    await expect(workLog).toBeHidden();
     const preview = panel.getByRole('button', { name: /^images\/chart\.png / }).locator('img');
     await preview.scrollIntoViewIfNeeded();
     await expect.poll(() => preview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
     await panel.evaluate(element => element.scrollTo(0, 0));
-    const shots = process.env.ALPACAWORK_TASK_FILES_SHOTS;
-    if (shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({ path: join(shots, `${viewport.name}-files.png`), fullPage: true }); }
     // A document is read in the viewer, its pictures by its own folder.
     await panel.getByRole("button", { name: /notes\/plan.md/ }).click();
     const viewer = page.locator("[data-inbox-file-scroll]");
@@ -84,8 +99,15 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     await expect(viewer.getByRole("img", { name: "Screen" })).toBeVisible();
     // A link to the images folder opens its file sheet and the shared slider.
     await open(page, runtime, `?task=${encodeURIComponent(id)}&tab=files&path=${encodeURIComponent("images/")}`);
-    await reader.getByRole("button", { name: "screen-desktop-dark.png" }).click();
+    const files = page.locator('[data-widget-page="files"]');
+    const images = files.getByRole("button", { name: "images 3", exact: true });
+    await expect(images).toHaveAttribute("aria-current", "true");
+    await expect(page).toHaveURL(url => url.searchParams.get("path") === "images/");
+    await expect(reader.locator("[data-report-feed]")).toBeVisible();
+    await files.getByRole("button", { name: "screen-desktop-dark.png", exact: true }).click();
     const slider = page.locator("[data-image-slider-modal]");
+    const slide = slider.locator('[data-image-slider-current] img');
+    await expect(slide).toHaveAttribute("src", /screen-desktop-dark\.png/);
     await expect(slider.locator("[data-image-slider-count]")).toHaveText("3 of 3");
     const entries = await page.evaluate(() => history.length);
     await page.keyboard.press("ArrowLeft");
@@ -94,55 +116,22 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     expect(new URL(page.url()).searchParams.get("image")).toBe("images/screen-desktop-light.png");
     // Stepping replaces the entry, so one Back leaves the slider.
     expect(await page.evaluate(() => history.length)).toBe(entries);
+    await page.goBack();
+    await expect(slider).toHaveCount(0);
+    await expect(images).toHaveAttribute("aria-current", "true");
+    await page.goForward();
+    await expect(slide).toHaveAttribute("src", /screen-desktop-light\.png/);
     seedReview(runtime.root, id, { title: "File review complete", description: "Please review the task folder" });
-    // A change made elsewhere leaves the reader, and the slider over it, where they are (only an answer given in the
-    // reader moves it). Close the slider, then open the task's reports from its row on the same connection and
-    // inspect the newly received report.
-    await expect(reader).toHaveCount(1);
+    // A report arriving from elsewhere leaves the file sheet and its slider where they are.
+    // Close the slider, then read the received report on the same connection.
+    await expect(files).toHaveCount(1);
     await expect(slider).toHaveCount(1);
     await page.keyboard.press("Escape");
     await expect(slider).toHaveCount(0);
+    await expect(images).toHaveAttribute("aria-current", "true");
     await page.locator(`[data-read="${id}"]`).click();
     const feed = reader.locator("[data-report-feed]");
-    await feed.getByText(/File review complete/).click();
-    await expect(feed).toContainText("Please review the task folder");
-    if (shots) await page.screenshot({ path: join(shots, `${viewport.name}-history.png`), fullPage: true });
+    await expect(feed.getByRole("button", { name: /File review complete/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(feed.getByText("Please review the task folder", { exact: true })).toBeVisible();
   });
 }
-
-test("untrusted source and markup stay inert when their file URLs are opened directly", async ({ page, runtime }) => {
-  const folder = taskFolder(runtime.root, "T111");
-  const payload = '<h1 id="rendered-markup">Untrusted markup</h1><script>globalThis.fileScriptRan = true</script>';
-  for (const extension of ["html", "svg", "js", "ts", "log", "json"]) {
-    const name = `untrusted.${extension}`;
-    const text = extension === "json" ? JSON.stringify({ source: payload }) : payload;
-    writeFileSync(join(folder, name), text);
-    const response = await page.goto(`${runtime.origin}/api/tasks/T111/file?path=${encodeURIComponent(name)}`);
-    expect(response!.status()).toBe(200);
-    expect(await page.locator("body").textContent()).toContain("<script>");
-    await expect(page.locator("#rendered-markup, svg, script")).toHaveCount(0);
-    expect(await page.evaluate(() => (globalThis as typeof globalThis & { fileScriptRan?: boolean }).fileScriptRan)).toBeUndefined();
-  }
-});
-
-test("folder tabs unfolded in the right column keep their sides whole", async ({ page, runtime }) => {
-  const folder = taskFolder(runtime.root, "T111");
-  mkdirSync(join(folder, "notes"));
-  for (let n = 1; n <= 8; n += 1) writeFileSync(join(folder, "notes", `step-${n}.md`), `# Step ${n}\n`);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await open(page, runtime, "?task=T111");
-  const panel = page.locator('[data-inbox-right-panel] [data-inbox-widget="artifacts"]');
-  await panel.locator("[data-widget-more]").click();
-  const tab = panel.locator("[data-widget-tabs] [data-inbox-tab]").first();
-  await expect(tab).toBeVisible();
-  // The tabs hang out past the column as the rows do; the fold they unfold in does not cut their sides.
-  expect(await tab.evaluate(element => {
-    const box = element.getBoundingClientRect();
-    for (let at = element.parentElement; at; at = at.parentElement) {
-      if (getComputedStyle(at).overflowX === "visible") continue;
-      const clip = at.getBoundingClientRect();
-      if (box.left < clip.left - 0.5 || box.right > clip.right + 0.5) return false;
-    }
-    return true;
-  })).toBe(true);
-});

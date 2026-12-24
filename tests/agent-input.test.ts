@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { stringify } from 'yaml';
 import { RunStore, type CreateRunFields, type RunTransaction } from '@alpacawork/runs';
@@ -124,7 +124,7 @@ async function setup(t: TestContext) {
   try { placementId = people.createAndPlace({ taskId, profileKey: 'steer', responsible: true }).placement.id; }
   finally { people.close(); }
   const path = installAgentStub(root, 'alpacawork-agent', [process.execPath, fake, '--root', root]);
-  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { parallel: 4, run_minutes: 0 },
+  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { parallel: 4 },
     agents: { steer: fixtureAgentSetting('codex') } }));
   const store = new RunStore(root, { busyTimeoutMs: 3000 });
   t.after(async () => {

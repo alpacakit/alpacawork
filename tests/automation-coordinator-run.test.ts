@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import {
-  automationProgramPreviewSchema, automationProgramRunViewSchema, automationProgramSaveResultSchema,
+  automationProgramPreviewSchema, automationProgramSaveResultSchema,
   automationProgramViewResultSchema, automationTrialPreviewSchema,
 } from '@alpacawork/contract/automation-program';
 import { decide, type Caller, type TaskFacts } from '@alpacawork/contract/command-access';
@@ -14,10 +14,11 @@ import { RunStore } from '@alpacawork/runs';
 import {
   automationRunListTasks, coordinatorCallTaskIds,
 } from '@alpacawork/backend/test-dist/automations/automation-task-records.js';
+import { bundleRunScope } from '@alpacawork/backend/test-dist/automations/bundle-run-scope.js';
 import { pruneBundleHistory } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { type AutomationAiStubOptions } from './helpers/automation-ai-stub.ts';
 import {
-  automationServerFixture, DEFAULT_SCHEDULE_TRIGGER as scheduled, waitFor,
+  automationServerFixture, DEFAULT_SCHEDULE_TRIGGER as scheduled,
 } from './helpers/automation-fixture.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 
@@ -36,6 +37,7 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
     task: f.project,
     expectedTaskHash: projectGet.task.hash,
     values: { project_policy: 'Always follow project policy Z99.' },
+    reason: 'Add project policy for coordinator test',
   });
   // Create a human-authored task to serve as the trigger event's task (commentable by coordinator.run).
   const triggerTaskRes = await f.post('task/new', { parent: f.project, title: 'Trigger task from human' }) as { task: { id: string; hash: string } };
@@ -279,23 +281,16 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
   const listedSeedRun = listedRuns.runs.find(r => r.number === seedRunNumber);
   assert.deepEqual(listedSeedRun?.tasks.map(task => task.id), [out.preExistingTaskId]);
 
-  // Verify pre-enable review Run and other-project automation Run return not_found via runs.get.
-  const reviewRunId = f.store(runs => {
-    const row = runs.connection.prepare(
-      `SELECT id FROM runs WHERE json_extract(record,'$.role')='automation' AND json_extract(record,'$.automation.projectId') IS NULL ORDER BY id DESC LIMIT 1`,
-    ).get() as { id: number } | undefined;
-    return row ? `R${row.id}` : null;
-  });
-  assert.ok(reviewRunId, 'expected a pre-enable review automation Run');
+  // Verify other-project coordinator.run and agent.run Runs return not_found via runs.get.
   const scopeErrorFile = join(f.root, 'runs-get-scope.json');
   const otherAutoId = await f.enable('Other project reader', {
     on: scheduled, limits: { perDay: 5 },
   }, `
     import { writeFileSync } from 'node:fs';
-    /** Verify runs.get refuses out-of-scope and review Runs. */
+    /** Verify runs.get refuses out-of-scope automation Runs. */
     export async function run(_event, context) {
       const errors = {};
-      for (const [label, id] of [['otherProjectCoord', ${JSON.stringify(out.coord1.runId)}], ['reviewRun', ${JSON.stringify(reviewRunId)}]]) {
+      for (const [label, id] of [['otherProjectCoord', ${JSON.stringify(out.coord1.runId)}], ['otherProjectAgent', ${JSON.stringify(out.agentRes.runId)}]]) {
         try {
           await context.runs.get({ runId: id });
         } catch (err) {
@@ -310,7 +305,7 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
   assert.equal(otherSettled.run.state, 'done');
   assert.deepEqual(JSON.parse(readFileSync(scopeErrorFile, 'utf8')), {
     otherProjectCoord: 'not_found',
-    reviewRun: 'not_found',
+    otherProjectAgent: 'not_found',
   });
 });
 
@@ -799,6 +794,7 @@ test('coordinator.run preview skips AI, enforces uses.coordinator/phase/projectI
   const trialCreated = automationProgramSaveResultSchema.parse(await f.post('automation/new', {
     under: f.project,
     name: 'Coordinator trial preview',
+    reason: 'Synthetic setup',
     files: [{
       path: 'main.ts',
       source: `
@@ -934,8 +930,8 @@ test('automationRunListTasks and coordinatorCallTaskIds break same-millisecond t
     control.write(db => {
       db.prepare(`INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,1,'[]')`).run(digest);
       db.prepare(`INSERT INTO automations(id,number,project_task_id,name,latest_digest,revision) VALUES ('auto-tie',1,NULL,'Tie test',?,1)`).run(digest);
-      db.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch,review)
-        VALUES ('auto-tie',?,?, '{"kind":"human"}','{}','{}','[]','{"named":{},"default":[]}',0,'{}')`).run(digest, sameAt);
+      db.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch)
+        VALUES ('auto-tie',?,?, '{"kind":"human"}','{}','{}','[]','{"named":{},"default":[]}',0)`).run(digest, sameAt);
       db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,mode,trigger_kind,trigger_ref,state,at,last_at,finished_at)
         VALUES ('auto-tie',1,?,'live','schedule','r1','done',?,?,?)`).run(digest, sameAt, sameAt, sameAt);
       db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,mode,trigger_kind,trigger_ref,state,at,last_at,finished_at)
@@ -969,13 +965,13 @@ test('automationRunListTasks and coordinatorCallTaskIds break same-millisecond t
     assert.deepEqual(coordinatorCallTaskIds(control.connection, ['R99']), ['T9', 'T10', 'T11']);
     assert.deepEqual(coordinatorCallTaskIds(control.connection, ['R100']), ['T9', 'T10', 'T11']);
 
-    const run1Rows = automationRunListTasks(control.connection, [['auto-tie', 1]], true);
+    const run1Rows = automationRunListTasks(control.connection, [['auto-tie', 1]], true, bundleRunScope(null));
     assert.deepEqual(run1Rows.map(r => ({ id: r.task_id, title: r.title, state: r.base_state, hold: r.hold })), [
       { id: 'T9', title: 'Task 9', state: 'todo', hold: 0 },
       { id: 'T10', title: null, state: null, hold: null },
       { id: 'T11', title: 'Task 11', state: 'todo', hold: 0 },
     ]);
-    const run2Rows = automationRunListTasks(control.connection, [['auto-tie', 2]], false);
+    const run2Rows = automationRunListTasks(control.connection, [['auto-tie', 2]], false, bundleRunScope(null));
     assert.deepEqual(run2Rows.map(r => r.task_id), ['T9', 'T10', 'T11']);
   } finally {
     control.close();

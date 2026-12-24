@@ -8,10 +8,10 @@ O PC e o celular se conectam por uma VPN. Aqui usamos o [Tailscale](https://tail
 
 1. Instale o Tailscale no PC e no celular e entre com a mesma conta. No Windows, instale no lado do Windows.
 2. No terminal do PC, abra o Claude Code ou o Codex e peça: “Deixe o alpacawork pronto para usar pelo celular”.
-3. Na tela do PC, abra “Configurações (engrenagem) → App e celular” e leia com o celular o QR code que aparece.
+3. Na tela do PC, abra “Configurações → Celular” e leia com o celular o QR code que aparece. “Configurações” fica no menu que se abre ao pressionar o nome do projeto, no canto superior esquerdo da tela.
 4. Siga as instruções da tela e adicione à tela inicial (no iPhone, pelo Safari; no Android, pelo Chrome).
 
-<img src="../images/phone-setup.png" alt="“Use from your phone” em “App & phone”, nas configurações. Aparecem três passos e um QR code" width="560">
+<img src="../images/phone-setup.png" alt="“Use from your phone” em “Phone”, nas configurações. Aparecem cinco passos e um QR code" width="560">
 
 A tela não tem login. Conecte à VPN só os seus próprios dispositivos e não use configurações que exponham a tela à internet (como o Tailscale Funnel). Se perder um dispositivo, remova-o da VPN.
 
@@ -21,7 +21,7 @@ Para mostrar o que quer corrigir, marque em uma captura de tela, cole no campo d
 
 Quando chega a sua vez (uma pergunta, um relatório ou uma IA que parou), você recebe uma notificação. Registre cada dispositivo em que quer receber.
 
-1. Abra “Configurações (engrenagem) → Notificações”.
+1. Abra “Configurações → Notificações”.
 2. Em “Notificações push”, pressione “Receber neste dispositivo” e, se o navegador pedir permissão, permita.
 
 No iPhone, faça isso abrindo pelo ícone que você adicionou à tela inicial.
@@ -30,12 +30,9 @@ Enquanto você está usando o alpacawork, as notificações não chegam. Elas co
 
 ## Pausar as notificações
 
-- Pausar por um tempo: no botão em forma de pessoa, no canto superior direito da tela (à esquerda da engrenagem), escolha uma opção como “Pausar por 1 hora”.
-
-  <img src="../images/header-icons.png" alt="O canto superior direito da tela. O botão em forma de pessoa e o botão de engrenagem" width="90">
-
-- Pausar toda noite: ative “Horário de silêncio diário” em “Configurações (engrenagem) → Notificações”. Quando o horário termina, os avisos que ainda estão esperando chegam juntos em uma só notificação.
-- Escolher os tipos: em “Quando avisar”, na mesma aba “Notificações”, você ativa ou desativa cada tipo de aviso. “Quando uma tarefa é concluída” começa desativado.
+- Pausar por um tempo: pressione o nome do projeto, no canto superior esquerdo da tela, e em “Status das notificações” escolha uma opção como “Pausar por 1 hora”.
+- Pausar toda noite: ative “Horário de silêncio diário” em “Configurações → Notificações”. Quando o horário termina, os avisos que ainda estão esperando chegam juntos em uma só notificação.
+- Escolher os tipos: em “Condições de notificação”, na mesma aba “Notificações”, você ativa ou desativa cada tipo de aviso. “Quando uma tarefa é concluída” começa desativado.
 
 ## Quando algo não funciona
 

@@ -1,10 +1,11 @@
 import { directSubmittedTurn, useSubmittedTurns } from './submitted-turns';
 import { readerOutcome, readerTurn, type ReaderSubmission } from './submission';
-import { awaitsReaderResult, holdsReaderTurn, observeReaderTurns } from '@/features/coordinator/editor/outbox';
+import { awaitsReaderResult, holdsReaderChoice, holdsReaderTurn, observeReaderTurns } from '@/features/coordinator/editor/outbox';
+import { useSendGrace } from '@/data/send-grace';
 import { useDraftStore } from '@/features/forms/draft-store';
 import { i18n } from "@alpacawork/i18n";
 import { useWriteIntentStore } from "@/data/write-intent";
-import { flyAway, type Flight } from "./departure";
+import { flyAway, type Flight, type Release } from "./departure";
 import { createContext, useContext, useEffect, useLayoutEffect } from "react";
 import { create } from "zustand";
 import { userTurn, type Ball, type HOME_SECTIONS } from "@alpacawork/contract";
@@ -12,6 +13,7 @@ import { taskIndex, useServerTask, useServerTasks, useWorkspaceInfo } from "@/da
 import { sameItems, useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
 import { withinProjectFilter } from "@/domain/tasks";
+import { type Listed, waitingRows } from "@/features/tree/waiting";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { cancelWorkAfterSend } from "./work-after-send";
@@ -47,7 +49,7 @@ type ShelfTasks = { sitting: readonly Task[]; active: readonly Task[] };
 const sameShelfTasks = (a: ShelfTasks, b: ShelfTasks) =>
   sameItems(a.sitting, b.sitting) && sameItems(a.active, b.active);
 
-/** The Tasks in view on one shelf, in the order the server lists them. */
+/** The Tasks in view on one shelf, in the order the home list draws them. */
 function useShelfTasks(sitting: Shelf, active: Shelf): ShelfTasks {
   const project = useViewStore((state) => state.project);
   // Rows and Tasks from the one projection the list draws: a row never stands on a shelf its Task has already left (the two reads arrive apart).
@@ -55,25 +57,32 @@ function useShelfTasks(sitting: Shelf, active: Shelf): ShelfTasks {
     const byId = taskIndex(data.tasks).byId;
     const includes = project === null ? undefined
       : withinProjectFilter(project, { byId, projects: data.info.projects });
-    const shelves: Record<Shelf, Task[]> = { review: [], held: [] };
+    const held: Task[] = [], waiting: Listed[] = [];
     for (const row of data.info.home) {
-      const shelf = row.section;
-      if (shelf !== sitting && shelf !== active) continue;
+      const { section } = row;
+      if (section !== sitting && section !== active && section !== "error") continue;
       if (includes && !includes(row.taskId)) continue;
       const task = byId.get(row.taskId);
-      if (task && (shelf === "held" ? task.state === "held" : !!userTurn(task.ball))) shelves[shelf].push(task);
+      if (!task) continue;
+      if (section !== "held") waiting.push({ task, row });
+      else if (task.state === "held") held.push(task);
     }
+    // A stopped task asks nothing here, but where it stands places the row it shares with those that do.
+    const review = waitingRows(waiting).flat().flatMap(({ task, row }) => row?.section === "review" && userTurn(task.ball) ? [task] : []);
+    const shelves: Record<Shelf, Task[]> = { review, held };
     return { sitting: shelves[sitting], active: shelves[active] };
   }, sameShelfTasks);
 }
 
-export type Departure = { readonly release?: number; answer: Answer; id: string | null; turn: string; admitted: () => boolean; status: () => "pending" | "confirmed" | "unconfirmed" | "conflict" | "refused" };
+export type Departure = { readonly release?: Release; answer: Answer; id: string | null; turn: string; admitted: () => boolean; status: () => "pending" | "confirmed" | "unconfirmed" | "conflict" | "refused" };
 
 type Sitting = {
   departures: Record<string, Departure>;
   outcomeKey: string;
   /** The current home-list order on this shelf, projected without a separate sort. */
   order: string[];
+  /** Those of `order` not answered yet. */
+  waiting: string[];
   /** An admitted operation and the list order it saw, before its row can move or leave. */
   sent: { card: ReaderCard; answer: Answer; order: readonly string[] } | null;
   /** An empty bundle reached by this person's send, with one animation to consume. Never restored from server state. */
@@ -88,7 +97,7 @@ type Sitting = {
   shelf: Shelf;
 };
 
-const idle: Sitting = { outcomeKey: JSON.stringify([]), departures: {}, order: [], sent: null, emptied: null, retired: null, cardVersion: 0, card: null, shelf: "review" };
+const idle: Sitting = { outcomeKey: JSON.stringify([]), departures: {}, order: [], waiting: [], sent: null, emptied: null, retired: null, cardVersion: 0, card: null, shelf: "review" };
 export const useSitting = create<Sitting>(() => idle);
 
 /**
@@ -105,8 +114,8 @@ useViewStore.subscribe((view, before) => {
   const scopeChanged = view.project !== before.project;
   const left = before.reader.open && (!view.reader.open || view.selected !== before.selected);
   const reopened = view.reader.open && view.reader.opening !== before.reader.opening && useSitting.getState().emptied?.taskId === view.selected;
-  // What the person turned to is not held behind the answered card's stamp, and is not the next card coming forward.
-  if (stamped && (scopeChanged || left && (!view.reader.open || view.selected !== stamped.to))) stamped.flight.leave(false);
+  // What the person turned to is not held behind the answered card's stamp.
+  if (stamped && (scopeChanged || left && (!view.reader.open || view.selected !== stamped.to))) stamped.flight.leave();
   // A bundle follows the filtered list. Answers from another project cannot contribute to this one's count.
   if (scopeChanged) { stamped = null; useSitting.setState(state => ({ ...idle, cardVersion: state.cardVersion + 1 })); }
   else if (left || reopened) useSitting.setState(state => ({ card: null, cardVersion: state.cardVersion + 1 }));
@@ -126,11 +135,11 @@ export function showCard(card: ReaderCard | null, shelf: Shelf | null, byHand: b
     const ids = waiting.map(([id]) => id);
     const renewed = new Set(waiting.filter(([id, turn]) => state.departures[id] && state.departures[id].turn !== turn).map(([id]) => id));
     const retired = new Set(submitted);
-    const outstanding = waiting.some(([id]) => !retired.has(id));
+    const left = ids.filter(id => !retired.has(id));
     const departures = Object.fromEntries(Object.entries(state.departures).filter(([id, each]) => !renewed.has(id)
       && (!returned(each) || waiting.some(([task, turn]) => task === id && turn === each.turn))));
-    const ends = outstanding || card && changed && state.emptied?.taskId === card.taskId;
-    return { ...state, card, shelf: next, order: ids, departures,
+    const ends = left.length > 0 || card && changed && state.emptied?.taskId === card.taskId;
+    return { ...state, card, shelf: next, order: ids, waiting: left, departures,
       ...(state.sent && renewed.has(state.sent.card.taskId) ? { sent: null } : {}),
       ...(ends && state.emptied ? roundEnded() : {}) };
   });
@@ -144,6 +153,9 @@ export function showCard(card: ReaderCard | null, shelf: Shelf | null, byHand: b
  */
 const roundEnded = (): Pick<Sitting, "emptied" | "departures"> => ({ emptied: null, departures: {} });
 export const leaveAnsweredCard = () => useSitting.setState(state => state.emptied ? roundEnded() : state);
+
+/** Whether another card comes once this one is answered; with none, the reader says every question was answered. */
+export const hasNext = (taskId: string) => useSitting.getState().waiting.some(id => id !== taskId);
 
 /** `card` is the card on screen now: the reader is open on its task, and it is the opening the reader last handed out. */
 export function onScreen(card: ReaderCard | null, taskId: string): card is ReaderCard {
@@ -164,17 +176,23 @@ export const useAutoSwipe = () => useDeviceValue(autoSwipe);
 export const setAutoSwipe = (on: boolean) => { if (on) cancelWorkAfterSend(); autoSwipe.set(on); };
 
 /**
- * What writes the next message on the card's turn waits for: one sent on it that serve has not admitted yet (or an
- * explicit operation, holdsReaderTurn), or a direct write that retired the turn. The coordinator's reply is not waited
- * for: it takes messages in order. The send button and the card's choices (which only put answers in the input) read this one.
+ * What writes on the card's turn waits for: a message sent on it that serve has not admitted yet (or an explicit
+ * operation), by `holds`, or a direct write that retired the turn. The coordinator's reply is not waited for: it takes
+ * messages in order.
  */
-export function useReaderTurnUnadmitted(taskId: string | null | undefined) {
+function useTurnHeld(taskId: string | null | undefined, holds: typeof holdsReaderTurn) {
   const root = useWorkspaceInfo(info => info.root);
   const current = useServerTask(taskId);
-  const message = useDraftStore(state => !!current && holdsReaderTurn(state.entries, root, readerTurn(current)));
+  // A grace running out changes what is held without any saved message changing.
+  useSendGrace(state => state.revision);
+  const message = useDraftStore(state => !!current && holds(state.entries, root, readerTurn(current)));
   const direct = useWriteIntentStore(state => !!current && directSubmittedTurn(state.entries, root, readerTurn(current)));
   return message || direct;
 }
+/** The send button's wait (holdsReaderTurn). */
+export const useReaderTurnUnadmitted = (taskId: string | null | undefined) => useTurnHeld(taskId, holdsReaderTurn);
+/** The card's choices', which only put answers in the input (holdsReaderChoice). */
+export const useReaderChoiceHeld = (taskId: string | null | undefined) => useTurnHeld(taskId, holdsReaderChoice);
 
 /** Card controls that write the Task (Done, a swipe, a press's intent) wait for a submission's result (awaitsReaderResult); the automatic deck separately reads the submitted fact. */
 export function useReaderTurnHeld(task: Pick<Task, 'id' | 'ball' | 'state' | 'stateLog'>) {
@@ -199,7 +217,7 @@ export function acceptedInReader(card: ReaderCard | null, taskId: string, ball: 
   if (!shown && !useViewStore.getState().reader.open) return false;
   if (!shown) { useSitting.setState(state => ({ departures: { ...state.departures, [taskId]: departure } })); return false; }
   cancelWorkAfterSend();
-  const flight = flyAway(departure.answer, ({ send: i18n.t("reader:nextQuestion.sent"), done: i18n.t("reader:nextQuestion.done"), stop: i18n.t("reader:nextQuestion.stopped"), hold: i18n.t("reader:nextQuestion.held") })[departure.answer], departure.release);
+  const flight = flyAway(departure.answer, ({ send: i18n.t("reader:nextQuestion.sent"), done: i18n.t("reader:nextQuestion.done"), stop: i18n.t("reader:nextQuestion.stopped"), hold: i18n.t("reader:nextQuestion.held") })[departure.answer], hasNext(taskId), departure.release);
   stamped = flight && { departure, flight };
   useSitting.setState(state => ({ departures: { ...state.departures, [taskId]: departure }, sent: { card, answer: departure.answer, order: state.order } }));
   projectDepartures();

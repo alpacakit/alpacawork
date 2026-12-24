@@ -21,13 +21,11 @@ import {
 } from '@alpacawork/db';
 import {
   AUTOMATION_QUEUE_WAIT_MAX_MS,
-  RunStore,
   computeAutomationDeadline,
   isUnfinished,
 } from '@alpacawork/runs';
 import {
   automationRunCwd,
-  coordinatorRunRecordSchema,
   isAutomationRun,
   type AutomationRunRecord,
 } from '@alpacawork/contract/run';
@@ -198,6 +196,7 @@ test('control migration preserves existing Runs and relations, restores indexes 
     assert.deepEqual(runIndexes, [
       'coordinator_active_runs',
       'coordinator_rate_limit_runs',
+      'coordinator_result_messages',
       'coordinator_retry_runs',
       'coordinator_successful_runs',
       'runs_caller',
@@ -242,13 +241,6 @@ test('control migration preserves existing Runs and relations, restores indexes 
       cwd: automationRunCwd(root, 'R31'),
       automation: { automationId: null, runNumber: null, previewId: 'prev-unsaved', operationId: 'op-prev-unsaved', kind: 'agent' as const, projectId: null, deadlineAt },
     };
-    const validReview = {
-      ...validAutomation,
-      id: 'R32',
-      cwd: automationRunCwd(root, 'R32'),
-      automation: { automationId: 'A1', runNumber: null, previewId: null, operationId: null, kind: 'review' as const, projectId: null, deadlineAt },
-    };
-
     const validCoordinator = {
       ...validAutomation,
       id: 'R38',
@@ -262,14 +254,13 @@ test('control migration preserves existing Runs and relations, restores indexes 
       },
     };
 
-    // Valid saved automation Run, saved/unsaved preview Runs, pre-enable review Run, and coordinator Run all succeed.
+    // Valid saved automation Run, saved/unsaved preview Runs, and coordinator Run all succeed.
     verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (3, ?, ?)').run(JSON.stringify(validAutomation), 'auto prompt');
     verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (30, ?, ?)').run(JSON.stringify(validSavedPreview), 'saved preview prompt');
     verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (31, ?, ?)').run(JSON.stringify(validUnsavedPreview), 'unsaved preview prompt');
-    verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (32, ?, ?)').run(JSON.stringify(validReview), 'review prompt');
     verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (38, ?, ?)').run(JSON.stringify(validCoordinator), 'coord prompt');
 
-    // Forbidden shapes rejected by CHECK constraint (including neither/both runNumber & previewId, missing role/kind/deadlineAt, and malformed review Runs).
+    // Forbidden shapes rejected by CHECK constraint (including neither/both runNumber & previewId, missing role/kind/deadlineAt, and removed review Runs).
     const { role: _missingRole, ...noRole } = validAutomation;
     const { automation: _missingAutomation, ...noAutomation } = validAutomation;
     const { kind: _missingKind, ...noKindAutomation } = validAutomation.automation;
@@ -305,12 +296,8 @@ test('control migration preserves existing Runs and relations, restores indexes 
       { ...validAutomation, id: 'R27', automation: { ...validAutomation.automation, automationId: null, runNumber: null, previewId: '' } },
       { ...validAutomation, id: 'R28', automation: { ...validAutomation.automation, automationId: null, runNumber: null, previewId: 123 } },
       { ...validAutomation, id: 'R29', automation: { ...validAutomation.automation, automationId: '', runNumber: null, previewId: 'prev-bad-id' } },
-      // Invalid pre-enable review shapes (must have automationId and null runNumber/previewId/operationId/projectId).
-      { ...validReview, id: 'R33', automation: { ...validReview.automation, automationId: null } },
-      { ...validReview, id: 'R34', automation: { ...validReview.automation, runNumber: 1 } },
-      { ...validReview, id: 'R35', automation: { ...validReview.automation, previewId: 'prev-1' } },
-      { ...validReview, id: 'R36', automation: { ...validReview.automation, operationId: 'op-1' } },
-      { ...validReview, id: 'R37', automation: { ...validReview.automation, projectId: 'P2' } },
+      // Removed pre-enable review kind is rejected.
+      { ...validAutomation, id: 'R32', automation: { automationId: 'A1', runNumber: null, previewId: null, operationId: null, kind: 'review', projectId: null, deadlineAt } },
       {
         id: 'R22', task: 'T3', placementId: 'P-seat-1', requestId: 'req-task-1', agent: 'codex', role: 'owner',
         resumes: null, continues: false, session: null, caller: null, cwd: root, launch,
@@ -383,148 +370,6 @@ test('control migration preserves existing Runs and relations, restores indexes 
   } finally {
     verify.close();
   }
-});
-
-test('migration 20261216000000_runs_automation_immutable locks the entire $.automation object on existing DBs while allowing RunStore state transitions', t => {
-  const root = tempRoot(t, 'alpacawork-auto-imm-');
-  const dbDir = join(root, '.alpacawork');
-  mkdirSync(dbDir, { recursive: true });
-  const dbPath = join(dbDir, 'alpacawork.sqlite');
-
-  const migrations = packagedMigrationFiles('control');
-  const prior = migrations.filter(m => m.name < '20261216000000_runs_automation_immutable');
-  assert.ok(prior.length < migrations.length, 'expected 20261216000000_runs_automation_immutable migration to exist');
-
-  const now = '2026-12-16T00:00:00.000Z';
-  const deadlineAt = '2026-12-16T00:05:00.000Z';
-  const launch = { adapter: 'codex', argv: ['codex'], env: [], path: '/bin', values: {} };
-  const coordRun = {
-    id: 'R1', task: null, placementId: null, requestId: null, agent: 'codex', role: 'automation' as const,
-    resumes: null, continues: false, session: null, caller: null, cwd: automationRunCwd(root, 'R1'), launch,
-    state: 'queued' as const, reason: null, into: null, stop_requested: false, exit: null, usage: null,
-    created_at: now, started_at: null, ended_at: null, pids: { manager: null, agent: null },
-    automation: {
-      automationId: 'A1', runNumber: 1, previewId: null, operationId: 'op-1',
-      kind: 'coordinator' as const, projectId: 'P2', deadlineAt, awaitReview: false, triggerTaskId: 'T3',
-    },
-  };
-
-  const seed = new DatabaseSync(dbPath);
-  try {
-    seed.exec('PRAGMA foreign_keys = ON');
-    seed.exec(standardMigrationHistorySQL('control'));
-    for (const [index, m] of prior.entries()) {
-      for (const statement of m.sql) seed.exec(statement);
-      seed.prepare('INSERT INTO __drizzle_migrations(id, hash, created_at, name) VALUES (?, ?, ?, ?)')
-        .run(index + 1, m.hash, m.folderMillis, m.name);
-    }
-    seed.prepare('INSERT INTO runs(id, record, prompt) VALUES (1, ?, ?)').run(JSON.stringify(coordRun), 'coord');
-    seed.prepare('UPDATE run_sequence SET next_number = 2 WHERE singleton = 1').run();
-  } finally { seed.close(); }
-
-  migrateExistingDatabase(dbPath, 'control', { busyTimeoutMs: 1_000 });
-
-  const store = new RunStore(root, { busyTimeoutMs: 1_000 });
-  try {
-    assert.throws(
-      () => store.connection.prepare("UPDATE runs SET record = json_set(record, '$.automation.awaitReview', json('true')) WHERE id = 1").run(),
-      /run ownership is immutable/,
-    );
-    assert.throws(
-      () => store.connection.prepare("UPDATE runs SET record = json_set(record, '$.automation.triggerTaskId', NULL) WHERE id = 1").run(),
-      /run ownership is immutable/,
-    );
-    assert.throws(
-      () => store.connection.prepare("UPDATE runs SET record = json_remove(record, '$.automation.awaitReview') WHERE id = 1").run(),
-      /run ownership is immutable/,
-    );
-    assert.throws(
-      () => store.connection.prepare("UPDATE runs SET record = json_set(record, '$.automation.awaitReview', 0) WHERE id = 1").run(),
-      /run ownership is immutable/,
-    );
-    // Reordering JSON keys inside $.automation without changing any key/type/value must remain allowed.
-    const reorderedRecord = {
-      ...coordRun,
-      state: 'running',
-      started_at: now,
-      automation: {
-        triggerTaskId: coordRun.automation.triggerTaskId,
-        awaitReview: coordRun.automation.awaitReview,
-        deadlineAt: coordRun.automation.deadlineAt,
-        projectId: coordRun.automation.projectId,
-        kind: coordRun.automation.kind,
-        operationId: coordRun.automation.operationId,
-        previewId: coordRun.automation.previewId,
-        runNumber: coordRun.automation.runNumber,
-        automationId: coordRun.automation.automationId,
-      },
-    };
-    store.connection.prepare('UPDATE runs SET record = ? WHERE id = 1').run(JSON.stringify(reorderedRecord));
-    const current = store.runtimeGet('R1');
-    assert.ok(current);
-    store.write(tx => tx.update({ ...current, state: 'failed', reason: 'timeout', ended_at: now }));
-    const transitioned = store.runtimeGet('R1');
-    assert.equal(transitioned?.state, 'failed');
-    assert.equal(transitioned?.reason, 'timeout');
-  } finally { store.close(); }
-});
-
-test('migration 20261216120000_drop_new_automation_badge removes legacy new automation badge targets while keeping real IDs', t => {
-  const root = tempRoot(t, 'alpacawork-drop-new-badge-');
-  const dbDir = join(root, '.alpacawork');
-  mkdirSync(dbDir, { recursive: true });
-  const dbPath = join(dbDir, 'alpacawork.sqlite');
-
-  const migrations = packagedMigrationFiles('control');
-  const prior = migrations.filter(m => m.name < '20261216120000_drop_new_automation_badge');
-  assert.ok(prior.length < migrations.length, 'expected 20261216120000_drop_new_automation_badge migration to exist');
-
-  const now = '2026-12-16T00:00:00.000Z';
-  const conversationId = randomUUID();
-  const launch = { adapter: 'codex', argv: ['codex'], env: [], path: '/bin', values: {} };
-  const baseCoord = {
-    task: null, placementId: null, agent: 'codex', role: 'coordinator' as const,
-    resumes: null, continues: false, session: null, caller: null, cwd: root, launch,
-    state: 'succeeded' as const, reason: null, into: null, stop_requested: false, exit: { code: 0, signal: null },
-    usage: null, created_at: now, started_at: now, ended_at: now, pids: { manager: null, agent: null },
-    conversationId,
-  };
-  const legacyNewBadge = { ...baseCoord, id: 'R1', requestId: 'req-1', message: { context: null, attachments: [], intent: null, automation: 'new' } };
-  const realBadge = { ...baseCoord, id: 'R2', requestId: 'req-2', message: { context: null, attachments: [], intent: null, automation: 'A1' } };
-
-  const seed = new DatabaseSync(dbPath);
-  try {
-    seed.exec('PRAGMA foreign_keys = ON');
-    seed.exec(standardMigrationHistorySQL('control'));
-    for (const [index, m] of prior.entries()) {
-      for (const statement of m.sql) seed.exec(statement);
-      seed.prepare('INSERT INTO __drizzle_migrations(id, hash, created_at, name) VALUES (?, ?, ?, ?)')
-        .run(index + 1, m.hash, m.folderMillis, m.name);
-    }
-    seed.prepare(`INSERT INTO coordinator_conversations(id, started_at) VALUES (?, ?)`).run(conversationId, now);
-    seed.prepare(`INSERT INTO requests(id, conversation_id, coordinator_turn_no, mode, body, purpose, author, submitted_at, delivery_state)
-      VALUES ('req-1', ?, 1, 'new', 'create one', 'instruction', '{"kind":"human"}', ?, 'queued')`).run(conversationId, now);
-    seed.prepare(`INSERT INTO requests(id, conversation_id, coordinator_turn_no, mode, body, purpose, author, submitted_at, delivery_state)
-      VALUES ('req-2', ?, 2, 'continue', 'edit A1', 'instruction', '{"kind":"human"}', ?, 'queued')`).run(conversationId, now);
-    seed.prepare(`INSERT INTO runs(id, record, prompt, result, result_state) VALUES (1, ?, 'p1', 'ok', 'present')`).run(JSON.stringify(legacyNewBadge));
-    seed.prepare(`INSERT INTO runs(id, record, prompt, result, result_state) VALUES (2, ?, 'p2', 'ok', 'present')`).run(JSON.stringify(realBadge));
-    seed.prepare(`UPDATE run_sequence SET next_number = 3 WHERE singleton = 1`).run();
-  } finally { seed.close(); }
-
-  // Before migration, the narrowed schema rejects the legacy 'new' target.
-  assert.throws(() => coordinatorRunRecordSchema.parse(legacyNewBadge));
-
-  migrateExistingDatabase(dbPath, 'control', { busyTimeoutMs: 1_000 });
-
-  const store = new RunStore(root, { busyTimeoutMs: 1_000 });
-  try {
-    const r1 = store.runtimeGet('R1');
-    const r2 = store.runtimeGet('R2');
-    assert.ok(r1 && r1.role === 'coordinator');
-    assert.ok(r2 && r2.role === 'coordinator');
-    assert.equal(r1.message.automation, undefined);
-    assert.equal(r2.message.automation, 'A1');
-  } finally { store.close(); }
 });
 
 test('automation Run launches with fake AI, returns its reply in its own cwd, ignores read-model, and stops both queued and running', async t => {
@@ -709,7 +554,7 @@ test('a CLI call from an automation Run conversation with the Run mark stripped 
 
   // Verify the session was imported on demand during the refusal above and owned specifically as an automation Run.
   assert.equal(h.store.runtimeGet(autoRun.id)?.session?.id, sessionId);
-  assert.equal(h.store.sessionOwner([sessionId]), 'automation_run');
+  assert.equal(h.store.sessionOwner(sessionId), 'automation_run');
 
   // After session import, a direct call from the same conversation is still refused with automation_run detail.
   assert.throws(

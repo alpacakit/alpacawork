@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { assignResponsible } from './helpers/control-fixture.ts';
-import { call, callerWorkspace, codexConversation, run } from './coordinator-caller.fixture.ts';
+import { call, callerWorkspace, codexConversation } from './coordinator-caller.fixture.ts';
 
 const human = { kind: 'human' } as const;
 const conversation = 'task-management';
@@ -13,7 +13,7 @@ const policy = 'Manage Tasks and their placements';
 
 async function nested(w: ReturnType<typeof callerWorkspace>) {
   const commands = new ControlTaskCommands(w.root, human), tasks = new ControlTaskStore(w.root);
-  await commands.update({ id: w.project, values: { project_policy: policy }, expectedTaskHash: (await tasks.get(w.project)).hash });
+  await commands.update({ id: w.project, values: { project_policy: policy }, reason: () => 'Set project policy', expectedTaskHash: (await tasks.get(w.project)).hash });
   const parent = (await commands.create({ parentId: w.project, userRequested: false, tasks: [{ title: 'Parent' }] })).tasks[0]!;
   await assignResponsible(w.root, parent, 'codex');
   const child = (await commands.create({ parentId: parent.id, userRequested: false, tasks: [{ title: 'Managed child' }] })).tasks[0]!;
@@ -36,17 +36,17 @@ test('a policy quote reaches Task edits, records, lifecycle and all placement ma
   assert.equal((await get()).task.lifecycle, 'archived');
   await manage('task', 'restore', []);
   assert.equal((await get()).task.lifecycle, 'active');
-  await manage('agent', 'assign', ['--role', 'responsible', '--profile', 'codex']);
+  await manage('agent', 'assign', ['--role', 'responsible', '--profile', 'codex', '--placed-as', 'user']);
   let shown = await get();
   let responsible = shown.agents.find((each: { active: boolean; responsible: boolean }) => each.active && each.responsible);
-  await manage('agent', 'assign', ['--role', 'member', '--profile', 'codex',
+  await manage('agent', 'assign', ['--role', 'member', '--profile', 'codex', '--placed-as', 'user',
     '--expected-responsible-revision', String(responsible.revision)]);
   shown = await get();
   const member = shown.agents.find((each: { active: boolean; responsible: boolean }) => each.active && !each.responsible);
-  await manage('agent', 'handover', ['--agent', member.id, '--expected-placement-revision', String(member.revision)]);
+  await manage('agent', 'handover', ['--agent', member.id, '--placed-as', 'user', '--expected-placement-revision', String(member.revision)]);
   shown = await get();
   responsible = shown.agents.find((each: { active: boolean; responsible: boolean }) => each.active && each.responsible);
-  await manage('agent', 'assign', ['--role', 'member', '--profile', 'codex',
+  await manage('agent', 'assign', ['--role', 'member', '--profile', 'codex', '--placed-as', 'user',
     '--expected-responsible-revision', String(responsible.revision)]);
   shown = await get();
   const released = shown.agents.find((each: { active: boolean; responsible: boolean }) => each.active && !each.responsible);
@@ -73,7 +73,7 @@ test('project creation, code location, project policy and deletion need no verif
   await call(url, ['task', 'update', '--task', w.project, '--cwd', w.root, '--expected-task-hash', project.hash], coordinator);
   project = (await call(url, ['task', 'get', '--task', w.project])).task;
   await call(url, ['task', 'update', '--task', w.project, '--values-file', w.file('policy.json', '{"project_policy":"New policy"}'),
-    '--expected-task-hash', project.hash, '--quote', 'Not present in a policy or utterance'], coordinator);
+    '--reason', 'Change project policy for test', '--expected-task-hash', project.hash, '--quote', 'Not present in a policy or utterance'], coordinator);
   const current = (await call(url, ['task', 'get', '--task', child.id])).task;
   const deleted = await call(url, ['task', 'delete', '--task', child.id, '--expected-task-hash', current.hash], coordinator);
   assert.equal(deleted.task.lifecycle, 'deleted');

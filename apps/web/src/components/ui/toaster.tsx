@@ -34,16 +34,21 @@ export function Toaster({ name }: { name?: string }) {
   const toasts = useToasts(useShallow(state => shownOf(state, at)));
   const host = useRef<HTMLElement>(null);
   const visible = toasts.length > 0;
-  useLayoutEffect(() => {
+  // Fixed CSS uses the layout viewport. Track the visible viewport's origin and width only on its own events (and once
+  // after mount), never while a toast is being inserted into the page: reading viewport geometry then would lay out
+  // the freshly committed toast and next card in the middle of the operation that showed the toast.
+  useEffect(() => {
     const win = at.defaultView, view = win?.visualViewport, element = host.current;
-    if (!visible || !win || !view || !element) return;
-    // Fixed CSS uses the layout viewport. At normal scale, keep the visible viewport's origin and width, which a
-    // phone's keyboard can pan. Pinch-zoomed, the page is the browser's (lib/pinch-zoom.ts): the toasts stay in the
-    // layout viewport and are magnified with the rest of the page, rather than squeezed into the few CSS pixels the
-    // zoomed view spans, where their words broke a line every few characters. No page, header, column or
-    // overlay contributes geometry.
+    if (!win || !view || !element) return;
+    // Pinch-zoomed, the page is the browser's (lib/pinch-zoom.ts): the toasts stay in the layout viewport and are
+    // magnified with the rest of the page, rather than squeezed into the few CSS pixels the zoomed view spans, where
+    // their words broke a line every few characters. No page, header, column or overlay contributes geometry.
+    let last: string | null | undefined;
     const place = () => {
       const geometry = pinchZoomed(win) ? null : { top: view.offsetTop, left: view.offsetLeft, width: view.width };
+      const key = geometry ? `${geometry.top}:${geometry.left}:${geometry.width}` : null;
+      if (key === last) return;
+      last = key;
       for (const side of ["top", "left", "width"] as const) {
         if (geometry) element.style.setProperty(`--toast-view-${side}`, `${geometry[side]}px`);
         else element.style.removeProperty(`--toast-view-${side}`);
@@ -52,7 +57,7 @@ export function Toaster({ name }: { name?: string }) {
     place();
     view.addEventListener("resize", place); view.addEventListener("scroll", place);
     return () => { view.removeEventListener("resize", place); view.removeEventListener("scroll", place); };
-  }, [at, visible]);
+  }, [at]);
   // Held while the pointer is over a card or the focus is in the list: either keeps it, and only both gone lets it go. A
   // focused toast that goes (closed, replaced) fires no blur, so the focus is read again after every change; the list
   // gone, the pointer is off it too (a card gone under the pointer leaves it over the list, and its next move says so).
@@ -74,11 +79,18 @@ export function Toaster({ name }: { name?: string }) {
     if (focused && !list.current?.contains(at.activeElement)) setFocused(false);
   }, [at, toasts, pointed, focused]);
   useEffect(() => { notify.hold(at, pointed || focused); }, [at, pointed, focused]);
-  // A new toast comes first, at the top: when the list scrolls, it is brought into view, unless the person is on it.
+  // A new toast comes first, at the top: an already shown list that is scrolled is brought back into view, unless the
+  // person is on it. A freshly shown list is already at the top; writing its scroll position then would lay it out in
+  // the middle of the update that showed the notice.
   const newest = toasts.at(-1)?.id;
+  const resetFor = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const element = list.current;
-    if (element && !pointed && !focused) element.scrollTop = 0;
+    if (!element) { resetFor.current = undefined; return; }
+    if (resetFor.current === newest) return;
+    const first = resetFor.current === undefined;
+    resetFor.current = newest;
+    if (!first && !pointed && !focused) element.scrollTop = 0;
   }, [newest]);
   // Where the focus came from: closing the toast it is on gives it back there (an input, a button), not to the page.
   const came = useRef<HTMLElement | null>(null);
@@ -109,8 +121,9 @@ export function Toaster({ name }: { name?: string }) {
   </section>;
 }
 
-/** A toast's control: pressed, its --press (styles.css); on a phone, a finger's height around its middle (its width: each). */
-const PRESS = "relative active:bg-(--press) narrow:after:absolute narrow:after:top-1/2 narrow:after:left-1/2 narrow:after:h-11 narrow:after:-translate-1/2 narrow:after:content-['']";
+/** A toast's control: pressed, its --press (styles.css); for a finger, 44px round it. Its 28px face reaches 8px each way,
+ * which is the gap before × and the card's edge after it, so the two presses never meet. */
+const PRESS = "touch-target active:bg-(--press) [--touch-room-x:--spacing(2)] [--touch-room-y:--spacing(2)]";
 
 function ToastCard({ toast, held, close }: { toast: Toast; held: boolean; close: () => void }) {
   const { t } = useTranslation();
@@ -126,20 +139,19 @@ function ToastCard({ toast, held, close }: { toast: Toast; held: boolean; close:
   // back runs something (Check, Try again, Undo), so it is a button and looks like one whatever its state; what is
   // pointed at in a toast takes the toast's own --hover (styles.css), a step from its paper toward its ink, and
   // what is pressed its --press, a step further and edged, so a press shows under a finger too (where nothing is
-  // pointed at). On a phone each takes a finger's 44px around its middle, drawn as small as on a computer: the way
-  // back as wide as it is, × as wide as the gap before it and the card's edge after it leave, so the two never meet.
+  // pointed at). A finger's press is 44px round each (PRESS), drawn as small as for a pointer.
   return <div ref={card} data-toast data-toast-id={toast.id} data-kind={toast.kind} data-stays={toast.stays || undefined} data-kept={toast.kept || undefined}
     role={toast.kind === "error" ? "alert" : "status"}
-    className="pointer-events-auto relative flex min-h-11 w-max animate-drop items-center gap-2.5 rounded-md bg-(--toast) py-1.5 pr-2 pl-3 text-sm text-ink shadow-float">
+    className="pointer-events-auto relative flex min-h-11 w-max animate-drop items-center gap-2 rounded-(--toast-radius) bg-(--toast) py-1.5 pr-2 pl-3 text-sm text-ink shadow-float">
     <Icon data-toast-pin="mark" name={mark.icon} className={cn("flex-none", mark.className)} />
     <div ref={words} className="min-w-0 flex-1 py-1">
-      <p data-toast-text className="[overflow-wrap:anywhere]">{toast.text}</p>
+      <p data-toast-text className="text-balance [word-break:auto-phrase] [overflow-wrap:anywhere]">{toast.text}</p>
       {toast.detail && <p className="mt-0.5 text-xs text-muted [overflow-wrap:anywhere]">{toast.detail}</p>}
     </div>
-    {toast.action && <Button variant="outline" data-toast-action data-toast-pin="action" className={cn(PRESS, "min-h-control-xs flex-none border-(--toast-line) bg-transparent px-2.5 font-medium active:border-(--press-line) narrow:after:w-[max(100%,--spacing(11))]")}
+    {toast.action && <Button variant="outline" data-toast-action data-toast-pin="action" className={cn(PRESS, "min-h-control-xs flex-none rounded-(--toast-control-radius) border-(--toast-line) bg-transparent font-medium active:border-(--press-line)")}
       onClick={() => toast.action?.run()}>{toast.action.label}</Button>}
     <button type="button" data-toast-pin="close" aria-label={t("toast.close")} onClick={close}
-      className={cn(PRESS, "grid size-7 flex-none cursor-pointer place-items-center rounded-sm text-muted hover:bg-hover hover:text-ink active:text-ink narrow:after:w-11")}><Icon name="close" className="size-3.5" /></button>
+      className={cn(PRESS, "grid size-7 flex-none cursor-pointer place-items-center rounded-(--toast-control-radius) text-muted hover:bg-hover hover:text-ink active:text-ink")}><Icon name="close" className="size-3.5" /></button>
     {time && <TimeLeft key={time.drawn} time={time} />}
   </div>;
 }

@@ -2,28 +2,32 @@ import { useQuery, useQueryClient, type QueryKey, type UseQueryOptions } from "@
 import { useTranslation } from "react-i18next";
 import { deliverableFrame } from "@alpacawork/contract";
 import type { CatalogCheck } from "@alpacawork/contract";
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { OpensHereMark } from "@/components/ui/text-mark";
 import { referenceCheckOptions } from "@/data/checks";
 import { retryUnlessMissing } from "@/data/client";
 import { readerTask, taskIndex, useWorkspaceInfo } from "@/data/queries";
 import { useWorkspaceStore } from "@/data/workspace-store";
-import type { EntityReference as Reference } from "@/domain/entity-references";
+import { isDeliverableReferenceText, type EntityReference as Reference } from "@/domain/entity-references";
 import { projectWithin } from "@/domain/tasks";
 import { checkCatalogAddress, deliverableAddress, type CheckCatalogView } from "@/domain/viewer-target";
 import { cn } from "@/lib/utils";
+import type { FollowLink } from "@/state/bootstrap";
 import { followReference } from "@/state/reader-position";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { ReferenceCard, ReferenceCardBody, ReferenceOpenButton, useReferenceCardOn, type ReferenceCardSurface } from "../coordinator/ReferenceCard";
 import { useTaskCardOn } from "../coordinator/TaskCard";
+import { deskSourceSlot } from "../inbox/desk-tabs";
+import type { Slot } from "../inbox/tab-kinds";
 import { openInboxCheckCatalog, openInboxDeliverable } from "../inbox/state";
-import { deliverableReadOptions } from "./deliverable-data";
+import { deliverableReadOptions } from "@/data/deliverables";
 
 type Place = {
   task: string | null;
   origin: string;
-  onFollow: (id: string, href?: string) => void;
+  onFollow: FollowLink;
 };
 
 export function EntityReference({ reference, label, ...place }: Place & { reference: Reference; label?: ReactNode }) {
@@ -32,9 +36,9 @@ export function EntityReference({ reference, label, ...place }: Place & { refere
   return <TaskReference id={reference.id} label={label ?? reference.id} onFollow={place.onFollow} />;
 }
 
-export function TaskReference({ id, label, onFollow }: { id: string; label: ReactNode; onFollow: (id: string) => void }) {
+export function TaskReference({ id, label, onFollow }: { id: string; label: ReactNode; onFollow: FollowLink }) {
   const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(id, from => {
-    if (from) followReference(from, id, () => onFollow(id));
+    if (from) followReference(from, id, () => onFollow(id), deskSourceSlot(from));
     else onFollow(id);
   });
   return <><Button ref={anchor} variant="ref" data-task-reference={id} {...trigger}>{label}</Button>{card}</>;
@@ -43,7 +47,7 @@ export function TaskReference({ id, label, onFollow }: { id: string; label: Reac
 function followView(place: Place, owner: string, view: string) {
   const href = new URL("/", place.origin);
   href.search = new URLSearchParams({ task: owner, view }).toString();
-  return () => place.onFollow(owner, href.href);
+  return (fromSlot: Slot | null) => place.onFollow(owner, href.href, { fromSlot });
 }
 
 function DeliverableReference({ reference, place, label }: {
@@ -54,9 +58,10 @@ function DeliverableReference({ reference, place, label }: {
   const { id, text, version, against, part, show: mode } = reference;
   const view = { version, against, part, mode };
   const params: Record<string, string> = version === undefined ? { id } : { id, version: String(version) };
-  return <ReadReference kind="deliverable" name={text} label={label} options={deliverableReadOptions(root, deliverableFrame, params)}
+  return <ReadReference opens kind="deliverable" name={text} label={label} options={deliverableReadOptions(root, deliverableFrame, params)}
+    canPreview={anchor => isDeliverableReferenceText(anchor.innerText.trim())}
     destination={({ deliverable }) => {
-      if (place.task) return () => openInboxDeliverable(place.task, id, view);
+      if (place.task) return (fromSlot: Slot | null) => openInboxDeliverable(place.task, id, { ...view, fromSlot });
       const owner = deliverable.task_id;
       return typeof owner === "string" ? followView(place, owner, deliverableAddress(id, view)) : undefined;
     }}
@@ -82,7 +87,7 @@ function CheckReference({ id, place, label }: { id: string; place: Place; label?
     if (task !== null) {
       const row = taskIndex(tasks).byId.get(task) ?? readerTask(client, root, task);
       const owner = check.project === null || projectWithin(row?.projectId, check.project, info.projects) ? task : check.project;
-      return () => openInboxCheckCatalog(owner, view);
+      return (fromSlot: Slot | null) => openInboxCheckCatalog(owner, view, { fromSlot });
     }
     const current = useViewStore.getState();
     const owner = check.project ?? storedReaderTask(current) ?? current.project ?? info.projects[0]?.id ?? check.sourceTasks[0];
@@ -110,22 +115,39 @@ type ReadReferenceProps<T, Key extends QueryKey> = {
   kind: "deliverable" | "check";
   name: string;
   options: UseQueryOptions<T, Error, T, Key>;
-  destination: (data: T) => (() => void) | undefined;
+  destination: (data: T) => ((fromSlot: Slot | null) => void) | undefined;
   summary: (data: T | undefined) => { header: ReactNode; body: ReactNode };
 };
 
-function ReadReference<T, Key extends QueryKey>({ label, ...props }: ReadReferenceProps<T, Key> & { label?: ReactNode }) {
+function ReadReference<T, Key extends QueryKey>({ label, opens = false, canPreview, ...props }: ReadReferenceProps<T, Key> & {
+  label?: ReactNode; opens?: boolean; canPreview?: (anchor: HTMLElement) => boolean;
+}) {
   const { kind, name, options, destination } = props;
   const client = useQueryClient();
-  const { anchor, trigger, card } = useReferenceCardOn<HTMLButtonElement>((_, previewed) => {
+  const { anchor, trigger, card } = useReferenceCardOn<HTMLElement>((source, previewed) => {
+    const fromSlot = deskSourceSlot(source);
+    const resolve = (data: T) => {
+      const follow = destination(data);
+      return follow && (() => follow(fromSlot));
+    };
     const read = previewed ? client.getQueryState<T>(options.queryKey) : undefined;
     if (read?.status === "success" && read.fetchStatus === "idle" && read.data !== undefined) {
-      const follow = destination(read.data);
+      const follow = resolve(read.data);
       if (follow) return follow;
     }
-    return client.fetchQuery(options).then(destination, () => undefined);
-  }, surface => <ReadReferenceCard {...props} surface={surface} />);
-  return <><Button ref={anchor} variant="ref" {...{ [`data-${kind}-reference`]: name }} {...trigger}>{label ?? name}</Button>{card}</>;
+    return client.fetchQuery(options).then(resolve, () => undefined);
+  }, surface => <ReadReferenceCard {...props} surface={surface} />, { opens, canPreview });
+  // The name folds with the sentence, its mark after the last letter: `inline` in place of the button's box, on a span
+  // because a <button> is laid out as a box whatever its display.
+  return <><Button asChild variant="ref" className="inline"><span ref={anchor} role="button" tabIndex={0} {...{ [`data-${kind}-reference`]: name }} {...trigger}
+    onKeyDown={pressByKey}>{label ?? name}{opens && <OpensHereMark />}</span></Button>{card}</>;
+}
+
+/** Enter and Space press a reference as they press a button. */
+function pressByKey(event: KeyboardEvent<HTMLElement>) {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  event.preventDefault();
+  if (!event.repeat) event.currentTarget.click();
 }
 
 function ReadReferenceCard<T, Key extends QueryKey>({ surface, kind, name, options, destination, summary }: ReadReferenceProps<T, Key> & {
@@ -136,7 +158,7 @@ function ReadReferenceCard<T, Key extends QueryKey>({ surface, kind, name, optio
   const { header, body } = summary(data);
   const follow = data === undefined ? undefined : destination(data);
   return <ReferenceCard {...surface} name={name} header={header} action={follow && <ReferenceOpenButton kind={kind}
-    open={() => { surface.close(); follow(); }} />}>
+    open={() => { const fromSlot = deskSourceSlot(surface.anchor.current); surface.close(); follow(fromSlot); }} />}>
     <ReferenceCardBody error={read.error} retry={retryUnlessMissing(read.error, read.refetch)} pending={read.isPending}>
       {body}
     </ReferenceCardBody>

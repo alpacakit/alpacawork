@@ -9,6 +9,13 @@ export const hasAnswer = (turn: CoordinatorTurn) => turn.answeredAt !== null && 
 export const isUnread = (turn: CoordinatorTurn) => hasAnswer(turn) && !turn.seen;
 export const allRead = (conversation: CoordinatorConversation | null) => !(conversation?.turns ?? []).some(isUnread);
 
+/** An update can contain several replies and requests still in progress. Compare the actual completed replies. */
+export function hasNewUnreadReply(next: CoordinatorConversation | null, previous: CoordinatorConversation | null): boolean {
+  if (!next || next === previous) return false;
+  const before = new Map(previous?.id === next.id ? previous.turns.filter(hasAnswer).map(turn => [turn.id, turn.answeredAt]) : []);
+  return next.turns.some(turn => isUnread(turn) && before.get(turn.id) !== turn.answeredAt);
+}
+
 /** Presentation only: an opening anchors the latest exchange without re-folding it when new replies arrive. */
 let openings = 0;
 export function opening(turns: readonly CoordinatorTurn[], waitFor?: number) {

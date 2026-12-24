@@ -1,4 +1,3 @@
-import { decideValues, seedValues } from './helpers/task-values.ts';
 import { assignResponsible, initializeControlFixture } from './helpers/control-fixture.ts';
 import { cliCommand, textFile } from './helpers/cli-session.ts';
 /** Counterexamples driven through the public `workspace returns` entry. */
@@ -30,8 +29,8 @@ import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
 import { preserveTestFailure } from './helpers/failure-workspace.ts';
 import { startServerWithoutPolling } from './helpers/start-server-without-polling.ts';
 
-const config = (limit = 20, adapter: 'claude' | 'codex' = 'claude') => stringify({
-  limits: { parallel: 1, automatic_per_placement: limit },
+const config = (adapter: 'claude' | 'codex' = 'claude') => stringify({
+  limits: { parallel: 1 },
   agents: { fake: { ...fixtureAgentSetting(adapter), env: [] } },
 });
 const servers = new Map<string, Awaited<ReturnType<typeof startServer>>>();
@@ -110,7 +109,7 @@ async function stopFixtureProcesses(root: string) {
  * a Run by its credential, the coordinator quoting the user. A Run starts and ends in the store, as its manager writes
  * it; no agent runs unless a pass launches one.
  */
-async function fixture(t: TestContext, limit = 20, sleepy = false) {
+async function fixture(t: TestContext, sleepy = false) {
   // These counterexamples advance business work explicitly through workspace returns. Projection remains live.
   const manualRouting = t.mock.method(RoutingOwner.prototype, 'pass', async () => {});
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-review-')));
@@ -139,7 +138,7 @@ async function fixture(t: TestContext, limit = 20, sleepy = false) {
   });
   const writer = new FileWriter(root);
   let project: string;
-  try { writer.save('config.yaml', null, Buffer.from(config(limit))); project = initializeControlFixture(root); }
+  try { writer.save('config.yaml', null, Buffer.from(config())); project = initializeControlFixture(root); }
   finally { writer.close(); }
   if (sleepy) {
     // Keep the actual native input/receipt boundary, with the original 30s lifetime.
@@ -182,8 +181,9 @@ async function fixture(t: TestContext, limit = 20, sleepy = false) {
    * returns the Request's receipt.
    */
   const request = async (taskId: string, revision: number, body: string, env: NodeJS.ProcessEnv, placementId?: string,
-    fresh = false) =>
+    fresh = false, decision?: 'adopted') =>
     (await call(root, ['task', 'request', '--task', taskId, ...(placementId ? ['--agent', placementId] : []),
+      ...(decision ? ['--decision', decision] : []),
       ...(fresh ? ['--new-conversation'] : []), '--instruction-file', '-', '--expected-task-hash', await hashOf(taskId),
       '--expected-placement-revision', String(revision)], env, body)).outcome.request;
   /** A person, the user's proxy, asks Task `taskId`'s responsible to work. */
@@ -192,8 +192,8 @@ async function fixture(t: TestContext, limit = 20, sleepy = false) {
    * The Run `caller` asks a placement of Task `taskId`: its child's responsible, or a worker of its own Task; in a new
    * conversation when `fresh` (without it, a placement with a conversation continues it).
    */
-  const agent = (taskId: string, placementId: string, revision: number, caller: string, fresh = false) =>
-    request(taskId, revision, 'Please handle this', asRun(root, caller), placementId, fresh);
+  const agent = (taskId: string, placementId: string, revision: number, caller: string, fresh = false,
+    decision?: 'adopted') => request(taskId, revision, 'Please handle this', asRun(root, caller), placementId, fresh, decision);
   const start = (id: string) => store.write(tx => tx.update({ ...tx.get(id)!, state: 'running',
     started_at: new Date().toISOString(), pids: { manager: 1, agent: 2 } }));
   const end = (id: string, state: 'succeeded' | 'failed' | 'cancelled' = 'succeeded', reason: RunRecord['reason'] = null) =>

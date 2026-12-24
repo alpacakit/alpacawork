@@ -24,8 +24,8 @@ const labels: Record<string, string> = {
   'project-menu': 'Open the project menu', 'project-select': 'Switch from all projects to the sample project',
   'settings-open': 'Open settings', 'settings-draft-tab': 'Open the settings tab with the config.yaml draft',
   'settings-close': 'Close settings (Escape)', 'finished-expand': 'Expand Done',
-  'finished-collapse': 'Collapse Done', 'list-more': 'Expand the question list with More',
-  'list-scroll': 'Touch-scroll the expanded list', 'list-less': 'Collapse the question list',
+  'finished-collapse': 'Collapse Done',
+  'list-scroll': 'Touch-scroll the list',
   'question-choice': 'Select blue option A in the question', 'input-text': 'Type into the conversation input',
   'answer-send': 'Send and save a question choice and text', 'conversation-send': 'Send and save an ordinary conversation',
 };

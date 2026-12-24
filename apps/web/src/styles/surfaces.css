@@ -1,3 +1,30 @@
+/* The four surfaces. Each paints its ground and names it (--surface), so what stands on it (a sticky head, a mask,
+ * the ring round a dot) paints the same, with its solid hover; a corner handed down from outside stops here. */
+@utility surface-page {
+  --surface: var(--bg);
+  --surface-hover: color-mix(in oklab, var(--ink) 5%, var(--surface));
+  :where(&) { --corner-inner: initial; }
+  background-color: var(--surface);
+}
+@utility surface-list {
+  --surface: var(--list);
+  --surface-hover: color-mix(in oklab, var(--ink) 5%, var(--surface));
+  :where(&) { --corner-inner: initial; }
+  background-color: var(--surface);
+}
+@utility surface-sheet {
+  --surface: var(--sheet);
+  --surface-hover: color-mix(in oklab, var(--ink) 5%, var(--surface));
+  :where(&) { --corner-inner: initial; }
+  background-color: var(--surface);
+}
+@utility surface-raised {
+  --surface: var(--raised);
+  --surface-hover: color-mix(in oklab, var(--ink) 5%, var(--surface));
+  :where(&) { --corner-inner: initial; }
+  background-color: var(--surface);
+}
+
 /* The screen's edges: how far in from each edge of the screen the strips a phone keeps for itself reach (an iPhone's
  * home indicator, a notch or island in landscape, Android's gesture bar; the page covers them, index.html). This is the
  * one place that reads them: what stands against an edge of the screen keeps its content that far in, and its ground
@@ -15,6 +42,9 @@
   --screen-left: env(safe-area-inset-left, 0px);
 }
 :root[data-keyboard-up] { --screen-foot: 0px; }
+/* The macOS desktop app hides its title bar and keeps the window buttons over the page (apps/desktop titlebar.js): the
+ * strip they stand in is the screen's top edge there. */
+:root[data-desktop-titlebar="hidden"] { --screen-top: 28px; }
 /* Leave room for the safe areas on all four sides. */
 :root {
   --screen-width: calc(100vw - var(--screen-left) - var(--screen-right));
@@ -25,6 +55,12 @@
 .screen-cover {
   padding: var(--screen-top) var(--screen-right) var(--screen-foot) var(--screen-left);
 }
+
+/* The reply's line height as a length, for the line under a message in its smaller type (STATE_LINE in
+ * delivery-presentation.ts). Registered, so 1lh is worked out here, at the reply, and not again at that line's own size;
+ * --text-base--line-height cannot stand in for it, being a ratio in some places and a length in others. */
+@property --answer-line { syntax: "<length>"; inherits: true; initial-value: 0px; }
+[data-coordinator-reply] { --answer-line: 1lh; }
 
 /* The coordinator at the screen's foot (CoordinatorCard), as one line or brought up: --coordinator-dock is how
  * much of the screen's foot it stands over, its open conversation included; --coordinator-foot is the part that always
@@ -47,7 +83,7 @@ html[data-page-coordinator-docked] main#main .min-h-75 { min-height: 0; }
 /* A phone's input, and its open conversation's foot, stand on the ground of what they stand over at the screen's foot
  * (CoordinatorCard): an open task's sheet, or else the list. */
 :is([data-coordinator-card], [data-coordinator-ground]) { --foot-ground: var(--bg); }
-html[data-page-reader-sheet] :is([data-coordinator-card], [data-coordinator-ground]) { --foot-ground: var(--lit); }
+html[data-page-reader-sheet] :is([data-coordinator-card], [data-coordinator-ground]) { --foot-ground: var(--sheet); }
 [data-list-scroll] {
   --list-foot: calc(max(var(--sheet-cover, 0px), var(--coordinator-foot, 0px)) + var(--foot-gap));
 }
@@ -79,9 +115,9 @@ html[data-page-reader-sheet] :is([data-coordinator-card], [data-coordinator-grou
  * under. Set only while held, and not inherited, so a move restyles the sheet alone. */
 @property --sheet-hand { syntax: "*"; inherits: false; }
 @property --sheet-fade { syntax: "*"; inherits: false; }
-/* A still copy of a surface (lib/motion.ts stillCopy) shows it as it was, held where it was seen: what pulses or fades
- * in by the sheet's rules inside it would start again from nothing. */
-[data-still-copy] * { animation: none !important; }
+/* A still copy of a surface (lib/motion.ts stillCopy) shows it as it was, held where it was seen: its own entrance, and
+ * what pulses or fades in by the sheet's rules inside it, would start again from nothing. Its caller moves it (WAAPI). */
+[data-still-copy], [data-still-copy] * { animation: none !important; }
 /* A hand moves a sheet directly. Reserve its transform layer only while it is held/settling; Web Animations
  * manage their own layers for ordinary entrances and departures. */
 [data-sheet-held] { will-change: transform; }

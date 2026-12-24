@@ -7,15 +7,20 @@ import { workNameWords, workWords } from '../src/domain/work-words';
 import { useConnection } from '../src/data/connection';
 import { useActivityText } from '../src/features/people/labels';
 import { screenData, TestWorkspace } from './fixtures';
+import { readWords } from './read-words';
+import { stillScreen } from './still-screen';
 import { setConversationState, SERVED, servedTurn } from './conversation-fixture';
 import type { CoordinatorTurn } from '../src/data/coordinator';
 
+/** What the folded pill and the open conversation's running line say. */
+const places = () => [...document.querySelectorAll('[data-coordinator-pill], [data-ask-thinking]')].map(readWords);
 beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); });
 afterEach(() => { vi.useRealTimers(); cleanup(); setConversationState({ conversation: null }); });
 const turn: CoordinatorTurn = servedTurn('conversation', { id: 'turn', at: new Date(0).toISOString(), ask: 'work', status: 'running', attachments: [],
   waiting: false, answer: null, answeredAt: null, seen: false, error: null, result: null });
 
 test('every place shows one paced work name and the seconds since sending: held 2 s from the DOM, latest after, released at once', () => {
+  stillScreen();
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   vi.setSystemTime(0);
   const conversation = { id: 'conversation', nextLaunch: { agent: 'fake', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [turn] };
@@ -32,7 +37,7 @@ test('every place shows one paced work name and the seconds since sending: held 
   const page = (data: ReturnType<typeof at>, open = true) =>
     <TestWorkspace data={data}><LastWordsPill style={{}} />{open && <Thinking turn={turn} />}<RunWork /></TestWorkspace>;
   // The message was sent at 0: every place ends with the whole seconds since then.
-  const shown = (text: string) => expect(screen.getAllByText(`${text} ${Math.floor(Date.now() / 1000)}s`)).toHaveLength(2);
+  const shown = (text: string) => expect(places()).toEqual(Array(2).fill(`${text} ${Math.floor(Date.now() / 1000)}s`));
   const until = (ms: number) => act(() => { vi.advanceTimersByTime(ms - Date.now()); });
   const view = render(page(at(null)));
   shown('Working…');
@@ -75,12 +80,16 @@ test('every place shows one paced work name and the seconds since sending: held 
   view.rerender(page(at({ name: 'file' })));
   until(11_100);
   shown('File read');
+  // Its run over, its answer still on the way: the last work stays rather than the turn's own words for a moment.
+  view.rerender(page(at(null)));
+  until(13_200);
+  shown('File read');
   // Answered, the running line goes (as its places draw it only while running) and the pill says the answer.
   act(() => setConversationState({ conversation: { ...conversation, turns: [{ ...turn, status: 'succeeded', answer: 'Done.', answeredAt: turn.at }] } }));
   view.rerender(page(at({ name: 'file' }), false));
-  expect(screen.getByText('Done.')).toBeTruthy();
+  expect(screen.getByText('Done.', { ignore: '[inert] *' })).toBeTruthy();
   act(() => { vi.advanceTimersByTime(3_000); });
-  expect(screen.queryByText(/\d+s$/)).toBeNull();
+  expect(screen.queryByText(/\d+s$/, { ignore: '[inert] *' })).toBeNull();
   vi.useRealTimers();
 });
 
@@ -91,7 +100,7 @@ test('each message counts from its own sending, also when drawn again', () => {
   setConversationState({ conversation });
   useConnection.setState({ offline: false });
   const page = (running: CoordinatorTurn) => <TestWorkspace data={screenData()}><LastWordsPill style={{}} /><Thinking turn={running} /></TestWorkspace>;
-  const shown = (text: string) => expect(screen.getAllByText(text)).toHaveLength(2);
+  const shown = (text: string) => expect(places()).toEqual([text, text]);
   const view = render(page(turn));
   shown('Working… 32s');
   act(() => { vi.advanceTimersByTime(600); });

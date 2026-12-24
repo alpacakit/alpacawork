@@ -92,16 +92,15 @@ for (const failure of ['removed', 'not searchable'] as const) {
 }
 
 for (const failure of ['native command removed after admission', 'native command missing before admission',
-  'bridge command missing before admission', 'bridge command removed after admission', 'working directory removed', 'explicit stop'] as const) {
+  'bridge command missing before admission', 'working directory removed', 'explicit stop'] as const) {
   test(`a task applies its fallback policy when the launch fails (${failure})`, async t => {
     const h = await setup(t);
     h.pauseProjection();
     const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-code-')));
     t.after(() => rmSync(cwd, { recursive: true, force: true }));
     const bridgeMissing = failure === 'bridge command missing before admission';
-    const bridge = bridgeMissing || failure === 'bridge command removed after admission';
     const nativeMissing = failure === 'native command missing before admission';
-    const primary = bridge ? 'codex' : 'claude', fallback = bridge ? 'claude' : 'codex';
+    const primary = bridgeMissing ? 'codex' : 'claude', fallback = bridgeMissing ? 'claude' : 'codex';
     const missingCommand = join(h.root, 'missing-provider');
     writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config,
       agents: { ...h.config.agents, ...(bridgeMissing && { codex: { ...h.config.agents.codex, command: missingCommand } }) },
@@ -129,7 +128,7 @@ for (const failure of ['native command removed after admission', 'native command
       ? await ask('Use the explicitly named agent.', [{ agent: 'claude', values: {} }, 'stop']) : undefined;
     if (failure === 'working directory removed') rmSync(cwd, { recursive: true });
     else if (bridgeMissing) assert.equal(first.launch.argv[3], missingCommand);
-    else if (!nativeMissing) unlinkSync(first.launch.argv[bridge ? 3 : 0]!);
+    else if (!nativeMissing) unlinkSync(first.launch.argv[0]!);
 
     const app = await startServer(h.root, 0);
     try {
@@ -423,13 +422,15 @@ test('a request near the prompt limit switches the same way in either candidate 
   ]);
 });
 
-test('a coordinator replacement waiting to start moves off an AI another Run found at its limit', async t => {
+test('coordinator fallback renders the selected skills for each replacement without changing the sent message', async t => {
   const h = await setup(t);
   h.pauseProjection();
-  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config, }, { coordinator: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }, { agent: 'plain', values: {} }] }, { aliasDuplicateObjects: false });
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config, agents: { ...h.config.agents, pi: fixtureAgentSetting('pi') } },
+    { coordinator: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }, { agent: 'pi', values: {} }] }, { aliasDuplicateObjects: false });
   const conversation = new CoordinatorConversation(h.root), id = randomUUID();
-  conversation.ask({ id, conversationId: conversation.read().id, text: JSON.stringify({ sessionLimit: true, output: 'Reply' }),
-    attachments: [] });
+  const text = JSON.stringify({ sessionLimit: true, output: 'Reply' }) + '\nUse /preview and /review';
+  conversation.ask({ id, conversationId: conversation.read().id, text,
+    skills: ['preview', 'review'], attachments: [] });
   await h.tick();
   const importer = new RunEventImporter(h.store);
   const first = () => h.store.read().find(run => isCoordinatorRun(run) && run.requestId === id && (run.attempt ?? 0) === 0);
@@ -437,6 +438,16 @@ test('a coordinator replacement waiting to start moves off an AI another Run fou
   const replacement = h.store.read().find(run => isCoordinatorRun(run) && run.requestId === id && run.attempt === 1)!;
   assert.equal(replacement?.agent, 'codex');
   assert.equal(replacement.state, 'queued');
+  // What the first turn wrote on a Task stays with the message while its replacement waits.
+  const task = seedFixtureTask(h.root, h.taskId, 'Made by the first turn');
+  const record = randomUUID();
+  h.store.connection.prepare(`INSERT INTO task_log(id,task_id,ordinal,entry) SELECT ?,l.task_id,l.ordinal+1,json_set(l.entry,'$.id',?,'$.actor',json(?))
+    FROM task_log l JOIN tasks k ON k.id=l.task_id WHERE k.external_id=? ORDER BY l.ordinal DESC LIMIT 1`)
+    .run(record, record, JSON.stringify({ kind: 'main', provider: 'screen', conversationId: conversation.read().id, message: id }), task.id);
+  const waiting = conversation.read().turns.find(turn => turn.id === id)!;
+  assert.deepEqual([waiting.status, waiting.written?.map(write => write.task)], ['queued', [task.id]]);
+  const prompt = () => String(h.store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(replacement.id))?.prompt);
+  assert.ok(prompt().includes('Use $preview and $review'));
   // Before it starts, another conversation's turn on Codex ends at its limit.
   const settings = readAgentsSettings(h.root);
   assert.ok(settings.ok);
@@ -455,8 +466,35 @@ test('a coordinator replacement waiting to start moves off an AI another Run fou
   });
   await h.tick();
   const started = h.store.runtimeGet(replacement.id)!;
-  assert.equal(started.agent, 'plain');
+  assert.equal(started.agent, 'pi');
+  assert.ok(prompt().startsWith('/skill:preview '));
+  assert.ok(prompt().includes('Use preview and review'));
+  assert.equal(h.store.connection.prepare('SELECT body FROM requests WHERE id=?').get(id)?.body, text);
   assert.equal(started.state, 'running');
+});
+
+test('a queued coordinator replacement with no recorded predecessor moves with its saved prompt', async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  const rows = ['claude', 'codex', 'plain'].map(agent => ({ agent, values: {} }));
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), h.config, { coordinator: rows }, { aliasDuplicateObjects: false });
+  const settings = readAgentsSettings(h.root);
+  assert.ok(settings.ok);
+  const codex = coordinatorLaunchSnapshot(settings.config, 'codex', 'start', h.path);
+  assert.ok(codex.ok);
+  const conversation = new CoordinatorConversation(h.root), conversationId = conversation.read().id;
+  const requestId = randomUUID(), prompt = 'Saved coordinator prompt';
+  conversation.ask({ id: requestId, conversationId, text: prompt, attachments: [] });
+  const first = h.store.coordinatorHead(conversationId)!;
+  const replacement = h.store.write(tx => {
+    tx.update({ ...first, state: 'cancelled', reason: 'stopped', ended_at: new Date().toISOString() });
+    return tx.createCoordinatorRun({ requestId, conversationId, attempt: 1, firstRunId: first.id,
+      agent: 'codex', resumes: null, session: null, cwd: first.cwd, launch: codex.launch, message: first.message }, prompt);
+  });
+  holdAi(h, 'codex');
+  await h.tick();
+  assert.equal(h.store.runtimeGet(replacement.id)?.agent, 'plain');
+  assert.equal(h.store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(replacement.id))?.prompt, prompt);
 });
 
 test('a worker uses a named model just for its request and retains the prior conversation on fallback', async t => {
@@ -932,18 +970,18 @@ for (const fixed of [false, true]) {
     assert.ok(settings.ok);
     const rules = new ModelRules(h.store.connection, settings.config);
     const work = 'Build';
-    const workKey = { kind: 'order' as const, project, role: 'owner' as const, work, target: null };
+    h.store.write(() => rules.set(rules.commandEdits({ work, project, expectedVersion: 0 }), { caller: { kind: 'human' }, reason: 'Add work row' }));
+    const workKey = rules.commandKey({ project, work });
     const stamp = { expectedVersion: 0, expectedActiveVersion: null, reason: 'Use two work models' };
     const workOrder: AiStackPrefix = [
       { agent: 'claude', values: { model: 'sonnet' } }, { agent: 'claude', values: { model: 'opus' } },
     ];
     if (fixed) workOrder.push('stop');
     const versions = h.store.write(() => rules.set([
-      { ...stamp, key: { kind: 'policy', project }, content: { works: [work], exclude: [], efforts: [] } },
-      { ...stamp, key: modelRootKey('*'), content: { prefix: [{ agent: 'codex', values: { effort: 'low' } }, 'stop'],
+      { ...stamp, key: modelRootKey(), content: { prefix: [{ agent: 'codex', values: { effort: 'low' } }, 'stop'],
         exclude: [], preferTo: [] } },
       { ...stamp, key: workKey, content: { prefix: workOrder, exclude: [], preferTo: [] } },
-    ])).rows;
+    ], { caller: { kind: 'human' } })).rows;
 
     const person = { kind: 'human' } as const;
     const admitted = await new TaskRequestService(h.root).request({
@@ -961,10 +999,10 @@ for (const fixed of [false, true]) {
       ['held', 'model_limit'], ['held', 'model_limit'],
     ]);
     assert.ok(preview.availability.candidates[0]?.heldUntil);
-    assert.equal(preview.workVersion, versions[2]?.activeVersion);
+    assert.equal(preview.workVersion, versions[1]?.activeVersion);
     assert.equal(preview.availability.first?.agent ?? null, fixed ? null : 'codex');
     assert.equal(preview.availability.first?.effective.effort ?? null, fixed ? null : 'low');
-    assert.deepEqual(live.list({ project, role: 'owner', work, available: true }, h.path).rows, []);
+    assert.deepEqual(live.list({ project, work, available: true }, () => true, h.path).rows, []);
 
     const requestId = h.store.get(runId)!.requestId;
     const modelPick = () => h.store.connection.prepare('SELECT model_pick FROM requests WHERE id=?').get(requestId)?.model_pick;

@@ -24,6 +24,15 @@ test('a snippet saved in Settings is called in the input by its key, and one wit
   await page.locator('#snippet-text').fill('Reply in three lines');
   await page.locator('[data-snippet-save] [type=submit]').click();
   await expect(page.locator('[data-snippet]')).toHaveCount(2);
+  // A saved snippet opened again has a save bar only while it is changed.
+  await page.locator('[data-snippet]').filter({ hasText: 'Reply in three lines' }).click();
+  await expect(page.locator('#snippet-text')).toHaveValue('Reply in three lines');
+  await expect(page.locator('[data-snippet-save]')).toHaveCount(0);
+  await page.locator('#snippet-text').fill('Reply in four lines');
+  await expect(page.locator('[data-snippet-save] [type=submit]')).toBeEnabled();
+  await page.locator('#snippet-text').fill('Reply in three lines');
+  await expect(page.locator('[data-snippet-save]')).toHaveCount(0);
+  await page.locator('[data-snippet-back]').click();
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-settings-snippets]')).toHaveCount(0);
 
@@ -88,7 +97,7 @@ test('a snippet an AI added is marked new until a list shows it, and the most us
   await expect(page.locator('[data-one-input]')).toHaveText('');
   await expect(mark).toBeVisible();
   await page.getByRole('button', { name: /new/i }).filter({ has: page.locator('[data-snippets-new]') }).click();
-  await expect(rows).toHaveText(['New Added by an AI', 'Mine, newer', 'Mine, used once']);
+  await expect(rows).toHaveText(['Added by an AI New', 'Mine, newer', 'Mine, used once']);
   await expect(rows.first().locator('[data-snippet-new]')).toBeVisible();
   // A row in sight for a moment is seen; put in, the list closes and writes that, and the one put in is counted.
   await page.clock.runFor(1500);
@@ -102,7 +111,7 @@ test('a snippet an AI added is marked new until a list shows it, and the most us
   await add('Added later by an AI', true);
   await expect(mark).toBeVisible();
   await page.keyboard.type(' ;');
-  await expect(rows.first()).toHaveText('New Added later by an AI');
+  await expect(rows.first()).toHaveText('Added later by an AI New');
   await page.clock.runFor(1500);
   await page.locator('[data-manage-snippets]').click();
   await expect(page.locator('[data-snippet]').filter({ hasText: 'Added later by an AI' }).locator('[data-snippet-new]')).toBeVisible();

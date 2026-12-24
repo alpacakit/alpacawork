@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
-import { defaultAgentSetting } from '@alpacawork/contract/agent-settings';
+import { defaultAgentSetting } from '../../../tests/helpers/agent-settings.ts';
 import type { AgentAvailability } from '@alpacawork/contract';
 import { readAgentsDraft, validateAgentsDraft, writeAgentsDraft, type AgentsDraft, type DraftResult } from '../src/features/panels/agent-settings-draft';
 import { addAgentGuide, agentNotice, agentObservation, executableChoices, withCommand } from '../src/features/panels/agent-status';

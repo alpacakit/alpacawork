@@ -11,7 +11,7 @@ import {
   analysisUsageHistoryBreakdownViewSchema, analysisUsageOperationsViewSchema, analysisUsageViewSchema,
   type AnalysisDrilldownView, type AnalysisTasksCoreView,
 } from "@alpacawork/contract/analysis";
-import { receiveFullIndex, recoverReads } from "../src/data/resources";
+import { api, receiveFullIndex, recoverReads } from "../src/data/resources";
 import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type WorkspaceData } from "../src/data/workspace-store";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import {
@@ -19,11 +19,13 @@ import {
   useOperationsLayer, useProcessLayer, useReworkLayer, useTasksView, useUnitList,
 } from "../src/features/analysis/data";
 import { resolveAnalysisViewCodec } from "../src/features/analysis/codecs";
+import { AnalysisLayerPane } from "../src/features/analysis/AnalysisLayers";
 import { UsageHistoryDetails } from "../src/features/analysis/UsageHistoryDetails";
 import { analysisCodecsModule } from "../src/features/analysis/codecs-lazy";
 import { AnalysisReadVisibility } from "../src/features/analysis/live";
+import { RebuildAnalysisButton } from "../src/features/analysis/RebuildAnalysisButton";
 import {
-  analysisSurfaces, analysisValues, belowLayer, readAnalysis, type DrilldownSelection, type Span,
+  analysisSurfaces, analysisValues, belowLayer, normalizeDrill, readAnalysis, type DrilldownSelection, type Span,
 } from "../src/features/analysis/place";
 import { indexOf, screenData, tree } from "./fixtures";
 
@@ -128,13 +130,13 @@ const changesPayload = (period: string) => ({ head: headOf(period), runs: { laun
 const unitListPayload = (period: string) => ({ head: headOf(period), total: 0, rows: [], cursor: null });
 
 type Ask = { url: URL; view: string | null; path: string };
-type Stub = { asks: Ask[]; failOnce: Set<string>; holdCore28: boolean; releaseCore28: () => void; held: boolean };
+type Stub = { asks: Ask[]; failOnce: Set<string>; holdCore28: boolean; releaseCore28: () => void; held: boolean; accepted: number };
 
 function stubAnalysisFetch(): Stub {
   const asks: Ask[] = [];
   const failOnce = new Set<string>();
   let resolveHeld: (() => void) | null = null;
-  const stub: Stub = { asks, failOnce, holdCore28: false, releaseCore28: () => { resolveHeld?.(); }, held: false };
+  const stub: Stub = { asks, failOnce, holdCore28: false, releaseCore28: () => { resolveHeld?.(); }, held: false, accepted: 1 };
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://fixture");
     const view = url.searchParams.get("view");
@@ -143,13 +145,18 @@ function stubAnalysisFetch(): Stub {
     asks.push({ url, view, path });
     const group = path.split("/").at(-1) ?? "";
     const key = group === "tasks" ? "tasks" : group === "usage" ? "usage" : group;
+    const accepted = stub.accepted;
     if (failOnce.delete(`${key}:${view ?? "full"}`)) return new Response("unavailable", { status: 503 });
     if (stub.holdCore28 && url.pathname.endsWith("/analysis/tasks") && view === "core" && url.searchParams.get("period") === "28d") {
       stub.held = true;
       await new Promise<void>(resolve => { resolveHeld = resolve; });
     }
     if (path.endsWith("/analysis/tasks")) {
-      if (view === "core") return Response.json(corePayload(period));
+      if (view === "core") {
+        const payload = corePayload(period);
+        payload.counts.value.accepted = accepted;
+        return Response.json(payload);
+      }
       if (view === "rework") return Response.json(reworkPayload(period));
       if (view === "process") return Response.json(processPayload(period));
       if (view === "waiting") return Response.json(waitingPayload(period));
@@ -211,7 +218,8 @@ const farLayer = (element: Element) => observeLayer(element, true, false);
 const showLayer = (element: Element) => observeLayer(element, false, true);
 const hideLayer = (element: Element) => observeLayer(element, false, false);
 
-function LayersHarness({ span, check = null, drill = null }: { span: Span; check?: string | null; drill?: DrilldownSelection | null }) {
+function LayersHarness({ span, check = null, drill = null, rebuild = false }:
+  { span: Span; check?: string | null; drill?: DrilldownSelection | null; rebuild?: boolean }) {
   const [scrollRoot, setScrollRoot] = useState<HTMLElement | null>(null);
   const core = useCoreLayer(null, span, scrollRoot);
   const rework = useReworkLayer(null, span, scrollRoot);
@@ -220,9 +228,11 @@ function LayersHarness({ span, check = null, drill = null }: { span: Span; check
   const checkDetail = useCheckDetail(null, span, check);
   const drilldown = useDrilldown(null, span, drill);
   return <div ref={setScrollRoot} data-scroll-root="">
+    {rebuild && <RebuildAnalysisButton />}
     <div ref={core.ref} data-layer="core">
       <output data-value="core">{core.tasks.data ? "ready" : core.tasks.isError ? "error" : "empty"}</output>
       <output data-value="core-period">{core.tasks.data?.head.period.from ?? "none"}</output>
+      <output data-value="core-accepted">{core.tasks.data?.counts.value.accepted}</output>
       <output data-value="core-placeholder">{String(core.tasks.isPlaceholderData)}</output>
       <output data-value="core-changes">{core.changes.data ? "ready" : "empty"}</output>
     </div>
@@ -287,7 +297,7 @@ test("only layer 1 is read first; layers 2-4 wait for the viewport and check/dri
   vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
   const stub = stubAnalysisFetch();
   const data = screenData();
-  const { client, surface } = setup(data);
+  const { surface } = setup(data);
   const span: Span = { period: "7d" };
   const view = render(surface(data, { span }));
   await waitFor(() => expect(output(view, "core")).toBe("ready"));
@@ -538,6 +548,27 @@ test("a hidden tab does not refresh; becoming visible refreshes stale visible la
   expect(countOf("/analysis/tasks", "rework")).toBe(before.rework + 1);
 });
 
+test("a reused analysis layer scrolls to the top when its place changes and keeps scroll otherwise", async () => {
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  stubAnalysisFetch();
+  const data = screenData();
+  const client = makeClient();
+  const store = createWorkspaceStore(data);
+  const span = { period: "7d" } as const;
+  const place = (day: string) => ({ span, list: null, card: null,
+    drill: normalizeDrill({ source: "checkNg", tab: "tasks", days: { from: day, to: day } }) });
+  const surface = (current: ReturnType<typeof place>) =>
+    <Surface client={client} store={store} data={data}><AnalysisLayerPane place={current} project={null} /></Surface>;
+  const view = render(surface(place("2026-12-12")));
+  const pane = view.container.querySelector<HTMLElement>('[data-analysis-layer="drill"]')!;
+  pane.scrollTop = 80;
+  view.rerender(surface(place("2026-12-13")));
+  expect(pane.scrollTop).toBe(0);
+  pane.scrollTop = 40;
+  view.rerender(surface(place("2026-12-13")));
+  expect(pane.scrollTop).toBe(40);
+});
+
 test("a visible layer that failed recovers on the next revision", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
@@ -561,7 +592,7 @@ test("the previous value stays shown while another span is loading", async () =>
   const stub = stubAnalysisFetch();
   stub.holdCore28 = true;
   const data = screenData();
-  const { client, surface } = setup(data);
+  const { surface } = setup(data);
   const view = render(surface(data, { span: { period: "7d" } }));
   await waitFor(() => expect(output(view, "core")).toBe("ready"));
   expect(output(view, "core-period")).toBe("2026-12-12");
@@ -575,6 +606,35 @@ test("the previous value stays shown while another span is loading", async () =>
   stub.releaseCore28();
   await waitFor(() => expect(output(view, "core-period")).toBe("2026-11-21"));
   expect(output(view, "core-placeholder")).toBe("false");
+});
+
+test("rebuilding while a new period is loading shows the rebuilt result for that period", async () => {
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  const stub = stubAnalysisFetch();
+  vi.spyOn(api, "runWithin").mockImplementation(async () => {
+    stub.accepted = 30;
+    stub.holdCore28 = false;
+    return { rebuiltAt: "2026-12-18T12:00:00Z", durationMs: 1, tasks: 30, units: 30, runs: 80 };
+  });
+  const data = screenData();
+  const { surface } = setup(data);
+  const view = render(surface(data, { span: { period: "7d" }, rebuild: true }));
+  await waitFor(() => expect(output(view, "core-period")).toBe("2026-12-12"));
+
+  stub.holdCore28 = true;
+  view.rerender(surface(data, { span: { period: "28d" }, rebuild: true }));
+  try {
+    await waitFor(() => expect(stub.held).toBe(true));
+    expect(output(view, "core-placeholder")).toBe("true");
+    act(() => view.getByRole("button", { name: i18n.t("analysis:rebuild.action") }).click());
+    await waitFor(() => expect(output(view, "core-period")).toBe("2026-11-21"));
+    expect(output(view, "core-accepted")).toBe("30");
+    expect(output(view, "core-placeholder")).toBe("false");
+    expect(stub.asks.filter(ask => ask.view && ask.view !== "core")).toEqual([]);
+  } finally {
+    await act(async () => stub.releaseCore28());
+  }
+  expect(output(view, "core-accepted")).toBe("30");
 });
 
 test("codecs route every analysis view without a cross-view union", () => {

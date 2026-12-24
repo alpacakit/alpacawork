@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { ControlStore, taskHash } from "@alpacawork/db";
 import { taskFolder as folderOf } from "@alpacawork/backend/test-dist/control/task-store.js";
-import { readTaskValues, writeTaskValues } from "@alpacawork/backend/test-dist/control/task-values-store.js";
+import { readTaskValues } from "@alpacawork/backend/test-dist/control/task-values-store.js";
+import { writeTaskValues } from "../../tests/helpers/task-values.ts";
 import type { TaskValues, ValuesPatch } from "@alpacawork/contract";
 
 /** A generated Task's server-side file location, as the server places it; never derive it from the browser's URL or tree path. */

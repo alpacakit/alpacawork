@@ -8,8 +8,9 @@ import { hasCode, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { addAutomationStats, controlDatabasePath, currentControlConnection, inTransaction, openControlDatabase,
   touch, type DatabaseOptions, type TransactionBegin } from '@alpacawork/db';
 import { RUN_ENDED_STATES, RUN_RESULT_LIMIT, RUN_ROLE, automationRunCwd, automationRunRecordSchema, coordinatorRunRecordSchema,
-  isAutomationRun, isCoordinatorRun, runFolder, runNumber, runRecordSchema, runtimeRunRecordSchema,
+  isAutomationRun, isCoordinatorRun, isTaskRun, runFolder, runNumber, runRecordSchema, runtimeRunRecordSchema,
   type AutomationRunRecord, type CoordinatorRunRecord, type RunRecord, type RunResultState, type RuntimeRunRecord, type ScreenRunRecord } from '@alpacawork/contract/run';
+import type { SkillInvocation } from '@alpacawork/contract/coordinator';
 import { runIdSchema, type RunId } from '@alpacawork/contract/fields';
 import { DELIVERY_STATE, actorSchema, requestPurposeSchema, type DeliveryState, type RequestMode } from '@alpacawork/contract/control';
 import { isSeatContinuation, runUsage, runUsageMs, runUsageSource, runUsageTokens, totalTokenCounters, type AiRow, type AiStackPrefix, type RequestModelPick } from '@alpacawork/contract';
@@ -31,7 +32,7 @@ export type NewRequest = Omit<StoredRequest, 'runId' | 'aboutRunId'> & {
 /** A person's message to the coordinator conversation: a Request with no Task or placement, always the person's own. */
 interface StoredConversationRequest {
   id: string; conversationId: string; headRunId: RunId | null; mode: RequestMode; body: string;
-  submittedAt: string; deliveryState: DeliveryState; replyTo?: string | null; coordinatorInput?: { text: string; language: string }; aiStack?: readonly AiRow[]; aiExplicit?: boolean;
+  submittedAt: string; deliveryState: DeliveryState; replyTo?: string | null; coordinatorInput?: { text: string; language: string; skillBody?: { offset: number; invocation: SkillInvocation } }; aiStack?: readonly AiRow[]; aiExplicit?: boolean;
 }
 /** What a coordinator Run is created with; it has no Task, placement or caller and never continues work by itself. */
 export type CreateCoordinatorRunFields = Pick<CoordinatorRunRecord, 'conversationId' | 'requestId' | 'agent' | 'resumes' | 'session' |
@@ -180,17 +181,16 @@ export class RunStore {
   coordinatorHead(conversationId: string): CoordinatorRunRecord | null {
     return this.at(() => this.reads.coordinatorHead(conversationId));
   }
-  /** A Task's Run and its placement: the server reads a Run credential with it. A coordinator Run has no credential. */
-  credentialOf(id: RunId): { run: RunRecord | AutomationRunRecord; placement: StoredPlacement | null } | null {
+  /** The record named by a Run credential, with the current placement for a Task Run. */
+  credentialOf(id: RunId): { run: RuntimeRunRecord; placement: StoredPlacement | null } | null {
     return this.at(() => {
       const run = this.reads.runtimeGet(id);
       if (!run) return null;
-      if (isAutomationRun(run)) return { run, placement: null };
-      if (isCoordinatorRun(run)) return null;
+      if (!isTaskRun(run)) return { run, placement: null };
       return { run, placement: run.placementId ? this.reads.getPlacement(run.placementId) : null };
     });
   }
-  sessionOwner(sessionIds: readonly string[]) { return this.at(() => this.storeReads.sessionOwner(sessionIds)); }
+  sessionOwner(sessionId: string) { return this.at(() => this.storeReads.sessionOwner(sessionId)); }
   getReturns(ids: readonly string[]) { return this.at(() => this.reads.getReturns(ids)); }
   getReturn(id: string) { return this.at(() => this.reads.getReturn(id)); }
   readReturns(project?: string): StoredReturn[] { return this.at(() => this.reads.returns(project)); }
@@ -302,8 +302,8 @@ export class RunStore {
           const request = transaction.getRequest(run.requestId);
           if (!request || run.state !== 'queued') throw new Error('Only admitted queued work can be invalidated');
           transaction.update({ ...run, state: 'cancelled', reason: 'scope_invalidated', ended_at: new Date().toISOString() });
-          // Its carried input never went out. Existing delivery reconciliation releases it for a fresh wake.
-          // An ordinary accepted Request, in contrast, still owes its caller a closing result.
+          // A continuation owes no one a result: delivery reconciliation releases the returns it carried for a fresh
+          // wake. An ordinary accepted Request, in contrast, still owes its caller a closing result.
           if (isSeatContinuation(request.purpose)) transaction.updateRequest(request.id, DELIVERY_STATE.aborted);
         },
         setJoinRequested: runId => {

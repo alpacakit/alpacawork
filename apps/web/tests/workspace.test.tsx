@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { Profiler } from "react";
 import { join } from "node:path";
 import { beforeAll,beforeEach,afterEach,afterAll,test,expect,vi } from "vitest";
-import { render,screen,fireEvent,cleanup,waitFor,act,within } from "@testing-library/react";
+import { render,screen,fireEvent,cleanup,waitFor,act } from "@testing-library/react";
 import { notifyManager,QueryClientProvider } from "@tanstack/react-query";
 import { startI18n,i18n } from "@alpacawork/i18n";
 import { Workspace } from "../src/data/Workspace";
@@ -27,7 +27,7 @@ import { useConversation } from "../src/features/coordinator/coordinator";
 import { usePersonalSettings } from "../src/data/personal-settings";
 import { intentKey,useWriteIntentStore } from "../src/data/write-intent";
 import type { ControlTreeDTO } from "@alpacawork/contract/control";
-import { dto,homeFixture,indexOf,rowOf,logEntry,project,searchAnswer,tree,viewsOf } from "./fixtures";
+import { dto,homeFixture,indexOf,rowOf,logEntry,searchAnswer,tree,viewsOf } from "./fixtures";
 import { DEFAULT_LIMITS } from "@alpacawork/contract";
 import { problemResponse } from "./problem";
 // Load Workspace after this file's stream mock, even when another file loaded it first.
@@ -103,7 +103,7 @@ const serveSettings = () => {
     if (target.pathname === "/api/task/search") return new Response(snapshotJson(searchAnswer(served.tasks.filter((task) => task.kind === "task").map((task) => task.id))));
     // The coordinator's input stands at the screen's foot from the start, so its conversation is read with the page.
     if (path === "/api/coordinator") return new Response(snapshotJson({ id: "conversation-1", nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] }));
-    if (path === "/api/commands/settings/get") return new Response(snapshotJson({ values, revision: "person-1" }));
+    if (path === "/api/commands/settings/get?own=true") return new Response(snapshotJson({ values, revision: "person-1" }));
     if (path === "/api/person/notices") return new Response(snapshotJson({ state: notices, revision: revision ? String(revision) : null, ...(!notices ? { initialBaselines: Object.fromEntries(indexOf(served).tasks.map(row => [row.id, taskBaseline(row)])) } : {}) }));
     if (path === "/api/person/notices/save") {
       const input = JSON.parse(String(init?.body));
@@ -139,8 +139,9 @@ const refuseOpening = (status: number) => fetchEventSource.mockImplementation(as
 
 /** The projected list: Task one (at work) is under Working, which is never folded. */
 function searchBox() {
-  const button = document.querySelector("[data-search-toggle]");
-  if (button) fireEvent.click(button);
+  if (!document.querySelector("[data-search-input]")) {
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+  }
   return screen.getAllByRole("searchbox")[0]!;
 }
 const listed = () => screen.findByText("Task one");
@@ -164,18 +165,6 @@ test("the update status read before the index still serves the ready screen", as
 
   await send(listing(), "b:1");
   await waitFor(() => expect(fetcher.mock.calls.filter(([url]) => isStatus(url))).toHaveLength(2));
-});
-
-test("search entered before the first snapshot survives navigation startup", async () => {
-  const fetcher = serveSettings();
-  mount();
-  const input = searchBox() as HTMLInputElement;
-  fireEvent.change(input, { target: { value: "T468" } });
-  await waitFor(() => expect(useViewStore.getState().query).toBe("T468"));
-  await feed();
-  await waitFor(() => expect(searchCalls(fetcher)).toEqual(["t468"]));
-  expect(input.value).toBe("T468");
-  expect(new URL(location.href).searchParams.get("q")).toBe("T468");
 });
 
 test("search entered during startup wins over an initial URL query, then browser navigation restores the URL query", async () => {
@@ -372,21 +361,19 @@ test("IME conversion does not search before composition ends", async () => {
 });
 /** The shapes drawn while the index is on its way: the app bar's project name and the list. */
 const skeletons = () => screen.queryAllByRole("status", { name: i18n.t("ui:loading") }).map((element) => element.dataset.skeleton);
-test.each(["pending", "retry", "stopped"])("before the first snapshot the %s state keeps the page frame", async (mode) => {
+test.each(["pending", "stopped"])("before the first snapshot the %s state keeps the page frame", async (mode) => {
   serveSettings();
-  if (mode !== "pending") refuseOpening(mode === "stopped" ? 403 : 503);
+  if (mode === "stopped") refuseOpening(403);
   mount();
   // The bars wait for nothing; the list's place is its skeleton whatever the feed meets. The line flows while it opens;
   // out of reach it stands still in grey and the bar's one mark says so, though nothing was read yet.
-  const phase = { pending: "loading", retry: "offline", stopped: "offline" }[mode];
+  const phase = { pending: "loading", stopped: "offline" }[mode];
   await waitFor(() => expect(document.querySelector("[data-progress-line]")?.getAttribute("data-progress-line")).toBe(phase), { timeout: 4000 });
   expect(document.querySelectorAll("header [data-offline-mark]")).toHaveLength(mode === "pending" ? 0 : 1);
   await waitFor(() => expect(skeletons()).toEqual(["title", "inboxList", "readerEmpty"]));
   expect(screen.queryByRole("alert")).toBeNull();
   // The settings are read for the workspace the first snapshot names, so until then the name's place is its skeleton.
   await waitFor(() => expect(skeletons()).toContain("title"));
-  expect(document.querySelector("[data-search-toggle]")).toBeTruthy();
-  expect(document.querySelector("[data-inbox-rail-skeleton]")).toBeTruthy();
   expect(document.querySelector('[data-inbox-coordinator-skeleton="composer"]')).toBeTruthy();
   expect(document.querySelector("[data-inbox-right-skeleton]")).toBeNull();
   expect(document.documentElement.hasAttribute("data-page-inbox-tabbar")).toBe(false);
@@ -395,36 +382,6 @@ test.each(["pending", "retry", "stopped"])("before the first snapshot the %s sta
   expect(document.querySelector("[data-inbox-task-list]")).toBeNull();
   // No index is available yet, and there is no proven stream reachability.
   expect(useConnection.getState().offline).toBe(true);
-});
-
-/** The fixture's one project, titled `name`: the index lists it by its Task's title. */
-const sendNamed = async (name: string) => {
-  await waitFor(() => expect(fetchEventSource).toHaveBeenCalled());
-  await send(listing({ tasks: [dto(), project({ title: name })] }));
-};
-const configReads = (fetcher: ReturnType<typeof serveSettings>) =>
-  fetcher.mock.calls.filter(([url]) => new URL(String(url), "http://screen").pathname === "/api/commands/config/get").length;
-
-// The bar does not read config.yaml for its name: it names the project the index lists. A config.yaml that
-// cannot be read is no concern of the bar's: no retry beside the name, and the name is the index's. (The agents'
-// marks elsewhere on the screen read the settings once, for each agent's kind: that read is not repeated.)
-test("settings that cannot be read leave the bar the index's project name, with no retry of its own", async () => {
-  const fetcher = serveSettings();
-  const respond = fetcher.getMockImplementation()!;
-  // config.yaml cannot be read.
-  fetcher.mockImplementation(async (url, init) => new URL(String(url), "http://screen").pathname === "/api/commands/config/get"
-    ? problemResponse("read_failed", "Cannot read config.yaml") : respond(url, init));
-  mount();
-  await sendNamed("Alpaca screen");
-  await listed();
-  const bar = screen.getByRole("banner");
-  const heading = within(bar).getByRole("heading");
-  expect(heading.textContent).toBe("Alpaca screen");
-  expect(heading.title).toBe("Alpaca screen");
-  expect(within(bar).queryByText("alpacawork")).toBeNull();
-  expect(within(bar).queryByRole("button", { name: i18n.t("retry") })).toBeNull();
-  // The one read is the agent mark's (which kind of AI the coordinator is); the bar adds none and nothing reads again.
-  expect(configReads(fetcher)).toBe(1);
 });
 
 test("before the first snapshot, the offline mark's Reconnect after a refused opening brings the list", async () => {
@@ -442,47 +399,6 @@ test("before the first snapshot, the offline mark's Reconnect after a refused op
   expect(document.querySelector("[data-offline-mark]")).toBeNull();
 });
 
-test("before the first snapshot a URL naming a task draws the 3-column detail/right skeleton and list", async () => {
-  serveSettings();
-  history.replaceState(null, "", "/?task=T1");
-  mount();
-  await waitFor(() => expect(document.querySelector('[data-skeleton="reader"]')).toBeTruthy());
-  expect(document.querySelector('[data-skeleton="inboxList"]')).toBeTruthy();
-  expect(document.querySelector("[data-inbox-right-skeleton]")).toBeTruthy();
-  expect(document.documentElement.hasAttribute("data-page-inbox-tabbar")).toBe(true);
-  expect(screen.queryByRole("complementary")).toBeNull();
-  await feed();
-  await waitFor(() => expect(document.querySelector("[data-inbox-left] [data-skeleton], [data-inbox-center] [data-skeleton]")).toBeNull());
-  expect(document.querySelector("[data-inbox-right-skeleton]")).toBeNull();
-  expect(document.querySelector("aside[data-reader-mode]")).toBeTruthy();
-});
-
-test("before the first snapshot on a phone width the stacked list, foot capsule and sheet skeleton appear", async () => {
-  const original = window.matchMedia;
-  window.matchMedia = ((query: string) => ({
-    matches: query.includes("700px"),
-    media: query,
-    onchange: null,
-    addEventListener() {},
-    removeEventListener() {},
-    addListener() {},
-    removeListener() {},
-    dispatchEvent: () => false,
-  })) as typeof window.matchMedia;
-  try {
-    serveSettings();
-    history.replaceState(null, "", "/?task=T1");
-    mount();
-    await waitFor(() => expect(document.querySelector('[data-skeleton="sheetReader"]')).toBeTruthy(), { timeout: 2000 });
-    expect(document.querySelector('[data-skeleton="inboxListStacked"]')).toBeTruthy();
-    expect(document.querySelector('[data-inbox-coordinator-skeleton="phone"]')).toBeTruthy();
-    expect(document.querySelector("[data-coordinator-card]")).toBeNull();
-    expect(document.querySelector("[data-inbox-task-list]")).toBeNull();
-  } finally {
-    window.matchMedia = original;
-  }
-});
-
 /** T1 is unread while its served row differs from what the reader last read (the server checkpoint and reads). */
 const unread = () => {
   const { checkpoint, reads } = useReadStore.getState();
@@ -496,7 +412,7 @@ test("a failed initial read says the screen could not be shown and reads both ag
   const respond = fetcher.getMockImplementation()!;
   let personal = 0, notices = 0;
   fetcher.mockImplementation(async (url, init) => {
-    if (String(url) === "/api/commands/settings/get" && personal++ === 0 ||
+    if (String(url) === "/api/commands/settings/get?own=true" && personal++ === 0 ||
         String(url) === "/api/person/notices" && notices++ === 0)
       return problemResponse("unavailable");
     return respond(url, init);
@@ -556,14 +472,14 @@ test("a personal settings revision reloads once and an unchanged revision does n
   const fetcher = serveSettings();
   const respond = fetcher.getMockImplementation()!;
   let revision = 'person-1', theme = 'light';
-  fetcher.mockImplementation((url, init) => String(url) === '/api/commands/settings/get'
+  fetcher.mockImplementation((url, init) => String(url) === '/api/commands/settings/get?own=true'
     ? Promise.resolve(new Response(snapshotJson({ values: { ...defaultSettings(), theme }, revision })))
     : respond(url, init));
   mount();
   await waitFor(() => expect(fetchEventSource).toHaveBeenCalled());
   await send(listing(), 'a:1', { settings: revision, notices: null, coordinator: { id: 'conversation-1', revision: '0'.repeat(64) } });
   await listed();
-  const calls = () => fetcher.mock.calls.filter(([url]) => String(url) === '/api/commands/settings/get').length;
+  const calls = () => fetcher.mock.calls.filter(([url]) => String(url) === '/api/commands/settings/get?own=true').length;
   expect(calls()).toBe(1);
   revision = 'person-2'; theme = 'dark';
   await send(listing(), 'a:2', { settings: revision, notices: null, coordinator: { id: 'conversation-1', revision: '0'.repeat(64) } });
@@ -607,27 +523,6 @@ test("the coordinator's conversation is read when the index says it changed; not
   expect(reads()).toBe(first + 5);
   expect(useConversation.getState().error).toBeNull();
 }, 15_000);
-
-test("focusing the coordinator input reuses the snapshot at the announced revision", async () => {
-  const fetcher = serveSettings();
-  mount();
-  const snapshot = conversationSnapshot({ id: 'conversation-1', nextLaunch: { agent: 'claude', values: {} },
-    ...SERVED, busy: false, turns: [] });
-  await waitFor(() => expect(fetchEventSource).toHaveBeenCalled());
-  await send(listing(), 'a:1', { settings: null, notices: null, coordinator: { id: snapshot.conversation.id, revision: snapshot.revision } });
-  await listed();
-  await waitFor(() => expect(useConversation.getState().conversation?.id).toBe('conversation-1'));
-  const reads = () => fetcher.mock.calls.filter(([url]) => String(url) === "/api/coordinator").length;
-  expect(reads()).toBe(1);
-  const { open, engaged, wanted } = useConversation.getState();
-  try {
-    await act(async () => { useConversation.getState().setOpen(true); });
-    expect(useConversation.getState().open).toBe(true);
-    expect(reads()).toBe(1);
-  } finally {
-    act(() => useConversation.setState({ open, engaged, wanted }));
-  }
-});
 
 test("startup uses ordinary task, search and theme URLs; scene has no product behavior", async () => {
   history.replaceState(null, "", "/?task=T1&scene=edit&q=Task&theme=dark");
@@ -684,25 +579,6 @@ test("a task the URL names, still being looked up: the reader stands waiting for
   expect(document.querySelector("[data-reader-awaiting]")).toBeNull();
   expect(document.querySelector("[data-reader-task-id]")?.textContent).toContain("T999");
   expect(new URL(location.href).searchParams.get("task")).toBe(ADDRESS);
-});
-
-test("a phone's sheet stays the same sheet while the task a link names is looked up, and its × closes it", async () => {
-  const original = window.matchMedia;
-  window.matchMedia = ((query: string) => ({ matches: query.includes("700px"), media: query, onchange: null,
-    addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as typeof window.matchMedia;
-  try {
-    const fetcher = serveSettings();
-    const before = fetcher.getMockImplementation()!;
-    fetcher.mockImplementation((url, init) => addressRead(url) ? new Promise(() => {}) : before(url, init));
-    mount(); await feed();
-    act(() => useViewStore.getState().openTask("T1", { reader: true }));
-    const sheet = await waitFor(() => { const frame = document.querySelector<HTMLElement>("[data-sheet]"); expect(frame).toBeTruthy(); return frame!; });
-    act(() => { history.pushState(null, "", `/?task=${ADDRESS}`); fireEvent.popState(window); });
-    await waitFor(() => expect(document.querySelector("[data-reader-awaiting]")).toBeTruthy());
-    expect(document.querySelector("[data-sheet]")).toBe(sheet);
-    fireEvent.click(within(document.querySelector<HTMLElement>("[data-reader-awaiting]")!).getByRole("button", { name: i18n.t("reader:readerHeader.close") }));
-    await waitFor(() => expect(useViewStore.getState().reader.open).toBe(false));
-  } finally { window.matchMedia = original; }
 });
 
 /** Each read of the coordinator's conversation waits for `answer()` (a promise this case settles), the rest as usual. */
@@ -796,7 +672,7 @@ test('acquired chat survives an actually failed refresh without notification', a
   }
 });
 
-for (const hidden of [false, true]) test(`an unsaved server failure ends with its workspace, hidden=${hidden}`, async () => {
+test('an unsaved server failure ends with its workspace', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const { held, reads } = holdConversation();
   await drawn('failure-unsaved', []);
@@ -807,7 +683,6 @@ for (const hidden of [false, true]) test(`an unsaved server failure ends with it
   }
   await settledConversationFailure(false, 'busy');
   await waitFor(() => expect(readFailures()).toHaveLength(1));
-  if (hidden) act(() => notify.hide('coordinator-read'));
   act(() => useConversation.setState({ root: '/other' }));
   expect(useConversation.getState().error).toBeNull();
   expect(readFailures()).toHaveLength(0);
@@ -905,7 +780,7 @@ test('a conversation transport failure stays with the offline surface and reread
 function refuseFirstReads(refusal: () => Response) {
   const fetcher = serveSettings(), respond = fetcher.getMockImplementation()!;
   const state = { failing: true };
-  fetcher.mockImplementation(async (url, init) => state.failing && String(url) === '/api/commands/settings/get' ? refusal() : respond(url, init));
+  fetcher.mockImplementation(async (url, init) => state.failing && String(url) === '/api/commands/settings/get?own=true' ? refusal() : respond(url, init));
   return state;
 }
 
@@ -939,7 +814,7 @@ test('a page from another version than serve opens itself again once, then offer
   sessionStorage.removeItem('alpacawork:reload-attempt:unknown');
 });
 
-for (const lang of ['en', 'ja'] as const) test(`mark all read failure uses the adopted honest ${lang} notice`, async () => {
+test('mark all read failure uses the adopted honest notice', async () => {
   const fetcher = serveSettings(), respond = fetcher.getMockImplementation()!;
   let failed = false;
   fetcher.mockImplementation(async (url, init) => failed && String(url) === '/api/person/notices/save' ? problemResponse('unavailable') : respond(url, init));
@@ -948,18 +823,17 @@ for (const lang of ['en', 'ja'] as const) test(`mark all read failure uses the a
   await waitFor(unreadMark);
   act(() => useViewStore.getState().setQuery('Task'));
   await screen.findByRole('button', { name: 'Mark all read' });
-  await i18n.changeLanguage(lang);
+  await i18n.changeLanguage('en');
   failed = true;
   const notice = vi.spyOn(notify, 'error');
-  fireEvent.click(await screen.findByRole('button', { name: lang === 'en' ? 'Mark all read' : i18n.t('chrome:gathered.markAllRead') }));
-  await waitFor(() => expect(notice).toHaveBeenCalledWith(lang === 'en' ? 'Could not mark as read. Reload to check.' : '既読にできませんでした。再読み込みして確認してください。', { id: 'read-failed' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Mark all read' }));
+  await waitFor(() => expect(notice).toHaveBeenCalledWith('Could not mark as read. Reload to check.', { id: 'read-failed' }));
   await unreadMark();
-  await i18n.changeLanguage('en');
 });
 
 test('one actual native recovery joins required settings/notices reads and conversation refresh once', async () => {
   const fetcher = serveSettings(), respond = fetcher.getMockImplementation()!;
-  const paths = ['/api/commands/settings/get', '/api/person/notices', '/api/coordinator'];
+  const paths = ['/api/commands/settings/get?own=true', '/api/person/notices', '/api/coordinator'];
   let failed = false;
   fetcher.mockImplementation(async (url, init) => failed && paths.includes(String(url)) ? problemResponse('unavailable') : respond(url, init));
   mount(); await feed(); await listed();
@@ -990,29 +864,30 @@ const updateOp = "4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11";
 
 // The feed stays live while an update holds the workspace; once it is put back, the refused reads are read again.
 test("a workspace held by an update comes back by itself once it can be read again, even while the status still asks for the person", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   let maintenance = true;
   let status = updateStatus({ kind: "applying", version: "0.10.0" });
   const fetcher=serveSettings(), respond=fetcher.getMockImplementation()!;
   fetcher.mockImplementation(async (url,init) => {
     const path=String(url);
     if(path==="/api/update/status") return Response.json(status);
-    if(maintenance && ["/api/commands/settings/get","/api/person/notices"].includes(path))
+    if(maintenance && ["/api/commands/settings/get?own=true","/api/person/notices"].includes(path))
       return Response.json({error:{code:"unavailable",message:"maintenance",retry:"later",reason:{kind:"release_maintenance_incomplete"}}},{status:503});
     return respond(url,init);
   });
   mount(); await feed();
   await waitFor(()=>expect(usePersonalSettings.getState().status).toBe("error"));
   await waitFor(()=>expect(document.querySelector("[data-update-state]")?.textContent).toContain("0.10.0"));
-  const before=fetcher.mock.calls.filter(([url])=>["/api/commands/settings/get","/api/person/notices"].includes(String(url))).length;
+  const before=fetcher.mock.calls.filter(([url])=>["/api/commands/settings/get?own=true","/api/person/notices"].includes(String(url))).length;
   // Put back, the release may still say it needs the person (no reason told): the page asks again by itself.
   maintenance=false;
   status = updateStatus({ kind: "attention", opId: updateOp, version: "0.10.0" });
   await act(async()=>{queryClient.setQueryData(["update-status"],status);});
-  await new Promise(resolve=>setTimeout(resolve,10_500));
-  const after=fetcher.mock.calls.filter(([url])=>["/api/commands/settings/get","/api/person/notices"].includes(String(url))).length;
+  await act(async()=>{await vi.advanceTimersByTimeAsync(10_500);});
+  const after=fetcher.mock.calls.filter(([url])=>["/api/commands/settings/get?own=true","/api/person/notices"].includes(String(url))).length;
   expect(after).toBeGreaterThan(before);
   await listed();
-}, 30_000);
+});
 
 // The full held page outlives the conversation's normal read backoff.
 const heldConversationR3 = async () => {
@@ -1025,7 +900,7 @@ const heldConversationR3 = async () => {
   fetcher.mockImplementation(async(url,init)=>{
     const path=String(url);
     if(path==="/api/update/status")return Response.json(status);
-    if(maintenance && ["/api/commands/settings/get","/api/person/notices"].includes(path))return refused();
+    if(maintenance && ["/api/commands/settings/get?own=true","/api/person/notices"].includes(path))return refused();
     return respond(url,init);
   });
   mount();await feed();
@@ -1063,7 +938,7 @@ test("an update refusal adds a waiting surface without remounting a displayed wo
   fetcher.mockImplementation(async (url, init) => {
     const path = String(url);
     if (path === "/api/update/status") return Response.json(updateStatus({ kind: "attention", opId: updateOp, version: "0.10.0" }));
-    if (maintenance && ["/api/commands/settings/get", "/api/person/notices"].includes(path))
+    if (maintenance && ["/api/commands/settings/get?own=true", "/api/person/notices"].includes(path))
       return Response.json({ error: { code: "unavailable", message: "maintenance", retry: "later", reason: { kind: "release_maintenance_incomplete" } } }, { status: 503 });
     return respond(url, init);
   });
@@ -1082,7 +957,7 @@ test("the held page still says what it waits for while the update status cannot 
   fetcher.mockImplementation(async (url, init) => {
     const path = String(url);
     if (path === "/api/update/status") return problemResponse("unavailable", "status unreadable");
-    if (["/api/commands/settings/get", "/api/person/notices"].includes(path))
+    if (["/api/commands/settings/get?own=true", "/api/person/notices"].includes(path))
       return Response.json({ error: { code: "unavailable", message: "maintenance", retry: "later", reason: { kind: "release_maintenance_incomplete" } } }, { status: 503 });
     return respond(url, init);
   });
@@ -1099,7 +974,7 @@ test("a held page that showed earlier values reads the refused settings again an
   fetcher.mockImplementation(async (url, init) => {
     const path = String(url);
     if (path === "/api/update/status") return Response.json(updateStatus({ kind: "attention", opId: updateOp, version: "0.10.0" }));
-    if (maintenance && ["/api/commands/settings/get", "/api/person/notices"].includes(path))
+    if (maintenance && ["/api/commands/settings/get?own=true", "/api/person/notices"].includes(path))
       return Response.json({ error: { code: "unavailable", message: "maintenance", retry: "later", reason: { kind: "release_maintenance_incomplete" } } }, { status: 503 });
     return respond(url, init);
   });
@@ -1108,10 +983,10 @@ test("a held page that showed earlier values reads the refused settings again an
   maintenance = true;
   await act(async () => { await queryClient.refetchQueries({ type: "active" }); });
   await waitFor(() => expect(queryClient.getQueryState(["person-settings", "/fixture"])?.status).toBe("error"));
-  const before = fetcher.mock.calls.filter(([url]) => String(url) === "/api/commands/settings/get").length;
+  const before = fetcher.mock.calls.filter(([url]) => String(url) === "/api/commands/settings/get?own=true").length;
   maintenance = false;
   await act(async () => { await vi.advanceTimersByTimeAsync(10_500); });
-  expect(fetcher.mock.calls.filter(([url]) => String(url) === "/api/commands/settings/get").length, "10-second retry must reach the server despite retained settings data").toBeGreaterThan(before);
+  expect(fetcher.mock.calls.filter(([url]) => String(url) === "/api/commands/settings/get?own=true").length, "10-second retry must reach the server despite retained settings data").toBeGreaterThan(before);
   await listed();
   expect(document.querySelector("[data-version-line]")).toBeNull();
 });

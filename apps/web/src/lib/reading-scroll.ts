@@ -27,10 +27,11 @@ type ReadingLayout = { size: readonly number[]; room?: readonly number[] };
  * All scrollport geometry reads run in `scroll-hub`'s read phase, while visibility mutations (`turn`) run in its
  * write phase so sibling scroll listeners never interleave DOM writes with layout reads.
  */
-export function followReading({ source, accepts, topRoom, turn, layoutSize }: {
+export function followReading({ source, accepts, topRoom, bottomRoom, turn, layoutSize }: {
   source: ScrollSource;
   accepts: (list: HTMLElement) => boolean;
   topRoom: () => number;
+  bottomRoom?: () => number;
   turn: (way: ReadingWay) => void;
   layoutSize: (list: HTMLElement, height: number) => ReadingLayout;
 }) {
@@ -45,7 +46,15 @@ export function followReading({ source, accepts, topRoom, turn, layoutSize }: {
   };
   const different = (before: readonly number[] = [], after: readonly number[] = []) => before.length !== after.length || before.some((size, at) => size !== after[at]);
   const changed = (before: ReadingLayout, after: ReadingLayout) => different(before.size, after.size) || different(before.room, after.room);
-  const atTop = (top: number, extent: number, height: number) => top <= topRoom() || extent <= height + 1;
+  const inRevealZone = (top: number, max: number) => {
+    // Leave enough room for a full directional run and a sample inside each edge.
+    const readingRoom = READING_THRESHOLD + 2;
+    if (max < readingRoom) return true;
+    const start = topRoom(), end = bottomRoom?.();
+    const total = start + (end ?? 0);
+    const scale = total > max - readingRoom ? (max - readingRoom) / total : 1;
+    return top <= start * scale || (end !== undefined && max - top <= end * scale);
+  };
   // A resize can move the baseline without a scroll event. Refresh it now, so the next real step is still counted.
   const resized = new ResizeObserver(entries => {
     for (const { target } of entries) {
@@ -55,19 +64,20 @@ export function followReading({ source, accepts, topRoom, turn, layoutSize }: {
       const layout = layoutSize(list, height);
       // A layer changing its reserved room can emit this observer without resizing the scrollport. Keep that old
       // room until its anchoring scroll rebases; otherwise that first layout movement would be counted as reading.
-      if (previous && different(previous.layout.size, layout.size)) { run = 0; last.set(list, { top, layout }); }
-      if (atTop(top, list.scrollHeight, height)) { run = 0; turn("top"); }
+      if (!previous) last.set(list, { top, layout });
+      else if (different(previous.layout.size, layout.size)) { run = 0; last.set(list, { top, layout }); }
+      if (inRevealZone(top, list.scrollHeight - height)) { run = 0; turn("top"); }
     }
   });
   const sample = (list: HTMLElement, top: number) => {
     if (!accepts(list)) return;
     // One scrollport sample in the read phase feeds bounds, layout and visibility; no writes occur here.
-    const extent = list.scrollHeight, height = list.clientHeight;
-    if (top < 0 || top > Math.max(0, extent - height)) return;
+    const height = list.clientHeight, max = Math.max(0, list.scrollHeight - height);
+    if (top < 0 || top > max) return;
     const previous = last.get(list), layout = layoutSize(list, height);
     if (!previous) resized.observe(list);
     last.set(list, { top, layout });
-    if (atTop(top, extent, height)) { run = 0; pendingTurn = "top"; return; }
+    if (inRevealZone(top, max)) { run = 0; pendingTurn = "top"; return; }
     if (!previous || changed(previous.layout, layout)) { run = 0; return; }
     const step = top - previous.top;
     if (step === 0) return;
@@ -81,7 +91,9 @@ export function followReading({ source, accepts, topRoom, turn, layoutSize }: {
     pendingTurn = null;
     turn(way);
   };
-  if (initial) { reset(initial); resized.observe(initial); }
+  // The observer's first answer comes after the browser has laid the column out; reading scrollTop and computed
+  // padding here (inside the reader's layout effect) would lay the whole freshly committed column out at once.
+  if (initial) { resized.observe(initial); }
   const stopRead = subscribeScroll(source, sample, "read");
   const stopWrite = subscribeScroll(source, commit, "write");
   return { reset, stop: () => { resized.disconnect(); stopRead(); stopWrite(); } };

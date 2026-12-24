@@ -1,5 +1,5 @@
 import { TASK_ID_PATTERN } from '@alpacawork/contract';
-import { TASK_NUMBER_PATTERN, firstTaskToken, taskTokens } from '@alpacawork/contract/coordinator';
+import { SKILL_TOKEN_PATTERN, parseSkillToken, TASK_NUMBER_PATTERN, firstTaskToken, taskTokens } from '@alpacawork/contract/coordinator';
 import { resolveReference } from '@/domain/tasks';
 
 /**
@@ -21,11 +21,18 @@ export function candidateTaskIds(text: string): string[] {
   }
   return [...seen];
 }
-export type MessagePart = { kind: 'text' | 'task' | 'skill' | 'answer' | 'automation'; text: string; id?: string; title?: string };
-/** Explicit sent labels use ID format; annotations stay opaque and their words never invent a title. */
+export type MessagePart =
+  | { kind: 'skill'; text: string; skill: NonNullable<ReturnType<typeof parseSkillToken>> }
+  | { kind: 'task'; text: string; id: string; title?: string }
+  | { kind: 'automation'; text: string; id: string; title?: string; runAt?: string }
+  | { kind: 'text' | 'answer'; text: string };
+/**
+ * Explicit sent labels use ID format; annotations stay opaque and their words never invent a title.
+ * `result`: the message's badge is about the result `automation` gave at that time.
+ */
 export function splitMessage(text: string, skills: ReadonlySet<string> = new Set(), tasks: ReadonlyMap<string, string> = new Map(),
-  automations: ReadonlyMap<string, string> = new Map()): MessagePart[] {
-  const tokens = new RegExp(String.raw`(?:^|(?<=\s))(${TASK_ID_PATTERN}|[/$][\p{L}\p{N}_][\p{L}\p{N}_:.-]*|[1-9]\d*-[^\s]+)(?=（|\s|$)`, 'gu');
+  automations: ReadonlyMap<string, string> = new Map(), result?: { automation: string; at: string }): MessagePart[] {
+  const tokens = new RegExp(String.raw`(?:^|(?<=\s))(${TASK_ID_PATTERN}|${SKILL_TOKEN_PATTERN}|[1-9]\d*-[^\s]+)(?=（|\s|$)`, 'gu');
   const parts: MessagePart[] = [];
   const numbers = automationNumbers(text, automations);
   // What follows an automation's number in parentheses is the person's words, whatever it names.
@@ -61,12 +68,19 @@ export function splitMessage(text: string, skills: ReadonlySet<string> = new Set
         answers = true;
       } else { parts.push({ kind: 'text', text: token }); answers = false; }
     } else if (answers && /^[1-9]\d*-/.test(token)) parts.push({ kind: 'answer', text: token });
-    else { parts.push({ kind: skills.has(token.slice(1)) && /^[/$]/.test(token) ? 'skill' : 'text', text: token }); answers = false; }
+    else {
+      const skill = parseSkillToken(token, skills);
+      parts.push(skill ? { kind: 'skill', text: token, skill } : { kind: 'text', text: token });
+      answers = false;
+    }
     end = match.index + token.length;
     tokens.lastIndex = end;
   }
   if (end < text.length) parts.push({ kind: 'text', text: text.slice(end) });
-  return withAutomations(text, parts, numbers, automations);
+  const drawn = withAutomations(text, parts, numbers, automations);
+  // The badge stands wherever the person wrote around it: the first of its numbers is taken for it.
+  const badge = result && drawn.find(part => part.kind === 'automation' && part.id === result.automation);
+  return badge ? drawn.map(part => part === badge ? { ...badge, runAt: result.at } : part) : drawn;
 }
 const automationNumbers = (text: string, automations: ReadonlyMap<string, string>) =>
   taskTokens(text, id => id.startsWith('A') ? { id, title: automations.get(id) ?? '' } : undefined);

@@ -3,9 +3,11 @@ import { useTranslation } from "react-i18next";
 import type { z } from "zod";
 import type { checkListResultSchema } from "@alpacawork/contract";
 import { AiAddedMark, AiAddedNote } from "@/components/ui/ai-added-mark";
+import { Button } from "@/components/ui/button";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { ProjectTile } from "@/components/ui/project-tile";
 import { Seg } from "@/components/ui/tabs";
+import { toolbarField } from "@/components/ui/input";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure, useReadFailure, useWaited } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -13,14 +15,17 @@ import { TaskId } from "@/components/ui/task-id";
 import { useTypingPause } from "@/components/ui/typing-pause";
 import { useCatalogCheck, useCheckFolder, type CheckScopeFilter } from "@/data/checks";
 import { ApiError } from "@/data/client";
-import { CHECK_LINE, CHECK_WELL, Part } from "@/features/reader/turns/Checklist";
+import { Part } from "@/features/reader/turns/Checklist";
 import { followingGlobal } from "./check-registration";
 import { CheckRegistration } from "./CheckRegistration";
 import { CheckVerification } from "./CheckVerification";
 import { useProjects } from "@/data/queries";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import type { CheckCatalogView } from "@/domain/viewer-target";
+import { openItemChangeHistory } from "@/features/change-history/open";
 import { useViewStore } from "@/state/view-store";
+import { CHECK_LINE, CHECK_WELL } from "@/components/ui/check-look";
 
 type Listed = z.output<typeof checkListResultSchema>;
 type Summary = Listed["checks"][number];
@@ -40,8 +45,9 @@ const pathTree = (path: string | null | undefined) =>
 /** The read a failure belongs to: a failure is kept only while the same search and scope are asked for again. */
 const readKey = (scope: CheckScopeFilter, text = "") => `${scope}\0${text}`;
 
-export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange }: {
-  project: string; view?: CheckCatalogView; onScopeChange: (scope: CheckCatalogView["scope"]) => void;
+/** The panel stands on the right column's text line unless its caller passes the pane it sits in. */
+export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange, className }: {
+  project: string; view?: CheckCatalogView; onScopeChange: (scope: CheckCatalogView["scope"]) => void; className?: string;
 }) {
   const { t } = useTranslation("reader");
   const project = useProjects().find(({ id }) => id === projectId);
@@ -77,23 +83,23 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   }), []);
   const state: CatalogState = { folders: openFolders, checks: openChecks, focusCheck, toggleFolder, toggleCheck, clearFocus };
   return <section aria-label={t("checkCatalog.title")} data-check-catalog
-    className="flex min-h-0 flex-1 flex-col">
-    {focus === "pending" && failure.failed && <div className="px-4 pt-3 narrow:px-3">
+    className={cn("pane-side flex min-h-0 flex-1 flex-col", className)}>
+    {focus === "pending" && failure.failed && <div className="px-pane pt-3">
       <ReadFailure error={failure.error} retry={missing ? undefined : failure.retry} />
     </div>}
-    <div data-check-catalog-scroll onFocusCapture={clearFocus} className="min-h-0 flex-1 overflow-auto px-4 pt-3 pb-6 narrow:px-3">
+    <div ref={measureScrollGutter} data-sheet-scroll data-check-catalog-scroll onFocusCapture={clearFocus} className="min-h-0 flex-1 overflow-auto pt-3 pb-6 scroll-gutter">
       <p className="m-0 flex items-center gap-1.5 text-sm text-muted">
         {project && <ProjectTile name={project.title} color={project.color} size={16} />}
         <span className="min-w-0 wrap-anywhere">{t("checkCatalog.scope", { project: project?.title ?? projectId })}</span>
       </p>
-      <label className="mt-3 mb-2 flex h-9 items-center gap-2 rounded-md border border-line px-2.5 focus-within:border-ink narrow:h-11">
+      <label className={cn(toolbarField, "mt-3 mb-2 flex items-center gap-2 px-3")}>
         <Icon name="search" className="size-4 flex-none text-soft" />
         <input type="search" name="check-search" value={words}
           onChange={event => { clearFocus(); setWords(event.target.value); typing.changed(event); }}
           onCompositionStart={typing.compositionStarted}
           onCompositionEnd={event => { typing.compositionEnded(); setWords(event.currentTarget.value); typing.settle(event.currentTarget.value); }}
-          placeholder={t("checkCatalog.search")} aria-label={t("checkCatalog.search")} className="min-w-0 flex-1 bg-transparent text-base outline-none" /></label>
-      <Seg size="sm" label={t("checkCatalog.registration")} value={scope} className="mb-2"
+          placeholder={t("checkCatalog.search")} aria-label={t("checkCatalog.search")} className="min-w-0 flex-1 bg-transparent text-base narrow:text-md" /></label>
+      <Seg label={t("checkCatalog.registration")} value={scope} className="mb-2"
         items={[
           ["all", t("checkCatalog.scopeAll")],
           ["global", t("checkCatalog.scopeGlobal")],
@@ -107,14 +113,14 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
 /**
  * One folder's contents: its checks, then the folders inside it; or, with `text`, the checks and folders that hold it.
  * Drawn as a Task's checklist draws its checks: the top a list between two rules, each folder a quiet heading over its
- * rows one step in. `when`: the folder's own, which a check that says the same does not repeat.
+ * rows one step in.
  */
-function CheckFolder({ project, path, text, scope, state, when, top }: {
-  project: string; path: string; text?: string; scope: CheckScopeFilter; state: CatalogState; when?: string; top?: boolean;
+function CheckFolder({ project, path, text, scope, state, top }: {
+  project: string; path: string; text?: string; scope: CheckScopeFilter; state: CatalogState; top?: boolean;
 }) {
   const read = useCheckFolder(project, path, text, scope);
   return <FolderContents read={read} failure={useReadFailure(read, readKey(scope, text))}
-    {...{ project, path, scope, state, when, top }} shown />;
+    {...{ project, scope, state, top }} shown />;
 }
 
 /**
@@ -134,9 +140,12 @@ const folderFace = (read: ReturnType<typeof useCheckFolder>, failure: Failure) =
 /** What reading one check shows: the failure, its words, or the wait (a read that fails over held words shows the failure). */
 const checkFace = (read: ReturnType<typeof useCatalogCheck>, failure: Failure) => failure.failed ? "failed" as const : read.data?.check ? "read" as const : "wait" as const;
 
-/** A folder's contents, read by whoever holds its height: it moves to them rather than taking their height at once. */
-function FolderContents({ read, failure, project, path, scope, state, when, top = false, shown }: {
-  read: ReturnType<typeof useCheckFolder>; failure: Failure; project: string; path: string; scope: CheckScopeFilter;
+/**
+ * A folder's contents, read by whoever holds its height: it moves to them rather than taking their height at once.
+ * `when`: the folder's own, which a check that says the same does not repeat.
+ */
+function FolderContents({ read, failure, project, scope, state, when, top = false, shown }: {
+  read: ReturnType<typeof useCheckFolder>; failure: Failure; project: string; scope: CheckScopeFilter;
   state: CatalogState; when?: string; top?: boolean; shown: boolean;
 }) {
   const { t } = useTranslation("reader");
@@ -153,7 +162,7 @@ function FolderContents({ read, failure, project, path, scope, state, when, top 
   }
   // A match is found wherever it stands, so it is drawn at the top's depth with its folder said under it.
   const flat = !!found;
-  return <ul className={cn("m-0 list-none p-0", top ? "border-b border-rule py-1" : "pb-1 pl-3")}>
+  return <ul className={cn("m-0 list-none p-0", top ? "border-b border-line py-1" : "pb-1 pl-3")}>
     {checks.map(check => <CheckRow key={check.id} project={project} check={check} state={state} flat={flat} when={when} shown={shown} />)}
     {folders.map(folder => <FolderRow key={folder.path} project={project} folder={folder} scope={scope} state={state}
       flat={flat} top={top} parentShown={shown} />)}
@@ -172,16 +181,16 @@ function FolderRow({ project, folder, scope, state, flat, top, parentShown }: {
   const failure = useReadFailure(read, readKey(scope));
   const face = folderFace(read, failure);
   const line = useReadLine(open && parentShown, face === "wait");
-  return <li className={cn(top && "border-t border-rule first:border-t-0")} data-check-folder={folder.path}>
+  return <li className={cn(top && "border-t border-line first:border-t-0")} data-check-folder={folder.path}>
     <button type="button" aria-expanded={open} aria-busy={line.busy || undefined}
       onClick={() => state.toggleFolder(folder.path)} className={CHECK_LINE}>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex min-w-0 items-baseline gap-2"><span className="min-w-0 truncate font-semibold">{name}</span>
+        <span className="flex min-w-0 items-baseline gap-2"><span className="min-w-0 truncate font-semibold text-ink">{name}</span>
           <span className="flex-none text-xs tabular-nums">{t("checkCatalog.count", { count: folder.count })}</span></span>
         <span className="text-xs break-words">{folder.when}</span></span>
       <span className="flex h-lh flex-none items-center">{line.mark}</span></button>
     <DisclosureBody open={line.shown} swap={face}>
-      <FolderContents read={read} failure={failure} project={project} path={folder.path} scope={scope} state={state}
+      <FolderContents read={read} failure={failure} project={project} scope={scope} state={state}
         when={folder.when} shown={line.shown} /></DisclosureBody>
   </li>;
 }
@@ -228,7 +237,7 @@ function CheckRow({ project, check, state, flat, when, shown }: {
       </span>
       <span className="flex h-lh flex-none items-center">{line.mark}</span></button>
     <DisclosureBody open={line.shown} swap={face}>
-      <CheckDetail read={read} failure={failure} when={flat ? undefined : when} /></DisclosureBody>
+      <div className="pb-2"><CheckDetail read={read} failure={failure} when={flat ? undefined : when} /></div></DisclosureBody>
   </li>;
 }
 
@@ -246,11 +255,19 @@ function CheckDetail({ read, failure, when }: { read: ReturnType<typeof useCatal
     <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{full.pass}</p></Part>
     <Part label={t("turns.checklist.howLabel")}><CheckVerification check={full} t={t} /></Part>
     {full.sourceTasks.length > 0 && <Part label={t("checkCatalog.sources")}>
-      <div className="flex flex-wrap items-center gap-x-2 narrow:-my-[calc((--spacing(11)-1lh)/2)] narrow:gap-x-4">
-        {full.sourceTasks.map(task => <button key={task} type="button" onClick={() => open(task)}
-          className="-mx-1 inline-flex items-center rounded-sm px-1 tabular-nums text-ink underline underline-offset-2 hover:bg-hover narrow:min-h-11"><TaskId id={task} /></button>)}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 [--touch-room-x:--spacing(1)] [--touch-room-y:2px] narrow:gap-x-4 narrow:gap-y-6 narrow:[--touch-room-x:--spacing(2)] narrow:[--touch-room-y:--spacing(3)]">
+        {full.sourceTasks.map(task => <Button key={task} type="button" variant="ref" onClick={() => open(task)}
+          className="touch-target tabular-nums"><TaskId id={task} /></Button>)}
       </div>
     </Part>}
     {full.auto && <AiAddedNote className="m-0 text-soft" />}
+    <div className="pt-2">
+      <Button type="button" variant="quiet" size="note" data-check-change-history
+        onClick={() => openItemChangeHistory({ kind: "check", target: full.id, project: full.project })}
+        className="hang-start [--touch-room-y:--spacing(2)]">
+        <Icon name="history" className="size-3.5" />
+        <span>{t("changes:openItemHistory")}</span>
+      </Button>
+    </div>
   </div>;
 }

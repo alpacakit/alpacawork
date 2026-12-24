@@ -1,6 +1,6 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import { SearchField } from "../src/features/chrome/SearchField";
-import { analysisHome, type AnalysisPlace } from "../src/features/analysis/place";
+import { analysisHome } from "../src/features/analysis/place";
 import { AnalysisLayers } from "../src/features/analysis/AnalysisLayers";
 import { useState } from "react";
 import { PointerTip } from "../src/features/analysis/parts";
@@ -43,6 +43,23 @@ test("today's marks refresh for saved analysis changes while live activity leave
   view.rerender(<TestWorkspace data={{ ...data, finishedMarksVersion: "a:2", info: { ...activity, rev: activity.rev + 1 } }}><TodayMarks /></TestWorkspace>);
   await act(async () => { await vi.advanceTimersByTimeAsync(FRESH_AFTER_MS + 10); });
   await vi.waitFor(() => expect(view.container.querySelectorAll("button i")).toHaveLength(2));
+  expect(marks).toHaveBeenCalledTimes(2);
+});
+
+test("today's marks drawn again are read only when they changed while off screen", async () => {
+  const answers = [today(1), today(2)];
+  const marks = vi.fn(async (_url: string) => new Response(JSON.stringify(answers.shift()), { status: 200 }));
+  vi.stubGlobal("fetch", (input: RequestInfo | URL) => marks(String(input)));
+  const data = screenData();
+  const shown = async (version: string, count: number) => {
+    const view = render(<TestWorkspace data={{ ...data, finishedMarksVersion: version }}><TodayMarks /></TestWorkspace>);
+    await vi.waitFor(() => expect(view.container.querySelectorAll("button i")).toHaveLength(count));
+    view.unmount();
+  };
+  await shown("a:1", 1);
+  await shown("a:1", 1);
+  expect(marks).toHaveBeenCalledTimes(1);
+  await shown("a:2", 2);
   expect(marks).toHaveBeenCalledTimes(2);
 });
 
@@ -327,7 +344,7 @@ test("a list's next page stands as rows while it is read, and one that could not
   const place = { ...analysisHome(), list: { set: "finished" as const, value: null, group: null, member: null } };
   const view = render(
     <TestWorkspace data={screenData()}>
-      <AnalysisLiveProvider><AnalysisLayers place={place} project={null} days={null} mode="sheet" /></AnalysisLiveProvider>
+      <AnalysisLiveProvider><AnalysisLayers place={place} project={null} days={null} /></AnalysisLiveProvider>
     </TestWorkspace>,
   );
   await vi.waitFor(() => expect(view.container.querySelectorAll("[data-analysis-layer] li")).toHaveLength(100));
@@ -431,7 +448,7 @@ test("the initial placeholder reserves space before it fades in and only the ove
   });
   vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
   const view = render(<TestWorkspace data={screenData()}>
-    <AnalysisView place={analysisHome({ period: "7d" })} mode="embedded" />
+    <AnalysisLiveProvider><AnalysisView place={analysisHome({ period: "7d" })} mode="embedded" /></AnalysisLiveProvider>
   </TestWorkspace>);
   const section = view.container.querySelector('[data-analysis-section="core"]')!;
   const skeleton = section.querySelector<HTMLElement>('[data-skeleton="analysisOverview"]');
@@ -488,28 +505,5 @@ test("linePaths splits within-span and outside-span segments across null gaps an
   expect(overlaySvg).not.toBeNull();
   expect(overlaySvg!.querySelectorAll("path")).toHaveLength(2);
   expect(overlaySvg!.querySelectorAll("line")).toHaveLength(0);
-  view.unmount();
-});
-
-test("ChartChanges arrival updates ChangeStrip without redrawing BarChart bars", () => {
-  const bins = [{ from: "2026-11-24", to: "2026-11-24", complete: true }, { from: "2026-11-25", to: "2026-11-25", complete: true }];
-  const rows = [{ name: "終わったタスク", total: () => "1" }];
-  let drawn = 0;
-  let updateChanges!: (next: Changes) => void;
-  function Holder({ children }: { children: React.ReactNode }) {
-    const [changes, setChanges] = useState<Changes>("reading");
-    updateChanges = setChanges;
-    return <ChartChanges value={changes}>{children}</ChartChanges>;
-  }
-  const view = render(<Holder>
-    <ChartGroup bins={bins} span={{ from: "2026-11-24", to: "2026-11-25" }} today="2026-11-25" bucket="day" rows={rows} open={() => {}}>
-      <Row row={0} left={<span>期間の数</span>}><BarChart row={0} height="h-16" scale={{ top: 4, label: "4" }} values={() => { drawn++; return [["", 1]]; }} /></Row>
-    </ChartGroup>
-  </Holder>);
-  const before = drawn;
-  expect(view.container.querySelector("[data-change-strip]")!.querySelectorAll("[data-bin]")).toHaveLength(0);
-  act(() => { updateChanges([{ day: "2026-11-25", words: ["alpacawork 0.1.6 → 0.1.7"] }]); });
-  expect(view.container.querySelector("[data-change-strip]")!.querySelectorAll("[data-bin]")).toHaveLength(1);
-  expect(drawn).toBe(before);
   view.unmount();
 });

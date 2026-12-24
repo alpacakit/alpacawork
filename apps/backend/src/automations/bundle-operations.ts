@@ -14,6 +14,7 @@ import { isTaskCommentableByAutomation } from '@alpacawork/contract/command-acce
 import type { TaskKind } from '@alpacawork/raw';
 import { RunStore } from '@alpacawork/runs';
 import { readAgentsSettings } from '../agents-settings.js';
+import { systemChangeReason } from '../control/change-history-record.js';
 import { initialPlacementValues } from '../control/placement-launch-values.js';
 import { requestAiPlan } from '../control/request-ai.js';
 import { fileDigest, requirePublished } from '../control/file-journal.js';
@@ -48,7 +49,7 @@ import {
 import type { BundleCallbacks } from './bundle-process.js';
 import { publicOrigin, resolveAutomationProject } from './bundle-run-scope.js';
 import { settleFolderWrite } from './bundle-runs.js';
-import { bundleLifecycle, readBundleAutomation } from './bundle-store.js';
+import { AUTOMATION_SYSTEM_REASONS, bundleLifecycle, readBundleAutomation } from './bundle-store.js';
 import {
   buildSdkTaskDetail, listSdkTasks, readSdkRun, readSdkTask, readSdkTaskWaitingFor,
 } from './bundle-task-reads.js';
@@ -323,7 +324,7 @@ function localOperation(
     case 'automation.disable':
       if (!record.replaced) {
         bundleLifecycle(db, root, readBundleAutomation(db, ctx.automation!.id),
-          { kind: 'disabled' }, operationActor(ctx), record.at);
+          { kind: 'disabled' }, systemChangeReason(AUTOMATION_SYSTEM_REASONS.programDisabled), operationActor(ctx), record.at);
       }
       return { value: { preview: record.replaced } };
   }

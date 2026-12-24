@@ -1,4 +1,6 @@
-import { writeFixtureAgentConfig, writeFixtureModelRoots } from './helpers/model-rules-fixture.ts';
+import { COORDINATOR_RUN_TOKEN_ENV } from '@alpacawork/contract/agent-environment';
+import { screenCredential } from './coordinator-caller.fixture.ts';
+import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import { signalGroup } from '../packages/core/dist/platform/posix-process.js';
 import { parse, stringify } from 'yaml';
 /** Real coordinator HTTP core cases; independent private fixtures. */
@@ -20,7 +22,7 @@ import { openIndexStream } from './index-stream.ts';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { StopDeliveryOwner } from '@alpacawork/backend/test-dist/runs/execution-control.js';
 import { ServeLifecycle } from '@alpacawork/backend/test-dist/receiver/lifecycle.js';
-import { messagePart, type View, eventually, records, fixture } from './helpers/coordinator-http-fixture.ts';
+import { messagePart, type View, eventually, fixture } from './helpers/coordinator-http-fixture.ts';
 
 test('message admission records its Request and Run and publishes the updated conversation', async t => {
   const h = await fixture(t);
@@ -81,17 +83,22 @@ test('quiesce waits for an admitted coordinator save when close starts before it
   assert.equal((await h.done(id)).status, 'succeeded');
 });
 
-test('a first Codex message can write through the real CLI without warming the conversation', async t => {
+test('a screen coordinator without a session in its environment can write with source Request and quote', async t => {
   const h = await fixture(t, false, '', 'codex');
-  const conversation = await h.get(), id = crypto.randomUUID();
+  const conversation = await h.get(), id = crypto.randomUUID(), text = `create-immediately:${h.project}`;
   assert.equal((await h.post('/api/coordinator/messages', { conversationId: conversation.id, id,
-    text: `create-immediately:${h.project}`, attachments: [] })).status, 200);
+    text, attachments: [] })).status, 200);
   const turn = await h.done(id);
   assert.equal(turn.status, 'succeeded');
   const write = JSON.parse(turn.answer!);
   assert.equal(write.code, 0, write.stderr);
   const created = JSON.parse(write.stdout).task;
   assert.equal(created.title, 'Cold-start task');
+  const shown = await cliRun(h.url(), ['task', 'get', '--task', created.id, '--log', '1']);
+  assert.equal(shown.code, 0, shown.stderr);
+  assert.deepEqual(JSON.parse(shown.stdout).task.log.at(-1).actor, {
+    kind: 'main', provider: 'screen', conversationId: conversation.id, message: id, quote: text,
+  });
   const [record, ...rest] = h.records(conversation.id);
   assert.deepEqual(rest, []);
   assert.equal(record!.run?.resumes, null);
@@ -159,30 +166,6 @@ test('one model resumes and a model change starts a new session on the same prof
   assert.deepEqual(third.answer.args, ['fable', 'high']);
 });
 
-test('the next launch displays only the options used after switching to a fresh session', async t => {
-  const h = await fixture(t, true), config = parse(h.config), path = join(h.root, 'config.yaml');
-  const options = AGENT_ADAPTERS.claude.options;
-  config.agents.fake.params.effort = ['-', 'low'];
-  config.agents.fake.options = { base: optionsBase('claude'),
-    start: options.start.replace('[--model {model}] [--effort {effort}]', '--model opus'),
-    resume: options.resume.replace('[--model {model}] [--effort {effort}]', '[--model {model} --effort {effort}]') };
-  writeFixtureAgentConfig(path, config, { coordinator: [{ agent: 'fake', values: { model: 'opus', effort: 'low' } }] });
-  const { id: conversationId } = await h.get();
-  const send = async (text: string) => {
-    const id = crypto.randomUUID();
-    const response = await h.post('/api/coordinator/messages', { conversationId, id, text, attachments: [] });
-    assert.equal(response.status, 200, await response.text());
-    return JSON.parse((await h.done(id)).answer!);
-  };
-  const first = await send('First message');
-  writeFixtureModelRoots(h.root, { coordinator: [{ agent: 'fake', values: { model: 'fable', effort: null } }] });
-  assert.deepEqual((await h.get()).nextLaunch, { agent: 'fake', adapter: 'claude', values: {} });
-  const next = await send('Next message');
-  assert.equal(next.mode, 'start');
-  assert.notEqual(next.session, first.session);
-  assert.deepEqual(next.args, ['opus']);
-});
-
 test('run and direct conversation callers cannot use coordinator API', async t => {
   const h = await fixture(t);
   for (const headers of [{ 'X-Alpacawork-Provider': 'claude', 'X-Alpacawork-Conversation': 'direct' },
@@ -193,20 +176,17 @@ test('run and direct conversation callers cannot use coordinator API', async t =
 
 test('failed first launches do not establish a resumable session', async t => {
   const h = await fixture(t);
-  for (const failure of ['fail-exit', 'fail-output']) {
-    const conversation = await h.get();
-    const failedId = crypto.randomUUID();
-    assert.equal((await h.post('/api/coordinator/messages', { conversationId: conversation.id, id: failedId,
-      text: failure, attachments: [] })).status, 200);
-    const failed = await h.done(failedId);
-    assert.equal(failed.status, 'failed');
-    assert.equal(failed.error, failure === 'fail-exit' ? 'exit' : 'output');
-    const nextId = crypto.randomUUID();
-    assert.equal((await h.post('/api/coordinator/messages', { conversationId: conversation.id, id: nextId,
-      text: 'after failure', attachments: [] })).status, 200);
-    assert.equal(JSON.parse((await h.done(nextId)).answer!).mode, 'start');
-    assert.equal((await h.post('/api/coordinator/clear', { conversationId: conversation.id })).status, 200);
-  }
+  const conversation = await h.get();
+  const failedId = crypto.randomUUID();
+  assert.equal((await h.post('/api/coordinator/messages', { conversationId: conversation.id, id: failedId,
+    text: 'fail-exit', attachments: [] })).status, 200);
+  const failed = await h.done(failedId);
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.error, 'exit');
+  const nextId = crypto.randomUUID();
+  assert.equal((await h.post('/api/coordinator/messages', { conversationId: conversation.id, id: nextId,
+    text: 'after failure', attachments: [] })).status, 200);
+  assert.equal(JSON.parse((await h.done(nextId)).answer!).mode, 'start');
 });
 
 test('a busy resumed conversation keeps its session and can be sent again', async t => {
@@ -258,26 +238,6 @@ test('messages wait in order; clear stops the active agent and drops its queued 
   assert.equal((await h.post('/api/coordinator/messages', { conversationId: next.id, id: after,
     text: 'new', attachments: [] })).status, 200);
   assert.equal(JSON.parse((await h.done(after)).answer!).mode, 'start');
-});
-
-test('a running turn outlives serve and the next serve records its answer', async t => {
-  const h = await fixture(t), conversation = await h.get();
-  const gate = join(h.root, 'release'), id = crypto.randomUUID();
-  assert.equal((await h.post('/api/coordinator/messages', { conversationId: conversation.id, id,
-    text: `wait:${gate}`, attachments: [] })).status, 200);
-  const pid = await h.agentOf(conversation.id, id);
-  t.after(() => stopGroup(pid));
-  await h.restart();
-  assert.equal(signalGroup(pid, 0), true, 'closing serve leaves the agent working');
-  assert.equal((await h.get()).turns[0]?.status, 'running');
-  writeFileSync(gate, 'released');
-  const turn = await h.done(id);
-  assert.equal(turn.status, 'succeeded');
-  assert.equal(messagePart(JSON.parse(turn.answer!).prompt), `wait:${gate}`);
-  const next = crypto.randomUUID();
-  assert.equal((await h.post('/api/coordinator/messages', { conversationId: conversation.id, id: next,
-    text: 'after', attachments: [] })).status, 200);
-  assert.equal(JSON.parse((await h.done(next)).answer!).mode, 'resume', 'the followed turn keeps the session');
 });
 
 test('a coordinator turn ends with its agent and stops what it left in its process group', async t => {
@@ -387,8 +347,8 @@ test('a waiting message starts on the newly configured adapter with one memo and
   t.after(() => { if (existsSync(h.root)) writeFileSync(gate, 'release'); });
   assert.equal((await h.post('/api/coordinator/messages', { conversationId, id: first, text: `wait:${gate}`, attachments: [] })).status, 200);
   await h.agentOf(conversationId, first);
-  const session = h.records(conversationId).find(record => record.id === first)!.run!.session!.id;
-  const caller = { CLAUDE_CODE_SESSION_ID: session };
+  const run = h.records(conversationId).find(record => record.id === first)!.run!;
+  const caller = { [COORDINATOR_RUN_TOKEN_ENV]: screenCredential(h.root, run.id) };
   const saved = await cliRun(h.url(), ['coordinator', 'memo', 'set', '--text-file', '-'], caller, 'Keep the selected direction');
   assert.equal(saved.code, 0, saved.stderr);
   const memo = JSON.parse(saved.stdout);

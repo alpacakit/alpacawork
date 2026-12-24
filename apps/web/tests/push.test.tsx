@@ -90,7 +90,7 @@ test("a blocked permission offers no button; stopping unsubscribes the browser a
   await waitFor(() => expect(screen.getByRole("button", { name: "Receive on this device" })).toBeTruthy());
   expect(browser.own.unsubscribe).toHaveBeenCalledOnce();
   expect(browser.calls.find((call) => call.path === "notify/unsubscribe")?.body).toEqual({ id: "1234567890abcdef" });
-  expect(await screen.findByText("No device is registered.")).toBeTruthy();
+  expect(await screen.findByText("None")).toBeTruthy();
 });
 
 test("a subscription serve no longer lists is offered again", async () => {
@@ -98,7 +98,7 @@ test("a subscription serve no longer lists is offered again", async () => {
   browser.devices.splice(0);
   render(<TestWorkspace><PushSection /></TestWorkspace>);
   expect(await screen.findByRole("button", { name: "Receive on this device" })).toBeTruthy();
-  expect(screen.getByText("No device is registered.")).toBeTruthy();
+  expect(screen.getByText("None")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Receive on this device" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Stop receiving on this device" })).toBeTruthy());
   expect(browser.pushManager.subscribe).not.toHaveBeenCalled();
@@ -123,5 +123,5 @@ test("the notifications tab shows the existing subscription without writing or c
   expect(browser.pushManager.subscribe).not.toHaveBeenCalled();
   expect(browser.own.unsubscribe).not.toHaveBeenCalled();
   // Opening settings reads update and usage status and the environment file's too, never a write or subscription change.
-  expect(browser.calls.every((call) => ["notify/devices", "commands/config/get", "commands/config/inspect", "update/status", "telemetry/status", "environment-file"].includes(call.path.split("?")[0]!))).toBe(true);
+  expect(browser.calls.every((call) => ["notify/devices", "commands/config/get", "commands/config/inspect", "commands/scoped-settings/get", "update/status", "telemetry/status", "environment-file"].includes(call.path.split("?")[0]!))).toBe(true);
 });

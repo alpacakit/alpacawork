@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { AiStack } from '../src/features/panels/AiStack';
 import { readAgentsDraft } from '../src/features/panels/agent-settings-draft';
+import { landing } from '../src/features/panels/row-drag';
 import { readStack, stackIssues, writeStack, type StackRowDraft } from '../src/features/panels/ai-stack-draft';
 beforeAll(async () => { startI18n(); await i18n.changeLanguage('en'); });
 afterEach(cleanup);
@@ -20,23 +21,24 @@ test('rows are added, moved and removed in one ordered list, the same agent on s
   let latest: StackRowDraft[] = [];
   function Form() {
     const [rows, setRows] = useState(readStack([{ agent: 'claude', values: { model: 'opus', effort: 'medium' } }]));
-    return <AiStack kind="tasks" rows={rows} agents={agents} onChange={next => { latest = next; setRows(next); }} />;
+    return <AiStack title="Order" kind="tasks" rows={rows} agents={agents} onChange={next => { latest = next; setRows(next); }} />;
   }
   render(<Form />, withQueries);
-  // The primary cannot move up. An explicit choice can be removed to let the automatic order supply that agent.
-  expect(screen.getByRole('button', { name: 'Move Primary up' })).toHaveProperty('disabled', true);
+  // A lone row has nowhere to move. An explicit choice can be removed to let the automatic order supply that agent.
+  expect(screen.queryByRole('button', { name: 'Reorder Primary' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Remove Primary' })).toHaveProperty('disabled', false);
   // A fallback added starts as a copy of the last row, focused to be edited: it never picks a model by itself.
-  fireEvent.click(screen.getByRole('button', { name: '+ Add a fallback AI' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add a fallback AI' }));
   expect(writeStack(latest, agents)).toEqual([{ agent: 'claude', values: { model: 'opus', effort: 'medium' } }, { agent: 'claude', values: { model: 'opus', effort: 'medium' } }]);
   expect(document.activeElement).toBe(screen.getByLabelText('Fallback 1: Model'));
   // It repeats row 1, and the row says so.
   expect(document.querySelectorAll<HTMLElement>('[data-ai-stack-row]')[1]!.dataset.repeats).toBe('1');
   fireEvent.change(screen.getByLabelText('Fallback 1: Agent'), { target: { value: 'codex' } });
   fireEvent.change(screen.getByLabelText('Fallback 1: Effort'), { target: { value: 'high' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Move Fallback 1 up' }));
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Reorder Fallback 1' }), { key: 'ArrowUp' });
   expect(writeStack(latest, agents)).toEqual([{ agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'high', fast: null } }, { agent: 'claude', values: { model: 'opus', effort: 'medium' } }]);
-  // The role goes with the place: the row moved up is now the primary.
+  // The role goes with the place: the row moved up is now the primary, and the focus went with it.
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Reorder Primary' }));
   expect(screen.getByLabelText<HTMLSelectElement>('Primary: Agent').value).toBe('codex');
   fireEvent.click(screen.getByRole('button', { name: 'Remove Fallback 1' }));
   expect(writeStack(latest, agents)).toEqual([{ agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'high', fast: null } }]);
@@ -49,9 +51,15 @@ test('a row the agents no longer run is said on the row and keeps the stack from
   expect(issues.map(issue => issue.kind)).toEqual(['value', 'missing']);
   // Leaving the explicit order empty lets the workspace choose automatically.
   expect(stackIssues([], agents)).toEqual([]);
-  render(<AiStack kind="tasks" rows={rows} agents={agents} onChange={() => {}} />, withQueries);
+  render(<AiStack title="Order" kind="tasks" rows={rows} agents={agents} onChange={() => {}} />, withQueries);
   // Each row the agents no longer run is marked, with its reason under it.
   const shown = [...document.querySelectorAll<HTMLElement>('[data-ai-stack-row]')];
   expect(shown.map(row => row.hasAttribute('data-invalid'))).toEqual([true, true]);
   expect(shown.map(row => row.querySelectorAll('[data-slot="field-error"]').length)).toEqual([1, 1]);
+});
+
+test('a dragged row lands past each row whose middle it has crossed, whatever their heights', () => {
+  const rows = [{ top: 0, height: 40 }, { top: 40, height: 100 }, { top: 140, height: 40 }];
+  expect([0, 49, 51, 119, 121].map(dy => landing(rows, 0, dy))).toEqual([0, 0, 1, 1, 2]);
+  expect([-49, -51, -119, -121].map(dy => landing(rows, 2, dy))).toEqual([2, 1, 1, 0]);
 });

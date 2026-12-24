@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { i18n } from "@alpacawork/i18n";
 import type { SelectionProblem } from "@alpacawork/contract/agent-selection";
 
-const row = (key: string) => key === "model" ? i18n.t("forms:responsibleForm.model") : key === "effort" ? i18n.t("forms:responsibleForm.effort") : key;
+const row = (key: string) => key === "model" ? i18n.t("forms:responsibleForm.model") : key === "effort" ? i18n.t("forms:responsibleForm.effort") : key === "fast" ? i18n.t("forms:responsibleForm.fast") : key;
 const value = (choice: string | null) => choice ?? i18n.t("forms:agentPicker.none");
 /**
  * One previous value to choose again, in full (why, and the value): a launch choice and a refusal's reason
@@ -15,6 +15,8 @@ export function selectionProblemText(problem: SelectionProblem): string {
   switch (problem.reason) {
     case "invalid_value": return i18n.t("forms:agentPicker.problem.invalid_value", words);
     case "null_required": return i18n.t("forms:agentPicker.problem.null_required", words);
+    case "no_models": return i18n.t("forms:agentPicker.problem.no_models");
+    case "required_option": return i18n.t("forms:agentPicker.problem.required_option", words);
     case "removed": return i18n.t("forms:agentPicker.problem.removed", words);
     case "unused": return i18n.t("forms:agentPicker.problem.unused", words);
   }

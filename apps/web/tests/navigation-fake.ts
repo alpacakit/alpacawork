@@ -1,4 +1,8 @@
+import { createRequire } from "node:module";
 import { vi } from "vitest";
+
+const require = createRequire(import.meta.url);
+const { serializeURL } = createRequire(require.resolve("jsdom"))("whatwg-url") as { serializeURL: (url: object) => string };
 
 /**
  * The part of the browser's Navigation API the page uses (lib/history.ts), over jsdom's own session history, which has
@@ -11,7 +15,7 @@ import { vi } from "vitest";
  * A page outside the app is an entry with no state of the page's.
  */
 export function fakeNavigation({ delay = 0, refuse = false, held = false } = {}) {
-  const session = (window as unknown as { _sessionHistory: { _entries: object[]; _currentIndex: number;
+  const session = (window as unknown as { _sessionHistory: { _entries: { url: object }[]; _currentIndex: number;
     traverseHistory: (entry: object, flags: { nonBlockingEvents: boolean }) => void } })._sessionHistory;
   const keys = new WeakMap<object, string>();
   let next = 0;
@@ -49,7 +53,7 @@ export function fakeNavigation({ delay = 0, refuse = false, held = false } = {})
     get canGoBack() { return session._currentIndex > 0; },
     get canGoForward() { return session._currentIndex + 1 < session._entries.length; },
     get currentEntry() { return { key: keyOf(session._entries[session._currentIndex]!), index: session._currentIndex }; },
-    entries: () => session._entries.map((entry, index) => ({ key: keyOf(entry), index })),
+    entries: () => session._entries.map((entry, index) => ({ key: keyOf(entry), index, url: serializeURL(entry.url) })),
     traverseTo(key: string) {
       if (pending?.key === key) return { finished: pending.finished };
       let resolve!: () => void, reject!: (error: Error) => void;

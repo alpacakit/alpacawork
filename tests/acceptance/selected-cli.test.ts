@@ -41,5 +41,5 @@ test('remote CLI selects model and speed for the first Run from another cwd and 
   assert.ok(invocations[0].argv.includes('--speed=fast'));
   assert.ok(run.pids.agent);
   assert.match(JSON.parse(readFileSync(join(h.root, 'processes', `${run.pids.agent}.json`), 'utf8')).prompt,
-    /## Request\nFirst instruction/);
+    /## Request\n.*\nFirst instruction\n/);
 });

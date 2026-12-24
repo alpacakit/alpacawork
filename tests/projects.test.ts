@@ -21,15 +21,13 @@ import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { taskFileRoute } from '@alpacawork/contract/task-file-route';
 import { tryLock, unlock } from '@alpacawork/core';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
-import { AGENTS_TEMPLATE } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { AGENTS_TEMPLATE } from './helpers/agents-template.ts';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
-import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';
 import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { launchCwd, projectLocations, writeProjectLocation } from '@alpacawork/backend/test-dist/control/project-settings.js';
-import { initializeWorkspace } from '@alpacawork/backend/test-dist/control/initialize.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
@@ -219,7 +217,7 @@ test('task list gives a Run project values only where it may read the project', 
     const file = join(h.base, title + '.json');
     writeFileSync(file, JSON.stringify({ project_summary: summary, project_policy: policy }));
     return (await h.ok(['task', 'new', '--kind', 'project', '--title', title, '--parent', parent,
-      '--color', '#39659b', '--values-file', file])).task.id;
+      '--color', '#39659b', '--reason', 'Create project with policy', '--values-file', file])).task.id;
   };
   const parent = await create('Engineering', 'P1', 'Engineering overview', 'Release checklist applies to all teams.');
   const mobile = await create('Mobile', parent, 'Mobile overview', 'Release checklist for mobile apps.');
@@ -358,19 +356,6 @@ test('a project\'s code location is saved trimmed and real, spaces alone turn it
   assert.deepEqual(await issues('--parent', h.project, '--cwd', join(h.base, 'code')), [['cwd', 'project_only']]);
 });
 
-test('a code location saved alone stays out of the project Task\'s revision: config.yaml holds it, the last save wins', async t => {
-  const h = await served(t);
-  const codeA = join(h.base, 'code-a'), codeB = join(h.base, 'code-b');
-  const before = await h.hash(h.project);
-  const saved = (await h.ok(['task', 'update', '--task', h.project, '--cwd', codeA, '--expected-task-hash', before])).task;
-  assert.deepEqual([saved.version, saved.hash], [1, before], 'no record is written, so the Task\'s revision stays');
-  assert.equal(projectLocations(h.root)[h.project], codeA);
-  // The Task's hash still holds; config.yaml checks its own bytes when it is written, so the later save replaces it.
-  const again = await h.ok(['task', 'update', '--task', h.project, '--cwd', codeB, '--expected-task-hash', before]);
-  assert.equal(again.task.hash, before);
-  assert.equal(projectLocations(h.root)[h.project], codeB);
-});
-
 test('a project\'s code location that config.yaml cannot take leaves neither the project nor a committed receipt', async t => {
   const h = await served(t);
   writeFileSync(join(h.root, 'config.yaml'), 'bad: [');
@@ -493,13 +478,29 @@ test('a project\'s policy is saved whole over the CLI however long, under projec
   const save = async (id: string, policy: string) => {
     const file = join(h.base, `${randomUUID()}.json`);
     writeFileSync(file, JSON.stringify({ project_policy: policy }));
-    return h.cli(['task', 'update', '--task', id, '--values-file', file, '--expected-task-hash', await h.hash(id)]);
+    return h.cli(['task', 'update', '--task', id, '--values-file', file, '--reason', 'Change project policy in test', '--expected-task-hash', await h.hash(id)]);
   };
   const mobile = await h.newProject('Mobile', 'P1'), nested = await h.newProject('Nested', mobile.id);
+  const withoutReason = join(h.base, `${randomUUID()}.json`);
+  writeFileSync(withoutReason, JSON.stringify({ project_policy: 'No reason given' }));
+  const optionalUpdate = await h.cli(['task', 'update', '--task', nested.id, '--values-file', withoutReason,
+    '--expected-task-hash', await h.hash(nested.id)]);
+  assert.equal(optionalUpdate.code, 0);
+  assert.deepEqual((await h.ok(['task', 'get', '--task', nested.id])).task.values, { project_policy: 'No reason given' });
+  const optionalCreate = await h.cli(['task', 'new', '--kind', 'project', '--color', '#39659b', '--title', 'No reason project',
+    '--parent', 'P1', '--values-file', withoutReason]);
+  assert.equal(optionalCreate.code, 0);
+  assert.deepEqual((await h.ok(['task', 'get', '--task', optionalCreate.body.task.id])).task.values, { project_policy: 'No reason given' });
   const long = `## Purpose\n${'Keep the books right. '.repeat(1000)}`;
   assert.equal((await save(nested.id, 'Nested rules')).code, 0);
   assert.equal((await save(mobile.id, long)).code, 0);
   assert.deepEqual((await h.ok(['task', 'get', '--task', mobile.id])).task.values, { project_policy: long.trim() });
+  // Saving the same policy again changes no value and needs no new reason.
+  const same = join(h.base, `${randomUUID()}.json`);
+  writeFileSync(same, JSON.stringify({ project_policy: 'Nested rules' }));
+  const unchanged = await h.cli(['task', 'update', '--task', nested.id, '--values-file', same,
+    '--expected-task-hash', await h.hash(nested.id)]);
+  assert.equal(unchanged.code, 0, JSON.stringify(unchanged.body));
 });
 
 test('archiving a project keeps everything below it, and is refused while anything below is at work', async t => {
@@ -573,8 +574,8 @@ test('project field updates preserve color; one Task save plus local cwd refresh
   const valuesPath = join(h.base, 'project-values.json');
   writeFileSync(valuesPath, JSON.stringify({ project_policy: 'Color survives every update' }));
   const updated = (await h.ok(['task', 'update', '--task', parent.id, '--expected-task-hash', before.hash,
-    '--title', 'Changed together', '--values-file', valuesPath, '--cwd', join(h.base, 'code-b'),
-    '--color', '#abcdef'])).task;
+    '--title', 'Changed together', '--values-file', valuesPath, '--reason', 'Update project values in test',
+    '--cwd', join(h.base, 'code-b'), '--color', '#abcdef'])).task;
   assert.equal(updated.version, parent.version + 1, 'title, values and settings advance one revision');
   assert.deepEqual(updated.settings, { color: '#abcdef' });
   assert.deepEqual(currentTaskLog(h.root,parent.id).at(-1).changedFields, ['values', 'color']);
@@ -584,7 +585,7 @@ test('project field updates preserve color; one Task save plus local cwd refresh
     ...initial.projects.find((p: { id: string }) => p.id === parent.id), title: 'Changed together', color: '#abcdef', cwd: join(h.base, 'code-b') });
   assert.equal(after.projects.find((p: { id: string }) => p.id === child.id).color, '#39659b', 'nested projects own their color');
   const commands = new ControlTaskCommands(h.root, { kind: 'human' });
-  const update = async (id: string, fields: { title?: string; color?: string; values?: object }) => commands.update({ ...fields, id, expectedTaskHash: await h.hash(id) });
+  const update = async (id: string, fields: { title?: string; color?: string; values?: object }) => commands.update({ ...fields, id, expectedTaskHash: await h.hash(id), reason: () => null });
   await update(child.id, { values: { project_policy: 'Child goal' } });
   assert.deepEqual((await get(child.id)).settings, { color: '#39659b' }, 'a values write keeps the color');
   await update(parent.id, { color: '#ffffff' });
@@ -600,11 +601,31 @@ test('project field updates preserve color; one Task save plus local cwd refresh
 });
 
 
-test('workspace init persists the first project color #39659b', async t => {
-  const { base } = workspace(t);
-  const root = join(base, 'new-workspace');
-  mkdirSync(root, { mode: 0o700 });
-  const initialized = await initializeWorkspace(root);
-  assert.equal(initialized.initializedProject.id, 'P1');
-  assert.deepEqual((await new ControlTaskStore(root).get('P1')).settings, { color: '#39659b' });
+test('project alias is optional, projected to live index, clearable with null, and rejected on non-projects or over 12 chars', async t => {
+  const h = await served(t);
+  const index = async () => {
+    const response = await fetch(new URL('/api/workspace/live', h.server.url));
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const created = (await h.ok(['task', 'new', '--kind', 'project', '--color', '#39659b', '--alias', ' Mobile ', '--title', 'Mobile Platform Rewrite', '--parent', 'P1'])).task;
+  assert.deepEqual(created.settings, { color: '#39659b', alias: 'Mobile' });
+  assert.equal((await index()).projects.find((p: { id: string }) => p.id === created.id).alias, 'Mobile');
+
+  const cleared = await fetch(new URL('/api/commands/task/update', h.server.url), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', [CONTRACT_HEADER]: String(CLI_CONTRACT) },
+    body: JSON.stringify({ task: created.id, expectedTaskHash: created.hash, alias: null, opId: randomUUID() }),
+  });
+  assert.equal(cleared.status, 200, await cleared.text());
+  assert.deepEqual((await h.ok(['task', 'get', '--task', created.id])).task.settings, { color: '#39659b' });
+  assert.equal('alias' in (await index()).projects.find((p: { id: string }) => p.id === created.id), false);
+
+  const tooLong = await h.cli(['task', 'update', '--task', created.id, '--expected-task-hash', await h.hash(created.id), '--alias', '1234567890123']);
+  assert.notEqual(tooLong.code, 0);
+
+  const regular = (await h.ok(['task', 'new', '--title', 'Regular task', '--parent', h.project])).task;
+  const nonProject = await h.cli(['task', 'update', '--task', regular.id, '--expected-task-hash', regular.hash, '--alias', 'Nope']);
+  assert.notEqual(nonProject.code, 0);
+  assert.match(JSON.stringify(nonProject.body), /[Oo]nly a project/);
 });

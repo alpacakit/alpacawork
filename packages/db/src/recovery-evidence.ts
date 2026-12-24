@@ -23,9 +23,10 @@ export function controlRecoveryEvidence(db: DatabaseSync): RecoveryEvidence {
   // Include deleted/history/JSON/public identifiers, rather than only surviving Task rows.
   for (const row of db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'").all()) {
     const name = String(row.name);
-    // Opaque payloads, credentials, and derived usage names do not carry app identifiers.
+    // Opaque payloads, credentials, and derived index/usage tables do not carry app identifiers.
     if (['automation_signal_receipts', 'automation_signal_items', 'automation_run_data', 'automation_versions', 'automation_bundles',
-      'automation_previews', 'automation_operation_data', 'automation_task_inputs', ...automationSecretsTables, 'analysis_run_skills'].includes(name)) continue;
+      'automation_previews', 'automation_operation_data', 'automation_task_inputs', 'scoped_settings', ...automationSecretsTables, 'analysis_run_skills', 'run_git_observations',
+      'change_reasons', 'change_history_search', 'change_history_search_config', 'change_history_search_data', 'change_history_search_docsize', 'change_history_search_idx'].includes(name)) continue;
     const table = name.replaceAll('"','""');
     const columns = name === 'automation_runs' ? 'automation_id,number'
       : name === 'automation_operations' ? 'requested_task_id,request_id'

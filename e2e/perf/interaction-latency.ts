@@ -6,7 +6,6 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadavg } from 'node:os';
 import { chromium, type Browser, type Locator } from '@playwright/test';
-import { openFolds } from '../list-folds.ts';
 import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../../scripts/dev-fixtures/fixture.ts';
 
 /** The conversation's ⌄ (a phone has one too), else Esc. */
@@ -78,7 +77,7 @@ try {
   page.setDefaultTimeout(30_000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
-  const conversation = { id: 'interaction-latency', nextLaunch: { agent: 'claude', values: {} }, busy: false, earlier: null, resets: [], context: null, autoReset: { tokens: 200_000, percent: 50, floorTokens: 200_000, floorPercent: 80 },
+  const conversation = { id: 'interaction-latency', nextLaunch: { agent: 'claude', values: {} }, busy: false, takesInput: false, earlier: null, resets: [], context: null, autoReset: { tokens: 200_000, percent: 50, floorTokens: 200_000, floorPercent: 80 },
     turns: Array.from({ length: 40 }, (_, i) => ({ id: `turn-${i}`, at: new Date(Date.UTC(2026, 9, 1, 0, i)).toISOString(),
       ask: `Measured request ${i} about T2 and T3`, attachments: [], status: 'succeeded', waiting: false, seen: true, error: null, result: null,
       answer: Array.from({ length: i === 39 ? Number(args.paragraphs) : 2 }, (_, n) => `### Result ${n}\nT2 continues after T3. **Check** the report and its result.\n\n- First point\n- Second point\n`).join(''),
@@ -163,7 +162,6 @@ try {
   await page.waitForTimeout(1500);
   if (args['expanded-list']) {
     for (const fold of await page.locator('[data-inbox-section=doing] button[aria-expanded=false]').all()) await fold.click();
-    await openFolds(page);
     await page.waitForTimeout(1500);
   }
   const measure = async (name: string, expect: string, action: () => Promise<unknown>) => {

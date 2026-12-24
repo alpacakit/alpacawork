@@ -17,7 +17,7 @@ import { RUN_FILES } from '@alpacawork/contract/run';
 import { taskLogSchema } from '@alpacawork/raw/task-log-schema';
 import { RunStore } from '@alpacawork/runs';
 import { record } from '../../tests/runs-fixtures.ts';
-import { copyWorkspace, createOriginal, profiles } from './fixture.ts';
+import { copyWorkspace, createOriginal, profiles, stopAutomaticRequests } from './fixture.ts';
 
 const { values } = parseArgs({ options: { dest: { type: 'string' }, 'hold-seconds': { type: 'string', default: '1800' } } });
 if (!values.dest) throw Error('--dest is required');
@@ -25,8 +25,8 @@ const root = values.dest;
 copyWorkspace(createOriginal({ ...profiles.small, seed: 'synthetic-v1' }).root, root);
 const config = parse(readFileSync(join(root, 'config.yaml'), 'utf8'));
 for (const id of ['claude'] as const) config.agents[id] = { ...fixtureAgentSetting(id), enabled: false };
-config.limits = { ...config.limits, automatic_per_placement: 0 };
 writeFileSync(join(root, 'config.yaml'), stringify(config));
+stopAutomaticRequests(root);
 
 const NOW = Date.now();
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();

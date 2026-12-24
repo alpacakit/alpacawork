@@ -1,10 +1,7 @@
 import { commandPost } from "./command-post.ts";
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import type { Ball } from "@alpacawork/contract";
-import type { CoordinatorMessageInput } from "@alpacawork/contract/coordinator";
-import { test, expect, open, settleMotion, holdReader, taskMoves, taskKey } from "./fixtures.ts";
+import { test, expect, open, holdReader, taskMoves, taskKey } from "./fixtures.ts";
 import { startFakeCoordinator } from "./coordinator-fixture.ts";
 import { placeResponsible } from "./fixture/responsible.ts";
 import { SAMPLE_PROJECT } from "./fixture/sample.ts";
@@ -76,36 +73,19 @@ test("holding a confirmation advances the reader and restores the original turn 
   await expect(taskMoves(page).locator("[data-task-done]")).toBeEnabled();
   await holdReader(page);
   await expect(reader.locator("[data-reader-task-id]")).toHaveText(second);
-  await page.locator("[data-inbox-open-other]").click();
+  await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
   await expect(page.locator('[data-section="held"]')).toContainText(/On hold\s*1/, CARRIED_OUT);
   await page.clock.setFixedTime(new Date(Date.now() + 2 * 60 * 60_000));
   // A hold sets the turn aside: the held task keeps its ball, in On hold.
   expect((await live(page, runtime)).tasks.find(task => task.id === first)).toMatchObject({ state: "held", ball: turn });
 
-  const shots = process.env.ALPACAWORK_HOLD_SHOTS;
-  for (const choice of [
-    { width: 1440, height: 900, theme: "light" }, { width: 1440, height: 900, theme: "dark" },
-    { width: 390, height: 844, theme: "light" }, { width: 390, height: 844, theme: "dark" },
-  ] as const) {
-    await page.setViewportSize({ width: choice.width, height: choice.height });
-    await open(page, runtime, `?task=${first}&theme=${choice.theme}`);
-    // Held tasks keep the waiting report in every layout.
-    await expect(reader).toHaveAttribute("data-held");
-    await expect(reader.locator("[data-report-feed]")).toContainText("Set to On hold");
-    // A held review opens as the review it set aside does while waiting: the report it is about stands open.
-    await expect(reader.locator("[data-report-feed]")).toContainText("架空の図鑑に 12 件");
-    await settleMotion(page, reader); // Let the report disclosure finish before capturing the visual reference.
-    if (shots) {
-      mkdirSync(shots, { recursive: true });
-      await page.screenshot({ path: join(shots, `actual-held-${choice.width}-${choice.theme}.png`) });
-      await reader.getByRole("button", { name: /Close/ }).first().click();
-      await expect(page.locator('[data-section="held"]')).toContainText(/On hold\s*1/);
-      await page.screenshot({ path: join(shots, `actual-list-${choice.width}-${choice.theme}.png`) });
-    }
-  }
-  await page.setViewportSize({ width: 1440, height: 900 });
+  // A held review opens as the review it set aside does while waiting: the report it is about stands open.
+  await open(page, runtime, `?task=${first}&theme=light`);
+  await expect(reader).toHaveAttribute("data-held");
+  await expect(reader.locator("[data-report-feed]")).toContainText("Set to On hold");
+  await expect(reader.locator("[data-report-feed]")).toContainText("架空の図鑑に 12 件");
   await open(page, runtime, `?theme=light`);
-  await page.locator("[data-inbox-open-other]").click();
+  await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
   const row = page.locator(`[data-row="${first}"]`);
   await expect(row).toBeVisible();
   // The title's R key opens the state form; Take off hold goes to the coordinator, which returns the hold.
@@ -141,16 +121,16 @@ for (const origin of ["review"] as ("review" | "question")[]) test(`the state fo
   });
   await taskKey(page, "r");
   await page.locator('[data-state-choice="unhold"]').click();
-  const title = page.getByRole("textbox", { name: "Title in History", exact: true });
-  await title.fill("Restore from hold");
+  const memo = page.getByRole("textbox", { name: "Note for History (optional)", exact: true });
+  await memo.fill("Restore from hold");
   await page.locator("[data-inline-form]").getByRole("button", { name: "Update", exact: true }).click();
   // The form closes at once: what became of the send is the reader's notice to say.
-  await expect(title).toHaveCount(0);
+  await expect(memo).toHaveCount(0);
   const check = page.locator("[data-toast]").getByRole("button", { name: "Check", exact: true });
   await expect(check).toBeVisible();
   // Take off hold of the turn shown, with the versions shown; the words written go with its line.
   expect(sent).toEqual([expect.objectContaining({ task: id, state: origin === 'review' ? 'waiting' : 'doing', ...shown })]);
-  expect(sent[0]!.title).toBe('Restore from hold');
+  expect(sent[0]!.description).toBe('Restore from hold');
   expect(sent[0]).not.toHaveProperty('aboutRun');
   expect((await view(page, runtime, id)).state).toBe("held");
   await check.click();

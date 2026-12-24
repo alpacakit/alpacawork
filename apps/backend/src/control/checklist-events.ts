@@ -128,14 +128,36 @@ export function checklistGroups<Item extends ChecklistItem>(items: readonly Item
 }
 
 /**
+ * How long each counted result took to reach, by event `seq`, for those whose start was recorded. A moment in which
+ * several checks of the Task were under way is split equally among them, so the times add up to the time that passed.
+ */
+export function checkTimes(events: readonly ChecklistEvent[], counted: ReadonlyMap<number, 'ok' | 'ng'>): Map<number, number> {
+  const checks = events.flatMap(event => (event.kind === 'ok' || event.kind === 'ng') && counted.has(event.seq) && event.detail.startedAt !== undefined
+    ? [{ seq: event.seq, from: Date.parse(event.detail.startedAt), to: Date.parse(event.at) }] : []);
+  const took = new Map(checks.map(check => [check.seq, 0]));
+  const moments = [...new Set(checks.flatMap(check => [check.from, check.to]))].sort((a, b) => a - b);
+  for (const [at, from] of moments.entries()) {
+    const to = moments[at + 1];
+    if (to === undefined) break;
+    const underWay = checks.filter(check => check.from <= from && check.to >= to);
+    for (const { seq } of underWay) took.set(seq, took.get(seq)! + (to - from) / underWay.length);
+  }
+  return new Map([...took].map(([seq, ms]) => [seq, Math.round(ms)]));
+}
+
+/**
  * What the screen shows of a checklist: each item with every event sent to it, marked why one did not count, and how
- * many counted NGs it has; `senders` names, by Run, who sent them, as the Run was launched.
+ * many counted NGs it has, and how long each result took; `senders` names, by Run, who sent them, as the Run was launched.
  */
 export function checklistView(events: readonly ChecklistEvent[], runs: readonly SenderRun[],
   verdictVersions?: readonly (ChecklistVerdictVersionRef & { seq: number })[]) {
-  const { items, uncounted } = foldChecklist(events);
+  const { items, uncounted, counted } = foldChecklist(events);
+  const took = checkTimes(events, counted);
   const groups = checklistGroups(items.map(item => {
-    const own = events.filter(event => checklistId(event.item) === item.id).map(event => ({ ...event, uncounted: uncounted.get(event.seq) ?? null }));
+    const own = events.filter(event => checklistId(event.item) === item.id).map(event => {
+      const tookMs = took.get(event.seq);
+      return { ...event, uncounted: uncounted.get(event.seq) ?? null, ...(tookMs !== undefined && { tookMs }) };
+    });
     return { ...item, ngs: own.filter(event => event.kind === 'ng' && !event.uncounted).length, events: own };
   }));
   const senders = Object.fromEntries(sendersOf(events, runs).map(run => [run.id, { role: run.role, agent: run.agent,

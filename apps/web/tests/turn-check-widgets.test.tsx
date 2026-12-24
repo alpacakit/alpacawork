@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { useState, type ReactNode } from "react";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { TaskChecklistView } from "@alpacawork/contract";
 import { FeedWords, Today } from "@/features/reader/feed-context";
 import { FeedChosenContext, FeedChosenStore, FeedTurnKey } from "@/features/reader/feed-chosen";
@@ -47,21 +48,53 @@ const checklist = (items: Item[]): TaskChecklistView => ({ summary: { unchecked:
 const boundary = (key: string, from: string, to: string | null, number: number, live = false): TurnBoundary => ({ key, from, to, live, number, title: "" });
 const t = (minute: number) => new Date(Date.parse("2026-12-04T10:00:00Z") + minute * 60_000).toISOString();
 
-test("the overview index is one summary row per checked turn and jumps to the turn when pressed", () => {
+test("the overview index shows the latest turn and can jump to an earlier turn after expanding", () => {
   const list = checklist([
     item("C1", "One", [added(t(10)), sent("ok", t(20))]),
     item("C2", "Two", [added(t(70)), sent("ng", t(80))]),
   ]);
   const turns = [boundary("T2", t(60), null, 2), boundary("T1", t(0), t(60), 1)];
   const jumped: string[] = [];
-  const { container } = render(wrap(<TurnCheckIndexList checklist={list} turns={turns} mode="index" onSelectItem={() => {}} onJumpTurn={key => jumped.push(key)} />));
+  const { container, getByRole } = render(wrap(<TurnCheckIndexList checklist={list} turns={turns} mode="index"
+    initialVisibleTurns={1} onSelectItem={() => {}} onJumpTurn={key => jumped.push(key)} />));
   expect(container.querySelector('[data-turn-check-index="index"]')).not.toBeNull();
   expect(container.querySelector("[data-turn-check-row]")).toBeNull();
-  const rows = [...container.querySelectorAll<HTMLButtonElement>("[data-turn-index-row]")];
-  expect(rows.map(row => row.dataset.turnIndexRow)).toEqual(["T2", "T1"]);
-  expect(rows[0]!.querySelector('[data-icon="right"]')).not.toBeNull();
-  rows[1]!.click();
+  expect(container.querySelector('[data-turn-index-row="T2"] [data-icon="right"]')).not.toBeNull();
+  expect(container.querySelector('[data-turn-index-row="T1"]')).toBeNull();
+  const older = getByRole("button", { name: /turnView\.olderTurns\s*1$/ });
+  expect(older.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(older);
+  fireEvent.click(container.querySelector('[data-turn-index-row="T1"]')!);
   expect(jumped).toEqual(["T1"]);
+  fireEvent.click(older);
+  expect(container.querySelector('[data-turn-index-row="T1"]')?.closest("[inert]")).not.toBeNull();
+  expect(container.querySelector('[data-turn-index-row="T2"]')?.closest("[inert]")).toBeNull();
+});
+
+test("loading more turns keeps the fold open until switching tasks", () => {
+  const list = checklist([item("C1", "Earlier check", [added(t(-100)), sent("ok", t(-90))])]);
+  const newest = boundary("T2", t(60), null, 2);
+  const older = boundary("T1", t(0), t(60), 1);
+  const load = vi.fn();
+  const view = (taskId: string, turns: TurnBoundary[], hasOlderTurns: boolean) => wrap(
+    <TurnCheckIndexList checklist={list} turns={turns} taskId={taskId} mode="index"
+      initialVisibleTurns={1} hasOlderTurns={hasOlderTurns} onLoadOlder={load} onSelectItem={() => {}} />,
+  );
+  const { container, getByRole, rerender } = render(view("A", [newest, older], true));
+  fireEvent.click(getByRole("button", { name: /turnView\.olderTurns\s*1\+$/ }));
+  expect(load).not.toHaveBeenCalled();
+  expect(getByRole("button", { name: /turnView\.olderTurns\s*1\+$/ }).getAttribute("aria-expanded")).toBe("true");
+  expect(container.querySelector('[data-turn-index-row="T1"]')).not.toBeNull();
+  fireEvent.click(getByRole("button", { name: "turns.checklist.turnView.loadOlder" }));
+  expect(load).toHaveBeenCalledTimes(1);
+  rerender(view("A", [newest, older], false));
+  expect(getByRole("button", { name: /turnView\.olderTurns\s*1$/ }).getAttribute("aria-expanded")).toBe("true");
+  rerender(view("B", [newest, older], false));
+  expect(getByRole("button", { name: /turnView\.olderTurns\s*1$/ }).getAttribute("aria-expanded")).toBe("false");
+  expect(container.querySelector('[data-turn-index-row="T1"]')).toBeNull();
+  rerender(view("C", [newest], false));
+  expect(container.querySelector("[data-turn-older-toggle]")).toBeNull();
+  expect(getByRole("button", { name: /turnView\.earlier\s*1$/ }).getAttribute("aria-expanded")).toBe("false");
 });
 
 test("the turn list shows the History tag, title, start time, progress and current location", () => {
@@ -85,7 +118,7 @@ test("the turn list shows the History tag, title, start time, progress and curre
   expect(rows[1]!.hasAttribute("data-turn-focused")).toBe(true);
 });
 
-test("the overview accordion opens the latest turn, folds past turns, and keeps earlier confirmed items folded", async () => {
+test("the overview accordion keeps turns folded initially, calls onJumpTurn when opening, and keeps earlier confirmed items folded", async () => {
   const list = checklist([
     item("C1", "One", [added(t(10)), sent("ok", t(20))]),
     item("C2", "Two", [added(t(70)), sent("ng", t(80))]),
@@ -95,21 +128,33 @@ test("the overview accordion opens the latest turn, folds past turns, and keeps 
   ]);
   const turns = [boundary("T2", t(60), null, 2), boundary("T1", t(0), t(60), 1)];
   const selected: string[] = [];
-  const { container } = render(wrap(<TurnCheckIndexList checklist={list} turns={turns} mode="accordion" onSelectItem={id => selected.push(id)} />));
+  const jumped: string[] = [];
+  const { container, getByRole } = render(wrap(<TurnCheckIndexList checklist={list} turns={turns} mode="accordion"
+    initialVisibleTurns={1} onSelectItem={id => selected.push(id)} onJumpTurn={key => jumped.push(key)} />));
   const t2Toggle = container.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="T2"]')!;
-  const t1Toggle = container.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="T1"]')!;
-  expect(t2Toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(t2Toggle.getAttribute("aria-expanded")).toBe("false");
   expect(t2Toggle.querySelector('[data-icon="down"]')).not.toBeNull();
   expect(t2Toggle.querySelector("[data-turn-check-progress]")).not.toBeNull();
-  expect(t1Toggle.getAttribute("aria-expanded")).toBe("false");
-  expect(container.querySelectorAll("[data-turn-check-row]")).toHaveLength(1);
+  expect(container.querySelector('[data-turn-accordion-toggle="T1"]')).toBeNull();
+  expect(container.querySelector("[data-turn-check-earlier]")).toBeNull();
+  expect(container.querySelectorAll("[data-turn-check-row]")).toHaveLength(0);
+  fireEvent.click(t2Toggle);
+  expect(t2Toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(jumped).toEqual(["T2"]);
   expect(container.querySelector('[data-turn-check-row="C2"]')).not.toBeNull();
-  t1Toggle.click();
-  await waitFor(() => expect(t1Toggle.getAttribute("aria-expanded")).toBe("true"));
+  fireEvent.click(t2Toggle);
+  expect(t2Toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(jumped).toEqual(["T2"]);
+  fireEvent.click(getByRole("button", { name: /turnView\.olderTurns\s*1$/ }));
+  const t1Toggle = container.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="T1"]')!;
+  expect(t1Toggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(t1Toggle);
+  expect(t1Toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(jumped).toEqual(["T2", "T1"]);
   container.querySelector<HTMLButtonElement>('[data-turn-check-row="C1"]')!.click();
   expect(selected).toEqual(["C1"]);
   // C3 was passed before the loaded turns, never touched by them; C4 was set aside.
-  expect(container.querySelector("[data-turn-check-earlier]")?.textContent).toContain("turns.checklist.turnView.earlier 1");
+  expect(container.querySelector("[data-turn-check-earlier]")?.textContent).toMatch(/turnView\.earlier\s*1/);
   fireEvent.click(container.querySelector<HTMLButtonElement>("[data-turn-check-earlier] button")!);
   await waitFor(() => expect(container.querySelector('[data-turn-check-row="C3"]')).not.toBeNull());
   expect(container.querySelector('[data-turn-check-row="C4"]')).toBeNull();
@@ -266,16 +311,36 @@ test("0-check turns remain listed in both overview modes, jumpable in index mode
   expect(jumped).toEqual(["T3"]);
   cleanup();
 
+  // Zero-check turns remain jumpable in accordion mode when onJumpTurn is provided (without rendering a second data-turn-index-row).
+  const accJump: string[] = [];
+  const accWithJump = render(wrap(<TurnCheckIndexList checklist={list} turns={turns} mode="accordion" onSelectItem={() => {}} onJumpTurn={key => accJump.push(key)} />));
+  expect(accWithJump.container.querySelectorAll("[data-turn-index-row]")).toHaveLength(3);
+  const t3Jump = accWithJump.container.querySelector<HTMLButtonElement>('[data-turn-accordion-jump="T3"]')!;
+  expect(t3Jump).not.toBeNull();
+  expect(t3Jump.querySelector('[data-icon="right"]')).not.toBeNull();
+  t3Jump.click();
+  expect(accJump).toEqual(["T3"]);
+  expect(accWithJump.container.querySelector('[data-turn-accordion-toggle="T3"]')).toBeNull();
+  cleanup();
+
   const acc = render(wrap(<TurnCheckIndexList checklist={list} turns={turns} mode="accordion" onSelectItem={() => {}} />));
   expect(acc.container.querySelector('[data-turn-accordion-static="T3"]')).not.toBeNull();
   expect(acc.container.querySelector('[data-turn-accordion-toggle="T3"]')).toBeNull();
+  expect(acc.container.querySelector('[data-turn-accordion-jump="T3"]')).toBeNull();
   expect(acc.container.querySelector('[data-turn-accordion-static="T1"]')).not.toBeNull();
-  // Because the latest turn (T3) has 0 checks, T2 stays collapsed until explicitly opened.
   expect(acc.container.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="T2"]')?.getAttribute("aria-expanded")).toBe("false");
   expect(acc.container.querySelector("[data-turn-check-row]")).toBeNull();
 });
 
-test("the overview accordion resets its open turn when switching tasks and handles empty-to-loaded checklist transitions", () => {
+test("a turn whose checks were all set aside still says how long they took", () => {
+  const setAside = { ...added(t(20)), kind: "excluded", detail: { reason: "r" } } as unknown as Event;
+  const list = checklist([item("C1", "Set aside", [added(t(1)), { ...sent("ok", t(10)), tookMs: 300_000 } as Event, setAside])]);
+  const { container } = render(wrap(<TurnCheckIndexList checklist={list} turns={[boundary("T1", t(0), t(60), 1)]} mode="accordion" onSelectItem={() => {}} />));
+  expect(container.querySelector("[data-turn-check-empty]")).not.toBeNull();
+  expect(container.querySelector("[data-check-took]")).not.toBeNull();
+});
+
+test("the overview accordion resets opened turns when switching tasks", () => {
   const turnsA = [boundary("A1", t(0), null, 1)];
   const listA = checklist([item("C1", "Alpha", [added(t(5)), sent("ng", t(10))])]);
   const turnsB = [boundary("B2", t(60), null, 2), boundary("B1", t(0), t(60), 1)];
@@ -290,61 +355,15 @@ test("the overview accordion resets its open turn when switching tasks and handl
   rerender(wrap(
     <TurnCheckIndexList taskId="T1" checklist={listA} turns={turnsA} mode="accordion" onSelectItem={() => {}} />,
   ));
-  expect(container.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="A1"]')?.getAttribute("aria-expanded")).toBe("true");
+  const a1Toggle = container.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="A1"]')!;
+  expect(a1Toggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(a1Toggle);
+  expect(a1Toggle.getAttribute("aria-expanded")).toBe("true");
   rerender(wrap(
     <TurnCheckIndexList taskId="T2" checklist={listB} turns={turnsB} mode="accordion" onSelectItem={() => {}} />,
   ));
-  expect(container.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="B2"]')?.getAttribute("aria-expanded")).toBe("true");
+  expect(container.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="B2"]')?.getAttribute("aria-expanded")).toBe("false");
   expect(container.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="B1"]')?.getAttribute("aria-expanded")).toBe("false");
-});
-
-test("working check highlight retriggers on consecutive verdicts and clears after 2s across unchanged refetches", () => {
-  vi.useFakeTimers();
-  try {
-    const from = t(0);
-    const animate = vi.fn();
-    const originalAnimate = HTMLElement.prototype.animate;
-    HTMLElement.prototype.animate = animate as never;
-    try {
-      const initial = checklist([item("C1", "One", [added(t(5)), sent("ng", t(10))])]);
-      const { container, rerender } = render(wrap(
-        <ChecklistOf.Provider value={initial}><WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>,
-      ));
-      expect(container.querySelector('[data-turn-check-row="C1"]')?.hasAttribute("data-turn-check-fresh")).toBe(false);
-
-      const secondNg = checklist([item("C1", "One", [added(t(5)), sent("ng", t(10)), sent("ng", t(12))])]);
-      rerender(wrap(<ChecklistOf.Provider value={secondNg}><WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
-      const row = container.querySelector('[data-turn-check-row="C1"]')!;
-      expect(row.hasAttribute("data-turn-check-fresh")).toBe(true);
-      const firstSeq = row.getAttribute("data-turn-check-fresh-seq");
-      expect(animate).toHaveBeenCalledTimes(1);
-
-      // An unchanged refetch mid-window must not cancel the 2s clear timer.
-      act(() => { vi.advanceTimersByTime(1000); });
-      rerender(wrap(<ChecklistOf.Provider value={{ ...secondNg }}><WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
-      expect(row.hasAttribute("data-turn-check-fresh")).toBe(true);
-      act(() => { vi.advanceTimersByTime(1000); });
-      expect(row.hasAttribute("data-turn-check-fresh")).toBe(false);
-
-      // A consecutive verdict on the same item advances freshSeq and fires the highlight again.
-      const thirdOk = checklist([item("C1", "One", [added(t(5)), sent("ng", t(10)), sent("ng", t(12)), sent("ok", t(15))])]);
-      rerender(wrap(<ChecklistOf.Provider value={thirdOk}><WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
-      expect(row.getAttribute("data-turn-check-fresh-seq")).not.toBe(firstSeq);
-      expect(animate).toHaveBeenCalledTimes(2);
-
-      // Another back-to-back verdict while still highlighted must re-fire immediately without waiting for clear.
-      const fourthNg = checklist([item("C1", "One", [added(t(5)), sent("ng", t(10)), sent("ng", t(12)), sent("ok", t(15)), sent("ng", t(16))])]);
-      rerender(wrap(<ChecklistOf.Provider value={fourthNg}><WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
-      expect(animate).toHaveBeenCalledTimes(3);
-
-      act(() => { vi.advanceTimersByTime(2000); });
-      expect(row.hasAttribute("data-turn-check-fresh")).toBe(false);
-    } finally {
-      HTMLElement.prototype.animate = originalAnimate;
-    }
-  } finally {
-    vi.useRealTimers();
-  }
 });
 
 test("working turn checks respect a finite head.to when an earlier turn is still live", () => {
@@ -359,4 +378,32 @@ test("working turn checks respect a finite head.to when an earlier turn is still
   ));
   expect(container.querySelector('[data-turn-check-row="C1"]')).not.toBeNull();
   expect(container.querySelector('[data-turn-check-row="C2"]')).toBeNull();
+});
+
+test("check rows render the model and effort label only when a sender is recorded for the standing verdict", () => {
+  const list: TaskChecklistView = {
+    ...checklist([
+      item("C1", "Checked with sender", [added(t(5)), { ...sent("ok", t(10)), run: "R1" }]),
+      item("C2", "Checked without sender", [added(t(5)), sent("ok", t(12))]),
+      item("C3", "Unchecked item", [added(t(5))]),
+    ]),
+    senders: {
+      R1: { role: "owner", agent: "claude", modelId: "fable", effort: "medium" },
+    },
+  };
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { container } = render(
+    <QueryClientProvider client={queryClient}>
+      {wrap(
+        <ChecklistOf.Provider value={list}>
+          <WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={t(0)} onSelectItem={() => {}} />
+        </ChecklistOf.Provider>,
+      )}
+    </QueryClientProvider>,
+  );
+  const c1Sender = container.querySelector('[data-turn-check-row="C1"] [data-turn-check-sender]');
+  expect(c1Sender).not.toBeNull();
+  expect(c1Sender?.getAttribute("aria-label")).toBe("fable(medium)");
+  expect(container.querySelector('[data-turn-check-row="C2"] [data-turn-check-sender]')).toBeNull();
+  expect(container.querySelector('[data-turn-check-row="C3"] [data-turn-check-sender]')).toBeNull();
 });

@@ -1,0 +1,67 @@
+@reference "../../styles.css";
+
+/* Rows of the list and of the right column: picked, pointed at and pressed. */
+
+@layer components {
+  /* Role: row (left list rows, right-column rows, the links of the left column). */
+  [data-inbox] li[data-row],
+  [data-inbox] [data-inbox-scan-row] {
+    border-radius: var(--radius-control);
+  }
+  [data-inbox] li[data-row] {
+    background-color: var(--row-mention, transparent);
+  }
+  [data-inbox] :is(li[data-row], [data-inbox-scan-row]) {
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+  }
+  @media (hover: hover) {
+    [data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active])):not(:disabled):hover {
+      background: var(--hover);
+    }
+  }
+  /* Selected row: tinted; each part makes the row's title strong and keeps meta text at --muted. No hover wash.
+     Press: --press on a row that is not selected, at once, leaving over --motion-fast. A task row shows it only under a
+     finger (data-touch-press), where nothing else says the touch was taken; under a pointer it goes from its hover wash
+     straight to the tint, with no third colour in between. Right-column rows show it under a finger and a pointer. The
+     selected row shows no press: it is where you are, and a phone keeps the tap that selected it pressed for a moment
+     after, which would flash a second colour. */
+  [data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) {
+    background: var(--tint);
+    color: var(--ink);
+  }
+  [data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active])):not(:disabled):is([data-touch-press], :active:where(:not(li[data-row]))) {
+    background: var(--press);
+    transition-property: none;
+  }
+  /* Task row number and title: shared between the left list and phone details rows. */
+  [data-inbox] [data-inbox-row-id] {
+    min-inline-size: var(--layout-id-min);
+    color: var(--soft);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+  }
+  [data-inbox] [data-inbox-row-title] {
+    color: var(--ink);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    font-weight: 400;
+  }
+
+  /* Rows fill their boxes to the edge, so the focus ring is drawn inside them. */
+  :root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-inbox-tab], [data-inbox-tab] [role="tab"], [data-inbox-tab-close], button[data-inbox-widget], [data-phone-link], [data-coordinator-fold-row] [data-coordinator-pill] button):focus-visible,
+  :root[data-input="keyboard"] :is([data-inbox], [data-inbox-controls]) :is(button[data-turn-index-row], [data-turn-accordion-toggle], [data-turn-accordion-jump]):focus-visible {
+    @apply focus-inset;
+  }
+  /* A multi-line right-column row (a deliverable with a thumbnail, a two-line check) is framed as it stands. */
+  [data-inbox] [data-inbox-scan-row="card"] {
+    border: 1px solid transparent;
+  }
+  [data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) [data-widget-row-title] {
+    font-weight: 600;
+  }
+  [data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) :is([data-widget-meta], [data-widget-total], [data-widget-caption-count]) {
+    color: var(--muted);
+  }
+}

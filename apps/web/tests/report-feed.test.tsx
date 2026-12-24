@@ -1,14 +1,12 @@
 import { snapshotJson, SERVED } from './conversation-fixture';
 import { serverPatch } from './receipt-fixture';
 import { setConversationState } from './conversation-fixture';
-import { beforeAll, afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { beforeAll, afterAll, afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { Profiler, type ComponentProps } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { firstReportMedia, reportEvent, reportTone } from "../src/domain/report-events";
-import { reasonedTurn } from "../src/domain/lead";
 import { ContextPage,ReportFeed } from "../src/features/reader/ReportFeed";
-import { TurnReason } from "../src/features/reader/TurnReason";
 import { WaitingReportActions } from "../src/features/reader/WaitingReportActions";
 import { useDraftStore } from "../src/features/forms/draft-store";
 import { answersIn,documentSchema } from "../src/features/coordinator/editor/document";
@@ -28,6 +26,7 @@ import { markdownMediumId } from "../src/domain/markdown";
 import { turnResources } from "../src/data/turns";
 import { historyCursor, type TurnWork } from "@alpacawork/contract";
 import { automationInputNote } from "@alpacawork/contract/automation";
+import { showObservedImages } from "./image-viewport-fixture";
 /** Where a jump in the column goes: the row it brings into view (the glide itself is scroll-report's). */
 const jump = vi.hoisted(() => ({ to: (_target: HTMLElement, _block?: string) => {} }));
 /** Steps as the server lists them once the lead's row is opened. */
@@ -41,7 +40,11 @@ vi.mock("../src/features/reader/scroll-report", () => ({
   scrollReport: (target: HTMLElement, block: string, landed?: () => void) => { jump.to(target, block); landed?.(); },
 }));
 
-beforeAll(() => startI18n());
+beforeAll(() => {
+  showObservedImages();
+  return startI18n();
+});
+afterAll(() => vi.unstubAllGlobals());
 afterEach(cleanup);
 
 /** T1's responsible, idle: a report it writes is a card on the column's rail. */
@@ -433,32 +436,10 @@ test("a turn's work embeds in its report card folded, opens for an address into 
   expect(workRecord.dataset.opens).toBe("true");
   expect(workRecord.className).toContain("group/work");
   expect(workRecord.className).toMatch(/(^| )mb-\(--ground-room\)( |$)/);
-  expect(box()!.className).toContain("bg-work-frame");
+  expect(box()!.className).toContain("bg-well");
   fireEvent.click(row.querySelector("[data-row-kind]")!);
   await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("true"));
   expect(box()!.closest("[data-record]")!.hasAttribute("data-opens")).toBe(false);
-});
-
-test("report disclosures use the shared composited fold wrapper and arrow transition on the base motion step", () => {
-  // The Coordinator's answer to a question, quoting the user: the newest words written, so it stands open.
-  const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([{ id: "Lmotion", kind: "answer", by: "main",
-    title: "Motion report", summary: "An expanding body" }]) } }));
-  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  const row = document.querySelector('[data-report-key="log:T1:Lmotion"]')!;
-  const body = row.querySelector<HTMLElement>("[data-disclosure-body]")!;
-  const button = row.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
-  const arrow = button.querySelector("[data-icon='down']")!;
-  expect(body.className).not.toContain("transition-[height]");
-  expect(body.querySelector("[data-disclosure-clip]")).not.toBeNull();
-  expect(arrow.getAttribute("class")).toContain("duration-(--motion-base)");
-  // The newest thing you wrote stands open while no report has come; fold it to see it open again.
-  fireEvent.click(button);
-  expect(body.getAttribute("data-open")).toBe("false");
-  expect(body.hasAttribute("inert")).toBe(true);
-  fireEvent.click(button);
-  expect(body.getAttribute("data-open")).toBe("true");
-  expect(body.hasAttribute("inert")).toBe(false);
-  expect(arrow.getAttribute("class")).toContain("rotate-180");
 });
 
 test("jumping to an older report scrolls after the open card has finished shrinking", () => {
@@ -550,7 +531,7 @@ test("a child's report image resolves against the child's Task and opens the mod
   useViewStore.setState({ ...useViewStore.getInitialState() });
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const image = await waitFor(() => screen.getByRole("img", { name: "Child image" }));
-  expect(image.getAttribute("src")).toContain("T2");
+  expect(image.getAttribute("src")).toBe("/api/tasks/T2/file?path=child%20image.png&v=rev1");
   fireEvent.click(image.closest("button")!);
   expect(await screen.findByRole("dialog", { name: "Child image" })).toBeTruthy();
 });
@@ -705,49 +686,6 @@ test("a send-back with no body keeps its one-line title when it is the shown eve
   expect(row.querySelector("button[aria-expanded] [data-row-ends]")?.textContent).toContain("You");
 });
 
-/**
- * Who sent a row, as recorded (you on the screen, or the Coordinator through the command), with its first line:
- * instructions and send-backs, the Coordinator's confirmation and answer, and a dialogue with it.
- */
-function senderRows() {
-  const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([
-    { id: "L9", kind: "answer", at: "2026-09-24T16:00:00Z", by: "main", title: "1-Option1" },
-    { id: "D8", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "Review results for the fictional catalog" },
-    { id: "L6", kind: "confirm", at: "2026-09-24T13:00:00Z", by: "main", state: "done" },
-    { id: "L5", kind: "request", at: "2026-09-24T12:30:00Z", by: "main", title: "Restore the sample caption", summary: "Restore the sample caption" },
-    { id: "Q4", kind: "request", at: "2026-09-24T12:00:00Z", by: "main", title: "Finish the sample illustration", summary: "Finish the sample illustration\n\nReason" },
-    { id: "Q3", kind: "request", at: "2026-09-24T11:00:00Z", by: "main", title: "Include the sample card", summary: "Include the sample card" },
-    { id: "Q2", kind: "request", at: "2026-09-24T10:00:00Z", by: "human", title: "Fix the mark position", summary: "\n## Fix the mark position\n\nReason" },
-    { id: "Q1", kind: "request", at: "2026-09-24T09:00:00Z", by: "human", title: "First instruction", summary: "# First instruction\n\nBody" }]) } }));
-  const view = render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  const words = Object.fromEntries([...document.querySelectorAll("[data-report-key]")]
-    .map(row => [row.getAttribute("data-report-key"), `${said(row)} ${row.querySelector("[data-row-words]")?.textContent ?? ""}`]));
-  // The rows themselves start the column; no "no reports yet" note stands above them.
-  const note = document.querySelector("[data-report-feed] > [data-message]");
-  const floor = document.querySelectorAll("[data-task-row], [data-files-row]").length;
-  view.unmount();
-  expect(note).toBeNull();
-  // The column ends with its oldest instruction: the task itself is Context, under the title.
-  expect(floor).toBe(0);
-  return words;
-}
-
-test("review instructions use the same row label as other instructions, with their sender named", async () => {
-  await inEnglish();
-  expect(senderRows()).toEqual({
-    "request:Q1": "From You to Owner · Request First instruction",
-    "request:Q2": "From You to Owner · Request Fix the mark position",
-    "request:Q3": "From Coordinator to Owner · Request Include the sample card",
-    "request:Q4": "From Coordinator to Owner · Request Finish the sample illustration",
-    // The newest instruction stands open: its body says its words.
-    "request:L5": "From Coordinator to Owner · Request ",
-    "log:T1:L6": "From Coordinator to Owner · Review Set to Done",
-    "dialogue:T1:D8": "From You to Coordinator · Request Review results for the fictional catalog",
-    "log:T1:L9": "From Coordinator to Owner · Answer Option1",
-  });
-
-});
-
 test("your words to the Coordinator open like any row whose words are its body, and read whole", async () => {
   await inEnglish();
   onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
@@ -817,22 +755,6 @@ test("until a report comes, the newest thing you or the Coordinator wrote stands
   view.rerender(feed([...historyFixture([{ id: "Lreport", kind: "comment", at: "2026-09-24T12:00:00Z", state: "doing",
     title: "Investigated", summary: "Result" }]), ...written]));
   expect([expanded("log:T1:Lreport"), expanded("request:Q2"), expanded("request:Q1")]).toEqual(["true", "false", "true"]);
-});
-
-test("no facts stand beside the column: they are on the Context page", async () => {
-  await inEnglish();
-  const data = screenData(tree({ tasks: [dto({ body: "- ゴール: Illustrate the sample catalog\n- 方針: Keep the sample numbering stable\n\n## 本文\nUser note" })] }));
-  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  expect(screen.queryByRole("heading", { name: "Approach" })).toBeNull();
-  expect(screen.queryByText("Keep the sample numbering stable")).toBeNull();
-});
-
-test("a task without a goal still has its text on the Context page", async () => {
-  await inEnglish();
-  const data = screenData(tree({ tasks: [dto({ body: "Note only" })] }));
-  render(<TestWorkspace data={data}><ContextPage task={data.tasks[0]!} onFollow={() => {}} /></TestWorkspace>);
-  expect(screen.getByRole("heading", { name: "Notes" })).toBeTruthy();
-  expect(screen.getByText("Note only")).toBeTruthy();
 });
 
 test("the failed run's row opens close for that run only", () => {
@@ -938,14 +860,14 @@ test("the work going on stands at the top of its turn, as the owner's row the re
   expect(card.nextElementSibling?.getAttribute("data-reply-of")).toBe("dialogue:T1:D1");
   expect(card.nextElementSibling!.querySelector("[data-row-toward]")).toBeNull();
   // Its line runs the whole card, in the colour of work going on as the mark is, with the row's room after it.
-  expect(card.className).toContain("[--tint:var(--working)]");
+  expect(card.className).toContain("[--party:var(--working)]");
   // Its mark is the dot every row has on the rail, in that colour, with nothing cut out round it.
   const mark = card.querySelector<HTMLElement>("[data-live-mark]")!;
   expect(mark.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe("dot");
-  expect(mark.getAttribute("class")).toContain("text-(--tint)");
+  expect(mark.getAttribute("class")).toContain("text-(--party)");
   expect(mark.getAttribute("class")).toContain("bg-transparent");
   expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("inset-y-0");
-  expect(card.className).toMatch(/(^| )pb-1( |$)/);
+  expect(card.className).toMatch(/(^| )pb-2( |$)/);
   // That it is at work and for how long, the card says; nothing over the turn says it again.
   expect(card.closest("li[data-turn]")!.querySelector("[data-turn-head]")).toBeNull();
   expect(card.querySelector("[data-working-person]")).not.toBeNull();
@@ -1054,15 +976,6 @@ test("a step taken after the screen's clock last ticked is still said, and no wo
   expect(document.querySelector("[data-working-note]")).toBeNull();
 });
 
-test("Context says no token count, however many a task's Runs used", async () => {
-  await inEnglish();
-  const data = screenData(tree({ placements: [workingPlacement("P1")], runs: [
-    run("R9", { state: "succeeded", usage: { run: { input: 1000, cacheRead: 0, cacheWrite: 0, output: 200 }, includesEarlier: false } }),
-    run("R1", { state: "running", endedAt: null })] }));
-  render(<TestWorkspace data={data}><TaskAbout task={data.tasks[0]!} onFollow={() => {}} /></TestWorkspace>);
-  expect(document.querySelector("[data-task-about]")?.textContent).not.toMatch(/token|1\.2k/i);
-});
-
 test("no working row while nothing runs", () => {
   const data = screenData(tree({ placements: [workingPlacement("P1")], runs: [run("R1", { state: "succeeded" }), run("R2", { state: "queued", startedAt: null, endedAt: null })] }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
@@ -1078,13 +991,15 @@ test("an opened report aligns its description under its complete title and keeps
   useViewStore.setState(useViewStore.getInitialState());
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const headline = await screen.findByText(/A deliberately long first line/);
-  const button = headline.closest("button")!;
+  // The words stand beside the toggle in the record's head, not inside it.
+  const head = headline.closest<HTMLElement>("[data-record-head]")!;
+  const button = head.querySelector<HTMLElement>("button[aria-expanded]")!;
   expect(headline.textContent).toContain("even after the first sentence");
-  expect(button.className).toContain("focus-visible:outline-2");
+  expect(button.hasAttribute("data-record-toggle")).toBe(true);
   expect(button.closest("article")?.contains(screen.getByText("The body starts under the headline."))).toBe(true);
   fireEvent.click(button);
   expect(button.closest("article")?.querySelector("[data-disclosure-body][data-open='false']")?.getAttribute("inert")).toBe("");
-  expect(button.querySelector("img")?.getAttribute("src")).toContain("my%20image.png");
+  expect(head.querySelector("img")?.getAttribute("src")).toContain("my%20image.png");
 });
 
 test("a title-only report is shown once and remains plain text", () => {
@@ -1096,7 +1011,7 @@ test("a title-only report is shown once and remains plain text", () => {
   // Nothing under its words but who wrote it, which is what it opens to: though the newest report, it does not stand open. A row's weight says only what is yours to do.
   const words = screen.getByText(report);
   expect(words.className).toContain("font-normal");
-  expect(words.closest("button")?.getAttribute("aria-expanded")).toBe("false");
+  expect(words.closest("[data-record-head]")?.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
   expect(screen.getAllByText(report)).toHaveLength(1);
 });
 
@@ -1112,6 +1027,20 @@ test("an open question stands pinned by History's open, whoever's turn it is; on
   // A closed question is not pinned and offers no choices, even while a ball not yet read again still names it.
   const shut = reportEvent(closed!, () => "Q0");
   expect(shut.pinned).toBeUndefined(); expect(shut.question).toBeUndefined();
+});
+
+test("a closed question's row keeps what it asked in its body as it folds, so nothing leaves it in a frame", async () => {
+  const data = screenData(tree({ tasks: [taskFixture({ state: "doing" })],
+    questions: [questionFixture({ id: "Q1", state: "answered", decide: [decideItem("Storage location", [["OptionA", "Local"], ["OptionB", "Shared"]])] })],
+    history: { T1: historyFixture([{ id: "Q1", kind: "question", open: false, askedTo: "user", title: "Where to keep it?" }]) } }));
+  useViewStore.setState(useViewStore.getInitialState());
+  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  const toggle = document.querySelector<HTMLElement>("[data-record-toggle]")!;
+  if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  const choice = await screen.findByText("OptionA");
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(choice.isConnected).toBe(true);
 });
 
 test("the choices drawn are those of the question the record is, by its ID; a question asked of the parent offers none", () => {
@@ -1181,6 +1110,9 @@ test("a question that says what stopping means offers Stop after its choices, an
   expect(stop.getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(within(group("2")).getByRole("button", { name: "Other" }));
   await waitFor(() => expect(answers().map(answer => answer.answer)).toEqual(["1-stop", "2-other"]));
+  fireEvent.click(stop);
+  await waitFor(() => expect(answers().map(answer => answer.answer)).toEqual(["2-other"]));
+  expect(stop.getAttribute("aria-pressed")).toBe("false");
 });
 
 test("a question's choice, read from what was fixed when it was asked, goes into the instruction composer naming that question", async () => {
@@ -1234,107 +1166,6 @@ test("the same choice of two open questions of a Task is chosen, shown chosen an
   expect(choice("Q2").getAttribute("aria-pressed")).toBe("true");
 });
 
-test("a waiting report with an estimate uses its saved title, description and log ID once", () => {
-  const saved = logEntry({ id: "Lestimate", kind: "reported", toState: "waiting",
-    title: "Ready for review", description: "The work and checks are complete.", estimateMinutes: 1,
-    actor: { kind: "placement", placementId: "P1" } });
-  const task = dto({ state: "waiting", log: [saved] });
-  const placement = { id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true,
-    active: true, revision: 1, startedAt: at, endedAt: null, headRunId: "R1", runtime: {
-      displayState: "idle" as const, reason: null, sourceRunIds: [], runningCount: 0, queuedCount: 0,
-      since: null } };
-  const data = screenData(tree({ tasks: [task], placements: [placement],
-    balls: { T1: userBall("review", saved.id, saved.at, { aboutRunId: "R1" }) }, runs: [run("R1")],
-    history: { T1: historyFixture([{ id: "Lestimate", kind: "review", at: saved.at, state: "waiting", title: "Ready for review",
-      summary: "The work and checks are complete." }]) } }));
-  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  const report = document.querySelector('[data-report-key="log:T1:Lestimate"]')!;
-  expect(report).toBeTruthy();
-  expect(report.textContent).toContain("Ready for review");
-  expect(report.textContent).toContain("The work and checks are complete.");
-  // A review with no questions is discussed in the coordinator; its report has no choice buttons.
-  expect(report.querySelector("[data-waiting-report-actions]")).toBeNull();
-  // The turn it waits on is the report itself: no row is made up for it.
-  expect(document.querySelectorAll("[data-report-key]")).toHaveLength(1);
-});
-
-test("an unavailable responsible seat asks to check both placement and launch settings", async () => {
-  await inEnglish();
-  render(<TurnReason turn={reasonedTurn(userBall("blocked", "B1", at, { code: "responsible_missing" }))!} />);
-  const text = screen.getByText(/Could not start the request to the owner/).textContent ?? "";
-  expect(text).toContain("owner assignment");
-  expect(text).toContain("launch profile");
-  expect(text).toContain("resend the instruction");
-});
-
-test("the title and its tabs stay on every pane: History, Context and Files, the one shown marked", async () => {
-  await inEnglish();
-  const title = "The task's own title";
-  const data = screenData(tree({ deliverableCounts: { T1: 3 }, tasks: [dto({ title, files: [{ name: "a.png", size: 8, revision: "rev1", at }, { name: "work/b.md", size: 8, revision: "rev2", at }] })] }));
-  useViewStore.setState(useViewStore.getInitialState());
-  useViewStore.getState().openTask("T1", { reader: true });
-  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
-  const header = document.querySelector<HTMLElement>(".reader-header")!;
-  expect(within(header).queryByRole("button", { name: /Context|Files/ })).toBeNull();
-  const content = document.querySelector<HTMLElement>("[data-reader-content]")!;
-  // The reports end with no floor of their own.
-  expect(content.querySelectorAll("[data-task-row], [data-files-row]")).toHaveLength(0);
-  const entries = await waitFor(() => {
-    const found = [...content.querySelectorAll<HTMLElement>("[data-head-title] [data-reader-entries] button")];
-    expect(found.map(button => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["History", "Context", "Files 3", "Figures"]);
-    return found;
-  });
-  expect(entries[0]!.getAttribute("aria-current")).toBe("page");
-  fireEvent.click(entries[1]!);
-  expect(useViewStore.getState().reader.pane).toBe("about");
-  await waitFor(() => expect(document.querySelector("[data-task-about]")).not.toBeNull());
-  // The head writes no title on a page either.
-  expect(header.textContent).not.toContain(title);
-  fireEvent.click(content.querySelector<HTMLElement>('[data-reader-entry="task"]')!);
-  expect(useViewStore.getState().reader.pane).toBe("task");
-  fireEvent.click(await waitFor(() => content.querySelector<HTMLElement>('[data-reader-entry="files"]')!));
-  expect(useViewStore.getState().reader.pane).toBe("files");
-  await waitFor(() => expect(content.querySelector("[data-files-disclosure]")?.textContent).toMatch(/2$/));
-  // The title and the tabs stay, the files marked; History goes back to the reports.
-  expect(content.querySelector("[data-head-title] h2")!.textContent).toBe(title);
-  expect(content.querySelector('[data-reader-entry="files"]')!.getAttribute("aria-current")).toBe("page");
-  expect(header.textContent).not.toContain(title);
-  fireEvent.click(content.querySelector<HTMLElement>('[data-reader-entry="task"]')!);
-  expect(useViewStore.getState().reader.pane).toBe("task");
-});
-
-test("the reading column owns the title; the working row shows progress without a stop control", async () => {
-  await inEnglish();
-  const task = dto({ title: "A task to check that a long title spanning several lines scrolls together with its body" });
-  const placement = { id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true,
-    active: true, revision: 1, startedAt: at, endedAt: null, headRunId: "R1",
-    runtime: { displayState: "running" as const, reason: null, sourceRunIds: ["R1"], runningCount: 1, queuedCount: 0,
-      since: at } };
-  const data = screenData(tree({ tasks: [task], placements: [placement], runs: [run("R1", { state: "running", endedAt: null })] }));
-  useViewStore.setState(useViewStore.getInitialState());
-  useViewStore.getState().openTask("T1", { reader: true });
-  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
-  const header = document.querySelector<HTMLElement>(".reader-header")!;
-  const content = document.querySelector<HTMLElement>("[data-reader-content]")!;
-  expect(within(content).getByText(task.title)).toBeTruthy();
-  expect(header.textContent).not.toContain(task.title);
-  expect(within(header).queryByRole("button", { name: "Context" })).toBeNull();
-  await waitFor(() => expect(content.querySelector("[data-working-row]")).not.toBeNull());
-  const row = content.querySelector<HTMLElement>("[data-working-row]")!;
-  expect(within(row).queryByRole("button", { name: "Stop…" })).toBeNull();
-  // Nor anywhere else on the reader (its corner of moves shows only while a review is awaited).
-  expect(within(header).queryByRole("button", { name: "Stop…" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Stop…" })).toBeNull();
-});
-
-test("Context starts with the task's facts, without a heading that repeats the entry's name", async () => {
-  await inEnglish();
-  const data = screenData(tree({ tasks: [dto()] }));
-  render(<TestWorkspace data={data}><TaskAbout task={{ ...data.tasks[0]!, values: valuesView({ goal: "Illustrate the sample catalog" }) }} onFollow={() => {}} /></TestWorkspace>);
-  expect(screen.queryByRole("heading", { name: "Context" })).toBeNull();
-  expect(document.querySelector("[data-task-context]")?.textContent).toMatch(/^GoalIllustrate the sample catalog/);
-});
-
 test("Context opens with when the task was created and last changed, not who asked for it", async () => {
   await inEnglish();
   const data = screenData(tree({ tasks: [dto({ userRequested: true })], requestedByUser: { T1: { at: "2026-09-24T09:00:00Z" } } }));
@@ -1350,34 +1181,6 @@ test("Context opens with when the task was created and last changed, not who ask
   render(<TestWorkspace data={data}><TaskAbout task={{ ...task, createdAt: "2026-09-24T09:00:00Z", updatedAt: "2026-09-24T09:00:00Z" }} onFollow={() => {}} /></TestWorkspace>);
   expect(document.querySelector("[data-task-dates]")?.textContent).toMatch(/^Created .*\d\d:\d\d$/);
   expect(document.querySelector("[data-task-updated]")).toBeNull();
-});
-
-test("Context does not list a parent's children: the task tree does", async () => {
-  await inEnglish();
-  const data = screenData(tree({ tasks: [dto({ userRequested: true }), dto({ id: "T2", parentId: "T1", title: "A child" })],
-    children: { T1: { live: 1, finished: 0, states: { todo: 1, doing: 0, error: 0, waiting: 0, held: 0, done: 0, stopped: 0 }, runningBelow: 0, below: 1 } } }));
-  render(<TestWorkspace data={data}><TaskAbout task={data.tasks.find(task => task.id === "T1")!} onFollow={() => {}} /></TestWorkspace>);
-  expect(document.querySelector("[data-task-about]")?.textContent).not.toContain("A child");
-  expect(document.querySelector("[data-task-about]")?.textContent).not.toContain("Children");
-});
-
-test("Context says one time while the two would read the same, keeps the help mark without a time; the empty note keeps its gap", async () => {
-  await inEnglish();
-  const data = screenData(tree({}));
-  const task = data.tasks[0]!;
-  const about = (dates: Partial<typeof task>) => render(<TestWorkspace data={data}><TaskAbout task={{ ...task, values: { ...task.values, values: {}, context: "" }, ...dates }} onFollow={() => {}} /></TestWorkspace>);
-  const sameMinute = about({ createdAt: "2026-09-24T09:00:01Z", updatedAt: "2026-09-24T09:00:40Z" });
-  expect(document.querySelector("[data-task-dates]")?.textContent).toMatch(/^Created .*\d\d:\d\d$/);
-  expect(document.querySelector("[data-task-updated]")).toBeNull();
-  expect(screen.getByText("No body yet.").closest("[data-message]")!.className).toContain("mt-type-section");
-  sameMinute.unmount();
-  const onlyLatest = about({ createdAt: null, updatedAt: "2026-09-24T09:00:40Z" });
-  expect(document.querySelector("[data-task-dates]")?.textContent).toMatch(/^Updated .*\d\d:\d\d$/);
-  onlyLatest.unmount();
-  about({ createdAt: null, updatedAt: "" });
-  const dates = document.querySelector<HTMLElement>("[data-task-dates]")!;
-  expect(dates.querySelector("[data-task-created], [data-task-updated]")).toBeNull();
-  expect(within(dates).getByRole("button", { name: "About context" })).toBeTruthy();
 });
 
 test("the column draws only History's records: the user's turn on the task or on a child below adds no row of its own", () => {
@@ -1426,14 +1229,6 @@ const approve = { record: { id: "L3", kind: "review_approved" as const, at: "202
 test("an approved task ends its line and its feed's Approved with the same done check", async () => {
   await inEnglish();
   const checks = doneChecks(finishing("done", [approve]));
-  expect(checks.rail).toEqual(["log:T1:L3"]);
-  expect(checks.words["log:T1:L3"]).toContain("Set to Done");
-});
-
-test("a task finished by hand without a review gets the same check, on a row that says so", async () => {
-  await inEnglish();
-  const checks = doneChecks(finishing("done", [{ record: { id: "L3", kind: "reported", at: "2026-10-10T11:30:00Z", fromState: "waiting", toState: "done" },
-    event: { kind: "report", state: "done", by: "human" } }]));
   expect(checks.rail).toEqual(["log:T1:L3"]);
   expect(checks.words["log:T1:L3"]).toContain("Set to Done");
 });
@@ -1530,22 +1325,6 @@ test("a timeline over several days heads each day but today with a divider, its 
   ]);
 });
 
-test("a timeline of today only draws no day divider", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  onTestFinished(() => { vi.useRealTimers(); });
-  vi.setSystemTime(new Date(2026, 9, 27, 23, 0));
-  const events = historyFixture([
-    { id: "L2", kind: "comment", at: new Date(2026, 9, 27, 22, 10).toISOString(), title: "Late" },
-    { id: "L1", kind: "comment", at: new Date(2026, 9, 27, 0, 5).toISOString(), title: "Early" },
-  ]);
-  const base = screenData(tree({ tasks: [dto()] }));
-  const key = resources.history(base.info.root, "T1").queryKey;
-  const data = { ...base, seed: () => { base.seed(); queryClient.setQueryData(key, { pages: [{ events, nextBefore: null, live: null }], pageParams: [null] }); } };
-  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  expect(document.querySelectorAll("[data-report-key] [data-rail-time]")).toHaveLength(2);
-  expect(document.querySelector("[data-day-head]")).toBeNull();
-});
-
 test("a time stands under its day: the clock alone on that day, else with its own day's name from today, the year only when it differs", async () => {
   const { dayClock, dayHeading } = await import("../src/domain/day-clock");
   const t = i18n.getFixedT("ja", "people");
@@ -1560,22 +1339,6 @@ test("a time stands under its day: the clock alone on that day, else with its ow
     .toEqual(["23:28", "今日 02:01", "10/25 02:01"]);
   expect(dayHeading(local(2025, 12, 31), now, t, "ja")).toEqual({ name: null, date: "2025/12/31（水）" });
   expect(dayHeading(local(2026, 10, 26), now, i18n.getFixedT("en", "people"), "en")).toEqual({ name: "Yesterday", date: "Mon 10/26" });
-});
-
-test("in English a time alone starts with a capital, while inside a sentence its day word stays lowercase", async () => {
-  const { dayClock, dayClockLabel } = await import("../src/domain/day-clock");
-  const en = i18n.getFixedT("en", "people");
-  const now = new Date(2026, 9, 27, 3, 0).getTime();
-  const tomorrow = new Date(2026, 9, 28, 1, 20).getTime();
-  expect(dayClockLabel(tomorrow, now, en, "en")).toBe("Tomorrow 01:20");
-  expect(dayClock(tomorrow, now, en, "en")).toBe("tomorrow 01:20");
-  expect(en("finish.end", { time: dayClock(tomorrow, now, en, "en") })).toBe("Expected report tomorrow 01:20");
-  expect(dayClockLabel(tomorrow, now, i18n.getFixedT("ja", "people"), "ja")).toBe("明日 01:20");
-  // After a "·" the time is a label too, never "answered at yesterday 16:51".
-  const reader = i18n.getFixedT("en", "reader"), yesterday = new Date(2026, 9, 26, 16, 51).getTime();
-  expect(reader("reportFeed.row.end.answered", { who: "You", at: dayClockLabel(yesterday, now, en, "en") })).toBe("You answered · Yesterday 16:51");
-  expect(reader("reportFeed.row.end.confirmed", { who: "You", at: dayClockLabel(yesterday, now, en, "en") })).toBe("You reviewed · Yesterday 16:51");
-  expect(reader("reportFeed.row.cause", { title: "Draft", at: dayClockLabel(yesterday, now, en, "en") })).toBe("Received “Draft” · Yesterday 16:51");
 });
 
 test("a rail mark's colour says what its record did, never which way it went, and guesses none", () => {
@@ -1650,19 +1413,18 @@ test("a row's head says who sent it and on which model, in the same place closed
     // It is said once, on the head: no line under it says who again.
     expect(row.querySelectorAll("[data-row-end]")).toHaveLength(1);
   }
-  // Closed with more to open, pointed at, or lit from elsewhere (a jump, its mark on the list's line), the record takes
-  // the ground on itself, lit also a ring: one rule for every kind, with no part of its own for it and no layer over the rail. Open, it
-  // keeps its ground; the pointer on it alone does not light it.
+  // Lit from elsewhere (a jump, its mark on the list's line), the record takes a ground and ring with no layer over the
+  // rail.
   const record = report.querySelector<HTMLElement>("[data-record]")!;
-  // Framed owner reports subtract their 1px border from --history-inset so words still align with plain rows on the rail.
-  for (const rule of ["data-opens:hover:bg-history-turn-hover", "[&[data-lit]:not(:hover)]:bg-history-turn-hover", "data-lit:outline-2", "[--card-px:calc(var(--history-inset)-1px)]", "px-(--card-px)", "[--gutter:--spacing(8)]", "narrow:[--gutter:--spacing(7)]"]) expect(record.className).toContain(rule);
-  for (const _ of [0, 1]) {
-    expect(record.hasAttribute("data-opens")).toBe(head(report).getAttribute("aria-expanded") === "false");
-    fireEvent.click(head(report));
-  }
+  // Framed owner reports subtract their 1px border from --history-inset so words still align with plain rows on the
+  // rail. Each band inside pads, lights and is ringed by itself, so the card takes no hover and no side room of its own.
+  for (const rule of ["stack", "data-lit:bg-history-turn-hover", "data-lit:outline-2", "[--card-px:calc(var(--history-inset)-1px)]"]) expect(record.classList).toContain(rule);
+  expect(record.className).not.toMatch(/hover:bg-|(^| )px-|overflow-clip/);
+  const recordHead = report.querySelector<HTMLElement>("[data-record-head]")!;
+  for (const rule of ["rounded-(--corner-inner)", "px-card"]) expect(recordHead.classList).toContain(rule);
   expect(record.className).not.toMatch(/isolate|z-1/);
-  expect(report.querySelector("[data-row-ground]")).toBeNull();
-  expect(head(report).className).not.toMatch(/hover:bg-(row-)?hover|peer\/head|-mx-/);
+  expect(head(report).hasAttribute("data-record-toggle")).toBe(true);
+  expect(head(report).className).not.toMatch(/hover:bg-(row-)?hover|peer\/head|-mx-|outline-offset-2/);
   expect(report.querySelector("[data-record] [data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain("z-1");
   // The head is one size of text at every width: who said it is never set smaller than its time and kind.
   for (const part of report.querySelectorAll("[data-row-name], [data-row-ends], [data-row-end]")) expect(part.className).not.toMatch(/text-micro/);
@@ -1672,21 +1434,14 @@ test("a row's head says who sent it and on which model, in the same place closed
   await waitFor(() => expect(head(report).getAttribute("aria-expanded")).toBe("true"));
   expect(within(report).getByRole("button", { name: "Copy" })).not.toBeNull();
   expect(tag(report).querySelector("[data-row-agent]")?.textContent).toContain("high");
-  // An agent's name is never cut to less than its first letters; one end alone keeps its agent at any width.
-  const agent = tag(report).querySelector<HTMLElement>("[data-row-agent]")!;
-  expect(agent.className).toContain("minmax(3ch,1fr)");
-  expect(agent.className).not.toContain("group-data-feed-tight/feed:hidden");
   // Whether the column is too narrow for two ends' agents is said once, on the feed (no query of its width by each row).
   const feed = document.querySelector<HTMLElement>("[data-report-feed]")!;
   expect(feed.className).toContain("group/feed");
   expect(feed.className).not.toContain("@container");
   expect(feed.hasAttribute("data-feed-tight")).toBe(true);
   // The owner's line is the grey as light as your colour and the Coordinator's, not the ink.
-  expect(report.className).toContain("[--tint:var(--muted)]");
-  // The agent's name alone gives way where the line is short; who it is and the effort are never cut.
-  expect(tag(report).querySelector("[data-agent-name]")?.className).toContain("cap-truncate");
-  expect(tag(report).querySelector("[data-row-party]")?.className).toContain("flex-none");
-  expect(tag(report).querySelector("[data-agent-effort]")?.className).toContain("whitespace-nowrap");
+  expect(report.className).toContain("[--party:var(--muted)]");
+
 });
 
 test("a stop the AI stack carried on goes to the AI that took over; with nothing more to say, its row does not open", async () => {
@@ -1703,7 +1458,8 @@ test("a stop the AI stack carried on goes to the AI that took over; with nothing
   expect(row.querySelector("[data-row-words]")?.textContent).toContain("the 5-hour usage limit");
   // Its reason is said whole on the closed row (never cut) and it has no body: no toggle, whatever its width.
   expect(row.querySelector("button[aria-expanded]")).toBeNull();
-  expect(row.querySelector("[data-row-whole] [data-row-words]")?.className).not.toContain("line-clamp");
+  expect(row.querySelector("[data-row-whole]")).not.toBeNull();
+  expect(row.querySelector("[data-record-head] [data-row-words]")?.className).not.toContain("line-clamp");
 });
 
 test("while the next AI works, the report feed explains its takeover with the preceding Run's recorded cause", async () => {

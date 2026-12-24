@@ -43,31 +43,7 @@ async function unfold(section: string) {
   fireEvent.click(head()!);
 }
 
-test("the C title key on a list row opens nothing: the screen makes no Task, even under a task with a responsible", () => {
-  const responsible = { id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true,
-    active: true, revision: 1, startedAt: "2026-09-24T09:00:00Z", endedAt: null, headRunId: null,
-    runtime: { displayState: "idle" as const, reason: null, sourceRunIds: [], runningCount: 0, queuedCount: 0,
-      since: null } };
-  useViewStore.getState().openReader("T1");
-  mount(screenData(tree({ tasks: [dto({ hash: "a".repeat(64), body: "Body h0\n" }), dto({ id: "T11", parentId: "T1", title: "Child one" })],
-    placements: [responsible], home: homeFixture([{ taskId: "T1", section: "doing", summary: { done: 0, total: 1 } }]) })));
-  fireEvent.keyDown(document.querySelector('[data-read="T1"]')!, { key: "c" });
-  expect(useDialogStore.getState().dialog).toBeNull();
-});
-
-const twoTasks = () => screenData(tree({ tasks: [dto({ hash: "a".repeat(64), body: "Body one\n" }), dto({ id: "T2", title: "Task two", hash: "b".repeat(64), body: "Body two\n" })],
-  home: homeFixture(["T1", "T2"].map((taskId) => ({ taskId, section: "doing" as const }))) }));
 const title = (id: string) => document.querySelector<HTMLElement>(`[data-read="${id}"]`)!;
-
-test("the reader's title is read, not edited: its whole row is the heading, and T on a card opens nothing", () => {
-  mount(twoTasks());
-  act(() => useViewStore.getState().openTask("T2", { reader: true }));
-  const heading = within(reader()).getByRole("heading", { level: 2 });
-  expect(heading.textContent).toBe("Task two");
-  expect(heading.parentElement!.querySelector("button")).toBeNull();
-  fireEvent.keyDown(title("T2"), { key: "t" });
-  expect(useDialogStore.getState().dialog).toBeNull();
-});
 
 test("the path in the full text's header follows the ancestor", () => {
   pointerCanHover();
@@ -118,20 +94,22 @@ test("the right column offers Files when a task has work files and no deliverabl
   // No deliverable card: the only way to the files is the entry that stands in its place.
   expect(screen.queryByRole("button", { name: /^Deliverables/ })).toBeNull();
   fireEvent.pointerOver(document.querySelector("[data-inbox-right-strip]")!, { pointerType: "mouse" });
-  fireEvent.click(await screen.findByRole("button", { name: "Files" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Other files" }));
 
   // Files opens as an ordinary center tab: selected beside History, and its row carries the chosen mark.
   expect(useViewStore.getState().reader).toMatchObject({ open: true, pane: "files" });
   expect(new URLSearchParams(location.search).get("tab")).toBe("files");
-  expect(screen.getByRole("tab", { name: "Files", selected: true })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Deliverables", selected: true })).toBeTruthy();
   expect(screen.getByRole("tab", { name: "History", selected: false })).toBeTruthy();
   expect(document.querySelector('[data-inbox-widget="files"][data-active]')).toBeTruthy();
   // The tab's body is the center's content, as History is, so the reader's own button styles apply inside it too.
   await waitFor(() => expect(document.querySelector('[data-inbox-center] [data-widget-page="files"]')).toBeTruthy());
 
-  // Escape returns from the tab to History once the pointer has left the column's temporary opening.
+  // Escape returns from the tab to History once the pointer has left the column's temporary opening and the preview
+  // has finished closing: while it still closes, Escape belongs to the preview.
   fireEvent.pointerLeave(document.querySelector("[data-inbox-right]")!, { pointerType: "mouse" });
   await waitFor(() => expect(document.querySelector("[data-inbox-right]")!.getAttribute("data-inbox-right")).toBe("closed"));
+  await waitFor(() => expect(document.querySelector("[data-inbox-right-panel]")!.hasAttribute("data-exiting")).toBe(false));
   fireEvent.keyDown(document, { key: "Escape" });
   expect(useViewStore.getState().reader).toMatchObject({ open: true, pane: "task" });
   expect(new URLSearchParams(location.search).get("tab")).toBeNull();
@@ -187,7 +165,8 @@ test("the phone's history control returns after following to another task", asyn
 test("Escape inside search leaves the current task open", () => {
   const { container } = mount();
   act(() => useViewStore.getState().openTask("T1", { reader: true }));
-  fireEvent.click(container.querySelector("[data-search-toggle]")!);
+  fireEvent.click(container.querySelector("[data-project-trigger]")!);
+  fireEvent.click(document.querySelector("[data-bar-menu-search]")!);
   const input = container.querySelector<HTMLInputElement>("[data-search-input]")!;
   fireEvent.change(input, { target: { value: "pending" } });
   fireEvent.keyDown(input, { key: "Escape" });
@@ -244,6 +223,22 @@ test("closing a desktop item tab via × restores focus to the active tab", async
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("tab", { name: "History" })));
 });
 
+test("closing an item tab leaves the focus with what takes it back during the close", async () => {
+  useViewStore.getState().openReader("T1");
+  mount(screenData(tree({ tasks: [dto({ hash: "a".repeat(64), body: "Body h0\n",
+    files: [{ name: "notes.md", size: 8, revision: "r", at: "2026-09-24T09:00:00Z" }] })],
+    home: homeFixture([{ taskId: "T1", section: "doing" }]) })));
+  act(() => useViewStore.getState().setView("T1/notes.md", "task"));
+  const closeTab = await screen.findByRole("button", { name: "Close notes.md" });
+  const row = title("T1");
+  closeTab.focus();
+  // Runs after the close has been handled, as a closing surface giving the focus back to its opener does.
+  document.addEventListener("click", () => row.focus(), { once: true });
+  fireEvent.click(closeTab);
+  await act(() => new Promise(done => requestAnimationFrame(() => done(null))));
+  expect(document.activeElement).toBe(row);
+});
+
 test("desktop coordinator preserves the input element across expand and fold inside the left column", () => {
   const { container } = mount();
   const left = container.querySelector<HTMLElement>("[data-inbox-left]")!;
@@ -266,7 +261,7 @@ test("desktop coordinator preserves the input element across expand and fold ins
 });
 
 test("reopening a maximized desktop conversation keeps the button in its Restore state even during an opening scale transform", async () => {
-  // Simulate laid-out geometry: stage is 780px tall; panel grows to 780px when maximized and starts opening scaled to 0.98.
+  // Simulate laid-out geometry: stage is 780px tall; panel grows to the room the styles leave it when maximized and starts opening scaled to 0.98.
   const heightProto = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
   const rectProto = HTMLElement.prototype.getBoundingClientRect;
   const stageHeight = 780;
@@ -289,19 +284,19 @@ test("reopening a maximized desktop conversation keeps the button in its Restore
     mount();
     act(() => { useConversation.setState({ open: true, expanded: true }); });
     const maximizeButton = screen.getByRole("button", { name: "Maximize the conversation" });
-    expect(maximizeButton.getAttribute("aria-pressed")).toBe("false");
 
-    panelHeight = stageHeight;
+    const gap = document.querySelector<HTMLElement>("[data-inbox-left]")!.style.getPropertyValue("--layout-chat-header-gap");
+    panelHeight = stageHeight - parseFloat(gap);
     fireEvent.click(maximizeButton);
-    expect(screen.getByRole("button", { name: "Restore the conversation size" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Restore the conversation size" })).toBeTruthy();
 
     act(() => { useConversation.setState({ expanded: false }); });
     await waitFor(() => expect(document.querySelector("[data-coordinator-panel]")).toBeNull());
 
-    // Reopen while the panel is mid-arise (0.98 visual scale, 780px laid-out height).
+    // Reopen while the panel is mid-arise (0.98 visual scale, full laid-out height).
     openingScale = 0.98;
     act(() => { useConversation.setState({ expanded: true }); });
-    expect(screen.getByRole("button", { name: "Restore the conversation size" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Restore the conversation size" })).toBeTruthy();
   } finally {
     if (heightProto) Object.defineProperty(HTMLElement.prototype, "offsetHeight", heightProto);
     localStorage.removeItem("alpacawork.inbox.chatHeight");

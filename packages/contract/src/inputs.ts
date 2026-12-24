@@ -1,10 +1,11 @@
+import { resumeTargetSchema } from './resume-continuation.js';
 import { modelPickShape } from './model-rules.js';
 import { checklistIdSchema } from './checklists.js';
 import { aiStackPrefixSchema } from './ai-stack.js';
 import { selectionSchema } from './agent-settings.js';
 /** Public entry values. Channels decode transport types; these schemas own input rules. */
 import { z } from 'zod';
-import { projectColorSchema } from '@alpacawork/raw/project-settings';
+import { projectAliasSchema, projectColorSchema } from '@alpacawork/raw/project-settings';
 import { coordinatorMessageSetShape } from './coordinator-contract.js';
 import { isAbsolutePath, isHomeRelativePath } from './paths.js';
 import { folderNameProblem } from './workspace-contract.js';
@@ -14,9 +15,10 @@ import { descriptionSchema, reportTitleSchema, digestSchema, estimateMinutesSche
   logIdSchema, quoteTextSchema, reportStateSchema, runIdSchema, taskIdSchema, projectIdSchema, taskKindSchema, taskStateSchema,
   titleSchema, urgentReasonSchema } from './fields.js';
 import { runFileKindSchema } from './control-contract.js';
+import { changeReasonInputSchema } from './change-reason.js';
 import { FIELD_TYPES, fieldIdSchema, valuesInputSchema } from './task-schema.js';
-import { historyCursorSchema } from './history-events.js';
 import { notificationSubscriptionSchema } from './push-contract.js';
+import { isScopedSettingKey, readScopedSettingValue, scopedSetting, scopedSettingsGetInput, scopedSettingsSetInput } from './scoped-settings.js';
 import { noticeStateSchema, pauseChoices, personalSettings, readSettingValue, validSetting, validSettingWrite, validTimeZone } from './personal-settings.js';
 
 const nonempty = z.string().min(1);
@@ -97,8 +99,8 @@ export const taskListInput = taskListShape.extend(searchOptions).strict().superR
  */
 const writeRecordShape = { quote: quoteTextSchema.optional(), sourceRequest: z.string().min(1).max(128).optional() };
 export const taskCreateShape = z.object({ title: titleSchema, kind: taskKindSchema.optional(), parent: parent.optional(),
-  cwd: projectCwd.optional(), analysisSubject: analysisSubjectSchema.optional(), color: projectColorSchema.optional(), values: valuesInputSchema.optional(),
-  expectedParentHash: digestSchema.optional(), fromUser: z.boolean().optional(), ...writeRecordShape });
+  cwd: projectCwd.optional(), analysisSubject: analysisSubjectSchema.optional(), color: projectColorSchema.optional(), alias: projectAliasSchema.optional(), values: valuesInputSchema.optional(),
+  expectedParentHash: digestSchema.optional(), fromUser: z.boolean().optional(), reason: changeReasonInputSchema, ...writeRecordShape });
 /** --plan-file: sibling Tasks made in one operation under one parent, with one mark; each is a title and its values. */
 const taskPlan = z.array(z.object({ title: titleSchema, values: valuesInputSchema.optional(), analysisSubject: analysisSubjectSchema.optional() }).strict()).min(1);
 /** The command takes one Task's title, or a plan in its place. */
@@ -116,6 +118,7 @@ function checkTaskCreate(value: CreateChecks, context: z.RefinementCtx): void {
   if (value.kind === 'project') return;
   if (value.parent === 'none') issue(context, 'parent', 'project_only', 'Only a project can be created without a parent');
   if (value.color !== undefined) issue(context, 'color', 'project_only', 'Only a project has color');
+  if (value.alias !== undefined) issue(context, 'alias', 'project_only', 'Only a project has an alias');
   if (value.cwd !== undefined) issue(context, 'cwd', 'project_only', 'Only a project has a cwd');
 }
 export const taskCreateInput = taskCreateFields.extend({ plan: taskPlan.optional() }).superRefine(checkTaskCreate);
@@ -144,11 +147,12 @@ function checkReasonOptions(value: ReasonOptions, context: z.RefinementCtx): voi
 
 /** A project's cwd: null drops its own, so it inherits its parent project's. */
 export const taskUpdateShape = z.object({ task: taskIdSchema, title: titleSchema.optional(),
-  values: valuesInputSchema.optional(), color: projectColorSchema.optional(), cwd: projectCwd.nullable().optional(),
-  fromUser: z.boolean().optional(), analysisSubject: analysisSubjectSchema.nullable().optional(), ...directionFields, ...writeRecordShape, expectedTaskHash: digestSchema });
+  values: valuesInputSchema.optional(), color: projectColorSchema.optional(), alias: projectAliasSchema.nullable().optional(), cwd: projectCwd.nullable().optional(),
+  fromUser: z.boolean().optional(), analysisSubject: analysisSubjectSchema.nullable().optional(), reason: changeReasonInputSchema,
+  ...directionFields, ...writeRecordShape, expectedTaskHash: digestSchema });
 export const taskUpdateRules: readonly InputRule<z.output<typeof taskUpdateShape>>[] = [
   { kind: 'some', keys: ['title', 'values',
-    'cwd', 'color', 'fromUser', 'analysisSubject'] },
+    'cwd', 'color', 'alias', 'fromUser', 'analysisSubject'] },
 ];
 const checkTaskUpdate = (value: z.output<typeof taskUpdateShape>, context: z.RefinementCtx) =>
   { checkRules(value, context, taskUpdateRules); checkReasonOptions(value, context); };
@@ -193,8 +197,6 @@ export const taskReportRules: readonly InputRule<z.output<typeof taskReportShape
   { kind: 'forbidden', scope: 'Other than {state} stopped', applies: value => value.state !== 'stopped',
     keys: ['decision', 'result', 'cause', 'aspects', 'note'] },
   { kind: 'one', keys: ['state', 'withdraw'] },
-  { kind: 'required', scope: 'With {description}', applies: value => value.description !== undefined,
-    keys: ['title'] },
   { kind: 'forbidden', scope: 'With {withdraw}', applies: value => value.withdraw !== undefined,
     keys: ['title', 'description'] },
   { kind: 'forbidden', scope: 'Other than {state} done', applies: value => value.state !== 'done',
@@ -211,7 +213,7 @@ export const taskReportInput = taskReportShape.superRefine((value, context) => {
 });
 export { ANSWER_DECISIONS };
 export const ANSWER_DECISION_GUIDE = 'Use later when you are still deciding. For fix, redo or dropped, also give --cause.';
-export const taskRequestShape = z.object({ task: taskIdSchema, instruction: instructionSchema,
+export const taskRequestShape = z.object({ task: taskIdSchema, instruction: instructionSchema, resumeFrom: resumeTargetSchema.optional(),
   agent: nonempty.optional(), review: z.array(checklistIdSchema).min(1).max(50).optional(), newConversation: z.boolean().optional(), compact: z.boolean().optional(),
   compactFocus: compactFocusSchema.optional(),
   cwd: nonempty.optional(), selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(), ...modelPickShape, ...writeRecordShape,
@@ -332,14 +334,6 @@ export const taskViewInput = z.union([
   z.object({ task: taskIdSchema }),
   z.object({ address: z.string().min(1).max(1024) }),
 ]);
-/**
- * A History page: older than `before` (the previous page's nextBefore, a historyCursor), at `after` or later (the newest
- * time the reader holds; records of that time come again).
- */
-export const taskHistoryInput = z.object({ task: taskIdSchema, before: historyCursorSchema.optional(),
-  after: z.iso.datetime({ offset: true }).optional(),
-  limit: z.string().regex(/^[0-9]+$/).transform(Number).pipe(z.number().int().min(1).max(80)).optional(),
-  children: z.union([z.literal('1'), z.literal('0')]).optional() });
 /** The project Task whose subtree (nested projects included) a list is narrowed to, as the screen shows it; none for all. */
 const projectScope = projectIdSchema.optional();
 export const taskSearchInput = z.object({ text: z.string().max(1024), scope: projectScope,
@@ -350,11 +344,27 @@ export const taskFinishedInput = z.object({ parent: z.union([taskIdSchema, z.lit
   after: z.string().min(1).max(1024).optional(), limit: pageLimit.optional() });
 export const taskShelvedInput = z.object({ scope: projectScope,
   after: z.string().min(1).max(1024).optional(), limit: pageLimit.optional() });
-export const personSettingsSetShape = z.object({ key: nonempty, value: z.union([z.string(), z.boolean(), z.null()]),
-  expectedRevision: nonempty, timeZone: z.string().optional() });
+/** The screen reads the person's own settings alone (`own`): it reads each scope's settings where they are shown. */
+export const settingsGetInput = scopedSettingsGetInput.extend({ own: z.boolean().optional() })
+  .refine(input => !input.own || input.project === undefined, 'A project names the scoped settings to read');
+export const personSettingsSetShape = z.object({ key: nonempty, value: z.union([z.string(), z.boolean(), z.number(), z.null()]),
+  expectedRevision: nonempty, timeZone: z.string().optional(),
+  project: scopedSettingsGetInput.shape.project, reason: scopedSettingsSetInput.shape.reason });
 /** A setting's value is read by its kind first (`readSettingValue`): the command line's `true`, `null` or `ja-jp`. */
-export const personSettingsSetInput = personSettingsSetShape.transform(value =>
-  ({ ...value, value: readSettingValue(personalSettings, value.key, value.value) as string | boolean | null })).superRefine((value, context) => {
+export const personSettingsSetInput = personSettingsSetShape.transform(value => ({ ...value, value: isScopedSettingKey(value.key)
+  ? readScopedSettingValue(value.key, value.value) as string | boolean | number | null
+  : readSettingValue(personalSettings, value.key, value.value) as string | boolean | number | null })).superRefine((value, context) => {
+  if (isScopedSettingKey(value.key)) {
+    // A scope's row has its own revision, a count of its saves.
+    if (!/^(0|[1-9]\d*)$/.test(value.expectedRevision) || !Number.isSafeInteger(Number(value.expectedRevision)))
+      issue(context, 'expectedRevision', 'invalid_revision', 'Use the revision settings get shows under scoped');
+    if (!scopedSetting(value.key).value.nullable().safeParse(value.value).success)
+      issue(context, 'value', 'invalid_setting', 'Invalid setting value');
+    if (value.timeZone !== undefined) issue(context, 'timeZone', 'incompatible', 'timeZone applies to the person\'s own settings');
+    return;
+  }
+  if (value.project !== undefined) issue(context, 'project', 'incompatible', 'This setting is workspace-wide');
+  if (value.reason !== undefined) issue(context, 'reason', 'incompatible', 'This setting keeps no change reason');
   if (!personalSettings.some(setting => setting.key === value.key))
     issue(context, 'key', 'unknown_setting', 'Unknown personal setting');
   else if (!validSettingWrite(personalSettings, value.key, value.value))

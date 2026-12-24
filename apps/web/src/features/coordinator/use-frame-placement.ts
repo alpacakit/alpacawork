@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { arise, drawnShape, duration, reshape, rise, surfaceShape, sink, type Shape } from "@/lib/motion";
 import { pinchZoomed } from "@/lib/pinch-zoom";
 import { useCurrentReader } from "@/state/view-store";
@@ -96,6 +97,7 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
     const element = card.current, root = document.documentElement.style;
     if (!element || own) {
       element?.style.removeProperty(VIEWPORT_FOOT);
+      element?.style.removeProperty("--coordinator-notice-room");
       cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
       cappedEditor.current = null;
       for (const name of FOOT_LENGTHS) root.removeProperty(name);
@@ -141,9 +143,9 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
     fitInput(Math.max(0, bottom - top));
     const surface = footSurface(element);
     shape.current = surface && { ...surface, shape: surfaceShape(surface.element) };
-    const box = element.getBoundingClientRect();
     const inputBox = laidOutAcross(surface?.element ?? element);
-    const inputHeight = Math.max(0, Math.round(bottom - box.top));
+    // The card sits at the visual viewport's bottom. Its transform changes only what is drawn.
+    const inputHeight = element.offsetHeight;
     const below = inputHeight + BETWEEN;
     const room = Math.max(0, bottom - top - below);
     setFootSize(was => was.below === below && was.offset === offset && was.room === room ? was : { below, offset, room });
@@ -155,6 +157,7 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
     // The list keeps room only for what always stands at the foot, the input and the row over it: the open conversation
     // lies over the list, which stays as it is laid out under it.
     setLength(root, "--coordinator-foot", foot + noticeRoom);
+    setLength(element.style, "--coordinator-notice-room", noticeRoom);
     if (entrance.current) {
       setLength(entrance.current.style, "--coordinator-input-top", foot);
       setLength(entrance.current.style, "--coordinator-left", inputBox.left);
@@ -197,18 +200,21 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
     viewportBox.style.cssText = "position:fixed;inset:0;visibility:hidden;pointer-events:none;contain:strict";
     document.body.append(viewportBox);
     let windowSize = `${innerWidth}x${innerHeight}`;
+    // Placing from outside a render: what it hands React (where the sheet stands) is drawn in this frame too, with the
+    // lengths it writes itself, so the sheet never trails the input by a frame.
+    const place = () => flushSync(placeViewport);
     // Keep the input and its neighbors clear in the same frame when their dimensions change. The conversation's surface is
     // not among them: sized by the hand on a phone, its size is never what placement starts from.
     const observer = watch.current = new ResizeObserver(() => {
       windowSize = `${innerWidth}x${innerHeight}`;
       cancelPlacement();
-      placeViewport();
+      place();
     });
     observer.observe(element); observer.observe(viewportBox);
     // The phone sheet's resting height, which the dock keeps room for: read where the sheet publishes it. Its drawn size is
     // not watched, as the hand draws it at every move. Heard after the commit that changed it, so placing never runs ahead
     // of that commit's own reshaping and rising above.
-    const rest = new MutationObserver(() => { cancelPlacement(); placeViewport(); });
+    const rest = new MutationObserver(() => { cancelPlacement(); place(); });
     if (panel.current) rest.observe(panel.current, { attributeFilter: ["data-sheet-rest"] });
     // A keyboard can shrink or pan only the visual viewport. Coalesce those changes into one placement.
     // A layout resize is already covered by the observer.
@@ -216,7 +222,7 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
       if (`${innerWidth}x${innerHeight}` !== windowSize || placementFrame.current !== null) return;
       placementFrame.current = requestAnimationFrame(() => {
         placementFrame.current = null;
-        placeViewport();
+        place();
       });
     };
     const viewport = window.visualViewport;
@@ -238,6 +244,7 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
     const element = card.current;
     return () => {
       element?.style.removeProperty(VIEWPORT_FOOT);
+      element?.style.removeProperty("--coordinator-notice-room");
       cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
       for (const name of FOOT_LENGTHS) document.documentElement.style.removeProperty(name);
     };

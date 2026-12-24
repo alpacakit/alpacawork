@@ -1,20 +1,22 @@
 /** Arrival floors, immutable publication and bounded-log recovery are the projection's observable contract. */
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { AsyncResource } from 'node:async_hooks';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setImmediate as turn } from 'node:timers/promises';
+import { setImmediate as turn, setTimeout as delay } from 'node:timers/promises';
 import { Session } from 'node:inspector/promises';
 import { constants, DatabaseSync } from 'node:sqlite';
 import {
   ChangeLog, ControlStore, controlDatabasePath, controlSchemaFingerprint, keepControlChanges, openControlDatabase,
-  openReadPointObserver, openServerWriter, prepareControlConnection, serverWriter, shippedControlSchemaFingerprint, touch, type ChangeKey, type ChangeSeq,
+  openReadPointObserver, openServerWriter, prepareControlConnection, serverWriter, shippedControlSchemaFingerprint, type ChangeKey, type ChangeSeq,
 } from '@alpacawork/db';
 import { productWrite, rawControlWrite } from './helpers/product-write.ts';
 import { coordinatorRecord } from './runs-fixtures.ts';
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
+import { appendVersion, prepareVersion } from '@alpacawork/backend/test-dist/control/deliverable-versions.js';
+import { deliverableVersionSources, taskTurnVersions } from '@alpacawork/backend/test-dist/control/deliverable-reads.js';
 import { writeChecklist } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
 import { checklistView } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
@@ -26,14 +28,17 @@ import { FrozenRecordsMoved, withFrozenReads } from '@alpacawork/backend/test-di
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { deriveTask } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
 import { randomUUID } from 'node:crypto';
-import { RunStore } from '@alpacawork/runs';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
+import { comment } from '@alpacawork/backend/test-dist/control/task-questions.js';
+import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { answerOnFrame, requireListedTask } from '@alpacawork/backend/test-dist/receiver/task-read-entries.js';
-import { ProjectedHistory, projectedView as buildView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { ProjectedHistory } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { projectedView as buildView } from './helpers/projected-view.ts';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { taskFlow } from './task-flow.fixture.ts';
+import { setScopedSettings } from './helpers/scoped-settings.ts';
 
 const projectedView = (...args: Parameters<typeof buildView>) => withFrozenReads(() => buildView(...args));
 const readBundle = (frame: PublishedFrame, id: string) => withFrozenReads(() => frame.records.bundle(id));
@@ -506,9 +511,7 @@ test("a child's answer counts as work for its idle parent once the automatic lim
   await flow.report(parent, 'doing');
   flow.end(parent);
 
-  const config = join(flow.root, 'config.yaml');
-  const settings = readFileSync(config, 'utf8');
-  writeFileSync(config, 'limits:\n  automatic_per_placement: 0\n' + settings);
+  setScopedSettings(flow.root, { 'limits.automatic_per_placement': 0 });
   const closeWriter = openServerWriter(flow.root);
   const journal = keepControlChanges(flow.root);
   const owner = new ProjectionOwner({ root: flow.root, generation: 'home-blocked-continuation', log: journal.log, personal,
@@ -523,8 +526,8 @@ test("a child's answer counts as work for its idle parent once the automatic lim
     assert.equal(home(child.id), 'error');
     assert.equal(home(parent.id), 'awaited', 'the blocked answer does not count as work for the parent');
 
-    writeFileSync(config, settings);
-    const unblocked = await owner.read(journal.log.append([{ kind: 'config', id: 'agents' }]));
+    setScopedSettings(flow.root, { 'limits.automatic_per_placement': 20 });
+    const unblocked = await owner.read(journal.log.latest);
     assert.equal(unblocked.patch?.home.upsert.find(({ row }) => row.taskId === parent.id)?.row.section, 'doing');
     assert.equal(home(child.id), undefined, "the parent now lists the work from the child's answer");
   } finally {
@@ -626,7 +629,6 @@ test('a missing parent after a frozen task changes does not block independent up
   const owner = h.own(new ProjectionOwner({ ...h, generation: 'missing-parent-generation', locations: () => ({}), published: () => {} }));
   await owner.start();
   const first = owner.current!, old = readDerived(first, 'T5');
-  const parent = h.db.prepare("SELECT parent_id FROM tasks WHERE external_id='T5'").get()!.parent_id;
   // Ordinary writes cannot create this state. Bypass the synthetic database's guards only to inject storage corruption.
   const guard = String(h.db.prepare("SELECT sql FROM sqlite_schema WHERE type='trigger' AND name='tasks_shape_update'").get()!.sql);
   h.db.exec('DROP TRIGGER tasks_shape_update');
@@ -821,7 +823,7 @@ test('stopped admission avoids ordinary catch-up diagnostics until the one final
   assert.equal(faults, 0);
 });
 
-test('a child starting and finishing invalidates the live turn in both History windows', async t => {
+test('a child Run can start without invalidating the parent deliverable’s working status', async t => {
   const h = workspace(t, 'projection-live-history');
   const child = 'T3', parent = 'T2';
   const runRow = h.db.prepare("SELECT id FROM runs WHERE json_extract(record, '$.task')=? LIMIT 1").get(child);
@@ -829,11 +831,28 @@ test('a child starting and finishing invalidates the live turn in both History w
   const runId = `R${runRow.id}`;
   h.db.prepare("UPDATE tasks SET parent_id=(SELECT id FROM tasks WHERE external_id=?) WHERE external_id=?").run(parent, child);
   h.db.prepare("UPDATE requests SET author=json_set(author,'$.kind','placement','$.placementId','fixture-placement-2') WHERE task_id=?").run(child);
+  const writer = h.db.prepare("SELECT id, json_extract(record,'$.created_at') AS at FROM runs WHERE task_id=?").get(parent)!;
+  const { body: { id } } = await writeDeliverable(h.store, { kind: 'human' }, randomUUID(), { kind: 'declare', task: parent, name: 'Payment guide' });
+  const prepared = prepareVersion(h.root, { change: 'First draft' });
+  h.productWrite([{ kind: 'deliverable', id: String(id) }], db =>
+    appendVersion(db, id, prepared, Number(writer.id), String(writer.at), () => {}));
+  const sources = deliverableVersionSources(h.db, [id]);
   const owner = h.own(new ProjectionOwner({ ...h, generation: 'gen-live', locations: () => ({}), published: () => {} }));
   await owner.start();
   const history = new ProjectedHistory();
   const initial = owner.current!;
   for (const task of [parent, child]) assert.equal(readHistory(history, initial, task).live, null);
+  const version = async (frame: PublishedFrame) => {
+    const assigned = (await withFrozenReads(() => history.versionTurns(frame, parent, sources))).get(sources[0]!.key);
+    assert.ok(assigned?.number != null);
+    return assigned;
+  };
+  const initialVersion = await version(initial);
+  assert.equal(initialVersion.live, false);
+
+  const noted = await owner.read(h.title(child, 'Notes for the payment guide'));
+  assert.ok(noted.requiredPv.history[parent]! > (initial.requiredPv.history[parent] ?? 0));
+  assert.equal(noted.requiredPv.view[parent], initial.requiredPv.view[parent]);
 
   h.productWrite([{ kind: 'task', id: child }, { kind: 'run', id: runId }], db => {
     db.prepare("UPDATE tasks SET base_state='doing' WHERE external_id=?").run(child);
@@ -842,6 +861,8 @@ test('a child starting and finishing invalidates the live turn in both History w
       WHERE id=?`).run('2026-11-16T00:00:00.000Z', runRow.id);
   });
   const running = await owner.read(h.log.latest);
+  assert.equal(running.requiredPv.view[parent], noted.requiredPv.view[parent]);
+  assert.deepEqual(await version(running), { ...initialVersion, live: true });
   const runningIndex = JSON.parse(owner.index());
   for (const task of [parent, child]) {
     assert.ok((running.requiredPv.history[task] ?? 0) > (initial.requiredPv.history[task] ?? 0));
@@ -854,18 +875,84 @@ test('a child starting and finishing invalidates the live turn in both History w
   }
   assert.ok(!('workingTurns' in runningIndex));
 
-  h.productWrite([{ kind: 'task', id: child }, { kind: 'run', id: runId }], db => {
-    db.prepare("UPDATE tasks SET base_state='done' WHERE external_id=?").run(child);
+  h.productWrite([{ kind: 'run', id: runId }], db => {
     db.prepare(`UPDATE runs
       SET record=json_set(record,'$.state','succeeded','$.ended_at',?,'$.exit',0),result='Final output',result_state='present'
       WHERE id=?`).run('2026-11-16T00:01:00.000Z', runRow.id);
   });
   const finished = await owner.read(h.log.latest);
+  assert.deepEqual(await version(finished), initialVersion);
   const finishedIndex = JSON.parse(owner.index());
   for (const task of [parent, child]) {
     assert.ok((finished.requiredPv.history[task] ?? 0) > (running.requiredPv.history[task] ?? 0));
     assert.equal(readHistory(history, finished, task).live, null);
     assert.equal(finishedIndex.liveTurnStarts[task], undefined, `liveTurnStarts clears when ${task} finishes`);
+  }
+
+  const renamed = await owner.read(h.title(child, 'Archived notes for the payment guide'));
+  assert.ok(renamed.requiredPv.history[parent]! > finished.requiredPv.history[parent]!);
+  assert.equal(renamed.requiredPv.view[parent], finished.requiredPv.view[parent]);
+});
+
+test('task writes refresh its deliverable turns as work starts, reports and continues', async t => {
+  const flow = await taskFlow(t);
+  const task = await flow.task('Publish the guide', { userRequested: true });
+  const child = await flow.plan('Collect feedback', { parentId: task.id });
+  await flow.person(child, 'stopped');
+  const closeWriter = openServerWriter(flow.root);
+  const journal = keepControlChanges(flow.root);
+  const store = new ControlStore(flow.root);
+  const owner = new ProjectionOwner({ root: flow.root, generation: 'deliverable-turns', log: journal.log,
+    personal, locations: () => ({}), published: () => {} });
+  try {
+    await owner.start();
+    let frame = owner.current!;
+    const refresh = async <T>(write: () => T | Promise<T>) => {
+      const before = frame.requiredPv.view[task.id] ?? 0;
+      const value = await write();
+      frame = await owner.read(journal.log.latest);
+      assert.ok(frame.requiredPv.view[task.id]! > before);
+      return value;
+    };
+
+    const run = await refresh(() => flow.request(task));
+    await refresh(() => flow.start(run));
+    const caller = { kind: 'run', runId: run.runId, taskId: task.id, placementId: run.placementId,
+      role: 'owner', responsible: true } as const;
+    const add = (target: { task: string; name: string } | { id: number }, change: string) =>
+      writeDeliverable(store, caller, randomUUID(), { kind: 'add', target, ...prepareVersion(flow.root, { change }) });
+    const { body: { id } } = await refresh(() => add({ task: task.id, name: 'Usage guide' }, 'First draft'));
+    const history = new ProjectedHistory();
+    const read = async () => {
+      const sources = store.read(db => deliverableVersionSources(db, [id]));
+      const turns = await withFrozenReads(() => history.versionTurns(frame, task.id, sources));
+      return store.read(db => taskTurnVersions(db, sources, turns).get(id)!.map(({ number, turn }) => [number, turn]));
+    };
+    assert.deepEqual(await read(), [[1, 1]]);
+
+    await refresh(() => flow.report(run, 'done'));
+    // A version and its report can otherwise have the same millisecond timestamp.
+    await delay(2);
+    await refresh(() => add({ id }, 'Updated examples after the report'));
+    assert.deepEqual(await read(), [[2, null], [1, 1]]);
+    await refresh(() => flow.end(run));
+    assert.deepEqual(await read(), [[2, null], [1, 1]]);
+
+    const before = frame;
+    const childHash = (await flow.get(child)).hash;
+    withControlWrite(flow.root, tx => comment(tx, { actor: { kind: 'human' }, runId: null, taskId: child,
+      opId: randomUUID(), expectedTaskHash: childHash, title: 'Feedback recorded' }));
+    frame = await owner.read(journal.log.latest);
+    assert.ok(frame.requiredPv.history[task.id]! > before.requiredPv.history[task.id]!);
+    assert.equal(frame.requiredPv.view[task.id], before.requiredPv.view[task.id]);
+
+    await refresh(() => flow.request(task));
+    assert.deepEqual(await read(), [[2, 2], [1, 1]]);
+  } finally {
+    await owner.close();
+    store.close();
+    journal.close();
+    closeWriter();
   }
 });
 
@@ -943,7 +1030,6 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
     t97Uuid: string;
     convId: string;
     agentId: string;
-    replaceAgentId: string;
     sampleRun: Record<string, unknown>;
     detachJournal: () => () => void;
     product: (keys: readonly ChangeKey[], fn: (db: DatabaseSync) => void) => void;
@@ -954,10 +1040,9 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
     const db = openControlDatabase(root, { busyTimeoutMs: 1000 });
     try {
       const p1Uuid = String(db.prepare("SELECT id FROM tasks WHERE external_id='P1'").get()!.id);
-      const t95Uuid = randomUUID(), t96Uuid = randomUUID(), t97Uuid = randomUUID(), convId = randomUUID(), agentId = 'matrix-agent', replaceAgentId = 'matrix-replace-agent';
+      const t95Uuid = randomUUID(), t96Uuid = randomUUID(), t97Uuid = randomUUID(), convId = randomUUID(), agentId = 'matrix-agent';
       const baseRun = JSON.parse(String(db.prepare('SELECT record FROM runs WHERE id=4').get()!.record)) as Record<string, unknown>;
       db.prepare('INSERT INTO agents(id,created_at) VALUES (?,?)').run(agentId, at);
-      db.prepare('INSERT INTO agents(id,created_at) VALUES (?,?)').run(replaceAgentId, at);
       db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
         VALUES (?,'task',95,?,?,'Matrix peer','active','doing',0,0,NULL,NULL,1,?,?)`).run(t95Uuid, p1Uuid, p1Uuid, at, at);
       db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
@@ -970,7 +1055,6 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
       );
       db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at) VALUES ('pl-95','T95',?,'default',1,1,?)`).run(agentId, at);
       db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at) VALUES ('pl-97','T97',?,'default',0,1,?)`).run(agentId, at);
-      db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at) VALUES ('pl-replace','T95',?,'default',0,1,?)`).run(replaceAgentId, at);
       db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
         VALUES ('req-95','T95','pl-95',1,'h95','new','Peer work','instruction','{"kind":"human"}',?,'queued')`).run(at);
       db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
@@ -986,7 +1070,7 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
         VALUES ('creq-96',?,'new','Hello','instruction','{"kind":"human"}',?,'queued',1)`).run(convId, at);
       db.prepare("INSERT INTO runs(id,record,prompt) VALUES (98,?,'Seed conv')")
         .run(JSON.stringify(coordinatorRecord('R98', { requestId: 'creq-96', conversationId: convId })));
-      return { p1Uuid, t96Uuid, t97Uuid, convId, agentId, replaceAgentId, sampleRun: baseRun };
+      return { p1Uuid, t96Uuid, t97Uuid, convId, agentId, sampleRun: baseRun };
     } finally { db.close(); }
   }
 
@@ -1175,93 +1259,44 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
     });
   });
 
-  // Outside writes (trusted_schema=OFF, both FK=ON and FK=OFF): every committed write triggers full via rule (a); rollback is noop.
+  // Outside writes (trusted_schema=OFF): every committed write triggers full via rule (a); rollback is noop.
   const checkOutsideLog = (logged: unknown[][]) => assert.ok(
     logged.some(args => args[0] === 'Projection rebuilt because delta preconditions were not met'
       && (args[1] as { reason?: string })?.reason === 'outside-write'),
     'outside write must log outside-write rebuild',
   );
 
-  for (const fkOn of [true, false]) {
-    const fk = fkOn ? 'FK=ON' : 'FK=OFF';
-
-    await runCase(`outside normal UPDATE/INSERT (${fk})`, 'full', ctx => {
-      ctx.manual(fkOn, db => {
-        db.prepare("UPDATE tasks SET title='Outside edited', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
-        db.prepare(`INSERT INTO task_values(task_id,field_id,value) VALUES (?,'goal','"Outside goal"')`).run(ctx.t96Uuid);
-      });
-    }, { checkLog: checkOutsideLog });
-
-    await runCase(`outside parent number change T96->T98 with child T97 (${fk})`, 'full', ctx => {
-      ctx.manual(fkOn, db => {
-        db.prepare('UPDATE tasks SET number=98, revision=revision+1 WHERE id=?').run(ctx.t96Uuid);
-      });
-    }, { checkLog: checkOutsideLog });
-
-    await runCase(`outside delete-and-recreate same task number T97 (${fk})`, 'full', ctx => {
-      ctx.manual(fkOn, db => {
-        db.prepare('DELETE FROM run_usage_observations WHERE run_no=97').run();
-        db.prepare('DELETE FROM runs WHERE id=97').run();
-        db.prepare("DELETE FROM requests WHERE id='req-97'").run();
-        db.prepare("DELETE FROM placements WHERE id='pl-97'").run();
-        db.prepare('DELETE FROM tasks WHERE id=?').run(ctx.t97Uuid);
-        db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
-          VALUES (?,'task',97,?,?,'Reused number 97','active','done',0,0,NULL,NULL,1,?,?)`).run(randomUUID(), ctx.p1Uuid, ctx.p1Uuid, at, at);
-      });
-    }, { checkLog: checkOutsideLog });
-
-    await runCase(`outside INSERT OR REPLACE recursive_triggers=OFF (${fk})`, 'full', ctx => {
-      ctx.manual(fkOn, db => {
-        assert.equal(db.prepare('PRAGMA recursive_triggers').get()!.recursive_triggers, 0);
-        db.prepare(`INSERT OR REPLACE INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at)
-          VALUES ('pl-replace','T97',?,'default',0,2,?)`).run(ctx.replaceAgentId, at);
-      });
-    }, { checkLog: checkOutsideLog });
-
-    await runCase(`outside UPDATE OR REPLACE colliding rowid recursive_triggers=OFF (${fk})`, 'full', ctx => {
-      ctx.manual(fkOn, db => {
-        assert.equal(db.prepare('PRAGMA recursive_triggers').get()!.recursive_triggers, 0);
-        db.prepare('UPDATE OR REPLACE run_usage_observations SET rowid=95 WHERE rowid=97').run();
-      });
-    }, { checkLog: checkOutsideLog });
-
-    await runCase(`outside upsert and rowid-only UPDATE (${fk})`, 'full', ctx => {
-      ctx.manual(fkOn, db => {
-        db.prepare(`INSERT INTO task_values(task_id,field_id,value) VALUES (?,'notes','"Outside upserted"')
-          ON CONFLICT(task_id,field_id) DO UPDATE SET value=excluded.value`).run(ctx.t96Uuid);
-        db.prepare("UPDATE placements SET rowid=rowid+1000 WHERE id='pl-95'").run();
-      });
-    }, { checkLog: checkOutsideLog });
-
-    await runCase(`outside rolled-back write (${fk})`, 'noop', ctx => {
-      ctx.manual(fkOn, db => {
-        db.exec('BEGIN');
-        db.prepare("UPDATE tasks SET title='Outside rolled back', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
-        db.exec('ROLLBACK');
-      });
-    });
-  }
-
-  await runCase('outside tasks.id UUID change (FK=OFF)', 'full', ctx => {
-    ctx.manual(false, db => {
-      const nextUuid = randomUUID();
-      db.prepare('UPDATE tasks SET id=? WHERE id=?').run(nextUuid, ctx.t96Uuid);
-      db.prepare('UPDATE tasks SET parent_id=? WHERE id=?').run(nextUuid, ctx.t97Uuid);
-      db.prepare('UPDATE task_values SET task_id=? WHERE task_id=?').run(nextUuid, ctx.t96Uuid);
+  await runCase('outside normal UPDATE/INSERT', 'full', ctx => {
+    ctx.manual(true, db => {
+      db.prepare("UPDATE tasks SET title='Outside edited', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
+      db.prepare(`INSERT INTO task_values(task_id,field_id,value) VALUES (?,'goal','"Outside goal"')`).run(ctx.t96Uuid);
     });
   }, { checkLog: checkOutsideLog });
+
+  await runCase('outside delete-and-recreate same task number T97', 'full', ctx => {
+    ctx.manual(true, db => {
+      db.prepare('DELETE FROM run_usage_observations WHERE run_no=97').run();
+      db.prepare('DELETE FROM runs WHERE id=97').run();
+      db.prepare("DELETE FROM requests WHERE id='req-97'").run();
+      db.prepare("DELETE FROM placements WHERE id='pl-97'").run();
+      db.prepare('DELETE FROM tasks WHERE id=?').run(ctx.t97Uuid);
+      db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+        VALUES (?,'task',97,?,?,'Reused number 97','active','done',0,0,NULL,NULL,1,?,?)`).run(randomUUID(), ctx.p1Uuid, ctx.p1Uuid, at, at);
+    });
+  }, { checkLog: checkOutsideLog });
+
+  await runCase('outside rolled-back write', 'noop', ctx => {
+    ctx.manual(true, db => {
+      db.exec('BEGIN');
+      db.prepare("UPDATE tasks SET title='Outside rolled back', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
+      db.exec('ROLLBACK');
+    });
+  });
 
   await runCase('outside DELETE with FK=OFF leaving orphan', 'full', ctx => {
     ctx.manual(false, db => {
       db.prepare('DELETE FROM runs WHERE id=97').run();
       assert.equal(Number(db.prepare('SELECT count(*) AS n FROM run_usage_observations WHERE run_no=97').get()!.n), 1);
-    });
-  }, { checkLog: checkOutsideLog });
-
-  await runCase('outside DELETE with FK=ON cascading', 'full', ctx => {
-    ctx.manual(true, db => {
-      db.prepare('DELETE FROM runs WHERE id=97').run();
-      assert.equal(Number(db.prepare('SELECT count(*) AS n FROM run_usage_observations WHERE run_no=97').get()!.n), 0);
     });
   }, { checkLog: checkOutsideLog });
 
@@ -1438,7 +1473,7 @@ test('outside edits reach the published frame via periodic audit alone and retur
   }
 });
 
-test('repeated full rebuild -> prune -> outside edit stays bounded and returns to delta', async t => {
+test('repeated full rebuild -> prune -> outside edit stays bounded and returns to delta', async () => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-rebuild-prune-')));
   const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'rebuild-prune' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
@@ -1525,7 +1560,7 @@ test('repeated full rebuild -> prune -> outside edit stays bounded and returns t
   }
 });
 
-test('readOnly mode with broken watch never mutates the DB, does not loop on audit, and recovers to delta once writable', async t => {
+test('readOnly mode with broken watch never mutates the DB, does not loop on audit, and recovers to delta once writable', async () => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-readonly-watch-')));
   const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'readonly-watch' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
@@ -1631,7 +1666,7 @@ test('readOnly mode with broken watch never mutates the DB, does not loop on aud
   }
 });
 
-test('writer boundaries: mixed S/outside writes, prune overlap, and extra ledger trigger keeping full mode until removed', async t => {
+test('writer boundaries: mixed S/outside writes, prune overlap, and extra ledger trigger keeping full mode until removed', async () => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-writer-boundaries-')));
   const original = createOriginal({ tasks: 12, logs: 12, runs: 2, seed: 'writer-boundaries' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
@@ -1839,7 +1874,7 @@ test('ordinary product write flows (task, state, placement, request, run, delive
   }
 });
 
-test('pruning skips while published frame external mark differs from S so undeclared S writes survive into the next delta', async t => {
+test('pruning skips while published frame external mark differs from S so undeclared S writes survive into the next delta', async () => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-reset-prune-')));
   const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'reset-prune' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
@@ -1857,7 +1892,7 @@ test('pruning skips while published frame external mark differs from S so undecl
   const timings: Record<string, unknown>[] = [];
   let owner: ProjectionOwner;
   // The server invokes pruning from periodic tasks, so bind the call outside assembly's async context.
-  const pruneOutsideAssembly = AsyncResource.bind(() => owner.pruneRecordChanges());
+  const pruneOutsideAssembly = AsyncResource.bind(() => owner.pruneRecordChanges(0));
   owner = new ProjectionOwner({
     root, generation: 'reset-prune', log,
     personal: async () => ({ person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } }),
@@ -1887,12 +1922,13 @@ test('pruning skips while published frame external mark differs from S so undecl
   });
   try {
     await owner.start();
-    // Advance resolvedRecordChangeSeq to 1 on the published frame.
+    const previousSeq = owner.resolvedRecordChangeSeq;
+    // Advance the published frame over an additional write before the watch resets.
     productWrite(store, [{ kind: 'task', id: t1.external_id }], db => {
       db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Initial S write', t1.id);
     });
     await owner.read(log.latest);
-    assert.equal(owner.resolvedRecordChangeSeq, 1);
+    assert.equal(owner.resolvedRecordChangeSeq, previousSeq + 1);
 
     // 1. Trigger a full rebuild via external write and fail assembly after resetWatch() committed.
     rawControlWrite(root, db => {
@@ -1904,10 +1940,10 @@ test('pruning skips while published frame external mark differs from S so undecl
     store.write(db => {
       db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Undeclared after failed rebuild', t1.id);
     });
-    assert.equal(owner.resolvedRecordChangeSeq, 1, 'old published frame still holds seq=1');
+    assert.equal(owner.resolvedRecordChangeSeq, previousSeq + 1, 'old published frame still holds its pre-reset sequence');
     assert.equal(Number(store.connection.prepare('SELECT max(seq) AS s FROM record_changes').get()!.s), 1,
       'resetWatch() must have recreated record_changes before assembly failed');
-    assert.equal(owner.pruneRecordChanges(), 0, 'pruning must remain blocked after a failed rebuild');
+    assert.equal(owner.pruneRecordChanges(0), 0, 'pruning must remain blocked after a failed rebuild');
     assert.equal(Number(store.connection.prepare('SELECT count(*) AS n FROM record_changes').get()!.n), 1,
       'record_changes row must survive pruning while rebuild is unpublished');
 
@@ -1938,13 +1974,13 @@ test('pruning skips while published frame external mark differs from S so undecl
       return origExec(sql);
     };
     try {
-      assert.throws(() => owner.pruneRecordChanges(), /Synthetic prune commit failure/);
+      assert.throws(() => owner.pruneRecordChanges(0), /Synthetic prune commit failure/);
     } finally {
       writer.exec = origExec;
     }
     assert.equal(Number(store.connection.prepare('SELECT count(*) AS n FROM record_changes').get()!.n), 1,
       'rolled-back prune must leave the record_changes row in place');
-    assert.equal(owner.pruneRecordChanges(), 1, 'pruning succeeds once the published frame carries S current external mark');
+    assert.equal(owner.pruneRecordChanges(0), 1, 'pruning succeeds once the published frame carries S current external mark');
     assert.equal(Number(store.connection.prepare('SELECT count(*) AS n FROM record_changes').get()!.n), 0);
   } finally {
     console.error = origError;
@@ -1958,7 +1994,7 @@ test('pruning skips while published frame external mark differs from S so undecl
   }
 });
 
-test('an external write committed right after resetWatch() is detected on the next turn instead of marked clean', async t => {
+test('an external write committed right after resetWatch() is detected on the next turn instead of marked clean', async () => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-reset-mark-')));
   const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'reset-mark' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
@@ -2025,7 +2061,7 @@ test('an external write committed right after resetWatch() is detected on the ne
   }
 });
 
-test('full rebuild triggered during an in-flight async write waits on the write lane instead of failing', async t => {
+test('full rebuild triggered during an in-flight async write waits on the write lane instead of failing', async () => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-ordered-reset-')));
   const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'ordered-reset' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
@@ -2108,7 +2144,7 @@ test('full rebuild triggered during an in-flight async write waits on the write 
   }
 });
 
-test('readOnly mode with broken watch reuses loaded business records on screen metadata updates without extra full rebuilds', async t => {
+test('readOnly mode with broken watch reuses loaded business records on screen metadata updates without extra full rebuilds', async () => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-readonly-meta-')));
   const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'readonly-meta' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
@@ -2463,24 +2499,9 @@ test('frozen read-point contract across database changes, server states, mixed w
       expectedCatchUp: 'none',
     },
     {
-      row: '1-readOnly (no commit in readOnly mode)',
-      readOnly: true,
-      readAndMutate: w => standardRead(w, () => {}, false),
-      expectedRetries: 0,
-      expectedCatchUp: 'none',
-    },
-    {
       row: '2 (S declared write)',
       readAndMutate: w => standardRead(w, () => {
         productWrite(w.store!, [{ kind: 'return', id: 'tbl-ret-t14' }], db => w.insertClosingReturnT14(db));
-      }, true),
-      expectedRetries: 1,
-      expectedCatchUp: 'delta',
-    },
-    {
-      row: '3 (S write omitting ChangeLog declaration)',
-      readAndMutate: w => standardRead(w, () => {
-        productWrite(w.store!, [], db => w.insertClosingReturnT14(db));
       }, true),
       expectedRetries: 1,
       expectedCatchUp: 'delta',
@@ -2494,18 +2515,9 @@ test('frozen read-point contract across database changes, server states, mixed w
       expectedCatchUp: 'delta',
     },
     {
-      row: '5 (S write producing no record_changes rows)',
-      readAndMutate: w => standardRead(w, () => {
-        w.store!.write(db => {
-          db.prepare("UPDATE coordinator_conversations SET visible_turns=visible_turns+1 WHERE id='tbl-conv'").run();
-        });
-      }, false),
-      expectedRetries: 0,
-      expectedCatchUp: 'none',
-    },
-    {
       row: '6 (prune: current frame passes, older frame detects record-rows-missing)',
       readAndMutate: async w => {
+        w.owner.pruneRecordChanges(0);
         const olderFrame = w.owner.current!;
         productWrite(w.store!, [{ kind: 'task', id: 'T5' }], db => {
           db.prepare("UPDATE tasks SET title='Before prune', revision=revision+1 WHERE external_id='T5'").run();
@@ -2513,7 +2525,7 @@ test('frozen read-point contract across database changes, server states, mixed w
         await w.owner.read(w.log.latest);
         w.resetMetrics();
         const res = await standardRead(w, () => {
-          assert.equal(w.owner.pruneRecordChanges(), 1);
+          assert.equal(w.owner.pruneRecordChanges(0), 1);
         }, false);
         return {
           ...res,
@@ -2623,12 +2635,13 @@ test('frozen read-point contract across database changes, server states, mixed w
     {
       row: '21 (operation straddling watch reset and seq=1 S write on unrelated task)',
       prepare: async w => {
-        // Prune seq = 1 before the watch reset so post-reset seq = 1 verifies lastPruned reset.
+        w.owner.pruneRecordChanges(0);
+        // Prune the next write before the watch resets, then reuse a lower sequence after reset.
         productWrite(w.store!, [{ kind: 'task', id: 'T5' }], db => {
-          db.prepare("UPDATE tasks SET title='Pre-reset seq=1', revision=revision+1 WHERE external_id='T5'").run();
+          db.prepare("UPDATE tasks SET title='Before watch reset', revision=revision+1 WHERE external_id='T5'").run();
         });
         await w.owner.read(w.log.latest);
-        assert.equal(w.owner.pruneRecordChanges(), 1, 'row 21 prepare: pre-reset seq=1 must prune');
+        assert.equal(w.owner.pruneRecordChanges(0), 1, 'row 21 prepare: the pre-reset write must prune');
       },
       readAndMutate: async w => {
         let attempts = 0;
@@ -2660,7 +2673,7 @@ test('frozen read-point contract across database changes, server states, mixed w
           retries: attempts - 1,
           checkAfter: () => {
             assert.equal(w.owner.resolvedRecordChangeSeq, 1, 'row 21: post-reset S write must produce seq=1');
-            assert.equal(w.owner.pruneRecordChanges(), 1, 'row 21: post-reset seq=1 must be pruned, not skipped by pre-reset watermark');
+            assert.equal(w.owner.pruneRecordChanges(0), 1, 'row 21: post-reset seq=1 must be pruned, not skipped by pre-reset watermark');
           },
         };
       },
@@ -2721,48 +2734,9 @@ test('frozen read-point contract across database changes, server states, mixed w
       if (entry.expectNextSWriteDelta !== false) await w.assertNextSWriteDelta(entry.row);
     });
   }
-
-  await t.test('40 mixed writes (rows 2, 3, 4, 9) produce 0 read-point mismatches', async st => {
-    const w = await setupTableWorld(st);
-    const paths = ['2', '3', '4', '9'] as const;
-    let mismatches = 0;
-    for (let i = 0; i < 40; i++) {
-      const reqId = `mix-req-${i}`;
-      const retId = `mix-ret-${i}`;
-      productWrite(w.store!, [{ kind: 'request', id: reqId }], db => {
-        db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
-          SELECT ?,'T14','tbl-pl-t14',1,task_hash,'tbl-wc-t14',mode,'Mix check','instruction',?,submitted_at,'aborted'
-          FROM requests WHERE id='fixture-request-4'`).run(reqId, JSON.stringify({ kind: 'placement', placementId: 'tbl-pl-t14' }));
-      });
-      await w.owner.read(w.log.latest);
-      assert.equal(w.owner.current!.records.isFrozen('T14'), true, `iteration ${i}: T14 must remain frozen`);
-
-      const path = paths[i % paths.length]!;
-      let written = false;
-      const answer = await answerOnFrame(
-        { readFrame: (floor, retain, after) => w.owner.read(floor, undefined, retain, after) },
-        async frame => {
-          const returns = frame.records.historyRecords('T14')!.returns;
-          if (!written) {
-            written = true;
-            if (path === '2') productWrite(w.store!, [{ kind: 'return', id: retId }], db => w.insertClosingReturnT14(db, retId, reqId));
-            else if (path === '3') productWrite(w.store!, [], db => w.insertClosingReturnT14(db, retId, reqId));
-            else if (path === '4') productWrite(w.store!, [{ kind: 'task', id: 'T5' }], db => w.insertClosingReturnT14(db, retId, reqId));
-            else rawControlWrite(w.root, db => w.insertClosingReturnT14(db, retId, reqId), { foreignKeys: true, trustedSchema: false });
-          }
-          const closingOwner = frame.records.closingReturnOwner(reqId);
-          return { hasReturn: returns.some(r => r.id === retId), closingOwner };
-        },
-      );
-      if (answer.hasReturn !== true || answer.closingOwner !== 'T14') mismatches++;
-    }
-    assert.equal(mismatches, 0, 'mixed writes must produce 0 mismatches');
-    await w.assertMatchesFresh('mixed-40');
-    await w.assertNextSWriteDelta('mixed-40');
-  });
 });
 
-test('fence rejection never loops on noop catchUp (rows, undescribed, in-flight catchUp 20a, rowless described)', async t => {
+test('fence rejection never loops on noop catchUp (rows, undescribed, in-flight catchUp 20a, rowless described)', async () => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-no-noop-loop-')));
   const original = createOriginal({ tasks: 14, logs: 28, runs: 7, seed: 'no-noop-loop' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;

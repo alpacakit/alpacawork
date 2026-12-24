@@ -17,7 +17,8 @@ export type ScheduleShape =
   | { kind: "weekdays"; times: Clock[] }
   | { kind: "weekends"; times: Clock[] }
   | { kind: "weekly"; days: number[]; times: Clock[] }
-  | { kind: "monthly"; day: number; times: Clock[] }
+  | { kind: "monthly"; days: number[]; times: Clock[] }
+  | { kind: "yearly"; dates: { month: number; day: number }[]; times: Clock[] }
   | { kind: "everyMinutes"; minutes: number }
   | { kind: "hourly"; minute: number }
   | { kind: "everyHours"; hours: number; minute: number }
@@ -49,12 +50,25 @@ function weekDays(field: string): number[] | null {
 }
 const sameDays = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((day, at) => day === b[at]);
 
+const MONTH_NAMES = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+/** The longest each month gets (February in a leap year). */
+const MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+/** The months a comma list names, by number or three-letter name; null when any part is not one. */
+function monthsOf(field: string): number[] | null {
+  const months = field.split(",").map(part => {
+    const named = MONTH_NAMES.indexOf(part.toUpperCase());
+    return named >= 0 ? named + 1 : number(part, 12);
+  });
+  return months.every(month => month !== null && month >= 1) ? [...new Set(months as number[])].sort((a, b) => a - b) : null;
+}
+
 /** The shape of a five-field cron (minute, hour, day of month, month, day of week). */
 export function scheduleShape(cron: string): ScheduleShape {
   const fields = cron.trim().split(/\s+/);
   if (fields.length !== 5) return { kind: "custom" };
   const [minute, hour, dayOfMonth, month, dayOfWeek] = fields as [string, string, string, string, string];
-  if (month !== "*") return { kind: "custom" };
+  // A month narrows only a day of the month ("every 29 February"); other uses of it have no words.
+  if (month !== "*" && (dayOfMonth === "*" || dayOfWeek !== "*")) return { kind: "custom" };
   const every = /^\*\/(\d+)$/;
   if (hour === "*" && dayOfMonth === "*" && dayOfWeek === "*") {
     const step = every.exec(minute);
@@ -74,8 +88,13 @@ export function scheduleShape(cron: string): ScheduleShape {
   const times = hours.flatMap(at => minutes.map(m => ({ hour: at, minute: m })));
   if (dayOfMonth === "*" && dayOfWeek === "*") return { kind: "daily", times };
   if (dayOfWeek === "*") {
-    const day = number(dayOfMonth, 31);
-    return day !== null && day >= 1 ? { kind: "monthly", day, times } : { kind: "custom" };
+    const days = numbers(dayOfMonth, 31);
+    if (!days || days.includes(0)) return { kind: "custom" };
+    if (month === "*") return { kind: "monthly", days, times };
+    const months = monthsOf(month);
+    // A date no calendar has (30 February) never runs: leave the expression to say so.
+    if (!months || months.some(at => days.some(day => day > MONTH_DAYS[at - 1]!))) return { kind: "custom" };
+    return { kind: "yearly", dates: months.flatMap(at => days.map(day => ({ month: at, day }))), times };
   }
   if (dayOfMonth !== "*") return { kind: "custom" };
   const days = weekDays(dayOfWeek);

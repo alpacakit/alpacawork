@@ -10,6 +10,8 @@
     "conversationNone": "No handover or compaction"
   },
   "deliverable": {
+    "afterReport": "Added after the report",
+    "beforeTurns": "Deliverables before these turns",
     "history": "Version history",
     "older": "Show earlier versions",
     "import": "Imported on migration",
@@ -20,9 +22,22 @@
     "compareWhole": "Compare whole",
     "readFailed": "Could not load the deliverable",
     "compareFailed": "Could not load the comparison with version {{n}}",
-    "production": "Creation info",
+    "info": "Information",
+    "gitPr": "PR",
+    "gitCommit": "Commit",
+    "gitOpen": "Open diff in a tab",
+    "gitUnavailable": "There is no diff available for this version.",
+    "itemList": "Deliverable items",
+    "itemTotal_one": "{{count}} item",
+    "itemTotal_other": "{{count}} items",
+    "itemSearch": "Filter items by name",
+    "itemSearchClear": "Clear filter",
+    "itemNoMatch": "No matching items",
+    "previousItem": "Previous item",
+    "nextItem": "Next item",
     "open": "Open",
     "openInTab": "Open in a tab",
+    "openHtmlTab": "Open HTML in a maximized tab",
     "openMaximized": "Open maximized",
     "shownInTab": "Open in tab",
     "latest": "Latest: Version {{n}}",
@@ -61,7 +76,12 @@
     "restartPromptReason": "Reason for restarting: ",
     "allVersions": "All",
     "verdictOnly": "With verdicts",
-    "hourBucket": "{{hour}}:00",
+    "intermediateVersions_one": "{{count}} intermediate version",
+    "intermediateVersions_other": "{{count}} intermediate versions",
+    "itemTurnBase": "Compared with version {{version}} of turn {{turn}}",
+    "itemTurnCounts": "Changed {{changed}} · New {{added}}",
+    "itemChanged": "Changed",
+    "itemAdded": "New",
     "viewingPastVerdict": "Viewing past verdict (#{{n}} {{what}})",
     "viewingPastState": "Viewing an earlier state ({{state}})",
     "latestVerdict": "Latest: #{{n}} {{what}}",
@@ -69,7 +89,8 @@
     "comparePrevious": "Previous (Version {{n}})",
     "compareInitial": "Initial (Version 1)",
     "subjects": "Checked deliverables",
-    "thumbnails": "Thumbnails"
+    "thumbnails": "Thumbnails",
+    "none": "No deliverables"
   },
   "answer": {
     "chosen": "Chosen",
@@ -127,11 +148,20 @@
     "unreadable": "This file's character encoding could not be recognized, so it is not shown as a table."
   },
   "diff": {
+    "added": "Added",
+    "collapseLines": "Show less",
     "copied": "Copied",
     "deleted": "Deleted",
     "line": "Line {{line}}",
     "new": "New",
-    "renamed": "Renamed"
+    "removed": "Removed",
+    "renamed": "Renamed",
+    "showChangesOnly": "Changes only",
+    "showFull": "Show full text",
+    "showMoreLines_one": "Show {{count}} more line",
+    "showMoreLines_other": "Show {{count}} more lines",
+    "showUnchangedLines_one": "Show {{count}} unchanged line",
+    "showUnchangedLines_other": "Show {{count}} unchanged lines"
   },
   "diffCard": {
     "binary": "binary",
@@ -160,25 +190,14 @@
     "unreadable": "Could not read the diff: {{name}}"
   },
   "entries": {
-    "after": "Waits for",
-    "context": "Context",
-    "count_one": "{{count}}",
-    "count_other": "{{count}}",
     "dependencies": "Dependencies",
-    "files": "Files",
-    "history": "History",
-    "stats": "Figures",
-    "waiters": "Followed by"
+    "history": "History"
   },
   "family": {
-    "close": "Close the task tree",
-    "count_one": "{{count}} task",
-    "count_other": "{{count}} tasks",
     "deep_one": "{{count}} level down",
     "deep_other": "{{count}} levels down",
     "entry": "Task tree",
     "fold": "Collapse tasks under {{title}}",
-    "height": "Height of the task tree",
     "here": "Current",
     "more_one": "Show {{count}} more",
     "more_other": "Show {{count}} more",
@@ -186,7 +205,6 @@
     "rowDeep_other": ", {{count}} levels down",
     "rowHere": ", current",
     "rowName": "{{id}} {{title}}, {{state}}",
-    "title": "Task tree",
     "tree": "Task tree of {{title}}",
     "unfold": "Expand tasks under {{title}}"
   },
@@ -240,10 +258,6 @@
       "stopped_before_start": "Stopped before it began.",
       "timeout": "The time limit was reached. Work remains unfinished.",
       "unknown": "No stop reason was recorded."
-    },
-    "waiting": {
-      "held": "On hold",
-      "review": "$t(ui:state.waitingReview)"
     }
   },
   "image": {
@@ -313,7 +327,6 @@
     "stopped": "Stop"
   },
   "order": {
-    "alsoWaits": "Also waits for {{ids}}",
     "history": {
       "cleared": "Start order cleared",
       "previous": "Previously: {{ids}}",
@@ -327,14 +340,8 @@
       "waitMore_one": "Waits for {{id}} and {{count}} more",
       "waitMore_other": "Waits for {{id}} and {{count}} more"
     },
-    "onlyThis": "Waits only for this task",
     "runEnding": "waiting for its run to end",
     "separator": ", ",
-    "startedLead": "This task started after the following tasks",
-    "stuck": {
-      "error": "{{id}} stopped with an error. The wait ends once it is fixed and marked done or stopped, and its runs have ended.",
-      "held": "{{id}} is on hold. The wait ends once the hold is removed and the task is marked done or stopped, and its runs have ended."
-    },
     "tip": "What this task waits for",
     "waitedTip": "What waits for this task"
   },
@@ -358,8 +365,7 @@
     "updatedAt": "Updated {{time}}"
   },
   "reader": {
-    "label": "Full text of the task",
-    "resize": "Details width (left and right arrow keys)"
+    "label": "Full text of the task"
   },
   "readerHeader": {
     "back": "Back",
@@ -543,13 +549,6 @@
     "and": ", ",
     "anew": "Started a new conversation",
     "answerNotReceived": "Not received yet",
-    "asked": {
-      "none": "Request"
-    },
-    "askedAgain": {
-      "none": "<b>Fix requested</b>"
-    },
-    "askedFrom": "From",
     "because": {
       "another_ai": " (another AI took over)",
       "asked": " (on request)",
@@ -559,20 +558,9 @@
       "unresumable": " (could not continue the previous one)"
     },
     "checklist": {
-      "afterThis": "After this request",
-      "clean": "no uncommitted changes",
-      "commit": "commit {{commit}}",
-      "dirty": "uncommitted changes",
-      "dirtyUnknown": "uncommitted changes unknown",
-      "event": {
-        "added": "Added to the checklist",
-        "excluded": "Excluded",
-        "reopened": "Reopened"
-      },
-      "excluded": "Excluded {{n}}",
-      "exit": "exit code {{code}}",
+      "workTimeNote": "Also includes work other than checks",
+      "took": "Time spent checking",
       "follows": "Follows global {{check}}",
-      "heading": "Checklist",
       "how": {
         "review": "Review by another AI",
         "self": "Self-check by working AI",
@@ -582,11 +570,7 @@
       "skillsLabel": "Skills read by AI",
       "made": "Only for this task",
       "ng": "Failed {{n}}",
-      "noCommit": "commit unknown",
-      "nth": "Result {{n}}: {{what}}",
-      "ok": "Passed {{ok}}/{{total}}",
       "pass": "Pass criteria",
-      "passedBefore": "Passed before this request ({{n}})",
       "reasonLabel": "Exclusion reason",
       "source": {
         "catalog": "Registered check {{check}}",
@@ -604,49 +588,15 @@
         "unchecked": "Not checked yet"
       },
       "timeline": {
-        "bodyUnknown": "Text not recorded",
-        "heading": "Inspection timeline",
-        "newestFirst": "Newest first",
         "nthResult": "#{{n}} {{what}}",
-        "oldestFirst": "Oldest first",
-        "relation": {
-          "answer": "Answer",
-          "member_request": "Request",
-          "parent_request": "Parent request",
-          "run_request": "Instruction"
-        },
-        "runStart": "Run started",
-        "show": "Show",
-        "source": "Source",
-        "sourceUnknown": "Source unavailable",
-        "unread": "Could not load extra timeline records (check results are still shown)",
-        "unreadBody": "Could not load the full text",
-        "countResults_one": "{{count}} result",
-        "countResults_other": "{{count}} results",
-        "countSaid_one": "{{count}} message",
-        "countSaid_other": "{{count}} messages",
-        "countRuns_one": "{{count}} run",
-        "countRuns_other": "{{count}} runs",
-        "gapBefore": "Leading to #{{n}}",
-        "gapBeforeEvent": "Leading to “{{what}}”",
-        "gapAfter": "Since then",
-        "gapAll": "So far"
+        "unread": "Could not load extra timeline records (check results are still shown)"
       },
-      "times": "{{what}} ×{{n}}",
       "title": "Checks for this request",
-      "tries": "Results",
       "turn": {
-        "none": "All checks passed before this request",
         "ok": "Passed {{n}}"
       },
       "unchecked": "Not checked yet {{n}}",
       "unread": "Could not load the checklist",
-      "via": {
-        "api": "Reported by the AI (API)",
-        "migration": "Carried over from done conditions",
-        "result": "Reported by the AI",
-        "test": "Ran the test"
-      },
       "turnView": {
         "targetSection": "↻ Resolve / recheck ({{n}})",
         "addedSection": "+ Added ({{n}})",
@@ -666,8 +616,9 @@
         "checksLabel_other": "{{count}} checks",
         "currentTurn": "In progress",
         "noReport": "No report",
+        "olderTurns": "Earlier turns",
         "loadOlder": "Load older turns",
-        "earlier": "Earlier passed items ({{n}})",
+        "earlier": "Earlier passed items",
         "openCheck": "Open details for {{id}}"
       },
       "taskOnly": "Task only",
@@ -689,7 +640,6 @@
       "failed": "Ended with an error",
       "interrupted": "Ended before completion",
       "leftSentBack": "Ended while sent back",
-      "reported": "Reported",
       "sentBack": "Sent back again",
       "working": "Fixing"
     },
@@ -814,11 +764,7 @@
     "placedFor": "Why {{model}}:",
     "placedWhy": "Why this model:",
     "reason": "Reason:",
-    "reported": {
-      "none": "Reported the result"
-    },
     "requestAnswer": "Answered the question “{{title}}”",
-    "requestAt": "Request at {{at}}",
     "responsible": {
       "released": "Owner released",
       "replaced": "Owner changed"
@@ -888,6 +834,7 @@
       "to": "Request sent to {{task}}"
     },
     "stats": {
+      "checksUnrecorded": "No time recorded:",
       "cacheRead": "Cache read",
       "cacheWrite": "Cache write",
       "ended": "Work time and Run counts include active Runs. Tokens, skills, and MCP count finished Runs only.",
@@ -958,18 +905,30 @@
       "onCompletion": "On the completion report",
       "question": "Question “{{title}}”"
     },
-    "whole": {
-      "report": "Full report",
-      "request": "Full request"
-    },
     "within": " ({{what}})",
     "work": "Work details",
     "workUnread": "Could not load work details",
-    "you": "you"
+    "you": "you",
+    "legend": {
+      "label": "About the agents, lines and symbols",
+      "seats": "Agents",
+      "lines": "Lines and symbols",
+      "working": "Time at work",
+      "waiting": "Time waiting",
+      "compacted": "Conversation compacted",
+      "anew": "Started in a new conversation",
+      "live": "Still working",
+      "handover": "Handed over a request, an answer and the like",
+      "report": "Reported",
+      "question": "Asked a question",
+      "record": "Left a record or a decision",
+      "failed": "Error or stopped"
+    }
   },
   "viewer": {
     "collapsePanel": "Collapse panel",
     "binary": "Not a text file, so it cannot be opened",
+    "browser": "Browser",
     "cannotOpen": "This file cannot be opened",
     "close": "Close (Esc)",
     "copy": "Copy",
@@ -980,6 +939,7 @@
     "inGitFolder": "Inside git's own folder, so it cannot be opened",
     "label": "Diff and files",
     "missing": "No such file",
+    "openInBrowser": "Open in browser",
     "outside": "Outside the project's registered working folder, so it cannot be opened",
     "rendered": "Rendered",
     "shared": "Shares its contents with another location, so it cannot be opened",

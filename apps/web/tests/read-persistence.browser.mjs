@@ -21,7 +21,7 @@ const view = taskProjectedViewSchema.parse({ ...source, task, row: viewRow(task)
   values: { values: { notes: 'Saved body' }, fields: ['notes'], from: null, context: '## 本文\nSaved body' }, reply: null,
   questions: [], userQuestions: [], userReviews: [], requestedByUser: null, conversations: { anew: 0, compacted: 0, cutTokens: null, changes: [] } });
 const viewFor = task => ({ ...view, task, row: viewRow(task), ancestors: [] });
-const index = projectedIndexSchema.parse({ ...source, requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {} }, restoreId: 'initial', generation: 'generation-a', rev: 1, finishedMarksPv: 1, root: '/fixture', projectShelfVersion: 'b'.repeat(64), automationsVersion: '0', projects: [{ id: 'P100', title: 'Project', color: '#39659b', parentId: null, cwd: null, depth: 0, counts: { turn: 0, running: 0 } }],
+const index = projectedIndexSchema.parse({ ...source, requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {} }, restoreId: 'initial', generation: 'generation-a', rev: 1, finishedMarksPv: 1, root: '/fixture', projectShelfVersion: 'b'.repeat(64), automationsVersion: '0', scopedSettingsRevisions: {}, projects: [{ id: 'P100', title: 'Project', color: '#39659b', parentId: null, cwd: null, depth: 0, counts: { turn: 0, running: 0 } }],
   tasks: [{ ...taskRowFields(task), projectId: 'P100', rowFacts: { status: null, childrenRunning: 0, runningRuns: 0, warning: null, kind: null, position: 'doing' },
     notice: { ...taskRowFields(task).notice, turnKey: null }, movedAt: 0, ball: null, question: '', startOrder: null, usage: null }],
   placements: [], runs: [], home: [], liveTurnStarts: {}, profiles: [], attachmentBytes: 50 * 1024 * 1024,
@@ -227,7 +227,7 @@ try {
     }; });
     const elapsed = await boot(b); assert(elapsed < 720 && elapsed >= 480, `restore duration ${elapsed}`);
     assert.equal(await b.evaluate(() => window.s.readIndex(window.s.queryClient)), undefined);
-    if (status === 403) await b.route('**/api/commands/settings/get', route => route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'Settings refused', retry: 'fix' } } }));
+    if (status === 403) await b.route('**/api/commands/settings/get*', route => route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'Settings refused', retry: 'fix' } } }));
     await b.evaluate(async index => { const s = window.s, c = s.queryClient; s.receiveFullIndex(c, { ...index, rev: 3 });
       await Promise.allSettled([c.fetchQuery(s.resources.personalSettings(index.root)), c.fetchQuery(s.resources.notices(index.root))]); window.dispatchEvent(new Event('pagehide')); }, index);
     await expect.poll(async () => (await disk(b)).control.revision).toBeGreaterThan(first.control.revision);
@@ -241,7 +241,7 @@ try {
   });
   await check('ordinary settings and notices 503 preserve values and original times in an existing checkpoint', async () => {
     const ctx = await context(), a = await pageIn(ctx); await boot(a); await seed(a); const before = await disk(a);
-    for (const path of ['commands/settings/get', 'person/notices']) await a.route(`**/api/${path}`, route => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Temporarily unavailable', retry: 'later' } } }));
+    for (const path of ['commands/settings/get*', 'person/notices']) await a.route(`**/api/${path}`, route => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Temporarily unavailable', retry: 'later' } } }));
     assert.equal(await force(a, 'settings'), 'unavailable'); assert.equal(await force(a, 'notices'), 'unavailable'); await flush(a);
     await expect.poll(async () => (await disk(a)).control.revision).toBeGreaterThan(before.control.revision);
     const next = await disk(a);
@@ -254,11 +254,11 @@ try {
   });
   await check('first checkpoint waits for missing required reads but a refused required read permits only partial', async () => {
     const ctx = await context(), a = await pageIn(ctx); await boot(a);
-    await a.route('**/api/commands/settings/get', route => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'First missing', retry: 'later' } } }));
+    await a.route('**/api/commands/settings/get*', route => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'First missing', retry: 'later' } } }));
     await a.evaluate(async index => { const s = window.s, c = s.queryClient; s.receiveFullIndex(c, index);
       await Promise.allSettled([c.fetchQuery(s.resources.taskView(index.root, 'T11')), c.fetchQuery(s.resources.notices(index.root)), c.fetchQuery(s.resources.personalSettings(index.root))]); }, index);
     await flush(a); await a.waitForTimeout(350); assert.equal((await disk(a)).slots.length, 0);
-    await a.route('**/api/commands/settings/get', route => route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'Explicit refusal', retry: 'fix' } } }));
+    await a.route('**/api/commands/settings/get*', route => route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'Explicit refusal', retry: 'fix' } } }));
     assert.equal(await force(a, 'settings'), 'forbidden'); await flush(a);
     await expect.poll(() => a.evaluate(() => window.s.useReadPersistence.getState().status)).toBe('partial');
     assert(taskSlot(await disk(a))); assert.equal((await disk(a)).slots.some(slot => slot.key[0] === 'person-settings'), false);
@@ -521,7 +521,7 @@ try {
     await a.evaluate(index => { const s = window.s; s.receiveFullIndex(s.queryClient, { ...index, rev: 2, errors: [{ code: 'fault', path: 'root', message: 'x'.repeat(9 * 1024 * 1024) }] }); window.dispatchEvent(new Event('pagehide')); }, index);
     await expect.poll(() => a.evaluate(() => window.s.useReadPersistence.getState().status)).toBe('over-budget');
     assert.equal((await disk(a)).control.epoch, before.control.epoch); assert.equal(taskSlot(await disk(a)).acquiredAt, taskSlot(before).acquiredAt);
-    await a.route('**/api/commands/settings/get', route => route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'Revoked despite huge index', retry: 'fix' } } }));
+    await a.route('**/api/commands/settings/get*', route => route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'Revoked despite huge index', retry: 'fix' } } }));
     await force(a, 'settings'); await expect.poll(async () => (await disk(a)).control.epoch !== before.control.epoch).toBe(true);
     assert.equal((await disk(a)).slots.some(slot => slot.key[0] === 'person-settings'), false);
     assert.equal(taskSlot(await disk(a)).query.state.data.task.values?.notes, view.task.values?.notes);
@@ -659,15 +659,18 @@ try {
     assert.equal(metrics.puts, 0, 'unstored Query activity cannot justify rewriting the active checkpoint');
     assert.deepEqual(after, before, 'unrelated activity must leave the entire checkpoint unchanged');
     const acquisition = taskSlot(after).acquisitionId;
-    await force(a, 'task', 'T11');
+    // A large read is saved again only after a pause that grows with its size; leaving the page saves it at once.
+    await force(a, 'task', 'T11'); await flush(a);
     await expect.poll(async () => taskSlot(await disk(a)).acquisitionId).not.toBe(acquisition);
     const updated = await disk(a);
     await a.evaluate(() => window.observed.splice(0).forEach(stop => stop()));
+    await flush(a);
     await expect.poll(async () => (await disk(a)).control.revision).toBeGreaterThan(updated.control.revision);
     const left = taskSlot(await disk(a));
     assert.equal(left.acquisitionId, taskSlot(updated).acquisitionId, 'leaving does not create a GET');
     const revision = (await disk(a)).control.revision;
     await a.evaluate(() => { const s = window.s, index = s.readIndex(s.queryClient); s.receiveFullIndex(s.queryClient, { ...index, rev: index.rev + 1 }); });
+    await flush(a);
     await expect.poll(async () => (await disk(a)).control.revision).toBeGreaterThan(revision);
     await cdp.detach();
   });
@@ -717,7 +720,7 @@ try {
   });
   await check('real Check caller cannot accept after committed refusal retirement cuts scope', async () => {
     const a=await pageIn(await context());await boot(a);await seed(a);
-    const snapshot={root:'/fixture',generation:index.generation,revision:'c'.repeat(64),conversation:{id:'C1',nextLaunch:null,busy:false,turns:[],earlier:null,resets:[],context:null,autoReset:{tokens:200000,percent:50,floorTokens:200000,floorPercent:80}}};
+    const snapshot={root:'/fixture',generation:index.generation,revision:'c'.repeat(64),conversation:{id:'C1',nextLaunch:null,busy:false,takesInput:false,turns:[],earlier:null,resets:[],context:null,autoReset:{tokens:200000,percent:50,floorTokens:200000,floorPercent:80}}};
     await a.route('**/api/coordinator',route=>route.fulfill({json:snapshot}));
     await a.evaluate(async snapshot=>{const s=window.s, c=s.queryClient;const refresh=await import('/@react-refresh');window.$RefreshReg$=()=>{};window.$RefreshSig$=()=>type=>type;window.__vite_plugin_react_preamble_installed__=true;window.coordinator=await import('/src/features/coordinator/coordinator.ts');s.receiveFullIndex(c,{...s.readIndex(c),rev:s.readIndex(c).rev+1,person:{...s.readIndex(c).person,coordinator:{id:'C1',revision:snapshot.revision}}});window.coordinator.useConversation.setState({root:'/fixture'});await window.coordinator.useConversation.getState().refresh();},snapshot);
     const previous=(await disk(a)).control.epoch;
@@ -866,7 +869,7 @@ try {
         } else {
           window.ownerRaw = raw;
           if (s.evaluateRead(raw, { key: ['index'], data: raw, proof: s.captureReadProof(raw, ['index']) }).state !== 'current') throw Error('Expected raw structure proof');
-          if (mode === 'consumed') s.readNormalized(['index'], raw);
+          if (mode === 'consumed') s.readCheckpointIndex(raw);
         }
       } finally { schema.safeParse = parse; }
     }, { index, mode });
@@ -880,15 +883,6 @@ try {
     const retained = await a.evaluate(() => ({ raw: !!window.rawWeak.deref(), normalized: !!window.normalizedWeak.deref() }));
     assert.equal(retained.raw, true);
     assert.equal(retained.normalized, mode !== 'consumed', 'only unpublished output has a strong owner');
-    if (mode === 'consumed') {
-      await a.evaluate(() => {
-        const s = window.s, schema = s.readCodec(['index']), parse = schema.safeParse;
-        schema.safeParse = function(...args) { const result = parse.apply(this, args); if (result.success) window.freshWeak = new WeakRef(result.data); return result; };
-        try { s.readNormalized(['index'], window.ownerRaw); } finally { schema.safeParse = parse; }
-      });
-      await collect();
-      assert.equal(await a.evaluate(() => !!window.freshWeak.deref()), false, 'fresh fallback output is never stored in the proof');
-    }
     await a.evaluate(mode => { if (mode === 'query-clear') window.ownerClient.clear(); else delete window.ownerRaw; }, mode);
     await collect();
     const released = await a.evaluate(() => ({ raw: !!window.rawWeak.deref(), normalized: !!window.normalizedWeak.deref() }));

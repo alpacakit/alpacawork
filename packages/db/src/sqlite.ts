@@ -58,29 +58,7 @@ function initializeDatabase(filename: string, kind: DatabaseKind, options: Datab
     return openLockedDatabase(filename, kind, options, maintenance);
   } finally { closeSync(lock); }
 }
-export { DATABASE_SUFFIXES, checkDatabaseFiles } from './database-family.js';
-/** SQLite owns the read snapshot; readOnly forbids changes to durable data, including migration. */
-export function openDatabaseReadOnly(filename: string, kind: DatabaseKind, options: DatabaseOptions): Database {
-  validateOptions(options);
-  try {
-    statSync(dirname(filename));
-    checkDatabaseFiles(filename);
-    const client = connectDatabase(filename, kind, options, true);
-    try {
-      client.exec('BEGIN');
-      if (client.prepare('PRAGMA quick_check').get()?.quick_check !== 'ok')
-        throw new Error('SQLite integrity check failed');
-      assertCurrentMigrations(client, kind);
-      client.exec('COMMIT');
-      return drizzle({ client });
-    } catch (error) { client.close(); throw error; }
-  } catch (error) {
-    if (error instanceof Problem) throw error;
-    throw new Problem(PROBLEM_CODE.databaseUnavailable, 'Database could not be read; existing files are preserved', undefined,
-      { reason: { kind: 'database_could_not_read_existing_files_preserved' }, cause: error });
-  }
-}
-
+export { checkDatabaseFiles } from './database-family.js';
 function openLockedDatabase(filename: string, kind: DatabaseKind, options: DatabaseOptions, maintenance: boolean): Database {
   checkDatabaseFiles(filename);
   let db: DatabaseSync | undefined;

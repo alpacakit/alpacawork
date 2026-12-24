@@ -1,0 +1,237 @@
+{
+  "title": "変更履歴",
+  "openItemHistory": "この項目の変更履歴",
+  "join": "、",
+  "scope": {
+    "global": "全体"
+  },
+  "tabs": {
+    "backToTimeline": "変更履歴へ戻る",
+    "label": "変更履歴のタブ"
+  },
+  "kind": {
+    "check": "チェック",
+    "automation": "自動化",
+    "project-policy": "プロジェクト方針",
+    "git": "Git",
+    "model-rule": "モデル表",
+    "automation-approval": "自動化の新しい版の確認設定"
+  },
+  "action": {
+    "created": "作成",
+    "updated": "更新",
+    "removed": "削除",
+    "restored": "復元",
+    "activated": "有効化",
+    "deactivated": "停止",
+    "referenced": "参照",
+    "committed": "コミット",
+    "merged": "マージ"
+  },
+  "gitStatus": {
+    "merged": "マージ済み",
+    "open": "オープン",
+    "closed": "クローズ",
+    "unknown": "状態不明"
+  },
+  "field": {
+    "title": "タイトル",
+    "name": "名前",
+    "text": "内容",
+    "when": "適用条件",
+    "pass": "合格条件",
+    "how": "確認方法",
+    "path": "フォルダ",
+    "scope": "範囲",
+    "enabled": "有効状態",
+    "trigger": "トリガー",
+    "condition": "条件",
+    "run": "処理",
+    "limits": "制限",
+    "destinations": "送信先",
+    "policy": "方針",
+    "summary": "概要",
+    "cwd": "作業フォルダ",
+    "fields": "項目",
+    "status": "状態",
+    "branch": "ブランチ",
+    "files": "ファイル",
+    "version": "版",
+    "command": "テストコマンド",
+    "howText": "確認手順",
+    "code": "コード",
+    "savedVersion": "保存版",
+    "liveVersion": "稼働版",
+    "modelOrder": "AI の優先順",
+    "modelRow": "作業の行",
+    "modelState": "適用期間",
+    "modelExpiry": "有効期限",
+    "modelTrial": "試行の点検役",
+    "modelReturnVersion": "復帰先の版",
+    "editApproval": "新しい版の確認",
+    "ai": "AI",
+    "coordinator": "コーディネーターの権限"
+  },
+  "actor": {
+    "unknown": "不明",
+    "user": "利用者",
+    "system": "システム",
+    "run": "担当AI",
+    "coordinator": "コーディネーター",
+    "automation": "自動化"
+  },
+  "day": {
+    "todayWithDate": "今日（{{date}}）",
+    "yesterdayWithDate": "昨日（{{date}}）",
+    "count_other": "{{count}}件",
+    "countMore_other": "{{count}}件以上"
+  },
+  "minor": {
+    "summary_other": "細かい変更 {{count}}件"
+  },
+  "pager": {
+    "range": "{{start}}〜{{end}} / {{total}}件",
+    "rangeMore": "{{start}}〜{{end}} / {{total}}件以上",
+    "newer": "新しい{{count}}件",
+    "older": "古い{{count}}件"
+  },
+  "filters": {
+    "searchPlaceholder": "変更履歴を検索",
+    "searchLabel": "変更履歴を検索",
+    "clearSearch": "検索を消す",
+    "kindLabel": "種類で絞り込む",
+    "kindAll": "すべての種類",
+    "dayLabel": "日付で絞り込む",
+    "dayAll": "すべての日付",
+    "dayPreset": {
+      "today": "今日",
+      "yesterday": "昨日",
+      "7d": "過去7日",
+      "30d": "過去30日"
+    },
+    "clear": "絞り込みを解除",
+    "clearShort": "解除",
+    "scopedTarget": "対象項目で絞り込み中: {{target}}",
+    "showAllItems": "すべての項目を表示"
+  },
+  "list": {
+    "failed": "変更履歴を読み込めませんでした",
+    "loadMore": "さらに古い履歴を読み込む",
+    "loadingMore": "読み込み中..."
+  },
+  "reason": {
+    "label": "変更理由（任意）",
+    "customLabel": "{{label}}（任意）",
+    "placeholder": "変更する理由を入力"
+  },
+  "empty": {
+    "title": "まだ変更履歴はありません",
+    "body": "チェック、自動化、プロジェクト方針、モデル表、Git の変更がここに時系列で記録されます。",
+    "filteredTitle": "条件に合う変更が見つかりません",
+    "filteredBody": "検索語や種類・日付の絞り込みを解除して確認してください。",
+    "task": "このタスクと配下の変更は、まだ記録されていません"
+  },
+  "detail": {
+    "failed": "変更の詳細を読み込めませんでした",
+    "actor": "変更元",
+    "id": "ID",
+    "project": "プロジェクト",
+    "liveVersion": "稼働版: {{version}}",
+    "task": "タスク",
+    "affectedProjects": "影響するプロジェクト: {{projects}}",
+    "affected": "影響先",
+    "relatedTitle_other": "同じタスクの関連変更（{{count}}件）",
+    "reason": "変更理由",
+    "systemReason": "システムが設定を更新しました",
+    "systemReasons": {
+      "seed_model_recommendations": "おすすめのモデル設定を追加しました",
+      "consecutive_failures": "実行が連続で失敗したため停止",
+      "program_contract_changed": "自動化の実行仕様が変わったため停止",
+      "program_disabled": "自動化プログラムが停止を指定",
+      "ai_unavailable": "AI を利用できないため停止",
+      "builtin_install": "標準の自動化を追加",
+      "builtin_update": "標準の自動化を新版に更新",
+      "builtin_enable": "標準の自動化を有効化",
+      "auto_apply_edit": "確認なしの設定により自動で切り替え"
+    },
+    "reasonEmpty": "記録なし",
+    "reasonRestricted": "閲覧制限のため変更理由を表示できません",
+    "sameOperationTitle": "同じ操作で変更した履歴",
+    "appliesTo": "適用先",
+    "openModelSettings": "モデル設定を開く",
+    "restoreUndo": "この変更を取り消す…",
+    "restorePoint": "これより後の変更を戻す…",
+    "openCheck": "チェックを開く",
+    "openAutomation": "自動化を開く",
+    "openProjectPolicy": "プロジェクト設定を開く",
+    "openDeliverable": "成果物を開く",
+    "openGeneralSettings": "一般設定を開く",
+    "openOnGitHub": "GitHub で開く",
+    "openOnHost": "{{host}} で開く",
+    "gitRefs": "このタスクの PR とコミット",
+    "at": "時刻"
+  },
+  "diff": {
+    "empty": "（なし）",
+    "noFieldChanges": "この変更には項目ごとの差分がありません。",
+    "codeLines_other": "{{count}}行",
+    "showCodeDiff": "差分を見る",
+    "hideCodeDiff": "差分を隠す",
+    "showCode": "コードを見る",
+    "hideCode": "コードを隠す"
+  },
+  "restore": {
+    "titleUndo": "この変更を戻す範囲の確認",
+    "titlePoint": "時点へ戻す範囲の確認",
+    "subtitleUndo": "{{title}}（{{time}}）の変更を取り消します。",
+    "subtitlePoint": "{{title}}（{{time}}）の直後の状態へアプリ設定を戻します。",
+    "conflictTitle": "確認中に設定が更新されました",
+    "conflictBody": "最新の状態で復元範囲を再計算しました。内容を確認してから実行してください。",
+    "applyFailed": "設定を戻せませんでした",
+    "writeDisabledTitle": "現在読み取り専用です",
+    "writeDisabledBody": "戻す範囲の確認はできますが、設定の反映には書き込み権限が必要です。",
+    "planFailed": "戻す範囲を計算できませんでした",
+    "nothingTitle": "戻せる設定はありません",
+    "nothingBody": "この範囲にアプリ側で戻せる設定変更はありません。",
+    "itemsHeading": "戻す対象のアプリ設定",
+    "current": "現在",
+    "afterRestore": "戻した後",
+    "pointSelectHint": "戻す設定にチェックを入れてください。利用者自身の変更や細かい変更は既定では外しています。",
+    "noneSelectedSummary": "戻す設定を選択してください",
+    "automationSavedOnlyNote": "保存版だけを戻します。稼働版（{{version}}）は変わりません。",
+    "effect": {
+      "removeTag": "削除",
+      "removeCheck": "作成を取り消すため、このチェックは一覧から削除されます。過去のタスク判定は残ります。",
+      "removeAutomation": "作成を取り消すため、この自動化は削除されます。作成済みのタスクは残ります。",
+      "clearPolicyTag": "方針を空にする",
+      "clearPolicy": "プロジェクト方針の本文を空にします。プロジェクト自体は残ります。",
+      "recreateTag": "再登録",
+      "recreate": "削除された設定を元の内容で戻します。"
+    },
+    "selectableCount_other": "選択可能 {{count}}件",
+    "minorToggle_other": "細かい変更（{{selected}}/{{count}}件を選択）",
+    "gitHeading": "Git で確認する変更（参照）",
+    "gitNote": "参照情報のみ表示しています。アプリ設定の復元件数には含まれません。実ファイルは Git で戻してください。",
+    "selectedSummary_other": "{{count}}件の設定を戻します",
+    "cancel": "キャンセル",
+    "submit_other": "{{count}}件の設定を戻す",
+    "submitting": "復元中...",
+    "done_other": "{{count}}件の設定を戻しました",
+    "status": {
+      "changed-later": "後に更新あり",
+      "unsupported": "自動復元不可"
+    },
+    "statusHint": {
+      "changed-later": "より新しい変更があるため対象外にしています。",
+      "unsupported": "削除済みまたは自動復元に対応していないため対象外です。",
+      "liveOnly": "稼働版の切り替えはここから戻せません。自動化を開いて停止や版の切り替えを行ってください。",
+      "removeLiveAutomation": "稼働中の自動化は復元から削除できません。自動化を開いて停止してから削除してください。"
+    }
+  },
+  "git": {
+    "pulls_other": "PR {{count}}件",
+    "commits_other": "コミット {{count}}件"
+  },
+  "entryLine": "{{target}} を{{action}}",
+  "entryLineKindOnly": "{{target}}を{{action}}"
+}

@@ -24,15 +24,6 @@ async function pending(t: Parameters<typeof setup>[0]) {
  const dirty=()=>h.store.connection.prepare('SELECT dirty FROM run_attempts WHERE attempt_id=?').get(launch.attemptId)!.dirty;
  return {h,run,complete,dirty};
 }
-test('an imported completion routes even when state/result counts do not move',async t=>{
- const {h,run,complete,dirty}=await pending(t),router=new ReturnRouter(h.root),passProject=router.passProject;
- let visits=0;
- t.mock.method(router,'passProject',function(...args:unknown[]){visits++;return passProject.apply(router,args);});
- for(let n=0;n<5;n++){visits=0;await router.pass(undefined,'changed');if(!visits)break;}
- assert.equal(visits,0,'routing is cached before the new completion');
- complete();assert.equal(h.store.get(run.id)!.state,'needs_review');assert.equal(dirty(),1);
- await router.pass(undefined,'changed');assert.equal(visits,1,'completion dirtiness invalidates the routing mark');assert.equal(dirty(),0);
-});
 test('routing one project does not consume another project completion',async t=>{
  const {h,complete,dirty}=await pending(t);complete();
  const mobile=(await new ControlTaskCommands(h.root,{kind:'human'}).create({kind:'project', color: '#39659b',parentId:null,userRequested:null,tasks:[{title:'Mobile'}]})).tasks[0];

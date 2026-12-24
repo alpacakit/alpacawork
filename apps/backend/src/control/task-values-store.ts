@@ -7,9 +7,10 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { touch } from '@alpacawork/db';
 import { Problem, PROBLEM_CODE, toIssues, type Issue } from '@alpacawork/core';
-import { catalogProblems, DEFAULT_SCHEMA, PROJECT_SCHEMA, fieldCatalog, fieldDefSchema, isDefaultField, shippedField,
+import { catalogProblems, DEFAULT_SCHEMA, PROJECT_POLICY, PROJECT_SCHEMA, fieldCatalog, fieldDefSchema, isDefaultField, shippedField,
   missingRequired, schemaOf, schemaProblems, applyValues, type FieldCatalog, type FieldDef, type FieldProblem, type TaskValues } from '@alpacawork/contract';
-import { now, type TaskKind } from '@alpacawork/raw';
+import { recordProjectPolicyHistory } from './change-history-record.js';
+import { now, type TaskActor, type TaskKind } from '@alpacawork/raw';
 import type { BranchTask } from '@alpacawork/contract/branch';
 import type { TaskTree } from './task-store.js';
 
@@ -180,19 +181,33 @@ export function readTaskValues(db: DatabaseSync, taskIds?: readonly string[]): M
   return values;
 }
 /**
- * Stores a Task's values whole as of `at` (the time of the log record the write goes with, else now): a row per field with a value,
+ * Stores a Task's values whole as of `at` (the time of the log record the write goes with): a row per field with a value,
  * none for the rest. Only the fields whose value changes are written, each through replaceValue, so the value it had
  * before stays in task_value_versions.
  */
-export function writeTaskValues(db: DatabaseSync, taskId: string, values: TaskValues, at: string = now(), changeLog: string | null = null): void {
-  const row = db.prepare('SELECT id FROM tasks WHERE external_id=?').get(taskId);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: taskId }, { reason: { kind: 'task_does_not_exist' } });
-  const uuid = String(row.id);
-  const previous = new Map(db.prepare('SELECT field_id,value FROM task_values WHERE task_id=?').all(uuid)
+export function writeKnownTaskValues(db: DatabaseSync, task: { id: string; externalId: string; kind: string; title: string },
+  values: TaskValues, at: string, changeLog: string | null = null,
+  history?: { actor?: TaskActor | string | null; action?: 'restored'; changeReason?: (at: string) => number | null }): number | null {
+  const previous = new Map(db.prepare('SELECT field_id,value FROM task_values WHERE task_id=?').all(task.id)
     .map(old => [String(old.field_id), String(old.value)]));
   const next = new Map(Object.entries(values).map(([field, value]) => [field, JSON.stringify(value)]));
-  for (const field of new Set([...previous.keys(), ...next.keys()]))
-    if (previous.get(field) !== next.get(field)) replaceValue(db, uuid, field, previous.get(field) ?? null, next.get(field) ?? null, at, changeLog);
+  let historySeq: number | null = null;
+  for (const field of new Set([...previous.keys(), ...next.keys()])) {
+    const old = previous.get(field) ?? null, value = next.get(field) ?? null;
+    if (old === value) continue;
+    const isProjectPolicy = field === PROJECT_POLICY && task.kind === 'project';
+    const reasonId = isProjectPolicy ? history?.changeReason?.(at) : undefined;
+    if (isProjectPolicy && reasonId === undefined) throw new Error('Project policy history requires a reason decision');
+    const versionId = replaceValue(db, task.id, field, old, value, at, changeLog);
+    if (reasonId !== undefined) {
+      historySeq = recordProjectPolicyHistory(db, {
+        project: task.externalId, projectTitle: task.title, versionId, reasonId,
+        action: history?.action ?? (old === null ? 'created' : value === null ? 'removed' : 'updated'),
+        at: Date.parse(at), actor: history?.actor,
+      });
+    }
+  }
+  return historySeq;
 }
 /**
  * The time a save's values hold from: the earliest of the log records the save appends (`appended`; they need not be in
@@ -206,12 +221,13 @@ export function valuesWriteTime(appended: readonly { at: string }[]): string {
  * The only change of one stored value (task_values): keeps what the field held (`previous`, JSON or null for none) as a
  * version replaced at `at`, then stores `next` (JSON, or null to remove the field's value).
  */
-function replaceValue(db: DatabaseSync, taskUuid: string, field: string, previous: string | null, next: string | null, at: string, changeLog: string | null = null): void {
-  db.prepare('INSERT INTO task_value_versions(task_id,field_id,replaced_at,value,change_log_id) VALUES (?,?,?,?,?)').run(taskUuid, field, at, previous, changeLog);
+function replaceValue(db: DatabaseSync, taskUuid: string, field: string, previous: string | null, next: string | null, at: string, changeLog: string | null = null): number {
+  const inserted = db.prepare('INSERT INTO task_value_versions(task_id,field_id,replaced_at,value,change_log_id) VALUES (?,?,?,?,?)').run(taskUuid, field, at, previous, changeLog);
   if (next === null) db.prepare('DELETE FROM task_values WHERE task_id=? AND field_id=?').run(taskUuid, field);
   else db.prepare('INSERT INTO task_values(task_id,field_id,value) VALUES (?,?,?) ON CONFLICT(task_id,field_id) DO UPDATE SET value=excluded.value')
     .run(taskUuid, field, next);
   touch(db, { kind: 'task_value', id: JSON.stringify([taskUuid, field]) });
+  return Number(inserted.lastInsertRowid);
 }
 
 /**
@@ -253,21 +269,33 @@ export function readValuesChange(db: DatabaseSync, task: string, changeLog: stri
   return { task, changeLog, at: log.at, fields: fields.map(({ changeLog: _log, ...field }) => field).sort((a, b) => a.id.localeCompare(b.id)) };
 }
 
-/** Exact before and after values, for one log entry or a family of Tasks. */
-export function readValueChanges(db: DatabaseSync, scope: { task: string; log: string } | { tasks: readonly string[] }) {
-  const where = 'task' in scope ? 'v.task_id=? AND v.change_log_id=?'
-    : 'v.task_id IN (SELECT value FROM json_each(?)) AND v.change_log_id IS NOT NULL';
-  const args = 'task' in scope ? [scope.task, scope.log] : [JSON.stringify(scope.tasks)];
-  const rows = db.prepare(`SELECT v.change_log_id,v.field_id,v.value,
+function readValueChangeRows(db: DatabaseSync, where: string, args: readonly string[]) {
+  return db.prepare(`SELECT v.id AS version_id,v.change_log_id,v.field_id,v.value,
     CASE WHEN n.id IS NOT NULL THEN n.value ELSE c.value END AS after
     FROM task_value_versions v
     LEFT JOIN task_value_versions n ON n.id=(
       SELECT MIN(next.id) FROM task_value_versions next WHERE next.task_id=v.task_id AND next.field_id=v.field_id AND next.id>v.id)
     LEFT JOIN task_values c ON c.task_id=v.task_id AND c.field_id=v.field_id
     WHERE ${where} ORDER BY v.id`).all(...args);
-  const json = (value: unknown) => typeof value === 'string' ? JSON.parse(value) : null;
-  return rows.map(row => ({ changeLog: String(row.change_log_id), id: String(row.field_id),
-    before: json(row.value) as unknown, after: json(row.after) as unknown }));
+}
+
+const valueJson = (value: unknown) => typeof value === 'string' ? JSON.parse(value) : null;
+
+/** Exact before and after values, for one log entry or a family of Tasks. */
+export function readValueChanges(db: DatabaseSync, scope: { task: string; log: string } | { tasks: readonly string[] }) {
+  const where = 'task' in scope ? 'v.task_id=? AND v.change_log_id=?'
+    : 'v.task_id IN (SELECT value FROM json_each(?)) AND v.change_log_id IS NOT NULL';
+  const args = 'task' in scope ? [scope.task, scope.log] : [JSON.stringify(scope.tasks)];
+  return readValueChangeRows(db, where, args).map(row => ({ changeLog: String(row.change_log_id), id: String(row.field_id),
+    before: valueJson(row.value) as unknown, after: valueJson(row.after) as unknown }));
+}
+
+/** Exact before and after values for specific immutable task_value_versions rows (including rows without a log entry). */
+export function readValueVersionChanges(db: DatabaseSync, versionIds: readonly number[]) {
+  if (!versionIds.length) return new Map<number, { id: string; before: unknown; after: unknown }>();
+  const rows = readValueChangeRows(db, 'v.id IN (SELECT value FROM json_each(?))', [JSON.stringify(versionIds)]);
+  return new Map(rows.map(row => [Number(row.version_id), { id: String(row.field_id),
+    before: valueJson(row.value) as unknown, after: valueJson(row.after) as unknown }]));
 }
 
 export type ValuesAt = { task: string; at: string; values: TaskValues | null; reason?: 'not-created' | 'not-recorded'; recordedSince: string };

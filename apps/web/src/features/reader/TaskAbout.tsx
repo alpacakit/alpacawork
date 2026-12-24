@@ -6,6 +6,7 @@ import { Message } from "@/components/ui/message";
 import { PendingRegion } from "@/components/ui/loadable";
 import { HelpTip } from "@/components/ui/tip";
 import { dayClock } from "@/domain/day-clock";
+import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { useFieldCatalog } from "@/data/fields";
 import { shownContextParts } from "@/domain/field-display";
@@ -34,7 +35,7 @@ export function TaskAbout({ task, onFollow }: { task: ContextTask; onFollow: (id
   return <div data-task-about className="pb-6" dir="auto">
     <TaskDates task={task} />
     {/* Its own box, so what comes first is first here and starts level with the dates, which it wraps around. */}
-    <div data-task-context aria-busy={pending}>
+    <div data-task-context aria-busy={pending} className={task.kind === "project" ? "narrow:[word-break:auto-phrase]" : undefined}>
       {pending ? <PendingRegion pending shape="text" />
         : goal || rest ? <>{goal && <MarkdownBody text={goal} task={markdownTask} onFollow={onFollow} />}{rest && <div className="not-first:[&>[data-markdown-body]>:first-child]:mt-type-section"><MarkdownBody text={rest} task={markdownTask} onFollow={onFollow} /></div>}</>
         : <Message tone="empty" size="line" className="mt-type-section first:mt-0" title={t("overview.empty")} />}
@@ -46,8 +47,8 @@ export function TaskAbout({ task, onFollow }: { task: ContextTask; onFollow: (id
  * When the task began and when its record last moved (its first and latest log entries), as every timeline says a time.
  * Until a later time can be told from its creation there is one time to say. It stands at the end of the page's first
  * line with the help mark that says when the context is passed on (a project's context has its own wording): seen on
- * opening, on any width, without pushing the goal down or being read before it. The mark stays when there is no time
- * to tell. Only a fact's heading or the empty note stands beside it: a body may open with code, a table or a picture,
+ * opening. A project on a phone gives the times their own line so its summary can use the full width. The mark stays
+ * when there is no time to tell. Only a fact's heading or the empty note stands beside it: a body may open with code, a table or a picture,
  * so it starts below.
  */
 function TaskDates({ task }: { task: DatedTask }) {
@@ -58,11 +59,13 @@ function TaskDates({ task }: { task: DatedTask }) {
   const created = when(task.createdAt);
   const updated = when(task.updatedAt);
   const moved = updated && updated !== created;
-  return <p data-task-dates className="float-end mt-0 mb-1 ms-4 flex items-center gap-1 pt-0.75 text-xs text-muted tabular-nums">
+  // The head above covers what reaches past it, so the help mark's reach lies 3px lower.
+  return <p data-task-dates className={cn("float-end mt-0 mb-1 ms-4 flex items-center gap-1 pt-0.5 text-xs text-muted tabular-nums pointer-coarse:[--touch-shift:--spacing(0.75)]",
+    task.kind === "project" && "narrow:float-none narrow:ms-0 narrow:mb-2 narrow:flex-wrap narrow:justify-end")}>
     {created && <time data-task-created dateTime={task.createdAt!}>{t("overview.createdAt", { time: created })}</time>}
     {created && moved && " · "}
     {moved && <time data-task-updated dateTime={task.updatedAt}>{t("overview.updatedAt", { time: updated })}</time>}
-    <HelpTip label={t("overview.contextHelpLabel")} trigger={{ "data-context-help": true }} className="w-72">
+    <HelpTip label={t("overview.contextHelpLabel")} trigger={{ "data-context-help": true }} className="w-80">
       <ContextHelpBody isProject={task.kind === "project"} />
     </HelpTip>
   </p>;
@@ -85,15 +88,15 @@ function ContextHelpBody({ isProject }: { isProject: boolean }) {
       { title: t("overview.contextHelpOwnerTitle"), body: t("overview.contextHelpOwnerBody") },
       { title: t("overview.contextHelpOthersTitle"), body: t("overview.contextHelpOthersBody") },
     ];
-  return <>
-    <p className="m-0 mb-1.5 font-medium text-muted">{t("overview.contextHelpLabel")}</p>
-    <p className="m-0 mb-2.5">{lead}</p>
-    <ul className="m-0 grid list-disc gap-2 ps-3.5">
+  return <div className="flex flex-col gap-2">
+    <p className="m-0 font-medium text-muted">{t("overview.contextHelpLabel")}</p>
+    <p className="m-0">{lead}</p>
+    <ul className="m-0 grid list-disc gap-2 ps-4">
       {items.map(item => <li key={item.title}>
         <span className="block font-semibold">{item.title}</span>
-        <span className="mt-0.5 block text-muted">{item.body}</span>
+        <span className="block pt-0.5 text-muted">{item.body}</span>
       </li>)}
     </ul>
-    {!isProject && <p className="m-0 mt-2 border-t border-rule pt-2 text-muted">{t("overview.contextHelpUserNote")}</p>}
-  </>;
+    {!isProject && <p className="m-0 border-t border-line pt-2 text-muted">{t("overview.contextHelpUserNote")}</p>}
+  </div>;
 }

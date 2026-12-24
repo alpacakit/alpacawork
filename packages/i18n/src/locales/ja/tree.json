@@ -54,12 +54,18 @@
   },
   "home": {
     "awaited": "待機中",
+    "created": "「{{title}}」を作成しました",
     "finished": "完了",
     "held": "保留",
+    "restFold_other": "{{count}}件だけ表示",
+    "restOverdue_other": "超過 {{count}}",
+    "rest_other": "あと{{count}}件",
     "running": "作業中",
+    "started": "「{{title}}」の作業が始まりました",
     "todo": "未着手",
     "turn": "確認待ち",
-    "turnNone": "確認待ちのタスクはありません"
+    "turnNone": "確認待ちのタスクはありません",
+    "unreadCount_other": "未読の確認待ち {{count}}件"
   },
   "row": {
     "review": "レビュー"
@@ -69,9 +75,8 @@
     "stateChange": "状態の変更を送りました"
   },
   "shelved": {
-    "archived": "アーカイブ",
-    "count_other": "アーカイブ・削除 {{count}}件",
-    "deleted": "削除",
+    "name": "アーカイブ",
+    "project": "プロジェクト",
     "restore": "元に戻す"
   },
   "speed": {
@@ -79,7 +84,6 @@
     "helpBars": "棒は直近1分を5秒ずつ表します。",
     "helpSpeed": "作業中のエージェントがトークンを出力した速さです（出力していた直近5秒の平均）。数は応答の終わりに届くので、次が届くまでは前の値を最長1分、淡く表します。",
     "helpZero": "0 が続くときは、エージェントがコマンドなどの終わりを待っていることがあります（画面の録画や GitHub の処理の待ちなど）。何を待っているかはタスクを開くと見られます。",
-    "perSecond": "/s",
     "rowTip": "出力の速さ {{rate}} tok/s（出力していた直近5秒の平均）\n待ちを含む直近1分の平均 {{mean}}",
     "totalTip_other": "作業中 {{count}}件の出力の速さの合計（出力していた直近5秒の平均）",
     "unit": "tok/s"
@@ -94,7 +98,6 @@
       "weeklyLimit": "週の上限"
     },
     "causeUntil": "〜{{when}}",
-    "children": "子{{progress}}",
     "failure": {
       "conversationBusy": "会話が使用中",
       "exit": "途中で終了",
@@ -124,7 +127,8 @@
         "short": "？"
       }
     },
-    "running": "実行中",
+    "requesting": "依頼中",
+    "running": "作業中",
     "runningRuns_one": "稼働中のエージェント {{count}}（配下を含む）",
     "runningRuns_other": "稼働中のエージェント {{count}}（配下を含む）",
     "tip": {
@@ -148,7 +152,7 @@
       "depth": "深さ上限",
       "failed": "失敗",
       "limit": "上限停止",
-      "noProfile": "設定なし",
+      "noProfile": "担当の設定なし",
       "notResumable": "再開不可",
       "refused": "受付拒否",
       "responsibleUnavailable": "開始不可",

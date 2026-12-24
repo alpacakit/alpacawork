@@ -7,6 +7,8 @@ import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { assertControlWriterAvailable, automationSecretsTables, controlDatabasePath, ControlStore, holdControlWriter, openControlMaintenanceDatabase } from '@alpacawork/db';
 import { bundleLifecycle, listBundleAutomations } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
+import { markRehearsal } from './fixture.ts';
 import { closeRehearsalBundleRuns } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 
 const sqlName = (value: string) => '"' + value.replaceAll('"', '""') + '"';
@@ -20,9 +22,14 @@ function copyControlWithoutSecrets(source: string, target: string): void {
     const schema = output.prepare(`SELECT type,name,sql FROM source.sqlite_schema
       WHERE sql IS NOT NULL AND substr(name,1,7)<>'sqlite_' ORDER BY rowid`).all() as
       { type: string; name: string; sql: string }[];
-    for (const item of schema.filter(item => item.type === 'table')) {
+    // A virtual table creates its own storage tables, so those are neither created nor copied here.
+    const shadows = new Set(output.prepare('PRAGMA source.table_list').all()
+      .filter(row => row.type === 'shadow').map(row => String(row.name)));
+    const tables = schema.filter(item => item.type === 'table' && !shadows.has(item.name));
+    const virtual = tables.filter(item => item.sql.startsWith('CREATE VIRTUAL TABLE'));
+    for (const item of tables) {
       output.exec(item.sql);
-      if (automationSecretsTables.includes(item.name)) continue;
+      if (virtual.includes(item) || automationSecretsTables.includes(item.name)) continue;
       const columns = output.prepare("SELECT name FROM pragma_table_xinfo(?,'source') WHERE hidden=0 ORDER BY cid")
         .all(item.name).map(row => sqlName(String(row.name))).join(',');
       const table = sqlName(item.name);
@@ -30,6 +37,8 @@ function copyControlWithoutSecrets(source: string, target: string): void {
     }
     // Triggers are installed after replaying already-validated rows.
     for (const item of schema.filter(item => item.type !== 'table')) output.exec(item.sql);
+    // A search index is derived from the copied rows, through a view that exists only now.
+    for (const { name } of virtual) output.exec(`INSERT INTO main.${sqlName(name)}(${sqlName(name)}) VALUES('rebuild')`);
     const version = Number(output.prepare('PRAGMA source.user_version').get()?.user_version);
     output.exec(`PRAGMA user_version=${version}; COMMIT`);
   } finally { output.close(); }
@@ -52,6 +61,7 @@ export function copyRehearsalControl(source: string, destination: string): void 
     try { return Boolean(sourceDb.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='automations'").get()); }
     finally { sourceDb.close(); }
   })();
+  const workspace = randomUUID();
   const release = holdControlWriter(destination);
   let staging: string | undefined;
   try {
@@ -71,10 +81,10 @@ export function copyRehearsalControl(source: string, destination: string): void 
           const at = new Date();
           for (const automation of listBundleAutomations(db, null)) {
             if (automation.enabled || db.prepare("SELECT 1 FROM automation_runs WHERE automation_id=? AND state IN ('waiting','running')").get(automation.uuid))
-              bundleLifecycle(db, staging!, automation, { kind: 'disabled' }, { kind: 'system' }, at);
+              bundleLifecycle(db, staging!, automation, { kind: 'disabled' }, systemChangeReason('rehearsal_copy'), { kind: 'system' }, at);
           }
           closeRehearsalBundleRuns(db, at);
-          db.prepare('UPDATE workspace_identity SET id=?').run(randomUUID());
+          db.prepare('UPDATE workspace_identity SET id=?').run(workspace);
         });
         control.connection.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE');
       } finally { control.close(); }
@@ -82,7 +92,7 @@ export function copyRehearsalControl(source: string, destination: string): void 
       const db = openControlMaintenanceDatabase(staging, { busyTimeoutMs: 1000 }, false);
       try {
         db.exec('BEGIN IMMEDIATE');
-        db.prepare('UPDATE workspace_identity SET id=?').run(randomUUID());
+        db.prepare('UPDATE workspace_identity SET id=?').run(workspace);
         db.exec('COMMIT');
         db.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE');
       } catch (error) {
@@ -92,6 +102,7 @@ export function copyRehearsalControl(source: string, destination: string): void 
     }
     chmodSync(staged, 0o600);
     copyFileSync(staged, target, constants.COPYFILE_EXCL);
+    markRehearsal(destination, workspace);
   } finally {
     try { if (staging) rmSync(staging, { recursive: true, force: true }); }
     finally { release(); }

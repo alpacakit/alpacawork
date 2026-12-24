@@ -119,11 +119,14 @@ test('registered entries persist one version per operation and serve authorized 
   const task = String(store.connection.prepare("SELECT external_id FROM tasks WHERE kind='task' LIMIT 1").get()!.external_id);
   store.close();
   const human = { kind: 'human' } as const;
-  const invoke = async (name: string, input: Record<string, unknown>, opId = name, uploads: Uint8Array[] = []) => {
+  const invoke = async (name: string, input: Record<string, unknown>, opId = name, uploads: Uint8Array[] = [], historyAvailable = true) => {
     const command = serverCommandTree.commands.find(spec => spec.id === 'deliverable/' + name)!;
     const { implementation } = serverCommands.get(command.method + ' ' + command.path)!;
     const context = { root, caller: () => human, opId, uploads,
-      versionTurns: async () => { throw new Problem(PROBLEM_CODE.unavailable, "History projection is unavailable"); } };
+      versionTurns: async () => {
+        if (!historyAvailable) throw new Problem(PROBLEM_CODE.unavailable, "History projection is unavailable");
+        return new Map();
+      } };
     const values = command.parse(input);
     const prepared = await implementation.prepareWrite?.(root, values, context);
     return command.handler(values, { ...context, ...prepared });
@@ -135,6 +138,7 @@ test('registered entries persist one version per operation and serve authorized 
   const first = await add('abcd');
   assert.deepEqual(await add('abcd'), first);
   await assert.rejects(add('changed'));
+  await assert.rejects(invoke('get', { id, versions: true }, 'unavailable', [], false), /History projection is unavailable/);
   const history = await invoke('get', { id, versions: true, only: 'marked' }) as { number: number; turn: unknown }[];
   assert.deepEqual(history.map(({ number, turn }) => ({ number, turn })), [{ number: 1, turn: null }]);
   await invoke('add', { id, change: 'Reviewed', basedOn: id + '@1' }, 'second');

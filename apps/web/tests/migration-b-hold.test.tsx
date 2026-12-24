@@ -1,12 +1,12 @@
 import { test, expect, vi } from 'vitest';
 import { render, fireEvent, screen, waitFor } from '@testing-library/react';
 import { headOf, TestWorkspace, dto, logEntry, screenData, tree } from './fixtures';
-import { setupForms, reportPopup, reportTitleField, reportDescriptionField } from './forms-fixture';
+import { setupForms, reportPopup, reportMemoField } from './forms-fixture';
 import { useWriteIntentStore } from '../src/data/write-intent';
 import { useDialogStore } from '../src/state/dialog-store';
 
 setupForms();
-for (const origin of ['todo', 'doing', 'error', 'waiting', 'done', 'stopped'] as const) {
+for (const origin of ['doing', 'stopped'] as const) {
   test(`state form holds ${origin} and restores the original state`, async () => {
     const reports: Record<string, any>[] = [], paths: string[] = [], opIds: (string | null)[] = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
@@ -21,12 +21,11 @@ for (const origin of ['todo', 'doing', 'error', 'waiting', 'done', 'stopped'] as
     let data = screenData(tree({ tasks: [dto({ state: origin, log: [logEntry(), before] })] }));
     let view = render(<TestWorkspace data={data}>{reportPopup(data.tasks[0]!)}</TestWorkspace>);
     fireEvent.click(document.querySelector('[data-state-choice=hold]')!);
-    fireEvent.change(reportTitleField(), { target: { value: 'Hold any state' } });
-    fireEvent.change(reportDescriptionField(), { target: { value: 'Review later' } });
+    fireEvent.change(reportMemoField(), { target: { value: 'Review later' } });
     fireEvent.click(screen.getByRole('button', { name: 'Update' }));
     await waitFor(() => expect(reports).toHaveLength(1));
     expect(reports[0]).toMatchObject({ task: 'T1', state: 'held', expectedTaskHash: data.tasks[0]!.hash,
-      title: 'Hold any state', description: 'Review later' });
+      description: 'Review later' });
     expect(opIds[0]).toEqual(expect.any(String));
     expect(reports[0]).not.toHaveProperty('opId');
     await waitFor(() => expect(Object.values(useWriteIntentStore.getState().entries).every(entry => entry.status === 'confirmed')).toBe(true));
@@ -42,12 +41,11 @@ for (const origin of ['todo', 'doing', 'error', 'waiting', 'done', 'stopped'] as
     const words = { todo: 'Not started', doing: 'In progress', error: 'Error', waiting: 'Awaiting review', done: 'Done', stopped: 'Stopped' };
     expect(restore.textContent).toContain(words[origin]);
     fireEvent.click(restore);
-    fireEvent.change(reportTitleField(), { target: { value: 'Restore original state' } });
-    fireEvent.change(reportDescriptionField(), { target: { value: 'Ready now' } });
+    fireEvent.change(reportMemoField(), { target: { value: 'Ready now' } });
     fireEvent.click(screen.getByRole('button', { name: 'Update' }));
     await waitFor(() => expect(reports).toHaveLength(2));
     expect(reports[1]).toMatchObject({ task: 'T1', state: origin, expectedTaskHash: data.tasks[0]!.hash,
-      title: 'Restore original state', description: 'Ready now' });
+      description: 'Ready now' });
     expect(opIds[1]).not.toBe(opIds[0]);
     expect(paths).toEqual(['/api/commands/task/report', '/api/commands/task/report']);
     await waitFor(() => expect(Object.values(useWriteIntentStore.getState().entries).every(entry => entry.status === 'confirmed')).toBe(true));

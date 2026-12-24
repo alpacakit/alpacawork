@@ -1,12 +1,13 @@
 import { useMemo, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
+import { Tag } from "@/components/ui/tag";
 import { cn } from "@/lib/utils";
 import { lineMatchesEvidence } from "../deliverable-data";
 import { LineRows, paint, SideRows, type Band, type DiffSigns, type Half, type Line, type SideLine } from "../viewer/LineRows";
 import { codeRows, codeRowText, diffLineText, folderOf, sideBySide, type CodeRow, type DiffEntry } from "./diff-files";
 import type { DiffColours, StructuredDiffDocument } from "./diff-types";
+import { DIFF_FILE_HEAD } from "@/components/ui/diff-look";
 
-export const DIFF_FILE_HEAD = "border-b border-rule bg-well";
 export type DiffHeadingFile = Pick<DiffEntry, "path" | "oldPath" | "change" | "binary" | "added" | "deleted">;
 
 export function DiffLineCounts({ added, deleted }: Pick<DiffHeadingFile, "added" | "deleted">) {
@@ -28,7 +29,7 @@ function DiffFileBadge({ change }: Pick<DiffHeadingFile, "change">) {
   if (change === "change") return null;
   const label = change === "new" ? t("diff.new") : change === "deleted" ? t("diff.deleted")
     : change === "rename" ? t("diff.renamed") : t("diff.copied");
-  return <span className={cn("inline-flex shrink-0 items-center rounded-xs border px-1.5 text-xs font-medium",
+  return <span className={cn("inline-flex shrink-0 items-center rounded-mark border px-1.5 text-xs font-medium",
     change === "new" ? "border-diff-add-line bg-diff-add text-done"
       : change === "deleted" ? "border-diff-del-line bg-diff-del text-error"
         : "border-line bg-transparent text-muted")}>{label}<span className="sr-only"> </span></span>;
@@ -59,24 +60,24 @@ type Heading =
   | { layout: "inline"; name: ReactNode; place: string; stats?: ReactNode }
   | { layout: "stacked"; file: DiffHeadingFile; trailing?: ReactNode };
 
-/** A viewer's one-line heading or a patch's full file name and path. */
+/** A viewer's one-line heading (one box: the name and place, its counts at the end) or a patch's full file name and path. */
 export function DiffFileHeading(heading: Heading) {
   if (heading.layout === "inline") {
     const { name, place, stats } = heading;
-    return <>
+    return <span className="flex min-w-0 flex-1 items-center gap-3">
       <span className="flex min-w-0 flex-1 items-baseline gap-x-2">
         {name}
         {place && <span dir="rtl" title={visible(place)} className="min-w-0 flex-1 basis-0 truncate text-left text-xs text-soft"><bdi>{visible(place)}</bdi></span>}
       </span>
       {stats}
-    </>;
+    </span>;
   }
 
   const { file, trailing } = heading;
   const folder = folderOf(file.path);
   const moved = file.oldPath && folderOf(file.oldPath) !== folder;
   const from = file.oldPath && !moved ? nameOf(file.oldPath) : undefined;
-  return <div data-diff-file-head="" className={cn(DIFF_FILE_HEAD, "px-4 py-1.5 text-sm text-ink narrow:px-3")}>
+  return <div data-diff-file-head="" className={cn(DIFF_FILE_HEAD, "px-pane py-2 text-sm text-ink")}>
     <div className="flex min-h-6 items-baseline gap-2">
       <span className="min-w-0 flex-1"><DiffFileName file={file} line={false} from={from} /></span>
       <DiffFileStats file={file} />
@@ -94,7 +95,13 @@ export type DiffTextHighlight = {
   tone: "ng" | "ok";
 };
 
-const WORD = { add: "rounded-xs bg-diff-add-word", del: "rounded-xs bg-diff-del-word", ctx: "" } as const;
+/** A check's verdict after the flagged words of a diff line, a step smaller so it sits within the line. */
+export function DiffFlagTag({ tone, label }: Pick<DiffTextHighlight, "tone" | "label">) {
+  const { t } = useTranslation("reader");
+  return <Tag tone={tone} className="ms-2 align-middle font-sans text-micro">{label || t("deliverable.verdictNg")}</Tag>;
+}
+
+const WORD = { add: "rounded-mark bg-diff-add-word", del: "rounded-mark bg-diff-del-word", ctx: "" } as const;
 const NO_NEEDLES: readonly string[] = [];
 type BodyRow = Extract<CodeRow, { words: unknown }>;
 
@@ -127,10 +134,7 @@ export function StructuredDiffRows({
       ? textHighlight.tone : undefined;
     const letters = (row: BodyRow, flag: Half["flag"], from: 0 | 1 = 1) => <>
       {paint(diffLineText(doc, row.line), colours?.[row.line] ?? null, row.words, WORD[row.kind], from)}
-      {flag && <span className={cn(
-        "ms-2 inline-block align-middle rounded-(--inbox-r-sm) px-1.5 py-0.5 font-sans text-micro font-semibold text-(--inbox-on-status,var(--lit))",
-        flag === "ng" ? "bg-(--sent-back)" : "bg-done",
-      )}>{textHighlight?.label || t("deliverable.verdictNg")}</span>}
+      {flag && <DiffFlagTag tone={flag} label={textHighlight?.label} />}
     </>;
     const toneOf = (row: BodyRow) => row.kind === "ctx" ? undefined : row.kind;
 

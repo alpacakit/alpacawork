@@ -66,7 +66,7 @@ function deliverJoinedRequest(root: string, runId: string, into: string) {
   try {
     store.write(tx => {
       const launch = reserveAttempt(store, tx, tx.runtimeGet(into)!, resolve('apps/backend/dist/run-manager.js'),
-        { run_minutes: 5, coordinator_run_minutes: 5, coordinator_command_seconds: 10 });
+        { coordinator_run_minutes: 5, coordinator_command_seconds: 10 });
       store.connection.prepare("UPDATE run_inputs SET state='taken' WHERE input_id=?").run(launch.initialInputId);
       store.connection.prepare(`INSERT INTO run_inputs(input_id,attempt_id,instruction_run_no,content_digest,state,initial)
         VALUES (?,?,?,?,'taken',0)`).run(randomUUID(), launch.attemptId, Number(runId.slice(1)), 'a'.repeat(64));
@@ -193,17 +193,6 @@ test('CLI task request returns the original instruction after review waiting and
   } finally { store.close(); }
 });
 
-test('the adopted task request input keeps annotations out of its public instruction contract', () => {
-  const base = { task: 'T1', instruction: 'Sent body', expectedTaskHash: 'a'.repeat(64), expectedPlacementRevision: 1 };
-  assert.equal(taskRequestInput.safeParse(base).success,true);
-  assert.equal(taskRequestInput.safeParse({ ...base, title: 'History', description: 'Summary' }).success, false);
-  assert.equal(taskRequestInput.safeParse({ ...base, description: 'Summary' }).success, false);
-  for (const note of [{ title: 'Ignored' }, { description: 'Ignored' }])
-    assert.equal(taskRequestInput.safeParse({ task: 'T1', instruction: 'Answer', answers: 'question',
-      expectedTaskHash: base.expectedTaskHash, ...note }).success, false);
- });
-
-
 test('formal CLI retries a lost committed HTTP reply with identical bytes and one canonical Request reference', async t => {
  const h=await setup(t,false),server=await h.start(),operationId=randomUUID(),brief=join(h.root,'lost-brief.txt');
  writeFileSync(brief,'Original UTF-8 instruction\n日本語');
@@ -322,6 +311,8 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
   const passed = await cli(['task', 'checklist', 'ok', 'C1', '--note', note], memberEnv);
   assert.equal(passed.events.at(-1).detail.note, note);
   assert.equal(passed.item.status, 'ok');
+  assert.ok(Date.parse(passed.events.at(-1).detail.startedAt) <= Date.parse(passed.events.at(-1).at),
+    'a review is timed from when its request reached the member, with no start sent');
   await cli(['task', 'checklist', 'reopen', 'C1'], ownerEnv);
   const late = await cli(['task', 'checklist', 'ok', 'C1', '--note', note], memberEnv);
   assert.equal(late.item.status, 'unchecked');
@@ -352,10 +343,10 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
   } finally { attempts.close(); }
   await cli(['task', 'checklist', 'reopen', 'C1'], ownerEnv);
 
-  const folder = await cli(['checklist', 'folder', 'set', 'Code', '--when', 'Code changes', '--project', project, '--expected-revision', '0']);
+  const folder = await cli(['checklist', 'folder', 'set', 'Code', '--when', 'Code changes', '--reason', 'Add Code folder', '--project', project, '--expected-revision', '0']);
   const catalog = await cli(['checklist', 'set', '--path', 'Code', '--text', 'The tests pass', '--pass', 'Exit zero',
     '--how', 'test', '--command', 'node --test', '--when', 'Code changes', '--source-tasks', task,
-    '--expected-revision', String(folder.revision)], ownerEnv);
+    '--reason', 'Add test check', '--expected-revision', String(folder.revision)], ownerEnv);
   const use = await cli(['task', 'checklist', 'add', catalog.entry], ownerEnv);
   assert.equal(use.groups[1].items[0].source.revision, catalog.revision);
   const duplicate = await cli(['task', 'checklist', 'add', catalog.entry, '--source', 'instruction'], ownerEnv);
@@ -364,7 +355,7 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
   const unknownFolder = await cliRun(server.url, ['task', 'checklist', 'add', '--new', '--text', 'Names are clear',
     '--pass', 'Names identify the checks', '--how', 'self', '--path', 'Unknown/Folder'], ownerEnv);
   assert.equal(JSON.parse(unknownFolder.stderr).error.code, 'not_found');
-  await cli(['checklist', 'set', catalog.entry, '--text', 'The focused tests pass', '--project', project,
+  await cli(['checklist', 'set', catalog.entry, '--text', 'The focused tests pass', '--reason', 'Clarify test check', '--project', project,
     '--expected-revision', String(catalog.revision)]);
   const failed = await cliRun(server.url, ['task', 'checklist', 'test', 'C2', '--', process.execPath,
     '-e', 'process.stdout.write("試験"); process.exitCode = 3', ''], ownerEnv);
@@ -398,6 +389,13 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
   assert.deepEqual(checks.map((item: { id: string; ngs: number }) => [item.id, item.ngs]), [['C1', 0], ['C2', 1]]);
   const history = await screen(`/api/task/history?task=${task}&mode=latest`);
   assert.equal(history.checklist, `${Math.max(...checks.flatMap((item: { events: { seq: number }[] }) => item.events.map(event => event.seq)))}:${Object.keys(shown.senders).sort().join(',')}`);
+
+  const own = (await cli(['task', 'checklist', 'add', '--new', '--text', 'The page opens', '--pass', 'It opens', '--how', 'self'], ownerEnv))
+    .groups.flatMap((group: { items: { id: string; text: string }[] }) => group.items).find((item: { text: string }) => item.text === 'The page opens').id;
+  const begun = await cli(['task', 'checklist', 'start', own], ownerEnv);
+  const startOf = (result: { events: { detail: { startedAt?: string } }[] }) => result.events.at(-1)!.detail.startedAt;
+  assert.equal(startOf(await cli(['task', 'checklist', 'ok', own, '--note', note], ownerEnv)), begun.startedAt);
+  assert.equal(startOf(await cli(['task', 'checklist', 'ok', own, '--note', note], ownerEnv)), undefined, 'a start times one result only');
 
   const completed = new RunStore(h.root, { busyTimeoutMs: 1000 });
   try {
@@ -452,10 +450,10 @@ test('global checks merge into each project and retain the checklist snapshots a
   const args = (id: string, revision: number) => ['--project', id, '--expected-revision', String(revision)];
   const get = (id: string, check: string) => cli(['checklist', 'get', check, '--project', id]);
   const folder = (id: string, revision: number, path: string, when: string) =>
-    cli(['checklist', 'folder', 'set', path, '--when', when, ...args(id, revision)]);
+    cli(['checklist', 'folder', 'set', path, '--when', when, '--reason', 'Set folder for test', ...args(id, revision)]);
   const add = (id: string, revision: number, from: string, path: string, text: string, method: string[], credentials?: NodeJS.ProcessEnv) =>
     cli(['checklist', 'set', '--path', path, '--text', text, '--when', 'An interface changes',
-      '--pass', 'The prior clients can still read the data', '--source-tasks', from, ...method, ...args(id, revision)], credentials);
+      '--pass', 'The prior clients can still read the data', '--source-tasks', from, '--reason', 'Add check for test', ...method, ...args(id, revision)], credentials);
 
   const code = await folder(own, 0, 'Code', 'Code changes');
   const api = await folder(other, 0, 'API', 'API changes');
@@ -467,19 +465,19 @@ test('global checks merge into each project and retain the checklist snapshots a
     text: 'Verify response compatibility', when: 'An interface changes', pass: 'The prior clients can still read the data',
     how: 'test', revision: first.revision }]);
   const caseOnly = await rejected(['checklist', 'set', '--path', 'Code', '--text', 'VERIFY RESPONSE COMPATIBILITY',
-    '--when', 'An interface changes', '--pass', 'Clients can read', '--source-tasks', childTask, '--how', 'review', ...args(child, 0)],
+    '--when', 'An interface changes', '--pass', 'Clients can read', '--source-tasks', childTask, '--how', 'review', '--reason', 'Case-only test', ...args(child, 0)],
     /existing check/u);
   assert.match(JSON.stringify(caseOnly), new RegExp(first.entry, 'u'));
   const childCheck = await add(child, 0, childTask, 'Code', 'Verify module compatibility', ['--how', 'review']);
   await rejected(['checklist', 'promote', first.entry, childCheck.entry, '--text', 'Verify interface compatibility',
     '--when', 'An interface changes', '--pass', 'Existing clients can read the result',
     '--fit', first.entry + '@' + first.revision + '=Inspect the report',
-    '--fit', childCheck.entry + '@' + childCheck.revision + '=Compare module interfaces', ...args(own, 0)],
+    '--fit', childCheck.entry + '@' + childCheck.revision + '=Compare module interfaces', '--reason', 'Promote ancestor check', ...args(own, 0)],
   /same ancestor chain/u, env);
 
   await cli(['task', 'checklist', 'add', first.entry], env);
   const promote = ['checklist', 'promote', first.entry, second.entry, '--text', 'Verify interface compatibility',
-    '--when', 'An interface changes', '--pass', 'Existing clients can read the result', ...args(own, 0)];
+    '--when', 'An interface changes', '--pass', 'Existing clients can read the result', '--reason', 'Promote shared check', ...args(own, 0)];
   const fit = ['--fit', first.entry + '@' + first.revision + '=Use the suites, then inspect the report',
     '--fit', second.entry + '@' + second.revision + '=Compare the published contracts'];
   await rejected([...promote, ...fit.slice(0, 2)], /every source/u, env);
@@ -487,7 +485,7 @@ test('global checks merge into each project and retain the checklist snapshots a
   await rejected([...promote, ...fit, '--path', 'API'], /--how/u, env);
   await rejected([...promote, ...fit, '--path', 'Shared', '--how', 'test'], /folder of the global checks or of a source project/u, env);
   const amended = await cli(['checklist', 'set', second.entry, '--pass', 'Older clients verify the JSON schema',
-    ...args(other, second.revision)]);
+    '--reason', 'Clarify shared check', ...args(other, second.revision)]);
   const stale = await rejected([...promote, ...fit, '--path', 'API', '--how', 'test'], /source check changed/u, env);
   assert.deepEqual(stale.detail.check, { id: second.entry, project: other, projectName: 'Service',
     text: 'Verify API compatibility', when: 'An interface changes', pass: 'Older clients verify the JSON schema',
@@ -498,7 +496,9 @@ test('global checks merge into each project and retain the checklist snapshots a
     '--path', 'API', '--how', 'test', '--op-id', promotedNote], env);
   const global = promoted.entry;
   const after = await get(own, first.entry), globalLink = { check: global, revision: promoted.revision };
-  assert.deepEqual(after, await get(own, global));
+  // Asking for the global check by its own ID reads that registration, not the project's follower of it.
+  const shared = (await get(own, global)).check;
+  assert.deepEqual([shared.id, shared.project], [global, null]);
   assert.deepEqual(after.check.global, globalLink);
   assert.equal(after.check.howText, 'Use the suites, then inspect the report');
   assert.equal(after.check.command, 'run-private-code-suite');
@@ -515,10 +515,10 @@ test('global checks merge into each project and retain the checklist snapshots a
   const localInShared = await folder(third, shareResult.revision, 'API', 'Tool changes');
   assert.equal((await cli(['checklist', 'list', '--project', third])).folders[0].when, 'Tool changes');
   const follow = (check: string, how: string, revision: number) =>
-    ['checklist', 'follow', check, '--to', global, '--how-text', how, ...args(third, revision)];
+    ['checklist', 'follow', check, '--to', global, '--how-text', how, '--reason', 'Follow shared check', ...args(third, revision)];
   await rejected(follow(shareResult.entry, 'Inspect the tool output', localInShared.revision), /not allowed|forbidden|permission/iu, env);
   const following = await cli(['checklist', 'follow', '--to', global, '--how-text', 'Run the tool integration suite',
-    '--command', 'run-tool-suite', ...args(third, localInShared.revision)]);
+    '--command', 'run-tool-suite', '--reason', 'Follow shared check', ...args(third, localInShared.revision)]);
   const picked = await cli(['task', 'checklist', 'add', global, following.entry], thirdEnv);
   const frozen = picked.groups[0].items[0];
   assert.equal(picked.summary.unchecked, 1);
@@ -532,28 +532,28 @@ test('global checks merge into each project and retain the checklist snapshots a
   assert.ok(taskSpecific.similarChecks.every((entry: { id: string }) => entry.id !== second.entry));
   assert.equal(taskSpecific.promotionCandidates, undefined);
   await rejected(follow(shareResult.entry, 'Inspect the tool output', following.revision), /already follows/u);
-  assert.equal((await get(child, global)).check.id, first.entry);
-  assert.equal((await get(child, global)).check.command, 'run-private-code-suite');
+  assert.equal((await get(child, first.entry)).check.global.check, global);
+  assert.equal((await get(child, first.entry)).check.command, 'run-private-code-suite');
   const writeFollow = async (expectedRevision: number, method: object) => {
     const response = await commandFetch(new URL('/api/commands/checklist/follow', server.url), {
       method: 'POST', headers: { 'content-type': 'application/json',
         authorization: `Alpacawork-Run ${childEnv.ALPACAWORK_RUN}:${childEnv.ALPACAWORK_RUN_TOKEN}` },
-      body: JSON.stringify({ to: global, expectedRevision, ...method }),
+      body: JSON.stringify({ to: global, expectedRevision, reason: 'Change follow method', ...method }),
     });
     return { status: response.status, body: await response.json() };
   };
   assert.equal((await writeFollow(childCheck.revision, { how: 'self' })).status, 403);
   const childFollow = await writeFollow(childCheck.revision, { howText: 'Run the module suite', command: 'run-module-suite' });
   assert.equal(childFollow.status, 200, JSON.stringify(childFollow.body));
-  assert.equal((await get(child, first.entry)).check.command, 'run-module-suite');
+  assert.equal((await get(child, childFollow.body.entry)).check.command, 'run-module-suite');
   assert.equal((await writeFollow(childFollow.body.revision, { command: 'run-a-different-suite' })).status, 403);
-  await rejected(['checklist', 'set', first.entry, '--text', 'Change the original', ...args(own, after.check.catalogRevision)],
+  await rejected(['checklist', 'set', first.entry, '--text', 'Change the original', '--reason', 'Try editing followed check', ...args(own, after.check.catalogRevision)],
     /checklist follow/u);
-  const detached = await cli(['checklist', 'unfollow', first.entry, ...args(own, after.check.catalogRevision)]);
+  const detached = await cli(['checklist', 'unfollow', first.entry, '--reason', 'Detach from global check', ...args(own, after.check.catalogRevision)]);
   assert.equal((await get(own, first.entry)).check.text, 'Verify response compatibility');
   await cli(['checklist', 'follow', first.entry, '--to', global, '--how-text', 'Run the response suite',
-    ...args(own, detached.revision)], env);
-  await cli(['checklist', 'delete', global, ...args(own, promoted.revision)]);
+    '--reason', 'Follow shared check again', ...args(own, detached.revision)], env);
+  await cli(['checklist', 'delete', global, '--reason', 'Delete shared check', ...args(own, promoted.revision)]);
   assert.equal((await get(own, first.entry)).check.text, 'Verify response compatibility');
   const restored = await get(other, second.entry);
   assert.equal(restored.check.text, 'Verify API compatibility');

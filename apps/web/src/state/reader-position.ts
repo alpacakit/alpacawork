@@ -1,5 +1,5 @@
 import { atHeldScrollLimit } from "@/features/reader/reading-position";
-import { goBack, goForward, navigate, replaceStep, showScreen } from "@/lib/history";
+import { goBack, goForward, navigate, replaceStep, showScreen, type DeskIntent } from "@/lib/history";
 import { currentEntry, samePlace, type HistoryEntry, type ReaderPosition } from "./history-step";
 import { setUrlValue } from "./screen-settings";
 import { readerPlace, screenNavigation, storedReaderTask, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
@@ -87,7 +87,7 @@ export function whileShowingEntry(show: () => void) {
  * (the URL's `event`, so Back opens that row again). A press that moves nothing keeps nothing; one given while the
  * reader moved on (a × under way) only follows.
  */
-export function followReference(button: HTMLElement, id: string, follow: () => void) {
+export function followReference(button: HTMLElement, id: string, follow: () => void, fromSlot?: DeskIntent["fromSlot"]) {
   const content = button.closest<HTMLElement>("[data-reader-content]");
   const task = useViewStore.getState().selected;
   // The row the reference was read in (a folded report counts as its own row) is the one Back opens again, and the
@@ -103,14 +103,17 @@ export function followReference(button: HTMLElement, id: string, follow: () => v
       if (place) {
         const scroll = content.scrollTop;
         noteReaderPosition({ ...place, scroll, ...atHeldScrollLimit(content, scroll) ? { heldRange: true as const } : {} });
+        // Kept before the row is written: an address naming a row, over a step that keeps no position, is a link to
+        // that row and jumps to it, which would later move the reader off where Back puts them.
+        keepReaderPosition();
       }
       const referenceScroll = button.closest<HTMLElement>("[data-turn-whole]")?.scrollTop;
       pendingReference = { task, referenceId: id, occurrence, ...referenceScroll ? { referenceScroll } : {} };
-      replaceStep(entry, setUrlValue("event", row));
+      replaceStep(currentEntry(), setUrlValue("event", row));
       showScreen();
     }
     follow();
-  });
+  }, { fromSlot });
 }
 /**
  * A way to another Task from the reader that is no reference in what is read (a reply's slip in History opens its

@@ -38,7 +38,7 @@ Puedes señalar una tarea por su número (como T12) o por palabras de su título
 | Ver si está en marcha | `mira si está en marcha` | `alpacawork status` |
 | Cambiar la configuración | `ejecuta como máximo 4 IA a la vez` | — |
 | Cambiar el modelo principal | `usa opus normalmente para las tareas` | — |
-| Hacer disponible un modelo nuevo | `salió un modelo nuevo de Codex; añádelo a la configuración de modelos para poder elegirlo` | — |
+| Hacer disponible un modelo nuevo | `salió un modelo nuevo de Codex; actualiza la lista de modelos y actívalo` | — |
 | Cambiar la política del proyecto | `añade "usa opus para el diseño" a la política del proyecto` | — |
 | Guardar un fragmento (texto que se inserta en el cuadro de texto con `;` y su clave o sus primeras palabras) | `guarda "Haz que otra persona lo revise" como el fragmento review` | — |
 | Actualizar a la última versión | `actualiza a la última versión` | `alpacawork deploy npm:alpacawork` |

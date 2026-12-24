@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs, { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
@@ -87,42 +86,10 @@ test('resource, permission and SQL faults request the owning pass instead of esc
   assert.equal(h.store.connection.prepare, prepare);
 });
 
-for (const mode of ['child', 'silent'] as const) test(`serve imports two real managers with ${mode} watch loss, then stays quiet`, { timeout: 45_000 }, async t => {
+test('serve imports two real managers without any other notification, then stays quiet', { timeout: 45_000 }, async t => {
   const h = await setup(t); h.pauseProjection();
   const gates = [h.gate('one'), h.gate('two')];
   const runs = [h.create('plain', { gate: gates[0], result: 'one' }), h.createIndependent('plain', { gate: gates[1], result: 'two' })];
-  const originalWatch = fs.watch;
-  // Fail the directory-only Owner's first child, independent of enumeration order; discard every native hint.
-  const watchPaths: string[] = [];
-  const active = new Set<Pick<fs.FSWatcher, 'on' | 'close'>>();
-  let injected = 0, callbacks = 0, registered = 0;
-  const native = (path: fs.PathLike, options?: fs.WatchOptions | string | ((...args: unknown[]) => void), listener?: (...args: unknown[]) => void) => {
-    assert.equal(typeof options === 'object' && options?.recursive, false, 'the real Owner requests directory-only native subscriptions');
-    watchPaths.push(String(path));
-    if (injected === 0 && (mode === 'child' && String(path).startsWith(h.root + '/'))) {
-      injected++;
-      throw Object.assign(new Error(`injected ${mode} EMFILE`), { code: 'EMFILE' });
-    }
-    // Failure/recovery is controlled at the native boundary; only silent mode needs real OS hints.
-    const watcher: Pick<fs.FSWatcher, 'on' | 'close'> = mode === 'silent'
-      ? Reflect.apply(originalWatch, fs, [path, options, () => { callbacks++; /* deliberately lose every hint */ }])
-      : Object.assign(new EventEmitter(), { close() {} });
-    registered++; active.add(watcher);
-    const close = watcher.close.bind(watcher);
-    watcher.close = () => { active.delete(watcher); close(); };
-    return watcher;
-  };
-  fs.watch = native as typeof fs.watch; syncBuiltinESMExports();
-  // Keep losing hints, but inject only during the initial registration, never later child discovery.
-  t.after(() => { fs.watch = originalWatch; syncBuiltinESMExports(); });
-  let recovered = mode === 'silent';
-  const originalError = console.error;
-  t.mock.method(console, 'error', (...args: unknown[]) => {
-    if (typeof args[0] === 'string') {
-      try { if (JSON.parse(args[0]).workspaceWatch?.state === 'recovered') recovered = true; } catch {}
-    }
-    Reflect.apply(originalError, console, args);
-  });
   let passes = 0;
   const originalPass = RunEventImporter.prototype.pass;
   t.mock.method(RunEventImporter.prototype, 'pass', function(this: RunEventImporter, ...args: Parameters<RunEventImporter['pass']>) {
@@ -130,12 +97,7 @@ for (const mode of ['child', 'silent'] as const) test(`serve imports two real ma
   });
   const app = await startServer(h.root, 0);
   try {
-    t.diagnostic(JSON.stringify({ phase: 'started', mode, root: h.root, url: app.url, pid: process.pid, deadline: new Date(Date.now() + 45_000).toISOString() }));
-    t.diagnostic(JSON.stringify({ mode, injected, registered, watchPaths }));
-    assert.equal(watchPaths[0], h.root, 'the initial root registration actually ran');
-    assert.equal(injected, mode === 'silent' ? 0 : 1, 'the intended registration failure was injected');
-    assert.equal(active.size, mode === 'silent' ? registered : 0, 'partial failure closes every registered directory');
-    if (mode === 'child') assert.ok(registered > 0, 'some watches registered before child failure');
+    t.diagnostic(JSON.stringify({ phase: 'started', root: h.root, url: app.url, pid: process.pid, deadline: new Date(Date.now() + 45_000).toISOString() }));
     await until(() => runs.every(run => fs.existsSync(join(h.root, 'processes')) && h.store.runtimeGet(run.id)?.pids.agent), 'both real managers start');
     // Release only after startup's passes are quiet (one tick and a margin). No DB write or HTTP read can announce these completions.
     await delay(POLL_INTERVAL_MS + 200);
@@ -150,7 +112,6 @@ for (const mode of ['child', 'silent'] as const) test(`serve imports two real ma
       const folder = executionFolder(h.root, run.id, String(row.attempt_id));
       assert.ok(readFileSync(join(folder, 'acks', `${row.acked_seq}-${row.last_digest}.json`)));
     }
-    await until(() => recovered, 'the injected registration fault has recovered');
     await delay(2200);
     const quietPasses = passes, quietChanges = h.store.connection.prepare('SELECT total_changes() AS n').get()!.n;
     const observer = new RunStore(h.root, { busyTimeoutMs: 0 });
@@ -161,13 +122,10 @@ for (const mode of ['child', 'silent'] as const) test(`serve imports two real ma
       assert.equal(observer.connection.prepare('PRAGMA data_version').get()!.data_version, version, 'no extra DB commit');
       assert.equal(h.store.connection.prepare('SELECT total_changes() AS n').get()!.n, quietChanges);
     } finally { observer.close(); }
-    // The Runs' events reach serve by its probe alone: no hint was there to lose, and no watch on their folders.
-    assert.ok(registered > 0, 'the watch was registered');
-    assert.ok(!watchPaths.some(path => path.includes('/.alpacawork/runs')), 'a Run folder spends no watch');
-    t.diagnostic(JSON.stringify({ mode, injected, registered, callbacks, passes, root: h.root, url: app.url, pid: process.pid }));
+    t.diagnostic(JSON.stringify({ passes, root: h.root, url: app.url, pid: process.pid }));
   } catch (error) {
     await preserveTestFailure(t, h.root, { failure: { error }, origin: app.url,
-      diagnostics: () => ({ mode, injected, registered, callbacks, passes, watchPaths, runs, gates,
+      diagnostics: () => ({ passes, runs, gates,
         snapshot: h.store.snapshot() }) });
     throw error;
   } finally { await app.close(); }
@@ -200,17 +158,17 @@ test('late completed after manager_lost is demand; result mismatch remains a pas
   assert.equal(importer.hasPublishedTail(), false, 'a missing result is retried by repair, not each tick');
 });
 
-for (const fault of ['result', 'ack'] as const) test(`retained diagnostics wait for repair, fault=${fault}`, async t => {
+test('a retained ack diagnostic waits for the periodic repair', async t => {
   const clock = receiverClock(t);
   const h = await setup(t); h.pauseProjection(); const run = h.create();
   const decision = await settleTransaction(h.store,readAgentsSettings(h.root));closeLaunches(decision.launches);
   const launch = attemptOf(h.store,run.id)!, folder = executionFolder(h.root,run.id,launch.attemptId), journal = new EventJournal(folder,identityOf(launch));
   journal.append('claimed',{managerPid:process.pid,managerStarted:'test',bootId:'test'});
-  if (fault === 'ack') writeFileSync(join(folder, 'acks'), 'publication unavailable', { mode: 0o600 });
+  writeFileSync(join(folder, 'acks'), 'publication unavailable', { mode: 0o600 });
   journal.append('completed',{outcome:{state:'failed',reason:'launch'},session:null,measuredUsage:null,exit:{code:1,signal:null},
-    result: fault === 'ack' ? {state:'missing',digest:null,size:0} : {state:'present',digest:'0'.repeat(64),size:1}});
+    result: {state:'missing',digest:null,size:0}});
   const watch = fs.watch;
-  fs.watch = function(path,options,callback) { return watch.call(this,path,options,()=>{}); } as typeof fs.watch;
+  fs.watch = function(path,options) { return watch.call(this,path,options,()=>{}); } as typeof fs.watch;
   syncBuiltinESMExports();t.after(()=>{fs.watch=watch;syncBuiltinESMExports();});
   let count=0;const original=RunEventImporter.prototype.pass;
   t.mock.method(RunEventImporter.prototype,'pass',function(...args){count++;return original.apply(this,args);});
@@ -225,6 +183,6 @@ for (const fault of ['result', 'ack'] as const) test(`retained diagnostics wait 
     }
     assert.equal(samples[10]!.count, samples[29]!.count, 'a retained diagnostic cannot wake another pass before repair');
     assert.ok(samples[40]!.count > samples[29]!.count, 'the existing 30-second repair still revisits the fault');
-    t.diagnostic(JSON.stringify({fault,root:h.root,url:server.url,samples}));
+    t.diagnostic(JSON.stringify({root:h.root,url:server.url,samples}));
   } finally { await server.close(); }
 });

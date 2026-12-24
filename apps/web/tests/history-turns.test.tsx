@@ -1,6 +1,6 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
-import { askedOf, dialogueRows, endsAbove, feedTurns, meetAbove, handedUp, replyKey, standing, turnEnd, turnHolding, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, waitingTurnForWork, workItems } from "../src/domain/history-turns";
+import { dialogueRows, endsAbove, feedTurns, meetAbove, handedUp, replyKey, standing, turnEnd, turnHolding, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, waitingTurnForWork, workItems } from "../src/domain/history-turns";
 import { namesRecipient, namesUnmetRecipient, type HistoryRow } from "../src/domain/history-rows";
 import type { FeedTurn } from "../src/domain/history-turns";
 
@@ -99,12 +99,10 @@ test("a failed Run says only that it failed; nothing recorded, nothing said", ()
   expect(seatOutcome(work([job("2", 4, { verdicts: [verdict("continue")] })]), "m")).toBeNull();
 });
 
-test("joined instructions count individually, while a stopped execution adds no failure or report", () => {
+test("a stopped execution adds no failure or report", () => {
   const stopped = job("1", 1, { report: null, ending: { run: "R1", at: at(4), outcome: { kind: "stopped", by: "you", started: true, replaced: false } } });
-  stopped.requests.push({ ...stopped.requests[0]!, id: "joined", at: at(2) });
   const adopted = job("2", 5, { verdicts: [verdict("adopted")] });
   const result = work([stopped, adopted]);
-  expect(askedOf(result, "m")).toBe(3);
   expect(seatOutcome(result, "m")).toMatchObject({ failed: 0, reports: 1, adopted: 1 });
   expect(workItems(result, [])[0]).toMatchObject({ key: stopped.id, at: at(4) });
 });

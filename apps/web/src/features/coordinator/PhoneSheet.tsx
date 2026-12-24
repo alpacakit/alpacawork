@@ -3,11 +3,12 @@ import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, us
 import { deviceValue, jsonCodec, useDeviceValue, type DeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
-import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { Popover, PopoverAnchor } from "@/components/ui/popover";
+import { TipBox } from "@/components/ui/tip";
 import { duration, easing, glideTop, reducedMotion } from "@/lib/motion";
 import { listenSheetPress, pullsFrom } from "@/lib/sheet-press";
 
-import { leaveSheet } from "@/lib/sheet-motion";
+import { useSheetDeparture } from "@/components/ui/bottom-sheet";
 import { sheetRelease, SHEET_LEAST as LEAST, FLICK_MS } from "./sheet-release";
 
 /* Hallmark · component: coordinator sheet (phone) · genre: modern-minimal · theme: the app's own tokens (the card's paper)
@@ -143,9 +144,7 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
     const gone = setTimeout(() => setHint(null), HINT_MS);
     return () => clearTimeout(gone);
   }, [hint]);
-  const unnamed = useRef(unname);
-  unnamed.current = unname;
-  useLayoutEffect(() => () => { if (own.current) leaveSheet(own.current, undefined, unnamed.current); }, []);
+  useSheetDeparture(own, unname);
   // Each time it is folded: a press begun before it, on the conversation as it was, does not move it once opened again.
   const folds = useRef(0);
   useLayoutEffect(() => { if (!expanded) folds.current++; }, [expanded]);
@@ -325,16 +324,16 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
         if (!sign) return;
         event.preventDefault(); saveHeight(within(own.current!.offsetHeight + sign * STEP));
       }}
-      className="group/grip absolute top-0 left-1/2 z-20 grid h-(--pane-head,1.25rem) w-40 -translate-x-1/2 cursor-ns-resize touch-none place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ink">
+      className="group/grip focus-inset absolute top-0 left-1/2 z-20 grid h-(--pane-head,1.25rem) w-40 -translate-x-1/2 cursor-ns-resize touch-none place-items-center rounded-full">
       <i aria-hidden="true" className="h-1 w-9 rounded-full bg-lit-line group-hover/grip:bg-muted group-focus-visible/grip:bg-muted" />
     </div>
     {children}
-    {/* The tip's look is the app's (PopoverContent, as the list's time tip); it takes no focus from what has it. */}
+    {/* A tip that comes up of itself over the grip; it takes no focus from what has it. */}
     <Popover open={hint !== null} onOpenChange={open => { if (!open) setHint(null); }}>
       <PopoverAnchor asChild><span aria-hidden="true" className="pointer-events-none absolute size-0" style={hint ? { left: hint.x, top: hint.y } : undefined} /></PopoverAnchor>
-      <PopoverContent data-sheet-hint role="status" side="top" align="center" sideOffset={26} collisionPadding={16}
+      <TipBox data-sheet-hint role="status" side="top" align="center" sideOffset={26} collisionPadding={16}
         onOpenAutoFocus={event => event.preventDefault()} onCloseAutoFocus={event => event.preventDefault()}
-        className="pointer-events-none w-auto max-w-72 px-3 py-2 text-sm whitespace-pre-line">{t("coordinatorCard.sheetHint")}</PopoverContent>
+        className="pointer-events-none whitespace-pre-line">{t("coordinatorCard.sheetHint")}</TipBox>
     </Popover>
   </div>;
 });

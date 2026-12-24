@@ -46,8 +46,8 @@ export const TELEMETRY_OPS = [
   'form.report', 'form.edit', 'form.responsible', 'form.move', 'open.settings', 'open.diagnostics', 'open.project',
   // The coordinator's window.
   'coord.pip', 'coord.max', 'coord.fold', 'coord.clear', 'coord.sendNow',
-  // Reading and moving around.
-  'tree.go', 'tree.fold', 'tree.more', 'history.back', 'history.forward', 'search', 'project.filter', 'strips', 'markAllRead', 'undo', 'attach', 'voice',
+  // Reading and moving around (reader.back: Back, named before it left the reader's head for the page's).
+  'tree.go', 'tree.fold', 'tree.more', 'reader.back', 'search', 'project.filter', 'strips', 'markAllRead', 'undo', 'attach', 'voice',
   'key.focus', 'key.settings', 'key.search', 'key.hold', 'pick.model', 'pick.option',
   // Outcomes outside the screen: the update it started, and the effort chosen for each Run (from the DB at sending).
   'update.ok', 'update.failed',
@@ -58,6 +58,8 @@ export const TELEMETRY_OPS = [
   'w.report', 'w.ask', 'w.comment', 'w.task', 'w.file',
   // A failed Task continued with another AI (its draft sent), beside w.retry for the same AI.
   'w.switch',
+  // Forward, beside reader.back.
+  'history.forward',
 ] as const;
 /** A screen's device, decided in the browser: its kind and its system, never the user agent's words or a size. */
 export const TELEMETRY_DEVICE_CLASSES = ['phone', 'tablet', 'desktop'] as const;
@@ -103,7 +105,6 @@ export const TELEMETRY_EVENT_ATTRIBUTES = [
   attribute('theme', [TELEMETRY_NONE, 'light', 'dark', 'system'], ['light', 'dark', 'system']),
 ] as const satisfies readonly TelemetryAttribute[];
 type EventAttributes = typeof TELEMETRY_EVENT_ATTRIBUTES;
-export type TelemetryAttributeName = EventAttributes[number]['name'];
 /** An event's attribute values, by name. */
 export type TelemetryAttributeValues = { [A in EventAttributes[number] as A['name']]: A['values'][number] };
 /** The attribute values a screen sends of itself. */
@@ -125,9 +126,7 @@ export const TELEMETRY_COUNT_BUCKETS = ['0', '1-5', '6-20', '21-100', '101+'] as
 export type TelemetryOp = typeof TELEMETRY_OPS[number];
 export type TelemetryShape = typeof TELEMETRY_SHAPES[number];
 export type TelemetryTime = typeof TELEMETRY_TIMES[number];
-export type TimeBucket = typeof TELEMETRY_TIME_BUCKETS[number];
 export type SizeBucket = typeof TELEMETRY_SIZE_BUCKETS[number];
-export type TelemetryFailure = typeof TELEMETRY_FAILURES[number];
 export type TelemetryAgent = typeof TELEMETRY_AGENTS[number];
 export type CountBucket = typeof TELEMETRY_COUNT_BUCKETS[number];
 export type TelemetryDay = string;
@@ -185,7 +184,6 @@ export function timeBucketIndex(ms: number): number {
 export const telemetryDaySchema = z.string().refine(day => {
   try { dayRange(day); return true; } catch { return false; }
 }, 'Expected a real UTC day');
-export const telemetryCountBucketSchema = z.enum(TELEMETRY_COUNT_BUCKETS);
 export const telemetryOpSchema = z.enum(TELEMETRY_OPS);
 export const telemetrySizeBucketSchema = z.enum(TELEMETRY_SIZE_BUCKETS);
 export const telemetryTimeSchema = z.enum(TELEMETRY_TIMES);

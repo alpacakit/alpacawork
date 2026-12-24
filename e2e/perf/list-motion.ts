@@ -1,6 +1,6 @@
 /** List updates, pull, and tree observation. Run after build; all children have keeper expiry. */
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium } from '@playwright/test';
@@ -9,7 +9,6 @@ import { patchTask } from '../fixture/task-state.ts';
 import { seedListScroll } from '../fixture/list-scroll.ts';
 import { commandFetch as fetch } from '../../tests/helpers/command-fetch.ts';
 import { installProbe, measurer } from './list-motion-probe.ts';
-import { closeFolds, openFolds } from '../list-folds.ts';
 const { values: args, positionals } = parseArgs({ allowPositionals:true, options: {
  throttle:{type:'string',default:'1'}, rounds:{type:'string',default:'3'}, widths:{type:'string',default:'1440,390'},
  trace:{type:'boolean',default:false}, film:{type:'boolean',default:false}, reduced:{type:'boolean',default:false}, slow:{type:'string',default:''}, video:{type:'boolean',default:false},
@@ -28,12 +27,6 @@ try { for(const width of args.widths.split(',').map(Number)) {
  await page.locator('[data-inbox-task-list]').waitFor();
  await page.locator('[data-inbox-task-list]').waitFor();
  await page.waitForTimeout(1800);
- // Expose enough inert rows to scroll, and enough notes for the real update path.
- await openFolds(page);
- await page.waitForTimeout(800);
- // Keep the new row's section visible without putting it below 64 review rows.
- await closeFolds(page);
- await page.waitForTimeout(400);
  const list=page.locator('[data-inbox-task-list]');
  for(let round=0;round<Number(args.rounds);round++){
   await list.evaluate(el=>{el.scrollTop=0});await page.waitForTimeout(400);
@@ -51,7 +44,6 @@ try { for(const width of args.widths.split(',').map(Number)) {
   });
   await run('move-'+round,800,async()=>{await post('commands/task/report',{opId:crypto.randomUUID(),task:arrived.task.id,state:'held',title:'Hold the arriving task',description:'List motion probe',expectedTaskHash:arrived.task.hash});await page.locator('[data-row="'+arrived.task.id+'"]').waitFor();});
   if(width<700){
-   await openFolds(page);await page.waitForTimeout(400);
    await list.evaluate(el=>{el.scrollTop=0});await page.waitForTimeout(400);
    await list.evaluate(el=>{el.scrollTop=0});await page.waitForTimeout(400);
    const cdp=await context.newCDPSession(page);

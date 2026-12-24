@@ -1,35 +1,38 @@
 import { useMemo } from "react";
-import type { z } from "zod";
-import type { deliverableSummary } from "@alpacawork/contract";
+import { useOutOfReach } from "@/data/reach";
 import { useReaderIndex, useReaderTask, useTaskDetail } from "@/data/queries";
 import { baseName, isReaderFile, type FileShelves, type TaskFile } from "@/domain/task-files";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
-import { useTaskDeliverables } from "@/features/reader/deliverable-data";
+import { useTaskDeliverables, type DeliverableSummary } from "@/features/reader/deliverable-data";
 import { relatedListsOf } from "@/features/reader/related-lists";
 import { useFileShelves } from "@/features/reader/files/file-shelves";
 
-export type DeliverableSummary = z.infer<typeof deliverableSummary>;
+export type { DeliverableSummary };
 
 export type SideDeliverable = {
   file: TaskFile;
   label: string;
 };
 
-/** Collects the currently opened task and its detail/deliverables without subscribing to related-task indexes. */
-export function useOpenTaskCore() {
+/** Collects one task's detail/deliverables without subscribing to related-task indexes. */
+export function useOpenTaskCore(taskId?: string | null) {
   const selected = useViewStore(storedReaderTask);
-  const task = useReaderTask(selected);
-  const { detail } = useTaskDetail(task, false);
+  const task = useReaderTask(taskId === undefined ? selected : taskId);
+  const { detail, query: read, fetching } = useTaskDetail(task, false);
+  const unreachable = useOutOfReach();
+  // Nothing more is on its way: the read failed or was refused, or the feed is out of reach.
+  const detailStopped = !detail && (read.isError || unreachable && !fetching);
   const shelves = useFileShelves(detail);
-  const deliverables = useMemo(() => deliverablesOf(shelves), [shelves]);
   const deliverableQuery = useTaskDeliverables(detail?.deliverableCount ? detail.id : undefined);
+  // Files do not stand in for recorded deliverables that are still on their way.
+  const deliverables = useMemo(() => (deliverableQuery.isLoading ? [] : deliverablesOf(shelves)), [shelves, deliverableQuery.isLoading]);
   const deliverableEntities = deliverableQuery.data ?? EMPTY_ENTITIES;
-  return { task, detail, shelves, deliverables, deliverableEntities };
+  return { task, detail, detailStopped, shelves, deliverables, deliverableEntities, deliverablesLoading: deliverableQuery.isLoading };
 }
 
-/** Collects everything the right column displays for the currently opened task. */
-export function useSideTaskData() {
-  const core = useOpenTaskCore();
+/** Collects everything the right column displays for a task. */
+export function useSideTaskData(taskId?: string | null) {
+  const core = useOpenTaskCore(taskId);
   const { task } = core;
   const index = useReaderIndex(task);
   const lists = useMemo(() => (task ? relatedListsOf(task, index) : null), [task, index]);

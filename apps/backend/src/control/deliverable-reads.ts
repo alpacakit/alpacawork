@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
-import { countedRunTokens, fileKind, type RunWorkSummary } from '@alpacawork/contract';
+import { countedRunTokens, fileKind, type DeliverableOverviewTurn, isDeliverableItem, type RunWorkSummary } from '@alpacawork/contract';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { acceptsDiffInput, DIFF_LIMITS, REPORT_DIFF_COMMANDS, REPORT_DIFF_SECONDS } from '@alpacawork/contract/report-diff';
 import { conversationChangesByRun, isTaskRun, recordedConversationChanges, runtimeRunRecordSchema, runRecordSchema, summarizeRunConversation } from '@alpacawork/contract/run';
@@ -15,12 +15,16 @@ import { checklistVersionResults, eventsOf, foldChecklist, type ChecklistVersion
 import { readDeliverableFile } from './deliverable-blobs.js';
 import { deliverableCheckCount, partBoundVersions } from './deliverable-checks-read.js';
 import { classifyPair, comparedRole, earlierOf, effectiveStatus } from './deliverable-compare.js';
+import { commitDiffInRegisteredRepositories } from './deliverable-git-diff.js';
+import { filePartFromRow, filePartPullRequest, filePartReportDiff, type FilePartPullRequestCache, type FilePartReportDiffCache } from './deliverable-git-history.js';
 import { isThumbnailPart, taskDeliverableSummaries, type DeliverableFilter } from './deliverable-summaries.js';
 import { partsOf, type Part } from './deliverable-versions.js';
+import { githubPullRequestReference } from '../git-references.js';
 
 export function owner(db: DatabaseSync, id: number) {
   const row = db.prepare('SELECT t.external_id FROM deliverables d JOIN tasks t ON t.id=d.task_id WHERE d.id=?').get(id);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Deliverable does not exist');
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Deliverable does not exist', undefined,
+    { reason: { kind: 'deliverable_does_not_exist' } });
   return String(row.external_id);
 }
 
@@ -36,7 +40,8 @@ export function listDeliverables(store: ControlStore, caller: Caller, task: stri
 }
 
 function positive(value: number) {
-  if (!Number.isSafeInteger(value) || value < 1) throw new Problem(PROBLEM_CODE.invalidInput, 'Expected a positive integer');
+  if (!Number.isSafeInteger(value) || value < 1) throw new Problem(PROBLEM_CODE.invalidInput, 'Expected a positive integer', undefined,
+    { reason: { kind: 'request_parameters_invalid' } });
   return value;
 }
 
@@ -44,7 +49,8 @@ function versionOf(db: DatabaseSync, id: number, number?: number) {
   const row = number === undefined
     ? db.prepare('SELECT * FROM deliverable_versions WHERE deliverable_id=? ORDER BY number DESC LIMIT 1').get(id)
     : db.prepare('SELECT * FROM deliverable_versions WHERE deliverable_id=? AND number=?').get(id, positive(number));
-  if (!row && number !== undefined) throw new Problem(PROBLEM_CODE.notFound, 'Version does not exist');
+  if (!row && number !== undefined) throw new Problem(PROBLEM_CODE.notFound, 'Version does not exist', undefined,
+    { reason: { kind: 'deliverable_version_does_not_exist' } });
   return row ?? null;
 }
 
@@ -98,7 +104,7 @@ function verdicts(db: DatabaseSync, versions: number[], foldOf = itemFolds(db)) 
   if (!versions.length) return byVersion;
   const rows = db.prepare(`SELECT v.version_id,v.role,e.task_id AS task_uuid,${eventFields} FROM verdict_versions v
     JOIN checklist_events e ON e.seq=v.event_seq JOIN tasks t ON t.id=e.task_id
-    WHERE v.version_id IN (${versions.map(() => '?').join(',')}) ORDER BY v.version_id,v.event_seq`).all(...versions);
+    WHERE v.version_id IN (SELECT value FROM json_each(?)) ORDER BY v.version_id,v.event_seq`).all(JSON.stringify(versions));
   const results = linkResults(rows.map(linkOf), foldOf);
   for (const row of rows) {
     const id = Number(row.version_id);
@@ -130,7 +136,7 @@ function verdictCounts(db: DatabaseSync, versions: number[], foldOf = itemFolds(
   if (!versions.length) return counts;
   const rows = db.prepare(`SELECT v.version_id,v.role,e.task_id AS task_uuid,e.item,e.seq,e.kind FROM verdict_versions v
     JOIN checklist_events e ON e.seq=v.event_seq
-    WHERE v.version_id IN (${versions.map(() => '?').join(',')}) ORDER BY v.version_id,v.event_seq`).all(...versions);
+    WHERE v.version_id IN (SELECT value FROM json_each(?)) ORDER BY v.version_id,v.event_seq`).all(JSON.stringify(versions));
   const results = linkResults(rows.map(linkOf), foldOf);
   for (const row of rows) {
     if (row.role !== 'subject') continue;
@@ -161,8 +167,18 @@ export function deliverableRunMetadata(db: DatabaseSync, runId: number): RunWork
     startedAt: run.started_at, endedAt: run.ended_at, tokens: countedRunTokens(run), conversation };
 }
 
+/** A whole file part that holds a prepared report diff names the pull request observed from its header. */
+function withObservedPullRequests(root: string, parts: readonly Record<string, unknown>[]) {
+  const cache: FilePartPullRequestCache = new Map();
+  return parts.map(part => {
+    if (part.kind !== 'file' || part.role !== 'whole' || typeof part.blob !== 'string') return part;
+    const reference = filePartPullRequest(root, filePartFromRow(part), cache);
+    return reference ? { ...part, observedPr: { ref: reference.ref, url: reference.url } } : part;
+  });
+}
+
 export function readDeliverable(store: ControlStore, caller: Caller, id: number, number?: number) {
-  return store.read(db => {
+  const frame = store.read(db => {
     checkRead(db, caller, id);
     const deliverable = db.prepare(`SELECT d.id,t.external_id AS task_id,d.name,d.note,e.item AS for_item,
       d.created_at,d.created_run,d.dropped_at,d.drop_reason FROM deliverables d JOIN tasks t ON t.id=d.task_id
@@ -182,8 +198,10 @@ export function readDeliverable(store: ControlStore, caller: Caller, id: number,
     const base = version.based_on === null ? null : db.prepare(
       'SELECT number FROM deliverable_versions WHERE id=?').get(version.based_on!)!.number;
     const rawParts = partsOf(db, key);
-    const bound = partBoundVersions(db, id, rawParts);
-    const parts: Record<string, SQLOutputValue>[] = rawParts.map(part => ({ ...part, bound_version: bound.get(String(part.label)) ?? n }));
+    const bound = partBoundVersions(db, rawParts.map(part => ({
+      deliverableId: id, label: String(part.label), partId: Number(part.part_id),
+    })));
+    const parts: Record<string, unknown>[] = rawParts.map((part, index) => ({ ...part, bound_version: bound[index] ?? n }));
     return { deliverable, latest, version: { number: n, based_on: base, created_at: version.created_at,
       source: version.source, change: version.change, run_id: version.run_id }, parts, preceding: neighbor('preceding'), following: neighbor('following'),
       verdicts: verdicts(db, [key]).get(key) ?? [], addresses: db.prepare(`SELECT ${eventFields} FROM version_addresses a
@@ -191,6 +209,45 @@ export function readDeliverable(store: ControlStore, caller: Caller, id: number,
       checkCount,
       run: version.run_id === null ? null : deliverableRunMetadata(db, Number(version.run_id)) };
   });
+  return { ...frame, parts: withObservedPullRequests(store.root, frame.parts) };
+}
+
+/**
+ * The Git diff a stored commit or pull-request part names. The part is resolved and authorized like readDeliverable;
+ * a PR reference reuses a saved report-diff file of the same PR in that version, and a commit is resolved to its fixed
+ * OID in the Task's registered Git checkouts. Reading blobs and Git runs happen after the database read is released.
+ */
+export async function readDeliverableGitDiff(store: ControlStore, caller: Caller, id: number, number: number,
+  label: string): Promise<string | null> {
+  const target = store.read(db => {
+    checkRead(db, caller, id);
+    const version = versionOf(db, id, positive(number))!;
+    const rows = partsOf(db, Number(version.id));
+    const part = rows.find(row => String(row.label) === label);
+    if (!part) throw new Problem(PROBLEM_CODE.notFound, 'Part does not exist', undefined,
+      { reason: { kind: 'deliverable_part_does_not_exist' } });
+    if (part.kind === 'pr') {
+      const reference = githubPullRequestReference(String(part.ref ?? ''));
+      return reference === null ? { kind: 'none' as const }
+        : { kind: 'pr' as const, reference, files: rows.filter(row => row.kind === 'file' && row.role === 'whole').map(filePartFromRow) };
+    }
+    if (part.kind === 'commit') {
+      return { kind: 'commit' as const, task: owner(db, id), ref: String(part.ref ?? ''),
+        repo: part.repo === null ? null : String(part.repo) };
+    }
+    return { kind: 'none' as const };
+  });
+  if (target.kind === 'pr') {
+    const cache: FilePartReportDiffCache = new Map();
+    for (const candidate of target.files) {
+      const found = filePartReportDiff(store.root, candidate, cache);
+      if (found && found.reference.ref === target.reference.ref) return found.text;
+    }
+    return null;
+  }
+  if (target.kind === 'commit')
+    return commitDiffInRegisteredRepositories(store.root, target.task, target.ref, target.repo);
+  return null;
 }
 
 type VersionPage = { before?: number; limit?: number; only?: 'marked' | 'verdict'; selected?: number };
@@ -199,7 +256,8 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
   return store.read(db => {
     checkRead(db, caller, id);
     const { before, only, selected, limit = 50 } = options;
-    if (only !== undefined && only !== 'marked' && only !== 'verdict') throw new Problem(PROBLEM_CODE.invalidInput, 'Unknown version filter');
+    if (only !== undefined && only !== 'marked' && only !== 'verdict') throw new Problem(PROBLEM_CODE.invalidInput, 'Unknown version filter', undefined,
+      { reason: { kind: 'request_parameters_invalid' } });
     const args: (number | string)[] = [id];
     const foldOf = itemFolds(db);
     let filter = '';
@@ -224,28 +282,103 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
       rows.sort((a, b) => Number(b.number) - Number(a.number));
     }
     if (!rows.length) return [];
-    const ids = rows.map(row => Number(row.id));
-    const counts = verdictCounts(db, ids, foldOf);
-    const thumbnails = new Map<number, string>();
-    const parts = db.prepare(`SELECT vp.version_id,vp.label,p.path,p.kind FROM version_parts vp
-      JOIN deliverable_parts p ON p.id=vp.part_id
-      WHERE vp.version_id IN (${ids.map(() => '?').join(',')}) AND vp.role='whole'
-      ORDER BY vp.version_id,vp.ordinal`).all(...ids);
-    for (const part of parts) {
-      const key = Number(part.version_id);
-      if (!thumbnails.has(key) && isThumbnailPart(part)) thumbnails.set(key, String(part.label));
-    }
-    return rows.map(row => ({ number: Number(row.number), created_at: String(row.created_at),
-      thumbnail: thumbnails.get(Number(row.id)) ?? null, source: String(row.source), run_id: row.run_id === null ? null : Number(row.run_id),
-      change: row.change === null ? null : String(row.change),
-      verdict_counts: counts.get(Number(row.id)) ?? { ok: 0, ng: 0 } }));
+    const previews = versionPreviews(db, rows.map(row => Number(row.id)), foldOf);
+    return rows.map(row => ({ key: Number(row.id), number: Number(row.number), created_at: String(row.created_at),
+      source: String(row.source), run_id: row.run_id === null ? null : Number(row.run_id),
+      change: row.change === null ? null : String(row.change), ...previews.get(Number(row.id))! }));
   });
+}
+
+function versionPreviews(db: DatabaseSync, ids: number[], foldOf = itemFolds(db)) {
+  const counts = verdictCounts(db, ids, foldOf);
+  const thumbnails = new Map<number, { number: number; deliverableId: number; label: string; partId: number }>();
+  const parts = db.prepare(`SELECT vp.version_id,v.number,v.deliverable_id,vp.part_id,vp.label,p.path,p.kind FROM version_parts vp
+    JOIN deliverable_versions v ON v.id=vp.version_id
+    JOIN deliverable_parts p ON p.id=vp.part_id
+    WHERE vp.version_id IN (SELECT value FROM json_each(?)) AND vp.role='whole' AND p.kind='file'
+    ORDER BY vp.version_id,vp.ordinal`).all(JSON.stringify(ids));
+  for (const part of parts) {
+    const key = Number(part.version_id);
+    if (thumbnails.has(key) || !isThumbnailPart(part)) continue;
+    thumbnails.set(key, { number: Number(part.number), deliverableId: Number(part.deliverable_id),
+      label: String(part.label), partId: Number(part.part_id) });
+  }
+  // Carried parts share their first binding's URL with the image viewer.
+  const origins = partBoundVersions(db, [...thumbnails.values()]);
+  const previews = new Map([...thumbnails].map(([key, part], index) => {
+    const origin = origins[index];
+    return [key, { thumbnail: part.label, ...(origin !== undefined && origin !== part.number && { thumbnail_version: origin }) }];
+  }));
+  return new Map(ids.map(id => [id, { ...(previews.get(id) ?? { thumbnail: null }),
+    verdict_counts: counts.get(id) ?? { ok: 0, ng: 0 } }]));
+}
+
+/** Version identities for an already authorized task list or selected deliverable. */
+export function deliverableVersionSources(db: DatabaseSync, ids: number[]) {
+  return db.prepare(`SELECT id,deliverable_id,number,created_at,run_id,change FROM deliverable_versions
+    WHERE deliverable_id IN (SELECT value FROM json_each(?))
+    ORDER BY deliverable_id,number DESC`).all(JSON.stringify(ids)).map(row => ({
+      key: Number(row.id), id: Number(row.deliverable_id), number: Number(row.number),
+      created_at: String(row.created_at), run_id: row.run_id === null ? null : Number(row.run_id),
+      change: row.change === null ? null : String(row.change),
+    }));
+}
+
+export function taskTurnVersions(db: DatabaseSync, rows: ReturnType<typeof deliverableVersionSources>,
+  turns: ReadonlyMap<number, DeliverableOverviewTurn>) {
+  const seen = new Map<number, Set<number | null>>();
+  const versions = rows.flatMap(({ key, id, number, created_at, change }) => {
+    const turn = turns.get(key);
+    if (!turn) return [];
+    const used = seen.get(id) ?? new Set();
+    if (used.has(turn.number)) return [];
+    used.add(turn.number);
+    seen.set(id, used);
+    return [{ key, id, number, created_at, change, turn: turn.number }];
+  });
+  if (!versions.length) return new Map<number, never[]>();
+  const previews = versionPreviews(db, versions.map(row => row.key));
+  type Summary = Omit<(typeof versions)[number], 'key' | 'id'> & { thumbnail: string | null; thumbnail_version?: number; ng?: number };
+  const byDeliverable = new Map<number, Summary[]>();
+  for (const { key, id, ...version } of versions) {
+    const list = byDeliverable.get(id) ?? [];
+    const { verdict_counts: { ng }, ...preview } = previews.get(key)!;
+    list.push({ ...version, ...preview, ...(ng > 0 && { ng }) });
+    byDeliverable.set(id, list);
+  }
+  return byDeliverable;
+}
+
+/** Compare stored part identities against the latest version in the nearest earlier turn with this deliverable. */
+export function itemChangesSincePreviousTurn(db: DatabaseSync, parts: readonly Record<string, unknown>[], current: number,
+  turn: DeliverableOverviewTurn, versions: ReturnType<typeof deliverableVersionSources>,
+  turns: ReadonlyMap<number, DeliverableOverviewTurn>) {
+  let base: { key: number; number: number; turn: number } | undefined;
+  for (const version of versions) {
+    if (version.number >= current) continue;
+    const previous = turns.get(version.key)?.number;
+    if (previous != null && (turn.number === null || previous < turn.number) && previous > (base?.turn ?? 0))
+      base = { key: version.key, number: version.number, turn: previous };
+  }
+  if (!base) return undefined;
+  const before = new Map(db.prepare(`SELECT v.label,v.part_id,p.kind FROM version_parts v
+    JOIN deliverable_parts p ON p.id=v.part_id WHERE v.version_id=? AND v.role='whole'`).all(base.key)
+    .filter(row => isDeliverableItem(String(row.kind))).map(row => [String(row.label), row]));
+  const changed: string[] = [], added: string[] = [];
+  for (const part of parts) {
+    if (part.role !== 'whole' || !isDeliverableItem(String(part.kind))) continue;
+    const label = String(part.label);
+    const previous = before.get(label);
+    if (!previous) added.push(label);
+    else if (previous.part_id !== part.part_id) changed.push(label);
+  }
+  return { base: base.number, turn: base.turn, changed, added };
 }
 
 function textCandidate(part: Part) {
   if (part.kind !== 'file') return false;
   const kind = fileKind(String(part.path));
-  return kind === null || kind === 'diff';
+  return kind === null || kind === 'diff' || kind === 'html';
 }
 
 function unifiedDiff(left: Buffer, right: Buffer) {
@@ -268,7 +401,8 @@ function unifiedDiff(left: Buffer, right: Buffer) {
 
 export function compareDeliverableVersions(store: ControlStore, caller: Caller, id: number, from: number, to: number,
   options: { only?: 'changed' } = {}) {
-  if (options.only !== undefined && options.only !== 'changed') throw new Problem(PROBLEM_CODE.invalidInput, 'Unknown comparison filter');
+  if (options.only !== undefined && options.only !== 'changed') throw new Problem(PROBLEM_CODE.invalidInput, 'Unknown comparison filter', undefined,
+    { reason: { kind: 'request_parameters_invalid' } });
   const compared = store.read(db => {
     checkRead(db, caller, id);
     const parts = (n: number) => {

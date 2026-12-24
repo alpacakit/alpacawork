@@ -1,5 +1,5 @@
 /** History names are collected over all records, independently of the page or cursor currently open. */
-import { eventOf, PARENT_VISIBLE_EVENTS, type RunId } from '@alpacawork/contract';
+import { eventOf, isSeatContinuation, PARENT_VISIBLE_EVENTS, type RunId } from '@alpacawork/contract';
 import { historyRunKind } from './row-facts.js';
 import type { TaskLog } from '@alpacawork/raw';
 import type { RecordsReader, TaskBundle, TaskId } from './projection-contract.js';
@@ -35,7 +35,7 @@ export function historyNames(records: HistoryNamesReader, bundle: TaskBundle): R
   }
   const placements = new Map(bundle.placements.map(placement => [placement.id, placement]));
   for (const request of bundle.requests) {
-    if (request.purpose === 'return_continuation') continue;
+    if (isSeatContinuation(request.purpose)) continue;
     const runId = records.runByRequest(request.id), role = runId ? records.run(runId)?.role : undefined;
     const audience = (role ? role !== 'worker' : placements.get(request.placementId)?.responsible !== false) ? 'project' : 'self';
     add(id, audience);

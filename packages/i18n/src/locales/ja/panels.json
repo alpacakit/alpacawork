@@ -1,33 +1,66 @@
 {
+  "agentModels": {
+    "removeNote": "保存すると、この AI は使えなくなります。",
+    "removeRules_one": "作業ごとに使うモデルの {{count}} 行で、この AI の候補がスキップされます。",
+    "removeRules_other": "作業ごとに使うモデルの {{count}} 行で、この AI の候補がスキップされます。",
+    "initial": "初期",
+    "initialOption": "{{option}} の初期値",
+    "singleChoice": "選べる値が1つだけです。",
+    "keepChoice": "選べる値を1つ以上残してください。",
+    "automatic": "指定なし",
+    "use": "{{model}} を使う",
+    "new": "新着",
+    "newEnabled_one": "一覧に加わった {{count}} 件のモデルを有効にしました。使わないものはオフにしてください。",
+    "newEnabled_other": "一覧に加わった {{count}} 件のモデルを有効にしました。使わないものはオフにしてください。",
+    "refresh": "更新",
+    "retry": "再試行",
+    "edit": "編集",
+    "initialModel": "初期のモデル",
+    "noModels": "有効なモデルがありません",
+    "enableModel": "モデルを1件以上有効にしてください。",
+    "removed": "初期のモデル {{old}} は一覧からなくなりました。",
+    "removedFallback": "初期のモデル {{old}} は一覧からなくなりました。代わりに {{model}} を使います。",
+    "unused": "使わないモデル",
+    "refreshing": "更新中",
+    "stale": "最新の一覧を取得できませんでした。{{date}} の一覧を使っています。",
+    "unavailable": "最新の一覧を取得できませんでした。組み込みの一覧を使っています。",
+    "bundled": "組み込みの一覧",
+    "duplicateTitle": "{{name}} を複製して編集しますか",
+    "duplicateNote": "複製した AI は、モデルや effort などの一覧が自動で更新されなくなります。元の {{name}} はそのまま残り、引き続き自動で更新されます。",
+    "duplicateRules_one": "作業ごとに使うモデルで {{name}} を選んでいる {{count}} 行は、{{name}} のままです。",
+    "duplicateRules_other": "作業ごとに使うモデルで {{name}} を選んでいる {{count}} 行は、{{name}} のままです。",
+    "nameRequired": "名前を入力してください。",
+    "duplicateName": "複製の名前",
+    "duplicate": "複製して編集",
+    "custom": "カスタム",
+    "rulesUnavailable": "作業ごとに使うモデルでの使用状況を確認できませんでした。"
+  },
   "agentSettings": {
     "adapter": "種類",
     "add": "追加",
-    "addAgent": "＋ エージェントを追加",
-    "addRow": "＋ 行を追加",
+    "addAgent": "エージェントを追加",
+    "addRow": "行を追加",
     "aiStack": {
-      "fixed": "固定順：ここに並んだ AI だけを使います（ほかの有効なエージェントは自動で追加されません）。",
-      "add": "＋ 予備の AI を追加",
-      "addFirst": "＋ メインの AI を追加",
+      "add": "予備の AI を追加",
+      "addFirst": "メインの AI を追加",
       "agentFor": "「{{role}}」のエージェント",
-      "agentsNote": "有効なエージェントは、上の2つの一覧に自動で追加されます。",
-      "agentsTitle": "エージェントごとの設定",
-      "collapse": "折りたたむ",
-      "down": "「{{role}}」を下へ",
+      "agentsTitle": "エージェント",
       "fallback": "予備 {{n}}",
       "first": "メイン",
       "issue": {
         "missing": "エージェント「{{agent}}」は見つかりません。別のエージェントを選択するか、この行を削除してください。",
         "value": "{{row}}の「{{value}}」は {{agent}} の候補にありません。選び直してください。"
       },
-      "lead": "AI の実行ファイルが起動できないときや、利用上限・混雑で止まったときは、予備が上から順に引き継ぎます。すべて止まると、作業を中断してお知らせします。",
       "remove": "「{{role}}」を削除",
       "repeated": "「{{role}}」と同じなので使われません。",
-      "saveRefused": "「{{list}}」に入力エラーがあるため保存できませんでした。赤字の箇所を修正して再度保存してください。",
-      "showMore_other": "他 {{count}} 件を表示",
+      "excluded": "「使わない AI」に入っているので使われません。",
       "showRow": "直す行へ",
-      "title": "タスク実行用 AI",
-      "up": "「{{role}}」を上へ",
-      "valueFor": "「{{role}}」の{{row}}"
+      "title": "既定の AI",
+      "valueFor": "「{{role}}」の{{row}}",
+      "agent": "エージェント",
+      "move": "「{{role}}」を並べ替え",
+      "moveHint": "ドラッグか ↑↓ キーで並べ替え",
+      "moved": "{{agent}} を「{{role}}」にしました"
     },
     "authNeeded": "認証が必要です。サーバーの PC で {{adapter}} にログインしてください",
     "authNeededCommand": "認証が必要です。サーバーの PC で <code>{{command}}</code> を実行してください",
@@ -41,7 +74,7 @@
     "collapse": "{{name}} を閉じる",
     "context": {
       "from": "{{value}}（{{source}}）",
-      "hint": "タスクの詳細に出る、会話の使用量の円の上限（トークン数）です。空欄なら AI が知らせた値か既定値を使います。",
+      "hint": "タスクの詳細で、会話の使用量を示すリングが100%になるトークン数です。空欄なら AI が知らせた値か既定値を使います。",
       "noModel": "モデル指定なし",
       "source": {
         "default": "既定",
@@ -53,17 +86,14 @@
       "windowOf": "{{model}} の上限（トークン）"
     },
     "coordinatorStack": {
-      "lead": "入力欄からの依頼をタスク化し、タスク実行用 AI へ割り当てます。",
       "title": "コーディネーター AI"
     },
     "defaultsChanged": "この種類の標準の起動オプションが更新されています",
-    "disabled": "無効",
     "duplicateName": "{{name}} はもうあります。別の名前を付けてください",
     "editAdvanced": "高度な設定で編集",
     "edited": "編集済み",
-    "editedWarning": "⚠ 編集済み：動作保証の対象外",
+    "editedWarning": "編集済み：動作保証の対象外",
     "emptyOptional": "空なら渡さない（CLI の標準）",
-    "enabled": "有効",
     "envHint": "名前（カンマ区切り・値はサーバーの環境から）",
     "envHintFile": "名前（カンマ区切り）。値はサーバーの PC の {{path}} に書き、サーバーを再起動します",
     "envNames": "追加で渡す環境変数",
@@ -123,7 +153,9 @@
     "unusedAdapter": "この種類では使えません",
     "unusedOptions": "起動オプションで使われていません",
     "useAgent": "{{name}} を有効にする",
-    "values": "値（カンマ区切り）"
+    "values": "値（カンマ区切り）",
+    "savedEffect": "保存した変更は、その後の依頼から使われます。",
+    "referenceLink": "{{adapter}} 公式ドキュメント"
   },
   "archive": {
     "confirm": {
@@ -148,7 +180,8 @@
       "inside": "個別にアーカイブしたもの。先に「{{title}}」を復元",
       "insideDeleted": "削除済みのプロジェクトの中にあります",
       "restore": "復元",
-      "restoring": "復元しています…"
+      "restoring": "復元しています…",
+      "loadError": "アーカイブしたプロジェクトを読めませんでした。"
     },
     "notice": {
       "archived": "アーカイブ済み",
@@ -225,7 +258,8 @@
       "owner": "サーバーを動かしているユーザーのファイルではありません。",
       "permissions": "ほかのユーザーが読み書きできます。chmod 600 で自分だけが読み書きできるようにしてください。",
       "unreadable": "読めませんでした。サーバーのユーザーが読める UTF-8 のテキストにしてください。"
-    }
+    },
+    "loadError": "環境変数ファイルの状態を読めませんでした。"
   },
   "fields": {
     "add": "項目を追加",
@@ -271,12 +305,12 @@
     "own": "このプロジェクト専用の設定です。中のプロジェクトにも使われます。",
     "remove": "除外",
     "removeHint": "除外（入力済みの内容は残り、再追加すると再び表示されます）",
-    "system": "すべてのプロジェクトで必須の項目のため除外できません"
+    "system": "すべてのプロジェクトで必須の項目のため除外できません",
+    "loadError": "項目を読めませんでした。"
   },
   "host": {
     "automationPreview": "自動化のプレビュー",
     "automationPreviewOf": "{{id}}（プレビュー）",
-    "automationReviewOf": "{{id}}（AI レビュー）",
     "calm": "余裕あり",
     "cpu": "CPU",
     "disk": "ディスクの空き",
@@ -321,6 +355,9 @@
     "yesterday": "昨日"
   },
   "project": {
+    "alias": "略称",
+    "aliasHint": "幅が狭いときに、画面上部のプロジェクト名として表示します（任意・{{max}}文字まで）。",
+    "aliasPlaceholder": "例: モバイル",
     "color": "色",
     "copyId": "{{id}} をコピー",
     "create": "作成",
@@ -349,9 +386,19 @@
     "summary": "概要",
     "summaryEmpty": "空のままなら、次の依頼のときにコーディネーターが書きます",
     "summaryHint": "何を扱うプロジェクトかの1文です。コーディネーターが依頼の置き先を選ぶときと、エージェントが作業するときに読みます。",
-    "target": "プロジェクト",
-    "targetHeld": "保存するか変更を破棄すると、ほかのプロジェクトを選べます。",
-    "title": "プロジェクトを作成"
+    "title": "プロジェクトを作成",
+    "inheritedError": "「{{title}}」を読めませんでした。",
+    "tabs": {
+      "basic": "基本",
+      "models": "モデル",
+      "notifications": "通知",
+      "behavior": "動作"
+    },
+    "scoped": {
+      "fix": "「{{tab}}」の「{{name}}」を直すと保存できます",
+      "fixHere": "「{{name}}」を直すと保存できます"
+    },
+    "within": "{{title}} の配下"
   },
   "push": {
     "unsupportedDesktop": "この PC では通知を利用できません。",
@@ -361,7 +408,7 @@
     "denied": "このサイトの通知がブロックされています。ブラウザーの設定で許可してから、もう一度試してください。",
     "devices": "登録した端末",
     "hint": "「{{events}}」で選んだ変化を、画面を閉じていても通知します。",
-    "noDevices": "登録した端末はありません。",
+    "none": "なし",
     "remove": "削除",
     "subscribe": "この端末で受け取る",
     "subscribed": "この端末は画面を閉じていても通知を受け取ります。タスクの通知を押すとその詳細を開きます。",
@@ -370,7 +417,8 @@
     "title": "プッシュ通知",
     "unsubscribe": "この端末では受け取らない",
     "unsubscribeFailed": "この端末の通知の受け取りを止められませんでした",
-    "unsupported": "この環境では受け取れません。HTTPS で画面を開いてください（iPhone は先にホーム画面へ追加）。"
+    "unsupported": "この環境では受け取れません。HTTPS で画面を開いてください（iPhone は先にホーム画面へ追加）。",
+    "devicesError": "登録した端末を読めませんでした。"
   },
   "settings": {
     "ask": {
@@ -383,7 +431,7 @@
         },
         "fallback": {
           "label": "止まったときの予備",
-          "words": "タスク実行用の AI が利用上限に達したときに備えて、今使える予備の候補と引き継ぐ順番を提案してください。私が確認したら設定してください。"
+          "words": "既定の AI が利用上限に達したときに備えて、今使える予備の候補と引き継ぐ順番を提案してください。私が確認したら設定してください。"
         },
         "specialist": {
           "label": "用途別のエージェント追加",
@@ -455,50 +503,45 @@
       "openFailed": "接続先の設定を開けませんでした。もう一度お試しください。"
     },
     "apps": {
-      "askBody": "alpacaworkが動いているPCのターミナルでClaude CodeやCodexなどのAIを開き、次の指示（Tailscaleを使う場合の文）を貼り付けます。スマホから開くHTTPSのURLをAIが用意します。",
+      "askBody": "この画面の入力欄ではなく、PC のターミナルで開いた Claude Code か Codex に、次の指示を貼り付けます。AI が、同じ Tailscale につないだ端末だけで開ける URL を作ります。",
       "askPrompt": "alpacawork をスマホから使えるようにしてください。alpacawork スキルの手順書（references/setup.md の「Connect」と、この PC の OS の節）に従って、この PC に HTTPS の入口を作り、その名前を setup で alpacawork に設定してください。VPN アプリ（Tailscale）は、この PC とスマホに入れてログイン済みです。sudo が要るコマンドなど、私にしかできないことがあれば教えてください。インターネットには公開しないでください。",
-      "askReady": "接続の準備はできています。手順3へ進みます。",
-      "askTitle": "PCのAIに接続の準備を頼む",
-      "checking": "設定されているURLを確認しています…",
+      "askReady": "準備できています",
+      "askTitle": "スマホ用の URL を作る",
+      "checking": "設定されている URL を確認しています…",
       "copyPrompt": "指示をコピー",
-      "copyUrl": "URLをコピー",
-      "desktopBody": "ChromeかEdgeでこの画面を開き、アドレスバーの右端にある<ui>インストール</ui>（Edgeは同じ場所のアイコン）を押します。入れると、Dockやタスクバーのアイコンから専用のウィンドウで開けます。",
-      "desktopImage": "Chromeのアドレスバー。右端の「インストール」に印が付いている",
-      "desktopInstall": "インストール",
-      "desktopInstalled": "いま、インストールしたアプリで開いています。",
-      "desktopOther": "ボタンが無いときは、MacのSafari（macOS Sonoma以降）ならメニューの<ui>ファイル</ui> → <ui>Dockに追加</ui>を選びます。このブラウザに入れる方法が無ければ、ChromeかEdgeで開いてください。",
-      "desktopPromptBody": "入れると、Dockやタスクバーのアイコンから専用のウィンドウで開けます。",
-      "desktopTitle": "デスクトップアプリとして使う",
-      "installAndroid": "Android：Chrome推奨",
-      "installAndroidBody": "Chromeのメニュー（︙）で<ui>インストールしてショートカットを作成</ui> → <ui>インストール</ui>を選びます。",
-      "installIos": "iPhone・iPad：Safari推奨",
-      "installIosBody": "Safariの共有メニューで<ui>ホーム画面に追加</ui>を選びます。",
-      "installIosWebApp": "<ui>Webアプリとして開く</ui>が表示されたら、オンにして追加します。",
-      "installTitle": "スマホで開いて、ホーム画面に追加する",
-      "keepAwake": "使っている間は、PCとサーバーを起動したままにし、両方のVPN接続を保ってください。画面にログインは無いため、VPNには自分の端末だけをつなぎます。",
-      "manualBody": "Tailscale Serveなどで、このアプリにつながるHTTPSのURLをPCに作ります。次のコマンドで、そのURLのホスト名を設定します。",
-      "manualHost": "<host> には、URLから「https://」と末尾の「/」を除いたものを入れます。",
-      "manualLink": "Tailscale Serveの設定手順",
+      "copyUrl": "URL をコピー",
+      "installAndroidBody": "メニュー（︙）の<ui>インストールしてショートカットを作成</ui> → <ui>インストール</ui>",
+      "installIos": "iPhone・iPad",
+      "installIosBody": "共有メニューの<ui>ホーム画面に追加</ui>（<ui>ウェブアプリとして開く</ui>はオン）",
+      "installTitle": "ホーム画面に追加する",
+      "keepAwake": "使っている間は、PC をスリープさせず、PC とスマホの Tailscale をオンにしておきます。",
+      "manualBody": "Tailscale Serve などで、このアプリにつながる HTTPS の URL を PC に作ります。次のコマンドで、その URL のホスト名を設定します。",
+      "manualHost": "<host> には、URL から「https://」と末尾の「/」を除いたものを入れます。",
+      "manualLink": "Tailscale Serve の設定手順",
       "manualTitle": "自分で設定する場合",
-      "notifyAway": "PCやスマホでこのアプリを使っている間は、通知が止まります。",
-      "notifyBody": "通知は端末ごとにオンにします。受け取りたいPCとスマホのそれぞれで<ui>{{settings}}</ui> → <ui>{{notifications}}</ui>を開き、<ui>{{subscribe}}</ui>を押して通知を許可します。",
-      "notifyIos": "iPhone・iPadでは、ホーム画面に追加したアイコンから開いて設定します。iOS / iPadOS 16.4以降が必要です。",
-      "notifyOpen": "この端末の通知設定を開く",
-      "notifyTitle": "通知を受け取る",
-      "openInstalled": "追加したホーム画面のアイコンからアプリを開きます。",
-      "openLater": "手順2が終わると、ここにQRコードが出ます。スマホのカメラで読み取り、下の推奨ブラウザで開きます。",
-      "openQr": "スマホのカメラでQRコードを読み取るか、URLを入力して、下の推奨ブラウザで開きます。",
-      "phoneLead": "PCで動いているalpacaworkを、VPN経由でスマホから開きます。",
+      "notifyBody": "ホーム画面のアイコンから開き、<ui>{{settings}}</ui> → <ui>{{notifications}}</ui>の<ui>{{subscribe}}</ui>を押して、通知を許可します。",
+      "notifyTitle": "スマホで通知をオンにする",
+      "phoneLead": "PC で動いている alpacawork を、外出先でもスマホで開けます。",
       "phoneTitle": "スマホから使う",
-      "qrLabel": "スマホでこのアプリを開くQRコード",
-      "readError": "設定されているURLを確認できませんでした。",
-      "vpnBody": "TailscaleなどのVPNアプリを両方に入れ、同じアカウントでログインして接続します。",
-      "vpnLink": "Tailscaleを入れる（例）",
-      "vpnTitle": "PCとスマホにVPNアプリを入れる",
-      "vpnWindows": "Windowsでは、Ubuntu（WSL）の中ではなくWindows側に入れます。"
+      "qrLabel": "スマホでこのアプリを開く QR コード",
+      "readError": "設定されている URL を確認できませんでした。",
+      "scanBody": "iPhone・iPad は Safari、Android は Chrome で開きます。",
+      "scanLater": "URL ができたら、設定を開き直すと、ここに QR コードが出ます。",
+      "scanTitle": "カメラで QR コードを読み取る",
+      "vpnBody": "自分の端末どうしだけをつなぐ VPN アプリです。スマホにはアプリストアから入れ、どちらも同じアカウント（Google など）でログインします。つないだ端末では alpacawork がパスワードなしで開くので、ほかの人の端末は登録しないでください。",
+      "vpnLink": "Tailscale を入手",
+      "vpnTitle": "PC とスマホに Tailscale を入れる"
     },
     "discard": "変更を破棄",
     "down": "下へ",
+    "general": {
+      "display": "表示",
+      "guide": "使い方の案内",
+      "data": "データ",
+      "server": "このサーバー",
+      "behavior": "動作",
+      "behaviorNote": "変更は自動で保存され、全プロジェクトの既定になります。各プロジェクトの設定 › 動作 で個別に変えられます。"
+    },
     "global": {
       "readError": "プロジェクトの設定を読み込めませんでした。"
     },
@@ -515,8 +558,8 @@
       "guide": "チュートリアル",
       "guideHelp": "初めて使うときのチュートリアルを、最初からもう一度表示します。",
       "guideShow": "もう一度表示",
-      "howItWorks": "役割の説明ボタン",
-      "howItWorksHelp": "画面上部に「役割の説明」ボタンを表示します。このブラウザのみに適用されます。",
+      "howItWorks": "役割の説明",
+      "howItWorksHelp": "プロジェクト名から開くメニューに「役割の説明」を表示します。このブラウザのみに適用されます。",
       "issue": {
         "conflict": "別の画面で変更されました。最新値を確認してください。",
         "error": "保存できませんでした。もう一度お試しください。",
@@ -562,7 +605,9 @@
       "saving": "保存中…",
       "theme": "テーマ",
       "themeHelp": "システムは端末の外観に合わせます",
-      "timeZone": "タイムゾーン"
+      "timeZone": "タイムゾーン",
+      "pushEventsNote": "全プロジェクトの既定です。各プロジェクトの設定 › 通知 で個別に変えられます。",
+      "pushThisPc": "この PC"
     },
     "scope": {
       "server": "表示言語やテーマの変更は自動で保存され、このサーバーを使う全員に反映されます。"
@@ -576,7 +621,7 @@
       "commandSecondsUnavailable": "このサーバーではコマンドごとの時間制限を利用できません",
       "commandSecondsHint": "超えたコマンドを止めます。責任者・作業者の実行は対象外・既定 {{value}}",
       "defaultHint": "既定 {{value}}",
-      "diagnostics": "読み取りと接続の状況…",
+      "diagnostics": "状況を見る",
       "effect": "実行中の時間の上限と、受付済み依頼のエージェント設定は、保存しても変わりません。",
       "folder": "読み込んでいるフォルダ",
       "folderCopy": "パスをコピー",
@@ -596,7 +641,6 @@
       },
       "limit": {
         "attachment_mib": "添付ファイル1つの上限（MiB）",
-        "automatic_per_placement": "1つのタスクで1エージェントへ自動で届く依頼の上限",
         "children_per_run": "1 回の実行あたりの最大依頼数",
         "context_compaction_floor_percent": "会話圧縮の下限に使うコンテキスト上限割合（%）",
         "context_compaction_floor_tokens": "会話を圧縮する目安の下限（トークン）",
@@ -606,8 +650,7 @@
         "coordinator_command_seconds": "コーディネーター AI のコマンド時間上限（秒）",
         "coordinator_run_minutes": "コーディネーター AI の実行時間上限（分）",
         "depth": "最大タスク階層深さ",
-        "parallel": "最大同時実行数",
-        "run_minutes": "1回の実行の上限（分）"
+        "parallel": "最大同時実行数"
       },
       "limits": "実行の上限",
       "problem": {
@@ -616,7 +659,6 @@
       },
       "readError": "config.yaml を読み込めません。ファイルを手動で修正してください。",
       "reload": "最新を読み込む",
-      "runMinutesHint": "0 は上限なし・既定 {{value}}",
       "save": "保存",
       "saveUnconfirmed": "保存結果を確認できませんでした。確認すると、未処理の場合は同じ変更を保存します。",
       "saveUnproven": "保存結果を確認できません。この画面を閉じる前に、必要な入力を控えてください。",
@@ -625,20 +667,14 @@
       "rootsSaved": "AI の並びは保存しました。エージェント・上限の設定は保存できませんでした。",
       "configFailed": "エージェント・上限の設定を保存できませんでした。",
       "rootsFailed": "AI の並びを保存できませんでした。",
-      "bothFailed": "エージェント・上限の設定と AI の並びを保存できませんでした。"
+      "bothFailed": "エージェント・上限の設定と AI の並びを保存できませんでした。",
+      "version": "版"
     },
     "skills": {
       "bulk": {
         "allFailed_other": "{{count}} 件の更新に失敗しました",
-        "available_other": "{{count}} 件のスキルを更新できます",
-        "current": "更新できるスキルはありません",
         "partialFailed": "{{done}} 件を更新、{{failed}} 件が失敗しました",
         "retryFailed_other": "失敗した {{count}} 件を再試行",
-        "retryHint": {
-          "details": "各スキルの詳細を確認してから再試行してください。",
-          "network": "ネットワーク接続を確認してから再試行し、更新を完了してください。",
-          "retry": "再試行して更新を完了してください。"
-        },
         "updated_other": "{{count}} 件のスキルを更新しました",
         "updating": "スキルを更新中（{{done}} / {{total}} 件完了）"
       },
@@ -659,15 +695,34 @@
       "upToDate": "最新",
       "versions": {
         "checking": "最新版を確認中…",
-        "day": "{{date}} 更新",
+        "day": "{{date}} 版",
         "incomplete": "更新未完了",
-        "installed": "インストール済み {{version}}",
+        "installed": "現在 {{version}}",
         "latest": "最新 {{version}}",
         "unchecked": "最新版を確認できませんでした",
-        "unknownInstalled": "現在の版は不明（更新で最新に）"
+        "unknownInstalled": "現在の版は不明"
       },
       "waiting": "待機中",
-      "withApp": "alpacawork と一緒に更新"
+      "withApp": "alpacawork と一緒に更新",
+      "loadError": "推奨スキルを読めませんでした。",
+      "groups": {
+        "update": "更新あり",
+        "install": "未インストール",
+        "installed": "インストール済み"
+      },
+      "details": {
+        "open": "{{name}} の詳細を開く",
+        "close": "{{name}} の詳細を閉じる",
+        "name": "スキル名",
+        "source": "入手元",
+        "version": "版",
+        "tool": "追加ツール",
+        "update": "更新"
+      },
+      "finished": {
+        "install": "「{{name}}」をインストールしました",
+        "update": "「{{name}}」を更新しました"
+      }
     },
     "snippets": {
       "add": "スニペットを追加",
@@ -685,11 +740,14 @@
       "lead": "入力欄で {{mark}} に続けてキーか文の先頭を打つと、ここに登録した文が入ります。",
       "noMatches": "当てはまるスニペットがありません",
       "search": "キー・文・カテゴリを検索",
+      "searchPlaceholder": "キーや文を検索",
       "text": "入力欄に入る文",
       "textHint": "毎回書き換える所は {{open}}対象{{close}} のように書きます。入力欄に入れた後、Tab で順に選ぶか、押して選び、書き換えられます",
       "textNeeded": "文を入れてください",
       "uncategorized": "カテゴリなし",
-      "undo": "元に戻す"
+      "undo": "元に戻す",
+      "addShort": "追加",
+      "loadError": "スニペットを読めませんでした。"
     },
     "status": {
       "dirty": "未保存の変更があります",
@@ -699,7 +757,7 @@
     },
     "tabs": {
       "ai": "AI",
-      "apps": "アプリ・スマホ",
+      "apps": "スマホ",
       "fields": "項目",
       "general": "一般",
       "host": "リソース",
@@ -707,10 +765,46 @@
       "projects": "プロジェクト",
       "skills": "推奨スキル",
       "snippets": "スニペット",
-      "update": "アップデート"
+      "update": "アップデート",
+      "models": "モデル"
     },
     "title": "設定",
-    "up": "上へ"
+    "up": "上へ",
+    "scoped": {
+      "on": "オン",
+      "off": "オフ",
+      "own": "個別に設定",
+      "automation": "自動化",
+      "runs": "タスクの実行",
+      "readFailed": "設定を読み込めませんでした",
+      "notSaved": "{{problem}}（保存していません）",
+      "changedElsewhere": "編集中に、保存済みの値が「{{value}}」に変わりました",
+      "limit": {
+        "run_minutes": "タスク担当 AI の1回の実行時間上限（分）",
+        "automatic_per_placement": "1つのタスクで1エージェントへ自動で届く依頼の上限"
+      },
+      "hint": {
+        "run_minutes": "0 は上限なし・小数可",
+        "automatic_per_placement": "0 で自動依頼を停止"
+      },
+      "workspaceHint": {
+        "run_minutes": "0 は上限なし・小数可・既定 {{value}}",
+        "automatic_per_placement": "0 で自動依頼を停止・既定 {{value}}"
+      },
+      "problem": {
+        "run_minutes": "0 以上の数値を入力してください",
+        "automatic_per_placement": "0 以上の整数を入力してください"
+      },
+      "unit": {
+        "run_minutes": "分",
+        "automatic_per_placement_other": "件"
+      },
+      "shown": {
+        "run_minutes": "{{value}} 分",
+        "automatic_per_placement_other": "{{count}} 件",
+        "unlimited": "上限なし"
+      }
+    }
   },
   "telemetry": {
     "blocked": {
@@ -885,7 +979,6 @@
       "app": "alpacawork 本体",
       "appSkill": "alpacawork を使うためのスキル",
       "handEdits": "これらのスキルを手動で編集していた場合、その内容は新しいバージョンで上書きされます。",
-      "skill": "スキル",
       "targets": "アップデート対象",
       "targetsNote": "alpacawork と付属のスキルがまとめて新しいバージョンに更新されます。スキルを個別に更新する必要はありません。"
     },
@@ -895,7 +988,8 @@
     "retry": "再試行",
     "start": "アップデート",
     "startNow": "今すぐアップデート",
-    "unavailable": "今はアップデートを始められません。しばらくして、もう一度お試しください。"
+    "unavailable": "今はアップデートを始められません。しばらくして、もう一度お試しください。",
+    "loadError": "アップデートの状態を読めませんでした。"
   },
   "workspaceStop": {
     "failed": "画面を表示できませんでした。",
@@ -912,5 +1006,162 @@
     "intro": "保存する config.yaml の部分です。",
     "label": "設定のYAML",
     "note": "ここにないほかの行はそのまま残ります。"
+  },
+  "models": {
+    "global": "全体",
+    "default": "デフォルト",
+    "defaultHint": "指定のない作業と、候補がすべて使えないときに使います。",
+    "coordinatorHint": "入力欄の依頼を受け、相談や振り分けをします。",
+    "works": "作業ごとに使うモデル",
+    "name": "行の名前",
+    "editOrder": "『{{name}}』を編集",
+    "add": "行を追加",
+    "confirmAdd": "追加",
+    "description": "用途の説明",
+    "guide": "目安 100字",
+    "folder": "カテゴリ",
+    "checkCategory": "チェックのカテゴリ",
+    "check": "チェック",
+    "addTarget": "チェックごとに AI を変える",
+    "local": "上書き",
+    "inherit": "『{{name}}』と同じ",
+    "inheritScope": "{{name}}と同じ",
+    "inheritGlobal": "全体と同じ",
+    "inheritModels": "『{{name}}』のモデル",
+    "quotedName": "『{{name}}』",
+    "override": "個別に設定",
+    "cleared": "個別設定を解除",
+    "order": "AI の優先順",
+    "fixed": "ほかの AI は使わない",
+    "disabled": "無効にしている AI（{{names}}）も候補に残ります。",
+    "unavailable": "利用できる AI がありません",
+    "draft": "未保存",
+    "advanced": "詳細設定",
+    "mode": "使う期間",
+    "normal": "期限なし",
+    "temporary": "期限まで使う",
+    "trial": "試しに使う",
+    "until": "期限",
+    "reviewer": "試行の点検役",
+    "prefer": "次のプロジェクト方針よりこの設定を優先する",
+    "exclude": "使わない AI",
+    "history": "変更履歴",
+    "restore": "この版に戻す",
+    "restoring": "v{{version}} の内容に戻します。保存すると反映されます。",
+    "restoringEndless": "v{{version}} の内容に、期限なしで戻します。保存すると反映されます。",
+    "restorePending": "保存すると戻る",
+    "restoreBlocked": "未保存の変更を保存するか破棄すると、前の版に戻せます。",
+    "current": "現在",
+    "user": "利用者",
+    "approved": "承認済み",
+    "automatic": "自動",
+    "separateReasons": "行ごとに変更理由を入力する",
+    "reason": "変更理由",
+    "retry": "設定を再読み込み",
+    "saveBlocked": "保存を開始できませんでした。前の保存結果やブラウザの保存領域を確認し、もう一度お試しください。",
+    "duplicateName": "同じ階層に同じ名前の行があります。別の名前を入力してください。",
+    "invalidParent": "親の行が使えません。削除済みの場合は、親の行を先に復元してください。",
+    "changedParent": "この版では親の行が異なります。現在と同じ親の行を持つ版を選んでください。",
+    "workUnavailable": "行『{{work}}』が使えません。行を復元してから候補順を保存してください。",
+    "workInUse": "行『{{work}}』を削除できません。次の使用箇所を変更または解除してから保存してください。",
+    "workInUseChildren": "中の行: {{names}}",
+    "workInUseChecks": "チェックの候補順: {{names}}",
+    "workInUseOverrides": "上書きしているプロジェクト: {{names}}",
+    "workInUseTasks": "担当のあるタスク: {{names}}",
+    "noLaunchCandidates": "{{place}}で使える AI がありません。AI の優先順、「すべて使えないとき」、使わない AI（続けて使うデフォルトを含む）を見直してください。",
+    "issueAt": "{{place}}を保存できません。{{message}}",
+    "kept": "入力した内容は残っています。",
+    "reloadRow": "競合した行だけ変更を破棄して再読み込み",
+    "expiryError": "これからの日時を選んでください。",
+    "reviewerError": "有効な点検役を選んでください。",
+    "rowError": "使える候補を追加するか、設定を解除してください。",
+    "nameError": "行の名前を入力してください。",
+    "formatError": "入力形式と値を確認してください。",
+    "coordinator": "コーディネーター AI",
+    "expired": "期限が切れたため、通常の設定に戻りました。",
+    "missingTarget": "チェック一覧でこの対象を確認してください。",
+    "replacing": "保存すると適用中の期限付き設定や試行を置き換えます。",
+    "filter": "名前や用途で絞る",
+    "noMatch": "該当する行がありません。",
+    "addChild": "配下に行を追加",
+    "cancel": "キャンセル",
+    "fold": "『{{name}}』の{{children}}を折りたたむ",
+    "unfold": "『{{name}}』の{{children}}を展開",
+    "childCount_other": "配下{{count}}件",
+    "childRows": "配下の行",
+    "loadError": "モデルの設定を読めませんでした。",
+    "deleted": "削除した行",
+    "noDeleted": "削除した行はありません。",
+    "deletedLoadError": "削除した行を読み込めませんでした。",
+    "rowId": "行の ID {{id}}",
+    "undoDelete": "元に戻す",
+    "actions": "その他の操作",
+    "deleteNamed": "『{{name}}』を削除",
+    "clearNamed": "『{{name}}』の個別設定を解除",
+    "willDelete": "保存すると削除",
+    "willClear": "保存すると個別設定を解除",
+    "alsoClears": "保存すると、削除する行に対するプロジェクトの設定も解除されます（{{names}}）。",
+    "resetRecommended": "おすすめの初期値に戻す",
+    "resetProject": "全体の設定に合わせる",
+    "resetDraft": "おすすめの初期値にしました。保存すると反映されます。",
+    "projectResetDraft": "全体の設定に合わせました。保存すると反映されます。",
+    "restoreDraft": "『{{name}}』を復元します。保存すると反映されます。",
+    "restoreNamed": "『{{name}}』を復元",
+    "restoreWithParent": "親の行と一緒に復元",
+    "restoreRow": "復元",
+    "restoreError": "復元する設定を読み込めませんでした。もう一度お試しください。",
+    "batchLimit": "一度に保存できるのは{{count}}件までです。変更を分けて保存してください。",
+    "duplicateAt": "{{place}}の『{{name}}』と名前が重なっています。",
+    "restoreDuplicateName": "同じ名前の行があるため復元できません。今ある行の名前を変更してから保存してください。",
+    "endsOn": "{{date}}まで",
+    "unavailableCandidates": "使えない候補 {{count}} 件",
+    "allocationConflict": "別の場所で新しい行が追加されたため保存できませんでした。設定を再読み込みしてから、もう一度保存してください。",
+    "fallbackModels": "予備: {{models}}",
+    "unsaved": "未保存 {{count}} 件",
+    "orderLead": "上から順に使い、使えないときは次の AI に替わります。",
+    "after": "すべて使えないとき",
+    "afterContinue": "{{names}}の順に続ける",
+    "afterOthers": "ほかの有効な AI に替える",
+    "afterStop": "作業を止めて知らせる",
+    "afterNone": "続けて使える AI がないため、作業を止めて知らせます。",
+    "definition": "名前・用途",
+    "untilHint": "期限が来ると、前の設定に戻ります。",
+    "excludeHint": "優先順にあっても使わず、続けて使う AI からも外します。",
+    "excludeAgent": "使わないエージェント",
+    "excludeModel": "使わないモデル",
+    "excludeChoose": "エージェントを選ぶ",
+    "excludeAllModels": "すべてのモデル",
+    "excludeAgentAll": "{{agent}}（すべてのモデル）",
+    "excludeOther": "{{names}} 以外のモデル",
+    "excludeEffort": "effort が {{effort}} より低いもの",
+    "excludeRemove": "「{{name}}」を一覧から外す",
+    "preferred": "プロジェクト方針より優先",
+    "restoreVersion": "v{{version}} に戻す",
+    "reasonGiven": "理由: {{reason}}",
+    "change": {
+      "first": "最初の設定",
+      "added": "{{names}} を追加",
+      "changed": "{{from}} を {{to}} に変更",
+      "setting": "{{name}} の {{setting}} を「{{from}}」から「{{to}}」に変更",
+      "removed": "{{names}} を外した",
+      "reordered": "順番を変更",
+      "stop": "すべて使えないときは、作業を止めて知らせる",
+      "continue": "すべて使えないときは、ほかの AI で続ける",
+      "excluded": "使わない AI に追加: {{names}}",
+      "allowed": "使わない AI から外した: {{names}}",
+      "preferred": "{{names}} の方針よりこの設定を優先",
+      "yielded": "{{names}} の方針をこの設定より優先",
+      "trial": "{{date}} まで試しに使う（点検役: {{reviewer}}）",
+      "until": "{{date}} まで使う",
+      "endless": "期限をなくした",
+      "trialEnded": "試しを終え、期限をなくした",
+      "same": "1つ前の版と同じ内容"
+    },
+    "chooseTarget": "チェックかカテゴリを選ぶ",
+    "excludedCount_other": "使わない AI {{count}} 件",
+    "versionCount_other": "{{count}} 件",
+    "olderVersions_other": "以前の {{count}} 件を表示",
+    "lead": "全プロジェクトの既定です。各プロジェクトの設定 › モデル で個別に変えられます。",
+    "projectLead": "変更した項目だけ、このプロジェクトと配下のプロジェクトに適用します。このタブの変更は、ほかのタブとは別に保存します。"
   }
 }

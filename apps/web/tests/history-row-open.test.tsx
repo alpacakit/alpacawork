@@ -47,15 +47,18 @@ test("a row whose closed words are all it has to show does not open: no toggle, 
     expect(head.tagName).toBe("DIV");
     expect(head.hasAttribute("aria-expanded")).toBe(false);
     // The head keeps its place and its height: the same box as a row that opens, the ⌄'s room kept unseen.
-    expect(head.className).toBe(toggle("log:T1:E2")!.className.replace(/ rounded-sm focus-visible:\S+ focus-visible:\S+ focus-visible:\S+$/, ""));
+    expect(head.className).toBe(toggle("log:T1:E2")!.className.replace(/ after:\S+.*$/, ""));
     expect(head.querySelector("[data-row-chevron]")?.className).toContain("invisible");
-    expect(head.querySelector("[data-row-words]")?.className).toContain("line-clamp-2");
+    expect(row(key).querySelector("[data-record-head] [data-row-words]")?.className).toContain("line-clamp-2");
     fireEvent.click(head);
     expect(row(key).querySelector("[data-report-card-open]")).toBeNull();
     expect(row(key).querySelector("[data-disclosure-body]")?.getAttribute("data-open")).toBe("false");
-    // Its ground when pointed at is the record's, as every row's: your own rows on your ground, framed turn cards on theirs.
+    // Its ground is the record's, as every row's: your own rows on your ground, framed turn cards on theirs.
+    // Band hover is owned by [data-record-head] when a toggle button is present, not the outer card.
     const record = row(key).querySelector<HTMLElement>("[data-record]")!;
-    expect(record.className).toContain(record.dataset.yours ? "hover:bg-you-hover" : "hover:bg-history-turn-hover");
+    expect(record.className).toContain(record.dataset.yours ? "bg-you-ground" : "bg-history-turn-ground");
+    expect(record.className).toContain(record.dataset.yours ? "data-lit:bg-you-hover" : "data-lit:bg-history-turn-hover");
+    expect(record.className).not.toMatch(/hover:bg-(?:you|history-turn)-hover/);
   }
   expect(useViewStore.getState().event).toBeNull();
   // A report with a body opens whatever its title's length.
@@ -86,13 +89,13 @@ test("a row is measured on after it was told to fit: in a narrower column its wo
   const key = "dialogue:T1:D1", measure = () => act(() => (globalThis as unknown as Fit).measureWords());
   const watched = () => (globalThis as unknown as Fit).wordsWatched();
   expect(toggle(key)).toBeNull();
-  // The words drawn now are the ones watched: the head is no button, and they were drawn anew with it.
-  expect(watched()).toEqual([row(key).querySelector("[data-row-whole] [data-row-words]")]);
+  // The words drawn now are the ones watched: the head is no button, and they live directly under [data-record-head].
+  expect(watched()).toEqual([row(key).querySelector("[data-record-head] [data-row-words]")]);
   narrow = true; measure();
   expect(toggle(key)?.getAttribute("aria-expanded")).toBe("false");
   expect(row(key).querySelector("[data-row-whole]")).toBeNull();
   expect(row(key).querySelector("[data-row-chevron]")?.className).not.toContain("invisible");
-  expect(watched()).toEqual([row(key).querySelector("button [data-row-words]")]);
+  expect(watched()).toEqual([row(key).querySelector("[data-record-head] [data-row-words]")]);
   fireEvent.click(toggle(key)!);
   expect(toggle(key)!.getAttribute("aria-expanded")).toBe("true");
   expect(row(key).querySelector("[data-row-said-words]")?.textContent).toBe(LONG);
@@ -104,7 +107,7 @@ test("a row is measured on after it was told to fit: in a narrower column its wo
   narrow = false; measure();
   expect(toggle(key)).toBeNull();
   expect(row(key).querySelector("[data-row-whole] [data-row-chevron]")?.className).toContain("invisible");
-  expect(watched()).toEqual([row(key).querySelector("[data-row-whole] [data-row-words]")]);
+  expect(watched()).toEqual([row(key).querySelector("[data-record-head] [data-row-words]")]);
   // And back once more: the answer is never the last one.
   narrow = true; measure();
   expect(toggle(key)).not.toBeNull();
@@ -138,7 +141,7 @@ test("a row with nothing more, named by an address, stays as it is: no open stat
   await waitFor(() => expect(toggle("log:T1:E2")?.getAttribute("aria-expanded")).toBe("true"));
   expect(toggle("log:T1:E1")).toBeNull();
   expect(row("log:T1:E1").querySelector("[data-report-card-open]")).toBeNull();
-  expect(row("log:T1:E1").querySelector("[data-row-whole] [data-row-words]")?.className).toContain("line-clamp-2");
+  expect(row("log:T1:E1").querySelector("[data-record-head] [data-row-words]")?.className).toContain("line-clamp-2");
 });
 
 test("the rule for nothing more: only words that are the whole record, with nothing else to stand open", () => {

@@ -1,30 +1,21 @@
 import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
-import { automationInputNote } from '@alpacawork/contract/automation';
 import type { AutomationConfig } from '@alpacawork/contract/automation-program';
 import { MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
-import {
-  CONTROL_VERSION, ControlStore, MIGRATIONS_TABLE, controlDatabasePath,
-  packagedMigrationFiles, standardMigrationHistorySQL,
-} from '@alpacawork/db';
 import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
-import { bundleDailyUsage, bundleLimit, pruneBundleHistory, settleBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
-import { bundleVersionView, prepareAutomationVersion, readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { bundleLimit, settleBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
+import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { ModelRules } from '@alpacawork/backend/test-dist/control/model-rules.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
-import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import {
   automationOperatorFixture,
   expectAlpacaworkError as expectError,
-  scheduleEvent,
   taskEvent,
 } from './helpers/automation-fixture.ts';
 
@@ -93,15 +84,15 @@ test('tasks.create, tasks.request, per-request data, and AI omission/fallback/st
   const settings = readAgentsSettings(env.flow.root);
   assert.ok(settings.ok);
   const saved = env.flow.store(store => store.write(() => new ModelRules(store.connection, settings.config).set([{
-    key: { kind: 'order', project: env.flow.project, role: 'owner', work: null, target: null },
+    key: { kind: 'order', project: env.flow.project, coordinator: false, work: null, target: null },
     content: { prefix: [{ agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'low' } }], exclude: [], preferTo: [] },
     expectedVersion: 0, expectedActiveVersion: null, reason: 'Set an automation project order',
-  }]).rows[0]!));
+  }], { caller: { kind: 'human' } }).rows[0]!));
   const preview = env.openPreview(automation, config);
   await preview.operate('run', 'tasks.request', { taskId: created.taskId, instruction: 'Preview the first pass' }, signal);
   const simulated = env.flow.store(store => store.connection.prepare(`SELECT data FROM automation_operation_data d
     JOIN automation_operations o ON o.id=d.operation_id WHERE o.preview_id=? AND o.name='tasks.request'`).get(preview.previewId));
-  assert.match(JSON.parse(String(simulated?.data)).result.modelSummary, /owner × \* v1 → codex gpt-6.2-sol low/);
+  assert.match(JSON.parse(String(simulated?.data)).result.modelSummary, /Default v1 → codex gpt-6.2-sol low/);
 
   // 2. First tasks.request omitting ai uses the project rule (no explicit ai_prefix).
   const firstReq = await operate('run', 'tasks.request', {
@@ -117,7 +108,7 @@ test('tasks.create, tasks.request, per-request data, and AI omission/fallback/st
   ).get(created.taskId)!);
   assert.equal(firstPlacement.profile_key, 'codex');
   const receipt = env.flow.store(store => store.connection.prepare('SELECT model_pick FROM requests WHERE task_id=?').get(created.taskId));
-  assert.equal(JSON.parse(String(receipt?.model_pick)).workVersion, saved.activeVersion);
+  assert.equal(JSON.parse(String(receipt?.model_pick)).rootVersion, saved.activeVersion);
   assert.equal(firstPlacement.ai_prefix, null);
 
   // 3. Second tasks.request on an owned task rejects explicit ai with invalid and leaves no data row.
@@ -531,194 +522,4 @@ test('preview mode substitutes preview IDs, enforces preview owner/stop state, a
 
   const after = env.flow.store(s => Number(s.connection.prepare("SELECT count(*) AS n FROM tasks WHERE kind='task'").get()!.n));
   assert.equal(after, before);
-});
-
-test('control migration preserves request bodies, proves input ownership and updates recorded automation operations', async t => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-migrate-inputs-')));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  mkdirSync(join(root, '.alpacawork'), { recursive: true });
-
-  const baseline = packagedMigrationFiles('control')[0]!;
-  const dbPath = controlDatabasePath(root);
-  const reqEarlier = randomUUID();
-  const reqLater = randomUUID();
-  const now = '2026-12-14T00:00:00.000Z';
-  const legacyBody = `Second${automationInputNote('T2', reqLater).replace(/ --request [0-9a-f-]{36}$/, '')}`;
-  const quotedNote = `First${automationInputNote('T2', reqEarlier)}`;
-  const readBodies = (db: DatabaseSync) => db.prepare('SELECT body FROM requests ORDER BY submitted_at').all().map(row => row.body);
-  const readInputs = (db: DatabaseSync) => db.prepare('SELECT * FROM automation_task_inputs ORDER BY task_id').all().map(row => ({ ...row }));
-  const requestInput = { title: 'Requested' };
-  const bareInput = { title: 'Bare' };
-  const previewTask = { id: 'preview-1', preview: true };
-  const previewTaskAfter = { taskId: 'preview-1', preview: true };
-  const previewOps = [
-    { name: 'tasks.create', input: { ...requestInput, request: true }, result: previewTask, outcome: 'done' },
-    { name: 'tasks.create', input: requestInput, result: null, outcome: 'failed' },
-    { name: 'tasks.create', input: { ...bareInput, request: false }, result: previewTask, outcome: 'done' },
-    { name: 'ai.ask', input: { ai: 'worker' }, result: { output: 'answer' }, outcome: 'done' },
-  ].map(op => ({ replaced: true, code: null, ...op }));
-  const migratedOps = [
-    { ...previewOps[0], name: 'tasks.createAndRequest', input: requestInput, result: previewTaskAfter },
-    { ...previewOps[1], name: 'tasks.createAndRequest' },
-    { ...previewOps[2], input: bareInput, result: previewTaskAfter },
-    { ...previewOps[3], name: 'agent.run' },
-  ];
-
-  const prepared = prepareAutomationVersion(root, [{
-    path: 'main.ts',
-    source: `export const config = { on: { event: "schedule", where: { cron: "0 3 1 1 *" } }, limits: { perDay: 10 } };
-/** Run handler. */
-export function run() {}
-`,
-  }], new Date(now), false);
-  const normalizedAiUses = { named: { worker: ['coordinator.run'] }, default: ['agent.run'] };
-  const secondDigest = 'b'.repeat(64);
-  const scheduled = scheduleEvent();
-  const raw = new DatabaseSync(dbPath);
-  try {
-    for (const stmt of baseline.sql) raw.exec(stmt);
-    raw.exec(standardMigrationHistorySQL('control'));
-    raw.prepare(`INSERT INTO ${MIGRATIONS_TABLE}(name, hash, created_at) VALUES (?, ?, ?)`)
-      .run(baseline.name, baseline.hash, baseline.folderMillis);
-    raw.exec(`PRAGMA user_version = ${CONTROL_VERSION}`);
-
-    raw.prepare(`INSERT INTO tasks(id,kind,number,title,lifecycle,base_state,hold,revision,created_at,updated_at)
-      VALUES ('proj-uuid','project',1,'Project','active','todo',0,1,?,?)`).run(now, now);
-    const task = raw.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,revision,created_at,updated_at)
-      VALUES (?,'task',?,'proj-uuid','proj-uuid',?,'active','todo',0,1,?,?)`);
-    task.run('t2-uuid', 2, 'Task with requests', now, now);
-    task.run('t3-uuid', 3, 'Task without requests', now, now);
-    raw.prepare("INSERT INTO agents(id,created_at) VALUES ('ag-1',?)").run(now);
-    raw.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at)
-      VALUES ('pl-1','T2','ag-1','claude',1,1,?)`).run(now);
-
-    const request = raw.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
-      VALUES (?,'T2','pl-1',1,'hash-1','continue',?,'instruction',?,?,'recorded_unconfirmed')`);
-    request.run(reqEarlier, quotedNote, '{"kind":"human"}', now);
-    request.run(reqLater, legacyBody, '{"kind":"automation","automationId":"A1","runNumber":1,"revision":1}', '2026-12-14T01:00:00.000Z');
-    for (const [id, requestId] of [[1, reqEarlier], [2, reqLater]] as const) {
-      raw.prepare('INSERT INTO runs(id,record) VALUES (?,?)').run(id, JSON.stringify({
-        id: `R${id}`, task: 'T2', placementId: 'pl-1', requestId, role: 'owner', state: 'succeeded',
-      }));
-    }
-
-    raw.exec('BEGIN');
-    const bundle = raw.prepare('INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,1,?)');
-    bundle.run(prepared.digest, JSON.stringify(prepared.files));
-    bundle.run(secondDigest, JSON.stringify(prepared.files));
-    raw.prepare(`INSERT INTO automations(id,number,project_task_id,name,latest_digest,revision)
-      VALUES ('auto-uuid',1,'proj-uuid','Legacy',?,1)`).run(prepared.digest);
-    const version = raw.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,review,ai_uses)
-      VALUES ('auto-uuid',?,?,'{"kind":"system"}',?,?,'[]',?,?)`);
-    const review = { state: 'ok', findings: [], summary: '', reasonKind: null, model: null, at: now, acknowledged: null };
-    for (const [digest, uses] of [[prepared.digest, { named: ['ai.ask', 'trigger.ai.ask', 'run.ai.ask', 'tasks.create'] }],
-      [secondDigest, normalizedAiUses]] as const) {
-      version.run(digest, now, JSON.stringify(prepared.config), JSON.stringify(prepared.docs), JSON.stringify(review), JSON.stringify(uses));
-    }
-    raw.exec('COMMIT');
-    raw.prepare(`INSERT INTO automation_runs(automation_id,number,digest,mode,trigger_kind,trigger_ref,state,at,last_at,finished_at)
-      VALUES ('auto-uuid',1,?,'live','schedule','r1','done',?,?,?)`).run(prepared.digest, now, now, now);
-    raw.prepare(`INSERT INTO automation_previews(id,project_task_id,automation_id,digest,event,result,at)
-      VALUES ('preview','proj-uuid','auto-uuid',?,?,?,?)`)
-      .run(prepared.digest, JSON.stringify(scheduled), JSON.stringify({ operations: previewOps }), now);
-
-    const operation = raw.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,preview_id,ordinal,name,at,
-      local_day,workspace_day,outcome,requested_task_id,request_id,call_id,trial)
-      VALUES (?,'proj-uuid','auto-uuid',1,?,?,?,?,'2026-12-14','2026-12-14',?,?,?,?,?)`);
-    operation.run('witness', null, 1, 'tasks.create', now, 'done', 'T2', reqLater, null, 0);
-    operation.run('live-ai', null, 2, 'ai.ask', now, 'done', null, null, 'live-call', 0);
-    operation.run('trial-ai', null, 3, 'ai.ask', now, 'done', null, null, 'trial-call', 1);
-    for (const [index, op] of previewOps.entries()) {
-      operation.run(`preview-${index}`, 'preview', index + 4, op.name!, now, op.outcome!, null, null, null, 0);
-      raw.prepare('INSERT INTO automation_operation_data(operation_id,data) VALUES (?,?)')
-        .run(`preview-${index}`, JSON.stringify({ input: op.input, result: op.result }));
-    }
-    raw.prepare('INSERT INTO automation_task_inputs(task_id,data,saved_at) VALUES (?,?,?)')
-      .run('T2', '{"migrated":true}', now);
-  } finally {
-    raw.close();
-  }
-
-  for (const invalid of ['missing witness', 'conflicting witnesses']) {
-    const seed = new DatabaseSync(dbPath);
-    if (invalid === 'missing witness') {
-      seed.prepare('INSERT INTO automation_task_inputs(task_id,data,saved_at) VALUES (?,?,?)').run('T3', '{}', now);
-    } else {
-      seed.prepare(`INSERT INTO automation_operations(id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome,requested_task_id,request_id)
-        VALUES ('conflict','auto-uuid',1,100,'tasks.create',?,'2026-12-14','2026-12-14','done','T2',?)`).run(now, reqEarlier);
-    }
-    const before = readInputs(seed);
-    seed.close();
-    await assert.rejects(() => maintenance(root, 'migrate'), /existing database is preserved/, invalid);
-    const after = new DatabaseSync(dbPath);
-    try {
-      assert.deepEqual(readInputs(after), before);
-      assert.deepEqual(readBodies(after), [quotedNote, legacyBody]);
-      assert.equal(after.prepare(`SELECT count(*) AS n FROM ${MIGRATIONS_TABLE}`).get()!.n, 1);
-      if (invalid === 'missing witness') after.exec("DELETE FROM automation_task_inputs WHERE task_id='T3'");
-      else after.exec("DELETE FROM automation_operations WHERE id='conflict'");
-    } finally {
-      after.close();
-    }
-  }
-
-  await maintenance(root, 'migrate');
-
-  const store = new ControlStore(root);
-  try {
-    const db = store.connection;
-    const input = bundleCommands['automation/input'];
-    const read = (request?: string) => input.run(root, { task: 'T2', request }, { actor: human, caller: () => human });
-    assert.deepEqual(readInputs(db), [{ request_id: reqLater, task_id: 'T2', data: '{"migrated":true}', saved_at: now }]);
-    assert.deepEqual(readBodies(db), [quotedNote, legacyBody]);
-    assert.throws(() => db.prepare('UPDATE requests SET body=? WHERE id=?').run('tampered', reqLater), /request ownership is immutable/);
-    assert.throws(() => db.prepare('INSERT INTO automation_task_inputs VALUES (?,?,?,?)').run(reqEarlier, 'T3', '{}', now),
-      /FOREIGN KEY constraint failed/);
-    assert.deepEqual(read(), { automation: 'A1', run: 1, data: { migrated: true } });
-    assert.throws(() => read(reqEarlier), { code: 'not_found' });
-    store.write(() => db.prepare('INSERT INTO automation_task_inputs VALUES (?,?,?,?)').run(reqEarlier, 'T2', '{"first":true}', now));
-    for (const [runId, data] of [['R1', { first: true }], ['R2', { migrated: true }]] as const) {
-      const source = { kind: 'run', runId, taskId: 'T2', placementId: 'pl-1', role: 'owner', responsible: true } as const;
-      assert.deepEqual(input.run(root, { task: 'T2' }, { caller: () => source }).data, data);
-    }
-    assert.throws(() => read(), { code: 'invalid_input' });
-
-    await t.test('migrates operation records and preview intents and preserves already-normalized AI use', () => {
-      const automation = readBundleAutomation(db, 'A1');
-      const view = bundleVersionView(db, root, automation, prepared.digest, new Date(now));
-      assert.deepEqual(view.preview?.intents.map(op => op.name), migratedOps.map(op => op.name));
-      assert.deepEqual(JSON.parse(String(db.prepare('SELECT result FROM automation_previews').get()!.result)), { operations: migratedOps });
-      const ops = db.prepare(`SELECT o.name,d.data FROM automation_operations o
-        JOIN automation_operation_data d ON d.operation_id=o.id ORDER BY o.ordinal`).all()
-        .map(r => ({ name: r.name, ...JSON.parse(String(r.data)) }));
-      assert.deepEqual(ops, migratedOps.map(({ name, input, result }) => ({ name, input, result })));
-      const uses = db.prepare('SELECT ai_uses FROM automation_versions WHERE digest=?');
-      assert.deepEqual(JSON.parse(String(uses.get(prepared.digest)!.ai_uses)), {
-        named: { named: ['agent.run', 'trigger.agent.run', 'run.agent.run', 'tasks.createAndRequest'] }, default: [],
-      });
-      assert.deepEqual(JSON.parse(String(uses.get(secondDigest)!.ai_uses)), normalizedAiUses);
-    });
-
-    await t.test('daily usage and input expiration use their range indexes', subtest => {
-      const prepare = db.prepare.bind(db);
-      const queries = subtest.mock.method(db, 'prepare');
-      assert.deepEqual(bundleDailyUsage(db, 'auto-uuid', 'proj-uuid', 'UTC', new Date(now)), { runs: 0, tasksCreated: 1, aiCalls: 1 });
-      store.write(() => pruneBundleHistory(db, new Date('2027-01-15T00:00:00.000Z')));
-      const sql = queries.mock.calls.map(call => call.arguments[0]);
-      const usage = sql.find(query => query.includes('AS tasksCreated,'))!;
-      const expiration = sql.find(query => query.includes('automation_task_inputs SET data = NULL WHERE saved_at'))!;
-      assert.ok(usage);
-      assert.ok(expiration);
-      assert.match(String(prepare(`EXPLAIN QUERY PLAN ${usage}`).get({
-        uuid: 'auto-uuid', day: '2026-12-14', project: 'proj-uuid',
-      })!.detail), /automation_operations_local_day \(automation_id=\? AND local_day=\?\)/);
-      assert.match(String(prepare(`EXPLAIN QUERY PLAN ${expiration}`).get(now)!.detail), /automation_task_inputs_saved \(saved_at<\?\)/);
-    });
-
-    assert.deepEqual(read(reqLater), { automation: 'A1', run: 1, data: null });
-    assert.deepEqual(read(reqEarlier), { automation: null, run: null, data: null });
-    assert.deepEqual(readBodies(db), [quotedNote, legacyBody]);
-  } finally {
-    store.close();
-  }
 });

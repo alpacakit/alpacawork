@@ -3,14 +3,14 @@ import { useEffect, useState } from "react";
 import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
 import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, projectedIndexSchema, indexPatchSchema, type ProjectedIndexDTO } from "@alpacawork/contract/control";
-import { DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, pushPayloadSchema } from "@alpacawork/contract";
+import { MODEL_LISTS_CHANGED_EVENT, MODEL_LIST_UPDATES_HEADER, DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, pushPayloadSchema } from "@alpacawork/contract";
 import { desktopShell } from "@/lib/desktop-shell";
 import { recordFailure } from "@/lib/notify";
 import { i18n } from "@alpacawork/i18n";
 import { ApiError } from "./client";
 import { PROBLEM_RULE } from "@alpacawork/core/codes";
 import { problemSchema } from "@alpacawork/contract/problem";
-import { discardReadResources, indexKey, onReadEvent, readScopeEpoch, recoverReads, receivePatch, receiveStreamIndex, recheckShownReads, resources } from "./resources";
+import { agentProfilesFor, agentProfilesKey, discardReadResources, indexKey, onReadEvent, readScopeEpoch, recoverReads, receivePatch, receiveStreamIndex, recheckShownReads, resources } from "./resources";
 import { applyConnection, onBackInReach, useConnection } from "./connection";
 import { receiveServerFacts } from "../state/read-store";
 import { later } from "@/lib/later";
@@ -57,6 +57,8 @@ export function useWorkspace() {
   const query = useQuery({ ...resources.index(), enabled: false });
   useEffect(() => {
     const controller = new AbortController();
+    // Offers arriving from the feed must still be current when a form is first opened.
+    queryClient.setQueryDefaults(agentProfilesKey, { gcTime: Infinity });
     // TanStack owns native events. Its default is online until the first event;
     // seed an already-offline visit before accepting any stream receipt.
     if (navigator.onLine === false) onlineManager.setOnline(false);
@@ -131,6 +133,7 @@ export function useWorkspace() {
           return false;
         }
         connEpoch = readScopeEpoch(queryClient);
+        queryClient.setQueryData(agentProfilesFor(index.root), null);
         useConnection.setState((was) => ({ wholes: was.wholes + 1 }));
       } else {
         const parsed = indexPatchSchema.safeParse(value);
@@ -142,6 +145,7 @@ export function useWorkspace() {
         }
         index = receivePatch(queryClient, parsed.data);
         if (!index) throw new Gap();
+        if (parsed.data.meta.profiles) queryClient.setQueryData(agentProfilesFor(index.root), null);
       }
       failures = 0;
       followReceipt(Date.now());
@@ -153,10 +157,13 @@ export function useWorkspace() {
       const notifications = desktopShell()?.notifications;
       await fetchEventSource("/api/events", {
         signal: controller.signal,
-        headers: notifications ? {
-          [DESKTOP_PUSH_HEADER]: notifications.token,
-          [DESKTOP_PUSH_OPENED_AT_HEADER]: String(notifications.openedAt),
-        } : undefined,
+        headers: {
+          [MODEL_LIST_UPDATES_HEADER]: "1",
+          ...(notifications ? {
+            [DESKTOP_PUSH_HEADER]: notifications.token,
+            [DESKTOP_PUSH_OPENED_AT_HEADER]: String(notifications.openedAt),
+          } : {}),
+        },
         openWhenHidden: true,
         // The library reads comments without telling; count every chunk the stream carries as heard.
         async fetch(input, init) {
@@ -196,6 +203,15 @@ export function useWorkspace() {
               void notifications.show(payload).catch(error => recordFailure(error, "desktop notification"));
             } catch (error) {
               recordFailure(error, "desktop notification payload");
+            }
+            return;
+          }
+          if (event.event === MODEL_LISTS_CHANGED_EVENT) {
+            const index = queryClient.getQueryData<ProjectedIndexDTO>(indexKey);
+            if (index && connEpoch === readScopeEpoch(queryClient)) {
+              const profiles = projectedIndexSchema.shape.profiles.parse(JSON.parse(event.data));
+              queryClient.setQueryData(agentProfilesFor(index.root), profiles);
+              void queryClient.invalidateQueries({ queryKey: resources.serverSettings(index.root).queryKey, exact: true });
             }
             return;
           }

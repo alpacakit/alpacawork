@@ -653,7 +653,7 @@ function settleNonResponse<T>(
   return { kind: 'unknown', reason: raw.reason, error: raw.error };
 }
 
-function settleCommandWrite(raw: RawAnswer, operation: string, opId: string | null, shapeName: string): Settled<unknown> {
+function settleCommandWrite(raw: RawAnswer, operation: string, shapeName: string, opId: string | null): Settled<unknown> {
   if (raw.state === 'response') {
     if (!hasAnswerShape(shapeName, raw.body)) {
       return {
@@ -667,7 +667,7 @@ function settleCommandWrite(raw: RawAnswer, operation: string, opId: string | nu
   return settleNonResponse(raw, operation, opId);
 }
 
-function settleHook(raw: RawAnswer, operation: string, _opId: string | null, shapeName: string): Settled<SendHookResult> {
+function settleHook(raw: RawAnswer, operation: string, shapeName: string): Settled<SendHookResult> {
   const status = raw.state === 'response' || raw.state === 'problem' || raw.state === 'invalid' ? raw.status : undefined;
   if (status === 408 || status === 429) {
     return {
@@ -733,7 +733,7 @@ interface WriteRequest {
   operation: string;
   opId: string | null;
   shapeName: string;
-  settle: (raw: RawAnswer, operation: string, opId: string | null, shapeName: string) => Settled<unknown>;
+  settle: (raw: RawAnswer, operation: string, shapeName: string, opId: string | null) => Settled<unknown>;
 }
 
 async function writeLoop(base: TransportOptions, request: WriteRequest, call: Budget): Promise<unknown> {
@@ -754,7 +754,7 @@ async function writeLoop(base: TransportOptions, request: WriteRequest, call: Bu
       }
     }
     const raw = await attempt(base, request, call, request.operation, request.opId);
-    const settled = request.settle(raw, request.operation, request.opId, request.shapeName);
+    const settled = request.settle(raw, request.operation, request.shapeName, request.opId);
     if (settled.kind === 'done') return settled.value;
     if (settled.kind === 'disabled') {
       if (unknown) throw unconfirmedWrite(request.operation, request.opId, unknown.reason, number + 1, unknown.error);

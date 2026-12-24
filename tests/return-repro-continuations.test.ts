@@ -5,8 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { readControlTree } from './helpers/control-tree.ts';
-import { deriveEvents } from '@alpacawork/backend/test-dist/receiver/push.js';
-import { defaultSettings, personalSettings } from '@alpacawork/contract';
+import { deriveEvents, pushSettings } from './helpers/push-events.ts';
 import { config, cli, pass, fixture, userBall } from './return-repro.fixture.ts';
 test('a depth refusal holds one returned seat while a different seat still wakes', async (t) => {
     const h = await fixture(t);
@@ -44,7 +43,7 @@ test('a responsible ending without a report fails the Task the user asked for, n
     const turn = await userBall(h.root, h.T.id);
     assert.equal(turn?.reason, 'failed');
     const tree = await readControlTree(h.root);
-    const notifications = deriveEvents(new Set(), tree.tasks, tree.balls, { ...defaultSettings(personalSettings), 'push.followup': true });
+    const notifications = deriveEvents(new Set(), tree.tasks, tree.balls, pushSettings());
     assert.deepEqual(notifications.map(item => [item.key.split(':')[0], item.payload.title, item.payload.body, item.payload.url]),
         [[h.T.id, `${h.T.id} ${h.T.title}`, 'Stopped by an error. Decide whether to continue or stop', `/?task=${h.T.id}`]]);
     assert.equal(h.store.readReturns().some(row => row.requestId === first.requestId), false, 'the user\'s Request closes into no seat');

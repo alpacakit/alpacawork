@@ -11,57 +11,64 @@ import type { Slices } from './slices.js';
 
 type Verdict = Extract<ChecklistEvent, { kind: 'ok' | 'ng' }>;
 type Ref = { id: string; version: number; ref: string };
-type VerdictRefs = { hasSubject: boolean; subjects: Ref[]; evidence: string[] };
-type SeenVerdict = { event: Verdict; counted: boolean; links: VerdictRefs };
-export type AcceptedCheck = {
-  unit: Unit; task: string; item: ChecklistItem; key: string; verdicts: SeenVerdict[];
-};
+type VerdictRefs = { hasSubject: boolean; subjects: Ref[]; evidence: string[]; subjectOwners?: string[] };
+type JudgedVerdict = { event: Verdict; counted: boolean };
+type SeenVerdict = JudgedVerdict & { links: VerdictRefs };
+type FoldedCheck = { item: ChecklistItem; key: string; verdicts: JudgedVerdict[] };
+type VerdictScope = { kind: 'owners' } | { kind: 'visible'; allows: (project: string) => boolean; refs: boolean };
+export type AcceptedCheck = Omit<FoldedCheck, 'verdicts'> & { unit: Unit; task: string; verdicts: SeenVerdict[] };
 type Checks = AnalysisTasksProcessView['checks'];
 export type CheckMetric = 'firstNg' | 'regressed' | 'repeated';
 
 const isVerdict = (event: ChecklistEvent): event is Verdict => event.kind === 'ng' || event.kind === 'ok';
 const noRefs = { hasSubject: false, subjects: [], evidence: [] };
-const linkLookup = (event: Verdict, links: ReadonlyMap<number, VerdictRefs>) => links.get(event.seq) ?? noRefs;
 
 function keyOf(task: string, item: ChecklistItem) {
   return item.source.kind === 'catalog' ? item.source.check : `${task}:${item.id}`;
 }
 
-function checksAtAcceptance(events: readonly ChecklistEvent[], task: string, links: ReadonlyMap<number, VerdictRefs>) {
+function checksAtAcceptance(events: readonly ChecklistEvent[], task: string): FoldedCheck[] {
   const folded = foldChecklist(events);
-  const verdicts = new Map<string, SeenVerdict[]>();
+  const verdicts = new Map<string, JudgedVerdict[]>();
   for (const event of events) if (isVerdict(event)) {
     accumulatorAt(verdicts, checklistId(event.item), () => []).push({
-      event, counted: folded.counted.has(event.seq), links: linkLookup(event, links),
+      event, counted: folded.counted.has(event.seq),
     });
   }
   return folded.items.map(item => ({ item, key: keyOf(task, item), verdicts: verdicts.get(item.id) ?? [] }));
 }
 
-function verdictLinkQuery(db: DatabaseSync, includeRefs: boolean) {
+function verdictLinkQuery(db: DatabaseSync, scope: VerdictScope) {
+  const owners = `FROM json_each(?) selected JOIN verdict_versions vv ON vv.event_seq=selected.value
+    JOIN deliverable_versions dv ON dv.id=vv.version_id JOIN deliverables d ON d.id=dv.deliverable_id
+    JOIN tasks t ON t.id=d.task_id`;
+  // Cached owners are resolved against the current analysis scope when the facts are read.
+  if (scope.kind === 'owners') return db.prepare(`SELECT DISTINCT vv.event_seq,t.external_id AS owner
+    ${owners} WHERE vv.role='subject'`);
+
   const project = 'coalesce(p.external_id,t.external_id)';
-  const columns = includeRefs
+  const columns = scope.refs
     ? `vv.event_seq, vv.role, dv.deliverable_id, dv.number, ${project} AS project`
     : `DISTINCT vv.event_seq, vv.role, ${project} AS project`;
-  return db.prepare(`SELECT ${columns}
-    FROM json_each(?) selected JOIN verdict_versions vv ON vv.event_seq=selected.value
-    JOIN deliverable_versions dv ON dv.id=vv.version_id JOIN deliverables d ON d.id=dv.deliverable_id
-    JOIN tasks t ON t.id=d.task_id LEFT JOIN tasks p ON p.id=t.project_task_id
+  return db.prepare(`SELECT ${columns} ${owners} LEFT JOIN tasks p ON p.id=t.project_task_id
     WHERE t.lifecycle <> 'deleted' AND (p.id IS NULL OR p.lifecycle <> 'deleted')
-      ${includeRefs ? '' : "AND vv.role='subject'"}
-    ${includeRefs ? 'ORDER BY vv.event_seq,dv.deliverable_id,dv.number' : ''}`);
+      ${scope.refs ? '' : "AND vv.role='subject'"}
+    ${scope.refs ? 'ORDER BY vv.event_seq,dv.deliverable_id,dv.number' : ''}`);
 }
 
-async function verdictLinks(query: StatementSync, seqs: readonly number[], includeRefs: boolean,
-  allows: (project: string) => boolean, slices: Slices) {
+async function verdictLinks(query: StatementSync, seqs: readonly number[], scope: VerdictScope, slices: Slices) {
   const links = new Map<number, VerdictRefs>();
   if (!seqs.length) return links;
   for (const row of query.iterate(JSON.stringify(seqs))) {
     if (slices.due) await slices.pause();
-    if (!allows(String(row.project))) continue;
+    if (scope.kind === 'visible' && !scope.allows(String(row.project))) continue;
     const found = accumulatorAt(links, Number(row.event_seq), (): VerdictRefs => ({ hasSubject: false, subjects: [], evidence: [] }));
+    if (scope.kind === 'owners') {
+      (found.subjectOwners ??= []).push(String(row.owner));
+      continue;
+    }
     if (row.role === 'subject') found.hasSubject = true;
-    if (!includeRefs) continue;
+    if (!scope.refs) continue;
     const id = 'D' + row.deliverable_id, version = Number(row.number), ref = `${id}@${version}`;
     if (row.role === 'subject') found.subjects.push({ id, version, ref });
     else found.evidence.push(ref);
@@ -84,35 +91,46 @@ function checkEventsQuery(db: DatabaseSync, check: string | undefined, countLate
 }
 
 export async function readAcceptedChecks(db: DatabaseSync, tasks: readonly AcceptedTask[],
-  allows: (project: string) => boolean, slices: Slices, { check, refs = false, task, countLater = false }: {
-    check?: string; refs?: boolean; task?: string; countLater?: boolean;
-  } = {}) {
+  scope: VerdictScope, slices: Slices, { check, task }: { check?: string; task?: string } = {}) {
   const items: AcceptedCheck[] = [];
-  const eventsQuery = checkEventsQuery(db, check, countLater), linkQuery = verdictLinkQuery(db, refs);
-  let addedAfterAcceptance = 0, verdictsAfterAcceptance = 0;
+  const eventsQuery = checkEventsQuery(db, check, scope.kind === 'owners'), linkQuery = verdictLinkQuery(db, scope);
+  const laterByTask = new Map<string, { added: number; verdicts: number }>();
   for (const { members, parameters } of acceptedTaskBatches(tasks, task)) {
-    const byTask = new Map<string, ChecklistEvent[]>(), seqs: number[] = [];
+    const byTask = new Map<string, ChecklistEvent[]>();
     for (const row of eventsQuery.iterate(parameters, ...check === undefined ? [] : [check])) {
       if (slices.due) await slices.pause();
       if (row.detail === null) {
-        if (row.kind === 'added') addedAfterAcceptance++;
-        else verdictsAfterAcceptance++;
+        const later = accumulatorAt(laterByTask, String(row.task_id), () => ({ added: 0, verdicts: 0 }));
+        if (row.kind === 'added') later.added++;
+        else later.verdicts++;
         continue;
       }
       const event = { seq: Number(row.seq), item: Number(row.item), kind: String(row.kind), at: String(row.at),
         run: runIdOf(row.run_id), because: row.because, detail: JSON.parse(String(row.detail)) } as ChecklistEvent;
       accumulatorAt(byTask, String(row.task_id), () => []).push(event);
-      if (isVerdict(event)) seqs.push(event.seq);
     }
-    const links = await verdictLinks(linkQuery, seqs, refs, allows, slices);
+    const selected: (FoldedCheck & Pick<AcceptedCheck, 'task' | 'unit'>)[] = [];
+    const seqs: number[] = [];
     for (const { node, accepted } of members) {
       const events = byTask.get(node.internal);
-      if (events) for (const item of checksAtAcceptance(events, node.id, links))
-        items.push({ ...item, task: node.id, unit: accepted.unit });
+      if (events) for (const item of checksAtAcceptance(events, node.id)) {
+        selected.push({ ...item, task: node.id, unit: accepted.unit });
+        for (const { event, counted } of item.verdicts) {
+          if (scope.kind === 'visible' || (item.item.status !== 'excluded' && counted && event.kind === 'ng'))
+            seqs.push(event.seq);
+        }
+        if (slices.due) await slices.pause();
+      }
+      if (slices.due) await slices.pause();
+    }
+    const links = await verdictLinks(linkQuery, seqs, scope, slices);
+    for (const item of selected) {
+      const verdicts = item.verdicts.map(verdict => ({ ...verdict, links: links.get(verdict.event.seq) ?? noRefs }));
+      items.push({ ...item, verdicts });
       if (slices.due) await slices.pause();
     }
   }
-  return { items, addedAfterAcceptance, verdictsAfterAcceptance };
+  return { items, laterByTask };
 }
 
 export const countedVerdicts = ({ verdicts }: AcceptedCheck) => verdicts.filter(verdict => verdict.counted);
@@ -131,31 +149,39 @@ export function checkPattern(verdicts: readonly SeenVerdict[]) {
     withSubject, withNote };
 }
 
+export function summarizeAcceptedCheck(check: AcceptedCheck, verdicts = countedVerdicts(check)) {
+  const { ng, firstNg, regressed, withNote, withSubject } = checkPattern(verdicts);
+  return { key: check.key, label: check.item.text, category: check.item.path,
+    excluded: !activeCheck(check), verdicts: verdicts.length, ng, firstNg, regressed, withNote, withSubject };
+}
+
+export type CheckSummary = ReturnType<typeof summarizeAcceptedCheck> & { task: string; at: number };
+
 class CheckCounts {
   private readonly regressedTasks = new Set<string>();
   private readonly values = { active: 0, judged: 0, unreached: 0, firstNg: 0, regressed: 0, repeated: 0, ngItems: 0,
     verdicts: 0, ng: 0, excluded: 0, excludedWithNg: 0, withSubject: 0, withoutSubject: 0, withNote: 0 };
 
-  add(check: AcceptedCheck) {
-    const verdicts = countedVerdicts(check), pattern = checkPattern(verdicts), counts = this.values;
-    if (!activeCheck(check)) {
+  add(check: CheckSummary) {
+    const counts = this.values;
+    if (check.excluded) {
       counts.excluded++;
-      counts.excludedWithNg += Number(pattern.ng > 0);
+      counts.excludedWithNg += Number(check.ng > 0);
       return;
     }
     counts.active++;
-    counts.judged += Number(verdicts.length > 0);
-    counts.unreached += Number(verdicts.length === 0);
-    counts.firstNg += pattern.firstNg;
-    counts.regressed += pattern.regressed;
-    if (pattern.regressed) this.regressedTasks.add(check.task);
-    counts.repeated += pattern.repeated;
-    counts.ngItems += Number(pattern.ng > 0);
-    counts.verdicts += verdicts.length;
-    counts.ng += pattern.ng;
-    counts.withSubject += pattern.withSubject;
-    counts.withoutSubject += pattern.ng - pattern.withSubject;
-    counts.withNote += pattern.withNote;
+    counts.judged += Number(check.verdicts > 0);
+    counts.unreached += Number(check.verdicts === 0);
+    counts.firstNg += check.firstNg;
+    counts.regressed += check.regressed;
+    if (check.regressed) this.regressedTasks.add(check.task);
+    counts.repeated += Number(check.ng >= 2);
+    counts.ngItems += Number(check.ng > 0);
+    counts.verdicts += check.verdicts;
+    counts.ng += check.ng;
+    counts.withSubject += check.withSubject;
+    counts.withoutSubject += check.ng - check.withSubject;
+    counts.withNote += check.withNote;
   }
 
   totals(): Checks['counts'] {
@@ -165,18 +191,18 @@ class CheckCounts {
   }
 }
 
-export async function summarizeChecks(items: readonly AcceptedCheck[], order: CheckMetric, slices: Slices) {
+export async function summarizeChecks(items: Iterable<CheckSummary>, order: CheckMetric, slices: Slices) {
   const total = new CheckCounts();
-  const byKey = new Map<string, { latest: AcceptedCheck; counts: CheckCounts }>();
+  const byKey = new Map<string, { latest: CheckSummary; counts: CheckCounts }>();
   for (const check of items) {
     total.add(check);
     const group = accumulatorAt(byKey, check.key, () => ({ latest: check, counts: new CheckCounts() }));
     group.counts.add(check);
-    if (Date.parse(check.unit.outcome.acceptedAt!) > Date.parse(group.latest.unit.outcome.acceptedAt!)) group.latest = check;
+    if (check.at > group.latest.at) group.latest = check;
     if (slices.due) await slices.pause();
   }
   const rows = [...byKey].map(([key, { latest, counts }]) => ({
-    key, label: latest.item.text, category: latest.item.path, ...counts.totals(),
+    key, label: latest.label, category: latest.category, ...counts.totals(),
   })).sort((a, b) => b[order] - a[order] || a.key.localeCompare(b.key, 'en', { numeric: true }));
   return { counts: total.totals(), rows };
 }

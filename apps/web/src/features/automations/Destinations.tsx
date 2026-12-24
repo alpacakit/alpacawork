@@ -11,7 +11,6 @@ import { errorText } from "@/data/client";
 import { api } from "@/data/resources";
 import { workspaceWriteBasis } from "@/data/connection";
 import { useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
-import { REF_TOUCH } from "./AutomationMark";
 import type { Automation } from "./shape";
 
 /**
@@ -41,12 +40,11 @@ function useSetDestination(project: string) {
 export function DestinationRows({ automation, names, onEnter }: {
   automation: Pick<Automation, "id" | "project">; names: readonly { name: string; host: string | null; ready: boolean }[]; onEnter?: (open: boolean) => void;
 }) {
-  const { t } = useTranslation("automations");
   const project = automation.project;
   const destinations = useDestinations(project ?? "");
   if (project === null) return null;
   const listed = destinations.data;
-  return <div data-automation-destinations className="flex flex-col gap-1.5">
+  return <div data-automation-destinations className="flex flex-col gap-2">
     {names.map(each => {
       const kept = listed?.find(item => item.name === each.name);
       const others = (kept?.usedBy ?? []).filter(user => user.id !== automation.id);
@@ -66,7 +64,11 @@ function Destination({ project, name, host, ready, others, onEnter }: {
   const writeDisabled = useWriteDisabled();
   const fieldId = useId();
   const editButton = useRef<HTMLButtonElement>(null);
-  const focusUrl = useCallback((input: HTMLInputElement | null) => { input?.focus({ preventScroll: true }); }, []);
+  // The whole form, so its buttons clear the phone's floating footer.
+  const focusUrl = useCallback((input: HTMLInputElement | null) => {
+    input?.focus({ preventScroll: true });
+    input?.form?.scrollIntoView?.({ block: "nearest" });
+  }, []);
   const close = () => {
     setEditing(false);
     setUrl("");
@@ -85,29 +87,29 @@ function Destination({ project, name, host, ready, others, onEnter }: {
       <span className="font-mono text-xs">{name}</span>
       {ready && host ? <span data-automation-destination-address className="min-w-0 [overflow-wrap:anywhere]">{host}</span>
         : <span data-automation-destination-missing className="text-error">{t("destination.missing")}</span>}
-      {!editing && <Button ref={editButton} variant="ref" data-automation-destination-edit disabled={writeDisabled} className={REF_TOUCH} onClick={() => setEditing(true)}>
+      {!editing && <Button ref={editButton} variant="quiet" size="small" data-automation-destination-edit disabled={writeDisabled} className="touch-target -my-1 [--touch-room-y:--spacing(3)]" onClick={() => setEditing(true)}>
         {t(ready ? "destination.reenter" : "destination.enter")}</Button>}
     </p>
     {others.length > 0 && <p className="m-0 text-xs text-muted">{t("destination.usedBy", { list: others.join(t("listJoin")) })}</p>}
-    {editing && <form data-automation-destination-form className="mt-1.5 flex flex-col gap-1.5" onSubmit={event => {
+    {editing && <form data-automation-destination-form className="mt-2 flex flex-col gap-4" onSubmit={event => {
       event.preventDefault();
       if (!writeDisabled && !save.isPending) save.mutate({ name, url, header }, { onSuccess: close });
     }}>
-      <Field label={t("destination.url")} htmlFor={fieldId} className="my-0">
+      <Field label={t("destination.url")} htmlFor={fieldId}>
         <Input id={fieldId} type="password" autoComplete="off" inputMode="url" data-automation-destination-url
           ref={focusUrl} required value={url}
           aria-describedby={`${fieldId}-note`} onChange={change => setUrl(change.target.value)}
-          className="font-mono narrow:min-h-11" />
+          className="font-mono" />
       </Field>
-      <Field label={t("destination.header")} htmlFor={`${fieldId}-header`} optional className="my-0">
+      <Field label={t("destination.header")} htmlFor={`${fieldId}-header`} optional>
         <Input id={`${fieldId}-header`} type="password" data-automation-destination-header value={header} placeholder={t("destination.headerExample")}
-          aria-describedby={`${fieldId}-note`} onChange={change => setHeader(change.target.value)} className="font-mono narrow:min-h-11" />
+          aria-describedby={`${fieldId}-note`} onChange={change => setHeader(change.target.value)} className="font-mono" />
       </Field>
       <p id={`${fieldId}-note`} className="m-0 text-xs text-muted">{t("destination.note")}</p>
       {save.error && <FieldError>{errorText(save.error)}</FieldError>}
       <span className="flex gap-2">
-        <Button type="submit" data-automation-destination-save disabled={!url || writeDisabled || save.isPending} className="narrow:min-h-11">{t("destination.save")}</Button>
-        <Button type="button" variant="outline" className="narrow:min-h-11" onClick={close}>{t("cancel")}</Button>
+        <Button type="submit" data-automation-destination-save disabled={!url || writeDisabled || save.isPending}>{t("destination.save")}</Button>
+        <Button type="button" variant="outline" onClick={close}>{t("cancel")}</Button>
       </span>
     </form>}
   </div>;

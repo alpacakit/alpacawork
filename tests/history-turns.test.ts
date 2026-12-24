@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { answerPicks, compareHistoryEvents, requestHeading, runningSinceOf, runUsage, runUsageSource, sumUsage, taskRunStatsSchema, taskTurnsInput, taskTurnsSchema, type ChecklistRunContext, type TurnWork } from '@alpacawork/contract';
+import { answerPicks, compareHistoryEvents, historyCursor, historyEventKey, requestHeading, runningSinceOf, runUsage, runUsageSource, sumUsage, taskRunStatsSchema, taskTurnIndexSchema, taskTurnsInput, taskTurnsSchema, TURN_INDEX_PAGE_SIZE, type ChecklistRunContext, type TurnWork } from '@alpacawork/contract';
 import { analysisTurnDetailSchema, analysisTurnsListSchema } from '@alpacawork/contract/analysis';
 import { taskHistoryWindowSchema } from '@alpacawork/contract/control';
 import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
@@ -43,7 +43,7 @@ test('History groups linked instructions, keeps actionable records in view and o
   const event = (id: string, n: number, kind: HistoryEvent['kind'], extra: Partial<HistoryEvent> = {}): HistoryEvent =>
     ({ id, at: at(n), taskId: 'T2', kind, fromChild: false, by: null, title: '', summary: '', state: null, ...extra });
   const rows = [
-    event('before', 0, 'comment'),
+    event('before', 0, 'comment', { author: { kind: 'owner', profileKey: 'fake' } }),
     event('words', 2, 'dialogue', { author: human, summary: 'I sent the work on.' }),
     event('instruction', 2, 'request', { author: { kind: 'main' }, message: 'words' }),
     event('more', 3, 'request', { author: human }),
@@ -59,6 +59,7 @@ test('History groups linked instructions, keeps actionable records in view and o
   ].sort(compareHistoryEvents);
   const turns = historyTurnBoundaries(rows);
   assert.deepEqual(turns.boundaries.map(turn => turn.key), ['before', 'words', 'answer']);
+  assert.equal(turns.boundaries[0]?.beforeFirstAsk, true);
   assert.deepEqual(Object.fromEntries(rows.map(row => [row.id, turns.parts.get(row)])), {
     before: { key: 'before', part: 'work' }, words: { key: 'words', part: 'ask' }, instruction: { key: 'words', part: 'covered' },
     more: { key: 'words', part: 'ask' }, failure: { key: 'words', part: 'notice' }, 'member-stop': { key: 'words', part: 'work' },
@@ -68,6 +69,33 @@ test('History groups linked instructions, keeps actionable records in view and o
   });
   assert.equal(turns.boundaries.at(-1)?.result, null);
   assert.equal(historyTurnBoundaries([event('parent', 1, 'request', { author: { kind: 'parent', taskId: 'T1', profileKey: 'fake' } })]).boundaries[0]?.key, 'parent');
+});
+
+test('the turn index pages by turn rather than by History records and addresses an unloaded report', async () => {
+  const id = 'T2';
+  const count = TURN_INDEX_PAGE_SIZE + 1;
+  const requests = Array.from({ length: count }, (_, i) => request(`ask-${i}`, id, 'owner', 2 * i, human, `R${i + 1}`));
+  const reports = requests.map((ask, i) => report(`result-${i}`, 2 * i + 1, ask.runId!));
+  const outside = Array.from({ length: 86 }, (_, i) => entry(`external-${i}`, 2 * count + i));
+  const task = { ...bundle(id, 'P1', [...reports, ...outside]), placements: [place(id, 'owner')], requests,
+    runs: requests.map((ask, i) => run(ask.runId!, id, 'owner', ask.id, 2 * i, 2 * i + 1)) };
+  const point = frame(new FakeRecords([bundle('P1'), task]));
+  const history = new ProjectedHistory();
+  const latest = history.read(point, id);
+  assert.ok(!latest.events.some(event => event.id === reports.at(-1)!.id), 'the first History page ends above the latest result');
+  const first = taskTurnIndexSchema.parse(await history.turnIndex(point, id));
+  assert.deepEqual(Object.values(first.turns).map(turn => turn.number),
+    Array.from({ length: TURN_INDEX_PAGE_SIZE }, (_, index) => count - index));
+  assert.equal(first.nextBefore, 2);
+  const older = taskTurnIndexSchema.parse(await history.turnIndex(point, id, first.nextBefore!));
+  assert.deepEqual(Object.values(older.turns).map(turn => turn.number), [1]);
+  assert.equal(older.nextBefore, null);
+  const result = first.turns[requests.at(-1)!.id]!.result!;
+  const widened = history.read(point, id, { mode: 'protect', since: result.cursor, protect: result.cursor });
+  const reached = widened.events.at(-1)!;
+  assert.equal(historyEventKey(reached), result.key);
+  assert.equal(historyCursor(reached), result.cursor);
+  assert.equal(reached.title, result.heading.text);
 });
 
 test('an answer that passes on your words stands under them, and each exchange is its own turn', () => {
@@ -95,8 +123,11 @@ test('an answer that passes on your words stands under them, and each exchange i
 
 test('only words a record passed to the Task open or join a turn', () => {
   const said = (message: string): TaskActor => ({ kind: 'main', provider: 'claude', conversationId: 'space', message });
-  const current = { ...bundle('T2', 'P1', [report('reply', 3, 'R1'), report('done', 8, 'R2')]),
+  const current = { ...bundle('T2', 'P1', [
+    entry('retitled', 0, { kind: 'retitled', actor: said('before') }), report('reply', 3, 'R1'), report('done', 8, 'R2'),
+  ]),
     dialogues: [
+      { taskId: 'T2', messageId: 'before', at: at(0), words: 'Is this Task needed?', answer: 'Let us discuss it.' },
       { taskId: 'T2', messageId: 'first-words', at: at(1), words: 'Do the first.', answer: 'Started.' },
       { taskId: 'T2', messageId: 'aside', at: at(4), words: 'Just asking.', answer: 'Just answering.' },
       { taskId: 'T2', messageId: 'next-words', at: at(5), words: 'Do the next.', answer: 'Started next.' },
@@ -111,17 +142,25 @@ test('only words a record passed to the Task open or join a turn', () => {
     screenMessage(id: string) { return current.dialogues.some(dialogue => dialogue.messageId === id) ? { at: at(1), text: id } : undefined; }
   }
   const point = frame(new ScreenRecords([bundle('P1'), current as never]));
-  const page = taskHistoryWindowSchema.parse(new ProjectedHistory().read(point, 'T2'));
+  const history = new ProjectedHistory();
+  const page = taskHistoryWindowSchema.parse(history.read(point, 'T2'));
   assert.deepEqual(Object.keys(page.turns).sort(), ['first-words', 'next-words']);
   assert.deepEqual([page.turns['first-words']?.number, page.turns['next-words']?.number], [1, 2]);
-  const parts = Object.fromEntries(page.events.map(event => [event.id, event.turn && `${event.turn.key} ${event.turn.part}`]));
-  assert.deepEqual([parts.aside, parts['next-words'], parts.later, parts['again-aside']],
-    ['first-words after', 'next-words ask', 'next-words covered', 'next-words after']);
+  const projected = new Map(page.events.map(event => [event.id, event]));
+  const prelude = projected.get('before');
+  assert.deepEqual([prelude?.kind, prelude?.title, prelude?.summary], ['dialogue', 'Is this Task needed?', 'Let us discuss it.']);
+  for (const id of ['before', 'retitled']) {
+    assert.ok(projected.has(id));
+    assert.equal(projected.get(id)?.turn, undefined);
+  }
+  assert.deepEqual(['aside', 'next-words', 'later', 'again-aside'].map(id => projected.get(id)?.turn), [
+    { key: 'first-words', part: 'after' }, { key: 'next-words', part: 'ask' },
+    { key: 'next-words', part: 'covered' }, { key: 'next-words', part: 'after' },
+  ]);
   const before = historyTurnBoundaries([{ id: 'only-words', at: at(1), taskId: 'T2', kind: 'dialogue', fromChild: false,
     by: null, title: '', summary: '', state: null, author: human }]);
-  assert.equal(before.boundaries.length, 1);
-  assert.equal(before.boundaries[0]?.beforeFirstAsk, true);
-  assert.deepEqual([...before.parts.values()], [{ key: 'only-words', part: 'after' }]);
+  assert.equal(before.boundaries.length, 0);
+  assert.equal(before.parts.size, 0);
 });
 
 test("a turn lasts while the Task's own work for it goes on, with whatever was said meanwhile", () => {
@@ -418,7 +457,7 @@ test('a request heading is its first line across the supported languages', () =>
 });
 
 test('reply headings still distinguish verification from the result', () => {
-  assert.equal(reportWords('案を点検しました。編集はしていません。\n\n## 案の穴（重い順）\n\n**1. 一から作ろうとしている**\n- どこで').words, '案の穴（重い順）：一から作ろうとしている');
+  assert.equal(reportWords('案を点検しました。編集はしていません。\n\n## 案の穴（重い順）\n\n**1. 一から作ろうとしている**\n- どこで').words, '案の穴（重い順）: 一から作ろうとしている');
   assert.equal(reportWords('## Summary\nI verified the fixture.\nThe history opens in one read.').words, 'The history opens in one read.');
 });
 
@@ -610,11 +649,12 @@ test('a reported model labels analysis without splitting a restarted owner’s H
   const input = { task: 'T2', turn: 'start' }, reader = new AnalysisTurnReader();
   const read = async (models: ReadonlyMap<string, string>) => analysisTurnDetailSchema.parse(
     await reader.read(frameOfTurn, input, null, 'UTC', models, new Map()));
-  const [before, after, screen] = await Promise.all([read(new Map()), read(new Map([['R1', 'claude-opus-5-5']])),
+  const [before, after, screen] = await Promise.all([read(new Map()), read(new Map([['R1', 'claude-opus-5-6']])),
     history.work(frameOfTurn, 'T2', ['start'], cache)]);
   const model = (detail: typeof before) => detail.records.flatMap(item => item.type === 'run' && item.run.id === 'R1' ? [item.run.model] : [])[0];
-  assert.equal(model(before), 'opus');
-  assert.equal(model(after), 'claude-opus-5-5');
+  // Analysis spells the launch alias out; the reported model replaces it.
+  assert.equal(model(before), 'claude-opus-5-5');
+  assert.equal(model(after), 'claude-opus-5-6');
   const ownerSeats = screen.turns.start!.seats.filter(seat => seat.role === 'owner');
   assert.deepEqual(ownerSeats.map(seat => seat.modelId), ['opus']);
 });
@@ -994,24 +1034,44 @@ test('a checklist result shares its Run’s token counts and conversation events
   }
 });
 
-test('a History reply marks only the latest deliverable version available in its turn', () => {
-  const current = { ...bundle('T2', 'P1', [report('first', 4, 'R1'), report('second', 8, 'R2')]),
+test('deliverable versions follow report boundaries even when the next turn has no other version', async () => {
+  const current = { ...bundle('T2', 'P1', [report('first', 4, 'R1'), report('second', 8, 'R2'), report('third', 14, 'R3')]),
     placements: [place('T2', 'owner')],
     requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('later', 'T2', 'owner', 6, human, 'R2'),
-      request('pending', 'T2', 'owner', 10, human, 'R3')],
+      request('third-ask', 'T2', 'owner', 10, human, 'R3'), request('pending', 'T2', 'owner', 16, human, 'R4')],
     runs: [run('R1', 'T2', 'owner', 'start', 1, 5), run('R2', 'T2', 'owner', 'later', 6, 9),
-      run('R3', 'T2', 'owner', 'pending', 10, 13, { state: 'running', ended_at: null })] };
+      run('R3', 'T2', 'owner', 'third-ask', 10, 15),
+      run('R4', 'T2', 'owner', 'pending', 16, 19, { state: 'running', ended_at: null })] };
   const point = frame(new FakeRecords([bundle('P1'), current]));
-  const versions = [
-    { number: 4, runId: 'R1', at: at(5) },
-    { number: 3, runId: null, at: at(3) },
-    { number: 2, runId: 'R1', at: at(3) },
-    { number: 1, runId: 'R1', at: at(2) },
-    { number: 5, runId: 'R2', at: at(7) },
-    { number: 6, runId: null, at: at(8) },
-    { number: 7, runId: 'R3', at: at(11) },
-  ];
-  assert.deepEqual(new ProjectedHistory().versionTurns(point, 'T2', versions), new Map([[3, { number: 1 }], [6, { number: 2 }]]));
+  const history = new ProjectedHistory();
+  const version = (time: number, run_id: number) => ({ key: time, created_at: at(time), run_id });
+  const versions = await history.versionTurns(point, 'T2',
+    [version(2, 1), version(4, 1), version(5, 1), version(8, 2), version(9, 2),
+      version(13, 3), version(15, 3), version(17, 4), version(18, 1)]);
+  assert.deepEqual([...versions].map(([key, turn]) => [key, turn.number]),
+    [[2, 1], [4, 1], [5, 2], [8, 2], [9, 3], [13, 3], [15, 4], [17, 4], [18, 2]]);
+  // The later version at 13 must not pull 5 out of turn 2. A deliverable whose latest version is
+  // at 9 still belongs to turn 3, even though several turns have passed and it has no later anchor.
+  assert.equal((await history.versionTurns(point, 'T2', [version(9, 2)])).get(9)?.number, 3);
+  const live = versions.get(17);
+  assert.ok(live && live.number !== null && live.live);
+
+  const reported = { ...current, requests: current.requests.slice(0, 3), runs: current.runs.slice(0, 3) };
+  const after = await new ProjectedHistory().versionTurns(frame(new FakeRecords([bundle('P1'), reported])), 'T2', [version(15, 3)]);
+  assert.deepEqual(after.get(15), { number: null });
+});
+
+test('a version with no writer Run stays outside the turns even between a report and the next request', async () => {
+  const current = { ...bundle('T2', 'P1', [report('first', 4, 'R1')]),
+    placements: [place('T2', 'owner')],
+    requests: [request('first-ask', 'T2', 'owner', 1, human, 'R1'), request('next-ask', 'T2', 'owner', 6, human, 'R2')],
+    runs: [run('R1', 'T2', 'owner', 'first-ask', 1, 5), run('R2', 'T2', 'owner', 'next-ask', 6, 9)] };
+  const point = frame(new FakeRecords([bundle('P1'), current]));
+  const turns = await new ProjectedHistory().versionTurns(point, 'T2', [
+    { key: 1, created_at: at(5), run_id: null },
+    { key: 2, created_at: at(5), run_id: 1 },
+  ]);
+  assert.deepEqual([...turns].map(([key, turn]) => [key, turn.number]), [[2, 2]]);
 });
 
 test('TurnHead.number keeps the canonical 1-based turn index across paged History reads and live turns', () => {
@@ -1120,4 +1180,73 @@ test('historyRunStats matches canonical sumUsage across live, needs_review, unkn
   );
   assert.ok(subtreeStats.models.some(m => m.role === 'member'));
   assert.ok(subtreeStats.models.some(m => m.role === 'childMember' && m.tokens === null && m.runningSince.length === 1));
+});
+
+test('historyTurnOf resolves follow-up requests and relayed message origins to their History turn key', async () => {
+  const main: TaskActor = { kind: 'main', provider: 'codex', conversationId: 'space', message: 'screen-msg-2' };
+  const task = {
+    ...bundle('T2', 'P1', [report('rep-1', 5, 'R1')]),
+    placements: [place('T2', 'owner')],
+    requests: [
+      request('q1', 'T2', 'owner', 1, human, 'R1'),
+      request('q2', 'T2', 'owner', 3, human, 'R2'),
+      request('q3', 'T2', 'owner', 7, main, 'R3'),
+    ],
+    runs: [
+      run('R1', 'T2', 'owner', 'q1', 1, 5),
+      run('R2', 'T2', 'owner', 'q2', 3, 4),
+      run('R3', 'T2', 'owner', 'q3', 7, 9),
+    ],
+  };
+  const point = frame(new FakeRecords([bundle('P1'), task]));
+  const history = new ProjectedHistory();
+  const index = await history.turnIndex(point, 'T2');
+  assert.deepEqual(Object.keys(index.turns).sort(), ['q1', 'q3']);
+  assert.equal(await history.historyTurnOf(point, 'T2', 'q1', at(1)), 'q1');
+  assert.equal(await history.historyTurnOf(point, 'T2', 'q2', at(3)), 'q1');
+  assert.equal(await history.historyTurnOf(point, 'T2', 'q3', at(7)), 'q3');
+  assert.equal(await history.historyTurnOf(point, 'T2', 'screen-msg-2', at(7)), 'q3');
+});
+
+test('turnIndex expands a page to reach an older requested turn key while preserving contiguous pagination', async () => {
+  const logs = [];
+  const requests = [];
+  const runs = [];
+  for (let i = 1; i <= 45; i++) {
+    const start = i * 10;
+    requests.push(request(`q${i}`, 'T3', 'owner', start, human, `R${i}`));
+    runs.push(run(`R${i}`, 'T3', 'owner', `q${i}`, start, start + 5));
+    logs.push(report(`rep-${i}`, start + 5, `R${i}`));
+  }
+  const task = { ...bundle('T3', 'P1', logs), placements: [place('T3', 'owner')], requests, runs };
+  const point = frame(new FakeRecords([bundle('P1'), task]));
+  const history = new ProjectedHistory();
+
+  // Default page returns the latest 20 turns (q45..q26).
+  const first = await history.turnIndex(point, 'T3');
+  assert.equal(Object.keys(first.turns).length, 20);
+  assert.equal(first.nextBefore, 26);
+  assert.ok(!Object.hasOwn(first.turns, 'q2'));
+
+  // Requesting include=q2 on the initial read returns q45..q2 in one response with nextBefore=2.
+  const direct = await history.turnIndex(point, 'T3', undefined, 'q2');
+  assert.equal(Object.keys(direct.turns).length, 44);
+  assert.equal(direct.nextBefore, 2);
+  assert.ok(Object.hasOwn(direct.turns, 'q2'));
+  assert.ok(!Object.hasOwn(direct.turns, 'q1'));
+
+  // Continuing from before=26 with include=q2 expands past the 20-turn window to q25..q2, and the next page returns q1 without gaps.
+  const resumed = await history.turnIndex(point, 'T3', 26, 'q2');
+  assert.equal(Object.keys(resumed.turns).length, 24);
+  assert.equal(Object.keys(resumed.turns)[0], 'q25');
+  assert.equal(Object.keys(resumed.turns).at(-1), 'q2');
+  assert.equal(resumed.nextBefore, 2);
+  const tail = await history.turnIndex(point, 'T3', 2, 'q2');
+  assert.deepEqual(Object.keys(tail.turns), ['q1']);
+  assert.equal(tail.nextBefore, null);
+
+  // An unknown include key falls back to the normal 20-turn window.
+  const unknown = await history.turnIndex(point, 'T3', undefined, 'missing');
+  assert.equal(Object.keys(unknown.turns).length, 20);
+  assert.equal(unknown.nextBefore, 26);
 });

@@ -9,8 +9,10 @@ const PEEK_CLOSE_DELAY_MS = 300;
 const PANEL = "[data-inbox-right-panel]";
 const PIN = "[data-inbox-right-pin]";
 const FOCUSABLE = ":is(button, a[href], input, select, textarea, [tabindex]):not(:disabled):not([tabindex='-1'])";
+type ExitCause = "pointer-leave" | "dismiss";
 type PeekState =
   | { phase: "closed"; instant?: boolean }
+  | { phase: "closing"; cause: ExitCause }
   | { phase: "peek"; closeOnMouseLeave: boolean };
 
 const CLOSED: PeekState = { phase: "closed", instant: true };
@@ -35,11 +37,14 @@ function ownedPopovers(root: HTMLElement) {
  * the column, not to the task it shows: picking another task or opening a tab from inside it changes what the middle
  * shows and leaves the panel open. Mouse openings follow the pointer, and keyboard openings follow focus.
  */
-export function useRightPeek(pinned: boolean, request?: object, visible = true) {
+export function useRightPeek(pinned: boolean, request?: object, visible = true, pin = rightPin) {
   const [presentation, setPresentation] = useState<PeekState>(CLOSED);
   const peek = !pinned && presentation.phase === "peek";
   const mode = pinned ? "pinned" : peek ? "peek" : "closed";
   const instant = mode === "closed" && presentation.phase === "closed" && !!presentation.instant;
+  const exit = !pinned && visible && presentation.phase === "closing" ? presentation.cause : undefined;
+  const closing = exit !== undefined;
+  const canReturn = exit === "pointer-leave";
 
   const rootRef = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -64,10 +69,15 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
     intent.watch = null;
   }, []);
 
-  const dismiss = useCallback(() => {
+  const dismiss = useCallback((cause: ExitCause = "dismiss") => {
     cancelHover();
     cancelAnimationFrame(frame.current);
-    setPresentation((current) => current.phase === "peek" ? { phase: "closed" } : current);
+    setPresentation((current) => {
+      if (current.phase === "peek" || current.phase === "closing" && current.cause !== cause) {
+        return { phase: "closing", cause };
+      }
+      return current;
+    });
   }, [cancelHover]);
 
   const closeAfterLeave = useCallback(function check() {
@@ -90,7 +100,7 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
     intent.watch?.disconnect();
     intent.watch = null;
     if (pressed.current.size || root.querySelector(PANEL)?.contains(root.ownerDocument.activeElement)) return;
-    dismiss();
+    dismiss("pointer-leave");
   }, [dismiss]);
 
   const open = useCallback((opener: HTMLButtonElement | null, closeOnMouseLeave: boolean) => {
@@ -105,9 +115,7 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
     cancelHover();
     if (!event.buttons) pressed.current.delete(event.pointerId);
     if (!pinned && !peek && !intent.waitForLeave && !intent.waitForMove) {
-      const panel = rootRef.current?.querySelector<HTMLElement>(PANEL);
-      const fadingOut = panel != null && Number.parseFloat(getComputedStyle(panel).opacity) > 0;
-      if (fadingOut) open(null, true);
+      if (canReturn) open(null, true);
       else intent.timer = window.setTimeout(() => open(null, true), PEEK_OPEN_DELAY_MS);
     }
   });
@@ -135,6 +143,27 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
     if (lost) frame.current = requestAnimationFrame(() => focusStrip(root, trigger.current));
   });
 
+  const onOutsidePress = useEffectEvent(() => {
+    if (peek || canReturn) dismiss();
+    else cancelHover();
+  });
+
+  // Keep the painted preview alive until its transition ends. Reopening cancels release.
+  useLayoutEffect(() => {
+    if (!closing) return;
+    let active = true;
+    const release = requestAnimationFrame(() => {
+      const moves = rootRef.current?.querySelector(PANEL)?.getAnimations?.() ?? [];
+      void Promise.allSettled(moves.map(move => move.finished)).then(() => {
+        if (active) setPresentation(current => current.phase === "closing" ? { phase: "closed" } : current);
+      });
+    });
+    return () => {
+      active = false;
+      cancelAnimationFrame(release);
+    };
+  }, [closing]);
+
   // A temporary opening belongs to the strip. Pinning, widening, or hiding the column ends it.
   useLayoutEffect(() => {
     const appeared = !wasVisible.current && visible;
@@ -149,7 +178,7 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
     setPresentation(CLOSED);
   }, [pinned, visible, cancelHover]);
 
-  const lastRequest = useRef(request);
+  const lastRequest = useRef<object | undefined>(undefined);
   useLayoutEffect(() => {
     if (lastRequest.current !== request && request && !pinned) {
       cancelHover();
@@ -193,8 +222,7 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
           && target instanceof Element && target.closest(`${PANEL} button`)) {
           event.preventDefault();
         }
-      } else if (root.dataset.inboxRight === "peek") dismiss();
-      else cancelHover();
+      } else onOutsidePress();
     }, options);
     const release = (event: globalThis.PointerEvent) => {
       pressed.current.delete(event.pointerId);
@@ -227,7 +255,7 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
       });
     }, options);
     return () => listeners.abort();
-  }, [visible, cancelHover, closeAfterLeave, dismiss, open]);
+  }, [visible, closeAfterLeave, open]);
 
   function afterLayout(run: (root: HTMLDivElement) => void) {
     cancelAnimationFrame(frame.current);
@@ -259,11 +287,11 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
 
   function togglePin() {
     hover.current.waitForLeave = pinned && hover.current.inside;
-    rightPin.set(!pinned);
+    pin.set(!pinned);
     afterLayout((root) => root.querySelector<HTMLButtonElement>(PIN)?.focus({ preventScroll: true }));
   }
 
-  useEscapeLayer(peek, ESCAPE_LAYER.popup - 1, (event) => {
+  useEscapeLayer(peek || canReturn, ESCAPE_LAYER.popup - 1, (event) => {
     const target = event.target;
     if (target instanceof Element && !rootRef.current?.contains(target)
       && target.matches("input, textarea, select, [contenteditable]")) return false;
@@ -276,6 +304,7 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
     pinned,
     peek,
     instant,
+    exit,
     rootRef,
     openSection,
     openTab,

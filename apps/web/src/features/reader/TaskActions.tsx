@@ -8,7 +8,7 @@ import { useReportOpeningDisabled } from './use-task-report';
 import type { Task } from '@/data/types';
 import { StateControl } from '@/features/forms/ReportInputs';
 import { useTaskActionSlot, useRowTool, markTool, type ActionLook } from '@/features/coordinator/task-action-slot';
-import { openInput, useOpenInput } from '@/state/open-input';
+import { closeInput, openInput, useOpenInput } from '@/state/open-input';
 import { cn } from '@/lib/utils';
 import { SurfaceDocument } from '@/lib/surface';
 import { notify } from '@/lib/notify';
@@ -30,7 +30,7 @@ import { taskInDraft } from '@/features/coordinator/editor/draft';
  * stays whichever opener is shown; it grows out of the opener that is shown, in that opener's window (the conversation's
  * own window when it has gone into one).
  */
-export function TaskActions({ task, phone }: { task: Task; phone: boolean }) {
+export function TaskActions({ task, phone, waitingQuestion = false }: { task: Task; phone: boolean; waitingQuestion?: boolean }) {
   const slot = useTaskActionSlot(state => state.element);
   const page = useTaskActionSlot(state => state.page);
   const opener = useRef<HTMLButtonElement>(null);
@@ -39,16 +39,18 @@ export function TaskActions({ task, phone }: { task: Task; phone: boolean }) {
   if (reportOpen && !usedReport) setUsedReport(true);
   const finished = isFinished(task.state), shown = !finished;
   const complete = shown && canComplete(task);
-  const asks = shown && !!answeringTurn(task);
+  const turn = shown ? answeringTurn(task) : null;
   // In the conversation's row, folded or open, on a computer they say their words where the row has room for them, else
   // (and on a phone) they are marks alone (useRowWords).
-  const labels = useTaskActionSlot(state => state.labels);
-  const look = phone || !labels ? 'mark' : 'tool';
+  const words = useTaskActionSlot(state => state.words);
+  const look = phone || words !== 'all' ? 'mark' : 'tool';
+  // While a question waits, Done keeps its word, where the row can hold it, even when the other tools are marks alone.
+  const doneLook = waitingQuestion && words !== 'none' ? 'tool' : look;
   return <>
     {usedReport && <SurfaceDocument value={page !== document ? page : null}>
       <span data-state-host aria-hidden inert className="pointer-events-none absolute right-4 bottom-4 opacity-0"><StateControl task={task} anchorRef={opener} /></span>
     </SurfaceDocument>}
-    {slot && createPortal(<>{shown && <>{asks && <AutoSwipe look={look} />}<OpenState task={task} look={look} ref={opener} />{complete && <ReviewApprove task={task} look={look} />}</>}
+    {slot && createPortal(<>{shown && <>{turn && <AutoSwipe look={look} />}<OpenState task={task} look={look} ref={opener} />{complete && <ReviewApprove task={task} look={doneLook} />}</>}
       {finished && <ContinueTask task={task} look={look} />}</>, slot)}
   </>;
 }
@@ -83,8 +85,8 @@ function AutoSwipe({ look }: { look: ActionLook }) {
 /**
  * Continue: a finished task takes more instructions, which carry on its work. It puts the task's label in the input
  * and brings the input up with focus after it, as the reader head's insert mark does (taskInDraft); the input's hint
- * then says what sending does (inputPlaceholder). Nothing is sent by the press. Where the workspace takes no writes it
- * cannot be pressed, as that mark cannot.
+ * then says what sending does (useInputPlaceholder). Nothing is sent by the press. Where the workspace takes no writes
+ * it cannot be pressed, as that mark cannot.
  */
 function ContinueTask({ task, look }: { task: Task; look: ActionLook }) {
   const { t } = useTranslation('reader');
@@ -107,7 +109,7 @@ function OpenState({ task, look, ref }: { task: Task; look: ActionLook; ref?: Re
   const tool = useRowTool();
   return <button ref={ref} type="button" data-task-state data-input-opener aria-expanded={open} aria-label={t('reportForm.statePick')}
     title={t('reportForm.statePickHint', { id: task.id })} disabled={disabled} className={cn(tool, look === 'mark' && markTool)}
-    onClick={(event) => { event.stopPropagation(); openInput({ form: 'report', taskId: task.id, answerCard: card }); }}>
+    onClick={(event) => { event.stopPropagation(); if (open) closeInput(); else openInput({ form: 'report', taskId: task.id, answerCard: card }); }}>
     <Icon name={look === 'mark' ? 'swap' : 'state'} className="size-4 flex-none" />
     {look !== 'mark' && <span className="cap-box">{t('reportForm.statePick')}</span>}
   </button>;

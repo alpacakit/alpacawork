@@ -2,7 +2,7 @@ import { expect, test, vi, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MoveSection } from '../src/features/forms/MoveInputs';
 import { ResponsibleSection } from '../src/features/forms/ResponsibleInputs';
-import { DialogHost } from '../src/features/shell/DialogHost';
+import { SettingsHost } from '../src/features/shell/DialogHost';
 import { useDirectWriteRecovery } from '../src/features/reader/recovery';
 import { Toaster } from '../src/components/ui/toaster';
 import { useDialogStore } from '../src/state/dialog-store';
@@ -25,8 +25,9 @@ const subject = 'T1';
 afterEach(() => { for (const offer of useUndoOffers.getState().offers) endSendGrace(offer.id); });
 function Surface({kind,data}:{kind:Kind;data:ReturnType<typeof screenData>}) {
   useDirectWriteRecovery();
-  const dialog = useDialogStore(state=>state.dialog), task=data.tasks[0]!;
-  return <><DialogHost />
+  useDialogStore(state=>state.dialog);
+  const task=data.tasks[0]!;
+  return <><SettingsHost />
     {kind==='move' && <MoveSection task={task}/>}
     {kind==='responsible' && <ResponsibleSection task={task}/>}
     <Toaster /></>;
@@ -156,7 +157,7 @@ for (const path of ['check', 'reload'] as const) {
 
 
 test.each(draftedKinds)('%s reopened while pending permits new input and saving after the older admission confirms', async kind => {
-  const { key, fetcher, data } = await admitForm(kind);
+  const { key, fetcher } = await admitForm(kind);
   act(() => {
     useDialogStore.getState().openProject();
   });
@@ -198,7 +199,7 @@ test('a reopened project keeps app failures in one global notice instead of the 
   await due();
   expect(errorToasts()).toHaveLength(1);
   fireEvent.click(within(document.querySelector<HTMLElement>('[data-toast][data-kind="error"]')!).getByRole('button', { name: 'Open' }));
-  const dialog = await screen.findByRole('dialog', { name: 'New project' });
+  const dialog = await screen.findByRole('region', { name: 'New project' });
   expect(within(dialog).queryAllByRole('alert')).toHaveLength(0);
   expect(errorToasts()).toHaveLength(1);
 });

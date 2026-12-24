@@ -22,9 +22,13 @@ export const darwinAdapter: HostAdapter = {
   telemetry: { os: 'darwin', arch: 'arm64' },
   paths: {
     ...posixPaths,
-    managedAgentConfigPaths: kind => kind === 'claude'
-      ? claudeManagedPaths('/Library/Application Support/ClaudeCode')
-      : ['/etc/codex/managed_config.toml', '/etc/codex/requirements.toml', '/etc/codex/skills'],
+    managedAgentConfigPaths(kind, env) {
+      switch (kind) {
+        case 'claude': return claudeManagedPaths('/Library/Application Support/ClaudeCode');
+        case 'opencode': return ['/Library/Application Support/opencode'];
+        default: return posixPaths.managedAgentConfigPaths(kind, env);
+      }
+    },
   },
   files: posixFiles,
   commands: { ...posixCommands, browser: (url, env) => posixCommands.plan('/usr/bin/open', [url], env) },

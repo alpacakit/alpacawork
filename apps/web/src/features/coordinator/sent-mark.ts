@@ -4,7 +4,7 @@ import { useDraftStore } from '@/features/forms/draft-store';
 import { stateSince } from '@/domain/tasks';
 import { useConversation } from './coordinator';
 import { outgoingItem, type Outgoing } from './editor/outbox';
-import { useWriteIntentStore, type WriteIntent } from '@/data/write-intent';
+import { intentKey, useWriteIntentStore, type WriteIntent } from '@/data/write-intent';
 import { forgetSent, settleSent, useSentHere, type SentHere } from './sent-here';
 import { useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -33,12 +33,15 @@ type Flag = 'on' | 'off' | 'none';
 export const localFlag = (item: Outgoing | null): Flag =>
   !item ? 'none' : item.cancelled || item.taken || item.stage === 'refused' ? 'off' : 'on';
 
+/** Whether the coordinator still has a message to finish: neither ended (a joined one, with the Run it joined) nor withdrawn. */
+export const turnOpen = (conversation: CoordinatorConversation, turn: Turn) =>
+  !conversation.cancelled.includes(turn.id) && turn.status !== 'succeeded' && turn.status !== 'failed' && turn.result === null;
+
 /** The coordinator's turn for a request: on until it ended or was withdrawn; none while serve has not shown it. */
 export function turnFlag(conversation: CoordinatorConversation | null, requestId: string): Flag {
   if (conversation?.cancelled.includes(requestId)) return 'off';
   const turn: Turn | undefined = conversation?.turns.find(each => each.id === requestId);
-  if (!turn) return 'none';
-  return turn.status === 'succeeded' || turn.status === 'failed' || turn.result !== null ? 'off' : 'on';
+  return !turn ? 'none' : turnOpen(conversation!, turn) ? 'on' : 'off';
 }
 
 /** A send is on its way while its turn is open, or before serve shows a turn, while this device still holds it. */
@@ -95,4 +98,15 @@ export function useSentMark(task: { id: string } & MarkedTask): SentMark | null 
     if (ended) forgetSent(ended.split(','));
   }, [task.id, settle, ended]);
   return verdict.marked;
+}
+
+/**
+ * Whether a task just gone from the list went by the completion sent from this page: the list no longer has a finished
+ * task and does not say how it ended. A send taken back, refused, or whose row has since changed state is already
+ * forgotten (useSentMark); one still waiting out its undo time has ended nothing.
+ */
+export function completionTaken(root: string, taskId: string): boolean {
+  const sent = useWriteIntentStore.getState().entries[intentKey(root, 'task/report', taskId)];
+  return sent?.reader?.answer === 'done' && (sent.status === 'pending' || sent.status === 'confirmed')
+    && useSentHere.getState().sends.some(send => send.requestId === sent.operationId);
 }

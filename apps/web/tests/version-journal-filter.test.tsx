@@ -68,7 +68,7 @@ const FRAME = (number: number) => ({
 const HISTORY = [
   {
     number: 60,
-    turn: null,
+    turn: { number: 3, from: "2026-12-13T14:45:00Z", live: false },
     source: "agent",
     change: "Latest adjustment",
     created_at: "2026-12-13T14:50:00Z",
@@ -130,7 +130,7 @@ describe("DeliverableStage mobile version history filter", () => {
     const verdictFilter = await waitFor(() => {
       const btn = container.querySelector('[data-version-journal-filter] [data-seg="verdict"]') as HTMLButtonElement | null;
       expect(btn).toBeTruthy();
-      expect(container.querySelector('[data-version-row="60"]')).toBeTruthy();
+      expect(container.querySelector('[data-version-turn="3"] [data-version-row="60"]')).toBeTruthy();
       return btn!;
     });
 

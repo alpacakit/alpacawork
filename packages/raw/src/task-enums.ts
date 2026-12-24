@@ -2,6 +2,8 @@
  * Browser-safe: the web reads these through @alpacawork/contract, so it must not import node modules.
  * The only definition of each task value set; RAW validation and the wire schema both derive from it.
  */
+/** Origin of a coordinator's recorded action. */
+export const COORDINATOR_SOURCES = ['claude', 'codex', 'mcp', 'screen'] as const;
 /** Whether a Task is in the tree, shelved or gone. */
 export const TASK_LIFECYCLES = ['active', 'archived', 'deleted'] as const;
 export type TaskLifecycle = (typeof TASK_LIFECYCLES)[number];
@@ -26,4 +28,3 @@ export type TaskStage = { baseState: TaskBaseState; hold: boolean };
 export const effectiveTaskState = (task: TaskStage): TaskState => task.hold ? 'held' : task.baseState;
 /** What a task log entry records. */
 export const LOG_KIND = { created: 'created', reported: 'reported', retitled: 'retitled' } as const;
-export type LogKind = (typeof LOG_KIND)[keyof typeof LOG_KIND];

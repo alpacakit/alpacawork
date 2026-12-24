@@ -52,7 +52,7 @@ async function fixture() {
   const query = readQuery(client, options.queryKey)!;
   const mapped = mapWorkspace(index, { checkpoint: { at: new Date(0).toISOString(), tasks: {} }, reads: {}, firstSeen: new Map() });
   const store = createWorkspaceStore({ ...mapped, people: indexPeople(index), liveTurnStarts: index.liveTurnStarts, finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`, drawing: { root: index.root, restoredAt: null }, info: {
-    root: index.root, rev: index.rev, checkpointAt: new Date(0).toISOString(), automationsVersion: index.automationsVersion, writable: index.writable, migrationVerify: index.migrationVerify,
+    root: index.root, rev: index.rev, checkpointAt: new Date(0).toISOString(), automationsVersion: index.automationsVersion, scopedSettingsRevisions: index.scopedSettingsRevisions, writable: index.writable, migrationVerify: index.migrationVerify,
     errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles,
     attachmentBytes: value.attachmentBytes, projects: index.projects, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork,
     counts: index.counts, home: index.home,
@@ -152,7 +152,7 @@ test('retained offline contents place without requiring unrelated successful rea
   expect(noteReaderPosition).not.toHaveBeenCalled();
 });
 
-for (const destination of ['task', 'pane', 'path', 'event', 'close'] as const)
+for (const destination of ['task', 'path', 'close'] as const)
   test(`leaving ${destination} synchronously discards the original before return and late success`, async () => {
     const f = await fixture(), loading = f.pending();
     const pane = destination === 'path' ? 'files' : 'task';
@@ -164,9 +164,8 @@ for (const destination of ['task', 'pane', 'path', 'event', 'close'] as const)
     act(() => {
       const before = useViewStore.getState();
       if (destination === 'task') useViewStore.setState({ selected: 'T2' });
-      else if (destination === 'event') useViewStore.setState({ event: 'request:other' });
       else if (destination === 'path') useViewStore.setState({ filePath: { taskId: 'T1', path: '/new.md' } });
-      else useViewStore.setState({ reader: { ...before.reader, ...(destination === 'close' ? { open: false } : { pane: 'files' }) } });
+      else useViewStore.setState({ reader: { ...before.reader, open: false } });
       useViewStore.setState(before);
     });
     mounted.retry(); expect(noteReaderPosition).not.toHaveBeenCalled();

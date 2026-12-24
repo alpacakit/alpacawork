@@ -1,6 +1,7 @@
 import {
   checklistId,
   countedRunTokens,
+  isSeatContinuation,
   type ChecklistRunContext,
   type ChecklistTimelineActor,
   type ChecklistTimelineEntry,
@@ -54,7 +55,8 @@ export async function checklistTimeline(
   }
   const itemEvents = (bundle.checklist ?? []).filter(event => checklistId(event.item) === itemId);
   if (!itemEvents.length) {
-    throw new Problem(PROBLEM_CODE.notFound, 'Checklist item does not exist', { task: taskId, item: itemId });
+    throw new Problem(PROBLEM_CODE.notFound, 'Checklist item does not exist', { task: taskId, item: itemId },
+      { reason: { kind: 'checklist_item_does_not_exist' } });
   }
 
   const runsById = new Map<string, ReadRunRecord>(bundle.runs.map(run => [run.id, run]));
@@ -204,7 +206,7 @@ export async function checklistTimeline(
       const bodies = frame.records.requestBodies(source.requests.map(request => request.id));
       for (const request of source.requests) {
         yield;
-        if (request.purpose === 'return_continuation' || request.deliveryState === 'aborted') continue;
+        if (isSeatContinuation(request.purpose) || request.deliveryState === 'aborted') continue;
         const recipient = index.recipient(request);
         const run = recipient ?? source.runs.find(each => each.requestId === request.id);
         const question = request.answersQuestion ?? logs.get(request.id)?.answers;

@@ -1,11 +1,13 @@
 import { afterEach,beforeAll,expect,onTestFinished,test,vi } from "vitest";
 import { act,cleanup,fireEvent,render,waitFor,within } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
+import { historyCursor, historyEventKey } from "@alpacawork/contract";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
-import { jumpFromInboxTurns, openInboxTurns, useInboxStore } from "../src/features/inbox/state";
-import { InboxDesk, useDeskShape } from "@/features/inbox/CenterWorkspace";
+import { jumpFromInboxTurns, openInboxTurns, shownHistoryMove, useHistoryShowing, useInboxStore } from "../src/features/inbox/state";
+import { InboxDesk } from "@/features/inbox/CenterWorkspace";
+import { useDeskShape } from "@/features/inbox/DeskWorkspace";
 import { deskLayout } from "@/features/inbox/desk-preferences";
-import { moveDeskTab, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
+import { moveDeskTab, openDeskTab, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
 import { ReopenPhoneTabs } from "@/features/inbox/PhoneItemPanels";
 import { usePhoneTabs } from "@/features/inbox/phone-tabs";
@@ -18,7 +20,6 @@ import { resources } from "../src/data/resources";
 import { turnResources } from "../src/data/turns";
 import * as scroll from "../src/features/reader/scroll-report";
 import { decideItem,dto,historyFixture,narrowScreen,questionFixture,screenData,taskFixture,TestWorkspace,tree,userBall } from "./fixtures";
-import { stylesheet } from "./stylesheet";
 
 beforeAll(() => startI18n());
 afterEach(cleanup);
@@ -31,14 +32,14 @@ async function inEnglish() {
 
 function TaskHistoryDesk({ pinned }: { pinned: boolean }) {
   useUrlBootstrap();
-  useDeskPlacement(pinned);
+  useDeskPlacement("T1", pinned);
   return <InboxDesk placement={pinned ? "pinned" : "strip"} {...useDeskShape("T1")} />;
 }
 
 function TaskHistoryPhone() {
   useUrlBootstrap();
   const inline = usePhoneReaderInline();
-  return <><Reader mode="sheet" chrome="full" inline={inline} /><ReopenPhoneTabs /></>;
+  return <><Reader mode="sheet" inline={inline} /><ReopenPhoneTabs /></>;
 }
 
 /**
@@ -46,7 +47,7 @@ function TaskHistoryPhone() {
  * newer one's work (1.2M tokens) hangs folded under its report. `asks`: the newer one ends with a question that waits
  * for you in place of a report. `checklist`: the Task's checklist, read with History.
  */
-async function twoTurns({ live = false, reading = false, asks = false, reviewing = false, checklist, surface, turnsUrl }: { surface?: "desk" | "strip" | "phone"; turnsUrl?: string; live?: boolean; reading?: boolean; asks?: boolean | "parent"; reviewing?: boolean; checklist?: unknown } = {}) {
+async function twoTurns({ live = false, reading = false, asks = false, reviewing = false, checklist, surface, turnsUrl, prelude = false }: { surface?: "desk" | "strip" | "phone"; turnsUrl?: string; live?: boolean; reading?: boolean; asks?: boolean | "parent"; reviewing?: boolean; checklist?: unknown; prelude?: boolean } = {}) {
   await inEnglish();
   onTestFinished(() => {
     useViewStore.setState(useViewStore.getInitialState());
@@ -59,7 +60,9 @@ async function twoTurns({ live = false, reading = false, asks = false, reviewing
     { id: "D1", kind: "dialogue", at: "2026-09-24T05:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", ...part("D1", "ask") },
     { id: "E0", kind: "report", at: "2026-09-24T04:05:00Z", title: "The list is sorted", summary: "Sorted.", ...part("D0", "result") },
     { id: "R0", kind: "request", at: "2026-09-24T04:00:20Z", by: "main", message: "D0", title: "Sort the list", summary: "Sort the list.", ...part("D0", "covered") },
-    { id: "D0", kind: "dialogue", at: "2026-09-24T04:00:00Z", title: "The list is not sorted", summary: "I asked the Task.", ...part("D0", "ask") }]);
+    { id: "D0", kind: "dialogue", at: "2026-09-24T04:00:00Z", title: "The list is not sorted", summary: "I asked the Task.", ...part("D0", "ask") },
+    ...prelude ? [{ id: "before", kind: "dialogue" as const, at: "2026-09-24T03:00:00Z", title: "What is this list for?", summary: "It shows the search results." }] : [],
+  ]);
   const head = (number: number, from: string, to: string | null = null) => ({ number, from, to, seats: 1, tokens: 1_200_000, version: "1", live: false, reasons: [] });
   const seat = { key: "o", role: "owner", task: "T1", title: null, agent: "claude", modelId: null, effort: null, agents: 1, ms: 1000, tokens: 1_200_000, skills: [], mcp: [], anew: 0, compacted: 0, aim: null };
   const work = { version: "1", ms: 540_000, toResult: true, tokens: 1_200_000, seats: [seat], jobs: [], notes: [], working: [], verdicts: [] };
@@ -71,11 +74,25 @@ async function twoTurns({ live = false, reading = false, asks = false, reviewing
   }));
   // `reading`: History says the Task has a checklist, and neither it nor the turns' work has been read yet.
   const read = { checklist: turnResources.checklist(base.info.root, "T1", "1:").queryKey, work: (key: string) => turnResources.work(base.info.root, "T1", key).queryKey };
+  const address = (id: string) => {
+    const event = events.find(each => each.id === id)!;
+    return { key: historyEventKey(event), cursor: historyCursor(event) };
+  };
+  const result = (id: string, text: string) => ({ ...address(id), heading: { text } });
+  const turns = {
+    D1: { ...head(2, "2026-09-24T05:00:00Z"), live,
+      ...asks === "parent" ? { start: address("D1") }
+        : { result: result("E1", "Empty searches show nothing") } },
+    D0: { ...head(1, "2026-09-24T04:00:00Z", "2026-09-24T05:00:00Z"), result: result("E0", "The list is sorted") },
+  };
+  const catalog = turnResources.index(base.info.root, "T1", "").queryKey;
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, live: null, turns: { D1: { ...head(2, "2026-09-24T05:00:00Z"), live }, D0: head(1, "2026-09-24T04:00:00Z", "2026-09-24T05:00:00Z") }, ...reading || checklist ? { checklist: "1:" } : {} }], pageParams: [null] });
+      { pages: [{ events, nextBefore: null, live: null, turns, ...reading || checklist ? { checklist: "1:" } : {} }], pageParams: [null] });
+    queryClient.setQueryData(catalog, { pages: [{ turns, nextBefore: null, of: "a:0" }], pageParams: [null] });
     if (checklist) queryClient.setQueryData(read.checklist, { of: "1:", checklist } as never);
     for (const key of ["D1", "D0"]) if (reading) queryClient.removeQueries({ queryKey: read.work(key) }); else queryClient.setQueryData(read.work(key), { work } as never); } };
+  onTestFinished(() => queryClient.removeQueries({ queryKey: catalog }));
   if (checklist) onTestFinished(() => { queryClient.removeQueries({ queryKey: read.checklist }); });
   if (reading) onTestFinished(() => { vi.unstubAllGlobals(); for (const queryKey of [read.checklist, read.work("D1"), read.work("D0")]) queryClient.removeQueries({ queryKey }); });
   if (surface) {
@@ -97,7 +114,7 @@ async function twoTurns({ live = false, reading = false, asks = false, reviewing
       : <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />}
   </TooltipProvider></TestWorkspace>);
   const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
-  await waitFor(() => expect(row("D0")).not.toBeNull());
+  await waitFor(() => expect(row("D0"), `older turn with question recipient ${asks || "none"}`).not.toBeNull());
   const reply = (id: string) => document.querySelector<HTMLElement>(`li[data-reply-of$=":${id}"]`)!;
   return { row, reply, turn: (key: string) => document.querySelector<HTMLElement>(`[data-turn="${key}"]`)!, read, work };
 }
@@ -132,7 +149,7 @@ test("no line stands between turns; how long a turn took and its tokens stand un
   expect(work.textContent).toBe(summary);
   expect(work.querySelector("[data-turn-figures]")).not.toBeNull();
   expect(work.closest("[data-turn-work]")?.querySelector("[data-turn-seat-columns]")?.textContent).toContain("Worked");
-  expect(work.closest("[data-turn-work]")?.querySelector(".bg-work-frame")).toBeNull();
+  expect(work.closest("[data-turn-work]")?.querySelector(".bg-well")).toBeNull();
   // What was passed on has no row of its own: the reply tells it.
   expect(row("R1")).toBeNull();
 });
@@ -247,46 +264,6 @@ test("while a turn is still at work, the record it ended with says no time or to
   expect(row("E0").querySelector('[data-turn-work="D0"] [data-work-live]')).toBeNull();
 });
 
-test("every row's line runs the whole row in its party's colour, and only the rail's own line crosses the room between turns", async () => {
-  const { row, reply, turn } = await twoTurns();
-  // One kind of line: from the row's top to its foot, the room after it included, so a turn's rows make one line.
-  const lines = [...document.querySelectorAll<HTMLElement>("[data-turn] [data-rail-line]")];
-  expect(lines.length).toBeGreaterThan(3);
-  for (const line of lines) expect(line.className).toContain("inset-y-0");
-  // Nothing else is drawn on it: no heads, no joins across the room between turns.
-  expect(document.querySelector("[data-rail-hand], [data-rail-join]")).toBeNull();
-  // The line takes the one colour its row sets (--rail-ink): its party's, as its mark, a little faint. The
-  // Coordinator's line is its own colour, as every other party's is.
-  const instruction = reply("D0"), line = instruction.querySelector<HTMLElement>(":scope > [data-rail-line]")!;
-  expect(line.className).toContain("bg-(--rail-ink)");
-  expect(instruction.className).toContain("[--rail-ink:color-mix(in_srgb,var(--tint)_55%,var(--lit))]");
-  expect(instruction.className).toContain("[--tint:var(--party-coordinator)]");
-  for (const each of [instruction, row("D0")]) expect(each.className).not.toContain("[--line-tint:");
-  // The mark stands on the line: no disc of the ground is cut out round it.
-  const mark = instruction.querySelector<HTMLElement>("[data-rail-time] [data-timeline-mark]")!;
-  expect(mark.getAttribute("class")).toContain("bg-transparent ring-0");
-  expect(mark.getAttribute("class")).not.toMatch(/bg-lit|ring-2/);
-  // Every row keeps the same 4px after it, and a turn no room outside its rows, so the rail's line runs on from one turn
-  // to the next. Where a turn ends, its foot keeps more room after it, inside its row, unless it is your words: their
-  // ground shows where the turn begins and stands as far from the next turn's row as from the row above it.
-  for (const each of document.querySelectorAll<HTMLElement>("[data-turn] li.history-row")) expect(each.className).toMatch(/(^| )pb-1( |$)/);
-  expect(document.querySelector("[data-turn] li.mt-3")).toBeNull();
-  for (const key of ["D0", "D1"]) expect(turn(key).className).not.toMatch(/(^| )(pt|mt|pb|mb)-/);
-  const end = /\[&(>ol>li:last-child:not\(:has\(>article>\[data-yours\]\)\))\]:pb-4/.exec(turn("D1").className);
-  expect(end).not.toBeNull();
-  expect(turn("D0").className).not.toContain(end![0]);
-  expect(reply("D0").querySelector("button[aria-expanded]")?.className).toMatch(/\bp[by]-2\.5\b/);
-  // What stands on a ground keeps the room outside it that words keep inside a row: your words' ground, so a ground's
-  // edge stands as far from the next row as words do.
-  const yours = document.querySelector<HTMLElement>("[data-turn] [data-record][data-yours]")!;
-  expect(yours.className).toMatch(/(^| )my-\(--ground-room\)( |$)/);
-  // The room at a turn's end goes to its foot only when that is not your words (here it is; a parent's request is not).
-  const foot = turn("D1").querySelector<HTMLElement>(":scope>ol>li:last-child")!;
-  expect(turn("D1").querySelector(`:scope${end![1]}`)).toBeNull();
-  foot.querySelector("[data-yours]")!.removeAttribute("data-yours");
-  expect(turn("D1").querySelector(`:scope${end![1]}`)).toBe(foot);
-});
-
 test("a report nobody's row took up says who it went to after who said it, quietly; no other row does", async () => {
   const { row, reply } = await twoTurns();
   // No row stands over the owner's report to take it up: its head names you by your mark.
@@ -301,29 +278,6 @@ test("a report nobody's row took up says who it went to after who said it, quiet
   // The reply whose request the work took up, and your words the Coordinator took up, name nobody.
   expect(reply("D0").querySelector("[data-row-toward]")).toBeNull();
   expect(row("D0").querySelector("[data-row-toward]")).toBeNull();
-});
-
-test("History has no legend: the turns start right at its top", async () => {
-  await twoTurns();
-  expect(document.querySelector("[data-rail-legend], [data-legend-hand]")).toBeNull();
-  expect(document.querySelector("[data-report-feed]")?.textContent).not.toContain("Newest on top");
-  const list = document.querySelector<HTMLElement>("[data-report-feed] ol")!;
-  expect(list.className).toContain("pt-4");
-});
-
-test("a row pointed at says itself more strongly by its ground and words alone, and its turn work embeds inside its card", async () => {
-  const { row } = await twoTurns();
-  const report = row("E1");
-  expect(report.querySelector(":scope > article > [data-record]")).toBeTruthy();
-  // Nothing is laid over the rail: no line for the pointer, none for a state.
-  expect(document.querySelector("[data-hover-line]")).toBeNull();
-  expect(document.querySelector("[data-report-line]")).toBeNull();
-  // The row's line keeps its colour: nothing on the rail follows the pointer.
-  const line = report.querySelector<HTMLElement>(":scope > [data-rail-line]")!;
-  expect(line.className).not.toMatch(/peer-|group-hover|hover:/);
-  expect(report.querySelectorAll(":scope > [data-rail-line]")).toHaveLength(1);
-  expect(report.querySelector(':scope > article > [data-record] [data-turn-work="D1"]')).not.toBeNull();
-  expect(document.querySelector('[data-work-row="D1"]')).toBeNull();
 });
 
 test("a reply's copy action is available when the body is open", async () => {
@@ -381,9 +335,9 @@ test("one word for one act: your words and what the Coordinator passes on are a 
   const ground = (row: HTMLElement) => row.querySelector<HTMLElement>(":scope > article > [data-record]")!;
   expect([ground(at("D2")).dataset.yours, ground(at("D1")).dataset.yours]).toEqual(["true", "true"]);
   expect(ground(at("D2")).className).toContain("bg-you-ground");
-  expect(ground(at("D2")).className).toContain("hover:bg-you-hover");
-  // Jumped to, it goes a step deeper too, and stays yours.
-  expect(ground(at("D2")).className).toContain("[&[data-lit]:not(:hover)]:bg-you-hover");
+  // Jumped to, it goes a step deeper too, and stays yours, without lighting the whole card on hover.
+  expect(ground(at("D2")).className).toContain("data-lit:bg-you-hover");
+  expect(ground(at("D2")).className).not.toContain("hover:bg-you-hover");
   expect([ground(at("Q1")).dataset.yours, ground(document.querySelector<HTMLElement>('li[data-reply-of$=":D2"]')!).dataset.yours]).toEqual([undefined, undefined]);
   expect(ground(at("Q1")).className).not.toContain("bg-you-ground");
   // At rest your own words stand in ink, so a glance down the column follows what you said; the others stay lighter.
@@ -460,36 +414,6 @@ test("a question is taken up by its answer only when the answer is the foot of t
   expect(crossed.ended("Q1")).toMatch(/answered/);
 });
 
-test("the checklist drawer lists turns and opens a check's results inline from a turn row", async () => {
-  const summary = { unchecked: 0, ok: 1, ng: 0, excluded: 0 };
-  const item = { id: "C1", text: "Empty searches", pass: "Show nothing", how: "self", path: null, source: { kind: "none" }, version: 1, generation: 1,
-    status: "ok", ngs: 0, events: [
-      { seq: 1, item: 1, at: "2026-09-24T03:00:00Z", run: null, because: null, uncounted: null, kind: "added",
-        detail: { text: "Empty searches", pass: "Show nothing", how: "self", path: null, source: { kind: "none" } } },
-      { seq: 2, item: 1, at: "2026-09-24T05:05:00Z", run: null, because: null, uncounted: null, kind: "ok",
-        detail: { version: 1, generation: 1, receivedVersion: 1, receivedGeneration: 1, how: "self", via: "ok" } }] };
-  await twoTurns({ checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } });
-  const toggle = document.querySelector<HTMLButtonElement>("[data-checklist-toggle]")!;
-  const feedList = document.querySelector<HTMLOListElement>("[data-report-feed] > ol")!;
-  expect(feedList.hidden).toBe(false);
-  fireEvent.click(toggle);
-  const index = await waitFor(() => { const found = document.querySelector<HTMLElement>('[data-turn-check-index="accordion"]'); expect(found).not.toBeNull(); return found!; });
-  expect(index.closest("[data-checklist-drawer]")).not.toBeNull();
-  expect(feedList.hidden).toBe(true);
-  expect(feedList.className).toContain("hidden");
-  const turnToggle = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="D1"]'); expect(found).not.toBeNull(); return found!; });
-  expect(turnToggle.getAttribute("aria-expanded")).toBe("true");
-  expect(turnToggle.textContent).toContain("Empty searches show nothing");
-  const checkRow = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-turn-check-row="C1"]'); expect(found).not.toBeNull(); return found!; });
-  fireEvent.click(checkRow);
-  const inline = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-check-item="C1"][aria-expanded="true"]'); expect(found).not.toBeNull(); return found!; });
-  expect(inline.closest("[data-checklist-drawer]")).not.toBeNull();
-  expect(inline.parentElement!.textContent).toContain("Empty searches");
-  fireEvent.click(toggle);
-  await waitFor(() => expect(feedList.hidden).toBe(false));
-  expect(feedList.className).toContain("flex");
-});
-
 test("checks added after a waiting question or report still appear in that turn's History strip", async () => {
   const summary = { unchecked: 1, ok: 0, ng: 0, excluded: 0 };
   const addedAfter = { id: "C1", text: "Late check", pass: "Added after E1", how: "self", path: null, source: { kind: "none" }, version: 1, generation: 1,
@@ -537,10 +461,44 @@ test("jumping to a zero-check awaiting-review turn re-opens a report the user co
   await waitFor(() => expect(headButton.getAttribute("aria-expanded")).toBe("false"));
   expect(report.querySelector("[data-turn-check-for='D1']")).not.toBeNull();
 
-  act(() => { useInboxStore.getState().jumpToTurn("T1", "D1", true); });
+  act(() => { useInboxStore.getState().showHistory("T1", "shown"); useInboxStore.getState().moveHistoryTo("T1", { kind: "turn", turnKey: "D1" }); });
   await waitFor(() => expect(headButton.getAttribute("aria-expanded")).toBe("true"));
   expect(report.querySelector("[data-report-card-open]")).not.toBeNull();
   expect(report.querySelector("[data-review-turn-checks] [data-turn-check-empty]")).not.toBeNull();
+});
+
+test("a History jump is made once: not again after it lands, nor when History comes back into view", async () => {
+  await twoTurns({ surface: "strip", live: true, asks: "parent" });
+  const pending = () => useInboxStore.getState().historyMove;
+  const scrollReport = vi.spyOn(scroll, "scrollReport");
+  onTestFinished(() => scrollReport.mockRestore());
+
+  act(() => { useInboxStore.getState().moveHistoryTo("T1", { kind: "turn", turnKey: "D0" }); });
+  await waitFor(() => expect(scrollReport).toHaveBeenCalledTimes(1));
+  expect(scrollReport.mock.calls[0]![0]).toBe(document.querySelector('li[data-report-key$=":E0"]'));
+  expect(pending()).toBeNull();
+
+  // A turn still at work keeps its jump to follow the result, but only while this History stays in view.
+  act(() => { useInboxStore.getState().moveHistoryTo("T1", { kind: "turn", turnKey: "D1" }); });
+  await waitFor(() => expect(scrollReport).toHaveBeenCalledTimes(2));
+  expect(pending()).not.toBeNull();
+  act(() => openInboxTurns("T1"));
+  await waitFor(() => expect(document.querySelector("[data-reader-content]")?.closest("[hidden]")).not.toBeNull());
+  act(() => openDeskTab("T1", { kind: "history" }));
+  await waitFor(() => expect(pending()).toBeNull());
+  expect(scrollReport).toHaveBeenCalledTimes(2);
+});
+
+test("a History jump still waiting is dropped when the reader turns to another task and back", async () => {
+  await inEnglish();
+  onTestFinished(() => useInboxStore.setState(useInboxStore.getInitialState()));
+  function Column({ task }: { task: string }) { useHistoryShowing(task); return null; }
+  const view = render(<Column task="T1" />);
+  act(() => { useInboxStore.getState().moveHistoryTo("T1", { kind: "turn", turnKey: "D1" }); });
+  expect(shownHistoryMove("T1")(useInboxStore.getState())).not.toBeNull();
+  view.rerender(<Column task="T2" />);
+  view.rerender(<Column task="T1" />);
+  expect(useInboxStore.getState().historyMove).toBeNull();
 });
 
 test("History turn badges show the shared list hint on hover and keyboard focus", async () => {
@@ -570,7 +528,9 @@ test("History turn badges show the shared list hint on hover and keyboard focus"
   expect(tooltip()?.textContent).toBe(hint);
   fireEvent.keyDown(trigger, { key: "Escape" });
   expect(tooltip()).toBeNull();
-  act(() => { trigger.blur(); trigger.focus(); });
+  act(() => { trigger.blur(); });
+  fireEvent.keyDown(document.body, { key: "Tab" });
+  act(() => { trigger.focus(); });
   expect(tooltip()?.textContent).toBe(hint);
   fireEvent.keyDown(trigger, { key: "Enter" });
   fireEvent.click(trigger, { detail: 0 });
@@ -654,7 +614,10 @@ test("reopening the phone Turns tab highlights the turn reached in History and k
 });
 
 test("the shared Turns tab opens for zero checks and reuses the same tab for another turn", async () => {
-  await twoTurns({ surface: "desk", turnsUrl: "turns:T1?turn=D0" });
+  const { row, reply } = await twoTurns({ surface: "desk", turnsUrl: "turns:T1?turn=D0", prelude: true });
+  expect(row("before").textContent).toContain("What is this list for?");
+  expect(reply("before").textContent).toContain("It shows the search results.");
+  expect(row("before").closest("[data-turn]")?.querySelector("[data-turn-check-toggle], [data-turn-check-static]")).toBeNull();
   const tab = () => document.querySelector('[data-widget-page="turns"] [data-turn-check-index="index"]');
   await waitFor(() => expect(tab()?.querySelectorAll("button[data-turn-index-row]")).toHaveLength(2));
   expect(tab()?.querySelector('[data-turn-index-row="D1"]')?.textContent).toContain("Empty searches show nothing");
@@ -663,44 +626,4 @@ test("the shared Turns tab opens for zero checks and reuses the same tab for ano
   act(() => openInboxTurns("T1", "D1"));
   expect(tab()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D1");
   expect(document.querySelectorAll('[data-desk-tab="turns"]')).toHaveLength(1);
-});
-
-test("history question rows keep the same surface open and closed and use cool slate hues", async () => {
-  await inEnglish();
-  onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
-  const part = (key: string, part: "ask" | "covered" | "work" | "result") => ({ turn: { key, part } });
-  const events = historyFixture([
-    { id: "Q2", kind: "question", askedTo: "user", at: "2026-09-25T05:09:00Z", title: "Merge this PR?", summary: "Ready to merge.", ...part("D3", "result") },
-    { id: "A1", kind: "answer", at: "2026-09-24T06:00:20Z", by: "main", message: "D2", answers: "Q1", title: "Keep", ...part("D2", "ask") },
-    { id: "D2", kind: "dialogue", at: "2026-09-24T06:00:00Z", title: "Keep", summary: "I passed your answer on.", ...part("D2", "ask") },
-    { id: "Q1", kind: "question", askedTo: "user", at: "2026-09-24T05:09:00Z", title: "Which option?", summary: "Option A or B?", ...part("D1", "result") },
-  ] as never);
-  const head = (number: number, from: string) => ({ number, from, to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] });
-  const base = screenData(tree({
-    tasks: [dto({ state: "waiting" })],
-    questions: [questionFixture({ id: "Q2", decide: [decideItem("Merge this PR?", [["Merge"], ["Hold"]])] })],
-  }));
-  const data = { ...base, seed: () => { base.seed();
-    queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, live: null, turns: {
-        D3: head(3, "2026-09-25T05:00:00Z"), D2: head(2, "2026-09-24T06:00:00Z"), D1: head(1, "2026-09-24T05:00:00Z"),
-      } }], pageParams: [null] }); } };
-  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
-  await waitFor(() => expect(row("Q2")).not.toBeNull());
-
-  const cardOf = (id: string) => row(id).querySelector<HTMLElement>(":scope > article > [data-record]")!;
-  const waitingCard = cardOf("Q2");
-  const openSurface = waitingCard.className;
-  fireEvent.click(row("Q2").querySelector<HTMLElement>("button[aria-expanded]")!);
-  await waitFor(() => expect(row("Q2").querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false"));
-  expect(waitingCard.className).toBe(openSurface);
-
-  // The turn card sets the hue that the transparent footer tray inherits.
-  const turnTokens = [...stylesheet.matchAll(/--history-turn-(?:ground|hover|line|wait|wait-hover|wait-line):\s*oklch\([^)]*\s(\d+(?:\.\d+)?)\)/g)];
-  expect(turnTokens.length).toBeGreaterThanOrEqual(10);
-  for (const [, hue] of turnTokens) {
-    expect(Number(hue)).toBeGreaterThanOrEqual(200);
-    expect(Number(hue)).toBeLessThanOrEqual(280);
-  }
 });

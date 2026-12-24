@@ -13,10 +13,28 @@
     "cliDetails": "CLI の呼び出し方法",
     "hookDetails": "受信 URL と呼び出し方法",
     "madeTasks_other": "作成したタスク（{{count}}件）",
-    "ai": "AI"
+    "ai": "AI",
+    "stats": "これまでの実行"
   },
   "actions": {
     "disable": "無効にする"
+  },
+  "approval": {
+    "alwaysSkip": "この自動化は、次から確認せずに切り替える",
+    "auto": "確認しない",
+    "followGlobal": "全体と同じ（{{value}}）",
+    "followProject": "「{{project}}」と同じ（{{value}}）",
+    "globalHint": "AI が自動化を直したとき、あなたが確認するまで前の版のまま動かします。オフでも、使える権限や送信先が増える直しは確認します。",
+    "globalLabel": "自動化の新しい版を確認してから切り替える",
+    "inherit": "上の設定のまま",
+    "manual": "確認する",
+    "permissionRequired": "使える権限や送信先が増えるため、確認が要ります。",
+    "projectLabel": "自動化の新しい版の確認",
+    "rowLabel": "新しい版の確認",
+    "globalDialogTitle": "自動化の新しい版の確認設定を変更しますか？",
+    "dialogTitle": "{{id}}「{{name}}」の新しい版の確認を変更しますか？",
+    "dialogConfirm": "変更する",
+    "projectHint": "AI が自動化を直したとき、あなたが確認するまで前の版のまま動かします。「確認しない」でも、使える権限や送信先が増える直しは確認します。"
   },
   "ai": {
     "agent": "エージェントの実行：{{ai}}",
@@ -30,7 +48,6 @@
     "stopping": "停止中"
   },
   "band": {
-    "acknowledgeOn": "指摘を確認して有効にする",
     "aiUnavailable": "{{ai}} を利用できませんでした。",
     "awaitingTitle": "新しい版があります（{{time}}）",
     "beforeNewTitle": "新しい版を有効にする前に",
@@ -46,12 +63,11 @@
     "diff": "差分を表示",
     "direct": "直接実行される操作",
     "directNote": "プログラムが直接実行する操作は停止できません。",
-    "discard": "新しい版を破棄",
+    "discard": "破棄",
     "instruction": "依頼内容：{{text}}",
     "intentNothing": "タスク作成や外部送信などの操作はありません",
     "madeByAsk": "依頼内容：「{{words}}」",
     "readRuns": "履歴を表示",
-    "review": "AI レビュー",
     "switchVersion": "新しい版に切り替え",
     "tried": "テスト結果",
     "turnOn": "有効にする",
@@ -77,12 +93,12 @@
     "scope": "有効な定期実行 {{active}}件を表示"
   },
   "code": {
+    "compare": "比較",
     "compareLive": "稼働中の版と比較",
     "entry": "メイン",
     "failed": "ファイルを読み込めませんでした",
     "noDiff": "コードに変更はありません",
     "running": "稼働中",
-    "timeLimit": "時間上限 {{duration}}",
     "versionNumber": "第{{number}}版",
     "versions": "版の切り替え",
     "versionsFailed": "版の一覧を読み込めませんでした"
@@ -176,7 +192,7 @@
   },
   "join": " · ",
   "limits": {
-    "cooldown": "{{span}} 間隔",
+    "cooldown": "{{span}}間隔",
     "label": {
       "aiCallsPerDay": "AI 呼び出し",
       "cooldown": "実行間隔",
@@ -217,7 +233,8 @@
   "mark": {
     "awaiting": "新しい版",
     "draft": "下書き",
-    "off": "無効"
+    "off": "無効",
+    "on": "有効"
   },
   "next": {
     "other": "{{date}} {{time}}",
@@ -270,7 +287,9 @@
   },
   "pane": {
     "about": "概要",
-    "code": "コード"
+    "code": "コード",
+    "log": "実行履歴",
+    "changes": "変更履歴"
   },
   "reason": {
     "consecutive_failures": "3 回連続で失敗しました。",
@@ -278,24 +297,15 @@
     "withDetail": "{{reason}}{{detail}}",
     "builtinAiUnavailable": "指示からルールを抽出するには有効な AI が必要です。"
   },
-  "review": {
-    "close": "閉じる",
-    "must": "要修正：{{text}}",
-    "note": "指摘：{{text}}",
-    "ok": "指摘なし",
-    "open": "詳細を表示",
-    "running": "AI レビュー中…",
-    "unavailable": "レビューできませんでした（AI を起動できませんでした）",
-    "noRequiredFixes": "必須の修正はありません"
-  },
   "runs": {
+    "title": "実行履歴",
     "arrived": "受信内容",
     "detailFailed": "この実行の詳細を読み込めませんでした",
     "didFor": "実行内容",
     "didNothing": "なし",
     "empty": "実行履歴はありません",
     "error": "エラー",
-    "failed": "履歴を読み込めませんでした",
+    "failed": "自動化の実行履歴を読み込めませんでした",
     "folded_other": "（{{count}}回）",
     "input": {
       "failed": "参考データを読み込めませんでした",
@@ -307,8 +317,7 @@
     },
     "judged": "AI 呼び出し",
     "noLine": "—",
-    "output": "出力の末尾を表示",
-    "outputHide": "出力の末尾を閉じる",
+    "output": "出力の末尾",
     "pending_other": "外部呼び出し {{count}} 件を待機中です。実行可能になり次第、まとめて 1 回実行されます。",
     "reason": {
       "aborted": "操作が中断されました",
@@ -342,7 +351,6 @@
       "program_start_failed": "プログラムを開始できませんでした",
       "program_timeout": "時間上限に達したため停止しました",
       "program_unavailable": "この環境ではプログラムを実行できませんでした",
-      "review_unavailable": "AI レビューを実行できませんでした",
       "run_cancelled": "無効になったか、内容が変更・停止されたため中止しました",
       "schedule_expired": "予定時刻を過ぎていました",
       "signal_expired": "待機中に 7 日を経過したため失効しました",
@@ -373,19 +381,23 @@
     "dayDone_other": "完了 {{count}}",
     "dayRunning_other": "実行中 {{count}}",
     "dayStopped_other": "停止 {{count}}",
-    "filterCount_other": "{{label}} {{count}}"
+    "filterCount_other": "{{label}} {{count}}",
+    "emptyTask": "このタスクと配下で動いた自動化はありません",
+    "details": "実行の詳細"
   },
   "schedule": {
     "custom": "カスタム設定（{{cron}}）",
+    "date": "{{date, datetime(month: long; day: numeric; timeZone: UTC)}}",
     "daily": "毎日 {{times}}",
     "everyHours_other": "{{count}}時間ごと（{{minute}}分）",
     "everyMinutes_other": "{{count}}分ごと",
     "hourly": "毎時 {{minute}}分",
-    "monthly": "毎月 {{day}}日 {{times}}",
+    "monthly_other": "毎月{{day}}日 {{times}}",
     "partsJoin": "・",
     "weekdays": "平日 {{times}}",
     "weekends": "土日 {{times}}",
-    "weekly": "毎週 {{days}} {{times}}",
+    "weekly": "毎週{{days}}曜 {{times}}",
+    "yearly": "毎年{{dates}} {{times}}",
     "zone": "{{text}}（{{zone}}）"
   },
   "signal": {
@@ -488,7 +500,6 @@
     "previewFailed": "実行内容を確認できませんでした。",
     "scheduleNow": "予定時刻を待たずに今すぐ1回テスト実行します。",
     "startFailed": "実行を開始できませんでした。",
-    "title": "「{{name}}」をテスト実行",
     "which": "テスト対象のイベント",
     "willAsk": "タスク作成・AI 依頼（{{number}}件）",
     "willComment": "タスクへ記録を追加",
@@ -500,6 +511,10 @@
     "willSend": "{{names}} へ送信",
     "write": "JSON を手動入力",
     "writeLabel": "テストデータ（JSON）"
+  },
+  "toggleDialog": {
+    "enableTitle": "{{id}}「{{name}}」を有効にしますか？",
+    "disableTitle": "{{id}}「{{name}}」を無効にしますか？"
   },
   "weekday": {
     "0": "日",
@@ -524,7 +539,7 @@
     "savedBy": "alpacawork が保存",
     "badge": "内蔵",
     "about": "alpacawork に内蔵されている自動化です。",
-    "notice": "内蔵の自動化「繰り返される指示からルールを提案」を追加しました。繰り返し現れるルールを数え、3 回に達するとプロジェクト方針やチェックリストへの追加を提案します。",
+    "notice": "内蔵の自動化「繰り返される指示からルールを提案」を追加しました。",
     "dismiss": "閉じる",
     "changed": "コードを変更したため、alpacawork を更新してもこの自動化は上書きされません。初期状態に戻すには、版の一覧から alpacawork が保存した版を選択してください。",
     "configureAi": "AI の設定でエージェントを有効にしてから、この自動化を有効にしてください。",
@@ -534,11 +549,10 @@
     "failedCount_other": "失敗 {{count}}",
     "awaitingCount_other": "新しい版 {{count}}",
     "otherCount_other": "要確認 {{count}}",
+    "questionCount_other": "質問 {{count}}",
+    "reviewCount_other": "レビュー {{count}}",
+    "aiLimit": "AI が1日の上限に到達（{{time}} まで）",
     "openList": "一覧を開く"
-  },
-  "taskRuns": {
-    "label": "このタスクで実行された自動化",
-    "more_other": "ほか {{count}}件の自動化を表示"
   },
   "filter": {
     "all": "すべて",
@@ -610,14 +624,16 @@
     "runCount_other": "{{count}}回"
   },
   "search": {
-    "placeholder": "自動化を名前・ID・条件で検索",
-    "label": "自動化を検索"
+    "inputLabel": "自動化を名前・ID・条件で検索",
+    "label": "自動化を検索",
+    "placeholder": "検索"
   },
   "stats": {
     "calls": "呼び出し回数",
     "duration": "総実行時間",
     "tokens": "総トークン数",
-    "underSecond": "1秒未満"
+    "underSecond": "1秒未満",
+    "none": "まだ実行されていません"
   },
   "runTab": {
     "inTask": "{{task}} での実行",
@@ -656,5 +672,35 @@
       "control": "<b>一覧のスイッチで有効・無効を切り替えられます。</b>行を開くと概要、コード、履歴とテスト実行を確認できます。下書きや新しい版は詳細を確認してから有効にします。",
       "safeStart": "<b>作成した自動化は確認してから有効にできます。</b>最初は下書きとして追加され、詳細のコード確認やテスト実行を済ませてから動かします。"
     }
+  },
+  "results": {
+    "choice": {
+      "label": "結果の知らせ方",
+      "button": "結果：{{choice}}",
+      "urgent": "急ぎだけ通知",
+      "urgentHint": "急ぎの結果はスマホに通知し、ほかは「自動化」タブに出します",
+      "list": "通知しない",
+      "listHint": "急ぎの結果も「自動化」タブに出すだけにします",
+      "history": "一覧に出さない",
+      "historyHint": "実行履歴だけに残します",
+      "always": "失敗と、確認待ちになったタスクは、どれを選んでも通知します"
+    },
+    "unread_other": "未読 {{count}}回",
+    "unreadMark": "未読あり",
+    "empty": "結果はまだありません。自動化が報告を返すか、確認の要るタスクを頼むと、ここに並びます。"
+  },
+  "aiLimit": {
+    "title_other": "AI の呼び出しが、すべての自動化の合計で1日の上限（{{count}}回）に達しました。",
+    "body": "{{time}} まで、自動化は AI を呼び出せません。タスクの AI と、AI を使わない自動化は動き続けます。"
+  },
+  "changes": {
+    "made": "行った変更",
+    "settings": "設定の変更",
+    "run": "{{number}}回目の変更",
+    "allRuns": "すべての回を表示",
+    "emptyMade": "この自動化が作ったタスクの変更はありません",
+    "emptyRun": "この回が作ったタスクの変更はありません",
+    "emptySettings": "設定の変更はありません",
+    "ofRun_other": "この回の変更 {{count}}件"
   }
 }

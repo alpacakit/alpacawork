@@ -12,8 +12,11 @@ export const RETURN_OUTCOMES = [...RETURN_CLOSURES, ...RETURN_NOTICES] as const;
 export type ReturnOutcome = (typeof RETURN_OUTCOMES)[number];
 export const isNotice = (outcome: ReturnOutcome): outcome is (typeof RETURN_NOTICES)[number] =>
   (RETURN_NOTICES as readonly ReturnOutcome[]).includes(outcome);
-/** A Request the server sent to wake a seat with its returns: the same seat going on by itself, not a new ask. */
-export const isSeatContinuation = (purpose: RequestPurpose) => purpose === 'return_continuation';
+/**
+ * A Request the server sent for a seat to go on by itself, not a new ask: to wake it with its returns, or to continue
+ * its turn that stopped on a usage limit.
+ */
+export const isSeatContinuation = (purpose: RequestPurpose) => purpose === 'return_continuation' || purpose === 'resume_continuation';
 /**
  * Why a return no longer waits to be delivered: its question closed, its seat finished, the Task it came from was
  * stopped, or the switch to this database found it already handled.

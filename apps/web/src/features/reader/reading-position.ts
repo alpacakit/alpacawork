@@ -28,6 +28,9 @@ type ColumnState = {
   /** Active column hook to clear anchors and scroll floor when switching places resets scroll to top. */
   clearState: (() => void) | null;
 };
+/** Minimum height of actual row content kept visible below any sticky day divider when lending scroll range. */
+const MIN_VISIBLE_CONTENT_PX = 48;
+
 const columnsIn = new WeakMap<HTMLElement, ColumnState>();
 const READING_SCOPE = "[data-reader-content]";
 
@@ -132,7 +135,7 @@ const heldIn = new WeakMap<HTMLElement, () => Held | null>();
 const restoredIn = new WeakMap<HTMLElement, { apply: (restored: number) => void; active: () => boolean }>();
 /** Each reading column's explicit-scroll owner: tracks active programmatic jumps and records intentional scroll writes. */
 const explicitIn = new WeakMap<HTMLElement, { begin: () => () => void; note: () => void }>();
-/** The scrollport range used by both a held report and restoration of a previously held position. */
+/** The scroll range lent under the end to a held report or an explicit jump, and whether a position stands at its limit. */
 const scrollRangeIn = new WeakMap<HTMLElement, { keep: (top: number) => void; covers: (top: number) => boolean }>();
 
 /**
@@ -155,14 +158,6 @@ export function atHeldScrollLimit(area: HTMLElement, top: number): boolean {
 /** Gives an explicit jump enough room to reach its requested position before the glide starts moving. */
 export function reserveReadingScroll(area: HTMLElement, top: number) {
   scrollRangeIn.get(area)?.keep(top);
-}
-
-export function restoreHeldScrollLimit(area: HTMLElement, top: number) {
-  cancelResetReadingScroll(area);
-  reserveReadingScroll(area, top);
-  area.scrollTop = top;
-  const col = columnsIn.get(area);
-  if (col) col.top = area.scrollTop;
 }
 
 /** Display surface carrying an opened report body (`data-reading-surface`), distinct from report identity (`data-reading-anchor`). */
@@ -373,8 +368,32 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       if (!cachedReadingAnchors) cachedReadingAnchors = Array.from(feedEl.querySelectorAll<HTMLElement>("[data-reading-anchor]"));
       return cachedReadingAnchors;
     };
-    const keepScrollRange = (top: number) => {
-      const next = foldFlow ? 0 : Math.ceil(Math.max(0, top));
+    // The furthest the column scrolls on lent room for a row of `height` at `top`: some of the row's own words stay in view
+    // (not only trailing feed padding or sticky day headers), all of a row shorter than MIN_VISIBLE_CONTENT_PX.
+    const floorFor = (top: number, height: number) => {
+      const stickyHead = getFeed()?.querySelector<HTMLElement>(".day-head");
+      return Math.max(0, Math.floor(top + height - Math.min(height, MIN_VISIBLE_CONTENT_PX) - (stickyHead?.offsetHeight ?? 0)));
+    };
+    const maxSafeScrollFloor = (anchorRow?: HTMLElement): number | null => {
+      const feedEl = getFeed();
+      let targetRow: HTMLElement | null = anchorRow && live(anchorRow) ? anchorRow : null;
+      if (!targetRow && feedEl) {
+        const { allRows } = getRows(feedEl);
+        for (let i = allRows.length - 1; i >= 0; i--) {
+          const row = allRows[i]!;
+          if (live(row) && row.offsetHeight > 0) { targetRow = row; break; }
+        }
+      }
+      if (!targetRow) return null;
+      const height = targetRow.offsetHeight;
+      return height > 0 ? floorFor(topIn(targetRow), height) : null;
+    };
+    const keepScrollRange = (top: number, anchorRow?: HTMLElement) => {
+      let next = foldFlow ? 0 : Math.ceil(Math.max(0, top));
+      if (next > 0) {
+        const limit = maxSafeScrollFloor(anchorRow);
+        if (limit !== null) next = Math.min(next, limit);
+      }
       if (next === scrollFloor) return;
       scrollFloor = next;
       if (next > 0) area.style.setProperty("--reader-scroll-floor", `${next}px`);
@@ -647,7 +666,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       const shift = topIn(anchor.row) - top - anchor.offset;
       if (Math.abs(shift) >= 1 || top !== col.top) {
         const target = top + shift;
-        keepScrollRange(target);
+        keepScrollRange(target, anchor.row);
         area.scrollTop = Math.max(0, target);
         col.top = area.scrollTop;
         // Draw any shift the scroll range cannot absorb from the held position to its landing.
@@ -694,6 +713,9 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       keepScrollRange(0);
     };
     heldIn.set(area, () => {
+      // No row is held while nothing is anchored, pressed or waiting to be scrolled: skip reading the column's scroll
+      // position (which would lay out the freshly committed feed) on the way to that conclusion.
+      if (!pressed && !anchors.length && !hasPendingScroll(area, area)) return null;
       flushScroll(area);
       const anchor = holding();
       if (!anchor) return null;
@@ -761,7 +783,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       pressed = row;
       col.top = area.scrollTop;
       anchors = [anchorAt(row, topIn(row) - col.top + cancelledShift)];
-      keepScrollRange(col.top);
+      keepScrollRange(col.top, row);
       if (Math.abs(cancelledShift) >= 1) settle();
       clearPressArrival(col);
       // Wait one frame for any disclosure toggled by this press to start, then release once all folds in `area` arrive.
@@ -807,10 +829,26 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     // Sole owner of which row stays pinned in this column and synchronous scroll settlement whenever a disclosure
     // commits a layout height change (opening immediately or closing upon completion).
     col.stopFoldAnchor?.();
+    const pinnedRow = () => (pressed && live(pressed) ? pressed : holding()?.row ?? null);
+    // A close leaves less under the held row. It stays where it is as far as the room lent under the end reaches
+    // (floorFor); the column goes the rest of the way along the fold's curve.
+    const footScroll = {
+      lost: (body: HTMLElement, shrink: number) => {
+        const row = pinnedRow();
+        // The inline flow glides there itself once the height goes (settle).
+        if (foldFlow && row) return 0;
+        const top = area.scrollTop;
+        const inside = !!row?.contains(body);
+        const above = !!row && !inside && !!(body.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING);
+        const height = row ? row.offsetHeight - (inside ? shrink : 0) : 0;
+        const lent = row && height > 0 ? floorFor(topIn(row) - (above ? shrink : 0), height) : 0;
+        return Math.max(0, (above ? top - shrink : top) - Math.max(area.scrollHeight - shrink - area.clientHeight, lent));
+      },
+      // The column's own move: the row stays held through it.
+      moveTo: (top: number) => { area.scrollTop = top; col.top = area.scrollTop; },
+    };
     col.stopFoldAnchor = registerFoldAnchor(area, {
-      pinnedRow: () => (pressed && live(pressed) ? pressed : holding()?.row ?? null),
-      keepRow: press,
-      onHeightCommit: settle,
+      pinnedRow, keepRow: press, onHeightCommit: settle, footScroll,
       foldsWhereSeen: !!foldFlow,
     });
     const stopMutations = observeSubtree(area, records => {
@@ -830,10 +868,10 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         ? saved.anchors.find(held) : undefined;
       if (resumed) {
         const want = Math.max(0, topIn(resumed.row) - resumed.offset);
-        keepScrollRange(saved.scrollFloor);
+        keepScrollRange(saved.scrollFloor, resumed.row);
         area.scrollTop = want;
         if (area.scrollTop < want - 1) {
-          keepScrollRange(want);
+          keepScrollRange(want, resumed.row);
           area.scrollTop = want;
         }
         col.top = area.scrollTop;

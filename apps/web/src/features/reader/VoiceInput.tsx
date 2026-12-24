@@ -117,7 +117,7 @@ function sayVoiceFailure(failure: VoiceFailure, at: Document, again: () => void)
 export function VoiceInput({ voice, disabled, round = false, className }: { voice: ReturnType<typeof useVoiceInput>; disabled: boolean; round?: boolean; className?: string }) {
   const { t } = useTranslation('reader');
   if (!voice.enabled) return null;
-  return <Button type="button" variant={round ? 'default' : 'quiet'} disabled={disabled || voice.state === 'finalizing'}
+  return <Button type="button" variant={round ? 'primary' : 'quiet'} disabled={disabled || voice.state === 'finalizing'}
     aria-label={t('voiceInput.start')} title={t('voiceInput.hint')} data-voice-state={voice.state} onClick={voice.toggle}
     className={cn(round ? 'size-8 flex-none rounded-full p-0 pointer-coarse:size-10' : 'size-8 flex-none rounded-full p-0 text-muted pointer-coarse:size-10', className)}><Icon name="microphone" className="size-4" /></Button>;
 }

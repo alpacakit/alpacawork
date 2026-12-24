@@ -4,14 +4,15 @@ import type { Hono } from 'hono';
 import { z } from 'zod';
 import { jsonInput } from '@alpacawork/contract';
 import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contract';
-import { byteInputFromMcp, byteRequest, commandCatalog, type Command } from '@alpacawork/contract/commands';
+import { isAutomationAiCaller, type Caller } from '@alpacawork/contract/command-access';
+import { byteInputFromMcp, byteRequest, commandCatalog } from '@alpacawork/contract/commands';
 import {
   mcpFileReadOptions, mcpFlagGuide, mcpInlineFileBytes, mcpPath, mcpProtocolVersions, mcpReadTool,
   mcpRelayHeader, mcpSourceHeader, mcpWriteTool, type McpFileReadOptions,
 } from '@alpacawork/contract/mcp';
 import { RESTORE_HEADER, restoreIdSchema } from '@alpacawork/contract/recovery';
 import { errorBody, failure, parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { verifyRunCredential, type CallerClaim } from '../control/credentials.js';
+import type { CallerClaim } from '../control/credentials.js';
 import { restoreId } from '../release/journal.js';
 import { commandOrigin } from './command-links.js';
 import { claimOf, jsonHeaders } from './request-scope.js';
@@ -40,7 +41,8 @@ type Options = {
   version: string;
   readJson: (request: Request) => Promise<unknown>;
   forward: (request: Request, fileRead?: McpFileReadOptions) => Response | Promise<Response>;
-  authorizeUpload: (claim: CallerClaim, task: string, path?: string) => void;
+  identify: (claim: CallerClaim) => Caller;
+  authorizeUpload: (caller: Caller, task: string, path?: string) => void;
 };
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 const terminalInstructions = 'You are running as an alpacawork Task placement. Follow the launch request and the alpacawork owner or member skill. Read guide for skill files and help for command inputs.';
@@ -79,17 +81,17 @@ function withIdentity(root: string, value: unknown) {
 const errorResult = (value: unknown) => ({ isError: true, content: [text(value)] });
 const announced = (root: string, value: unknown) => ({ content: [text(withIdentity(root, value))] });
 
-function permittedClaim(root: string, request: Request) {
+function mcpClaim(request: Request) {
   if (request.headers.has(mcpSourceHeader) || request.headers.has('x-alpacawork-provider') || request.headers.has('x-alpacawork-conversation'))
     throw new Problem(PROBLEM_CODE.forbidden, 'Invalid direct conversation headers', undefined,
       { reason: { kind: 'invalid_direct_conversation_headers' } });
   const headers = new Headers(request.headers);
   headers.delete(mcpRelayHeader);
-  const claim = claimOf(headers, false, true);
-  if (claim.run && !verifyRunCredential(root, claim.run.runId, claim.run.token))
-    throw new Problem(PROBLEM_CODE.forbidden, 'Run credential is missing or invalid', undefined,
-      { reason: { kind: 'run_credential_missing_or_invalid' } });
-  return claim;
+  return claimOf(headers, false, true);
+}
+
+function runRelayCaller(caller: Caller): boolean {
+  return caller.kind === 'run' || isAutomationAiCaller(caller);
 }
 
 function query(url: URL, input: Record<string, unknown>) {
@@ -122,7 +124,8 @@ async function callTool(options: Options, request: Request, claim: CallerClaim, 
   if ((spec.kind === 'write') !== (opId !== undefined))
     invalid('opId', spec.kind === 'write' ? 'opId is required for a saved write' : 'opId is only used for saved writes');
   const headers = new Headers({ 'X-Alpacawork-Client': 'cli', [CONTRACT_HEADER]: String(CLI_CONTRACT), [mcpSourceHeader]: '1' });
-  if (claim.run) headers.set('Authorization', `Alpacawork-Run ${claim.run.runId}:${claim.run.token}`);
+  const authorization = request.headers.get('Authorization');
+  if (authorization !== null) headers.set('Authorization', authorization);
   if (opId !== undefined) headers.set('X-Alpacawork-Op-Id', opId);
   if (originalRestore !== undefined) headers.set(RESTORE_HEADER, originalRestore);
   const origin = commandOrigin(request, options.publicHost);
@@ -139,11 +142,12 @@ async function callTool(options: Options, request: Request, claim: CallerClaim, 
     if (spec.file.body === 'bytes') {
       const data = parseInput(inline, { file, content, contentBase64 });
       if ([offset, length, version, encoding, digest].some(value => value !== undefined)) invalid('input', 'Range keys apply only to file reads');
-      const path = spec.id === 'task/file/put' ? String(base.path) : undefined;
-      options.authorizeUpload(claim, String(base.task), path);
       if (data.file !== undefined) {
-        if (!claim.run || request.headers.get(mcpRelayHeader) !== '1' || !isAbsolute(data.file))
+        const caller = options.identify(claim);
+        if (!runRelayCaller(caller) || request.headers.get(mcpRelayHeader) !== '1' || !isAbsolute(data.file))
           invalid('file', 'Use an absolute path with a Run stdio relay');
+        const path = spec.id === 'task/file/put' ? String(base.path) : undefined;
+        options.authorizeUpload(caller, String(base.task), path);
         return announced(options.root, { transfer: true });
       }
       const bytes = upload(data);
@@ -187,7 +191,7 @@ export function installMcpRoute(api: Hono, options: Options) {
     let message: z.infer<typeof envelope>;
     let claim: CallerClaim;
     try {
-      claim = permittedClaim(options.root, request);
+      claim = mcpClaim(request);
       const raw = await options.readJson(request);
       const parsed = envelope.safeParse(raw);
       if (!parsed.success) return rpcError(null, -32600, 'Invalid JSON-RPC request', 400);
@@ -197,18 +201,27 @@ export function installMcpRoute(api: Hono, options: Options) {
       return rpcError(null, problem.reason?.kind === 'expected_json' ? -32700 : -32000, problem.message, problem.status);
     }
     const { id, params, method } = message;
+    if (id !== undefined && method === 'tools/call') {
+      // The forwarded command identifies its caller with that command's receipt and replay rules.
+      try { return rpc(id, await callTool(options, request, claim, params)); }
+      catch (error) { return rpc(id, errorResult(errorBody(error))); }
+    }
+    let caller: Caller;
+    try { caller = options.identify(claim); }
+    catch (error) {
+      const problem = failure(error);
+      return rpcError(null, -32000, problem.message, problem.status);
+    }
     if (id === undefined) return new Response(null, { status: 202 });
     if (method === 'initialize') {
       const requested = z.object({ protocolVersion: z.string() }).safeParse(params);
       if (!requested.success) return rpcError(id, -32602, 'protocolVersion is required');
       return rpc(id, { protocolVersion: mcpProtocolVersions.find(each => each === requested.data.protocolVersion) ?? mcpProtocolVersions[0],
         capabilities: { tools: {} }, serverInfo: { name: 'alpacawork', version: options.version },
-        instructions: (claim.run ? terminalInstructions : coordinatorInstructions) + ' ' + mcpFlagGuide });
+        instructions: (runRelayCaller(caller) ? terminalInstructions : coordinatorInstructions) + ' ' + mcpFlagGuide });
     }
     if (method === 'ping') return rpc(id, {});
     if (method === 'tools/list') return rpc(id, { tools });
-    if (method !== 'tools/call') return rpcError(id, -32601, 'Unknown method');
-    try { return rpc(id, await callTool(options, request, claim, params)); }
-    catch (error) { return rpc(id, errorResult(errorBody(error))); }
+    return rpcError(id, -32601, 'Unknown method');
   });
 }

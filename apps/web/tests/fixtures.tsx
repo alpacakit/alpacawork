@@ -1,3 +1,5 @@
+import { historyVersion, turnResources } from "../src/data/turns";
+import { changeHistorySummaryRead } from "../src/features/change-history/data";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { planRead,completeReadDemand } from '../src/data/read-demand';
 import { setConversationState } from './conversation-fixture';
@@ -173,7 +175,7 @@ export const tree = (overrides: Omit<Partial<FixtureTree>, "tasks" | "placements
   const tasks = listed.some(task => task.id === PROJECT_TASK) ? listed : [...listed, project()];
   return { ...controlTreeSchema.parse({
     root: "/fixture",
-    attachmentBytes: 50 * 1024 * 1024, profiles: [{ key: "claude", choices: [], without: {} }, { key: "codex", choices: [], without: {} }],
+    attachmentBytes: 50 * 1024 * 1024, profiles: [launchProfile("claude", {}), launchProfile("codex", {})],
     // The app's default fields and schema, as no project has its own; each task's values are its own.
     fieldCatalog: [...DEFAULT_FIELDS],
     projectSchemas: Object.fromEntries(tasks.filter(task => task.kind === "project")
@@ -305,7 +307,7 @@ export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDT
     requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {}, ...requiredPv }, root: value.root, tasks: rows,
     placements: value.placements.map(livePlacementOf), runs: value.runs.map(liveRunOf), home: home.filter((row) => row.section !== "done"),
     liveTurnStarts: value.liveTurnStarts ?? {},
-    projectShelfVersion: "a".repeat(64), automationsVersion: "0",
+    projectShelfVersion: "a".repeat(64), automationsVersion: "0", scopedSettingsRevisions: {},
     projects: listed.map(project => ({ ...project, counts: menu(project.id) })),
     profiles: value.profiles, attachmentBytes: value.attachmentBytes,
     errors: value.errors, writable: value.writable, migrationVerify: false, staleIds: [],
@@ -313,7 +315,7 @@ export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDT
     finishedMarksPv: rev,
     counts: { children: value.children ?? {},
       closed: Object.fromEntries(scopes.map(scope => [scope, { finished: listing(scope, "done"),
-        shelved: rows.filter(row => row.lifecycle !== "active" && within(scope, row.id)).length }])),
+        shelved: rows.filter(row => row.lifecycle === "archived" && within(scope, row.id)).length }])),
       tasks: Object.fromEntries(scopes.map(scope => [scope, rows.filter(row => row.kind === "task" && within(scope, row.id)).length])),
       home: Object.fromEntries(scopes.map(scope => [scope, { doing: listing(scope, "doing"), error: listing(scope, "error"), review: listing(scope, "review"), awaited: listing(scope, "awaited"),
         held: listing(scope, "held"), todo: listing(scope, "todo") }])), all: menu("root") } });
@@ -342,6 +344,8 @@ export function seedViews(value: Served) {
 }
 /** A task's folder's files as `GET /api/task/files` answers them. */
 export const filesOf = (task: ControlTaskDTO, sourcePv = 0): TaskProjectedFilesDTO => ({ generation: "a", sourcePv: sourcePv as TaskProjectedFilesDTO["sourcePv"], files: task.files ?? [] });
+/** A task's figures as `GET /api/task/run-stats` answers them before any Run, read at `of`. */
+export const noFigures = (of: string) => ({ of, stats: { ms: 0, runningSince: [], runs: 0, tokens: null, tokensUnknown: 0, usesUnknown: 0, models: [], skills: [], mcp: [] } });
 /** Each task's first History page as the test gave it, supplied through the same Query key the reader requests. */
 export function seedHistory(value: Served) {
   for (const task of value.tasks) {
@@ -349,6 +353,15 @@ export function seedHistory(value: Served) {
     const key = resources.history(value.root, task.id).queryKey;
     const data = { pages: [page], pageParams: [null] };
     if (JSON.stringify(queryClient.getQueryData(key)) !== JSON.stringify(data)) queryClient.setQueryData(key, data);
+    // Its turns, none unless the test gave some.
+    const version = historyVersion(indexOf(value), task.id), turns = turnResources.index(value.root, task.id, version).queryKey;
+    if (!queryClient.getQueryData(turns)) queryClient.setQueryData(turns, { pages: [{ turns: {}, nextBefore: null, of: version }], pageParams: [null] });
+    // Its figures, unless the test gave a History to read them from.
+    const figures = turnResources.stats(value.root, task.id, "self", version).queryKey;
+    if (!value.history?.[task.id] && !queryClient.getQueryData(figures)) queryClient.setQueryData(figures, noFigures(`history:${version}`));
+    // Its changes, none, as of the History version the index names.
+    const changes = changeHistorySummaryRead(value.root, { taskTree: task.id }).queryKey;
+    if (!queryClient.getQueryData(changes)) queryClient.setQueryData(changes, { lines: 0, git: 0, latest: [], of: version });
   }
 }
 /** The read marks of `tasks` and of the fixture's project, which is never news. */
@@ -358,7 +371,7 @@ export const baselines = (tasks = [dto()]): ReadBaselines => ({
 });
 export function serverSettingsFixture(overrides: Partial<ServerSettings> = {}): ServerSettings {
   return {
-    hash: 'a'.repeat(64), limits: { ...DEFAULT_LIMITS }, agentsText: 'agents: {}\n', agents: {}, catalog: adapterCatalog(),
+    hash: 'a'.repeat(64), limits: { ...DEFAULT_LIMITS }, agentsText: 'agents: {}\n', agents: {}, catalog: adapterCatalog(), modelLists: {}, offers: {},
     aiStack: [], coordinatorAiStack: [],
     modelRoots: { tasks: { latestVersion: 0, activeVersion: null }, coordinator: { latestVersion: 0, activeVersion: null } },
     ...overrides,
@@ -392,15 +405,16 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
       const stateMark = [...stateLog].reverse().find(entry => entry.toState === task.state) ?? null;
       const latestReport = [...stateLog].reverse().find(entry => entry.kind === "reported") ?? null;
       return { ...fields, ...(ball ? { ball } : {}), ...(question ? { question } : {}),
-        movedAt: Date.parse(task.log.at(-1)?.at ?? at), stateMark, latestReport, childCounts: { live: 0, finished: 0 } };
+        movedAt: Date.parse(task.log.at(-1)?.at ?? at), stateMark, latestReport, childCounts: { live: 0, finished: 0 },
+        ...(task.kind === "project" ? { color: "#39659b" } : {}) };
     });
     const page = (rows: typeof pageRows) => ({ pages: [{ rows, total: rows.length, nextAfter: null, ...served0 }], pageParams: [null] });
-    // The top level's finished page is the home list's Done rows, in their order; the shelved page every shelved task.
+    // The top level's finished page is the home list's Done rows, in their order; the shelved page every archived task.
     const finishedKey = resources.finished(value.root, null).queryKey;
     const finishedPage = page((value.home ?? []).flatMap(item => item.section === "done" ? pageRows.filter(row => row.id === item.taskId) : []));
     if (JSON.stringify(queryClient.getQueryData(finishedKey)) !== JSON.stringify(finishedPage)) queryClient.setQueryData(finishedKey, finishedPage);
     const shelvedKey = resources.shelved(value.root, null).queryKey;
-    const shelvedPage = page(pageRows.filter(row => row.lifecycle !== "active"));
+    const shelvedPage = page(pageRows.filter(row => row.lifecycle === "archived"));
     if (JSON.stringify(queryClient.getQueryData(shelvedKey)) !== JSON.stringify(shelvedPage)) queryClient.setQueryData(shelvedKey, shelvedPage);
     // These are the actual server answers supplied by this fixture. Unrelated reads
     // (personal state, conversation, searches) retain their own acquisition evidence.
@@ -427,7 +441,7 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
     shelved: mapped.shelved.map((item) => ({ ...item, task: opened(item.task) })),
     people, liveTurnStarts: index.liveTurnStarts, seed, drawing: { root: value.root, restoredAt: null as number | null },
     finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`,
-    info: { root: value.root, rev: index.rev, checkpointAt: baseline.checkpoint.at, automationsVersion: index.automationsVersion, writable: value.writable, migrationVerify: index.migrationVerify,
+    info: { root: value.root, rev: index.rev, checkpointAt: baseline.checkpoint.at, automationsVersion: index.automationsVersion, scopedSettingsRevisions: index.scopedSettingsRevisions, writable: value.writable, migrationVerify: index.migrationVerify,
       errors: value.errors, staleIds: [] as string[], runs: index.runs, profiles: value.profiles, attachmentBytes: value.attachmentBytes, projects: index.projects,
       presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork, counts: index.counts, home: index.home } };
 }
@@ -503,9 +517,13 @@ export function openReference(reference: Element) {
  */
 export function launchProfile(key: string, rows: Record<string, string[]>, optional: readonly string[] = [],
   without: Record<string, string[]> = {}): ControlTreeDTO["profiles"][number] {
-  return { key, without, choices: Object.entries(rows).map(([row, values]) => {
+  const choices = Object.entries(rows).map(([row, values]) => {
     const required = !optional.includes(row);
     const candidates = values.length || required ? values.map(value => value === "-" ? null : value) : [null];
     return { key: row, candidates, initial: candidates[0] ?? null, required, active: true };
-  }) };
+  });
+  const model = choices.find(choice => choice.key === "model");
+  return { key, offer: { ...(model && { model }), params: Object.keys(rows),
+    models: Object.fromEntries((model?.candidates ?? [null]).map(value => [value ?? "-", choices.filter(choice => choice !== model)
+      .map(choice => ({ ...choice, active: !Object.hasOwn(without, value ?? "-") || !without[value ?? "-"]!.includes(choice.key) }))])) } };
 }

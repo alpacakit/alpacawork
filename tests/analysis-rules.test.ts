@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import { analysisChartStart, analysisListInput, analysisTasksInput, analysisUsageInput } from '@alpacawork/contract/analysis';
 import { buckets, calendar, makeHead } from '@alpacawork/backend/test-dist/analysis/calendar.js';
-import { clocks, conversationKey, firstLaunch, lastEndedAt, laterHistoryOf, laterInstructionsFrom, launchOf, prLinks, reviewRounds, shareOf, summarizeTaskLog, taskOutcome, taskOutcomeFromHistories, unitMarks, userJudgments, userQuestions, userWaits,
+import { modelRun, clocks, conversationKey, firstLaunch, lastEndedAt, laterHistoryOf, laterInstructionsFrom, launchOf, prLinks, reviewRounds, shareOf, summarizeTaskLog, taskOutcome, taskOutcomeFromHistories, unitMarks, userJudgments, userQuestions, userWaits,
   type RunEvidence } from '@alpacawork/backend/test-dist/analysis/rules.js';
 import { runUsageMs } from '@alpacawork/contract';
 import { coreMetrics } from '@alpacawork/backend/test-dist/analysis/core-metrics.js';
@@ -17,7 +17,16 @@ import { waitAge, waitAt } from '@alpacawork/backend/test-dist/analysis/waiting.
 import { splitWaits } from '@alpacawork/backend/test-dist/analysis/presence.js';
 import { CluesSum, waitsOfResult } from '@alpacawork/backend/test-dist/analysis/clues.js';
 import { recordedVerdicts } from '@alpacawork/backend/test-dist/control/recorded-verdicts.js';
-import { taskWaste, unitFacts, type AnalysisFacts, type TaskNode } from '@alpacawork/backend/test-dist/analysis/facts.js';
+import { assembleUnitFacts, taskWaste, unitParts, unitSummary, type AnalysisFacts, type TaskNode } from '@alpacawork/backend/test-dist/analysis/facts.js';
+
+/** One unit's facts made from its Tasks' histories, by the same three steps the reads take. */
+function unitFacts(node: TaskNode, ids: string[], histories: Parameters<typeof unitParts>[2],
+  deliverablePrs: Parameters<typeof unitParts>[3], firstOwner: Parameters<typeof modelRun>[0] | null,
+  launches: Parameters<typeof assembleUnitFacts>[4], waste: Parameters<typeof assembleUnitFacts>[5], memberIds: Parameters<typeof unitSummary>[3]) {
+  const history = unitParts(node.id, ids, histories, deliverablePrs);
+  const summary = unitSummary(node, history, firstOwner && modelRun(firstOwner), memberIds);
+  return assembleUnitFacts(node, ids, history.parts, summary, launches, waste);
+}
 
 const epoch = Date.parse('2026-03-08T05:00:00Z');
 const stamp = (offset: number) => new Date(epoch + offset).toISOString();

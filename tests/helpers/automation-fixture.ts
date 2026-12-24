@@ -1,11 +1,10 @@
 import { writeFixtureAgentConfig } from './model-rules-fixture.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { stringify } from 'yaml';
 import {
   automationProgramRunReceiptSchema, automationProgramRunViewSchema, automationProgramRunsViewSchema,
   automationProgramSaveResultSchema, automationProgramViewResultSchema,
@@ -23,6 +22,7 @@ import {
   bundleLifecycle, createBundleAutomation, prepareAutomationVersion, readBundleAutomation,
   type BundleAutomation,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { fixtureAgentSetting } from './agent-stub.ts';
 import { installAutomationAiStub, type AutomationAiStubOptions } from './automation-ai-stub.ts';
@@ -212,11 +212,12 @@ export async function automationServerFixture(
       ...(under === null ? {} : { under }),
       name,
       files: [{ path: 'main.ts', source: `export const config = ${JSON.stringify(config)};\n${body}` }],
+      reason: 'Synthetic automation setup',
     }));
     const enabled = automationProgramViewResultSchema.parse(await postAuto('enable', {
       automation: created.automation.id,
       expectedHash: created.automation.hash,
-      acknowledgeReview: true,
+      reason: 'Synthetic automation setup',
     }));
     assert.equal(enabled.automation.enabled, true);
     return created.automation.id;
@@ -306,8 +307,9 @@ export async function automationOperatorFixture(
     return flow.store(store => store.write(() => {
       const db = store.connection;
       const now = new Date();
-      const draft = createBundleAutomation(db, projectId, name, prepared, { kind: 'system' }, now.toISOString()).automation;
-      return bundleLifecycle(db, flow.root, draft, { kind: 'enabled', acknowledge: true }, { kind: 'system' }, now);
+      const reason = systemChangeReason('synthetic_setup');
+      const draft = createBundleAutomation(db, projectId, name, prepared, { kind: 'system' }, now.toISOString(), reason).automation;
+      return bundleLifecycle(db, flow.root, draft, { kind: 'enabled' }, reason, { kind: 'system' }, now);
     }));
   };
 

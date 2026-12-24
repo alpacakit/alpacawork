@@ -12,7 +12,7 @@ import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type Workspac
 import { useMessageParts } from "../src/features/coordinator/SentMessage";
 import { MentionMarks } from "../src/features/coordinator/parts";
 import { MarkdownBody } from "../src/features/reader/MarkdownBody";
-import { OrderList, useWaitedWord } from "../src/features/reader/StartOrder";
+import { useWaitedWord } from "../src/features/reader/StartOrder";
 import { StatusTime, WaitedNote } from "../src/features/tree/RowStatus";
 import { baselines, dto, indexOf, tree } from "./fixtures";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
@@ -41,7 +41,7 @@ function toWorkspaceData(index: ProjectedIndexDTO): WorkspaceData {
       root: index.root,
       rev: index.rev,
       checkpointAt: "",
-      automationsVersion: index.automationsVersion,
+      automationsVersion: index.automationsVersion, scopedSettingsRevisions: index.scopedSettingsRevisions,
       writable: true,
       migrationVerify: false,
       errors: [],
@@ -79,7 +79,7 @@ test("updating an unrelated task does not re-render task-scoped hooks or markdow
   const initialT1 = initialData.tasks.find((task) => task.id === "T1")!;
   const initialMarkdownTask = { ...initialT1, files: [] };
 
-  const renders = { hooks: 0, markdown: 0, status: 0, waited: 0, order: 0, mentions: 0 };
+  const renders = { hooks: 0, markdown: 0, status: 0, waited: 0, mentions: 0 };
   let observedTitle = "";
   let observedOrderCount = 0;
   let observedMessageTitle = "";
@@ -117,9 +117,6 @@ test("updating an unrelated task does not re-render task-scoped hooks or markdow
           </Profiler>
           <Profiler id="waited" onRender={() => { renders.waited += 1; }}>
             <WaitedFor task={initialT1} />
-          </Profiler>
-          <Profiler id="order" onRender={() => { renders.order += 1; }}>
-            <OrderList task={initialT1} form="beside" onFollow={NOOP} onClose={NOOP} />
           </Profiler>
         </TooltipProvider>
       </WorkspaceContext>

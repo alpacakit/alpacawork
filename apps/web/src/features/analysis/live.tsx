@@ -13,6 +13,7 @@ import { FRESH_AFTER_MS } from "./today";
 type LiveController = {
   register(keys: readonly QueryKey[]): () => void;
   refreshVisible(): Promise<void>;
+  refreshAfterRebuild(): Promise<void>;
   scheduleRefresh(): void;
   pauseRefresh(): void;
   watchSettled(): () => void;
@@ -35,7 +36,7 @@ function createController(client: QueryClient): LiveController {
       return query.promise?.catch(() => {});
     }
     const { data, status, isInvalidated } = query.state;
-    if (status !== "error" && (data === undefined || (!isInvalidated && !assessRead(client, query).needsRead))) return;
+    if (!isInvalidated && status !== "error" && (data === undefined || !assessRead(client, query).needsRead)) return;
     return query.fetch(undefined, { cancelRefetch: false }).catch(() => {});
   };
   const pauseRefresh = () => {
@@ -49,6 +50,14 @@ function createController(client: QueryClient): LiveController {
   };
   return {
     refreshVisible,
+    async refreshAfterRebuild() {
+      pauseRefresh();
+      const queries = cache.findAll({ queryKey: ["analysis-view"] });
+      // Old reads (including proximity prefetches) cannot certify a result after the rebuild.
+      await Promise.all(queries.map(query => query.cancel({ revert: true })));
+      for (const query of queries) query.invalidate();
+      await refreshVisible();
+    },
     pauseRefresh,
     scheduleRefresh() {
       if (!hidden() && timer === undefined) timer = setTimeout(() => void refreshVisible(), FRESH_AFTER_MS);
@@ -104,7 +113,7 @@ export function AnalysisLiveProvider({ children }: { children: ReactNode }) {
   return <LiveContext value={controller}>{children}</LiveContext>;
 }
 
-function useAnalysisLive(): LiveController {
+export function useAnalysisLive(): LiveController {
   const controller = useContext(LiveContext);
   if (!controller) throw new Error("AnalysisLiveProvider is required for analysis live reads");
   return controller;
@@ -137,8 +146,9 @@ export function useAnalysisLayer(layer: "core" | "rework" | "process" | "operati
     observer.observe(node);
     return () => observer.disconnect();
   }, [supported, node, root]);
+  const showing = useContext(AnalysisReadVisibility);
   const canRead = layer === "core" || !supported || (!!root && (near || visible));
-  useAnalysisLiveReads(canRead && visible, keys);
+  useAnalysisLiveReads(showing && canRead && visible, keys);
   // Proximity starts the first read. The controller decides when to refresh a held value.
   return { ref: setNode, readOptions: { enabled: canRead, staleTime: "static" as const }, visible };
 }

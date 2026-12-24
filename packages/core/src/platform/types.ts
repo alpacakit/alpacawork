@@ -59,7 +59,7 @@ export type HostAdapter = {
     /** Reason a path cannot host an alpacawork workspace on this OS, or null when supported. */
     workspaceLocationIssue(path: string, env?: Environment): WorkspaceLocationIssue | null;
     /** Paths to system-managed agent configuration files and directories. */
-    managedAgentConfigPaths(kind: 'claude' | 'codex', env?: Environment): string[];
+    managedAgentConfigPaths(kind: 'claude' | 'codex' | 'grok' | 'opencode', env?: Environment): string[];
   };
   files: {
     tryLock(fd: number): boolean;
@@ -98,6 +98,7 @@ export type HostAdapter = {
     defaultPath(): string;
     npmCli(nodeExecutable: string): string;
     npmConfig(env: Environment, nodeExecutable: string, home: string): { userConfig: string; globalConfig: string };
+    executablePaths(command: string, env: Environment, cwd?: string): string[];
     find(command: string, env: Environment, cwd?: string): string[];
     plan(executable: string, args: readonly string[], env?: Environment, cwd?: string): CommandPlan;
     npmGlobalModules(prefix: string): string;

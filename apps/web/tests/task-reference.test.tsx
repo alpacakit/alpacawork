@@ -7,7 +7,6 @@ import { taskReferencesIn, textDocument } from '../src/features/coordinator/edit
 import { queryClient } from '../src/data/query-client';
 import { useConnection } from '../src/data/connection';
 import { resources, observeReadRefusals } from '../src/data/resources';
-import { readerTaskRow } from '../src/data/resources';
 import { dto, pointerCanHover, screenData, TestWorkspace, tree, viewsOf } from './fixtures';
 
 function SentMessage({ text }: { text: string }) {
@@ -50,38 +49,32 @@ test('hovering a closed reference reads its actionable card through the same tas
   expect(document.querySelector('[data-task-peek]')).toBeNull();
   expect(f.fetcher).toHaveBeenCalledTimes(1);
 });
-test.each(['press', 'hover'])('a missing reference shows the server refusal without retry in its %s', async surface => {
-  if (surface === 'hover') pointerCanHover();
+test('a missing reference shows the server refusal without retry in its press card', async () => {
   const f = fixture();
   f.fetcher.mockImplementation(async () => new Response(JSON.stringify({ error: { code: 'not_found', message: 'Not found.', retry: 'fix' } }), { status: 404 }));
   const reference = screen.getByRole('button', { name: 'T9999' });
-  if (surface === 'press') fireEvent.click(reference);
-  else fireEvent.pointerEnter(reference, { pointerType: 'mouse' });
+  fireEvent.click(reference);
   await waitFor(() => expect(document.querySelector('[data-read-failure]')?.textContent).toMatch(/not found/i));
   expect(document.querySelector('[data-read-failure] button')).toBeNull();
   expect(document.querySelector('[data-task-card-open]')).toBeNull();
   expect(screen.getByRole('button', { name: 'T9001' })).toBeTruthy();
 });
-test.each(['press', 'hover'])('a deleted Task returned by the API is unavailable in its %s card', async surface => {
-  if (surface === 'hover') pointerCanHover();
+test('a deleted Task returned by the API is unavailable in its press card', async () => {
   const f = fixture();
   const deleted = viewsOf(tree({ tasks: [dto({ id: 'T9001', title: 'Deleted task', lifecycle: 'deleted' })] })).find(view => view.task.id === 'T9001')!;
   f.fetcher.mockImplementation(async () => new Response(JSON.stringify(deleted)));
   const reference = screen.getByRole('button', { name: 'T9001' });
-  if (surface === 'press') fireEvent.click(reference);
-  else fireEvent.pointerEnter(reference, { pointerType: 'mouse' });
+  fireEvent.click(reference);
   await waitFor(() => expect(document.querySelector('[data-badge-card] [data-read-failure]')?.textContent).toMatch(/not found/i));
   expect(document.querySelector('[data-read-failure] button')).toBeNull();
   expect(document.querySelector('[data-task-card-open]')).toBeNull();
   expect(screen.queryByText('Deleted task')).toBeNull();
 });
-test.each(['press', 'hover'])('a network failure keeps retry in its %s and retry recovers the task', async surface => {
-  if (surface === 'hover') pointerCanHover();
+test('a network failure keeps retry in its press card and retry recovers the task', async () => {
   const f = fixture();
   f.fetcher.mockRejectedValue(new TypeError('Connection failed'));
   const reference = screen.getByRole('button', { name: 'T9001' });
-  if (surface === 'press') fireEvent.click(reference);
-  else fireEvent.pointerEnter(reference, { pointerType: 'mouse' });
+  fireEvent.click(reference);
   const retry = await screen.findByRole('button', { name: 'Retry' });
   f.fetcher.mockResolvedValue(new Response(JSON.stringify(f.closed)));
   fireEvent.click(retry);

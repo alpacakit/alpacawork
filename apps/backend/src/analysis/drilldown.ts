@@ -107,7 +107,8 @@ export async function acceptedDrilldown(db: DatabaseSync, head: AnalysisHead, in
   const tab = input.tab ?? 'tasks', taskMap = new Map<string, AnalysisDrillTask>();
   const source = input.source!;
   if (source === 'checkNg') {
-    const { items } = await readAcceptedChecks(db, tasks, allows, slices, { check: input.check, task: input.task, refs: tab === 'subjects' });
+    const { items } = await readAcceptedChecks(db, tasks, { kind: 'visible', allows, refs: tab === 'subjects' },
+      slices, { check: input.check, task: input.task });
     const selected = await selectChecks(items, input.metric, slices);
     if (tab === 'subjects') {
       const rows = [];

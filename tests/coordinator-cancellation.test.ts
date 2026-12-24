@@ -63,7 +63,7 @@ test('running first: withdrawal refuses already sent without writing', t => {
 });
 for (const state of ['reserved', 'attempted', 'uncertain']) test(`handover ${state} first: withdrawal refuses without an aborted record`, t => {
   const f = fixture(t), working = randomUUID(), id = randomUUID(); f.ask(working);
-  f.store.write(tx => { reserveAttempt(f.store, tx, f.run(working, tx), managerScript, { run_minutes: 5, coordinator_run_minutes: 5, coordinator_command_seconds: 10 }); tx.update({ ...f.run(working, tx), state: 'running', started_at: new Date().toISOString() }); });
+  f.store.write(tx => { reserveAttempt(f.store, tx, f.run(working, tx), managerScript, { coordinator_run_minutes: 5, coordinator_command_seconds: 10 }); tx.update({ ...f.run(working, tx), state: 'running', started_at: new Date().toISOString() }); });
   f.ask(id);
   f.store.write(tx => { f.db.prepare(`INSERT INTO run_inputs(input_id, attempt_id, instruction_run_no, initial, state, content_digest)
     SELECT ?, attempt_id, ?, 0, ?, 'fixture-digest' FROM run_attempts WHERE run_no = ?`).run(randomUUID(), Number(f.run(id, tx).id.slice(1)), state, Number(f.run(working, tx).id.slice(1))); });

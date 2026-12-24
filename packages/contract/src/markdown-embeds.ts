@@ -22,6 +22,8 @@ export const EMBEDS = {
   audio: { written: { file: 'audio' }, gallery: true, report: true },
   /** A diff file (a report diff the CLI attached, or any patch): a diff card, not a picture. */
   diff: { written: { file: 'diff' }, gallery: false, report: true },
+  /** An HTML page: drawn live in a frame, not a picture. */
+  html: { written: { file: 'html' }, gallery: false, report: true },
 } as const satisfies Record<string, EmbedRule>;
 
 type Embeds = typeof EMBEDS;
@@ -32,7 +34,6 @@ export type FileKind = { [K in EmbedKind]: Embeds[K]['written'] extends { file: 
 /** The kinds that join the media list, and those a report may embed. */
 export type GalleryKind = { [K in EmbedKind]: Embeds[K]['gallery'] extends true ? K : never }[EmbedKind];
 export type GalleryFenceKind = FenceKind & GalleryKind;
-export type GalleryFileKind = FileKind & GalleryKind;
 export type ReportFileKind = { [K in FileKind]: Embeds[K]['report'] extends true ? K : never }[FileKind];
 
 const kinds = Object.keys(EMBEDS) as EmbedKind[];

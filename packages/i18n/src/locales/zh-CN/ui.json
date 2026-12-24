@@ -26,13 +26,13 @@
       "edited": "已更新 <open>{{id}}</open>",
       "notBadge": "（与当前选中的 {{id}} 不同）"
     },
+    "checkingSetup": "正在检查…",
     "clear": "清空对话",
     "clearAbout": "清除消息和备忘。无法撤销",
     "clearConfirm": "再次点击以清空",
     "clearFailed": "无法清空对话。",
     "clearingHint": "正在清空对话",
     "clearUnknown": "无法确认对话是否已清空。",
-    "complete": "将此任务标记为已完成",
     "completeHint": "将 {{id}} 标记为已完成",
     "conflict": "同一 ID 下已收到不同的内容",
     "context": {
@@ -46,7 +46,7 @@
     "coordinatorAiChanged": "未发送：协调员 AI 已变更。请确认技能后重新发送。",
     "copyAnswer": "复制回复",
     "deliveryRefused": "智能体未能接收这条消息，消息仍在排队。",
-    "done": "完成",
+    "done": "完成任务",
     "draft": "草稿",
     "earlierCount_other": "更早的 {{count}} 条消息",
     "earlierFailed": "无法加载。",
@@ -81,6 +81,8 @@
     "foldHint": "关闭对话（Esc）",
     "goToReply": "前往原回复",
     "handoff": {
+      "changed": "已更新 {{task}}",
+      "created": "已创建 {{task}}",
       "none": "未向任务发出指示",
       "openTask": "打开任务",
       "openTaskNamed": "打开任务 {{task}}",
@@ -151,6 +153,7 @@
     "returnFromReply": "返回 {{time}} 的消息",
     "seconds_other": "{{count}} 秒",
     "send": "发送",
+    "sendAnswer": "发送回答",
     "sendFailed": "发送失败，请重试。",
     "sendNow": "立即发送",
     "sendNowFailed": "发送失败，消息仍在排队。",
@@ -207,7 +210,7 @@
     "withdrawRestoredUnknown": "已放回输入框。无法确认之前那次运行的结果。",
     "withdrawStarted": "已经开始处理，无法撤回。",
     "withdrawUnknown": "无法确认是否已撤回。",
-    "working": "{{words}} {{seconds}} 秒",
+    "workSeconds": "{{seconds}} 秒",
     "you": "你"
   },
   "copied": "已复制",
@@ -307,6 +310,8 @@
     "placeholder": "工作委托或设置修改，都在这里提出",
     "placeholderAutomation": "输入对 {{id}} 的修改或提问（例如：将执行时间改到 8:30）",
     "placeholderAutomations": "说明要创建或修改的自动化（例如：创建一个每天早上 9 点汇总待验收任务的自动化）",
+    "placeholderResult": "安排后续工作或提问",
+    "resultOf": "{{time}} 的结果",
     "placeholderContinue": "补充指示以从上次进度继续",
     "placeholderFolded": "有什么需求都写在这里",
     "placeholderProject": "关于此项目的指示或问题",
@@ -318,7 +323,9 @@
     "recording": "录音中",
     "remove": "移除",
     "shrink": "降低输入框高度",
+    "skillLimitReached": "此智能体每条消息只能使用一项技能。要使用其他技能，请先移除已选技能。",
     "skillReasons": {
+      "invocation": "此智能体无法从输入框按名称调用技能",
       "launch": "此启动配置不支持技能列表",
       "limit": "技能列表超出读取上限",
       "managed": "无法确认组织的技能设置",
@@ -347,6 +354,11 @@
     "viewing": "正在查看"
   },
   "loading": "正在加载",
+  "resume": {
+    "autoResumed": "自动继续",
+    "exhausted": "已自动继续 {{tries}} 次，但每次都因达到上限而停止。如需继续，请点击“用同一 AI 继续”。",
+    "scheduled": "将于 {{when}} 用同一 AI 自动继续。"
+  },
   "role": {
     "coordinator": "协调员",
     "coordinatorDescription": "代你协调各个智能体"
@@ -395,7 +407,7 @@
       "depth": "委托的层级已达上限。请查看结果，必要时发送新的指示",
       "failed": "智能体的运行因错误停止，或没有报告就结束了。请选择继续或停止",
       "limit_other": "自动执行已达上限并停止（{{count}} 条等待中）",
-      "noProfile": "此智能体没有启动配置。请检查设置后发送指示",
+      "noProfile": "任务智能体没有启动配置。",
       "notResumable": "无法继续此智能体之前的对话。请发送指示以开始新对话",
       "refused": "后续的委托被拒绝。请确认原因后发送新的指示",
       "responsibleUnavailable": "无法启动给负责人的委托。请检查负责人的指派和启动配置，然后重新发送指示",
@@ -403,7 +415,8 @@
     },
     "retry": "用同一 AI 继续",
     "stop": "停止",
-    "switch": "换一个 AI 继续"
+    "switch": "换一个 AI 继续",
+    "taskSettings": "任务 AI 设置"
   },
   "undo": {
     "offer": {
@@ -467,25 +480,15 @@
     "web": "网页搜索"
   },
   "inbox": {
-    "railLabel": "项目与设置",
-    "railPin": {
-      "pin": "固定侧边栏",
-      "unpin": "取消固定"
-    },
-    "allProjects": "所有项目",
-    "notifySection": "通知",
-    "notifySettings": "通知详细设置…",
-    "howItWorks": "角色说明",
-    "projectSettings": "项目设置…",
-    "allSettings": "全部设置…",
     "view": {
       "inbox": "任务",
       "analysis": "分析",
-      "automations": "自动化"
+      "automations": "自动化",
+      "changes": "变更历史"
     },
     "otherHeading": "其他任务",
-    "searchOpen": "搜索",
     "searchClose": "关闭搜索",
+    "moreActions": "更多操作",
     "right": {
       "ok": "OK {{n}}",
       "ng": "NG {{n}}"
@@ -497,6 +500,7 @@
       "splitDown": "在同列下方拆分",
       "reopen_other": "重新打开{{name}}（{{count}} 个标签页）",
       "showHidden_other": "有 {{count}} 个隐藏标签页。滚动到最近的标签页",
+      "tucked_other": "{{count}} 个隐藏标签页",
       "dropHere": "放在这里",
       "dropUp": "在上方拆分",
       "dropDown": "在下方拆分",
@@ -513,8 +517,19 @@
       "history": "历史",
       "historyUpdated": "历史有新内容",
       "close": "关闭 {{name}}",
-      "checklistTab": "检查详情",
-      "emptyCheck": "未找到检查项"
+      "checklistTab": "检查记录",
+      "emptyCheck": "未找到检查项",
+      "add": "添加标签页",
+      "shown": "已打开",
+      "count_other": "{{count}} 项",
+      "taskCount_other": "此任务及子任务 {{count}} 项",
+      "scope": {
+        "label": "显示范围",
+        "task": "此任务",
+        "tree": "此任务及子任务",
+        "all": "全部"
+      },
+      "wholeApp": "整个应用"
     },
     "page": {
       "stats": "统计",
@@ -548,14 +563,15 @@
         "waitsFor": "等待",
         "waiter": "后续",
         "done": "前置"
+      },
+      "changes": {
+        "git_other": "{{count}} 个 PR 和提交"
       }
     },
     "side": "概览",
     "history": "历史",
     "nothingChosen": "未选择任务",
     "none": "无",
-    "emptyTitle": "选择任务以查看历史记录",
-    "others_other": "其他 {{count}}",
-    "runningFolded_other": "展开 {{count}} 个进行中任务"
+    "emptyTitle": "选择任务以查看历史记录"
   }
 }

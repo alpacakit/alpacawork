@@ -3,7 +3,7 @@ import { RESTORE_HEADER, recoveryIdentitySchema } from '@alpacawork/contract/rec
 import { mkdirSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { redactSecrets } from '@alpacawork/core';
-import { AGENT_CHECK_READ_MS, serverSettingsSchema, type AgentAvailability } from '@alpacawork/contract';
+import { AGENT_CHECK_READ_MS, serverInspectionSchema, type AgentAvailability } from '@alpacawork/contract';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS } from '@alpacawork/contract/agent-adapters';
 import { settingAdapter } from '@alpacawork/contract/agent-settings';
 import { openBrowser, userStateDirectory } from '@alpacawork/cli-kit';
@@ -24,7 +24,7 @@ export async function readSetupAgentReadiness(url: string): Promise<SetupAgentRe
       body: '{}', redirect: 'error', signal,
     });
     if (!response.ok) return [];
-    const { agents, availability, detected, error } = serverSettingsSchema.parse(await response.json());
+    const { agents, availability, detected, error } = serverInspectionSchema.parse(await response.json());
     if (error || !availability || !detected) return [];
     const configured = new Set(Object.entries(agents).map(([name, setting]) => settingAdapter(name, setting)));
     return [...Object.entries(availability), ...BUILTIN_ADAPTER_IDS.flatMap((id): SetupAgentReadiness[] => {

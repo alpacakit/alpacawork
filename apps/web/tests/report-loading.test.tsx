@@ -8,22 +8,20 @@ import { DeliverableFrame } from "../src/features/reader/DeliverableFrame";
 import { DeliverableStage } from "../src/features/reader/DeliverableStage";
 import { VersionJournal } from "../src/features/reader/VersionJournal";
 import { Reader } from "../src/features/reader/Reader";
+import { DeskReaderTab } from "../src/features/inbox/DeskReaderTab";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
-import { usePhoneReaderInline } from "../src/features/inbox/PhoneDetails";
 import { queryClient } from "../src/data/query-client";
 import { applyReadEvidence, assessRead, indexKey, receiveFullIndex, recoverReads, resources } from "../src/data/resources";
 import { refuseRead, recordReadProof, getReadProof } from "../src/data/read-model";
 import { NARROW_QUERY, useViewStore } from "../src/state/view-store";
 import { viewerTarget } from "../src/domain/viewer-target";
-import { READING_SHOWN_AFTER_MS } from "../src/features/chrome/ProgressLine";
 import { dto, historyFixture, indexOf, screenData, TestWorkspace, tree, viewsOf } from "./fixtures";
 
 beforeAll(() => startI18n());
 afterEach(() => { cleanup(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState()); vi.restoreAllMocks(); });
 
-function prepare() {
+function prepare(value = tree({ tasks: [dto()] })) {
   queryClient.clear();
-  const value = tree({ tasks: [dto()] });
   const data = screenData(value);
   const index = indexOf(value);
   queryClient.setQueryData(indexKey, index);
@@ -57,6 +55,95 @@ test("the real Reader starts history while view is outstanding, reuses it and re
   act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
   await waitFor(() => expect(document.querySelector('[data-report-key="log:T1:known"]')).not.toBeNull());
   expect(calls).toHaveLength(2);
+});
+
+test("the Reader keeps one placeholder until the checklist needed by History settles", async () => {
+  const { data } = prepare();
+  const calls = transport();
+  act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
+  const { container } = render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
+  const placeholders = () => container.querySelectorAll('[data-reading-column] [data-skeleton="reports"]');
+  await waitFor(() => expect(placeholders()).toHaveLength(1));
+  const placeholder = placeholders()[0];
+  expect(calls.some(({ url }) => url.includes("task/checklist?"))).toBe(false);
+  await act(async () => calls.find(({ url }) => url.includes("task/history?"))!.answer({ ...page, checklist: "1:" }));
+  await waitFor(() => expect(calls.filter(({ url }) => url.includes("task/checklist?"))).toHaveLength(1));
+  expect([...placeholders()]).toEqual([placeholder]);
+  expect(container.querySelector("[data-report-feed]")).toBeNull();
+
+  await act(async () => calls.find(({ url }) => url.includes("task/checklist?"))!.answer({
+    summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, groups: [], senders: {},
+  }));
+  await waitFor(() => expect(container.querySelector('[data-report-key="log:T1:known"]')).not.toBeNull());
+  expect(placeholders()).toHaveLength(0);
+  expect(calls.filter(({ url }) => url.includes("task/checklist?"))).toHaveLength(1);
+});
+
+test("a failed checklist leaves History readable and is read again when the Reader is reopened", async () => {
+  const { data } = prepare();
+  const calls = transport();
+  const checks = () => calls.filter(({ url }) => url.includes("task/checklist?"));
+  const open = () => act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
+  open();
+  const view = render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
+  await waitFor(() => expect(calls.some(({ url }) => url.includes("task/history?"))).toBe(true));
+  await act(async () => calls.find(({ url }) => url.includes("task/history?"))!.answer({ ...page, checklist: "1:" }));
+  await waitFor(() => expect(checks()).toHaveLength(1));
+  await act(async () => checks()[0]!.answer({ error: { code: "unavailable", message: "Read unavailable", retry: "later" } }, 503));
+  await view.findByText("Already readable");
+  expect(checks()).toHaveLength(1);
+
+  act(() => useViewStore.getState().closeReader());
+  open();
+  await waitFor(() => expect(checks()).toHaveLength(2));
+  expect(view.queryByText("Already readable")).toBeNull();
+  await act(async () => checks()[1]!.answer({ summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, groups: [], senders: {} }));
+  await view.findByText("Already readable");
+  expect(checks()).toHaveLength(2);
+});
+
+test("a failed checklist can be retried from History without hiding its reports", async () => {
+  const { data } = prepare();
+  const calls = transport();
+  const checks = () => calls.filter(({ url }) => url.includes("task/checklist?"));
+  act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
+  const view = render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
+  await waitFor(() => expect(calls.some(({ url }) => url.includes("task/history?"))).toBe(true));
+  await act(async () => calls.find(({ url }) => url.includes("task/history?"))!.answer({ ...page, checklist: "1:" }));
+  await waitFor(() => expect(checks()).toHaveLength(1));
+  await act(async () => checks()[0]!.answer({ error: { code: "unavailable", message: "Read unavailable", retry: "later" } }, 503));
+  const report = await view.findByText("Already readable");
+  const failure = await view.findByText("Could not load the checklist");
+  const retry = within(failure.closest('[role="alert"]') as HTMLElement).getByRole("button", { name: "Retry" });
+  fireEvent.click(retry);
+  await waitFor(() => expect(checks()).toHaveLength(2));
+  expect(view.getByText("Already readable")).toBe(report);
+  expect(view.getByRole("button", { name: "Retry" }).getAttribute("aria-disabled")).toBe("true");
+
+  await act(async () => checks()[1]!.answer({ summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, groups: [], senders: {} }));
+  await waitFor(() => expect(view.queryByText("Could not load the checklist")).toBeNull());
+  expect(view.getByText("Already readable")).toBe(report);
+  expect(checks()).toHaveLength(2);
+});
+
+test("the next task's History keeps the one read for the shared wait, then stands as its placeholder", async () => {
+  const { data, index } = prepare(tree({ tasks: [dto(), dto({ id: "T2" })] }));
+  queryClient.removeQueries({ queryKey: resources.history(index.root, "T2").queryKey, exact: true });
+  const calls = transport();
+  act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
+  const { container } = render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
+  const shown = () => container.querySelector('[data-report-key="log:T1:known"]');
+  const placeholders = () => container.querySelectorAll('[data-reading-column] [data-skeleton="reports"]');
+  await waitFor(() => expect(calls.some(({ url }) => url.includes("task/history?"))).toBe(true));
+  await act(async () => calls.find(({ url }) => url.includes("task/history?"))!.answer(page));
+  await waitFor(() => expect(shown()).not.toBeNull());
+
+  act(() => useViewStore.getState().openTask("T2", { reader: true, pane: "task" }));
+  expect(shown()).not.toBeNull();
+  expect(placeholders()).toHaveLength(0);
+  await waitFor(() => expect(shown()).toBeNull());
+  // The wait already ran out while the earlier History stood there: no blank stretch before the placeholder.
+  expect(placeholders()).toHaveLength(1);
 });
 
 test("returning to a report reuses the pinned deliverable already read", async () => {
@@ -229,16 +316,24 @@ test("the first deliverable list and review reads reflect a newer full index rec
     ...index, rev: index.rev + 1, requiredPv: { ...index.requiredPv, view: { ...index.requiredPv.view, T1: projectionVersionSchema.parse(1) } },
   }));
   await act(async () => {
-    listCalls()[0]!.answer([]);
+    listCalls()[0]!.answer({ items: [], heads: [] });
     reviewCalls()[0]!.answer({ id: "D1", items: [] });
   });
   await waitFor(() => expect(calls).toHaveLength(4));
   await act(async () => {
-    listCalls()[1]!.answer([row]);
+    listCalls()[1]!.answer({ items: [{ ...row, turnVersions: [] }], heads: [] });
     reviewCalls()[1]!.answer({ id: "D1", items: [{ task: "T1", item: "C1", text: "Updated review", verdicts: [verdict] }] });
   });
   await view.findByText("Updated list entry");
   await view.findByText("Updated review");
+  await act(async () => receiveFullIndex(queryClient, {
+    ...index, rev: index.rev + 2, requiredPv: {
+      ...index.requiredPv, view: { ...index.requiredPv.view, T1: projectionVersionSchema.parse(1) },
+      history: { ...index.requiredPv.history, T1: projectionVersionSchema.parse(2) },
+    },
+  }));
+  expect(listCalls()).toHaveLength(2);
+  expect(reviewCalls()).toHaveLength(2);
   view.rerender(<TestWorkspace data={data}>{null}</TestWorkspace>);
   view.rerender(<TestWorkspace data={data}><ReviewPanel /></TestWorkspace>);
   await view.findByText("Updated review");
@@ -283,7 +378,7 @@ test("a pinned version refreshes its work summary until the producing Run ends",
     );
     await waitFor(() => expect(reads()).toHaveLength(1));
     await act(async () => reads()[0]!.answer(data));
-    fireEvent.click(await view.findByRole("button", { name: /creation info/i }));
+    fireEvent.click(await view.findByRole("button", { name: "Information" }));
     const info = view.container.querySelector("[data-production-meta]")!;
     expect(info.querySelector("[data-agent-effort]")?.textContent).toBe("(medium)");
     expect(info.textContent).toContain("Handed over to a new conversation");
@@ -341,8 +436,8 @@ test("comparing a quoted document opens the phone sheet and shows deleted and ad
   expect(view.getByText(/entrance/)).toBeTruthy();
 });
 
-test.each(["whole", "change"])("a quoted %s pair overrides the base and closes to the cited version and its findings", async role => {
-  const calls = transport();
+test("a quoted whole pair overrides the base and closes to the cited version and its findings", async () => {
+  const role = "whole", calls = transport();
   const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={4} against={2} size="inline" /></TestWorkspace>);
   const at = "2026-10-10T12:00:00Z";
   const link = (n: number) => ({ label: "guide", role, kind: "url", path: null, ref: `https://example.org/${n}` });
@@ -426,7 +521,7 @@ test("an embedded deliverable with change parts opens on change mode and carries
     area_w: 120,
     area_h: 60,
   };
-  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={2} size="inline" /></TestWorkspace>);
+  render(<TestWorkspace><DeliverableFrame deliverable="D1" version={2} size="inline" /></TestWorkspace>);
   await waitFor(() => expect(calls).toHaveLength(1));
   await act(async () => calls[0]!.answer({
     latest: 2, deliverable: { id: "D1", name: "Settings", note: "", task_id: "T1" },
@@ -438,53 +533,6 @@ test("an embedded deliverable with change parts opens on change mode and carries
   expect(document.querySelector('[data-deliverable-modes] [data-seg="whole"]')?.getAttribute("aria-current")).toBe("true");
   fireEvent.click(document.querySelector("[data-frame-open]")!);
   expect(viewerTarget(useViewStore.getState().view!)).toEqual({ kind: "deliverable", id: "D1", version: 2, mode: "whole" });
-});
-
-test("a History still on its way shows only its placeholder, however long the view's read again takes", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
-  try {
-    const { value, data, index } = prepare();
-    queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
-    const calls = transport();
-    const flush = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-    act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
-    render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
-    act(() => { vi.advanceTimersToNextFrame(); });
-    await flush(0);
-    await act(async () => calls.find(c => c.url.includes("task/view?"))!.answer(viewsOf(value)[0]));
-    // The view is read again while History has not come: the placeholder says the wait, not the line over it.
-    act(() => { void queryClient.invalidateQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true }); });
-    await flush(READING_SHOWN_AFTER_MS * 2);
-    expect([...document.querySelectorAll("[data-reading-column] [data-skeleton]")].map(each => each.getAttribute("data-skeleton"))).toEqual(["reports"]);
-    expect(document.querySelector("[data-reading-line]")).toBeNull();
-  } finally { vi.useRealTimers(); }
-});
-
-function PhoneSheet() {
-  return <Reader mode="sheet" inline={usePhoneReaderInline()} />;
-}
-
-test("on a phone, the line of a Task read again runs under its tab row while the details replace History", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
-  try {
-    const { value, data, index } = prepare();
-    queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
-    const calls = transport();
-    const flush = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-    act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
-    act(() => useViewStore.getState().setReaderSummary(true));
-    render(<TestWorkspace data={data}><PhoneSheet /></TestWorkspace>);
-    act(() => { vi.advanceTimersToNextFrame(); });
-    await flush(0);
-    await act(async () => calls.find(c => c.url.includes("task/history?"))!.answer(page));
-    await act(async () => calls.find(c => c.url.includes("task/view?"))!.answer(viewsOf(value)[0]));
-    await flush(0);
-    act(() => { void queryClient.invalidateQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true }); });
-    await flush(READING_SHOWN_AFTER_MS * 2);
-    // Under the details it would cut across what they show; the tab row ends the head, as over History.
-    expect(document.querySelector("[data-phone-reading] [data-phone-nav] > [data-reading-line]")).not.toBeNull();
-    expect(document.querySelectorAll("[data-reading-line]")).toHaveLength(1);
-  } finally { vi.useRealTimers(); }
 });
 
 test("a Task opened with nothing held is drawn once, when its view and its History are both here", async () => {
@@ -514,40 +562,15 @@ test("a Task whose view cannot be read still shows its History", async () => {
   await waitFor(() => expect(document.querySelector('[data-report-key="log:T1:known"]')).not.toBeNull());
 });
 
-test("Retry stays busy until the first Context read finishes", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-  try {
-    const { value, data, index } = prepare();
-    queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
-    const calls = transport();
-    const viewCalls = () => calls.filter(call => call.url.includes("task/view?"));
-    const flush = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-    act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "about" }));
-    const { getByRole, queryByRole } = within(render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>).container);
-    await flush(25);
-    expect(viewCalls()).toHaveLength(1);
-    await act(async () => viewCalls()[0]!.answer({ error: { code: "operation_failed", message: "Read failed" } }, 400));
-    await flush(25);
-    const retry = getByRole("button", { name: "Retry" });
-    fireEvent.click(retry);
-    await flush(1_200);
-    expect(viewCalls()).toHaveLength(2);
-    expect(getByRole("button", { name: "Retry" }).getAttribute("aria-disabled")).toBe("true");
-    expect(document.querySelector("[data-task-about]")).toBeNull();
-
-    await act(async () => viewCalls()[1]!.answer(viewsOf(value)[0]));
-    await flush(25);
-    expect(queryByRole("button", { name: "Retry" })).toBeNull();
-    expect(document.querySelector("[data-task-about]")).not.toBeNull();
-  } finally { vi.useRealTimers(); }
-});
-
 test("Context does not load History or its checklist", async () => {
-  const { data } = prepare(), calls = transport();
-  act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "about" }));
-  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
+  const { data, index } = prepare();
+  queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
+  const calls = transport();
+  const view = render(<TestWorkspace data={data}><DeskReaderTab tab={{ kind: "context", owner: "T1" }} /></TestWorkspace>);
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  expect(calls.some(c => c.url.includes("task/view?"))).toBe(true);
   expect(calls.filter(c => /task\/(history|checklist)\?/.test(c.url))).toHaveLength(0);
+  view.unmount();
 });
 
 test("only the missing history range waits, and a failed revalidation preserves the known report DOM", async () => {

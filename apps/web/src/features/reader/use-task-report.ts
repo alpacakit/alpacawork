@@ -74,7 +74,7 @@ export function useTaskReportTarget(opening: ReportOpening, card: ReaderCard | n
   // Done's own attempt: an approval sent for this very version, apart from other reports on the task and earlier versions.
   const completion = entry?.draft?.choice === 'approve' && (entry.payload as { expectedTaskHash?: unknown }).expectedTaskHash === target.facts.hash
     ? intentStatus(entry) : null;
-  const submit = (choice: StateChoice, words: { title?: string; description?: string } = {}): ReportSubmission => {
+  const submit = (choice: StateChoice, memo?: string): ReportSubmission => {
     const reject = (reason: ApiError): ReportSubmission => { notify.failure(reason, { about: 'task report' }); return { admission: 'rejected', reason }; };
     if (!selectable || card && onScreen(card, task.id) && readerActionsHeld())
       return reject(new ApiError('Check the saved operation or browser storage before sending', 'unavailable', 'check'));
@@ -88,7 +88,7 @@ export function useTaskReportTarget(opening: ReportOpening, card: ReaderCard | n
       if (!sameReadSession(client, boundary) || !canSendWrites(basis) || !row
         || !sameTaskReportTarget(target, taskReportTarget(rowTask(row), readerPeopleFor(client, basis.root, task.id))))
         throw new ApiError(() => i18n.t('forms:reportForm.chooseAgain'), 'conflict', 'reread');
-      input = reportRequest(target, choice, words);
+      input = reportRequest(target, choice, memo);
     } catch (error) {
       return reject(error instanceof ApiError ? error : new ApiError(String(error), 'invalid_input', 'fix'));
     }
@@ -96,8 +96,7 @@ export function useTaskReportTarget(opening: ReportOpening, card: ReaderCard | n
     try { result = sendDirectIntent(client, key, { path: 'decision' in input ? 'task/decide' : 'task/report', response: 'task', label: task.title },
       () => input, basis, {
         reader: { ...readerTurn(task), title: task.title, answer, recovery: choice === 'unhold' ? 'restore' : answer! },
-        // The person's own words only: a form restored from it knows which fields they wrote.
-        draft: { choice, ...words.title !== undefined && { title: words.title }, ...words.description !== undefined && { description: words.description } },
+        draft: { choice, ...(memo !== undefined && { description: memo }) },
         admitted: record => {
           operationId = record.operationId;
           // The row's icon turns the same arc as for a sent instruction until the new state shows (sent-mark.ts).

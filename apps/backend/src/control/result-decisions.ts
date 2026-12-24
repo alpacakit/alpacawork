@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { currentReview, isReviewMark } from '@alpacawork/contract';
+import { currentReview, isReviewMark, isSeatContinuation } from '@alpacawork/contract';
 import { ANSWER_DECISIONS, ANSWER_DECISION_GUIDE } from '@alpacawork/contract/inputs';
 import { compareRunIds, runIdOf, runNumber } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
@@ -104,13 +104,16 @@ function previousResult(tx: ControlTx, context: DecisionContext, input: Extract<
   if (!report) return undefined;
   const subject = subjectOf(tx, report);
   const ownerRun = subject.subjectRun === null ? null : tx.runs.get(subject.subjectRun);
-  // A return continuation is the task's own Run. Its earlier caller leads to the instruction it continued.
+  // A seat's continuation follows its caller back to the instruction it continued.
   let requesting = ownerRun;
-  while (requesting?.caller && tx.runs.get(requesting.caller.run)?.task === task.id &&
-      tx.runs.getRequest(requesting.requestId)?.purpose === 'return_continuation')
-    requesting = tx.runs.get(requesting.caller.run);
+  let request = requesting && tx.runs.getRequest(requesting.requestId);
+  while (requesting?.caller && request && isSeatContinuation(request.purpose)) {
+    const caller = tx.runs.get(requesting.caller.run);
+    if (caller?.task !== task.id) break;
+    requesting = caller;
+    request = tx.runs.getRequest(caller.requestId);
+  }
   const callerTask = requesting?.caller ? tx.runs.get(requesting.caller.run)?.task ?? null : null;
-  const request = requesting && tx.runs.getRequest(requesting.requestId);
   const fromSeat = actor.kind === 'placement' ? callerTask === seat : request?.author.kind !== 'placement';
   // A user's review can receive an ordinary instruction without a verdict on its submission.
   const reviewing = input.origin === 'request' && speaksForUser(actor) && currentReview(task.meta) === report;
@@ -170,7 +173,7 @@ export function recordResultDecision(tx: ControlTx, context: DecisionContext, in
       options = input.options;
       const result = previousResult(tx, context, input, seat);
       const adviseCompletion = origin === 'standalone' && speaksForUser(actor) && options.decision === 'adopted' && hasOpenUserQuestion(task.meta.log);
-      if (options.result !== undefined) assertDecisionTarget(db, options.result, result?.subject, adviseCompletion);
+      if (options.result !== undefined) assertDecisionTarget(db, task.id, options.result, result?.subject, adviseCompletion);
       if (!result || alreadyDecided(db, task.id, result.subject, kind, seat)) {
         if (origin === 'standalone' || options.result !== undefined) throw unavailableResult(options.result, adviseCompletion);
         return undefined;
@@ -184,7 +187,7 @@ export function recordResultDecision(tx: ControlTx, context: DecisionContext, in
       subject = result.subject;
     }
   }
-  if (origin === 'answer' && options.result !== undefined) assertDecisionTarget(db, options.result, subject);
+  if (origin === 'answer' && options.result !== undefined) assertDecisionTarget(db, task.id, options.result, subject);
   if (!options.decision || !subject) return undefined;
   if (actor.kind === 'placement' && (!acting || !seat || acting.placementId !== actor.placementId))
     throw new Error('An agent decision needs its authorized Run and placement');
@@ -200,14 +203,14 @@ export function recordResultDecision(tx: ControlTx, context: DecisionContext, in
 function unavailableResult(result?: string, adviseCompletion = false) {
   const message = 'The result is absent, has changed, or has already been decided. Read the latest result.';
   return new Problem(PROBLEM_CODE.conflict, message + (adviseCompletion ? ' To close an open question and complete the task, use task report --state done.' : ''),
-    { result: result ?? null });
+    { result: result ?? null }, { reason: { kind: 'result_no_longer_open' } });
 }
 
-function assertDecisionTarget(db: DatabaseSync, named: string, subject?: Subject, adviseCompletion = false) {
+function assertDecisionTarget(db: DatabaseSync, taskId: string, named: string, subject?: Subject, adviseCompletion = false) {
   if (subject && (named === subject.subjectLog || named === subject.question)) return;
   if (named === subject?.subjectRun && (subject.subjectLog === null || db.prepare(`SELECT count(*) AS n FROM task_log
-    WHERE kind='reported' AND json_extract(entry,'$.runId')=? AND (json_extract(entry,'$.toState')='done' OR
-    json_extract(entry,'$.stage.action')='report_done')`).get(named)?.n === 1)) return;
+    WHERE task_id=(SELECT id FROM tasks WHERE external_id=?) AND kind='reported' AND json_extract(entry,'$.runId')=? AND (json_extract(entry,'$.toState')='done' OR
+    json_extract(entry,'$.stage.action')='report_done')`).get(taskId, named)?.n === 1)) return;
   const returned = db.prepare('SELECT request_id,cause_log_id,boundary_run_id FROM returns WHERE id=?').get(named);
   if (subject && returned && (subject.subjectLog !== null && returned.cause_log_id === subject.subjectLog ||
     subject.subjectLog === null && subject.subjectRun !== null && returned.boundary_run_id === runNumber(subject.subjectRun))) return;

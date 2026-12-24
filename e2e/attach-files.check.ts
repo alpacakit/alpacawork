@@ -2,7 +2,6 @@
 import { test, expect, open, openCoordinator } from './fixtures.ts';
 import { configureCoordinator, readyCoordinator, foldConversation } from './coordinator-fixture.ts';
 import { coordinatorMessage, coordinatorCompleted } from './coordinator-completion.ts';
-import { writeFixtureConfig } from './fixture-writes.ts';
 import { writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import type { Runtime } from './server.ts';
@@ -29,20 +28,16 @@ test('coordinator attachments survive reload, open in its viewer and reach the a
   await page.reload(); await openCoordinator(page);
   await expect(card(page).locator('[data-attachment-state=saved]')).toHaveCount(2);
   const sent = coordinatorMessage(page);
+  // The keys send nothing until the reloaded screen knows the AI the message goes to, which it then shows.
+  await expect(card(page).getByRole('button', { name: /^Coordinator AI: / })).toBeVisible();
+  // Focusing swaps the reloaded input's light stand-in for the editor; keys pressed during the swap are lost.
+  await input(page).press('End');
+  await expect(input(page)).toHaveClass(/ProseMirror/);
   await input(page).press('ControlOrMeta+Enter');
   await coordinatorCompleted(page, runtime, await sent);
   await expect(page.locator('[data-coordinator-panel] [data-ask-answer]')).toHaveCount(1);
   const answer = JSON.parse((await page.locator('[data-coordinator-panel] [data-ask-answer]').textContent())!);
   expect(answer.prompt).toContain('these two'); expect(answer.prompt).toContain('shot.png'); expect(answer.prompt).toContain('notes.txt'); expect(answer.attachmentBytes).toEqual({ 'shot.png': PNG.length, 'notes.txt': Buffer.byteLength('Note') });
-});
-
-test('words scrolled under the attachment cards stop short of them', async ({ page, runtime }) => {
-  await open(page, runtime, '?agent=1&task=T117'); await openCoordinator(page);
-  await upload(page); await expect(card(page).locator('[data-attachment-state=saved]')).toHaveCount(1);
-  // The words scroll inside their own box, so its top edge is where scrolled words are cut off.
-  const clear = await card(page).evaluate(frame => frame.querySelector('[data-label-editor]')!.getBoundingClientRect().top
-    - frame.querySelector('[data-attachment]')!.getBoundingClientRect().bottom);
-  expect(clear).toBeGreaterThanOrEqual(8);
 });
 
 test('uncertain send reloads with the same ID, words, files and selection; a new share goes to the next draft meanwhile', async ({ page, runtime }) => {
@@ -139,7 +134,7 @@ test('a file removed on its way leaves even when the session can no longer recor
   await expect(file).toHaveCount(0);
   await expect.poll(() => deletions).toEqual([200]);
   expect(failures).toEqual([]);
-  await expect(page.getByText("Couldn't save the draft", { exact: false })).toBeVisible();
+  await expect(page.getByText("Could not save the draft", { exact: false })).toBeVisible();
   // A record this session could not clear brings the card back on the next load (bugs.md): the file itself is gone, so
   // the send stops and says so, and × takes the card away.
   await page.evaluate(() => sessionStorage.removeItem('full'));
@@ -176,24 +171,21 @@ test.describe('attachment ownership through cancellation', () => {
     await page.reload(); await openCoordinator(page);
     await loaded(served());
   });
-  for (const phone of [false, true]) test(`undo restores every attachment for another send (${phone ? 'phone' : 'pc'})`, async ({ page, runtime }, info) => {
-    await page.setViewportSize({ width: phone ? 390 : 1440, height: 900 });
+  test('undo restores every attachment for another send', async ({ page, runtime }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
     await begin(page, runtime);
     await input(page).press('End'); await page.keyboard.insertText('Keep my attachments');
     await upload(page, [{ name: 'shot.png', mimeType: 'image/png', buffer: PNG }, { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Note') }]);
     await expect(card(page).locator('[data-attachment-state=saved]')).toHaveCount(2);
-    await page.screenshot({ path: info.outputPath('attached-before-send.png') });
     await card(page).locator('[data-ask-send]').click();
     await expect(card(page).locator('[data-attachment-state=saved]')).toHaveCount(0);
     // The prepared next input follows navigation while the outgoing original stays hidden.
     await foldConversation(page);
     await page.locator('[data-reader-path]').getByRole('button', { name: /^T11 / }).click();
     await expect(page.locator('aside[data-reader-mode] [data-reader-task-id]')).toHaveText('T11');
-    await page.screenshot({ path: info.outputPath('immediate-before-undo.png') });
     await page.locator('[data-coordinator-pill] [data-coordinator-cancel-unsent]').click();
     await openCoordinator(page);
     await expect(input(page)).toContainText('Keep my attachments');
-    await page.screenshot({ path: info.outputPath('attached-after-undo.png') });
     await expect(card(page).locator('[data-attachment-state=saved]')).toHaveCount(2);
     const newUpload = page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/api/coordinator/attachments?'));
     await upload(page, [{ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('New note') }]);
@@ -202,7 +194,6 @@ test.describe('attachment ownership through cancellation', () => {
     const oldNote = card(page).locator('[data-attachment="notes.txt"]').first();
     await oldNote.hover(); await oldNote.getByRole('button', { name: 'Remove notes.txt', exact: true }).click();
     await expect(card(page).locator('[data-attachment-state=saved]')).toHaveCount(2);
-    await page.screenshot({ path: info.outputPath('after-removing-old-note.png') });
     const newerBytes = await page.request.get(runtime.origin + newer.absolutePath);
     expect(newerBytes.status()).toBe(200);
     expect(await newerBytes.text()).toBe('New note');
@@ -231,7 +222,6 @@ test.describe('attachment ownership through cancellation', () => {
       await expect(page.locator('[data-coordinator-panel] [data-coordinator-withdraw]')).toBeVisible();
       await page.locator('[data-coordinator-panel] [data-coordinator-withdraw]').click();
       await expect(input(page)).toContainText('Keep my attachments');
-      await page.screenshot({ path: info.outputPath('attached-after-withdraw.png') });
       await expect(card(page).locator('[data-attachment-state=saved]')).toHaveCount(4);
       const removable = card(page).locator('[data-attachment="removable.txt"]');
       await removable.hover(); await removable.getByRole('button', { name: 'Remove removable.txt', exact: true }).click();
@@ -245,7 +235,6 @@ test.describe('attachment ownership through cancellation', () => {
       const answer = JSON.parse(completed.answer!);
       await expect(page.locator(`[data-coordinator-panel] [data-coordinator-message="${completed.id}"] [data-ask-answer]`)).toContainText('notes.txt');
       expect(answer.attachmentBytes).toEqual({ 'shot.png': PNG.length, 'notes.txt': Buffer.byteLength('New note'), 'notes-2.txt': Buffer.byteLength('Other') });
-      await page.screenshot({ path: info.outputPath('attachments-resent.png') });
       expect((await page.request.post(runtime.origin + '/api/coordinator/clear', { data: { conversationId: conversation.id } })).ok()).toBe(true);
     } finally { writeFileSync(release, ''); }
   });

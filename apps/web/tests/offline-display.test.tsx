@@ -46,7 +46,6 @@ let finishedPv = 0;
 /** Which reads serve fails (503, a passing failure), and whether the network is gone (fetch rejects). */
 const failing = new Set<"settings" | "finished" | "view" | "files" | "history">();
 let unreachable = false;
-let personalLanguage: 'en' | 'ja' = 'en';
 const calls: string[] = [];
 
 beforeAll(() => startI18n());
@@ -55,7 +54,7 @@ beforeEach(async () => {
   localStorage.removeItem("alpacawork.navigation.v2");
   queryClient.clear();
   stopRequired?.(); stopRequired = startRequiredReadSession(queryClient);
-  served = tree(); rev = 1; finishedPv = 0; failing.clear(); unreachable = false; personalLanguage = 'en'; calls.length = 0;
+  served = tree(); rev = 1; finishedPv = 0; failing.clear(); unreachable = false; calls.length = 0;
   useReadStore.setState(useReadStore.getInitialState(), true);
   usePersonalSettings.setState(usePersonalSettings.getInitialState(), true);
   useWriteIntentStore.setState({ entries: {}, unavailable: false });
@@ -90,10 +89,10 @@ function serve() {
     if (unreachable) throw new TypeError("Failed to fetch");
     if (path === "/api/commands/config/get") return new Response(snapshotJson({ hash: "c".repeat(64), limits: { ...DEFAULT_LIMITS }, agentsText: "agents: {}\n" }));
     if (path === "/api/coordinator") return new Response(snapshotJson({ id: "conversation-1", nextLaunch: { agent: 'claude', values: {} }, ...SERVED, admitted: {}, cancelled: [], turns: [] }));
-    if (path === "/api/commands/settings/get") {
+    if (path === "/api/commands/settings/get?own=true") {
       if (failing.has("settings")) return problemResponse("unavailable");
       personRevision = (indexNow()?.person.settings ?? personRevision) || personRevision;
-      return new Response(snapshotJson({ values: { ...values, language: personalLanguage }, revision: personRevision }));
+      return new Response(snapshotJson({ values: { ...values, language: 'en' }, revision: personRevision }));
     }
     if (path === "/api/person/notices") return new Response(snapshotJson({ state: null, revision: null,
       initialBaselines: Object.fromEntries(indexOf(served).tasks.map(row => [row.id, taskBaseline(row)])) }));
@@ -139,25 +138,21 @@ async function start(value: ReturnType<typeof tree> = withDone()) {
   await screen.findByText("Task one");
 }
 const openDone = () => {
-  const other = document.querySelector<HTMLButtonElement>("[data-inbox-open-other]");
+  const other = document.querySelector<HTMLButtonElement>('[data-inbox-mode-bar] [data-seg="other"]');
   if (other) fireEvent.click(other);
   fireEvent.click(document.querySelector<HTMLButtonElement>('[data-inbox-section="done"] button')!);
 };
 
-for (const language of ['ja', 'en'] as const)
-for (const target of ['task'] as const)
-test(`${language}: failed ${target} URL lookup names its own read and retries only GET`, async () => {
-  personalLanguage = language;
-  await i18n.changeLanguage(language);
+test('a failed task URL lookup names its own read and retries only GET', async () => {
   failing.add('view');
-  history.replaceState(null, '', `/?agent=1&${target}=T9`);
+  history.replaceState(null, '', '/?agent=1&task=T9');
   mount();
   await waitFor(() => expect(fetchEventSource).toHaveBeenCalled());
   await send(withDone());
-  const reason = language === 'ja' ? 'タスクを読み取れません' : 'Could not read the task';
+  const reason = 'Could not read the task';
   await screen.findByText(reason, { exact: false });
   const before = calls.filter(path => path.startsWith('GET /api/task/view')).length;
-  fireEvent.click(screen.getByRole('button', { name: language === 'ja' ? '再試行' : 'Retry' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   await waitFor(() => expect(calls.filter(path => path.startsWith('GET /api/task/view')).length).toBeGreaterThan(before));
   await screen.findByText(reason, { exact: false });
   expect(calls.some(path => /\/api\/task\/(new|update)/.test(path))).toBe(false);

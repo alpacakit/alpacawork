@@ -1,6 +1,7 @@
-import { TURNS_READ_MAX, analysisTurnTextSchema, taskChecklistTimelineSchema, taskChecklistViewSchema, taskRunStatsSchema, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
+import { TURNS_READ_MAX, analysisTurnTextSchema, taskChecklistTimelineSchema, taskChecklistViewSchema, taskRunStatsSchema, taskTurnIndexSchema, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
+import type { ProjectedIndexDTO } from '@alpacawork/contract/control';
 import { useEffect, useRef } from 'react';
-import { queryOptions, type UseQueryResult } from '@tanstack/react-query';
+import { infiniteQueryOptions, queryOptions, type UseQueryResult } from '@tanstack/react-query';
 import { ApiError } from './client';
 import { useConnection } from './connection';
 import type { z } from 'zod';
@@ -35,7 +36,23 @@ function flush(task: string) {
 /** Read when nothing is held, and then only as its reader says it is behind (useKeptUp): what is held stands until the answer is here. */
 const HELD = { staleTime: 'static' } as const;
 
+/** The version of a Task's History the list asks for: what its turn index is read for. */
+export const historyVersion = (index: Pick<ProjectedIndexDTO, 'generation' | 'requiredPv'>, task: string) => `${index.generation}:${index.requiredPv.history[task] ?? 0}`;
+
 export const turnResources = {
+  index: (root: string, task: string, version: string, include?: string) => infiniteQueryOptions({
+    queryKey: ['history-turn-index', root, task] as const,
+    initialPageParam: null as number | null,
+    queryFn: async ({ pageParam, signal }) => {
+      const params = new URLSearchParams({ task });
+      if (pageParam !== null) params.set('before', String(pageParam));
+      if (include) params.set('include', include);
+      const page = await api.request(`task/turn-index?${params}`, taskTurnIndexSchema, signal);
+      return { ...page, of: version, ...(include ? { included: include } : {}) };
+    },
+    getNextPageParam: page => page.nextBefore,
+    ...HELD, retry: false,
+  }),
   /**
    * The work of one turn, which says its own version: a turn that ended is read once, and one still going is read again
    * only when History says another version. What did not change in it stays the object it was. null: it is gone. Kept as
@@ -60,10 +77,11 @@ export const turnResources = {
     ...HELD, retry: false,
   }),
   /** The Task's checklist with every result, read again for each version History says it has. */
-  checklist: (root: string, task: string, last: string) => queryOptions({
+  checklist: (root: string, task: string, last: string | undefined) => queryOptions({
     queryKey: ['history-checklist', root, task] as const,
     queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, async (): Promise<z.infer<typeof heldChecklistSchema>> =>
-      ({ of: last, checklist: await api.request(`task/checklist?${new URLSearchParams({ task })}`, taskChecklistViewSchema, signal) })),
+      ({ of: last ?? '', checklist: await api.request(`task/checklist?${new URLSearchParams({ task })}`, taskChecklistViewSchema, signal) })),
+    enabled: last !== undefined,
     ...HELD, retry: false,
   }),
   /** On-demand recorded timeline around one opened checklist item; refetches when reopened or when checklist updates. */

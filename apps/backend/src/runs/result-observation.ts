@@ -4,6 +4,7 @@ import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
 import { join } from 'node:path';
 import { digestBytes, publishImmutable } from '@alpacawork/core';
 import { type TokenCounters } from '@alpacawork/contract/run';
+import type { ResumeEvidence } from '@alpacawork/contract';
 import type { RunAvailability } from '@alpacawork/contract/run-failure';
 import { failureAvailability } from './error-cause.js';
 import type { CompactionOutcome, ResultObservation } from '@alpacawork/contract/run-protocol';
@@ -11,7 +12,8 @@ import type { EventJournal } from './execution-files.js';
 import type { InputReceipt } from './input.js';
 import type { AdapterObservation } from '../agents/adapters/types.js';
 import type { AgentExit, ReaderResult } from './readers/result.js';
-export type Outcome = ReaderResult | { state: 'cancelled'; reason: 'stopped' } | { state: 'failed'; reason: 'launch' | 'timeout' };
+export type Outcome = ReaderResult | { state: 'cancelled'; reason: 'stopped' } | { state: 'failed'; reason: 'launch' | 'timeout' } |
+  { state: 'needs_review'; reason: null };
 type FinalResult = { state: 'present'; text: string } | { state: 'missing' | 'too_large' | 'unreadable'; text: null };
 /** How an agent ended, as `readEnd` read it and as a completed event carries it. */
 export type EndObservation = { outcome: Outcome; finalResult: FinalResult; session: string | null;
@@ -19,6 +21,7 @@ export type EndObservation = { outcome: Outcome; finalResult: FinalResult; sessi
   availability?: RunAvailability;
   /** The agent failed with no tool call cut off: the request may go to the next AI. */
   handoffSafe?: true;
+  resumeEvidence?: ResumeEvidence;
   usageEvidence?: RunUsageEvidence;
   measuredUsage: { scope: 'conversation' | 'run'; counters: TokenCounters } | null; exit: AgentExit | null;
   /** What the agent said of the compaction its launch asked for. */
@@ -67,7 +70,7 @@ export function publishCompletion(journal: EventJournal, end: EndObservation): v
   }
   journal.append('completed', { outcome: { state: end.outcome.state, reason: end.outcome.state === 'succeeded' ? null : end.outcome.reason },
     session: end.session, measuredUsage: end.measuredUsage, usageEvidence, availability: end.availability, handoffSafe: end.handoffSafe, exit: end.exit, result,
-    compaction: end.compaction });
+    compaction: end.compaction, resumeEvidence: end.resumeEvidence });
 }
 export type ProcessCleanupOutcome = 'contained' | 'uncontained' | 'uncontained_residual';
 /**
@@ -79,7 +82,7 @@ export function readEnd(ended: { outcome: Outcome;
   /** Whether alpacawork stopped the agent while it was running (a stop, timeout or command limit), not post-exit cleanup. */
   interrupted?: boolean;
   /** Whether post-exit cleanup isolated the whole Run (`contained`) or only its process group (`uncontained` / `uncontained_residual`). */
-  processCleanup?: ProcessCleanupOutcome }): EndObservation {
+  processCleanup?: ProcessCleanupOutcome; residualProcesses?: boolean }): EndObservation {
   let { outcome } = ended;
   const observed = ended.observed.outcome;
   let finalResult: FinalResult = absentResult(observed);
@@ -98,9 +101,17 @@ export function readEnd(ended: { outcome: Outcome;
   // the Run finished its work. A process killed by a signal alpacawork did not send is still the AI's own end; a Run whose
   // manager was lost (no exit seen) is not handed over.
   const handoffSafe = agentFailed && !ended.interrupted && processesSettled && ended.exit !== null &&
-    ended.observed.toolsSettled === true && ended.observed.turnCompleted === false;
+    ended.observed.toolsSettled === true && ended.observed.turnCompleted === false && ended.observed.answered !== true;
   return { outcome, finalResult, session: ended.observed.session, availability, usageEvidence: ended.observed.usageEvidence,
     ...(handoffSafe ? { handoffSafe: true as const } : {}),
+    ...(agentFailed && ended.observed.timedLimit && {
+      resumeEvidence: {
+        limit: ended.observed.timedLimit,
+        identity: ended.observed.identity ?? null,
+        answered: ended.observed.answered !== false || ended.observed.turnCompleted !== false,
+        cleanExit: handoffSafe && ended.exit?.signal === null && ended.processCleanup !== undefined && !ended.residualProcesses,
+      },
+    }),
     measuredUsage: ended.measured && outcome.state !== 'needs_review' ? ended.observed.usage : null, exit: ended.exit,
     compaction: ended.observed.compaction };
 }

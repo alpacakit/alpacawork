@@ -1,16 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useComposedRefs } from "radix-ui/internal";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { PhoneSheet } from "@/features/coordinator/PhoneSheet";
-import { keepFocusInside } from "@/features/reader/TaskSheet";
-import { useScreenHeight } from "@/components/ui/bottom-sheet";
+import { useScreenHeight, useSheetDeparture } from "@/components/ui/bottom-sheet";
 import { defineLazyModule, LazyFailureView, useLazyModule } from "@/lib/lazy-surface";
 import { giveFocusBack, openerChain } from "@/lib/focus-return";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
-import type { ReaderMode } from "@/features/reader/Reader";
 import { closeAnalysisLayer } from "@/state/history-step";
 import { storedReaderAddress, useViewStore } from "@/state/view-store";
 import { CardPreview, CardSkeleton } from "./CardPreview";
@@ -18,7 +17,7 @@ import { useCardReads } from "./data";
 import { listTitle } from "./lists";
 import { AnalysisReadVisibility } from "./live";
 import { PointerTip } from "./parts";
-import { analysisSurfaces, type AnalysisPlace } from "./place";
+import { analysisSurfaces, analysisValues, type AnalysisPlace } from "./place";
 
 const closeLayers = () => closeAnalysisLayer(0);
 
@@ -35,23 +34,28 @@ function CardLayer({ place, project, part, waitFrom }: {
     : <CardPreview><CardSkeleton waitFrom={waitFrom} /></CardPreview>;
 }
 
-/**
- * What a number opens: the list of the tasks behind it; or the share card. A task opened from the list is the reader over
- * the face (the same window as on the list of tasks), and the list waits under it, out of sight, until the reader closes.
- * The face column hosts the window on desktop. On a phone the list and card open in sheets.
- */
-export function AnalysisLayers({ place, project, days, mode, windowHost, windowOverlay = false }: {
-  place: AnalysisPlace; project: string | null; days: { from: string; to: string } | null; mode: ReaderMode;
-  windowHost?: Element | null; windowOverlay?: boolean;
+const layerOf = (place: AnalysisPlace) => place.card ? "card" : place.drill ? "drill" : place.check ? "check" : "list";
+
+export function AnalysisLayerPane({ place, project }: { place: AnalysisPlace; project: string | null }) {
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  const content = useLazyModule(layersModule);
+  const kind = layerOf(place);
+  const placeKey = JSON.stringify(analysisValues(place));
+  useLayoutEffect(() => { if (root) root.scrollTop = 0; }, [root, placeKey]);
+  return <div ref={useComposedRefs<HTMLDivElement>(setRoot, measureScrollGutter)} data-analysis-layer={kind}
+    className="pane-side min-h-0 flex-1 overflow-auto pt-4 scroll-gutter">
+    <PointerTip root={root} />
+    <LayerBody place={place} project={project} days={null} content={content} />
+  </div>;
+}
+
+/** On narrow screens the selected analysis layer opens over the charts. */
+export function AnalysisLayers({ place, project, days }: {
+  place: AnalysisPlace; project: string | null; days: { from: string; to: string } | null;
 }) {
   const { t } = useTranslation("analysis");
-  const narrow = mode === "sheet";
-  const embedded = mode === "embedded";
-  const top = place.card ? "card" : place.drill ? "drill" : place.check ? "check" : "list";
+  const top = layerOf(place);
   const cardOpen = top === "card";
-  const phoneCard = narrow && cardOpen;
-  const dockedInStage = embedded && !windowOverlay;
-  const overlayInStage = embedded && windowOverlay;
   const room = Math.round(useScreenHeight() * 0.88);
   const surface = useRef<HTMLElement | null>(null);
   const [surfaceBox, setSurfaceBox] = useState<HTMLElement | null>(null);
@@ -72,6 +76,7 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
       if (!surfaces.includes(key)) positions.current.delete(key);
     }
   }, [surfaces]);
+  const layerRef = useComposedRefs(setLayerScroll, measureScrollGutter);
   const open = depth > 0;
   const closeAt = depth - 1;
   const closeTopLayer = useCallback(() => closeAnalysisLayer(closeAt), [closeAt]);
@@ -85,13 +90,9 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
   }, [open, reading, closeTopLayer]);
   // A layer that opens takes the focus on its first control; back from a task to its list, the reader gives the focus
   // back to the row that opened it (its returnTo), as every window gives the focus back to what opened it.
-  const rendered = open && (!embedded || !!windowHost);
-  const shown = useRef(false);
   useEffect(() => {
-    const first = !shown.current;
-    shown.current = rendered;
-    if (rendered && (first || !dockedInStage)) surface.current?.querySelector<HTMLElement>("[data-layer-focus]")?.focus({ preventScroll: true });
-  }, [top, rendered, dockedInStage]);
+    if (open) surface.current?.querySelector<HTMLElement>("[data-layer-focus]")?.focus({ preventScroll: true });
+  }, [top, open]);
   // As every window does: what had the focus when the first layer opened gets it back when the last one closes (a
   // chart and its legend give it back to themselves, ChartGroup).
   const opener = useRef<Element[]>([]);
@@ -105,38 +106,39 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
   const label = place.card ? t("card.make") : place.drill ? t(`overview.source.${place.drill.source}`)
     : place.check ? t("overview.checkDetail") : place.list ? listTitle(place.list) : "";
   const contents = <>
-      <div className={cn("flex min-h-12 items-center gap-2 pt-3.5 pe-3 pb-1.5 ps-6", narrow && "pt-4.5 pe-2 ps-4")}>
-        <span className="me-auto" />
-        <Button variant="ghost" size="icon" aria-label={t("list.close")} title={t("list.close")} data-layer-focus
+      <div className="flex min-h-12 items-center justify-end pt-4 pe-2 pb-2">
+        <Button variant="quiet" size="icon" aria-label={t("list.close")} title={t("list.close")} data-layer-focus
           onClick={closeTopLayer}><Icon name="close" /></Button>
       </div>
-      {/* The card keeps the scrollbar's room from the start, so the picture standing in place while its controls load
-          keeps its width when they arrive taller than the window and bring the bar. */}
-      <div key={top} ref={setLayerScroll} data-analysis-layer={top}
-        className={cn("min-h-0 flex-1 overflow-auto px-6 narrow:px-4", cardOpen && "[scrollbar-gutter:stable]")}>
+      <div key={top} ref={layerRef} data-analysis-layer={top}
+        className="min-h-0 flex-1 overflow-auto scroll-gutter">
         <AnalysisReadVisibility value={!reading}>
           <LayerBody place={place} project={project} days={days} content={content} />
         </AnalysisReadVisibility>
       </div>
   </>;
   // Under the reader the layers keep their place (and the list its scroll), out of sight and reach.
-  const layer = <div className={reading ? "hidden" : "contents"}>
+  return <div className={reading ? "hidden" : "contents"}>
     <PointerTip root={surfaceBox} />
-    {phoneCard
+    {cardOpen
       ? <PhoneSheet ref={setSurface} role="dialog" aria-label={label} label={t("card.resize")}
           below={0} room={room} expanded onLetGo={closeLayers} store={null} first={0.82}
-          className="z-(--layer-reader) animate-sheet rounded-t-pane border-t-hairline border-lit-line bg-lit shadow-float">
+          className="pane-sheet z-(--layer-reader) animate-sheet rounded-t-surface border-t-hairline border-lit-line bg-surface shadow-float">
           {contents}
         </PhoneSheet>
-      : <aside ref={setSurface} role="dialog" data-analysis-panel={embedded ? mode : undefined} data-window={embedded ? "" : undefined} aria-label={label}
-          onKeyDown={overlayInStage ? keepFocusInside : undefined}
-          className={embedded ? "flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-lit"
-            : cn("fixed inset-x-0 bottom-0 z-(--layer-reader) flex animate-sheet flex-col border-hairline border-lit-line bg-lit shadow-float",
-              top === "list" ? "top-[18%] rounded-t-pane before:absolute before:top-1.5 before:left-1/2 before:-ms-4.5 before:h-1 before:w-9 before:rounded-xs before:bg-lit-line" : "top-0")}>
+      : <RisenAside ref={setSurface} role="dialog" aria-label={label}
+          className={cn("pane-sheet fixed inset-x-0 bottom-0 z-(--layer-reader) flex animate-sheet flex-col border-hairline border-lit-line bg-surface shadow-float",
+              top === "list" ? "top-[18%] rounded-t-surface before:absolute before:top-1.5 before:left-1/2 before:-translate-x-1/2 before:h-1 before:w-9 before:rounded-mark before:bg-lit-line" : "top-[var(--bar-h,0px)]")}>
           {contents}
-        </aside>}
+        </RisenAside>}
   </div>;
-  return embedded ? (windowHost ? createPortal(layer, windowHost) : null) : layer;
+}
+
+/** The layers' own sheet (a list, a drill-down, a check), which goes as it came. */
+function RisenAside({ ref, ...props }: ComponentProps<"aside">) {
+  const own = useRef<HTMLElement>(null);
+  useSheetDeparture(own);
+  return <aside ref={useComposedRefs<HTMLElement>(own, ref)} {...props} />;
 }
 
 function LayerBody({ place, project, days, content: { mod: part, failure, retry, reload } }: {

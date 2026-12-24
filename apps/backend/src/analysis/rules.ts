@@ -316,7 +316,7 @@ const compactLogEntry = (entry: TaskLog): AnalysisLogEntry => ({
   ...(entry.answers !== undefined ? { answers: entry.answers } : {}),
 });
 
-/** Compact per-task history facts retained by FactsCache instead of full TaskLog records. */
+/** Compact per-task history facts retained by the analysis store instead of full TaskLog records. */
 export type TaskHistorySummary = {
   readonly timeline: readonly AnalysisLogEntry[];
   readonly questions: readonly UserQuestion[];

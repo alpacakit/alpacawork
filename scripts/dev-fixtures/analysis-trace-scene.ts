@@ -16,7 +16,7 @@ import { resultDecisionSchema, type TakenReason, type TaskBaseState } from '@alp
 import { storedTaskLogSchema, type TaskActor, type TaskLog } from '@alpacawork/raw/task-log-schema';
 import { fixtureAgentSetting, inertFixtureLaunch } from '../../tests/helpers/agent-stub.ts';
 import { record } from '../../tests/runs-fixtures.ts';
-import { copyWorkspace, createOriginal, profiles, removeWorkspace } from './fixture.ts';
+import { copyWorkspace, createOriginal, profiles, removeWorkspace, stopAutomaticRequests } from './fixture.ts';
 
 const MINUTE = 60_000, DAY = 1440;
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -381,8 +381,8 @@ export function createAnalysisTraceScene(dest: string, cache?: string) {
     const configPath = join(root, 'config.yaml');
     const config = parse(readFileSync(configPath, 'utf8'));
     config.agents.codex = { ...fixtureAgentSetting('codex'), enabled: false };
-    config.limits = { ...config.limits, automatic_per_placement: 0 };
     writeFileSync(configPath, stringify(config));
+    stopAutomaticRequests(root);
 
     const now = Date.now();
     // The showcase finishes at about 16:00. Leave room after it for the latest unfinished tasks.

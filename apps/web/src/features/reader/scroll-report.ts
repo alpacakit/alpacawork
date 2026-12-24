@@ -1,4 +1,5 @@
 import { frameClock, reducedMotion } from "@/lib/motion";
+import { flushScroll } from "@/lib/scroll-hub";
 import { holdExplicitScroll, noteExplicitScroll, reserveReadingScroll } from "./reading-position";
 
 /** How fast a moved goal is caught up with (per second): a critically damped approach, soft and never overshooting. */
@@ -110,6 +111,8 @@ export function scrollReport(target: HTMLElement, block: Alignment, landed?: () 
     // Each frame is a frame later, even where frames are called with no time between them or Safari stamps them unevenly.
     const now = clock?.(time) ?? time;
     clock ??= frameClock(time);
+    // The last scroll can change the reading header's inset in the scroll hub's write phase.
+    if (Number.isFinite(stood)) flushScroll(area);
     const landedAt = landing(area, target, block, !path);
     if (landedAt === null) { stop(); return; }
     const { goal, clamped } = landedAt;

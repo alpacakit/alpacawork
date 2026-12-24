@@ -1,29 +1,30 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { readExecution, readPageFailed, requestOlder } from './read-demand';
-import { getReadProof, listedRun, readQuery, readIndex, serverReadFacts, isWrittenRead, readerPresentation, taskReadState, type TaskRead, requiredReadKeys, meetsRequiredVersion, subscribeReads } from './read-model';
+import { isPositionedHistory, type HistoryData } from './history-window';
+import { getReadProof, listedRun, readQuery, readIndex, serverReadFacts, isWrittenRead, readerPresentation, taskReadState, type TaskRead, meetsRequiredVersion, subscribeReads } from './read-model';
 import { fetchAcceptedResource, ensureReadAnchor, readerTaskRow, readState, recoverReads } from './resources';
 import type { ReadAssessment } from './read-model';
 import { sendDirectIntent } from "./direct-write";
 import { bindIntentTransport, intentKey } from "./write-intent";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, useState } from "react";
-import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import { attachmentBytes, DEFAULT_LIMITS, modelRulesResultSchema, modelRuleOrderSchema, serverSettingsSchema, type ModelRuleEdit, type ServerSettings } from "@alpacawork/contract";
-import { taskRowFields, taskWriteResultSchema, type ProjectedIndexDTO, type LiveRunDTO, type LiveTurnStartDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
+import { createContext, useCallback, useContext, useMemo, useRef, useSyncExternalStore, useState } from "react";
+import { skipToken, useMutation, useQueries, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { attachmentBytes, DEFAULT_LIMITS, modelRulesResultSchema, serverSettingsSchema, type ModelRuleEdit, type ServerSettings } from "@alpacawork/contract";
+import { taskRowFields, type ProjectedIndexDTO, type LiveRunDTO, type LiveTurnStartDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
 import { childProgress, childrenOf, descendants, indexTasks, pathTo, withinProjectFilter, type TaskIndex } from "@/domain/tasks";
 import { startOrderOf, waitersOf, type StartOrder } from "@/domain/start-order";
-import { api, indexKey, readAgentLimits, resources } from "./resources";
+import { agentProfilesFor, api, readAgentLimits, resources } from "./resources";
 export { api } from "./resources";
 import { rowTask } from "./map";
 import { sameItems, useFrameSelector, useWorkspaceSelector, type WorkspaceData } from "./workspace-store";
 import { indexPeople, sameCrewApartFromWork, samePeopleApartFromWork, sameRunsApartFromWork } from "@/domain/people";
 import { sameValue } from "@/domain/history-rows";
 import type { PeopleIndex } from "@/domain/people";
-import { markRead, useReadStore } from "../state/read-store";
 import type { Task, TaskDetail, WorkspaceInfo } from "./types";
 import type { TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { canSendWrites, useConnection, basisForRead, workspaceWriteBasis, type WriteBasis } from "./connection";
 import { gathering, useViewStore } from "@/state/view-store";
 import { ApiError, retryUnlessMissing } from './client';
+import { historyVersion } from './turns';
 import { receiveServerFacts } from "../state/read-store";
 
 /** An explicit recovery read after a refused write; the feed remains the normal update path. */
@@ -47,6 +48,13 @@ export const useAttachmentBytes = () => useFrameSelector((data) => data?.info.at
  */
 export function useWorkspaceInfo<T>(selector: (info: WorkspaceInfo) => T): T {
   return useWorkspaceSelector((data) => selector(data.info));
+}
+/** Catalogue updates can change offers without changing the task index. */
+export function useAgentProfiles(): WorkspaceInfo["profiles"] {
+  const root = useWorkspaceInfo(info => info.root);
+  const profiles = useWorkspaceInfo(info => info.profiles);
+  const { data } = useQuery<WorkspaceInfo["profiles"] | null>({ queryKey: agentProfilesFor(root), queryFn: skipToken });
+  return data ?? profiles;
 }
 export const useReadIds = () => useWorkspaceSelector((data) => data.readIds);
 export const LiveReaderPeopleContext = createContext<PeopleIndex | null>(null);
@@ -383,14 +391,14 @@ export function useListPlace(): ListPlace {
   const project = useViewStore((state) => state.project);
   return useFrameSelector((data) => listPlace(searching, project, data?.info ?? null));
 }
-type HomeList = { rows: WorkspaceInfo["home"]; counts: WorkspaceInfo["counts"]["home"][string] };
+export type HomeList = { rows: WorkspaceInfo["home"]; counts: WorkspaceInfo["counts"]["home"][string] };
 const NO_HOME_COUNTS: HomeList["counts"] = { doing: 0, error: 0, review: 0, awaited: 0, held: 0, todo: 0 };
 const homeLists = new WeakMap<WorkspaceInfo, Map<string | null, HomeList>>();
 /**
  * The home list as the server projects it (index-feed's homeRows), in view: its rows, in the order the index has them,
  * of every project or of the project Task in view and the projects nested in it (`withinProject`), and each section's
- * count for that scope. The screen derives no row, section or count. Kept with the info: a listed row comes with its
- * Task's row, and a Task never leaves its project.
+ * count for that scope. The screen derives no row, section or count, except for a task being handed over
+ * (domain/handed-over). Kept with the info: a listed row comes with its Task's row, and a Task never leaves its project.
  */
 const lastHomeLists = new Map<string | null, HomeList>();
 export function useHomeList(): HomeList {
@@ -594,14 +602,19 @@ export function useTaskDetail(task: Task | undefined, reports = false) {
     } }, assessment, fetching, viewSettled, presentation, retry };
 }
 
-/** Narrow History read view for Reader: tracks only display availability (when needed) and refusal error, never fetch churn. */
-export function useTaskHistoryDisplay(root: string, id: string, trackDisplay = true) {
+/** Reader chrome observes the available window, its checklist revision and any refusal independently of fetch activity. */
+export function useTaskHistoryDisplay(root: string, id: string) {
   const client = useQueryClient();
   return useCacheSnapshot(() => {
-    if (!id) return { display: false, error: null as unknown };
-    const state = readState(client, ["task-history", root, id]);
-    return { display: trackDisplay && state.assessment.display, error: state.error };
-  }, (a, b) => a.display === b.display && a.error === b.error, [root, id, trackDisplay]);
+    if (!id) return { display: false, positioned: false, checklist: undefined, error: null as unknown };
+    const state = readState<HistoryData>(client, resources.history(root, id).queryKey);
+    return {
+      display: state.data !== undefined,
+      positioned: state.data !== undefined && isPositionedHistory(state.data),
+      checklist: state.data?.pages[0]?.checklist,
+      error: state.error,
+    };
+  }, (a, b) => a.display === b.display && a.positioned === b.positioned && a.checklist === b.checklist && a.error === b.error, [root, id]);
 }
 
 /**
@@ -691,7 +704,7 @@ export function useHeldHistoryMarks(root: string, id: string) {
     const first = data?.pages?.[0];
     const lastFigures = heldData?.pages?.[0]?.figures;
     const hasChildren = lastFigures ? lastFigures.self !== lastFigures.subtree : undefined;
-    const history = index ? `${index.generation}:${index.requiredPv.history[id] ?? 0}` : undefined;
+    const history = index ? historyVersion(index, id) : undefined;
     return { held: !!first, history, self: first?.figures?.self, subtree: first?.figures?.subtree, hasChildren };
   }, (a, b) => a.held === b.held && a.history === b.history && a.self === b.self && a.subtree === b.subtree && a.hasChildren === b.hasChildren, [root, id]);
 }
@@ -774,12 +787,6 @@ export function taskViewDetail(task: Task, read: TaskRead): Omit<TaskDetail, "fi
 
 type WriteOptions = { errorToast?: false };
 
-/** The same object while its contents stay the same, so a reader of it is not redrawn for an equal read. */
-function useStable<T>(value: T): T {
-  const held = useRef(value);
-  if (JSON.stringify(held.current) !== JSON.stringify(value)) held.current = value;
-  return held.current;
-}
 /**
  * The AI tab reads this PC's config.yaml (its limits and agents) afresh each time it opens, with the cached copy
  * available while it reads. A save answers the file it wrote. A project's
@@ -816,19 +823,8 @@ export function useSaveServerSettings(meta?: WriteOptions) {
   } });
 }
 
-export type RootSettingsEdit = { changes: ModelRuleEdit[] };
+export type RootSettingsEdit = { changes: ModelRuleEdit[]; reason?: string };
 export type RootSettingsResult = ReturnType<typeof modelRulesResultSchema.parse>;
-
-export function applyModelRootSettings(settings: ServerSettings, { rows }: RootSettingsResult): ServerSettings {
-  const next = { ...settings, modelRoots: { ...settings.modelRoots } };
-  for (const { key, active, latestVersion, activeVersion } of rows) {
-    if (key.kind !== 'order' || key.project !== null || key.work !== null) continue;
-    const kind = key.role === 'coordinator' ? 'coordinator' : 'tasks';
-    next[kind === 'coordinator' ? 'coordinatorAiStack' : 'aiStack'] = active ? modelRuleOrderSchema.parse(active.content).prefix : [];
-    next.modelRoots[kind] = { latestVersion, activeVersion };
-  }
-  return next;
-}
 
 export function useSaveModelRoots() {
   const client = useQueryClient();
@@ -839,7 +835,7 @@ export function useSaveModelRoots() {
     const result = await api.request(commandRoute('model/rules/set'), modelRulesResultSchema, undefined, edit, opId, access);
     const { queryKey } = resources.serverSettings(root);
     await client.cancelQueries({ queryKey });
-    client.setQueryData<ServerSettings>(queryKey, previous => previous && applyModelRootSettings(previous, result));
+    await client.invalidateQueries({ queryKey });
     void client.invalidateQueries({ queryKey: resources.agentLimits(root).queryKey });
     return result;
   } });
