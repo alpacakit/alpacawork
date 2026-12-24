@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fisherP, measureChange, otherChanges, settingRecords, type SettingKindRules, type SettingRecord, type SettingSpan,
-  type SettingTimeline, type Subject } from '@alpacawork/backend/test-dist/analysis/setting-changes.js';
+import { fisherP, measureChange, otherChanges, changeRecords, type SettingKindRules, type ChangeRecord, type SettingSpan,
+  type SettingTimeline, type Subject } from '@alpacawork/backend/test-dist/analysis/change-results.js';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const T0 = Date.parse('2026-12-01T00:00:00Z');
@@ -33,26 +33,26 @@ function subjects(version: string, from: number, count: number, good = count, { 
 }
 
 /** `measureChange` where every Run has its conditions record, unless `unrecorded` says otherwise. */
-const measureAt = (record: SettingRecord, all: readonly Subject[], now: number, unrecorded: (run: string) => boolean = () => false) =>
+const measureAt = (record: ChangeRecord, all: readonly Subject[], now: number, unrecorded: (run: string) => boolean = () => false) =>
   measureChange(record, all, now).confirm(unrecorded);
 
-const change = (value: SettingTimeline, id = 'e1') => settingRecords(check, value).find(record => record.points.some(point => point.id === id))!;
+const change = (value: SettingTimeline, id = 'e1') => changeRecords(check, value).find(record => record.points.some(point => point.id === id))!;
 const sides = (measured: ReturnType<typeof measureAt>) => {
   const comparison = measured.comparison;
-  assert.ok(comparison.state !== 'none');
+  assert.ok(comparison.state !== 'not-comparable');
   return comparison;
 };
 
 test('edits within 12 hours are one change, and work begun between them counts on neither side', () => {
   const value = timeline([{ at: day(5), version: 'v1' }, { at: day(5) + 3 * HOUR, version: 'v2' }]);
-  const records = settingRecords(check, value);
+  const records = changeRecords(check, value);
   assert.equal(records.length, 2);
   assert.deepEqual(change(value, 'e1'), records.find(record => record.id === 'e1'));
   assert.deepEqual(change(value, 'e2').points.map(point => point.id), ['e1', 'e2']);
   assert.equal(change(value, 'e2').id, 'e1');
 
   const measured = measureAt(change(value), subjects('v1', day(5) + HOUR, 3, 3, { span: HOUR }), day(20));
-  assert.equal(measured.during, 3);
+  assert.equal(measured.subjectsDuring, 3);
   assert.deepEqual(measured.placed.map(placed => [placed.side, placed.bin]), Array(3).fill(['during', null]));
 });
 
@@ -101,7 +101,7 @@ test('a difference is stated only where 10 on each side bear it out', () => {
   const unclear = measure([16, 16], [34, 34]);
   assert.equal(unclear.state === 'compared' && unclear.difference, 'unclear');
   const few = measure([9, 9], [20, 20]);
-  assert.equal(few.state, 'few');
+  assert.equal(few.state, 'too-few');
   assert.equal(few.before.share, null);
   assert.ok(Math.abs(fisherP(16, 25, 15, 46) - 0.014) < 0.001);
 });
@@ -110,7 +110,7 @@ test('too few says why, and how long to wait when waiting helps', () => {
   const value = timeline([{ at: day(10), version: 'v1' }]);
   const few = (all: Subject[], now: number) => {
     const comparison = measureAt(change(value), all, now).comparison;
-    assert.ok(comparison.state === 'few');
+    assert.ok(comparison.state === 'too-few');
     return comparison;
   };
   // Before cannot reach 10 even at its longest.
@@ -139,7 +139,7 @@ test('too few says why, and how long to wait when waiting helps', () => {
 test('a first version and a removal give the counts of the side they have, compared with nothing', () => {
   const none = (value: SettingTimeline, id: string, all: Subject[]) => {
     const comparison = measureAt(change(value, id), all, day(30)).comparison;
-    assert.ok(comparison.state === 'none' && (comparison.cause === 'new' || comparison.cause === 'removed'));
+    assert.ok(comparison.state === 'not-comparable' && (comparison.cause === 'new' || comparison.cause === 'removed'));
     return comparison;
   };
   const first = none(timeline([]), 'e0', subjects('v0', day(1), 5, 4));
@@ -155,11 +155,11 @@ test('a first version and a removal give the counts of the side they have, compa
 
 test('an undone change, a first version and a save not yet in effect are not compared', () => {
   const undone = timeline([{ at: day(5), version: 'v1' }, { at: day(5) + HOUR, version: 'v2', content: 'v0' }]);
-  assert.deepEqual(measureAt(change(undone), [], day(30)).comparison, { state: 'none', cause: 'reverted' });
+  assert.deepEqual(measureAt(change(undone), [], day(30)).comparison, { state: 'not-comparable', cause: 'reverted' });
   const first = timeline([]);
-  assert.equal(measureAt(change(first, 'e0'), [], day(30)).comparison.state, 'none');
+  assert.equal(measureAt(change(first, 'e0'), [], day(30)).comparison.state, 'not-comparable');
   const saved = timeline([], { saved: [day(3)] });
-  assert.deepEqual(measureAt(change(saved, 's0'), [], day(30)).comparison, { state: 'none', cause: 'not-live' });
+  assert.deepEqual(measureAt(change(saved, 's0'), [], day(30)).comparison, { state: 'not-comparable', cause: 'not-live' });
 });
 
 test('the Runs without a conditions record are counted only where a counted subject rests on a Run', () => {
@@ -172,12 +172,12 @@ test('the Runs without a conditions record are counted only where a counted subj
 });
 
 test('other changes are those in the time compared that could reach the same subjects', () => {
-  const of = (id: string, project: string | null, at: number) => settingRecords(check, timeline([{ at, version: 'v1' }], { id, project }));
+  const of = (id: string, project: string | null, at: number) => changeRecords(check, timeline([{ at, version: 'v1' }], { id, project }));
   const records = [...of('K1', 'P1', day(10)), ...of('K2', 'P1', day(8)), ...of('K3', null, day(11)), ...of('K4', 'P2', day(11))];
   const record = records.find(each => each.id === 'e1' && each.timeline.target.id === 'K1')!;
   // A change at the same moment is after it, and a save that changed no version in effect is not counted.
   records.push(...of('K5', 'P1', day(10)),
-    ...settingRecords(check, timeline([], { id: 'K6', saved: [day(11)] })));
+    ...changeRecords(check, timeline([], { id: 'K6', saved: [day(11)] })));
   const found = otherChanges(record, measureAt(record, [], day(30)).comparison, records, (a, b) => a === null || b === null || a === b);
   assert.deepEqual(found.map(other => [other.record.timeline.target.id, other.when]),
     [['K2', 'before'], ['K5', 'after'], ['K3', 'after']]);

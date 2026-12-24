@@ -125,9 +125,9 @@
       "types": "./dist/analysis.d.ts",
       "default": "./dist/analysis.js"
     },
-    "./setting-changes": {
-      "types": "./dist/setting-changes.d.ts",
-      "default": "./dist/setting-changes.js"
+    "./change-results": {
+      "types": "./dist/change-results.d.ts",
+      "default": "./dist/change-results.js"
     },
     "./analysis-place": {
       "types": "./dist/analysis-place.d.ts",

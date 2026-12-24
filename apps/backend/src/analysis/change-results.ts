@@ -1,11 +1,11 @@
 /**
  * The one rule by which a change of a setting is counted, whatever the kind of setting: which edits make one change, how
  * long the sides before and after it are, which count each subject falls in, whether the two shares differ, and which
- * other settings changed in the same time. It reads no database or file; `setting-sources.ts` supplies each kind's edits,
+ * other settings changed in the same time. It reads no database or file; `change-result-sources.ts` supplies each kind's edits,
  * versions and subjects.
  */
-import type { SettingChange, SettingComparison, SettingEdit, SettingKind, SettingSide, SettingSubject,
-  SettingWindow } from '@alpacawork/contract/setting-changes';
+import type { ChangeComparison, ChangeMeasureId, ChangeResult, ChangeSide, ChangeSubject, ChangeWindow, SettingEdit,
+  SettingKind } from '@alpacawork/contract/change-results';
 import { iso, SHARE_MINIMUM, shareOf } from './rules.js';
 
 const HOUR = 3_600_000;
@@ -17,8 +17,8 @@ const ALPHA = 0.05;
 
 export type SettingKindRules = {
   kind: SettingKind;
-  measure: SettingChange['measure'];
-  basis: SettingChange['basis'];
+  measure: ChangeMeasureId;
+  basis: ChangeResult['basis'];
   /** Whether subjects exist while the setting does not. If not, a first version has nothing to compare with. */
   countsWithoutVersion: boolean;
 };
@@ -38,7 +38,7 @@ export type SettingSpan = {
   cause: { by: 'edit'; edit: string } | { by: 'expiry' | 'inherited' };
 };
 export type SettingTimeline = {
-  target: SettingChange['target'];
+  target: ChangeResult['target'];
   /** Settings of one kind with the same identity are one setting seen in two places (a skill in two folders). */
   identity: string;
   /** Since when the versions of this setting are known; null when they are known from its beginning. */
@@ -54,7 +54,7 @@ export type SettingTimeline = {
 export type Subject = {
   /** The `target.id` of the setting this subject is counted for. */
   target: string;
-  ref: SettingSubject['ref'];
+  ref: ChangeSubject['ref'];
   runs: string[];
   began: number;
   /** When the result came out; null with no result. */
@@ -67,7 +67,7 @@ export type Subject = {
 };
 
 /** One change: the rows of the list. `frame` is what its sides can be, whatever the time and the subjects. */
-export type SettingRecord = ChangeEdits & { frame: ReturnType<typeof limitOf> & ReturnType<typeof sidesOf> };
+export type ChangeRecord = ChangeEdits & { frame: ReturnType<typeof limitOf> & ReturnType<typeof sidesOf> };
 /** A change as its edits make it. */
 type ChangeEdits = {
   rules: SettingKindRules;
@@ -81,9 +81,9 @@ type ChangeEdits = {
 };
 
 /** The longest the sides of a change can be, and what ends them there. */
-function limitOf({ timeline, h1, h2 }: ChangeEdits): Pick<SettingWindow, 'maxMs' | 'limitedBy'> {
+function limitOf({ timeline, h1, h2 }: ChangeEdits): Pick<ChangeWindow, 'maxMs' | 'limitedBy'> {
   const previous = timeline.spans.filter(span => span.from < h1).at(-1), next = timeline.spans.find(span => span.from > h2);
-  const limits: [number, SettingWindow['limitedBy']][] = [[WINDOW_MS, 'seven-days']];
+  const limits: [number, ChangeWindow['limitedBy']][] = [[WINDOW_MS, 'seven-days']];
   if (previous) limits.push([h1 - previous.from, 'previous-version']);
   else if (timeline.recordedFrom !== null) limits.push([h1 - timeline.recordedFrom, 'record-start']);
   if (next) limits.push([next.from - h2, next.cause.by === 'edit' ? 'next-edit' : next.cause.by]);
@@ -102,7 +102,7 @@ function sidesOf({ rules, timeline, row, h1, h2 }: ChangeEdits) {
 }
 
 /** Splits one setting's edits into its changes. */
-export function settingRecords(rules: SettingKindRules, timeline: SettingTimeline): SettingRecord[] {
+export function changeRecords(rules: SettingKindRules, timeline: SettingTimeline): ChangeRecord[] {
   const boundaries = new Set(timeline.spans.flatMap(span => span.cause.by === 'edit' ? [span.cause.edit] : []));
   const points = [...timeline.edits].sort((a, b) => a.at - b.at).map(point => ({ ...point, effective: boundaries.has(point.id) }));
   const single = (point: (typeof points)[number], row: ChangeEdits['row']): ChangeEdits =>
@@ -151,7 +151,7 @@ export function mergePeriods(periods: readonly Period[]): Period[] {
 }
 
 /** When the subjects these changes can count began, on a side that counts or during the change. */
-export function wantedBy(records: readonly SettingRecord[]): Wanted {
+export function wantedBy(records: readonly ChangeRecord[]): Wanted {
   const periods = new Map<string, Period[]>();
   for (const record of records) {
     // A save not yet in effect and one that tells no version count no subject.
@@ -167,13 +167,13 @@ export function wantedBy(records: readonly SettingRecord[]): Wanted {
 }
 
 /** How long the two sides are now, and how long they can grow. */
-function windowOf(record: SettingRecord, now: number): { window: SettingWindow; length: number } {
+function windowOf(record: ChangeRecord, now: number): { window: ChangeWindow; length: number } {
   const { maxMs, limitedBy } = record.frame;
   const length = Math.max(0, Math.min(maxMs, now - record.h2));
   return { window: { maxMs, limitedBy, closed: length === maxMs && now - record.h1 >= GROUP_MS }, length };
 }
 
-type Bin = NonNullable<SettingSubject['bin']>;
+type Bin = NonNullable<ChangeSubject['measures'][number]['bin']>;
 /** The count a subject falls in, on a side that ends at `to` and ran under `expected`. */
 function binOf(subject: Subject, expected: string | null, to: number, now: number): Bin {
   if (subject.version.state === 'bypassed') return 'bypassed';
@@ -196,13 +196,13 @@ export function fisherP(a: number, n: number, b: number, m: number): number {
   return Math.min(1, p);
 }
 
-export type Placed = { subject: Subject; side: SettingSubject['side']; bin: Bin | null };
-export type Measured = { during: number; comparison: SettingComparison; placed: Placed[] };
+export type Placed = { subject: Subject; side: ChangeSubject['side']; bin: Bin | null };
+export type Measured = { subjectsDuring: number; comparison: ChangeComparison; placed: Placed[] };
 
 /** One change's subjects placed and counted, before what its counted ones ran under is confirmed. */
 export type Counting = {
   /** The comparison of these subjects, its sides' `unconfirmed` still to be filled. */
-  comparison: SettingComparison;
+  comparison: ChangeComparison;
   /** The Runs behind the counted subjects: what `confirm` asks about. */
   runs: readonly string[];
   /** Fills each side's `unconfirmed`; `unrecorded` tells whether a Run lacks its conditions record. */
@@ -210,7 +210,7 @@ export type Counting = {
 };
 
 /** The sides of one change. `subjects` are those of its setting that began in the periods `wantedBy` names, at least. */
-export function measureChange(record: SettingRecord, subjects: readonly Subject[], now: number): Counting {
+export function measureChange(record: ChangeRecord, subjects: readonly Subject[], now: number): Counting {
   const { h1, h2 } = record;
   const begun = subjects.filter(subject => subject.began < now).sort((a, b) => a.began - b.began);
   const during: Placed[] = begun.filter(subject => subject.began >= h1 && subject.began < h2)
@@ -218,19 +218,19 @@ export function measureChange(record: SettingRecord, subjects: readonly Subject[
   const { earlier, later, undone, lone } = record.frame;
   const placed: Placed[] = [...during];
   /** Each side with the Runs of its counted subjects, those without any left out. */
-  const toConfirm: { side: SettingSide; runsOf: string[][] }[] = [];
-  const counting = (comparison: SettingComparison): Counting => ({
+  const toConfirm: { side: ChangeSide; runsOf: string[][] }[] = [];
+  const counting = (comparison: ChangeComparison): Counting => ({
     comparison,
     runs: toConfirm.flatMap(each => each.runsOf.flat()),
     confirm(unrecorded) {
       for (const { side, runsOf } of toConfirm)
         side.unconfirmed = runsOf.length ? runsOf.filter(runs => runs.some(unrecorded)).length : null;
-      return { during: during.length, comparison, placed };
+      return { subjectsDuring: during.length, comparison, placed };
     },
   });
-  if (undone) return counting({ state: 'none', cause: undone });
+  if (undone) return counting({ state: 'not-comparable', cause: undone });
   const { window, length } = windowOf(record, now);
-  const side = (name: 'before' | 'after', from: number, to: number, expected: string | null): SettingSide => {
+  const side = (name: 'before' | 'after', from: number, to: number, expected: string | null): ChangeSide => {
     const counts: Record<Bin, number> = { counted: 0, open: 0, straddled: 0, unresolved: 0, noResult: 0, bypassed: 0 };
     let positive = 0;
     const runsOf: string[][] = [];
@@ -243,15 +243,15 @@ export function measureChange(record: SettingRecord, subjects: readonly Subject[
       if (subject.positive) positive++;
       if (subject.runs.length) runsOf.push(subject.runs);
     }
-    const counted: SettingSide = { from: iso(from), to: iso(to), ...counts, positive, share: shareOf(positive, counts.counted),
+    const counted: ChangeSide = { from: iso(from), to: iso(to), ...counts, positive, share: shareOf(positive, counts.counted),
       unconfirmed: null };
     toConfirm.push({ side: counted, runsOf });
     return counted;
   };
   const sideBefore = () => side('before', h1 - length, h1, earlier.version);
   const sideAfter = () => side('after', h2, h2 + length, later.version);
-  if (lone === 'new') return counting({ state: 'none', cause: lone, window, before: null, after: sideAfter() });
-  if (lone === 'removed') return counting({ state: 'none', cause: lone, window, before: sideBefore(), after: null });
+  if (lone === 'new') return counting({ state: 'not-comparable', cause: lone, window, before: null, after: sideAfter() });
+  if (lone === 'removed') return counting({ state: 'not-comparable', cause: lone, window, before: sideBefore(), after: null });
   const before = sideBefore(), after = sideAfter(), sides = { window, before, after };
 
   if (before.counted >= SHARE_MINIMUM && after.counted >= SHARE_MINIMUM) {
@@ -262,8 +262,8 @@ export function measureChange(record: SettingRecord, subjects: readonly Subject[
   // The counted subjects the side before would hold at its longest, newest first.
   const reachable = begun.filter(subject => subject.began >= h1 - window.maxMs && subject.began < h1 &&
     binOf(subject, earlier.version, h1, now) === 'counted').map(subject => subject.began).reverse();
-  if (reachable.length < SHARE_MINIMUM) return counting({ state: 'few', cause: 'before-short', ...sides });
-  if (length >= window.maxMs) return counting({ state: 'few', cause: 'after-short', ...sides });
+  if (reachable.length < SHARE_MINIMUM) return counting({ state: 'too-few', cause: 'before-short', ...sides });
+  if (length >= window.maxMs) return counting({ state: 'too-few', cause: 'after-short', ...sides });
   // How often one is counted: after at its pace so far; until it counts one, at the pace of the side before at its longest.
   const every = after.counted ? length / after.counted : window.maxMs / reachable.length;
   // The length at which each side holds enough: before from its records, after at that pace.
@@ -271,19 +271,19 @@ export function measureChange(record: SettingRecord, subjects: readonly Subject[
   // Nothing counted after, though the pace before would have filled that side by now: that pace does not hold.
   const missed = !after.counted && length >= SHARE_MINIMUM * every;
   return counting(needed <= window.maxMs && !missed
-    ? { state: 'few', cause: 'waiting', readyInMs: Math.max(0, Math.round(needed - length)), ...sides }
-    : { state: 'few', cause: 'slow', ...sides });
+    ? { state: 'too-few', cause: 'waiting', readyInMs: Math.max(0, Math.round(needed - length)), ...sides }
+    : { state: 'too-few', cause: 'slow', ...sides });
 }
 
-export type OtherChange = { record: SettingRecord; at: number; when: 'before' | 'during' | 'after' };
+export type OtherChange = { record: ChangeRecord; at: number; when: 'before' | 'during' | 'after' };
 /**
  * The changes of other settings whose version in effect changed in the time the sides cover (the change's own edits when
  * nothing is compared) and that could reach the same subjects. `reaches` tells whether two settings' projects can.
  */
-export function otherChanges(record: SettingRecord, comparison: SettingComparison, records: readonly SettingRecord[],
+export function otherChanges(record: ChangeRecord, comparison: ChangeComparison, records: readonly ChangeRecord[],
   reaches: (a: string | null, b: string | null) => boolean): OtherChange[] {
   const { h1, h2, rules: { kind }, timeline: { identity, target } } = record;
-  const [from, to] = comparison.state === 'none' ? [h1, h2] : [Date.parse(comparison.before.from), Date.parse(comparison.after.to)];
+  const [from, to] = comparison.state === 'not-comparable' ? [h1, h2] : [Date.parse(comparison.before.from), Date.parse(comparison.after.to)];
   return records.flatMap(other => {
     if (other.rules.kind === kind && other.timeline.identity === identity) return [];
     if (!reaches(target.project, other.timeline.target.project)) return [];

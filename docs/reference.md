@@ -112,8 +112,8 @@ The screen and these read commands use the same counts. A person or the coordina
 | `alpacawork analysis findings --task <task>` | Places in that timeline worth a look, each by a rule with its threshold and evidence |
 | `alpacawork analysis at --task <task> --at <ISO>` | The situation at one instant: states, Runs and their steps, the queue, open questions, recent history, and the Task's values then (as `task values --at` reads them; null with `valuesReason` when not known) |
 | `alpacawork analysis changes --period 28d` | When what Runs ran under changed (version, skills, instruction files) |
-| `alpacawork analysis setting-changes --period 7d` | Each change of a policy, check, automation, skill or model rule, with the results before and after it |
-| `alpacawork analysis setting-changes --change <id>` | One of those changes: what was edited and the subjects behind its counts |
+| `alpacawork analysis change-results --period 7d` | Each change of a policy, check, automation, skill or model rule, with the results before and after it |
+| `alpacawork analysis change-results --change <id>` | One of those changes: what was edited and the subjects behind its counts |
 
 Periods are `today`, `7d`, `28d` and `all`. Use `--end YYYY-MM-DD` to move the first three periods.
 Use inclusive `--from YYYY-MM-DD` and `--to YYYY-MM-DD` for a custom range. The server's time zone can be
@@ -215,11 +215,13 @@ counts the period's Runs that have them. A placement's agent, model and effort a
 launch records, compare the Runs of that placement, and appear as `change` marks of `analysis trace` only. An item added to or gone from a set already recorded
 is a change; the first conditions recorded are not.
 
-`analysis setting-changes` counts every kind of setting by one rule. Edits of one setting within 12 hours of the first
+`analysis change-results` counts every kind of setting by one rule. Edits of one setting within 12 hours of the first
 are one change. The sides before and after it are equally long, at most 7 days, and end where another version of the
-same setting begins. A side shows its share from 10 counted subjects, and `higher` or `lower` is stated only when both
-sides have 10 and the difference passes a test (Fisher's exact, p below 0.05). A check, automation or skill that is new
-or removed has nothing to compare with; the counts of the side it has are still given. What is counted depends on the kind:
+same setting begins. `measures` lists what is measured, each with its comparison; a change has one measure now, set by
+its kind. A side shows its share from 10 counted subjects, and `higher` or `lower` is stated only when both sides have 10
+and the difference passes a test (Fisher's exact, p below 0.05). Otherwise the state is `compared` with `unclear`,
+`too-few`, or `not-comparable`. A check, automation or skill that is new or removed has nothing to compare with; the
+counts of the side it has are still given. What is counted depends on the kind:
 
 | Kind | Subject | Good result |
 | --- | --- | --- |

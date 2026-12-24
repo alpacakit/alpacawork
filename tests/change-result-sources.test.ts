@@ -6,10 +6,10 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { ControlStore } from '@alpacawork/db';
 import { RUN_FILES, runFolder, type RunConditions } from '@alpacawork/contract/run';
-import type { SettingChangesView, SettingKind } from '@alpacawork/contract/setting-changes';
+import type { ChangeResultsView, SettingKind } from '@alpacawork/contract/change-results';
 import { AnalysisReader } from '@alpacawork/backend/test-dist/analysis/reads.js';
-import { measureChange, settingRecords } from '@alpacawork/backend/test-dist/analysis/setting-changes.js';
-import { settingSources, type SettingRead } from '@alpacawork/backend/test-dist/analysis/setting-sources.js';
+import { measureChange, changeRecords } from '@alpacawork/backend/test-dist/analysis/change-results.js';
+import { settingSources, type SettingRead } from '@alpacawork/backend/test-dist/analysis/change-result-sources.js';
 import { TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { initialControlDocument } from '@alpacawork/raw';
 import { initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
@@ -20,7 +20,7 @@ const day = (n: number, hour = 0) => new Date(Date.UTC(2026, 10, n, hour)).toISO
 const NOW = Date.parse(day(30));
 
 function workspace(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), 'alpacawork-setting-sources-'));
+  const root = mkdtempSync(join(tmpdir(), 'alpacawork-change-result-sources-'));
   const project = initializeControlFixture(root);
   const store = new ControlStore(root, { busyTimeoutMs: 1_000 });
   t.after(() => { store.close(); rmSync(root, { recursive: true, force: true }); });
@@ -46,7 +46,7 @@ function reading(db: DatabaseSync, over: Partial<SettingRead> = {}): SettingRead
 /** One kind's changes and the subjects placed around them, each subject named by `name`. */
 function counts(read: SettingRead, kind: SettingKind, name: (ref: any) => string = ref => ref.task) {
   const source = settingSources.find(each => each.kind === kind)!, opened = source.open(read);
-  const records = opened.timelines.flatMap(timeline => settingRecords(source, timeline));
+  const records = opened.timelines.flatMap(timeline => changeRecords(source, timeline));
   const subjects = [...opened.subjects(new Map(opened.timelines.map(timeline => [timeline.target.id, [{ from: 0, to: NOW }]])))];
   const of = (target: string) => subjects.filter(subject => subject.target === target);
   return {
@@ -330,7 +330,7 @@ test('a skill change is dated by the first counted Run that read the new content
   const reader = new AnalysisReader(root, Date.now());
   t.after(() => reader.close());
   const dated = async (scope: { project?: string; scope?: 'self' }) => {
-    const view = await reader.settingChanges({ ...scope, kind: 'skill', period: '28d' }, { kind: 'human' }) as SettingChangesView;
+    const view = await reader.changeResults({ ...scope, kind: 'skill', period: '28d' }, { kind: 'human' }) as ChangeResultsView;
     return view.changes.map(change => Date.parse(change.firstAt));
   };
   assert.deepEqual(await dated({ project, scope: 'self' }), [Date.parse(newStart)]);
@@ -385,31 +385,32 @@ test('an owner\'s Run reads the same numbers as a person reading its project alo
   t.after(() => reader.close());
   const person = { kind: 'human' } as const;
   const run = { kind: 'run', taskId: own, runId: 'R1', placementId: 'placed', role: 'owner', responsible: true } as const;
-  const asPerson = await reader.settingChanges({ project, scope: 'self', period: '28d' }, person) as SettingChangesView;
-  const asRun = await reader.settingChanges({ period: '28d' }, run) as SettingChangesView;
-  const numbers = (view: SettingChangesView) => ({ project: view.head.project, scope: view.head.scope,
-    changes: view.changes.map(({ id, during, comparison, others }) => ({ id, during, comparison, others })) });
+  const asPerson = await reader.changeResults({ project, scope: 'self', period: '28d' }, person) as ChangeResultsView;
+  const asRun = await reader.changeResults({ period: '28d' }, run) as ChangeResultsView;
+  const numbers = (view: ChangeResultsView) => ({ project: view.head.project, scope: view.head.scope,
+    changes: view.changes.map(({ id, subjectsDuring, measures, others }) => ({ id, subjectsDuring, measures, others })) });
   assert.deepEqual(numbers(asRun), numbers(asPerson));
   // Besides the global rules every workspace starts with, only the project's own check changes are listed.
   const mine = asRun.changes.filter(change => change.kind === 'check');
   assert.deepEqual(mine.map(change => change.id), [`check:${changed}`, `check:${first}`]);
   const change = mine[0]!;
-  assert.equal(change.comparison.state === 'none' || [change.comparison.before.counted, change.comparison.after.counted].join(), '1,1');
+  const { comparison } = change.measures[0]!;
+  assert.equal(comparison.state === 'not-comparable' || [comparison.before.counted, comparison.after.counted].join(), '1,1');
   assert.equal(change.edits[0]!.task, null);
   assert.equal(asPerson.changes.find(each => each.id === change.id)!.edits[0]!.task, other);
   assert.equal(change.edits[0]!.reason.status, 'restricted');
   assert.equal(asPerson.changes.find(each => each.id === change.id)!.edits[0]!.reason.status, 'recorded');
   for (const [input, caller] of [[{ change: 'automation:A2:3' }, run], [{ project, scope: 'self', change: 'automation:A2:3' }, person]] as const) {
-    const called = await reader.settingChanges(input, caller);
+    const called = await reader.changeResults(input, caller);
     assert.ok('subjects' in called);
     assert.deepEqual(called.subjects.map(subject => subject.runs), [['R101']]);
   }
-  const detail = await reader.settingChanges({ change: `check:${changed}` }, run);
+  const detail = await reader.changeResults({ change: `check:${changed}` }, run);
   assert.ok('subjects' in detail && detail.subjects.every(subject => 'task' in subject.ref && subject.ref.task === own));
-  const opening = await reader.settingChanges({ change: `check:${changed}`, limit: 1 }, run);
+  const opening = await reader.changeResults({ change: `check:${changed}`, limit: 1 }, run);
   assert.ok('cursor' in opening && opening.cursor && 'values' in opening && opening.values && opening.others);
-  const next = await reader.settingChanges({ change: `check:${changed}`, limit: 1, cursor: opening.cursor }, run);
+  const next = await reader.changeResults({ change: `check:${changed}`, limit: 1, cursor: opening.cursor }, run);
   assert.ok('values' in next && next.values === null && next.others === null && next.subjects.length === 1);
-  await assert.rejects(async () => reader.settingChanges({ scope: 'subtree' }, run), /own project/);
-  await assert.rejects(async () => reader.settingChanges({ change: 'check:999' }, run), /does not exist/);
+  await assert.rejects(async () => reader.changeResults({ scope: 'subtree' }, run), /own project/);
+  await assert.rejects(async () => reader.changeResults({ change: 'check:999' }, run), /does not exist/);
 });

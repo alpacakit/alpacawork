@@ -1,13 +1,13 @@
 /**
  * Where each kind of setting's edits, versions in effect and subjects are read from. Everything that differs between the
- * kinds is here; how changes are counted is `setting-changes.ts`. The control database is given open, and only read.
+ * kinds is here; how changes are counted is `change-results.ts`. The control database is given open, and only read.
  */
 import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync } from 'node:sqlite';
 import { checklistId, modelRuleKeySchema, modelWorkOrderStages, policyKey, requestModelPickSchema,
   type ModelRuleKey, type ModelRuleVersion, type RequestModelPick } from '@alpacawork/contract';
 import { isRunEnded, type RunConditions, type RunState } from '@alpacawork/contract/run';
-import type { SettingEdit } from '@alpacawork/contract/setting-changes';
+import type { SettingEdit } from '@alpacawork/contract/change-results';
 import { TALLY_VERSION } from '../agents/adapters/tally.js';
 import { eventsOfItems, foldChecklist } from '../control/checklist-events.js';
 import { applyCatalogEvent, catalogScopesOf, registeredCheck, type Entry } from '../control/check-catalog-state.js';
@@ -18,7 +18,7 @@ import { PERSONAL_SKILL_FOLDERS } from '../installation/agent-skill-links.js';
 import type { FactLaunch, TaskNode, Unit } from './facts.js';
 import { iso } from './rules.js';
 import { mergePeriods, versionAt, type SettingKindRules, type SettingPoint, type SettingSpan, type SettingTimeline,
-  type Subject, type Wanted } from './setting-changes.js';
+  type Subject, type Wanted } from './change-results.js';
 
 export type SettingRead = {
   db: DatabaseSync;

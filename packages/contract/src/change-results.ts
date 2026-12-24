@@ -1,6 +1,7 @@
 /**
- * `analysis setting-changes`: the results before and after each change of a setting (a policy, a check, an automation, a
- * skill or a model rule), counted by one rule, so that the screen and an agent read the same numbers.
+ * `analysis change-results`: the results before and after each change of a setting (a policy, a check, an automation, a
+ * skill or a model rule), counted by one rule, so that the screen and an agent read the same numbers. What is measured
+ * comes as a list, so that a measure can be added without moving what is already there.
  */
 import { z } from 'zod';
 import { analysisHeadSchema, dates, scope, validateDates } from './analysis.js';
@@ -9,12 +10,13 @@ import { historyValueSchema } from './change-history.js';
 import { projectIdSchema, runIdSchema, taskIdSchema } from './fields.js';
 
 export const settingKindSchema = z.enum(['policy', 'check', 'automation', 'skill', 'model-rule']);
-export const settingScopeSchema = z.enum(['self', 'subtree']);
+export const analysisChangeResultsScopeSchema = z.enum(['self', 'subtree']);
 
 const changeId = z.string().min(1).max(1024);
-export const analysisSettingChangesInput = z.strictObject({
+export const analysisChangeResultsInput = z.strictObject({
   ...scope, ...dates.shape, change: changeId.optional(), kind: settingKindSchema.optional(),
-  scope: settingScopeSchema.optional(), cursor: z.string().min(1).max(2048).optional(), limit: z.number().int().min(1).max(100).optional(),
+  scope: analysisChangeResultsScopeSchema.optional(), cursor: z.string().min(1).max(2048).optional(),
+  limit: z.number().int().min(1).max(100).optional(),
 }).superRefine((input, ctx) => {
   if (input.change === undefined) return validateDates(input, ctx);
   for (const field of ['period', 'end', 'from', 'to', 'kind'] as const) if (input[field] !== undefined)
@@ -40,6 +42,8 @@ const editSchema = z.strictObject({
   history: z.number().int().positive().nullable(),
   reason: historyReasonSchema,
 });
+
+const measureIdSchema = z.enum(['first-check-ok', 'accepted-as-is', 'request-adopted', 'automation-done']);
 
 /** One side of a comparison. Each subject that began in the window falls in exactly one of the counts. */
 const sideSchema = z.strictObject({
@@ -76,15 +80,17 @@ const compared = { window: windowSchema, before: sideSchema, after: sideSchema }
 const comparisonSchema = z.union([
   z.strictObject({ state: z.literal('compared'), difference: z.enum(['higher', 'lower', 'unclear']), ...compared }),
   /** `readyInMs`: about how long until both sides reach 10 at the pace so far. */
-  z.strictObject({ state: z.literal('few'), cause: z.literal('waiting'), readyInMs: count, ...compared }),
-  z.strictObject({ state: z.literal('few'), cause: z.enum(['before-short', 'after-short', 'slow']), ...compared }),
+  z.strictObject({ state: z.literal('too-few'), cause: z.literal('waiting'), readyInMs: count, ...compared }),
+  z.strictObject({ state: z.literal('too-few'), cause: z.enum(['before-short', 'after-short', 'slow']), ...compared }),
   /** A first version or a removal where subjects exist only with the setting: the one side there is, compared with nothing. */
-  z.strictObject({ state: z.literal('none'), cause: z.literal('new'), window: windowSchema, before: z.null(), after: sideSchema }),
-  z.strictObject({ state: z.literal('none'), cause: z.literal('removed'), window: windowSchema, before: sideSchema, after: z.null() }),
-  z.strictObject({ state: z.literal('none'), cause: z.enum(['reverted', 'not-live', 'unsupported']) }),
+  z.strictObject({ state: z.literal('not-comparable'), cause: z.literal('new'), window: windowSchema, before: z.null(),
+    after: sideSchema }),
+  z.strictObject({ state: z.literal('not-comparable'), cause: z.literal('removed'), window: windowSchema, before: sideSchema,
+    after: z.null() }),
+  z.strictObject({ state: z.literal('not-comparable'), cause: z.enum(['reverted', 'not-live', 'unsupported']) }),
 ]);
 
-export const settingChangeSchema = z.strictObject({
+export const changeResultSchema = z.strictObject({
   id: changeId, kind: settingKindSchema,
   /** `id` names the setting within its kind; `title` is its display name. */
   target: z.strictObject({ id: z.string(), title: z.string(), project: projectIdSchema.nullable() }),
@@ -92,11 +98,11 @@ export const settingChangeSchema = z.strictObject({
   firstAt: instant, lastAt: instant,
   /** Oldest first. Saves before `firstAt` are included (automations). */
   edits: z.array(editSchema).min(1),
-  measure: z.enum(['first-check-ok', 'accepted-as-is', 'request-adopted', 'automation-done']),
   basis: z.enum(['exact', 'approximate']),
-  /** Subjects that began between the edits grouped into this change, counted on neither side. */
-  during: count,
-  comparison: comparisonSchema,
+  /** How many subjects began between the edits grouped into this change, counted on neither side. */
+  subjectsDuring: count,
+  /** Each measure of the change, compared before and after it. */
+  measures: z.array(z.strictObject({ id: measureIdSchema, comparison: comparisonSchema })).min(1),
   /** Changes of other settings in the same time that could reach the same subjects. */
   others: z.strictObject({ total: count, byKind: z.partialRecord(settingKindSchema, count) }),
 });
@@ -110,24 +116,30 @@ const subjectSchema = z.strictObject({
   ]),
   /** The Runs the result rests on. */
   runs: z.array(runIdSchema),
-  began: instant, settled: instant.nullable(),
+  startedAt: instant,
+  /** When the result came out; null with no result. */
+  resultAt: instant.nullable(),
   side: z.enum(['before', 'during', 'after']),
-  /** Null for a subject that began during the change. */
-  bin: z.enum(['counted', 'open', 'straddled', 'unresolved', 'noResult', 'bypassed']).nullable(),
-  /** Set only for a counted subject. */
-  positive: z.boolean().nullable(),
+  /** Where each measure of the change puts this subject. */
+  measures: z.array(z.strictObject({
+    id: measureIdSchema,
+    /** The count of the side the subject falls in; null for a subject that began during the change. */
+    bin: z.enum(['counted', 'open', 'straddled', 'unresolved', 'noResult', 'bypassed']).nullable(),
+    /** Whether the result was good; set only for a counted subject. */
+    positive: z.boolean().nullable(),
+  })).min(1),
 });
 
-const generated = { scope: settingScopeSchema, generatedAt: instant };
+const generated = { scope: analysisChangeResultsScopeSchema, generatedAt: instant };
 
-export const settingChangesViewSchema = z.strictObject({
+export const changeResultsViewSchema = z.strictObject({
   head: analysisHeadSchema.extend(generated),
-  changes: z.array(settingChangeSchema), total: count, cursor: z.string().nullable(),
+  changes: z.array(changeResultSchema), total: count, cursor: z.string().nullable(),
 });
 
-export const settingChangeDetailSchema = z.strictObject({
+export const changeResultDetailSchema = z.strictObject({
   head: analysisHeadSchema.pick({ timeZone: true, project: true }).extend(generated),
-  change: settingChangeSchema,
+  change: changeResultSchema,
   /** What each edit changed; a `changes` of null where no change history entry holds it. Null after the first page. */
   values: z.array(z.strictObject({ edit: z.string(), changes: z.array(historyValueSchema).nullable() })).nullable(),
   /** The changes `change.others` counts, with when their version changed. Null after the first page. */
@@ -137,13 +149,14 @@ export const settingChangeDetailSchema = z.strictObject({
 });
 
 export type SettingKind = z.infer<typeof settingKindSchema>;
-export type SettingScope = z.infer<typeof settingScopeSchema>;
+export type ChangeMeasureId = z.infer<typeof measureIdSchema>;
+export type AnalysisChangeResultsScope = z.infer<typeof analysisChangeResultsScopeSchema>;
 export type SettingEdit = z.infer<typeof editSchema>;
-export type SettingSide = z.infer<typeof sideSchema>;
-export type SettingWindow = z.infer<typeof windowSchema>;
-export type SettingComparison = z.infer<typeof comparisonSchema>;
-export type SettingChange = z.infer<typeof settingChangeSchema>;
-export type SettingSubject = z.infer<typeof subjectSchema>;
-export type AnalysisSettingChangesInput = z.infer<typeof analysisSettingChangesInput>;
-export type SettingChangesView = z.infer<typeof settingChangesViewSchema>;
-export type SettingChangeDetail = z.infer<typeof settingChangeDetailSchema>;
+export type ChangeSide = z.infer<typeof sideSchema>;
+export type ChangeWindow = z.infer<typeof windowSchema>;
+export type ChangeComparison = z.infer<typeof comparisonSchema>;
+export type ChangeResult = z.infer<typeof changeResultSchema>;
+export type ChangeSubject = z.infer<typeof subjectSchema>;
+export type AnalysisChangeResultsInput = z.infer<typeof analysisChangeResultsInput>;
+export type ChangeResultsView = z.infer<typeof changeResultsViewSchema>;
+export type ChangeResultDetail = z.infer<typeof changeResultDetailSchema>;

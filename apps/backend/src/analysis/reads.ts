@@ -1,5 +1,5 @@
-import type { AnalysisSettingChangesInput } from '@alpacawork/contract/setting-changes';
-import { countedProject, readSettingChanges } from './setting-reads.js';
+import type { AnalysisChangeResultsInput } from '@alpacawork/contract/change-results';
+import { countedProject, readChangeResults } from './change-result-reads.js';
 import { acceptanceOf, coreMetrics, withoutCorrection } from './core-metrics.js';
 import { reworkMetrics } from './rework-metrics.js';
 import { performance } from 'node:perf_hooks';
@@ -1431,9 +1431,9 @@ export class AnalysisReader {
   }
   /** The user's actions on every task, read from the same facts as the counts, for a reader that splits waits as they do. */
   activity(caller: Caller) { return this.scoped({}, caller, 'facts', view => view.activity()); }
-  settingChanges(input: AnalysisSettingChangesInput, caller: Caller) {
+  changeResults(input: AnalysisChangeResultsInput, caller: Caller) {
     let narrowed: string | null = null;
-    return this.scoped(input, caller, 'scope', (view, slices) => this.withDb(db => readSettingChanges(db, this.root, caller, input, {
+    return this.scoped(input, caller, 'scope', (view, slices) => this.withDb(db => readChangeResults(db, this.root, caller, input, {
       head: view.head(input), project: view.project, scope: narrowed === null ? 'subtree' : 'self', now: view.now,
       allows: view.allows, date: view.date, ...view.counted(),
     }, slices)), this.detailSlices(), readScope => narrowed = countedProject(input, readScope));

@@ -69,7 +69,7 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'analysis.rebuild': [{ label: 'Rebuild the workspace analysis', action: { name: 'admin' } }],
   'analysis.tasks': readTree, 'analysis.usage': readTree,
   'analysis.list': readTree, 'analysis.task': readTree, 'analysis.turns': readTree,
-  'analysis.changes': readTree, 'analysis.setting-changes': readTree, 'analysis.trace': readUp, 'analysis.findings': readUp, 'analysis.at': readUp,
+  'analysis.changes': readTree, 'analysis.change-results': readTree, 'analysis.trace': readUp, 'analysis.findings': readUp, 'analysis.at': readUp,
   'task.list': readTree, 'run.list': readTree,
   'policy.list': [{ label: 'List the global policy and those of the projects it may read', action: { name: 'task.list' } }],
   'policy.get': [{ label: 'Read the global policy', action: { name: 'task.list' } }, ...readUp],
