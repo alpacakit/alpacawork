@@ -592,6 +592,20 @@ function appLanguage() {
   return serverAppearance?.language ?? desktopPreferences.appearance.language;
 }
 
+/** Like Chrome's console shortcut: open the tools on the Console panel, or close them. */
+function toggleConsole() {
+  const contents = BrowserWindow.getFocusedWindow()?.webContents;
+  if (!contents) return;
+  if (contents.isDevToolsOpened()) {
+    contents.closeDevTools();
+    return;
+  }
+  contents.once('devtools-opened', () => {
+    contents.devToolsWebContents.executeJavaScript("DevToolsAPI.showPanel('console')").catch(fault);
+  });
+  contents.openDevTools();
+}
+
 function setMenu() {
   const text = labels[appLanguage()];
   const item = (role, key = role) => ({ role, label: text[key] });
@@ -621,6 +635,11 @@ function setMenu() {
       ...(mac ? [separator, item('resetZoom'), item('zoomIn'), item('zoomOut'),
         separator, item('togglefullscreen', 'fullScreen')] : []),
       separator, item('toggleDevTools', 'developerTools'),
+      {
+        label: text.javascriptConsole, accelerator: mac ? 'Cmd+Alt+J' : 'Ctrl+Shift+J',
+        click: toggleConsole,
+      },
+      { ...item('toggleDevTools', 'developerTools'), accelerator: 'F12', visible: false },
     ],
   };
   const menu = [appMenu, editMenu, viewMenu];

@@ -72,7 +72,9 @@ On startup, the desktop app checks three conditions in order and opens the first
   - On the **Starting alpacawork** or **Connecting to alpacawork** waiting screen, click **Change connection**.
   - On the **Set up alpacawork** waiting screen, click **Start setup**.
 - To reload the current window (or retry immediately on the waiting screen), press `Ctrl+R` on Linux or `Cmd+R` on Mac, or choose **View → Reload**.
-- To open or close Chromium's developer tools for the focused window, press `Ctrl+Shift+I` on Linux or `Cmd+Option+I` on Mac, or choose **View → Developer Tools**.
+- To open or close Chromium's developer tools for the focused window, use the same shortcuts as Chrome or the **View** menu:
+  - **Developer Tools**: `Ctrl+Shift+I` on Linux or `Cmd+Option+I` on Mac. `F12` also works.
+  - **JavaScript Console** (opens the tools on the Console panel): `Ctrl+Shift+J` on Linux or `Cmd+Option+J` on Mac.
 
 ### Before clicking "Run AI on this PC"
 
