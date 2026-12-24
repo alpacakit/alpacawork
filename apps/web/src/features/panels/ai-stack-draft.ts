@@ -1,5 +1,5 @@
-import { completeAiStack, type AiStackPrefix } from '@alpacawork/contract';
-import { InvalidAgentSelection, coordinatorStartValues, editOfferedSelection, offeredChoices, resolveOfferedSelection, sharedWithCoordinator, type Selection, type SelectionOffer } from '@alpacawork/contract/agent-selection';
+import { completeAiStack, type AiStackPrefix, type Selection } from '@alpacawork/contract';
+import { InvalidAgentSelection, coordinatorStartValues, editOfferedSelection, offeredChoices, resolveOfferedSelection, sharedWithCoordinator, type SelectionOffer } from '@alpacawork/contract/agent-selection';
 import { agentOffer, type AgentDraft } from './agent-settings-draft';
 
 /**
