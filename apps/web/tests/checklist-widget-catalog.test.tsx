@@ -16,13 +16,13 @@ const checklist = { summary, senders: {}, groups: [{ path: null, summary, items:
   version: 1, generation: 1, status: "unchecked", ngs: 0, events: [],
 }] }] } as unknown as TaskChecklistView;
 const card = { key: "checklist", icon: "checks", rows: [], rest: [], folded: [], brief: { value: "0/1" },
-  gist: { tally: { ok: "0/1", ng: 0 }, lines: [] } };
+  gist: { tally: { ok: "0/1", ng: 0 }, lines: [] }, summary: { lines: [], rest: [] } };
 
-function renderWidgets(phone = false) {
+function renderWidgets(phone = false, one: object = card, failures = {}) {
   return render(<QueryClientProvider client={new QueryClient()}>
     <TurnWordsScope>
       <Widgets task={{ id: "T9", projectId: "P1" } as never} detail={undefined} shelves={undefined} index={{} as never} lists={null}
-        widgets={[card as never]} checklist={checklist} turns={[]} hasOlderTurns={false} loadOlderTurns={() => {}} loadingOlderTurns={false}
+        widgets={[one as never]} offered={[one as never]} failures={failures} checklist={checklist} turns={[]} hasOlderTurns={false} loadOlderTurns={() => {}} loadingOlderTurns={false}
         arrived={() => false} phone={phone} />
     </TurnWordsScope>
   </QueryClientProvider>);
@@ -39,4 +39,12 @@ test("the standard checklist section shows one catalog action near its heading o
     expect(useViewStore.getState().view).toBe("check-catalog:T9");
     cleanup();
   }
+});
+
+test("a card added to the Overview says nothing is there only when its records were read", () => {
+  const added = { key: "changes", icon: "changes", rows: [], rest: [], folded: [], empty: true };
+  const failed = () => !!renderWidgets(false, added, { changes: new Error("no answer") }).container.querySelector("[data-read-failure]");
+  expect(failed()).toBe(true);
+  cleanup();
+  expect(renderWidgets(false, added).container.querySelector("[data-read-failure]")).toBeNull();
 });

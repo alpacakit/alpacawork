@@ -171,7 +171,7 @@ try {
           const fold = page.locator('[data-family-panel] [data-family-fold]').first();
           await run(`tree-close-${round}`, 800, () => press(fold), async () => await fold.getAttribute('aria-expanded') === 'false');
           await run(`tree-open-${round}`, 800, () => press(fold), async () => await fold.getAttribute('aria-expanded') === 'true');
-          await run(`context-open-${round}`, 900, () => press(page.locator('[data-inbox-widget="context"]')));
+          await run(`context-open-${round}`, 900, () => press(page.locator('[data-widget-open="context"]')));
           await run(`history-tab-${round}`, 900, () => press(page.locator('[data-inbox-tab="history"]')));
         } else {
           await run(`details-tab-${round}`, 900, () => press(page.locator('[data-phone-switch]')));

@@ -581,7 +581,13 @@
       "changes": {
         "git_one": "{{count}} PR or commit",
         "git_other": "{{count}} PRs and commits"
-      }
+      },
+      "fold": "Collapse {{name}}",
+      "unfold": "Expand {{name}}",
+      "wholeTree": "Show the whole tree",
+      "moved": "{{name}} moved to place {{place}}",
+      "choose": "Add or remove sections",
+      "empty": "Nothing here"
     },
     "side": "Overview",
     "history": "History",

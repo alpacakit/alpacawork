@@ -740,14 +740,13 @@ function EarlierChecks({
   );
 }
 
-function TurnSummaryRow({ row, says, onClick, focused, open, accordionJump }: {
+function TurnSummaryRow({ row, says, onClick, focused, open }: {
   row: IndexedTurn;
   /** The turn's time the row says: when it began, or how long its checks took. */
   says: "began" | "took";
   onClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   focused?: boolean;
   open?: boolean;
-  accordionJump?: boolean;
 }) {
   const { t } = useTurnWords();
   const title = row.title || (row.live ? "" : t("turns.checklist.turnView.noReport"));
@@ -772,9 +771,8 @@ function TurnSummaryRow({ row, says, onClick, focused, open, accordionJump }: {
   return (
     <button
       type="button"
-      data-turn-index-row={open === undefined && !accordionJump ? row.key : undefined}
+      data-turn-index-row={open === undefined ? row.key : undefined}
       data-turn-accordion-toggle={open !== undefined ? row.key : undefined}
-      data-turn-accordion-jump={accordionJump ? row.key : undefined}
       data-turn-focused={focused || undefined}
       aria-current={focused ? "location" : undefined}
       aria-expanded={open}
@@ -786,15 +784,14 @@ function TurnSummaryRow({ row, says, onClick, focused, open, accordionJump }: {
   );
 }
 
-function AccordionTurnRow({ row, open, onToggle, onJump, onSelectItem }: {
+function AccordionTurnRow({ row, open, onToggle, onSelectItem }: {
   row: IndexedTurn;
   open: boolean;
   onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void;
-  onJump?: () => void;
   onSelectItem: OpenCheck;
 }) {
   if (row.checks.total === 0) {
-    return <TurnSummaryRow row={row} says="took" onClick={onJump} accordionJump={!!onJump} />;
+    return <TurnSummaryRow row={row} says="took" />;
   }
   return (
     <>
@@ -809,9 +806,8 @@ function AccordionTurnRow({ row, open, onToggle, onJump, onSelectItem }: {
 }
 
 /**
- * Turn-by-turn checks for the overview pane and the turn list tab:
- * `index` draws one summary row per turn (jumping to the turn in History); `accordion` expands each turn in place,
- * calling `onJumpTurn` (if provided) when opening a turn or clicking a zero-check turn.
+ * Turn-by-turn checks for the turn list tab and the phone's details: `index` draws one summary row per turn, which jumps
+ * to the turn in History; `accordion` expands each turn in place.
  */
 export function TurnCheckIndexList({
   checklist,
@@ -851,14 +847,12 @@ export function TurnCheckIndexList({
   if (!index || (!visible.length && !index.earlier.length && !hasOlderTurns)) return null;
   const toggleTurn = (key: string, event: ReactMouseEvent<HTMLButtonElement>) => {
     keepPressedRow(event.currentTarget);
-    const opening = !openState.keys.has(key);
     setOpenState(current => {
       const next = new Set(current.keys);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       return { ...current, keys: next };
     });
-    if (opening) onJumpTurn?.(key);
   };
   const rest = initialVisibleTurns === undefined ? [] : visible.slice(initialVisibleTurns);
   const foldOlder = rest.length > 0;
@@ -873,7 +867,6 @@ export function TurnCheckIndexList({
               row={row}
               open={openState.keys.has(row.key)}
               onToggle={event => toggleTurn(row.key, event)}
-              onJump={onJumpTurn ? () => onJumpTurn(row.key) : undefined}
               onSelectItem={onSelectItem}
             />
           )}

@@ -1,11 +1,13 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import { desktopWorkspaceChannels as channels } from '@alpacawork/contract/desktop-workspace';
 import { createUpdatesBridge } from './update-bridge.js';
+import { drawTitlebar } from './titlebar.js';
 
 const workspace = process.isMainFrame && ['http:', 'https:'].includes(location.protocol)
   ? ipcRenderer.sendSync(channels.bootstrap) : null;
 
 if (process.isMainFrame && workspace?.origin === location.origin) {
+  drawTitlebar(process.platform, webFrame);
   let leaveCheck;
   /** @type {import('@alpacawork/contract/desktop-workspace').DesktopWorkspaceBridge} */
   const bridge = {
