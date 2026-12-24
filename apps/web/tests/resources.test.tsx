@@ -414,14 +414,17 @@ test("an open finished page is read again when its version rises; a patch that d
   } finally { stop(); observer.destroy(); }
 });
 
-test("an opened task's answer asked for before the list, and older than it, is read again", async () => {
+test.each([
+  ["is older than it", { sourcePv: 0 }],
+  ["comes from a server since replaced", { generation: "before" }],
+])("an opened task's answer asked for before the list is read again when it %s", async (_, stale) => {
   const tasks = tree({ tasks: [dto()] }), list = indexOf(tasks);
   let views = 0;
-  vi.spyOn(globalThis, "fetch").mockImplementation(async url =>
-    String(url).includes("task/view") ? jsonAnswer(serverView(tasks, "T1", undefined, views++)) : jsonAnswer({}));
-  askForOpenedTask("T1");
+  vi.spyOn(globalThis, "fetch").mockImplementation(async url => String(url).includes("task/view")
+    ? jsonAnswer({ ...serverView(tasks, "T1", undefined, 1), ...(views++ ? {} : stale) }) : jsonAnswer({}));
+  askForOpenedTask(queryClient, "T1");
   fixtureReceipt(indexKey, applyIndexPatch(list, serverPatch(list, [], { view: ["T1"] })));
   const view = await queryClient.fetchQuery(resources.taskView(tasks.root, "T1"));
-  expect(view).toMatchObject({ sourcePv: 1 });
+  expect(view).toMatchObject({ generation: "a", sourcePv: 1 });
   expect(views).toBe(2);
 });

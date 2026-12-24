@@ -566,10 +566,6 @@ export async function readResource<T>(client: QueryClient, key: QueryKey, fetch:
   let value: T;
   try {
     value = await fetch();
-    // A server answers no older than the list the read started under, so only an answer asked for ahead of that list
-    // (askForOpenedTask) can be, and a read that holds nothing yet takes it: it is asked again.
-    const source = index && query?.state.data === undefined && value && typeof value === 'object' ? responseSource(key, value) : undefined;
-    if (source && meetsRequiredVersion(index!, key, source.sourcePv) === false) value = await fetch();
   } catch (cause) {
     const shelving = shelvedReadDetail(cause);
     const error = cause instanceof ApiError && cause.reason?.kind === 'task_archived'
@@ -853,13 +849,19 @@ export function discardReadResources(client: QueryClient) {
 }
 /**
  * A page opened on a task asks for it beside the first list delivery, not after it: the reads whose answers name the
- * projection they were made from (view, files, newest History), so an answer older than the list requires is read
- * again (read-model). The first read of each takes its answer.
+ * projection they were made from (view, files, newest History). The first read of each takes its answer, unless the
+ * list it reads under cannot use it: the server was restarted or replaced in between (another generation), or the list
+ * requires a later projection.
  */
-export function askForOpenedTask(id: string) {
-  api.askAhead(viewPath(id), readViewSchema);
-  api.askAhead(filesPath(id), taskProjectedFilesSchema);
-  api.askAhead(historyPath(id, freshHistoryRequest(undefined, undefined)), taskHistoryWindowSchema);
+export function askForOpenedTask(client: QueryClient, id: string) {
+  const ask = <S extends z.ZodType<{ generation: string; sourcePv: number }>>(kind: 'task' | 'task-files' | 'task-history', path: string, schema: S) =>
+    api.askAhead(path, schema, answer => {
+      const index = readIndex(client);
+      return !index || answer.generation === index.generation && meetsRequiredVersion(index, [kind, index.root, id], answer.sourcePv) !== false;
+    });
+  ask('task', viewPath(id), readViewSchema);
+  ask('task-files', filesPath(id), taskProjectedFilesSchema);
+  ask('task-history', historyPath(id, freshHistoryRequest(undefined, undefined)), taskHistoryWindowSchema);
 }
 
 /** Schema-checked shelving facts from the same task/view refusal. */

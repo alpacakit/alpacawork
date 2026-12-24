@@ -33,7 +33,8 @@ guardPinchZoom(window);
 startWorkBeat();
 void takeInitialShared();
 const opened = urlValue("task");
-if (opened) askForOpenedTask(opened);
+// The setup screen reads no opened task.
+if (opened && !useEntrance.getState().setup) askForOpenedTask(queryClient, opened);
 
 // The setup is its own chunk, fetched only on its address, before the data provider that draws it mounts.
 const [Setup] = await Promise.all([

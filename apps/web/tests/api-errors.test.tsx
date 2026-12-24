@@ -138,12 +138,16 @@ test("a read asked for ahead answers the first read once; one that failed is ask
   let sent = 0;
   vi.stubGlobal("fetch", vi.fn(async () => ++sent === 2 ? new Response("", { status: 503 }) : Response.json({ sent })));
   const api = createApi(), schema = z.object({ sent: z.number() });
-  api.askAhead("held", schema);
+  api.askAhead("held", schema, () => true);
   expect(await api.request("held", schema)).toEqual({ sent: 1 });
-  api.askAhead("failed", schema);
+  api.askAhead("failed", schema, () => true);
   expect(await api.request("failed", schema)).toEqual({ sent: 3 });
   // The first read asked another window of it: what was asked ahead is not kept for a later one.
-  api.askAhead("held?task=T1&mode=latest", schema);
+  api.askAhead("held?task=T1&mode=latest", schema, () => true);
   expect(await api.request("held?task=T1&mode=since", schema)).toEqual({ sent: 5 });
   expect(await api.request("held?task=T1&mode=latest", schema)).toEqual({ sent: 6 });
+  // A read of another shape is another read: it asks for itself and leaves what was asked ahead.
+  api.askAhead("held", schema, () => true);
+  expect(await api.request("held", z.object({ sent: z.number() }))).toEqual({ sent: 8 });
+  expect(await api.request("held", schema)).toEqual({ sent: 7 });
 });
