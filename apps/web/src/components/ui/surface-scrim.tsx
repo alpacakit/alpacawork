@@ -2,6 +2,7 @@ import * as React from "react";
 import { hideOthers } from "aria-hidden";
 import { DismissableLayer, FocusScope, useComposedRefs } from "radix-ui/internal";
 import { cn } from "@/lib/utils";
+import { useLeaveMotion } from "@/lib/leave-motion";
 
 /** Stops Radix `DismissableLayer` from closing a modal surface when focus moves onto a toast or outside the surface. */
 export function keepFocusInSurface(event: Event) {
@@ -140,13 +141,17 @@ export function SurfaceScrim({
   slot,
   blockScroll = true,
   className,
+  leaving,
 }: {
   slot: string;
   blockScroll?: boolean;
   className?: string;
+  /** Fades out as it goes (lib/leave-motion.ts). */
+  leaving?: boolean;
 }) {
   const ref = React.useRef<HTMLDivElement>(null);
-  const isolated = useIsolatedSurface(ref);
+  const departure = useLeaveMotion("drawer-scrim");
+  const isolated = useIsolatedSurface(useComposedRefs(ref, departure.ref));
   React.useEffect(() => {
     if (!blockScroll) return;
     const node = ref.current;
@@ -166,6 +171,8 @@ export function SurfaceScrim({
         blockScroll && "animate-fade touch-none",
         className,
       )}
-    />
+    >
+      {leaving && departure.departure}
+    </div>
   );
 }

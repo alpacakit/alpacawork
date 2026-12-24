@@ -52,8 +52,11 @@
            during fetches): a read that ends while they come in is hardly seen. A first read draws the whole region
            as soon as it is ready, briefly fading from partial opacity. Held content opens at full opacity, and a
            placeholder that takes held content's place stands at full at once.
-   Closing is not animated: what the person dismissed goes at once (but a grown surface folds back into its button,
-           a surface that rose sinks, and a panel goes back the way it came).
+   Closing what the person dismissed goes the way it came, over --motion-fast ease-in (lib/leave-motion.ts): the live
+           surface is gone at once, so nothing waits for it, and a still picture of it fades out, moving back where it
+           arrived from. One that arrived without motion goes at once, as does one with a video or another page inside,
+           and one that another of its kind takes the place of. A grown surface folds back into its button, a surface
+           that rose sinks, and a panel goes back the way it came.
    Switching tasks or tabs in an already-open reader updates the live reader directly without cloning the previous DOM
            or holding a stale copy over an in-flight fetch (the tab indicator slides via TabMarker).
            The answered card flying away is its own leaving.

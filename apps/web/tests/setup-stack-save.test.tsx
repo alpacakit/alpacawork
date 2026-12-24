@@ -108,12 +108,12 @@ test('the first AI chosen in setup is row 1 of the tasks\' stack and the agent a
   expect(await leaveSetup(await workspace(), { claude: false, codex: false }, null)).toEqual({ stack: ['claude', 'codex'], coordinator: [], offered: null, admitted: null });
 });
 
-test("the first message inherits the saved default model and effort when the coordinator order is unset", async () => {
+test("the first message takes the saved default model at low effort when the coordinator order is unset", async () => {
   const root = await workspace(null);
   const left = await leaveSetup(root, { claude: true, codex: true }, 'claude');
   expect(left.stack).toEqual(['claude']);
   expect(left.coordinator).toEqual([]);
-  expect(left.admitted).toMatchObject({ agent: 'claude', values: { model: 'fable', effort: 'high' } });
+  expect(left.admitted).toMatchObject({ agent: 'claude', values: { model: 'fable', effort: 'low' } });
 });
 
 test.each([

@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useProjects, useWriteDisabled } from "@/data/queries";
-import { settingsSurfaceKind, useDialogStore, type OpenDialog, type SettingsTab } from "@/state/dialog-store";
+import { SETTINGS_TABS, settingsSurfaceKind, useDialogStore, type OpenDialog, type SettingsTab } from "@/state/dialog-store";
 
 type Example = { label: string; words: string };
 type Guidance = { placeholder: string; examples: Example[] };
@@ -57,7 +57,7 @@ export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | nu
     };
   }
   if (face !== "settings" || dialog?.kind !== "settings") return null;
-  const tab = dialog.tab ?? "ai";
+  const tab = dialog.tab ?? SETTINGS_TABS[0];
   return {
     placeholder: t("settings.ask.placeholder"),
     examples: TAB_EXAMPLE_KEYS[tab].map(key => labeledExample(t, key)),

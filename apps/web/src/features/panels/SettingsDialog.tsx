@@ -3,7 +3,7 @@ import { SNIPPET_MARK } from "@alpacawork/contract";
 import { useTranslation } from "react-i18next";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCoarsePointer } from "@/lib/input-capabilities";
-import { useDialogStore, type OpenDialog, type SettingsTab } from "@/state/dialog-store";
+import { SETTINGS_TABS, useDialogStore, type OpenDialog, type SettingsTab } from "@/state/dialog-store";
 import { ModelSettings } from "./ModelSettings";
 import { HostTab } from "./HostTab";
 import { GeneralSettingsTab, NotificationSettingsTab } from "./PersonalSettingsTab";
@@ -19,8 +19,6 @@ import { UpdateConfirmDialog, UpdateSettingsTab, useUpdateMarked, VersionLine } 
 
 import { SettingsBar, SettingsBody, SettingsFooter } from "./SettingsFrame";
 
-const TABS = ["ai", "models", "snippets", "skills", "notifications", "projects", "general", "apps", "host", "update"] as const satisfies readonly SettingsTab[];
-
 export function SettingsDialog() {
   const opening = useDialogStore(state => state.dialog);
   if (opening?.kind !== "settings") return null;
@@ -31,7 +29,7 @@ export function SettingsDialog() {
 }
 
 function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "settings" }> }) {
-  const { tab: requestedTab = "ai", request, focus } = opening;
+  const { tab: requestedTab = SETTINGS_TABS[0], request, focus } = opening;
   const navigation = useSettingsLeave()!;
   const [modelActions, setModelActions] = useState<HTMLDivElement | null>(null);
   const [modelsSaved, setModelsSaved] = useState(false);
@@ -44,8 +42,8 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const updateMarked = useUpdateMarked();
   const setTab = useDialogStore(state => state.rememberSettingsTab);
   // The app guide is meant to be read at a computer.
-  const availableTabs = TABS.filter(value => value !== "apps" || !coarsePointer);
-  const tab = availableTabs.includes(requestedTab) ? requestedTab : TABS[0];
+  const availableTabs = SETTINGS_TABS.filter(value => value !== "apps" || !coarsePointer);
+  const tab = availableTabs.includes(requestedTab) ? requestedTab : SETTINGS_TABS[0];
   useEffect(() => { if (tab !== requestedTab) setTab(tab); }, [tab, requestedTab, setTab]);
   const snippetEditing = useSnippetEditing();
   // What each tab is for, said at its head. A snippet's page is its own: the list's head steps aside for it.
@@ -80,7 +78,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   // Translated labels can change the overflow without resizing the row or its active marker.
   const tabList = <TabsList key={i18n.resolvedLanguage} aria-label={t("settings.title")} ref={setList} data-more={tabsMore}
     className="scroll-more-x min-w-0 flex-auto gap-0.5 border-b-0 py-1">
-    {TABS.map(value => availableTabs.includes(value) && <TabsTrigger key={value} value={value}
+    {SETTINGS_TABS.map(value => availableTabs.includes(value) && <TabsTrigger key={value} value={value}
       className={cn(value === "update" && updateMarked
         && "pe-5 after:absolute after:end-2 after:top-1/2 after:size-2 after:-translate-y-1/2 after:rounded-full after:bg-accent after:content-['']")}>
       {t(`settings.tabs.${value}`)}
