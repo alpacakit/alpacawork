@@ -43,19 +43,19 @@ function reading(db: DatabaseSync, over: Partial<SettingRead> = {}): SettingRead
     conditions: () => null, ...over };
 }
 
-/** One kind's changes and the subjects placed around them, each subject named by `name`. */
+/** One kind's changes and the cases placed around them, each case named by `name`. */
 function counts(read: SettingRead, kind: SettingKind, name: (ref: any) => string = ref => ref.task) {
   const source = settingSources.find(each => each.kind === kind)!, opened = source.open(read);
   const records = opened.timelines.flatMap(timeline => changeRecords(source, timeline));
-  const subjects = [...opened.subjects(new Map(opened.timelines.map(timeline => [timeline.target.id, [{ from: 0, to: NOW }]])))];
-  const of = (target: string) => subjects.filter(subject => subject.target === target);
+  const cases = [...opened.cases(new Map(opened.timelines.map(timeline => [timeline.target.id, [{ from: 0, to: NOW }]])))];
+  const of = (target: string) => cases.filter(entry => entry.target === target);
   return {
     records, of,
     change(id: string) {
       const record = records.find(each => each.points.some(point => point.id === id))!;
       const measured = measureChange(record, of(record.timeline.target.id), NOW).confirm(run => !read.conditions(run));
       return { record, comparison: measured.comparison,
-        placed: measured.placed.map(each => `${name(each.subject.ref)} ${each.side} ${each.bin}`).sort() };
+        placed: measured.placed.map(each => `${name(each.entry.ref)} ${each.side} ${each.bin}`).sort() };
     },
   };
 }
@@ -91,7 +91,7 @@ test('a global check change counts the items of the checks that follow it, and a
   // The follower shows its own start alone: what it took from the global check is that check's change.
   assert.deepEqual(checks.records.filter(record => record.timeline.target.id === 'K2').map(record => record.id), [`check:${follow}`]);
   assert.deepEqual(checks.records.filter(record => record.timeline.target.id === 'K3').map(record => record.id), [`check:${own}`]);
-  assert.deepEqual(checks.of('K3').map(subject => subject.version), [{ state: 'known', id: String(own) }]);
+  assert.deepEqual(checks.of('K3').map(entry => entry.version), [{ state: 'known', id: String(own) }]);
 });
 
 test('a policy change counts the tasks it reaches; a parent project\'s policy is its own change', t => {
@@ -238,7 +238,7 @@ test('a save that enables itself keeps the save\'s and the activation\'s own rea
   const activated = entry('activated', 2), saved = entry('updated', 1);
 
   const points = counts(reading(db), 'automation').change('automation:A1:4').record.points;
-  assert.deepEqual(points.map(point => [point.id, point.history, point.reasonId]),
+  assert.deepEqual(points.map(point => [point.id, point.historySeq, point.reasonId]),
     [['automation:A1:3', saved, 1], ['automation:A1:4', activated, 2]]);
 });
 
@@ -276,7 +276,7 @@ test('a skill changes when its readable content does, and only its own folder\'s
   assert.deepEqual(skills.change(skills.records[0]!.id).placed,
     ['after after counted', 'before before counted', 'partly-unrecorded after unresolved', 'two-contents after unresolved']);
   // The last Run that read the earlier content, not a later one that could not read it.
-  assert.equal(skills.records[0]!.points[0]!.lastSeenBefore, Date.parse(day(17)));
+  assert.equal(skills.records[0]!.points[0]!.previousSeenAt, Date.parse(day(17)));
 });
 
 test('a skill that returns after it was gone is seen again once it can be read', t => {
@@ -291,7 +291,7 @@ test('a skill that returns after it was gone is seen again once it can be read',
 
   const skills = counts(reading(db, { launches, conditions: id => conditions.get(id) ?? null }), 'skill');
   const points = skills.records.flatMap(record => record.points).sort((a, b) => a.at - b.at);
-  assert.deepEqual(points.map(point => [point.action, point.at, point.lastSeenBefore]), [
+  assert.deepEqual(points.map(point => [point.action, point.at, point.previousSeenAt]), [
     ['removed', Date.parse(day(2)), Date.parse(day(1))], ['created', Date.parse(day(4)), Date.parse(day(2))],
   ]);
 });
@@ -388,7 +388,7 @@ test('an owner\'s Run reads the same numbers as a person reading its project alo
   const asPerson = await reader.changeResults({ project, scope: 'self', period: '28d' }, person) as ChangeResultsView;
   const asRun = await reader.changeResults({ period: '28d' }, run) as ChangeResultsView;
   const numbers = (view: ChangeResultsView) => ({ project: view.head.project, scope: view.head.scope,
-    changes: view.changes.map(({ id, subjectsDuring, measures, others }) => ({ id, subjectsDuring, measures, others })) });
+    changes: view.changes.map(({ id, casesDuring, measures, otherChanges }) => ({ id, casesDuring, measures, otherChanges })) });
   assert.deepEqual(numbers(asRun), numbers(asPerson));
   // Besides the global rules every workspace starts with, only the project's own check changes are listed.
   const mine = asRun.changes.filter(change => change.kind === 'check');
@@ -402,15 +402,15 @@ test('an owner\'s Run reads the same numbers as a person reading its project alo
   assert.equal(asPerson.changes.find(each => each.id === change.id)!.edits[0]!.reason.status, 'recorded');
   for (const [input, caller] of [[{ change: 'automation:A2:3' }, run], [{ project, scope: 'self', change: 'automation:A2:3' }, person]] as const) {
     const called = await reader.changeResults(input, caller);
-    assert.ok('subjects' in called);
-    assert.deepEqual(called.subjects.map(subject => subject.runs), [['R101']]);
+    assert.ok('cases' in called);
+    assert.deepEqual(called.cases.map(entry => entry.runs), [['R101']]);
   }
   const detail = await reader.changeResults({ change: `check:${changed}` }, run);
-  assert.ok('subjects' in detail && detail.subjects.every(subject => 'task' in subject.ref && subject.ref.task === own));
+  assert.ok('cases' in detail && detail.cases.every(entry => 'task' in entry.ref && entry.ref.task === own));
   const opening = await reader.changeResults({ change: `check:${changed}`, limit: 1 }, run);
-  assert.ok('cursor' in opening && opening.cursor && 'values' in opening && opening.values && opening.others);
+  assert.ok('cursor' in opening && opening.cursor && 'editChanges' in opening && opening.editChanges && opening.otherChanges);
   const next = await reader.changeResults({ change: `check:${changed}`, limit: 1, cursor: opening.cursor }, run);
-  assert.ok('values' in next && next.values === null && next.others === null && next.subjects.length === 1);
+  assert.ok('editChanges' in next && next.editChanges === null && next.otherChanges === null && next.cases.length === 1);
   await assert.rejects(async () => reader.changeResults({ scope: 'subtree' }, run), /own project/);
   await assert.rejects(async () => reader.changeResults({ change: 'check:999' }, run), /does not exist/);
 });

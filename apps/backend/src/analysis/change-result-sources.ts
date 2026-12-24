@@ -1,5 +1,5 @@
 /**
- * Where each kind of setting's edits, versions in effect and subjects are read from. Everything that differs between the
+ * Where each kind of setting's edits, versions in effect and cases are read from. Everything that differs between the
  * kinds is here; how changes are counted is `change-results.ts`. The control database is given open, and only read.
  */
 import { isDeepStrictEqual } from 'node:util';
@@ -18,7 +18,7 @@ import { PERSONAL_SKILL_FOLDERS } from '../installation/agent-skill-links.js';
 import type { FactLaunch, TaskNode, Unit } from './facts.js';
 import { iso } from './rules.js';
 import { mergePeriods, versionAt, type SettingKindRules, type SettingPoint, type SettingSpan, type SettingTimeline,
-  type Subject, type Wanted } from './change-results.js';
+  type Case, type Wanted } from './change-results.js';
 
 export type SettingRead = {
   db: DatabaseSync;
@@ -27,7 +27,7 @@ export type SettingRead = {
   units: readonly Unit[];
   /** Every launch of the counted projects' Tasks. */
   launches: readonly FactLaunch[];
-  /** The projects whose subjects and Runs are counted. */
+  /** The projects whose cases and Runs are counted. */
   counted: Projects;
   /** The projects whose settings can reach what is counted: the counted ones and those above the selected one. */
   reaching: Projects;
@@ -43,10 +43,10 @@ export type SourceTimeline = SettingTimeline & {
 export type OpenedSource = {
   timelines: readonly SourceTimeline[];
   /**
-   * The subjects of the settings asked that began in their periods, each with every Run its result rests on; the caller
+   * The cases of the settings asked that began in their periods, each with every Run its result rests on; the caller
    * keeps the Runs its reader counts. When a result came out is not bounded.
    */
-  subjects(wanted: Wanted): Iterable<Subject>;
+  cases(wanted: Wanted): Iterable<Case>;
 };
 export type SettingSource = SettingKindRules & {
   /** What `open` needs read one Run at a time, yielding after each so that a long reading can pause. */
@@ -78,10 +78,10 @@ function historyRows(db: DatabaseSync, kind: keyof typeof HISTORY_COLUMNS, of: r
 /** An edit saved at a known time, told by its change history entry where one holds it. */
 function recorded(id: string, at: number, action: Action, row: HistoryRow | undefined,
   made: { actor?: string | null; task?: string | null } = {}): SettingPoint {
-  return { id, at, atBasis: 'recorded', lastSeenBefore: null,
+  return { id, at, atBasis: 'recorded', previousSeenAt: null,
     action: row && EDIT_ACTIONS.has(row.action) ? row.action as Action : action,
     actor: row?.actor ?? made.actor ?? null, task: row?.task ?? made.task ?? null,
-    history: row?.seq ?? null, reasonId: row?.reasonId ?? null, supported: true };
+    historySeq: row?.seq ?? null, reasonId: row?.reasonId ?? null, supported: true };
 }
 
 /** `projectChain`, read once for each project. */
@@ -101,7 +101,7 @@ function taskResult(unit: Unit) {
     ended: acceptedAt !== null || ended, positive: acceptedAt ? passed : null };
 }
 
-/** Whether a subject of `target` begun at `time` was asked for. */
+/** Whether a case of `target` begun at `time` was asked for. */
 const covers = (wanted: Wanted, target: string, time: number) =>
   wanted.get(target)?.some(period => time >= period.from && time < period.to) ?? false;
 const askedPeriods = (wanted: Wanted) => mergePeriods([...wanted.values()].flat());
@@ -150,7 +150,7 @@ const policies: SettingSource = {
     const timelines = [...settings.values()], chain = chains(read.db);
     return {
       timelines,
-      *subjects(wanted) {
+      *cases(wanted) {
         const asked = timelines.filter(timeline => wanted.has(timeline.target.id));
         for (const unit of requestedUnits(read, wanted)) {
           const reached = chain(unit.node.project), runs = unit.launches.map(run => run.id), result = taskResult(unit);
@@ -245,7 +245,7 @@ const checks: SettingSource = {
     const byId = new Map(timelines.map(timeline => [timeline.target.id, timeline]));
     return {
       timelines,
-      *subjects(wanted) {
+      *cases(wanted) {
         const added = read.db.prepare(`${ASKED}
           SELECT e.task_id AS uuid,t.external_id AS task,e.item
           FROM checklist_events e JOIN tasks t ON t.id=e.task_id LEFT JOIN tasks p ON p.id=t.project_task_id
@@ -264,7 +264,7 @@ const checks: SettingSource = {
             if (event.kind !== 'added' || excluded.has(checklistId(event.item))) continue;
             const source = event.detail.source;
             if (source.kind !== 'catalog') continue;
-            // An item made from a check that follows a global one is a subject of both: the global one's words are in it.
+            // An item made from a check that follows a global one is a case of both: the global one's words are in it.
             const followed = source.global && source.global.check !== source.check ? source.global : undefined;
             const under = [[source.check, Math.max(source.revision, source.global?.revision ?? 0)] as const,
               ...followed ? [[followed.check, followed.revision] as const] : []]
@@ -332,7 +332,7 @@ const automations: SettingSource = {
     const timelines = [...settings.values()];
     return {
       timelines,
-      *subjects(wanted) {
+      *cases(wanted) {
         const asked = new Map([...settings].filter(([, setting]) => wanted.has(setting.target.id)));
         const byUuid: Wanted = new Map([...asked].map(([uuid, setting]) => [uuid, wanted.get(setting.target.id)!]));
         const live = read.db.prepare(`${ASKED}
@@ -433,7 +433,7 @@ function skillSettings(read: SettingRead): SkillSetting[] {
         digests.set(key, new Set(from === null ? [] : [from]));
       }
       const held = digests.get(key)!, id = `skill:${key}@${at}`;
-      setting.edits.push({ id, at, atBasis: 'first-seen', lastSeenBefore: lastSeen, task: null, history: null,
+      setting.edits.push({ id, at, atBasis: 'first-seen', previousSeenAt: lastSeen, task: null, historySeq: null,
         reasonId: null, actor: null, supported: true,
         action: to === null ? 'removed' : held.has(to) ? 'restored' : from === null ? 'created' : 'updated' });
       setting.spans.push({ from: at, version: to, content: to, cause: { by: 'edit', edit: id } });
@@ -465,7 +465,7 @@ const skills: SettingSource = {
     const timelines = skillSettings(read);
     return {
       timelines,
-      *subjects(wanted) {
+      *cases(wanted) {
         const asked = timelines.filter(timeline => wanted.has(timeline.target.id));
         const units = requestedUnits(read, wanted);
         const used = new Map(read.db.prepare(`SELECT run_id,names FROM analysis_run_skills
@@ -490,7 +490,7 @@ const skills: SettingSource = {
 };
 
 /** Which version of a folder's skill the using Runs ran under; null when none of them used it from that folder. */
-function versionUsed(using: readonly (RunConditions | null)[], name: string, folder: string): Subject['version'] | null {
+function versionUsed(using: readonly (RunConditions | null)[], name: string, folder: string): Case['version'] | null {
   let fromFolder = false, unreadable = false, recorded = false;
   const digests = new Set<string>();
   for (const conditions of using) {
@@ -606,7 +606,7 @@ const modelRules: SettingSource = {
     const chain = chains(read.db);
     return {
       timelines,
-      *subjects(wanted) {
+      *cases(wanted) {
         const byStage = new Map<string, ModelSetting[]>();
         for (const timeline of timelines) {
           if (!wanted.has(timeline.target.id) || timeline.key.kind !== 'order' || timeline.key.coordinator) continue;
@@ -655,7 +655,7 @@ const modelRules: SettingSource = {
           const used = ran.map(run => candidatesOf(run, pick.candidates));
           for (const { timeline, index } of reached) {
             const expected = versionAt(timeline, began).version;
-            const classify = (candidate: Candidate): Subject['version'] => {
+            const classify = (candidate: Candidate): Case['version'] => {
               if (candidate.version !== null && String(candidate.version) === expected) return { state: 'known', id: expected };
               if (CHOSEN.has(candidate.source) || candidate.named) return { state: 'bypassed' };
               const rule = candidate.version === null ? undefined : byVersion.get(candidate.version)?.key;

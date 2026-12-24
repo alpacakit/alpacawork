@@ -510,23 +510,23 @@ const definitions = {
     'An item added to or gone from a set already recorded is a change; the first conditions recorded are not.',
     'For the results before and after a change of a setting, read analysis change-results.') }),
   'analysis/change-results': command('read', 'List the changes of settings (policies, checks, automations, personal skills, model rules), ' +
-    'each with the results before and after it, or read one change with what it changed and the subjects behind its counts',
+    'each with the results before and after it, or read one change with what it changed and the cases behind its counts',
     analysisChangeResultsInput, [
     ...analysisScope, ...analysisPeriodOptions, text('scope', 'self: the project named alone; subtree: with the projects under it. ' +
       'Default: subtree for people and the coordinator, self for a Run, which cannot read subtree'),
     text('kind', `One kind of setting (${settingKindSchema.options.join(', ')})`),
     text('change', 'Read one change by its ID, or by the ID of any of its edits. Takes no period or kind'),
-    text('cursor', 'cursor from the previous page'), number('limit', 'Most changes (default 50) or, with --change, subjects (default 100) per page, up to 100'),
+    text('cursor', 'cursor from the previous page'), number('limit', 'Most changes (default 50) or, with --change, cases (default 100) per page, up to 100'),
   ], { output: z.union([changeResultsViewSchema, changeResultDetailSchema]), help: help(
     'The period lists the changes by the days their version in effect changed. It does not cut the time compared: each side is as long as ' +
     'the other, up to 7 days, and stops at the neighbouring versions, so a change reads the same numbers whatever the period. ' +
     'The same numbers need the same --project and --scope: pass head.project and head.scope with --change. ' +
-    'values and others come with the first page of --change and are null on later ones.',
+    'editChanges and otherChanges come with the first page of --change and are null on later ones.',
     'Results: check, the first verdict of a new checklist item is OK; model-rule, the request was judged adopted (a review request adopted ' +
     'means the review was accepted as work); automation, the run ended done; policy and skill (approximate), the requested task was ' +
-    'accepted with no correction. Many subjects get no verdict: always read a share with noResult beside it.',
-    'measures lists what is measured, each with its comparison, and a subject\'s measures give its bin and positive under each; a change ' +
-    'has one measure now, named by its kind. subjectsDuring counts the subjects that began between the edits of one change.',
+    'accepted with no correction. Many cases get no verdict: always read a share with noResult beside it.',
+    'measures lists what is measured, each with its comparison, and a case\'s measures give its bin and positive under each; a change ' +
+    'has one measure now, named by its kind. casesDuring counts the cases that began between the edits of one change.',
     'compared: both sides have 10 counted; difference is unclear unless Fisher\'s exact test gives p < 0.05. too-few: waiting, about ' +
     'readyInMs more, estimated from the pace before the change while nothing is counted after it; before-short, after-short and slow ' +
     'will not reach 10. not-comparable: new or removed (no version on one side: the counts of the side there is are still given), ' +
