@@ -620,6 +620,7 @@ function setMenu() {
       reload,
       ...(mac ? [separator, item('resetZoom'), item('zoomIn'), item('zoomOut'),
         separator, item('togglefullscreen', 'fullScreen')] : []),
+      separator, item('toggleDevTools', 'developerTools'),
     ],
   };
   const menu = [appMenu, editMenu, viewMenu];
