@@ -1063,7 +1063,7 @@
     "inherit": "Como em “{{name}}”",
     "inheritScope": "Como em {{name}}",
     "inheritGlobal": "Como nas configurações globais",
-    "inheritModels": "IAs e modelos de “{{name}}”",
+    "inheritModels": "Modelos de “{{name}}”",
     "quotedName": "“{{name}}”",
     "override": "Definir ordem própria",
     "cleared": "Ordem própria removida",
