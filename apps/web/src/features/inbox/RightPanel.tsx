@@ -319,16 +319,16 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
 
   // Settings changes are named; the commits and pull requests are only counted.
   if (changes && changes.lines > 0) {
-    const items: Item[] = [
-      ...changes.latest.map((entry): Item => ({ kind: "change", key: `change:${entry.seq}`, entry })),
-      ...(changes.git > 0 ? [{ kind: "changes-git" as const, key: "changes-git", count: changes.git }] : []),
-    ];
+    const named = changes.latest.map((entry): Item => ({ kind: "change", key: `change:${entry.seq}`, entry }));
+    const git: Item[] = changes.git > 0 ? [{ kind: "changes-git", key: "changes-git", count: changes.git }] : [];
+    const items = [...named, ...git];
     list.push(
       widget("changes", items, {
         count: changes.lines,
         brief: { value: capCount(changes.lines) },
         gist: { lines: gistLines(items, GIST_NAMED) },
-        summary: summaryOf(items),
+        // The commits' count keeps its line, however many settings changes there are.
+        summary: summaryOf([...named.slice(0, AT_REST - git.length), ...git]),
         signature: signatureOf(items, (entry) => (entry.kind === "changes-git" ? String(entry.count) : "")),
       }, items.length),
     );
@@ -1233,7 +1233,7 @@ function SummaryCard({ taskId, card, label, arrived }: { taskId: string; card: W
   const lines = [...summary.lines, ...summary.rest];
   const news = [...card.rows, ...card.rest, ...card.folded].filter((item) => arrived(card.key, item.key));
   const checks = card.key === "checklist";
-  // The changes' own lines count what the names leave out.
+  // The commits have a count of their own on their line, which the heading's would contradict.
   const count = checks ? card.brief && t("inbox.right.ok", { n: card.brief.value }) : card.key === "changes" ? undefined : card.count;
   return (
     <DeskCard taskId={taskId} card={card} label={label} count={count} ng={card.brief?.ng}
@@ -1294,13 +1294,14 @@ function SummaryLine({ taskId, item, quiet, fresh }: Line & { taskId: string; fr
   const source = useInboxStore((state) => state.sourceCheckByTask[taskId]);
   const sourceShown = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === source?.deliverableId);
   const sentence = item.kind === "check";
+  const dropped = item.kind === "deliverable" && !!item.item.dropped_at;
   return (
     <li>
       <button type="button" data-inbox-scan-row data-summary-line={item.key} data-active={active || undefined} aria-current={active ? "true" : undefined}
         data-origin={sentence && sourceShown && source?.itemId === item.key || undefined}
         onClick={open} className={cn("flex min-w-0 cursor-pointer gap-2 text-left", sentence ? "items-start" : "items-center")}>
         <span className={sentence ? FIRST_LINE_MARK : "lead"}>{mark}</span>
-        <span data-widget-row-title dir="auto" className={cn("min-w-0 flex-1", sentence ? "line-clamp-2 wrap-anywhere" : "truncate", !active && fresh && "font-medium")}>{name}</span>
+        <span data-widget-row-title dir="auto" className={cn("min-w-0 flex-1", sentence ? "line-clamp-2 wrap-anywhere" : "truncate", dropped && "line-through opacity-60", !active && fresh && "font-medium")}>{name}</span>
         {fresh && <FreshMark />}
         {end}
       </button>
@@ -1714,12 +1715,12 @@ function useRecordLine(item: Item, quiet: boolean, timeText: (iso: string, local
       name = item.item.text;
       break;
     case "deliverable": {
-      const ng = item.item.verdict_summary?.ng ?? 0;
+      const ng = needsAttention(item) ? item.item.verdict_summary?.ng : 0;
       mark = marked(icon(item.item.primary_path ? iconForFile(item.item.primary_path) : "file"));
       name = item.item.name;
       end = (
         <>
-          {ng > 0 && <span data-widget-ng className="flex-none tabular-nums">{t("inbox.right.ng", { n: ng })}</span>}
+          {!!ng && <span data-widget-ng className="flex-none tabular-nums">{t("inbox.right.ng", { n: ng })}</span>}
           {item.item.updated_at && time(item.item.updated_at)}
         </>
       );

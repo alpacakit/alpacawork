@@ -216,6 +216,9 @@ test("a computer's card names three records at most, and keeps the others only w
     automationRun(5, { automationId: "A2", at: "2026-12-01T00:00:00Z" }),
   ];
   expect(summaryOf({ automationRuns }, "automations")).toEqual([["A1:2", "A2:5"], []]);
+  // Settings changes never push out the line that counts the commits.
+  const latest = [3, 2, 1].map((seq) => ({ seq })) as unknown as NonNullable<WidgetFacts["changes"]>["latest"];
+  expect(summaryOf({ changes: { lines: 5, git: 2, latest } }, "changes")).toEqual([["change:3", "change:2", "changes-git"], []]);
 });
 
 test("the folded task tree draws its children as one bar and names the ones that need attention, failed first", () => {
