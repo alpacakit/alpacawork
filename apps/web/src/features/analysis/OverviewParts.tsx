@@ -65,15 +65,18 @@ export function BlockTitle({ name, info }: { name: string; info?: ReactNode }) {
   </div>;
 }
 
-export function Figure({ label, value, open }: { label: ReactNode; value: ReactNode; open?: () => void }) {
+/** A named number. A count that can open its tasks passes `open` even while it has none, so its row keeps one height. */
+export function Figure(props: { label: ReactNode; value: ReactNode; open?: () => void }) {
+  const { label, value, open } = props;
   const id = useId();
   const number = "min-w-0 text-end font-medium tabular-nums [overflow-wrap:anywhere]";
+  const room = "min-h-7 pointer-coarse:min-h-9";
   return <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_fit-content(60%)] items-baseline gap-x-1 py-0.5 text-sm">
     <span id={id} className="min-w-0 text-muted [overflow-wrap:anywhere]">{label}</span>
     {open ? <button type="button" onClick={open} aria-labelledby={`${id} ${id}-value`}
-      className={cn(OPEN, number, "grid min-h-7 grid-cols-[minmax(0,1fr)_auto] pointer-coarse:min-h-9")}>
+      className={cn(OPEN, number, room, "grid grid-cols-[minmax(0,1fr)_auto]")}>
       <span id={`${id}-value`} className="min-w-0 whitespace-normal">{value}</span><OpenMark />
-    </button> : <span className={cn(number, "pe-4")}>{value}</span>}
+    </button> : <span className={cn(number, "pe-4", "open" in props && room)}>{value}</span>}
   </span>;
 }
 

@@ -432,6 +432,17 @@ test('report openers stay available while reconnecting, but sending and unavaila
   expect(anchor.disabled).toBe(true);
 });
 
+test('a second press on Change state closes its form', async () => {
+  const data = reportData(), task = data.tasks[0]!;
+  withInput(data, <TaskActions task={task} phone={false} />);
+  const opener = screen.getByRole('button', { name: 'Change state' });
+  fireEvent.click(opener);
+  expect(opener.getAttribute('aria-expanded')).toBe('true');
+  await act(async () => { fireEvent.click(opener); });
+  expect(useDialogStore.getState().dialog).toBeNull();
+  expect(opener.getAttribute('aria-expanded')).toBe('false');
+});
+
 test("the reader state control opens the report and keeps the state visible", () => {
   vi.spyOn(globalThis, "fetch");
   const data = screenData(tree({ tasks: [dto({ state: "waiting", log: [logEntry({ toState: "waiting" })] })] }));

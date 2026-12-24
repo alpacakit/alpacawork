@@ -410,8 +410,11 @@ function OtherView({
 }) {
   const { t } = useTranslation("ui");
   const { t: tt } = useTranslation("tree");
+  // One owner for every section: a row crossing to another section moves there, and the headings and rows under either move with it.
+  const list = useRef<HTMLDivElement>(null);
+  useTaskListMotion(list, [bySection, closedCounts.finished, closedCounts.shelved]);
   return (
-    <div data-inbox-other-sections className="flex flex-col gap-6">
+    <div ref={list} data-inbox-other-sections className="flex flex-col gap-6">
       {sections.length === 0 && !closedCounts.shelved ? (
         <p className="m-0 px-pane py-8 text-center text-base text-soft">
           {t("inbox.none")}
@@ -435,7 +438,7 @@ function OtherView({
               </SectionHead>
               <DisclosureBody open={isOpen} release>
                 <div className="pt-0.5">
-                  <AnimatedRows rows={items} section={sec} dated={sec === "done" && dated} />
+                  <TaskRows rows={items} section={sec} dated={sec === "done" && dated} />
                   {sec === "done" && <PageTail page={finished} read={finishedRead} root={scrollRoot} />}
                 </div>
               </DisclosureBody>
@@ -462,16 +465,9 @@ type TaskRowsProps = {
   grouped?: boolean;
 };
 
-/** A section's rows with their own `useListMotion` owner, separate from `DisclosureBody` folds and mode switches. */
-function AnimatedRows(props: TaskRowsProps) {
-  const listRef = useRef<HTMLUListElement>(null);
-  useTaskListMotion(listRef, [props.rows]);
-  return <TaskRows {...props} listRef={listRef} />;
-}
-
-function TaskRows({ rows, section, dated, grouped, listRef }: TaskRowsProps & { listRef?: RefObject<HTMLUListElement | null> }) {
+function TaskRows({ rows, section, dated, grouped }: TaskRowsProps) {
   return (
-    <ul ref={listRef} data-inbox-rows={section} className="flex list-none flex-col gap-0.5 p-0">
+    <ul data-inbox-rows={section} className="flex list-none flex-col gap-0.5 p-0">
       {rows.map(({ task, row }) => (
         <TaskRow
           key={task.id}

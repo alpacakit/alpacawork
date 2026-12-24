@@ -58,8 +58,15 @@ test("a new person goes through the setup steps and lands on the welcome of thei
   await expect(setup.locator("h1")).toHaveText("Idioma y tema");
   await setup.locator("[data-setup-language]").selectOption("en");
   await expect(setup.locator("h1")).toHaveText("Language and theme");
+  // The page changes theme in one step: no control is left fading from its old colour against the new ground.
+  await page.evaluate(() => new MutationObserver((_, observer) => {
+    observer.disconnect();
+    document.documentElement.dataset.themeFading = String(document.getAnimations()
+      .filter(each => each instanceof CSSTransition && /color|background/.test(each.transitionProperty)).length);
+  }).observe(document.documentElement, { attributeFilter: ["data-theme"] }));
   await setup.locator('[data-theme-option="dark"]').click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("data-theme-fading", "0");
 
   let releaseInspection!: () => void;
   const inspection = new Promise<void>(resolve => { releaseInspection = resolve; });

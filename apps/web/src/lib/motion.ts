@@ -1886,10 +1886,11 @@ const SETTLING_MS = 1000;
 const keysOf = (item: HTMLElement) => item.dataset.motionKey!.split(" ");
 
 /** A list's moves under way, by the keys of what they move: a row drawn anew under a key it had (React made it again)
- * still knows how far it is drawn from its place. `by` is where the move started from its place (it ends at none). */
-type Moves = Map<string, { animation: Animation; by: number }>;
-/** A move as it was when a change stopped it: where it started from its place, when (null: not yet), and its timing. */
-type UnderWay = { by: number; started: Animation["startTime"]; timing: KeyframeAnimationOptions };
+ * still knows how far it is drawn from its place. `by` is where the move started from its place (it ends at none).
+ * An item trading places with another has a `level` to lie at (`layers`) and its `ground` drawn for as long as it moves. */
+type Moves = Map<string, { animation: Animation; by: number; level: number | undefined; ground: Animation | null }>;
+/** A move as it was when a change stopped it: where it started from its place, when (null: not yet), its timing and level. */
+type UnderWay = { by: number; started: Animation["startTime"]; timing: KeyframeAnimationOptions; level: number | undefined };
 /**
  * How far each key's item is drawn from its place now, read from its move's eased progress (0 while it waits, drawn as
  * it starts; none once it is over). Read for every key before anything ends, so a row parting into two, or two joining,
@@ -1898,19 +1899,53 @@ type UnderWay = { by: number; started: Animation["startTime"]; timing: KeyframeA
  */
 const drawnOffs = (moves: Moves, stop: boolean) => {
   const offs = new Map<string, number>(), underWay = new Map<string, UnderWay>();
-  for (const [key, { animation, by }] of moves) {
+  for (const [key, { animation, by, level }] of moves) {
     const over = animation.playState === "finished" || animation.playState === "idle";
     offs.set(key, over ? 0 : by * (1 - (animation.effect?.getComputedTiming().progress ?? 0)));
-    if (!over && animation.effect) underWay.set(key, { by, started: animation.startTime, timing: animation.effect.getTiming() as KeyframeAnimationOptions });
+    if (!over && animation.effect) underWay.set(key, { by, started: animation.startTime, timing: animation.effect.getTiming() as KeyframeAnimationOptions, level });
   }
-  if (stop) { for (const { animation } of new Set(moves.values())) animation.cancel(); moves.clear(); }
+  if (stop) { for (const { animation, ground } of new Set(moves.values())) { animation.cancel(); ground?.cancel(); } moves.clear(); }
   return { offs, underWay };
 };
+/** A colour that lets what is behind it show: computed styles write an alpha only below 1. */
+const seeThrough = (colour: string) => /^rgba\(|\/[^/()]*\)$/.test(colour);
+/**
+ * Draws `item` on the ground it is seen on while it moves: its own colour (a hover, a selection) over the colours behind
+ * it, down to the first that lets nothing through, lying at `level`. A row has no ground of its own at rest, so the words
+ * of a row passing over or under it would show through its words.
+ */
+const drawOnGround = (item: HTMLElement, level: number, timing: KeyframeAnimationOptions) => {
+  const washes: string[] = [];
+  let ground = "Canvas";
+  for (let at: HTMLElement | null = item; at; at = at.parentElement) {
+    const colour = getComputedStyle(at).backgroundColor;
+    if (!colour || isTransparentColor(colour)) continue;
+    if (!seeThrough(colour)) { ground = colour; break; }
+    washes.push(`linear-gradient(${colour}, ${colour})`);
+  }
+  const drawn: Keyframe = { backgroundColor: ground, zIndex: level, ...washes.length > 0 && { backgroundImage: washes.join() } };
+  return item.animate([drawn, drawn], timing);
+};
+/**
+ * The level of each item whose order with another changes on the way: 1 for one going at least as far as all it trades
+ * places with, which so lies over them, 0 for the others; no higher, so a sticky heading (2) stays over its rows. All of
+ * them are drawn on a ground, so whichever lies on top, none shows through another (also an unpositioned one, a heading,
+ * whose level does not count). `paths` says where each item's top is drawn from and to; one that does not glide stands
+ * where it lands.
+ */
+const layers = (paths: readonly { item: HTMLElement; from: number; to: number }[]) => new Map(paths.flatMap(a => {
+  const traded = paths.filter(b => (a.from - b.from) * (a.to - b.to) < 0 && !a.item.contains(b.item) && !b.item.contains(a.item));
+  const level = traded.every(b => Math.abs(a.from - a.to) > Math.abs(b.from - b.to) - 1) ? 1 : 0;
+  return traded.length ? [[a.item, level] as const] : [];
+}));
 /** A move that waits (`delay`) is drawn as it starts until then: where the item stood, or not yet there. One that goes on keeps its clock, so a slow frame meanwhile does not hold it up. */
-const move = (moves: Moves, item: HTMLElement, { by: from, on }: Start, timing: KeyframeAnimationOptions) => {
-  const by = on ? on.by : from;
-  const animation = flipTranslateY(item, by, on ? on.timing : timing, { startTime: on?.started });
-  const under = { animation, by };
+const move = (moves: Moves, item: HTMLElement, { by: from, on }: Start, timing: KeyframeAnimationOptions, over?: number) => {
+  const by = on ? on.by : from, pace = on ? on.timing : timing;
+  const animation = flipTranslateY(item, by, pace, { startTime: on?.started });
+  const level = over === undefined ? on?.level : Math.max(over, on?.level ?? 0);
+  const ground = level === undefined ? null : drawOnGround(item, level, pace);
+  if (ground && on && on.started !== null) ground.startTime = on.started;
+  const under = { animation, by, level, ground };
   for (const key of keysOf(item)) moves.set(key, under);
   void animation.finished.then(() => { for (const [key, each] of moves) if (each === under) moves.delete(key); }, () => {});
 };
@@ -1950,6 +1985,17 @@ const endInside = (items: HTMLElement[]) => {
   for (const item of items) for (const animation of item.getAnimations?.({ subtree: true }) ?? [])
     if ("transitionProperty" in animation && (animation.pending || animation.startTime === null)) { animation.finish(); ended = true; }
   return ended;
+};
+
+/**
+ * Whether an item drawn from `top` (on the screen) would be wholly outside the disclosure it stands in, which cuts away
+ * what is outside it: an item coming from there cannot be seen on the way.
+ */
+const cutAway = (root: HTMLElement, item: HTMLElement, top: number, height: number) => {
+  const body = item.parentElement?.closest("[data-disclosure-body]");
+  if (!body || !root.contains(body)) return false;
+  const box = body.getBoundingClientRect();
+  return top + height <= box.top + 1 || top >= box.bottom - 1;
 };
 
 /**
@@ -2315,7 +2361,8 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * there moves, on the glides' step and curve, its foot keeping the distance it stood from that item, so no new words are
  * drawn over old ones however many items arrive or grow at once. An item standing on a ground of its own
  * (`data-motion-ground`) moves that ground's foot so: grown or shrunk, the ground's edge and the item under it move as
- * one. A change is each change of `deps`, and each change
+ * one. Items that trade places on their way (a row going to another group, past others) are each drawn on a ground while
+ * they go, the one going further on top, so neither's words show through the other's. A change is each change of `deps`, and each change
  * drawn into the list that adds or takes away an item or redraws one at another height than a box inside it moved it
  * by itself (a row appearing at its top, a row's words growing): either is measured and moves alike. A height moving
  * by itself (a disclosure opening) or the window resizing is taken quietly, as no move. Only a list that asks for it
@@ -2577,7 +2624,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     disconnectMutation();
     disconnectResize();
     contentRooms.clear();
-    for (const active of moves.values()) active.animation.cancel();
+    for (const active of moves.values()) { active.animation.cancel(); active.ground?.cancel(); }
     moves.clear();
     for (const { animation } of reveals.values()) animation.cancel();
     reveals.clear();
@@ -2863,8 +2910,27 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       const leaving: [HTMLElement, Spot][] = [];
       // Grown, it shows its new part as the items under it make room; shrunk, its ground (if any) closes up with them.
       const grow = (item: HTMLElement, by: number) => { if ((by >= 1 || (by <= -1 && groundOf(item))) && Math.abs(by) < window.innerHeight) grows.push([item, by, keysOf(item)[0]!]); };
-      for (const item of items) {
+      // How an item that was here before gets from where it was drawn to its place; it glides when it can be seen on the
+      // way: within a screen, and not cut away by the disclosure it now stands in (drawn anew in another part of the list).
+      const ways = new Map(items.flatMap(item => {
+        const key = cameFrom(item);
+        if (key === undefined) return [];
         // Its place and the part of a move it was drawn off by, both under the key it came from.
+        const to = now.get(keysOf(item)[0]!)!, from = was.get(key)!;
+        const top = from.top + (offsets.get(key) ?? 0), by = top - to.top;
+        const moves = !to.stuck && !from.stuck && Math.abs(by) >= 1, anew = from.item !== item;
+        const cut = moves && anew && cutAway(root, item, to.top + screen + by, to.height);
+        const glides = moves && !cut && Math.abs(by) < window.innerHeight && (seen(from.top) || seen(to.top));
+        return [[item, { key, from, to, top, by, moves, anew, cut, glides }] as const];
+      }));
+      // Where those drawn anew in another part of the list hold or take their place without gliding: a glide from one
+      // side of such a place to the other would be drawn over its words (a heading passing a row whose group changed).
+      const held = [...ways.values()].flatMap(way => way.anew && !way.glides ? [way.to] : []);
+      const crosses = ({ top, to }: { top: number; to: Spot }) => held.some(spot => {
+        const above = (at: number) => at + to.height <= spot.top + 1, below = (at: number) => at >= spot.top + spot.height - 1;
+        return above(top) && below(to.top) || below(top) && above(to.top);
+      });
+      for (const item of items) {
         const to = now.get(keysOf(item)[0]!)!, { stuck } = to, key = cameFrom(item);
         // Arriving, it grew from nothing: all of it is new, and shows as the items under it make room.
         if (key === undefined) {
@@ -2879,13 +2945,17 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         // When the column holds an opened reading target inside this row (e.g. WorkingCard -> WorkRow handoff), keep the
         // container itself completely still so neither a glide nor a foot clip disturbs the text being read.
         if (item === still && internalHold) continue;
-        const from = was.get(key)!;
-        const by = from.top + (offsets.get(key) ?? 0) - to.top;
-        // Within a screen it glides; moved further, it fades where it was seen, and appears where it lands.
-        if (!stuck && !from.stuck && Math.abs(by) >= 1) {
-          if (Math.abs(by) < window.innerHeight && (seen(from.top) || seen(to.top)))
+        const way = ways.get(item)!, { from, by } = way;
+        // It glides, or else fades where it was seen, and appears where it lands: moved further than a screen, or, to fade
+        // in there, cut away on the way or drawn across a place held in another part of the list.
+        if (way.moves) {
+          const cut = way.cut || way.glides && crosses(way);
+          if (!cut && way.glides)
             glides.push([item, by, Math.abs(from.top - to.top) < 1 ? underWay.get(key) ?? null : null]);
-          else if (seen(from.top)) leaving.push([item, { ...from, top: from.top + (offsets.get(key) ?? 0) }]);
+          else {
+            if (seen(from.top)) leaving.push([item, { ...from, top: way.top }]);
+            if (cut && seen(to.top) && decide.current(item, change)) { arriving.push(item); grow(item, to.height); continue; }
+          }
         }
         // Taller than it is drawn, it shows its new part as the items under it make room, so neither covers the other;
         // shorter, its ground's foot goes up with them.
@@ -2928,7 +2998,12 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const step: KeyframeAnimationOptions = { duration: duration("base"), delay: wait, fill: "backwards" };
     const timing: KeyframeAnimationOptions = { ...step, easing: easing("move"), ...carried?.timing };
     const fade: KeyframeAnimationOptions = { ...step, easing: easing("out") };
-    for (const [item, by, on] of glides) move(moves, item, { by, on }, timing);
+    const from = new Map(glides.map(([item, by]) => [item, now.get(keysOf(item)[0]!)!.top + by]));
+    const levels = layers(items.flatMap(item => {
+      const to = now.get(keysOf(item)[0]!)!;
+      return to.stuck ? [] : [{ item, from: from.get(item) ?? to.top, to: to.top }];
+    }));
+    for (const [item, by, on] of glides) move(moves, item, { by, on }, timing, levels.get(item));
     const shift = arrivalStarts(items, arriving, new Map(glides.map(([item, by, on]) => [item, { by, on }])), rise);
     // A new part shows only where the item under it has gone by: the first item below it that was there before (what
     // could be drawn over it) is where its foot is cut, on the glides' own step and curve. With nothing below that was

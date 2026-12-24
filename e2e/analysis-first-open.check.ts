@@ -22,13 +22,32 @@ async function expectShareActionsToFit(card: Locator) {
   })).toBe(true);
 }
 
-test("closing a shared card from a direct link leaves its task list open", async ({ page, runtime }) => {
+/** Close `sheet` and see its picture, frame by frame, only go down from where it stood, never out and back up. */
+async function expectSheetToSink(page: import("@playwright/test").Page, sheet: Locator) {
+  await settleMotion(page, sheet);
+  const sinking = page.evaluate(() => new Promise<number[]>(done => {
+    const tops: number[] = [], until = performance.now() + 600;
+    const frame = () => {
+      const picture = document.querySelector("[data-still-copy].pane-sheet");
+      if (picture) tops.push(picture.getBoundingClientRect().top);
+      if (performance.now() < until) requestAnimationFrame(frame); else done(tops);
+    };
+    requestAnimationFrame(frame);
+  }));
+  await sheet.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  const tops = await sinking;
+  expect(tops.length).toBeGreaterThan(1);
+  expect(tops).toEqual([...tops].sort((first, next) => first - next));
+}
+
+test("closing a shared card from a direct link leaves its task list open, and each sheet sinks as it goes", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${runtime.origin}/?face=analysis&list=finished&card=7d`);
-  const card = page.getByRole("dialog", { name: "Share" });
-  await card.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(card).toHaveCount(0);
-  await expect(page.getByRole("dialog", { name: "Finished tasks" })).toBeVisible();
+  await expectSheetToSink(page, page.getByRole("dialog", { name: "Share" }));
+  const list = page.getByRole("dialog", { name: "Finished tasks" });
+  await expect(list).toBeVisible();
+  await expectSheetToSink(page, list);
 });
 
 /** A sideways wheel over the analysis once its rows are drawn: the face stays where it is. */

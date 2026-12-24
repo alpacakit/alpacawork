@@ -634,6 +634,9 @@ describe("deliverable media slider", () => {
     // Switching compare base to Initial (v1) fetches from=1&to=4 and updates the rendered word diff.
     fireEvent.click(container.querySelector<HTMLButtonElement>("[data-compare-base-initial]")!);
     await waitFor(() => expect(calls.some(c => c.url.includes("from=1") && c.url.includes("to=4"))).toBe(true));
+    // Until that comparison is here the last one stays drawn, and the control already shows what was pressed.
+    expect(container.querySelector("[data-compare-base-initial]")!.getAttribute("aria-pressed")).toBe("true");
+    expect(container.querySelector("[data-compare-range]")?.textContent).toBe("Version 3 → Version 4");
     await act(async () => calls.find(c => c.url.includes("from=1") && c.url.includes("to=4"))!.answer(compare1to4));
     await waitFor(() => expect(container.querySelector("[data-compare-range]")?.textContent).toBe("Version 1 → Version 4"));
     await screen.findByText(/Original v1 draft/);

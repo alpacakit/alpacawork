@@ -21,6 +21,12 @@ export const outOfReach = ({ state, failures }: Pick<Connection, "state" | "fail
   feedOutOfReach({ state, failures }, online);
 
 /**
+ * Whether what is still unread is not coming for now. A read held until the first whole index is (`offline`) is only
+ * waiting, so its place keeps waiting; this turns true at once, where `useOfflineShown` waits before saying so.
+ */
+export const useOutOfReach = () => useConnection((state) => outOfReach(state, browserOnline()));
+
+/**
  * Whether the screen says it is out of reach: out of reach for longer than `OFFLINE_SHOWN_AFTER_MS`. One fact with one
  * timer for the whole screen, so what is drawn later (a section opened, a row scrolled in, a reader opened) says the same
  * at once instead of counting its own grace.

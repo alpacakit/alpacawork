@@ -112,9 +112,9 @@ html[data-page-reader-sheet] :is([data-coordinator-card], [data-coordinator-grou
  * under. Set only while held, and not inherited, so a move restyles the sheet alone. */
 @property --sheet-hand { syntax: "*"; inherits: false; }
 @property --sheet-fade { syntax: "*"; inherits: false; }
-/* A still copy of a surface (lib/motion.ts stillCopy) shows it as it was, held where it was seen: what pulses or fades
- * in by the sheet's rules inside it would start again from nothing. */
-[data-still-copy] * { animation: none !important; }
+/* A still copy of a surface (lib/motion.ts stillCopy) shows it as it was, held where it was seen: its own entrance, and
+ * what pulses or fades in by the sheet's rules inside it, would start again from nothing. Its caller moves it (WAAPI). */
+[data-still-copy], [data-still-copy] * { animation: none !important; }
 /* A hand moves a sheet directly. Reserve its transform layer only while it is held/settling; Web Animations
  * manage their own layers for ordinary entrances and departures. */
 [data-sheet-held] { will-change: transform; }

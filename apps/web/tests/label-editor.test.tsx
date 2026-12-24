@@ -10,7 +10,7 @@ import { startI18n, i18n } from '@alpacawork/i18n';
 import { PROJECT_TASK, TestWorkspace, screenData, tree, taskFixture, dto, viewsOf } from './fixtures';
 import { Reader } from '../src/features/reader/Reader';
 import { beginPlaceholders } from '../src/features/coordinator/editor/snippet-placeholders';
-import { LabelEditor } from '../src/features/coordinator/editor/LabelEditor';
+import { LabelEditor, typeTrigger } from '../src/features/coordinator/editor/LabelEditor';
 import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { useViewStore } from '../src/state/view-store';
 import { automationInDraft, automationLeftDraft, changeInputDraft, closeInputDraft, currentInputDraftDocument, currentInputDraftValues, intendInDraft, observeInputDraft, replyInDraft, useOpenInputDraft } from '../src/features/coordinator/editor/draft';
@@ -706,4 +706,39 @@ test('retains an unsent draft when conversation loads and becomes editable while
   expect(detached.querySelector('[data-one-input]')?.textContent).toContain('Keep this unsent message.');
   view.unmount();
   detached.remove();
+});
+
+test('pressing a mark button again takes back the mark it typed; one typed by hand or left by another close stays', async () => {
+  mount();
+  const words = () => current().getText();
+  const press = () => act(async () => { typeTrigger(current(), '#'); });
+  const closed = () => waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+  await press();
+  await screen.findByRole('listbox');
+  await press();
+  await closed();
+  await waitFor(() => expect(words()).toBe(''));
+  await press();
+  await screen.findByRole('listbox');
+  act(() => { fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' }); });
+  await closed();
+  await act(async () => {});
+  expect(words()).toBe('#');
+  act(() => { current().commands.clearContent(); });
+  act(() => { current().commands.focus('end'); current().commands.insertContent('#'); });
+  await screen.findByRole('listbox');
+  await press();
+  await closed();
+  await act(async () => {});
+  expect(words()).toBe('#');
+  // Another button's press is not one away from the list: its click takes the first button's mark back.
+  act(() => { current().commands.clearContent(); });
+  await press();
+  await screen.findByRole('listbox');
+  const other = document.body.appendChild(Object.assign(document.createElement('button'), { type: 'button' }));
+  other.dataset.inputTrigger = '/';
+  fireEvent.pointerDown(other);
+  await act(async () => { typeTrigger(current(), '/'); });
+  await waitFor(() => expect(words()).toBe('/'));
+  other.remove();
 });

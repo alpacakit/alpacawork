@@ -1,9 +1,11 @@
 import { createElement, type ReactNode } from 'react';
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { i18n, startI18n } from '@alpacawork/i18n';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useMobileAccess } from '../src/data/mobile-access';
 import { useConnection } from '../src/data/connection';
+import { AppGuideTab } from '../src/features/panels/AppGuideTab';
 import { indexOf, tree } from './fixtures';
 
 let client: QueryClient;
@@ -11,6 +13,8 @@ const serving = { status: 'serving', localUrl: 'http://127.0.0.1:5499/', publicU
 const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
 const identity = (root = '/fixture', generation = '00000000-0000-4000-8000-000000000001') =>
   client.setQueryData(['index'], { ...indexOf(tree({})), root, generation });
+
+beforeAll(() => startI18n());
 
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -85,4 +89,15 @@ test('root and serve generation changes hide previous success and in-flight resp
   await waitFor(() => expect(view.result.current.data).toEqual(latest));
   act(() => useConnection.setState({ offline: true }));
   expect(view.result.current.data).toBeUndefined();
+});
+
+test('a connection lost after a good read shows the failure and retry, not an empty room for the code', async () => {
+  await i18n.changeLanguage('en');
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(serving)));
+  render(createElement(AppGuideTab), { wrapper });
+  await screen.findByRole('img');
+  act(() => useConnection.setState({ offline: true }));
+  expect(screen.getByRole('alert')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  expect(screen.queryByRole('img')).toBeNull();
 });

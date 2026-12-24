@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { defaultSettings, personalSettings } from '@alpacawork/contract';
 import { GeneralSettingsTab, NotificationSettingsTab } from '../src/features/panels/PersonalSettingsTab';
-import { usePersonalSettings } from '../src/data/personal-settings';
+import { usePersonalSettings, visibleSettingValue } from '../src/data/personal-settings';
 import { intentKey, useWriteIntentStore } from '../src/data/write-intent';
 import { useConnection } from '../src/data/connection';
 import { queryClient } from '../src/data/query-client';
@@ -143,6 +143,17 @@ test('an unconfirmed save keeps its control disabled and explains how to recover
   expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
 });
 
+test('a saved pick stays shown until a read newer than the one it was saved from arrives', () => {
+  const values = { ...defaultSettings(), theme: 'light' };
+  seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values, revision: 'r1' });
+  useWriteIntentStore.setState({ entries: { [intentKey('/fixture', 'personal-setting:theme', null)]: {
+    status: 'confirmed', operationId: 'op1', transport: 'receipt', payload: { key: 'theme', value: 'dark', expectedRevision: 'r1' },
+    attempt: 'a1', at: new Date().toISOString() } } });
+  expect(visibleSettingValue('theme', usePersonalSettings.getState())).toBe('dark');
+  seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values, revision: 'r3' });
+  expect(visibleSettingValue('theme', usePersonalSettings.getState())).toBe('light');
+});
+
 test('the theme stays choosable while its save is on the way, as in setup', () => {
   seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values: defaultSettings(), revision: 'r1' });
   useWriteIntentStore.setState({ entries: { [intentKey('/fixture', 'personal-setting:theme', null)]: {
@@ -151,6 +162,19 @@ test('the theme stays choosable while its save is on the way, as in setup', () =
   } } });
   render(<TestWorkspace><GeneralSettingsTab /></TestWorkspace>);
   expect(within(screen.getByRole('radiogroup', { name: 'Theme' })).getAllByRole('radio').some(radio => (radio as HTMLInputElement).disabled)).toBe(false);
+});
+
+test('a switch shows the pick while it saves, stays usable and adds no line', () => {
+  seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values: { ...defaultSettings(), 'push.quiet': false }, revision: 'r1' });
+  useWriteIntentStore.setState({ entries: { [intentKey('/fixture', 'personal-setting:push.quiet', null)]: {
+    status: 'pending', operationId: 'op1', transport: 'receipt', payload: { key: 'push.quiet', value: true, expectedRevision: 'r1' },
+    attempt: 'attempt1', at: new Date().toISOString(),
+  } } });
+  render(<TestWorkspace><NotificationSettingsTab /></TestWorkspace>);
+  const quiet = screen.getByRole('switch', { name: 'Daily quiet hours' }) as HTMLButtonElement;
+  expect(quiet.getAttribute('aria-checked')).toBe('true');
+  expect(quiet.disabled).toBe(false);
+  expect(within(quiet.closest('[data-slot="setting-row"]') as HTMLElement).queryByRole('status')).toBeNull();
 });
 
 test('initial settings GET applies its admitted language when the Query itself advances revision', async () => {

@@ -36,7 +36,7 @@ const OPENS_TASK = "li[data-row], [data-opens-task]";
 /** A pointer passing over rows on its way elsewhere rests on none of them this long. */
 const REST_MS = 100;
 
-/** Start a Task's reads before the Reader draws it: when a mouse rests on what opens it, and when it is opened. */
+/** Start a Task's reads before the Reader draws it: when a mouse rests on what opens it, when a button to it is pressed, and when it is opened. */
 export function useReaderReads() {
   const client = useQueryClient();
   const workspace = useWorkspaceStore();
@@ -54,10 +54,15 @@ export function useReaderReads() {
     };
     // Under a pointer that stays, "next" comes to name another Task with each press: the pointer rests on it anew.
     const renamed = new MutationObserver(settle);
-    // A finger is left out: its touch may be the start of a scroll, and nothing hovers before it.
+    // Nothing hovers before a finger. Its touch on a row may be the start of a scroll, so rows are left out; a control
+    // that names the Task it goes to is read as the finger lands on it.
     const point = (event: PointerEvent) => {
-      if (event.pointerType === "touch") return;
-      const target = event.target instanceof Element ? event.target.closest(OPENS_TASK) : null;
+      const touch = event.pointerType === "touch";
+      const target = event.target instanceof Element ? event.target.closest(touch ? "[data-opens-task]" : OPENS_TASK) : null;
+      if (touch) {
+        if (target && event.type === "pointerdown") ahead(target);
+        return;
+      }
       if (target !== over) {
         over = target;
         renamed.disconnect();

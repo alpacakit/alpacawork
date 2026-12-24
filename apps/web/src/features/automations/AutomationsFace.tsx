@@ -12,6 +12,7 @@ import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { Tag } from "@/components/ui/tag";
 import { TaskId } from "@/components/ui/task-id";
 import { useWidthBucket } from "@/lib/element-width";
+import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { formatClock, formatLogTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
@@ -90,7 +91,10 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
   const { t } = useTranslation("automations");
   const { automations, failed, retry, groups, facts, shown, query } = layout;
   const section = place.trigger;
-  return <div data-automation-table>
+  // A row switched on or off changes groups: it moves there, and the rows and headings around it make room.
+  const list = useRef<HTMLDivElement>(null);
+  useListMotion(list, [groups]);
+  return <div ref={list} data-automation-table>
     {automations?.some(automation => automation.builtin) && <BuiltinNotice />}
     {!empty && <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} inlineSearch={inlineSearch} onStartGuide={onStartGuide} />}
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
@@ -132,7 +136,7 @@ function AutomationsEmpty({ compact = false, onStartGuide }: { compact?: boolean
     const words = t(`empty.examples.${kind}`);
     return { name: kind, label: words, shows: t(`filter.trigger.${kind}`), words };
   });
-  return <div data-automation-empty className={cn("mx-auto flex w-full max-w-lg flex-col items-center", !compact && "py-4")}>
+  return <div data-automation-empty data-motion-key="empty" className={cn("mx-auto flex w-full max-w-lg flex-col items-center", !compact && "py-4")}>
     <Message tone="empty" size="region" icon="activity" className={cn("pb-4", compact && "pt-5")}
       title={t(compact ? "empty.customTitle" : "empty.title")} description={t("empty.lead")} />
     <div data-automation-onboarding-actions className="mb-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
@@ -222,7 +226,7 @@ function AutomationRow({ item, trigger, open, compact, onOpen }: { item: Automat
   const marked = automation.builtin || shownMark(automation, attention, true);
   const marks = marked && <>{automation.builtin && <BuiltinMark />}<AutomationMark automation={automation} attention={attention} listed /></>;
   const hasRowToggle = canToggleInRow(automation);
-  return <li ref={row} data-automation-row={automation.id} aria-current={open ? "true" : undefined}
+  return <li ref={row} data-automation-row={automation.id} data-motion-key={automation.id} aria-current={open ? "true" : undefined}
     className={cn(LIST_ROW, "flex items-center gap-2 py-2 hover:bg-hover aria-[current=true]:bg-tint")}>
     <div className={ROW_GRID}>
       <span className="flex"><AutomationScopeTile project={automation.project} /></span>

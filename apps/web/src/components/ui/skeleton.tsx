@@ -1,7 +1,8 @@
-import { createContext, useContext, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
+import { SummaryGrid } from "./summary-grid";
 
 export function Bar({ className }: { className?: string }) {
   // Placeholder containers own the single fade-in animation; individual bars stay static to avoid per-bar animation work.
@@ -191,7 +192,7 @@ function TurnWorkFace({ rows = 2 }: { rows?: number }) {
 export const turnWorkRoom = (rows: number) => ({ className: "h-[calc(var(--room)+135px)] @xl:h-[calc(var(--room)+117px)] narrow:h-[calc(var(--room)+139px)]",
   style: { "--room": `${(rows - 1) * 37}px` } as CSSProperties });
 
-/** How tall a turn's work stands while it is one line: shared by embedded result footers and standalone work rows. */
+/** How tall a turn's work stands while it is one line in a card (an embedded result footer, the working card). */
 export const WORK_LINE_ROOM = "h-10 narrow:h-11";
 /** A turn's work that is one line until it is opened. */
 const TurnWorkLine = () => (
@@ -388,6 +389,10 @@ const SHAPES = {
   familyRows: (rows = 1) => <div>{Array.from({ length: rows }, (_, row) => <div key={row} data-skeleton-row className="my-0.5 flex h-7.5 items-center gap-2 pl-7.5 narrow:h-10 narrow:pl-10.5">
     <Bar className="size-4 flex-none" /><Bar className="h-3 w-9 flex-none" /><Bar className={cn("h-3.5", length(row))} /></div>)}</div>,
   // More rows of the list coming (a page scrolled to), in the title column.
+  // What a trial run says: who passes and what would be done, under the rule that parts it from the events.
+  trialResult: () => <SummaryGrid stackOnNarrow className="my-0 border-t border-line pt-4 text-sm">
+    {[0, 1].map(row => <Fragment key={row}><dt><Bar className="h-lh w-16" /></dt><dd><Bar className="h-lh w-48 max-w-full" /></dd></Fragment>)}
+  </SummaryGrid>,
   rows: (rows = 2) => <div className="flex flex-col">{Array.from({ length: rows }, (_, row) => <ListRow key={row} row={row} />)}</div>,
   // A Run's steps in their box: a line each, its mark then what it ran (RunSteps' StepList).
   runSteps: () => <div className="space-y-2 rounded-control border border-line bg-well px-2.5 py-2.5">
@@ -452,12 +457,18 @@ export function useWaitFrom() {
  * way: its blocks then come in on that wait's time (unseen for its first PLACEHOLDER_WAIT_MS, then slowly), not on their
  * own, so one placeholder taking over from another as the read moves on goes on as the same one.
  */
-export function RegionSkeleton({ shape, rows, className, waitFrom }: { shape: SkeletonShape; rows?: number; className?: string; waitFrom?: number }) {
+export function RegionSkeleton({ shape, rows, className, waitFrom, standing }: {
+  shape: SkeletonShape; rows?: number; className?: string; waitFrom?: number;
+  /** It takes the place of what was held there, so it stands at full at once: a fade from nothing would empty the place. */
+  standing?: boolean;
+}) {
   const { t } = useTranslation("ui"), inside = useWaitFrom(), began = waitFrom ?? inside;
   // Taken once, as the blocks are put on the page: their animations start then, so a later redraw must not move it.
   const [at] = useState(() => began === undefined ? undefined
     : { "--placeholder-at": `${Math.round(began + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties);
-  return <div role="status" aria-label={t("loading")} aria-busy="true" data-skeleton={shape} data-placeholder-at={at ? "" : undefined} style={at} className={cn("animate-placeholder", className)}>
+  // Taken once too: the blocks must not start to fade after they have stood.
+  const [stood] = useState(standing);
+  return <div role="status" aria-label={t("loading")} aria-busy="true" data-skeleton={shape} data-placeholder-at={at ? "" : undefined} style={at} className={cn(!stood && "animate-placeholder", className)}>
     {(SHAPES[shape] as (rows?: number) => ReactNode)(rows)}
   </div>;
 }

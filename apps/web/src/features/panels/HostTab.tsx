@@ -50,9 +50,9 @@ function HostPlaceholder() {
   const { t } = useTranslation("panels");
   return <div>
     {/* The room of how the PC stands and what it is. */}
-    <div className="h-14" />
+    <div className="h-15" />
     <div className="@container/host-tiles"><div className={TILES}>
-      {[0, 1, 2, 3].map(tile => <div key={tile} className={cn("h-32 rounded-box border border-line", tile === 3 && lastSpan(4))} />)}
+      {[0, 1, 2, 3].map(tile => <div key={tile} className={cn("h-23 rounded-box border border-line", tile === 3 && lastSpan(4))} />)}
     </div></div>
     {[{ title: t("host.heavy"), rows: 2 }, { title: t("host.episodes"), rows: 1 }].map(({ title, rows }) => <div key={title} className="mt-8">
       <h2 className={cn("m-0", SETTING_HEADING)}>{title}</h2>

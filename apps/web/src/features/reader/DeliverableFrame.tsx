@@ -133,6 +133,8 @@ export function DeliverableFrame(props: Props) {
     noFileChanges,
     wholeParts,
     taskId,
+    chosen,
+    comparisonSummary,
   } = frame;
 
   const against = againstOverride ?? props.against;
@@ -261,7 +263,7 @@ export function DeliverableFrame(props: Props) {
       modes={showModes && (
         <DeliverableModeToggle
           availableModes={availableModes}
-          mode={mode}
+          mode={chosen.mode}
           onSelect={next => {
             if (next === "compare") expandMobileSheetIfNarrow();
             updateOverride({ mode: next });
@@ -304,7 +306,8 @@ export function DeliverableFrame(props: Props) {
             fromVersion={base}
             toVersion={current.number}
             pair={pair}
-            summary={comparison.data?.summary ?? null}
+            summary={comparisonSummary}
+            chosenBase={chosen.base}
             fileUnchanged={noFileChanges}
             unchangedParts={wholeParts}
             onOpenWholePart={label => openInboxDeliverable(taskId || undefined, id, { version: current.number, mode: "whole", part: label })}

@@ -63,7 +63,13 @@ test("one shared tooltip layer shows tips for rows and buttons", async () => {
   fireEvent.keyDown(document, { key: "Escape" });
   expect(tipEl()).toBeNull();
 
+  // Focus a closing surface gives back after Escape brings no tip; walking to it again does.
+  fireEvent.focusOut(pinBtn);
+  fireEvent.focusIn(pinBtn);
+  expect(tipEl()).toBeNull();
+
   // Removing the anchored element while its tooltip is visible dismisses the tooltip.
+  fireEvent.keyDown(document, { key: "Tab" });
   fireEvent.focusOut(pinBtn);
   fireEvent.focusIn(pinBtn);
   expect(tipEl()?.textContent).toBe("Pin rail");

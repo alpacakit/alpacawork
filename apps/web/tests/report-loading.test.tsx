@@ -20,9 +20,8 @@ import { dto, historyFixture, indexOf, screenData, TestWorkspace, tree, viewsOf 
 beforeAll(() => startI18n());
 afterEach(() => { cleanup(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState()); vi.restoreAllMocks(); });
 
-function prepare() {
+function prepare(value = tree({ tasks: [dto()] })) {
   queryClient.clear();
-  const value = tree({ tasks: [dto()] });
   const data = screenData(value);
   const index = indexOf(value);
   queryClient.setQueryData(indexKey, index);
@@ -125,6 +124,26 @@ test("a failed checklist can be retried from History without hiding its reports"
   await waitFor(() => expect(view.queryByText("Could not load the checklist")).toBeNull());
   expect(view.getByText("Already readable")).toBe(report);
   expect(checks()).toHaveLength(2);
+});
+
+test("the next task's History keeps the one read for the shared wait, then stands as its placeholder", async () => {
+  const { data, index } = prepare(tree({ tasks: [dto(), dto({ id: "T2" })] }));
+  queryClient.removeQueries({ queryKey: resources.history(index.root, "T2").queryKey, exact: true });
+  const calls = transport();
+  act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
+  const { container } = render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
+  const shown = () => container.querySelector('[data-report-key="log:T1:known"]');
+  const placeholders = () => container.querySelectorAll('[data-reading-column] [data-skeleton="reports"]');
+  await waitFor(() => expect(calls.some(({ url }) => url.includes("task/history?"))).toBe(true));
+  await act(async () => calls.find(({ url }) => url.includes("task/history?"))!.answer(page));
+  await waitFor(() => expect(shown()).not.toBeNull());
+
+  act(() => useViewStore.getState().openTask("T2", { reader: true, pane: "task" }));
+  expect(shown()).not.toBeNull();
+  expect(placeholders()).toHaveLength(0);
+  await waitFor(() => expect(shown()).toBeNull());
+  // The wait already ran out while the earlier History stood there: no blank stretch before the placeholder.
+  expect(placeholders()).toHaveLength(1);
 });
 
 test("returning to a report reuses the pinned deliverable already read", async () => {

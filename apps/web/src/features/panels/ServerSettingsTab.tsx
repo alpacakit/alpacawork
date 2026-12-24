@@ -280,23 +280,27 @@ export function ServerDraftFooter() {
  */
 export function AiSettingsTab() {
   const { ready, readFailure, actions, environmentFile } = useServerDraft();
-  if (!ready) return <>{readFailure ? <>{readFailure}<SettingList className="mt-4"><WorkspaceFolderLine /></SettingList></>
-    : <SettingPlaceholder><PendingRegion pending shape="settingRows" /></SettingPlaceholder>}</>;
+  // Read beside the form, not as part of it: it waits on each agent's own checks.
+  const status = useAgentStatus();
+  if (!ready && readFailure) return <>{readFailure}<SettingList className="mt-4"><WorkspaceFolderLine /></SettingList></>;
+  // The agents found on this PC and what is wrong with each take their places in the list, so it is first drawn once the
+  // first check has ended; a later check shows the last answer meanwhile.
+  if (!ready || status.isLoading) return <SettingPlaceholder><PendingRegion pending shape="settingRows" /></SettingPlaceholder>;
   return <>
     {readFailure}
     <EnvironmentFileProblems file={environmentFile} />
-    <AiFields disabled={!actions.edit} environmentFile={environmentFile?.path} />
+    <AiFields disabled={!actions.edit} environmentFile={environmentFile?.path} status={status.data} />
   </>;
 }
 
-function AiFields({ disabled, environmentFile }: { disabled: boolean; environmentFile: string | undefined }) {
+function AiFields({ disabled, environmentFile, status }: {
+  disabled: boolean; environmentFile: string | undefined; status: ReturnType<typeof useAgentStatus>["data"];
+}) {
   const { t } = useTranslation("panels");
   const { control } = useFormContext<ConfigDraft>();
   const draft = useWatch({ control }) as ConfigDraft;
   const { errors } = useFormState({ control });
   const { agentRefusals, clearAgentRefusals } = useServerDraft();
-  // Read beside the form, not before it: it waits on each agent's own checks.
-  const status = useAgentStatus().data;
   const settings = useServerSettings().data;
   const root = useWorkspaceInfo(info => info.root);
   const queryClient = useQueryClient();

@@ -8,7 +8,7 @@ import { useReportOpeningDisabled } from './use-task-report';
 import type { Task } from '@/data/types';
 import { StateControl } from '@/features/forms/ReportInputs';
 import { useTaskActionSlot, useRowTool, markTool, type ActionLook } from '@/features/coordinator/task-action-slot';
-import { openInput, useOpenInput } from '@/state/open-input';
+import { closeInput, openInput, useOpenInput } from '@/state/open-input';
 import { cn } from '@/lib/utils';
 import { SurfaceDocument } from '@/lib/surface';
 import { notify } from '@/lib/notify';
@@ -109,7 +109,7 @@ function OpenState({ task, look, ref }: { task: Task; look: ActionLook; ref?: Re
   const tool = useRowTool();
   return <button ref={ref} type="button" data-task-state data-input-opener aria-expanded={open} aria-label={t('reportForm.statePick')}
     title={t('reportForm.statePickHint', { id: task.id })} disabled={disabled} className={cn(tool, look === 'mark' && markTool)}
-    onClick={(event) => { event.stopPropagation(); openInput({ form: 'report', taskId: task.id, answerCard: card }); }}>
+    onClick={(event) => { event.stopPropagation(); if (open) closeInput(); else openInput({ form: 'report', taskId: task.id, answerCard: card }); }}>
     <Icon name={look === 'mark' ? 'swap' : 'state'} className="size-4 flex-none" />
     {look !== 'mark' && <span className="cap-box">{t('reportForm.statePick')}</span>}
   </button>;

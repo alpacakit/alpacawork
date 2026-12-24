@@ -50,7 +50,8 @@
            via `clipFramedBox` over base in-out, the button's face fading back over its last part (lib/motion.ts growOut, growBack)
    Placeholder a region's pale blocks fade in as one over --motion-slow with ease-in (opacity only, no endless pulse
            during fetches): a read that ends while they come in is hardly seen. A first read draws the whole region
-           as soon as it is ready, briefly fading from partial opacity. Held content opens at full opacity.
+           as soon as it is ready, briefly fading from partial opacity. Held content opens at full opacity, and a
+           placeholder that takes held content's place stands at full at once.
    Closing is not animated: what the person dismissed goes at once (but a grown surface folds back into its button,
            a surface that rose sinks, and a panel goes back the way it came).
    Switching tasks or tabs in an already-open reader updates the live reader directly without cloning the previous DOM
@@ -274,6 +275,14 @@
   *::after {
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* For the one step in which the theme changes (state/theme.ts setTheme). In the first layer that styles elements, where
+ * an important rule wins over every later layer's. */
+@layer base {
+  :root[data-theme-swap], :root[data-theme-swap] *, :root[data-theme-swap] *::before, :root[data-theme-swap] *::after {
+    transition: none !important;
   }
 }
 

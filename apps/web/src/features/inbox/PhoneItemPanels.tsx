@@ -113,14 +113,12 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
       setHidden: writeHidden,
       controls: () => [header, footer],
     });
+    // Only the watching ends here. The sheet goes on drawing a closing panel while it slides away, laid out by what
+    // was written on it; that leaves with the sheet, and the next panel writes it anew.
     return () => {
       tracking.stop();
       stopHeaderHeight();
       stopFooterHeight();
-      writeHidden(false);
-      delete sheet.dataset.panelChromeAway;
-      sheet.style.removeProperty("--phone-panel-header-h");
-      sheet.style.removeProperty("--phone-panel-footer-h");
     };
   }, [activeTab?.id]);
   useLayoutEffect(() => {

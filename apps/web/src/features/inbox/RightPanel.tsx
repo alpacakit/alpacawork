@@ -7,12 +7,12 @@ import { isFinished } from "@alpacawork/contract/branch";
 import { DisclosureBody, DisclosureChevron, MoreLine } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
-import { useWaited } from "@/components/ui/loadable";
+import { useKeptWhileWaiting } from "@/components/ui/loadable";
 import { Bar, OverviewWidgetFace, RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
 import { TaskIcon } from "@/components/ui/state-label";
 import { taskLook, useTaskLook, type LookTask, type Tone } from "@/components/ui/tone";
-import { useConnection } from "@/data/connection";
+import { useOutOfReach } from "@/data/reach";
 import { useTaskIndexFor } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
 import { startOrderOf, waitersOf } from "@/domain/start-order";
@@ -419,9 +419,9 @@ export type OverviewRead = {
 export function useWidgets({ task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading }: OpenTaskData): OverviewRead {
   const { id } = task;
   const { turns, checklist: checks, historyLoading, checksLoading, turnsLoading, failure, hasOlderTurns, loadOlderTurns: fetchOlderTurns, loadingOlderTurns } = useTaskTurnChecks(id);
-  const offline = useConnection((state) => state.offline);
+  const unreachable = useOutOfReach();
   // The checks are listed by turn: until the turns are here they have no list to stand in. Without turns to come, they are listed plainly.
-  const turnsAwaited = turnsLoading && !failure && !offline;
+  const turnsAwaited = turnsLoading && !failure && !unreachable;
   const checklist = turnsAwaited ? undefined : checks;
   const automationQuery = useTaskAutomationRuns(id);
   const automationRuns = automationQuery.data;
@@ -449,7 +449,7 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
   return {
     content,
     loading,
-    complete: !loading || (widgets.length > 0 && (offline || detailStopped)),
+    complete: !loading || (widgets.length > 0 && (unreachable || detailStopped)),
     stopped: detailStopped,
   };
 }
@@ -581,37 +581,37 @@ export const InboxRightPanel = memo(function InboxRightPanel({ placement, desk }
  */
 export function useShownOverview({ content, complete, stopped }: OverviewRead) {
   const ready = complete ? content : null;
-  const [held, setHeld] = useState(ready);
-  if (ready !== null && held !== ready) setHeld(ready);
-  else if (ready === null && stopped && held !== null) setHeld(null);
-  const busy = ready === null && held !== null && held.task.id !== content.task.id;
-  const waited = useWaited(busy);
-  return { shown: ready ?? (waited ? null : held), held, busy };
+  const { kept, held, busy, waited } = useKeptWhileWaiting(ready, content.task.id, each => each.task.id, stopped);
+  return { shown: ready ?? kept, held, busy, waited };
 }
 
 /** The Overview before any of its cards are here. */
-export function TaskOverviewSkeleton({ phone }: { phone?: boolean }) {
+export function TaskOverviewSkeleton({ phone, standing }: { phone?: boolean; standing?: boolean }) {
   const part = (name: "primary" | "secondary") => phone ? { "data-phone-skeleton": true } : { "data-inbox-widget-skeleton": name };
   return <>
-    <div {...part("primary")}><RegionSkeleton shape="overviewPrimary" /></div>
-    <div {...part("secondary")}><RegionSkeleton shape="overviewSecondary" /></div>
+    <div {...part("primary")}><RegionSkeleton shape="overviewPrimary" standing={standing} /></div>
+    <div {...part("secondary")}><RegionSkeleton shape="overviewSecondary" standing={standing} /></div>
   </>;
 }
 
 /** The Overview's cards, their skeleton before any are here, or the line that says there are none. */
-export function OverviewCards({ shown, arrived, phone }: { shown: OverviewContent | null; arrived: Arrived; phone?: boolean }) {
+export function OverviewCards({ shown, arrived, phone, waited }: {
+  shown: OverviewContent | null; arrived: Arrived; phone?: boolean;
+  /** The wait ran out on another task's cards (useShownOverview). */
+  waited?: boolean;
+}) {
   const { t } = useTranslation("ui");
-  if (!shown) return <TaskOverviewSkeleton phone={phone} />;
+  if (!shown) return <TaskOverviewSkeleton phone={phone} standing={waited} />;
   if (!hasRightContent(shown.widgets, shown.detail)) return <p className={cn(EMPTY_NOTE, phone && "px-0")}>{t("inbox.widgets.nothing")}</p>;
   return <TurnWordsScope><Widgets key={shown.task.id} {...shown} arrived={arrived} phone={phone} /></TurnWordsScope>;
 }
 
 function TaskRightPanel({ data, placement, desk }: { data: OpenTaskData; placement: RightPlacement; desk?: DeskRight }) {
-  const { shown, held, busy } = useShownOverview(useWidgets(data));
+  const { shown, held, busy, waited } = useShownOverview(useWidgets(data));
   // The rail's icons keep their places while the task is read, without the figures of the task left (WidgetStrip's `busy`).
   return (
     <RightPanel placement={placement} arrivalsTask={shown?.task} widgets={held?.widgets ?? EMPTY_WIDGETS} busy={busy} desk={desk}>
-      {({ arrived }) => <OverviewCards shown={shown} arrived={arrived} />}
+      {({ arrived }) => <OverviewCards shown={shown} arrived={arrived} waited={waited} />}
     </RightPanel>
   );
 }
@@ -1730,7 +1730,7 @@ function CheckRow({
         data-in-tab={inTab || undefined}
         aria-current={active ? "true" : undefined}
         onClick={onOpen}
-        className="flex w-full min-w-0 cursor-pointer items-start gap-2 text-left"
+        className="flex min-w-0 cursor-pointer items-start gap-2 text-left"
       >
         {item.status === "ok" || item.status === "ng" ? (
           <span className={FIRST_LINE_MARK}><VerdictSquare kind={item.status} /></span>

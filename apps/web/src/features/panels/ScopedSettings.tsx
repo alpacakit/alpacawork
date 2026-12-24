@@ -157,7 +157,8 @@ export function ProjectBehaviorRows({ toFix, onFixShown, ...props }: ProjectRows
 
 /**
  * The workspace's own values, each saved as it is changed, against the revision last read. One save runs at a time:
- * the rows wait for it, so the next is sent with the revision it answered.
+ * the rows wait for it, so the next is sent with the revision it answered. No line comes under a row while it is saved:
+ * it would move everything below.
  */
 function useWorkspaceScoped() {
   const query = useScopedSettings(null);
@@ -192,8 +193,7 @@ export function WorkspacePushRows() {
   if (!scoped.query.data) return <ScopedReadState scoped={scoped} rows={SCOPED_PUSH_KEYS.length} />;
   return <>{SCOPED_PUSH_KEYS.map((key) => {
     const id = `setting-${key.replace(".", "-")}`, label = t(PUSH_LABEL[key]);
-    const saving = scoped.save.isPending && key in scoped.save.variables.values;
-    return <SettingRow key={key} id={id} label={label} status={saving ? t("settings.personal.saving") : undefined}>
+    return <SettingRow key={key} id={id} label={label}>
       <Switch id={id} aria-label={label} checked={scoped.shown(key)} disabled={scoped.locked}
         onCheckedChange={(value) => scoped.save.mutate({ values: { [key]: value } })} />
     </SettingRow>;
@@ -220,8 +220,7 @@ function WorkspaceApprovalRow({ scoped }: { scoped: WorkspaceScoped }) {
   const [pending, setPending] = useState<"manual" | "auto" | null>(null);
   const current = scoped.query.data?.settings[APPROVAL]?.effective ?? "manual";
   const label = t("automations:approval.globalLabel");
-  return <SettingRow id="setting-automation-edit-approval" label={label} hint={t("automations:approval.globalHint")}
-    status={save.isPending && APPROVAL in save.variables.values ? t("panels:settings.personal.saving") : undefined}>
+  return <SettingRow id="setting-automation-edit-approval" label={label} hint={t("automations:approval.globalHint")}>
     <span data-global-automation-approval={current}>
       <Switch id="setting-automation-edit-approval" aria-label={label} checked={current === "manual"} disabled={scoped.locked}
         onCheckedChange={(on) => {
@@ -273,7 +272,6 @@ function WorkspaceLimitRow({ settingKey, scoped }: { settingKey: ScopedLimitKey;
     : unreadable ? t(`settings.scoped.problem.${key}`) : edit !== null && mine && save.isError ? problemText(save.error) : null;
   return <SettingRow id={id} label={name(settingKey)}
     hint={t(`settings.scoped.workspaceHint.${key}`, { value: scopedSettingDefaults[settingKey] })}
-    status={save.isPending && mine ? t("settings.personal.saving") : undefined}
     error={problem ? <>
       {t("settings.scoped.notSaved", { problem })}
       {moved && <Button variant="ref" className="ms-2 text-error decoration-current" onClick={readLatest}>{t("settings.server.reload")}</Button>}

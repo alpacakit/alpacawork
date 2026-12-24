@@ -25,8 +25,8 @@ export function TaskOverviewView({ read, phone = false, foldFlow }: {
   foldFlow?: RefObject<HTMLDivElement | null>;
 }) {
   const scroller = useComposedRefs<HTMLDivElement>(foldFlow, measureScrollGutter);
-  const { shown, busy } = useShownOverview(read);
+  const { shown, busy, waited } = useShownOverview(read);
   return <div ref={scroller} data-widget-right className="pane-side scroll-gutter-bleed" aria-busy={read.loading} inert={busy}>
-    <OverviewCards shown={shown} arrived={neverArrived} phone={phone} />
+    <OverviewCards shown={shown} arrived={neverArrived} phone={phone} waited={waited} />
   </div>;
 }

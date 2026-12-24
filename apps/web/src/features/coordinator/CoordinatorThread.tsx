@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/components/ui/copy-button";
 import { makeRoomForWords, wordsFade } from "@/lib/motion";
 import { textClip } from "@/lib/clipboard";
-import { InlineDisclosureMark } from "@/components/ui/disclosure";
+import { InlineDisclosureMark, SwapBody, type SwapBodyHandle } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { HelpTip } from "@/components/ui/tip";
 import { ON_DISC, ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
@@ -45,7 +45,7 @@ import { HandoffLines } from "./HandoffLines";
  */
 function MessageHead({ turn, mark, more }: { turn: SentTurn; mark?: ReactNode; more?: ReactNode }) {
   const { t, i18n } = useTranslation("ui");
-  return <div className="relative mb-type-close flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted">
+  return <div data-message-head className="relative mb-type-close flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted">
     {/* The mark hangs on the rail from "you", boxed to its capitals, and centres on them. */}
     <span className="relative font-medium text-ink cap-box">
       {mark && <span data-coordinator-mark className={`${ON_RAIL} -ml-(--gutter) inset-y-0 flex items-center`}>{mark}</span>}{t("coordinatorCard.you")}</span>
@@ -284,6 +284,30 @@ function ReadOlder({ held, full, reading, failed, read }: { held: number; full: 
     </button>
   </li>;
 }
+/** Everything a row holds but its message's head line. */
+function underHead(row: HTMLElement | null) {
+  const parts: HTMLElement[] = [];
+  for (let at = row?.querySelector<HTMLElement>("[data-message-head]"); at && at !== row; at = at.parentElement)
+    parts.push(...[...at.parentElement!.children].filter((each): each is HTMLElement => each !== at && each instanceof HTMLElement));
+  return parts;
+}
+/**
+ * A row turned over by a press: its other form takes its place at once, as what is dismissed goes, and fades in under
+ * the head while the row's height moves to it (`turned`, the SwapBody's `turn`), so the two are never seen at once.
+ * The head stays as it is. A row that changes for any other reason changes as it is drawn.
+ */
+function useTurnOver() {
+  const row = useRef<HTMLDivElement>(null), body = useRef<SwapBodyHandle>(null);
+  const [turned, setTurned] = useState(0);
+  const turnOver = (change: () => void) => {
+    // Held at its height until the move starts from it: measured at its new one first, a thread read at its end would
+    // be cut back by the browser and then take that for the reader's own scroll.
+    body.current?.hold();
+    change(); setTurned(count => count + 1);
+  };
+  useLayoutEffect(() => { if (turned) underHead(row.current).forEach(wordsFade); }, [turned]);
+  return { row, body, turned, turnOver };
+}
 /**
  * One message of the thread, open or folded, sent from here or serve's: drawn again only when what it shows changes
  * (its turn, whether it is open or waits, what joined it, the day it is read on), not when another row or the
@@ -298,32 +322,36 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
   joined: readonly CoordinatorTurn[]; skills: readonly { name: string }[]; retry: (turn: CoordinatorTurn) => void;
   toggle: (id: string, open: boolean) => void; viewer: OpenMessageImages; clock?: string }) {
   const { t, i18n } = useTranslation("ui");
+  const { row, body, turned, turnOver } = useTurnOver();
+  // Both forms of a row, and a press's own row and serve's that takes it, stand in the same box.
+  const framed = (content: ReactNode) => <SwapBody ref={body} turn={turned}><div ref={row} className="py-3">{content}</div></SwapBody>;
   if (local) {
     const turn = local;
     // The same request key survives admission; recoverable refused words have their own identity.
-      return <li data-action-focus-place tabIndex={-1} data-coordinator-local={turn.stage} data-coordinator-waiting={waiting ? turn.id : undefined} data-coordinator-message={turn.id} className="relative animate-rise border-b border-line py-3 pl-(--gutter) last:border-b-0">
-        <Exchange key={EXCHANGE} turn={turn} open={viewer} skills={skills} joined={NONE}
+      return <li data-action-focus-place tabIndex={-1} data-coordinator-local={turn.stage} data-coordinator-waiting={waiting ? turn.id : undefined} data-coordinator-message={turn.id} className="relative animate-rise border-b border-line pl-(--gutter) last:border-b-0">
+        {framed(<Exchange key={EXCHANGE} turn={turn} open={viewer} skills={skills} joined={NONE}
           mark={<TimelineMark kind={turn.stage === "refused" ? "error" : "request"} tone={turn.stage === "refused" ? "error" : "quiet"} />}
-          reply={<MessageDelivery turn={turn} local={turn} />} />
+          reply={<MessageDelivery turn={turn} local={turn} />} />)}
       </li>;
   }
   const turn = served!;
+    const press = (next: boolean) => turnOver(() => toggle(turn.id, next));
     const mark = <TimelineMark kind={turn.status === "running" ? "start" : turn.status === "failed" ? "error" : "request"}
       tone={turn.status === "running" ? "working" : turn.status === "failed" ? "error" : "quiet"} />;
     // Words with the shared fold mark after them (a bare ∨ on the conversation, at its top right, closes the whole of it).
     // Taller than its line, it overhangs it evenly, so the line keeps its height.
     const button = <button type="button" data-exchange-toggle aria-expanded={open}
       aria-label={t(open ? "coordinatorCard.foldExchange" : "coordinatorCard.openExchange", { time: messageTime(turn.at, i18n.language) })}
-      onClick={() => toggle(turn.id, !open)} className="-my-[calc((--spacing(7)-1lh)/2)] ml-auto flex h-7 flex-none items-center self-center rounded-control px-2 text-xs text-muted underline decoration-line underline-offset-3 hover:bg-hover hover:text-ink hover:decoration-ink narrow:-my-[calc((--spacing(10)-1lh)/2)] narrow:h-10">
+      onClick={() => press(!open)} className="-my-[calc((--spacing(7)-1lh)/2)] ml-auto flex h-7 flex-none items-center self-center rounded-control px-2 text-xs text-muted underline decoration-line underline-offset-3 hover:bg-hover hover:text-ink hover:decoration-ink narrow:-my-[calc((--spacing(10)-1lh)/2)] narrow:h-10">
       <span>{t(open ? "coordinatorCard.exchangeFold" : "coordinatorCard.exchangeOpen")}<InlineDisclosureMark open={open} /></span></button>;
     return <li data-action-focus-place tabIndex={-1} data-coordinator-turn={turn.status} data-coordinator-waiting={turn.waiting ? turn.id : undefined} data-coordinator-message={turn.id} data-exchange={open ? "open" : "folded"}
-      className="relative animate-rise border-b border-line py-3 pl-(--gutter) last:border-b-0">
-      {open ? <Exchange key={EXCHANGE} turn={turn} open={viewer} skills={skills} joined={joined} mark={mark} fold={turn.waiting ? undefined : button}
+      className="relative animate-rise border-b border-line pl-(--gutter) last:border-b-0">
+      {framed(open ? <Exchange key={EXCHANGE} turn={turn} open={viewer} skills={skills} joined={joined} mark={mark} fold={turn.waiting ? undefined : button}
         reply={<Reply turn={turn} joined={joined} retry={retry} handoff={handoff} />} />
       : <div className="cursor-pointer" onClick={event => {
         // A press opens it, on a slip that reached no Task too; a press on what it holds (a task's label, a handed slip and
         // its words), or a drag that selects its words, does not.
-        if (!(event.target as Element).closest("button, a, [data-handoff=\"handed\"]") && (event.currentTarget.ownerDocument.defaultView?.getSelection()?.isCollapsed ?? true)) toggle(turn.id, true);
+        if (!(event.target as Element).closest("button, a, [data-handoff=\"handed\"]") && (event.currentTarget.ownerDocument.defaultView?.getSelection()?.isCollapsed ?? true)) press(true);
       }}>
         <MessageHead turn={turn} mark={mark} more={<>
           {!!joined.length && <span>· {t("coordinatorCard.joinedCount", { count: joined.length })}</span>}
@@ -335,7 +363,7 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
           <Outcome turn={turn} />
         </div>
         {handoff && <HandoffLines handoff={handoff} live={delivering(turn)} />}
-      </div>}
+      </div>)}
     </li>;
 });
 /** The hand's key for the earlier row (an exchange's is its ID). */

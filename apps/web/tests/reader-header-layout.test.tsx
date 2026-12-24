@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { i18n, startI18n } from '@alpacawork/i18n';
+import { queryClient } from '../src/data/query-client';
 import { ReaderHeader } from '../src/features/reader/ReaderHeader';
 import { TestWorkspace, dto, screenData, tree } from './fixtures';
 
@@ -71,4 +72,12 @@ test('a child-only path update binds its new step without another header commit'
   expect(observers.some(observer => observer.targets.has(added))).toBe(true);
   await act(async () => { added.remove(); });
   expect(observers.every(observer => !observer.targets.has(added))).toBe(true);
+});
+
+test('a parent the list does not hold stands in the path before the view names it', () => {
+  // T1's parent is finished: the list's rows do not hold it, and no view of T1 is here.
+  const all = dataFor();
+  queryClient.clear();
+  const view = render(<Head data={{ ...all, tasks: all.tasks.filter(task => task.id !== 'T2'), seed: () => {} }} />);
+  expect(view.getByRole('button', { name: /^T2/, hidden: true })).toBeTruthy();
 });

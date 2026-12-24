@@ -171,21 +171,28 @@ function unreturnedBindings(entry: DraftEntry & { values: { reader: string } }) 
   return active;
 }
 function someReaderSubmission(entries: Record<string, DraftEntry>, root: string, current: ReturnType<typeof readerTurn>,
-  match: (submission: ReaderSubmission, stage?: string) => boolean) {
+  match: (submission: ReaderSubmission, values: Record<string, string>) => boolean) {
   return Object.entries(entries).some(([key, entry]) => isReaderTurnEntry(key, entry, root) && entry.status === 'editing'
-    && unreturnedBindings(entry).some(submission => sameReaderTurn(submission, current) && match(submission, entry.values.stage)));
+    && unreturnedBindings(entry).some(submission => sameReaderTurn(submission, current) && match(submission, entry.values)));
 }
 /** Whether a submission on the turn is not yet past `passed`; an explicit operation holds the turn even after its result. */
-const holdsUntil = (passed: (stage: string | undefined) => boolean) =>
+const holdsUntil = (passed: (values: Record<string, string>) => boolean) =>
   (entries: Record<string, DraftEntry>, root: string, current: ReturnType<typeof readerTurn>) =>
-    someReaderSubmission(entries, root, current, (submission, stage) => !passed(stage) || expectedTaskWrites(submission) !== null);
+    someReaderSubmission(entries, root, current, (submission, values) => !passed(values) || expectedTaskWrites(submission) !== null);
+const admitted = ({ stage }: Record<string, string>) => stage === 'accepted' || stage === 'settled';
 /**
  * The next message for the turn. A conversational answer (words or answer labels) holds it only until serve has
  * admitted it: the coordinator takes its messages in order, so the person can go on writing while it answers.
  */
-export const holdsReaderTurn = holdsUntil(stage => stage === 'accepted' || stage === 'settled');
+export const holdsReaderTurn = holdsUntil(admitted);
+/**
+ * What the card's choices wait for: as holdsReaderTurn, except a conversational message still in its grace to be taken
+ * back. A choice only writes into the input, and takes the sent one's place should that come back (recoverRetainedInput).
+ */
+export const holdsReaderChoice = holdsUntil(values => admitted(values)
+  || values.stage === 'queued' && values.due !== undefined && !graceReady(Number(values.due)));
 /** The card's own controls (Done, a press, a swipe) wait for a submission's result, so they never race the answer it carries. */
-export const awaitsReaderResult = holdsUntil(stage => stage === 'settled');
+export const awaitsReaderResult = holdsUntil(({ stage }) => stage === 'settled');
 /** The automatic deck skips a submitted turn until the Task leaves it, even when completed free text allows follow-up. */
 export function hasReaderSubmission(entries: Record<string, DraftEntry>, root: string, current: ReturnType<typeof readerTurn>) {
   return someReaderSubmission(entries, root, current, () => true);

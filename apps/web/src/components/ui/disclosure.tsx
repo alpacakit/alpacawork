@@ -1,12 +1,13 @@
 import { Icon } from "./icon";
 import { NewDot } from "./new-mark";
 import { TextMark } from "./text-mark";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type Ref } from "react";
 import {
   cancelFold,
   currentFoldHeight,
   foldMoves,
   holdFold,
+  isDisclosureClosing,
   isDisclosureMoving,
   isFolding,
   letFoldGo,
@@ -18,11 +19,11 @@ import {
   syncFoldsToPinnedRow,
 } from "./fold-motion";
 import type { HandOver } from "./hand-over";
-import { reducedMotion } from "@/lib/motion";
+import { findScrollContainer, reducedMotion } from "@/lib/motion";
 import { afterDrawn } from "@/lib/scroll-hub";
 import { cn } from "@/lib/utils";
 
-export { isDisclosureMoving, onArrival, onFoldFrame, onFoldSettled, registerFoldAnchor, syncFoldsToPinnedRow };
+export { isDisclosureClosing, isDisclosureMoving, onArrival, onFoldFrame, onFoldSettled, registerFoldAnchor, syncFoldsToPinnedRow };
 
 /**
  * One compositor-only motion rule for every disclosure (History's reports and instructions, right-column widgets, a
@@ -255,6 +256,50 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     className={cn("overflow-x-visible overflow-y-clip", className)}>
     <div ref={clip} data-disclosure-clip className="h-full overflow-x-visible overflow-y-clip">
       <div ref={held} className="flow-root">{open || seen || peeks || eager ? children : null}</div>
+    </div>
+  </div>;
+}
+
+export type SwapBodyHandle = { hold: () => void };
+/**
+ * One thing taking another's place, moved as a disclosure's height: `hold()` before the change keeps the height it stands
+ * at, and the change of `turn` glides from there to the height of what it holds then. Unlike a `DisclosureBody` with
+ * `swap`, it watches and clips nothing between turns: for places there are many of (the conversation's rows), and for
+ * ones something else already follows as they grow.
+ */
+export function SwapBody({ turn, ref, children }: { turn: number; ref: Ref<SwapBodyHandle>; children: ReactNode }) {
+  const body = useRef<HTMLDivElement>(null), clip = useRef<HTMLDivElement>(null), held = useRef<HTMLDivElement>(null);
+  const from = useRef<number | null>(null);
+  useImperativeHandle(ref, () => ({ hold: () => {
+    const box = body.current;
+    if (!box || reducedMotion()) return;
+    from.current = currentFoldHeight(box);
+    box.style.height = `${from.current}px`;
+  } }), []);
+  useLayoutEffect(() => {
+    const box = body.current, innerClip = clip.current, inside = held.current, was = from.current;
+    from.current = null;
+    if (!box || !innerClip || !inside || was === null) return;
+    const to = inside.getBoundingClientRect().height;
+    // A shorter one closes from no lower than its scroller's foot: what follows would travel up unseen from there,
+    // leaving blank what is seen until it arrived.
+    const foot = to < was ? findScrollContainer(box)?.getBoundingClientRect().bottom : undefined;
+    const start = foot === undefined ? was : Math.max(to, Math.min(was, foot - box.getBoundingClientRect().top));
+    // Clear of the last turn's clip first. Where nothing moves, the height is let go at once.
+    box.style.overflowY = innerClip.style.overflowY = "";
+    if (!startFold({ body: box, clip: innerClip, held: inside, from: start, to, finalHeight: "" })) return;
+    box.style.overflowY = innerClip.style.overflowY = "clip";
+    const stop = onFoldSettled(box, settled => {
+      if (settled !== box || isFolding(box)) return;
+      box.style.overflowY = innerClip.style.overflowY = "";
+      stop();
+    });
+    return stop;
+  }, [turn]);
+  useEffect(() => () => { if (body.current) cancelFold(body.current); }, []);
+  return <div ref={body}>
+    <div ref={clip} className="h-full">
+      <div ref={held} className="flow-root">{children}</div>
     </div>
   </div>;
 }

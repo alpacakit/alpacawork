@@ -32,7 +32,7 @@ import {
 } from '@/data/queries';
 import { intentKey, useWriteIntent } from '@/data/write-intent';
 import { Button } from '@/components/ui/button';
-import { DisclosureChevron, TreeDisclosureChevron } from '@/components/ui/disclosure';
+import { DisclosureBody, DisclosureChevron, TreeDisclosureChevron } from '@/components/ui/disclosure';
 import { Icon } from '@/components/ui/icon';
 import { FieldError, FieldHint } from '@/components/ui/field';
 import { ReadFailure } from '@/components/ui/loadable';
@@ -43,7 +43,7 @@ import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
 import { SETTING_HEADING } from '@/components/settings/SettingSection';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
-import { RegionSkeleton } from '@/components/ui/skeleton';
+import { Bar, RegionSkeleton } from '@/components/ui/skeleton';
 import { Tag } from '@/components/ui/tag';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { menuRow } from '@/components/ui/menu-rows';
@@ -123,7 +123,7 @@ const SET_IN = 'ms-2 @sm/model-table:ms-6';
  * One row of the list. Its order's button covers the whole row, so a press anywhere on it opens the one panel under it;
  * only the fold of its children stands above that. Its ground and its words stand as any settings row's do.
  */
-function ModelRow({ title, description, order, toggle, tag, status, removal, children }: {
+function ModelRow({ title, description, order, toggle, tag, status, removal, open = false, children }: {
   title: string;
   description?: string;
   order: ReactNode;
@@ -132,6 +132,8 @@ function ModelRow({ title, description, order, toggle, tag, status, removal, chi
   status?: string;
   /** `gone`: the row itself goes, not only its order. */
   removal?: { active: boolean; gone: boolean; note: ReactNode };
+  /** Whether what the row holds (`children`, given also while closed so it can fold away) is unfolded. */
+  open?: boolean;
   children?: ReactNode;
 }) {
   const removed = removal?.active;
@@ -159,19 +161,26 @@ function ModelRow({ title, description, order, toggle, tag, status, removal, chi
         </div>
       </div>
       {/* Set in under the name; its lines start where its words do. */}
-      {children && <div className={cn('row-inset min-w-0 pt-1 pb-4', SET_IN)}>
-        <div className="grid min-w-0 gap-3 [--row-inset:0px]">{children}</div>
-      </div>}
+      {children && <DisclosureBody open={open} release>
+        <div className={cn('row-inset min-w-0 pt-1 pb-4', SET_IN)}>
+          <div className="grid min-w-0 gap-3 [--row-inset:0px]">{children}</div>
+        </div>
+      </DisclosureBody>}
     </section>
   );
 }
 
-/** The rows under a row. `heading` names them while what the row itself opened stands right above, set in alike. */
-function ModelChildren({ children, id, hidden, heading }: { children: ReactNode; id?: string; hidden?: boolean; heading?: string }) {
-  return <ul id={id} hidden={hidden} className={cn('row-lines list-none p-0', SET_IN)}>
-    {heading && <SettingGroupLabel as="li">{heading}</SettingGroupLabel>}
-    {children}
-  </ul>;
+/** The rows under a row. `headed` names them while what the row itself opened stands right above, set in alike. */
+function ModelChildren({ children, id, hidden, headed }: { children: ReactNode; id?: string; hidden?: boolean; headed: boolean }) {
+  const { t } = useTranslation('panels');
+  return <div hidden={hidden} className={SET_IN}>
+    {/* Unfolds with what stands above it; the line under it is the one between rows. */}
+    <DisclosureBody open={headed} release>
+      <SettingGroupLabel>{t('models.childRows')}</SettingGroupLabel>
+      <div className="mx-(--row-inset,0px) border-t border-line" />
+    </DisclosureBody>
+    <ul id={id} className="row-lines list-none p-0">{children}</ul>
+  </div>;
 }
 
 /** What a row runs on. A row with an order of its own reads in ink; one that follows another stays quiet and says whom. */
@@ -519,10 +528,13 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
         void query.refetch();
         void server.refetch();
       }} />;
-  // The frames the tab opens with: the scope, the coordinator's row, then the works under their heading.
-  if (!editor || !profiles) return <div className="grid gap-8">
-    <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder>
-    <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder>
+  // The frames the tab opens with: the workspace's coordinator row, then the works under their heading. The row stands
+  // with its words, its values still to come, so the heading under it stays where it is.
+  if (!editor || !profiles) return <div className="grid min-w-0 gap-8 [--model-value-width:max(10.5rem,40cqi)] @container/model-table">
+    {!scope && <SettingList>
+      <ModelRow title={t('agentSettings.coordinatorStack.title')} description={t('models.coordinatorHint')}
+        order={<div className="py-2 text-sm" aria-busy="true"><Bar className="h-lh w-40 max-w-full" /><Bar className="h-lh w-28 max-w-full" /></div>} />
+    </SettingList>}
     <div>
       <h2 className={cn('m-0', SETTING_HEADING)}>{t('models.works')}</h2>
       <SettingPlaceholder className="mt-2"><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>
@@ -628,8 +640,8 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
   };
   const stack = (key: ModelOrderKey, title: string, description: string) => (
     <div className="min-w-0">
-      <ModelRow title={title} description={description} order={orderButton(key, title)}>
-        {section === sectionOf(key) && <ModelRuleEditor rule={key} context={context} />}
+      <ModelRow title={title} description={description} order={orderButton(key, title)} open={section === sectionOf(key)}>
+        <ModelRuleEditor rule={key} context={context} />
       </ModelRow>
     </div>
   );
@@ -795,8 +807,8 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
       return <ModelRow title={title} tag={t(item.kind === 'folder' ? 'models.checkCategory' : 'models.check')}
         description={item.kind === 'check' ? checkText(item) : undefined}
         removal={{ active: removed, gone: true, note: removalNote(key, false, !row.definition.deleted) }}
-        order={orderButton(key, title, removed ? source : undefined)}>
-        {targetOpen(item) && panel(item, title)}
+        order={orderButton(key, title, removed ? source : undefined)} open={targetOpen(item)}>
+        {panel(item, title)}
       </ModelRow>;
     };
     const cleared = removesRule(drafts.get(modelRuleId(order)));
@@ -823,18 +835,18 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
               <TreeDisclosureChevron open={expanded} />
               {childCount}
             </Button>
-          )}>
-          {!removed && active && !target && panel(null, definitionName)}
+          )} open={!removed && active && !target}>
+          {panel(null, definitionName)}
         </ModelRow>
         {hasChildren && (
           <ModelChildren id={`model-children-${work}`} hidden={!expanded}
-            heading={!removed && active && !target ? t('models.childRows') : undefined}>
+            headed={!removed && active && !target}>
             {[...groups.keys()].sort((a, b) => a.localeCompare(b)).map(folder => {
               const category: FolderTarget = { kind: 'folder', folder };
               const checks = groups.get(folder)!;
               return <li key={folder} className="row-lines min-w-0">
                 {targetRow(category)}
-                {!!checks.length && <ModelChildren heading={targetOpen(category) ? t('models.childRows') : undefined}>
+                {!!checks.length && <ModelChildren headed={targetOpen(category)}>
                   {checks.map(item => <li key={JSON.stringify(item)} className="min-w-0">{targetRow(item)}</li>)}
                 </ModelChildren>}
               </li>;

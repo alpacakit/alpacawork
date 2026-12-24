@@ -108,8 +108,9 @@ export const runDetailSchema = runSchema.extend({
 export type RunDetail = z.infer<typeof runDetailSchema>;
 
 /**
- * What asks for a look: a failed run, turned off by itself, a new version waiting to be turned on, a run stopping. A
- * failure names the run that failed and why (later runs may have been skipped since, for other reasons).
+ * What asks for a look: a failed run, turned off by itself, a new version waiting to be turned on, a run whose stop
+ * could not be confirmed. A failure names the run that failed and why (later runs may have been skipped since, for
+ * other reasons).
  */
 export const attentionSchema = z.object({ kind: z.enum(["failed", "disabled", "awaiting_enable", "stopping"]), at,
   run: z.number().nullable(), reasonKind: z.string().nullable(), reasonText: z.string().nullable(), httpStatus: z.number().nullable().optional(),

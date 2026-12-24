@@ -36,8 +36,8 @@ export function inboxTip(
 
 /**
  * Every tooltip of the inbox — both elements marked with `inboxTip()` (`data-inbox-tip`) and shared parts with a
- * native `title` — is drawn by this one shared layer. A tip waits for a resting pointer, shows at once on keyboard
- * focus, and the next one the pointer moves to shows without waiting. A tip takes no pointer, so it closes as soon as
+ * native `title` — is drawn by this one shared layer. A tip waits for a resting pointer, shows at once when the
+ * keyboard walks to a thing, and the next one the pointer moves to shows without waiting. A tip takes no pointer, so it closes as soon as
  * the pointer leaves the thing it names.
  */
 export function TooltipProvider({ children }: { children: ReactNode }) {
@@ -261,8 +261,13 @@ function TooltipLayer() {
       else timer = window.setTimeout(show, source.slow ? TIP_SLOW_DELAY_MS : TIP_DELAY_MS);
     };
 
+    // Focus that follows Escape, Enter or Space was not walked to: a surface that closed gave it back, or one that
+    // opened took it, and its tip would only lie over what stands there.
+    let handed = false;
+
     const listeners = new AbortController();
     const options = { capture: true, signal: listeners.signal };
+    window.addEventListener("keydown", (event) => { handed = event.key === "Escape" || event.key === "Enter" || event.key === " "; }, options);
     document.addEventListener("pointerover", (event) => {
       if (event.pointerType !== "mouse") return;
       const found = findTipTarget(event.target, held?.element ?? null);
@@ -272,7 +277,7 @@ function TooltipLayer() {
     }, options);
     document.addEventListener("focusin", (event) => {
       const found = findTipTarget(event.target, held?.element ?? null);
-      if (found?.source && found.element !== held?.element && document.documentElement.dataset.input === "keyboard") {
+      if (found?.source && found.element !== held?.element && !handed && document.documentElement.dataset.input === "keyboard") {
         hold(found.element, found.source, true);
       }
     }, options);

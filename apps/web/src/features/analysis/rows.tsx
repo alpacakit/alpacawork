@@ -52,7 +52,8 @@ export function Lead({ name, value, note, compare }: { name: ReactNode; value: R
     <div className="flex min-w-0 flex-wrap items-center text-base text-muted narrow:items-end narrow:text-sm narrow:text-balance narrow:[word-break:auto-phrase]">{name}</div>
     <div className="mt-1 flex min-w-0 flex-wrap content-start items-center gap-x-5 gap-y-1 narrow:gap-x-3">{value}</div>
     <div className="mt-2 min-w-0 text-xs text-soft">{note}</div>
-    <div className="mt-0.5 min-w-0">{compare}</div>
+    {/* Its line stays where there is no span before to compare with, so a change of span moves nothing below. */}
+    <div className="mt-0.5 min-h-lh min-w-0 text-xs">{compare}</div>
   </div>;
 }
 
@@ -91,7 +92,8 @@ export function Parts({ items = [], line }: { items?: PartItem[]; line?: Lines<L
         // A part that opens its tasks: the whole line takes the press and the keys, as one way in.
         return item.onOpen ? <button key={item.name} type="button" data-part-index={item.index} onClick={item.onOpen}
           className={cn(row, "group/open -mx-2 rounded-control px-2 text-start hover:bg-hover focus-visible:bg-hover active:translate-y-px pointer-coarse:min-h-9")}>{cells}</button>
-          : <div key={item.name} className={row}>{cells}</div>;
+          // A part that can open keeps the pressed line's height while it counts none, so a change of span moves nothing below.
+          : <div key={item.name} className={cn(row, "onOpen" in item && "pointer-coarse:min-h-9")}>{cells}</div>;
       })}
       {linesOf(line).map((item, index) => <Fragment key={item.name}>
         <div className={cn(row, index === 0 && items.length > 0 && "mt-2")}>
