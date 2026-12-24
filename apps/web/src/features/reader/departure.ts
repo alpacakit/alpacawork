@@ -180,6 +180,9 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   // stamp: like a press, it sends the card off. Typing in a field, moving the focus (Tab,
   // Shift+Tab) and the browser's own keys go on as they are.
   const key = (event: KeyboardEvent) => {
+    // Whatever the page does with a key, it does over the next card: a shortcut that takes the reader's place (the
+    // settings) before the card had turned would be closed again by its turning.
+    show();
     const acts = event.key.length === 1 || ["Enter", "Escape", "Backspace", "Delete"].includes(event.key);
     if (!acts || event.metaKey || event.ctrlKey || event.altKey || event.isComposing || event.target instanceof Element
       && event.target.closest("input, textarea, select, [contenteditable=true], [contenteditable='']")) return;
@@ -190,6 +193,12 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   let timer: ReturnType<typeof setTimeout> | undefined, deadline: ReturnType<typeof setTimeout> | undefined;
   let removed = false, shown = false;
   let waiting: (() => void) | null = null;
+  /** What waits for the first frame is taken before it runs, so it runs once however it is called. */
+  const runWaiting = () => {
+    const run = waiting;
+    waiting = null;
+    run?.();
+  };
   /**
    * The first frame is up, or this flight ends before it: the reader draws the next card, then the stand-in seen behind a
    * carried card turns into it, still out of focus, before that one has gone. Not before: what is under it until then is
@@ -198,8 +207,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   const show = () => {
     if (shown) return;
     shown = true;
-    waiting?.();
-    waiting = null;
+    runWaiting();
     if (standIn && !removed) play(standIn, [{ opacity: 1 }, { opacity: 0 }], 0, fast, "linear");
   };
   /** The next card can be seen: it takes presses and keys again. */
@@ -236,7 +244,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
     afterFirstFrame(run) {
       if (shown) run();
       else waiting = run;
-      return () => { if (waiting === run) waiting = null; };
+      return () => { if (waiting === run) runWaiting(); };
     },
     leave() {
       show();
@@ -279,8 +287,9 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   return flight;
 }
 /**
- * Runs `run` once the flight's first frame is up, or at once with none in the air; returns what takes it back. Drawing
- * the next card takes long enough on a phone that the answered one would stand still under the finger until it was done.
+ * Runs `run` once the flight's first frame is up, or at once with none in the air. Drawing the next card takes long
+ * enough on a phone that the answered one would stand still under the finger until it was done. Returns what runs it at
+ * once if it still waits, for a caller that is going away: either way it runs, and once.
  */
 export function afterFirstFrame(run: () => void): () => void {
   if (flying) return flying.afterFirstFrame(run);

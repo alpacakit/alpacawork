@@ -22,6 +22,8 @@ export function useMoveOn(waiting: readonly Task[]) {
   const selected = useViewStore(state => state.selected);
   useLayoutEffect(() => {
     if (!sent) return;
+    // A reader taken apart before then (turned to the desktop's width) goes on as it goes: the one in its place has
+    // another card, and the answered one could not be told from what the person turned to.
     return afterFirstFrame(() => {
       const next = moveOn(waiting.map(task => task.id));
       if (next) { movingOn(next); turnToCard(next); }
