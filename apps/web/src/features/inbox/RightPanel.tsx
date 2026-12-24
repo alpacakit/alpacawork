@@ -1,6 +1,6 @@
 import { FreshBadge, NewDot } from "@/components/ui/new-mark";
 import { createPortal } from "react-dom";
-import { memo, useCallback, useContext, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useContext, useEffect, useId, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type HistoryEntry, type HistorySummary, type TaskChecklistView } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
@@ -26,13 +26,14 @@ import { useCachedAutomationList, useTaskAutomationRuns } from "@/features/autom
 import { outcomeWord } from "@/features/automations/home-data";
 import { ROW_THUMB } from "@/features/reader/deliverable-look";
 import { FamilyTree } from "@/features/reader/FamilyTree";
-import { LiveWorkTime } from "@/features/reader/turns/TaskStats";
+import { LiveWorkTime, ModelShares } from "@/features/reader/turns/TaskStats";
 import { Thumb } from "@/features/reader/files/FilesTab";
 import { useShelfSheet } from "@/features/reader/files/file-shelves";
 import { TurnWordsScope, useTaskRunStats } from "@/features/reader/turns/task-facts";
 import { tries, useTaskTurnChecks, type TurnBoundary } from "@/features/reader/turns/turn-checks";
 import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
+import { useDeviceValue } from "@/lib/device-storage";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
@@ -48,18 +49,21 @@ import { RightDock, type DockContent } from "./RightDock";
 import { OtherFiles } from "@/features/reader/files/OtherFiles";
 import { deliverableTurns, type TurnVersion } from "./deliverable-turns";
 import { DeliverableTurnList } from "./DeliverableTurnList";
-import { tabOwner, type TabRef } from "./tab-kinds";
+import { tabOwner, type Kind, type TabRef } from "./tab-kinds";
 import {
   openInboxAutomationRun,
-  openInboxChanges,
   openInboxCheck,
   openInboxDeliverable,
   openInboxFile,
   openInboxFiles,
+  openInboxOwn,
   openInboxPage,
+  openInboxTurns,
   type InboxSectionKey,
   useInboxStore,
 } from "./state";
+import { inOrder, overviewLayout, toggleCard } from "./overview-layout";
+import { CardChooser, OverviewStack } from "./OverviewStack";
 import { TaskLine } from "./TaskLine";
 import { inboxTip } from "./ui/tooltip";
 import { Button } from "@/components/ui/button";
@@ -207,9 +211,8 @@ function childShares(progress: { done: number; total: number }, going: readonly 
 }
 
 /**
- * The one place that decides which cards show and what each lists, in the fixed order the user judges a task:
- * did the checks pass, what came out, what it changed, where it sits among its parent and children,
- * what its start waits for. A card with nothing in it is left out.
+ * The one place that decides which cards a task has and what each lists. A card with nothing in it is left out; where
+ * each stands, and whether the reader wants it, is the Overview's layout (overview-layout.ts).
  */
 export function widgetsOf(facts: WidgetFacts): Widget[] {
   const { task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, changes, hasStats, hasTurns } = facts;
@@ -374,8 +377,8 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
  * Whether the Files entry stands where the artifacts card would be: the task has files to open, but its card has no
  * deliverable to list them under. The phone's details and the desktop's right column read the same rule.
  */
-export function showsFilesEntry(widgets: readonly Widget[], detail: TaskDetail | undefined): boolean {
-  return !widgets.some((card) => card.key === "artifacts") && !!detail?.files.length;
+export function showsFilesEntry(cards: readonly Pick<Widget, "key">[], detail: TaskDetail | undefined): boolean {
+  return !cards.some((card) => card.key === "artifacts") && !!detail?.files.length;
 }
 
 /**
@@ -386,18 +389,16 @@ export function filesBeyondRows(card: Widget, shelves: FileShelves): number {
   return Math.max(0, shelves.folder.length + shelves.work.length - card.rows.length);
 }
 
-/** Whether the column has anything to draw: a card, or the Files entry standing in for a missing one. */
-export function hasRightContent(widgets: readonly Widget[], detail: TaskDetail | undefined): boolean {
-  return widgets.length > 0 || showsFilesEntry(widgets, detail);
-}
-
 export type OpenTaskData = ReturnType<typeof useSideTaskData> & { task: Task };
 
 const EMPTY_WIDGETS: Widget[] = [];
 
 /** One task's cards and everything they draw from. */
 type OverviewContent = Pick<OpenTaskData, "task" | "detail" | "shelves" | "index" | "lists"> & {
+  /** The cards in view, in the reader's order. */
   widgets: Widget[];
+  /** Every card the task has something for, those taken off the Overview included. */
+  offered: Widget[];
   checklist: TaskChecklistView | undefined;
   turns: readonly TurnBoundary[];
   hasOlderTurns: boolean;
@@ -435,21 +436,27 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
   const hasTurns = turns.length > 0 || hasOlderTurns;
   const changes = useTaskChangeSummary(id, !historyLoading);
 
-  const widgets = useMemo(
+  const layout = useDeviceValue(overviewLayout);
+  const cards = useMemo(
     () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, changes: changes.data, hasStats, hasTurns }),
     [task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, changes.data, hasStats, hasTurns],
   );
+  const { order, hidden } = layout;
+  const { widgets, offered } = useMemo(() => {
+    const all = inOrder(cards, order);
+    return { widgets: all.filter(({ key }) => !hidden.includes(key)), offered: all };
+  }, [cards, order, hidden]);
   const loadOlderTurns = useCallback(() => { void fetchOlderTurns(); }, [fetchOlderTurns]);
   const content = useMemo(
-    () => ({ task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns }),
-    [task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns],
+    () => ({ task, detail, shelves, index, lists, widgets, offered, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns }),
+    [task, detail, shelves, index, lists, widgets, offered, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns],
   );
   const detailLoading = !detail || detail.id !== id;
   const loading = detailLoading || checksLoading || turnsAwaited || deliverablesLoading || automationQuery.isLoading || changes.isLoading || stats.isLoading;
   return {
     content,
     loading,
-    complete: !loading || (widgets.length > 0 && (unreachable || detailStopped)),
+    complete: !loading || (cards.length > 0 && (unreachable || detailStopped)),
     stopped: detailStopped,
   };
 }
@@ -602,7 +609,7 @@ export function OverviewCards({ shown, arrived, phone, waited }: {
 }) {
   const { t } = useTranslation("ui");
   if (!shown) return <TaskOverviewSkeleton phone={phone} standing={waited} />;
-  if (!hasRightContent(shown.widgets, shown.detail)) return <p className={cn(EMPTY_NOTE, phone && "px-0")}>{t("inbox.widgets.nothing")}</p>;
+  if (!shown.offered.length && !showsFilesEntry(shown.offered, shown.detail)) return <p className={cn(EMPTY_NOTE, phone && "px-0")}>{t("inbox.widgets.nothing")}</p>;
   return <TurnWordsScope><Widgets key={shown.task.id} {...shown} arrived={arrived} phone={phone} /></TurnWordsScope>;
 }
 
@@ -776,7 +783,8 @@ export const Widgets = memo(function Widgets({
   shelves,
   index,
   lists,
-  widgets,
+  widgets: inView,
+  offered,
   checklist,
   turns,
   hasOlderTurns,
@@ -785,79 +793,83 @@ export const Widgets = memo(function Widgets({
   arrived,
 }: OverviewContent & { arrived: Arrived; phone?: boolean }) {
   const { t } = useTranslation(["ui", "reader"]);
+  // The phone folds every card already and has no way to put one back, so it shows them all.
+  const widgets = phone ? offered : inView;
   const deliverableNames = useMemo(() => {
     const names = new Map<string, string>();
-    for (const card of widgets) {
+    for (const card of offered) {
       if (card.key !== "artifacts") continue;
       for (const item of [...card.rows, ...card.rest]) {
         if (item.kind === "deliverable") names.set(item.item.id, item.item.name);
       }
     }
     return names;
-  }, [widgets]);
+  }, [offered]);
 
-  return (
-    <>
-      {widgets.map((card) => {
-        const label = cardLabel(card.key, t);
-        if (card.key === "family") {
-          const root = lists?.family?.root;
-          return root ? (
-            <FamilyWidgetCard
-              key={card.key}
-              taskId={task.id}
-              card={card}
-              label={label}
-              root={root}
-              index={index}
-              phone={phone}
-            />
-          ) : null;
-        }
-        if (card.key === "stats") {
-          return <StatsCard key={card.key} taskId={task.id} phone={phone} />;
-        }
-        if (card.key === "context") {
-          return <ContextWidgetCard key={card.key} taskId={task.id} card={card} label={label} />;
-        }
-        if (card.key === "checklist") {
-          return (
-            <ChecklistWidgetCard
-              key={card.key}
-              taskId={task.id}
-              card={card}
-              label={label}
-              checklist={checklist}
-              deliverableNames={deliverableNames}
-              turns={turns}
-              hasOlderTurns={hasOlderTurns}
-              loadOlderTurns={loadOlderTurns}
-              loadingOlderTurns={loadingOlderTurns}
-              arrived={arrived}
-              phone={phone}
-            />
-          );
-        }
-        if (card.key === "artifacts") {
-          return (
-            <ArtifactsWidgetCard
-              key={card.key}
-              taskId={task.id}
-              card={card}
-              label={label}
-              detail={detail}
-              shelves={shelves}
-              arrived={arrived}
-              phone={phone}
-            />
-          );
-        }
-        return <ListWidgetCard key={card.key} taskId={task.id} card={card} label={label} arrived={arrived} phone={phone} />;
-      })}
-      {/* A task whose only files are work files gets a way to them, in place of the artifacts card. */}
-      {showsFilesEntry(widgets, detail) && <FilesEntryButton taskId={task.id} phone={phone} />}
-    </>
-  );
+  const draw = (card: Widget, label: string) => {
+    if (card.key === "family") {
+      const root = lists?.family?.root;
+      return root ? (
+        <FamilyWidgetCard
+          taskId={task.id}
+          card={card}
+          label={label}
+          root={root}
+          index={index}
+          phone={phone}
+        />
+      ) : null;
+    }
+    if (card.key === "stats") {
+      return <StatsCard taskId={task.id} phone={phone} />;
+    }
+    if (card.key === "context") {
+      return <ContextWidgetCard taskId={task.id} detail={detail} card={card} label={label} phone={phone} />;
+    }
+    if (card.key === "checklist") {
+      return (
+        <ChecklistWidgetCard
+          taskId={task.id}
+          card={card}
+          label={label}
+          checklist={checklist}
+          deliverableNames={deliverableNames}
+          turns={turns}
+          hasOlderTurns={hasOlderTurns}
+          loadOlderTurns={loadOlderTurns}
+          loadingOlderTurns={loadingOlderTurns}
+          arrived={arrived}
+          phone={phone}
+        />
+      );
+    }
+    if (card.key === "artifacts") {
+      return (
+        <ArtifactsWidgetCard
+          taskId={task.id}
+          card={card}
+          label={label}
+          detail={detail}
+          shelves={shelves}
+          arrived={arrived}
+          phone={phone}
+        />
+      );
+    }
+    return <ListWidgetCard taskId={task.id} card={card} label={label} arrived={arrived} phone={phone} />;
+  };
+  const cards = widgets.map((card) => {
+    const label = cardLabel(card.key, t);
+    return { key: card.key, label, node: draw(card, label) };
+  });
+  // A task whose only files are work files gets a way to them, in place of the artifacts card.
+  const files = showsFilesEntry(offered, detail) && <FilesEntryButton taskId={task.id} phone={phone} />;
+  if (phone) return <>{cards.map(({ key, node }) => <Fragment key={key}>{node}</Fragment>)}{files}</>;
+  return <>
+    <OverviewStack cards={cards} />
+    {files}
+    <CardChooser cards={offered.map(({ key }) => ({ key, label: cardLabel(key, t) }))} shown={new Set(widgets.map(({ key }) => key))} />
+  </>;
 });
 
 function FamilyWidgetCard({
@@ -880,26 +892,42 @@ function FamilyWidgetCard({
     if (id !== taskId) openTaskLink(id);
   }, [taskId]);
   return (
-    <WidgetSection card={card} label={label} count={childrenWords(card, t)} folds={phone}>
+    <WidgetSection taskId={taskId} card={card} label={label} count={childrenWords(card, t)} phone={phone}>
       <FamilyTree root={root} current={taskId} index={index} onPick={onPick} phone={phone} />
     </WidgetSection>
   );
 }
 
-function ContextWidgetCard({ taskId, card, label }: { taskId: string; card: Widget; label: string }) {
-  const active = useOverviewTab(taskId, (ref) => ref.kind === "context");
+function ContextWidgetCard({ taskId, detail, card, label, phone }: { taskId: string; detail: TaskDetail | undefined; card: Widget; label: string; phone?: boolean }) {
+  if (phone) {
+    return (
+      <button
+        type="button"
+        data-inbox-widget={card.key}
+        data-widget-open={card.key}
+        onClick={() => openInboxPage(taskId, "context")}
+        className="flex w-full cursor-pointer items-center text-left"
+      >
+        <LinkLine icon={card.icon} label={label} />
+      </button>
+    );
+  }
+  const goal = detail?.values.values.goal;
   return (
-    <button
-      type="button"
-      data-inbox-widget={card.key}
-      data-active={active || undefined}
-      onClick={() => openInboxPage(taskId, "context")}
-      className="flex w-full cursor-pointer items-center text-left"
-    >
-      <Icon name={card.icon} data-widget-caption-icon />
+    <WidgetSection taskId={taskId} card={card} label={label}>
+      {typeof goal === "string" && goal.trim() && <p dir="auto" className="m-0 line-clamp-3 wrap-anywhere text-sm text-muted">{goal}</p>}
+    </WidgetSection>
+  );
+}
+
+/** A line that only leads elsewhere: its name and the arrow. */
+function LinkLine({ icon, label }: { icon: IconName; label: string }) {
+  return (
+    <>
+      <Icon name={icon} data-widget-caption-icon />
       <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{label}</span>
       <Icon name="right" data-widget-caption-icon />
-    </button>
+    </>
   );
 }
 
@@ -916,9 +944,7 @@ function FilesEntryButton({ taskId, phone }: { taskId: string; phone?: boolean }
       onClick={() => openInboxFiles(taskId)}
       className="flex w-full cursor-pointer items-center text-left"
     >
-      <Icon name="folder" data-widget-caption-icon />
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{t("files.otherFiles")}</span>
-      <Icon name="right" data-widget-caption-icon />
+      <LinkLine icon="folder" label={t("files.otherFiles")} />
     </button>
   );
 }
@@ -952,6 +978,7 @@ function ChecklistWidgetCard({
   const [moreOpen, setMoreOpen] = useState(false);
   const [okOpen, setOkOpen] = useState(false);
   const isHistory = useOverviewTab(taskId, (ref) => ref.kind === "history" || ref.kind === "task");
+  const [byTurn, setByTurn] = useState(false);
   const canJumpHistory = !phone && isHistory;
   const moveHistoryTo = useInboxStore((state) => state.moveHistoryTo);
   const { value: activeCheck } = useVisibleTaskTab(taskId, (ref) => ref.kind === "checklist" ? ref.itemId : undefined);
@@ -1023,25 +1050,53 @@ function ChecklistWidgetCard({
       )}
     </>
   );
+  const turnList = checklist && (turns.length > 0 || hasOlderTurns) && (
+    <TurnCheckIndexList
+      taskId={taskId}
+      checklist={checklist}
+      turns={turns}
+      mode="accordion"
+      initialVisibleTurns={phone ? 1 : undefined}
+      hasOlderTurns={hasOlderTurns}
+      onLoadOlder={loadOlderTurns}
+      loadingOlder={loadingOlderTurns}
+      onSelectItem={(itemId, seq) => openInboxCheck(taskId, itemId, seq)}
+      onJumpTurn={canJumpHistory ? (turnKey) => moveHistoryTo(taskId, { kind: 'turn', turnKey }) : undefined}
+    />
+  );
+  const section = { taskId, card, label, phone, action: <CheckCatalogButton taskId={taskId} /> };
+  if (phone) {
+    return (
+      <WidgetSection {...section}>
+        {checklist && <CheckFigure summary={checklist.summary} />}
+        {turnList || flatList}
+      </WidgetSection>
+    );
+  }
+  const failed = [...card.rows, ...card.rest].filter((item) => item.kind === "check" && item.item.status === "ng").slice(0, AT_REST);
   return (
-    <WidgetSection card={card} label={label} count={card.count} folds={phone}
-      action={<CheckCatalogButton taskId={taskId} />}>
-      {checklist && <CheckFigure summary={checklist.summary} />}
-      {checklist && (turns.length > 0 || hasOlderTurns) ? (
-        <TurnCheckIndexList
-          taskId={taskId}
-          checklist={checklist}
-          turns={turns}
-          mode="accordion"
-          initialVisibleTurns={1}
-          hasOlderTurns={hasOlderTurns}
-          onLoadOlder={loadOlderTurns}
-          loadingOlder={loadingOlderTurns}
-          onSelectItem={(itemId, seq) => openInboxCheck(taskId, itemId, seq)}
-          onJumpTurn={canJumpHistory ? (turnKey) => moveHistoryTo(taskId, { kind: 'turn', turnKey }) : undefined}
-        />
+    <WidgetSection {...section} count={card.brief && t("inbox.right.ok", { n: card.brief.value })}
+      brief={card.brief?.ng ? <span data-widget-ng className="tabular-nums">{t("inbox.right.ng", { n: card.brief.ng })}</span> : undefined}
+      fresh={[...card.rows, ...card.rest, ...card.folded].some((item) => arrived(card.key, item.key))}>
+      {checklist && <ShareBar parts={checkShares(checklist.summary)} />}
+      {turnList ? (
+        <ByTurn open={byTurn} onToggle={() => setByTurn((prev) => !prev)} turns={turnList}>
+          {failed.length > 0 && <ul className="m-0 flex list-none flex-col p-0">{failed.map(row)}</ul>}
+        </ByTurn>
       ) : flatList}
     </WidgetSection>
+  );
+}
+
+/** What a card says first, and in its place, once asked for, the same by turn. */
+function ByTurn({ open, onToggle, turns, children }: { open: boolean; onToggle: () => void; turns: ReactNode; children: ReactNode }) {
+  const { t } = useTranslation("ui");
+  return (
+    <div className="flex flex-col">
+      <DisclosureBody open={!open}>{children}</DisclosureBody>
+      <DisclosureBody open={open}>{turns}</DisclosureBody>
+      <MoreLine data-widget-by-turn label={open ? t("inbox.widgets.collapse") : t("inbox.widgets.byTurn")} open={open} onClick={onToggle} />
+    </div>
   );
 }
 
@@ -1096,21 +1151,28 @@ function ArtifactsWidgetCard({
     return null;
   };
 
-  const turnRow = (entry: { item: DeliverableSummary; version?: TurnVersion }) => (
+  const turnRow = (entry: { item: DeliverableSummary; version?: TurnVersion }, dated = !entry.version) => (
     <DeliverableEntityRow
       key={entry.item.id + "@" + (entry.version?.number ?? "latest")}
       taskId={taskId}
       item={entry.item}
       version={entry.version}
+      dated={dated}
       inTab={openAtVersion(openDeliverables, entry.item, entry.version?.number ?? entry.item.latest)}
       fresh={arrived(card.key, entry.item.id)}
     />
   );
 
+  const turnList = <DeliverableTurnList taskId={taskId} index={byTurn} row={(entry) => turnRow(entry)} phone={phone} />;
+  const newest = <ul className="m-0 flex list-none flex-col p-0">{entities.slice(0, AT_REST).map((item) => turnRow({ item }, false))}</ul>;
+
   return (
-    <WidgetSection card={card} label={label} count={card.count} folds={phone}>
+    <WidgetSection taskId={taskId} card={card} label={label} count={card.count} phone={phone}
+      fresh={[...card.rows, ...card.rest].some((item) => arrived(card.key, item.key))}>
       {hasDeliverableEntities ? (
-        <DeliverableTurnList taskId={taskId} index={byTurn} row={turnRow} phone={phone} />
+        phone ? turnList : entities.length > AT_REST || byTurn.turns.length > 1 ? (
+          <ByTurn open={moreOpen} onToggle={() => setMoreOpen((prev) => !prev)} turns={turnList}>{newest}</ByTurn>
+        ) : newest
       ) : artifactFiles && moreCount > 0 ? (
         <>
           <DisclosureBody open={!moreOpen}>
@@ -1179,9 +1241,9 @@ function ListWidgetCard({ taskId, card, label, arrived, phone }: { taskId: strin
       case "task":
         return <RelatedRow key={item.key} task={item.task} role={item.role} />;
       case "change":
-        return <ChangeRow key={item.key} entry={item.entry} fresh={isFresh} onOpen={() => openInboxChanges(taskId)} />;
+        return <ChangeRow key={item.key} entry={item.entry} fresh={isFresh} onOpen={() => openInboxOwn(taskId, "app-changes")} />;
       case "changes-git":
-        return <ChangeGitRow key={item.key} count={item.count} fresh={isFresh} onOpen={() => openInboxChanges(taskId)} />;
+        return <ChangeGitRow key={item.key} count={item.count} fresh={isFresh} onOpen={() => openInboxOwn(taskId, "app-changes")} />;
       default:
         return null;
     }
@@ -1191,7 +1253,8 @@ function ListWidgetCard({ taskId, card, label, arrived, phone }: { taskId: strin
   const restFresh = card.rest.some((item) => arrived(card.key, item.key));
 
   return (
-    <WidgetSection card={card} label={label} count={card.count} folds={phone}>
+    <WidgetSection taskId={taskId} card={card} label={label} count={card.count} phone={phone}
+      fresh={[...card.rows, ...card.rest].some((item) => arrived(card.key, item.key))}>
       <ul className="m-0 flex list-none flex-col p-0">
         {card.rows.map(row)}
       </ul>
@@ -1354,20 +1417,91 @@ function ScanFileRow({
   );
 }
 
-/**
- * A card's frame: its heading over what it lists. Where cards fold (the phone's details), a card with a gist stands
- * folded to it: pressed anywhere it unfolds in place to what it lists, and its heading folds it back.
- */
-function WidgetSection({ card, label, count, folds, action, children }: {
-  card: Widget;
+/** Where a card's heading leads: the tab that has all of it, and the tab that then stands open. A card without one is all there is. */
+const OPENS: Partial<Record<InboxSectionKey, { tab: Kind; open: (taskId: string) => void }>> = {
+  checklist: { tab: "turns", open: openInboxTurns },
+  artifacts: { tab: "files", open: openInboxFiles },
+  changes: { tab: "app-changes", open: (taskId) => openInboxOwn(taskId, "app-changes") },
+  automations: { tab: "app-automations", open: (taskId) => openInboxOwn(taskId, "app-automations") },
+  stats: { tab: "stats", open: (taskId) => openInboxPage(taskId, "stats") },
+  context: { tab: "context", open: (taskId) => openInboxPage(taskId, "context") },
+};
+
+type SectionProps = {
+  taskId: string;
+  card: Pick<Widget, "key" | "icon" | "gist">;
   label: string;
   count?: ReactNode;
-  folds?: boolean;
+  /** Said after the count while the card stands folded on a computer. */
+  brief?: ReactNode;
+  /** It holds a record the reader has yet to see, which it says while folded. */
+  fresh?: boolean;
+  phone?: boolean;
   action?: ReactNode;
   children: ReactNode;
-}) {
+};
+
+/** A card: its heading over what it lists. Folding and what its heading does differ by device. */
+function WidgetSection({ phone, ...props }: SectionProps) {
+  return phone ? <PhoneSection {...props} /> : <DeskCard {...props} />;
+}
+
+/**
+ * On a computer a card's name opens all of it in a tab, and the mark at its heading's end folds it to that one line,
+ * for every task (overview-layout.ts).
+ */
+function DeskCard({ taskId, card, label, count, brief, fresh, action, children }: SectionProps) {
+  const { t } = useTranslation("ui");
+  const id = useId();
+  const folded = useDeviceValue(overviewLayout).folded.includes(card.key);
+  const opens = OPENS[card.key];
+  const active = useOverviewTab(taskId, (ref) => ref.kind === opens?.tab);
+  const name = (
+    <>
+      <Icon name={card.icon} data-widget-caption-icon />
+      <span className="min-w-0 truncate text-sm font-semibold text-ink">{label}</span>
+      {count !== undefined && <span data-widget-caption-count className="flex-none tabular-nums">{count}</span>}
+      {folded && brief}
+      {folded && fresh && <NewDot aria-hidden="true" />}
+    </>
+  );
+  return (
+    <section data-inbox-widget={card.key} data-widget-folded={(!!children && folded) || undefined} data-active={active || undefined}
+      aria-label={label} tabIndex={-1} className="flex flex-col">
+      <div data-widget-caption className="flex flex-none items-center">
+        {opens ? (
+          <button type="button" data-widget-open={card.key} onClick={() => opens.open(taskId)} className="flex min-w-0 cursor-pointer items-center text-left">
+            {name}
+            <Icon name="right" data-widget-caption-icon className="size-3 flex-none" />
+          </button>
+        ) : <span data-widget-name className="flex min-w-0 items-center">{name}</span>}
+        <span className="ms-auto flex flex-none items-center">
+          {action}
+          {children && (
+            <Button type="button" variant="quiet" size="icon" data-widget-fold-toggle aria-expanded={!folded} aria-controls={id}
+              aria-label={t(folded ? "inbox.widgets.unfold" : "inbox.widgets.fold", { name: label })}
+              onClick={() => overviewLayout.set(toggleCard(overviewLayout.get(), "folded", card.key))}>
+              <DisclosureChevron open={!folded} />
+            </Button>
+          )}
+        </span>
+      </div>
+      {children && (
+        <DisclosureBody id={id} open={!folded}>
+          <div data-widget-body className="flex flex-col">{children}</div>
+        </DisclosureBody>
+      )}
+    </section>
+  );
+}
+
+/**
+ * On a phone a card with a gist stands folded to it: pressed anywhere it unfolds in place to what it lists, and its
+ * heading folds it back.
+ */
+function PhoneSection({ card, label, count, action, children }: SectionProps) {
   const [open, setOpen] = useState(false);
-  const gist = folds ? card.gist : undefined;
+  const { gist } = card;
   if (!gist) {
     return (
       <section data-inbox-widget={card.key} aria-label={label} tabIndex={-1} className="flex flex-col">
@@ -1585,6 +1719,7 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
   taskId,
   item,
   version,
+  dated,
   inTab,
   fresh,
 }: {
@@ -1592,11 +1727,12 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
   item: DeliverableSummary;
   /** The version a turn left; without it the row shows the latest. */
   version?: TurnVersion;
+  /** Whether the row says when: under a turn the turn's head does, and the newest few leave their line to the name. */
+  dated: boolean;
   inTab: boolean;
   fresh: boolean;
 }) {
   const { t, i18n } = useTranslation("reader");
-  // Under a turn the turn's head gives the time, so the row's line is left to the name.
   const number = version?.number ?? item.latest;
   const past = number !== null && number !== item.latest;
   const active = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === item.id
@@ -1606,7 +1742,7 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
   const badge = deliverableTypeBadge(item.primary_path);
   const ng = (version ? version.ng : item.verdict_summary?.ng) ?? 0;
   const change = version ? version.change : item.change;
-  const at = version ? null : item.updated_at;
+  const at = dated ? item.updated_at : null;
 
   return (
     <li>
@@ -1883,8 +2019,8 @@ function RelatedRow({ task, role }: { task: RelatedTask; role: DependencyRole })
 }
 
 /**
- * Work time and tokens at a glance; the whole card opens the full stats. The phone says the figures on the heading's
- * line, as its folded cards do; the page it opens has them in full.
+ * Work time and tokens at a glance, and on a computer the models they went to. A phone, and a folded card, say the
+ * figures on the heading's line; the page the card opens has them in full.
  */
 export function StatsCard({
   taskId,
@@ -1895,7 +2031,6 @@ export function StatsCard({
 }) {
   const { t: tu } = useTranslation("ui");
   const { t } = useTurnWords();
-  const active = useOverviewTab(taskId, (ref) => ref.kind === "stats");
   const { query, hasChildren: marksHasChildren } = useTaskRunStats(taskId, "self");
   const index = useTaskIndexFor(taskId);
   const hasChildren = marksHasChildren ?? ((index.childCounts?.[taskId]?.below ?? 0) > 0 || childrenOf(taskId, index).length > 0);
@@ -1906,45 +2041,47 @@ export function StatsCard({
   const worked = stats && <LiveWorkTime ms={stats.ms} runningSince={stats.runningSince} />;
   // Null where witnessed runs left no token record (still running or unknown).
   const tokens = stats && (stats.tokens !== null ? tokenText(totalTokenCounters(stats.tokens)) : stats.runs > 0 ? null : tokenText(0));
-  const live = stats?.runningSince.length ?? 0;
-  const runs = stats && (live > 0
-    ? t("turns.stats.runsTimesLive", { count: stats.runs, live })
-    : t("turns.stats.runsTimes", { count: stats.runs }));
-  const runsLine = runs && (
-    <span data-widget-meta className="pt-1 tabular-nums">
-      {hasChildren ? t("turns.stats.runsWithScope", { runs, scope: t("turns.stats.self") }) : runs}
-    </span>
-  );
+  const label = tu("inbox.widgets.card.stats");
+  const inLine = stats ? <>{worked} · {tokens ?? noRecord}</> : noRecord;
+  if (phone) {
+    const live = stats?.runningSince.length ?? 0;
+    const runs = stats && (live > 0
+      ? t("turns.stats.runsTimesLive", { count: stats.runs, live })
+      : t("turns.stats.runsTimes", { count: stats.runs }));
+    return (
+      <button
+        type="button"
+        data-inbox-widget="stats"
+        data-widget-open="stats"
+        onClick={() => openInboxPage(taskId, "stats")}
+        className="flex w-full flex-none cursor-pointer flex-col text-left"
+      >
+        <Caption icon="activity" label={label} count={inLine} end={<Icon name="right" data-widget-caption-icon />} />
+        {runs && (
+          <span data-widget-meta className="pt-1 tabular-nums">
+            {hasChildren ? t("turns.stats.runsWithScope", { runs, scope: t("turns.stats.self") }) : runs}
+          </span>
+        )}
+      </button>
+    );
+  }
   const figure = (value: ReactNode) => value ?? <span data-widget-meta className="font-normal">{noRecord}</span>;
   return (
-    <button
-      type="button"
-      data-inbox-widget="stats"
-      data-active={active || undefined}
-      onClick={() => openInboxPage(taskId, "stats")}
-      className="flex w-full flex-none cursor-pointer flex-col text-left"
-    >
-      <Caption
-        icon="activity"
-        label={tu("inbox.widgets.card.stats")}
-        count={!phone ? undefined : stats ? <>{worked} · {tokens ?? noRecord}</> : noRecord}
-        end={phone ? <Icon name="right" data-widget-caption-icon /> : undefined}
-      />
-      {phone ? runsLine : (
-        <>
-          <dl data-widget-figures className="m-0 pt-2">
-            <div className="contents">
-              <dt data-widget-meta>{t("turns.columns.time")}</dt>
-              <dd data-widget-figure className="m-0 tabular-nums">{figure(worked)}</dd>
-            </div>
-            <div className="contents">
-              <dt data-widget-meta>{t("turns.columns.tokens")}</dt>
-              <dd data-widget-figure className="m-0 tabular-nums">{figure(tokens)}</dd>
-            </div>
-          </dl>
-          {runsLine}
-        </>
-      )}
-    </button>
+    <WidgetSection taskId={taskId} card={STATS} label={label} brief={<span data-widget-caption-count className="min-w-0 truncate tabular-nums">{inLine}</span>}>
+      <dl data-widget-figures className="m-0">
+        <div className="contents">
+          <dt data-widget-meta>{t("turns.columns.time")}</dt>
+          <dd data-widget-figure className="m-0 tabular-nums">{figure(worked)}</dd>
+        </div>
+        <div className="contents">
+          <dt data-widget-meta>{t("turns.columns.tokens")}</dt>
+          <dd data-widget-figure className="m-0 tabular-nums">{figure(tokens)}</dd>
+        </div>
+      </dl>
+      {hasChildren && <span data-widget-meta>{t("turns.stats.self")}</span>}
+      {stats && <ModelShares models={stats.models} />}
+    </WidgetSection>
   );
 }
+
+const STATS = { key: "stats", icon: "activity" } as const;

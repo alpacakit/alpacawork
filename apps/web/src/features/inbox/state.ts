@@ -15,6 +15,7 @@ import { faceOf, isNarrow, isSearchShown, leaveSettingsFace, storedReaderTask, u
 
 import { activateDeskTab, changeDeskTab, showDeskHistoryFrom, useDeskTabs } from "./desk-tabs";
 import { activatePhoneTab, changePhoneTab, setPhoneTabOpener, updatePhoneTab, usePhonePanel, usePhoneTabs } from "./phone-tabs";
+import type { InboxSectionKey } from "./overview-layout";
 import { returnToTasks } from "./task-face";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind, type Slot } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
@@ -27,8 +28,7 @@ export function expandMobileSheetIfNarrow() {
 
 
 export type InboxNavTarget = "inbox" | "analysis" | "automations" | "changes";
-/** Right-column sections in the order the user judges a task. */
-export type InboxSectionKey = "checklist" | "artifacts" | "automations" | "family" | "dependencies" | "stats" | "context" | "changes";
+export type { InboxSectionKey };
 const deliverableTab = (deliverableId: string, view: DeliverableView = {}) =>
   itemTab({ kind: "deliverable", deliverableId, ...deliverableViewOf(view) });
 
@@ -292,10 +292,10 @@ export function showAllInTab(taskId: string, kind: "app-changes" | "app-automati
   (isNarrow() ? changePhoneTab : changeDeskTab)(taskId, { kind }, { all: all || undefined });
 }
 
-/** Opens the change history tab beside a task, on that task and the tasks below it. */
-export function openInboxChanges(taskId: string) {
-  addInboxTab(taskId, "app-changes");
-  showAllInTab(taskId, "app-changes", false);
+/** Opens the change history or the automations beside a task, on that task and the tasks below it. */
+export function openInboxOwn(taskId: string, kind: "app-changes" | "app-automations") {
+  addInboxTab(taskId, kind);
+  showAllInTab(taskId, kind, false);
 }
 
 /** Opens what a change or a run points at as a tab of the task. */

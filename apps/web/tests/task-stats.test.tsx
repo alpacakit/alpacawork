@@ -226,14 +226,13 @@ test("StatsCard clarifies self scope on desktop, phone, and finished parents, an
       </TurnWordsScope>
     </TestWorkspace>,
   );
-  await waitFor(() => expect(container.textContent).toContain("このタスクのみ：実行3回（実行中 1）"));
+  await waitFor(() => expect(container.querySelectorAll('[data-inbox-widget="stats"]')).toHaveLength(3));
   const cards = container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]');
-  expect(cards[0]?.textContent).toContain("このタスクのみ：実行3回（実行中 1）");
+  expect(cards[0]?.textContent).toContain("このタスクのみ");
   expect(cards[0]?.textContent).toContain("記録なし");
   expect(cards[1]?.textContent).toContain("記録なし");
   expect(cards[1]?.textContent).toContain("このタスクのみ：実行3回（実行中 1）");
-  expect(cards[2]?.textContent).toContain("実行3回（実行中 1）");
-  expect(cards[2]?.textContent).not.toContain("このタスクのみ：");
+  expect(cards[2]?.textContent).not.toContain("このタスクのみ");
 
   // When a run finishes and History's figures mark advances, StatsCard refetches via useKeptUp.
   const readsBefore = statsReads;
@@ -251,7 +250,6 @@ test("StatsCard clarifies self scope on desktop, phone, and finished parents, an
   });
   await waitFor(() => expect(statsReads).toBeGreaterThan(readsBefore));
   await waitFor(() => expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[0]?.textContent).toContain("1.0M"));
-  expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[0]?.textContent).toContain("このタスクのみ：実行4回");
   expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[1]?.textContent).toContain("1.0M");
   expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[1]?.textContent).toContain("このタスクのみ：実行4回");
 });

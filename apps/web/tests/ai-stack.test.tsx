@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { AiStack } from '../src/features/panels/AiStack';
 import { readAgentsDraft } from '../src/features/panels/agent-settings-draft';
-import { landing } from '../src/features/panels/row-drag';
+import { landing } from '../src/lib/row-drag';
 import { readStack, stackIssues, writeStack, type StackRowDraft } from '../src/features/panels/ai-stack-draft';
 beforeAll(async () => { startI18n(); await i18n.changeLanguage('en'); });
 afterEach(cleanup);

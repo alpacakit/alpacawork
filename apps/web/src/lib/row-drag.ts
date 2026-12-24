@@ -1,8 +1,12 @@
-import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { duration, easing, reducedMotion } from '@/lib/motion';
 
-type Held = { id: string; from: number; to: number; dy: number; height: number };
+/** `room`: what the rows it passes give way by, its height and the gap between rows. */
+type Held = { id: string; from: number; to: number; dy: number; room: number };
 /** How near the scroller's edge a held row scrolls it on, and by how much each frame. */
 const EDGE = 48, STEP = 10;
+/** How far the pointer moves before the row is held: short of it, the press is a click on what the handle holds. */
+const SLOP = 4;
 
 /** Where a held row lands: past every row whose middle its leading edge has crossed. */
 export function landing(boxes: readonly { top: number; height: number }[], from: number, dy: number): number {
@@ -20,17 +24,36 @@ function scrollerOf(element: HTMLElement): HTMLElement | null {
   return null;
 }
 
+/** The click this press ends in, now or once the pointer is let go after Escape, presses nothing. */
+function swallowClick() {
+  const swallow = (event: MouseEvent) => { if (event.detail > 0) { event.preventDefault(); event.stopPropagation(); } };
+  window.addEventListener('click', swallow, true);
+  window.addEventListener('pointerdown', () => window.removeEventListener('click', swallow, true), { capture: true, once: true });
+}
+
 /**
  * Rows moved by dragging their handle, with a mouse, a finger or a pen. The held row follows the pointer while the rows
  * it passes make room; letting go calls `drop` with its new place, and Escape puts it back. Near the edge of what
- * scrolls the list, it scrolls on. The list's own children are its rows.
+ * scrolls the list, it scrolls on. The list's own children are its rows, and a handle may be a button of its own: a press
+ * that moves the row does not click it.
  */
 export function useRowDrag(list: RefObject<HTMLElement | null>, drop: (id: string, to: number) => void) {
   const [held, setHeld] = useState<Held | null>(null);
   const end = useRef<((keep: boolean) => void) | null>(null);
   const latest = useRef(drop);
   latest.current = drop;
+  const landed = useRef<{ index: number; top: number } | null>(null);
   useEffect(() => () => end.current?.(false), []);
+  // Let go, the row glides from under the pointer to its place.
+  useLayoutEffect(() => {
+    const from = landed.current, root = list.current;
+    if (held || !from || !root) return;
+    landed.current = null;
+    const row = root.children[from.index];
+    if (!row || reducedMotion()) return;
+    const off = from.top - (row.getBoundingClientRect().top - root.getBoundingClientRect().top);
+    if (Math.abs(off) >= 1) row.animate([{ transform: `translateY(${off}px)` }, { transform: 'none' }], { duration: duration('base'), easing: easing('out') });
+  }, [held, list]);
   const hold = (id: string, from: number, handle: HTMLElement, pointer: number, startY: number) => {
     const root = list.current;
     if (!root || end.current) return;
@@ -41,7 +64,8 @@ export function useRowDrag(list: RefObject<HTMLElement | null>, drop: (id: strin
     });
     const last = boxes.at(-1)!, box = boxes[from]!;
     const scroller = scrollerOf(root);
-    let y = startY, frame = 0, now: Held = { id, from, to: from, dy: 0, height: box.height };
+    const next = boxes[1], gap = next ? next.top - boxes[0]!.top - boxes[0]!.height : 0;
+    let y = startY, frame = 0, lifted = false, now: Held = { id, from, to: from, dy: 0, room: box.height + gap };
     const place = () => {
       // Measured from the list, so scrolling under a still pointer moves the row as well. It stays within the list.
       const moved = y - root.getBoundingClientRect().top - (startY - top);
@@ -57,12 +81,23 @@ export function useRowDrag(list: RefObject<HTMLElement | null>, drop: (id: strin
       else if (y > view.bottom - EDGE && now.dy < last.top + last.height - box.height - box.top) scroller.scrollTop += STEP;
       if (scroller.scrollTop !== before) place();
     };
-    const onMove = (event: PointerEvent) => { if (event.pointerId === pointer) { y = event.clientY; place(); } };
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerId !== pointer) return;
+      y = event.clientY;
+      if (!lifted) {
+        if (Math.abs(y - startY) < SLOP) return;
+        lifted = true;
+        handle.setPointerCapture(pointer);
+        frame = requestAnimationFrame(scroll);
+      }
+      place();
+    };
     const onUp = (event: PointerEvent) => { if (event.pointerId === pointer) end.current?.(true); };
+    const onCancel = (event: PointerEvent) => { if (event.pointerId === pointer) end.current?.(false); };
     const onLost = () => end.current?.(false);
     // The dialog around the list closes on Escape too: this press only puts the row back.
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || !lifted) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       end.current?.(false);
@@ -70,21 +105,23 @@ export function useRowDrag(list: RefObject<HTMLElement | null>, drop: (id: strin
     end.current = keep => {
       end.current = null;
       cancelAnimationFrame(frame);
-      handle.removeEventListener('pointermove', onMove);
-      handle.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
       handle.removeEventListener('lostpointercapture', onLost);
       window.removeEventListener('keydown', onKey, true);
+      if (!lifted) return;
       if (handle.hasPointerCapture(pointer)) handle.releasePointerCapture(pointer);
+      swallowClick();
+      landed.current = { index: keep ? now.to : from, top: box.top + now.dy };
       setHeld(null);
       if (keep && now.to !== from) latest.current(id, now.to);
     };
-    handle.setPointerCapture(pointer);
-    handle.addEventListener('pointermove', onMove);
-    handle.addEventListener('pointerup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
     handle.addEventListener('lostpointercapture', onLost);
     window.addEventListener('keydown', onKey, true);
-    frame = requestAnimationFrame(scroll);
-    setHeld(now);
   };
   /** How many places the row at `index` has given way: -1 up, 1 down. */
   const shift = (index: number) => !held ? 0 : index > held.from && index <= held.to ? -1 : index < held.from && index >= held.to ? 1 : 0;
@@ -92,15 +129,15 @@ export function useRowDrag(list: RefObject<HTMLElement | null>, drop: (id: strin
     active: !!held,
     /** The place the row at `index` would take if the held one were let go now. */
     place: (index: number) => held?.from === index ? held.to : index + shift(index),
-    handle: (id: string, index: number): ComponentProps<'button'> => ({
+    handle: (id: string, index: number): { onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void } => ({
       onPointerDown: event => {
         if (event.button === 0 && event.isPrimary) hold(id, index, event.currentTarget, event.pointerId, event.clientY);
       },
     }),
-    row: (id: string, index: number): ComponentProps<'li'> & { 'data-dragged'?: '' } => {
+    row: (id: string, index: number): { style?: CSSProperties; 'data-dragged'?: '' } => {
       if (!held) return {};
       if (held.id === id) return { 'data-dragged': '', style: { transform: `translateY(${held.dy}px)` } };
-      const style: CSSProperties = { transform: `translateY(${shift(index) * held.height}px)`, transition: 'transform var(--motion-base)' };
+      const style: CSSProperties = { transform: `translateY(${shift(index) * held.room}px)`, transition: 'transform var(--motion-base)' };
       return { style };
     },
   };

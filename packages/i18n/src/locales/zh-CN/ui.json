@@ -566,7 +566,12 @@
       },
       "changes": {
         "git_other": "{{count}} 个 PR 和提交"
-      }
+      },
+      "fold": "折叠{{name}}",
+      "unfold": "展开{{name}}",
+      "byTurn": "按回合查看",
+      "moved": "{{name}}已移到第 {{place}} 位",
+      "choose": "添加或移除栏目"
     },
     "side": "概览",
     "history": "历史",

@@ -53,9 +53,9 @@ function TurnGroup({ taskId, turn, cap, row }: { taskId: string; turn: Deliverab
 }
 
 /**
- * The deliverables by the turn that added their versions, as the checks are listed by turn: the newest such turn in
- * view (or what was added after the newest report), the older ones under "earlier turns", and at their end the
- * deliverables no turn added.
+ * The deliverables by the turn that added their versions, as the checks are listed by turn: the newest such turn (or
+ * what was added after the newest report) first, then the older ones, which a phone folds under "earlier turns", and at
+ * their end the deliverables no turn added.
  */
 export function DeliverableTurnList({ taskId, index, row, phone }: {
   taskId: string;
@@ -85,7 +85,8 @@ export function DeliverableTurnList({ taskId, index, row, phone }: {
   return (
     <div data-deliverable-turns data-deliverable-turns-task={taskId} className="@container/turns">
       {newest && turnList([newest], phone ? ROWS_NEWEST_PHONE : ROWS_NEWEST)}
-      {older.length > 0 ? (
+      {!phone && older.length > 0 && turnList(older, ROWS_OLDER)}
+      {phone && older.length > 0 ? (
         <WidgetDisclosure key={taskId} data-turn-older-toggle label={t("turns.checklist.turnView.olderTurns")} count={older.length}>
           {turnList(older, ROWS_OLDER)}
           {before}

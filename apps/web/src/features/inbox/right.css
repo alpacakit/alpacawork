@@ -3,20 +3,98 @@
 /* The right column: its panel and strip, sections, and the task tree standing in one. */
 
 @layer components {
-  /* Column widgets own their padding. In the sheet, the details layout sets the insets around its touch rows. */
+  /* Each section stands on a ground of its own, on the line the rows' grounds stand on. In the sheet, the details layout
+     sets the insets around its touch rows. */
+  [data-inbox="columns"] [data-widget-right] {
+    --card: var(--surface-hover);
+    padding-block: --spacing(2);
+  }
   [data-inbox="columns"] :is([data-inbox-widget], [data-inbox-widget-skeleton]) {
+    --surface: var(--card);
+    --surface-hover: color-mix(in oklab, var(--ink) 5%, var(--surface));
     flex: none;
-    padding-block: var(--layout-pad-section);
-    @apply px-pane;
-    background: transparent;
+    margin: 0 calc(--theme(--spacing-pane) - var(--hang)) --spacing(2);
+    padding: --spacing(1) --spacing(3);
     border: 0;
-    border-radius: 0;
-    @apply shadow-none;
+    border-radius: var(--radius-box);
+    background: var(--surface);
   }
-  [data-inbox="columns"] :is([data-inbox-widget], [data-inbox-widget-skeleton]) + :is([data-inbox-widget], [data-inbox-widget-skeleton]) {
-    border-top: 1px solid var(--line);
+  [data-inbox="columns"] [data-inbox-widget="files"] {
+    min-height: --spacing(9);
   }
-  /* A section that is itself a button (stats, context, phone files link) answers like a row: its wash is a row-shaped box inside the section,
+  [data-inbox="columns"] [data-widget-caption] {
+    height: --spacing(7);
+  }
+  [data-inbox="columns"] [data-widget-body] {
+    padding-block: --spacing(1) --spacing(2);
+  }
+  [data-inbox="columns"] [data-widget-body] [data-widget-share] {
+    margin-block: --spacing(1);
+  }
+
+  [data-inbox="columns"] [data-widget-fold-toggle] {
+    /* Its mark ends where the other folding marks in the card do. */
+    margin-inline-end: calc((--spacing(3) - var(--control)) / 2);
+  }
+
+  /* A heading is what a card is moved by. */
+  [data-overview-card] [data-widget-caption] {
+    cursor: grab;
+  }
+  [data-overview-stack][data-dragging] {
+    user-select: none;
+    cursor: grabbing;
+  }
+  [data-overview-stack][data-dragging] * {
+    cursor: inherit;
+  }
+  [data-overview-card] {
+    position: relative;
+  }
+  [data-overview-card][data-dragged] {
+    z-index: 10;
+  }
+  [data-overview-card][data-dragged] [data-inbox-widget] {
+    outline: 1px solid var(--lit-line);
+    @apply shadow-float;
+  }
+
+  [data-inbox="columns"] :is([data-widget-open], [data-widget-name]) {
+    min-height: var(--control);
+    gap: --spacing(2);
+  }
+  /* The name's ground hangs out of the words' line, as a row's does. */
+  [data-inbox="columns"] [data-widget-caption] [data-widget-open] {
+    margin-inline: calc(-1 * var(--hang));
+    padding-inline: var(--hang);
+    border-radius: var(--radius-control);
+    transition: background-color var(--motion-fast) var(--ease-out);
+  }
+  @media (hover: hover) {
+    [data-inbox="columns"] [data-overview-stack]:not([data-dragging]) [data-widget-open]:hover {
+      background: var(--hover);
+    }
+  }
+  [data-inbox="columns"] [data-inbox-widget][data-active] [data-widget-open] {
+    background: var(--tint);
+  }
+
+  [data-overview-choose] {
+    flex: none;
+    width: auto;
+    min-height: --spacing(10);
+    margin-inline: calc(--theme(--spacing-pane) - var(--hang));
+    border: 1px dashed var(--lit-line);
+    border-radius: var(--radius-box);
+    transition: background-color var(--motion-fast) var(--ease-out);
+  }
+  @media (hover: hover) {
+    [data-overview-choose]:hover {
+      background: var(--hover);
+    }
+  }
+
+  /* A section that is itself a button (the files link, and a phone's stats and context) answers like a row: its wash is a row-shaped box inside the section,
      so every hover and selection in the column has one shape. */
   [data-inbox] :is(button[data-inbox-widget], [data-phone-link]) {
     position: relative;
@@ -77,12 +155,12 @@
     min-height: calc(var(--layout-row-h) * 3);
   }
 
-  [data-inbox] :is([data-inbox-widget="context"], [data-inbox-widget="files"]) {
+  [data-inbox="sheet"] [data-inbox-widget="context"] {
     height: var(--header-h);
     padding-block: 0;
   }
 
-  [data-inbox] [data-widget-caption] {
+  [data-inbox="sheet"] [data-widget-caption] {
     height: calc(var(--text-sm) * var(--text-sm--line-height));
   }
 
@@ -167,7 +245,7 @@
   [data-inbox] button[data-inbox-widget][data-active] :is([data-widget-meta], [data-widget-total], [data-widget-caption-count], [data-widget-caption-icon]) {
     color: var(--muted);
   }
-  [data-inbox] :is([data-widget-caption], [data-widget-fold-head], [data-inbox-widget="context"], [data-inbox-widget="files"]) {
+  [data-inbox] :is([data-widget-caption], [data-widget-fold-head], button:is([data-inbox-widget="context"], [data-inbox-widget="files"])) {
     gap: --spacing(2);
   }
   [data-inbox] [data-widget-caption-icon] {

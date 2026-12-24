@@ -156,20 +156,20 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   });
   expect(familyTreeRenders).toBe(1);
 
-  // Switching center tabs updates the Context button active mark without redrawing unrelated widgets.
-  const contextButton = () => container.querySelector<HTMLButtonElement>('[data-inbox-widget="context"]');
-  expect(contextButton()?.hasAttribute("data-active")).toBe(false);
+  // Switching center tabs updates the Context card's active mark without redrawing unrelated widgets.
+  const contextCard = () => container.querySelector('[data-inbox-widget="context"]');
+  expect(contextCard()?.hasAttribute("data-active")).toBe(false);
 
   act(() => {
     openInboxPage("T1", "context");
   });
-  expect(contextButton()?.hasAttribute("data-active")).toBe(true);
+  expect(contextCard()?.hasAttribute("data-active")).toBe(true);
   expect(familyTreeRenders).toBe(1);
 
   act(() => {
     useViewStore.getState().setView("", "task");
   });
-  expect(contextButton()?.hasAttribute("data-active")).toBe(false);
+  expect(contextCard()?.hasAttribute("data-active")).toBe(false);
   expect(familyTreeRenders).toBe(1);
 
   // A second Run starting redraws nothing in the right column either, and commits without a layout-effect nested update.
@@ -249,6 +249,9 @@ test("switching tasks keeps the overview shown until the next task's turns and f
     </QueryClientProvider>,
   );
   const listed = () => container.querySelector<HTMLElement>('[data-inbox-widget="checklist"] [data-turn-check-task]')?.dataset.turnCheckTask;
+  // Each task's turns are listed once asked for.
+  const listTurns = () => fireEvent.click(container.querySelector('[data-inbox-widget="checklist"] [data-widget-by-turn]')!);
+  listTurns();
   expect(listed()).toBe("T1");
 
   // T2's checklist is here, its turns and figures are not.
@@ -258,7 +261,9 @@ test("switching tasks keeps the overview shown until the next task's turns and f
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
   expect(listed()).toBe("T1");
   act(() => { queryClient.setQueryData(["history-run-stats", root, "T2", "self"], noFigures("f1")); });
-  await vi.waitFor(() => expect(listed()).toBe("T2"));
+  await vi.waitFor(() => expect(listed()).toBeUndefined());
+  listTurns();
+  expect(listed()).toBe("T2");
   vi.restoreAllMocks();
 });
 

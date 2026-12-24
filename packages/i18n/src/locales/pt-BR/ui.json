@@ -604,7 +604,12 @@
         "git_one": "{{count}} PR ou commit",
         "git_many": "{{count}} PRs e commits",
         "git_other": "{{count}} PRs e commits"
-      }
+      },
+      "fold": "Recolher {{name}}",
+      "unfold": "Expandir {{name}}",
+      "byTurn": "Por turno",
+      "moved": "{{name}} foi para a posição {{place}}",
+      "choose": "Adicionar ou remover seções"
     },
     "side": "Resumo",
     "history": "Histórico",

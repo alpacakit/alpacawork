@@ -102,7 +102,7 @@ test("Overview cards open shared Context and Files tabs with the task's data", a
   });
   fireEvent.click(button);
   const contextWidget = await waitFor(() => {
-    const found = view.container.querySelector<HTMLElement>('[data-desk-slot] [data-widget-right] [data-inbox-widget="context"]');
+    const found = view.container.querySelector<HTMLElement>('[data-desk-slot] [data-widget-right] [data-widget-open="context"]');
     expect(found).toBeTruthy();
     return found!;
   });

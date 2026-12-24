@@ -566,7 +566,12 @@
       },
       "changes": {
         "git_other": "PR・コミット {{count}}件"
-      }
+      },
+      "fold": "{{name}}を折りたたむ",
+      "unfold": "{{name}}を開く",
+      "byTurn": "ターンごとに見る",
+      "moved": "{{name}}を{{place}}番目へ移しました",
+      "choose": "欄を足す・外す"
     },
     "side": "概要",
     "history": "履歴",

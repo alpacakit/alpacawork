@@ -408,6 +408,7 @@ test("Overview offers a jump to History while the URL still names a file on the 
     const overview = view.container.querySelector('[data-desk-tab="overview"] [role="tab"]')!;
     fireEvent.click(overview);
     expect(useViewStore.getState().view).toBe("T1/notes.md");
+    fireEvent.click(view.container.querySelector("[data-widget-right] [data-widget-by-turn]")!);
     const jump = view.container.querySelector<HTMLButtonElement>("[data-widget-right] button[data-turn-accordion-jump]");
     expect(jump).not.toBeNull();
     expect(jump?.textContent).toContain("The notes are ready");
