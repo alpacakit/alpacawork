@@ -1,7 +1,7 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { readExecution, readPageFailed, requestOlder } from './read-demand';
 import { isPositionedHistory, type HistoryData } from './history-window';
-import { getReadProof, listedRun, readQuery, readIndex, serverReadFacts, isWrittenRead, readerPresentation, taskReadState, type TaskRead, meetsRequiredVersion, subscribeReads } from './read-model';
+import { getReadProof, listedRun, readQuery, readIndex, serverReadFacts, isWrittenRead, readerPresentation, taskReadState, type TaskRead, meetsRequiredVersion, subscribeReads, readOnce } from './read-model';
 import { fetchAcceptedResource, ensureReadAnchor, readerTaskRow, readState, recoverReads } from './resources';
 import type { ReadAssessment } from './read-model';
 import { sendDirectIntent } from "./direct-write";
@@ -185,7 +185,8 @@ export function useReferenceRow(id: string) {
   const current = useTask(id);
   const { row, view, failure } = useCacheSnapshot(() => ({
     row: readerTask(client, root, id) ?? current,
-    view: taskReadState(client, root, id, false).view,
+    // Many parts name the same task: they share one evaluation of its view.
+    view: readOnce(client, `reference-view:${root}:${id}`, () => taskReadState(client, root, id).view),
     failure: readQuery(client, ['task', root, id])?.state.error ?? null,
   }), (a, b) => a.row === b.row && a.view === b.view && a.failure === b.failure, [root, id, current]);
   // Page rows keep only a state mark and one report. The qualified document retains the owner's latest report too;

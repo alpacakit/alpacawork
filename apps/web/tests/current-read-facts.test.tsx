@@ -1,9 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { captureReadProof, serverReadFacts, readEntry, evaluateRead, recordReadProof } from '../src/data/read-model';
+import { captureReadProof, serverReadFacts, readEntry, evaluateRead, recordReadProof, receiveReadScope, requireTaskVersion, restoreReadScope } from '../src/data/read-model';
 import { requestRead } from '../src/data/read-demand';
-import { receiveFullIndex, observeReadRefusals, resources } from '../src/data/resources';
+import { receiveFullIndex, observeReadRefusals, readerTaskRow, resources } from '../src/data/resources';
 import { useServerReadFacts } from '../src/data/use-read-facts';
 import { dto, indexOf, run, tree, viewsOf } from './fixtures';
 
@@ -111,4 +111,31 @@ test('same folded index facts stay stable across demand while the mounted Task r
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(query.state.data));
   await act(async () => { await client.fetchQuery({ ...resources.taskView(index.root, 'T1'), staleTime: 0 }); await flushReads(); });
   expect(facts.result.current).toBe(first);expect(detail.result.current.assessment.state).toBe('current');
+});
+
+test('however many parts ask after a change, the reads are evaluated as often as for one', () => {
+  const { client, index } = fixture(), cache = client.getQueryCache();
+  const lookups = vi.spyOn(cache, 'get'), walks = vi.spyOn(cache, 'getAll');
+  const costOf = (parts: number) => {
+    cache.find({ queryKey: ['index'], exact: true })!.setState({});
+    lookups.mockClear(); walks.mockClear();
+    for (let part = 0; part < parts; part++) { serverReadFacts(client); readerTaskRow(client, index.root, 'T1'); }
+    return [lookups.mock.calls.length, walks.mock.calls.length];
+  };
+  const one = costOf(1);
+  expect(one[1]).toBeGreaterThan(0);
+  expect(costOf(50)).toEqual(one);
+});
+
+test('evidence that changes without a cache event is never answered from before the change', () => {
+  const { client, index, query } = fixture();
+  const row = () => serverReadFacts(client)?.tasks.find(task => task.id === 'T1');
+  const version = row()!.version;
+  restoreReadScope(client, false);
+  expect(serverReadFacts(client)).toBeUndefined();
+  receiveReadScope(client);
+  expect(row()).toBeDefined();
+  expect(readerTaskRow(client, index.root, 'T1')).toBeDefined();
+  requireTaskVersion(query, version + 1);
+  expect(row()).toBeUndefined();
 });
