@@ -56,6 +56,9 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
   const mixed = images.some(item => { const kind = mediaKind(item.path); return kind === "video" || kind === "audio"; });
   // Made before the first paint, so keys and buttons move the slides from the moment the viewer opens. The dialog
   // fills the viewer, so a finger or a sideways wheel (its plugin listens on the track's parent) moves it from anywhere.
+  const carousel = useRef<EmblaCarouselType>(undefined);
+  // Ended after the layout effects: ending it puts the slides back, which the picture the closing viewer leaves must not show.
+  useEffect(() => () => carousel.current?.destroy(), []);
   useLayoutEffect(() => {
     // duration 12 settles a key or button step in about a 240ms ease-out; a released drag
     // keeps Embla's own speed from the finger's.
@@ -66,8 +69,8 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
     created.on("pointerUp", () => {
       if (dialog.current!.classList.contains("is-wheel-dragging")) dialog.current!.querySelector("[data-image-slider-pager]")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
+    carousel.current = created;
     setEmbla(created);
-    return () => created.destroy();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one carousel per open viewer; `active` is only where it starts
   }, []);
   const image = images[active]!;

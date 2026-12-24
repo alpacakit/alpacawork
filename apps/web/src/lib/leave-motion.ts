@@ -1,5 +1,5 @@
 import { createElement, useCallback, useLayoutEffect, useRef, type RefObject } from "react";
-import { duration, easing, stillCopy } from "./motion";
+import { departedCopy, duration, easing } from "./motion";
 import { leaveSheet } from "./sheet-motion";
 
 export type LeavingSurface = "dialog" | "dialog-scrim" | "drawer" | "drawer-scrim" | "popover" | "viewer";
@@ -32,31 +32,46 @@ function unname(copy: HTMLElement) {
  * while a ref is also passed again on an ordinary render, and not every library hands a ref's cleanup on.
  */
 export function useLeaveMotion(kind: LeavingSurface) {
-  const surface = useRef<HTMLElement | null>(null);
-  const ref = useCallback((node: HTMLElement | null) => { if (node) surface.current = node; }, []);
-  return { ref, departure: createElement(Departure, { kind, surface }) };
+  const seen = useRef<Seen | null>(null);
+  const ref = useCallback((node: HTMLElement | null) => {
+    if (node && seen.current?.surface !== node) seen.current = watch(node);
+  }, []);
+  return { ref, departure: createElement(Departure, { kind, seen }) };
 }
 
-function Departure({ kind, surface }: { kind: LeavingSurface; surface: RefObject<HTMLElement | null> }) {
+/** What is noted of a surface while it stands, so that nothing is read from styles or layout as it goes. */
+type Seen = { surface: HTMLElement; arrival: string; scrolled: Map<Element, number> };
+
+function watch(surface: HTMLElement): Seen {
+  const seen: Seen = { surface, arrival: "", scrolled: new Map() };
+  surface.addEventListener("animationstart", event => {
+    if (event.target === surface) seen.arrival = (event as AnimationEvent).animationName;
+  });
+  surface.addEventListener("scroll", event => {
+    if (event.target instanceof Element) seen.scrolled.set(event.target, event.target.scrollTop);
+  }, { capture: true, passive: true });
+  return seen;
+}
+
+function Departure({ kind, seen }: { kind: LeavingSurface; seen: RefObject<Seen | null> }) {
   useLayoutEffect(() => {
     arrived.add(kind);
     queueMicrotask(() => arrived.delete(kind));
-    return () => { if (surface.current) leave(surface.current, kind); };
-  }, [kind, surface]);
+    return () => { if (seen.current) leave(seen.current, kind); };
+  }, [kind, seen]);
   return null;
 }
 
-function leave(surface: HTMLElement, kind: LeavingSurface) {
+function leave({ surface, arrival, scrolled }: Seen, kind: LeavingSurface) {
   // A popover is placed by the box round it: the picture is taken with that box.
   const box = surface.closest<HTMLElement>("[data-radix-popper-content-wrapper]") ?? surface;
   if (!box.isConnected || box.ownerDocument !== document || typeof box.animate !== "function" || document.hidden) return;
-  // What plays or is framed inside is not in a still picture (stillCopy): such a surface goes at once.
+  // What plays or is framed inside is not in a still picture: such a surface goes at once.
   if (surface.querySelector("iframe, video, audio")) return;
-  const arrival = getComputedStyle(surface).animationName;
   if (arrival === "motion-sheet") return leaveSheet(surface, undefined, unname);
   const way = WAY_BACK[arrival];
   if (way === undefined) return;
-  const { copy, place, remove } = stillCopy(box);
+  const { copy, place, remove } = departedCopy(box, scrolled);
   unname(copy);
   queueMicrotask(() => {
     // Still on the page (effects run twice in development), or another of its kind stands in its place.

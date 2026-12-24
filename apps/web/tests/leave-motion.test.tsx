@@ -1,13 +1,24 @@
-import { render } from "@testing-library/react";
+import { render as mount } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { ReactNode } from "react";
 import { useLeaveMotion } from "../src/lib/leave-motion";
 
 function Surface({ arrival, children }: { arrival?: string; children?: ReactNode }) {
   const leaving = useLeaveMotion("dialog");
-  return <div ref={leaving.ref} role="dialog" style={arrival ? { animationName: arrival } : undefined}>
+  return <div ref={leaving.ref} role="dialog" data-arrival={arrival}>
     {leaving.departure}<p>words</p>{children}
   </div>;
+}
+
+/** Renders, then starts the arrival each surface is drawn with, as the sheet would. */
+function render(ui: ReactNode) {
+  const view = mount(ui);
+  // jsdom has no AnimationEvent, so the name is put on a plain one.
+  const start = () => document.querySelectorAll("[data-arrival]").forEach(each => {
+    each.dispatchEvent(Object.assign(new Event("animationstart"), { animationName: each.getAttribute("data-arrival") }));
+  });
+  start();
+  return { rerender: (next: ReactNode) => { view.rerender(next); start(); } };
 }
 
 const pictures = () => document.querySelectorAll("[data-still-copy]");

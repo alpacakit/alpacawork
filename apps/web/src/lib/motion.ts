@@ -1455,29 +1455,62 @@ export function stillCopy(element: HTMLElement) {
   for (const [path, drawn] of moving) { const each = at(path); if (each instanceof HTMLElement || each instanceof SVGElement) Object.assign(each.style, drawn); }
   const drawing = styledAttributes();
   stripCopyAttributes(copy, drawing);
-  // What moves inside it by the sheet's rules (a placeholder's pulse) stands still, rather than start again (styles.css).
-  copy.setAttribute("data-still-copy", "");
-  copy.style.pointerEvents = "none";
-  copy.querySelectorAll("iframe, video, audio").forEach((each) => each.remove());
-  let outer: HTMLElement = copy;
+  const picture = pictureAt(copy, ancestors, drawing);
+  let { outer } = picture;
   // Scrolled as the original only once it is on the page.
   const place = () => {
     for (const [name, value] of carried) copy.style.setProperty(name, value);
     const into = placeIn?.isConnected ? placeIn : document.body;
-    const shelled = into === document.body ? ancestors : ancestors.slice(0, -1);
-    outer = copy;
+    outer = picture.shell(into === document.body ? ancestors : ancestors.slice(0, -1));
+    into.append(outer);
+    for (const [each, top] of scrolls) if (each instanceof HTMLElement) each.scrollTop = top;
+  };
+  const remove = () => outer.remove();
+  return { copy, place, remove };
+}
+/** Marks `copy`, stripped of what names its original, as a picture of it: no presses, no motion of its own, and
+ * unknown to assistive technology. `shell` wraps it in empty boxes like `ancestors`, so what the sheet says of them holds. */
+function pictureAt(copy: HTMLElement, ancestors: readonly HTMLElement[], drawing: ReadonlySet<string>) {
+  // What moves inside it by the sheet's rules (a placeholder's pulse) stands still, rather than start again (styles.css).
+  copy.setAttribute("data-still-copy", "");
+  copy.style.pointerEvents = "none";
+  copy.querySelectorAll("iframe, video, audio").forEach((each) => each.remove());
+  const shell = (shelled: readonly HTMLElement[] = ancestors) => {
+    let outer = copy;
     for (const ancestor of shelled) {
-      const shell = document.createElement(ancestor.tagName);
-      for (const { name, value } of ancestor.attributes) shell.setAttribute(name, value);
-      stripCopyAttributes(shell, drawing);
-      shell.style.display = "contents";
-      shell.append(outer);
-      outer = shell;
+      const box = document.createElement(ancestor.tagName);
+      for (const { name, value } of ancestor.attributes) box.setAttribute(name, value);
+      stripCopyAttributes(box, drawing);
+      box.style.display = "contents";
+      box.append(outer);
+      outer = box;
     }
     outer.setAttribute("aria-hidden", "true");
     outer.inert = true;
-    into.append(outer);
-    for (const [each, top] of scrolls) if (each instanceof HTMLElement) each.scrollTop = top;
+    return outer;
+  };
+  return { outer: copy, shell };
+}
+/**
+ * A picture of `element` for after it is taken out of the page, to call just before. Nothing is read from styles or
+ * layout, which would style the whole page once more in the middle of that change: it is copied as marked up, at rest,
+ * and scrolled as `scrolled` says. `place` puts it back under what is still on the page.
+ */
+export function departedCopy(element: HTMLElement, scrolled: ReadonlyMap<Element, number>) {
+  const ancestors: HTMLElement[] = [];
+  for (let at = element.parentElement; at && at !== document.body; at = at.parentElement) ancestors.push(at);
+  const scrolls = [...scrolled].filter(([each]) => element.contains(each)).map(([each, top]) => [pathIn(element, each), top] as const);
+  const copy = element.cloneNode(true) as HTMLElement;
+  const held = scrolls.map(([path, top]) => [path.reduce<Element | undefined>((node, index) => node?.children[index], copy), top] as const);
+  const drawing = styledAttributes();
+  stripCopyAttributes(copy, drawing);
+  const picture = pictureAt(copy, ancestors, drawing);
+  let { outer } = picture;
+  const place = () => {
+    const gone = ancestors.findIndex((each) => each.isConnected);
+    outer = picture.shell(gone < 0 ? ancestors : ancestors.slice(0, gone));
+    (ancestors[gone] ?? document.body).append(outer);
+    for (const [each, top] of held) if (each instanceof HTMLElement) each.scrollTop = top;
   };
   const remove = () => outer.remove();
   return { copy, place, remove };
