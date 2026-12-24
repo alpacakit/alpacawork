@@ -373,7 +373,7 @@ function receive(next: CoordinatorConversation, request: number) {
   const previous = useConversation.getState().conversation;
   // The opening learns from this conversation's reads (another conversation takes its own: the store's subscription).
   const taken = state.opening && (previous === null || previous.id === next.id)
-    ? learn(state.opening, next.turns, request)
+    ? learn(state.opening, next.turns, request, previous?.turns ?? [])
     : state.opening;
   if (previous?.id === next.id && next.turns.some(turn => turn.deliveryError && !ownsReaderSend(turn.id, { root: useConversation.getState().root, conversationId: next.id }) &&
     previous.turns.find(item => item.id === turn.id)?.deliveryError !== turn.deliveryError))

@@ -331,7 +331,7 @@ export function startFold({
   const landsOutOfView = !!seen && !grows && body.getBoundingClientRect().top + to < seen.top;
   const kept = seen && landsOutOfView ? firstFlowInView(body, seen, anchor?.scope) : null;
   if (kept) anchor?.host.keepRow(kept);
-  if (!carries && Math.abs(to - from) < 1 || landsOutOfView || reducedMotion() || typeof clip.animate !== "function" || typeof held.animate !== "function" || body.ownerDocument.hidden) {
+  if (!carries && Math.abs(to - from) < 1 || landsOutOfView || reducedMotion() || typeof clip.animate !== "function" || typeof held.animate !== "function" || body.ownerDocument.hidden || !body.isConnected) {
     body.style.height = finalHeight;
     anchor?.host.onHeightCommit();
     return null;

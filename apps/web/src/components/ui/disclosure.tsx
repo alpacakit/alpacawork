@@ -37,7 +37,8 @@ export { isDisclosureClosing, isDisclosureMoving, onArrival, onFoldFrame, onFold
  * unmounted during idle time once the closing fold finishes (a long list, drawn only while it is looked at), never
  * while it folds. What it holds is first mounted as it opens; with `eager`, from the start, closed and out of reach
  * (fields a draft registers, places a jump looks for). With `scrollBack`, a close whose top is scrolled out of sight ends in sight: as it starts, it scrolls the
- * list back and returns by how much, and the body folds from the height still seen, its content staying where it is drawn.
+ * list back and returns by how much, and the body folds from the height still seen, its content staying where it is drawn
+ * (with `least`, drawn from its top).
  * With `takes`, it takes over the words of a line above it (`useHandOver`): it unfolds from that line's room and folds back
  * into it.
  * What it holds stands in one `flow-root` box so foot margins stay inside its measured height.
@@ -173,7 +174,9 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     const box = body.current, innerClip = clip.current, inside = held.current;
     if (!box || !innerClip || !inside) return;
     const preview = typeof least === "function" ? least() : least ?? 0;
-    const folded = `${preview}px`;
+    // Out of the document (a closed panel's thread) no preview can be measured: its content stands as tall as it is
+    // until it is measured in it.
+    const folded = peeks && !box.isConnected ? "" : `${preview}px`;
     const moving = shown.current !== open, waited = cancelTurn.current;
     waited?.();
     cancelTurn.current = null;
@@ -221,7 +224,8 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
         held: inside,
         from,
         to,
-        contentShift: back,
+        // What stays shown folded is its top: it is drawn there from the start, rather than changed at the end.
+        contentShift: peeks ? 0 : back,
         over: open ? 0 : line,
         carries: line > 0,
         lead,

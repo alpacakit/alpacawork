@@ -294,6 +294,12 @@ function hasVisibleSurface(style: CSSStyleDeclaration): boolean {
   return !!bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)";
 }
 
+/** A computed colour without its transparency, and how much of it there is. */
+function solidOf(color: string): { color: string; share: number } {
+  const [, before, share] = /^(rgba\(.*,|.*\/)\s*([\d.]+)\)$/.exec(color) ?? [];
+  return before ? { color: `${before} 1)`, share: Number(share) } : { color, share: 1 };
+}
+
 /** The part of the screen where `element` scrolls into sight: its scroll container's box, within the window. */
 export function flowView(element: HTMLElement, scope?: HTMLElement | null, scrollRoot?: HTMLElement | null): { top: number; bottom: number } {
   const height = element.ownerDocument.defaultView?.innerHeight ?? 900;
@@ -546,14 +552,14 @@ function glideSurfaceEdge(
     timing,
   );
   const animations: Animation[] = [];
-  const draw = (style: Partial<CSSStyleDeclaration>, zIndex: string) => {
+  const draw = (style: Partial<CSSStyleDeclaration>, zIndex: string, opacity = 1) => {
     const paint = (element: HTMLElement, styles: Partial<CSSStyleDeclaration>) => Object.assign(element.style, style, styles);
     const frame = doc.createElement("div");
     frame.setAttribute("aria-hidden", "true");
     frame.dataset.surfaceEdge = "";
     Object.assign(frame.style, {
       position: "absolute", left: `${-left}px`, top: `${-top}px`, width: `${width}px`, height: `${height}px`,
-      zIndex, pointerEvents: "none", contain: "layout style",
+      zIndex, opacity: `${opacity}`, pointerEvents: "none", contain: "layout style",
     });
     const reveal = doc.createElement("div");
     Object.assign(reveal.style, {
@@ -571,7 +577,10 @@ function glideSurfaceEdge(
     animations.push(glide(reveal, 1), glide(box, -1), glide(corners, 1));
     return { frame, corners };
   };
-  const behind = draw(ground, "-2");
+  // A see-through fill is drawn solid and seen through as a whole, so that its two parts show no line where they meet.
+  const fill = solidOf(ground.background as string), seeThrough = visible && fill.share < 1;
+  const behind = seeThrough ? draw({ ...ground, background: fill.color, borderColor: "transparent" }, "-2", fill.share) : draw(ground, "-2");
+  const lines = seeThrough && top + right + bottom + left > 0 ? draw({ ...ground, background: "transparent" }, "-2") : null;
   const over = rimLine ? draw(rimLine, "1") : null;
   for (const lining of surface.querySelectorAll<HTMLElement>("[data-surface-lining]")) {
     // One inside a surface within this one is moved by that surface.
@@ -585,6 +594,7 @@ function glideSurfaceEdge(
     if (activeSurfaceEdges.get(surface)?.stop === stop) activeSurfaceEdges.delete(surface);
     for (const animation of animations) animation.cancel();
     behind.frame.remove();
+    lines?.frame.remove();
     over?.frame.remove();
     if (rimLine) surface.style.outlineColor = outlineColor;
     restorePaint();
