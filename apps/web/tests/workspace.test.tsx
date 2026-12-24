@@ -314,7 +314,7 @@ test("search input stays immediate while the list, URL and request wait for the 
   expect(document.querySelector("[data-inbox-task-list]")).toBeTruthy();
   expect(new URL(location.href).searchParams.get("q")).toBeNull();
   expect(searchCalls(fetcher)).toEqual([]);
-  await elapse(249);
+  await elapse(199);
   expect(searchCalls(fetcher)).toEqual([]);
   await elapse(1);
   expect(searchCalls(fetcher)).toEqual(["alpha"]);
