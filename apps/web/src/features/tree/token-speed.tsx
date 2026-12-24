@@ -6,7 +6,7 @@
  * cells follow the clock: each reads the workspace once a second and re-renders only when what it shows has changed,
  * so a tick neither re-renders the rows nor changes any layout (every number sits in a fixed-width slot).
  */
-import { useLayoutEffect, useRef, useSyncExternalStore, type ComponentProps, type CSSProperties, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { OUTPUT_BARS, runOutputSpeed, type RunOutputSpeed } from "@alpacawork/contract/run";
 import { AgentMark } from "@/components/ui/agent-mark";
@@ -197,9 +197,42 @@ function readTotal(tops: readonly Task[], data: WorkspaceData, now: number): Rea
   return { rate, live, bars, scale: Math.max(50, ...bars) };
 }
 
-/** Whether the rows' agents are putting out anything now. */
-export function useOutputLive(tops: readonly Task[]): boolean {
-  return useSpeedSnapshot((data, now) => tops.some(task => rowSpeed(task, data, now)?.live), Object.is);
+/** How long the light over the heading leaves between two of its goings at least, however often output comes in. */
+const LIGHT_REST_SECONDS = 6;
+/**
+ * How many times output has come in for the light over the heading to go over, since `on`; 0 before the first. It counts
+ * on the clock the figures change on, so the light sets off as they do. What comes in less than LIGHT_REST_SECONDS after
+ * the last light, or while the page is not the one in use, has none, then or later.
+ */
+export function useOutputLight(tops: readonly Task[], on: boolean): number {
+  const store = useWorkspaceStore();
+  const [passes, setPasses] = useState(0);
+  const working = useRef(tops), last = useRef(-Infinity);
+  useLayoutEffect(() => { working.current = tops; }, [tops]);
+  useEffect(() => {
+    if (!on) return;
+    // Each Run's newest second with output. A Run first met here says nothing new by what it already had.
+    const newest = new Map<string, number>();
+    const cameIn = () => {
+      const data = store.getState();
+      let came = false;
+      for (const task of working.current) for (const id of rowRunIds(task, data)) {
+        const at = Math.max(0, ...(data.people.runs.get(id)?.activity?.output?.buckets ?? []).map(([each]) => each));
+        const before = newest.get(id);
+        if (before !== undefined && at > before) came = true;
+        newest.set(id, Math.max(at, before ?? 0));
+      }
+      return came;
+    };
+    cameIn();
+    const stop = subscribeSecond(() => {
+      if (!cameIn() || second - last.current < LIGHT_REST_SECONDS || !document.hasFocus()) return;
+      last.current = second;
+      setPasses(count => count + 1);
+    });
+    return () => { stop(); setPasses(0); };
+  }, [store, on]);
+  return passes;
 }
 
 /**

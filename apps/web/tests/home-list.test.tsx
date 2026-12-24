@@ -292,22 +292,36 @@ test("the In progress heading counts agents by logo both when open and when fold
   expect(container.querySelector('[data-section="doing"] [data-folded-speed]')).toBeTruthy();
 });
 
-test("a light goes over the In progress heading only while it is folded and its agents put out", () => {
-  const second = Math.floor(Date.now() / 1000);
-  const output = (lastActivityAt: number) => ({ at: new Date(lastActivityAt * 1000).toISOString(), kind: "output" as const, toolName: null, doing: null, note: null, context: null,
-    steps: [], output: { buckets: [[lastActivityAt, 40]] as [number, number][], lastActivityAt } });
-  const show = (activityAt: number) => {
-    const data = screenData(tree({ tasks: [dto({ id: "T1", state: "doing" })], home: homeFixture([{ taskId: "T1", section: "doing" }]), runningRuns: { T1: 1 },
-      runs: [run("R1", { taskId: "T1", state: "running", endedAt: null, activity: output(activityAt) })] }));
-    const { container, unmount } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
+test("the light goes over the folded In progress heading once as output comes in, six seconds apart at least", () => {
+  vi.useFakeTimers();
+  const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  try {
+    const start = Math.floor(Date.now() / 1000), tasks = tree({ tasks: [dto({ id: "T1", state: "doing" })], home: homeFixture([{ taskId: "T1", section: "doing" }]), runningRuns: { T1: 1 } });
+    const put = (after: number) => screenData({ ...tasks, runs: [run("R1", { taskId: "T1", state: "running", endedAt: null, activity: {
+      at: new Date((start + after) * 1000).toISOString(), kind: "output", toolName: null, doing: null, note: null, context: null, steps: [],
+      output: { buckets: [[start + after, 40]], lastActivityAt: start + after } } })] });
+    const view = (after: number) => <TestWorkspace data={put(after)}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>;
+    const { container, rerender } = render(view(0));
     const heading = container.querySelector("[data-inbox-doing-toggle]")!, light = () => heading.querySelector("[data-passing-light]");
-    return { heading, light, unmount };
-  };
-  const putting = show(second);
-  if (putting.heading.getAttribute("aria-expanded") === "true") { expect(putting.light()).toBeNull(); fireEvent.click(putting.heading); }
-  expect(putting.light()?.classList.contains("hidden")).toBe(false);
-  putting.unmount();
-  expect(show(second - 30).light()?.classList.contains("hidden")).toBe(true);
+    const second = (after: number) => { rerender(view(after)); act(() => { vi.advanceTimersByTime(1000); }); };
+    if (heading.getAttribute("aria-expanded") === "true") fireEvent.click(heading);
+    act(() => { vi.advanceTimersByTime(3000); });
+    expect(light()).toBeNull();
+    second(3);
+    const first = light();
+    expect(first).toBeTruthy();
+    second(4);
+    expect(light()).toBe(first);
+    act(() => { vi.advanceTimersByTime(8000); });
+    expect(light()).toBe(first);
+    second(13);
+    expect(light()).toBeTruthy();
+    expect(light()).not.toBe(first);
+    fireEvent.click(heading);
+    expect(light()).toBeNull();
+    fireEvent.click(heading);
+    expect(light()).toBeNull();
+  } finally { focus.mockRestore(); vi.useRealTimers(); }
 });
 
 test("the folded In progress heading counts only the agents working on the shown project's rows", () => {

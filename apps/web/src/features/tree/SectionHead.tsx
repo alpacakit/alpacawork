@@ -45,7 +45,7 @@ export function DisclosureLabel({
 /**
  * Collapsible heading trigger pairing `DisclosureLabel` with an accessible `aria-expanded` button.
  * Accepts trailing content (such as live running-agent summaries on the In progress bar) inside the same hit target.
- * `light`: the work light goes over the whole line while true; false keeps it ready, and left out there is none.
+ * `light`: the work light goes over the whole line once each time this number goes up; at 0 or left out there is none.
  */
 export function DisclosureButton({
   name,
@@ -67,7 +67,7 @@ export function DisclosureButton({
   mark?: string;
   quiet?: boolean;
   truncate?: boolean;
-  light?: boolean;
+  light?: number;
   children?: ReactNode;
 } & Omit<ComponentProps<"button">, "type" | "onClick" | "aria-expanded" | "children">) {
   const line = <>
@@ -84,7 +84,7 @@ export function DisclosureButton({
       className={cn("flex flex-none cursor-pointer items-center text-left", className)}
     >
       {line}
-      {light !== undefined && <LightOver line on={light}>{line}</LightOver>}
+      {!!light && <LightOver key={light} line>{line}</LightOver>}
     </button>
   );
 }
