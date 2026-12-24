@@ -190,10 +190,7 @@
     padding-block-start: --spacing(1);
   }
 
-  /* The rest of In progress follows the first rows at the same step; its button reads as a row's second line. */
-  [data-inbox-task-list] ul[data-inbox-rows] + [data-disclosure-body] ul[data-inbox-rows] {
-    padding-block-start: --spacing(0.5);
-  }
+  /* The button that opens the rest of In progress reads as a row's second line. */
   [data-inbox-task-list] [data-inbox-doing-rest] {
     min-height: var(--control);
     padding-inline: var(--pane-inset);

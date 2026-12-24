@@ -11,6 +11,7 @@ import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type Workspac
 import { indexPeople } from "../src/domain/people";
 import { PhoneDetails } from "../src/features/inbox/PhoneDetails";
 import { InboxRightPanel } from "../src/features/inbox/RightPanel";
+import { overviewLayout } from "../src/features/inbox/overview-layout";
 import { openInboxPage, useInboxStore } from "../src/features/inbox/state";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { useViewStore } from "../src/state/view-store";
@@ -133,6 +134,7 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   );
 
   expect(screen.getByText("Nightly sync")).toBeTruthy();
+  fireEvent.click(container.querySelector('[data-inbox-widget="family"] [data-widget-more]')!);
   expect(familyTreeRenders).toBe(1);
 
   // Activity ticks on a running agent do not redraw the right column.
@@ -156,20 +158,28 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   });
   expect(familyTreeRenders).toBe(1);
 
-  // Switching center tabs updates the Context button active mark without redrawing unrelated widgets.
-  const contextButton = () => container.querySelector<HTMLButtonElement>('[data-inbox-widget="context"]');
-  expect(contextButton()?.hasAttribute("data-active")).toBe(false);
+  // Switching center tabs updates the Context card's active mark without redrawing unrelated widgets.
+  const contextCard = () => container.querySelector('[data-inbox-widget="context"]');
+  expect(contextCard()?.hasAttribute("data-active")).toBe(false);
 
   act(() => {
     openInboxPage("T1", "context");
   });
-  expect(contextButton()?.hasAttribute("data-active")).toBe(true);
+  expect(contextCard()?.hasAttribute("data-active")).toBe(true);
   expect(familyTreeRenders).toBe(1);
 
   act(() => {
     useViewStore.getState().setView("", "task");
   });
-  expect(contextButton()?.hasAttribute("data-active")).toBe(false);
+  expect(contextCard()?.hasAttribute("data-active")).toBe(false);
+  expect(familyTreeRenders).toBe(1);
+
+  // Folding a card and opening it again draws no other.
+  const fold = container.querySelector<HTMLButtonElement>('[data-inbox-widget="automations"] [data-widget-fold-toggle]')!;
+  for (const expanded of ["false", "true"]) {
+    fireEvent.click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe(expanded);
+  }
   expect(familyTreeRenders).toBe(1);
 
   // A second Run starting redraws nothing in the right column either, and commits without a layout-effect nested update.
@@ -183,6 +193,30 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   });
   expect(nestedUpdates).toBe(0);
   expect(familyTreeRenders).toBe(1);
+});
+
+test("a card can be added to a task that has nothing for it", () => {
+  const one = tree({ tasks: [dto({ id: "T1", title: "First" })] });
+  seedViews(one);
+  seedHistory(one);
+  seedAutomations(screenData(one), listOf([]));
+  onTestFinished(() => { overviewLayout.remove(); });
+  useViewStore.setState((state) => ({ selected: "T1", view: "", reader: { ...state.reader, open: true, pane: "task" } }));
+  const { container } = render(
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceContext value={createWorkspaceStore(toWorkspaceData(indexOf(one)))}>
+        <TooltipProvider><InboxRightPanel placement="pinned" /></TooltipProvider>
+      </WorkspaceContext>
+    </QueryClientProvider>,
+  );
+  const card = () => container.querySelector('[data-inbox-widget="automations"]');
+  expect(card()).toBeNull();
+  fireEvent.click(container.querySelector("[data-overview-choose]")!);
+  const choice = document.querySelector('[data-overview-choice="automations"]')!;
+  fireEvent.click(choice);
+  expect(card()).not.toBeNull();
+  fireEvent.click(choice);
+  expect(card()).toBeNull();
 });
 
 test("switching tasks keeps the rail's icons in place without the figures of the task left", async () => {
@@ -230,9 +264,9 @@ test("switching tasks keeps the overview shown until the next task's turns and f
   seedAutomations(screenData(both), listOf([]));
   const at = "2026-09-24T09:00:00Z";
   const page = (id: string) => ({ turns: { [`${id}-turn`]: { from: at, to: null, live: false, number: 1, seats: 0, version: "v1", ask: null } }, nextBefore: null });
-  for (const id of ["T1", "T2"]) {
+  for (const [ok, id] of ["T1", "T2"].entries()) {
     queryClient.setQueryData(["task-history", root, id], (held: { pages: object[] }) => ({ ...held, pages: [{ ...held.pages[0], checklist: "c1" }] }));
-    queryClient.setQueryData(["history-checklist", root, id], { of: "c1", checklist: { summary: { unchecked: 0, ok: 1, ng: 0, excluded: 0 }, senders: {}, groups: [] } });
+    queryClient.setQueryData(["history-checklist", root, id], { of: "c1", checklist: { summary: { unchecked: 0, ok: ok + 1, ng: 0, excluded: 0 }, senders: {}, groups: [] } });
   }
   queryClient.setQueryData(["task-history", root, "T2"], (held: { pages: object[] }) => ({ ...held, pages: [{ ...held.pages[0], figures: { self: "f1", subtree: "f1" } }] }));
   queryClient.setQueryData(["history-turn-index", root, "T1"], { pages: [page("T1")], pageParams: [null] });
@@ -248,17 +282,18 @@ test("switching tasks keeps the overview shown until the next task's turns and f
       </WorkspaceContext>
     </QueryClientProvider>,
   );
-  const listed = () => container.querySelector<HTMLElement>('[data-inbox-widget="checklist"] [data-turn-check-task]')?.dataset.turnCheckTask;
-  expect(listed()).toBe("T1");
+  // T1 has one check, T2 two.
+  const checks = () => container.querySelector('[data-inbox-widget="checklist"] [data-widget-caption-count]')?.textContent?.match(/\d+$/)?.[0];
+  expect(checks()).toBe("1");
 
   // T2's checklist is here, its turns and figures are not.
   act(() => select("T2"));
-  expect(listed()).toBe("T1");
+  expect(checks()).toBe("1");
   act(() => { queryClient.setQueryData(["history-turn-index", root, "T2"], { pages: [page("T2")], pageParams: [null] }); });
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-  expect(listed()).toBe("T1");
+  expect(checks()).toBe("1");
   act(() => { queryClient.setQueryData(["history-run-stats", root, "T2", "self"], noFigures("f1")); });
-  await vi.waitFor(() => expect(listed()).toBe("T2"));
+  await vi.waitFor(() => expect(checks()).toBe("2"));
   vi.restoreAllMocks();
 });
 

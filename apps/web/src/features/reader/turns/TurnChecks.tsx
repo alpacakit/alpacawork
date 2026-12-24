@@ -790,25 +790,21 @@ function TurnListRow({ row, focused, onClick }: { row: IndexedTurn; focused: boo
   );
 }
 
-function TurnSummaryRow({ row, onClick, open }: {
+function TurnSummaryRow({ row, fold }: {
   row: IndexedTurn;
-  onClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
-  open?: boolean;
+  /** Its checks fold under the row; a turn that checked nothing has none. */
+  fold?: { open: boolean; onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void };
 }) {
   const { t } = useTurnWords();
   const title = useTurnRowTitle()(row.title, row.live);
-  const end = onClick && (
-    <span className={TURN_HEADER_END}>
-      {open === undefined ? <Icon name="right" className="size-3 text-muted" /> : <DisclosureChevron open={open} />}
-    </span>
-  );
+  const end = fold && <span className={TURN_HEADER_END}><DisclosureChevron open={fold.open} /></span>;
   const content = (
     <>
       <TurnRowHead number={row.number} live={row.live} at={null} title={title} quiet={!row.title} />
       <TurnCheckBand counts={countsOf(row.checks)} tookMs={row.checks.tookMs} origin={originSummary(row.checks, t)} end={end} compact="list" />
     </>
   );
-  if (!onClick) {
+  if (!fold) {
     return (
       <div data-turn-accordion-static={row.key} className={TURN_SUMMARY_ROW}>
         {content}
@@ -818,10 +814,9 @@ function TurnSummaryRow({ row, onClick, open }: {
   return (
     <button
       type="button"
-      data-turn-accordion-toggle={open !== undefined ? row.key : undefined}
-      data-turn-accordion-jump={open === undefined ? row.key : undefined}
-      aria-expanded={open}
-      onClick={onClick}
+      data-turn-accordion-toggle={row.key}
+      aria-expanded={fold.open}
+      onClick={fold.onToggle}
       className={`${TURN_SUMMARY_ROW} hover:bg-hover active:bg-press focus-inset narrow:min-h-11`}
     >
       {content}
@@ -829,19 +824,18 @@ function TurnSummaryRow({ row, onClick, open }: {
   );
 }
 
-function AccordionTurnRow({ row, open, onToggle, onJump, onSelectItem }: {
+function AccordionTurnRow({ row, open, onToggle, onSelectItem }: {
   row: IndexedTurn;
   open: boolean;
   onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void;
-  onJump?: () => void;
   onSelectItem: OpenCheck;
 }) {
   if (row.checks.total === 0) {
-    return <TurnSummaryRow row={row} onClick={onJump} />;
+    return <TurnSummaryRow row={row} />;
   }
   return (
     <>
-      <TurnSummaryRow row={row} onClick={onToggle} open={open} />
+      <TurnSummaryRow row={row} fold={{ open, onToggle }} />
       <DisclosureBody open={open}>
         <div className={TURN_INDEX_DETAILS}>
           <TurnCheckList checks={row.checks} cap={6} onSelectItem={onSelectItem} showTook={row.checks.tookMs !== null} />
@@ -852,9 +846,8 @@ function AccordionTurnRow({ row, open, onToggle, onJump, onSelectItem }: {
 }
 
 /**
- * Turn-by-turn checks for the overview pane and the turn list tab:
- * `index` lists one turn a row, in columns where it has room (jumping to the turn in History); `accordion` expands each turn in place,
- * calling `onJumpTurn` (if provided) when opening a turn or clicking a zero-check turn.
+ * Turn-by-turn checks for the turn list tab and the phone's details: `index` lists one turn a row, in columns where it
+ * has room, which jumps to the turn in History; `accordion` expands each turn in place.
  */
 export function TurnCheckIndexList({
   checklist,
@@ -896,14 +889,12 @@ export function TurnCheckIndexList({
   if (!index || (!visible.length && !index.earlier.length && !hasOlderTurns)) return null;
   const toggleTurn = (key: string, event: ReactMouseEvent<HTMLButtonElement>) => {
     keepPressedRow(event.currentTarget);
-    const opening = !openState.keys.has(key);
     setOpenState(current => {
       const next = new Set(current.keys);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       return { ...current, keys: next };
     });
-    if (opening) onJumpTurn?.(key);
   };
   const rest = initialVisibleTurns === undefined ? [] : visible.slice(initialVisibleTurns);
   const foldOlder = rest.length > 0;
@@ -918,7 +909,6 @@ export function TurnCheckIndexList({
               row={row}
               open={openState.keys.has(row.key)}
               onToggle={event => toggleTurn(row.key, event)}
-              onJump={onJumpTurn ? () => onJumpTurn(row.key) : undefined}
               onSelectItem={onSelectItem}
             />
           )}

@@ -390,15 +390,6 @@
     padding-bottom: --spacing(1);
   }
   /* One mark for a time an automation ran: the new dot's size, quiet unless that run failed. */
-  [data-phone-details] [data-widget-run-mark] {
-    width: --spacing(1.5);
-    height: --spacing(1.5);
-    border-radius: var(--radius-full);
-    background: var(--lit-line);
-  }
-  [data-phone-details] [data-widget-run-mark][data-failed] {
-    background: var(--sent-back);
-  }
   [data-phone-skeleton] {
     padding-block: --spacing(3);
   }

@@ -35,7 +35,7 @@ import type { AutomationsPlace } from "./place";
 import { RunDays } from "./RunDays";
 import { RunMark, RunTasks } from "./RunParts";
 import type { ListedAutomation, Run } from "./shape";
-import { nextText, outcomeWord, runLine, runWeight, statsDurationText } from "./words";
+import { nextText, runWeight, runWords, statsDurationText } from "./words";
 import { SECTION_MARK } from "@/components/ui/section-mark";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 
@@ -109,7 +109,7 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
   </div>;
 }
 
-export function AutomationGroups({ groups, trigger, compact, onOpen }: {
+function AutomationGroups({ groups, trigger, compact, onOpen }: {
   groups: Layout["groups"]; trigger?: AutomationsPlace["trigger"]; compact: boolean; onOpen: (id: string) => void;
 }) {
   const { t } = useTranslation("automations");
@@ -303,13 +303,10 @@ function AllRuns({ place, layout, empty, inlineSearch, onStartGuide }: {
   </div>;
 }
 
-export function AllRunsLine({ run, automation, onOpen }: { run: Run; automation: ListedAutomation; onOpen: () => void }) {
+function AllRunsLine({ run, automation, onOpen }: { run: Run; automation: ListedAutomation; onOpen: () => void }) {
   const { t } = useTranslation("automations");
   const meta = useId();
-  const body = runLine(t, run);
-  const folded = run.folded && run.state !== "skipped" ? t("runs.folded", { count: run.folded + 1 }) : "";
-  // A run with nothing more to say says its outcome, which the mark shows.
-  const line = (body ?? outcomeWord(t, run)) + folded;
+  const line = runWords(t, run);
   return <li data-automation-run={`${run.automationId}:${run.number}`}
     className={cn(LIST_ROW, "py-2 hover:bg-hover")}>
     <div className={ROW_GRID}>

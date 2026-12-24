@@ -27,7 +27,7 @@ export function useOpenTaskCore(taskId?: string | null) {
   // Files do not stand in for recorded deliverables that are still on their way.
   const deliverables = useMemo(() => (deliverableQuery.isLoading ? [] : deliverablesOf(shelves)), [shelves, deliverableQuery.isLoading]);
   const deliverableEntities = deliverableQuery.data ?? EMPTY_ENTITIES;
-  return { task, detail, detailStopped, shelves, deliverables, deliverableEntities, deliverablesLoading: deliverableQuery.isLoading };
+  return { task, detail, detailStopped, shelves, deliverables, deliverableEntities, deliverablesLoading: deliverableQuery.isLoading, deliverablesError: deliverableQuery.error };
 }
 
 /** Collects everything the right column displays for a task. */

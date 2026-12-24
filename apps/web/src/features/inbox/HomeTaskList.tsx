@@ -293,7 +293,8 @@ function DoingRows({ rows, restOpen, onToggleRest }: {
       <TaskRows rows={rows.slice(0, FIRST_DOING)} {...list} />
       {rest.length > 0 && <>
         <DisclosureBody open={restOpen} release scrollBack={scrollBack}>
-          <TaskRows rows={rest} {...list} />
+          {/* The same step as between rows; inside the fold, so it closes with them. */}
+          <div className="pt-0.5"><TaskRows rows={rest} {...list} /></div>
         </DisclosureBody>
         <RestToggle rest={rest} open={restOpen} onToggle={onToggleRest} />
       </>}

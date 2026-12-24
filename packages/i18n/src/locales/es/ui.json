@@ -600,7 +600,13 @@
         "git_one": "{{count}} PR o commit",
         "git_many": "{{count}} PR y commits",
         "git_other": "{{count}} PR y commits"
-      }
+      },
+      "fold": "Contraer {{name}}",
+      "unfold": "Expandir {{name}}",
+      "wholeTree": "Ver todo el árbol",
+      "moved": "{{name}} pasó a la posición {{place}}",
+      "choose": "Añadir o quitar secciones",
+      "empty": "Sin contenido"
     },
     "side": "Resumen",
     "history": "Historial",

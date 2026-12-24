@@ -102,7 +102,7 @@ test("Overview cards open shared Context and Files tabs with the task's data", a
   });
   fireEvent.click(button);
   const contextWidget = await waitFor(() => {
-    const found = view.container.querySelector<HTMLElement>('[data-desk-slot] [data-widget-right] [data-inbox-widget="context"]');
+    const found = view.container.querySelector<HTMLElement>('[data-desk-slot] [data-widget-right] [data-widget-open="context"]');
     expect(found).toBeTruthy();
     return found!;
   });
@@ -187,7 +187,7 @@ test("a task with a checklist keeps History free of the old checklist bar when a
   act(() => { moveDeskTab(ANALYSIS_DESK, "task:T1", { column: "center", split: "bottom" }); });
   await waitFor(() => expect(view.container.querySelector('[data-desk-slot="center.bottom"] [data-desk-tab="task:T1"]')).toBeTruthy());
   const check = await waitFor(() => {
-    const found = view.container.querySelector<HTMLElement>('[data-desk-slot="right.top"] [data-inbox-widget="checklist"] [data-check-row="C1"]');
+    const found = view.container.querySelector<HTMLElement>('[data-desk-slot="right.top"] [data-inbox-widget="checklist"] [data-summary-line="C1"]');
     expect(found).toBeTruthy();
     return found!;
   });
