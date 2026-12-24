@@ -99,8 +99,12 @@ export async function runningRuns() {
   for (let at = 0; at < 127; at++) await member(crowded);
   return {
     root, project, busy: busy.id, single: single.id, queuedOnly: queuedOnly.id, asked: asked.id, crowded: crowded.id,
-    busyMember, grandchildRun: grandchild.runId, finishingRun: finishing.runId, waitingRun: waiting.runId, queuedOnlyRun: queuedOnly.runId, singleRun: single.runId, start, end,
+    busyRun: busy.runId, busyMember, grandchildRun: grandchild.runId, finishingRun: finishing.runId, waitingRun: waiting.runId, queuedOnlyRun: queuedOnly.runId, singleRun: single.runId, start, end,
     queueBusyMember: () => member(busy, false),
+    /** The owner of `single` reports its result while its Run still goes. */
+    reportDone: (title: string) => report(single, { state: 'done', title, description: 'Ready.' }),
+    /** The owner of `busy` asks the reader while its Run still goes. */
+    askBusy: () => report(busy, { state: 'waiting', askTo: 'user', title: 'Which one should it be?', description: 'A or B.' }),
     queueMemberFollowUp: (run: string) => askMember(busy, store.write(tx => tx.getPlacement(tx.get(run)!.placementId)!), 'Check one more thing'),
     /** When a Run started, for a page clock set to a working time. */
     startedAt: (id: string) => Date.parse(store.get(id)!.started_at!),

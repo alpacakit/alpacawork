@@ -7,7 +7,7 @@ import { CapCentred } from "@/components/ui/text-mark";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { seatOutcome, workItems, type SeatOutcome } from "@/domain/history-turns";
-import { useFadeIn } from "@/lib/motion";
+import { useFadeIn, useRowsMove } from "@/lib/motion";
 import { keepPressedRow } from "../reading-position";
 import { OutcomeLines } from "./TurnAgents";
 import { EVERYONE, useTurnWork, type TurnWorkProps } from "./TurnWork";
@@ -144,6 +144,8 @@ export function LiveFlow({ live, ask, inTurn }: { live: LiveTurn; ask: { at: str
 }
 
 /** The working card's sections share the same motion when people move between them. */
-export function WorkingSection({ children }: { children: ReactNode }) {
-  return <div data-motion-content className="flow-root overflow-clip"><div className="flow-root">{children}</div></div>;
+export function WorkingSection({ rows, children }: { /** Which rows it lists, so each moves as it comes, goes or changes place (useRowsMove). */ rows: string; children: ReactNode }) {
+  const body = useRef<HTMLDivElement>(null);
+  useRowsMove(body, rows, true);
+  return <div data-motion-content className="flow-root overflow-clip"><div ref={body} className="relative flow-root">{children}</div></div>;
 }

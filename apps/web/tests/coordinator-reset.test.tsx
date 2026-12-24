@@ -65,6 +65,23 @@ test("a reset is said in one line before the message it started with, with its r
   expect(lines[1]).toBe("コーディネーターをリセットしました引き継いだメモを見る");
 });
 
+test("a reset with no message yet keeps its line in place while the message it starts with is taken and started", async () => {
+  const before = answered("a", 1), sent = { ...answered("b", 2), answer: null, answeredAt: null };
+  let conversation = { ...empty, turns: [before], resets: [reset(1, null)] };
+  vi.stubGlobal("fetch", vi.fn(async () => json(conversation)));
+  setConversationState({ open: true, expanded: true, read: true, conversation });
+  card();
+  const line = thread().querySelector("[data-coordinator-reset-line]");
+  // Serve takes the message before it starts it, and only then names it on the reset.
+  for (const [status, start] of [["queued", null], ["running", "b"]] as const) {
+    conversation = { ...conversation, turns: [before, { ...sent, status }], resets: [reset(1, start)] };
+    setConversationState({ conversation });
+    await waitFor(() => expect(thread().querySelector(`[data-coordinator-turn=${status}]`)).not.toBeNull());
+    expect(order().slice(-2)).toEqual(["asked", "b"]);
+    expect(thread().querySelector("[data-coordinator-reset-line]")).toBe(line);
+  }
+});
+
 test("the memo a reset handed over is read when its line asks for it", async () => {
   const conversation = { ...empty, turns: [answered("a", 1)], resets: [reset(1, "a")] };
   const fetcher = vi.fn(async (url: string) => url === `/api/coordinator/resets/${resetId(1)}/memo`

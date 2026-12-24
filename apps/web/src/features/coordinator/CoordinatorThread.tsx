@@ -451,7 +451,7 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
     return 'here';
   });
   const readOlder = () => { if (thread.current) keepThreadPosition(thread.current); void earlier.readMore(); };
-  // Where the coordinator started again: before the message it started with, or at the end until there is one. A message
+  // Where the coordinator started again: before the message it started with (null until there is one). A message
   // drawn as no row of its own (sent into another, or sent again in its place) leaves its line before the next row in
   // serve's order, so a line is never folded away with it.
   const resets = useMemo(() => {
@@ -474,17 +474,26 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
     }
     return at;
   }, [earlier.resets, served.resets, turns, work, shown.tail]);
-  const resetLines = (id: string | null) => resets.get(id)?.map(reset => <ResetLine key={reset.id} reset={reset} />) ?? null;
-  const tailStart = work.length;
+  const resetLines = (id: string | null) => resets.get(id)?.map(reset => <ResetLine key={reset.id} reset={reset} />) ?? [];
   // Folded, the history is counted as it opens: the turns of the snapshot before its latest exchange and those before
   // it that the screen keeps (earlier.reach).
   const count = Math.max(0, shown.thread.findIndex(turn => turn.id === opened.latest)) + earlier.reach;
-  const entrance = count > 0 && !earlierOpen && <EarlierRow count={count} beyond={earlier.beyond} reveal={() => toggle(EARLIER, true)} />;
-  const rows = [...work.map(turn => ({ kind: 'server' as const, turn })), ...shown.tail].map((row, at) => {
-    // Lines of a reset stand before the message it started with; one with none yet, before what is still on its way.
-    const lines = at === tailStart ? <>{resetLines(null)}{resetLines(row.turn.id)}</> : at >= start || earlierOpen ? resetLines(row.turn.id) : null;
-    return <Fragment key={row.kind === 'local' && row.turn.stage === "refused" ? `refused:${row.turn.id}` : row.turn.id}>{at === start && entrance}{lines}{drawRow(row, at)}</Fragment>;
-  });
+  const entrance = count > 0 && !earlierOpen && <EarlierRow key="earlier" count={count} beyond={earlier.beyond} reveal={() => toggle(EARLIER, true)} />;
+  // A reset with no message yet stands before the first one that has not started, where it stays once that one does:
+  // one serve has taken and not started yet, or else what is still on its way, or the end.
+  const unstarted = work.findIndex(turn => turn.status === 'queued');
+  const nextAt = unstarted < 0 ? work.length : unstarted;
+  const all = [...work.map(turn => ({ kind: 'server' as const, turn })), ...shown.tail];
+  // One list, each line and message keyed by itself, so a line that another message comes to stand after is never
+  // taken down and drawn again.
+  const rows = all.flatMap((row, at) => [
+    at === start && entrance,
+    ...at === nextAt ? resetLines(null) : [],
+    ...at >= start || earlierOpen ? resetLines(row.turn.id) : [],
+    <Fragment key={row.kind === 'local' && row.turn.stage === "refused" ? `refused:${row.turn.id}` : row.turn.id}>{drawRow(row, at)}</Fragment>,
+  ]);
+  if (!all.length) rows.push(entrance);
+  if (nextAt === all.length) rows.push(...resetLines(null));
   function drawRow(row: { kind: 'server'; turn: CoordinatorTurn } | (typeof shown.tail)[number], at: number) {
     if (row.kind === 'local')
       return <ThreadRow local={row.turn} waiting={shown.localWaiting.includes(row.turn)} open joined={NONE_TURNS} skills={skills} retry={retry} toggle={toggle} viewer={viewer.open} clock={clock} />;
@@ -505,8 +514,6 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
       {empty && <ConversationStart />}
       {earlierOpen && (earlier.more || earlier.full) && <ReadOlder held={earlier.turns.length} full={earlier.full} reading={earlier.reading} failed={earlier.failed} read={readOlder} />}
       {rows}
-      {!rows.length && entrance}
-      {!shown.tail.length && resetLines(null)}
     </ol>
     {viewer.viewer}
   </>;
