@@ -54,7 +54,7 @@
   },
   "home": {
     "awaited": "Aguardando",
-    "created": "A tarefa “{{title}}” foi criada",
+    "created": "“{{title}}” criada",
     "finished": "Concluídas",
     "held": "Adiadas",
     "restFold_many": "Mostrar só {{count}}",
@@ -67,7 +67,7 @@
     "rest_one": "Mais {{count}}",
     "rest_other": "Mais {{count}}",
     "running": "Em andamento",
-    "started": "O trabalho em “{{title}}” começou",
+    "started": "“{{title}}” iniciada",
     "todo": "Não iniciadas",
     "turn": "Aguardando revisão",
     "turnNone": "Nenhuma tarefa aguardando revisão",

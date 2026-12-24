@@ -1,6 +1,6 @@
 import { installAgentStub } from './agent-stub.ts';
 import { ControlStore } from '@alpacawork/db';
-import { initialControlDocument, type TaskValues } from '@alpacawork/raw';
+import { initialControlDocument, type TaskActor, type TaskValues } from '@alpacawork/raw';
 import { DEFAULT_FIELDS } from '@alpacawork/contract';
 import { writeFieldDef } from '@alpacawork/backend/test-dist/control/task-values-store.js';
 import type { placeAgentReceiptSchema } from '@alpacawork/contract/control';
@@ -62,13 +62,14 @@ export function currentTaskLog(root: string, taskId: string) {
 
 
 /** Seed Task facts without posing as a human creating a child through command authorization. */
-export function seedFixtureTask(root: string, parentId: string, title: string, values: TaskValues = {}): { id: string; hash: string } {
+export function seedFixtureTask(root: string, parentId: string, title: string, values: TaskValues = {},
+  actor: TaskActor = { kind: 'human' }): { id: string; hash: string } {
   const control = new ControlStore(root, { busyTimeoutMs: 1000 });
   try {
     return control.write(db => {
       const tasks = new TaskRepository(root, db), parent = tasks.get(parentId);
       const id = tasks.create('task', id => ({ values, meta: initialControlDocument(id, parentId, title,
-        { kind: 'task', userRequested: parent.meta.kind === 'project', actor: { kind: 'human' } }) }));
+        { kind: 'task', userRequested: parent.meta.kind === 'project', actor }) }));
       return { id, hash: tasks.get(id).hash };
     });
   } finally { control.close(); }

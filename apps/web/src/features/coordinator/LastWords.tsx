@@ -88,17 +88,25 @@ function useLastWords(): LastWords {
   const read = useConversation(state => state.read);
   return lastWords(shown, now, answering ? t('tree:status.requesting') : undefined, read, working, t);
 }
-/** Keep both sides of the translated title intact, including verbs that follow the title. */
+/**
+ * "“Title” was created T12": the title in its quotes gives way first, down to a few words of it (`basis-24`); where even
+ * those have no room beside the rest of the sentence, the rest goes to a second line, which is not seen, and the title
+ * takes what room there is. The sentence is never wider than its place. Every language puts the title first: words
+ * before it would take its room.
+ */
 function TitledLine({ line, title, id }: { line: "created" | "started"; title: string; id: string }) {
   const { t } = useTranslation("tree");
   const slot = "￼";
-  const [before, after] = t(`home.${line}`, { title: slot }).split(slot);
-  return <>
-    <span className="shrink-0 whitespace-pre">{before}</span>
-    <bdi className="min-w-0 truncate">{title}</bdi>
-    <span className="shrink-0 whitespace-pre">{after}</span>
-    <bdi className="ms-1 shrink-0 whitespace-nowrap">{id}</bdi>
-  </>;
+  const [before = "", rest = ""] = t(`home.${line}`, { title: slot }).split(slot);
+  // The quote closes right after the title, also where the title is cut or stands alone.
+  const close = /^[\p{Pe}\p{Pf}]?/u.exec(rest)![0];
+  return <span className="flex h-lh min-w-0 flex-wrap overflow-clip">
+    <span className="flex min-w-0 max-w-max grow basis-24">
+      <span className="min-w-0 truncate">{before}<bdi>{title}</bdi></span>
+      <span className="flex-none">{close}</span>
+    </span>
+    <span className="flex-none whitespace-pre">{rest.slice(close.length)}<bdi className="ms-1">{id}</bdi></span>
+  </span>;
 }
 
 /**

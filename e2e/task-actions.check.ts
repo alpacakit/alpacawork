@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { commandPost } from './command-post.ts';
 import { seedReview } from './fixture/task-state.ts';
+import { seedTask } from './fixture/tasks.ts';
 import { test, expect, open, saveInboxWidths, writeCoordinator } from './fixtures.ts';
 import { configureCoordinator, foldConversation } from './coordinator-fixture.ts';
 
@@ -80,6 +81,35 @@ test.describe('folded grace beside the tools', () => {
       await undo.click();
       await expect(page.locator('[data-one-input]')).toHaveText('Grace beside the tools');
       await expect(queue).toBeVisible();
+    } finally { writeFileSync(release, ''); }
+  });
+});
+
+// Beside the tools the rest of the sentence alone can be wider than the pill: the title is what stays, inside it.
+test.describe('folded notice beside the tools', () => {
+  test.use({ fixedTime: false, isMobile: true, hasTouch: true, viewport: { width: 320, height: 800 } });
+  test('the notice of a created task names it inside the pill on a narrow phone', async ({ page, runtime }) => {
+    configureCoordinator(runtime.root);
+    const { revision } = await (await page.request.get(runtime.origin + '/api/commands/settings/get')).json();
+    await commandPost(page.request, runtime.origin + '/api/commands/settings/set', { data: { key: 'language', value: 'ja', expectedRevision: revision } });
+    await open(page, runtime, '?task=T112&agent=1');
+    const { conversation } = await (await page.request.get(runtime.origin + '/api/coordinator')).json();
+    const release = runtime.root + '/notice-release', message = crypto.randomUUID();
+    try {
+      await page.request.post(runtime.origin + '/api/coordinator/messages', { data: { conversationId: conversation.id, id: message, text: 'wait:' + release, attachments: [] } });
+      await expect(page.locator('[data-coordinator-pill-state=running]')).toBeVisible({ timeout: 20000 });
+      seedTask(runtime.root, 'P1', 'Compare the quarterly invoices with the ledger', {}, { kind: 'main', provider: 'screen', conversationId: conversation.id, message });
+      const notice = page.locator('[data-coordinator-pill]').getByRole('status').filter({ hasText: 'Compare the quarterly' });
+      await expect(notice).toBeVisible();
+      const seen = await notice.evaluate(line => {
+        const pill = line.closest('[data-coordinator-pill]')!.getBoundingClientRect(), title = line.querySelector('bdi')!;
+        const right = (each: Element) => each.getBoundingClientRect().right;
+        // What a second line holds is not seen.
+        const inLine = [...line.querySelectorAll('span, bdi')].filter(each => each !== title && each.getBoundingClientRect().top < pill.bottom);
+        return { past: Math.max(...inLine.map(right)) - pill.right, title: Math.min(right(title), right(title.parentElement!)) - title.getBoundingClientRect().left };
+      });
+      expect(seen.past).toBeLessThanOrEqual(0);
+      expect(seen.title).toBeGreaterThan(40);
     } finally { writeFileSync(release, ''); }
   });
 });
