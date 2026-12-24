@@ -312,3 +312,25 @@ test("a closed folder does not read the detail of a check opened inside it when 
   await waitFor(() => expect(asked.filter(url => !url.searchParams.get("scope") && !url.searchParams.get("under")).length).toBeGreaterThan(allTopBefore));
   expect(detailReads()).toBe(1);
 });
+
+test("with room for both, the folder of the check asked for is read beside the folders, and picking another reads that one", async () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 900, 600));
+  const row = (id: string, path: string) => ({ id, project: "P1", path, text: `The check ${id}`, when: `When ${path} changes` });
+  const folder = (path: string) => ({ path, when: `When ${path} changes`, project: "P1", count: 1 });
+  const listed = { projects: [], splitSuggested: false };
+  vi.spyOn(api, "request").mockImplementation(url => {
+    const { pathname, searchParams } = new URL(String(url), "http://x");
+    if (pathname.endsWith("/checklist/get")) return Promise.resolve({ check: { ...row("K7", "Screens"), pass: "It holds", how: "self", sourceTasks: [], revision: 1, catalogRevision: 1 } }) as never;
+    const under = searchParams.get("under");
+    return Promise.resolve(under ? { ...listed, folders: [], checks: [row(under === "Code" ? "K1" : "K7", under)] }
+      : { ...listed, checks: [], folders: [folder("Code"), folder("Screens")] }) as never;
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { container } = render(<QueryClientProvider client={client}><Catalog project="P1" view={{ check: "K7" }} /></QueryClientProvider>);
+  const asked = await once(() => container.querySelector('[data-check="K7"] button'));
+  await waitFor(() => expect(asked.getAttribute("aria-expanded")).toBe("true"));
+  expect(container.querySelector('[data-check="K1"]')).toBeNull();
+  fireEvent.click(container.querySelector('[data-check-folder-pick="Code"]')!);
+  await waitFor(() => expect(container.querySelector('[data-check="K1"]')).not.toBeNull());
+  expect(container.querySelector('[data-check="K7"]')).toBeNull();
+});

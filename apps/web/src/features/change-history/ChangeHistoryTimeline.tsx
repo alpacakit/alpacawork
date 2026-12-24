@@ -24,12 +24,12 @@ import {
   type ChangeHistoryPlace,
 } from "./place";
 
-/** The two filters share one width; on a phone they split their line. */
-const FILTER_SELECT = "w-40 min-w-0 text-sm narrow:w-auto narrow:flex-1 narrow:basis-0";
+/** The two filters share one width; in a tight bar they split their line. */
+const FILTER_SELECT = "w-40 min-w-0 text-sm @max-2xl/filters:w-auto @max-2xl/filters:flex-1 @max-2xl/filters:basis-0";
 
 /**
  * The changes by day, newest first, with what narrows them. The Change History face draws it whole; a tab beside a task
- * (`inTab`) offers the search alone, and with `taskTree` lists the few changes of that task and the tasks below it.
+ * is `inTab`, and with `taskTree` it lists the few changes of that task and the tasks below it, with nothing to narrow.
  */
 export function ChangeHistoryTimeline({ place, update, onOpenView, inTab, taskTree, version, head }: {
   place: ChangeHistoryPlace;
@@ -127,7 +127,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, inTab, taskTr
       {/* Filters. The bar and the list share one centred column and scrollbar gutter, so their edges line up. A field's
           frame stands where a row's ground does: --hang outside the words' line. */}
       <div ref={measureScrollGutter} className="flex-none overflow-hidden border-b border-line py-3 scroll-gutter-ground narrow:py-2">
-        <div className="mx-auto flex max-w-[calc(var(--container-4xl)+2*var(--hang))] flex-col gap-2">
+        <div className="@container/filters mx-auto flex max-w-[calc(var(--container-4xl)+2*var(--hang))] flex-col gap-2">
           {head}
           {/* Active item scope banner when navigated from Check / Automation / Project Policy */}
           {place.target && scopedTargetLabel && (
@@ -152,8 +152,8 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, inTab, taskTr
 
           {/* One line on a computer, and the search and "Clear" share a box: "Clear" comes and goes by narrowing the
               search alone, so the selects and the list stay where they are. */}
-          {!taskTree && <div className="flex items-center gap-2 narrow:flex-wrap">
-            <div className="flex min-w-52 flex-1 gap-2 narrow:basis-full">
+          {!taskTree && <div className="flex items-center gap-2 @max-2xl/filters:flex-wrap">
+            <div className="flex min-w-52 flex-1 gap-2 @max-2xl/filters:basis-full">
               <label className={cn(toolbarField, "flex min-w-0 flex-1 items-center gap-2 px-3 text-muted")}>
                 <Icon name="search" className="size-4 flex-none" />
                 <input
@@ -205,7 +205,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, inTab, taskTr
               )}
             </div>
 
-            {!inTab && <><NativeSelect
+            <NativeSelect
               data-change-kind-filter
               aria-label={t("filters.kindLabel")}
               value={place.kind ?? ""}
@@ -244,7 +244,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, inTab, taskTr
                   {option.label}
                 </option>
               ))}
-            </NativeSelect></>}
+            </NativeSelect>
           </div>}
         </div>
       </div>

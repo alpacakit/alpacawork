@@ -111,6 +111,7 @@
     "recommended": "Recomendada"
   },
   "checkCatalog": {
+    "folders": "Pastas",
     "count_one": "{{count}} verificação",
     "count_many": "{{count}} verificações",
     "count_other": "{{count}} verificações",

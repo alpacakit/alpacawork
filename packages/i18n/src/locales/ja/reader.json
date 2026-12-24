@@ -99,6 +99,7 @@
     "recommended": "推奨"
   },
   "checkCatalog": {
+    "folders": "フォルダ",
     "count_other": "{{count}}件",
     "empty": "まだありません。同じ確認が2つのタスクで要ったときに、AI が登録します。",
     "noMatch": "このキーワードを含むチェックはありません。",

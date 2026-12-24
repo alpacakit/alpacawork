@@ -8,6 +8,7 @@ import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { runModelLabel } from "@/domain/agent-label";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { useNarrow } from "@/state/view-store";
+import { useFeedClock } from "../feed-context";
 import { FeedTurnKey, useFeedChosenStore } from "../feed-chosen";
 import { keepPressedRow } from "../reading-position";
 import { lightRow } from "../scroll-report";
@@ -29,6 +30,7 @@ import {
   type TurnCheckEntry,
   type TurnChecks,
 } from "./turn-checks";
+import { TurnTag } from "./TurnTag";
 import { useTurnWords } from "./turn-words";
 import { CHECK_TONE, CHECK_MARK } from "@/components/ui/check-look";
 
@@ -54,31 +56,39 @@ function originSummary(checks: TurnChecks, t: ReturnType<typeof useTurnWords>["t
   return parts.join(" · ");
 }
 
-type CompactCounts = "viewport" | "list";
+type CompactCounts = "viewport" | "list" | "columns";
+/** Where only the number is said: on a phone, in a tight list, or until the turn list has room for its reports and the words. */
+const COUNT_WORDS = {
+  viewport: ["narrow:sr-only", "hidden narrow:inline"],
+  list: ["@max-[380px]/turns:sr-only", "hidden @max-[380px]/turns:inline"],
+  columns: ["@max-5xl/turns:sr-only", "hidden @max-5xl/turns:inline"],
+} as const satisfies Record<CompactCounts, readonly [string, string]>;
 function TurnCounts({ counts, compact }: { counts: Counts; compact?: CompactCounts }) {
   const { t } = useTurnWords();
   const value = (label: string, count: number) => compact ? (
     <>
-      <span className={compact === "list" ? "@max-[380px]/turns:sr-only" : "narrow:sr-only"}>{label}</span>
-      <span aria-hidden="true" className={compact === "list" ? "hidden @max-[380px]/turns:inline" : "hidden narrow:inline"}>{count}</span>
+      <span className={COUNT_WORDS[compact][0]}>{label}</span>
+      <span aria-hidden="true" className={COUNT_WORDS[compact][1]}>{count}</span>
     </>
   ) : <span>{label}</span>;
+  // In the turn list's columns each count keeps its own, so one that is zero leaves its place empty.
+  const place = (column: string) => compact === "columns" ? column : "";
   return (
-    <span data-turn-check-counts className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums">
+    <span data-turn-check-counts className={`inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums ${place("@3xl/turns:contents")}`}>
       {counts.ok > 0 && (
-        <span className="inline-flex items-center gap-1 whitespace-nowrap text-done">
+        <span className={`inline-flex items-center gap-1 whitespace-nowrap text-done ${place("@3xl/turns:col-start-3 @3xl/turns:row-start-1")}`}>
           <TextMark><VerdictSquare kind="ok" size="sm" /></TextMark>
           {value(t("turns.checklist.turn.ok", { n: counts.ok }), counts.ok)}
         </span>
       )}
       {counts.ng > 0 && (
-        <span className="inline-flex items-center gap-1 whitespace-nowrap text-(--sent-back)">
+        <span className={`inline-flex items-center gap-1 whitespace-nowrap text-(--sent-back) ${place("@3xl/turns:col-start-4 @3xl/turns:row-start-1")}`}>
           <TextMark><VerdictSquare kind="ng" size="sm" /></TextMark>
           {value(t("turns.checklist.ng", { n: counts.ng }), counts.ng)}
         </span>
       )}
       {counts.unchecked > 0 && (
-        <span className="inline-flex items-center gap-1 whitespace-nowrap text-soft">
+        <span className={`inline-flex items-center gap-1 whitespace-nowrap text-soft ${place("@3xl/turns:col-start-5 @3xl/turns:row-start-1")}`}>
           <TextMark><Icon name="todo" className="size-3" /></TextMark>
           {value(t("turns.checklist.unchecked", { n: counts.unchecked }), counts.unchecked)}
         </span>
@@ -740,14 +750,54 @@ function EarlierChecks({
   );
 }
 
-function TurnSummaryRow({ row, says, onClick, focused, open, accordionJump }: {
+/** The turn list's columns where it has room: turn, report, passed, failed, unchecked, what they came from, time, mark. */
+const TURN_LIST = "@3xl/turns:grid @3xl/turns:grid-cols-[auto_minmax(0,1fr)_repeat(6,auto)] @3xl/turns:gap-x-3";
+const TURN_LIST_ITEM = "py-0.5 @3xl/turns:col-span-full @3xl/turns:grid @3xl/turns:grid-cols-subgrid";
+
+/**
+ * A turn in the turn list tab: one line whose parts share columns with the other rows (TURN_LIST), or its report over
+ * its figures where the tab is tight; what the checks came from waits for the room.
+ */
+function TurnListRow({ row, focused, onClick }: { row: IndexedTurn; focused: boolean; onClick: () => void }) {
+  const { t } = useTurnWords();
+  const clock = useFeedClock(true);
+  const title = row.title || (row.live ? "" : t("turns.checklist.turnView.noReport"));
+  const origin = originSummary(row.checks, t);
+  return (
+    <button
+      type="button"
+      data-turn-index-row={row.key}
+      data-turn-focused={focused || undefined}
+      aria-current={focused ? "location" : undefined}
+      onClick={onClick}
+      className="focus-inset flex w-full min-w-0 flex-col gap-y-1 rounded-control px-2 py-2 text-left hover:bg-hover active:bg-press data-[turn-focused]:bg-tint data-[turn-focused]:active:bg-press narrow:min-h-11 @3xl/turns:col-span-full @3xl/turns:grid @3xl/turns:grid-cols-subgrid @3xl/turns:items-center"
+    >
+      <span className="order-1 flex w-full min-w-0 items-baseline gap-2 text-sm @3xl/turns:col-start-2 @3xl/turns:row-start-1">
+        {row.live && (
+          <span className="inline-flex flex-none items-center gap-1 text-xs font-medium text-working">
+            <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-working" />
+            {t("turns.checklist.turnView.currentTurn")}
+          </span>
+        )}
+        {title && <span title={title} className={`line-clamp-2 min-w-0 break-words @3xl/turns:line-clamp-1 ${row.title ? "font-medium text-ink" : "text-soft"}`}>{title}</span>}
+      </span>
+      <span className="order-2 flex w-full min-w-0 items-center gap-x-2 text-xs text-soft tabular-nums @3xl/turns:contents">
+        <span className="flex-none @3xl/turns:col-start-1 @3xl/turns:row-start-1"><TurnTag n={row.number} /></span>
+        {row.checks.total === 0
+          ? <span data-turn-check-empty className="min-w-0 truncate @3xl/turns:col-span-4 @3xl/turns:col-start-3 @3xl/turns:row-start-1">{t("turns.checklist.turnView.noneInTurn")}</span>
+          : <TurnCounts counts={countsOf(row.checks)} compact="columns" />}
+        {origin && <span className="hidden min-w-0 truncate @md/turns:block @3xl/turns:col-start-6 @3xl/turns:row-start-1 @3xl/turns:whitespace-nowrap">{origin}</span>}
+        {row.from && <time dateTime={row.from} className="ms-auto flex-none whitespace-nowrap @3xl/turns:col-start-7 @3xl/turns:row-start-1 @3xl/turns:text-right">{clock(row.from)}</time>}
+      </span>
+      <Icon name="right" className="hidden size-3 text-muted @3xl/turns:col-start-8 @3xl/turns:row-start-1 @3xl/turns:block" />
+    </button>
+  );
+}
+
+function TurnSummaryRow({ row, onClick, open }: {
   row: IndexedTurn;
-  /** The turn's time the row says: when it began, or how long its checks took. */
-  says: "began" | "took";
   onClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
-  focused?: boolean;
   open?: boolean;
-  accordionJump?: boolean;
 }) {
   const { t } = useTurnWords();
   const title = row.title || (row.live ? "" : t("turns.checklist.turnView.noReport"));
@@ -758,8 +808,8 @@ function TurnSummaryRow({ row, says, onClick, focused, open, accordionJump }: {
   );
   const content = (
     <>
-      <TurnRowHead number={row.number} live={row.live} at={says === "began" ? row.from : null} title={title} quiet={!row.title} />
-      <TurnCheckBand counts={countsOf(row.checks)} tookMs={says === "took" ? row.checks.tookMs : null} origin={originSummary(row.checks, t)} end={end} compact="list" />
+      <TurnRowHead number={row.number} live={row.live} at={null} title={title} quiet={!row.title} />
+      <TurnCheckBand counts={countsOf(row.checks)} tookMs={row.checks.tookMs} origin={originSummary(row.checks, t)} end={end} compact="list" />
     </>
   );
   if (!onClick) {
@@ -772,14 +822,11 @@ function TurnSummaryRow({ row, says, onClick, focused, open, accordionJump }: {
   return (
     <button
       type="button"
-      data-turn-index-row={open === undefined && !accordionJump ? row.key : undefined}
       data-turn-accordion-toggle={open !== undefined ? row.key : undefined}
-      data-turn-accordion-jump={accordionJump ? row.key : undefined}
-      data-turn-focused={focused || undefined}
-      aria-current={focused ? "location" : undefined}
+      data-turn-accordion-jump={open === undefined ? row.key : undefined}
       aria-expanded={open}
       onClick={onClick}
-      className={`${TURN_SUMMARY_ROW} hover:bg-hover active:bg-press data-[turn-focused]:bg-tint data-[turn-focused]:active:bg-press focus-inset narrow:min-h-11`}
+      className={`${TURN_SUMMARY_ROW} hover:bg-hover active:bg-press focus-inset narrow:min-h-11`}
     >
       {content}
     </button>
@@ -794,11 +841,11 @@ function AccordionTurnRow({ row, open, onToggle, onJump, onSelectItem }: {
   onSelectItem: OpenCheck;
 }) {
   if (row.checks.total === 0) {
-    return <TurnSummaryRow row={row} says="took" onClick={onJump} accordionJump={!!onJump} />;
+    return <TurnSummaryRow row={row} onClick={onJump} />;
   }
   return (
     <>
-      <TurnSummaryRow row={row} says="took" onClick={onToggle} open={open} />
+      <TurnSummaryRow row={row} onClick={onToggle} open={open} />
       <DisclosureBody open={open}>
         <div className={TURN_INDEX_DETAILS}>
           <TurnCheckList checks={row.checks} cap={6} onSelectItem={onSelectItem} showTook={row.checks.tookMs !== null} />
@@ -810,7 +857,7 @@ function AccordionTurnRow({ row, open, onToggle, onJump, onSelectItem }: {
 
 /**
  * Turn-by-turn checks for the overview pane and the turn list tab:
- * `index` draws one summary row per turn (jumping to the turn in History); `accordion` expands each turn in place,
+ * `index` lists one turn a row, in columns where it has room (jumping to the turn in History); `accordion` expands each turn in place,
  * calling `onJumpTurn` (if provided) when opening a turn or clicking a zero-check turn.
  */
 export function TurnCheckIndexList({
@@ -863,11 +910,11 @@ export function TurnCheckIndexList({
   const rest = initialVisibleTurns === undefined ? [] : visible.slice(initialVisibleTurns);
   const foldOlder = rest.length > 0;
   const renderRows = (rows: readonly IndexedTurn[]) => rows.length > 0 && (
-    <ul data-turn-index-list className="my-0 list-none p-0">
+    <ul data-turn-index-list className={`my-0 list-none p-0 ${mode === "index" ? TURN_LIST : ""}`}>
       {rows.map(row => (
-        <li key={row.key} data-turn-index-row={mode === "accordion" ? row.key : undefined} className="py-1">
+        <li key={row.key} data-turn-index-row={mode === "accordion" ? row.key : undefined} className={mode === "index" ? TURN_LIST_ITEM : "py-1"}>
           {mode === "index" ? (
-            <TurnSummaryRow row={row} says="began" focused={focusedTurn === row.key} onClick={() => onJumpTurn?.(row.key)} />
+            <TurnListRow row={row} focused={focusedTurn === row.key} onClick={() => onJumpTurn?.(row.key)} />
           ) : (
             <AccordionTurnRow
               row={row}
@@ -888,9 +935,10 @@ export function TurnCheckIndexList({
           <button
             type="button"
             data-load-older-turns
-            disabled={loadingOlder}
-            onClick={onLoadOlder}
-            className={`${TURN_INDEX_ACTION} justify-center disabled:opacity-60`}
+            // Not `disabled`, which would drop the keyboard's place while the turns are read.
+            aria-disabled={loadingOlder || undefined}
+            onClick={() => { if (!loadingOlder) onLoadOlder(); }}
+            className={`${TURN_INDEX_ACTION} justify-center aria-disabled:opacity-60`}
           >
             {t("turns.checklist.turnView.loadOlder")}
           </button>

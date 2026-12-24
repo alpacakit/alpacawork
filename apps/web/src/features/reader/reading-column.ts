@@ -15,6 +15,8 @@ import { fileKind } from "@alpacawork/contract";
  */
 export const COLUMN = {
   body: "mx-auto w-full max-w-(--reading-column) [--prose-measure:none]",
+  /** A tab that lists rows to scan and compare rather than text to read: wider, as its rows spread into columns. */
+  list: "mx-auto w-full max-w-(--container-6xl)",
   /** The band under a title: it reaches the scroller's edges (`scroll-gutter` says the end one), its words in the column. */
   title: "ms-[calc(-1*var(--pane-inset))] me-[calc(-1*var(--scroll-end,var(--pane-inset)))] ps-[calc(var(--pane-inset)+max(0px,(100%-var(--reading-column))/2))] pe-[calc(var(--scroll-end,var(--pane-inset))+max(0px,(100%-var(--reading-column))/2))]",
 };

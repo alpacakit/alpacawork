@@ -105,6 +105,7 @@
     "recommended": "Recommended"
   },
   "checkCatalog": {
+    "folders": "Folders",
     "count_one": "{{count}} check",
     "count_other": "{{count}} checks",
     "empty": "None yet. An AI registers a check once the same check was needed in two tasks.",

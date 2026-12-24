@@ -111,6 +111,7 @@
     "recommended": "Recomendada"
   },
   "checkCatalog": {
+    "folders": "Carpetas",
     "count_one": "{{count}} comprobación",
     "count_many": "{{count}} comprobaciones",
     "count_other": "{{count}} comprobaciones",

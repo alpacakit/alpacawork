@@ -147,23 +147,23 @@ function Sheet({ task, folder, onOpen, deliverables, shown: read, onPick, filesO
         const ng = item.verdict_summary?.ng ?? 0;
         const hasThumb = item.latest !== null && !!item.thumbnail;
         return <li key={item.id} className="border-b border-line">
-          <button type="button" aria-current={item.id === read || undefined} data-deliverable-pick={item.id} className="hang group grid cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-control py-3 text-left transition-colors duration-(--motion-fast) ease-out hover:bg-hover aria-[current=true]:bg-tint"
+          <button type="button" aria-current={item.id === read || undefined} data-deliverable-pick={item.id} className="hang group grid cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-control py-2 text-left transition-colors duration-(--motion-fast) ease-out hover:bg-hover aria-[current=true]:bg-tint"
             onClick={() => onPick(item.id)}>
-            <span className="grid aspect-[4/3] w-[4.5rem] flex-none place-items-center overflow-hidden rounded-control border border-line bg-well text-xs font-semibold text-muted">
+            <span className="grid aspect-[4/3] w-14 flex-none place-items-center overflow-hidden rounded-control border border-line bg-well text-xs font-semibold text-muted">
               {hasThumb ? <img className="size-full object-cover" alt="" loading="lazy"
                 src={deliverablePartPath(item.id, item.latest!, item.thumbnail!)} />
                 : <span className="font-mono">{deliverableTypeBadge(item.primary_path)}</span>}
             </span>
-            <span className="min-w-0"><span className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums text-muted">
+            <span className="min-w-0"><strong title={item.name} className="block truncate text-sm font-semibold">{item.name}</strong>
+              <span className="mt-0.5 flex min-w-0 items-center gap-x-2 text-xs whitespace-nowrap tabular-nums text-muted">
               <WrittenAt at={item.updated_at} />
               <span>{item.latest ? t("deliverable.version", { n: item.latest }) : t("deliverable.noVersion")}</span>
               {ng > 0 && <span className="inline-flex items-center gap-1 font-medium text-(--sent-back)">
                 <VerdictSquare kind="ng" />
                 <span>NG {ng}</span>
               </span>}
-            </span>
-              <strong className="block truncate text-base font-semibold">{item.name}</strong>
-              {item.change && <span className="block truncate text-sm text-muted">{item.change}</span>}</span>
+              {item.change && <span title={item.change} className="min-w-0 truncate">{item.change}</span>}
+            </span></span>
           </button>
         </li>;
       })}</ul>
