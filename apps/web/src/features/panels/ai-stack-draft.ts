@@ -110,11 +110,9 @@ export function withGiven(rows: readonly StackRowDraft[], agents: readonly Agent
     return { ...row, given: Object.fromEntries(given) };
   });
 }
-/** The Default order as the input's AI takes it: the same AIs and models, each once, from the input's own effort. */
-export function sharedRows(rows: readonly StackRowDraft[], agents: readonly AgentDraft[]): StackRowDraft[] {
-  const taken = withGiven(rows.map(row => ({ ...row, values: sharedWithCoordinator(row.values) })), agents, true);
-  return taken.filter((_, index) => repeatedRow(taken, index, agents) === null);
-}
+/** The Default order as the input's AI takes it: the same AIs and models, from the input's own effort. */
+export const sharedRows = (rows: readonly StackRowDraft[], agents: readonly AgentDraft[]): StackRowDraft[] =>
+  withGiven(rows.map(row => ({ ...row, values: sharedWithCoordinator(row.values) })), agents, true);
 /** A generated row follows the agent's defaults until the person edits the order or values of this stack. */
 function fillStack(rows: readonly StackRowDraft[], agents: readonly AgentDraft[],
   start: (agent: AgentDraft) => Values, first?: string): StackRowDraft[] {

@@ -323,7 +323,7 @@ export function ModelRuleEditor({ rule, context, children }: { rule: ModelOrderK
     : common && !rule.coordinator ? active?.rows ?? row.rows : row.rows;
   const visible = activeStackRows(rows, agents);
   const followed = !local && !automatic && !!inherited && (rule.coordinator || !common);
-  const candidates = followed ? activeStackRows(inherited.rows, agents).filter(each => !excludes(inherited.order.exclude, each, agents)) : [];
+  const candidates = followed ? table.listed(inherited) : [];
   const models = candidates.map(candidate => candidateModelName(candidate, agents));
   const copy = () => {
     const source = inherited ?? draftOf(rule);

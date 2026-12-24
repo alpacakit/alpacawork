@@ -136,6 +136,9 @@ export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scop
     .map(order => takenBy(key, order))
     .filter(order => !order.key.coordinator || !!order.rows.length || order.fixed);
   const resolve = (key: ModelOrderKey, skipSelf = false) => sources(key, skipSelf)[0];
+  /** The AIs of `order` as a followed list names them: enabled, not excluded, and each once. */
+  const listed = (order: OrderDraft) => activeStackRows(order.rows, agents).filter(row => !excludes(order.order.exclude, row, agents))
+    .filter((_, index, rows) => repeatedRow(rows, index, agents) === null);
   const affectsPreview = (key: ModelOrderKey) => !!(key.work && drafts.has(modelRuleId(definition(key.work)?.key ?? key))) ||
     (key.coordinator && resolve(key)?.key.coordinator ? [key] : stages(key)).some(stage => scopes.some(project => drafts.has(modelRuleId({ ...stage, project }))));
   /** The orders tried after `active`, up to one that lets nothing follow it. */
@@ -175,7 +178,7 @@ export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scop
     const tried = [...own, ...activeStackRows(following, agents)];
     return tried.filter((_, index) => index >= own.length && repeatedRow(tried, index, agents) === null);
   };
-  return { shown, read, resolve, sources, affectsPreview, continuation, followers, definition, siblingNamed, path, works, orders,
+  return { shown, read, resolve, sources, listed, affectsPreview, continuation, followers, definition, siblingNamed, path, works, orders,
     isDraft: (key: ModelRuleKey) => drafts.has(modelRuleId(key)) };
 }
 
