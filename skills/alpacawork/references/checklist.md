@@ -9,7 +9,7 @@ Commands come in two groups. `task checklist` works on one task's checklist. `ch
 Build it before the work it judges: at the start of the task, when a new requirement appears, and when the work moves to a different kind (for example design, then code, then a screen, then its wording), before the work it brings. A reusable check's "when" is written by kind of work, so a check that did not fit at the start can fit later. Then check what you built against the items ([When to check](#when-to-check)).
 
 1. **Required checks.** Pick out every check that the user's words, the request and the project policy require, whether named by ID or written in words. Add a check with its source: `task checklist add K12 --source instruction` when the user's words or the request require it, `--source policy` when only the policy does. One `--source` applies to the whole call. `instruction` records the request your Run took in; when it took in more than one, name the one with `--because <ID>`.
-2. **Checks to reuse.** `checklist list` shows the top folders, each with when it is needed. Open only the fitting ones with `checklist list --under <folder>`, read a candidate with `checklist get K12` when its "when" is not enough, or search with `checklist list --text <part of the wording>`. Add every check whose "when" fits this task: `task checklist add K12 K31`.
+2. **Checks to reuse.** `checklist list` shows the top folders, each with when it is needed. Open only the fitting ones with `checklist list --under <folder>`, read a candidate with `checklist get K12` when its "when" is not enough, or search with `checklist list --text <part of the wording>`. Add every check whose "when" fits this task: `task checklist add K12 K31`. One whose "when" names a point, such as "before it is published", fits only the task that reaches that point.
 3. **No check to reuse.** Add a task-only item: `task checklist add --new --text "<state to reach>" --pass "<pass condition>" --how test|review|self [--command …] [--path <folder>] [--source …]`. Give `--path` the `checklist list` folder whose "when" fits it, so the user sees it under that folder with related checks; without one it is listed among the task-only checks. If the reply's `similarChecks` has the same check, add that ID and exclude the new item; if `similar` has the same item in another task, register the check (below).
 
 When a check applies to specific deliverables, link them with `task checklist link <deliverable ID> --item <C ID>` (`--remove` to unlink).
@@ -30,7 +30,7 @@ Register a check when the user states a lasting rule that a result can be checke
 - Search first, and reuse an existing ID with the same meaning.
 - Register it with `checklist set --path <folder> --text … --when … --pass … --how … [--command …] --source-tasks <task IDs> [--source instruction] --expected-revision <your project's revision> --reason "<why>"`.
   - `--path`: the narrowest folder in `checklist list` whose "when" fits. Create one with `checklist folder set --reason "<why>"` only when none does. The check is stored in your project, also when the folder exists only in an ancestor or among the global checks.
-  - `--when`: write it so that a later owner can decide from it alone.
+  - `--when`: the kind of work the check fits, written so that a later owner can decide from it alone; not "every turn" or "every change". When the check is due at a point other than before the result is final, name that point too (for example "before it is published").
   - `--source instruction`: only when the user asked you to register the check or stated the rule it holds. One you register on your own judgment goes without it, and the list marks it as registered on an AI's own judgment.
   - `--expected-revision`: your project's revision, and the global revision (`project: null`), are the `revision` values under `projects` in `checklist list`.
 
@@ -48,12 +48,18 @@ The global checks act as the topmost parent of every project: `checklist list` r
 
 ## When to check
 
-Check an item when its result will still hold, not when it is first possible.
+An OK stands until something it looked at changes, also in another task that uses the result; a new turn, Run or question is not a reason to check again.
 
-- **While the direction is open.** Until the user has chosen among options or agreed to the plan, check only what the question needs. Details that a different direction would redo (how a screen looks, wording, tests of the built code) wait until the direction is settled.
-- **When the direction changes.** An answer or instruction that changes what was built voids the results on what it changes: the owner reopens those items (`task checklist reopen`) and excludes those that no longer apply. A send-back first ties its fault to an item ([After a send-back or a fault the user found](#after-a-send-back-or-a-fault-the-user-found)). The checklist then shows what this turn still has to check.
-- **Before a question.** Read `task checklist get` and name in the question the items it bears on that are unchecked or NG, and why (for example, a check due after the merge).
-- **Before done.** A done report is refused while an item is unchecked or NG. When an NG cannot be fixed, or an item cannot be checked before done, ask the user how to proceed instead, and exclude the item if they answer to finish as it is ([Writing items](#writing-items)).
+**When something changes.** The owner reopens the items whose OK the change could turn into an NG (`task checklist reopen`); an answer or instruction that changes the direction also calls for excluding those that no longer apply. A send-back first ties its fault to an item ([After a send-back or a fault the user found](#after-a-send-back-or-a-fault-the-user-found)). The checklist then shows what is still to be checked.
+
+Check at these points, not after each change:
+
+- **While you work.** Try each change as you make it; that sends no checklist result. Check an item early only when its result will still hold (an agreed design that the next work builds on, for example).
+- **Before a question about the direction** (a sample, options, a plan). Check only what the question needs. Details that a different direction would redo (how a screen looks, wording, tests of the built code) wait until the direction is settled.
+- **Before the result is final**, that is, before you ask the user to approve the finished result or report done. Check every item due by then that is unchecked or NG, on the final version. A done report is refused while any item is unchecked or NG. When an NG cannot be fixed, or an item cannot be checked before done, ask the user how to proceed instead, and exclude the item if they answer to finish as it is ([Writing items](#writing-items)).
+- **Before the result is put to use** (published, sent or installed, for example), when that is a step of its own. Check only what is due at that point.
+
+In any question, name the items it bears on that are unchecked or NG in `task checklist get`, and why (for example, a check due only once the result is in use).
 
 ## Send results
 
