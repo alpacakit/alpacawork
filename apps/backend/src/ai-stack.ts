@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { InvalidAgentSelection, SelectionRequired, completeAiStack, coordinatorStartValues, effectiveAgentValues, resolveAgentSelection, selectionOffer,
+import { completeAiStack, effectiveAgentValues, orderRowValues, resolveAgentSelection, selectionOffer,
   type AiRow, type AiStackPrefix, type Selection } from '@alpacawork/contract';
 import { compileProfile, type AgentsSettings } from './agents-settings.js';
 
@@ -12,25 +12,7 @@ export function resolveAiRow(config: AgentsSettings, row: AiPrefixRow, options: 
   if (!setting) throw new InvalidAiRow(`Agent ${row.agent} is not configured`);
   const compiled = compileProfile(config, row.agent);
   const offer = selectionOffer(compiled);
-  const modelChoice = offer.model;
-  const agentRows = options.rows.filter(candidate => {
-    if (candidate.agent !== row.agent) return false;
-    try {
-      resolveAgentSelection(compiled, candidate.values ?? {});
-      return true;
-    } catch (error) {
-      if (!(error instanceof InvalidAgentSelection || error instanceof SelectionRequired)) throw error;
-      return false;
-    }
-  });
-  const implicit = agentRows.find(candidate => candidate.values?.model !== undefined)?.values?.model;
-  const defaultModel = implicit !== undefined ? implicit : modelChoice?.initial;
-  const model = row.values?.model !== undefined ? row.values.model : defaultModel;
-  const sameModel = agentRows.filter(candidate => (candidate.values?.model === undefined ? defaultModel : candidate.values.model) === model);
-  const inherited: Selection = Object.assign({}, ...sameModel.reverse().map(candidate => candidate.values));
-  const modelValue: Selection = model === undefined ? {} : { model };
-  const chosen = { ...modelValue, ...inherited, ...row.values };
-  const values = options.coordinator ? { ...coordinatorStartValues(offer, chosen), ...chosen } : chosen;
+  const values = orderRowValues(offer, row, options.rows, options.coordinator);
   return { agent: row.agent, values: resolveAgentSelection(compiled, values).values };
 }
 

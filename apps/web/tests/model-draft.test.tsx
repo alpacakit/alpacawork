@@ -41,6 +41,10 @@ test('the input takes the default order at its own effort, as the server does', 
   const own = modelOrderKey(null, null, null, true);
   edits.set(modelRuleId(own), { ...draftOf(own), rows: [{ id: 'own', agent: 'claude', values: { model: 'sonnet' } }] });
   expect(modelTable([], edits, [null], agents.value.agents).read(own).rows[0]?.values).toEqual({ model: 'sonnet', effort: 'low' });
+  // Another row of the same model names the effort, so that is what launches, wherever it stands.
+  edits.set(modelRuleId(own), { ...draftOf(own), rows: [
+    { id: 'bare', agent: 'claude', values: { model: 'sonnet' } }, { id: 'named', agent: 'claude', values: { model: 'sonnet', effort: 'high' } }] });
+  expect(modelTable([], edits, [null], agents.value.agents).read(own).rows.map(row => row.values.effort)).toEqual(['high', 'high']);
 });
 
 test('the continuation uses the parent and default orders, and ends at a fixed parent', () => {

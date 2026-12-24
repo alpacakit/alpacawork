@@ -160,6 +160,31 @@ export function coordinatorStartValues(offer: SelectionOffer, explicit: Selectio
   const effort = choices.find(choice => choice.key === 'effort');
   return effort?.active && effort.candidates.includes('low') ? { ...values, effort: 'low' } : values;
 }
+type OrderRow = { agent: string; values?: Selection };
+/**
+ * The values a row of a model order starts on, before the agent's remaining initial values. A choice it does not name
+ * comes from the order's first row of the same agent and model that names it; for the coordinator, an effort no row
+ * names is low. Launches and the settings screen both read rows through this.
+ */
+export function orderRowValues(offer: SelectionOffer, row: OrderRow, order: readonly OrderRow[], coordinator = false): Selection {
+  const offered = order.filter(candidate => {
+    if (candidate.agent !== row.agent) return false;
+    try {
+      resolveOfferedSelection(offer, candidate.values);
+      return true;
+    } catch (error) {
+      if (!(error instanceof InvalidAgentSelection || error instanceof SelectionRequired)) throw error;
+      return false;
+    }
+  });
+  const implicit = offered.find(candidate => candidate.values?.model !== undefined)?.values?.model;
+  const defaultModel = implicit !== undefined ? implicit : offer.model?.initial;
+  const model = row.values?.model !== undefined ? row.values.model : defaultModel;
+  const sameModel = offered.filter(candidate => (candidate.values?.model === undefined ? defaultModel : candidate.values.model) === model);
+  const inherited: Selection = Object.assign({}, ...sameModel.reverse().map(candidate => candidate.values));
+  const chosen: Selection = { ...(model !== undefined && { model }), ...inherited, ...row.values };
+  return coordinator ? { ...coordinatorStartValues(offer, chosen), ...chosen } : chosen;
+}
 export type ResolvedAgentSelection = {
   /** Preserve latent values even when without makes them inactive. */
   values: Selection;

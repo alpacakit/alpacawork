@@ -22,7 +22,7 @@ import {
   type ModelRuleRow,
   type ModelAvailability,
 } from '@alpacawork/contract';
-import { activeStackRows, coordinatorRow, launched, readStack, repeatedRow, savedStackRows, sharedRow, stackIssues, syncAiStacks, writeStack, type StackRowDraft } from './ai-stack-draft';
+import { activeStackRows, coordinatorRows, launched, readStack, repeatedRow, savedStackRows, sharedRows, stackIssues, syncAiStacks, writeStack, type StackRowDraft } from './ai-stack-draft';
 import type { AgentDraft } from './agent-settings-draft';
 
 const saveRefusalDetail = z.discriminatedUnion('kind', [
@@ -92,7 +92,7 @@ export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scop
   for (const [key, draft] of drafts) table.set(key, draft);
   /** An order as the screen shows it: the input's rows hold what they launch on, as the server fills it. */
   const shown = (order: OrderDraft): OrderDraft => order.key.coordinator
-    ? { ...order, rows: order.rows.map(row => coordinatorRow(row, agents)) } : order;
+    ? { ...order, rows: coordinatorRows(order.rows, agents) } : order;
   for (const [key, row] of table) if ('order' in row) table.set(key, shown(row));
   const orders = [...table.values()].filter((row): row is OrderDraft =>
     'order' in row && scopes.includes(row.key.project) && !row.order.cleared && (!!row.base?.active || drafts.has(modelRuleId(row.key))));
@@ -130,7 +130,7 @@ export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scop
   };
   /** An order as `reader` takes it: the coordinator shares the Default order, apart from its effort. */
   const takenBy = (reader: ModelOrderKey, order: OrderDraft) => reader.coordinator && !order.key.coordinator
-    ? { ...order, rows: order.rows.map(row => sharedRow(row, agents)) } : order;
+    ? { ...order, rows: sharedRows(order.rows, agents) } : order;
   /** The orders a launch reads, first to last. A coordinator order that names no AI leaves the choice to the default. */
   const sources = (key: ModelOrderKey, skipSelf = false) => stages(key)
     .flatMap(stage => find(stage, skipSelf ? key : undefined) ?? [])

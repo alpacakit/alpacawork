@@ -1,5 +1,5 @@
-import { completeAiStack, type AiStackPrefix, type Selection } from '@alpacawork/contract';
-import { InvalidAgentSelection, coordinatorStartValues, editOfferedSelection, offeredChoices, resolveOfferedSelection, sharedWithCoordinator, type SelectionOffer } from '@alpacawork/contract/agent-selection';
+import { completeAiStack, type AiStackPrefix } from '@alpacawork/contract';
+import { InvalidAgentSelection, coordinatorStartValues, editOfferedSelection, offeredChoices, orderRowValues, resolveOfferedSelection, sharedWithCoordinator, type SelectionOffer } from '@alpacawork/contract/agent-selection';
 import { agentOffer, type AgentDraft } from './agent-settings-draft';
 
 /**
@@ -91,20 +91,23 @@ export function withRowValue(row: StackRowDraft, key: string, value: string | nu
 export const withRowAgent = (agent: AgentDraft, row: StackRowDraft,
   start: (agent: AgentDraft) => Values = startValues): StackRowDraft => ({ ...row, agent: agent.name, values: start(agent) });
 /** Where the input's AI starts on `agent`: the contract's one rule (`coordinatorStartValues`), read from the agent's card. */
-export function coordinatorStart(agent: AgentDraft, explicit: Selection = {}): Values {
+export function coordinatorStart(agent: AgentDraft): Values {
   const offer = agentOffer(agent);
-  try { return offer ? coordinatorStartValues(offer, explicit) : {}; }
+  try { return offer ? coordinatorStartValues(offer) : {}; }
   catch (error) { if (error instanceof InvalidAgentSelection) return {}; throw error; }
 }
-/** A row of the input's order with what it launches on: an effort it does not name is the input's own start. */
-export function coordinatorRow(row: StackRowDraft, agents: readonly AgentDraft[]): StackRowDraft {
-  const agent = agents.find(each => each.name === row.agent);
-  const effort = agent && coordinatorStart(agent, row.values).effort;
-  return effort === undefined ? row : { ...row, values: { effort, ...row.values } };
+/** The rows of the input's order, each with the effort it launches on. */
+export function coordinatorRows(rows: readonly StackRowDraft[], agents: readonly AgentDraft[]): StackRowDraft[] {
+  return rows.map(row => {
+    const agent = agents.find(each => each.name === row.agent), offer = agent && agentOffer(agent);
+    if (!offer || refuses(offer, row.values)) return row;
+    const { effort } = orderRowValues(offer, row, rows, true);
+    return effort === undefined ? row : { ...row, values: { ...row.values, effort } };
+  });
 }
-/** A row of the Default order as the input's AI takes it: the same AI and model, from the input's own effort. */
-export const sharedRow = (row: StackRowDraft, agents: readonly AgentDraft[]): StackRowDraft =>
-  coordinatorRow({ ...row, values: sharedWithCoordinator(row.values) }, agents);
+/** The Default order as the input's AI takes it: the same AIs and models, from the input's own effort. */
+export const sharedRows = (rows: readonly StackRowDraft[], agents: readonly AgentDraft[]): StackRowDraft[] =>
+  coordinatorRows(rows.map(row => ({ ...row, values: sharedWithCoordinator(row.values) })), agents);
 /** A generated row follows the agent's defaults until the person edits the order or values of this stack. */
 function fillStack(rows: readonly StackRowDraft[], agents: readonly AgentDraft[],
   start: (agent: AgentDraft) => Values, first?: string): StackRowDraft[] {
