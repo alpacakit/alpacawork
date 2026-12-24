@@ -113,8 +113,9 @@
     overflow: visible;
   }
 
-  /* Top-to-bottom details flow: consistent 12px section padding, hairline dividers, 44px touch rows. */
-  [data-phone-details] [data-widget-right] > * + * {
+  /* Top-to-bottom details flow: consistent 12px section padding, hairline dividers, 44px touch rows. The dividers
+     are not `* + *`, for the reason at `row-lines` (styles/parts.css). */
+  [data-phone-details] [data-widget-right] > :where(:not(:first-child)) {
     border-top: 1px solid var(--line);
   }
 
