@@ -47,12 +47,15 @@ test("an opening shows the latest reply not read yet, over a request sent after 
 });
 
 test("a message drawn whole before its reply came is cut short only once the thread has come to it", () => {
-  const before = [answered(3), answered(4, { status: 'running', answer: null, answeredAt: null })];
-  const replied = learn(opening(before, 1), [answered(3), answered(4, { seen: false }), answered(5, { seen: false })], 1, before);
-  expect(replied).toMatchObject({ replies: ['turn-5'], short: ['turn-5'] });
-  const known = learn(opening(before, 1), [answered(3), answered(4, { seen: false })], 1, before);
+  const joined = answered(5, { status: 'joined', into: 'turn-4', answer: null, answeredAt: null });
+  const before = [answered(3), answered(4, { status: 'running', answer: null, answeredAt: null }), joined], now = answered(4, { seen: false });
+  // Not drawn yet, what was said is short from its first drawing, joined to it or not.
+  expect(learn(opening(before, 1), [answered(3), now, joined, answered(6, { seen: false })], 1, before)).toMatchObject({ replies: ['turn-6'], short: ['turn-6'] });
+  expect(opening([now, joined]).short).toEqual(['turn-4', 'turn-5']);
+  const known = learn(opening(before, 1), [answered(3), now, joined], 1, before);
   expect(known).toMatchObject({ replies: ['turn-4'], short: [] });
-  expect(arrive(known).short).toEqual(['turn-4']);
+  // Of what was drawn whole, only the message the thread comes to is cut, not the one out of sight over it.
+  expect(arrive(known, 'turn-5').short).toEqual(['turn-5']);
 });
 
 test("a reply that the press's own read brings is opened at without taking away what the press drew", async () => {

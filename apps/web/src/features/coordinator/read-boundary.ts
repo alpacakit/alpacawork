@@ -23,8 +23,8 @@ export function hasNewUnreadReply(next: CoordinatorConversation | null, previous
  *   under it); with none, the latest exchange.
  * - `from`: where the history folds. What the press drew stays drawn when its read brings a later reply.
  * - `replies`: the exchanges it opened at for a reply not read yet. The press itself reads them, so they are kept here.
- * - `short`: those whose message is shown cut short. One drawn whole before its reply came is cut once the thread has
- *   come to it (`arrive`).
+ * - `short`: the messages of those, by their own ids, shown cut short. One drawn whole before its reply came stays so,
+ *   and nothing out of sight moves, but for the one the thread comes to (`arrive`).
  */
 export type Opening = { id: number; from: string | null; latest: string | null; replies: readonly string[]; short: readonly string[]; waitFor: number; settled: boolean };
 function shownAt(turns: readonly CoordinatorTurn[], before: Pick<Opening, "from" | "replies">): Pick<Opening, "from" | "latest" | "replies"> {
@@ -34,21 +34,26 @@ function shownAt(turns: readonly CoordinatorTurn[], before: Pick<Opening, "from"
   return { latest, from: thread.find(turn => turn.id === before.from || turn.id === latest)?.id ?? null,
     replies: reply === undefined || before.replies.includes(reply) ? before.replies : [...before.replies, reply] };
 }
+/** What was said in the exchanges opened at: their messages and those joined to them. */
+function messagesOf(turns: readonly CoordinatorTurn[], replies: readonly string[]): string[] {
+  const { joined } = partitionTurns(turns);
+  return replies.flatMap(id => [id, ...(joined.get(id) ?? []).map(turn => turn.id)]);
+}
 /** Once the person moves in the thread, what is shown is theirs: a read still on its way neither moves nor shortens it. */
 export const stand = (taken: Opening): Opening => taken.settled || taken.latest === null ? taken : { ...taken, settled: true };
 let openings = 0;
 export function opening(turns: readonly CoordinatorTurn[], waitFor?: number): Opening {
   const shown = shownAt(turns, { from: null, replies: [] });
-  return { id: ++openings, ...shown, short: shown.replies, waitFor: waitFor ?? 0, settled: waitFor === undefined };
+  return { id: ++openings, ...shown, short: messagesOf(turns, shown.replies), waitFor: waitFor ?? 0, settled: waitFor === undefined };
 }
 /** The opening's first fresh snapshot supplies its position; later reads do not move an established opening. `before`: what was drawn until then. */
 export function learn(taken: Opening, turns: readonly CoordinatorTurn[], request: number, before: readonly CoordinatorTurn[]): Opening {
   if (taken.settled) return taken;
   const shown = shownAt(turns, taken);
-  return { ...taken, ...shown, short: shown.replies.filter(id => taken.short.includes(id) || !before.some(turn => turn.id === id)), settled: request >= taken.waitFor };
+  return { ...taken, ...shown, short: messagesOf(turns, shown.replies).filter(id => taken.short.includes(id) || !before.some(turn => turn.id === id)), settled: request >= taken.waitFor };
 }
-/** The thread stands at what it opened at: a message drawn whole until its reply came is cut short now, under the eye. */
-export const arrive = (taken: Opening): Opening => taken.short.length === taken.replies.length ? taken : { ...taken, short: taken.replies };
+/** The thread stands at `message`: drawn whole until its reply came, it is cut short now, under the eye. */
+export const arrive = (taken: Opening, message: string): Opening => taken.short.includes(message) ? taken : { ...taken, short: [...taken.short, message] };
 
 /**
  * Input only a person makes. Pointer moves are left out because browsers send them when the page changes under a

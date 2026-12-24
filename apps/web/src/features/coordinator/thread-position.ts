@@ -277,11 +277,13 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     const isReply = ({ latest, replies }: Opening) => latest !== null && replies.includes(latest);
     // An exchange is gone on to once more when its reply comes: with a request waiting, the end was shown until then.
     const targetOf = (opening: Opening) => isReply(opening) ? `reply ${opening.latest}` : opening.latest;
-    /** Once no glide is on its way to it, the thread has come to what it opened at, unless the person has moved. */
+    /** Once no glide is on its way there, the thread has come to the message whose reply it opened at, unless the person has moved. */
     const arrived = () => {
       const glide = body.getAnimations?.().find(each => each.id === 'reading-glide');
-      if (glide) void glide.finished.then(arrived, arrived);
-      else if (placing) changeOpening(arrive);
+      if (glide) { void glide.finished.then(arrived, arrived); return; }
+      const { opening } = useConversation.getState(), row = placing && opening && isReply(opening) ? rowOf(opening.latest) : null;
+      const message = row && saidIn(row).querySelector<HTMLElement>('[data-coordinator-origin]')?.dataset.coordinatorOrigin;
+      if (message) changeOpening(taken => arrive(taken, message));
     };
     const place = (opening: Opening) => {
       const row = rowOf(opening.latest), replied = row && isReply(opening) ? saidIn(row) : null, said = replied ?? lastSaid(), from = area.scrollTop;
