@@ -469,16 +469,10 @@ test('a Request names its Run only through the Run record; relation reads use th
 
 // Every launch, settle and stop takes these reads: a plan that walks `runs` makes them grow with the whole history.
 test('the reads that follow related Runs reach each one by index, never by walking every Run', t => {
-  const prepare = DatabaseSync.prototype.prepare, walked: string[] = [];
-  let explained = 0;
+  const prepare = DatabaseSync.prototype.prepare, prepared = new Set<string>();
   // A connection binds `prepare` as it opens, so the spy goes in before the store does.
   t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
-    if (sql.includes('WITH RECURSIVE') && /(FROM|JOIN) runs\b/.test(sql)) {
-      explained++;
-      // Only the growing selection itself and the roots given to it may be scanned.
-      walked.push(...prepare.call(this, 'EXPLAIN QUERY PLAN ' + sql).all().map(row => String(row.detail))
-        .filter(detail => /^SCAN (?!(s|b|selected|below|json_each)\b)/.test(detail)));
-    }
+    prepared.add(sql);
     return prepare.call(this, sql);
   });
   const store = open();
@@ -488,8 +482,14 @@ test('the reads that follow related Runs reach each one by index, never by walki
       tx.forSettle();
       stopRunsIn(store, tx, [run.id]);
     });
-    assert.equal(explained, 2);
-    assert.deepEqual(walked, []);
+    const onRuns = [...prepared].filter(sql => /\bruns\b/.test(sql));
+    assert.ok(onRuns.length);
+    assert.deepEqual(onRuns.flatMap(sql => {
+      // A plan names a table by the alias the statement gives it.
+      const names = new Set(['runs', ...Array.from(sql.matchAll(/\bruns\s+(?:AS\s+)?(\w+)/g), match => match[1]!)]);
+      return prepare.call(store.connection, 'EXPLAIN QUERY PLAN ' + sql).all().map(row => String(row.detail))
+        .filter(detail => names.has(/^SCAN (\w+)/.exec(detail)?.[1] ?? ''));
+    }), []);
   } finally { store.close(); }
 });
 
