@@ -519,13 +519,15 @@ const definitions = {
   ], { output: z.union([settingChangesViewSchema, settingChangeDetailSchema]), help: help(
     'The period lists the changes by the days their version in effect changed. It does not cut the time compared: each side is as long as ' +
     'the other, up to 7 days, and stops at the neighbouring versions, so a change reads the same numbers whatever the period. ' +
-    'The same numbers need the same --project and --scope: pass head.project and head.scope with --change.',
+    'The same numbers need the same --project and --scope: pass head.project and head.scope with --change. ' +
+    'values and others come with the first page of --change and are null on later ones.',
     'Results: check, the first verdict of a new checklist item is OK; model-rule, the request was judged adopted (a review request adopted ' +
     'means the review was accepted as work); automation, the run ended done; policy and skill (approximate), the requested task was ' +
     'accepted with no correction. Many subjects get no verdict: always read a share with noResult beside it.',
     'compared: both sides have 10 counted; difference is unclear unless Fisher\'s exact test gives p < 0.05. few: waiting, about readyInMs ' +
-    'more; before-short, after-short and slow will not reach 10. none: new, removed, reverted, not-live (saved, not in effect) or ' +
-    'unsupported (no record says which version was used).',
+    'more, estimated from the pace before the change while nothing is counted after it; before-short, after-short and slow will not ' +
+    'reach 10. none: new or removed (no version on one side: the counts of the side there is are still given), reverted, not-live ' +
+    '(saved, not in effect) or unsupported (no record says which version was used).',
     'Skills are listed per personal folder, so one edit can show a row for each. Project skills are not listed.') }),
   'analysis/trace': command('read', 'Read one task\'s timeline: lanes (the task, the tasks under it and each placement that ran), spans and ' +
     'marks in time order, the wall time split into parts that do not overlap, the time the user was waited on, and which Runs have step times',

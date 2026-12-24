@@ -153,6 +153,11 @@ export function projectsAbove(db: DatabaseSync, project: string): string[] {
     .map(row => String(row.external_id));
 }
 
+/** A project, then those above it, then null for what is global: the order in which scoped settings are looked up. */
+export function projectChain(db: DatabaseSync, project: string | null): (string | null)[] {
+  return project === null ? [null] : [project, ...projectsAbove(db, project), null];
+}
+
 function readTaskRows(db: DatabaseSync, project: string | undefined, taskIds: readonly string[] | undefined,
   content: string, parameters: readonly string[]) {
   const scope = taskIds === undefined ? scoped(project)

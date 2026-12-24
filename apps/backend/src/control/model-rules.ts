@@ -19,7 +19,7 @@ import { aiLaunchIdentity, completeRootRows, InvalidAiRow, resolveAiRow, sameAiL
 import { globalScope, allCatalogProjects, catalogProjects, catalogView } from './check-catalog-state.js';
 import { type CanReadHistory, readStoredChangeReason, recordModelRuleHistory, startChangeOperation, systemChangeReason, validateChangeReason } from './change-history-record.js';
 import { taskChecklistEvents } from './checklist-events.js';
-import { projectsAbove } from './task-store.js';
+import { projectChain } from './task-store.js';
 import { aiHolds, checkAiStart, heldAi, type AiHold } from '../runs/ai-holds.js';
 
 type SqlRow = Record<string, SQLOutputValue>;
@@ -108,6 +108,22 @@ export function activeModelVersion(latest: ModelRuleVersion | null, at: string, 
   return latest?.expiresAt && latest.createdAt <= at && latest.expiresAt > at ? latest : normalModelVersion(latest, versionOf);
 }
 
+/**
+ * The rule in effect at `at` for one work and target: the first version in effect along `projects` (a `projectChain`).
+ * `rule` reads one place's latest version at that time and its other versions; `searched` is told what each place stands at.
+ */
+export function firstActiveModelVersion(projects: readonly (string | null)[], at: string,
+  rule: (project: string | null) => { latest: ModelRuleVersion | null; versionOf: (version: number) => ModelRuleVersion | null },
+  searched?: (latest: ModelRuleVersion | null, active: ModelRuleVersion | null) => void): ModelRuleVersion | null {
+  for (const project of projects) {
+    const { latest, versionOf } = rule(project);
+    const active = activeModelVersion(latest, at, versionOf);
+    searched?.(latest, active);
+    if (active) return active;
+  }
+  return null;
+}
+
 function expectedSelectionError(error: unknown): error is Error {
   return error instanceof InvalidAiRow || error instanceof AgentUnavailable ||
     error instanceof InvalidAgentSelection || error instanceof SelectionRequired;
@@ -173,7 +189,7 @@ export class ModelRules {
     if (project === null) return [null];
     let chain = this.ancestry.get(project);
     if (!chain) {
-      chain = [project, ...projectsAbove(this.db, project), null];
+      chain = projectChain(this.db, project);
       this.ancestry.set(project, chain);
     }
     return chain;
@@ -347,13 +363,12 @@ export class ModelRules {
   }
 
   private findStage(key: OrderKey, expired: { expired: ModelRuleVersion; active: ModelRuleVersion | null }[]) {
-    for (const scope of this.chain(key.project)) {
-      const latest = this.find({ ...key, project: scope });
-      const active = this.effective(latest);
+    return firstActiveModelVersion(this.chain(key.project), this.now, project => {
+      const latest = this.find({ ...key, project });
+      return { latest, versionOf: version => this.find(latest!.key, version) };
+    }, (latest, active) => {
       if (latest?.expiresAt && latest.expiresAt <= this.now) expired.push({ expired: latest, active });
-      if (active) return active;
-    }
-    return null;
+    });
   }
 
   select(input: SolveInput) {

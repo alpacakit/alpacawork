@@ -218,7 +218,8 @@ is a change; the first conditions recorded are not.
 `analysis setting-changes` counts every kind of setting by one rule. Edits of one setting within 12 hours of the first
 are one change. The sides before and after it are equally long, at most 7 days, and end where another version of the
 same setting begins. A side shows its share from 10 counted subjects, and `higher` or `lower` is stated only when both
-sides have 10 and the difference passes a test (Fisher's exact, p below 0.05). What is counted depends on the kind:
+sides have 10 and the difference passes a test (Fisher's exact, p below 0.05). A check, automation or skill that is new
+or removed has nothing to compare with; the counts of the side it has are still given. What is counted depends on the kind:
 
 | Kind | Subject | Good result |
 | --- | --- | --- |
@@ -228,7 +229,7 @@ sides have 10 and the difference passes a test (Fisher's exact, p below 0.05). W
 | Policy, skill | A task you requested in its project, or one that used the skill | Accepted with no correction |
 
 Policy and skill results are marked `approximate`: much besides that one setting decides whether a task is accepted.
-`others` lists the other settings changed in the same time. `--scope self` leaves out nested projects; a Task Run
+`others` lists the other settings whose version in effect changed in the same time. `--scope self` leaves out nested projects; a Task Run
 always reads its own project alone, so a person gets the same numbers with `--project` and `--scope self`. The change
 ids of the list are what `--change` takes. `--period`, `--from` and `--to` pick changes by when the version in effect
 changed, not the time each side covers.

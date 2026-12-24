@@ -43,13 +43,13 @@ function reading(db: DatabaseSync, over: Partial<SettingRead> = {}): SettingRead
 function counts(read: SettingRead, kind: SettingKind, name: (ref: any) => string = ref => ref.task) {
   const source = settingSources.find(each => each.kind === kind)!, opened = source.open(read);
   const records = opened.timelines.flatMap(timeline => settingRecords(source, timeline));
-  const subjects = [...opened.subjects(new Set(opened.timelines.map(timeline => timeline.target.id)), 0)];
+  const subjects = [...opened.subjects(new Set(opened.timelines.map(timeline => timeline.target.id)), { from: 0, to: NOW })];
   const of = (target: string) => subjects.filter(subject => subject.target === target);
   return {
     records, of,
     change(id: string) {
       const record = records.find(each => each.points.some(point => point.id === id))!;
-      const measured = measureChange(record, of(record.timeline.target.id), NOW);
+      const measured = measureChange(record, of(record.timeline.target.id), NOW, run => !read.conditions(run));
       return { record, comparison: measured.comparison,
         placed: measured.placed.map(each => `${name(each.subject.ref)} ${each.side} ${each.bin}`).sort() };
     },
@@ -163,12 +163,23 @@ test('a model rule counts the requests it could apply to, by the version their R
   modelRequest(db, project, 'no-rule', day(8), { work: 'W5' }, by(null, 'a', { source: 'root' }), ['a'], 'adopted');
   modelRequest(db, project, 'named-with-no-rule', day(8), { work: 'W5' }, by(null, 'b', { named: true }), ['b'], 'adopted');
 
+  // With no Run, or a verdict naming a Run that is not there, no candidate tells which version was used.
+  modelRequest(db, project, 'unrun', day(21), { work: 'W5' },
+    [{ version: null, model: 'b', source: 'request' }, { version: changedWork, model: 'a' }], [], null);
+  modelRequest(db, project, 'judged-gone', day(21), { work: 'W5' }, by(changedWork, 'a'), ['a'], null);
+  insert(db, 'result_decisions', { id: 'decision-gone', task_id: 'T1', source_id: 'gone', at: day(22), origin: 'standalone',
+    actor_kind: 'user', subject_request_id: 'judged-gone', subject_run_id: 999, code: 'adopted', aspects: '[]' });
+
   const rules = counts(reading(db), 'model-rule', ref => ref.request);
   assert.deepEqual(rules.change(`model-rule:${work}`).placed.filter(each => each.includes('no-rule')),
     ['named-with-no-rule before bypassed', 'no-rule before counted']);
   assert.deepEqual(rules.change(`model-rule:${changedCheck}`).placed, ['one-after after counted', 'one-before before counted']);
-  assert.deepEqual(rules.change(`model-rule:${changedWork}`).placed, ['child-work after counted', 'named after bypassed',
-    'one-after after bypassed', 'one-before before bypassed', 'other-check before counted', 'two-candidates after unresolved']);
+  assert.deepEqual(rules.change(`model-rule:${changedWork}`).placed, ['child-work after counted', 'judged-gone after unresolved',
+    'named after bypassed', 'one-after after bypassed', 'one-before before bypassed', 'other-check before counted',
+    'two-candidates after unresolved', 'unrun after unresolved']);
+  // A request whose task has since moved to a project that is not counted is not read.
+  const moved = reading(db, { nodes: new Map([['T1', { project: 'P9' }]]) as SettingRead['nodes'], allows: id => id !== 'P9' });
+  assert.deepEqual(counts(moved, 'model-rule', ref => ref.request).change(`model-rule:${changedWork}`).placed, []);
 });
 
 test('a model rule stands at its own version until it expires or is removed, then at the rule above', t => {
@@ -214,6 +225,22 @@ test('saving an automation changes nothing until it is enabled', t => {
   assert.equal(automations.change('automation:A1:5').record.row, 'not-live');
 });
 
+test('a save that enables itself keeps the save\'s and the activation\'s own reason and history entry', t => {
+  const { db } = workspace(t);
+  insert(db, 'automations', { id: 'automation', number: 1, name: 'Nightly', latest_digest: 'b', revision: 4 });
+  for (const [revision, kind, digest, at] of [[1, 'created', 'a', day(1)], [2, 'enabled', 'a', day(1)],
+    [3, 'saved', 'b', day(10)], [4, 'enabled', 'b', day(10)]] as const)
+    insert(db, 'automation_changes', { automation_id: 'automation', revision, kind, actor: 'human', digest, at });
+  const entry = (action: string, reason: number) => insert(db, 'change_history',
+    { at: Date.parse(day(10)), kind: 'automation', target_id: 'A1', title: 'Nightly', action, after_version_id: reason,
+      reason_id: reason });
+  const activated = entry('activated', 2), saved = entry('updated', 1);
+
+  const points = counts(reading(db), 'automation').change('automation:A1:4').record.points;
+  assert.deepEqual(points.map(point => [point.id, point.history, point.reasonId]),
+    [['automation:A1:3', saved, 1], ['automation:A1:4', activated, 2]]);
+});
+
 test('a skill changes when its readable content does, and only its own folder\'s use is counted', t => {
   const { db } = workspace(t);
   const folder = '/home/someone/.agents/skills';
@@ -230,6 +257,7 @@ test('a skill changes when its readable content does, and only its own folder\'s
   run('R2', day(16), null);
   run('R3', day(17), 'first');
   run('R4', day(20), 'second');
+  run('R7', day(19), null);
   run('R5', day(22), 'second', 'theirs');
   run('R6', day(23), undefined, 'theirs', '/home/someone/.claude/skills');
   // R9 has no conditions record; its transcript still tells that it used the skill.
@@ -246,6 +274,25 @@ test('a skill changes when its readable content does, and only its own folder\'s
   assert.deepEqual(skills.records.map(record => record.id), [`skill:.agents/skills:ask@${Date.parse(day(20))}`]);
   assert.deepEqual(skills.change(skills.records[0]!.id).placed,
     ['after after counted', 'before before counted', 'partly-unrecorded after unresolved', 'two-contents after unresolved']);
+  // The last Run that read the earlier content, not a later one that could not read it.
+  assert.equal(skills.records[0]!.points[0]!.lastSeenBefore, Date.parse(day(17)));
+});
+
+test('a skill that returns after it was gone is seen again once it can be read', t => {
+  const { db } = workspace(t);
+  const conditions = new Map<string, RunConditions>();
+  const launches = ['first', undefined, null, 'second'].map((digest, index) => {
+    const id = `R${index + 1}`, items = digest === undefined ? [] : [{ name: 'ask', digest }];
+    conditions.set(id, { skills: [{ scope: 'personal', folder: '/home/someone/.agents/skills', items }],
+      instructions: [], version: '1' } as unknown as RunConditions);
+    return { id, task: 'T1', agent: 'codex', model: null, effort: null, started: Date.parse(day(index + 1)), live: false };
+  }) as unknown as SettingRead['launches'];
+
+  const skills = counts(reading(db, { launches, conditions: id => conditions.get(id) ?? null }), 'skill');
+  const points = skills.records.flatMap(record => record.points).sort((a, b) => a.at - b.at);
+  assert.deepEqual(points.map(point => [point.action, point.at, point.lastSeenBefore]), [
+    ['removed', Date.parse(day(2)), Date.parse(day(1))], ['created', Date.parse(day(4)), Date.parse(day(2))],
+  ]);
 });
 
 test('an owner\'s Run reads the same numbers as a person reading its project alone, and nothing outside it', async t => {
@@ -262,7 +309,7 @@ test('an owner\'s Run reads the same numbers as a person reading its project alo
   const first = checkEvent(db, project, 'K1', 'added', definition('Green'), ago(20));
   const changed = insert(db, 'check_catalog_events', { project_task_id: uuidOf(db, project), entry: 'K1', kind: 'changed',
     definition: JSON.stringify(definition('Green twice')), at: ago(10), actor: '{"kind":"human"}', source_task_id: uuidOf(db, other) });
-  checkEvent(db, beside, 'K2', 'added', definition('Green'), ago(20));
+  const theirs = checkEvent(db, beside, 'K2', 'added', definition('Green'), ago(20));
   checkItem(db, own, 1, ago(12), 'ok', { check: 'K1', revision: first });
   checkItem(db, own, 2, ago(8), 'ng', { check: 'K1', revision: changed });
   checkItem(db, lower, 1, ago(8), 'ok', { check: 'K1', revision: changed });
@@ -273,6 +320,23 @@ test('an owner\'s Run reads the same numbers as a person reading its project alo
     content: '{"prefix":[],"exclude":[],"preferTo":[]}', state: 'normal', origin: 'user', change_id: 'beside', created_at: ago(10) });
   insert(db, 'automations', { id: 'automation', number: 1, project_task_id: uuidOf(db, beside), name: 'Theirs', latest_digest: 'a', revision: 1 });
   insert(db, 'automation_changes', { automation_id: 'automation', revision: 1, kind: 'created', actor: 'human', digest: 'a', at: ago(10) });
+  // A global automation run here that called AI for this project and for the one beside.
+  insert(db, 'automations', { id: 'global', number: 2, name: 'Everywhere', latest_digest: 'b', revision: 2 });
+  for (const [revision, kind, digest, at] of [[1, 'created', 'a', ago(20)], [2, 'enabled', 'a', ago(20)],
+    [3, 'enabled', 'b', ago(10)]] as const)
+    insert(db, 'automation_changes', { automation_id: 'global', revision, kind, actor: 'human', digest, at });
+  insert(db, 'automation_runs', { automation_id: 'global', number: 1, digest: 'a', activation_revision: 2, mode: 'live',
+    trigger_kind: 'schedule', trigger_ref: 'x', state: 'done', at: ago(12), last_at: ago(12), finished_at: ago(12),
+    project_task_id: uuidOf(db, project) });
+  for (const [id, projectId] of [[101, project], [102, beside]] as const) insert(db, 'runs', { id, record: JSON.stringify({
+    id: `R${id}`, role: 'automation', task: null, state: 'succeeded', automation: { kind: 'agent', operationId: `op-${id}`,
+      automationId: 'A2', runNumber: 1, previewId: null, projectId, deadlineAt: ago(12) } }) });
+  // One reason for the change of this project's check and of one beside it.
+  const operation = insert(db, 'change_operations', { actor: '{"kind":"human"}', at: Date.parse(ago(10)), kind: 'edit' });
+  const reason = insert(db, 'change_reasons', { operation_id: operation, source: 'user', body: 'Both were too loose' });
+  for (const [target, place, seq] of [['K1', project, changed], ['K2', beside, theirs]] as const) insert(db, 'change_history',
+    { at: Date.parse(ago(10)), kind: 'check', target_id: target, project: place, title: target, action: 'updated',
+      task: other, after_check_seq: seq, reason_id: reason });
 
   const reader = new AnalysisReader(root, Date.now());
   t.after(() => reader.close());
@@ -284,14 +348,25 @@ test('an owner\'s Run reads the same numbers as a person reading its project alo
     changes: view.changes.map(({ id, during, comparison, others }) => ({ id, during, comparison, others })) });
   assert.deepEqual(numbers(asRun), numbers(asPerson));
   // Besides the global rules every workspace starts with, only the project's own check changes are listed.
-  const mine = asRun.changes.filter(change => change.target.project !== null);
+  const mine = asRun.changes.filter(change => change.kind === 'check');
   assert.deepEqual(mine.map(change => change.id), [`check:${changed}`, `check:${first}`]);
   const change = mine[0]!;
   assert.equal(change.comparison.state === 'none' || [change.comparison.before.counted, change.comparison.after.counted].join(), '1,1');
   assert.equal(change.edits[0]!.task, null);
   assert.equal(asPerson.changes.find(each => each.id === change.id)!.edits[0]!.task, other);
+  assert.equal(change.edits[0]!.reason.status, 'restricted');
+  assert.equal(asPerson.changes.find(each => each.id === change.id)!.edits[0]!.reason.status, 'recorded');
+  for (const [input, caller] of [[{ change: 'automation:A2:3' }, run], [{ project, scope: 'self', change: 'automation:A2:3' }, person]] as const) {
+    const called = await reader.settingChanges(input, caller);
+    assert.ok('subjects' in called);
+    assert.deepEqual(called.subjects.map(subject => subject.runs), [['R101']]);
+  }
   const detail = await reader.settingChanges({ change: `check:${changed}` }, run);
   assert.ok('subjects' in detail && detail.subjects.every(subject => 'task' in subject.ref && subject.ref.task === own));
+  const opening = await reader.settingChanges({ change: `check:${changed}`, limit: 1 }, run);
+  assert.ok('cursor' in opening && opening.cursor && 'values' in opening && opening.values && opening.others);
+  const next = await reader.settingChanges({ change: `check:${changed}`, limit: 1, cursor: opening.cursor }, run);
+  assert.ok('values' in next && next.values === null && next.others === null && next.subjects.length === 1);
   await assert.rejects(async () => reader.settingChanges({ scope: 'subtree' }, run), /own project/);
   await assert.rejects(async () => reader.settingChanges({ change: 'check:999' }, run), /does not exist/);
 });

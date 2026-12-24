@@ -33,6 +33,18 @@ export function taskChecklistEvents(db: DatabaseSync, task: string, item?: numbe
     ${item === undefined ? '' : 'AND e.item=?'} ORDER BY e.seq`).all(task, ...item === undefined ? [] : [item]).map(eventOf);
 }
 
+/** The events of the items named, of many Tasks at once, by the Task's record ID. */
+export function eventsOfItems(db: DatabaseSync, items: readonly (readonly [uuid: string, item: number])[]): Map<string, ChecklistEvent[]> {
+  const found = new Map<string, ChecklistEvent[]>();
+  for (const row of db.prepare(`SELECT e.* FROM json_each(?) w CROSS JOIN checklist_events e
+      ON e.task_id=json_extract(w.value,'$[0]') AND e.item=json_extract(w.value,'$[1]') ORDER BY e.seq`).all(JSON.stringify(items))) {
+    const uuid = String(row.task_id), events = found.get(uuid);
+    if (events) events.push(eventOf(row));
+    else found.set(uuid, [eventOf(row)]);
+  }
+  return found;
+}
+
 export function checklistItems(events: readonly ChecklistEvent[]): ChecklistItem[] {
   return foldChecklist(events).items;
 }

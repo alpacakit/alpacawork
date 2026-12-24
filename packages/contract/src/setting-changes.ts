@@ -28,7 +28,7 @@ const editSchema = z.strictObject({
   id: z.string(), at: instant,
   /** recorded: when it was saved or enabled. first-seen: when the first Run under the new content started (a skill). */
   atBasis: z.enum(['recorded', 'first-seen']),
-  /** With first-seen, when the last Run under the earlier content started: the edit was made between the two. */
+  /** With first-seen, when the last Run that showed what was there before started: the edit was made between the two. */
   lastSeenBefore: instant.nullable(),
   action: z.enum(['created', 'updated', 'activated', 'removed', 'restored']),
   /** Whether this edit changed the version in effect; saving an automation alone does not. */
@@ -60,7 +60,7 @@ const sideSchema = z.strictObject({
   noResult: count,
   /** A more specific choice took precedence, so this setting did not apply. */
   bypassed: count,
-  /** Of those counted, how many have a Run without a conditions record; null for a kind that has no Runs. */
+  /** Of those counted that rest on a Run, how many have one with no conditions record; null when none rests on a Run. */
   unconfirmed: count.nullable(),
 });
 
@@ -78,7 +78,10 @@ const comparisonSchema = z.union([
   /** `readyInMs`: about how long until both sides reach 10 at the pace so far. */
   z.strictObject({ state: z.literal('few'), cause: z.literal('waiting'), readyInMs: count, ...compared }),
   z.strictObject({ state: z.literal('few'), cause: z.enum(['before-short', 'after-short', 'slow']), ...compared }),
-  z.strictObject({ state: z.literal('none'), cause: z.enum(['new', 'removed', 'reverted', 'not-live', 'unsupported']) }),
+  /** A first version or a removal where subjects exist only with the setting: the one side there is, compared with nothing. */
+  z.strictObject({ state: z.literal('none'), cause: z.literal('new'), window: windowSchema, before: z.null(), after: sideSchema }),
+  z.strictObject({ state: z.literal('none'), cause: z.literal('removed'), window: windowSchema, before: sideSchema, after: z.null() }),
+  z.strictObject({ state: z.literal('none'), cause: z.enum(['reverted', 'not-live', 'unsupported']) }),
 ]);
 
 export const settingChangeSchema = z.strictObject({
@@ -125,10 +128,11 @@ export const settingChangesViewSchema = z.strictObject({
 export const settingChangeDetailSchema = z.strictObject({
   head: analysisHeadSchema.pick({ timeZone: true, project: true }).extend(generated),
   change: settingChangeSchema,
-  /** What each edit changed; null where no change history entry holds it. */
-  values: z.array(z.strictObject({ edit: z.string(), changes: z.array(historyValueSchema).nullable() })),
+  /** What each edit changed; a `changes` of null where no change history entry holds it. Null after the first page. */
+  values: z.array(z.strictObject({ edit: z.string(), changes: z.array(historyValueSchema).nullable() })).nullable(),
+  /** The changes `change.others` counts, with when their version changed. Null after the first page. */
   others: z.array(z.strictObject({ id: changeId, kind: settingKindSchema, title: z.string(), at: instant,
-    when: z.enum(['before', 'during', 'after']) })),
+    when: z.enum(['before', 'during', 'after']) })).nullable(),
   subjects: z.array(subjectSchema), total: count, cursor: z.string().nullable(),
 });
 
