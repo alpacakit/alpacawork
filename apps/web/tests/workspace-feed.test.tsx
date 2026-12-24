@@ -159,7 +159,9 @@ test("a dropped stream keeps retrying every 30 seconds after the ladder and rese
   const delays: unknown[] = [];
   for (let attempt = 0; attempt < 8; attempt++) {
     act(() => { delays.push(options().onerror(new Error("stream dropped"))); });
-    expect(useConnection.getState().state).toBe("reconnecting");
+    // Said in a task of its own: a page being left never runs it, so nothing is drawn for the stream it cuts.
+    if (attempt === 0) expect(useConnection.getState()).toMatchObject({ state: "live", failures: 0 });
+    await waitFor(() => expect(useConnection.getState()).toMatchObject({ state: "reconnecting", failures: attempt + 1 }));
   }
   expect(delays).toEqual([1000, 2000, 4000, 8000, 15000, 30000, 30000, 30000]);
   expect(useConnection.getState().failures).toBe(8);
@@ -177,7 +179,7 @@ test.each([
   vi.useFakeTimers();
   let recover = false;
   const { current, opens } = mount(() => recover ? eventStream() : failure());
-  await act(async () => {});
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
   expect(useConnection.getState().lastReceivedAt).toBeUndefined();
   expect(useConnection.getState().state).toBe("reconnecting");
   for (const delay of [1000, 2000, 4000, 8000, 15000, 30000, 30000]) {
@@ -216,6 +218,7 @@ test.each(["manual", "online", "visible"])("%s reconnects immediately, cancels t
       document.dispatchEvent(new Event("visibilitychange"));
     }
   });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
   expect(old.options.signal.aborted).toBe(true);
   expect(subscriptions()).toBe(2);
   expect(opens()).toBe(2);
@@ -255,7 +258,7 @@ test.each(["visibilitychange", "pageshow", "resume"])("%s starts a new foregroun
   const old = current()!;
   act(() => old.send(snapshotData()));
   act(() => old.options.onerror(new Error("suspended stream")));
-  expect(useConnection.getState().failures).toBe(1);
+  await waitFor(() => expect(useConnection.getState().failures).toBe(1));
   let next: Options | undefined;
   fetchEventSource.mockImplementation((_url: string, options: Options) => { next = options; return new Promise<void>(() => {}); });
   const visible = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
@@ -327,7 +330,7 @@ test("a failed feed back on the page recovers once, and a read that failed after
   const stop = onBackInReach(() => recoveries++);
   // The stream failed before the page came back.
   act(() => current()!.options.onerror(new Error("suspended stream")));
-  expect(useConnection.getState()).toMatchObject({ state: "reconnecting", offline: true });
+  await waitFor(() => expect(useConnection.getState()).toMatchObject({ state: "reconnecting", offline: true }));
   let next: Options | undefined;
   fetchEventSource.mockImplementation((_url: string, options: Options) => { next = options; return new Promise<void>(() => {}); });
   vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
