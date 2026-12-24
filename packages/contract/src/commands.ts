@@ -599,6 +599,7 @@ const definitions = {
   'automation/run/list': command('read', 'Read runs newest first, optionally by project, automation or task', automationProgramInputs.runs,
     [automationId, taskId, automationUnder, { ...text('ids', 'Comma-separated automation IDs'), apiOnly: true },
       { ...text('taskTree', 'Runs started by, or that made or asked, this task or a task below it'), apiOnly: true },
+      { ...number('perAutomation', 'The latest runs of each automation up to this many, instead of a page; skipped runs come after the others'), apiOnly: true },
       number('limit', 'Maximum runs (default 50, maximum 200)'), number('before', 'Run numbers below this number in one automation'),
       text('cursor', 'Cursor from the previous page')],
     { output: automationProgramRunsViewSchema }),

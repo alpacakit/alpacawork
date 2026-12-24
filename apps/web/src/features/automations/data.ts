@@ -14,6 +14,7 @@ import { workspaceWriteBasis } from "@/data/connection";
 import { INPUT_EVENTS } from "@/data/presence";
 import { checkDirectIntent, sendDirectIntent } from "@/data/direct-write";
 import { intentKey, useCheckShownHere, useWriteIntentStore } from "@/data/write-intent";
+import { startsOnTasksOf } from "@/domain/automations";
 import { useTask, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { isAgentView } from "@/lib/agent-view";
 import { useWorkspaceSelector } from "@/data/workspace-store";
@@ -21,7 +22,7 @@ import type { Task } from "@/data/types";
 import { useChangeHistorySummary, type ChangeHistoryScope } from "@/features/change-history/data";
 import { useViewStore } from "@/state/view-store";
 import { listRowFromAutomation, toAutomation, toPreview, toRunDetail, toRunSummary } from "./adapt";
-import type { Automation, AutomationList, Run } from "./shape";
+import type { Automation, AutomationList, ListedAutomation, Run } from "./shape";
 import {
   madeTasksKey,
   useAutomation,
@@ -131,22 +132,57 @@ export function useAllRuns(project: string | null, ids: readonly string[] | null
   return { data: selection === "" ? [] : query.data, error: query.error, refetch: query.refetch };
 }
 
-/** The latest runs that started from, made or asked a task or the tasks below it, newest first. */
-export function useTaskTreeRuns(task: string) {
+/** The runs that say what an automation did: a skipped one counts only where nothing else ran. */
+const ranOrSkipped = (runs: readonly Run[]) => {
+  const ran = runs.filter(run => run.state !== "skipped");
+  return ran.length ? ran : runs;
+};
+
+/** The latest runs of each automation (or of one), up to `each`; with `taskTree`, those that started from, made or asked that task or the tasks below it. */
+function useLatestRuns({ taskTree, automation, each, enabled = true }: { taskTree: string | null; automation?: string; each: number; enabled?: boolean }) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
   const made = useMadeTasks(null);
+  const selection = new URLSearchParams({ ...taskTree && { taskTree }, ...automation && { automation }, perAutomation: String(each) }).toString();
   return useQuery<Run[]>({
-    queryKey: ["automation-runs", root, "task-tree", task, version, made], enabled: !!root, staleTime: Infinity,
-    placeholderData: (previous, query) => query?.queryKey[3] === task ? previous : undefined,
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/list")}?${new URLSearchParams({ taskTree: task, limit: String(RUNS_SHOWN) })}`,
-      automationProgramRunsViewSchema, signal).then(answer => answer.runs.map(run => toRunSummary(run.automationId, run))),
+    queryKey: ["automation-runs", root, "latest", selection, version, made], enabled: !!root && enabled, staleTime: Infinity,
+    placeholderData: (previous, query) => query?.queryKey[3] === selection ? previous : undefined,
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/list")}?${selection}`, automationProgramRunsViewSchema, signal)
+      .then(answer => answer.runs.map(run => toRunSummary(run.automationId, run))),
   });
 }
 
-/** How many runs `useTaskTreeRuns` found; undefined until read, and where there may be more. */
-export function useTaskRunCount(task: string): number | undefined {
-  const { data } = useTaskTreeRuns(task);
-  return data && data.length < RUNS_SHOWN ? data.length : undefined;
+/** An automation with its latest runs, and whether it has older ones. */
+export type AutomationRuns = { automation: ListedAutomation; runs: readonly Run[]; more: boolean };
+const LATEST_SHOWN = 3;
+
+/**
+ * The automations that belong with a task: what happens on its project's tasks starts them, or they ran on it or a task
+ * below it. With `all`, every automation. The one that ran last comes first.
+ */
+export function useTaskAutomations(task: string, all = false) {
+  const list = useAutomationList();
+  // One more than the line about older runs would take the place of, and one that says there are any.
+  const latest = useLatestRuns({ taskTree: all ? null : task, each: LATEST_SHOWN + 2 });
+  const project = useTask(task)?.projectId ?? null;
+  const rows = useMemo(() => {
+    if (!list.data || !latest.data) return undefined;
+    const byAutomation = new Map<string, Run[]>();
+    for (const run of latest.data) byAutomation.set(run.automationId, [...byAutomation.get(run.automationId) ?? [], run]);
+    const lastAt = (id: string) => Date.parse(byAutomation.get(id)?.[0]?.at ?? "") || 0;
+    return list.data.automations.filter(item => all || byAutomation.has(item.id) || startsOnTasksOf(item, project))
+      .sort((a, b) => lastAt(b.id) - lastAt(a.id) || Number(b.enabled) - Number(a.enabled))
+      .map((automation): AutomationRuns => {
+        const runs = ranOrSkipped(byAutomation.get(automation.id) ?? []), more = runs.length > LATEST_SHOWN + 1;
+        return { automation, runs: more ? runs.slice(0, LATEST_SHOWN) : runs, more };
+      });
+  }, [list.data, latest.data, all, project]);
+  return { rows, error: list.error ?? latest.error, retry: () => Promise.all([list, latest].filter(read => read.error).map(read => read.refetch())) };
+}
+
+/** An automation's runs past the latest few, read when a person asks for them. */
+export function useOlderRuns(automation: string, taskTree: string | null, enabled: boolean) {
+  const { data, error, refetch } = useLatestRuns({ taskTree, automation, each: RUNS_SHOWN, enabled });
+  return { data: data && ranOrSkipped(data), error, refetch };
 }
 
 /** One run in full (what arrived, its operations, its report, the end of its output), read when a person opens it. */

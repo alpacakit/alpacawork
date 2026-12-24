@@ -82,21 +82,6 @@ test("the run tab shows the task's run in three steps and opens the automation f
   expect(useViewStore.getState().selected).toBeNull();
 });
 
-test("without a run on the task the tab shows the automation summary", async () => {
-  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
-  const one = automation({ id: "A1", name: "Register reusable guidance", project: null, latest: taskEventVersion(), live: taskEventVersion() });
-  seedAutomations(data, listOf([one]));
-  queryClient.setQueryData(["automation-task-runs", data.info.root, "T1", data.info.automationsVersion], []);
-  const view = render(
-    <TestWorkspace data={data}>
-      <AutomationRunStage taskId="T1" automationId="A1" />
-    </TestWorkspace>,
-  );
-  await waitFor(() => expect(view.container.querySelector("[data-run-overview]")).toBeTruthy());
-  expect(view.container.querySelector("[data-run-overview]")?.textContent).toContain("Registers reusable guidance as a task");
-  expect(view.container.querySelector("[data-run-open-details]")).toBeTruthy();
-});
-
 test("an explicit runNumber outside the task's triggered runs (such as madeBy) still loads its detail", async () => {
   const data = screenData(tree({ tasks: [dto({ id: "T2" })] }));
   const one = automation({ id: "A1", name: "Register reusable guidance", project: null, latest: taskEventVersion(), live: taskEventVersion() });

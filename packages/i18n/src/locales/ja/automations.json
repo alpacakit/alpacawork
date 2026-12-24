@@ -382,7 +382,6 @@
     "dayRunning_other": "実行中 {{count}}",
     "dayStopped_other": "停止 {{count}}",
     "filterCount_other": "{{label}} {{count}}",
-    "emptyTask": "このタスクと配下で動いた自動化はありません",
     "details": "実行の詳細"
   },
   "schedule": {
@@ -702,5 +701,11 @@
     "emptyRun": "この回が作ったタスクの変更はありません",
     "emptySettings": "設定の変更はありません",
     "ofRun_other": "この回の変更 {{count}}件"
+  },
+  "taskTab": {
+    "empty": "このタスクと配下に関わる自動化はありません",
+    "showAll": "すべての自動化を表示",
+    "notRun": "未実行",
+    "older": "以前の実行を表示"
   }
 }

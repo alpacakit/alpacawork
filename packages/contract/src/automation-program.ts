@@ -1530,10 +1530,12 @@ export const automationProgramInputs = {
   runs: z.strictObject({ automation: automationIdSchema.optional(), task: taskIdSchema.optional(), under: project.optional(),
     taskTree: taskIdSchema.optional(),
     ids: z.string().max(16_384).regex(/^A[1-9]\d{0,8}(,A[1-9]\d{0,8})*$/).optional(),
-    limit: z.coerce.number().int().min(1).max(200).optional(),
+    limit: z.coerce.number().int().min(1).max(200).optional(), perAutomation: z.coerce.number().int().min(1).max(200).optional(),
     before: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(), cursor: runCursor.optional() })
     .refine(input => input.before === undefined || input.automation !== undefined && input.cursor === undefined,
-      'Use before only with one automation and without a cursor'),
+      'Use before only with one automation and without a cursor')
+    .refine(input => input.perAutomation === undefined || input.limit === undefined && input.before === undefined && input.cursor === undefined,
+      'Use perAutomation without a page'),
   operate: z.strictObject({
     operation: z.enum(Object.keys(automationOperations) as [keyof typeof automationOperations, ...Array<keyof typeof automationOperations>]),
     input: jsonInput,
