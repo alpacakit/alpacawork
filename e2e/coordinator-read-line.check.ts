@@ -72,6 +72,43 @@ async function fold(page: Page) {
   await expect(page.locator('[data-coordinator-panel]')).toHaveCount(0);
 }
 
+test('opening on an unread reply shows it under a long message, which opens in place', async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await seed(page, runtime, 1);
+  await readUpTo(page, runtime, 1);
+  await send(page, runtime, `markdown-answer ${'A long request that fills the screen by itself. '.repeat(60)}`);
+  await answered(page, runtime, 2);
+  await openCoordinator(page); await settleMotion(page);
+  const row = page.locator(`[data-coordinator-message="${(await turnsOf(page, runtime)).at(-1)!.id}"]`);
+  await expect(row.locator('[data-ask-answer]')).toBeInViewport();
+  const words = row.locator('[data-sent-message]'), top = (await words.boundingBox())!.y;
+  await row.locator('[data-message-whole]').click(); await settleMotion(page);
+  await expect(row.locator('[data-ask-answer]')).not.toBeInViewport();
+  expect(Math.abs((await words.boundingBox())!.y - top)).toBeLessThan(2);
+});
+
+test('a reply that the opening read brings is gone on to, with what the press drew still there', async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await seed(page, runtime, 2, [2]);
+  await readUpTo(page, runtime, 1);
+  const pressed = page.locator(`[data-coordinator-message="${(await turnsOf(page, runtime)).at(-1)!.id}"]`);
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/coordinator', async route => { await held; await route.continue(); });
+  try {
+    await openCoordinator(page); await settleMotion(page);
+    await expect(pressed.locator('[data-sent-message]')).toBeInViewport();
+    await pressed.evaluate(element => { (window as unknown as { pressed: Element }).pressed = element; });
+    await send(page, runtime, `answer-from:${join(runtime.root, 'long-answer.md')}`);
+    await answered(page, runtime, 3);
+    release();
+    const arrived = page.locator(`[data-coordinator-message="${(await turnsOf(page, runtime)).at(-1)!.id}"]`);
+    await expect(arrived.locator('[data-sent-message]')).toBeInViewport({ ratio: 1 });
+    await expect(arrived.getByText('This is a long answer.')).toBeInViewport();
+    expect(await pressed.evaluate(element => element === (window as unknown as { pressed: Element }).pressed)).toBe(true);
+  } finally { release(); }
+});
+
 // useThreadPosition has one owner for both widths; a phone's finger reading is in the 390px case below.
 test('reading during a delayed opening refresh keeps its position', async ({ page, runtime }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 });

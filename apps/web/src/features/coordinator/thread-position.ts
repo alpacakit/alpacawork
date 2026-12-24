@@ -5,6 +5,7 @@ import { glideReading, reducedMotion } from '@/lib/motion';
 import { layoutTop } from '@/lib/reading-scroll';
 import { sizeObserver } from '@/lib/surface';
 import { useConversation } from './coordinator';
+import type { Opening } from './read-boundary';
 
 const rows = '[data-earlier], [data-coordinator-message]';
 /** Space over the latest words at the opening target. */
@@ -45,16 +46,17 @@ export function scrollThreadTo(thread: HTMLElement, target: HTMLElement, options
 }
 
 /**
- * One owner for the shown conversation's position: an opening is placed once, a send asks for the end, and otherwise
- * the visible block stays put (or the end follows growth). An opening starts at the last thing said,
- * at its first drawing, and growth does not take it to the end until the person moves. Neither a late GET nor an
+ * One owner for the shown conversation's position: an opening is placed at its first drawing, a send asks for the end,
+ * and otherwise the visible block stays put (or the end follows growth). An opening starts at what was said last, or at
+ * what its unread reply answers; when its own read brings a later exchange to open at, it glides on there unless the
+ * person has moved. Growth does not take it to the end until the person moves. Neither a late GET nor an
  * image acquiring its height can restore an old position.
  */
 export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, active: boolean, surface: Window | boolean,
   local: readonly { id: string }[]) {
   const scope = useConversation(state => `${state.root}/${state.conversation?.id ?? ''}`);
-  // One opening is one placement: a later snapshot or history toggle does not place it again.
-  const openingId = useConversation(state => state.opening?.id);
+  // One opening is placed for each exchange it opens at: any other snapshot or a history toggle does not place it again.
+  const openingId = useConversation(state => state.opening?.id), openingAt = useConversation(state => state.opening?.latest);
   const localNow = useRef(local);
   localNow.current = local;
   const owner = useRef<Position | null>(null);
@@ -62,6 +64,8 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     const area = body.closest<HTMLElement>('[data-card-scroll]');
     if (!active || !area) return;
     let pending = true, following = false, stayOnQuestion = false;
+    // The exchange the opening was last placed at.
+    let placedAt: string | null = null;
     let localIds = new Set(localNow.current.map(turn => turn.id));
     let rememberedTop = area.scrollTop;
     let rememberedHeight = area.scrollHeight, rememberedRoom = area.clientHeight, rememberedWidth = area.clientWidth;
@@ -131,11 +135,12 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     const movedByReader = () => area.scrollTop !== rememberedTop && !held();
     // Held there, only where it stands is new; what is read and whether it follows are kept.
     const noteHeld = () => { rememberedTop = area.scrollTop; rememberedHeight = extent(); rememberedRoom = area.clientHeight; rememberedWidth = area.clientWidth; markAway(); };
-    // The last thing the person said: an opening puts it at the top, and following the end goes no further than that,
-    // so an answer that comes in long is read from its start, under what it answers.
+    // What was said last in a row, or in the thread. An opening puts it at the top, and following the end goes no further
+    // than the thread's, so an answer that comes in long is read from its start, under what it answers.
+    const saidIn = (row: HTMLElement) => [...row.querySelectorAll<HTMLElement>('[data-coordinator-said]')].at(-1) ?? row;
     const lastSaid = () => {
       const last = [...body.querySelectorAll<HTMLElement>('[data-coordinator-turn], [data-coordinator-local]')].at(-1);
-      return last && ([...last.querySelectorAll<HTMLElement>('[data-coordinator-said]')].at(-1) ?? last);
+      return last && saidIn(last);
     };
     const saidAtTop = (said: HTMLElement) => topIn(said) - headHeight() - OVER_MESSAGE;
     const followTop = () => { const said = lastSaid(); return Math.min(area.scrollHeight, said ? saidAtTop(said) : area.scrollHeight); };
@@ -189,6 +194,9 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       if (pending) return;
       // Explicit reply jumps, focus, and native scrolling can precede their scroll event. They choose a new anchor.
       if (movedByReader()) { forgoIfUp(area.scrollTop < rememberedTop); remember(); return; }
+      // The opening's own read brought a later exchange to open at, and it is drawn now.
+      const { opening } = useConversation.getState();
+      if (stayOnQuestion && opening && opening.latest !== placedAt && rowOf(opening.latest)) { place(opening); return; }
       // A pane made shorter (the input grown under it, the keyboard up) is cut from its foot: with the end in sight, the
       // line at the foot stays there, whatever is otherwise held at the top.
       const cut = rememberedRoom - area.clientHeight;
@@ -254,8 +262,9 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       area.scrollTo({ top: area.scrollHeight, behavior: smooth && !reducedMotion() ? 'smooth' : 'instant' });
       remember();
     };
-    const place = () => {
-      const said = lastSaid();
+    const rowOf = (id: string | null) => id === null ? null : body.querySelector<HTMLElement>(`[data-coordinator-message="${CSS.escape(id)}"]`);
+    const place = ({ latest, replies }: Opening) => {
+      const row = rowOf(latest), said = row && replies.includes(latest!) ? saidIn(row) : lastSaid(), from = area.scrollTop;
       // As far as it goes: a last exchange too short to reach the top stops at the thread's end, with no room added.
       if (body.querySelector('[data-coordinator-waiting]')) {
         stayOnQuestion = false;
@@ -264,6 +273,9 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
         stayOnQuestion = true;
         area.scrollTo({ top: saidAtTop(said) });
       } else area.scrollTo({ top: 0 });
+      // Only from an exchange already shown: the first one stands where it is.
+      if (placedAt !== null) glideReading(body, area.scrollTop - from, 'in-out');
+      placedAt = row ? latest : null;
       remember();
     };
     const update = () => {
@@ -276,9 +288,8 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       if (sentHere) {
         end();
       } else if (pending && state.opening) {
-        // Each opening is placed once, at its first drawing.
         pending = false;
-        place();
+        place(state.opening);
       } else settle();
     };
     const scrolled = () => {
@@ -357,5 +368,5 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     };
   }, [body, host, active, surface, openingId, scope]);
   // DOM and size observers own content movement. Parent geometry commits do not move the thread.
-  useLayoutEffect(() => { owner.current?.update(); }, [body, host, active, surface, scope, local, openingId]);
+  useLayoutEffect(() => { owner.current?.update(); }, [body, host, active, surface, scope, local, openingId, openingAt]);
 }

@@ -72,6 +72,8 @@
     },
     "exchangeFold": "收起",
     "exchangeOpen": "展开",
+    "messageWhole": "查看全文",
+    "messageShort": "收起全文",
     "expand": "打开对话",
     "failed": "未能收到回复：{{reason}}",
     "filesCount_other": "{{count}} 个附件",

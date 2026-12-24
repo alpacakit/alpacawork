@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/components/ui/copy-button";
 import { makeRoomForWords, wordsFade } from "@/lib/motion";
 import { textClip } from "@/lib/clipboard";
+import { watchCut } from "@/lib/words-cut";
 import { InlineDisclosureMark, SwapBody, type SwapBodyHandle } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { HelpTip } from "@/components/ui/tip";
@@ -27,7 +28,7 @@ import { ReplyLabel } from './ReplyLabel';
 import { messageTime } from './message-time';
 import { replyInDraft } from './editor/draft';
 import { useReplyNavigationOwner } from './reply-navigation';
-import { keepThreadPosition } from './thread-position';
+import { holdThreadPosition, keepThreadPosition } from './thread-position';
 import { Button } from '@/components/ui/button';
 import { MessageDelivery } from "./MessageDelivery";
 import { LINE_ACTION } from "./delivery-presentation";
@@ -55,15 +56,21 @@ function MessageHead({ turn, mark, more }: { turn: SentTurn; mark?: ReactNode; m
   </div>;
 }
 
-/** One message sent, in full. */
-function Message({ turn, open, skills, mark, fold }: { turn: SentTurn; open: OpenMessageImages; skills: readonly { name: string }[]; mark?: ReactNode; fold?: ReactNode }) {
+/** One message sent, in full. `brief`: over a reply come to be read, its first three lines, and a press for the rest. */
+function Message({ turn, open, skills, mark, fold, brief }: { turn: SentTurn; open: OpenMessageImages; skills: readonly { name: string }[]; mark?: ReactNode; fold?: ReactNode; brief: boolean }) {
+  const { t } = useTranslation("ui");
   const parts = useMessageParts(turn.ask, skills, turn);
   const copy = useMessageCopy(parts);
+  const [whole, setWhole] = useState(false), [cut, setCut] = useState(false);
+  const words = useRef<HTMLParagraphElement>(null), short = brief && !whole;
+  useEffect(() => { if (short && words.current) return watchCut(words.current, setCut); }, [short]);
   return <div data-coordinator-said className="mt-type-block first:mt-0">
     <MessageHead turn={turn} mark={mark} more={fold} />
     {/* Your words stand on the app's ground. */}
     <div data-coordinator-origin={turn.id} data-held={copy.held || undefined} className={cn("w-fit max-w-full rounded-control bg-well px-3 py-2", HELD)}>
-      {(turn.ask || turn.replyTo) && <p {...copy.props} data-sent-message className="m-0 whitespace-pre-wrap">{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} /></p>}
+      {(turn.ask || turn.replyTo) && <p {...copy.props} ref={words} data-sent-message className={cn("m-0 whitespace-pre-wrap", short && "line-clamp-3")}>{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} /></p>}
+      {brief && cut && <Button variant="ref" size="note" data-message-whole aria-expanded={whole} className="px-0"
+        onClick={() => { if (words.current) holdThreadPosition(words.current); setWhole(!whole); }}>{t(whole ? "coordinatorCard.messageShort" : "coordinatorCard.messageWhole")}</Button>}
       {!!turn.attachments.length && <div className={turn.ask ? "mt-1.5" : undefined}><MessageFiles turn={turn} open={open} /></div>}
     </div>
   </div>;
@@ -84,11 +91,11 @@ const AnswerBody = memo(function AnswerBody({ id, answer, answerFiles, filesExpi
  * changes: from the press until the answer, the reply place says where the message is (MessageDelivery), then answers.
  */
 const EXCHANGE = "exchange", NONE: readonly SentTurn[] = [];
-function Exchange({ turn, open, skills, joined, mark, fold, reply }: { turn: SentTurn; open: OpenMessageImages; skills: readonly { name: string }[];
-  joined: readonly SentTurn[]; mark: ReactNode; fold?: ReactNode; reply: ReactNode }) {
+function Exchange({ turn, open, skills, joined, mark, fold, reply, brief = false }: { turn: SentTurn; open: OpenMessageImages; skills: readonly { name: string }[];
+  joined: readonly SentTurn[]; mark: ReactNode; fold?: ReactNode; reply: ReactNode; brief?: boolean }) {
   return <>
-    <Message turn={turn} open={open} skills={skills} mark={mark} fold={fold} />
-    {joined.map(item => <Message key={item.id} turn={item} open={open} skills={skills} />)}
+    <Message turn={turn} open={open} skills={skills} mark={mark} fold={fold} brief={brief} />
+    {joined.map(item => <Message key={item.id} turn={item} open={open} skills={skills} brief={brief} />)}
     <div data-coordinator-reply className="mt-type-block">{reply}</div>
   </>;
 }
@@ -314,21 +321,27 @@ function useTurnOver() {
  * conversation's usage does. One component for both, so a message sent from here keeps its row when serve takes it.
  */
 const NONE_TURNS: readonly CoordinatorTurn[] = [], NO_SKILLS: readonly { name: string }[] = [], NO_RESETS: readonly CoordinatorReset[] = [];
-const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined, skills, retry, toggle, viewer, handoff = null }: {
+const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined, skills, retry, toggle, viewer, handoff = null, brief = false, drawn }: {
   /** Serve's turn, or (`local`) a message sent from here that serve has not shown yet. */
   served?: CoordinatorTurn; local?: LocalTurn; waiting: boolean; open: boolean;
   /** Where its words went (handoff.ts). */
   handoff?: Handoff;
+  /** The opening came to its reply, so a long message over it is cut short (Message). */
+  brief?: boolean;
+  /** Whether the conversation had been drawn before this row: only a row new in it rises. */
+  drawn: RefObject<boolean>;
   joined: readonly CoordinatorTurn[]; skills: readonly { name: string }[]; retry: (turn: CoordinatorTurn) => void;
   toggle: (id: string, open: boolean) => void; viewer: OpenMessageImages; clock?: string }) {
   const { t, i18n } = useTranslation("ui");
   const { row, body, turned, turnOver } = useTurnOver();
+  const [rises] = useState(() => drawn.current);
+  const place = cn("relative border-b border-line pl-(--gutter) last:border-b-0", rises && "animate-rise");
   // Both forms of a row, and a press's own row and serve's that takes it, stand in the same box.
   const framed = (content: ReactNode) => <SwapBody ref={body} turn={turned}><div ref={row} className="py-3">{content}</div></SwapBody>;
   if (local) {
     const turn = local;
     // The same request key survives admission; recoverable refused words have their own identity.
-      return <li data-action-focus-place tabIndex={-1} data-coordinator-local={turn.stage} data-coordinator-waiting={waiting ? turn.id : undefined} data-coordinator-message={turn.id} className="relative animate-rise border-b border-line pl-(--gutter) last:border-b-0">
+      return <li data-action-focus-place tabIndex={-1} data-coordinator-local={turn.stage} data-coordinator-waiting={waiting ? turn.id : undefined} data-coordinator-message={turn.id} className={place}>
         {framed(<Exchange key={EXCHANGE} turn={turn} open={viewer} skills={skills} joined={NONE}
           mark={<TimelineMark kind={turn.stage === "refused" ? "error" : "request"} tone={turn.stage === "refused" ? "error" : "quiet"} />}
           reply={<MessageDelivery turn={turn} local={turn} />} />)}
@@ -345,8 +358,8 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
       onClick={() => press(!open)} className="-my-[calc((--spacing(7)-1lh)/2)] ml-auto flex h-7 flex-none items-center self-center rounded-control px-2 text-xs text-muted underline decoration-line underline-offset-3 hover:bg-hover hover:text-ink hover:decoration-ink narrow:-my-[calc((--spacing(10)-1lh)/2)] narrow:h-10">
       <span>{t(open ? "coordinatorCard.exchangeFold" : "coordinatorCard.exchangeOpen")}<InlineDisclosureMark open={open} /></span></button>;
     return <li data-action-focus-place tabIndex={-1} data-coordinator-turn={turn.status} data-coordinator-waiting={turn.waiting ? turn.id : undefined} data-coordinator-message={turn.id} data-exchange={open ? "open" : "folded"}
-      className="relative animate-rise border-b border-line pl-(--gutter) last:border-b-0">
-      {framed(open ? <Exchange key={EXCHANGE} turn={turn} open={viewer} skills={skills} joined={joined} mark={mark} fold={turn.waiting ? undefined : button}
+      className={place}>
+      {framed(open ? <Exchange key={EXCHANGE} turn={turn} open={viewer} skills={skills} joined={joined} mark={mark} brief={brief} fold={turn.waiting ? undefined : button}
         reply={<Reply turn={turn} joined={joined} retry={retry} handoff={handoff} />} />
       : <div className="cursor-pointer" onClick={event => {
         // A press opens it, on a slip that reached no Task too; a press on what it holds (a task's label, a handed slip and
@@ -427,9 +440,11 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
   }, [joinedTo, handed]);
   // The store's opening (coordinator.ts owns when it is taken); drawn outside one, as an opening of what is here would be.
   const opened = taken ?? opening(work);
-  // History folds at the opening's latest exchange; read facts never change this boundary.
-  const start = Math.max(0, work.findIndex(turn => turn.id === opened.latest));
+  // Read facts never change where the history folds.
+  const start = Math.max(0, work.findIndex(turn => turn.id === opened.from));
   const thread = useRef<HTMLOListElement>(null);
+  const drawn = useRef(false);
+  useEffect(() => { if (empty || work.length || shown.tail.length) drawn.current = true; }, [empty, work.length, shown.tail.length]);
   // One function for every row's press, so a row is not drawn again for a new one.
   const toggle = useCallback((id: string, open: boolean) => {
     if (thread.current) keepThreadPosition(thread.current);
@@ -476,9 +491,9 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
   }, [earlier.resets, served.resets, turns, work, shown.tail]);
   const resetLines = (id: string | null) => resets.get(id)?.map(reset => <ResetLine key={reset.id} reset={reset} />) ?? null;
   const tailStart = work.length;
-  // Folded, the history is counted as it opens: the turns of the snapshot before its latest exchange and those before
+  // Folded, the history is counted as it opens: the turns of the snapshot before the fold and those before
   // it that the screen keeps (earlier.reach).
-  const count = Math.max(0, shown.thread.findIndex(turn => turn.id === opened.latest)) + earlier.reach;
+  const count = Math.max(0, shown.thread.findIndex(turn => turn.id === opened.from)) + earlier.reach;
   const entrance = count > 0 && !earlierOpen && <EarlierRow count={count} beyond={earlier.beyond} reveal={() => toggle(EARLIER, true)} />;
   const rows = [...work.map(turn => ({ kind: 'server' as const, turn })), ...shown.tail].map((row, at) => {
     // Lines of a reset stand before the message it started with; one with none yet, before what is still on its way.
@@ -487,11 +502,11 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
   });
   function drawRow(row: { kind: 'server'; turn: CoordinatorTurn } | (typeof shown.tail)[number], at: number) {
     if (row.kind === 'local')
-      return <ThreadRow local={row.turn} waiting={shown.localWaiting.includes(row.turn)} open joined={NONE_TURNS} skills={skills} retry={retry} toggle={toggle} viewer={viewer.open} clock={clock} />;
+      return <ThreadRow drawn={drawn} local={row.turn} waiting={shown.localWaiting.includes(row.turn)} open joined={NONE_TURNS} skills={skills} retry={retry} toggle={toggle} viewer={viewer.open} clock={clock} />;
     // Hidden history has no row yet: build its labels and messages only when it is opened.
     if (at < start && !earlierOpen) return null;
     const turn = row.turn;
-    return <ThreadRow served={turn} waiting={!!turn.waiting} open={turn.waiting || (hand.get(turn.id) ?? at >= start)} joined={joinedTo.get(turn.id) ?? NONE_TURNS}
+    return <ThreadRow drawn={drawn} brief={at >= start && turn.status === "succeeded" && opened.replies.includes(turn.id)} served={turn} waiting={!!turn.waiting} open={turn.waiting || (hand.get(turn.id) ?? at >= start)} joined={joinedTo.get(turn.id) ?? NONE_TURNS}
       skills={skills} retry={retry} toggle={toggle} viewer={viewer.open} clock={clock} handoff={handed.get(turn.id) ?? null} />;
   }
   // The rail runs through each turn's gutter, its 1px line from 7px in (--rail, its left edge), so it stays on whole

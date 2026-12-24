@@ -74,6 +74,8 @@
     },
     "exchangeFold": "Recolher",
     "exchangeOpen": "Expandir",
+    "messageWhole": "Ver texto completo",
+    "messageShort": "Ocultar texto completo",
     "expand": "Abrir a conversa",
     "failed": "Não foi possível receber uma resposta: {{reason}}",
     "filesCount_one": "{{count}} anexo",

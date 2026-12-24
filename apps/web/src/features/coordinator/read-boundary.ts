@@ -16,17 +16,29 @@ export function hasNewUnreadReply(next: CoordinatorConversation | null, previous
   return next.turns.some(turn => isUnread(turn) && before.get(turn.id) !== turn.answeredAt);
 }
 
-/** Presentation only: an opening anchors the latest exchange without re-folding it when new replies arrive. */
-let openings = 0;
-export function opening(turns: readonly CoordinatorTurn[], waitFor?: number) {
-  return { id: ++openings, latest: partitionTurns(turns).thread.at(-1)?.id ?? null,
-    waitFor: waitFor ?? 0, settled: waitFor === undefined };
+/**
+ * Presentation only: what one opening of the conversation shows. It is taken at the press from what the page holds, and
+ * learns from the press's own read; what comes after that leaves it as it is.
+ * - `latest`: the exchange it opens at. With a reply not read yet, the latest answered one (a request sent after it is
+ *   under it); with none, the latest exchange.
+ * - `from`: where the history folds. What the press drew stays drawn when its read brings a later reply.
+ * - `replies`: the exchanges it opened at for a reply not read yet. The press itself reads them, so they are kept here.
+ */
+export type Opening = { id: number; from: string | null; latest: string | null; replies: readonly string[]; waitFor: number; settled: boolean };
+function shownAt(turns: readonly CoordinatorTurn[], before: Pick<Opening, "from" | "replies">): Pick<Opening, "from" | "latest" | "replies"> {
+  const thread = partitionTurns(turns).thread;
+  const reply = before.replies.length || thread.some(isUnread) ? thread.filter(hasAnswer).at(-1)?.id : undefined;
+  const latest = reply ?? thread.at(-1)?.id ?? null;
+  return { latest, from: thread.find(turn => turn.id === before.from || turn.id === latest)?.id ?? null,
+    replies: reply === undefined || before.replies.includes(reply) ? before.replies : [...before.replies, reply] };
 }
-export type Opening = ReturnType<typeof opening>;
+let openings = 0;
+export function opening(turns: readonly CoordinatorTurn[], waitFor?: number): Opening {
+  return { id: ++openings, ...shownAt(turns, { from: null, replies: [] }), waitFor: waitFor ?? 0, settled: waitFor === undefined };
+}
 /** The opening's first fresh snapshot supplies its position; later reads do not move an established opening. */
 export function learn(taken: Opening, turns: readonly CoordinatorTurn[], request: number): Opening {
-  return taken.settled ? taken : { ...taken, latest: partitionTurns(turns).thread.at(-1)?.id ?? null,
-    settled: request >= taken.waitFor };
+  return taken.settled ? taken : { ...taken, ...shownAt(turns, taken), settled: request >= taken.waitFor };
 }
 
 /**

@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { TestCoordinatorCard } from "./coordinator-card-fixture";
 import { useConversation } from "../src/features/coordinator/coordinator";
-import { allRead, opening } from "../src/features/coordinator/read-boundary";
+import { allRead, learn, opening } from "../src/features/coordinator/read-boundary";
 import type { CoordinatorConversation, CoordinatorTurn } from "../src/data/coordinator";
 import { TestWorkspace, screenData } from "./fixtures";
 
@@ -34,6 +34,25 @@ test("presentation chooses the latest sent exchange, excluding waiting and joine
     answered(3, { status: 'queued', waiting: true, answeredAt: null }), answered(4, { status: 'joined' })];
   expect(opening(turns).latest).toBe('turn-2');
   expect(allRead(conversation(turns))).toBe(false);
+});
+
+test("an opening shows the latest reply not read yet, over a request sent after it, and still does once the press has read it", () => {
+  const working = answered(5, { status: 'running', answer: null, answeredAt: null, seen: false });
+  const pressed = opening([answered(3), answered(4), working], 1);
+  expect(pressed).toMatchObject({ latest: 'turn-4', from: 'turn-4', replies: ['turn-4'] });
+  expect(learn(pressed, [answered(3), answered(4, { seen: true }), working], 1)).toMatchObject({ latest: 'turn-4', from: 'turn-4', settled: true });
+  expect(opening([answered(3), answered(4, { seen: true }), working])).toMatchObject({ latest: 'turn-5', replies: [] });
+});
+
+test("a reply that the press's own read brings is opened at without taking away what the press drew", async () => {
+  const before = [answered(3), answered(4)];
+  show(before);
+  const drawn = document.querySelector('[data-coordinator-message="turn-4"]')!;
+  const pressed = opening(before, 1), after = [...before, answered(5)];
+  act(() => setConversationState({ conversation: conversation(after), opening: learn({ ...pressed, id: useConversation.getState().opening!.id }, after, 1) }));
+  expect(useConversation.getState().opening).toMatchObject({ latest: 'turn-5', from: 'turn-4' });
+  expect(document.querySelector('[data-coordinator-message="turn-4"]')).toBe(drawn);
+  expect(shape()).toBe('Eoo');
 });
 
 test("opening reads folded history without unfolding it; its entrance counts messages, read or not", async () => {
