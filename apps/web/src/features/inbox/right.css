@@ -52,19 +52,21 @@
     margin-inline-end: calc((--spacing(3) - var(--control)) / 2);
   }
 
-  /* What a folded card's heading says besides: its room opens and closes as the card folds. */
+  /* What a folded card's heading says besides: its room opens and closes as the card folds, its words standing only
+     while the body, which says the same, is out of sight. */
   [data-widget-brief] {
     display: grid;
     grid-template-columns: 0fr;
     min-width: 0;
     margin-inline-start: calc(-1 * --spacing(4));
     opacity: 0;
-    transition: margin var(--motion-base) var(--ease-out), grid-template-columns var(--motion-base) var(--ease-out), opacity var(--motion-base) var(--ease-out);
+    transition: margin var(--motion-base) var(--ease-out), grid-template-columns var(--motion-base) var(--ease-out), opacity var(--motion-fast) var(--ease-out);
   }
   [data-widget-brief][data-shown] {
     grid-template-columns: 1fr;
     margin-inline-start: calc(-1 * --spacing(2));
     opacity: 1;
+    transition-delay: 0s, 0s, var(--motion-base);
   }
   [data-widget-brief] > * {
     gap: --spacing(2);

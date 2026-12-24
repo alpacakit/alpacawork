@@ -950,8 +950,10 @@ const FamilyWidgetCard = memo(function FamilyWidgetCard({
   );
 });
 
-/** The Markdown marks that open a line; the glance runs the lines together, where they would read as stray signs. */
+/** A text at a glance runs its lines together: headings would read as stray words there, and the marks that open a line as stray signs. */
+const HEADING_LINE = /^\s*#+\s.*$/gm;
 const BLOCK_MARK = /^\s*(?:#+|[-*>])\s+/gm;
+const glanceOf = (text: string) => (text.replace(HEADING_LINE, "").trim() || text).replace(BLOCK_MARK, "");
 
 const ContextWidgetCard = memo(function ContextWidgetCard({ taskId, detail, policy, card, label, phone }: { taskId: string; detail: TaskDetail | undefined; policy?: string; card: Widget; label: string; phone?: boolean }) {
   if (phone) {
@@ -970,7 +972,7 @@ const ContextWidgetCard = memo(function ContextWidgetCard({ taskId, detail, poli
   const about = [detail?.values.values.goal, detail?.values.context, policy].find((text): text is string => typeof text === "string" && !!text.trim());
   return (
     <DeskCard taskId={taskId} card={card} label={label}>
-      {about && <p dir="auto" className="m-0 line-clamp-2 wrap-anywhere text-sm text-muted">{about.replace(BLOCK_MARK, "")}</p>}
+      {about && <p dir="auto" className="m-0 line-clamp-2 wrap-anywhere text-sm text-muted">{glanceOf(about)}</p>}
     </DeskCard>
   );
 });
@@ -1234,7 +1236,7 @@ function SummaryCard({ taskId, card, label, arrived }: { taskId: string; card: W
   const news = [...card.rows, ...card.rest, ...card.folded].filter((item) => arrived(card.key, item.key));
   const checks = card.key === "checklist";
   // The commits have a count of their own on their line, which the heading's would contradict.
-  const count = checks ? card.brief && t("inbox.right.ok", { n: card.brief.value }) : card.key === "changes" ? undefined : card.count;
+  const count = checks ? (card.rows.length ? card.brief && t("inbox.right.ok", { n: card.brief.value }) : t("inbox.widgets.empty")) : card.key === "changes" ? undefined : card.count;
   return (
     <DeskCard taskId={taskId} card={card} label={label} count={count} ng={card.brief?.ng}
       fresh={news.length > 0} unlisted={news.some(({ key }) => !lines.some(({ item }) => item.key === key))}
