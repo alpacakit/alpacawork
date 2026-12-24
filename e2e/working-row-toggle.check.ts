@@ -192,6 +192,28 @@ runningRunsTest('the Working card does not vanish at once when its Run ends afte
     'the card is still drawn while the report is on its way up').toBeGreaterThan(0);
 });
 
+runningRunsTest('the rows under one that leaves the Working card move up into its place rather than jump', async ({ page, runtime, scene }) => {
+  await page.goto(`${runtime.origin}/?agent=1&task=${scene.busy}`);
+  const member = page.locator(`li[data-working-row] [data-working-run="${scene.busyMember}"]`);
+  await expect(member).toBeVisible();
+  // Past the list's initial settling period, in which a change is drawn without moving.
+  await page.waitForTimeout(1200);
+  const probe = await member.evaluateHandle(row => {
+    const sample = () => row.getBoundingClientRect().y - row.closest('li[data-working-row]')!.getBoundingClientRect().y;
+    const frames = [sample()];
+    let next = requestAnimationFrame(function tick() { frames.push(sample()); next = requestAnimationFrame(tick); });
+    return { stop: () => { cancelAnimationFrame(next); return frames; } };
+  });
+  // The owner's row is the first of the card.
+  await scene.end(scene.busyRun);
+  await expect(page.locator(`[data-working-run="${scene.busyRun}"]`)).toHaveCount(0);
+  await settleMotion(page, member, true);
+  const frames = await probe.evaluate(seen => seen.stop());
+  const from = frames[0]!, to = frames.at(-1)!;
+  expect(from - to, 'the member\'s row moves up into the owner\'s place').toBeGreaterThan(40);
+  expect(frames.filter(y => y < from - 5 && y > to + 5).length, 'it is drawn on the way there').toBeGreaterThan(0);
+});
+
 runningRunsTest('a live Work row header never overlaps its owner/agent with its live status at phone widths', async ({ page, runtime, scene }) => {
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });

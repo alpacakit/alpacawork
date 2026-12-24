@@ -1180,30 +1180,64 @@ export function growChart(chart: Element | null) {
 /**
  * A short list's rows (`data-moving-row`) when what it lists changes (`keys`): a new one fades in where it lands, coming
  * down the shift into it as a History row does (useListMotion), and the rest glide from where they were. Where they
- * were is read as the change is drawn, so a row opened or folded since moves nothing.
+ * were is read as the change is drawn, so a row opened or folded since moves nothing. With `folds`, a row that has gone
+ * stays drawn where it stood and folds away as the rows under it close up into its place, and a new one taking its
+ * place is uncovered by that fold rather than faded in over it. That picture stands on the ground around the list
+ * (`data-motion-ground`, positioned), which the list emptying or moving does not cut or carry it with.
  */
-export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string) {
-  const drawn = useRef<string | null>(null), before = useRef<Map<string, number> | null>(null);
-  // Within the list, which may move whole in the same change: that is not its rows' move.
-  const tops = () => {
+export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string, folds = false) {
+  const drawn = useRef<string | null>(null), before = useRef<Map<string, RowSpot> | null>(null);
+  // Within the list, which may move whole in the same change: that is not its rows' move. A row folded shut is not seen.
+  const spots = () => {
     const root = list.current, top = root ? layoutTop(root) : 0;
-    return new Map([...root?.querySelectorAll<HTMLElement>(":scope > [data-moving-row]") ?? []].map(row => [row.dataset.movingRow!, layoutTop(row) - top]));
+    const ground = folds ? root?.closest<HTMLElement>("[data-motion-ground]") ?? root : null;
+    // One folded shut inside the list; the list itself standing in something inert still moves its rows.
+    const shut = (row: Element) => { const inert = row.closest("[inert]"); return !!inert && root!.contains(inert); };
+    return new Map([...root?.querySelectorAll<HTMLElement>("[data-moving-row]") ?? []].filter(row => !shut(row)).map(row => {
+      const at = layoutTop(row), { height, width, left } = row.getBoundingClientRect();
+      const stands = ground ? { on: ground, top: at - layoutTop(ground), left: left - ground.getBoundingClientRect().left, width } : null;
+      return [row.dataset.movingRow!, { row, top: at - top, height, stands }];
+    }));
   };
-  if (drawn.current !== null && drawn.current !== keys && !before.current) before.current = tops();
+  if (drawn.current !== null && drawn.current !== keys && !before.current) before.current = spots();
   useLayoutEffect(() => {
     const was = before.current, root = list.current;
     drawn.current = root ? keys : null;
     before.current = null;
-    if (!was?.size || !root || !canAnimate(root)) return;
-    const timing = { duration: duration("base"), easing: easing("out") }, still = reducedMotion(), rise = distance("shift");
-    const now = tops();
-    for (const row of root.querySelectorAll<HTMLElement>(":scope > [data-moving-row]")) {
-      const from = was.get(row.dataset.movingRow!), by = from === undefined ? 0 : from - now.get(row.dataset.movingRow!)!;
-      if (from === undefined) row.animate(rise ? [{ opacity: 0, transform: `translateY(${-rise}px)` }, { opacity: 1, transform: "none" }] : [{ opacity: 0 }, { opacity: 1 }], timing);
-      else if (Math.abs(by) >= 1 && !still) flipTranslateY(row, by, timing);
+    if (!was || !root || !canAnimate(root) || !was.size && !folds) return;
+    const timing = { duration: duration("base"), easing: easing(folds ? "move" : "out") }, still = reducedMotion(), rise = distance("shift");
+    const now = spots();
+    // Gone from the list, not merely folded shut.
+    const gone = folds && !still ? [...was].filter(([, spot]) => !root.contains(spot.row) && !now.has(spot.row.dataset.movingRow!)) : [];
+    for (const [, spot] of gone) foldRow(spot, timing);
+    for (const [key, spot] of now) {
+      const from = was.get(key), by = from === undefined ? 0 : from.top - spot.top;
+      if (from !== undefined) {
+        if (Math.abs(by) >= 1 && !still) flipTranslateY(spot.row, by, timing);
+        continue;
+      }
+      const over = gone.find(([, each]) => each.top < spot.top + spot.height - 1 && each.top + each.height > spot.top + 1)?.[1];
+      spot.row.animate(over ? [{ clipPath: `inset(${over.top + over.height - spot.top}px 0 0 0)` }, { clipPath: "inset(0 0 0 0)" }]
+        : rise ? [{ opacity: 0, transform: `translateY(${-rise}px)` }, { opacity: 1, transform: "none" }] : [{ opacity: 0 }, { opacity: 1 }], timing);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keys]);
+}
+type RowSpot = { row: HTMLElement; top: number; height: number; stands: { on: HTMLElement; top: number; left: number; width: number } | null };
+/** A picture of a row that has gone, where it stood, folding away. */
+function foldRow({ row, height, stands }: RowSpot, timing: KeyframeAnimationOptions) {
+  if (!stands?.on.isConnected) return;
+  const picture = pictureOf(row);
+  for (const each of [picture, ...picture.querySelectorAll("*")]) {
+    // Nothing that looks for the row, or its styles for one going on, finds the picture.
+    for (const { name } of [...each.attributes]) if (/^data-(moving|working|child|turn|live|motion|open|task)/.test(name)) each.removeAttribute(name);
+  }
+  picture.inert = true;
+  picture.setAttribute("aria-hidden", "true");
+  Object.assign(picture.style, { position: "absolute", top: `${stands.top}px`, left: `${stands.left}px`, width: `${stands.width}px`, margin: "0",
+    listStyle: "none", pointerEvents: "none" });
+  stands.on.append(picture);
+  foldAway(picture, height, timing, true).finished.then(() => picture.remove(), () => picture.remove());
 }
 
 /** How long, and by which curve, a line turns from one thing it says to the next (motion.css, Swap). */
@@ -2204,11 +2238,12 @@ type ContentDelta = { room: HTMLElement; body: HTMLElement; change: number; afte
  * surface edge (`glideSurfaceEdge`) primitives — zero `marginBottom` or per-frame layout.
  *
  * When a parent's rooms grow or balance out (`netChange >= 0`), layout commits once immediately and `useListMotion`
- * handles outer list motion on the same `base`/`move` clock. When a parent shrinks overall (`netChange < 0`), the last
+ * handles outer list motion on the same `base`/`move` clock. So it does when a parent shrinks in a change the list moves
+ * anyway (`listMoves`: an item coming or going with it). Otherwise, when a parent shrinks overall (`netChange < 0`), the last
  * shrinking room holds the shrunk delta until finish while siblings, the enclosing surface, and outer rows glide up on
  * one clock (`glideFlowAround`), then release together in the same turn so `overflow-clip` cards never crop moving rows.
  */
-function moveContentGroup(parent: HTMLElement, entries: readonly ContentDelta[]): { started: boolean; restored: number } {
+function moveContentGroup(parent: HTMLElement, entries: readonly ContentDelta[], listMoves: boolean): { started: boolean; restored: number } {
   if (reducedMotion() || !entries.length) return { started: false, restored: 0 };
   const netChange = entries.reduce((sum, entry) => sum + entry.change, 0);
   const growsSurface = netChange > 0.5 && parent.hasAttribute("data-fold-surface") && canAnimate(parent);
@@ -2216,7 +2251,7 @@ function moveContentGroup(parent: HTMLElement, entries: readonly ContentDelta[])
 
   const dur = duration("base");
   const ease = easing("move");
-  const shrink = netChange < -0.5 ? -netChange : 0;
+  const shrink = !listMoves && netChange < -0.5 ? -netChange : 0;
   const heldEntry = shrink > 0 ? [...entries].reverse().find(entry => entry.change < -0.5) ?? null : null;
   const heldRoom = heldEntry?.room ?? null;
   const fill: FillMode = shrink > 0 ? "forwards" : "none";
@@ -2357,8 +2392,8 @@ function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, 
     const going = card ? foldAway(item, spot.height, move, crossed)
       : item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" });
     // A card stays until it has folded, not only faded.
-    const gone = card ? Promise.all(item.getAnimations().map(each => each.finished)) : going.finished;
-    gone.then(() => item.remove(), () => item.remove());
+    const done = card ? Promise.all(item.getAnimations().map(each => each.finished)) : going.finished;
+    done.then(() => item.remove(), () => item.remove());
   }
 }
 /** Puts each picture on the screen where its spot is, whatever box around it `fixed` is measured from by now. */
@@ -2371,8 +2406,6 @@ function standAt(gone: ReadonlyMap<HTMLElement, Spot>, base: number) {
     if (Math.abs(dy) >= 0.5) item.style.top = `${Number.parseFloat(item.style.top) + dy}px`;
   }
 }
-/** A row of a card that folds away when it is taken out of the card (`useListMotion`). */
-const isDeparting = (node: Node): node is HTMLElement => node instanceof HTMLElement && node.matches("[data-motion-leaves]");
 /** A picture of an item that stays in the list, to be drawn where it was: a copy, without the ids the item keeps. */
 function pictureOf(item: HTMLElement): HTMLElement {
   const copy = item.cloneNode(true) as HTMLElement;
@@ -2500,8 +2533,6 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   const contentRooms = useRef(new Set<HTMLElement>()).current;
   const observedHeights = useRef(new WeakMap<Element, number>()).current;
   const observedWidths = useRef(new WeakMap<Element, number>()).current;
-  // The rows taken out of a card's live sections since those were last read, with where each stood.
-  const departed = useRef<MutationRecord[]>([]);
   const dirty = useRef<{ height: boolean; width: boolean; scroll: boolean; timer: ReturnType<typeof setTimeout> | null; frame: number; waiting: boolean }>({
     height: false, width: false, scroll: false, timer: null, frame: 0, waiting: false,
   }).current;
@@ -2597,47 +2628,12 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const records = watcher.current?.takeRecords();
     if (!records?.length) return;
     for (const record of records) {
-      noteDeparture(record);
       for (const node of record.addedNodes) {
         if (node instanceof Element) watchAdded(node);
       }
     }
   };
-  // Only a row taken away, not one redrawn in its place, and not one inside what is folded shut.
-  const noteDeparture = (record: MutationRecord) => {
-    if (!record.addedNodes.length && [...record.removedNodes].some(isDeparting)
-      && record.target instanceof Element && !record.target.closest("[inert]")) departed.current.push(record);
-  };
-  // Each row gone from a room that got shorter stays drawn where it stood, folding away as the rows under it close up.
-  const foldDeparted = (rooms: readonly HTMLElement[]) => {
-    for (const { target, previousSibling, removedNodes } of departed.current) {
-      const room = rooms.find(each => each.contains(target));
-      if (!room || !(target instanceof HTMLElement)) continue;
-      const before = previousSibling instanceof HTMLElement && previousSibling.isConnected ? previousSibling : null;
-      let top = before ? before.getBoundingClientRect().bottom : target.getBoundingClientRect().top;
-      for (const node of removedNodes) {
-        if (!isDeparting(node)) continue;
-        const picture = pictureOf(node);
-        for (const each of [picture, ...picture.querySelectorAll("*")]) {
-          // Nothing that looks for the row, or its styles for one going on, finds the picture.
-          for (const { name } of [...each.attributes]) if (/^data-(working|child|turn|live|motion|open|task)/.test(name)) each.removeAttribute(name);
-        }
-        picture.inert = true;
-        picture.setAttribute("aria-hidden", "true");
-        const around = room.getBoundingClientRect();
-        Object.assign(picture.style, { position: "absolute", top: `${top - around.top}px`, left: "0px", right: "0px",
-          margin: "0", listStyle: "none", pointerEvents: "none" });
-        room.style.position = "relative";
-        room.append(picture);
-        const { height } = picture.getBoundingClientRect();
-        top += height;
-        const going = foldAway(picture, height, { duration: duration("base"), easing: easing("move") });
-        going.finished.then(() => picture.remove(), () => picture.remove());
-      }
-    }
-  };
-
-  const readContents = (root: HTMLElement, move: boolean, scanRoot = false) => {
+  const readContents = (root: HTMLElement, move: boolean, scanRoot = false, listMoves = false) => {
     for (const room of contentRooms) {
       if (!room.isConnected) contentRooms.delete(room);
     }
@@ -2661,11 +2657,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       contents.set(body, after);
     }
     let restored = 0;
-    // Before the moves hold a room at its old height: the pictures are placed against the rooms as they are drawn now.
-    if (!reducedMotion()) foldDeparted([...byParent.values()].flat().filter(entry => entry.change < 0).map(entry => entry.room));
-    departed.current = [];
     for (const [parent, entries] of byParent) {
-      const moved = moveContentGroup(parent, entries);
+      const moved = moveContentGroup(parent, entries, listMoves);
       if (moved.started) {
         for (const entry of entries) entry.after.moving = movingHeights(entry.body);
       }
@@ -3194,7 +3187,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     if (!root) { forget(); return; }
     if (watchesDrawing) {
       drainRecords();
-      readContents(root, !!spots.current && canAnimate(root), !contentRooms.size);
+      readContents(root, !!spots.current && canAnimate(root), !contentRooms.size, true);
     }
     changed(root);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3221,7 +3214,6 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       let addedItems = false, removedItems = false, outsideItem = false, insideContent = false;
       const redrawn = new Set<HTMLElement>();
       for (const record of records) {
-        noteDeparture(record);
         for (const node of record.addedNodes) {
           if (!(node instanceof Element)) continue;
           watchAdded(node);
@@ -3234,9 +3226,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         if (!item || !root.contains(item)) outsideItem = true;
         else redrawn.add(item);
       }
-      if (insideContent) readContents(root, canAnimate(root));
-      // The pictures of what left are no change to plan for.
-      observer.takeRecords();
+      if (insideContent) readContents(root, canAnimate(root), false, addedItems || removedItems || outsideItem);
       if (addedItems) { changed(root); return; }
       if (!spots.current) return;
       if (performance.now() - drawnAt.current < SETTLING_MS) { markDirty(root, "height"); return; }
@@ -3310,7 +3300,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         }
         const hasExternalResize = resizedItems.some(({ item, height }) => itemContentResized(item, height) ?? false);
         if (hasExternalResize) {
-          readContents(root, canAnimate(root));
+          readContents(root, canAnimate(root), false, true);
           changed(root);
           return;
         }

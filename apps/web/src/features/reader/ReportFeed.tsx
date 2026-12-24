@@ -1964,13 +1964,13 @@ const WorkingCard = memo(function WorkingCard({ task, liveTurn, liveWorkingTurn,
     {/* Clipped to its corners, so a row lit at its top or foot keeps them: its mark stands outside it, on the li.
         Its frame is an outline, drawn over its rows and taking no room, so the mark keeps its line. */}
     <div ref={live.box} data-turn-work={turn?.turnKey} data-motion-ground data-fold-surface="" onClickCapture={held} className={`relative overflow-clip rounded-control bg-history-turn-wait [--card-ground:var(--history-turn-wait)] outline-1 -outline-offset-1 outline-work-line [--line-over:1px] ${GROUND_ROOM} ${GUTTER}`}>
-    <WorkingSection>{runs.map((run, at) => <WorkingLead key={run.id} run={run} live={live} task={task} onFollow={onFollow} mark={at === 0} />)}</WorkingSection>
-    <WorkingSection>{first && <ul data-motion-leaves data-working-below={work.length} className={`m-0 list-none p-0 ${lead ? "border-t border-line" : ""}`}>
-      <li key={first.id} data-motion-leaves><ChildWorkLine item={first} onFollow={onFollow} /></li>
+    <WorkingSection rows={runs.map(run => run.id).join()}>{runs.map((run, at) => <WorkingLead key={run.id} run={run} live={live} task={task} onFollow={onFollow} mark={at === 0} />)}</WorkingSection>
+    <WorkingSection rows={[...work.map(item => item.id), more.length > 0 ? "more" : ""].join()}>{first && <ul data-working-below={work.length} className={`m-0 list-none p-0 ${lead ? "border-t border-line" : ""}`}>
+      <li key={first.id} data-moving-row={first.id}><ChildWorkLine item={first} onFollow={onFollow} /></li>
       {more.length > 0 && <li><DisclosureBody open={unfolded}><ul className="m-0 list-none p-0">
-        {more.map(item => <li key={item.id} data-motion-leaves className="border-t border-line"><ChildWorkLine item={item} onFollow={onFollow} /></li>)}
+        {more.map(item => <li key={item.id} data-moving-row={item.id} className="border-t border-line"><ChildWorkLine item={item} onFollow={onFollow} /></li>)}
       </ul></DisclosureBody></li>}
-      {more.length > 0 && <li className="border-t border-line"><MoreRow data-working-more open={unfolded} onToggle={() => unfold(!unfolded)}>
+      {more.length > 0 && <li data-moving-row="more" className="border-t border-line"><MoreRow data-working-more open={unfolded} onToggle={() => unfold(!unfolded)}>
         {unfolded ? t("reportFeed.childWorking.fold") : t("reportFeed.childWorking.others", { count: hidden })}</MoreRow></li>}
     </ul>}</WorkingSection>
     {showChecks && <WorkingTurnChecks turnKey={key} turnNumber={head?.number ?? null} from={head?.from ?? null} to={head?.to ?? null} onSelectItem={(id, seq) => openInboxCheck(task.id, id, seq)} />}
@@ -2053,7 +2053,7 @@ function WorkingLead({ run, live, task, onFollow, mark }: { run: LiveRunDTO; liv
       <AgentLabel data-working-model label={model} agent={run.agent} />
     </span>
   </div>;
-  return <div data-live-person data-motion-leaves data-turn-seat={key} data-working-here={mark || undefined} data-working-person={run.placementId} data-working-run={run.id}
+  return <div data-live-person data-moving-row={run.id} data-turn-seat={key} data-working-here={mark || undefined} data-working-person={run.placementId} data-working-run={run.id}
     onClick={opens ? event => {
       // A pointer's press anywhere on the row opens it, but not on a press or link of its own, nor when it ends a selection.
       if (!(event.target as Element).closest("button, a") && window.getSelection()?.isCollapsed !== false) toggle(event.currentTarget);
