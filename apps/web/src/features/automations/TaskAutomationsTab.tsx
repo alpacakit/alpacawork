@@ -91,7 +91,7 @@ function Group({ task, all, open, onUnfold, automation, runs, more }: Automation
       <RunLine key={run.number} run={run} onOpen={() => openInboxAutomationRun(task, automation.id, run.number)} />)}</ul>}
     {more && !(open && older.data) && (older.error
       ? <ReadFailure what={t("runs.failed")} error={older.error} retry={() => older.refetch()} />
-      : <Button type="button" variant="quiet" size="small" data-automation-older className="ms-4 text-muted"
+      : <Button type="button" variant="quiet" size="small" data-automation-older aria-busy={open} className="ms-4 text-muted aria-busy:opacity-38"
         onClick={() => { pressed.current = true; if (!open) onUnfold(); }}>{t("taskTab.older")}</Button>)}
   </li>;
 }
