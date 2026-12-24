@@ -35,15 +35,16 @@ function Feed({ rows }: { rows: string[] }) {
     </li>)}</ol></div>;
 }
 
+const entry = (target: Element, isIntersecting: boolean) =>
+  ({ target, isIntersecting, boundingClientRect: { height: 40 } } as IntersectionObserverEntry);
 const row = (name: string) => document.querySelector(`[data-row="${name}"]`)!;
 const see = (names: string[], isIntersecting: boolean) => {
   const targets = names.map(row);
   act(() => {
     for (const watch of watching) if (targets.includes(watch.target))
-      watch.tell([{ target: watch.target, isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver);
+      watch.tell([entry(watch.target, isIntersecting)], {} as IntersectionObserver);
   });
 };
-const entry = (target: Element, isIntersecting: boolean) => ({ target, isIntersecting } as IntersectionObserverEntry);
 const queue = (targets: Element[], isIntersecting: boolean) => {
   for (const sight of sights) sight.queue(targets.map(target => entry(target, isIntersecting)));
 };
@@ -248,4 +249,45 @@ test("rows mounted or added within a screen of the reading column are marked nea
   // The observer still owns later reconciliation once layout pushes a row out of the near band.
   see(["near-2"], false);
   expect(row("near-2").hasAttribute("data-near")).toBe(false);
+});
+
+test("a row is sized only once it was reported on with a box, and a new width takes that back until it is again", async () => {
+  vi.stubGlobal("IntersectionObserver", Sight);
+  let resized = () => {};
+  vi.stubGlobal("ResizeObserver", class { constructor(changed: () => void) { resized = changed; } observe() {} unobserve() {} disconnect() {} });
+  let width = 400;
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(() => width);
+  render(<Feed rows={["a", "c"]} />);
+  const sized = () => ["a", "c"].map(name => row(name).hasAttribute("data-sized"));
+  expect(sized()).toEqual([false, false]);
+  see(["a", "c"], false);
+  expect(sized()).toEqual([true, true]);
+  // Only its height changed (a row was added): what was drawn still stands.
+  resized();
+  expect(sized()).toEqual([true, true]);
+  observed = [];
+  width = 300;
+  resized();
+  expect(sized()).toEqual([false, false]);
+  expect(observed).toEqual(["a", "c"].map(row));
+  // With no box there is nothing to keep a height of.
+  act(() => { for (const sight of sights) sight.deliverEntries([{ target: row("a"), isIntersecting: false, boundingClientRect: { height: 0 } } as IntersectionObserverEntry]); });
+  expect(sized()).toEqual([false, false]);
+});
+
+test("a row out of reach whose words or images change is drawn again before it may be skipped", async () => {
+  vi.stubGlobal("IntersectionObserver", Sight);
+  render(<Feed rows={["a", "c"]} />);
+  see(["a", "c"], false);
+  const sized = () => ["a", "c"].map(name => row(name).hasAttribute("data-sized"));
+  expect(sized()).toEqual([true, true]);
+  row("a").append(document.createTextNode("more"));
+  await act(async () => {});
+  expect(sized()).toEqual([false, true]);
+  see(["a"], false);
+  const image = row("c").appendChild(document.createElement("img"));
+  await act(async () => {});
+  see(["c"], false);
+  image.dispatchEvent(new Event("load"));
+  expect(sized()).toEqual([true, false]);
 });

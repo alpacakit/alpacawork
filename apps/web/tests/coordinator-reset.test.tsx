@@ -39,7 +39,7 @@ class Sight {
 const seeHead = async () => {
   await waitFor(() => expect(watching.size).toBeGreaterThan(0));
   act(() => { for (const watch of [...watching])
-    watch.report([{ isIntersecting: true, target: watch.target } as unknown as IntersectionObserverEntry], watch.self as IntersectionObserver); });
+    watch.report([{ isIntersecting: true, target: watch.target, boundingClientRect: watch.target.getBoundingClientRect() } as unknown as IntersectionObserverEntry], watch.self as IntersectionObserver); });
 };
 
 beforeAll(() => startI18n());
