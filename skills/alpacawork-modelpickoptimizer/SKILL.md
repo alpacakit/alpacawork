@@ -5,7 +5,7 @@ description: An alpacawork add-on that optimizes the choice of model and effort 
 
 # alpacawork-modelpickoptimizer (optimize the choice of model and effort)
 
-These rules are added on top of the alpacawork skill. The project policy may list model rules: bullets that map a kind of work to an agent, a model and an effort, read from the top with the first fitting bullet used. This skill is how those rules get cheaper, in model and in effort, without growing. It does not change the alpacawork skill's guardrails, and the scope of approval follows "Approval defaults" there.
+These rules are added on top of the alpacawork skill. The project policy may list model rules: bullets that map a kind of work to an agent, a model and an effort, read from the top with the first fitting bullet used. This skill is how those rules get cheaper, in model and in effort, without growing. It does not change the alpacawork skill's guardrails, and the scope of approval follows "Approval defaults" in its `SKILL.md`.
 
 For work under an applicable rule with a trial mark, follow [Requesting work under a marked rule (印の行で頼むとき)](references/marked-rule.md). After observation ends, use the approved rule as written.
 
@@ -13,7 +13,7 @@ Sections 1 and 2 apply while placing ordinary work. Section 3 is a run the user 
 
 ## 1. Start point
 
-- The start point is the model and effort the work would get without a trial, chosen as [alpacawork's request procedure](../alpacawork/references/request.md) says: what the user named for this work, else the first fitting model rule, else the default AI in the configuration.
+- The start point is the model and effort the work would get without a trial, chosen as "Tasks and requests: the common procedure" in the alpacawork skill's `references/request.md` says: what the user named for this work, else the first fitting model rule, else the default AI in the configuration.
 - When the policy has no model rules, the default AI is the start point for every piece of work. Trials and proposals below work the same way; the first passing trial proposes the first rule.
 
 ## 2. Try lighter, or not
@@ -36,7 +36,7 @@ Sections 1 and 2 apply while placing ordinary work. Section 3 is a run the user 
 ### Choose the trial reviewer
 
 1. Use the reviewer the user named for this work. Otherwise use the trial reviewer named in the project policy. If the named reviewer you would use is unavailable, for example because of a usage limit or missing configuration, skip the trial and do the work at the start point.
-2. When neither names a reviewer, use the first available profile and settings in `references/trial-reviewers.md`, if present. Check `agents` and `offers.<agent>` in `alpacawork config get` (["Checking selectable values" in alpacawork's Configuration](../alpacawork/references/config.md#checking-selectable-values)). Use the start point for review if the file is absent or no entry is available.
+2. When neither names a reviewer, use the first available profile and settings in `references/trial-reviewers.md`, if present. Check `agents` and `offers.<agent>` in `alpacawork config get` ("Checking selectable values" in the alpacawork skill's `references/config.md`). Use the start point for review if the file is absent or no entry is available.
 3. If the selected reviewer would use the same model and effort as the lighter builder, use the start point for review.
 
 ## 3. Optimization run
