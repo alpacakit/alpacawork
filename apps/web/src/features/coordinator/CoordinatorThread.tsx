@@ -86,7 +86,7 @@ function Message({ turn, open, skills, mark, fold, brief }: { turn: SentTurn; op
   return <div data-coordinator-said className="mt-type-block first:mt-0">
     <MessageHead turn={turn} mark={mark} more={fold} />
     {/* Your words stand on the app's ground. */}
-    <div data-coordinator-origin={turn.id} data-held={copy.held || undefined} className={cn("w-fit max-w-full rounded-control bg-well px-3 py-2", HELD)}>
+    <div data-coordinator-origin={turn.id} data-fold-surface="" data-held={copy.held || undefined} className={cn("w-fit max-w-full rounded-control bg-well px-3 py-2", HELD)}>
       {(turn.ask || turn.replyTo) && <DisclosureBody open={!short} least={lines?.least ?? measure} scrollBack={backToSaid}><div ref={box}>
         <p {...copy.props} data-sent-message className={cn("m-0 whitespace-pre-wrap", shut && "line-clamp-3")}>{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} /></p>
       </div></DisclosureBody>}
