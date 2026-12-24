@@ -147,5 +147,5 @@ export function LiveFlow({ live, ask, inTurn }: { live: LiveTurn; ask: { at: str
 export function WorkingSection({ rows, children }: { /** Which rows it lists, so each moves as it comes, goes or changes place (useRowsMove). */ rows: string; children: ReactNode }) {
   const body = useRef<HTMLDivElement>(null);
   useRowsMove(body, rows, true);
-  return <div data-motion-content className="flow-root overflow-clip"><div ref={body} className="flow-root">{children}</div></div>;
+  return <div data-motion-content className="flow-root overflow-clip"><div ref={body} className="relative flow-root">{children}</div></div>;
 }

@@ -1973,7 +1973,7 @@ const WorkingCard = memo(function WorkingCard({ task, liveTurn, liveWorkingTurn,
       {more.length > 0 && <li data-moving-row="more" className="border-t border-line"><MoreRow data-working-more open={unfolded} onToggle={() => unfold(!unfolded)}>
         {unfolded ? t("reportFeed.childWorking.fold") : t("reportFeed.childWorking.others", { count: hidden })}</MoreRow></li>}
     </ul>}</WorkingSection>
-    {showChecks && <WorkingTurnChecks turnKey={key} turnNumber={head?.number ?? null} from={head?.from ?? null} to={head?.to ?? null} onSelectItem={(id, seq) => openInboxCheck(task.id, id, seq)} />}
+    <WorkingSection rows={showChecks ? "checks" : ""}>{showChecks && <WorkingTurnChecks turnKey={key} turnNumber={head?.number ?? null} from={head?.from ?? null} to={head?.to ?? null} onSelectItem={(id, seq) => openInboxCheck(task.id, id, seq)} />}</WorkingSection>
     <LiveFlow live={live} ask={ask} inTurn={inTurn} />
     </div>
     {inTurn ? <><RailLine />{LIVE_DOT}</> : WORK_DOT}

@@ -349,6 +349,8 @@ export function glideFlowAround(
     surfaceId?: string;
     /** The move is one of several a surface may hold at once, laid out at their ends together: its edge goes to the sum. */
     adds?: boolean;
+    /** Glides by `translate`, so a list moving the same siblings by `transform` in the same change adds to it. */
+    besideTransform?: boolean;
   },
 ): { animations: Animation[]; siblingGlides: FlowSiblingGlide[]; cleanup: () => void } {
   const { from: fromY, to: toY } = shift;
@@ -410,7 +412,8 @@ export function glideFlowAround(
   };
   // What a sibling is already moved by is read for the whole set before any glide starts, so the checks do not
   // each flush style after the previous sibling's animation was added.
-  const taken = new Map(siblings.map(sibling => [sibling, moversOf(sibling)]));
+  const movers = (sibling: HTMLElement) => ({ ...moversOf(sibling), ...options.besideTransform && { transform: true } });
+  const taken = new Map(siblings.map(sibling => [sibling, movers(sibling)]));
   const glide = (sibling: HTMLElement) => {
     if (typeof sibling.animate !== "function") return null;
     const animation = flipTranslateY(sibling, fromY, siblingTiming, { to: toY, taken: taken.get(sibling) });
@@ -1182,21 +1185,19 @@ export function growChart(chart: Element | null) {
  * down the shift into it as a History row does (useListMotion), and the rest glide from where they were. Where they
  * were is read as the change is drawn, so a row opened or folded since moves nothing. With `folds`, a row that has gone
  * stays drawn where it stood and folds away as the rows under it close up into its place, and a new one taking its
- * place is uncovered by that fold rather than faded in over it. That picture stands on the ground around the list
- * (`data-motion-ground`, positioned), which the list emptying or moving does not cut or carry it with.
+ * place is uncovered by that fold rather than faded in over it. That picture stands in the list (positioned), so it
+ * goes where the list goes; what holds the list keeps its height meanwhile (`moveContentGroup`).
  */
 export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string, folds = false) {
   const drawn = useRef<string | null>(null), before = useRef<Map<string, RowSpot> | null>(null);
   // Within the list, which may move whole in the same change: that is not its rows' move. A row folded shut is not seen.
   const spots = () => {
     const root = list.current, top = root ? layoutTop(root) : 0;
-    const ground = folds ? root?.closest<HTMLElement>("[data-motion-ground]") ?? root : null;
     // One folded shut inside the list; the list itself standing in something inert still moves its rows.
     const shut = (row: Element) => { const inert = row.closest("[inert]"); return !!inert && root!.contains(inert); };
     return new Map([...root?.querySelectorAll<HTMLElement>("[data-moving-row]") ?? []].filter(row => !shut(row)).map(row => {
-      const at = layoutTop(row), { height, width, left } = row.getBoundingClientRect();
-      const stands = ground ? { on: ground, top: at - layoutTop(ground), left: left - ground.getBoundingClientRect().left, width } : null;
-      return [row.dataset.movingRow!, { row, top: at - top, height, stands }];
+      const { height, width, left } = row.getBoundingClientRect();
+      return [row.dataset.movingRow!, { row, top: layoutTop(row) - top, height, left: left - root!.getBoundingClientRect().left, width }];
     }));
   };
   if (drawn.current !== null && drawn.current !== keys && !before.current) before.current = spots();
@@ -1209,7 +1210,7 @@ export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string, f
     const now = spots();
     // Gone from the list, not merely folded shut.
     const gone = folds && !still ? [...was].filter(([, spot]) => !root.contains(spot.row) && !now.has(spot.row.dataset.movingRow!)) : [];
-    for (const [, spot] of gone) foldRow(spot, timing);
+    for (const [, spot] of gone) foldRow(root, spot, timing);
     for (const [key, spot] of now) {
       const from = was.get(key), by = from === undefined ? 0 : from.top - spot.top;
       if (from !== undefined) {
@@ -1223,10 +1224,9 @@ export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string, f
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keys]);
 }
-type RowSpot = { row: HTMLElement; top: number; height: number; stands: { on: HTMLElement; top: number; left: number; width: number } | null };
+type RowSpot = { row: HTMLElement; top: number; height: number; left: number; width: number };
 /** A picture of a row that has gone, where it stood, folding away. */
-function foldRow({ row, height, stands }: RowSpot, timing: KeyframeAnimationOptions) {
-  if (!stands?.on.isConnected) return;
+function foldRow(list: HTMLElement, { row, top, height, left, width }: RowSpot, timing: KeyframeAnimationOptions) {
   const picture = pictureOf(row);
   for (const each of [picture, ...picture.querySelectorAll("*")]) {
     // Nothing that looks for the row, or its styles for one going on, finds the picture.
@@ -1234,9 +1234,9 @@ function foldRow({ row, height, stands }: RowSpot, timing: KeyframeAnimationOpti
   }
   picture.inert = true;
   picture.setAttribute("aria-hidden", "true");
-  Object.assign(picture.style, { position: "absolute", top: `${stands.top}px`, left: `${stands.left}px`, width: `${stands.width}px`, margin: "0",
+  Object.assign(picture.style, { position: "absolute", top: `${top}px`, left: `${left}px`, width: `${width}px`, margin: "0",
     listStyle: "none", pointerEvents: "none" });
-  stands.on.append(picture);
+  list.append(picture);
   foldAway(picture, height, timing, true).finished.then(() => picture.remove(), () => picture.remove());
 }
 
@@ -2168,7 +2168,8 @@ export function trackOwnHeight(box: Element, from: number | null): void {
 
 type ActiveContentGroup = {
   parent: HTMLElement;
-  heldRoom: HTMLElement | null;
+  /** The rooms held at the height they had until the move ends. */
+  held: readonly HTMLElement[];
   animation: Animation;
   stop: (keepEdge?: boolean) => void;
 };
@@ -2191,7 +2192,7 @@ const heightMoving = (at: Element) => {
     if (entry.animation.playState === "running" && at.contains(entry.shell)) moving.add(entry.shell);
   }
   for (const group of activeContentGroupSet) {
-    if (group.heldRoom && group.animation.playState === "running" && at.contains(group.heldRoom)) moving.add(group.heldRoom);
+    if (group.animation.playState === "running") for (const room of group.held) if (at.contains(room)) moving.add(room);
   }
   return moving;
 };
@@ -2237,13 +2238,13 @@ type ContentDelta = { room: HTMLElement; body: HTMLElement; change: number; afte
  * `WorkingCard`) using the same compositor-only sibling FLIP (`flipTranslateY`), bottom-edge clip (`clipBottom`) and
  * surface edge (`glideSurfaceEdge`) primitives — zero `marginBottom` or per-frame layout.
  *
- * When a parent's rooms grow or balance out (`netChange >= 0`), layout commits once immediately and `useListMotion`
- * handles outer list motion on the same `base`/`move` clock. So it does when a parent shrinks in a change the list moves
- * anyway (`listMoves`: an item coming or going with it). Otherwise, when a parent shrinks overall (`netChange < 0`), the last
- * shrinking room holds the shrunk delta until finish while siblings, the enclosing surface, and outer rows glide up on
- * one clock (`glideFlowAround`), then release together in the same turn so `overflow-clip` cards never crop moving rows.
+ * A room that grew is laid out at once; `useListMotion` moves what stands around the parent on the same `base`/`move`
+ * clock. A room that shrank is held at the height it had until the move ends, so `overflow-clip` never crops what is
+ * still moving inside it, whatever else changes in the same commit: what stands after it, the enclosing surface's edge
+ * and the outer rows (`glideFlowAround`, by `translate`, under a list's own glides) glide up by the height held, then
+ * everything is released together.
  */
-function moveContentGroup(parent: HTMLElement, entries: readonly ContentDelta[], listMoves: boolean): { started: boolean; restored: number } {
+function moveContentGroup(parent: HTMLElement, entries: readonly ContentDelta[]): { started: boolean; restored: number } {
   if (reducedMotion() || !entries.length) return { started: false, restored: 0 };
   const netChange = entries.reduce((sum, entry) => sum + entry.change, 0);
   const growsSurface = netChange > 0.5 && parent.hasAttribute("data-fold-surface") && canAnimate(parent);
@@ -2251,22 +2252,20 @@ function moveContentGroup(parent: HTMLElement, entries: readonly ContentDelta[],
 
   const dur = duration("base");
   const ease = easing("move");
-  const shrink = !listMoves && netChange < -0.5 ? -netChange : 0;
-  const heldEntry = shrink > 0 ? [...entries].reverse().find(entry => entry.change < -0.5) ?? null : null;
-  const heldRoom = heldEntry?.room ?? null;
+  const shrinking = entries.filter(entry => entry.change < -0.5);
+  const shrink = shrinking.reduce((sum, entry) => sum - entry.change, 0);
+  const growth = entries.reduce((sum, entry) => sum + Math.max(0, entry.change), 0);
   const fill: FillMode = shrink > 0 ? "forwards" : "none";
   const timing: KeyframeAnimationOptions = { id: CONTENT_SIZE, duration: dur, easing: ease, fill };
 
-  const savedHeight = heldRoom ? heldRoom.style.height : "";
-  if (heldRoom && heldEntry) {
-    heldRoom.style.height = `${heldEntry.after.height + shrink}px`;
-  }
+  const held = shrinking.map(entry => ({ room: entry.room, saved: entry.room.style.height, height: entry.after.height - entry.change }));
+  for (const each of held) each.room.style.height = `${each.height}px`;
+  const release = () => { for (const each of held) each.room.style.height = each.saved; };
 
   const animations: Animation[] = [];
   for (const entry of entries) {
-    const effectiveChange = entry.room === heldRoom ? entry.change + shrink : entry.change;
-    const fromY = -effectiveChange;
-    const toY = entry.room === heldRoom ? -shrink : 0;
+    // What stands after a room comes from where it stood: up to a grown one's foot, or up onto a held one's.
+    const fromY = -Math.max(0, entry.change), toY = Math.min(0, entry.change);
     if (Math.abs(fromY) >= 0.5 || Math.abs(toY) >= 0.5) {
       let next = entry.room.nextElementSibling;
       while (next) {
@@ -2281,24 +2280,25 @@ function moveContentGroup(parent: HTMLElement, entries: readonly ContentDelta[],
     }
   }
 
-  // The surface's own edge moves with its rows: up from where it stood while it grows, down onto the held rows as it shrinks.
-  const edge = parent.hasAttribute("data-fold-surface") && canAnimate(parent) && (growsSurface || (shrink > 0 && heldRoom))
-    ? glideSurfaceEdge(parent, growsSurface ? -netChange : 0, growsSurface ? 0 : -shrink, timing)
+  // The surface's own edge moves with its rows: from where it stood to where it will once the held rooms are released.
+  const edge = parent.hasAttribute("data-fold-surface") && canAnimate(parent) && (growsSurface || shrink > 0)
+    ? glideSurfaceEdge(parent, -growth, -shrink, timing)
     : null;
   if (edge) animations.push(...edge.animations);
 
-  if (shrink > 0 && heldRoom) {
+  if (shrink > 0) {
     animations.push(...glideFlowAround(parent, { from: 0, to: -shrink }, {
       duration: dur,
       easing: ease,
       fill,
       siblingId: CONTENT_SIZE,
       surfaceId: CONTENT_SIZE,
+      besideTransform: true,
     }).animations);
   }
 
   if (!animations.length) {
-    if (heldRoom) heldRoom.style.height = savedHeight;
+    release();
     return { started: false, restored: 0 };
   }
 
@@ -2307,7 +2307,7 @@ function moveContentGroup(parent: HTMLElement, entries: readonly ContentDelta[],
   let stopped = false;
   const group: ActiveContentGroup = {
     parent,
-    heldRoom,
+    held: held.map(each => each.room),
     animation: primary,
     stop(keepEdge = false) {
       if (stopped) return;
@@ -2319,10 +2319,8 @@ function moveContentGroup(parent: HTMLElement, entries: readonly ContentDelta[],
         if (!(keepEdge && edge?.animations.includes(anim))) anim.cancel();
       }
       if (!keepEdge) edge?.stop();
-      if (heldRoom) {
-        heldRoom.style.height = savedHeight;
-        noteOwnHeightSettled(heldRoom);
-      }
+      release();
+      for (const each of held) noteOwnHeightSettled(each.room);
     },
   };
   activeContentGroups.set(parent, group);
@@ -2633,7 +2631,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       }
     }
   };
-  const readContents = (root: HTMLElement, move: boolean, scanRoot = false, listMoves = false) => {
+  const readContents = (root: HTMLElement, move: boolean, scanRoot = false) => {
     for (const room of contentRooms) {
       if (!room.isConnected) contentRooms.delete(room);
     }
@@ -2658,7 +2656,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     }
     let restored = 0;
     for (const [parent, entries] of byParent) {
-      const moved = moveContentGroup(parent, entries, listMoves);
+      const moved = moveContentGroup(parent, entries);
       if (moved.started) {
         for (const entry of entries) entry.after.moving = movingHeights(entry.body);
       }
@@ -3187,7 +3185,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     if (!root) { forget(); return; }
     if (watchesDrawing) {
       drainRecords();
-      readContents(root, !!spots.current && canAnimate(root), !contentRooms.size, true);
+      readContents(root, !!spots.current && canAnimate(root), !contentRooms.size);
     }
     changed(root);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3226,7 +3224,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         if (!item || !root.contains(item)) outsideItem = true;
         else redrawn.add(item);
       }
-      if (insideContent) readContents(root, canAnimate(root), false, addedItems || removedItems || outsideItem);
+      if (insideContent) readContents(root, canAnimate(root));
       if (addedItems) { changed(root); return; }
       if (!spots.current) return;
       if (performance.now() - drawnAt.current < SETTLING_MS) { markDirty(root, "height"); return; }
@@ -3300,7 +3298,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         }
         const hasExternalResize = resizedItems.some(({ item, height }) => itemContentResized(item, height) ?? false);
         if (hasExternalResize) {
-          readContents(root, canAnimate(root), false, true);
+          readContents(root, canAnimate(root));
           changed(root);
           return;
         }

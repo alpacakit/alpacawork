@@ -103,6 +103,8 @@ export async function runningRuns() {
     queueBusyMember: () => member(busy, false),
     /** The owner of `single` reports its result while its Run still goes. */
     reportDone: (title: string) => report(single, { state: 'done', title, description: 'Ready.' }),
+    /** The owner of `busy` asks the reader while its Run still goes. */
+    askBusy: () => report(busy, { state: 'waiting', askTo: 'user', title: 'Which one should it be?', description: 'A or B.' }),
     queueMemberFollowUp: (run: string) => askMember(busy, store.write(tx => tx.getPlacement(tx.get(run)!.placementId)!), 'Check one more thing'),
     /** When a Run started, for a page clock set to a working time. */
     startedAt: (id: string) => Date.parse(store.get(id)!.started_at!),
