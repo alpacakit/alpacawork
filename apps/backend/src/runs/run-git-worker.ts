@@ -1,8 +1,11 @@
 import { parentPort, workerData } from 'node:worker_threads';
+import { lendControlConnections } from '@alpacawork/db';
 import { readControl } from '../control/task-store.js';
 import { RunGitScanner } from './run-git-scan.js';
 
 const { root, since } = workerData as { root: string; since: number };
+// A pass reads page after page, so the connection is kept between them; terminating the thread closes it.
+lendControlConnections(root);
 const port = parentPort!;
 const scanner = new RunGitScanner(root, since);
 let awaiting = false;
