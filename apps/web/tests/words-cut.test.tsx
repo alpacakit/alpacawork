@@ -27,6 +27,8 @@ test("clamped words say whether they are cut once for the frame they are first d
   const { watchCut } = await import("../src/lib/words-cut");
   let tall = 80;
   const long = box(() => tall), short = box(() => 40), told: string[] = [];
+  // Its row is not drawn yet: its first answer is read all the same.
+  short.checkVisibility = () => false;
   const stop = watchCut(long, cut => told.push(`long ${cut}`));
   watchCut(short, cut => told.push(`short ${cut}`));
   // Nothing is read as they are watched: both are read in the one pass of the next frame.
@@ -47,4 +49,11 @@ test("clamped words say whether they are cut once for the frame they are first d
   tall = 80;
   fire([{ target: long }]);
   expect(told).toHaveLength(3);
+  // Watched again while its row is not drawn (a page shown again): the pass leaves it to the observer.
+  long.checkVisibility = () => false;
+  watchCut(long, cut => told.push(`again ${cut}`));
+  frames.shift()!();
+  expect(told).toHaveLength(3);
+  fire([{ target: long }]);
+  expect(told.at(-1)).toBe("again true");
 });
