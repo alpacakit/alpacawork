@@ -15,11 +15,12 @@ const COPIED_MS = 1600;
  * `clip` is read at the press, so it is what the screen shows then: a text as it is (`textClip`), or words with
  * references (`piecesClip`). It copies through the window it is drawn in (the coordinator's conversation can be in a
  * window of its own). With `words`, it is a framed button that says what it copies beside its mark (its label), and says
- * it worked in those words too: the one shape of a copy that stands among other words.
+ * it worked in those words too: the one shape of a copy that stands among other words. `onResult` is for a place that
+ * cannot count on the toaster to say a refusal.
  */
-export function CopyButton({ clip, label, words = false, className }: { clip: () => Clip; label: string; words?: boolean; className?: string }) {
+export function CopyButton({ clip, label, words = false, className, onResult }: { clip: () => Clip; label: string; words?: boolean; className?: string; onResult?: (copied: boolean) => void }) {
   const { t } = useTranslation("ui");
-  const [copied, copy] = useCopy(clip);
+  const [copied, copy] = useCopy(clip, onResult);
   const name = copied ? t("copied") : label;
   return <Button variant={words ? "outline" : "quiet"} size={words ? "default" : "icon"} data-copy={copied ? "done" : ""} aria-label={name} title={name}
     className={cn(words ? "shrink-0 text-muted hover:text-ink active:bg-press narrow:min-h-11" : "text-muted hover:text-ink", className)}
@@ -38,9 +39,13 @@ export function CopyMark({ copied }: { copied: boolean }) {
  * A copy pressed in place, and whether it just worked (for the ✓ it shows a moment): every copy mark's one behaviour,
  * whatever its face. It copies through the window it is drawn in.
  */
-export function useCopy(clip: () => Clip): [copied: boolean, copy: () => void] {
+export function useCopy(clip: () => Clip, onResult?: (copied: boolean) => void): [copied: boolean, copy: () => void] {
   const view = useSurfaceDocument().defaultView ?? window;
-  return useWorked(() => writeClip(clip(), { said: false, view }));
+  return useWorked(async () => {
+    const copied = await writeClip(clip(), { said: false, view });
+    onResult?.(copied);
+    return copied;
+  });
 }
 
 /**
