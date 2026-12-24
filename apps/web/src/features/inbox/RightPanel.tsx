@@ -63,7 +63,7 @@ import {
   type InboxSectionKey,
   useInboxStore,
 } from "./state";
-import { inOrder, overviewLayout, toggleCard } from "./overview-layout";
+import { inOrder, overviewLayout, toggleCard, useCardFolded } from "./overview-layout";
 import { CardChooser, OverviewStack } from "./OverviewStack";
 import { TaskLine } from "./TaskLine";
 import { inboxTip } from "./ui/tooltip";
@@ -800,16 +800,9 @@ export const Widgets = memo(function Widgets({
   const { t } = useTranslation(["ui", "reader"]);
   // The phone folds every card already and has no way to put one back, so it shows them all.
   const widgets = phone ? offered : inView;
-  const deliverableNames = useMemo(() => {
-    const names = new Map<string, string>();
-    for (const card of offered) {
-      if (card.key !== "artifacts") continue;
-      for (const item of [...card.rows, ...card.rest]) {
-        if (item.kind === "deliverable") names.set(item.item.id, item.item.name);
-      }
-    }
-    return names;
-  }, [offered]);
+  const artifacts = offered.find(({ key }) => key === "artifacts");
+  const deliverableNames = useMemo(() => new Map([...artifacts?.rows ?? [], ...artifacts?.rest ?? []]
+    .flatMap((item): [string, string][] => item.kind === "deliverable" ? [[item.item.id, item.item.name]] : [])), [artifacts]);
 
   const draw = (card: Widget, label: string) => {
     if (card.key === "family") {
@@ -877,7 +870,7 @@ export const Widgets = memo(function Widgets({
   </>;
 });
 
-function FamilyWidgetCard({
+const FamilyWidgetCard = memo(function FamilyWidgetCard({
   taskId,
   card,
   label,
@@ -901,9 +894,9 @@ function FamilyWidgetCard({
       <FamilyTree root={root} current={taskId} index={index} onPick={onPick} phone={phone} />
     </WidgetSection>
   );
-}
+});
 
-function ContextWidgetCard({ taskId, detail, card, label, phone }: { taskId: string; detail: TaskDetail | undefined; card: Widget; label: string; phone?: boolean }) {
+const ContextWidgetCard = memo(function ContextWidgetCard({ taskId, detail, card, label, phone }: { taskId: string; detail: TaskDetail | undefined; card: Widget; label: string; phone?: boolean }) {
   if (phone) {
     return (
       <button
@@ -923,7 +916,7 @@ function ContextWidgetCard({ taskId, detail, card, label, phone }: { taskId: str
       {typeof goal === "string" && goal.trim() && <p dir="auto" className="m-0 line-clamp-3 wrap-anywhere text-sm text-muted">{goal}</p>}
     </WidgetSection>
   );
-}
+});
 
 /** A line that only leads elsewhere: its name and the arrow. */
 function LinkLine({ icon, label }: { icon: IconName; label: string }) {
@@ -954,7 +947,7 @@ function FilesEntryButton({ taskId, phone }: { taskId: string; phone?: boolean }
   );
 }
 
-function ChecklistWidgetCard({
+const ChecklistWidgetCard = memo(function ChecklistWidgetCard({
   taskId,
   card,
   label,
@@ -1091,7 +1084,7 @@ function ChecklistWidgetCard({
       ) : flatList}
     </WidgetSection>
   );
-}
+});
 
 /** The same as the rows above it, turn by turn. */
 function ByTurn({ fresh, children }: { fresh?: boolean; children: ReactNode }) {
@@ -1099,7 +1092,7 @@ function ByTurn({ fresh, children }: { fresh?: boolean; children: ReactNode }) {
   return <WidgetDisclosure data-widget-by-turn label={t("inbox.widgets.byTurn")} fresh={fresh}>{children}</WidgetDisclosure>;
 }
 
-function ArtifactsWidgetCard({
+const ArtifactsWidgetCard = memo(function ArtifactsWidgetCard({
   taskId,
   card,
   label,
@@ -1223,9 +1216,9 @@ function ArtifactsWidgetCard({
       )}
     </WidgetSection>
   );
-}
+});
 
-function ListWidgetCard({ taskId, card, label, arrived, phone }: { taskId: string; card: Widget; label: string; arrived: Arrived; phone?: boolean }) {
+const ListWidgetCard = memo(function ListWidgetCard({ taskId, card, label, arrived, phone }: { taskId: string; card: Widget; label: string; arrived: Arrived; phone?: boolean }) {
   const { t } = useTranslation("ui");
   const [moreOpen, setMoreOpen] = useState(false);
   const row = (item: Item) => {
@@ -1274,7 +1267,7 @@ function ListWidgetCard({ taskId, card, label, arrived, phone }: { taskId: strin
       )}
     </WidgetSection>
   );
-}
+});
 /**
  * Calm, scannable file index for the right column.
  * Uses the exact same quiet FreshMark as Checklist and Runs; clicking opens the file in a wide center tab.
@@ -1454,7 +1447,7 @@ function WidgetSection({ phone, ...props }: SectionProps) {
 function DeskCard({ taskId, card, label, count, ng, brief, fresh, action, children }: SectionProps) {
   const { t } = useTranslation("ui");
   const id = useId();
-  const folded = useDeviceValue(overviewLayout).folded.includes(card.key);
+  const folded = useCardFolded(card.key);
   const opens = OPENS[card.key];
   const active = useOverviewTab(taskId, (ref) => ref.kind === opens?.tab);
   const name = (
@@ -2037,7 +2030,7 @@ function RelatedRow({ task, role }: { task: RelatedTask; role: DependencyRole })
  * Work time and tokens at a glance, and on a computer the models they went to. A phone, and a folded card, say the
  * figures on the heading's line; the page the card opens has them in full.
  */
-export function StatsCard({
+export const StatsCard = memo(function StatsCard({
   taskId,
   phone,
 }: {
@@ -2097,6 +2090,6 @@ export function StatsCard({
       {stats && <ModelShares models={stats.models} />}
     </WidgetSection>
   );
-}
+});
 
 const STATS = { key: "stats", icon: "activity" } as const;

@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import { deviceValue, jsonCodec } from "@/lib/device-storage";
 
 /** The Overview's cards, in the order they stand until the reader moves one: the order a task is judged in. */
@@ -40,3 +41,7 @@ export function moveCard(layout: OverviewLayout, inView: readonly InboxSectionKe
 
 export const toggleCard = (layout: OverviewLayout, list: "folded" | "hidden", card: InboxSectionKey): OverviewLayout =>
   ({ ...layout, [list]: layout[list].includes(card) ? layout[list].filter((key) => key !== card) : [...layout[list], card] });
+
+/** Only the card that folds is drawn again: the others read the same answer. */
+export const useCardFolded = (card: InboxSectionKey): boolean =>
+  useSyncExternalStore(overviewLayout.subscribe, () => overviewLayout.get().folded.includes(card));
