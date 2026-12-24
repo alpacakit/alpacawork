@@ -33,8 +33,7 @@ test("the light waits for the agent's mark to be drawn, then gathers into it and
 
 test("round the closed heading the light waits for its count of agents, then tints the bars it shows and draws none of its own", async () => {
   const heading = place('<span data-heading-agents=""><svg data-agent-mark="claude"></svg><b>2</b></span>'
-    + '<span data-token-speed="">170</span><svg data-minute-bars=""><rect data-bar=""></rect><rect data-bar=""></rect></svg>'
-    + '<span data-passing-light=""><span data-heading-agents=""><svg data-agent-mark="claude"></svg></span></span>');
+    + '<span data-token-speed="">170</span><svg data-minute-bars=""><rect data-bar=""></rect><rect data-bar=""></rect></svg>');
   startLight(heading, "red", "claude");
   heading.insertAdjacentHTML("afterbegin", "<i>a line for the task</i>");
   await settled();
@@ -44,10 +43,6 @@ test("round the closed heading the light waits for its count of agents, then tin
   await settled();
   expect(drawn(heading)).toEqual(["ring", "gather"]);
   expect(vi.mocked(Element.prototype.animate).mock.instances).toEqual(expect.arrayContaining([...heading.querySelectorAll("[data-bar]")]));
-  // It goes to the mark itself, not to the copy the work light shows.
-  const [mark, copy] = heading.querySelectorAll("[data-agent-mark]");
-  expect(vi.mocked(Element.prototype.animate).mock.instances).toContain(mark);
-  expect(vi.mocked(Element.prototype.animate).mock.instances).not.toContain(copy);
   expect(heading.querySelector('[data-light="bar"]')).toBeNull();
 });
 

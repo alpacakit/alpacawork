@@ -102,7 +102,8 @@ export function settle(from: number, velocity = 0) {
 /** How long a settle() path takes, in ms. */
 export const settleTime = (path: readonly number[]) => (path.length - 1) * FRAME;
 
-const canAnimate = (element: Element | null): element is HTMLElement | SVGElement =>
+/** Whether a Web Animation would be seen on this element: it is there and the page is shown. */
+export const canAnimate = (element: Element | null): element is HTMLElement | SVGElement =>
   !!element && typeof element.animate === "function" && !element.ownerDocument.hidden;
 
 /** A viewport-aligned box geometry used for FLIP (First-Last-Invert-Play) and clip-bounds transitions. */

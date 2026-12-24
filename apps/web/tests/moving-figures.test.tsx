@@ -1,0 +1,56 @@
+import { useRef } from "react";
+import { act, render } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { TurningNumber, useMovingBars } from "@/features/tree/moving-figures";
+
+const { animate } = Element.prototype;
+let ends: (() => void)[] = [];
+beforeEach(() => {
+  ends = [];
+  Element.prototype.animate = vi.fn(() => ({ playState: "finished", cancel() {}, finished: new Promise<void>(end => ends.push(end)) })) as unknown as Element["animate"];
+});
+afterEach(() => { Element.prototype.animate = animate; });
+const moved = () => vi.mocked(Element.prototype.animate).mock.instances as unknown as Element[];
+
+test("only the digits that changed turn over, and a number that changes meanwhile turns to its latest once after", async () => {
+  const { container, rerender } = render(<TurningNumber value={120} text="120" />);
+  const turning = () => container.querySelector('[aria-hidden="true"]');
+  expect(moved()).toEqual([]);
+
+  rerender(<TurningNumber value={125} text="125" />);
+  expect(moved().filter(each => turning()!.contains(each)).map(each => each.textContent)).toEqual(["0", "5"]);
+
+  rerender(<TurningNumber value={130} text="130" />);
+  rerender(<TurningNumber value={95} text="95" />);
+  const first = turning();
+  await act(async () => { ends.forEach(end => end()); });
+  expect(first!.isConnected).toBe(false);
+  expect(turning()!.textContent).toBe("1295");
+
+  await act(async () => { ends.forEach(end => end()); });
+  expect(container.textContent).toBe("95");
+});
+
+function Chart({ values, slot }: { values: number[]; slot: number }) {
+  const chart = useRef<SVGSVGElement>(null);
+  useMovingBars(chart, values, slot);
+  return <svg ref={chart}>{values.map((value, i) => <rect key={slot + i} data-bar={slot - values.length + 1 + i} x={i * 4} height={value} opacity={i === values.length - 1 ? 1 : 0.45} />)}</svg>;
+}
+
+test("the bars stand as first drawn and while nothing changed, move one place on with the clock, and simply show the latest after a longer absence", () => {
+  const { container, rerender } = render(<Chart values={[3, 4, 5]} slot={10} />);
+  rerender(<Chart values={[3, 4, 5]} slot={10} />);
+  expect(moved()).toEqual([]);
+
+  rerender(<Chart values={[4, 5, 2]} slot={11} />);
+  expect(new Set(moved().map(bar => bar.getAttribute("data-bar")))).toEqual(new Set(["9", "10", "11", null]));
+
+  vi.mocked(Element.prototype.animate).mockClear();
+  rerender(<Chart values={[4, 6, 2]} slot={11} />);
+  expect(new Set(moved().map(bar => bar.getAttribute("data-bar")))).toEqual(new Set(["10"]));
+
+  vi.mocked(Element.prototype.animate).mockClear();
+  rerender(<Chart values={[7, 8, 9]} slot={20} />);
+  expect(moved()).toEqual([]);
+  expect(container.querySelectorAll("rect[data-bar]")).toHaveLength(3);
+});
