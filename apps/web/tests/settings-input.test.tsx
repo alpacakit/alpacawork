@@ -33,8 +33,8 @@ test("a remembered phone guide on coarse input opens the first tab with no guide
   render(<TestWorkspace><SettingsBody /></TestWorkspace>);
   expect(screen.queryByRole("tab", { name: "Phone" })).toBeNull();
   expect(document.querySelector("[data-app-guide]")).toBeNull();
-  expect(active()).toBe("AI");
-  expect(useDialogStore.getState().settingsTab).toBe("ai");
+  expect(active()).toBe("General");
+  expect(useDialogStore.getState().settingsTab).toBe("general");
 });
 
 test("changing the primary pointer replaces an open guide and does not resurrect it on PC or reopening", () => {
@@ -42,18 +42,18 @@ test("changing the primary pointer replaces an open guide and does not resurrect
   const view = render(<TestWorkspace><SettingsBody /></TestWorkspace>);
   expect(document.querySelector("[data-app-guide]")).toBeTruthy();
   changePointer(true);
-  expect(active()).toBe("AI");
+  expect(active()).toBe("General");
   expect(document.querySelector("[data-app-guide]")).toBeNull();
   changePointer(false);
   expect(screen.getByRole("tab", { name: "Phone" })).toBeTruthy();
-  expect(active()).toBe("AI");
-  expect(useDialogStore.getState().settingsTab).toBe("ai");
+  expect(active()).toBe("General");
+  expect(useDialogStore.getState().settingsTab).toBe("general");
   view.unmount();
   expect(listeners.size).toBe(0);
   useDialogStore.getState().close();
   useDialogStore.getState().open("settings");
   render(<TestWorkspace><SettingsBody /></TestWorkspace>);
-  expect(active()).toBe("AI");
+  expect(active()).toBe("General");
 });
 
 test("later tab requests follow availability and retain the server draft", () => {
@@ -64,7 +64,7 @@ test("later tab requests follow availability and retain the server draft", () =>
   const draft = document.querySelector('[role="tabpanel"][data-state="active"]');
   expect(active()).toBe("AI");
   act(() => useDialogStore.getState().open("settings", { tab: "apps" }));
-  expect(active()).toBe("AI");
+  expect(active()).toBe("General");
   expect(document.querySelector("[data-app-guide]")).toBeNull();
   act(() => useDialogStore.getState().open("settings", { tab: "notifications" }));
   expect(active()).toBe("Notifications");

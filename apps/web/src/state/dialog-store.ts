@@ -1,8 +1,13 @@
 import { create } from "zustand";
 import type { ReaderCard } from "@/features/reader/next-question";
 
-/** The settings' tabs; Resources can be opened from its banner and its push, Projects from the archive notices. */
-export type SettingsTab = "ai" | "models" | "snippets" | "skills" | "notifications" | "projects" | "general" | "apps" | "host" | "update";
+/**
+ * The settings' tabs in the order shown: the app as a whole, what the AI works with, projects, notifications and
+ * phone, then this PC and updates. The settings open on the first one until another has been picked.
+ * Resources can be opened from its banner and its push, Projects from the archive notices.
+ */
+export const SETTINGS_TABS = ["general", "ai", "models", "skills", "snippets", "projects", "notifications", "apps", "host", "update"] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
 /** The tabs of one project's settings. Basic, Notifications and Behavior are one draft; Models saves on its own. */
 export type ProjectTab = "basic" | "models" | "notifications" | "behavior";
 /** A tab of the dialog that is open, as a draft names the tabs it spans. */
@@ -94,7 +99,7 @@ export const useDialogStore = create<DialogState>((set, get) => {
   return {
     dialog: null,
     behind: [],
-    settingsTab: "ai",
+    settingsTab: SETTINGS_TABS[0],
     // The open Settings' record names the tab it shows, so kept behind another dialog it comes back there.
     rememberSettingsTab: (tab) => set((state) => ({ settingsTab: tab,
       ...state.dialog?.kind === "settings" && state.dialog.tab !== tab ? { dialog: { ...state.dialog, tab, focus: undefined } } : {} })),
