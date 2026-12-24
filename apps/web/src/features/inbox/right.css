@@ -27,12 +27,14 @@
   }
   [data-overview-card] [data-widget-caption] {
     container: card-heading / inline-size;
+    height: auto;
+  }
+  /* On one line the controls hang out of the heading's height, so a second line of figures is all that adds to it. */
+  [data-overview-card] [data-widget-caption] > * {
+    margin-block: calc((--spacing(7) - var(--control)) / 2);
   }
   /* In the narrowest column its words come before the mark that it opens. */
   @container card-heading (max-width: 15.75rem) {
-    [data-inbox="columns"] [data-widget-open] {
-      gap: --spacing(1.5);
-    }
     [data-widget-open] > [data-widget-caption-icon]:last-child {
       display: none;
     }

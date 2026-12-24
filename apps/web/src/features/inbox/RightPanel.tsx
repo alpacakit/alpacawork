@@ -1455,11 +1455,18 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, action, childr
   const name = (
     <>
       <Icon name={card.icon} data-widget-caption-icon />
-      <span className="min-w-0 truncate text-sm font-semibold text-ink">{label}</span>
-      {count !== undefined && <span data-widget-caption-count className="min-w-0 shrink-[99] truncate tabular-nums">{count}</span>}
-      {!!ng && <span data-widget-ng className="flex-none tabular-nums">{t("inbox.right.ng", { n: ng })}</span>}
+      {/* Where the figures do not fit after the name (a long word, a narrow column), they stand under it whole. */}
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+        <span className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{label}</span>
+        {(count !== undefined || !!ng) && (
+          <span className="flex min-w-0 items-center gap-x-2 tabular-nums">
+            {count !== undefined && <span data-widget-caption-count className="min-w-0 truncate">{count}</span>}
+            {!!ng && <span data-widget-ng className="flex-none">{t("inbox.right.ng", { n: ng })}</span>}
+          </span>
+        )}
+      </span>
       {(brief || fresh) && (
-        <span data-widget-brief data-folded={folded || undefined} aria-hidden={!folded}>
+        <span data-widget-brief data-folded={folded || undefined} aria-hidden={!folded} className={brief ? "shrink-[99]" : "flex-none"}>
           <span className="flex min-w-0 items-center">
             {brief}
             {fresh && <NewDot aria-hidden="true" />}
