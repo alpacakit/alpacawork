@@ -350,7 +350,7 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
   served?: CoordinatorTurn; local?: LocalTurn; waiting: boolean; open: boolean;
   /** Where its words went (handoff.ts). */
   handoff?: Handoff;
-  /** The opening came to its reply, so a long message over it is cut short (Message). */
+  /** The messages shown cut short over a reply come to be read, by their own ids (Opening.short). */
   short?: readonly string[];
   /** Whether the conversation had been drawn before this row: only a row new in it rises. */
   drawn: RefObject<boolean>;
