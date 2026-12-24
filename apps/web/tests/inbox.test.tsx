@@ -766,7 +766,7 @@ test("automations face keeps automation search in the filter row while the left 
     expect(view.container.querySelector("[data-inbox-search]")).toBeNull();
 
     fireEvent.change(autoSearch!, { target: { value: "Morning" } });
-    act(() => { vi.advanceTimersByTime(200); });
+    act(() => { vi.advanceTimersByTime(250); });
     expect(useViewStore.getState().automations).not.toBeNull();
     expect(useViewStore.getState().query).toBe("Morning");
     expect(view.container.querySelector("[data-inbox-search]")).toBeNull();
@@ -778,7 +778,7 @@ test("automations face keeps automation search in the filter row while the left 
     expect(taskSearch!.value).toBe("");
 
     fireEvent.change(taskSearch!, { target: { value: "Alpha" } });
-    act(() => { vi.advanceTimersByTime(200); });
+    act(() => { vi.advanceTimersByTime(250); });
     expect(useViewStore.getState().automations).toBeNull();
     expect(useViewStore.getState().query).toBe("Alpha");
   } finally {

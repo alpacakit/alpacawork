@@ -1,7 +1,8 @@
 import { startTransition, useEffect, useRef, type ChangeEvent } from "react";
 
-/** How long typing rests before a search field applies its words: long enough to cover a typist's run of keys. */
-const TYPING_PAUSE_MS = 150;
+/** How long typing rests before a search field applies its words: long enough to cover a typist's run of keys, so a
+ * word is searched once rather than at each letter. */
+const TYPING_PAUSE_MS = 250;
 
 /**
  * How a search field applies what is typed: once the typing rests, and never in the middle of a conversion (an IME's
