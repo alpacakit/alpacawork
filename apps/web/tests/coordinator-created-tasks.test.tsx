@@ -32,18 +32,18 @@ test("a message shows a slip for each Task it has told something while it works,
   };
   const list = () => document.querySelector<HTMLElement>('[data-coordinator-message="ask"] [data-coordinator-handoff]')!;
   const rows = () => [...list().querySelectorAll<HTMLElement>("[data-handoff]")];
-  const says = () => rows().map(row => row.querySelector("[data-handoff-open-task]")!.previousElementSibling!.textContent + "|" + row.querySelector("[data-handoff-open-task]")!.textContent);
+  const says = () => rows().map(row => row.querySelector("[data-handoff-open-task]")!.previousElementSibling!.textContent);
   const gliding = () => list().querySelectorAll(".motion-safe\\:animate-plane-glide").length;
   const sent = (task: string) => i18n.t("reader:turns.slip.to", { task });
   show("running");
   render(<TestWorkspace data={data}><TestCoordinatorCard /></TestWorkspace>);
   // T1 is only created so far: nothing has been sent to it yet.
-  expect(says()).toEqual([`${sent("T2")}|Title of T2`]);
+  expect(says()).toEqual([sent("T2")]);
   fireEvent.click(rows()[0]!.querySelector("[aria-expanded]")!);
   expect(list().textContent).toContain("Fix the margin.");
   const slip = rows()[0]!;
   act(() => show("running", [...mine, wrote("T1", "request_accepted", "Print it.")]));
-  expect(says()).toEqual([`${sent("T1")}|Title of T1`, `${sent("T2")}|Title of T2`]);
+  expect(says()).toEqual([sent("T1"), sent("T2")]);
   expect(gliding()).toBe(2);
   act(() => show("succeeded", [...mine, wrote("T1", "request_accepted", "Print it.")]));
   expect(rows()[1]).toBe(slip);

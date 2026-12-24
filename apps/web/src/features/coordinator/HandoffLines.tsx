@@ -4,9 +4,7 @@ import { Icon } from "@/components/ui/icon";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { TextMark } from "@/components/ui/text-mark";
-import { useReferenceTask, useTask } from "@/data/queries";
 import { useRowsMove } from "@/lib/motion";
-import { useSeen } from "@/lib/use-seen";
 import { cn } from "@/lib/utils";
 import { followTask } from "./follow-task";
 import { toldSlip, type Handoff, type HandoffSlip } from "./handoff";
@@ -19,8 +17,8 @@ import { toldSlip, type Handoff, type HandoffSlip } from "./handoff";
  * the answer: a handed one is filled, one that reached no Task is only outlined, in a line of the screen's own (no
  * see-through). Its words sit midway in it by their capitals and baseline, and its mark stays level with their first line
  * when they wrap. A pressed slip keeps its face on a phone and only its reach grows to a finger's height. Beside a handed
- * slip, apart from it, the Task's title in ink, cut to the line, opens the Task (hover · focus ring · pressed). Slips and
- * titles stand in two columns, so one slip's width moves no other's title.
+ * slip, apart from it, a plain "open the Task" in ink (hover · focus ring · pressed). Slips and these stand in two
+ * columns, so one slip's width moves no other's.
  */
 /** A slip: History's box, its mark inset from the words' edge. Filled when handed; outlined when nothing was handed. */
 const SLIP = "inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-control bg-well px-2 py-1.5 text-start text-xs";
@@ -46,7 +44,7 @@ export function HandoffLines({ handoff, live = false, apart = false, ref }: { ha
   useImperativeHandle(ref, () => list.current!, []);
   useRowsMove(list, handoff.slips.map(slip => slip.task).join());
   return <div ref={list} data-coordinator-handoff className={cn(apart ? "mt-type-block" : "mt-type-close", live && "animate-rise",
-    "grid grid-cols-[fit-content(72%)_minmax(0,1fr)] gap-x-2 gap-y-1.5 narrow:gap-y-3")}>
+    "grid grid-cols-[auto_1fr] gap-x-2 gap-y-1.5 narrow:gap-y-3")}>
     {handoff.slips.length
       ? handoff.slips.map(slip => slip.handed ? <HandedSlip key={slip.task} slip={slip} live={live} />
         : <span key={slip.task} data-moving-row={slip.task} data-handoff="refused" className={cn(OUTLINED, WHOLE, slip.resent ? "border-lit-line text-muted" : "border-turn-edge font-medium text-turn")}>
@@ -81,20 +79,17 @@ export const TaskSlip = ({ task, answer, own, bare = false }: { task: string; an
 /** History's slip for one Task, and beside it the way to that Task: the slip opens what the Task was told under itself. */
 function HandedSlip({ slip, live }: { slip: Extract<HandoffSlip, { handed: true }>; live: boolean }) {
   const [open, setOpen] = useState(false);
-  const row = useRef<HTMLDivElement>(null), seen = useSeen(row);
-  // A Task the list no longer holds (done long ago) is read by its ID, once its slip is looked at.
-  const held = useTask(slip.task), { task: read } = useReferenceTask(slip.task, seen && !held);
   const { t } = useTranslation("ui");
   const say = toldSlip(slip) ? <SlipWords task={slip.task} answer={slip.did === "answer"} live={live} />
     : <><Icon name={slip.did === "created" ? "plus" : "edit"} className={MARK} /><span className="min-w-0 cap-box">{t(slip.did === "created" ? "coordinatorCard.handoff.created" : "coordinatorCard.handoff.changed", { task: slip.task })}</span></>;
-  return <div ref={row} data-moving-row={slip.task} data-handoff="handed"
+  return <div data-moving-row={slip.task} data-handoff="handed"
     className="col-span-full grid grid-cols-subgrid items-center [--touch-room-y:--spacing(1.5)]">
     {slip.words
       ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
         className={cn(SLIP, "text-muted", REACH, "group/row hover:text-ink")}>
         {say}<span className="ms-auto"><DisclosureChevron open={open} /></span></button>
       : <span className={cn(SLIP, "text-muted")}>{say}</span>}
-    <OpenTask task={slip.task} title={(held ?? read)?.title} />
+    <OpenTask task={slip.task} />
     {slip.words && <DisclosureBody open={open} className="col-span-full">
       <div className="mt-1 rounded-control bg-well px-3 py-2 text-sm text-ink">
         <MarkdownBody text={slip.words} task={null} variant="note" onFollow={followTask} />
@@ -126,13 +121,11 @@ export function ReplySlip({ task, answer, own, open, onToggle, onOpen, children 
   </div>;
 }
 
-/** The way to the Task a slip went to: in ink, apart from the slip, so it never reads as part of what was told. It says the
- * Task's `title` where that is known, and "open the Task" where it is not. */
-function OpenTask({ task, title, onOpen }: { task: string; title?: string; onOpen?: () => void }) {
+/** The way to the Task a slip went to: a plain word in ink, apart from the slip, so it never reads as part of what was told. */
+function OpenTask({ task, onOpen }: { task: string; onOpen?: () => void }) {
   const { t } = useTranslation("ui");
   const name = t("coordinatorCard.handoff.openTaskNamed", { task });
-  // A title says itself: a tip over it would cover the next slip's.
-  return <button type="button" data-handoff-open-task onClick={onOpen ?? (() => followTask(task))} aria-label={title ? `${title} · ${name}` : name} title={title ? undefined : name}
-    className={cn(REACH, "inline-flex min-h-7 max-w-full min-w-0 items-center gap-0.5 justify-self-start rounded-control ps-2 pe-1.5 text-xs hover:bg-hover hover:text-ink active:bg-press text-ink")}>
-    {title ? <bdi className="min-w-0 animate-fade cap-truncate">{title}</bdi> : t("coordinatorCard.handoff.openTask")}<Icon name="right" className="size-3" /></button>;
+  return <button type="button" data-handoff-open-task onClick={onOpen ?? (() => followTask(task))} aria-label={name} title={name}
+    className={cn(REACH, "inline-flex min-h-7 items-center gap-0.5 justify-self-start whitespace-nowrap rounded-control ps-2 pe-1.5 text-xs hover:bg-hover hover:text-ink active:bg-press text-ink")}>
+    {t("coordinatorCard.handoff.openTask")}<Icon name="right" className="size-3" /></button>;
 }
