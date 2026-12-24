@@ -35,6 +35,7 @@ const keyOf: Record<string, (row: Row, db: DatabaseSync) => ChangeKey | ChangeKe
   version_addresses: versionKey,
   automations: r => ({ kind: 'automation', id: String(r.external_id) }),
   scoped_settings: r => ({ kind: 'scoped_settings', id: String(r.scope) }),
+  policy_versions: r => ({ kind: 'policy', id: String(r.project ?? 'global') }),
   automation_versions: (r, db) => automationKey(db, r.automation_id!),
   automation_destinations: destinationKeys,
   automation_destination_secrets: destinationKeys,

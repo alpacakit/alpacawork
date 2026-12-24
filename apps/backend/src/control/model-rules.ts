@@ -85,7 +85,7 @@ function expectedSelectionError(error: unknown): error is Error {
     error instanceof InvalidAgentSelection || error instanceof SelectionRequired;
 }
 
-function candidateSource(source: Source['source'], version?: ModelRuleVersion | null, named = false, project?: string): Source {
+function candidateSource(source: Source['source'], version?: ModelRuleVersion | null, named = false, project: string | null = null): Source {
   return { source, version: version?.id ?? null, project: project ?? version?.key.project ?? null, named };
 }
 
@@ -359,12 +359,12 @@ export class ModelRules {
     const chain = this.chain(project);
     for (const candidate of [...input.policyCandidates ?? [], ...placementPolicies]) {
       if (!chain.includes(candidate.source) || candidate.project !== project)
-        throw invalid('A policy candidate must come from the task project or an ancestor and name its scope', { candidate });
+        throw invalid('A policy candidate must come from the global policy, the task project or an ancestor, and name its scope', { candidate });
     }
     if (!preparingPlacement && requestPolicies.length !== (input.policyCandidates?.length ?? 0))
       throw invalid('The policy candidate scope must match the request work key', { project, key });
     const policies = [...requestPolicies, ...placementPolicies];
-    const preferWork = policies.length > 0 && policies.every(candidate => orderOf(work).preferTo.includes(candidate.source));
+    const preferWork = policies.length > 0 && policies.every(({ source }) => source !== null && orderOf(work).preferTo.includes(source));
     type Stage = { prefix: AiStackPrefix; source: Source; filter?: Filter; root?: boolean };
     const orderStages = (versions: (ModelRuleVersion | null)[], kind: 'work' | 'root' | 'preferred_work'): Stage[] =>
       versions.flatMap(version => {

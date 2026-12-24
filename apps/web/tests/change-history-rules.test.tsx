@@ -251,7 +251,7 @@ describe("change history formatting, Git labels, code diffs, and restore effects
     ).toBe("remove");
     expect(
       restoreItemEffect({
-        entry: makeEntry({ seq: 2, at: 2, target: { kind: "project-policy", id: "P1" } }),
+        entry: makeEntry({ seq: 2, at: 2, target: { kind: "policy", id: "P1" } }),
         changes: [{ label: "policy", before: "Rule", after: null }],
       }),
     ).toBe("clear-policy");

@@ -40,9 +40,10 @@ You can point to a task by its number (such as T12) or by words from its title. 
 | Change the primary model | `use opus for tasks normally` | — |
 | Refresh the model list | `refresh the Codex model list` | — |
 | Change the project policy | `add "use opus for design work" to the project policy` | — |
+| Change the policy for every project | `add "reply briefly" to the global policy` | — |
 | Save a snippet (text called in the input with `;` and its key or first words) | `save "Have someone else review it" as the snippet review` | — |
 | Update to the latest version | `update to the latest version` | `alpacawork deploy npm:alpacawork` |
 | Stop, start or restart | `restart alpacawork` | `alpacawork stop`, `start`, `restart` |
 | Uninstall | `uninstall alpacawork` | `alpacawork uninstall`, then `npm uninstall -g alpacawork` |
 
-Changes to settings, models and the project policy can also be requested in the input box on the screen. Stopping, restarting and uninstalling cannot be done from the input box on the screen. For the other commands, run `alpacawork -h` ([Reopen, stop and update](manage.md)).
+Changes to settings, models and the policies can also be requested in the input box on the screen. Stopping, restarting and uninstalling cannot be done from the input box on the screen. For the other commands, run `alpacawork -h` ([Reopen, stop and update](manage.md)).

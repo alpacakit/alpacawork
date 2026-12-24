@@ -2,8 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
-import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { assignResponsible } from './helpers/control-fixture.ts';
+import { seedPolicy } from './helpers/policies.ts';
 import { call, callerWorkspace, codexConversation } from './coordinator-caller.fixture.ts';
 
 const human = { kind: 'human' } as const;
@@ -12,8 +12,8 @@ const coordinator = codexConversation(conversation);
 const policy = 'Manage Tasks and their placements';
 
 async function nested(w: ReturnType<typeof callerWorkspace>) {
-  const commands = new ControlTaskCommands(w.root, human), tasks = new ControlTaskStore(w.root);
-  await commands.update({ id: w.project, values: { project_policy: policy }, reason: () => 'Set project policy', expectedTaskHash: (await tasks.get(w.project)).hash });
+  const commands = new ControlTaskCommands(w.root, human);
+  seedPolicy(w.root, w.project, policy);
   const parent = (await commands.create({ parentId: w.project, userRequested: false, tasks: [{ title: 'Parent' }] })).tasks[0]!;
   await assignResponsible(w.root, parent, 'codex');
   const child = (await commands.create({ parentId: parent.id, userRequested: false, tasks: [{ title: 'Managed child' }] })).tasks[0]!;
@@ -69,11 +69,10 @@ test('project creation, code location, project policy and deletion need no verif
   const w = callerWorkspace(t), { child } = await nested(w), url = await w.start();
   const created = await call(url, ['task', 'new', '--kind', 'project', '--color', '#39659b', '--parent', w.project, '--title', 'New project'], coordinator);
   assert.equal(created.task.kind, 'project');
-  let project = (await call(url, ['task', 'get', '--task', w.project])).task;
+  const project = (await call(url, ['task', 'get', '--task', w.project])).task;
   await call(url, ['task', 'update', '--task', w.project, '--cwd', w.root, '--expected-task-hash', project.hash], coordinator);
-  project = (await call(url, ['task', 'get', '--task', w.project])).task;
-  await call(url, ['task', 'update', '--task', w.project, '--values-file', w.file('policy.json', '{"project_policy":"New policy"}'),
-    '--reason', 'Change project policy for test', '--expected-task-hash', project.hash, '--quote', 'Not present in a policy or utterance'], coordinator);
+  await call(url, ['policy', 'set', '--project', w.project, '--text-file', w.file('policy.md', 'New policy'),
+    '--reason', 'Change project policy for test', '--expected-revision', '1'], coordinator);
   const current = (await call(url, ['task', 'get', '--task', child.id])).task;
   const deleted = await call(url, ['task', 'delete', '--task', child.id, '--expected-task-hash', current.hash], coordinator);
   assert.equal(deleted.task.lifecycle, 'deleted');

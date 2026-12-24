@@ -55,7 +55,8 @@ export const modelRuleOrderSchema = z.strictObject({
 export const modelRuleRowSchema = z.strictObject({
   name: modelRowNameSchema, description: z.string().max(400), parent: modelRowIdSchema.nullable(), deleted: z.boolean(),
 });
-const policyCandidate = z.strictObject({ source: projectIdSchema, project: projectIdSchema, key: modelWorkKeySchema, prefix: aiStackPrefixSchema });
+/** An order a policy names: `source` is the project whose policy it is, null for the global one. */
+const policyCandidate = z.strictObject({ source: projectIdSchema.nullable(), project: projectIdSchema, key: modelWorkKeySchema, prefix: aiStackPrefixSchema });
 export const modelPickShape = {
   work: work.optional(), item: item.optional(), exclude: z.array(modelExclusionSchema).optional(),
   policyCandidates: z.array(policyCandidate).optional(),

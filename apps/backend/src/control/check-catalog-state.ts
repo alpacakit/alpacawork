@@ -40,7 +40,7 @@ export function catalogProjects(db: DatabaseSync, project: string): Scope[] {
 }
 
 export function allCatalogProjects(db: DatabaseSync, { includeInactive = false } = {}): Scope[] {
-  return [globalScope, ...db.prepare("SELECT id,external_id,title FROM tasks WHERE kind='project' AND (lifecycle='active' OR ?)")
+  return [globalScope, ...db.prepare("SELECT id,external_id,title FROM tasks WHERE kind='project' AND (lifecycle='active' OR ?) ORDER BY number")
     .all(Number(includeInactive)).map(scopeOf)];
 }
 

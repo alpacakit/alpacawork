@@ -16,27 +16,29 @@ import { draftKey, useDraftStore, commitDrafts } from '../src/features/forms/dra
 import { TestWorkspace, tree, project, dto, screenData, viewsOf, indexOf, PROJECT_TASK , fieldList } from './fixtures';
 import { setupForms, answer, deferred, refusal, written } from './forms-fixture';
 import { scopedAnswer } from './scoped-fixture';
+import { policyServer } from './policy-fixture';
 
 setupForms();
 const first = project({ body: 'Original first draft' });
 const second = dto({ kind: 'project', id: 'P200', parentId: null, title: 'Second', body: 'Original second draft' });
 const key = projectArchiveIntentKey('/fixture', first.id);
 function Recovery() { useDirectWriteRecovery(); return <Toaster />; }
-const field = () => document.getElementById('project-policy') as HTMLTextAreaElement;
+const field = () => document.getElementById('project-summary') as HTMLTextAreaElement;
 
 async function fixture(initial: string = first.id, bare = false) {
   let source = tree({ tasks: [first, second] });
+  const policies = policyServer({ [first.id]: '', [second.id]: '' });
   const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
     if (String(url).includes('/api/task/view')) return answer(viewsOf(source).find(view => String(url).includes(view.task.id)));
     if (String(url).includes('/api/commands/field/list')) return answer(fieldList());
     if (String(url).includes('/api/commands/field/get')) return answer({ task: PROJECT_TASK, from: null, fields: [...DEFAULT_SCHEMA], version: 'v'.repeat(64), schema: {} });
     if (String(url).includes("/api/commands/scoped-settings/get")) return answer(scopedAnswer(PROJECT_TASK));
-    return refusal(404);
+    return policies.reply(url) ?? refusal(404);
   });
   useDialogStore.getState().openProject(initial);
   const part = () => <TestWorkspace data={screenData(source)}>{bare ? <ProjectDialog /> : <SettingsHost />}<Recovery /></TestWorkspace>;
   const mounted = render(part());
-  await waitFor(() => expect(field()?.value).toBe(first.values?.project_policy));
+  await waitFor(() => expect(field()?.value).toBe(first.values?.project_summary));
   return { fetcher, ...mounted, removeFirst: async () => {
     source = tree({ tasks: [{ ...first, lifecycle: 'archived' }, second] });
     mounted.rerender(part());
@@ -52,7 +54,7 @@ async function unknown() {
 }
 async function openAgain(id: string = first.id) {
   act(() => useDialogStore.getState().openProject(id));
-  await waitFor(() => expect(field()?.value).toBe(id === second.id ? second.values?.project_policy : first.values?.project_policy));
+  await waitFor(() => expect(field()?.value).toBe(id === second.id ? second.values?.project_summary : first.values?.project_summary));
 }
 const newDraft = 'Keep the later opening’s unsaved words';
 function typeDraft() { fireEvent.change(field(), { target: { value: newDraft } }); }
@@ -113,7 +115,7 @@ test.each(['unknown', 'refused'] as const)('a %s answer never ends the dialog', 
     await checkWriteIntent(key, async () => { throw new ApiError('Still unknown', 'fixture', 'check'); })?.catch(() => {});
   });
   expect(useDialogStore.getState().dialog?.kind).toBe('project');
-  expect(field()?.value).toBe(first.values?.project_policy);
+  expect(field()?.value).toBe(first.values?.project_summary);
 });
 
 test('Escape then a different modal survives a late success', async () => {
@@ -162,7 +164,7 @@ test('same mount openProject replacement ends A’s draft and does not adopt its
   act(() => useDialogStore.getState().openProject(first.id));
   const confirmation = await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
   fireEvent.click(within(confirmation).getByRole('button', { name: 'Discard changes' }));
-  await waitFor(() => expect(field()?.value).toBe(first.values?.project_policy));
+  await waitFor(() => expect(field()?.value).toBe(first.values?.project_summary));
   typeDraft();
   await act(async () => { settle(); await pending; });
   keptDraft();
@@ -179,7 +181,7 @@ test('reload retains recovery identity but gives no closing authority over a new
   f.fetcher.mockImplementation(async (url, init) => String(url).includes('/api/commands/task/archive') ? check.promise : reads(url, init));
   useDialogStore.getState().openProject(first.id);
   render(<TestWorkspace data={screenData(tree({ tasks: [first, second] }))}><SettingsHost /><Recovery /></TestWorkspace>);
-  await waitFor(() => expect(field()?.value).toBe(first.values?.project_policy));
+  await waitFor(() => expect(field()?.value).toBe(first.values?.project_summary));
   typeDraft();
   await waitFor(() => expect(f.fetcher.mock.calls.some(([url]) => String(url).includes('/api/commands/task/archive'))).toBe(true));
   await act(async () => { check.answer(written({ ...first, lifecycle: 'archived' })); });

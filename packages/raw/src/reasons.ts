@@ -37,7 +37,7 @@ export const REASON_MEANINGS = {
   placedAs: {
     default: 'The launch choice comes from the model rules.',
     user: 'The user named this AI or launch choice.',
-    policy: 'The project policy names this launch choice.',
+    policy: 'The policy names this launch choice.',
     exception: 'This choice departs from policy. Give one line with --placed-note.',
   } satisfies Record<typeof PLACED_AS[number], string>,
   trigger: {

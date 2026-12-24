@@ -229,26 +229,8 @@ test('project rows require settings.color on decode, for every lifecycle', async
 
 test('a project\'s own values are independent of the fields its Tasks use', async t => {
   const f = await taskFlow(t);
-  const long = 'Ask before pushing.\n'.repeat(2000);
-  const values = { project_summary: 'Release planning', project_policy: long };
-  const read = () => new DatabaseSync(controlDatabasePath(f.root), { readOnly: true });
-  await f.commands.update({ id: f.project, values, reason: () => 'Set project policy', expectedTaskHash: (await f.get(f.project)).hash });
-  await f.commands.update({ id: f.project, values: { project_policy: long }, expectedTaskHash: (await f.get(f.project)).hash,
-    reason: () => assert.fail('An unchanged policy does not need a reason') });
-  {
-    const db = read();
-    try {
-      assert.equal(Number(db.prepare("SELECT count(*) AS n FROM change_history WHERE kind='project-policy'").get()!.n), 1);
-      assert.equal(Number(db.prepare('SELECT count(*) AS n FROM change_reasons').get()!.n), 1);
-    } finally { db.close(); }
-  }
-  const project = (await f.commands.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null,
-    reason: () => 'Create the project policy', tasks: [{ title: 'Policy project', values: { project_policy: 'Created with a policy' } }] })).tasks[0]!;
-  const createdHistory = new DatabaseSync(controlDatabasePath(f.root), { readOnly: true });
-  try {
-    assert.equal(Number(createdHistory.prepare(`SELECT count(*) AS n FROM change_history h JOIN change_reasons r ON r.id=h.reason_id
-      WHERE h.kind='project-policy' AND h.project=? AND r.body='Create the project policy'`).get(project.id)!.n), 1);
-  } finally { createdHistory.close(); }
+  const values = { project_summary: 'Release planning' };
+  await f.commands.update({ id: f.project, values, expectedTaskHash: (await f.get(f.project)).hash });
   await assert.rejects(f.commands.update({ id: f.project, values: { goal: 'g' }, expectedTaskHash: (await f.get(f.project)).hash }),
     (error: { reason?: { kind: string }; issues?: { path: string }[] }) => error.reason?.kind === 'values_invalid' && error.issues?.[0]?.path === 'goal');
   const owner = await f.task('Owner');
@@ -256,7 +238,7 @@ test('a project\'s own values are independent of the fields its Tasks use', asyn
     (error: { reason?: { kind: string } }) => error.reason?.kind === 'values_invalid');
   const run = new ControlTaskCommands(f.root, { kind: 'placement', placementId: owner.placementId });
   await run.setSchema({ task: f.project, fields: DEFAULT_SCHEMA.filter(id => id !== 'policy'), expectedTaskHash: (await f.get(f.project)).hash });
-  assert.deepEqual((await f.get(f.project)).values, { ...values, project_policy: long.trim() });
+  assert.deepEqual((await f.get(f.project)).values, values);
 });
 
 test('direction triggers apply to rewrites and the exact value versions remain readable', async t => {

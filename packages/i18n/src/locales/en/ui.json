@@ -264,7 +264,7 @@
       "title": "Stop"
     },
     "forbidden": {
-      "hint": "What this task alone must not do. Leave out what the project policy already forbids. Write nothing if there is none.",
+      "hint": "What this task alone must not do. Leave out what the global or project policy already forbids. Write nothing if there is none.",
       "title": "Forbidden"
     },
     "goal": {
@@ -280,12 +280,8 @@
       "title": "Notes"
     },
     "policy": {
-      "hint": "Key points of how this task is approached. History and reasons go in the notes. Do not copy the project policy.",
+      "hint": "Key points of how this task is approached. History and reasons go in the notes. Do not copy the global or project policy.",
       "title": "Policy"
-    },
-    "project_policy": {
-      "hint": "What you write here goes as is into the instructions of every piece of work in this project. For example: how you like work done (what may be left to agents and what to ask you about), and what must not be done.",
-      "title": "Project policy"
     },
     "project_summary": {
       "hint": "One sentence on what this project is for: the kind of work that belongs in it. It is listed beside the project’s name, where it is read to choose the project a new request goes under, and it goes above the project policy into the instructions of every piece of work in this project. How the work is done goes in the project policy.",

@@ -100,6 +100,11 @@ function baseFacts(overrides: Partial<WidgetFacts> = {}): WidgetFacts {
   };
 }
 
+test("a project with only a policy still offers its context", () => {
+  const offers = (policy: string) => widgetsOf(baseFacts({ policy })).some(({ key }) => key === "context");
+  expect([offers(""), offers("Ask before publishing")]).toEqual([false, true]);
+});
+
 test("widgetsOf derives checklist strip brief for all OK, some NG, none checked, and caps counts above 99", () => {
   const allOk = widgetsOf(baseFacts({ checklist: checklistView(["ok", "ok", "ok", "excluded"]) }));
   expect(allOk.find((w) => w.key === "checklist")?.brief).toEqual({ value: "3/3", tone: "done" });

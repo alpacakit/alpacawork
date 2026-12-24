@@ -68,7 +68,7 @@ export async function checkJourney(url: string, root: string, language: string, 
     assert.ok(state.finishedAt, 'Setup was not recorded as finished');
     const saved = (await get(`/api/commands/task/get?task=${state.project}`)).task;
     assert.equal(saved.title, 'Preview project');
-    assert.equal(saved.values.project_policy ?? '', '');
+    assert.equal((await get(`/api/commands/policy/get?project=${state.project}`)).text, '');
     await page.goto(`${url}welcome?agent=1`);
     expect(new URL(page.url()).pathname).toBe('/');
 

@@ -6,7 +6,7 @@ import { ControlStore } from '@alpacawork/db';
 import { readChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { validateChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { callerWorkspace } from './coordinator-caller.fixture.ts';
-import { currentTaskHash, seedFixtureTask } from './helpers/control-fixture.ts';
+import { seedFixtureTask } from './helpers/control-fixture.ts';
 
 test('only a human caller can omit a configuration change reason', () => {
   assert.equal(validateChangeReason({ kind: 'human' }, undefined), null);
@@ -31,9 +31,8 @@ test('bulk restore commits one reason with both settings and rolls everything ba
     assert.equal(response.status, 200, await response.clone().text());
     return response.json();
   };
-  const savePolicy = (policy: string) => post('commands/task/update', {
-    task: project, values: { project_policy: policy }, expectedTaskHash: currentTaskHash(root, project),
-    reason: 'Revise the release calendar',
+  const savePolicy = (text: string, expectedRevision: number) => post('commands/policy/set', {
+    project, text, expectedRevision, reason: 'Revise the release calendar',
   });
   const catalog = checkListResultSchema.parse(await ok(fetch(new URL(`/api/commands/checklist/list?project=${project}`, url))));
   const folder = checkWriteResultSchema.parse(await ok(post('commands/checklist/folder/set', {
@@ -44,13 +43,13 @@ test('bulk restore commits one reason with both settings and rolls everything ba
     project, path: 'Release', when: 'Before release', text: 'Review the release', pass: 'Review is recorded', how: 'self',
     expectedRevision: folder.revision, sourceTasks: [sourceTask], reason: 'Record the release review',
   })));
-  await ok(savePolicy('Review before release.'));
+  await ok(savePolicy('Review before release.', 0));
   const baseline = store.read(db => Number(db.prepare('SELECT max(seq) AS seq FROM change_history').get()!.seq));
   await ok(post('commands/checklist/set', {
     project, check: check.entry, pass: 'Review and approval are recorded', expectedRevision: check.revision,
     reason: 'Require approval too',
   }));
-  await ok(savePolicy('Review and approve before release.'));
+  await ok(savePolicy('Review and approve before release.', 1));
   const plan = historyRestorePlanSchema.parse(await ok(post('change-history/restore-plan', { mode: 'point', seq: baseline })));
   const selections = plan.items.filter(item => item.status === 'ready');
   assert.equal(selections.length, 2);
@@ -62,12 +61,12 @@ test('bulk restore commits one reason with both settings and rolls everything ba
     (SELECT count(*) FROM change_reasons) AS reasons,
     (SELECT count(*) FROM change_history) AS entries,
     (SELECT count(*) FROM check_catalog_events) AS checkVersions,
-    (SELECT count(*) FROM task_value_versions) AS policyVersions
+    (SELECT count(*) FROM policy_versions) AS policyVersions
   `).get());
 
   const before = snapshot();
   store.write(db => db.exec(`CREATE TRIGGER fail_policy_restore BEFORE INSERT ON change_history
-    WHEN NEW.kind='project-policy' AND NEW.action='restored'
+    WHEN NEW.kind='policy' AND NEW.action='restored'
     BEGIN SELECT RAISE(ABORT,'simulated policy write failure'); END`));
   assert.equal((await post('change-history/restore', input)).status, 503);
   assert.deepEqual(snapshot(), before);

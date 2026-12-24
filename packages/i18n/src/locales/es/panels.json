@@ -378,7 +378,7 @@
     "description": "Agrupa tareas, un objetivo y agentes.",
     "fieldsNote": "Campos que se escriben en las tareas. Los agentes los reciben en este orden.",
     "gone": "Este proyecto ya no está en la lista.",
-    "inherited": "Resúmenes y políticas de los proyectos superiores (donde las políticas difieran, prevalece la del superior)",
+    "inherited": "Políticas y resúmenes heredados (si se contradicen, prevalece la política más cercana a este proyecto)",
     "locationInherits": "Si se deja vacía, los agentes usan {{path}} del proyecto superior.",
     "locationNotSaved": "La carpeta de trabajo no se guardó. Los demás campos sí.",
     "locationRoot": "Si se deja vacía, los agentes usan {{path}}.",
@@ -391,7 +391,7 @@
     "policyCount_many": "{{count}} caracteres",
     "policyCount_other": "{{count}} caracteres",
     "policyExample": "Por ejemplo:\nCómo trabajamos: antes de cambiar una pantalla, mostrar una muestra y preguntar\nNunca: publicar en producción sin aprobación",
-    "policyNote": "Lo que escribas aquí se entrega tal cual a todos los agentes de este proyecto y de los proyectos que contiene.",
+    "policyNote": "Lo que escribas aquí se entrega tal cual a todos los agentes de este proyecto y de los proyectos que contiene. Si contradice la política global, prevalece esta.",
     "policyVsAgentsMd": {
       "detail": "La diferencia: los agentes lo reciben solo cuando trabajan con alpacawork. Las instrucciones que deban seguir también fuera de alpacawork siguen en AGENTS.md o CLAUDE.md.",
       "title": "Úsalo como usas AGENTS.md o CLAUDE.md"
@@ -623,6 +623,18 @@
       "pushEventsNote": "Valores predeterminados para todos los proyectos. Cada proyecto puede cambiarlos en su configuración › Notificaciones.",
       "pushThisPc": "Este equipo"
     },
+    "policy": {
+      "changedElsewhere": "Esta política se cambió en otro lugar. Guarda de nuevo para reemplazarla con lo que escribiste.",
+      "global": "Política global",
+      "globalExample": "Por ejemplo:\nInformes: empezar por la conclusión, con palabras sencillas\nNunca: enviar nada al exterior sin aprobación",
+      "globalNote": "Se entrega tal cual a todos los agentes de todos los proyectos. Si contradice la política de un proyecto, prevalece la del proyecto.",
+      "loadError": "No se pudieron leer las políticas.",
+      "projectsNote": "Se entrega tal cual a todos los agentes del proyecto y de los proyectos que contiene.",
+      "savedEmpty": "No hay nada escrito",
+      "savedNow": "Política guardada actualmente",
+      "takeSaved": "Descartar lo escrito y usar la política guardada",
+      "unconfirmed": "No se pudo confirmar si la política se guardó. Lo que escribiste sigue aquí. Guárdalo de nuevo."
+    },
     "scope": {
       "server": "Los cambios de idioma de la interfaz o de tema se guardan automáticamente y se aplican a todos los usuarios de este servidor."
     },
@@ -772,6 +784,7 @@
     "status": {
       "dirty": "Cambios sin guardar",
       "dirtyIn": "Cambios sin guardar ({{places}})",
+      "offline": "Estás sin conexión. Podrás guardar cuando vuelvas a tener conexión.",
       "placeSeparator": ", ",
       "saved": "Guardado"
     },
@@ -782,6 +795,7 @@
       "general": "General",
       "host": "Recursos",
       "notifications": "Notificaciones",
+      "policy": "Política",
       "projects": "Proyectos",
       "skills": "Skills recomendadas",
       "snippets": "Fragmentos",

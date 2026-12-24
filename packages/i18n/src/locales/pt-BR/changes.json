@@ -12,7 +12,7 @@
   "kind": {
     "check": "Verificação",
     "automation": "Automação",
-    "project-policy": "Política do projeto",
+    "policy": "Política",
     "git": "Git",
     "model-rule": "Regras de modelos",
     "automation-approval": "Revisão de automações"
@@ -132,7 +132,7 @@
   },
   "empty": {
     "title": "Nenhuma alteração registrada ainda",
-    "body": "Alterações em verificações, automações, políticas do projeto, regras de modelos e referências do Git aparecerão aqui.",
+    "body": "Alterações em verificações, automações, políticas, regras de modelos e referências do Git aparecerão aqui.",
     "filteredTitle": "Nenhuma alteração correspondente",
     "filteredBody": "Tente limpar ou ajustar a busca ou os filtros de tipo e data.",
     "task": "Nenhuma alteração registrada ainda nesta tarefa nem nas tarefas abaixo"
@@ -171,7 +171,8 @@
     "restorePoint": "Reverter as alterações posteriores…",
     "openCheck": "Abrir verificação",
     "openAutomation": "Abrir automação",
-    "openProjectPolicy": "Abrir configurações do projeto",
+    "openPolicySettings": "Abrir configurações de política",
+    "openProjectSettings": "Abrir configurações do projeto",
     "openDeliverable": "Abrir entregável",
     "openGeneralSettings": "Abrir configurações gerais",
     "openOnGitHub": "Abrir no GitHub",
@@ -214,7 +215,7 @@
       "removeCheck": "Desfazer a criação remove esta verificação do catálogo. Os resultados de tarefas anteriores permanecem.",
       "removeAutomation": "Desfazer a criação exclui esta automação. As tarefas criadas por ela permanecem.",
       "clearPolicyTag": "Limpa a política",
-      "clearPolicy": "Limpa o texto da política do projeto. O projeto em si permanece.",
+      "clearPolicy": "Limpa o texto da política.",
       "recreateTag": "Recria item",
       "recreate": "Restaurar esta alteração traz de volta a configuração removida."
     },

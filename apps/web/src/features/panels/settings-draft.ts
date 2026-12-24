@@ -2,7 +2,7 @@ import { detailWriteBasis, type WriteBasis } from "@/data/connection";
 import type { QueryClient } from "@tanstack/react-query";
 import { stringify } from "yaml";
 import { z } from "zod";
-import { DEFAULT_FIELDS, MAX_PROJECT_ALIAS_LENGTH, PROJECT_POLICY, PROJECT_SUMMARY, SCOPED_SETTING_KEYS, hardLimit, projectColorSchema, titleSchema,
+import { DEFAULT_FIELDS, MAX_PROJECT_ALIAS_LENGTH, PROJECT_SUMMARY, SCOPED_SETTING_KEYS, hardLimit, projectColorSchema, titleSchema,
   type ModelRuleEdit, type ScopedSettingChanges, type ScopedSettingKey, type ScopedSettingValues, type ScopedSettingsResult, type ServerSettings,
   type ValuesPatch } from "@alpacawork/contract";
 import { SCOPED_LIMIT_KEYS, readScopedLimit, type ScopedLimitKey } from "@/data/scoped-settings";
@@ -47,10 +47,6 @@ export function rootChanges(loaded: ServerSettings, draft: ServerDraft, before =
 }
 /** The most a project's summary may hold: what the server takes for its field (about 30% over the size aimed for). */
 export const PROJECT_SUMMARY_LIMIT = hardLimit(DEFAULT_FIELDS.find(({ id }) => id === PROJECT_SUMMARY)!.maxChars!);
-/** The project's own values the settings edit, by the draft key holding each as typed ("" for none). */
-const PROJECT_VALUES = { summary: PROJECT_SUMMARY, policy: PROJECT_POLICY } as const;
-type ProjectValueKey = keyof typeof PROJECT_VALUES;
-const projectValueKeys = Object.keys(PROJECT_VALUES) as ProjectValueKey[];
 /** Counted as the server counts the field's length, so the form refuses what a save would be refused for. */
 const summarySchema = z.string().superRefine((value, context) => {
   if (value.length > PROJECT_SUMMARY_LIMIT)
@@ -87,50 +83,37 @@ export function scopedChanges(was: ScopedDraft, sent: ScopedDraft): ScopedSettin
 }
 /**
  * A project's settings as one draft: its Task's title, optional short alias and colour, its code location on this PC, the fields its Tasks
- * use in order (`ownFields` false: inherited from above, as `fields` shows them), its own values (summary, policy) as typed,
+ * use in order (`ownFields` false: inherited from above, as `fields` shows them), its summary and its own policy as typed,
  * and the settings it decides for itself in place of the workspace's.
  */
 export const projectDraftSchema = z.object({ title: titleSchema, alias: aliasSchema, color: projectColorSchema, cwd: z.string(),
   fields: z.array(z.string()), ownFields: z.boolean(), summary: summarySchema, policy: z.string(),
   scoped: z.custom<ScopedDraft>((value) => typeof value === "object" && value !== null) });
 export type ProjectDraft = z.infer<typeof projectDraftSchema>;
-/** The project's own values as a draft holds them, from the values its Task was read with. */
-export function draftValues(values: Readonly<Record<string, unknown>>): Pick<ProjectDraft, ProjectValueKey> {
-  return Object.fromEntries(projectValueKeys.map((key) => {
-    const value = values[PROJECT_VALUES[key]];
-    return [key, typeof value === "string" ? value : ""];
-  })) as Pick<ProjectDraft, ProjectValueKey>;
+/** The project's summary as a draft holds it ("" for none), from the values its Task was read with. */
+export function draftSummary(values: Readonly<Record<string, unknown>>): string {
+  const value = values[PROJECT_SUMMARY];
+  return typeof value === "string" ? value : "";
 }
 /**
- * What a project's settings change on its Task, against the hash they were read with: its title, colour and own values
- * (null clearing one); in this PC's config.yaml, its code location (`null` inherits it).
+ * What a project's settings change on its Task, against the hash they were read with: its title, colour and summary
+ * (null clearing it); in this PC's config.yaml, its code location (`null` inherits it).
  */
-export type ProjectUpdate = { task: string; title?: string; alias?: string | null; color?: string; values?: ValuesPatch; cwd?: string | null; reason?: string; expectedTaskHash: string };
-/** A policy that only differs by surrounding whitespace clears or keeps the same stored value. */
-const policyValue = (policy?: string) => (policy?.trim() ? policy : "");
-/** Whether a draft changes the project's policy, which can carry a change reason. */
-export const projectPolicyChanged = (was: ProjectDraft | null | undefined, sent: Pick<ProjectDraft, "policy">) =>
-  was !== null && was !== undefined && policyValue(sent.policy) !== policyValue(was.policy);
+export type ProjectUpdate = { task: string; title?: string; alias?: string | null; color?: string; values?: ValuesPatch; cwd?: string | null; expectedTaskHash: string };
 /** What a save writes on the Task: each key only when it changed; a value or alias emptied is cleared. */
-export function projectChange(was: ProjectDraft, sent: ProjectDraft, reason = ""): Pick<ProjectUpdate, "title" | "alias" | "color" | "values" | "reason"> {
-  const values: ValuesPatch = Object.fromEntries(projectValueKeys.filter((key) => key === "policy"
-    ? projectPolicyChanged(was, sent) : sent[key] !== was[key])
-    .map((key) => [PROJECT_VALUES[key], sent[key].trim() ? sent[key] : null]));
+export function projectChange(was: ProjectDraft, sent: ProjectDraft): Pick<ProjectUpdate, "title" | "alias" | "color" | "values"> {
   return { ...sent.title === was.title ? {} : { title: sent.title },
     ...sent.alias === was.alias ? {} : { alias: sent.alias || null },
     ...sent.color === was.color ? {} : { color: sent.color },
-    ...Object.keys(values).length ? { values } : {},
-    ...("project_policy" in values ? { reason: reason.trim() } : {}) };
+    ...sent.summary === was.summary ? {} : { values: { [PROJECT_SUMMARY]: sent.summary.trim() ? sent.summary : null } } };
 }
 /** Whether a save changes the project's own fields: their order or membership, or whether it inherits them. */
 export const schemaChanged = (was: ProjectDraft, sent: ProjectDraft) =>
   was.ownFields !== sent.ownFields || sent.ownFields && JSON.stringify(was.fields) !== JSON.stringify(sent.fields);
 /** The draft once a save sent again is answered: what that save carried, the rest as it was. */
 export function draftAfterResend(draft: ProjectDraft, { title, alias, color, values, cwd }: ProjectUpdate): ProjectDraft {
-  const sentValues = projectValueKeys.filter((key) => values && PROJECT_VALUES[key] in values)
-    .map((key) => [key, draftValues(values!)[key]]);
   return { ...draft, ...title === undefined ? {} : { title }, ...alias === undefined ? {} : { alias: alias ?? "" }, ...color === undefined ? {} : { color },
-    ...Object.fromEntries(sentValues),
+    ...values === undefined ? {} : { summary: draftSummary(values) },
     ...cwd === undefined ? {} : { cwd: cwd ?? "" } };
 }
 /** Saves `input` on the project's Task and answers the Task as written, so the next save expects its new hash. */

@@ -343,6 +343,7 @@ const edgeRows: readonly EdgeRows[] = [
   { kind: 'field_def', indexes: [], retainIdentity: true },
   { kind: 'automation', indexes: [], retainIdentity: true },
   { kind: 'scoped_settings', indexes: [], retainIdentity: true },
+  { kind: 'policy', indexes: [], retainIdentity: true },
   { kind: 'automation_run', indexes: [], retainIdentity: true },
   { kind: 'automation_signal', indexes: [], retainIdentity: true },
   { kind: 'conversation', indexes: [], retainIdentity: true },
@@ -1354,7 +1355,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       const limitsHeld = isDeepStrictEqual(this.config?.settings.automaticLimits, automaticLimits(db));
       return { owners: empty, reads: [], runs: [], fence: limitsHeld ? 'targets' as const : 'all' as const };
     }
-    if (key.kind === 'automation' || key.kind === 'automation_run' || key.kind === 'automation_signal' || key.kind === 'person' || key.kind === 'tally')
+    if (key.kind === 'automation' || key.kind === 'automation_run' || key.kind === 'automation_signal' || key.kind === 'policy' ||
+        key.kind === 'person' || key.kind === 'tally')
       return { owners: empty, reads: [], runs: [], fence: 'targets' as const };
 
     const identity = this.resolveIdentity(db, key), { before, after } = identity;

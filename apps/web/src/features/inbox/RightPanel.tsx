@@ -12,6 +12,7 @@ import { Bar, OverviewWidgetFace, RegionSkeleton } from "@/components/ui/skeleto
 import { TaskId } from "@/components/ui/task-id";
 import { TaskIcon } from "@/components/ui/state-label";
 import { taskLook, useTaskLook, type LookTask, type Tone } from "@/components/ui/tone";
+import { usePolicies } from "@/data/policies";
 import { useOutOfReach } from "@/data/reach";
 import { useTaskIndexFor } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
@@ -146,6 +147,8 @@ export type WidgetFacts = {
   changes?: HistorySummary;
   hasStats: boolean;
   hasTurns?: boolean;
+  /** A project's own policy. */
+  policy?: string;
 };
 
 /** How many records each card lists at rest; the rest wait behind "n more". */
@@ -215,7 +218,7 @@ function childShares(progress: { done: number; total: number }, going: readonly 
  * each stands, and whether the reader wants it, is the Overview's layout (overview-layout.ts).
  */
 export function widgetsOf(facts: WidgetFacts): Widget[] {
-  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, changes, hasStats, hasTurns } = facts;
+  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, changes, hasStats, hasTurns, policy } = facts;
   const list: Widget[] = [];
 
   if (checklist && (countChecks(checklist.summary) > 0 || (task.kind === "task" && !!hasTurns))) {
@@ -367,8 +370,9 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
 
   if (hasStats) list.push(widget("stats", "activity", []));
 
+  // What the Context page shows (TaskAbout): the values, and a project's own policy.
   const context = detail?.values.context;
-  if (typeof context === "string" && context.trim()) list.push(widget("context", "file", []));
+  if (typeof context === "string" && context.trim() || policy) list.push(widget("context", "file", []));
 
   return list;
 }
@@ -434,12 +438,13 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
   // History says which figures are current: read before it, they would be read again.
   const { query: stats, ready: hasStats } = useTaskRunStats(id, "self", !historyLoading);
   const hasTurns = turns.length > 0 || hasOlderTurns;
+  const policy = usePolicies(id, task.kind === "project").policyOf(id)?.text;
   const changes = useTaskChangeSummary(id, !historyLoading);
 
   const layout = useDeviceValue(overviewLayout);
   const cards = useMemo(
-    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, changes: changes.data, hasStats, hasTurns }),
-    [task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, changes.data, hasStats, hasTurns],
+    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, changes: changes.data, hasStats, hasTurns, policy }),
+    [task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, changes.data, hasStats, hasTurns, policy],
   );
   const { order, hidden } = layout;
   const { widgets, offered } = useMemo(() => {

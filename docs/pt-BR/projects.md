@@ -22,7 +22,9 @@ Um projeto que você não usa mais pode ser arquivado no final das configuraçõ
 
 Escreva em frases simples, em “Política do projeto” nas configurações do projeto, o que a IA pode decidir sozinha, o que ela deve perguntar antes e o que ela não deve fazer. Isso chega a todas as IAs do projeto.
 
-O uso é basicamente o mesmo do `AGENTS.md`. Escreva na política do projeto as instruções que você quer que a IA leia só quando usa o alpacawork.
+O que você quer em todos os projetos, escreva em “Política global”, no alto de “Configurações → Política”. A mesma aba mostra as políticas de todos os projetos, para ler e editar lado a lado. Quando houver conflito, vale a política do projeto. Em um projeto dentro de outro, vale a do projeto interno.
+
+O uso é basicamente o mesmo do `AGENTS.md`. Escreva na política as instruções que você quer que a IA leia só quando usa o alpacawork.
 
 ```text
 Como fazer: para mudanças na aparência, mostre uma prévia e pergunte antes de criar
