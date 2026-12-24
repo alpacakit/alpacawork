@@ -252,7 +252,7 @@ test("a policy whose save got no answer stays as typed and is saved again; one c
   await screen.findByText(/could not be confirmed whether the policy was saved/);
   await waitFor(() => expect(save().disabled).toBe(false));
   expect(policy().value).toBe("Mine");
-  expect(screen.getByRole("tab", { name: "Basics" }).getAttribute("aria-selected")).toBe("true");
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Basics" }).getAttribute("aria-selected")).toBe("true"));
   await waitFor(() => expect(seen.mock.contexts).toContain(document.getElementById("project-policy-problem")));
   // Written, its answer lost: reading it back finds the words sent, so the save is done.
   fetcher.policies.lose = "after";
