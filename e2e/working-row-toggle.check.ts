@@ -166,6 +166,32 @@ runningRunsTest('the turn exchanges stay visible as work starts and progresses a
     .toBeLessThanOrEqual(1);
 });
 
+runningRunsTest('the Working card does not vanish at once when its Run ends after the report', async ({ page, runtime, scene }) => {
+  await page.goto(`${runtime.origin}/?agent=1&task=${scene.single}`);
+  const card = page.locator('li[data-working-row]'), report = page.locator('[data-report-key]').filter({ hasText: 'Filter fixed' });
+  await expect(card).toBeVisible();
+  // Past the list's initial settling period, in which a change is drawn without moving.
+  await page.waitForTimeout(1200);
+  await scene.reportDone('Filter fixed');
+  await expect(report).toBeVisible();
+  await settleMotion(page, report, true);
+  // Every frame: where the report stands, and whether the card above it is still drawn.
+  const probe = await report.evaluateHandle(row => {
+    const sample = () => ({ y: row.getBoundingClientRect().y, card: !!document.querySelector('[data-report-feed] li[data-working-row]') });
+    const frames = [sample()];
+    let next = requestAnimationFrame(function tick() { frames.push(sample()); next = requestAnimationFrame(tick); });
+    return { stop: () => { cancelAnimationFrame(next); return frames; } };
+  });
+  await scene.end(scene.singleRun);
+  await expect(card).toHaveCount(0);
+  await settleMotion(page, report, true);
+  const frames = await probe.evaluate(seen => seen.stop());
+  const from = frames[0]!.y, to = frames.at(-1)!.y;
+  expect(from - to, 'the report moves up into the card\'s place').toBeGreaterThan(50);
+  expect(frames.filter(frame => frame.card && frame.y < from - 5 && frame.y > to + 5).length,
+    'the card is still drawn while the report is on its way up').toBeGreaterThan(0);
+});
+
 runningRunsTest('a live Work row header never overlaps its owner/agent with its live status at phone widths', async ({ page, runtime, scene }) => {
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });

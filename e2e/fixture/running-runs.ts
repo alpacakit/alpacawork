@@ -101,6 +101,8 @@ export async function runningRuns() {
     root, project, busy: busy.id, single: single.id, queuedOnly: queuedOnly.id, asked: asked.id, crowded: crowded.id,
     busyMember, grandchildRun: grandchild.runId, finishingRun: finishing.runId, waitingRun: waiting.runId, queuedOnlyRun: queuedOnly.runId, singleRun: single.runId, start, end,
     queueBusyMember: () => member(busy, false),
+    /** The owner of `single` reports its result while its Run still goes. */
+    reportDone: (title: string) => report(single, { state: 'done', title, description: 'Ready.' }),
     queueMemberFollowUp: (run: string) => askMember(busy, store.write(tx => tx.getPlacement(tx.get(run)!.placementId)!), 'Check one more thing'),
     /** When a Run started, for a page clock set to a working time. */
     startedAt: (id: string) => Date.parse(store.get(id)!.started_at!),

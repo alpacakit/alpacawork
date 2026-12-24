@@ -2321,10 +2321,26 @@ export type Held = { row: Element; shift: number; key?: string; scrollDelta?: nu
 /** Where an item stands, from the list's top, and how tall it is; stuck when it is held to the top (sticky). */
 type Spot = { top: number; height: number; stuck: boolean; item: HTMLElement; left: number; width: number };
 /**
- * The items that have gone from the list, each drawn where it stood and fading out as the items under it close up, so
- * they do not glide up through an empty place. Each is a picture only: no key, no pointer, unseen by assistive technology.
+ * A picture of a card or a card's row that has gone folds up from its foot on the step and curve of what closes up under
+ * it, so its edge and they move as one, and fades over the whole of that move. With something coming into its place
+ * (`crossed`), it has faded by half of it instead, so the two words are not read over each other. What stands out of its
+ * sides or top (a mark on the rail) stays drawn until the fold reaches it. An item already drawn over its place counts
+ * as coming into it: the card gives way to what was moving through it when it left.
  */
-function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, timing: KeyframeAnimationOptions) {
+function foldAway(picture: HTMLElement, height: number, timing: KeyframeAnimationOptions, crossed = false) {
+  const out = -REVEAL_ROOM, foot = (off: number) => ({ clipPath: `inset(${out}px ${out}px ${off}px ${out}px)` });
+  picture.animate([foot(0), foot(height)], { ...timing, fill: "both" });
+  return picture.animate([{ opacity: 1 }, { opacity: 0 }], crossed
+    ? { ...timing, duration: Number(timing.duration) / 2, easing: "linear", fill: "forwards" }
+    : { ...timing, easing: easing("in"), fill: "both" });
+}
+/**
+ * The items that have gone from the list, each drawn where it stood and going as the items under it close up, so they
+ * do not glide up through an empty place: a card (an item on a ground) folds away (`foldAway`, on `move`), a row fades.
+ * Each is a picture only: no key, no pointer, unseen by assistive technology.
+ */
+function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, timing: KeyframeAnimationOptions,
+    move: KeyframeAnimationOptions, crossed: boolean) {
   for (const [item, spot] of gone) {
     for (const each of [item, ...item.querySelectorAll("[data-motion-key]")]) each.removeAttribute("data-motion-key");
     item.inert = true;
@@ -2334,10 +2350,15 @@ function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, 
     root.append(item);
   }
   standAt(gone, base);
-  for (const item of gone.keys()) {
-    // Gone in the first half of the move, so its words and those coming into its place are seldom drawn over each other.
-    item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" })
-      .finished.then(() => item.remove(), () => item.remove());
+  for (const [item, spot] of gone) {
+    // A row is gone in the first half of the move, so its words and those coming into its place are seldom drawn over
+    // each other; a card's foot is cut where they come, so it is seen folding all the way.
+    const card = groundOf(item);
+    const going = card ? foldAway(item, spot.height, move, crossed)
+      : item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" });
+    // A card stays until it has folded, not only faded.
+    const gone = card ? Promise.all(item.getAnimations().map(each => each.finished)) : going.finished;
+    gone.then(() => item.remove(), () => item.remove());
   }
 }
 /** Puts each picture on the screen where its spot is, whatever box around it `fixed` is measured from by now. */
@@ -2350,6 +2371,8 @@ function standAt(gone: ReadonlyMap<HTMLElement, Spot>, base: number) {
     if (Math.abs(dy) >= 0.5) item.style.top = `${Number.parseFloat(item.style.top) + dy}px`;
   }
 }
+/** A row of a card that folds away when it is taken out of the card (`useListMotion`). */
+const isDeparting = (node: Node): node is HTMLElement => node instanceof HTMLElement && node.matches("[data-motion-leaves]");
 /** A picture of an item that stays in the list, to be drawn where it was: a copy, without the ids the item keeps. */
 function pictureOf(item: HTMLElement): HTMLElement {
   const copy = item.cloneNode(true) as HTMLElement;
@@ -2477,6 +2500,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   const contentRooms = useRef(new Set<HTMLElement>()).current;
   const observedHeights = useRef(new WeakMap<Element, number>()).current;
   const observedWidths = useRef(new WeakMap<Element, number>()).current;
+  // The rows taken out of a card's live sections since those were last read, with where each stood.
+  const departed = useRef<MutationRecord[]>([]);
   const dirty = useRef<{ height: boolean; width: boolean; scroll: boolean; timer: ReturnType<typeof setTimeout> | null; frame: number; waiting: boolean }>({
     height: false, width: false, scroll: false, timer: null, frame: 0, waiting: false,
   }).current;
@@ -2572,8 +2597,42 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const records = watcher.current?.takeRecords();
     if (!records?.length) return;
     for (const record of records) {
+      noteDeparture(record);
       for (const node of record.addedNodes) {
         if (node instanceof Element) watchAdded(node);
+      }
+    }
+  };
+  // Only a row taken away, not one redrawn in its place, and not one inside what is folded shut.
+  const noteDeparture = (record: MutationRecord) => {
+    if (!record.addedNodes.length && [...record.removedNodes].some(isDeparting)
+      && record.target instanceof Element && !record.target.closest("[inert]")) departed.current.push(record);
+  };
+  // Each row gone from a room that got shorter stays drawn where it stood, folding away as the rows under it close up.
+  const foldDeparted = (rooms: readonly HTMLElement[]) => {
+    for (const { target, previousSibling, removedNodes } of departed.current) {
+      const room = rooms.find(each => each.contains(target));
+      if (!room || !(target instanceof HTMLElement)) continue;
+      const before = previousSibling instanceof HTMLElement && previousSibling.isConnected ? previousSibling : null;
+      let top = before ? before.getBoundingClientRect().bottom : target.getBoundingClientRect().top;
+      for (const node of removedNodes) {
+        if (!isDeparting(node)) continue;
+        const picture = pictureOf(node);
+        for (const each of [picture, ...picture.querySelectorAll("*")]) {
+          // Nothing that looks for the row, or its styles for one going on, finds the picture.
+          for (const { name } of [...each.attributes]) if (/^data-(working|child|turn|live|motion|open|task)/.test(name)) each.removeAttribute(name);
+        }
+        picture.inert = true;
+        picture.setAttribute("aria-hidden", "true");
+        const around = room.getBoundingClientRect();
+        Object.assign(picture.style, { position: "absolute", top: `${top - around.top}px`, left: "0px", right: "0px",
+          margin: "0", listStyle: "none", pointerEvents: "none" });
+        room.style.position = "relative";
+        room.append(picture);
+        const { height } = picture.getBoundingClientRect();
+        top += height;
+        const going = foldAway(picture, height, { duration: duration("base"), easing: easing("move") });
+        going.finished.then(() => picture.remove(), () => picture.remove());
       }
     }
   };
@@ -2602,6 +2661,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       contents.set(body, after);
     }
     let restored = 0;
+    // Before the moves hold a room at its old height: the pictures are placed against the rooms as they are drawn now.
+    if (!reducedMotion()) foldDeparted([...byParent.values()].flat().filter(entry => entry.change < 0).map(entry => entry.room));
+    departed.current = [];
     for (const [parent, entries] of byParent) {
       const moved = moveContentGroup(parent, entries);
       if (moved.started) {
@@ -2683,9 +2745,17 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     }
 
     const place = root.getBoundingClientRect(), base = place.top - root.scrollTop;
+    const first = root.firstElementChild;
+    // The sizes this measure takes in are no resize to the observer. A first child that is no item (History's turn
+    // wraps its rows) is watched too: left at an older size, the list's own change would read as a passive one, and the
+    // next change would be taken quietly.
     observedHeights.set(root, place.height);
     observedWidths.set(root, place.width);
-    const first = root.firstElementChild;
+    if (first && !first.hasAttribute("data-motion-key")) {
+      const size = first.getBoundingClientRect();
+      observedHeights.set(first, size.height);
+      observedWidths.set(first, size.width);
+    }
     const viewH = window.innerHeight || 900;
     const rectCache = new Map<HTMLElement, DOMRect>();
     const keepTargets = new Set<HTMLElement>(
@@ -3005,8 +3075,16 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       was = seenFrom(now);
       ({ arriving, glides, grows, leaving } = plan());
     }
-    // The item another now moves from has not gone; the others it took in fade where they stood, as gone.
-    const taken = new Set(allItems.flatMap(item => { const key = cameFrom(item); return key === undefined ? [] : [was.get(key)!.item]; }));
+    // The item another now moves from has not gone; the others it took in fade where they stood, as gone. A card drawn
+    // anew as a row (the work going on ending as its History row) has gone too: it folds away as the row comes in.
+    const unfolded: HTMLElement[] = [];
+    const taken = new Set(allItems.flatMap(item => {
+      const key = cameFrom(item);
+      if (key === undefined) return [];
+      const from = was.get(key)!.item;
+      if (item !== still && !from.isConnected && groundOf(from) && !groundOf(item)) { unfolded.push(item); return []; }
+      return [from];
+    }));
     const gone = new Map<HTMLElement, Spot>();
     for (const [key, spot] of was) {
       if (spot.item.isConnected || taken.has(spot.item) || spot.stuck || gone.has(spot.item)) continue;
@@ -3071,10 +3149,16 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     watcher.current?.takeRecords();
     // What has gone stays drawn where it stood, fading as the items under it close up into its place; so does a picture
     // of what moved too far to be seen going.
-    if (glides.length || leaving.length || farewells.size) {
+    // A card goes so also with nothing under it to close up.
+    if (glides.length || leaving.length || farewells.size || [...gone.keys()].some(groundOf)) {
       for (const [item, spot] of leaving) gone.set(pictureOf(item), spot);
       if (gone.size) {
-        fadeOut(root, gone, screen, fade);
+        const crossed = arriving.length > 0 || unfolded.length > 0 || [...gone.values()].some(spot => glides.some(([item, by]) => {
+          const to = now.get(keysOf(item)[0]!)!, top = to.top + by;
+          return top < spot.top + spot.height - 1 && top + to.height > spot.top + 1;
+        }));
+        fadeOut(root, gone, screen, fade, timing, crossed);
+        for (const item of unfolded) item.animate([{ opacity: 0 }, { opacity: 1 }], fade);
         // A flow carrying the list carries the pictures too: they move back by as much, to go from where they stood.
         if (carried) for (const picture of gone.keys()) picture.animate(
           [{ transform: "none" }, { transform: `translateY(${carried.from - carried.to}px)` }], { ...carried.timing, fill: "forwards" });
@@ -3137,6 +3221,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       let addedItems = false, removedItems = false, outsideItem = false, insideContent = false;
       const redrawn = new Set<HTMLElement>();
       for (const record of records) {
+        noteDeparture(record);
         for (const node of record.addedNodes) {
           if (!(node instanceof Element)) continue;
           watchAdded(node);
@@ -3150,6 +3235,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         else redrawn.add(item);
       }
       if (insideContent) readContents(root, canAnimate(root));
+      // The pictures of what left are no change to plan for.
+      observer.takeRecords();
       if (addedItems) { changed(root); return; }
       if (!spots.current) return;
       if (performance.now() - drawnAt.current < SETTLING_MS) { markDirty(root, "height"); return; }
