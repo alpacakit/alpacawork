@@ -3,6 +3,8 @@ import { Popover as PopoverPrimitive, Slot } from "radix-ui";
 import { cn } from "@/lib/utils";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { useCloseOnPhoneBack } from "@/lib/close-on-back";
+import { useLeaveMotion } from "@/lib/leave-motion";
+import { useComposedRefs } from "radix-ui/internal";
 import { useSurfaceDocument } from "@/lib/surface";
 import { steadyAnchor, type Measurable } from "@/lib/steady-anchor";
 import { SurfaceScrim, useIsolatedSurface } from "./surface-scrim";
@@ -93,6 +95,7 @@ function PopoverContent({
   sideOffset = 4,
   scrim = false,
   onClick,
+  children,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content> & {
   pad?: PopoverPad;
@@ -101,7 +104,8 @@ function PopoverContent({
 }) {
   // Opened in the coordinator's own window, it opens there.
   const page = useSurfaceDocument().body;
-  const isolated = useIsolatedSurface(ref, onClick);
+  const leaving = useLeaveMotion("popover");
+  const isolated = useIsolatedSurface(useComposedRefs(ref, leaving.ref), onClick);
   return (
     <>
       {scrim && (
@@ -123,7 +127,10 @@ function PopoverContent({
           )}
           {...props}
           {...isolated}
-        />
+        >
+          {leaving.departure}
+          {children}
+        </PopoverPrimitive.Content>
       </PopoverPrimitive.Portal>
     </>
   );

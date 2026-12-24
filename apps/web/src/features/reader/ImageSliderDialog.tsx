@@ -11,6 +11,7 @@ import { Icon } from "@/components/ui/icon";
 import { isComposingKey } from "@/components/ui/composing";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { useSurfaceDocument } from "@/lib/surface";
+import { useLeaveMotion } from "@/lib/leave-motion";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { mediaKind, showsInTab } from "@/domain/task-files";
@@ -55,6 +56,9 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
   const mixed = images.some(item => { const kind = mediaKind(item.path); return kind === "video" || kind === "audio"; });
   // Made before the first paint, so keys and buttons move the slides from the moment the viewer opens. The dialog
   // fills the viewer, so a finger or a sideways wheel (its plugin listens on the track's parent) moves it from anywhere.
+  const carousel = useRef<EmblaCarouselType>(undefined);
+  // Ended after the layout effects: ending it puts the slides back, which the picture the closing viewer leaves must not show.
+  useEffect(() => () => carousel.current?.destroy(), []);
   useLayoutEffect(() => {
     // duration 12 settles a key or button step in about a 240ms ease-out; a released drag
     // keeps Embla's own speed from the finger's.
@@ -65,8 +69,8 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
     created.on("pointerUp", () => {
       if (dialog.current!.classList.contains("is-wheel-dragging")) dialog.current!.querySelector("[data-image-slider-pager]")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
+    carousel.current = created;
     setEmbla(created);
-    return () => created.destroy();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one carousel per open viewer; `active` is only where it starts
   }, []);
   const image = images[active]!;
@@ -91,6 +95,7 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
     return () => { observer.disconnect(); at.removeEventListener("focusin", remember); };
   }, [at]);
   useEffect(() => { closeButton.current?.focus(); }, []);
+  const leaving = useLeaveMotion("viewer");
   useEffect(() => { pauseTaskMedia(); }, [active]);
   useEffect(() => () => { pauseTaskMedia(); }, []);
   useEffect(() => {
@@ -143,11 +148,12 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
     }
   };
   // Embla swallows the click that ends a drag, so a click reaching here is a tap on the backdrop.
-  return createPortal(<div data-image-slider-modal className="screen-cover fixed inset-0 z-(--layer-image-viewer) flex items-center justify-center bg-scrim/80 text-white"
+  return createPortal(<div ref={leaving.ref} data-image-slider-modal className="screen-cover fixed inset-0 z-(--layer-image-viewer) flex animate-fade items-center justify-center bg-scrim/80 text-white"
     onClick={event => {
       event.stopPropagation();
       if (!within(event.target, "button,a,video,audio,[data-video-controls],[data-video-poster],[data-image-slider-details],[data-image-slider-large],[data-image-slider-neighbor],[data-image-slider-pager]")) close();
     }}>
+    {leaving.departure}
     <div ref={dialog} role="dialog" aria-modal="true" aria-label={image.alt || image.path} tabIndex={-1}
       onKeyDown={onKeyDown} onClickCapture={event => {
         // Only a person's click: the one handed to Embla after a wheel leaves focus where it was.
