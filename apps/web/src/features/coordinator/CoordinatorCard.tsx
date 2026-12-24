@@ -34,7 +34,6 @@ import { useCoordinatorLaunch } from './coordinator-launch';
 import { useConversationReading } from "./read-boundary";
 import { scrollThreadToEnd, useThreadPosition } from './thread-position';
 import { ToLatest } from './ToLatest';
-import { MentionMarks } from "./parts";
 import { RowReturns, TaskActionSlot, conversationTool, markTool, useRowWords } from "./task-action-slot";
 import { ReplyReturn } from './ReplyReturn';
 import { ParkedReturn } from './ParkedReturn';
@@ -284,7 +283,6 @@ function Card({ column, foldedAccessory }: CardProps) {
   const emptyConversation = !!conversationId && !hasEarlier && shownConversation.thread.length === 0 && shownConversation.tail.length === 0;
   const soon = useSoon();
   const turns = shownConversation.turns;
-  const last = turns.at(-1);
   const mode: PlacementMode = column ? "flow" : "viewport";
   const ceiling = useBar(state => mode === "viewport" ? 8 + state.height : 12);
   const retryIds = useRef(new Map<string, { conversationId: string; id: string }>());
@@ -488,7 +486,6 @@ function Card({ column, foldedAccessory }: CardProps) {
         {folded && <TaskActionSlot ref={foldTools} className="ml-auto" />}
       </div>
     </div>
-    {last && <MentionMarks text={`${last.ask}\n${last.answer ?? ""}`} />}
     {own ? createPortal(<div data-coordinator-card data-inbox-controls data-coordinator-own-window aria-label={t("coordinatorCard.title")}
       className="flex h-dvh flex-col surface-raised text-base text-ink">
       <div className="flex min-h-0 flex-1 flex-col">

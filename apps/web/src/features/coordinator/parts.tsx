@@ -3,9 +3,7 @@ import { useTranslation } from "react-i18next";
 import { i18n } from "@alpacawork/i18n";
 import type { CoordinatorTurn } from "@/data/coordinator";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
-import { resolveReference } from "@/domain/tasks";
-import { taskTokens } from "./editor/wire";
-import { memo, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { memo, useContext, useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { WorkspaceContext } from '@/data/workspace-store';
 import { useConversation } from './coordinator';
 import { paceKey, workPacer, type Pace } from './work-pace';
@@ -196,16 +194,6 @@ export function coordinatorErrorReason({ error, errorCause }: Pick<CoordinatorTu
     case "unreadable": return i18n.t("ui:coordinatorCard.error.unreadable");
     case null: return i18n.t("ui:coordinatorCard.unknown");
   }
-}
-
-/** Marks only unambiguous task references in the coordinator's text. */
-export function MentionMarks({ text }: { text: string }) {
-  const ids = useMemo(() => [...new Set(taskTokens(text, id => {
-    const found = resolveReference(id);
-    return found ? { id: found.id, title: '' } : undefined;
-  }).map(token => token.id))], [text]);
-  if (!ids.length) return null;
-  return <style>{ids.map(id => `li[data-row="${CSS.escape(id)}"]{--row-mention:var(--mention)}`).join("\n")}</style>;
 }
 
 /**
