@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { existsSync, lstatSync, mkdirSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { acquireServerWriter, connectControlDatabase, isServerWriterActive, recordSequence, registerServerWriter, serverWriter } from './control-writer.js';
+import { acquireServerWriter, borrowControlConnection, connectControlDatabase, isServerWriterActive, lendControlConnections, recordSequence, registerServerWriter, serverWriter } from './control-writer.js';
 import { drizzle } from 'drizzle-orm/node-sqlite';
 import { migrateDatabase, databaseMigrationHistory } from './migrate.js';
 import { validateControlMigrations } from './control-migrations.js';
@@ -35,6 +35,8 @@ export function openServerWriter(root: string, options: DatabaseOptions = { busy
     db.close();
     throw error;
   }
+  // S is open already, so it is never lent: the connections this server opens from here on are.
+  const stopLending = lendControlConnections(key);
   let closed = false;
   return () => {
     if (closed) return;
@@ -43,6 +45,7 @@ export function openServerWriter(root: string, options: DatabaseOptions = { busy
         { reason: { kind: 'control_transaction_active' } });
     }
     closed = true;
+    stopLending();
     unregister();
     db.close();
   };
@@ -122,8 +125,7 @@ export function openControlMaintenanceDatabase(root: string, options: DatabaseOp
 /** Installation identity is stable across known migration prefixes, unlike a business-data connection.
  * This read never initializes, migrates, repairs, or claims that the database is ready for business writes. */
 export function readControlWorkspaceIdentity(root: string, options: DatabaseOptions): unknown {
-  if (!validBusyTimeout(options)) throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid busy timeout', undefined,
-    { reason: { kind: 'invalid_busy_timeout' } });
+  checkBusyTimeout(options);
   checkDatabaseFiles(controlDatabasePath(root), true);
   const db = connectControlDatabase(root, options, true);
   try {
@@ -223,15 +225,30 @@ export function keptTaskOf<Kept>(root: string, task: string | null, name: string
   return tables.get(name) as Kept;
 }
 export function openControlDatabase(root: string, options: DatabaseOptions, readOnly = false, create = false): DatabaseSync {
-  const db = openControl(root, options, readOnly, create);
+  checkBusyTimeout(options);
+  const db = borrowControlConnection(root, readOnly, isOfCurrentFile, () => {
+    const opened = openControl(root, options, readOnly, create);
+    workspaceRoots.set(opened, root);
+    if (readOnly) readOnlyConnections.add(opened);
+    else guardControlWrites(root, opened);
+    return opened;
+  });
+  // A lent connection was opened for another caller, under another root spelling or wait.
+  db.exec(`PRAGMA busy_timeout=${options.busyTimeoutMs}`);
   workspaceRoots.set(db, root);
-  if (readOnly) readOnlyConnections.add(db);
-  else guardControlWrites(root, db);
   return db;
 }
-function openControl(root: string, options: DatabaseOptions, readOnly: boolean, create: boolean, maintenance = false): DatabaseSync {
+/** Whether the file the connection was opened and checked on is still the one at its path. */
+function isOfCurrentFile(db: DatabaseSync): boolean {
+  const identity = connectionFiles.get(db);
+  return !!identity && identity === fileIdentity(controlDatabasePath(workspaceRoots.get(db)!));
+}
+function checkBusyTimeout(options: DatabaseOptions): void {
   if (!validBusyTimeout(options))
     throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid busy timeout', undefined, { reason: { kind: 'invalid_busy_timeout' } });
+}
+function openControl(root: string, options: DatabaseOptions, readOnly: boolean, create: boolean, maintenance = false): DatabaseSync {
+  checkBusyTimeout(options);
   const filename = controlDatabasePath(root);
   if (create) mkdirSync(dirname(filename), { recursive: true, mode: 0o700 });
   else statSync(dirname(filename));
