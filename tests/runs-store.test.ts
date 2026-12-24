@@ -1,6 +1,7 @@
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
+import { stopRunsIn } from '@alpacawork/backend/test-dist/runs/entry.js';
 /** Verify the real SQLite and filesystem boundary, including killed writers. */
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -463,6 +464,32 @@ test('a Request names its Run only through the Run record; relation reads use th
         assert.match(plan, new RegExp(`USING (COVERING )?INDEX (?:${index}|sqlite_autoindex_runs_[0-9]+)\\b`));
       }
     });
+  } finally { store.close(); }
+});
+
+// Every launch, settle and stop takes these reads: a plan that walks `runs` makes them grow with the whole history.
+test('the reads that follow related Runs reach each one by index, never by walking every Run', t => {
+  const prepare = DatabaseSync.prototype.prepare, walked: string[] = [];
+  let explained = 0;
+  // A connection binds `prepare` as it opens, so the spy goes in before the store does.
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+    if (sql.includes('WITH RECURSIVE') && /(FROM|JOIN) runs\b/.test(sql)) {
+      explained++;
+      // Only the growing selection itself and the roots given to it may be scanned.
+      walked.push(...prepare.call(this, 'EXPLAIN QUERY PLAN ' + sql).all().map(row => String(row.detail))
+        .filter(detail => /^SCAN (?!(s|b|selected|below|json_each)\b)/.test(detail)));
+    }
+    return prepare.call(this, sql);
+  });
+  const store = open();
+  try {
+    const run = store.write(tx => createFixtureRun(store, tx, fields(), 'related'));
+    store.write(tx => {
+      tx.forSettle();
+      stopRunsIn(store, tx, [run.id]);
+    });
+    assert.equal(explained, 2);
+    assert.deepEqual(walked, []);
   } finally { store.close(); }
 });
 

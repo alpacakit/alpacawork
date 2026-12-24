@@ -4,7 +4,7 @@ import { isAutomationRun, isCoordinatorRun, runNumber, type RuntimeRunRecord } f
 import type { RunId } from '@alpacawork/contract/fields';
 import type { z } from 'zod';
 import { runStopInput } from '@alpacawork/contract/inputs';
-import { RunStore, UNSETTLED_INPUTS_SQL, stopEffectForRun, type RunTransaction } from '@alpacawork/runs';
+import { RunStore, UNSETTLED_INPUTS_SQL, runNumberSql, stopEffectForRun, type RunTransaction } from '@alpacawork/runs';
 import { StopDeliveryOwner, attemptOf } from './execution-control.js';
 
 const options = { busyTimeoutMs: 10_000 };
@@ -27,7 +27,7 @@ function calledFrom(store: RunStore, tx: RunTransaction, roots: readonly RunId[]
   return store.connection.prepare(`WITH RECURSIVE below(id) AS (SELECT value FROM json_each(?)
     UNION SELECT r.id FROM runs r JOIN below b ON r.caller_run = 'R' || b.id
     UNION SELECT next.id FROM runs current JOIN below b ON current.id=b.id
-      JOIN runs next ON 'R'||next.id=json_extract(current.record,'$.supersededBy')) SELECT id FROM below ORDER BY id`)
+      JOIN runs next ON next.id=${runNumberSql("json_extract(current.record,'$.supersededBy')")}) SELECT id FROM below ORDER BY id`)
     .all(JSON.stringify(roots.map(runNumber))).flatMap(row => {
       const run = tx.runtimeGet(`R${Number(row.id)}`);
       return run && !isCoordinatorRun(run) ? [run] : [];
