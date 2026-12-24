@@ -53,7 +53,7 @@ function durationMsOf(run: Pick<Run, "at" | "lastAt" | "startedAt" | "endedAt" |
 export function AutomationRunStage({ taskId, automationId, runNumber }: {
   taskId: string;
   automationId: string;
-  runNumber?: number;
+  runNumber: number;
 }) {
   const { t, i18n } = useTranslation("automations");
   const { t: treeT } = useTranslation("tree");
@@ -64,16 +64,12 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
     () => (taskRuns.data ?? []).filter((run) => run.automationId === automationId),
     [taskRuns.data, automationId],
   );
-  const latestRun = useMemo(
-    () => ownRuns.reduce<Run | undefined>((newest, run) => (!newest || run.number > newest.number ? run : newest), undefined),
-    [ownRuns],
-  );
-  const resolvedRun = runNumber !== undefined ? ownRuns.find((run) => run.number === runNumber) : latestRun;
+  const resolvedRun = ownRuns.find((run) => run.number === runNumber);
   const runsLoading = taskRuns.data === undefined && taskRuns.fetchStatus === "fetching";
   // Wait for taskRuns when it is actively fetching so a run already in ownRuns uses its real version without
-  // double-fetching; once settled, fall back to the explicit runNumber (e.g. madeBy, OriginLine, or older runs).
+  // double-fetching; once settled, fall back to the number alone (e.g. madeBy, OriginLine, or older runs).
   const detailTarget = useMemo(
-    () => resolvedRun ?? (runNumber !== undefined && !runsLoading ? { number: runNumber, version: automationsVersion } : null),
+    () => resolvedRun ?? (runsLoading ? null : { number: runNumber, version: automationsVersion }),
     [resolvedRun, runNumber, runsLoading, automationsVersion],
   );
   const detail = useRunDetail(automationId, detailTarget);
@@ -118,21 +114,13 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
   const openDetails = () => openAutomationInFace(automationId, headerRun ? "log" : "about", headerRun?.number);
 
   let body: ReactNode;
-  if (!detailTarget) {
-    if (taskRuns.error && !taskRuns.data) {
-      body = <ReadFailure what={t("runs.failed")} error={taskRuns.error} retry={() => taskRuns.refetch()} />;
-    } else if (runsLoading) {
-      body = <RegionSkeleton shape="text" />;
-    } else {
-      body = <RunOverview taskId={taskId} automation={automation} version={version} showNoRun={ownRuns.length === 0} />;
-    }
-  } else if (detail.error && !full) {
+  if (detail.error && !full) {
     if (detail.error instanceof ApiError && detail.error.code === "not_found") {
       body = <>
         <Message data-run-missing tone="empty" size="line" title={t("runTab.runMissing")} />
         {ownRuns.length > 0
           ? <OtherRunsList taskId={taskId} automationId={automationId} runs={ownRuns} activeNumber={null} />
-          : <RunOverview taskId={taskId} automation={automation} version={version} showNoRun />}
+          : <RunOverview taskId={taskId} automation={automation} version={version} />}
       </>;
     } else {
       body = <ReadFailure what={t("runs.detailFailed")} error={detail.error} retry={() => detail.refetch()} />;
@@ -163,7 +151,7 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
   }
 
   return (
-    <div data-automation-run-stage={`${automationId}:${runNumber ?? "latest"}`} className="pane-read flex min-h-0 flex-1 flex-col bg-surface text-ink">
+    <div data-automation-run-stage={`${automationId}:${runNumber}`} className="pane-read flex min-h-0 flex-1 flex-col bg-surface text-ink">
       <header className="flex-none border-b border-line px-pane py-2">
         <div className="flex flex-wrap items-center gap-2">
           <Tag data-run-automation-id className="font-medium tabular-nums text-ink">
@@ -245,18 +233,17 @@ function StepCard({ step, title, meta, children }: {
   );
 }
 
-function RunOverview({ taskId, automation, version, showNoRun }: {
+function RunOverview({ taskId, automation, version }: {
   taskId: string;
   automation: Automation;
   version: Version;
-  showNoRun: boolean;
 }) {
   const { t } = useTranslation("automations");
   const summary = version.docs.run.summary || version.docs.condition?.summary || automation.name;
   return (
     <section data-run-overview className="frame-box-3 frame-lined min-w-0 border-line bg-well">
       <h3 className="m-0 mb-1 text-xs font-semibold text-muted">{t("runTab.summary")}</h3>
-      {showNoRun && <p className="m-0 mb-2 text-sm text-muted">{t("runTab.noRun", { task: taskId })}</p>}
+      <p className="m-0 mb-2 text-sm text-muted">{t("runTab.noRun", { task: taskId })}</p>
       <div data-run-overview-summary className="min-w-0 text-sm">
         <MarkdownBody variant="note" text={summary} task={null} onFollow={noop} />
       </div>

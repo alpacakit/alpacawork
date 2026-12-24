@@ -16,10 +16,10 @@
   [data-inbox] [data-inbox-left] > [data-coordinator-card] {
     max-height: min(
       85dvh,
-      calc(100dvh - 2 * var(--layout-gutter) - var(--layout-col-pad)),
+      calc(var(--screen-height) - 2 * var(--layout-gutter) - var(--layout-col-pad)),
       max(
         calc(var(--control) * 2 + var(--foot-gap)),
-        calc(100dvh - 2 * var(--layout-gutter) - var(--layout-col-pad) - var(--coordinator-head-room) - var(--foot-gap))
+        calc(var(--screen-height) - 2 * var(--layout-gutter) - var(--layout-col-pad) - var(--coordinator-head-room) - var(--foot-gap))
       )
     );
   }

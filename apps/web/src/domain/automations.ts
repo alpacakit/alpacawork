@@ -1,4 +1,4 @@
-import type { Automation } from "@/features/automations/shape";
+import type { Automation, ListedAutomation } from "@/features/automations/shape";
 
 /**
  * The rules the automation screens read an automation by: when it runs by the clock, in words the screen writes itself
@@ -121,6 +121,10 @@ export function triggerCategory(event: string): TriggerCategory {
   if (event === "signal") return "signal";
   return "task";
 }
+
+/** Whether what happens on a project's tasks is what starts an automation, turned on or not (one with no project watches every project's). */
+export const startsOnTasksOf = (automation: Pick<ListedAutomation, "project" | "live" | "latest">, project: string | null) =>
+  triggerCategory((automation.live ?? automation.latest).when.event) === "task" && (automation.project === null || automation.project === project);
 
 /**
  * The mark beside an automation's name, when it is not simply on: never turned on (a draft), off, or on with a new

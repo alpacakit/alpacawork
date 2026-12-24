@@ -15,7 +15,7 @@ export const automationWindowSurface = defineLazySurface(
 export const taskAutomationsSurface = defineLazySurface(
   () => import("./TaskAutomationsTab"),
   (mod) => mod.TaskAutomationsTab,
-  <PendingRegion pending shape="reports" />,
+  <PendingRegion pending shape="rows" />,
 );
 
 export const LazyAutomationsFace = automationsFaceSurface.Surface;

@@ -382,7 +382,6 @@
     "dayRunning_other": "运行中 {{count}}",
     "dayStopped_other": "已停止 {{count}}",
     "filterCount_other": "{{label}} {{count}}",
-    "emptyTask": "此任务及子任务没有运行过自动化",
     "details": "执行详情"
   },
   "schedule": {
@@ -702,5 +701,11 @@
     "emptyRun": "本次运行创建的任务没有变更",
     "emptySettings": "没有设置变更",
     "ofRun_other": "本次运行的变更 {{count}} 项"
+  },
+  "taskTab": {
+    "empty": "没有与此任务及子任务相关的自动化",
+    "showAll": "显示所有自动化",
+    "notRun": "未运行",
+    "older": "显示更早的运行"
   }
 }

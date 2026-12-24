@@ -8,9 +8,6 @@
   [data-inbox] [data-inbox-scan-row] {
     border-radius: var(--radius-control);
   }
-  [data-inbox] li[data-row] {
-    background-color: var(--row-mention, transparent);
-  }
   [data-inbox] :is(li[data-row], [data-inbox-scan-row]) {
     font-size: var(--text-base);
     line-height: var(--text-base--line-height);

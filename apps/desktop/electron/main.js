@@ -22,9 +22,12 @@ import { createWindowLifecycle } from './window-lifecycle.js';
 import { createWindowStateStore, createWorkspaceRestoration, workspaceRestore } from './window-state.js';
 import { createUpdaterStore } from './updater-store.js';
 import { createDesktopUpdates } from './updates.js';
+import { titlebarOptions } from './titlebar.js';
 import iconUrl from '../../web/public/icons/icon-512-2c.png?inline';
+import dockIconUrl from '../build/icon-macos.png?inline';
 
 const appIcon = nativeImage.createFromDataURL(iconUrl);
+const dockIcon = nativeImage.createFromDataURL(dockIconUrl);
 const onboardingOrigin = 'alpacawork://onboarding';
 const assets = new Set(['index.html', 'waiting.html', 'main.js', 'waiting.js', 'messages.js', 'update-bar.js', 'style.css', 'icon.png']);
 const settingsPage = '/index.html';
@@ -125,6 +128,7 @@ function initializeOnboarding() {
 function createWindow(preload, options, closeWorkspace) {
   const window = new BrowserWindow({
     title: 'alpacawork', show: false, minWidth: 480, minHeight: 360, useContentSize: true,
+    ...titlebarOptions(process.platform),
     icon: appIcon,
     ...options,
     webPreferences: { ...securePreferences, ...options.webPreferences, preload },
@@ -592,6 +596,20 @@ function appLanguage() {
   return serverAppearance?.language ?? desktopPreferences.appearance.language;
 }
 
+/** Like Chrome's console shortcut: open the tools on the Console panel, or close them. */
+function toggleConsole() {
+  const contents = BrowserWindow.getFocusedWindow()?.webContents;
+  if (!contents) return;
+  if (contents.isDevToolsOpened()) {
+    contents.closeDevTools();
+    return;
+  }
+  contents.once('devtools-opened', () => {
+    contents.devToolsWebContents.executeJavaScript("DevToolsAPI.showPanel('console')").catch(fault);
+  });
+  contents.openDevTools();
+}
+
 function setMenu() {
   const text = labels[appLanguage()];
   const item = (role, key = role) => ({ role, label: text[key] });
@@ -620,6 +638,12 @@ function setMenu() {
       reload,
       ...(mac ? [separator, item('resetZoom'), item('zoomIn'), item('zoomOut'),
         separator, item('togglefullscreen', 'fullScreen')] : []),
+      separator, item('toggleDevTools', 'developerTools'),
+      {
+        label: text.javascriptConsole, accelerator: mac ? 'Cmd+Alt+J' : 'Ctrl+Shift+J',
+        click: toggleConsole,
+      },
+      { ...item('toggleDevTools', 'developerTools'), accelerator: 'F12', visible: false },
     ],
   };
   const menu = [appMenu, editMenu, viewMenu];
@@ -669,7 +693,7 @@ function desktopUpdateMenuItem(text) {
 
 async function start() {
   // Packaged builds use the icon in the app bundle. Override the stock Electron Dock icon in development.
-  if (!app.isPackaged) app.dock?.setIcon(appIcon);
+  if (!app.isPackaged) app.dock?.setIcon(dockIcon);
   desktopPreferences = openDesktopPreferences(join(app.getPath('userData'), 'desktop-preferences.json'), systemLocale(), preferencesFault);
   nativeTheme.themeSource = desktopPreferences.appearance.theme;
   nativeTheme.on('updated', () => {

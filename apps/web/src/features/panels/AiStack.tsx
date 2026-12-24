@@ -217,13 +217,13 @@ function StackSelect({ mark, choice, name, named, selectedText, className, ...se
   const muted = select.value === '-' && !!choice;
   return <label data-ai-stack-choice={choice}
     className={cn(toolbarField, 'relative flex max-w-full min-w-0 items-center gap-1.5 ps-3 not-focus-within:hover:border-lit-line',
-      'narrow:h-auto narrow:min-h-(--control) narrow:grow narrow:basis-auto narrow:py-1 narrow:pe-6 narrow:has-[select:disabled]:opacity-50',
+      'narrow:h-auto narrow:min-h-(--control) narrow:grow narrow:basis-auto narrow:py-1 narrow:pe-8 narrow:has-[select:disabled]:opacity-50',
       select['aria-invalid'] && 'border-warn not-focus-within:hover:border-warn', className)}>
     {mark}
     {name && <span className={cn('flex-none text-xs text-muted', !named && '@min-[36.5rem]/ai-stack:hidden')}>{name}</span>}
     <span aria-hidden="true" className={cn('hidden min-w-0 text-base [overflow-wrap:anywhere] narrow:block', textStyle, muted && 'text-soft')}>{selectedText}</span>
-    <Icon name="down" aria-hidden="true" className="pointer-events-none absolute end-1.5 top-1/2 hidden size-3 -translate-y-1/2 narrow:block" />
-    <NativeSelect {...select} className={cn('h-full min-h-0 w-full min-w-0 border-0 bg-transparent ps-0 pe-1.5 [field-sizing:content]',
+    <Icon name="down" aria-hidden="true" className="pointer-events-none absolute end-2.5 top-1/2 hidden size-3 -translate-y-1/2 narrow:block" />
+    <NativeSelect {...select} className={cn('h-full min-h-0 w-full min-w-0 border-0 bg-transparent ps-0 [field-sizing:content]',
       textStyle, muted && 'text-soft', 'narrow:absolute narrow:inset-x-0 narrow:top-[min(0px,calc((100%-var(--touch-size))/2))] narrow:h-[max(100%,var(--touch-size))] narrow:text-md narrow:opacity-0 narrow:disabled:opacity-0')} />
   </label>;
 }

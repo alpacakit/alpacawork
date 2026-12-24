@@ -424,7 +424,6 @@
     "filterCount_many": "{{label}} {{count}}",
     "filterCount_one": "{{label}} {{count}}",
     "filterCount_other": "{{label}} {{count}}",
-    "emptyTask": "Nenhuma automação foi executada nesta tarefa nem nas tarefas abaixo",
     "details": "Detalhes da execução"
   },
   "schedule": {
@@ -772,5 +771,11 @@
     "ofRun_one": "{{count}} alteração desta execução",
     "ofRun_many": "{{count}} alterações desta execução",
     "ofRun_other": "{{count}} alterações desta execução"
+  },
+  "taskTab": {
+    "empty": "Nenhuma automação está relacionada a esta tarefa nem às tarefas abaixo",
+    "showAll": "Mostrar todas as automações",
+    "notRun": "Sem execuções",
+    "older": "Mostrar execuções anteriores"
   }
 }
