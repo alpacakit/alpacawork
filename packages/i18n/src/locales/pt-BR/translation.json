@@ -1,7 +1,7 @@
 {
   "crash": {
     "copy": "Copiar detalhes do erro",
-    "description": "Recarregue a página. Para que a causa seja investigada, copie os detalhes do erro em um pedido.",
+    "description": "Recarregue a página. Para que a causa seja investigada, copie os detalhes do erro em uma solicitação.",
     "title": "Ocorreu um erro ao mostrar a tela"
   },
   "dialog": {
