@@ -37,6 +37,10 @@ const workspacePartition = 'persist:workspace';
 const windows = createWindowLifecycle(() => updates?.quitCommitted());
 const restoration = createWorkspaceRestoration();
 const securePreferences = { nodeIntegration: false, contextIsolation: true, sandbox: true };
+// Chromium can stop the whole renderer, leaving the window blank, when it animates a background color on the compositor
+// and the color changes (CHECK(animation) in layout_object.cc). Without the feature the main thread draws the same
+// animation.
+const windowPreferences = { ...securePreferences, disableBlinkFeatures: 'CompositeBGColorAnimation' };
 protocol.registerSchemesAsPrivileged([{ scheme: 'alpacawork', privileges: { standard: true, secure: true } }]);
 
 let current;
@@ -131,7 +135,7 @@ function createWindow(preload, options, closeWorkspace) {
     ...titlebarOptions(process.platform),
     icon: appIcon,
     ...options,
-    webPreferences: { ...securePreferences, ...options.webPreferences, preload },
+    webPreferences: { ...windowPreferences, ...options.webPreferences, preload },
   });
   windows.watch(window, closeWorkspace && (() => closeWorkspace(window)));
   window.webContents.on('context-menu', (_event, params) => {
