@@ -29,16 +29,14 @@ export function shownSizeNote(def: FieldDef): string {
 
 /**
  * A Task's values as the context tab shows them: the server's text (what launches carry) rebuilt with the titles as
- * the screen shows them, in two parts: up to the goal, and after it, so what judges the goal met (the checklist) can
- * stand right under it. When the catalog lacks a field the values use, the server's text stands as it is, all of it the
- * first part.
+ * the screen shows them, a text for each field that starts with its title, so a title is never mistaken for a heading
+ * its value holds. When the catalog lacks a field the values use, the server's text stands as it is, in one.
  */
-export function shownContextParts(values: { values: Record<string, unknown>; fields: readonly string[]; context: string },
-  catalog: FieldCatalog): [string, string] {
-  if (values.fields.some(id => values.values[id] !== undefined && !catalog.has(id))) return [values.context, ""];
-  const cut = values.fields.indexOf("goal") + 1;
+export function shownContextFields(values: { values: Record<string, unknown>; fields: readonly string[]; context: string },
+  catalog: FieldCatalog): string[] {
+  if (values.fields.some(id => values.values[id] !== undefined && !catalog.has(id))) return [values.context].filter(Boolean);
   try {
-    const shown = shownCatalog(catalog), render = (ids: readonly string[]) => renderContext(ids, values.values as TaskValues, shown);
-    return [render(values.fields.slice(0, cut)), render(values.fields.slice(cut))];
-  } catch { return [values.context, ""]; }
+    const shown = shownCatalog(catalog);
+    return values.fields.map(id => renderContext([id], values.values as TaskValues, shown)).filter(Boolean);
+  } catch { return [values.context].filter(Boolean); }
 }

@@ -154,16 +154,16 @@ function Sheet({ task, folder, onOpen, deliverables, shown: read, onPick, filesO
                 src={deliverablePartPath(item.id, item.latest!, item.thumbnail!)} />
                 : <span className="font-mono">{deliverableTypeBadge(item.primary_path)}</span>}
             </span>
-            <span className="min-w-0"><strong title={item.name} className="block truncate text-sm font-semibold">{item.name}</strong>
-              <span className="mt-0.5 flex min-w-0 items-center gap-x-2 text-xs whitespace-nowrap tabular-nums text-muted">
+            <span className="min-w-0"><span className="flex flex-wrap items-center gap-x-2 text-xs tabular-nums text-muted">
               <WrittenAt at={item.updated_at} />
               <span>{item.latest ? t("deliverable.version", { n: item.latest }) : t("deliverable.noVersion")}</span>
               {ng > 0 && <span className="inline-flex items-center gap-1 font-medium text-(--sent-back)">
                 <VerdictSquare kind="ng" />
                 <span>NG {ng}</span>
               </span>}
-              {item.change && <span title={item.change} className="min-w-0 truncate">{item.change}</span>}
-            </span></span>
+            </span>
+              <strong title={item.name} className="block truncate text-sm font-semibold">{item.name}</strong>
+              {item.change && <span title={item.change} className="block truncate text-xs text-muted">{item.change}</span>}</span>
           </button>
         </li>;
       })}</ul>

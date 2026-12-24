@@ -69,14 +69,13 @@
 @layer utilities {
   @container context (min-width: 48rem) {
     [data-task-about] [data-task-dates] { float: none; justify-content: flex-end; }
-    [data-task-context] [data-markdown-body] {
+    [data-context-field] > [data-markdown-body] {
       display: grid;
       grid-template-columns: --spacing(36) minmax(0, 1fr);
       column-gap: --spacing(6);
     }
-    [data-task-context] [data-markdown-body] > * { grid-column: 2; min-width: 0; }
-    [data-task-context] [data-markdown-body] > h3 { grid-column: 1; }
-    [data-task-context] [data-markdown-body] > h3 + * { margin-top: var(--spacing-type-section); }
-    [data-task-context] > :first-child h3:first-child + * { margin-top: 0; }
+    [data-context-field] > [data-markdown-body] > * { grid-column: 2; min-width: 0; }
+    [data-context-field] > [data-markdown-body] > :first-child { grid-column: 1; }
+    [data-context-field] > [data-markdown-body] > :first-child + * { margin-top: 0; }
   }
 }

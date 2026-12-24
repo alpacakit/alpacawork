@@ -535,7 +535,7 @@ function FilesPane({ task, project, savedPath, inPanel }: { task: FilesTask; pro
       <div className="flex min-h-0 flex-1 flex-col @3xl/files:flex-row">
         <div data-inbox-center className="contents">
           <div ref={scroller} data-sheet-scroll data-widget-page="files" data-reader-content className={cn("min-h-0 overflow-auto text-base scroll-gutter [overflow-wrap:anywhere]", shown
-            ? "max-h-2/5 flex-none border-b border-line @3xl/files:max-h-none @3xl/files:w-80 @3xl/files:border-e @3xl/files:border-b-0" : "flex-1")}
+            ? "max-h-2/5 flex-none border-b border-line @3xl/files:max-h-none @3xl/files:w-80 @6xl/files:w-96 @3xl/files:border-e @3xl/files:border-b-0" : "flex-1")}
             onScroll={(event) => noteScroll(event.currentTarget.scrollTop)}>
             <div data-reading-column="" className={COLUMN.body}>
               <FilesTab task={task} path={path} deliverables={list} shown={shown?.id} filesOpen={filesOpen} onFilesOpenChange={setFilesPreference}

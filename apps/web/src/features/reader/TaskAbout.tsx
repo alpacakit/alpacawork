@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { useFieldCatalog } from "@/data/fields";
 import { usePolicies } from "@/data/policies";
-import { shownContextParts } from "@/domain/field-display";
+import { shownContextFields } from "@/domain/field-display";
 import { MarkdownBody } from "./MarkdownBody";
 
 type DatedTask = Pick<TaskDetail, "createdAt" | "updatedAt" | "kind">;
@@ -31,9 +31,9 @@ export function TaskAbout({ task, onFollow }: { task: ContextTask; onFollow: (id
   const isProject = task.kind === "project";
   const { query: policies, policyOf } = usePolicies(task.id, isProject);
   const pending = needsCatalog && query.isLoading || isProject && policies.isLoading;
-  const [goal, values] = pending ? ["", ""] : shownContextParts(task.values, catalog);
+  const fields = pending ? [] : shownContextFields(task.values, catalog);
   const policy = isProject && policyOf(task.id)?.text;
-  const rest = policy ? [values, `## ${t("panels:project.policy")}`, policy].filter(Boolean).join("\n\n") : values;
+  if (policy) fields.push(`## ${t("panels:project.policy")}\n\n${policy}`);
   const markdownTask = useMemo(
     () => ({ id: task.id, title: task.title, files: task.files }),
     [task.id, task.title, task.files],
@@ -43,7 +43,7 @@ export function TaskAbout({ task, onFollow }: { task: ContextTask; onFollow: (id
     {/* Its own box, so what comes first is first here and starts level with the dates, which it wraps around. */}
     <div data-task-context aria-busy={pending} className={isProject ? "narrow:[word-break:auto-phrase]" : undefined}>
       {pending ? <PendingRegion pending shape="text" />
-        : goal || rest ? <>{goal && <MarkdownBody text={goal} task={markdownTask} onFollow={onFollow} />}{rest && <div className="not-first:[&>[data-markdown-body]>:first-child]:mt-type-section"><MarkdownBody text={rest} task={markdownTask} onFollow={onFollow} /></div>}</>
+        : fields.length ? fields.map((text, index) => <div key={index} data-context-field className="not-first:mt-type-section"><MarkdownBody text={text} task={markdownTask} onFollow={onFollow} /></div>)
         : <Message tone="empty" size="line" className="mt-type-section first:mt-0" title={t("overview.empty")} />}
     </div>
   </div>;

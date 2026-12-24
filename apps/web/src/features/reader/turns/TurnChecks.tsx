@@ -77,19 +77,19 @@ function TurnCounts({ counts, compact }: { counts: Counts; compact?: CompactCoun
   return (
     <span data-turn-check-counts className={`inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums ${place("@3xl/turns:contents")}`}>
       {counts.ok > 0 && (
-        <span className={`inline-flex items-center gap-1 whitespace-nowrap text-done ${place("@3xl/turns:col-start-3 @3xl/turns:row-start-1")}`}>
+        <span title={compact && t("turns.checklist.turn.ok", { n: counts.ok })} className={`inline-flex items-center gap-1 whitespace-nowrap text-done ${place("@3xl/turns:col-start-3 @3xl/turns:row-start-1")}`}>
           <TextMark><VerdictSquare kind="ok" size="sm" /></TextMark>
           {value(t("turns.checklist.turn.ok", { n: counts.ok }), counts.ok)}
         </span>
       )}
       {counts.ng > 0 && (
-        <span className={`inline-flex items-center gap-1 whitespace-nowrap text-(--sent-back) ${place("@3xl/turns:col-start-4 @3xl/turns:row-start-1")}`}>
+        <span title={compact && t("turns.checklist.ng", { n: counts.ng })} className={`inline-flex items-center gap-1 whitespace-nowrap text-(--sent-back) ${place("@3xl/turns:col-start-4 @3xl/turns:row-start-1")}`}>
           <TextMark><VerdictSquare kind="ng" size="sm" /></TextMark>
           {value(t("turns.checklist.ng", { n: counts.ng }), counts.ng)}
         </span>
       )}
       {counts.unchecked > 0 && (
-        <span className={`inline-flex items-center gap-1 whitespace-nowrap text-soft ${place("@3xl/turns:col-start-5 @3xl/turns:row-start-1")}`}>
+        <span title={compact && t("turns.checklist.unchecked", { n: counts.unchecked })} className={`inline-flex items-center gap-1 whitespace-nowrap text-soft ${place("@3xl/turns:col-start-5 @3xl/turns:row-start-1")}`}>
           <TextMark><Icon name="todo" className="size-3" /></TextMark>
           {value(t("turns.checklist.unchecked", { n: counts.unchecked }), counts.unchecked)}
         </span>
