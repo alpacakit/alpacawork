@@ -186,7 +186,7 @@ test.each([['goes on off a phone\'s screen', 390, true], ['fades where it is bes
   expect(moved.length > 0).toBe(crosses);
 });
 
-test.each([['pressed', undefined], ['let go by a finger', { drawn: 1, whole: 0 }]])('an answer %s has the next card itself under its stamp by the time that goes, not the stand-in', (_, letGo) => {
+test.each([['pressed', undefined], ['let go by a finger', { drawn: 1, whole: 0 }]])('an answer %s has the next card itself under its stamp by the time that goes, not the stand-in', async (_, letGo) => {
   const holder = document.createElement('div');
   const sheet = '<div data-next-sheet><div data-next-stand-in><div data-next-shapes></div></div></div>';
   holder.innerHTML = `<div data-card-behind>${sheet}</div><aside data-reader-mode="pane"></aside><div data-card-cover>${sheet}</div>`;
@@ -200,6 +200,9 @@ test.each([['pressed', undefined], ['let go by a finger', { drawn: 1, whole: 0 }
     return { startTime: null, finished: new Promise(() => {}), cancel() {} } as unknown as Animation;
   });
   flyAway('done', 'Done', true, letGo);
+  // Until the first frame is up the next card is not drawn: the stand-in still hides the answered one.
+  expect(fades.has('stand-in')).toBe(false);
+  await vi.waitFor(() => expect(fades.has('stand-in')).toBe(true));
   expect(fades.get('stand-in')!.to).toBeLessThanOrEqual(fades.get('stamp')!.from);
 });
 
