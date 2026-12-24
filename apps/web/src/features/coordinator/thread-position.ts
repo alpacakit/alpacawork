@@ -16,7 +16,7 @@ const IN_HAND_AFTER = 400;
 const AT_END = 48;
 // A turn's work line and its open steps are read too: a reader there is kept there as the words above it change.
 const blocks = '[data-sent-message], [data-ask-answer] :is(p,li,h1,h2,h3,h4,pre,table,img), [data-coordinator-answer-meta], [data-turn-work-line], [data-run-log]';
-type Position = { update: () => void; end: (smooth?: boolean) => void; retain: () => void; hold: () => void; jump: (target: HTMLElement, options: ScrollIntoViewOptions, past?: number) => void };
+type Position = { update: () => void; end: (smooth?: boolean) => void; retain: () => void; hold: (thread: HTMLElement, foot?: HTMLElement) => void; jump: (target: HTMLElement, options: ScrollIntoViewOptions, past?: number) => void };
 const positions = new WeakMap<HTMLElement, Position>();
 const positionOf = (thread: HTMLElement) => {
   const area = thread.closest<HTMLElement>('[data-card-scroll]');
@@ -27,8 +27,10 @@ export function keepThreadPosition(thread: HTMLElement) { positionOf(thread)?.re
 /**
  * A press that opens or folds something in the thread (a turn's work) is the person's own move: what is read stays
  * where it is as that grows or shrinks, as after a scroll, rather than being followed to the last thing said.
+ * `foot`: the control under `thread` that was pressed. With the start of `thread` out of sight above, the control stays
+ * under the press, and so does what follows it.
  */
-export function holdThreadPosition(thread: HTMLElement) { positionOf(thread)?.hold(); }
+export function holdThreadPosition(thread: HTMLElement, foot?: HTMLElement) { positionOf(thread)?.hold(thread, foot); }
 /**
  * Every explicit send entrance, including resending an old failure, asks the same owner for the latest place; so does
  * the way down from reading back (ToLatest), which glides there (`smooth`).
@@ -329,8 +331,10 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       const room = area.clientHeight - below(body.getBoundingClientRect().bottom);
       if (room > 0) { bottomRoom += room; body.style.paddingBottom = `${bottomRoom}px`; }
       takeOver(); following = false; if (!anchor) findAnchor();
-    }, hold: () => {
-      takeOver(); following = false; if (!anchor) findAnchor();
+    }, hold: (thread, foot) => {
+      takeOver(); following = false;
+      if (foot && at(thread) < headHeight()) anchor = { block: foot, offset: at(foot) };
+      else if (!anchor) findAnchor();
     }, jump: (target, options, past = 0) => {
       takeOver();
       const from = area.scrollTop;

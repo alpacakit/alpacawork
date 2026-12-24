@@ -72,19 +72,24 @@ async function fold(page: Page) {
   await expect(page.locator('[data-coordinator-panel]')).toHaveCount(0);
 }
 
-test('opening on an unread reply shows it under a long message, which opens in place', async ({ page, runtime }) => {
+test('opening on an unread reply shows it under a long message, which opens and closes in place', async ({ page, runtime }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await seed(page, runtime, 1);
   await readUpTo(page, runtime, 1);
-  await send(page, runtime, `markdown-answer ${'A long request that fills the screen by itself. '.repeat(60)}`);
+  await send(page, runtime, `answer-from:${join(runtime.root, 'long-answer.md')}\n\n${'A long request that fills the screen by itself. '.repeat(60)}`);
   await answered(page, runtime, 2);
   await openCoordinator(page); await settleMotion(page);
   const row = page.locator(`[data-coordinator-message="${(await turnsOf(page, runtime)).at(-1)!.id}"]`);
   await expect(row.locator('[data-ask-answer]')).toBeInViewport();
   const words = row.locator('[data-sent-message]'), top = (await words.boundingBox())!.y;
-  await row.locator('[data-message-whole]').click(); await settleMotion(page);
+  const press = row.locator('[data-message-whole]');
+  await press.click(); await settleMotion(page);
   await expect(row.locator('[data-ask-answer]')).not.toBeInViewport();
   expect(Math.abs((await words.boundingBox())!.y - top)).toBeLessThan(2);
+  await press.scrollIntoViewIfNeeded(); await settleMotion(page);
+  await press.click(); await settleMotion(page);
+  await expect(words).toBeInViewport({ ratio: 1 });
+  await expect(row.locator('[data-ask-answer]')).toBeInViewport();
 });
 
 test('a reply that the opening read brings is gone on to, with what the press drew still there', async ({ page, runtime }) => {

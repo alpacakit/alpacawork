@@ -70,7 +70,7 @@ function Message({ turn, open, skills, mark, fold, brief }: { turn: SentTurn; op
     <div data-coordinator-origin={turn.id} data-held={copy.held || undefined} className={cn("w-fit max-w-full rounded-control bg-well px-3 py-2", HELD)}>
       {(turn.ask || turn.replyTo) && <p {...copy.props} ref={words} data-sent-message className={cn("m-0 whitespace-pre-wrap", short && "line-clamp-3")}>{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} /></p>}
       {brief && cut && <Button variant="ref" size="note" data-message-whole aria-expanded={whole} className="px-0"
-        onClick={() => { if (words.current) holdThreadPosition(words.current); setWhole(!whole); }}>{t(whole ? "coordinatorCard.messageShort" : "coordinatorCard.messageWhole")}</Button>}
+        onClick={event => { if (words.current) holdThreadPosition(words.current, event.currentTarget); setWhole(!whole); }}>{t(whole ? "coordinatorCard.messageShort" : "coordinatorCard.messageWhole")}</Button>}
       {!!turn.attachments.length && <div className={turn.ask ? "mt-1.5" : undefined}><MessageFiles turn={turn} open={open} /></div>}
     </div>
   </div>;
