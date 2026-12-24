@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
+import { notifyManager } from "@tanstack/react-query";
 import { i18n } from "@alpacawork/i18n";
 import type { TaskRunStats } from "@alpacawork/contract";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
@@ -267,9 +268,12 @@ test("StatsCard clarifies self scope on desktop, phone, and finished parents, an
   act(() => { receiveFullIndex(queryClient, { ...index, rev: index.rev + 1,
     requiredPv: { ...index.requiredPv, history: { ...index.requiredPv.history, T10: 1 as never } } }); });
   await waitFor(() => expect(historyReads).toBeGreaterThan(historyRead));
-  // Its answer is on the way long enough for the screen to draw meanwhile.
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
-  await act(async () => { arrive(); await new Promise(resolve => setTimeout(resolve, 30)); });
+  // Readers are told of a change in a task of their own: one queued behind theirs runs once they have drawn.
+  const drawn = () => act(() => new Promise<void>(resolve => notifyManager.schedule(resolve)));
+  await drawn();
+  arrive();
+  await waitFor(() => expect(queryClient.getQueryState(resources.history(data.info.root, "T10").queryKey)?.fetchStatus).toBe("idle"));
+  await drawn();
   expect(statsReads).toBe(readsAfter);
 });
 
