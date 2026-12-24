@@ -471,7 +471,7 @@ function LaunchControls({ launchBy, setLaunchBy, filter, setFilter, modelChoices
         const page = by === "model" ? modelChoices : effortChoices;
         return <div key={by} className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
           <NativeSelect aria-label={t(`usage.by.${by}`)} value={value} onChange={event => set(by, event.target.value)}
-            className={cn("min-w-0 truncate pe-6 text-ink", value && "border-ink font-semibold")}>
+            className={cn("min-w-0 truncate text-ink", value && "border-ink font-semibold")}>
             <option value="">{t(by === "model" ? "overview.allModels" : "overview.allEfforts")}</option>
             {options(by).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </NativeSelect>

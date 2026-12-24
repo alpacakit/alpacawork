@@ -5,8 +5,8 @@ import { callerWorkspace, post, codexConversation, until } from './coordinator-c
 import { run } from './helpers/cli-session.ts';
 import { assignResponsible } from './helpers/control-fixture.ts';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
-import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
+import { seedPolicy } from './helpers/policies.ts';
 
 /** A Task's newest record, as `task get` shows it; a write's receipt carries no History. */
 async function lastRecord(url: string, id: string) {
@@ -148,7 +148,7 @@ test('a coordinator moves across owner subtrees only with verified user words; C
 test('a coordinator can carry project policy words on move without becoming a Task parent', { timeout: 15000 }, async t => {
   const w = callerWorkspace(t), commands = new ControlTaskCommands(w.root, { kind: 'human' });
   const policy = 'Move tasks within this project when instructed';
-  await commands.update({ id: w.project, values: { project_policy: `- 方針: ${policy}` }, reason: () => 'Set project policy for move test', expectedTaskHash: (await new ControlTaskStore(w.root).get(w.project)).hash });
+  seedPolicy(w.root, w.project, `- 方針: ${policy}`);
   const parent = (await commands.create({ parentId: w.project, userRequested: false, tasks: [{ title: 'Parent' }] })).tasks[0];
   await assignResponsible(w.root, parent, 'codex');
   const child = (await commands.create({ parentId: parent.id, userRequested: false, tasks: [{ title: 'Child' }] })).tasks[0];

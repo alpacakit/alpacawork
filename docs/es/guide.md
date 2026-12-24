@@ -12,7 +12,7 @@ Averigua por qué fallan las pruebas y arréglalo.
 
 Lo que envías llega a la IA que es tu punto de contacto (el coordinador). El coordinador lo convierte en una tarea y se la encarga a otra IA. Puedes seguir pidiendo sin esperar a que termine la solicitud anterior.
 
-Si quieres indicar cómo trabajar, escríbelo también (“Haz tres propuestas y compáralas”, “Cuando termines, haz que otra IA lo compruebe”). Lo que quieras siempre, escríbelo en la [política del proyecto](projects.md#política-del-proyecto).
+Si quieres indicar cómo trabajar, escríbelo también (“Haz tres propuestas y compáralas”, “Cuando termines, haz que otra IA lo compruebe”). Lo que quieras siempre, escríbelo en la [política del proyecto](projects.md#política-del-proyecto) o, si vale para todos los proyectos, en la política global.
 
 Para adjuntar imágenes o archivos, usa el “+” del cuadro de texto o pégalos.
 

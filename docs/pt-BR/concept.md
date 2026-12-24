@@ -60,7 +60,7 @@ Em vez de procurar itens nas configurações, peça em frases simples.
 - “Quando terminar, peça que um modelo diferente do que criou verifique”
 - “A IA responsável parece ter se confundido; troque por uma nova IA e continue”
 
-O que você quer sempre, escreva na [política do projeto](projects.md#política-do-projeto). A política é um combinado com a IA, não um mecanismo que a impede.
+O que você quer sempre, escreva na [política do projeto](projects.md#política-do-projeto) ou, se valer para todos os projetos, na política global. A política é um combinado com a IA, não um mecanismo que a impede.
 
 O `AGENTS.md`, o `CLAUDE.md`, as skills e o MCP que você usa hoje continuam funcionando como estão.
 

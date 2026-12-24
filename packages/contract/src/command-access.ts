@@ -137,6 +137,8 @@ export type Action =
   /** snippet list, get, set and delete: the texts the person calls in the input. */
   | { name: 'snippet.list' | 'snippet.read' | 'snippet.add' | 'snippet.set' }
   | { name: 'check.register' | 'check.manage' | 'checklist.manage' | 'checklist.result' }
+  /** policy set: the global policy and each project's own. */
+  | { name: 'policy.set' }
   | { name: 'screen' | 'coordinator.screen' | 'coordinator.memo' | 'coordinator.message' | 'runtime' | 'config.inspect' | 'config.set' | 'model.rules.write' | 'admin' | 'release' };
 
 /**
@@ -274,6 +276,7 @@ export const ACTIONS = {
   'config.inspect': { grants: [['user']] },
   'config.set': { grants: [['user']] },
   'model.rules.write': { grants: [['user']] },
+  'policy.set': { grants: [['user']] },
   /**
    * The person's settings, read and saved by the person and the coordinator that talks with them. A Run hears the user
    * only through quoted words, so it neither reads nor changes them.

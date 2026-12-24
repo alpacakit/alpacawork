@@ -378,7 +378,7 @@
     "description": "Reúne tarefas, um objetivo e agentes.",
     "fieldsNote": "Campos preenchidos nas tarefas. Os agentes os recebem nesta ordem.",
     "gone": "Este projeto não está mais na lista.",
-    "inherited": "Resumos e políticas dos projetos acima (se as políticas divergirem, vale a do projeto acima)",
+    "inherited": "Políticas e resumos herdados (se divergirem, vale a política mais próxima deste projeto)",
     "locationInherits": "Se ficar vazio, os agentes usam {{path}}, do projeto pai.",
     "locationNotSaved": "A pasta de trabalho não foi salva. Os outros campos foram.",
     "locationRoot": "Se ficar vazio, os agentes usam {{path}}.",
@@ -391,7 +391,7 @@
     "policyCount_many": "{{count}} caracteres",
     "policyCount_other": "{{count}} caracteres",
     "policyExample": "Por exemplo:\nComo trabalhamos: antes de mudar uma tela, mostrar uma amostra e perguntar\nNunca: publicar em produção sem aprovação",
-    "policyNote": "O que você escreve aqui é passado, tal como está, a todos os agentes deste projeto e dos projetos dentro dele.",
+    "policyNote": "O que você escreve aqui é passado, tal como está, a todos os agentes deste projeto e dos projetos dentro dele. Se divergir da política global, vale esta.",
     "policyVsAgentsMd": {
       "detail": "A diferença: os agentes só a recebem quando trabalham pelo alpacawork. As instruções que eles devem seguir também fora do alpacawork continuam no AGENTS.md ou no CLAUDE.md.",
       "title": "Use como você usa o AGENTS.md ou o CLAUDE.md"
@@ -623,6 +623,18 @@
       "pushEventsNote": "Padrões para todos os projetos. Cada projeto pode alterá-los em suas configurações › Notificações.",
       "pushThisPc": "Este PC"
     },
+    "policy": {
+      "changedElsewhere": "Esta política foi alterada em outro lugar. Salve novamente para substituí-la pelo que você digitou.",
+      "global": "Política global",
+      "globalExample": "Por exemplo:\nRelatórios: começar pela conclusão, em palavras simples\nNunca: enviar algo para fora sem aprovação",
+      "globalNote": "É passada, tal como está, a todos os agentes de todos os projetos. Se divergir da política de um projeto, vale a do projeto.",
+      "loadError": "Não foi possível ler as políticas.",
+      "projectsNote": "É passada, tal como está, a todos os agentes do projeto e dos projetos dentro dele.",
+      "savedEmpty": "Não há nada escrito",
+      "savedNow": "Política salva atualmente",
+      "takeSaved": "Descartar o que digitei e usar a política salva",
+      "unconfirmed": "Não foi possível confirmar se a política foi salva. O que você digitou continua aqui. Salve novamente."
+    },
     "scope": {
       "server": "As alterações de idioma da interface ou de tema são salvas automaticamente e aplicadas a todos neste servidor."
     },
@@ -772,6 +784,7 @@
     "status": {
       "dirty": "Alterações não salvas",
       "dirtyIn": "Alterações não salvas ({{places}})",
+      "offline": "Você está offline. Será possível salvar quando a conexão voltar.",
       "placeSeparator": ", ",
       "saved": "Salvo"
     },
@@ -782,6 +795,7 @@
       "general": "Geral",
       "host": "Recursos",
       "notifications": "Notificações",
+      "policy": "Política",
       "projects": "Projetos",
       "skills": "Skills recomendadas",
       "snippets": "Trechos",

@@ -54,11 +54,6 @@ const QUESTION_PARTS = ['decide_question', 'decide_kind', 'decide_choices', 'dec
   'decide_note', 'decide_stop'];
 export const isSystemField = (id: string) => (SYSTEM_FIELDS as readonly string[]).includes(id);
 /**
- * A project's policy: free text the user writes as they like, carried whole to every launch below the project. No
- * Task's schema names it; it never changes.
- */
-export const PROJECT_POLICY = 'project_policy';
-/**
  * A project's summary: one sentence on what the project is for. It is listed beside the project's name (`task list`)
  * so that whoever places a request can choose the project without opening it, and it heads the project's policy in
  * every launch below the project.
@@ -67,7 +62,7 @@ export const PROJECT_SUMMARY = 'project_summary';
 /** The size a summary aims for: the most a write may hold (`hardLimit`) comes to 128 characters. */
 const PROJECT_SUMMARY_SIZE = 98;
 /** The fields of a project's own values, whatever schema its Tasks use. */
-export const PROJECT_SCHEMA: readonly string[] = [PROJECT_SUMMARY, PROJECT_POLICY];
+export const PROJECT_SCHEMA: readonly string[] = [PROJECT_SUMMARY];
 /** Whether a field is a project's own value, which no Task's schema names. */
 export const isProjectValue = (id: string) => PROJECT_SCHEMA.includes(id);
 /** Whether a project's schema offers to place the field: not a question part, not a project's own value. */
@@ -81,8 +76,8 @@ const text = (id: string, title: string, maxChars: number, hint = '', maxItems: 
  */
 export const DEFAULT_FIELDS: readonly FieldDef[] = [
   { ...text('goal', 'Goal', 60, 'One deciding sign that the task is done: what must be in place. Means go in Policy; what not to do goes in Forbidden.'), direction: true },
-  { ...text('policy', 'Policy', 60, 'Key points of how this task is approached. History and reasons go in the notes. Do not copy the project policy.', 5), direction: true },
-  { ...text('forbidden', 'Forbidden', 60, 'What this task alone must not do. Leave out what the project policy already forbids. Write nothing if there is none.', 3), direction: true },
+  { ...text('policy', 'Policy', 60, 'Key points of how this task is approached. History and reasons go in the notes. Do not copy the global or project policy.', 5), direction: true },
+  { ...text('forbidden', 'Forbidden', 60, 'What this task alone must not do. Leave out what the global or project policy already forbids. Write nothing if there is none.', 3), direction: true },
   text('user_instructions', 'User instructions', 150, 'On the top task, the user’s statements and decisions that still apply, as `<date hh:mm> “original words”` (the user’s local time, 24-hour clock, e.g. `2026-11-11 09:06 “…”`). Fold the same point into its latest one and add how it got there, like “(3 options → B → option 1)”. Quote only the key part of a long statement. Leave out replaced statements, interim options, commands and attachment descriptions (the original stays in History). Goes into the launch prompts of every task below.', 10),
   text('conclusion', 'Conclusion', 120, 'What the parent and the list need to know, in 3 sentences: what was found, what was decided, the recommendation, and whether an answer is awaited. Screen details and numbers go in the notes or deliverables. Do not repeat what a question says.', null, true),
   text('remaining', 'Remaining work', 80, 'One per piece of work left: `<what> — <who / waiting for what>` (the condition to resume). Steps and commands go in files in the task folder. Remove what is done.', 5),
@@ -100,8 +95,6 @@ export const DEFAULT_FIELDS: readonly FieldDef[] = [
   text('decide_note', 'Note', 250, 'Where a running sample is and when it stops. Do not repeat the choices’ descriptions or review notes.'),
   text('decide_stop', 'Stop', 180, 'Only when stopping the task is one of the options: what stopping means here, in 3 lines. It is offered as a choice of its own (`<number>-stop`), and whoever picks it stops the task instead of answering. Do not write it as one of the choices.'),
   text(PROJECT_SUMMARY, 'Project summary', PROJECT_SUMMARY_SIZE, 'One sentence on what this project is for: the kind of work that belongs in it. It is listed beside the project’s name, where it is read to choose the project a new request goes under, and it goes above the project policy into the instructions of every piece of work in this project. How the work is done goes in the project policy.'),
-  { id: PROJECT_POLICY, title: 'Project policy', type: 'text', many: false, required: false, direction: false, maxChars: null, maxItems: null, members: [],
-    hint: 'What you write here goes as is into the instructions of every piece of work in this project. For example: how you like work done (what may be left to agents and what to ask you about), and what must not be done.' },
   text('notes', 'Notes', 600, 'What the next agent needs to carry on: the decisions in effect and why, one line on how a decision changed (rejected options and why), unchecked points that could change a decision, and the next step and where. Commands, test counts and work steps go in files in the task folder.'),
 ];
 export const DEFAULT_DIRECTION_FIELDS = DEFAULT_FIELDS.filter(def => def.direction).map(def => def.id);

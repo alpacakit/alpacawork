@@ -9,6 +9,7 @@ import { HostTab } from "./HostTab";
 import { GeneralSettingsTab, NotificationSettingsTab } from "./PersonalSettingsTab";
 import { AdvancedServerOptions, AiSettingsTab, ServerDraftFooter, ServerDraftProvider, ServerFolderLines, showsServerDraft } from "./ServerSettingsTab";
 import { AppGuideTab } from "./AppGuideTab";
+import { PolicySettingsTab } from "./PolicySettingsTab";
 import { ProjectsSettingsTab } from "./ProjectsSettingsTab";
 import { SnippetsTab, useSnippetEditing } from "@/features/snippets/SnippetsTab";
 import { SettingsDraftNavigation, useSettingsLeave } from "./settings-leave";
@@ -33,6 +34,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const navigation = useSettingsLeave()!;
   const [modelActions, setModelActions] = useState<HTMLDivElement | null>(null);
   const [modelsSaved, setModelsSaved] = useState(false);
+  const [policyActions, setPolicyActions] = useState<HTMLDivElement | null>(null);
   const [snippetActions, setSnippetActions] = useState<HTMLDivElement | null>(null);
   const focusNotifications = focus === "notifications";
   const focusStack = focus === "tasksAi" ? "tasks" : focus === "coordinatorAi" ? "coordinator" : undefined;
@@ -102,6 +104,9 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
       <TabsContent value="notifications">
         <NotificationSettingsTab />
       </TabsContent>
+      <TabsContent value="policy">
+        <PolicySettingsTab actions={policyActions} />
+      </TabsContent>
       <TabsContent value="projects">
         <ProjectsSettingsTab />
       </TabsContent>
@@ -135,6 +140,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
       </SettingsBody>
       {showsServerDraft(tab) && <ServerDraftFooter />}
       {tab === "models" && <SettingsFooter ref={setModelActions} data-settings-foot />}
+      {tab === "policy" && <SettingsFooter ref={setPolicyActions} />}
       {tab === "snippets" && <SettingsFooter ref={setSnippetActions} />}
     </Tabs>
   </ServerDraftProvider>;

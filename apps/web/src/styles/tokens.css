@@ -95,6 +95,8 @@
   --raised: oklch(99.8% 0.001 262);
   /* Text in three steps; soft is the lightest words take (4.5:1 on every ground and on hover). */
   --ink: oklch(21% 0.012 262);
+  /* A select's arrow (parts.css): the `down` icon in --ink, written out, as an image cannot read a token. */
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='oklch(21%25 0.012 262)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E");
   --muted: oklch(39% 0.012 262);
   --soft: oklch(47% 0.012 262);
   /* What a line says under its title (a list row's id, words and time). */
@@ -253,6 +255,7 @@
   --sheet: oklch(19.5% 0.012 262);
   --raised: oklch(23.5% 0.013 262);
   --ink: oklch(94% 0.006 262);
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='oklch(94%25 0.006 262)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E");
   --muted: oklch(78% 0.010 262);
   --soft: oklch(70% 0.010 262);
   --mention: color-mix(in oklch, var(--changed) 9%, transparent);

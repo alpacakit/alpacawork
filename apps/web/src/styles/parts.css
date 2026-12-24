@@ -262,6 +262,19 @@
   &[data-scroll-fade="start"]::after { display: none; }
 }
 
+/* A select's arrow, the `down` icon at size-3: the browser's own ignores the select's padding and stands at its edge. The
+   icon's line ends 2.5px inside its box, so 10px puts it 12px in, as far as the words are at the start. In forced
+   colours the browser draws its own, in the system's colour. */
+@utility select-arrow {
+  @media not (forced-colors: active) {
+    appearance: none;
+    background-image: var(--select-arrow);
+    background-position: right --spacing(2.5) center;
+    background-size: --spacing(3);
+    background-repeat: no-repeat;
+  }
+}
+
 /* The image viewer's seek and volume: white over the picture as its other controls are. A 44px row to press,
    a 4px line whose played part is white and the rest white at 40% (3:1 or more over the viewer's black), and a
    16px white knob, the size of a Switch's. The keyboard's ring goes round the knob, white as the viewer's ring is.

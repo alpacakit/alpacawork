@@ -42,6 +42,7 @@ import { fixedRequestAiPlan, requestAiPlan } from './request-ai.js';
 import { modelPickInputs } from './model-rules.js';
 import { deliverable, isServerRequest, seatFactsOf, seatSettings, seatSourceOf } from './wake.js';
 import { automaticLimits } from './scoped-settings.js';
+import { readPolicies } from './policies.js';
 import { autoResumeRefusal, checkStop, currentResumeStop, resumeEligibility, resumeProblem } from './resume-stop.js';
 
 /** Single authoritative rule: a placement whose head Run needs review or hit conversation_busy blocks new requests. */
@@ -424,7 +425,8 @@ export class RequestService {
               .rework.some(entry => entry.id === request.id));
           const prompt = startText({ deliverables: activeDeliverableLines(db, task.id), checklist: rework ? taskChecklistPreview(db, task.id, true) : checklist,
             review: input.review, source: { tasks: controlSnapshotView({ ...snapshot, tasks: admittedTasks }).tasks,
-            tree: admittedTree, contexts: readTaskContexts(db, admittedTree), runRecords: allRuns, errors: [],
+            tree: admittedTree, contexts: readTaskContexts(db, admittedTree),
+            policies: readPolicies(db, admittedTree.projects(task.id).map(project => project.id)), runRecords: allRuns, errors: [],
             estimates: () => estimateExamples }, taskId: task.id,
           responsible: placement.responsible, mode,
           author: requestAuthor(context.purpose, author.kind, placement.responsible), at: request.submittedAt.replace(/\.\d{3}Z$/, 'Z'), body,

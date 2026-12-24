@@ -107,7 +107,7 @@ export function controlSnapshotView<Values extends TaskValues | undefined>(snaps
 }
 
 /** The refusal of a write to a Task no longer active. */
-export function assertActive(task: Pick<ControlTask, 'id' | 'meta'>): void {
+export function assertActive(task: { id: string; meta: Pick<ControlTask['meta'], 'lifecycle'> }): void {
   if (task.meta.lifecycle !== 'active')
     throw new Problem(PROBLEM_CODE.conflict, 'Task is not active', { task: task.id }, { reason: { kind: 'task_not_active' } });
 }
@@ -439,9 +439,9 @@ export class TaskRepository {
    * Takes the next shared public number in this transaction and inserts the Task `document` makes for it. A task belongs to its parent if that is a project, else to its
    * parent's project; a project belongs to none.
    */
-  create(kind: ControlMetadata['kind'], document: (id: string) => { meta: ControlMetadata; values: TaskValues; settings?: ProjectSettings; changeReason?: (at: string) => number | null }): string {
+  create(kind: ControlMetadata['kind'], document: (id: string) => { meta: ControlMetadata; values: TaskValues; settings?: ProjectSettings }): string {
     const number = nextWorkspaceNumber(this.connection);
-    const id = publicTaskId(kind, number), { meta, values, settings, changeReason } = document(id);
+    const id = publicTaskId(kind, number), { meta, values, settings } = document(id);
     const checkedSettings = validateTaskSettings(meta.kind, settings ?? null);
     const checkedMeta = validateControlMetadata(meta);
     if (meta.id !== id || meta.kind !== kind) throw new Problem(PROBLEM_CODE.invalidInput, 'Task identity mismatch', undefined, { reason: { kind: 'task_identity_mismatch' } });
@@ -458,11 +458,7 @@ export class TaskRepository {
       checkedMeta.analysisSubject ? JSON.stringify(checkedMeta.analysisSubject) : null, 1, at, at);
     touch(this.connection, { kind: 'task', id });
     insertLogs(this.connection, uuid, 0, meta.log);
-    if (Object.keys(values).length) {
-      const firstLog = meta.log[0];
-      writeKnownTaskValues(this.connection, { id: uuid, externalId: id, kind: meta.kind, title: meta.title },
-        values, valuesWriteTime(meta.log), firstLog?.id, { actor: firstLog?.actor, changeReason });
-    }
+    if (Object.keys(values).length) writeKnownTaskValues(this.connection, uuid, values, valuesWriteTime(meta.log), meta.log[0]?.id);
     return id;
   }
 }
@@ -473,8 +469,8 @@ export class TaskRepository {
  */
 export function taskWriter(connection: DatabaseSync): TaskWriter {
   return {
-    save: (id, expectedHash, meta, previousLength, values, settings, texts, valueAction, changeReason) =>
-      saveTask(connection, id, expectedHash, meta, previousLength, values, settings, texts, valueAction, changeReason),
+    save: (id, expectedHash, meta, previousLength, values, settings, texts) =>
+      saveTask(connection, id, expectedHash, meta, previousLength, values, settings, texts),
     saveBatch: changes => {
       for (const change of changes) saveTask(connection, change.id, change.expectedHash, change.meta, change.previousLength);
     },
@@ -487,7 +483,7 @@ export function taskWriter(connection: DatabaseSync): TaskWriter {
  * they stay.
  */
 function saveTask(db: DatabaseSync, id: string, expectedHash: string | null, meta: ControlMetadata, previousLength: number, values?: TaskValues,
-  settings?: ProjectSettings | null, texts?: ReadonlyMap<string, string>, valueAction?: 'restored', changeReason?: (at: string) => number | null): string {
+  settings?: ProjectSettings | null, texts?: ReadonlyMap<string, string>): string {
   const checkedMeta = validateControlHead(meta);
   if (meta.id !== id) throw new Problem(PROBLEM_CODE.invalidInput, 'Task identity mismatch', undefined, { reason: { kind: 'task_identity_mismatch' } });
   const row = db.prepare('SELECT id,kind,revision,settings FROM tasks WHERE external_id = ?').get(id);
@@ -517,8 +513,7 @@ function saveTask(db: DatabaseSync, id: string, expectedHash: string | null, met
   if (values !== undefined) {
     const appended = meta.log.slice(previousLength);
     const valueLog = appended.find(entry => TASK_VALUE_WRITE_KINDS.includes(entry.kind));
-    writeKnownTaskValues(db, { id: String(row.id), externalId: id, kind: meta.kind, title: meta.title },
-      values, valuesWriteTime(appended), valueLog?.id, { actor: valueLog?.actor, action: valueAction, changeReason });
+    writeKnownTaskValues(db, String(row.id), values, valuesWriteTime(appended), valueLog?.id);
   }
   return taskHash(String(row.id), revision + 1);
 }

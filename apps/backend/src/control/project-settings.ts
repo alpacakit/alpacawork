@@ -1,7 +1,7 @@
 /**
  * The rules of project-type Tasks' settings. A Task inherits its code location on this PC from the nearest project that
- * sets one ('' is set on purpose and turns it off), naming the project it came from. Its launches carry each project's
- * summary and policy from the root down. A Task created without a parent goes under the project whose code location holds the
+ * sets one ('' is set on purpose and turns it off), naming the project it came from. Its launches carry the
+ * global policy, then each project's summary and policy from the root down. A Task created without a parent goes under the project whose code location holds the
  * caller's cwd. A project's title, values and settings column are its Task's own; this PC's code locations are
  * config.yaml's `projects` section, which only `writeProjectLocation` writes.
  */
@@ -12,7 +12,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { ControlStore } from '@alpacawork/db';
 import { CONFIG_FILE, digest, validateTaskSettings, type ProjectSettings, type TaskKind } from '@alpacawork/raw';
-import { PROJECT_POLICY, PROJECT_SUMMARY, type FieldValue } from '@alpacawork/contract';
+import { PROJECT_SUMMARY, policyKey, type FieldValue, type Policy } from '@alpacawork/contract';
 import type { BranchTask } from '@alpacawork/contract/branch';
 import { parseConfig, projectLocationsSchema } from '../config.js';
 import { FileWriter } from '../raw/storage.js';
@@ -147,18 +147,20 @@ export function projectSummary(value: FieldValue | undefined): string {
   return typeof value === 'string' ? value.replace(/\s*[\r\n\u2028\u2029]\s*/gu, ' ').trim() : '';
 }
 
-/** One project's part of the policy chain: its title, summary and policy. */
-type PolicyLink = { project: string; title: string; summary: string; policy: string };
+/** One part of the policy chain: the global policy (no project), or a project's title, summary and policy. */
+type PolicyLink = { project: string | null; title: string; summary: string; policy: string };
+/** What the chain reads: the Tasks' contexts for the summaries and the policies by `policyKey` (policies.ts). */
+export type PolicySource<T extends ChainTask = ChainTask> = { tree: TaskTree<T>; contexts: TaskContexts; policies: ReadonlyMap<string, Policy> };
 /**
- * The policy chain of `taskId`: its projects from the root down that have a summary or a policy.
+ * The policy chain of `taskId`, the farthest first: the global policy, then its projects from the root down, each
+ * where it has a policy or a summary. Where two conflict the later one, nearer to the Task, wins.
  */
-export function policyChain<T extends ChainTask>(tree: TaskTree<T>, contexts: TaskContexts, taskId: string): PolicyLink[] {
-  return tree.projects(taskId).flatMap(project => {
-    const values = contexts.valuesOf(project.id);
-    const summary = projectSummary(values[PROJECT_SUMMARY]);
-    const policy = typeof values[PROJECT_POLICY] === 'string' ? values[PROJECT_POLICY] : '';
-    return summary || policy ? [{ project: project.id, title: project.meta.title, summary, policy }] : [];
-  });
+export function policyChain<T extends ChainTask>({ tree, contexts, policies }: PolicySource<T>, taskId: string): PolicyLink[] {
+  const textOf = (project: string | null) => policies.get(policyKey(project))?.text ?? '';
+  return [{ project: null, title: 'Global policy', summary: '', policy: textOf(null) },
+    ...tree.projects(taskId).map(project => ({ project: project.id, title: project.meta.title,
+      summary: projectSummary(contexts.valuesOf(project.id)[PROJECT_SUMMARY]), policy: textOf(project.id) }))]
+    .filter(link => link.summary || link.policy);
 }
 
 /** What `writeProjectLocation` wrote: a path, '' (turned off) or null (none: the parent project's is inherited). */
