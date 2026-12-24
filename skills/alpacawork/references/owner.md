@@ -53,7 +53,9 @@ Keep the making and the judgment about the next step with the same agent. Whoeve
 1. Place it: `agent assign --task <your ID> --role member --expected-responsible-revision <your placement's revision> --expected-task-hash <hash>`, with the work row and AI chosen as [the request procedure](request.md) says (`--work`, `--placed-as`, and `--ai-stack` or `--policy-candidates` when overriding). Take the member's placement ID and revision, and the next hash, from the reply.
 2. Ask it: `task request --task <your ID> --agent <placement ID> --instruction-file <file> --expected-placement-revision <revision> --expected-task-hash <hash>`. Write the request as [the request procedure](request.md) says, and name the checklist items it reviews with `--review C5,C6` ([Checklists](checklist.md#send-results)). Members you need at the same time can each be placed and asked before you end the turn.
 3. End the turn ("Waking and waiting" below). When the member's Run ends, you are woken; read its result with the `run get` command in the launch prompt.
-4. Take the result as "Receiving a child's result" below says for `--decision`: send a fix or the next piece of work to the same member with `task request --agent`, or release it with `agent release` once you need it no more, and before you report the end. When the next look must start without the earlier conversation, place another member or add `--new-conversation` ([the request procedure](request.md)).
+4. Take the result as "Receiving a child's result" below says for `--decision`: send a fix or the next piece of work to the same member with `task request --agent`, or release it with `agent release` once you need it no more, and before you report the end.
+   - When a review found faults, whoever makes the work (you, or the agent you send them to) fixes them as [Find and fix everything in one round](checklist.md#find-and-fix-everything-in-one-round) says before you ask for the next check.
+   - When the next look must start without the earlier conversation, place another member or add `--new-conversation` ([the request procedure](request.md)).
 
 ## Creating children and requesting work
 

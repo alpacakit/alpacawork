@@ -62,7 +62,7 @@ The CLI pins the item's version when the check starts (a review request pins it 
 | Way to verify | Who sends OK | How |
 |---|---|---|
 | `test` | owner or member | Wrap the command: `task checklist test C3 -- pnpm test:quick`. It sends OK on exit code 0 and NG otherwise, and records the command and the commit. `task checklist ok` is refused for a test item. |
-| `review` | only the member named for the item | The owner names the items in a request to a placed member: `task request --agent <member placement> --review C5,C6`. The member sends `task checklist ok C5` or `task checklist ng C5` for each. After fixing an NG, the owner names the item again in the next request to the same reviewer. |
+| `review` | only the member named for the item | The owner names the items in a request to a placed member: `task request --agent <member placement> --review C5,C6`. The member sends `task checklist ok C5` or `task checklist ng C5` for each. After [fixing an NG](#find-and-fix-everything-in-one-round), the owner names the item again in the next request to the same reviewer. |
 | `self` | owner or member | `task checklist start C3` as you begin to check the real thing, then `task checklist ok C3`. |
 
 - `task checklist start` lets the screen show how long the check took, so send it when the checking begins, not when the work on the result does, and name together the items you check together (`task checklist start C3 C4`). After an NG, start again when you check the fix. If you forgot it, send the result without it: a late start records too short a time. `test` and `review` items are timed without it.
@@ -70,6 +70,20 @@ The CLI pins the item's version when the check starts (a review request pins it 
 - On `task checklist ok` and `task checklist ng`, attach the deliverable versions you checked (`--saw`) and any targeted check evidence such as a cropped screenshot (`--evidence`) when applicable. When adding a deliverable version that fixes an NG, cite the item or NG event with `--addresses` on `deliverable add` (formats in `-h`).
 - When an NG checked a deliverable version, add a new version with `deliverable add --based-on ... --addresses ...` after fixing it and before asking for another check or sending OK, even when the fix is in code or somewhere the pictures do not show, and name the new version in `--saw`. A reviewer or self-check that finds a fix for such an NG has no new version sends NG asking for the new version instead of OK; only a mistaken NG corrected without changing the result may receive OK on the same version.
 - Any Run of the task may send `task checklist ng C3`. After an NG or a reopen, only a new check changes the item: run `test` or `ok` again, or send a new review request.
+
+## Find and fix everything in one round
+
+Another round costs more than looking further in this one. This holds whichever way an item is verified, and for a review that names no item:
+
+- **When you check.** The first fault does not end the check.
+  - On a first check, go through everything the item or the request covers. On a re-check, go through what the fix changed or could affect, and the other places the earlier faults' causes can reach.
+  - For each fault, look for the same cause in the other places and situations it can reach.
+  - Return all the faults together, grouped by cause with every case named; the `--note` gives the causes in one line. When the whole has to be rebuilt, give the reason instead of the details.
+- **When you fix.** An NG or a finding names examples, not the limits of the fix.
+  - For each cause, look yourself for the other places and situations it can reach, and fix them together.
+  - Try those cases and what the fix could affect before you check again or ask for the next check. Keep a wide and slow check for the final version.
+  - Say what you tried and how it came out where the next check will read it (the review request, the OK's note, or a member's final reply), and name any case you could not run or that needs an approval you do not have.
+- **How far to follow a cause.** To the places it can reach, not through the whole result. For a fix that reaches nothing else, one line saying so is enough.
 
 ## After a send-back or a fault the user found
 
@@ -84,7 +98,7 @@ A send-back is a `fix` or `redo` decision on your result, or an instruction that
 
    Change a check of your own project with `checklist set --check`, giving the reason with `--reason`. History shows what it replaced, and `checklist get` keeps the earlier wording, so a person can have it put back. A check without `auto` in `checklist get` came from the user's words, and weakening it needs the user's approval. Put into your report as a proposal a change to an ancestor project's or a global check, to a skill or request text that let a check be skipped, or to the project policy ([Where lasting rules go](../SKILL.md#where-lasting-rules-go)).
 3. **Tie the fault to an item of your task**, also in a new task: `task checklist ng C3` when it is known to fail, otherwise `task checklist reopen C3`. When no item covers it, add the check (`task checklist add K12`), or a task-only item when no check fits, and send its NG. An item keeps the way to verify it was added with; when you changed the check's way to verify, also check the changed way and say so in the note.
-4. **Fix the result**, then check the item again.
+4. **Fix the result** as [Find and fix everything in one round](#find-and-fix-everything-in-one-round) says, then check the item again.
 
 - When the Run took in more than one request, return or instruction, pass `--because <ID>` on the NG, reopen or add: the decision's `log` ID from `task get --task <task> --include reasons`, or the ID of the request or answer. Otherwise the server records the cause itself.
 - A child's items are reset by the child's own Run, not by the parent.
