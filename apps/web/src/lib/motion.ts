@@ -2632,6 +2632,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     }
   };
   const readContents = (root: HTMLElement, move: boolean, scanRoot = false) => {
+    // A surface that left takes its glides of what stood after it along: the list moves those from here.
+    for (const group of activeContentGroupSet) if (!group.parent.isConnected) group.stop();
     for (const room of contentRooms) {
       if (!room.isConnected) contentRooms.delete(room);
     }
