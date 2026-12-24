@@ -9,7 +9,7 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import type { TaskLifecycle } from '@alpacawork/raw';
 import { recordPolicyHistory } from './change-history-record.js';
-import { catalogProjects } from './check-catalog-state.js';
+import { allCatalogProjects, catalogProjects } from './check-catalog-state.js';
 import { assertActive } from './task-store.js';
 
 /** A scope whose policy was never written. */
@@ -42,18 +42,16 @@ export function readPolicy(db: DatabaseSync, project: string | null, revision?: 
 }
 
 /**
- * The policies `canRead` allows, the global one first: then each project's own in the order of the projects' numbers, or,
+ * The policies `canRead` allows, the global one first: then each active project's own in the order of their numbers, or,
  * for one `project`, those its agents get, from the root down to its own.
  */
 export function listPolicies(db: DatabaseSync, { project, texts = false }: { project?: string; texts?: boolean },
   canRead: (project: string | null) => boolean): PolicyList {
-  const projects = (project !== undefined ? catalogProjects(db, project).flatMap(({ id, name }) => id === null ? [] : [{ id, title: name }])
-    : db.prepare("SELECT external_id AS id,title FROM tasks WHERE kind='project' AND lifecycle<>'deleted' ORDER BY number").all()
-      .map(row => ({ id: String(row.id), title: String(row.title) }))).filter(({ id }) => canRead(id));
-  const policies = readPolicies(db, projects.map(({ id }) => id));
-  return { policies: [{ id: null, title: null }, ...projects].map(({ id, title }) => {
+  const scopes = (project === undefined ? allCatalogProjects(db) : catalogProjects(db, project)).filter(({ id }) => id === null || canRead(id));
+  const policies = readPolicies(db, scopes.flatMap(({ id }) => id ?? []));
+  return { policies: scopes.map(({ id, name }) => {
     const { text, revision, savedAt } = policies.get(policyKey(id))!;
-    return { project: id, title, revision, savedAt, ...(texts ? { text } : { characters: [...text].length }) };
+    return { project: id, title: id && name, revision, savedAt, ...(texts ? { text } : { characters: [...text].length }) };
   }) };
 }
 

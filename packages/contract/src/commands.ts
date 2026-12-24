@@ -957,7 +957,7 @@ const definitions = {
       text('reason', 'Why the row was deleted (required for AI and program callers, up to 1,000 characters)')], { output: modelRulesResultSchema }),
   'model/rules/restore': command('write', 'Append a normal version from an earlier version', modelRulesRestoreInput,
     [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, number('to', 'Earlier version number to restore')], { output: modelRulesResultSchema }),
-  'policy/list': command('read', 'List the global policy and each project\'s own, with their revisions and lengths', policyListInput,
+  'policy/list': command('read', 'List the global policy and each active project\'s own, with their revisions and lengths', policyListInput,
     [text('project', 'Only the policies this project\'s agents get: the global one, those of the projects above it and its own'),
       boolean('texts', 'Include each policy\'s text, in place of its length')], { output: policyListSchema }),
   'policy/get': command('read', 'Read the global policy, or one project\'s own', policyGetInput,
