@@ -128,7 +128,9 @@ export function ServerDraftProvider({ show, children }: {
   /** Advanced options start folded; a save their limits refuse opens them. */
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const writes = useServerSettingsWrites(root, 'server-settings');
-  const form = useServerForm<ConfigDraft>({ schema: serverConfigSchema, issueField: draftFieldOf, defaultValues: baseline && serverConfigDraft(baseline),
+  // The form takes its defaults once, and reading them checks the whole agents YAML: not again at each redraw.
+  const [firstDraft] = useState(() => baseline && serverConfigDraft(baseline));
+  const form = useServerForm<ConfigDraft>({ schema: serverConfigSchema, issueField: draftFieldOf, defaultValues: firstDraft,
     submit: async valid => {
       if (!baseline || hash === null || writeDisabled || writes.busy) return false;
       const answer = capture();
