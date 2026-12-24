@@ -274,8 +274,8 @@ export function openInboxFiles(taskId: string) {
   openItem(taskId, itemTab({ kind: "files" }));
 }
 
-/** The tabs the add menu offers, in its order: what a task has much of, then the app's own content beside it. */
-export const ADDED_TABS = { task: ["turns", "work", "files", "context", "stats"], app: ["app-changes", "app-automations"] } as const;
+/** The tabs the add menu offers, in its order: what a task has much of, then what is not one task's. */
+export const ADDED_TABS = { task: ["turns", "work", "files", "context", "stats"], app: ["app-changes", "app-automations", "check-catalog"] } as const;
 type AddedTab = typeof ADDED_TABS[keyof typeof ADDED_TABS][number];
 
 /** Shows a tab of the add menu: where it already stands, else at the end of the tabs the button is of. */

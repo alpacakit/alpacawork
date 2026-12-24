@@ -27,14 +27,14 @@ test.each(["turns", "work"] as const)("%s links keep an opaque turn key and sele
 test("the Work details tab shows the turn picked, waits while it is looked for, and goes to the newest when it is gone", () => {
   const turns = ["D3", "D2", "D1"].map(key => ({ key })) as TurnBoundary[];
   const pick = (key: string | undefined, looking = false) => {
-    const { shown, newer, older } = pickWorkTurn(turns, key, looking);
-    return [older?.key, shown?.key, newer?.key];
+    const { shown, newer, older, gone } = pickWorkTurn(turns, key, looking);
+    return [older?.key, shown?.key, newer?.key, gone];
   };
-  expect(pick(undefined)).toEqual(["D2", "D3", undefined]);
-  expect(pick("D2")).toEqual(["D1", "D2", "D3"]);
-  expect(pick("D1")).toEqual([undefined, "D1", "D2"]);
-  expect(pick("D0", true)).toEqual([undefined, undefined, undefined]);
-  expect(pick("D0")).toEqual(["D2", "D3", undefined]);
+  expect(pick(undefined)).toEqual(["D2", "D3", undefined, false]);
+  expect(pick("D2")).toEqual(["D1", "D2", "D3", false]);
+  expect(pick("D1")).toEqual([undefined, "D1", "D2", false]);
+  expect(pick("D0", true)).toEqual([undefined, undefined, undefined, false]);
+  expect(pick("D0")).toEqual(["D2", "D3", undefined, true]);
 });
 
 test("a Task's folder opens as the Files tab's sheet, a picture as its slide, any other file in the viewer over its folder", () => {

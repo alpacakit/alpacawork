@@ -5,11 +5,12 @@ import { useComposedRefs } from "radix-ui/internal";
 import type { TurnHead } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { ReadFailure } from "@/components/ui/loadable";
+import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { Popup } from "@/components/ui/popup";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { useHeldHistoryMarks, usePeopleStatusFor, useReaderPeople, useWorkspaceInfo } from "@/data/queries";
+import { useHeldHistoryMarks, usePeopleStatusFor, useReaderPeople, useReaderTask, useTaskDetail, useWorkspaceInfo } from "@/data/queries";
+import { useOfflineShown } from "@/data/reach";
 import { turnResources, useKeptUp } from "@/data/turns";
 import type { TaskDetail } from "@/data/types";
 import { AgentNames } from "@/features/reader/feed-context";
@@ -27,36 +28,48 @@ import type { HistoryRow } from "@/domain/history-rows";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
-import { useOpenTaskCore } from "./side-shared";
 import { showWorkOfTurn } from "./state";
 import { inboxTip } from "./ui/tooltip";
 
 /**
  * The turns somebody worked in, newest first, and the one shown: the one picked, or the newest. One picked that no
- * longer stands (its records went to another turn) gives way to the newest, once no older turn is left to look in.
+ * longer stands (its records went to another turn) is `gone` once no older turn is left to look in: the newest shows.
  */
 export function pickWorkTurn(turns: readonly TurnBoundary[], picked: string | undefined, looking: boolean) {
   const found = picked ? turns.findIndex(turn => turn.key === picked) : 0;
   const at = found >= 0 ? found : looking ? -1 : 0;
-  return { shown: turns[at], newer: turns[at - 1], older: at < 0 ? undefined : turns[at + 1] };
+  return { shown: turns[at], newer: turns[at - 1], older: at < 0 ? undefined : turns[at + 1], gone: found < 0 && !looking };
 }
 
 /** The work of a task's turns, one at a time: what History folds under "Work details", for the turn picked in the bar above it. */
 export function TurnWorkTab({ taskId, turnKey }: { taskId: string; turnKey?: string }) {
   const { t } = useTranslation("reader");
-  const { detail } = useOpenTaskCore(taskId);
+  const { detail, query: task } = useTaskDetail(useReaderTask(taskId));
   const index = useTaskTurnIndex(taskId, true, turnKey);
   const { heads, turns } = useMemo(() => {
     const pages = index.data?.pages ?? [], heads = collectTurnHeads(pages);
     return { heads, turns: turnBoundaries(taskId, pages).filter(turn => heads.get(turn.key)!.seats > 0) };
   }, [index.data, taskId]);
-  const { shown, newer, older } = pickWorkTurn(turns, turnKey, index.hasNextPage || index.isFetching);
+  const root = useWorkspaceInfo(info => info.root), version = useHeldHistoryMarks(root, taskId).history;
+  // A read that failed, or one from before the latest record, does not settle that a turn is gone.
+  const looking = !index.isError && (index.hasNextPage || index.isFetching || index.data?.pages[0]?.of !== version);
+  const { shown, newer, older, gone } = pickWorkTurn(turns, turnKey, looking);
+  // Let go of a turn that is gone, so the next read of the turns does not look for it again.
+  const letGo = gone && !index.isError;
+  useEffect(() => { if (letGo) showWorkOfTurn(taskId); }, [letGo, taskId]);
   // The turn before the oldest one held is read ahead, so its button is ready to press.
   const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = index;
   const readOn = !!index.data && !older && hasNextPage && !isFetching && !isFetchNextPageError;
   useEffect(() => { if (readOn) void fetchNextPage(); }, [readOn, fetchNextPage]);
 
   const reading = useViewerReading(), { note } = reading;
+  const [openRows, setOpenRows] = useState<Record<string, string[]>>(() => reading.initial?.workRows ?? {});
+  const openRow = useCallback((turn: string, row: string, open: boolean) => {
+    const others = (openRows[turn] ?? []).filter(key => key !== row);
+    const next = { ...openRows, [turn]: open ? [...others, row] : others };
+    setOpenRows(next);
+    note({ workRows: next });
+  }, [openRows, note]);
   const area = useRef<HTMLDivElement>(null);
   const scroller = useComposedRefs<HTMLDivElement>(useViewerScroll(reading), measureScrollGutter, area);
   // The newest turn is not held by its key, so the tab goes on to the next one when it comes.
@@ -73,9 +86,10 @@ export function TurnWorkTab({ taskId, turnKey }: { taskId: string; turnKey?: str
         hasOlder={hasNextPage} loadingOlder={index.isFetchingNextPage} onLoadOlder={() => void fetchNextPage()} />}
       <div ref={scroller} data-sheet-scroll data-widget-page="work" data-reader-content className="min-h-0 flex-1 overflow-auto scroll-gutter">
         <div data-reading-column="" className={COLUMN.body}>
-          {shown && head && detail ? <WorkOfTurn key={shown.key} task={detail} turnKey={shown.key} head={head} />
-            : index.isError ? <ReadFailure error={index.error} what={t("turns.workUnread")} retry={() => index.isFetchNextPageError ? fetchNextPage() : index.refetch()} />
-            : index.isPending || shown || index.isFetching || hasNextPage ? <RegionSkeleton shape="turnWork" rows={2} />
+          {shown && head && detail ? <WorkOfTurn key={shown.key} task={detail} turnKey={shown.key} head={head} openRows={openRows[shown.key] ?? NO_OPEN_ROWS} onRowOpenChange={openRow} />
+            : index.isError ? <Unread error={index.error} retry={() => index.isFetchNextPageError ? fetchNextPage() : index.refetch()} />
+            : shown && task.isError ? <Unread error={task.error} retry={task.refetch} />
+            : shown || looking ? <RegionSkeleton shape="turnWork" rows={2} />
             : <Message tone="empty" title={t("turns.nothing")} />}
         </div>
       </div>
@@ -115,11 +129,18 @@ function TurnBar({ turns, shown, newer, older, onShow, hasOlder, loadingOlder, o
   </div>;
 }
 
-const NO_ROWS: readonly HistoryRow[] = [];
+/** Why what is read here is not: out of reach, this device does not hold it; otherwise the read failed, and can be asked again. */
+function Unread({ error, retry }: { error: unknown; retry: () => unknown }) {
+  const { t } = useTranslation("reader");
+  return useOfflineShown() ? <ReadNote kind="absent" /> : <ReadFailure error={error} what={t("turns.workUnread")} retry={retry} />;
+}
+
+const NO_ROWS: readonly HistoryRow[] = [], NO_OPEN_ROWS: readonly string[] = [];
 const stay = () => {};
 /** One turn's work, open: its records are read by the turn, so a turn far below what History holds has all of them. */
-function WorkOfTurn({ task, turnKey, head: listed }: { task: TaskDetail; turnKey: string; head: TurnHead }) {
-  const { t } = useTranslation("reader");
+function WorkOfTurn({ task, turnKey, head: listed, openRows, onRowOpenChange }: {
+  task: TaskDetail; turnKey: string; head: TurnHead; openRows: readonly string[]; onRowOpenChange: (turn: string, row: string, open: boolean) => void;
+}) {
   const root = useWorkspaceInfo(info => info.root);
   const version = useHeldHistoryMarks(root, task.id).history;
   const records = useQuery({ ...turnResources.records(root, task.id, turnKey, version ?? ""), enabled: version !== undefined });
@@ -129,20 +150,18 @@ function WorkOfTurn({ task, turnKey, head: listed }: { task: TaskDetail; turnKey
   const people = useReaderPeople(task.id), status = usePeopleStatusFor(task.id);
   const { turns, agentNames } = useHistoryRows(task, people, pages);
   const turn = turns.find(each => each.key === turnKey);
-  const [rowStates, setRowStates] = useState<ReadonlyMap<string, boolean>>(() => new Map());
-  const onRowOpenChange = useCallback((_: string, row: string, open: boolean) => setRowStates(states => new Map(states).set(row, open)), []);
+  const rowStates = useMemo(() => new Map(openRows.map(row => [row, true])), [openRows]);
   const box = useRef<HTMLDivElement>(null);
   const live = page?.live?.key === turnKey ? page.live.work : undefined;
   const reading = useTurnWork({ turnKey, head: turn?.head ?? listed, records: turn?.work ?? NO_ROWS, open: EVERYONE, rowStates, onRowOpenChange,
     named: null, setOpen: stay, task: useStableRowTask(task), onFollow: openTaskLink }, box, false, live);
   const absence = useTurnWorkAbsence(reading);
-  const failure = !reading.read.isError && records.isError
-    && <ReadFailure error={records.error} what={t("turns.workUnread")} retry={() => records.refetch()} />;
+  const unread = records.isError && <Unread error={records.error} retry={() => records.refetch()} />;
   return <FeedTask.Provider value={task}><TaskPeople.Provider value={status}><AgentNames.Provider value={agentNames}>
     <div ref={box} data-turn-work={turnKey} onClickCapture={held} className="@container text-xs">
-      {failure}
-      {reading.work && (page || records.isError) ? <TurnWorkDetails reading={reading} seats />
-        : absence ?? <RegionSkeleton shape="turnWork" rows={listed.seats} />}
+      {!reading.work ? absence ?? (unread || <RegionSkeleton shape="turnWork" rows={listed.seats} />)
+        : page || unread ? <>{unread}<TurnWorkDetails reading={reading} seats /></>
+        : <RegionSkeleton shape="turnWork" rows={listed.seats} />}
     </div>
   </AgentNames.Provider></TaskPeople.Provider></FeedTask.Provider>;
 }
