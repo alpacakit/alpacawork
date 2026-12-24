@@ -8,13 +8,14 @@ import { singleLineControl, useControlId } from "./input";
  * custom popover). `default` is a bare select (toolbar filter);
  * `field` is a select inside a form's Field, the same frame and text as Input.
  * Both own their text size (text-base) rather than inheriting it.
- * The browser insets a select's words by 4px of its own, so both pad 4px less than Input and their words line up.
+ * The arrow is the app's own (`select-arrow`), as the browser's stands at the edge whatever the padding: as far in from
+ * the end as the words are from the start, with the end padding keeping the words clear of it.
  */
-const selectVariants = cva("max-w-full cursor-pointer disabled:opacity-50", {
+const selectVariants = cva("select-arrow max-w-full cursor-pointer disabled:opacity-50", {
   variants: {
     variant: {
-      default: "min-h-(--control) rounded-control border border-field-line bg-surface px-2 text-base narrow:text-md",
-      field: cn(singleLineControl, "px-2"),
+      default: "min-h-(--control) rounded-control border border-field-line bg-surface ps-3 pe-8 text-base narrow:text-md",
+      field: cn(singleLineControl, "ps-3 pe-8"),
     },
   },
   defaultVariants: { variant: "default" },
