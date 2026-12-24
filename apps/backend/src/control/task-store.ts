@@ -153,6 +153,14 @@ export function projectsAbove(db: DatabaseSync, project: string): string[] {
     .map(row => String(row.external_id));
 }
 
+/** Projects by ID, and whether what belongs to no project counts with them. */
+export type Projects = { ids: ReadonlySet<string>; global: boolean };
+export const hasProject = (projects: Projects, project: string | null) =>
+  project === null ? projects.global : projects.ids.has(project);
+/** SQL: `column` holds one of the projects whose `projectValues` are bound here. */
+export const inProjects = (column: string) => `(${column} IN (SELECT value FROM json_each(?)) OR (${column} IS NULL AND ?))`;
+export const projectValues = ({ ids, global }: Projects) => [JSON.stringify([...ids]), Number(global)] as const;
+
 /** A project, then those above it, then null for what is global: the order in which scoped settings are looked up. */
 export function projectChain(db: DatabaseSync, project: string | null): (string | null)[] {
   return project === null ? [null] : [project, ...projectsAbove(db, project), null];

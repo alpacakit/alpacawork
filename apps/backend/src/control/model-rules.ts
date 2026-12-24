@@ -19,7 +19,7 @@ import { aiLaunchIdentity, completeRootRows, InvalidAiRow, resolveAiRow, sameAiL
 import { globalScope, allCatalogProjects, catalogProjects, catalogView } from './check-catalog-state.js';
 import { type CanReadHistory, readStoredChangeReason, recordModelRuleHistory, startChangeOperation, systemChangeReason, validateChangeReason } from './change-history-record.js';
 import { taskChecklistEvents } from './checklist-events.js';
-import { projectChain } from './task-store.js';
+import { inProjects, projectChain, projectValues, type Projects } from './task-store.js';
 import { aiHolds, checkAiStart, heldAi, type AiHold } from '../runs/ai-holds.js';
 
 type SqlRow = Record<string, SQLOutputValue>;
@@ -93,9 +93,14 @@ function decodeVersion(row: SqlRow): ModelRuleVersion {
   };
 }
 
-/** Every saved version of every rule, oldest first. */
-export const readModelVersions = (db: DatabaseSync) =>
-  db.prepare(`SELECT ${versionColumns} FROM model_rule_versions ORDER BY id`).all().map(decodeVersion);
+/**
+ * Every saved version of the rules of these projects, oldest first. A rule for a check of a project outside them is
+ * left out.
+ */
+export const readModelVersions = (db: DatabaseSync, projects: Projects) =>
+  db.prepare(`SELECT ${versionColumns} FROM model_rule_versions WHERE ${inProjects('project')}
+    AND (target->>'$.kind' IS NOT 'check' OR ${inProjects("target->>'$.project'")}) ORDER BY id`)
+    .all(...projectValues(projects), ...projectValues(projects)).map(decodeVersion);
 
 /** The lasting version a rule stands at, given its latest one; `versionOf` reads another version of the same rule. */
 export function normalModelVersion(latest: ModelRuleVersion | null, versionOf: (version: number) => ModelRuleVersion | null) {

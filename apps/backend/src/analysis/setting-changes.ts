@@ -122,11 +122,45 @@ function limitOf({ timeline, h1, h2 }: SettingRecord): Pick<SettingWindow, 'maxM
   return { maxMs, limitedBy };
 }
 
-/** When the subjects a change can count began, on a side or during it; null for a row that counts none. */
-export function subjectSpan(record: SettingRecord): { from: number; to: number } | null {
-  if (record.row !== 'changed') return null;
-  const { maxMs } = limitOf(record);
-  return { from: record.h1 - maxMs, to: record.h2 + maxMs };
+/** The versions a change went between, why nothing is compared, and which of its two sides count subjects. */
+function sidesOf({ rules, timeline, row, h1, h2 }: SettingRecord) {
+  const earlier = versionAt(timeline, h1, true), later = versionAt(timeline, h2);
+  const undone = row !== 'changed' ? row : earlier.content === later.content ? 'reverted' as const : null;
+  // Where subjects exist only while the setting does, a first or removed version has one side and nothing to compare.
+  const lone = undone || rules.countsWithoutVersion ? null
+    : earlier.version === null ? 'new' as const : later.version === null ? 'removed' as const : null;
+  return { earlier, later, undone, lone, before: !undone && lone !== 'new', after: !undone && lone !== 'removed' };
+}
+
+export type Period = { from: number; to: number };
+/** The subjects asked of a source: for each setting named (by `target.id`), the periods they may have begun in. */
+export type Wanted = ReadonlyMap<string, readonly Period[]>;
+
+/** The same time as periods that do not overlap, oldest first. */
+export function mergePeriods(periods: readonly Period[]): Period[] {
+  const merged: Period[] = [];
+  for (const { from, to } of [...periods].sort((a, b) => a.from - b.from)) {
+    const last = merged.at(-1);
+    if (last && from <= last.to) last.to = Math.max(last.to, to);
+    else merged.push({ from, to });
+  }
+  return merged;
+}
+
+/** When the subjects these changes can count began, on a side that counts or during the change. */
+export function wantedBy(records: readonly SettingRecord[]): Wanted {
+  const periods = new Map<string, Period[]>();
+  for (const record of records) {
+    // A save not yet in effect and one that tells no version count no subject.
+    if (record.row !== 'changed') continue;
+    const { maxMs } = limitOf(record), { before, after } = sidesOf(record);
+    const period = { from: record.h1 - (before ? maxMs : 0), to: record.h2 + (after ? maxMs : 0) };
+    if (period.from === period.to) continue;
+    const list = periods.get(record.timeline.target.id);
+    if (list) list.push(period);
+    else periods.set(record.timeline.target.id, [period]);
+  }
+  return new Map([...periods].map(([target, each]) => [target, mergePeriods(each)]));
 }
 
 /** How long the two sides are now, and how long they can grow. */
@@ -163,20 +197,17 @@ export type Placed = { subject: Subject; side: SettingSubject['side']; bin: Bin 
 export type Measured = { during: number; comparison: SettingComparison; placed: Placed[] };
 
 /**
- * The sides of one change. `subjects` are those of its setting that began within its `subjectSpan` at least;
+ * The sides of one change. `subjects` are those of its setting that began in the periods `wantedBy` names, at least;
  * `unrecorded` tells whether a Run lacks its conditions record, and is asked only of counted subjects.
  */
 export function measureChange(record: SettingRecord, subjects: readonly Subject[], now: number,
   unrecorded: (run: string) => boolean): Measured {
-  const { rules, timeline, h1, h2 } = record;
+  const { h1, h2 } = record;
   const begun = subjects.filter(subject => subject.began < now).sort((a, b) => a.began - b.began);
   const during: Placed[] = begun.filter(subject => subject.began >= h1 && subject.began < h2)
     .map(subject => ({ subject, side: 'during', bin: null }));
-  const none = (cause: 'reverted' | 'not-live' | 'unsupported'): Measured =>
-    ({ during: during.length, comparison: { state: 'none', cause }, placed: during });
-  if (record.row !== 'changed') return none(record.row);
-  const earlier = versionAt(timeline, h1, true), later = versionAt(timeline, h2);
-  if (earlier.content === later.content) return none('reverted');
+  const { earlier, later, undone, lone } = sidesOf(record);
+  if (undone) return { during: during.length, comparison: { state: 'none', cause: undone }, placed: during };
   const { window, length } = windowOf(record, now);
   const placed: Placed[] = [...during];
   const side = (name: 'before' | 'after', from: number, to: number, expected: string | null): SettingSide => {
@@ -199,11 +230,8 @@ export function measureChange(record: SettingRecord, subjects: readonly Subject[
   const sideBefore = () => side('before', h1 - length, h1, earlier.version);
   const sideAfter = () => side('after', h2, h2 + length, later.version);
   const measured = (comparison: SettingComparison): Measured => ({ during: during.length, comparison, placed });
-  // Where subjects exist only while the setting does, a first or removed version has one side and nothing to compare.
-  if (!rules.countsWithoutVersion) {
-    if (earlier.version === null) return measured({ state: 'none', cause: 'new', window, before: null, after: sideAfter() });
-    if (later.version === null) return measured({ state: 'none', cause: 'removed', window, before: sideBefore(), after: null });
-  }
+  if (lone === 'new') return measured({ state: 'none', cause: lone, window, before: null, after: sideAfter() });
+  if (lone === 'removed') return measured({ state: 'none', cause: lone, window, before: sideBefore(), after: null });
   const before = sideBefore(), after = sideAfter(), sides = { window, before, after };
 
   if (before.counted >= SHARE_MINIMUM && after.counted >= SHARE_MINIMUM) {
@@ -220,7 +248,9 @@ export function measureChange(record: SettingRecord, subjects: readonly Subject[
   const every = after.counted ? length / after.counted : window.maxMs / reachable.length;
   // The length at which each side holds enough: before from its records, after at that pace.
   const needed = Math.max(h1 - reachable[SHARE_MINIMUM - 1]!, SHARE_MINIMUM * every);
-  return measured(needed <= window.maxMs
+  // Nothing counted after, though the pace before would have filled that side by now: that pace does not hold.
+  const missed = !after.counted && length >= SHARE_MINIMUM * every;
+  return measured(needed <= window.maxMs && !missed
     ? { state: 'few', cause: 'waiting', readyInMs: Math.max(0, Math.round(needed - length)), ...sides }
     : { state: 'few', cause: 'slow', ...sides });
 }

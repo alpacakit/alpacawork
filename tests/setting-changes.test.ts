@@ -129,6 +129,9 @@ test('too few says why, and how long to wait when waiting helps', () => {
   const early = few(subjects('v0', day(5), 12), day(10) + HOUR);
   assert.ok(early.cause === 'waiting');
   assert.equal(early.readyInMs, Math.round(10 * 7 * DAY / 12 - HOUR));
+  // With nothing after, it waits until the pace before would have given 10 (a day here); from then on it is too slow.
+  const steady = (days: number) => few(subjects('v0', day(3), 70, 70, { span: 7 * DAY }), day(10) + days * DAY);
+  assert.deepEqual([0, 2, 6, 7].map(days => steady(days).cause), ['waiting', 'slow', 'slow', 'after-short']);
   // One after in a day is too slow a pace to reach 10 within the 7 days.
   assert.equal(few([...subjects('v0', day(8), 12), ...subjects('v1', day(10), 1)], day(11)).cause, 'slow');
 });

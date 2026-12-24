@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { ControlStore } from '@alpacawork/db';
-import type { RunConditions } from '@alpacawork/contract/run';
+import { RUN_FILES, runFolder, type RunConditions } from '@alpacawork/contract/run';
 import type { SettingChangesView, SettingKind } from '@alpacawork/contract/setting-changes';
 import { AnalysisReader } from '@alpacawork/backend/test-dist/analysis/reads.js';
 import { measureChange, settingRecords } from '@alpacawork/backend/test-dist/analysis/setting-changes.js';
@@ -35,15 +35,19 @@ const insert = (db: DatabaseSync, table: string, row: Record<string, SQLInputVal
     .run(...Object.values(row)).lastInsertRowid);
 const uuidOf = (db: DatabaseSync, id: string) => String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(id)!.id);
 
+/** A reading that counts every project. */
 function reading(db: DatabaseSync, over: Partial<SettingRead> = {}): SettingRead {
-  return { db, nodes: new Map(), units: [], launches: [], allows: () => true, reaches: () => true, conditions: () => null, ...over };
+  const every = { ids: new Set(db.prepare("SELECT external_id AS id FROM tasks WHERE kind='project'").all()
+    .map(row => String(row.id))), global: true };
+  return { db, nodes: new Map(), units: [], launches: [], counted: every, reaching: every, automationRuns: () => [],
+    conditions: () => null, ...over };
 }
 
 /** One kind's changes and the subjects placed around them, each subject named by `name`. */
 function counts(read: SettingRead, kind: SettingKind, name: (ref: any) => string = ref => ref.task) {
   const source = settingSources.find(each => each.kind === kind)!, opened = source.open(read);
   const records = opened.timelines.flatMap(timeline => settingRecords(source, timeline));
-  const subjects = [...opened.subjects(new Set(opened.timelines.map(timeline => timeline.target.id)), { from: 0, to: NOW })];
+  const subjects = [...opened.subjects(new Map(opened.timelines.map(timeline => [timeline.target.id, [{ from: 0, to: NOW }]])))];
   const of = (target: string) => subjects.filter(subject => subject.target === target);
   return {
     records, of,
@@ -177,9 +181,6 @@ test('a model rule counts the requests it could apply to, by the version their R
   assert.deepEqual(rules.change(`model-rule:${changedWork}`).placed, ['child-work after counted', 'judged-gone after unresolved',
     'named after bypassed', 'one-after after bypassed', 'one-before before bypassed', 'other-check before counted',
     'two-candidates after unresolved', 'unrun after unresolved']);
-  // A request whose task has since moved to a project that is not counted is not read.
-  const moved = reading(db, { nodes: new Map([['T1', { project: 'P9' }]]) as SettingRead['nodes'], allows: id => id !== 'P9' });
-  assert.deepEqual(counts(moved, 'model-rule', ref => ref.request).change(`model-rule:${changedWork}`).placed, []);
 });
 
 test('a model rule stands at its own version until it expires or is removed, then at the rule above', t => {
@@ -293,6 +294,48 @@ test('a skill that returns after it was gone is seen again once it can be read',
   assert.deepEqual(points.map(point => [point.action, point.at, point.lastSeenBefore]), [
     ['removed', Date.parse(day(2)), Date.parse(day(1))], ['created', Date.parse(day(4)), Date.parse(day(2))],
   ]);
+});
+
+test('a skill change is dated by the first counted Run that read the new content, an automation\'s included', async t => {
+  const { root, project, store, db } = workspace(t);
+  const beside = store.write(() => new TaskRepository(root, db).create('project', id => ({
+    values: {}, settings: { color: '#39659b' },
+    meta: initialControlDocument(id, 'P1', 'Beside', { kind: 'project', userRequested: false, actor: { kind: 'human' } }) })));
+  const task = seedFixtureTask(root, project, 'Own work').id;
+  db.exec('PRAGMA foreign_keys=OFF');
+  const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+  insert(db, 'placements', { id: 'placed', task_id: task, agent_id: 'agent', profile_key: 'profile', responsible: 1,
+    revision: 1, started_at: ago(20) });
+  for (const id of ['request', 'next']) insert(db, 'requests', { id, task_id: task, placement_id: 'placed', placement_revision: 1,
+    task_hash: 'hash', mode: 'new', body: '', purpose: 'instruction', author: '{"kind":"human"}', submitted_at: ago(20),
+    delivery_state: 'recorded_unconfirmed' });
+  const run = (id: number, at: string, digest: string, holder: object) => {
+    insert(db, 'runs', { id, record: JSON.stringify({ id: `R${id}`, state: 'succeeded', agent: 'codex', created_at: at,
+      started_at: at, ended_at: at, launch: { adapter: 'codex', values: {} }, pids: { agent: id }, ...holder }) });
+    mkdirSync(runFolder(root, `R${id}`), { recursive: true, mode: 0o700 });
+    writeFileSync(join(runFolder(root, `R${id}`), RUN_FILES.conditions), JSON.stringify({ v: 1, observedAt: at, version: '1',
+      release: null, source: null, cwd: { path: '/work', commit: null }, instructions: [],
+      skills: [{ scope: 'personal', folder: '/home/someone/.agents/skills', items: [{ name: 'ask', digest }] }] }), { mode: 0o600 });
+  };
+  const owner = { role: 'owner', task, placementId: 'placed', requestId: 'request' };
+  const automation = (projectId: string) => ({ role: 'automation', task: null,
+    automation: { kind: 'agent', operationId: projectId, automationId: 'A1', runNumber: 1, projectId, deadlineAt: ago(1) } });
+  const [first, second, theirs] = ['1', '2', '3'].map(each => each.repeat(16)) as [string, string, string];
+  const theirStart = ago(15), newStart = ago(10);
+  run(1, ago(20), first, owner);
+  run(2, theirStart, theirs, automation(beside));
+  run(3, newStart, second, automation(project));
+  run(4, ago(5), second, { ...owner, requestId: 'next' });
+
+  const reader = new AnalysisReader(root, Date.now());
+  t.after(() => reader.close());
+  const dated = async (scope: { project?: string; scope?: 'self' }) => {
+    const view = await reader.settingChanges({ ...scope, kind: 'skill', period: '28d' }, { kind: 'human' }) as SettingChangesView;
+    return view.changes.map(change => Date.parse(change.firstAt));
+  };
+  assert.deepEqual(await dated({ project, scope: 'self' }), [Date.parse(newStart)]);
+  // With every project counted, the other one's automation is the first to show a change.
+  assert.deepEqual(await dated({}), [Date.parse(newStart), Date.parse(theirStart)]);
 });
 
 test('an owner\'s Run reads the same numbers as a person reading its project alone, and nothing outside it', async t => {

@@ -6,30 +6,33 @@ import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync } from 'node:sqlite';
 import { checklistId, modelRuleKeySchema, modelWorkOrderStages, policyKey, requestModelPickSchema,
   type ModelRuleKey, type ModelRuleVersion, type RequestModelPick } from '@alpacawork/contract';
-import { isRunEnded, type RunConditions, type RunRecord } from '@alpacawork/contract/run';
+import { isRunEnded, type RunConditions, type RunState } from '@alpacawork/contract/run';
 import type { SettingEdit } from '@alpacawork/contract/setting-changes';
 import { TALLY_VERSION } from '../agents/adapters/tally.js';
 import { eventsOfItems, foldChecklist } from '../control/checklist-events.js';
 import { allCatalogProjects, applyCatalogEvent, registeredCheck, type Entry } from '../control/check-catalog-state.js';
 import { normalizeHistoryActor, sameCheckContent, type HistoryScope } from '../control/change-history-record.js';
 import { firstActiveModelVersion, modelRuleTitle, readModelVersions } from '../control/model-rules.js';
-import { projectChain } from '../control/task-store.js';
+import { hasProject, inProjects, projectChain, projectValues, type Projects } from '../control/task-store.js';
 import { PERSONAL_SKILL_FOLDERS } from '../installation/agent-skill-links.js';
 import type { FactLaunch, TaskNode, Unit } from './facts.js';
-import { versionAt, type SettingKindRules, type SettingPoint, type SettingSpan, type SettingTimeline,
-  type Subject } from './setting-changes.js';
+import { iso } from './rules.js';
+import { mergePeriods, versionAt, type SettingKindRules, type SettingPoint, type SettingSpan, type SettingTimeline,
+  type Subject, type Wanted } from './setting-changes.js';
 
 export type SettingRead = {
   db: DatabaseSync;
   nodes: ReadonlyMap<string, TaskNode>;
   /** The top tasks of the counted projects. */
   units: readonly Unit[];
-  /** Every launch of the counted projects. */
+  /** Every launch of the counted projects' Tasks. */
   launches: readonly FactLaunch[];
-  /** Whether subjects and Runs of this project are counted; null is what ran in no project. */
-  allows(project: string | null): boolean;
-  /** Whether a setting of this project (null: global) can reach what is counted. */
-  reaches(project: string | null): boolean;
+  /** The projects whose subjects and Runs are counted. */
+  counted: Projects;
+  /** The projects whose settings can reach what is counted: the counted ones and those above the selected one. */
+  reaching: Projects;
+  /** The counted Runs that no Task holds and that keep what they ran under: those of automations. */
+  automationRuns(): readonly { id: string; started: number | null }[];
   /** What a Run ran under, or null when it has no record of it. */
   conditions(run: string): RunConditions | null;
 };
@@ -40,10 +43,10 @@ export type SourceTimeline = SettingTimeline & {
 export type OpenedSource = {
   timelines: readonly SourceTimeline[];
   /**
-   * The subjects of the settings named (by `target.id`) that began in [from, to), each with every Run its result rests
-   * on; the caller keeps the Runs its reader counts. When a result came out is not bounded.
+   * The subjects of the settings asked that began in their periods, each with every Run its result rests on; the caller
+   * keeps the Runs its reader counts. When a result came out is not bounded.
    */
-  subjects(targets: ReadonlySet<string>, began: { from: number; to: number }): Iterable<Subject>;
+  subjects(wanted: Wanted): Iterable<Subject>;
 };
 export type SettingSource = SettingKindRules & {
   /** What `open` needs read one Run at a time, yielding after each so that a long reading can pause. */
@@ -56,14 +59,20 @@ type HistoryRow = { seq: number; targetId: string; title: string; action: string
   reasonId: number | null; at: number; version: number | null };
 const EDIT_ACTIONS: ReadonlySet<string> = new Set<Action>(['created', 'updated', 'activated', 'removed', 'restored']);
 
-/** The column by which an entry names the version it made, for the kinds that have one. */
-const VERSION_COLUMN = { check: 'after_check_seq', policy: 'after_policy_version_id',
-  'model-rule': 'after_model_version_id', automation: 'NULL' } as const;
+/**
+ * The column by which an entry names the version it made, for the kinds that have one, and the indexed column its
+ * entries are picked by.
+ */
+const HISTORY_COLUMNS = { check: ['after_check_seq', 'target_id'],
+  policy: ['after_policy_version_id', 'after_policy_version_id'],
+  'model-rule': ['after_model_version_id', 'after_model_version_id'], automation: ['NULL', 'target_id'] } as const;
 
-function historyRows(db: DatabaseSync, kind: keyof typeof VERSION_COLUMN): HistoryRow[] {
-  return db.prepare(`SELECT seq,target_id AS targetId,title,action,actor,task,reason_id AS reasonId,at,
-      ${VERSION_COLUMN[kind]} AS version
-    FROM change_history WHERE kind=? ORDER BY seq`).all(kind) as HistoryRow[];
+/** The entries of one kind for the settings or versions named, by the kind's picking column. */
+function historyRows(db: DatabaseSync, kind: keyof typeof HISTORY_COLUMNS, of: readonly (string | number)[]): HistoryRow[] {
+  const [version, picked] = HISTORY_COLUMNS[kind];
+  return db.prepare(`SELECT seq,target_id AS targetId,title,action,actor,task,reason_id AS reasonId,at,${version} AS version
+    FROM change_history WHERE kind=? AND ${picked} IN (SELECT value FROM json_each(?)) ORDER BY seq`)
+    .all(kind, JSON.stringify(of)) as HistoryRow[];
 }
 
 /** An edit saved at a known time, told by its change history entry where one holds it. */
@@ -92,25 +101,35 @@ function taskResult(unit: Unit) {
     ended: acceptedAt !== null || ended, positive: acceptedAt ? passed : null };
 }
 
-function requestedUnits(read: SettingRead, { from, to }: { from: number; to: number }) {
+/** Whether a subject of `target` begun at `time` was asked for. */
+const covers = (wanted: Wanted, target: string, time: number) =>
+  wanted.get(target)?.some(period => time >= period.from && time < period.to) ?? false;
+const askedPeriods = (wanted: Wanted) => mergePeriods([...wanted.values()].flat());
+/** SQL: `column` falls in a period any setting asked counts; binds `periodValues(wanted)`. */
+const inPeriods = (column: string) =>
+  `EXISTS (SELECT 1 FROM json_each(?) w WHERE ${column}>=w.value->>0 AND ${column}<w.value->>1)`;
+const periodValues = (wanted: Wanted) =>
+  JSON.stringify(askedPeriods(wanted).map(period => [iso(period.from), iso(period.to)]));
+
+function requestedUnits(read: SettingRead, wanted: Wanted) {
+  const periods = askedPeriods(wanted);
   return read.units.filter(unit => {
     const requested = Date.parse(unit.outcome.requestedAt);
-    return unit.node.requested && requested >= from && requested < to;
+    return unit.node.requested && periods.some(period => requested >= period.from && requested < period.to);
   });
 }
-
-const iso = (time: number) => new Date(time).toISOString();
 
 // Policies
 
 const policies: SettingSource = {
   kind: 'policy', measure: 'accepted-as-is', basis: 'approximate', countsWithoutVersion: true,
   open(read) {
-    const history = new Map(historyRows(read.db, 'policy').map(row => [row.version, row]));
+    const rows = read.db.prepare(`SELECT id,project,text,created_at FROM policy_versions WHERE ${inProjects('project')}
+      ORDER BY id`).all(...projectValues(read.reaching));
+    const history = new Map(historyRows(read.db, 'policy', rows.map(row => Number(row.id))).map(row => [row.version, row]));
     const settings = new Map<string | null, SourceTimeline>();
-    for (const row of read.db.prepare('SELECT id,project,text,created_at FROM policy_versions ORDER BY id').all()) {
+    for (const row of rows) {
       const project = row.project === null ? null : String(row.project);
-      if (!read.reaches(project)) continue;
       const targetId = policyKey(project), at = Date.parse(String(row.created_at)), text = String(row.text);
       let setting = settings.get(project);
       const first = !setting;
@@ -124,14 +143,15 @@ const policies: SettingSource = {
     const timelines = [...settings.values()], chain = chains(read.db);
     return {
       timelines,
-      *subjects(targets, began) {
-        const wanted = timelines.filter(timeline => targets.has(timeline.target.id));
-        for (const unit of requestedUnits(read, began)) {
+      *subjects(wanted) {
+        const asked = timelines.filter(timeline => wanted.has(timeline.target.id));
+        for (const unit of requestedUnits(read, wanted)) {
           const reached = chain(unit.node.project), runs = unit.launches.map(run => run.id), result = taskResult(unit);
-          for (const timeline of wanted) if (reached.includes(timeline.target.project)) yield {
-            target: timeline.target.id, ref: { kind: 'task', task: unit.node.id }, runs, ...result,
-            version: { state: 'known', id: versionAt(timeline, result.began).version },
-          };
+          for (const timeline of asked)
+            if (reached.includes(timeline.target.project) && covers(wanted, timeline.target.id, result.began)) yield {
+              target: timeline.target.id, ref: { kind: 'task', task: unit.node.id }, runs, ...result,
+              version: { state: 'known', id: versionAt(timeline, result.began).version },
+            };
         }
       },
     };
@@ -150,8 +170,14 @@ type CheckSetting = SourceTimeline & {
 
 function checkSettings(read: SettingRead) {
   const { db } = read;
-  const scopes = new Map(allCatalogProjects(db, { includeInactive: true }).map(scope => [scope.uuid, scope]));
-  const history = new Map(historyRows(db, 'check').map(row => [row.version, row]));
+  const scopes = new Map(allCatalogProjects(db, { includeInactive: true })
+    .filter(scope => hasProject(read.reaching, scope.id)).map(scope => [scope.uuid, scope]));
+  const rows = db.prepare(`SELECT seq,project_task_id,entry,kind,definition,at,actor,source_task_id
+    FROM check_catalog_events WHERE kind<>'folder'
+      AND (project_task_id IS NULL OR project_task_id IN (SELECT value FROM json_each(?))) ORDER BY seq`)
+    .all(JSON.stringify([...scopes.keys()]));
+  const history = new Map(historyRows(db, 'check', [...new Set(rows.map(row => String(row.entry)))])
+    .map(row => [row.version, row]));
   const entries = new Map<string, Entry>(), settings = new Map<string, CheckSetting>(), followers = new Map<string, Set<string>>();
   const external = (uuid: unknown) => uuid === null ? null
     : db.prepare('SELECT external_id FROM tasks WHERE id=?').get(String(uuid))?.external_id as string | undefined ?? null;
@@ -175,11 +201,9 @@ function checkSettings(read: SettingRead) {
     return true;
   };
 
-  for (const row of db.prepare(`SELECT seq,project_task_id,entry,kind,definition,at,actor,source_task_id
-    FROM check_catalog_events WHERE kind<>'folder' ORDER BY seq`).iterate()) {
+  for (const row of rows) {
     const seq = Number(row.seq), id = String(row.entry), at = Date.parse(String(row.at));
-    const scope = scopes.get(row.project_task_id as string | null);
-    if (!scope) continue;
+    const scope = scopes.get(row.project_task_id as string | null)!;
     let entry = entries.get(id);
     if (!entry) {
       entries.set(id, entry = { id, scope, revision: seq });
@@ -205,7 +229,7 @@ function checkSettings(read: SettingRead) {
     }
     for (const follower of followers.get(id) ?? []) reread(follower, seq, at, { by: 'inherited' });
   }
-  return [...settings.values()].filter(setting => read.reaches(setting.target.project));
+  return [...settings.values()];
 }
 
 const checks: SettingSource = {
@@ -215,14 +239,16 @@ const checks: SettingSource = {
     const byId = new Map(timelines.map(timeline => [timeline.target.id, timeline]));
     return {
       timelines,
-      *subjects(targets, { from, to }) {
-        const named = JSON.stringify([...targets]);
-        const added = read.db.prepare(`SELECT e.task_id AS uuid,t.external_id AS task,p.external_id AS project,e.item
+      *subjects(wanted) {
+        const named = JSON.stringify([...wanted.keys()]);
+        const added = read.db.prepare(`SELECT e.task_id AS uuid,t.external_id AS task,e.item,e.at,
+            e.detail->>'$.source.check' AS own,e.detail->>'$.source.global.check' AS followed
           FROM checklist_events e JOIN tasks t ON t.id=e.task_id LEFT JOIN tasks p ON p.id=t.project_task_id
-          WHERE e.kind='added' AND e.at>=? AND e.at<? AND (
-            json_extract(e.detail,'$.source.check') IN (SELECT value FROM json_each(?)) OR
-            json_extract(e.detail,'$.source.global.check') IN (SELECT value FROM json_each(?)))`)
-          .all(iso(from), iso(to), named, named).filter(row => read.allows(row.project as string | null));
+          WHERE e.kind='added' AND ${inPeriods('e.at')} AND ${inProjects('p.external_id')} AND (
+            e.detail->>'$.source.check' IN (SELECT value FROM json_each(?)) OR
+            e.detail->>'$.source.global.check' IN (SELECT value FROM json_each(?)))`)
+          .all(periodValues(wanted), ...projectValues(read.counted), named, named)
+          .filter(row => [row.own, row.followed].some(check => covers(wanted, String(check), Date.parse(String(row.at)))));
         const tasks = new Map(added.map(row => [String(row.uuid), String(row.task)]));
         const items = added.map(row => [String(row.uuid), Number(row.item)] as const);
         for (const [uuid, events] of eventsOfItems(read.db, items)) {
@@ -237,7 +263,8 @@ const checks: SettingSource = {
             // An item made from a check that follows a global one is a subject of both: the global one's words are in it.
             const followed = source.global && source.global.check !== source.check ? source.global : undefined;
             const under = [[source.check, Math.max(source.revision, source.global?.revision ?? 0)] as const,
-              ...followed ? [[followed.check, followed.revision] as const] : []].filter(([check]) => targets.has(check));
+              ...followed ? [[followed.check, followed.revision] as const] : []]
+              .filter(([check]) => covers(wanted, check, Date.parse(event.at)));
             const verdict = events.find(each => each.item === event.item && each.seq > event.seq && folded.counted.has(each.seq));
             const runs = [...new Set([event.run, verdict?.run].flatMap(run => run ? [run] : []))];
             for (const [check, seen] of under) {
@@ -261,18 +288,19 @@ const checks: SettingSource = {
 const automations: SettingSource = {
   kind: 'automation', measure: 'automation-done', basis: 'exact', countsWithoutVersion: false,
   open(read) {
-    const history = new Map(historyRows(read.db, 'automation').map(row => [`${row.targetId}\0${row.at}\0${row.action}`, row]));
-    const settings = new Map<string, SourceTimeline & {
-      /** The version each `enabled` change made live, by its revision. */
-      activations: Map<number, string> }>();
+    // A global automation runs in each project, so it is read whatever is counted. One of a project runs in it alone.
     const rows = read.db.prepare(`SELECT c.automation_id AS uuid,c.revision,c.kind,c.actor,c.digest,c.at,a.external_id AS id,a.name,
         p.external_id AS project FROM automation_changes c JOIN automations a ON a.id=c.automation_id
         LEFT JOIN tasks p ON p.id=a.project_task_id
-      WHERE c.kind IN ('created','saved','restored','enabled','deleted') ORDER BY c.automation_id,c.revision`).iterate();
+      WHERE c.kind IN ('created','saved','restored','enabled','deleted') AND (a.project_task_id IS NULL OR ${inProjects('p.external_id')})
+      ORDER BY c.automation_id,c.revision`).all(...projectValues(read.counted));
+    const history = new Map(historyRows(read.db, 'automation', [...new Set(rows.map(row => String(row.id)))])
+      .map(row => [`${row.targetId}\0${row.at}\0${row.action}`, row]));
+    const settings = new Map<string, SourceTimeline & {
+      /** The version each `enabled` change made live, by its revision. */
+      activations: Map<number, string> }>();
     for (const row of rows) {
       const project = row.project === null ? null : String(row.project);
-      // An automation runs in its own project, so a project above the counted ones has no runs to count.
-      if (project !== null && !read.allows(project)) continue;
       const uuid = String(row.uuid), target = String(row.id), revision = Number(row.revision), at = Date.parse(String(row.at));
       let setting = settings.get(uuid);
       if (!setting) settings.set(uuid, setting = { target: { id: target, title: String(row.name), project }, identity: target,
@@ -300,24 +328,19 @@ const automations: SettingSource = {
     const timelines = [...settings.values()];
     return {
       timelines,
-      *subjects(targets, { from, to }) {
-        const wanted = new Map([...settings].filter(([, setting]) => targets.has(setting.target.id)));
-        const live = read.db.prepare(`SELECT r.automation_id AS uuid,r.number,r.activation_revision,r.state,r.at,r.finished_at,
-            p.external_id AS project FROM automation_runs r LEFT JOIN tasks p ON p.id=r.project_task_id
-          WHERE r.automation_id IN (SELECT value FROM json_each(?)) AND r.mode='live' AND r.state<>'skipped' AND r.at>=? AND r.at<?
+      *subjects(wanted) {
+        const asked = new Map([...settings].filter(([, setting]) => wanted.has(setting.target.id)));
+        const live = read.db.prepare(`SELECT r.automation_id AS uuid,r.number,r.activation_revision,r.state,r.at,r.finished_at
+          FROM automation_runs r LEFT JOIN tasks p ON p.id=r.project_task_id
+          WHERE r.automation_id IN (SELECT value FROM json_each(?)) AND r.mode='live' AND r.state<>'skipped'
+            AND ${inPeriods('r.at')} AND ${inProjects('p.external_id')}
           ORDER BY r.automation_id,r.number`)
-          .all(JSON.stringify([...wanted.keys()]), iso(from), iso(to)).filter(row => read.allows(row.project as string | null));
-        // The Runs each live run called. `runs` has no index by automation, so they are all read at once.
-        const called = new Map<string, string[]>();
-        for (const run of read.db.prepare(`SELECT id,automation_id,automation_run_number AS number FROM runs
-            WHERE automation_id IN (SELECT value FROM json_each(?)) ORDER BY id`)
-          .all(JSON.stringify([...wanted.values()].map(setting => setting.target.id)))) {
-          const key = `${run.automation_id}\0${run.number}`, list = called.get(key);
-          if (list) list.push(`R${run.id}`);
-          else called.set(key, [`R${run.id}`]);
-        }
+          .all(JSON.stringify([...asked.keys()]), periodValues(wanted), ...projectValues(read.counted))
+          .filter(row => covers(wanted, asked.get(String(row.uuid))!.target.id, Date.parse(String(row.at))));
+        const called = calledRuns(read.db,
+          live.map(row => [asked.get(String(row.uuid))!.target.id, Number(row.number)] as const));
         for (const row of live) {
-          const setting = wanted.get(String(row.uuid))!;
+          const setting = asked.get(String(row.uuid))!;
           const version = setting.activations.get(Number(row.activation_revision));
           const positive = row.state === 'done' ? true : row.state === 'failed' ? false : null;
           const ended = row.finished_at !== null;
@@ -333,6 +356,27 @@ const automations: SettingSource = {
   },
 };
 
+/**
+ * Narrows `runs` to those with no Request, as every automation Run is. It is indexed, so the thousands of coordinator
+ * Runs, which have no Task either, are not read to find the few automation ones.
+ */
+export const NO_REQUEST = 'request_id IS NULL';
+
+/** The Runs that each automation run named, by automation ID and run number, called. */
+function calledRuns(db: DatabaseSync, runs: readonly (readonly [automation: string, number: number])[]) {
+  const called = new Map<string, string[]>();
+  if (!runs.length) return called;
+  // `runs` has no index by automation.
+  for (const row of db.prepare(`SELECT id,automation_id AS automation,automation_run_number AS number FROM runs
+    WHERE ${NO_REQUEST} AND (automation_id,automation_run_number) IN (SELECT value->>0,value->>1 FROM json_each(?))
+    ORDER BY id`).all(JSON.stringify(runs))) {
+    const key = `${row.automation}\0${row.number}`, list = called.get(key);
+    if (list) list.push(`R${row.id}`);
+    else called.set(key, [`R${row.id}`]);
+  }
+  return called;
+}
+
 // Skills
 
 const personalFolder = (folder: string) =>
@@ -346,6 +390,9 @@ function personalSkills(conditions: RunConditions | null) {
 
 type SkillSetting = SourceTimeline & { folder: string };
 
+/** Every counted Run that may show what a skill held: a Task's or an automation's. */
+const observers = (read: SettingRead) => [...read.launches, ...read.automationRuns()];
+
 /**
  * What a folder's Runs last showed of one skill, and when: its digest, null while it was not listed, and undefined while
  * it has been listed and never read.
@@ -354,15 +401,14 @@ type Shown = { digest: string | null | undefined; at: number };
 
 /** Each change of the digest a folder's Runs read under a name, in the order the Runs started. */
 function skillSettings(read: SettingRead): SkillSetting[] {
-  const observing = read.launches.flatMap(run => {
-    const skills = run.started === null ? undefined : personalSkills(read.conditions(run.id));
-    return skills ? [{ run, skills }] : [];
-  }).sort((a, b) => a.run.started - b.run.started || Number(a.run.id.slice(1)) - Number(b.run.id.slice(1)));
+  const observing = observers(read).flatMap(({ id, started }) => {
+    const skills = started === null ? undefined : personalSkills(read.conditions(id));
+    return skills ? [{ number: Number(id.slice(1)), at: started!, skills }] : [];
+  }).sort((a, b) => a.at - b.at || a.number - b.number);
 
   const folders = new Map<string, { since: number; last: number; names: Map<string, Shown> }>();
   const settings = new Map<string, SkillSetting>(), digests = new Map<string, Set<string>>();
-  for (const { run, skills: { folder, items } } of observing) {
-    const at = run.started!;
+  for (const { at, skills: { folder, items } } of observing) {
     let seen = folders.get(folder);
     const earlier = seen?.last;
     if (!seen) folders.set(folder, seen = { since: at, last: at, names: new Map() });
@@ -404,7 +450,7 @@ function skillSettings(read: SettingRead): SkillSetting[] {
 const skills: SettingSource = {
   kind: 'skill', measure: 'accepted-as-is', basis: 'approximate', countsWithoutVersion: false,
   *prepare(read) {
-    for (const run of read.launches) {
+    for (const run of observers(read)) {
       if (run.started === null) continue;
       read.conditions(run.id);
       yield;
@@ -414,16 +460,17 @@ const skills: SettingSource = {
     const timelines = skillSettings(read);
     return {
       timelines,
-      *subjects(targets, began) {
-        const wanted = timelines.filter(timeline => targets.has(timeline.target.id));
-        const units = requestedUnits(read, began);
+      *subjects(wanted) {
+        const asked = timelines.filter(timeline => wanted.has(timeline.target.id));
+        const units = requestedUnits(read, wanted);
         const used = new Map(read.db.prepare(`SELECT run_id,names FROM analysis_run_skills
           WHERE parser_version=? AND run_id IN (SELECT value FROM json_each(?))`)
           .all(TALLY_VERSION, JSON.stringify(units.flatMap(unit => unit.launches.map(run => Number(run.id.slice(1))))))
           .map(row => [`R${row.run_id}`, new Set(JSON.parse(String(row.names)) as string[])]));
         for (const unit of units) {
           const result = taskResult(unit);
-          for (const timeline of wanted) {
+          for (const timeline of asked) {
+            if (!covers(wanted, timeline.target.id, result.began)) continue;
             const name = timeline.target.title;
             const using = unit.launches.filter(run => used.get(run.id)?.has(name)).map(run => run.id);
             if (!using.length) continue;
@@ -467,7 +514,7 @@ function stageOf(key: ModelRuleKey) {
 type ModelSetting = SourceTimeline & { key: ModelRuleKey };
 
 function modelSettings(read: SettingRead, versions: readonly ModelRuleVersion[]) {
-  const history = historyRows(read.db, 'model-rule');
+  const history = historyRows(read.db, 'model-rule', versions.map(version => version.id));
   const made = new Map(history.map(row => [row.version, row]));
   const rules = new Map<string, ModelRuleVersion[]>();
   for (const version of versions) {
@@ -478,12 +525,12 @@ function modelSettings(read: SettingRead, versions: readonly ModelRuleVersion[])
   const chain = chains(read.db);
   const definition = (work: string) =>
     versions.filter(version => version.key.kind === 'row' && version.key.work === work).at(-1) ?? null;
-  const recordedFrom = versions.length ? Math.min(...versions.map(version => Date.parse(version.createdAt))) : null;
+  // Since when rules are recorded is one time for the workspace, whoever's rule the oldest version is.
+  const first = read.db.prepare('SELECT min(created_at) AS at FROM model_rule_versions').get()!.at;
+  const recordedFrom = first === null ? null : Date.parse(String(first));
 
-  return [...rules.values()].flatMap((saved): ModelSetting[] => {
+  return [...rules.values()].map((saved): ModelSetting => {
     const { key } = saved[0]!;
-    const checked = key.kind === 'order' && key.target?.kind === 'check' ? key.target.project : null;
-    if (!read.reaches(key.project) || checked !== null && !read.reaches(checked)) return [];
     const targetId = made.get(saved[0]!.id)?.targetId ?? JSON.stringify(key);
     const supported = key.kind === 'order' && !key.coordinator;
     const projects = supported ? chain(key.project) : [];
@@ -512,8 +559,8 @@ function modelSettings(read: SettingRead, versions: readonly ModelRuleVersion[])
     // A rule saved before there was a change history is named as the history would name it.
     const title = saved.map(version => made.get(version.id)?.title).filter(Boolean).at(-1) ??
       modelRuleTitle(key, saved.at(-1)!, definition);
-    return [{ key, target: { id: targetId, title, project: key.project }, identity: targetId, recordedFrom,
-      initial: { version: null, content: null }, edits, spans, access: { kind: 'model-rule', targetId, project: key.project } }];
+    return { key, target: { id: targetId, title, project: key.project }, identity: targetId, recordedFrom,
+      initial: { version: null, content: null }, edits, spans, access: { kind: 'model-rule', targetId, project: key.project } };
   });
 }
 
@@ -522,10 +569,10 @@ type Candidate = RequestModelPick['candidates'][number];
 const CHOSEN: ReadonlySet<string> = new Set(['request', 'placement', 'request_policy', 'placement_policy', 'selected']);
 
 /** The candidates whose launch a Run's matches, the most exact ones. */
-function candidatesOf(run: RunRecord, candidates: readonly Candidate[]) {
+function candidatesOf(run: { agent: string; values: Record<string, unknown> }, candidates: readonly Candidate[]) {
   const matched = candidates.flatMap(candidate => {
     const values = Object.entries(candidate.effective).filter(([, value]) => value !== null);
-    return candidate.agent === run.agent && values.every(([key, value]) => isDeepStrictEqual((run.launch.values as Record<string, unknown>)[key], value))
+    return candidate.agent === run.agent && values.every(([key, value]) => isDeepStrictEqual(run.values[key], value))
       ? [{ candidate, exact: values.length }] : [];
   });
   const most = Math.max(...matched.map(each => each.exact));
@@ -546,7 +593,7 @@ function byRequest<T extends Record<string, unknown>>(rows: readonly T[]) {
 const modelRules: SettingSource = {
   kind: 'model-rule', measure: 'request-adopted', basis: 'exact', countsWithoutVersion: true,
   open(read) {
-    const versions = readModelVersions(read.db);
+    const versions = readModelVersions(read.db, read.reaching);
     const timelines = modelSettings(read, versions);
     const byVersion = new Map(versions.map(version => [version.id, version]));
     const parents = new Map(versions.flatMap(version => version.key.kind === 'row' && 'parent' in version.content
@@ -554,42 +601,47 @@ const modelRules: SettingSource = {
     const chain = chains(read.db);
     return {
       timelines,
-      *subjects(targets, { from, to }) {
-        const wanted = new Map<string, ModelSetting[]>();
+      *subjects(wanted) {
+        const byStage = new Map<string, ModelSetting[]>();
         for (const timeline of timelines) {
-          if (!targets.has(timeline.target.id) || timeline.key.kind !== 'order' || timeline.key.coordinator) continue;
-          const stage = stageOf(timeline.key), found = wanted.get(stage);
+          if (!wanted.has(timeline.target.id) || timeline.key.kind !== 'order' || timeline.key.coordinator) continue;
+          const stage = stageOf(timeline.key), found = byStage.get(stage);
           if (found) found.push(timeline);
-          else wanted.set(stage, [timeline]);
+          else byStage.set(stage, [timeline]);
         }
-        if (!wanted.size) return;
+        if (!byStage.size) return;
+        // A request counts where it was made; a Task moves only within its project.
         const requests = read.db.prepare(`SELECT id,task_id,submitted_at,delivery_state,model_pick FROM requests
-          WHERE model_pick IS NOT NULL AND task_id IS NOT NULL AND submitted_at>=? AND submitted_at<? ORDER BY submitted_at`)
-          .all(iso(from), iso(to)).flatMap(request => {
+          WHERE model_pick IS NOT NULL AND task_id IS NOT NULL AND ${inPeriods('submitted_at')}
+            AND ${inProjects("model_pick->>'$.project'")} ORDER BY submitted_at`)
+          .all(periodValues(wanted), ...projectValues(read.counted)).flatMap(request => {
             const pick = requestModelPickSchema.parse(JSON.parse(String(request.model_pick)));
             const task = String(request.task_id);
-            // The rule was picked for the project the request was made in; its task and Runs are read where they are now.
-            if (pick.key.coordinator || !read.allows(pick.project) || !read.allows(read.nodes.get(task)?.project ?? null)) return [];
+            if (pick.key.coordinator) return [];
             const stages = modelWorkOrderStages(pick.project, pick.key.work, pick.key.target,
               pick.key.work ? parents.get(pick.key.work) ?? null : null).map(stage => stageOf(stage.key));
-            const places = chain(pick.project);
-            const reached = stages.flatMap((stage, index) => (wanted.get(stage) ?? [])
-              .filter(timeline => places.includes(timeline.key.project)).map(timeline => ({ timeline, index })));
+            const places = chain(pick.project), began = Date.parse(String(request.submitted_at));
+            const reached = stages.flatMap((stage, index) => (byStage.get(stage) ?? [])
+              .filter(timeline => places.includes(timeline.key.project) && covers(wanted, timeline.target.id, began))
+              .map(timeline => ({ timeline, index })));
             return reached.length ? [{ request, task, pick, stages, places, reached }] : [];
           });
         const named = JSON.stringify(requests.map(each => String(each.request.id)));
-        const runsOf = byRequest(read.db.prepare(`SELECT request_id AS request,record FROM runs
-          WHERE request_id IN (SELECT value FROM json_each(?)) ORDER BY request_id,id`).all(named));
+        const runsOf = byRequest(read.db.prepare(`SELECT request_id AS request,id,state,record->>'$.agent' AS agent,
+            record->>'$.started_at' AS started,record->'$.launch.values' AS launched
+          FROM runs WHERE request_id IN (SELECT value FROM json_each(?)) ORDER BY request_id,id`).all(named));
         const decisionsOf = byRequest(read.db.prepare(`SELECT subject_request_id AS request,code,at,subject_run_id
           FROM result_decisions WHERE subject_request_id IN (SELECT value FROM json_each(?))
             AND code IN ('adopted','fix','redo','dropped') ORDER BY at,rowid`).all(named));
         for (const { request, task, pick, stages, places, reached } of requests) {
           const id = String(request.id);
-          const all = (runsOf.get(id) ?? []).map(row => JSON.parse(String(row.record)) as RunRecord);
+          const all = (runsOf.get(id) ?? []).map(row => ({ id: `R${row.id}`, state: row.state as RunState,
+            started: row.started, agent: String(row.agent),
+            values: JSON.parse(String(row.launched)) as Record<string, unknown> }));
           const decision = decisionsOf.get(id)?.[0];
           // The Run the verdict names; with no verdict naming one, every Run that started.
           const judged = decision?.subject_run_id ?? null;
-          const ran = judged === null ? all.filter(run => run.started_at !== null) : all.filter(run => run.id === `R${judged}`);
+          const ran = judged === null ? all.filter(run => run.started !== null) : all.filter(run => run.id === `R${judged}`);
           const runs = ran.map(run => run.id);
           const began = Date.parse(String(request.submitted_at));
           const positive = !decision || decision.code === 'dropped' ? null : decision.code === 'adopted';

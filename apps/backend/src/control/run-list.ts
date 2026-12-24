@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { RunStore } from '@alpacawork/runs';
-import { isAutomationRun, runNumber, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { isAutomationRun, runNumber, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { now } from '@alpacawork/raw';
 import { TaskRepository, TaskTree, readControl } from './task-store.js';
 
@@ -67,10 +67,12 @@ export function readRunList(root: string, options: RunListOptions, scope: string
 }
 
 /** The project a Run belongs to: an automation's to the one it was called for, a task's to its task's, else none. */
-export function projectOfRun(run: RunRecord | RuntimeRunRecord, ofTask: (task: string) => string | null): string | null {
-  if (isAutomationRun(run)) return run.automation.projectId;
+export function projectOfRun(run: RunOwner, ofTask: (task: string) => string | null): string | null {
+  if (isAutomationRun(run)) return run.automation!.projectId;
   return run.task === null ? null : ofTask(run.task);
 }
+/** What of a Run's record tells its project, so that a reader can take these alone. */
+type RunOwner = Pick<RuntimeRunRecord, 'role' | 'task'> & { automation?: { projectId: string | null } | null };
 
 function readCursor(encoded: string, filter: string): number {
   let candidate: unknown;
