@@ -566,8 +566,9 @@
       "fold": "{{name}}を折りたたむ",
       "unfold": "{{name}}を展開する",
       "byTurn": "ターンごとに見る",
-      "moved": "{{name}}を{{place}}番目へ移しました",
-      "choose": "欄を足す・外す"
+      "moved": "{{name}}を{{place}}番目に移動しました",
+      "choose": "表示項目の追加・削除",
+      "empty": "ありません"
     },
     "side": "概要",
     "history": "履歴",

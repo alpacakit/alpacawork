@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import { menuRow, MenuTick } from "@/components/ui/menu-rows";
 import { Popup } from "@/components/ui/popup";
 import { useRowDrag } from "@/lib/row-drag";
-import { moveCard, overviewLayout, toggleCard, type InboxSectionKey } from "./overview-layout";
+import { moveCard, overviewLayout, showCard, type InboxSectionKey } from "./overview-layout";
 
 export type StackedCard = { key: InboxSectionKey; label: string; node: ReactNode };
 
@@ -52,7 +52,7 @@ export function OverviewStack({ cards }: { cards: readonly StackedCard[] }) {
   </>;
 }
 
-/** The end of the stack: which of the cards this task has something for stand in the Overview. */
+/** The end of the stack: which of the cards stand in the Overview. */
 export function CardChooser({ cards, shown }: { cards: readonly { key: InboxSectionKey; label: string }[]; shown: ReadonlySet<InboxSectionKey> }) {
   const { t } = useTranslation("ui");
   const [open, setOpen] = useState(false);
@@ -67,7 +67,7 @@ export function CardChooser({ cards, shown }: { cards: readonly { key: InboxSect
       {cards.map((card) => {
         const on = shown.has(card.key);
         return <button key={card.key} type="button" role="checkbox" aria-checked={on} data-overview-choice={card.key} className={menuRow(false)}
-          onClick={() => overviewLayout.set(toggleCard(overviewLayout.get(), "hidden", card.key))}>
+          onClick={() => overviewLayout.set(showCard(overviewLayout.get(), card.key, !on))}>
           <MenuTick checked={on} />{card.label}
         </button>;
       })}

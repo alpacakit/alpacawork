@@ -63,7 +63,7 @@ import {
   type InboxSectionKey,
   useInboxStore,
 } from "./state";
-import { inOrder, overviewLayout, toggleCard, useCardFolded } from "./overview-layout";
+import { foldCard, overviewLayout, useCardFolded } from "./overview-layout";
 import { CardChooser, OverviewStack } from "./OverviewStack";
 import { TaskLine } from "./TaskLine";
 import { inboxTip } from "./ui/tooltip";
@@ -132,6 +132,8 @@ type Widget = {
   rest: Item[];
   folded: Item[];
   signature?: string;
+  /** The task has nothing for it: it stands only where the reader added it. */
+  empty?: true;
 };
 
 export type WidgetFacts = {
@@ -159,8 +161,12 @@ const signatureOf = (items: readonly Item[], version: (item: Item) => string) =>
   items.map((item) => `${item.key}@${version(item)}`).join(ITEM_SEP);
 const signedKey = (line: string) => line.slice(0, line.lastIndexOf("@"));
 
-function widget(key: InboxSectionKey, icon: IconName, items: Item[], extra: Partial<Widget> = {}, limit = AT_REST): Widget {
-  return { key, icon, rows: items.slice(0, limit), rest: items.slice(limit), folded: [], ...extra };
+const CARD_ICON: Record<InboxSectionKey, IconName> = {
+  artifacts: "folder", checklist: "checks", automations: "reload", family: "family", context: "file", changes: "changes", stats: "activity", dependencies: "swap",
+};
+
+function widget(key: InboxSectionKey, items: Item[], extra: Partial<Widget> = {}, limit = AT_REST): Widget {
+  return { key, icon: CARD_ICON[key], rows: items.slice(0, limit), rest: items.slice(limit), folded: [], ...extra };
 }
 
 /** How many records a folded card names. */
@@ -235,7 +241,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
     const shown = pending.length > 0 ? pending : passed;
     const folded = pending.length > 0 ? passed : [];
     list.push(
-      widget("checklist", "checks", shown, {
+      widget("checklist", shown, {
         folded,
         brief: { value: `${capCount(ok)}/${capCount(total)}`, ...(tone ? { tone } : {}), ...(ng > 0 ? { ng } : {}) },
         gist: {
@@ -257,7 +263,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
       })
       .map((item): Item => ({ kind: "deliverable", key: item.id, item }));
     list.push(
-      widget("artifacts", "folder", ordered, {
+      widget("artifacts", ordered, {
         count: deliverableEntities.length,
         brief: { value: capCount(deliverableEntities.length) },
         // A dropped deliverable's verdicts no longer ask for anything.
@@ -270,7 +276,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
       .sort((a, b) => b.file.at.localeCompare(a.file.at))
       .map((entry): Item => ({ kind: "file", key: entry.file.name, file: entry.file, label: entry.label }));
     list.push(
-      widget("artifacts", "folder", newest, {
+      widget("artifacts", newest, {
         count: deliverables.length,
         brief: { value: capCount(deliverables.length) },
         gist: { lines: gistLines(newest, () => false, 1) },
@@ -286,7 +292,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
       ...(changes.git > 0 ? [{ kind: "changes-git" as const, key: "changes-git", count: changes.git }] : []),
     ];
     list.push(
-      widget("changes", "changes", items, {
+      widget("changes", items, {
         count: changes.lines,
         brief: { value: capCount(changes.lines) },
         gist: { lines: gistLines(items, () => false, GIST_NAMED) },
@@ -309,7 +315,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
       name: automationNames.get(run.automationId) ?? run.automationId,
     }));
     list.push(
-      widget("automations", "reload", [...made, ...runItems], {
+      widget("automations", [...made, ...runItems], {
         count: runs.length || undefined,
         brief: runs.length > 0 ? { value: capCount(runs.length) } : undefined,
         gist: {
@@ -342,7 +348,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
       .map((child): Item => ({ kind: "relative", key: child.id, task: child }));
     const parent = task.parent ? index.byId.get(task.parent) : undefined;
     list.push(
-      widget("family", "family", [], counted
+      widget("family", [], counted
         ? {
             progress,
             brief: { value: `${capCount(progress.done)}/${capCount(progress.total)}`, ...(progress.done === progress.total ? { tone: "done" as const } : {}) },
@@ -361,18 +367,18 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
   ];
   if (dependencies.length) {
     list.push(
-      widget("dependencies", "swap", dependencies, {
+      widget("dependencies", dependencies, {
         count: dependencies.length,
         gist: { lines: gistLines(dependencies, (entry) => entry.kind === "task" && entry.role === "waitsFor", 1) },
       }),
     );
   }
 
-  if (hasStats) list.push(widget("stats", "activity", []));
+  if (hasStats) list.push(widget("stats", []));
 
   // What the Context page shows (TaskAbout): the values, and a project's own policy.
   const context = detail?.values.context;
-  if (typeof context === "string" && context.trim() || policy) list.push(widget("context", "file", []));
+  if (typeof context === "string" && context.trim() || policy) list.push(widget("context", []));
 
   return list;
 }
@@ -397,11 +403,14 @@ export type OpenTaskData = ReturnType<typeof useSideTaskData> & { task: Task };
 
 const EMPTY_WIDGETS: Widget[] = [];
 
+/** The cards a task has nothing for, the same objects each time so that none is drawn again. */
+const EMPTY_CARD = Object.fromEntries((Object.keys(CARD_ICON) as InboxSectionKey[]).map((key) => [key, { ...widget(key, []), empty: true }])) as Record<InboxSectionKey, Widget>;
+
 /** One task's cards and everything they draw from. */
 type OverviewContent = Pick<OpenTaskData, "task" | "detail" | "shelves" | "index" | "lists"> & {
   /** The cards in view, in the reader's order. */
   widgets: Widget[];
-  /** Every card the task has something for, those taken off the Overview included. */
+  /** Every card there is, in the reader's order, those not in view included. */
   offered: Widget[];
   checklist: TaskChecklistView | undefined;
   turns: readonly TurnBoundary[];
@@ -446,11 +455,11 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
     () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, changes: changes.data, hasStats, hasTurns, policy }),
     [task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, changes.data, hasStats, hasTurns, policy],
   );
-  const { order, hidden } = layout;
+  const { order, shown } = layout;
   const { widgets, offered } = useMemo(() => {
-    const all = inOrder(cards, order);
-    return { widgets: all.filter(({ key }) => !hidden.includes(key)), offered: all };
-  }, [cards, order, hidden]);
+    const all = order.map((key) => cards.find((card) => card.key === key) ?? EMPTY_CARD[key]);
+    return { widgets: all.filter(({ key, empty }) => shown[key] ?? !empty), offered: all };
+  }, [cards, order, shown]);
   const loadOlderTurns = useCallback(() => { void fetchOlderTurns(); }, [fetchOlderTurns]);
   const content = useMemo(
     () => ({ task, detail, shelves, index, lists, widgets, offered, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns }),
@@ -612,9 +621,7 @@ export function OverviewCards({ shown, arrived, phone, waited }: {
   /** The wait ran out on another task's cards (useShownOverview). */
   waited?: boolean;
 }) {
-  const { t } = useTranslation("ui");
   if (!shown) return <TaskOverviewSkeleton phone={phone} standing={waited} />;
-  if (!shown.offered.length && !showsFilesEntry(shown.offered, shown.detail)) return <p className={cn(EMPTY_NOTE, phone && "px-0")}>{t("inbox.widgets.nothing")}</p>;
   return <TurnWordsScope><Widgets key={shown.task.id} {...shown} arrived={arrived} phone={phone} /></TurnWordsScope>;
 }
 
@@ -798,13 +805,17 @@ export const Widgets = memo(function Widgets({
   arrived,
 }: OverviewContent & { arrived: Arrived; phone?: boolean }) {
   const { t } = useTranslation(["ui", "reader"]);
-  // The phone folds every card already and has no way to put one back, so it shows them all.
-  const widgets = phone ? offered : inView;
+  const filled = offered.filter((card) => !card.empty);
+  // The phone folds every card already and has no way to add one, so it shows each the task has something for.
+  const widgets = phone ? filled : inView;
   const artifacts = offered.find(({ key }) => key === "artifacts");
   const deliverableNames = useMemo(() => new Map([...artifacts?.rows ?? [], ...artifacts?.rest ?? []]
     .flatMap((item): [string, string][] => item.kind === "deliverable" ? [[item.item.id, item.item.name]] : [])), [artifacts]);
 
   const draw = (card: Widget, label: string) => {
+    if (card.empty) {
+      return <WidgetSection taskId={task.id} card={card} label={label}><p className="m-0 text-sm text-muted">{t("inbox.widgets.empty")}</p></WidgetSection>;
+    }
     if (card.key === "family") {
       const root = lists?.family?.root;
       return root ? (
@@ -861,11 +872,13 @@ export const Widgets = memo(function Widgets({
     return { key: card.key, label, node: draw(card, label) };
   });
   // A task whose only files are work files gets a way to them, in place of the artifacts card.
-  const files = showsFilesEntry(offered, detail) && <FilesEntryButton taskId={task.id} phone={phone} />;
-  if (phone) return <>{cards.map(({ key, node }) => <Fragment key={key}>{node}</Fragment>)}{files}</>;
+  const files = showsFilesEntry(filled, detail) && <FilesEntryButton taskId={task.id} phone={phone} />;
+  const nothing = !filled.length && !widgets.length && !files && <p className={cn(EMPTY_NOTE, phone && "px-0")}>{t("inbox.widgets.nothing")}</p>;
+  if (phone) return <>{cards.map(({ key, node }) => <Fragment key={key}>{node}</Fragment>)}{files}{nothing}</>;
   return <>
     <OverviewStack cards={cards} />
     {files}
+    {nothing}
     <CardChooser cards={offered.map(({ key }) => ({ key, label: cardLabel(key, t) }))} shown={new Set(widgets.map(({ key }) => key))} />
   </>;
 });
@@ -1488,7 +1501,7 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, action, childr
           {children && (
             <Button type="button" variant="quiet" size="icon" data-widget-fold-toggle aria-expanded={!folded} aria-controls={id}
               aria-label={t(folded ? "inbox.widgets.unfold" : "inbox.widgets.fold", { name: label })}
-              onClick={() => overviewLayout.set(toggleCard(overviewLayout.get(), "folded", card.key))}>
+              onClick={() => overviewLayout.set(foldCard(overviewLayout.get(), card.key))}>
               <DisclosureChevron open={!folded} />
             </Button>
           )}
@@ -2092,4 +2105,4 @@ export const StatsCard = memo(function StatsCard({
   );
 });
 
-const STATS = { key: "stats", icon: "activity" } as const;
+const STATS = { key: "stats", icon: CARD_ICON.stats } as const;

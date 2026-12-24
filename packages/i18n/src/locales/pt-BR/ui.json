@@ -605,7 +605,8 @@
       "unfold": "Expandir {{name}}",
       "byTurn": "Por turno",
       "moved": "{{name}} foi para a posição {{place}}",
-      "choose": "Adicionar ou remover seções"
+      "choose": "Adicionar ou remover seções",
+      "empty": "Sem conteúdo"
     },
     "side": "Resumo",
     "history": "Histórico",

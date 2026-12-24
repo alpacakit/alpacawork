@@ -11,6 +11,7 @@ import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type Workspac
 import { indexPeople } from "../src/domain/people";
 import { PhoneDetails } from "../src/features/inbox/PhoneDetails";
 import { InboxRightPanel } from "../src/features/inbox/RightPanel";
+import { overviewLayout } from "../src/features/inbox/overview-layout";
 import { openInboxPage, useInboxStore } from "../src/features/inbox/state";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { useViewStore } from "../src/state/view-store";
@@ -191,6 +192,30 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   });
   expect(nestedUpdates).toBe(0);
   expect(familyTreeRenders).toBe(1);
+});
+
+test("a card can be added to a task that has nothing for it", () => {
+  const one = tree({ tasks: [dto({ id: "T1", title: "First" })] });
+  seedViews(one);
+  seedHistory(one);
+  seedAutomations(screenData(one), listOf([]));
+  onTestFinished(() => { overviewLayout.remove(); });
+  useViewStore.setState((state) => ({ selected: "T1", view: "", reader: { ...state.reader, open: true, pane: "task" } }));
+  const { container } = render(
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceContext value={createWorkspaceStore(toWorkspaceData(indexOf(one)))}>
+        <TooltipProvider><InboxRightPanel placement="pinned" /></TooltipProvider>
+      </WorkspaceContext>
+    </QueryClientProvider>,
+  );
+  const card = () => container.querySelector('[data-inbox-widget="automations"]');
+  expect(card()).toBeNull();
+  fireEvent.click(container.querySelector("[data-overview-choose]")!);
+  const choice = document.querySelector('[data-overview-choice="automations"]')!;
+  fireEvent.click(choice);
+  expect(card()?.querySelector("[data-widget-body]")?.textContent).toBeTruthy();
+  fireEvent.click(choice);
+  expect(card()).toBeNull();
 });
 
 test("switching tasks keeps the rail's icons in place without the figures of the task left", async () => {

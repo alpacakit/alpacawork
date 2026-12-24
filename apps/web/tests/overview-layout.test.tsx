@@ -5,7 +5,7 @@ import { CardChooser, OverviewStack } from "../src/features/inbox/OverviewStack"
 import { moveCard, overviewLayout, type InboxSectionKey } from "../src/features/inbox/overview-layout";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
-beforeEach(() => overviewLayout.set({ order: ["checklist", "artifacts", "changes", "automations", "family", "dependencies", "stats", "context"], folded: [], hidden: [] }));
+beforeEach(() => overviewLayout.set({ order: ["checklist", "artifacts", "changes", "automations", "family", "dependencies", "stats", "context"], folded: [], shown: {} }));
 afterEach(cleanup);
 
 test("a card moves among the ones in view, and the ones this task does not show keep their places", () => {
@@ -28,15 +28,15 @@ test("Alt and an arrow key on a heading moves its card and keeps the focus on it
   expect(document.activeElement).toBe(heading);
 });
 
-test("a card taken off the Overview can be put back from the end of the stack", () => {
+test("a card removed from the Overview can be added back from the end of the stack", () => {
   const cards = [{ key: "stats" as const, label: "Stats" }];
   const view = render(<CardChooser cards={cards} shown={new Set(["stats"] as const)} />);
   fireEvent.click(view.container.querySelector("[data-overview-choose]")!);
   const choice = () => document.querySelector('[data-overview-choice="stats"]')!;
   fireEvent.click(choice());
-  expect(overviewLayout.get().hidden).toEqual(["stats"]);
+  expect(overviewLayout.get().shown).toEqual({ stats: false });
   view.rerender(<CardChooser cards={cards} shown={new Set()} />);
   expect(choice().getAttribute("aria-checked")).toBe("false");
   fireEvent.click(choice());
-  expect(overviewLayout.get().hidden).toEqual([]);
+  expect(overviewLayout.get().shown).toEqual({ stats: true });
 });

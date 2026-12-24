@@ -586,7 +586,8 @@
       "unfold": "Expand {{name}}",
       "byTurn": "By turn",
       "moved": "{{name}} moved to place {{place}}",
-      "choose": "Add or remove sections"
+      "choose": "Add or remove sections",
+      "empty": "Nothing here"
     },
     "side": "Overview",
     "history": "History",
