@@ -273,7 +273,7 @@
       "title": "Parar"
     },
     "forbidden": {
-      "hint": "O que só esta tarefa não pode fazer. Deixe de fora o que a política do projeto já proíbe. Não escreva nada se não houver.",
+      "hint": "O que só esta tarefa não pode fazer. Deixe de fora o que a política global ou do projeto já proíbe. Não escreva nada se não houver.",
       "title": "Proibido"
     },
     "goal": {
@@ -289,12 +289,8 @@
       "title": "Notas"
     },
     "policy": {
-      "hint": "Pontos principais de como esta tarefa é conduzida. Histórico e motivos vão nas notas. Não copie a política do projeto.",
+      "hint": "Pontos principais de como esta tarefa é conduzida. Histórico e motivos vão nas notas. Não copie a política global ou do projeto.",
       "title": "Política"
-    },
-    "project_policy": {
-      "hint": "O que você escreve aqui entra, tal como está, nas instruções de todo trabalho deste projeto. Por exemplo: como prefere que o trabalho seja feito (o que pode ficar com os agentes e o que perguntar a você) e o que não pode ser feito.",
-      "title": "Política do projeto"
     },
     "project_summary": {
       "hint": "Uma frase sobre para que serve este projeto: o tipo de trabalho que cabe nele. Aparece ao lado do nome do projeto na lista, onde é lido para escolher em qual projeto um novo pedido entra, e vai acima da política do projeto nas instruções de todo trabalho deste projeto. Como o trabalho é feito vai na política do projeto.",

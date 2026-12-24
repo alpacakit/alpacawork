@@ -32,11 +32,10 @@ async function coordinatorRunFixture(t: TestContext, stubOptions: AutomationAiSt
 test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes & reads, tracks taskIds/origin/awaitReview, and runs.get reads automation Runs', { timeout: 30_000 }, async t => {
   const f = await coordinatorRunFixture(t);
   // Add project policy so we can verify it reaches the coordinator Run's system instructions.
-  const projectGet = await f.get('task/get', { task: f.project }) as { task: { hash: string } };
-  await f.post('task/update', {
-    task: f.project,
-    expectedTaskHash: projectGet.task.hash,
-    values: { project_policy: 'Always follow project policy Z99.' },
+  await f.post('policy/set', {
+    project: f.project,
+    expectedRevision: 0,
+    text: 'Always follow project policy Z99.',
     reason: 'Add project policy for coordinator test',
   });
   // Create a human-authored task to serve as the trigger event's task (commentable by coordinator.run).

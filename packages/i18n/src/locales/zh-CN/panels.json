@@ -366,7 +366,7 @@
     "description": "把任务、目标和智能体归在一起。",
     "fieldsNote": "任务中填写的字段。智能体会按此顺序收到它们。",
     "gone": "此项目已不在列表中。",
-    "inherited": "上级项目的简介和准则（准则有冲突时以上级为准）",
+    "inherited": "从上级继承的准则和简介（有冲突时，以离此项目最近的准则为准）",
     "locationInherits": "留空时，智能体使用父项目的 {{path}}。",
     "locationNotSaved": "工作文件夹未能保存。其他字段已保存。",
     "locationRoot": "留空时，智能体使用 {{path}}。",
@@ -377,7 +377,7 @@
     "policy": "项目准则",
     "policyCount_other": "{{count}} 字",
     "policyExample": "例如：\n工作方式：修改界面前，先展示样例并询问\n禁止：未经批准发布到正式环境",
-    "policyNote": "这里写的内容会原样交给此项目及其中各项目的每个智能体。",
+    "policyNote": "这里写的内容会原样交给此项目及其中各项目的每个智能体。与全局准则冲突时，以这里为准。",
     "policyVsAgentsMd": {
       "detail": "区别在于：只有通过 alpacawork 工作时，智能体才会收到这些内容。在 alpacawork 之外也要遵守的指示，仍然写在 AGENTS.md 或 CLAUDE.md 中。",
       "title": "用法与 AGENTS.md 或 CLAUDE.md 相同"
@@ -609,6 +609,14 @@
       "pushEventsNote": "这是所有项目的默认设置。可在各项目的设置 › 通知中单独更改。",
       "pushThisPc": "此主机"
     },
+    "policy": {
+      "changedElsewhere": "此内容已在其他位置更改。再次保存将以当前内容覆盖",
+      "global": "全局准则",
+      "globalExample": "例如：\n报告：先写结论，用通俗的话\n禁止：未经批准向外部发送内容",
+      "globalNote": "会原样交给所有项目的每个智能体。与项目准则冲突时，以项目准则为准。",
+      "loadError": "无法读取准则。",
+      "projectsNote": "会原样交给该项目及其中各项目的每个智能体。"
+    },
     "scope": {
       "server": "界面语言或主题的更改会自动保存，并对使用此服务器的所有人生效。"
     },
@@ -762,6 +770,7 @@
       "general": "通用",
       "host": "资源",
       "notifications": "通知",
+      "policy": "准则",
       "projects": "项目",
       "skills": "推荐技能",
       "snippets": "快捷短语",

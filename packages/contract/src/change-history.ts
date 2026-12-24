@@ -5,7 +5,7 @@ import { modelRuleKeySchema } from './model-rules.js';
 import { changeReasonInputSchema, historyReasonSchema } from './change-reason.js';
 import { validTimeZone } from './personal-settings.js';
 
-export const changeHistoryKindSchema = z.enum(['check', 'automation', 'automation-approval', 'project-policy', 'model-rule', 'git']);
+export const changeHistoryKindSchema = z.enum(['check', 'automation', 'automation-approval', 'policy', 'model-rule', 'git']);
 export type ChangeHistoryKind = z.infer<typeof changeHistoryKindSchema>;
 
 const sequence = z.number().int().positive();

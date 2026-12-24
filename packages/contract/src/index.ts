@@ -25,6 +25,7 @@ export * from './history-turns.js';
 export * from './request-heading.js';
 export * from './personal-settings.js';
 export * from './scoped-settings.js';
+export * from './policy.js';
 export * from './snippets.js';
 export * from './update-status.js';
 export * from './presence.js';

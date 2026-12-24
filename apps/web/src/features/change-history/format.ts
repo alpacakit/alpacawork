@@ -1,5 +1,5 @@
 import { exclusionText } from "@/domain/model-exclusion";
-import { modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema } from "@alpacawork/contract";
+import { GLOBAL_POLICY, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema } from "@alpacawork/contract";
 import type { ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryRestorePlan, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
 import { automationBundleSchema } from "@alpacawork/contract/automation-program";
 import { i18n } from "@alpacawork/i18n";
@@ -21,7 +21,7 @@ export function kindIcon(kind: ChangeHistoryKind): IconName {
       return "play";
     case "automation-approval":
       return "settings";
-    case "project-policy":
+    case "policy":
       return "settings";
     case "model-rule":
       return "agent";
@@ -64,6 +64,7 @@ export function historyEntryTitle(
   projects: ReadonlyMap<string, string>,
 ): string {
   if (entry.target.kind === "git") return entry.taskTitle ?? entry.title;
+  if (entry.target.kind === "policy" && entry.target.id === GLOBAL_POLICY) return t("panels:settings.policy.global");
   if (entry.target.kind === "automation-approval") {
     if (entry.target.id === "global" || entry.project === null) return t("scope.global");
     return projects.get(entry.project) ?? entry.title;
@@ -276,11 +277,11 @@ export function restoreItemEffect(
   const allCleared = item.changes.every((change) => change.after === null) &&
     item.changes.some((change) => change.before !== null);
   if (allCleared) {
-    return item.entry.target.kind === "project-policy" ? "clear-policy" : "remove";
+    return item.entry.target.kind === "policy" ? "clear-policy" : "remove";
   }
   const allAdded = item.changes.every((change) => change.before === null) &&
     item.changes.some((change) => change.after !== null);
-  if (allAdded && item.entry.target.kind !== "project-policy") {
+  if (allAdded && item.entry.target.kind !== "policy") {
     return "recreate";
   }
   return "update";

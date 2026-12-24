@@ -23,6 +23,7 @@ const TAB_EXAMPLE_KEYS = {
   snippets: ["settings.ask.snippets.review"],
   skills: [],
   notifications: ["settings.ask.notifications.actionOnly", "settings.ask.notifications.quiet", "settings.ask.notifications.mobile"],
+  policy: [],
   projects: [],
   general: ["settings.ask.general.timeout"],
   apps: [],

@@ -372,7 +372,7 @@
     "description": "Groups tasks, a goal and agents.",
     "fieldsNote": "Fields written in tasks. Agents receive them in this order.",
     "gone": "This project is no longer listed.",
-    "inherited": "Summaries and policies of the projects above (where policies differ, the one above wins)",
+    "inherited": "Policies and summaries from above (where they conflict, the one nearest this project wins)",
     "locationInherits": "If left empty, agents use {{path}} from the parent project.",
     "locationNotSaved": "The working folder was not saved. The other fields were.",
     "locationRoot": "If left empty, agents use {{path}}.",
@@ -384,7 +384,7 @@
     "policyCount_one": "{{count}} character",
     "policyCount_other": "{{count}} characters",
     "policyExample": "For example:\nHow we work: before changing a screen, show a sample and ask first\nNever: publish to production without approval",
-    "policyNote": "What you write here is given as written to every agent in this project and the projects inside it.",
+    "policyNote": "What you write here is given as written to every agent in this project and the projects inside it. Where it conflicts with the global policy, this one wins.",
     "policyVsAgentsMd": {
       "detail": "The difference: agents get it only when they work through alpacawork. Instructions they should follow outside alpacawork too stay in AGENTS.md or CLAUDE.md.",
       "title": "Use it the way you use AGENTS.md or CLAUDE.md"
@@ -616,6 +616,14 @@
       "pushEventsNote": "Defaults for all projects. Each project can change them under its settings › Notifications.",
       "pushThisPc": "This machine"
     },
+    "policy": {
+      "changedElsewhere": "This was changed elsewhere. Save again to replace it with what is here",
+      "global": "Global policy",
+      "globalExample": "For example:\nReports: lead with the conclusion, in plain words\nNever: send anything outside without approval",
+      "globalNote": "Given as written to every agent in every project. Where it conflicts with a project policy, the project policy wins.",
+      "loadError": "Could not read the policies.",
+      "projectsNote": "Given as written to every agent in the project and the projects inside it."
+    },
     "scope": {
       "server": "Changes to the display language or theme are saved automatically and apply to everyone on this server."
     },
@@ -772,6 +780,7 @@
       "general": "General",
       "host": "Resources",
       "notifications": "Notifications",
+      "policy": "Policy",
       "projects": "Projects",
       "skills": "Recommended skills",
       "snippets": "Snippets",

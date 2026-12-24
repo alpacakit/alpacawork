@@ -1,4 +1,4 @@
-import type { ChangeHistoryKind } from "@alpacawork/contract";
+import { GLOBAL_POLICY, type ChangeHistoryKind } from "@alpacawork/contract";
 import { useComposedRefs } from "radix-ui/internal";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -81,12 +81,13 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, inTab, taskTr
   // Resolve a readable name for the scoped target banner (preferring loaded history entries, then project/automation catalogs).
   const scopedTargetLabel = useMemo(() => {
     if (!place.target) return null;
+    if (place.kind === "policy" && place.target === GLOBAL_POLICY) return t("panels:settings.policy.global");
     const matchedEntry = entries.find(
       (entry) => entry.target.id === place.target && (!place.kind || entry.target.kind === place.kind),
     );
     const fromEntries = matchedEntry ? historyEntryTitle(matchedEntry, t, projectNames) : undefined;
     const fromProject =
-      place.kind === "project-policy" || place.kind === "automation-approval"
+      place.kind === "policy" || place.kind === "automation-approval"
         ? projects.find((project) => project.id === place.target)?.title
         : undefined;
     const fromAutomation =
@@ -98,7 +99,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, inTab, taskTr
       return `${place.target} · ${title}`;
     }
     return place.target;
-  }, [place.target, place.kind, entries, projects, cachedAutomations]);
+  }, [place.target, place.kind, entries, projects, cachedAutomations, t]);
 
   const clearAllFilters = () => {
     typing.cancel();

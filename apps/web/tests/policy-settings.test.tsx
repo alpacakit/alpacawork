@@ -1,0 +1,36 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import { SettingsHost } from "../src/features/shell/DialogHost";
+import { useDialogStore } from "../src/state/dialog-store";
+import { TestWorkspace, dto, project, screenData, tree } from "./fixtures";
+import { refusal, setupForms } from "./forms-fixture";
+import { policyServer } from "./policy-fixture";
+
+setupForms();
+
+test("the Policy tab shows every policy whole and saves each changed one against its own revision; one changed elsewhere stays as typed", async () => {
+  const policies = policyServer({ global: "Report first", P100: "Shop rules", P200: "" });
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => policies.reply(url, init) ?? refusal(404));
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), project({ id: "P100", title: "Shop" }), project({ id: "P200", title: "App", parentId: "P100" })] }))}>
+    <SettingsHost /></TestWorkspace>);
+  act(() => useDialogStore.getState().open("settings", { tab: "policy" }));
+  const box = (name: string | RegExp) => screen.getByRole<HTMLTextAreaElement>("textbox", { name });
+  const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  await waitFor(() => expect(box("Global policy").value).toBe("Report first"));
+  expect([box(/^Shop/).value, box(/^App/).value]).toEqual(["Shop rules", ""]);
+
+  fireEvent.change(box("Global policy"), { target: { value: "Report last" } });
+  fireEvent.change(box(/^Shop/), { target: { value: "My rules" } });
+  fireEvent.change(document.getElementById("policy-reason")!, { target: { value: "Tidy up" } });
+  policies.write("P100", "Their rules");
+  press("Save");
+  await screen.findByText(/changed elsewhere/);
+  expect(policies.sets).toEqual([{ text: "Report last", expectedRevision: 1, reason: "Tidy up" },
+    { project: "P100", text: "My rules", expectedRevision: 1, reason: "Tidy up" }]);
+  expect(box(/^Shop/).value).toBe("My rules");
+  // Saving again goes over the policy as it now is.
+  press("Save");
+  await screen.findByText("Saved");
+  expect(policies.sets.at(-1)).toEqual({ project: "P100", text: "My rules", expectedRevision: 2, reason: "Tidy up" });
+  expect(within(document.querySelector<HTMLElement>("[data-settings-policy]")!).queryByRole("button", { name: "Load the latest" })).toBeNull();
+});

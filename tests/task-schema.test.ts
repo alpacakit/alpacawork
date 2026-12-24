@@ -17,7 +17,7 @@ test('the defaults are a sound catalog and the default schema holds every system
     assert.equal(DEFAULT_SCHEMA.includes(id), false);
     assert.deepEqual(schemaProblems([...DEFAULT_SCHEMA, id], catalog).map(problem => problem.path), [`fields.${DEFAULT_SCHEMA.length}`]);
   }
-  assert.equal(schemaOf(PROJECT_SCHEMA, catalog).safeParse({ project_policy: 'x'.repeat(100_000) }).success, true);
+  assert.equal(schemaOf(PROJECT_SCHEMA, catalog).safeParse({ project_summary: 'Release planning' }).success, true);
   for (const id of SYSTEM_FIELDS) assert.ok(DEFAULT_SCHEMA.includes(id));
 });
 

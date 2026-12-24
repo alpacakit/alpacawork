@@ -213,16 +213,16 @@ test('a Run works in its own project: it reads and lists that project\'s Tasks, 
 
 test('task list gives a Run project values only where it may read the project', async t => {
   const h = await served(t);
-  const create = async (title: string, parent: string, summary: string, policy: string) => {
+  const create = async (title: string, parent: string, summary: string) => {
     const file = join(h.base, title + '.json');
-    writeFileSync(file, JSON.stringify({ project_summary: summary, project_policy: policy }));
+    writeFileSync(file, JSON.stringify({ project_summary: summary }));
     return (await h.ok(['task', 'new', '--kind', 'project', '--title', title, '--parent', parent,
-      '--color', '#39659b', '--reason', 'Create project with policy', '--values-file', file])).task.id;
+      '--color', '#39659b', '--values-file', file])).task.id;
   };
-  const parent = await create('Engineering', 'P1', 'Engineering overview', 'Release checklist applies to all teams.');
-  const mobile = await create('Mobile', parent, 'Mobile overview', 'Release checklist for mobile apps.');
-  const other = await create('Finance', parent, 'Quarterly accounts', 'CONFIDENTIAL budget plan.');
-  const child = await create('Android', mobile, 'Android overview', 'CONFIDENTIAL device plan.');
+  const parent = await create('Engineering', 'P1', 'Engineering overview of release work');
+  const mobile = await create('Mobile', parent, 'Mobile overview for release work');
+  const other = await create('Finance', parent, 'CONFIDENTIAL quarterly accounts');
+  const child = await create('Android', mobile, 'CONFIDENTIAL device plan');
   const { id } = (await h.ok(['task', 'new', '--title', 'Mobile work', '--parent', mobile])).task;
   const run = startRun(t, h.root, 'R1', id, place(h.root, id).id, 'owner');
   const env = { ALPACAWORK_RUN: run.id, ALPACAWORK_RUN_TOKEN: issueRunCredential(h.root, run.id) };
@@ -231,15 +231,15 @@ test('task list gives a Run project values only where it may read the project', 
   for (const args of [[], ['--kind', 'project'], ['--all']]) {
     const { tasks } = await h.ok(['task', 'list', ...args], { env });
     assert.deepEqual(tasks.filter((row: Row) => known.includes(row.id)).map(({ id, summary }: Row) => [id, summary]),
-      [[parent, 'Engineering overview'], [mobile, 'Mobile overview'], [other, undefined], [child, undefined]]);
+      [[parent, 'Engineering overview of release work'], [mobile, 'Mobile overview for release work'], [other, undefined], [child, undefined]]);
   }
   for (const project of [other, child]) {
     const refused = await h.cli(['task', 'get', '--task', project], { env });
     assert.deepEqual([refused.code, refused.body.error.code], [2, 'forbidden']);
   }
   assert.deepEqual((await h.ok(['task', 'list', '--text', 'CONFIDENTIAL'], { env })).tasks, []);
-  assert.deepEqual((await h.ok(['task', 'list', '--text', 'Quarterly accounts'], { env })).tasks, []);
-  const matches = (await h.ok(['task', 'list', '--text', 'Release checklist'], { env })).tasks;
+  assert.deepEqual((await h.ok(['task', 'list', '--text', 'quarterly accounts'], { env })).tasks, []);
+  const matches = (await h.ok(['task', 'list', '--text', 'release work'], { env })).tasks;
   assert.deepEqual(matches.filter((row: Row) => row.match).map(({ id, match }: Row) => [id, match?.kind]),
     [[parent, 'values'], [mobile, 'values']]);
   const metadataMatch: Row = (await h.ok(['task', 'list', '--text', 'Finance'], { env })).tasks.find((row: Row) => row.id === other);
@@ -247,7 +247,7 @@ test('task list gives a Run project values only where it may read the project', 
   const anyone = (await h.ok(['task', 'list', '--text', 'CONFIDENTIAL'])).tasks;
   assert.deepEqual(anyone.filter((row: Row) => row.match).map(({ id, summary, match }: Row) =>
     [id, summary, match?.kind, match?.excerpt.includes('CONFIDENTIAL')]),
-  [[other, 'Quarterly accounts', 'values', true], [child, 'Android overview', 'values', true]]);
+  [[other, 'CONFIDENTIAL quarterly accounts', 'values', true], [child, 'CONFIDENTIAL device plan', 'values', true]]);
 });
 
 test('task list --kind project lists the project Tasks; --kind task keeps the projects above each Task as its path', async t => {
@@ -473,34 +473,33 @@ test('an accepted request replays after its project\'s code location changes', a
   assert.deepEqual(await service.request(input, human), accepted);
 });
 
-test('a project\'s policy is saved whole over the CLI however long, under projects that have their own', async t => {
+test('policies are saved whole over the CLI however long, and a Run reads those that apply to it and changes none', async t => {
   const h = await served(t);
-  const save = async (id: string, policy: string) => {
-    const file = join(h.base, `${randomUUID()}.json`);
-    writeFileSync(file, JSON.stringify({ project_policy: policy }));
-    return h.cli(['task', 'update', '--task', id, '--values-file', file, '--reason', 'Change project policy in test', '--expected-task-hash', await h.hash(id)]);
+  const save = (project: string | null, text: string, revision: number) => {
+    const file = join(h.base, `${randomUUID()}.md`);
+    writeFileSync(file, text);
+    return h.cli(['policy', 'set', ...(project ? ['--project', project] : []), '--text-file', file, '--expected-revision', String(revision)]);
   };
-  const mobile = await h.newProject('Mobile', 'P1'), nested = await h.newProject('Nested', mobile.id);
-  const withoutReason = join(h.base, `${randomUUID()}.json`);
-  writeFileSync(withoutReason, JSON.stringify({ project_policy: 'No reason given' }));
-  const optionalUpdate = await h.cli(['task', 'update', '--task', nested.id, '--values-file', withoutReason,
-    '--expected-task-hash', await h.hash(nested.id)]);
-  assert.equal(optionalUpdate.code, 0);
-  assert.deepEqual((await h.ok(['task', 'get', '--task', nested.id])).task.values, { project_policy: 'No reason given' });
-  const optionalCreate = await h.cli(['task', 'new', '--kind', 'project', '--color', '#39659b', '--title', 'No reason project',
-    '--parent', 'P1', '--values-file', withoutReason]);
-  assert.equal(optionalCreate.code, 0);
-  assert.deepEqual((await h.ok(['task', 'get', '--task', optionalCreate.body.task.id])).task.values, { project_policy: 'No reason given' });
+  const mobile = await h.newProject('Mobile', 'P1'), nested = await h.newProject('Nested', mobile.id), beside = await h.newProject('Beside', 'P1');
   const long = `## Purpose\n${'Keep the books right. '.repeat(1000)}`;
-  assert.equal((await save(nested.id, 'Nested rules')).code, 0);
-  assert.equal((await save(mobile.id, long)).code, 0);
-  assert.deepEqual((await h.ok(['task', 'get', '--task', mobile.id])).task.values, { project_policy: long.trim() });
-  // Saving the same policy again changes no value and needs no new reason.
-  const same = join(h.base, `${randomUUID()}.json`);
-  writeFileSync(same, JSON.stringify({ project_policy: 'Nested rules' }));
-  const unchanged = await h.cli(['task', 'update', '--task', nested.id, '--values-file', same,
-    '--expected-task-hash', await h.hash(nested.id)]);
-  assert.equal(unchanged.code, 0, JSON.stringify(unchanged.body));
+  assert.equal((await save(null, 'For everyone', 0)).code, 0);
+  assert.equal((await save(mobile.id, long, 0)).code, 0);
+  assert.equal((await save(nested.id, 'Nested rules', 0)).code, 0);
+  assert.equal((await save(beside.id, 'CONFIDENTIAL', 0)).code, 0);
+  assert.equal((await save(nested.id, 'Written over an unseen change', 0)).body.error.code, 'conflict');
+  assert.equal((await h.ok(['policy', 'get'])).text, 'For everyone');
+  assert.equal((await h.ok(['policy', 'get', '--project', mobile.id])).text, long.trim());
+
+  const { id } = (await h.ok(['task', 'new', '--title', 'Nested work', '--parent', nested.id])).task;
+  const run = startRun(t, h.root, 'R1', id, place(h.root, id).id, 'owner');
+  const env = { ALPACAWORK_RUN: run.id, ALPACAWORK_RUN_TOKEN: issueRunCredential(h.root, run.id) };
+  const listed = (await h.ok(['policy', 'list', '--texts'], { env })).policies as { project: string | null; text: string }[];
+  assert.deepEqual(listed.map(({ project, text }) => [project, text]),
+    [[null, 'For everyone'], ['P1', ''], [mobile.id, long.trim()], [nested.id, 'Nested rules']]);
+  assert.equal((await h.cli(['policy', 'get', '--project', beside.id], { env })).body.error.code, 'forbidden');
+  const file = join(h.base, 'run.md');
+  writeFileSync(file, 'Changed by a Run');
+  assert.equal((await h.cli(['policy', 'set', '--text-file', file, '--expected-revision', '1', '--reason', 'Test'], { env })).body.error.code, 'forbidden');
 });
 
 test('archiving a project keeps everything below it, and is refused while anything below is at work', async t => {
@@ -572,9 +571,9 @@ test('project field updates preserve color; one Task save plus local cwd refresh
   assert.deepEqual(initial.projects.find((p: { id: string }) => p.id === child.id).cwd, null, 'own cwd only, no inherited location');
   const before = await get(parent.id);
   const valuesPath = join(h.base, 'project-values.json');
-  writeFileSync(valuesPath, JSON.stringify({ project_policy: 'Color survives every update' }));
+  writeFileSync(valuesPath, JSON.stringify({ project_summary: 'Color survives every update' }));
   const updated = (await h.ok(['task', 'update', '--task', parent.id, '--expected-task-hash', before.hash,
-    '--title', 'Changed together', '--values-file', valuesPath, '--reason', 'Update project values in test',
+    '--title', 'Changed together', '--values-file', valuesPath, 
     '--cwd', join(h.base, 'code-b'), '--color', '#abcdef'])).task;
   assert.equal(updated.version, parent.version + 1, 'title, values and settings advance one revision');
   assert.deepEqual(updated.settings, { color: '#abcdef' });
@@ -586,10 +585,10 @@ test('project field updates preserve color; one Task save plus local cwd refresh
   assert.equal(after.projects.find((p: { id: string }) => p.id === child.id).color, '#39659b', 'nested projects own their color');
   const commands = new ControlTaskCommands(h.root, { kind: 'human' });
   const update = async (id: string, fields: { title?: string; color?: string; values?: object }) => commands.update({ ...fields, id, expectedTaskHash: await h.hash(id), reason: () => null });
-  await update(child.id, { values: { project_policy: 'Child goal' } });
+  await update(child.id, { values: { project_summary: 'Child goal' } });
   assert.deepEqual((await get(child.id)).settings, { color: '#39659b' }, 'a values write keeps the color');
   await update(parent.id, { color: '#ffffff' });
-  assert.deepEqual((await get(parent.id)).values, { project_policy: 'Color survives every update' }, 'color-only update keeps the values');
+  assert.deepEqual((await get(parent.id)).values, { project_summary: 'Color survives every update' }, 'color-only update keeps the values');
   await update(parent.id, { title: 'Title only' });
   assert.deepEqual((await get(parent.id)).settings, { color: '#ffffff' });
   const located = await index(), hash = await h.hash(parent.id);

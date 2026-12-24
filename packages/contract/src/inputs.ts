@@ -15,7 +15,6 @@ import { descriptionSchema, reportTitleSchema, digestSchema, estimateMinutesSche
   logIdSchema, quoteTextSchema, reportStateSchema, runIdSchema, taskIdSchema, projectIdSchema, taskKindSchema, taskStateSchema,
   titleSchema, urgentReasonSchema } from './fields.js';
 import { runFileKindSchema } from './control-contract.js';
-import { changeReasonInputSchema } from './change-reason.js';
 import { FIELD_TYPES, fieldIdSchema, valuesInputSchema } from './task-schema.js';
 import { notificationSubscriptionSchema } from './push-contract.js';
 import { isScopedSettingKey, readScopedSettingValue, scopedSetting, scopedSettingsGetInput, scopedSettingsSetInput } from './scoped-settings.js';
@@ -100,7 +99,7 @@ export const taskListInput = taskListShape.extend(searchOptions).strict().superR
 const writeRecordShape = { quote: quoteTextSchema.optional(), sourceRequest: z.string().min(1).max(128).optional() };
 export const taskCreateShape = z.object({ title: titleSchema, kind: taskKindSchema.optional(), parent: parent.optional(),
   cwd: projectCwd.optional(), analysisSubject: analysisSubjectSchema.optional(), color: projectColorSchema.optional(), alias: projectAliasSchema.optional(), values: valuesInputSchema.optional(),
-  expectedParentHash: digestSchema.optional(), fromUser: z.boolean().optional(), reason: changeReasonInputSchema, ...writeRecordShape });
+  expectedParentHash: digestSchema.optional(), fromUser: z.boolean().optional(), ...writeRecordShape });
 /** --plan-file: sibling Tasks made in one operation under one parent, with one mark; each is a title and its values. */
 const taskPlan = z.array(z.object({ title: titleSchema, values: valuesInputSchema.optional(), analysisSubject: analysisSubjectSchema.optional() }).strict()).min(1);
 /** The command takes one Task's title, or a plan in its place. */
@@ -148,7 +147,7 @@ function checkReasonOptions(value: ReasonOptions, context: z.RefinementCtx): voi
 /** A project's cwd: null drops its own, so it inherits its parent project's. */
 export const taskUpdateShape = z.object({ task: taskIdSchema, title: titleSchema.optional(),
   values: valuesInputSchema.optional(), color: projectColorSchema.optional(), alias: projectAliasSchema.nullable().optional(), cwd: projectCwd.nullable().optional(),
-  fromUser: z.boolean().optional(), analysisSubject: analysisSubjectSchema.nullable().optional(), reason: changeReasonInputSchema,
+  fromUser: z.boolean().optional(), analysisSubject: analysisSubjectSchema.nullable().optional(),
   ...directionFields, ...writeRecordShape, expectedTaskHash: digestSchema });
 export const taskUpdateRules: readonly InputRule<z.output<typeof taskUpdateShape>>[] = [
   { kind: 'some', keys: ['title', 'values',

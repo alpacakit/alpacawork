@@ -23,10 +23,10 @@ import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore, TaskTree, controlSnapshotView, readControl } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { readContextFacts, taskContexts } from '@alpacawork/backend/test-dist/control/task-context.js';
-import { readTaskValues } from '@alpacawork/backend/test-dist/control/task-values-store.js';
+import { readPolicies } from '@alpacawork/backend/test-dist/control/policies.js';
+import { seedPolicy } from './helpers/policies.ts';
 import { writeTaskValues } from './helpers/task-values.ts';
 import { ControlStore } from '@alpacawork/db';
-import { saveChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { DEFAULT_LIMITS, DEFAULT_SCHEMA, fieldCatalog, renderContext, type TaskValues } from '@alpacawork/contract';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';
@@ -38,7 +38,7 @@ import { launchInstructions } from '@alpacawork/backend/test-dist/control/launch
 
 /** A launch profile that resumes its conversations and never runs: no server starts here, so no Run is launched. */
 const AGENTS = stringify({ agents: { codex: fixtureAgentSetting('codex') } });
-const POLICY = '## Project policy';
+const POLICY = '## Policy';
 const CHANGES = '## Changes since the previous request (per child)';
 const CHILDREN = '## Child tasks now (unfinished ones)';
 const CARRIED = '## Carried over (arrived earlier, not yet handled)';
@@ -74,24 +74,15 @@ async function workspace(t: TestContext) {
    */
   const write = async (id: string, values: TaskValues) => {
     const store = new ControlStore(root);
-    try { store.write(db => {
-      const at = new Date().toISOString();
-      const task = db.prepare('SELECT kind FROM tasks WHERE external_id=?').get(id);
-      const before = readTaskValues(db, [id]).get(id)?.project_policy;
-      const after = values.project_policy;
-      const reasonId = task?.kind === 'project' && (typeof after === 'string' ? after.trim() : undefined) !==
-        (typeof before === 'string' ? before : undefined)
-        ? saveChangeReason(db, { at: Date.parse(at), actor: 'human', kind: 'project-policy', reason: 'Set project policy in test' })
-        : undefined;
-      writeTaskValues(db, id, values, at, null, reasonId === undefined ? undefined : { changeReason: () => reasonId });
-    }); } finally { store.close(); }
+    try { store.write(db => writeTaskValues(db, id, values)); } finally { store.close(); }
     await commands.update({ id, values: {}, expectedTaskHash: (await tasks.get(id)).hash });
   };
   /** What a launch reads, as RequestService reads it at admission. */
   const source = async (): Promise<LaunchSource> => {
     const snapshot = await tasks.snapshot(), tree = new TaskTree(snapshot.tasks);
     return { tasks: controlSnapshotView(snapshot).tasks, tree, runRecords: [], errors: [],
-      contexts: taskContexts(tree, readControl(root, db => readContextFacts(db, tree))) };
+      contexts: taskContexts(tree, readControl(root, db => readContextFacts(db, tree))),
+      policies: readControl(root, db => readPolicies(db, snapshot.tasks.filter(task => task.meta.kind === 'project').map(task => task.id))) };
   };
   return { root, project, commands, tasks, create, write, source };
 }
@@ -109,21 +100,23 @@ const section = (heading: string, lines: readonly string[]) => `${heading}\n${li
 
 /** An owner's system instructions for `taskId`, as of `source`. */
 const instructionsOf = async (w: Workspace, taskId: string, responsible = true, language: string | null = null) => {
-  const { tree, contexts } = await w.source();
-  return launchInstructions({ tree, contexts }, taskId, responsible, language);
+  return launchInstructions(await w.source(), taskId, responsible, language);
 };
 
-test('the system instructions give each project\'s summary and full policy from the root down, and a request does not', async t => {
+test('the system instructions give the global policy, then each project\'s summary and full policy from the root down, and a request does not', async t => {
   const w = await workspace(t);
   const mobile = await w.create('Mobile', w.project, 'project');
   const quiet = await w.create('Quiet', mobile, 'project');
   const work = await w.create('Work', quiet);
   assert.equal((await instructionsOf(w, work)).includes(POLICY), false);
   const root = 'Goal: ship the product.\n- Delegated scope: research and implementation are delegated\n- Do not touch production';
-  await w.write('P1', { project_policy: root });
-  await w.write(w.project, { project_policy: 'Ship a small increment', project_summary: 'Accounting and monthly close' });
+  seedPolicy(w.root, null, 'Report in short sentences');
+  seedPolicy(w.root, 'P1', root);
+  seedPolicy(w.root, w.project, 'Ship a small increment');
+  await w.write(w.project, { project_summary: 'Accounting and monthly close' });
   await w.write(mobile, { project_summary: 'Mobile releases\n and maintenance' });
-  const chain = section(POLICY, ['Listed from the root project down.',
+  const chain = section(POLICY, ['Listed from the global policy down to the project of this work; where two conflict, follow the one listed later.',
+    '\n### Global policy\nReport in short sentences',
     `\n### alpacawork (P1)\n${root}`,
     `\n### Test project (${w.project})\nSummary: Accounting and monthly close\n\nShip a small increment`,
     `\n### Mobile (${mobile})\nSummary: Mobile releases and maintenance`]);
@@ -138,10 +131,11 @@ test('the system instructions give each project\'s summary and full policy from 
 test('a project policy too long for the system instructions becomes the command that reads it', async t => {
   const w = await workspace(t);
   const work = await w.create('Work', w.project);
-  await w.write(w.project, { project_policy: 'p'.repeat(PROTOCOL_LIMITS.instructions) });
+  seedPolicy(w.root, w.project, 'p'.repeat(PROTOCOL_LIMITS.instructions));
   const instructions = await instructionsOf(w, work);
   assert.ok(Buffer.byteLength(instructions) <= PROTOCOL_LIMITS.instructions);
-  assert.ok(instructions.includes(`${POLICY}\nToo large to include. Read the policies of ${w.project} with alpacawork task get --task`), instructions);
+  assert.ok(instructions.includes(`${POLICY}\nToo large to include. Read each of these; where two conflict, follow the one listed later.\n` +
+    `- Test project: alpacawork policy get --project ${w.project}\n`), instructions);
 });
 
 test('a new request asks its owner to open the skills for the work before starting it', async t => {
@@ -155,7 +149,7 @@ test('a new request asks its owner to open the skills for the work before starti
 test('a continuation repeats the project policy only when a project of the chain changed after the previous request', async t => {
   const w = await workspace(t);
   const work = await w.create('Work', w.project);
-  await w.write(w.project, { project_policy: 'Ship a small increment' });
+  seedPolicy(w.root, w.project, 'Ship a small increment');
   await delay(5);
   const since = new Date().toISOString();
   await delay(5);
@@ -170,9 +164,17 @@ test('a continuation repeats the project policy only when a project of the chain
     assert.equal(headings(changed)[0], POLICY.slice(3));
     assert.ok(changed.includes('Summary: Accounting releases\n\nShip a small increment'));
   }
+  // A change of the global policy reaches a continuation too.
+  await delay(5);
+  const later = new Date().toISOString();
+  await delay(5);
+  seedPolicy(w.root, null, 'Report in short sentences');
+  assert.ok((await launch(w, work, { mode: 'continue', since: later })).includes('### Global policy\nReport in short sentences'));
+  seedPolicy(w.root, null, '');
+  seedPolicy(w.root, w.project, '');
   // A removed policy is said to be gone, since the system instructions may still carry it.
-  await w.commands.update({ id: w.project, values: { project_summary: null, project_policy: null },
-    reason: () => 'Clear project policy in test', expectedTaskHash: (await w.tasks.get(w.project)).hash });
+  await w.commands.update({ id: w.project, values: { project_summary: null },
+    expectedTaskHash: (await w.tasks.get(w.project)).hash });
   for (const responsible of [true, false])
     assert.ok((await launch(w, work, { responsible, mode: 'continue', since })).includes(`${POLICY}\nNone since your previous request.`));
 });
@@ -355,7 +357,7 @@ const human = { purpose: 'instruction', actor: { kind: 'human' } } as const;
 test('the attempt reserved for an admitted request carries the system instructions made from the records then', async t => {
   const w = await workspace(t);
   const work = await w.create('Work', w.project);
-  await w.write(w.project, { project_policy: 'Ship a small increment' });
+  seedPolicy(w.root, w.project, 'Ship a small increment');
   const placement = place(w.root, [work]).get(work)!;
   const { runId } = await new RequestService(w.root).request({ taskId: work, mode: 'new', body: 'Do the work', requestId: randomUUID(),
     expectedTaskHash: (await w.tasks.get(work)).hash, expectedPlacementRevision: placement.revision }, human);
@@ -370,7 +372,7 @@ test('the attempt reserved for an admitted request carries the system instructio
 test('an attempt whose launch would pass its limit with the policy carries the command that reads the policy instead', async t => {
   const w = await workspace(t);
   const work = await w.create('Work', w.project);
-  await w.write(w.project, { project_policy: 'p'.repeat(PROTOCOL_LIMITS.instructions - 4096) });
+  seedPolicy(w.root, w.project, 'p'.repeat(PROTOCOL_LIMITS.instructions - 4096));
   const placement = place(w.root, [work]).get(work)!;
   // A control character takes six bytes in the launch's JSON: this request fits the prompt but leaves too little room for the policy.
   const { runId } = await new RequestService(w.root).request({ taskId: work, mode: 'new', body: '\u0001'.repeat(76 * 1024), requestId: randomUUID(),
@@ -379,7 +381,7 @@ test('an attempt whose launch would pass its limit with the policy carries the c
   try {
     const attempt = runs.write(tx => reserveAttempt(runs, tx, tx.get(runId)!, managerScript, DEFAULT_LIMITS));
     assert.ok(Buffer.byteLength(JSON.stringify(attempt)) <= PROTOCOL_LIMITS.launch);
-    assert.match(attempt.instructions!, /Too large to include\. Read the policies of/);
+    assert.match(attempt.instructions!, /Too large to include\..*\n- Test project: alpacawork policy get --project P\d/);
   } finally { runs.close(); }
 });
 

@@ -18,11 +18,12 @@ import {
   saveBundleAutomation,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
-import { writeTaskValues } from './helpers/task-values.ts';
+import { seedPolicy, writePolicyText } from './helpers/policies.ts';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
-import { saveChangeReason, systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
+import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { assignResponsible, initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
+import { readPolicy } from '@alpacawork/backend/test-dist/control/policies.js';
 import { taskFlow } from './task-flow.fixture.ts';
 
 const human = { kind: 'human' } as const;
@@ -51,29 +52,20 @@ function policyFixture(t: TestContext) {
 
 test('project policy writes are indexed in the shared timeline and undo restores only the selected change', async t => {
   const { store, project, root } = policyFixture(t);
-  const save = (value: string) => store.write(db => {
-    const at = new Date().toISOString();
-    const reasonId = saveChangeReason(db, { at: Date.parse(at), actor: 'human', kind: 'project-policy', reason: `Set policy: ${value}` });
-    return writeTaskValues(db, project, { project_policy: value }, at, null, { changeReason: () => reasonId });
-  });
+  const save = (value: string) => seedPolicy(root, project, value);
   save('Policy one');
   save('Policy two');
-  const page = store.read(db => listChangeHistory(db, { project, kind: 'project-policy', limit: 1 }));
+  const page = store.read(db => listChangeHistory(db, { project, kind: 'policy', limit: 1 }));
   assert.equal(page.entries.length, 1);
   assert.equal(page.nextBefore, page.entries[0]!.seq);
   const latest = page.entries[0]!;
   assert.equal(latest.target.id, project);
   assert.equal(latest.action, 'updated');
-  const older = store.read(db => listChangeHistory(db, { project, kind: 'project-policy', limit: 1, before: page.nextBefore! }));
+  const older = store.read(db => listChangeHistory(db, { project, kind: 'policy', limit: 1, before: page.nextBefore! }));
   assert.equal(older.entries[0]!.action, 'created');
   const detail = store.read(db => readChangeHistory(db, latest.seq, () => true));
   assert.deepEqual(detail.changes, [{ label: 'policy', before: 'Policy one', after: 'Policy two' }]);
   assert.deepEqual(detail.affectedProjects, [project]);
-  const policyVersions = store.read(db => db.prepare(`SELECT count(*) AS n FROM task_value_versions v
-    JOIN tasks t ON t.id=v.task_id WHERE t.external_id=? AND v.field_id='project_policy'`).get(project));
-  assert.equal(Number(policyVersions!.n), 2);
-  const indexed = store.read(db => db.prepare(`SELECT task_version_id FROM change_history WHERE kind='project-policy'`).all());
-  assert.ok(indexed.length === 2 && indexed.every(row => typeof row.task_version_id === 'number' && row.task_version_id > 0));
 
   const plan = store.read(db => planChangeRestore(db, { seq: latest.seq, mode: 'undo' }));
   assert.equal(plan.items.length, 1);
@@ -85,24 +77,22 @@ test('project policy writes are indexed in the shared timeline and undo restores
     items: [{ seq: plan.items[0]!.entry.seq, expected: plan.items[0]!.expected }],
   }, { kind: 'human' }));
   assert.equal(applied.restored.length, 1);
-  const stored = store.read(db => db.prepare('SELECT value FROM task_values WHERE task_id=(SELECT id FROM tasks WHERE external_id=?) AND field_id=?').get(project, 'project_policy'));
-  assert.equal(JSON.parse(String(stored!.value)), 'Policy one');
-  const after = store.read(db => listChangeHistory(db, { project, kind: 'project-policy', limit: 2 }));
+  assert.equal(store.read(db => readPolicy(db, project)).text, 'Policy one');
+  const after = store.read(db => listChangeHistory(db, { project, kind: 'policy', limit: 2 }));
   assert.deepEqual(after.entries.map(entry => entry.action), ['restored', 'updated']);
   assert.deepEqual(store.read(db => readChangeHistory(db, after.entries[0]!.seq, () => true)).changes,
     [{ label: 'policy', before: 'Policy two', after: 'Policy one' }]);
 
   // A stale plan conflicts and leaves the current policy untouched.
   save('Policy three');
-  const stale = store.read(db => listChangeHistory(db, { project, kind: 'project-policy', limit: 1 })).entries[0]!;
+  const stale = store.read(db => listChangeHistory(db, { project, kind: 'policy', limit: 1 })).entries[0]!;
   const oldPlan = store.read(db => planChangeRestore(db, { seq: stale.seq, mode: 'undo' }));
   save('Policy four');
   assert.throws(() => withControlWrite(root, tx => applyChangeRestore(tx, {
     seq: oldPlan.request.seq, mode: oldPlan.request.mode, token: oldPlan.token, reason: 'Restore policy in test',
     items: [{ seq: oldPlan.items[0]!.entry.seq, expected: oldPlan.items[0]!.expected }],
   }, { kind: 'human' })), (error: unknown) => (error as { code?: string; status?: number }).code === PROBLEM_CODE.conflict);
-  const currentValue = store.read(db => db.prepare('SELECT value FROM task_values WHERE task_id=(SELECT id FROM tasks WHERE external_id=?) AND field_id=?').get(project, 'project_policy'));
-  assert.equal(JSON.parse(String(currentValue!.value)), 'Policy four');
+  assert.equal(store.read(db => readPolicy(db, project)).text, 'Policy four');
 
   // Only a person applies restores.
   assert.throws(() => withControlWrite(root, tx => applyChangeRestore(tx, {
@@ -112,16 +102,12 @@ test('project policy writes are indexed in the shared timeline and undo restores
 
 test('project policy point restore applies only the selected setting and protects later edits', async t => {
   const { store, project, root } = policyFixture(t);
-  const save = (value: string) => store.write(db => {
-    const at = new Date().toISOString();
-    const reasonId = saveChangeReason(db, { at: Date.parse(at), actor: 'human', kind: 'project-policy', reason: `Set policy: ${value}` });
-    return writeTaskValues(db, project, { project_policy: value }, at, null, { changeReason: () => reasonId });
-  });
+  const save = (value: string) => seedPolicy(root, project, value);
   save('Point A');
   save('Point B');
-  const before = store.read(db => listChangeHistory(db, { project, kind: 'project-policy', limit: 1 })).entries[0]!;
+  const before = store.read(db => listChangeHistory(db, { project, kind: 'policy', limit: 1 })).entries[0]!;
   save('Point C');
-  const latest = store.read(db => listChangeHistory(db, { project, kind: 'project-policy', limit: 1 })).entries[0]!;
+  const latest = store.read(db => listChangeHistory(db, { project, kind: 'policy', limit: 1 })).entries[0]!;
 
   const undoOlder = store.read(db => planChangeRestore(db, { seq: before.seq, mode: 'undo' }));
   assert.equal(undoOlder.items[0]!.status, 'changed-later');
@@ -142,8 +128,7 @@ test('project policy point restore applies only the selected setting and protect
     items: [{ seq: point.items[0]!.entry.seq, expected: point.items[0]!.expected }],
   }, { kind: 'human' }));
   assert.equal(applied.restored.length, 1);
-  const currentValue = store.read(db => db.prepare('SELECT value FROM task_values WHERE task_id=(SELECT id FROM tasks WHERE external_id=?) AND field_id=?').get(project, 'project_policy'));
-  assert.equal(JSON.parse(String(currentValue!.value)), 'Point B');
+  assert.equal(store.read(db => readPolicy(db, project)).text, 'Point B');
 });
 
 test('the changes of a task are those its agents and those of the tasks below it made', async t => {
@@ -154,12 +139,7 @@ test('the changes of a task are those its agents and those of the tasks below it
   const other = await flow.task('Other task');
   const made: number[] = [];
   for (const { id, placementId } of [parent, child, other]) {
-    made.push(store.write(db => {
-      const at = new Date().toISOString();
-      const reasonId = saveChangeReason(db, { at: Date.parse(at), actor: 'run', kind: 'project-policy', reason: 'Synthetic' });
-      return writeTaskValues(db, flow.project, { project_policy: `Policy of ${id}` }, at, null,
-        { changeReason: () => reasonId, actor: { kind: 'placement', placementId } })!;
-    }));
+    made.push(store.write(db => writePolicyText(db, flow.project, `Policy of ${id}`, { actor: { kind: 'placement', placementId } })!));
   }
   const of = (taskTree: string) => store.read(db => listChangeHistory(db, { taskTree })).entries.map(entry => entry.seq);
   assert.deepEqual(of(parent.id), [made[1], made[0]]);
@@ -183,14 +163,10 @@ test('the changes behind an automation are those of the tasks it created, by run
   };
   const first = await madeIn(1), below = await flow.task('Below it', { parentId: first.id });
   const second = await madeIn(2), unrelated = await flow.task('Unrelated');
-  const [a, b, c] = [first, below, second, unrelated].map(({ id, placementId }) => store.write(db => {
-    const at = new Date().toISOString();
-    const reasonId = saveChangeReason(db, { at: Date.parse(at), actor: 'run', kind: 'project-policy', reason: 'Synthetic' });
-    return writeTaskValues(db, flow.project, { project_policy: `Policy of ${id}` }, at, null,
-      { changeReason: () => reasonId, actor: { kind: 'placement', placementId } })!;
-  }));
+  const [a, b, c] = [first, below, second, unrelated].map(({ id, placementId }) => store.write(db =>
+    writePolicyText(db, flow.project, `Policy of ${id}`, { actor: { kind: 'placement', placementId } })!));
 
-  const of = (madeByRun?: number) => store.read(db => listChangeHistory(db, { madeBy: automation.id, madeByRun, kind: 'project-policy' }))
+  const of = (madeByRun?: number) => store.read(db => listChangeHistory(db, { madeBy: automation.id, madeByRun, kind: 'policy' }))
     .entries.map(entry => entry.seq);
   assert.deepEqual(of(), [c, b, a]);
   assert.deepEqual(of(1), [b, a]);

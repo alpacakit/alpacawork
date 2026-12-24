@@ -1,6 +1,6 @@
 import type { Caller } from '@alpacawork/contract/command-access';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
-import { changeReasonInputSchema, changeReasonSchema, type ChangeHistoryKind, type HistoryEntry, type HistoryReason } from '@alpacawork/contract';
+import { changeReasonInputSchema, changeReasonSchema, policyKey, type ChangeHistoryKind, type HistoryEntry, type HistoryReason } from '@alpacawork/contract';
 import type { AutomationEditApproval } from '@alpacawork/contract/automation-program';
 import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { commitTitle, pullRequestReference } from '../git-references.js';
@@ -148,7 +148,8 @@ type EntryInput = {
   afterCheckSeq?: number | null;
   beforeVersionId?: number | null;
   afterVersionId?: number | null;
-  taskVersionId?: number | null;
+  beforePolicyVersionId?: number | null;
+  afterPolicyVersionId?: number;
   gitSource?: GitSource;
   reasonId?: number | null;
   beforeModelVersionId?: number | null;
@@ -168,14 +169,15 @@ function insertHistoryEntry(db: DatabaseSync, input: EntryInput): number {
   const [run, branch, deliverableVersion, part] = !git ? [null, null, null, null]
     : 'runId' in git ? [git.runId, git.branch, null, null] : [null, null, git.deliverableVersionId, git.part];
   const result = db.prepare(`INSERT INTO change_history(at,kind,target_id,project,title,action,actor,task,minor,
-    before_check_seq,after_check_seq,before_version_id,after_version_id,task_version_id,reason_id,
+    before_check_seq,after_check_seq,before_version_id,after_version_id,before_policy_version_id,after_policy_version_id,reason_id,
     before_model_version_id,after_model_version_id,before_approval_version_id,after_approval_version_id,
     deliverable_version_id,deliverable_part,run_id,git_branch)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
     Math.trunc(input.at), input.kind, input.targetId, input.project, input.title, input.action,
     normalizeHistoryActor(input.actor), input.task ?? taskOfActor(db, input.actor),
     input.minor ? 1 : 0, input.beforeCheckSeq ?? null, input.afterCheckSeq ?? null,
-    input.beforeVersionId ?? null, input.afterVersionId ?? null, input.taskVersionId ?? null,
+    input.beforeVersionId ?? null, input.afterVersionId ?? null, 
+    input.beforePolicyVersionId ?? null, input.afterPolicyVersionId ?? null,
     input.reasonId ?? null,
     input.beforeModelVersionId ?? null, input.afterModelVersionId ?? null,
     input.beforeApprovalVersionId ?? null, input.afterApprovalVersionId ?? null,
@@ -183,20 +185,20 @@ function insertHistoryEntry(db: DatabaseSync, input: EntryInput): number {
   return Number(result.lastInsertRowid);
 }
 
-export function recordProjectPolicyHistory(db: DatabaseSync, input: {
-  project: string;
-  projectTitle: string;
-  versionId: number;
+export function recordPolicyHistory(db: DatabaseSync, input: {
+  project: string | null;
+  title: string;
+  beforeVersionId: number | null;
+  afterVersionId: number;
   reasonId: number | null;
   at: number;
   actor: unknown;
-  action: 'created' | 'removed' | 'updated' | 'restored';
-  minor?: boolean;
+  action: HistoryEntry['action'];
 }): number {
   return insertHistoryEntry(db, {
-    at: input.at, kind: 'project-policy', targetId: input.project, project: input.project,
-    title: input.projectTitle, action: input.action, actor: input.actor,
-    minor: input.minor ?? false, taskVersionId: input.versionId, reasonId: input.reasonId,
+    at: input.at, kind: 'policy', targetId: policyKey(input.project), project: input.project,
+    title: input.title, action: input.action, actor: input.actor, reasonId: input.reasonId,
+    beforePolicyVersionId: input.beforeVersionId, afterPolicyVersionId: input.afterVersionId,
   });
 }
 

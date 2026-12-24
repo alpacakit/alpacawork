@@ -9,6 +9,7 @@ import { dayClock } from "@/domain/day-clock";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { useFieldCatalog } from "@/data/fields";
+import { usePolicies } from "@/data/policies";
 import { shownContextParts } from "@/domain/field-display";
 import { MarkdownBody } from "./MarkdownBody";
 
@@ -19,15 +20,20 @@ export type ContextTask = DatedTask & Pick<TaskDetail, "id" | "title" | "files" 
  * The Task's context: its values as its launches carry them (contract renderContext, the server's text, with shipped
  * field titles in the reader's language: domain/field-display), drawn as
  * Markdown on the reader's Context page, opened from the entry under the title. They stand nowhere beside the
- * reports. Its agents write the values (CLI); the page only reads them.
+ * reports. Its agents write the values (CLI); the page only reads them. A project's own policy, which its launches carry
+ * under its summary, stands under its values.
  */
 export function TaskAbout({ task, onFollow }: { task: ContextTask; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader");
   // The shipped definitions already contain everything their values need for display.
   const needsCatalog = task.values.fields.some(id => task.values.values[id] !== undefined && !isDefaultField(id));
   const { catalog, query } = useFieldCatalog(needsCatalog);
-  const pending = needsCatalog && query.isLoading;
-  const [goal, rest] = pending ? ["", ""] : shownContextParts(task.values, catalog);
+  const isProject = task.kind === "project";
+  const { query: policies, policyOf } = usePolicies(isProject);
+  const pending = needsCatalog && query.isLoading || isProject && policies.isLoading;
+  const [goal, values] = pending ? ["", ""] : shownContextParts(task.values, catalog);
+  const policy = isProject && policyOf(task.id)?.text;
+  const rest = policy ? [values, `## ${t("panels:project.policy")}`, policy].filter(Boolean).join("\n\n") : values;
   const markdownTask = useMemo(
     () => ({ id: task.id, title: task.title, files: task.files }),
     [task.id, task.title, task.files],
@@ -35,7 +41,7 @@ export function TaskAbout({ task, onFollow }: { task: ContextTask; onFollow: (id
   return <div data-task-about className="pb-6" dir="auto">
     <TaskDates task={task} />
     {/* Its own box, so what comes first is first here and starts level with the dates, which it wraps around. */}
-    <div data-task-context aria-busy={pending} className={task.kind === "project" ? "narrow:[word-break:auto-phrase]" : undefined}>
+    <div data-task-context aria-busy={pending} className={isProject ? "narrow:[word-break:auto-phrase]" : undefined}>
       {pending ? <PendingRegion pending shape="text" />
         : goal || rest ? <>{goal && <MarkdownBody text={goal} task={markdownTask} onFollow={onFollow} />}{rest && <div className="not-first:[&>[data-markdown-body]>:first-child]:mt-type-section"><MarkdownBody text={rest} task={markdownTask} onFollow={onFollow} /></div>}</>
         : <Message tone="empty" size="line" className="mt-type-section first:mt-0" title={t("overview.empty")} />}

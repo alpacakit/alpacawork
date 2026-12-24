@@ -5,13 +5,13 @@ import { Button } from "@/components/ui/button";
 import { ChangeReasonField } from "@/components/settings/ChangeReasonField";
 import { Message } from "@/components/ui/message";
 import { ReadFailure } from "@/components/ui/loadable";
+import { policyChanged as isPolicyChanged } from "@/data/policies";
 import { useWorkspaceInfo } from "@/data/queries";
 import type { WorkspaceInfo } from "@/data/types";
 import { problemText } from "@/features/forms/problem-text";
 import { ProjectLocationRow, ProjectNameRow, ProjectPolicySection } from "@/features/panels/ProjectSettings";
 import { SettingsSaveError } from "@/features/panels/SettingsSaveError";
 import { useProjectSave, type Project } from "@/features/panels/use-project-save";
-import { projectPolicyChanged } from "@/features/panels/settings-draft";
 import { FailureLine, StepButtons } from "./parts";
 
 /**
@@ -49,13 +49,13 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
   onBack?: () => void; onFinish: (save?: () => Promise<boolean>) => Promise<void>;
 }) {
   const { t } = useTranslation("setup");
-  const { form, base, query, tasksSchema, busy: saving, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason } = useProjectSave(project);
+  const { form, base, query, tasksSchema, policiesQuery, busy: saving, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason } = useProjectSave(project);
   const { isDirty, isSubmitting } = useFormState({ control: form.control });
   const title = useWatch({ control: form.control, name: "title" }) ?? "";
   const policy = useWatch({ control: form.control, name: "policy" }) ?? "";
   const hasDraft = base !== null;
-  const policyChanged = base !== null && projectPolicyChanged(base.draft, { policy });
-  const failedReads = hasDraft ? [] : [query, tasksSchema].filter(read => read.isError);
+  const policyChanged = base !== null && isPolicyChanged(base.draft.policy, policy);
+  const failedReads = hasDraft ? [] : [query, tasksSchema, policiesQuery].filter(read => read.isError);
   const loading = !hasDraft && failedReads.length === 0;
   const loadingText = t("loading", { ns: "ui" });
   const working = busy || saving || isSubmitting;

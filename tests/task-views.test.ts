@@ -442,8 +442,8 @@ test('formal CLI reads only needed Task text and keeps full search and snapshot 
     const valueBytes = async (id: string) => Buffer.byteLength(JSON.stringify((await new ControlTaskStore(h.root).get(id)).values));
     const childBytes = await valueBytes(h.child.id);
     const summary = { project_summary: 'Work tracked by this project' };
-    await h.commands.update({ id: h.project, values: { ...summary, project_policy: 'Track work here.\n'.repeat(20) },
-        reason: () => 'Track work policy for test', expectedTaskHash: (await new ControlTaskStore(h.root).get(h.project)).hash });
+    await h.commands.update({ id: h.project, values: summary,
+        expectedTaskHash: (await new ControlTaskStore(h.root).get(h.project)).hash });
     // The root project has no values.
     const listBytes = Buffer.byteLength(JSON.stringify(summary.project_summary));
     let allBytes = Buffer.byteLength('{}') + await valueBytes(h.project);

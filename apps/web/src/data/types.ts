@@ -128,5 +128,6 @@ export type WorkspaceInfo = {
   automationsVersion: string;
   /** The revision of each scope with saved settings (`global` or a project's ID): the scoped reads are keyed by them. */
   scopedSettingsRevisions: ProjectedIndexDTO["scopedSettingsRevisions"];
+  policyRevisions: ProjectedIndexDTO["policyRevisions"];
 };
 

@@ -922,7 +922,7 @@ export const automationOperations = {
         ...(projectId !== undefined ? { projectId } : {}),
         ...(awaitReview !== undefined ? { awaitReview } : {}),
       }),
-    description: 'Run an AI as a project coordinator using coordinator.md, the coordinator memo and recent user messages, and the project policy chain. ' +
+    description: 'Run an AI as a project coordinator using coordinator.md, the coordinator memo and recent user messages, and the policy chain. ' +
       'The AI may create top-level tasks in the bound project, assign enabled agents, request work on tasks created by this automation, and comment on those tasks or the trigger task. ' +
       'Requires config.uses.coordinator: true and remaining limits.tasksPerRun > 0. Does not run the AI during preview.',
   },

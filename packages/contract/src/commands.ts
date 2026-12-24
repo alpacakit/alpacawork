@@ -30,6 +30,7 @@ import { parseInput } from '@alpacawork/core';
 import { commandPath, commandPrefix } from './command-path.js';
 import { errorEntrySchema, problemReasonSchema } from './problem.js';
 import type { JsonValue } from './json-value.js';
+import { policyGetInput, policyListInput, policyListSchema, policySchema, policySetInput } from './policy.js';
 import { SCOPED_SETTING_KEYS, scopedSettingsGetInput, scopedSettingsResultSchema, scopedSettingsSetInput, settingsResultSchema } from './scoped-settings.js';
 import { SNIPPET_LIMITS, SNIPPET_MARK, SNIPPET_PLACEHOLDER, snippetDeleteInput, snippetGetInput, snippetListInput,
   snippetListResponseSchema, snippetSetInput, snippetsResponseSchema } from './snippets.js';
@@ -127,6 +128,7 @@ const groups: Readonly<Record<string, string>> = {
   config: 'Server settings in config.yaml',
   model: 'Model and effort settings',
   'model rules': 'Versioned orders and defaults for model selection',
+  policy: 'The policy agents follow: the global one, and each project\'s own with --project',
   checklist: 'Checks to reuse in Tasks\' checklists: a project\'s own, and the global ones every project can use. A Task\'s own checklist and its OK and NG: task checklist',
   'checklist folder': 'Folders that sort the checks to reuse',
   snippet: 'Saved instructions the user calls in the input',
@@ -198,6 +200,10 @@ const agentsHelp = 'agents: enabled profiles fill both AI stacks after their con
   'env (additional variable names), without (model-specific keys to omit), and options. Omitted settings use the defaults of this version. ' +
   'Use [] for an empty candidate or environment list, and {} for an empty without map.';
 
+const policyHelp = 'Agents get the global policy and those of the projects above their Task in their system instructions. ' +
+  'Where two conflict, the project\'s wins over the global one, and a project\'s over those of the projects above it. ' +
+  'A saved change reaches each Run from its next launch.';
+
 /** The settings a person or the coordinator changes from the command line (settings get, settings set). */
 const settingsHelp = `language: the screen's language (${uiLocales.join(', ')}). ai.language: the language the AI replies to the user in, ` +
   'a BCP 47 tag such as ja-JP, or null while none is chosen; the screen does not show it. ' +
@@ -267,7 +273,7 @@ const pickOptions = [
   text('work', 'Row name, path or ID from model rules list'),
   text('item', 'Main checklist item for the work, such as C1. Requires --work.'),
   json('exclude', 'Launch choices to exclude as a JSON array'),
-  json('policyCandidates', 'Policy orders with their source project and work scope as a JSON array'),
+  json('policyCandidates', 'Policy orders with their source project (null for the global policy) and work scope as a JSON array'),
 ];
 const ruleProject = text('project', 'Project ID');
 const ruleRole = text('role', 'Use coordinator for the workspace coordinator');
@@ -310,7 +316,7 @@ const reportTitle = text('title', `One plain-text line, display width up to ${RE
 const descriptionFile = file('description', MAX_DETAIL_LENGTH * 4, 'Description in Markdown');
 /** Where a writer reads how to write a Task's values, and a project's own (no Task's schema names those). */
 const TASK_VALUES_GUIDE = 'field get';
-const PROJECT_VALUES_GUIDE = `${TASK_VALUES_GUIDE}; a project's own values, ${PROJECT_SCHEMA.join(' and ')}: field list`;
+const PROJECT_VALUES_GUIDE = `${TASK_VALUES_GUIDE}; a project's own, ${PROJECT_SCHEMA.join(' and ')}: field list`;
 /** A write's values: only the fields it changes, as `guide` describes them. */
 const valuesFile = (description: string, guide = TASK_VALUES_GUIDE) => file('values', MAX_CONTROL_BODY, `${description}: JSON from field IDs to values. ` +
   `Omit to keep or use null to clear. Lists replace (${guide})`, { jsonFile: true });
@@ -695,7 +701,6 @@ const definitions = {
       file('plan', MAX_CONTROL_BODY, 'Sibling Tasks made at once under the parent, with one mark: ' +
         'a JSON array of {"title", "values"?, "analysisSubject"?}', { jsonFile: true }),
       json('analysisSubject', subjectOption),
-      text('reason', 'Why the project policy changes; required for AI and program callers when creating a project with a policy'),
       fromUser, quote, sourceRequest,
     ], { rules: taskCreateRules, output: z.union([taskWriteResultSchema, taskPlanResultSchema]), help: help(
       'A Run creates below its own Task, with --parent and --expected-parent-hash; its Tasks are internal.',
@@ -712,7 +717,6 @@ const definitions = {
     text('cwd', 'A project\'s code location on this PC (absolute, or ~/…); empty turns it off; null inherits', { nullable: true }),
     text('color', 'Project color: six lowercase hex digits #rrggbb; omitted keeps the current color'),
     text('alias', 'Short project alias (up to 12 characters) for narrow headers; null clears it, omission keeps it', { nullable: true }),
-    text('reason', 'Why the project policy changes; required for AI and program callers when the policy changes'),
     ...directionOptions, fromUser, quote, sourceRequest, expectedTaskHash,
   ], { rules: taskUpdateRules, output: taskWriteResultSchema.extend({ ignoredTrigger: z.literal(true).optional() }), help: help(
     '--quote records the user’s words; permission to carry out their decision is governed by the skill.',
@@ -749,7 +753,7 @@ const definitions = {
     'Use --decision continue to ask for more work or a different task while leaving the previous result undecided.',
     'If you have decided to use the result as delivered, choose adopted. If you are still deciding, choose continue.',
     'AI actors give --decision when following up on a result that the requester received and has yet to judge.',
-    'AI actors provide --placed-as with a launch choice. Use --policy-candidates with --placed-as policy for project policy. ' +
+    'AI actors provide --placed-as with a launch choice. Use --policy-candidates with --placed-as policy for a choice the policy names. ' +
       'Use --ai-stack or --selected with --placed-as user or exception for a direct choice.',
     'An ordinary instruction to the responsible closes the old question or review and resumes work. Member instructions leave the responsible’s work as it is.',
     'Changing the model or effort for the same agent can continue its conversation. Use --new-conversation to start fresh, ' +
@@ -843,7 +847,7 @@ const definitions = {
     number('expectedPlacementRevision', 'Revision of the responsible placement it replaces'),
     number('expectedResponsibleRevision', 'Current responsible revision'), ...pickOptions, ...placementOptions, quote, sourceRequest,
   ], { rules: agentAssignRules, output: taskPlacementResultSchema, help: help(
-    'Pass project policy choices with --policy-candidates and --placed-as policy, so a work rule can take precedence. ' +
+    'Pass choices the policy names with --policy-candidates and --placed-as policy, so a work rule can take precedence. ' +
       'Use --ai-stack or --selected with --placed-as user for an explicit user choice, or with --placed-as exception for a one-off exception. ' +
       'When no choice is given, the model rules select the launch.', ...placementMeanings) }),
   'agent/handover': command('write', 'Transfer responsibility to an active placement; it learns the Task\'s state and open work',
@@ -869,7 +873,7 @@ const definitions = {
     'release, the commit where the agent worked, each skill it could read and the person\'s own instruction files, each with a digest',
     singleRunInput, [text('run', 'Run ID')],
     { output: runConditionsViewSchema, help: help('A Run from before conditions were kept has null conditions. Two Runs whose digests differ ran under a change.',
-      'A project policy change is a body_updated record of the project (task get --task <project> --log <count>).') }),
+      'Compare its start with savedAt in policy list for the policies.') }),
   'run/summary': command('read', 'Read a Run’s tools, skills, outputs, tests, produced records, basis and conversation changes',
     singleRunInput, [text('run', 'Run ID')], { output: runSummarySchema, help: help(
       'The produced field lists commits, pull requests and files found in the Run.',
@@ -953,6 +957,18 @@ const definitions = {
       text('reason', 'Why the row was deleted (required for AI and program callers, up to 1,000 characters)')], { output: modelRulesResultSchema }),
   'model/rules/restore': command('write', 'Append a normal version from an earlier version', modelRulesRestoreInput,
     [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, number('to', 'Earlier version number to restore')], { output: modelRulesResultSchema }),
+  'policy/list': command('read', 'List the global policy and each project\'s own, with their revisions and lengths', policyListInput,
+    [boolean('texts', 'Include each policy\'s text')], { output: policyListSchema }),
+  'policy/get': command('read', 'Read the global policy, or one project\'s own', policyGetInput,
+    [text('project', 'Project whose own policy to read (the global one when omitted)'),
+      number('revision', 'An earlier revision (the latest when omitted)')],
+    { output: policySchema, help: help(policyHelp) }),
+  'policy/set': command('write', 'Replace the global policy, or one project\'s own', policySetInput,
+    [text('project', 'Project whose own policy to replace (the global one when omitted)'),
+      file('text', MAX_CONTROL_BODY, 'The whole policy as it should now read; an empty text removes it'),
+      number('expectedRevision', 'Latest revision from policy get, 0 when the policy was never written', { allowZero: true }),
+      text('reason', 'Why the policy changed (required for AI and program callers, up to 1,000 characters)')],
+    { output: policySchema, help: help(policyHelp) }),
   'config/get': command('read', 'Read saved limits, agents and AI stacks', emptyInput, [],
     { output: serverSettingsSchema, help: help(agentsHelp,
       'agentsText gives the YAML as written, agents gives effective settings, modelLists gives effective model lists by profile, and catalog describes adapters.',

@@ -10,16 +10,13 @@ import { SettingsActions } from "@/components/settings/SettingsActions";
 import { ChangeReasonField } from "@/components/settings/ChangeReasonField";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
-import { FieldHint } from "@/components/ui/field";
-import { Icon } from "@/components/ui/icon";
-import { cn } from "@/lib/utils";
-import { openItemChangeHistory } from "@/features/change-history/open";
 import { Input } from "@/components/ui/input";
 import { Message } from "@/components/ui/message";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { DEFAULT_SCHEMA, MAX_PROJECT_ALIAS_LENGTH } from "@alpacawork/contract";
 import { useFieldCatalog, useTaskSchema } from "@/data/fields";
+import { policyChanged as isPolicyChanged, usePolicies } from "@/data/policies";
 import { useTask, useTaskView, useWorkspaceInfo } from "@/data/queries";
 import type { WorkspaceInfo } from "@/data/types";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,8 +28,9 @@ import { SettingsSaveError } from "./SettingsSaveError";
 import { SchemaFields } from "./SchemaFields";
 import { TabsContent } from "@/components/ui/tabs";
 import type { ProjectTab } from "@/state/dialog-store";
+import { PolicyEditor } from "./PolicyEditor";
 import { ProjectBehaviorRows, ProjectNotificationRows, scopedFieldId, useScopedSettingName } from "./ScopedSettings";
-import { draftValues, projectPolicyChanged, unreadableLimits, type ProjectDraft } from "./settings-draft";
+import { draftSummary, unreadableLimits, type ProjectDraft } from "./settings-draft";
 import { useSettingsDraft } from "./settings-leave";
 import { useProjectSave, type Project } from "./use-project-save";
 
@@ -53,7 +51,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, onArch
 }) {
   const { t } = useTranslation("panels");
   const settingName = useScopedSettingName();
-  const { form, base, task, query, tasksSchema, scopedQuery, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason } = useProjectSave(project, { scoped: true });
+  const { form, base, task, query, tasksSchema, scopedQuery, policiesQuery, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason } = useProjectSave(project, { scoped: true });
   const { fields: views, query: catalog } = useFieldCatalog();
   const above = useTaskSchema(project.parentId);
   const { isDirty, isSubmitting, isSubmitSuccessful, submitCount, errors } = useFormState({ control: form.control });
@@ -67,7 +65,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, onArch
   const discard = () => { form.reset(undefined, { keepErrors: form.blocked }); setReason(""); };
   useSettingsDraft({ dirty, busy: isSubmitting || pending, tabs: PROJECT_DRAFT_TABS, discard });
   const draft = useWatch({ control: form.control }) as ProjectDraft;
-  const policyChanged = base !== null && projectPolicyChanged(base.draft, draft);
+  const policyChanged = base !== null && isPolicyChanged(base.draft.policy, draft.policy ?? "");
   const approvalChanged = base !== null && draft.scoped !== undefined && draft.scoped[APPROVAL] !== base.draft.scoped[APPROVAL];
   const showReason = policyChanged || approvalChanged;
   // A save refused for a field of Basic shows that field, whichever tab the save was pressed on.
@@ -76,7 +74,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, onArch
   // The field a press on the save row's hint takes the eye to; Behavior does it once its fields are there.
   const [toFix, setToFix] = useState<string | null>(null);
   // The draft waits for all reads: any failing is said with a retry, never left as the skeleton.
-  const failed = base === null ? [query, tasksSchema, scopedQuery].filter((read) => read.isError) : [];
+  const failed = base === null ? [query, tasksSchema, scopedQuery, policiesQuery].filter((read) => read.isError) : [];
   // Models reads and saves on its own: what this draft waits for or failed to read is said on its own tabs.
   if (tab === "models" && (failed.length || base === null || !task)) return null;
   if (failed.length) return <ReadFailure what={t("settings.global.readError")} error={failed[0]!.error}
@@ -218,22 +216,10 @@ export function ProjectPolicySection({ project, projects, note, unread, short = 
     {/* Shown, not behind a hover, so a phone gets it too; the detail is an element so it starts its own line under the title. */}
     <Message data-policy-vs-agents-md tone="info" size="band" className="rounded-box" title={t("project.policyVsAgentsMd.title")}
       description={<>{t("project.policyVsAgentsMd.detail")}</>} />
-    <Textarea key={unread === undefined ? "draft" : "unread"} id="project-policy" dir="auto" aria-labelledby="project-policy-heading"
-      aria-describedby={unread === undefined ? "project-policy-count" : undefined}
-      placeholder={unread ?? t("project.policyExample")} className={cn("whitespace-pre-wrap", short ? "min-h-40" : "min-h-56")}
+    <PolicyEditor key={unread === undefined ? "draft" : "unread"} id="project-policy" project={project.id} aria-labelledby="project-policy-heading"
+      length={unread === undefined ? [...policy].length : null}
+      placeholder={unread ?? t("project.policyExample")} className={short ? "min-h-40" : "min-h-56"}
       {...(unread === undefined ? register("policy") : { value: "", readOnly: true })} />
-    <div className="mt-0 flex items-center justify-between gap-2">
-      {unread === undefined && (
-        <Button type="button" variant="ref" data-project-policy-change-history className="gap-1.5 text-xs narrow:min-h-11"
-          onClick={() => openItemChangeHistory({ kind: "project-policy", target: project.id, project: project.id })}>
-          <Icon name="history" className="size-3.5" />
-          <span>{t("changes:openItemHistory")}</span>
-        </Button>
-      )}
-      <FieldHint id="project-policy-count" className="ms-auto mt-0 text-end tabular-nums" aria-hidden={unread !== undefined}>
-        {unread === undefined ? t("project.policyCount", { count: [...policy].length }) : "\u00a0"}
-      </FieldHint>
-    </div>
     <InheritedLines project={project} projects={projects} />
   </SettingSection>;
 }
@@ -255,27 +241,34 @@ export function locationAbove(projects: WorkspaceInfo["projects"], parent: strin
   return null;
 }
 
-/** What the projects above this one pass on to its agents (each one's context, as the policy chain carries it), folded. */
+/** What else this project's agents are given, folded: the global policy, then what each project above passes on, the nearest last. */
 function InheritedLines({ project, projects }: { project: Project; projects: WorkspaceInfo["projects"] }) {
   const { t } = useTranslation("panels");
-  const above = ancestorsOf(projects, project).reverse();
-  // A project at the top is passed nothing.
-  if (!above.length) return null;
+  const { policyOf } = usePolicies();
+  const above = ancestorsOf(projects, project).reverse(), shared = policyOf(null)?.text ?? "";
+  if (!above.length && !shared) return null;
   return <Disclosure className="mt-2 text-sm" data-project-inherited swap="" rowClassName="touch-target-y text-muted" summary={t("project.inherited")}>
-    {above.map((each) => <AncestorContext key={each.id} project={each} />)}
+    {shared && <div className="mt-2" data-project-inherited-from="global">
+      <p className="m-0">{t("settings.policy.global")}</p>
+      <InheritedPolicy text={shared} />
+    </div>}
+    {above.map((each) => <AncestorContext key={each.id} project={each} policy={policyOf(each.id)?.text ?? ""} />)}
   </Disclosure>;
 }
 
 /** What one project above passes on, as its agents are given it: its summary on one line, then its policy. */
-function AncestorContext({ project }: { project: Project }) {
+function AncestorContext({ project, policy }: { project: Project; policy: string }) {
   const { t } = useTranslation("panels");
   const task = useTask(project.id);
   const { detail, query } = useTaskView(task);
   if (!detail) return query.isError ? <ReadFailure what={t("project.inheritedError", { title: project.title })} error={query.error} className="mt-2" retry={() => void query.refetch()} /> : <RegionSkeleton shape="text" />;
-  const { summary, policy } = draftValues(detail.values.values);
+  const summary = draftSummary(detail.values.values);
   return <div className="mt-2" data-project-inherited-from={project.id}>
     <p className="m-0">{project.title}<span className="ml-2 text-soft tabular-nums">{project.id}</span></p>
     {summary.trim() && <p dir="auto" data-project-inherited-summary className="m-0 mt-1 text-muted [overflow-wrap:anywhere]">{summary}</p>}
-    {policy.trim() && <p dir="auto" className="m-0 mt-1 whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">{policy}</p>}
+    {policy && <InheritedPolicy text={policy} />}
   </div>;
 }
+
+const InheritedPolicy = ({ text }: { text: string }) =>
+  <p dir="auto" className="m-0 mt-1 whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">{text}</p>;

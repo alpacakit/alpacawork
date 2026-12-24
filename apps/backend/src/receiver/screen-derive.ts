@@ -574,7 +574,7 @@ function keyRelations(key: ChangeKey, change: RecordsChange, gather: Gather, own
         gather.addAll(new Set([...before.taskIds(), ...after.taskIds()]), BALL);
       gather.meta = true;
       return;
-    case 'person': case 'conversation': case 'automation': case 'automation_run':
+    case 'person': case 'conversation': case 'automation': case 'automation_run': case 'policy':
       gather.meta = true;
       return;
     case 'automation_signal':

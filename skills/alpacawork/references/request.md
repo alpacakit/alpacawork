@@ -49,7 +49,7 @@ This file is for coordinators and owners, who create tasks and send requests. Me
 - Pass model choices from project policy with `--placed-as policy --policy-candidates` and a JSON array of entries in this form:
 
   ```json
-  [{"source":"<policy project>","project":"<task project>","key":{"coordinator":false,"work":null,"target":null},"prefix":[{"agent":"<agent>","values":{"model":"<model>","effort":"<effort>"}}]}]
+  [{"source":"<project whose policy names it, or null without quotes for the global policy>","project":"<task project>","key":{"coordinator":false,"work":null,"target":null},"prefix":[{"agent":"<agent>","values":{"model":"<model>","effort":"<effort>"}}]}]
   ```
 
   - `key` holds the matching row ID and check target: use the `key` returned by `model rules preview`. This lets an approved work rule take precedence over the policy. If `--review` includes any item outside that folder, preview without `--item` so `key.target` is `null`, because a `--item` preview key is rejected for that request.

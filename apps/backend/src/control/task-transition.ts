@@ -109,7 +109,7 @@ export function operationIdUse({ store, runs }: ControlTx, id: string): { logged
  */
 export type TaskWriter = {
   save(id: string, expectedHash: string | null, meta: ControlMetadata, previousLength: number, values?: TaskValues, settings?: ProjectSettings | null,
-    texts?: ReadonlyMap<string, string>, valueAction?: 'restored', changeReason?: (at: string) => number | null): string;
+    texts?: ReadonlyMap<string, string>): string;
   saveBatch(changes: readonly { id: string; expectedHash: string; meta: ControlMetadata; previousLength: number }[]): void;
   insertLogs(taskUuid: string, previousLength: number, entries: readonly TaskLog[],
     texts?: ReadonlyMap<string, string>): void;
@@ -157,7 +157,6 @@ type Transition = { actor: TaskActor; taskId: string; at: string; record?: Trans
 type DocumentChange = {
   title?: string; values?: TaskValues; parentId?: string; lifecycle?: TaskLifecycle; settings?: ProjectSettings | null;
   analysisSubject?: ControlMetadata['analysisSubject'] | null;
-  valueAction?: 'restored'; changeReason?: (at: string) => number | null;
 };
 
 /** What caused a linked state change: when (a Run's start or end time, for its boundary) and whose record it was. */
@@ -168,7 +167,7 @@ type OwnerRunBoundary = { runState: 'running' | 'succeeded' | 'failed' | 'cancel
 
 /** A Task's next document in one write, with what its record changes besides the log. */
 type Change = { task: ControlTask; meta: ControlMetadata; values?: TaskValues; settings?: ProjectSettings | null;
-  texts?: ReadonlyMap<string, string>; valueAction?: 'restored'; changeReason?: (at: string) => number | null; replyInput?: 'request' | 'doing' };
+  texts?: ReadonlyMap<string, string>; replyInput?: 'request' | 'doing' };
 
 /**
  * One write's read point: the written branch, its ancestry and Request/return endpoints (TaskRepository.related), and the
@@ -338,7 +337,7 @@ export class TaskTransition {
     if (change?.analysisSubject !== undefined) meta.analysisSubject = validateAnalysisSubject(meta.kind, change.analysisSubject);
     if (change?.parentId !== undefined) meta.parentId = change.parentId;
     if (change?.lifecycle !== undefined) meta.lifecycle = change.lifecycle;
-    this.write(read, [{ task, meta, values: change?.values, settings: change?.settings, valueAction: change?.valueAction, changeReason: change?.changeReason,
+    this.write(read, [{ task, meta, values: change?.values, settings: change?.settings,
       texts: text === undefined ? undefined : new Map([[entry.id, text]]) }], recordChange(task, meta, change),
       cause, false);
   }
@@ -475,7 +474,7 @@ function assertBranch(after: readonly ControlMetadata[], next: NextChanges, belo
 function saveChanges(read: ReadPoint, changes: readonly Change[], next: NextChanges, after: readonly ControlMetadata[], cause: Cause): void {
   const writer = taskWriter(read.tx.store.connection), [primary] = changes;
   if (primary) writer.save(primary.task.id, primary.task.hash, primary.meta, primary.task.meta.log.length, primary.values, primary.settings,
-    primary.texts, primary.valueAction, primary.changeReason);
+    primary.texts);
   writer.saveBatch([...next.values()].filter(change => change !== primary)
     .map(change => ({ id: change.task.id, expectedHash: change.task.hash, meta: change.meta, previousLength: change.task.meta.log.length })));
   if (changes[0]?.meta.log.at(-1)?.stage?.action === 'stop') {

@@ -42,6 +42,7 @@ const sameInfo = (a: WorkspaceInfo, b: WorkspaceInfo) =>
   a.root === b.root && a.rev === b.rev && a.writable === b.writable && a.migrationVerify === b.migrationVerify && a.checkpointAt === b.checkpointAt &&
   a.automationsVersion === b.automationsVersion &&
   JSON.stringify(a.scopedSettingsRevisions) === JSON.stringify(b.scopedSettingsRevisions) &&
+  JSON.stringify(a.policyRevisions) === JSON.stringify(b.policyRevisions) &&
   a.attachmentBytes === b.attachmentBytes &&
   a.runs === b.runs && sameItems(a.staleIds, b.staleIds) && sameItems(a.home, b.home) &&
   a.presence.state === b.presence.state && a.presence.until === b.presence.until &&
