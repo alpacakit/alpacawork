@@ -1,4 +1,4 @@
-import { createElement, useCallback, useLayoutEffect, useRef, type RefObject } from "react";
+import { createElement, useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { departedCopy, duration, easing } from "./motion";
 import { leaveSheet } from "./sheet-motion";
 
@@ -36,7 +36,9 @@ export function useLeaveMotion(kind: LeavingSurface) {
   const ref = useCallback((node: HTMLElement | null) => {
     if (node && seen.current?.surface !== node) seen.current = watch(node);
   }, []);
-  return { ref, departure: createElement(Departure, { kind, seen }) };
+  // The same element from render to render, so the surface drawing again does not draw it again.
+  const departure = useMemo(() => createElement(Departure, { kind, seen }), [kind]);
+  return { ref, departure };
 }
 
 /** What is noted of a surface while it stands, so that nothing is read from styles or layout as it goes. */
