@@ -43,15 +43,15 @@ export const analysisAxisBy = analysisAxisBySchema;
 export const analysisSetSchema = z.enum(ANALYSIS_SETS);
 export const analysisValueSchema = z.enum([...analysisTaskValues, ...analysisUsageValues, ...analysisJudgmentValues, ...analysisWaitingValues]);
 
-const scope = {
+export const scope = {
   project: projectIdSchema.optional(),
   timeZone: z.string().refine(validTimeZone, 'Expected an IANA time zone').optional(),
 };
-const dates = z.strictObject({
+export const dates = z.strictObject({
   period: analysisPeriodSchema.optional(), end: analysisDaySchema.optional(),
   from: analysisDaySchema.optional(), to: analysisDaySchema.optional(),
 });
-function validateDates(input: z.infer<typeof dates>, ctx: z.RefinementCtx) {
+export function validateDates(input: z.infer<typeof dates>, ctx: z.RefinementCtx) {
   const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
   if (input.period ? input.from || input.to : !input.from || !input.to)
     issue('period', 'Choose a period or both from and to dates');

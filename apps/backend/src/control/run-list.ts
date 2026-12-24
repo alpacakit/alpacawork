@@ -38,9 +38,7 @@ export function readRunList(root: string, options: RunListOptions, scope: string
     try { runs = store.readUnfinished(scope ?? undefined, taskIds); } finally { store.close(); }
     const errors: ReadError[] = [];
     const projectOf = (run: RuntimeRunRecord): string | null => {
-      if (isAutomationRun(run)) return run.automation.projectId;
-      if (run.task === null) return null;
-      try { return tree.owningProject(run.task); }
+      try { return projectOfRun(run, task => tree.owningProject(task)); }
       catch (cause) {
         // The Run stays listed: only where it sits in the tree is unknown.
         errors.push({ code: PROBLEM_CODE.parentUnavailable, path: run.id,
@@ -67,6 +65,14 @@ export function readRunList(root: string, options: RunListOptions, scope: string
     };
   });
 }
+
+/** The project a Run belongs to: an automation's to the one it was called for, a task's to its task's, else none. */
+export function projectOfRun(run: RunOwner, ofTask: (task: string) => string | null): string | null {
+  if (isAutomationRun(run)) return run.automation!.projectId;
+  return run.task === null ? null : ofTask(run.task);
+}
+/** What of a Run's record tells its project, so that a reader can take these alone. */
+type RunOwner = Pick<RuntimeRunRecord, 'role' | 'task'> & { automation?: { projectId: string | null } | null };
 
 function readCursor(encoded: string, filter: string): number {
   let candidate: unknown;

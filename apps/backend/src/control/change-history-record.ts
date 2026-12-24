@@ -4,7 +4,7 @@ import { changeReasonInputSchema, changeReasonSchema, policyKey, type ChangeHist
 import type { AutomationEditApproval } from '@alpacawork/contract/automation-program';
 import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { commitTitle, pullRequestReference } from '../git-references.js';
-import { checkFieldsAt, type Scope } from './check-catalog-state.js';
+import { checkFieldsAt, type Scope, type CheckFields } from './check-catalog-state.js';
 
 /** The actor text shared by change-history writers; the screen translates human/system and shows others as recorded. */
 export function normalizeHistoryActor(actor: unknown): string | null {
@@ -270,6 +270,11 @@ function checkAction(eventKind: string, previousSeq: number | null, available: b
   return previousSeq === null ? 'created' : 'updated';
 }
 
+/** Whether two readings of a check hold the same content; where it stands in the catalog is not part of it. */
+export const sameCheckContent = (before: CheckFields, after: CheckFields) => before.text === after.text &&
+  before.when === after.when && before.pass === after.pass && before.how === after.how &&
+  before.command === after.command && before.howText === after.howText;
+
 export function recordCheckHistory(db: DatabaseSync, input: {
   eventSeq: number;
   previousSeq: number | null;
@@ -295,9 +300,7 @@ export function recordCheckHistory(db: DatabaseSync, input: {
   const title = after?.text ?? before?.text ?? input.entry;
   // Moving a check only changes its position in the catalog.
   const minor = input.eventKind === 'changed' && before !== null && after !== null &&
-    before.path !== after.path && before.text === after.text && before.when === after.when &&
-    before.pass === after.pass && before.how === after.how &&
-    before.command === after.command && before.howText === after.howText;
+    before.path !== after.path && sameCheckContent(before, after);
   return insertHistoryEntry(db, {
     ...common, title, action: checkAction(input.eventKind, input.previousSeq, after !== null), minor,
   });

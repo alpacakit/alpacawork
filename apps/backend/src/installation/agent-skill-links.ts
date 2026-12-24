@@ -14,6 +14,9 @@ const PERSONAL_SKILLS: Readonly<Partial<Record<BuiltinAdapterId, { folder: strin
   agy: { folder: '.gemini/config/skills', link: false }, // https://antigravity.google/docs/customization-discovery?tab=cli
 };
 
+/** Every personal skills folder an agent reads, relative to HOME. */
+export const PERSONAL_SKILL_FOLDERS: readonly string[] = ['.agents/skills', ...Object.values(PERSONAL_SKILLS).map(skills => skills.folder)];
+
 /** The primary personal skills folder an agent reads, else the shared ~/.agents/skills. */
 export const personalSkillsFolder = (kind: string, home: string): string => {
   const own = Object.hasOwn(PERSONAL_SKILLS, kind) ? PERSONAL_SKILLS[kind as BuiltinAdapterId] : undefined;

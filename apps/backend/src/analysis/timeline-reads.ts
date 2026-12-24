@@ -24,6 +24,7 @@ import { RunStore } from '@alpacawork/runs';
 import { readConditions } from '../runs/conditions.js';
 import { runStepIndexOf } from '../runs/run-steps.js';
 import { testObservations, type TestObservation } from '../runs/step-evidence.js';
+import { launchConditions } from './launch-conditions.js';
 import { serverZone } from './calendar.js';
 import type { Activity } from './presence.js';
 import { Kept, type Slices } from './slices.js';
@@ -372,14 +373,11 @@ export async function readAt(root: string, input: AnalysisAtInput): Promise<Anal
     values: then.values, valuesReason: then.reason ?? null };
 }
 
-/** Ended Runs that kept no conditions (from before they were kept): they never will, so their folders are not read again. */
-const noConditions = new Set<string>();
 type DatedRun = ChangeRun & { day: string };
 type ChangesMade = { runs: DatedRun[]; events: ReturnType<typeof scopeChangeEvents<DatedRun>> };
 /**
  * Each launch as the changes read it, kept while the facts keep the same launch (a Run's launch is made again when its
- * record changes) and it falls on the same day. A Run's conditions are written once, before its agent starts, so only a
- * Run still running without them is read again.
+ * record changes) and it falls on the same day. A Run still running without conditions is read again.
  */
 const dated = new WeakMap<FactLaunch, DatedRun>();
 /**
@@ -396,10 +394,8 @@ async function makeChanges(root: string, scope: string, launches: readonly { day
   for (const { day, run } of launches) {
     let each = dated.get(run);
     if (each?.day !== day || !each.conditions && run.live) {
-      const key = `${root}\0${run.id}`;
-      const conditions = noConditions.has(key) ? null : readConditions(runFolder(root, run.id));
-      if (!conditions && !run.live) noConditions.add(key);
-      dated.set(run, each = { id: run.id, task: run.task, agent: run.agent, model: run.model, effort: run.effort, started: run.started, conditions, day });
+      dated.set(run, each = { id: run.id, task: run.task, agent: run.agent, model: run.model, effort: run.effort, started: run.started,
+        conditions: launchConditions(root, run), day });
     }
     runs.push(each);
     if (slices.due) await slices.pause();

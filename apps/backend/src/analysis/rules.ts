@@ -14,7 +14,9 @@ export type Clock = AnalysisUnitValues['time'];
 export const emptyClock = (): Clock => ({ review: 0, answer: 0, ai: 0, other: 0 });
 export const iso = (ms: number) => new Date(ms).toISOString();
 const normalized = (time: string) => iso(Date.parse(time));
-export const shareOf = (passed: number, accepted: number) => accepted < 10 ? null : passed / accepted;
+/** Under this many counted there is no share. */
+export const SHARE_MINIMUM = 10;
+export const shareOf = (passed: number, accepted: number) => accepted < SHARE_MINIMUM ? null : passed / accepted;
 
 /** What of a Run the counting reads: its owner, its launch choices, its times, whether it started and its usage. */
 export type RunEvidence = Pick<RunRecord, 'id' | 'task' | 'role' | 'agent' | 'session' | 'state' | 'created_at' | 'started_at' | 'ended_at'> & {

@@ -18,6 +18,7 @@ import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTask
   analysisTasksProcessViewSchema, analysisTasksCheckViewSchema, analysisTasksWaitingViewSchema, analysisDrilldownViewSchema,
   analysisUsageOperationsViewSchema, analysisUsageDimensionsViewSchema, analysisTurnsActivityViewSchema,
   analysisJudgmentValues, analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues, analysisWaitingValues } from './analysis.js';
+import { analysisSettingChangesInput, settingChangeDetailSchema, settingChangesViewSchema, settingKindSchema } from './setting-changes.js';
 import { ANALYSIS_REBUILD_WAIT_MS, analysisRebuildSchema, analysisTurnsInput, analysisTurnsViewSchema } from './analysis.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { AGENT_CHECK_MS, agentInspectionInput } from './server-settings.js';
@@ -505,7 +506,29 @@ const definitions = {
   ], { output: analysisChangesViewSchema, help: help(
     'Changes need the Runs\' condition records and compare each agent\'s Runs in the order they started; runs.recorded counts the period\'s ' +
     'Runs that have them. A placement\'s agent, model or effort is its task\'s: analysis trace shows those.',
-    'An item added to or gone from a set already recorded is a change; the first conditions recorded are not.') }),
+    'An item added to or gone from a set already recorded is a change; the first conditions recorded are not.',
+    'For the results before and after a change of a setting, read analysis setting-changes.') }),
+  'analysis/setting-changes': command('read', 'List the changes of settings (policies, checks, automations, personal skills, model rules), ' +
+    'each with the results before and after it, or read one change with what it changed and the subjects behind its counts',
+    analysisSettingChangesInput, [
+    ...analysisScope, ...analysisPeriodOptions, text('scope', 'self: the project named alone; subtree: with the projects under it. ' +
+      'Default: subtree for people and the coordinator, self for a Run, which cannot read subtree'),
+    text('kind', `One kind of setting (${settingKindSchema.options.join(', ')})`),
+    text('change', 'Read one change by its ID, or by the ID of any of its edits. Takes no period or kind'),
+    text('cursor', 'cursor from the previous page'), number('limit', 'Most changes (default 50) or, with --change, subjects (default 100) per page, up to 100'),
+  ], { output: z.union([settingChangesViewSchema, settingChangeDetailSchema]), help: help(
+    'The period lists the changes by the days their version in effect changed. It does not cut the time compared: each side is as long as ' +
+    'the other, up to 7 days, and stops at the neighbouring versions, so a change reads the same numbers whatever the period. ' +
+    'The same numbers need the same --project and --scope: pass head.project and head.scope with --change. ' +
+    'values and others come with the first page of --change and are null on later ones.',
+    'Results: check, the first verdict of a new checklist item is OK; model-rule, the request was judged adopted (a review request adopted ' +
+    'means the review was accepted as work); automation, the run ended done; policy and skill (approximate), the requested task was ' +
+    'accepted with no correction. Many subjects get no verdict: always read a share with noResult beside it.',
+    'compared: both sides have 10 counted; difference is unclear unless Fisher\'s exact test gives p < 0.05. few: waiting, about readyInMs ' +
+    'more, estimated from the pace before the change while nothing is counted after it; before-short, after-short and slow will not ' +
+    'reach 10. none: new or removed (no version on one side: the counts of the side there is are still given), reverted, not-live ' +
+    '(saved, not in effect) or unsupported (no record says which version was used).',
+    'Skills are listed per personal folder, so one edit can show a row for each. Project skills are not listed.') }),
   'analysis/trace': command('read', 'Read one task\'s timeline: lanes (the task, the tasks under it and each placement that ran), spans and ' +
     'marks in time order, the wall time split into parts that do not overlap, the time the user was waited on, and which Runs have step times',
     analysisTraceInput, [
