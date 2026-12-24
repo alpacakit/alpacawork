@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { TestCoordinatorCard } from "./coordinator-card-fixture";
 import { useConversation } from "../src/features/coordinator/coordinator";
-import { allRead, learn, opening } from "../src/features/coordinator/read-boundary";
+import { allRead, learn, opening, stand } from "../src/features/coordinator/read-boundary";
 import type { CoordinatorConversation, CoordinatorTurn } from "../src/data/coordinator";
 import { TestWorkspace, screenData } from "./fixtures";
 
@@ -41,6 +41,8 @@ test("an opening shows the latest reply not read yet, over a request sent after 
   const pressed = opening([answered(3), answered(4), working], 1);
   expect(pressed).toMatchObject({ latest: 'turn-4', from: 'turn-4', replies: ['turn-4'] });
   expect(learn(pressed, [answered(3), answered(4, { seen: true }), working], 1)).toMatchObject({ latest: 'turn-4', from: 'turn-4', settled: true });
+  // One that failed is a reply too.
+  expect(opening([answered(3), answered(4, { status: 'failed', answer: null, error: 'exit' }), working], 1)).toMatchObject({ latest: 'turn-4', replies: ['turn-4'] });
   expect(opening([answered(3), answered(4, { seen: true }), working])).toMatchObject({ latest: 'turn-5', replies: [] });
 });
 
@@ -49,6 +51,8 @@ test("a reply that the press's own read brings is opened at without taking away 
   show(before);
   const drawn = document.querySelector('[data-coordinator-message="turn-4"]')!;
   const pressed = opening(before, 1), after = [...before, answered(5)];
+  // Not once the person has moved.
+  expect(learn(stand(pressed), after, 1)).toMatchObject({ latest: 'turn-4', replies: ['turn-4'] });
   act(() => setConversationState({ conversation: conversation(after), opening: learn({ ...pressed, id: useConversation.getState().opening!.id }, after, 1) }));
   expect(useConversation.getState().opening).toMatchObject({ latest: 'turn-5', from: 'turn-4' });
   expect(document.querySelector('[data-coordinator-message="turn-4"]')).toBe(drawn);

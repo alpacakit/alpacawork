@@ -32,6 +32,8 @@ function shownAt(turns: readonly CoordinatorTurn[], before: Pick<Opening, "from"
   return { latest, from: thread.find(turn => turn.id === before.from || turn.id === latest)?.id ?? null,
     replies: reply === undefined || before.replies.includes(reply) ? before.replies : [...before.replies, reply] };
 }
+/** Once the person moves in the thread, what is shown is theirs: a read still on its way neither moves nor shortens it. */
+export const stand = (taken: Opening): Opening => taken.settled || taken.latest === null ? taken : { ...taken, settled: true };
 let openings = 0;
 export function opening(turns: readonly CoordinatorTurn[], waitFor?: number): Opening {
   return { id: ++openings, ...shownAt(turns, { from: null, replies: [] }), waitFor: waitFor ?? 0, settled: waitFor === undefined };

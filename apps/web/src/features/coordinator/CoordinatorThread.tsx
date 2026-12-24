@@ -5,8 +5,8 @@ import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/components/ui/copy-button";
 import { makeRoomForWords, wordsFade } from "@/lib/motion";
 import { textClip } from "@/lib/clipboard";
-import { watchCut } from "@/lib/words-cut";
-import { InlineDisclosureMark, SwapBody, type SwapBodyHandle } from "@/components/ui/disclosure";
+import { wholeLinesHeight } from "@/lib/use-line-clip";
+import { DisclosureBody, InlineDisclosureMark, onArrival, SwapBody, type SwapBodyHandle } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { HelpTip } from "@/components/ui/tip";
 import { ON_DISC, ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
@@ -28,7 +28,7 @@ import { ReplyLabel } from './ReplyLabel';
 import { messageTime } from './message-time';
 import { replyInDraft } from './editor/draft';
 import { useReplyNavigationOwner } from './reply-navigation';
-import { holdThreadPosition, keepThreadPosition } from './thread-position';
+import { backToSaid, holdThreadPosition, keepThreadPosition } from './thread-position';
 import { Button } from '@/components/ui/button';
 import { MessageDelivery } from "./MessageDelivery";
 import { LINE_ACTION } from "./delivery-presentation";
@@ -61,16 +61,37 @@ function Message({ turn, open, skills, mark, fold, brief }: { turn: SentTurn; op
   const { t } = useTranslation("ui");
   const parts = useMessageParts(turn.ask, skills, turn);
   const copy = useMessageCopy(parts);
-  const [whole, setWhole] = useState(false), [cut, setCut] = useState(false);
-  const words = useRef<HTMLParagraphElement>(null), short = brief && !whole;
-  useEffect(() => { if (short && words.current) return watchCut(words.current, setCut); }, [short]);
+  const [whole, setWhole] = useState(false), short = brief && !whole;
+  // As the working row's words are (LeadNote): one copy, clipped to its first lines, whose "…" comes back once it has folded.
+  const [shut, setShut] = useState(short), [lines, setLines] = useState<{ least: number; cut: boolean }>();
+  if (!short && shut) setShut(false);
+  const box = useRef<HTMLDivElement>(null);
+  const measure = useCallback(() => box.current ? wholeLinesHeight(box.current, 3) : 0, []);
+  useEffect(() => {
+    if (short && !shut) return onArrival(box.current?.closest("[data-disclosure-body]"), () => setShut(true));
+  }, [short, shut]);
+  useLayoutEffect(() => {
+    const words = box.current?.firstElementChild;
+    if (!brief || !words) return;
+    const read = () => {
+      if (!words.isConnected) return;
+      const least = measure(), cut = words.scrollHeight > least + 1;
+      setLines(was => was?.least === least && was.cut === cut ? was : { least, cut });
+    };
+    read();
+    const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
+    sizes?.observe(words);
+    return () => sizes?.disconnect();
+  }, [brief, measure, parts]);
   return <div data-coordinator-said className="mt-type-block first:mt-0">
     <MessageHead turn={turn} mark={mark} more={fold} />
     {/* Your words stand on the app's ground. */}
     <div data-coordinator-origin={turn.id} data-held={copy.held || undefined} className={cn("w-fit max-w-full rounded-control bg-well px-3 py-2", HELD)}>
-      {(turn.ask || turn.replyTo) && <p {...copy.props} ref={words} data-sent-message className={cn("m-0 whitespace-pre-wrap", short && "line-clamp-3")}>{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} /></p>}
-      {brief && cut && <Button variant="ref" size="note" data-message-whole aria-expanded={whole} className="px-0"
-        onClick={event => { if (words.current) holdThreadPosition(words.current, event.currentTarget); setWhole(!whole); }}>{t(whole ? "coordinatorCard.messageShort" : "coordinatorCard.messageWhole")}</Button>}
+      {(turn.ask || turn.replyTo) && <DisclosureBody open={!short} least={lines?.least ?? measure} scrollBack={backToSaid}><div ref={box}>
+        <p {...copy.props} data-sent-message className={cn("m-0 whitespace-pre-wrap", shut && "line-clamp-3")}>{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} /></p>
+      </div></DisclosureBody>}
+      {brief && lines?.cut && <Button variant="ref" size="note" data-message-whole aria-expanded={whole} className="touch-target-y [--touch-room-y:--spacing(3)]"
+        onClick={() => { if (box.current) holdThreadPosition(box.current); setWhole(!whole); }}>{t(whole ? "coordinatorCard.messageShort" : "coordinatorCard.messageWhole")}</Button>}
       {!!turn.attachments.length && <div className={turn.ask ? "mt-1.5" : undefined}><MessageFiles turn={turn} open={open} /></div>}
     </div>
   </div>;
@@ -506,7 +527,7 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
     // Hidden history has no row yet: build its labels and messages only when it is opened.
     if (at < start && !earlierOpen) return null;
     const turn = row.turn;
-    return <ThreadRow drawn={drawn} brief={at >= start && turn.status === "succeeded" && opened.replies.includes(turn.id)} served={turn} waiting={!!turn.waiting} open={turn.waiting || (hand.get(turn.id) ?? at >= start)} joined={joinedTo.get(turn.id) ?? NONE_TURNS}
+    return <ThreadRow drawn={drawn} brief={opened.replies.includes(turn.id)} served={turn} waiting={!!turn.waiting} open={turn.waiting || (hand.get(turn.id) ?? at >= start)} joined={joinedTo.get(turn.id) ?? NONE_TURNS}
       skills={skills} retry={retry} toggle={toggle} viewer={viewer.open} clock={clock} handoff={handed.get(turn.id) ?? null} />;
   }
   // The rail runs through each turn's gutter, its 1px line from 7px in (--rail, its left edge), so it stays on whole

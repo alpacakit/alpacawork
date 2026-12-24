@@ -5,7 +5,7 @@ import { glideReading, reducedMotion } from '@/lib/motion';
 import { layoutTop } from '@/lib/reading-scroll';
 import { sizeObserver } from '@/lib/surface';
 import { useConversation } from './coordinator';
-import type { Opening } from './read-boundary';
+import { stand, type Opening } from './read-boundary';
 
 const rows = '[data-earlier], [data-coordinator-message]';
 /** Space over the latest words at the opening target. */
@@ -16,7 +16,7 @@ const IN_HAND_AFTER = 400;
 const AT_END = 48;
 // A turn's work line and its open steps are read too: a reader there is kept there as the words above it change.
 const blocks = '[data-sent-message], [data-ask-answer] :is(p,li,h1,h2,h3,h4,pre,table,img), [data-coordinator-answer-meta], [data-turn-work-line], [data-run-log]';
-type Position = { update: () => void; end: (smooth?: boolean) => void; retain: () => void; hold: (thread: HTMLElement, foot?: HTMLElement) => void; jump: (target: HTMLElement, options: ScrollIntoViewOptions, past?: number) => void };
+type Position = { update: () => void; end: (smooth?: boolean) => void; retain: () => void; hold: () => void; back: (closing: HTMLElement) => number; jump: (target: HTMLElement, options: ScrollIntoViewOptions, past?: number) => void };
 const positions = new WeakMap<HTMLElement, Position>();
 const positionOf = (thread: HTMLElement) => {
   const area = thread.closest<HTMLElement>('[data-card-scroll]');
@@ -27,10 +27,13 @@ export function keepThreadPosition(thread: HTMLElement) { positionOf(thread)?.re
 /**
  * A press that opens or folds something in the thread (a turn's work) is the person's own move: what is read stays
  * where it is as that grows or shrinks, as after a scroll, rather than being followed to the last thing said.
- * `foot`: the control under `thread` that was pressed. With the start of `thread` out of sight above, the control stays
- * under the press, and so does what follows it.
  */
-export function holdThreadPosition(thread: HTMLElement, foot?: HTMLElement) { positionOf(thread)?.hold(thread, foot); }
+export function holdThreadPosition(thread: HTMLElement) { positionOf(thread)?.hold(); }
+/**
+ * As something long in the thread closes (`DisclosureBody`'s `scrollBack`): with its start out of sight above, the
+ * thread goes back to what was said there. Returns how far it went.
+ */
+export const backToSaid = (closing: HTMLElement) => positionOf(closing)?.back(closing) ?? 0;
 /**
  * Every explicit send entrance, including resending an old failure, asks the same owner for the latest place; so does
  * the way down from reading back (ToLatest), which glides there (`smooth`).
@@ -252,8 +255,12 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       }
       remember();
     };
+    const leaveQuestion = () => {
+      stayOnQuestion = false;
+      useConversation.setState(state => { const opening = state.opening && stand(state.opening); return opening === state.opening ? state : { opening }; });
+    };
     const takeOver = (down = false) => {
-      pending = false; stayOnQuestion = false; forgoIfUp(!down);
+      pending = false; leaveQuestion(); forgoIfUp(!down);
       remember();
     };
     // A reply jump or scrollbar can choose a position before the browser delivers its scroll event.
@@ -266,9 +273,9 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     };
     const rowOf = (id: string | null) => id === null ? null : body.querySelector<HTMLElement>(`[data-coordinator-message="${CSS.escape(id)}"]`);
     const place = ({ latest, replies }: Opening) => {
-      const row = rowOf(latest), said = row && replies.includes(latest!) ? saidIn(row) : lastSaid(), from = area.scrollTop;
+      const row = rowOf(latest), replied = row && replies.includes(latest!) ? saidIn(row) : null, said = replied ?? lastSaid(), from = area.scrollTop;
       // As far as it goes: a last exchange too short to reach the top stops at the thread's end, with no room added.
-      if (body.querySelector('[data-coordinator-waiting]')) {
+      if (!replied && body.querySelector('[data-coordinator-waiting]')) {
         stayOnQuestion = false;
         area.scrollTo({ top: area.scrollHeight });
       } else if (said) {
@@ -300,7 +307,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       if (!movedByReader()) { if (held()) noteHeld(); return; }
       // A scrollbar moves no reading-move event: having left the question, the end follows growth again.
       movedAt = performance.now(); forgoIfUp(area.scrollTop < rememberedTop);
-      stayOnQuestion = false;
+      leaveQuestion();
       remember();
     };
     const stopMove = onReadingMove(area, event => {
@@ -331,10 +338,15 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       const room = area.clientHeight - below(body.getBoundingClientRect().bottom);
       if (room > 0) { bottomRoom += room; body.style.paddingBottom = `${bottomRoom}px`; }
       takeOver(); following = false; if (!anchor) findAnchor();
-    }, hold: (thread, foot) => {
-      takeOver(); following = false;
-      if (foot && at(thread) < headHeight()) anchor = { block: foot, offset: at(foot) };
-      else if (!anchor) findAnchor();
+    }, hold: () => {
+      takeOver(); following = false; if (!anchor) findAnchor();
+    }, back: closing => {
+      if (at(closing) >= headHeight()) return 0;
+      const from = area.scrollTop;
+      area.scrollTop = saidAtTop(closing.closest<HTMLElement>('[data-coordinator-said]') ?? closing);
+      remember();
+      following = false; if (!anchor) findAnchor();
+      return from - area.scrollTop;
     }, jump: (target, options, past = 0) => {
       takeOver();
       const from = area.scrollTop;
