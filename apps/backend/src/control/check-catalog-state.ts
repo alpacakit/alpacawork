@@ -1,6 +1,7 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import type { CatalogCheck, CheckMethod } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import type { Projects } from './task-store.js';
 
 export type Scope = { uuid: string | null; id: string | null; name: string };
 export type Folder = { path: string; when: string };
@@ -43,6 +44,11 @@ export function allCatalogProjects(db: DatabaseSync, { includeInactive = false }
   return [globalScope, ...db.prepare("SELECT id,external_id,title FROM tasks WHERE kind='project' AND (lifecycle='active' OR ?) ORDER BY number")
     .all(Number(includeInactive)).map(scopeOf)];
 }
+
+/** The catalog's scopes for these projects alone, inactive ones included. */
+export const catalogScopesOf = (db: DatabaseSync, { ids, global }: Projects): Scope[] => [...global ? [globalScope] : [],
+  ...db.prepare("SELECT id,external_id,title FROM tasks WHERE kind='project' AND external_id IN (SELECT value FROM json_each(?))")
+    .all(JSON.stringify([...ids])).map(scopeOf)];
 
 export const catalogRevision = (db: DatabaseSync, scope: Scope) => Number(db.prepare(
   'SELECT max(seq) AS revision FROM check_catalog_events WHERE project_task_id IS ?').get(scope.uuid)?.revision ?? 0);

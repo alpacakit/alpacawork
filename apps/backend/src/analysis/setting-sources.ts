@@ -10,10 +10,10 @@ import { isRunEnded, type RunConditions, type RunState } from '@alpacawork/contr
 import type { SettingEdit } from '@alpacawork/contract/setting-changes';
 import { TALLY_VERSION } from '../agents/adapters/tally.js';
 import { eventsOfItems, foldChecklist } from '../control/checklist-events.js';
-import { allCatalogProjects, applyCatalogEvent, registeredCheck, type Entry } from '../control/check-catalog-state.js';
+import { applyCatalogEvent, catalogScopesOf, registeredCheck, type Entry } from '../control/check-catalog-state.js';
 import { normalizeHistoryActor, sameCheckContent, type HistoryScope } from '../control/change-history-record.js';
 import { firstActiveModelVersion, modelRuleTitle, readModelVersions } from '../control/model-rules.js';
-import { hasProject, inProjects, projectChain, projectValues, type Projects } from '../control/task-store.js';
+import { inProjects, projectChain, projectValues, type Projects } from '../control/task-store.js';
 import { PERSONAL_SKILL_FOLDERS } from '../installation/agent-skill-links.js';
 import type { FactLaunch, TaskNode, Unit } from './facts.js';
 import { iso } from './rules.js';
@@ -110,6 +110,13 @@ const inPeriods = (column: string) =>
   `EXISTS (SELECT 1 FROM json_each(?) w WHERE ${column}>=w.value->>0 AND ${column}<w.value->>1)`;
 const periodValues = (wanted: Wanted) =>
   JSON.stringify(askedPeriods(wanted).map(period => [iso(period.from), iso(period.to)]));
+/** SQL: the periods of each setting asked, as the table `asked`; binds `askedValues(wanted)`. */
+const ASKED = `WITH asked(setting,since,until) AS MATERIALIZED (SELECT value->>0,value->>1,value->>2 FROM json_each(?))`;
+const askedValues = (wanted: Wanted) => JSON.stringify([...wanted]
+  .flatMap(([setting, periods]) => periods.map(period => [setting, iso(period.from), iso(period.to)])));
+/** SQL: `covers`, for a row not yet read: `column` falls in a period asked of the setting `setting` names. */
+const coversRow = (setting: string, column: string) =>
+  `EXISTS (SELECT 1 FROM asked WHERE asked.setting=${setting} AND ${column}>=asked.since AND ${column}<asked.until)`;
 
 function requestedUnits(read: SettingRead, wanted: Wanted) {
   const periods = askedPeriods(wanted);
@@ -170,8 +177,7 @@ type CheckSetting = SourceTimeline & {
 
 function checkSettings(read: SettingRead) {
   const { db } = read;
-  const scopes = new Map(allCatalogProjects(db, { includeInactive: true })
-    .filter(scope => hasProject(read.reaching, scope.id)).map(scope => [scope.uuid, scope]));
+  const scopes = new Map(catalogScopesOf(db, read.reaching).map(scope => [scope.uuid, scope]));
   const rows = db.prepare(`SELECT seq,project_task_id,entry,kind,definition,at,actor,source_task_id
     FROM check_catalog_events WHERE kind<>'folder'
       AND (project_task_id IS NULL OR project_task_id IN (SELECT value FROM json_each(?))) ORDER BY seq`)
@@ -240,15 +246,13 @@ const checks: SettingSource = {
     return {
       timelines,
       *subjects(wanted) {
-        const named = JSON.stringify([...wanted.keys()]);
-        const added = read.db.prepare(`SELECT e.task_id AS uuid,t.external_id AS task,e.item,e.at,
-            e.detail->>'$.source.check' AS own,e.detail->>'$.source.global.check' AS followed
+        const added = read.db.prepare(`${ASKED}
+          SELECT e.task_id AS uuid,t.external_id AS task,e.item
           FROM checklist_events e JOIN tasks t ON t.id=e.task_id LEFT JOIN tasks p ON p.id=t.project_task_id
-          WHERE e.kind='added' AND ${inPeriods('e.at')} AND ${inProjects('p.external_id')} AND (
-            e.detail->>'$.source.check' IN (SELECT value FROM json_each(?)) OR
-            e.detail->>'$.source.global.check' IN (SELECT value FROM json_each(?)))`)
-          .all(periodValues(wanted), ...projectValues(read.counted), named, named)
-          .filter(row => [row.own, row.followed].some(check => covers(wanted, String(check), Date.parse(String(row.at)))));
+          WHERE e.kind='added' AND ${inProjects('p.external_id')} AND (
+            ${coversRow("e.detail->>'$.source.check'", 'e.at')} OR
+            ${coversRow("e.detail->>'$.source.global.check'", 'e.at')})`)
+          .all(askedValues(wanted), ...projectValues(read.counted));
         const tasks = new Map(added.map(row => [String(row.uuid), String(row.task)]));
         const items = added.map(row => [String(row.uuid), Number(row.item)] as const);
         for (const [uuid, events] of eventsOfItems(read.db, items)) {
@@ -330,13 +334,14 @@ const automations: SettingSource = {
       timelines,
       *subjects(wanted) {
         const asked = new Map([...settings].filter(([, setting]) => wanted.has(setting.target.id)));
-        const live = read.db.prepare(`SELECT r.automation_id AS uuid,r.number,r.activation_revision,r.state,r.at,r.finished_at
+        const byUuid: Wanted = new Map([...asked].map(([uuid, setting]) => [uuid, wanted.get(setting.target.id)!]));
+        const live = read.db.prepare(`${ASKED}
+          SELECT r.automation_id AS uuid,r.number,r.activation_revision,r.state,r.at,r.finished_at
           FROM automation_runs r LEFT JOIN tasks p ON p.id=r.project_task_id
-          WHERE r.automation_id IN (SELECT value FROM json_each(?)) AND r.mode='live' AND r.state<>'skipped'
-            AND ${inPeriods('r.at')} AND ${inProjects('p.external_id')}
+          WHERE r.automation_id IN (SELECT setting FROM asked) AND r.mode='live' AND r.state<>'skipped'
+            AND ${coversRow('r.automation_id', 'r.at')} AND ${inProjects('p.external_id')}
           ORDER BY r.automation_id,r.number`)
-          .all(JSON.stringify([...asked.keys()]), periodValues(wanted), ...projectValues(read.counted))
-          .filter(row => covers(wanted, asked.get(String(row.uuid))!.target.id, Date.parse(String(row.at))));
+          .all(askedValues(byUuid), ...projectValues(read.counted));
         const called = calledRuns(read.db,
           live.map(row => [asked.get(String(row.uuid))!.target.id, Number(row.number)] as const));
         for (const row of live) {
@@ -613,11 +618,10 @@ const modelRules: SettingSource = {
         // A request counts where it was made; a Task moves only within its project.
         const requests = read.db.prepare(`SELECT id,task_id,submitted_at,delivery_state,model_pick FROM requests
           WHERE model_pick IS NOT NULL AND task_id IS NOT NULL AND ${inPeriods('submitted_at')}
-            AND ${inProjects("model_pick->>'$.project'")} ORDER BY submitted_at`)
+            AND model_pick->>'$.key.coordinator' IS NOT 1 AND ${inProjects("model_pick->>'$.project'")} ORDER BY submitted_at`)
           .all(periodValues(wanted), ...projectValues(read.counted)).flatMap(request => {
             const pick = requestModelPickSchema.parse(JSON.parse(String(request.model_pick)));
             const task = String(request.task_id);
-            if (pick.key.coordinator) return [];
             const stages = modelWorkOrderStages(pick.project, pick.key.work, pick.key.target,
               pick.key.work ? parents.get(pick.key.work) ?? null : null).map(stage => stageOf(stage.key));
             const places = chain(pick.project), began = Date.parse(String(request.submitted_at));

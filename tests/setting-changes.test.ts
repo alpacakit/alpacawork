@@ -34,10 +34,10 @@ function subjects(version: string, from: number, count: number, good = count, { 
 
 /** `measureChange` where every Run has its conditions record, unless `unrecorded` says otherwise. */
 const measureAt = (record: SettingRecord, all: readonly Subject[], now: number, unrecorded: (run: string) => boolean = () => false) =>
-  measureChange(record, all, now, unrecorded);
+  measureChange(record, all, now).confirm(unrecorded);
 
 const change = (value: SettingTimeline, id = 'e1') => settingRecords(check, value).find(record => record.points.some(point => point.id === id))!;
-const sides = (measured: ReturnType<typeof measureChange>) => {
+const sides = (measured: ReturnType<typeof measureAt>) => {
   const comparison = measured.comparison;
   assert.ok(comparison.state !== 'none');
   return comparison;

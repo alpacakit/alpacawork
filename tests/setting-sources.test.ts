@@ -53,7 +53,7 @@ function counts(read: SettingRead, kind: SettingKind, name: (ref: any) => string
     records, of,
     change(id: string) {
       const record = records.find(each => each.points.some(point => point.id === id))!;
-      const measured = measureChange(record, of(record.timeline.target.id), NOW, run => !read.conditions(run));
+      const measured = measureChange(record, of(record.timeline.target.id), NOW).confirm(run => !read.conditions(run));
       return { record, comparison: measured.comparison,
         placed: measured.placed.map(each => `${name(each.subject.ref)} ${each.side} ${each.bin}`).sort() };
     },

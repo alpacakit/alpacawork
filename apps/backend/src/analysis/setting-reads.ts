@@ -13,7 +13,7 @@ import { canReadHistoryScope, canReadTask } from '../control/authorize.js';
 import { readStoredChangeReason, type HistoryScope } from '../control/change-history-record.js';
 import { readHistoryChanges } from '../control/change-history.js';
 import { projectOfRun } from '../control/run-list.js';
-import { hasProject, projectsAbove, type Projects } from '../control/task-store.js';
+import { hasProject, inProjects, projectsAbove, projectValues, type Projects } from '../control/task-store.js';
 import { readConditions } from '../runs/conditions.js';
 import { inDays } from './calendar.js';
 import type { FactLaunch, TaskNode, Unit } from './facts.js';
@@ -81,9 +81,10 @@ export async function readSettingChanges(db: DatabaseSync, root: string, caller:
   const read: SettingRead = {
     db, nodes: counted.nodes, units: counted.units, launches: counted.launches, counted: countedOnes,
     reaching: { ids: new Set([...projects, ...project === null ? [] : upFrom(project)]), global: true },
-    automationRuns: () => automationRuns ??= db.prepare(`SELECT ${ownerColumns},record->>'$.started_at' AS started
-        FROM runs WHERE ${NO_REQUEST} AND record->>'$.role'='automation'`).all().filter(isCounted)
-      .map(row => ({ id: `R${row.id}`, started: row.started === null ? null : Date.parse(String(row.started)) })),
+    automationRuns: () => automationRuns ??= db.prepare(`SELECT id,record->>'$.started_at' AS started
+        FROM runs WHERE ${NO_REQUEST} AND record->>'$.role'='automation' AND started IS NOT NULL
+          AND ${inProjects("record->>'$.automation.projectId'")}`).all(...projectValues(countedOnes))
+      .map(row => ({ id: `R${row.id}`, started: Date.parse(String(row.started)) })),
     conditions: id => {
       const run = launched.get(id);
       if (run) return launchConditions(root, run);
@@ -124,8 +125,8 @@ export async function readSettingChanges(db: DatabaseSync, root: string, caller:
     if (slices.due) await slices.pause();
   }
 
-  /** The subjects these changes count, and the conditions of the Runs their counting asks about. */
-  async function subjectsOf(changes: readonly SettingRecord[]) {
+  /** Counts the subjects of these changes, reading what the counted ones ran under one Run at a time. */
+  async function measure(changes: readonly SettingRecord[]) {
     const found: { kind: SettingKind; subject: Subject }[] = [];
     for (const source of sources) {
       const wanted = wantedBy(changes.filter(record => record.rules === source));
@@ -143,18 +144,18 @@ export async function readSettingChanges(db: DatabaseSync, root: string, caller:
       if (list) list.push({ ...subject, runs });
       else bySetting.set(key, [{ ...subject, runs }]);
     }
-    const subjects = (record: SettingRecord) => bySetting.get(`${record.rules.kind}\0${record.timeline.target.id}`) ?? [];
-    // Counting reads a file for each Run it asks about: they are read here first, giving the loop back between them.
-    const asked = new Set<string>();
-    for (const record of changes) measureChange(record, subjects(record), now, run => { asked.add(run); return false; });
-    for (const run of asked) {
-      read.conditions(run);
+    const measured = new Map<SettingRecord, Measured>();
+    for (const record of changes) {
+      const counting = measureChange(record, bySetting.get(`${record.rules.kind}\0${record.timeline.target.id}`) ?? [], now);
+      for (const run of counting.runs) {
+        read.conditions(run);
+        if (slices.due) await slices.pause();
+      }
+      measured.set(record, counting.confirm(run => !read.conditions(run)));
       if (slices.due) await slices.pause();
     }
-    return subjects;
+    return (record: SettingRecord) => measured.get(record)!;
   }
-  const measure = (record: SettingRecord, subjects: readonly Subject[]) =>
-    measureChange(record, subjects, now, run => !read.conditions(run));
 
   const related = (a: string | null, b: string | null) => a === null || b === null || a === b ||
     upFrom(a).includes(b) || upFrom(b).includes(a);
@@ -176,15 +177,17 @@ export async function readSettingChanges(db: DatabaseSync, root: string, caller:
       })));
     return edits;
   };
+  /** What a change says whatever its subjects. */
+  const factsOf = (record: SettingRecord) => ({
+    id: record.id, kind: record.rules.kind, target: record.timeline.target, firstAt: iso(record.h1), lastAt: iso(record.h2),
+    edits: editsOf(record), measure: record.rules.measure, basis: record.rules.basis,
+  });
   const changeOf = (record: SettingRecord, measured: Measured) => {
     const others = otherChanges(record, measured.comparison, records, related);
     const byKind: Partial<Record<SettingKind, number>> = {};
     for (const other of others) byKind[other.record.rules.kind] = (byKind[other.record.rules.kind] ?? 0) + 1;
     const change: SettingChange = {
-      id: record.id, kind: record.rules.kind, target: record.timeline.target, firstAt: iso(record.h1), lastAt: iso(record.h2),
-      edits: editsOf(record),
-      measure: record.rules.measure, basis: record.rules.basis, during: measured.during, comparison: measured.comparison,
-      others: { total: others.length, byKind },
+      ...factsOf(record), during: measured.during, comparison: measured.comparison, others: { total: others.length, byKind },
     };
     return { change, others };
   };
@@ -194,11 +197,12 @@ export async function readSettingChanges(db: DatabaseSync, root: string, caller:
     for (const source of settingSources) await open(source);
     const record = records.find(each => each.points.some(point => point.id === input.change));
     if (!record) throw new Problem(PROBLEM_CODE.notFound, 'Setting change does not exist');
-    const measured = measure(record, (await subjectsOf([record]))(record));
+    const measured = (await measure([record]))(record);
     const { change, others } = changeOf(record, measured);
     const rows = measured.placed.sort((a, b) => a.subject.began - b.subject.began).map(({ subject, side, bin }) => ({
-      ref: subject.ref, runs: subject.runs, began: iso(subject.began), settled: subject.settled === null ? null : iso(subject.settled),
-      side, bin, positive: bin === 'counted' ? subject.positive : null,
+      ref: subject.ref, runs: [...subject.runs].sort((a, b) => runNumber(a) - runNumber(b)), began: iso(subject.began),
+      settled: subject.settled === null ? null : iso(subject.settled), side, bin,
+      positive: bin === 'counted' ? subject.positive : null,
     }));
     const page = pageOf(rows, ['setting-change', record.id, project, scope], input.cursor, input.limit ?? 100,
       { fits: pageBytes(row => row) });
@@ -223,14 +227,15 @@ export async function readSettingChanges(db: DatabaseSync, root: string, caller:
   const selection = ['setting-changes', project, scope, head.timeZone, head.period, input.kind ?? null, listed.map(record => record.id)];
   const limit = input.limit ?? 50;
   // Subjects are read for the page's changes alone. A change takes hardly more bytes with its subjects counted than
-  // with none, so the page is first measured with none.
-  const candidates = pageOf(listed, selection, input.cursor, limit,
-    { fits: pageBytes(record => changeOf(record, measure(record, [])).change) }).rows;
-  const subjects = await subjectsOf(candidates);
+  // with none, so the page is first sized with none.
+  const sized = (record: SettingRecord) =>
+    ({ ...factsOf(record), during: 0, comparison: measureChange(record, [], now).comparison });
+  const candidates = pageOf(listed, selection, input.cursor, limit, { fits: pageBytes(sized) }).rows;
+  const measured = await measure(candidates);
   const made = new Map<SettingRecord, SettingChange>();
   const changeFor = (record: SettingRecord) => {
     let change = made.get(record);
-    if (!change) made.set(record, change = changeOf(record, measure(record, subjects(record))).change);
+    if (!change) made.set(record, change = changeOf(record, measured(record)).change);
     return change;
   };
   const page = pageOf(listed, selection, input.cursor, candidates.length, { fits: pageBytes(changeFor) });

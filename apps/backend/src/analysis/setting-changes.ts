@@ -66,8 +66,10 @@ export type Subject = {
   version: { state: 'known'; id: string | null } | { state: 'mixed' | 'unreadable' | 'bypassed' };
 };
 
-/** One change: the rows of the list. */
-export type SettingRecord = {
+/** One change: the rows of the list. `frame` is what its sides can be, whatever the time and the subjects. */
+export type SettingRecord = ChangeEdits & { frame: ReturnType<typeof limitOf> & ReturnType<typeof sidesOf> };
+/** A change as its edits make it. */
+type ChangeEdits = {
   rules: SettingKindRules;
   timeline: SettingTimeline;
   /** The first edit that changed the version in effect. */
@@ -78,14 +80,35 @@ export type SettingRecord = {
   points: (SettingPoint & { effective: boolean })[];
 };
 
+/** The longest the sides of a change can be, and what ends them there. */
+function limitOf({ timeline, h1, h2 }: ChangeEdits): Pick<SettingWindow, 'maxMs' | 'limitedBy'> {
+  const previous = timeline.spans.filter(span => span.from < h1).at(-1), next = timeline.spans.find(span => span.from > h2);
+  const limits: [number, SettingWindow['limitedBy']][] = [[WINDOW_MS, 'seven-days']];
+  if (previous) limits.push([h1 - previous.from, 'previous-version']);
+  else if (timeline.recordedFrom !== null) limits.push([h1 - timeline.recordedFrom, 'record-start']);
+  if (next) limits.push([next.from - h2, next.cause.by === 'edit' ? 'next-edit' : next.cause.by]);
+  const [maxMs, limitedBy] = limits.reduce((shortest, limit) => limit[0] < shortest[0] ? limit : shortest);
+  return { maxMs, limitedBy };
+}
+
+/** The versions a change went between, why nothing is compared, and which of its two sides count subjects. */
+function sidesOf({ rules, timeline, row, h1, h2 }: ChangeEdits) {
+  const earlier = versionAt(timeline, h1, true), later = versionAt(timeline, h2);
+  const undone = row !== 'changed' ? row : earlier.content === later.content ? 'reverted' as const : null;
+  // Where subjects exist only while the setting does, a first or removed version has one side and nothing to compare.
+  const lone = undone || rules.countsWithoutVersion ? null
+    : earlier.version === null ? 'new' as const : later.version === null ? 'removed' as const : null;
+  return { earlier, later, undone, lone, before: !undone && lone !== 'new', after: !undone && lone !== 'removed' };
+}
+
 /** Splits one setting's edits into its changes. */
 export function settingRecords(rules: SettingKindRules, timeline: SettingTimeline): SettingRecord[] {
   const boundaries = new Set(timeline.spans.flatMap(span => span.cause.by === 'edit' ? [span.cause.edit] : []));
   const points = [...timeline.edits].sort((a, b) => a.at - b.at).map(point => ({ ...point, effective: boundaries.has(point.id) }));
-  const single = (point: (typeof points)[number], row: SettingRecord['row']): SettingRecord =>
+  const single = (point: (typeof points)[number], row: ChangeEdits['row']): ChangeEdits =>
     ({ rules, timeline, id: point.id, row, h1: point.at, h2: point.at, points: [point] });
-  const records: SettingRecord[] = [];
-  let group: SettingRecord | null = null, pending: typeof points = [];
+  const records: ChangeEdits[] = [];
+  let group: ChangeEdits | null = null, pending: typeof points = [];
   for (const point of points) {
     if (!point.supported) records.push(single(point, 'unsupported'));
     else if (!point.effective) pending.push(point);
@@ -97,7 +120,8 @@ export function settingRecords(rules: SettingKindRules, timeline: SettingTimelin
       pending = [];
     }
   }
-  return [...records, ...pending.map(point => single(point, 'not-live'))];
+  return [...records, ...pending.map(point => single(point, 'not-live'))]
+    .map(record => ({ ...record, frame: { ...limitOf(record), ...sidesOf(record) } }));
 }
 
 type Version = { version: string | null; content: string | null };
@@ -109,27 +133,6 @@ export function versionAt(timeline: SettingTimeline, at: number, before = false)
     found = span;
   }
   return found;
-}
-
-/** The longest the sides of a change can be, and what ends them there. */
-function limitOf({ timeline, h1, h2 }: SettingRecord): Pick<SettingWindow, 'maxMs' | 'limitedBy'> {
-  const previous = timeline.spans.filter(span => span.from < h1).at(-1), next = timeline.spans.find(span => span.from > h2);
-  const limits: [number, SettingWindow['limitedBy']][] = [[WINDOW_MS, 'seven-days']];
-  if (previous) limits.push([h1 - previous.from, 'previous-version']);
-  else if (timeline.recordedFrom !== null) limits.push([h1 - timeline.recordedFrom, 'record-start']);
-  if (next) limits.push([next.from - h2, next.cause.by === 'edit' ? 'next-edit' : next.cause.by]);
-  const [maxMs, limitedBy] = limits.reduce((shortest, limit) => limit[0] < shortest[0] ? limit : shortest);
-  return { maxMs, limitedBy };
-}
-
-/** The versions a change went between, why nothing is compared, and which of its two sides count subjects. */
-function sidesOf({ rules, timeline, row, h1, h2 }: SettingRecord) {
-  const earlier = versionAt(timeline, h1, true), later = versionAt(timeline, h2);
-  const undone = row !== 'changed' ? row : earlier.content === later.content ? 'reverted' as const : null;
-  // Where subjects exist only while the setting does, a first or removed version has one side and nothing to compare.
-  const lone = undone || rules.countsWithoutVersion ? null
-    : earlier.version === null ? 'new' as const : later.version === null ? 'removed' as const : null;
-  return { earlier, later, undone, lone, before: !undone && lone !== 'new', after: !undone && lone !== 'removed' };
 }
 
 export type Period = { from: number; to: number };
@@ -153,7 +156,7 @@ export function wantedBy(records: readonly SettingRecord[]): Wanted {
   for (const record of records) {
     // A save not yet in effect and one that tells no version count no subject.
     if (record.row !== 'changed') continue;
-    const { maxMs } = limitOf(record), { before, after } = sidesOf(record);
+    const { maxMs, before, after } = record.frame;
     const period = { from: record.h1 - (before ? maxMs : 0), to: record.h2 + (after ? maxMs : 0) };
     if (period.from === period.to) continue;
     const list = periods.get(record.timeline.target.id);
@@ -165,7 +168,7 @@ export function wantedBy(records: readonly SettingRecord[]): Wanted {
 
 /** How long the two sides are now, and how long they can grow. */
 function windowOf(record: SettingRecord, now: number): { window: SettingWindow; length: number } {
-  const { maxMs, limitedBy } = limitOf(record);
+  const { maxMs, limitedBy } = record.frame;
   const length = Math.max(0, Math.min(maxMs, now - record.h2));
   return { window: { maxMs, limitedBy, closed: length === maxMs && now - record.h1 >= GROUP_MS }, length };
 }
@@ -196,23 +199,41 @@ export function fisherP(a: number, n: number, b: number, m: number): number {
 export type Placed = { subject: Subject; side: SettingSubject['side']; bin: Bin | null };
 export type Measured = { during: number; comparison: SettingComparison; placed: Placed[] };
 
-/**
- * The sides of one change. `subjects` are those of its setting that began in the periods `wantedBy` names, at least;
- * `unrecorded` tells whether a Run lacks its conditions record, and is asked only of counted subjects.
- */
-export function measureChange(record: SettingRecord, subjects: readonly Subject[], now: number,
-  unrecorded: (run: string) => boolean): Measured {
+/** One change's subjects placed and counted, before what its counted ones ran under is confirmed. */
+export type Counting = {
+  /** The comparison of these subjects, its sides' `unconfirmed` still to be filled. */
+  comparison: SettingComparison;
+  /** The Runs behind the counted subjects: what `confirm` asks about. */
+  runs: readonly string[];
+  /** Fills each side's `unconfirmed`; `unrecorded` tells whether a Run lacks its conditions record. */
+  confirm(unrecorded: (run: string) => boolean): Measured;
+};
+
+/** The sides of one change. `subjects` are those of its setting that began in the periods `wantedBy` names, at least. */
+export function measureChange(record: SettingRecord, subjects: readonly Subject[], now: number): Counting {
   const { h1, h2 } = record;
   const begun = subjects.filter(subject => subject.began < now).sort((a, b) => a.began - b.began);
   const during: Placed[] = begun.filter(subject => subject.began >= h1 && subject.began < h2)
     .map(subject => ({ subject, side: 'during', bin: null }));
-  const { earlier, later, undone, lone } = sidesOf(record);
-  if (undone) return { during: during.length, comparison: { state: 'none', cause: undone }, placed: during };
-  const { window, length } = windowOf(record, now);
+  const { earlier, later, undone, lone } = record.frame;
   const placed: Placed[] = [...during];
+  /** Each side with the Runs of its counted subjects, those without any left out. */
+  const toConfirm: { side: SettingSide; runsOf: string[][] }[] = [];
+  const counting = (comparison: SettingComparison): Counting => ({
+    comparison,
+    runs: toConfirm.flatMap(each => each.runsOf.flat()),
+    confirm(unrecorded) {
+      for (const { side, runsOf } of toConfirm)
+        side.unconfirmed = runsOf.length ? runsOf.filter(runs => runs.some(unrecorded)).length : null;
+      return { during: during.length, comparison, placed };
+    },
+  });
+  if (undone) return counting({ state: 'none', cause: undone });
+  const { window, length } = windowOf(record, now);
   const side = (name: 'before' | 'after', from: number, to: number, expected: string | null): SettingSide => {
     const counts: Record<Bin, number> = { counted: 0, open: 0, straddled: 0, unresolved: 0, noResult: 0, bypassed: 0 };
-    let positive = 0, withRuns = 0, unconfirmed = 0;
+    let positive = 0;
+    const runsOf: string[][] = [];
     for (const subject of begun) {
       if (subject.began < from || subject.began >= to) continue;
       const bin = binOf(subject, expected, to, now);
@@ -220,37 +241,36 @@ export function measureChange(record: SettingRecord, subjects: readonly Subject[
       placed.push({ subject, side: name, bin });
       if (bin !== 'counted') continue;
       if (subject.positive) positive++;
-      if (!subject.runs.length) continue;
-      withRuns++;
-      if (subject.runs.some(unrecorded)) unconfirmed++;
+      if (subject.runs.length) runsOf.push(subject.runs);
     }
-    return { from: iso(from), to: iso(to), ...counts, positive, share: shareOf(positive, counts.counted),
-      unconfirmed: withRuns ? unconfirmed : null };
+    const counted: SettingSide = { from: iso(from), to: iso(to), ...counts, positive, share: shareOf(positive, counts.counted),
+      unconfirmed: null };
+    toConfirm.push({ side: counted, runsOf });
+    return counted;
   };
   const sideBefore = () => side('before', h1 - length, h1, earlier.version);
   const sideAfter = () => side('after', h2, h2 + length, later.version);
-  const measured = (comparison: SettingComparison): Measured => ({ during: during.length, comparison, placed });
-  if (lone === 'new') return measured({ state: 'none', cause: lone, window, before: null, after: sideAfter() });
-  if (lone === 'removed') return measured({ state: 'none', cause: lone, window, before: sideBefore(), after: null });
+  if (lone === 'new') return counting({ state: 'none', cause: lone, window, before: null, after: sideAfter() });
+  if (lone === 'removed') return counting({ state: 'none', cause: lone, window, before: sideBefore(), after: null });
   const before = sideBefore(), after = sideAfter(), sides = { window, before, after };
 
   if (before.counted >= SHARE_MINIMUM && after.counted >= SHARE_MINIMUM) {
     const differs = fisherP(before.positive, before.counted, after.positive, after.counted) < ALPHA;
     const rise = after.positive / after.counted - before.positive / before.counted;
-    return measured({ state: 'compared', difference: !differs ? 'unclear' : rise > 0 ? 'higher' : 'lower', ...sides });
+    return counting({ state: 'compared', difference: !differs ? 'unclear' : rise > 0 ? 'higher' : 'lower', ...sides });
   }
   // The counted subjects the side before would hold at its longest, newest first.
   const reachable = begun.filter(subject => subject.began >= h1 - window.maxMs && subject.began < h1 &&
     binOf(subject, earlier.version, h1, now) === 'counted').map(subject => subject.began).reverse();
-  if (reachable.length < SHARE_MINIMUM) return measured({ state: 'few', cause: 'before-short', ...sides });
-  if (length >= window.maxMs) return measured({ state: 'few', cause: 'after-short', ...sides });
+  if (reachable.length < SHARE_MINIMUM) return counting({ state: 'few', cause: 'before-short', ...sides });
+  if (length >= window.maxMs) return counting({ state: 'few', cause: 'after-short', ...sides });
   // How often one is counted: after at its pace so far; until it counts one, at the pace of the side before at its longest.
   const every = after.counted ? length / after.counted : window.maxMs / reachable.length;
   // The length at which each side holds enough: before from its records, after at that pace.
   const needed = Math.max(h1 - reachable[SHARE_MINIMUM - 1]!, SHARE_MINIMUM * every);
   // Nothing counted after, though the pace before would have filled that side by now: that pace does not hold.
   const missed = !after.counted && length >= SHARE_MINIMUM * every;
-  return measured(needed <= window.maxMs && !missed
+  return counting(needed <= window.maxMs && !missed
     ? { state: 'few', cause: 'waiting', readyInMs: Math.max(0, Math.round(needed - length)), ...sides }
     : { state: 'few', cause: 'slow', ...sides });
 }
