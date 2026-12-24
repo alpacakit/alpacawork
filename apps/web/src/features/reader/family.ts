@@ -44,10 +44,11 @@ export const FAMILY_INDENT_CAP = 3;
 
 /**
  * What the tree remembers of a family while the page lives, by its root: branches the person opened or folded
- * (`folds`), levels shown whole (`more`), its scroll position, and the task that was being read when it was last
- * shown (`at`). Opening and folding are the person's; the reader's own history keeps its own scroll.
+ * (`folds`), levels shown whole (`more`), its scroll position, the task that was being read when it was last
+ * shown (`at`), and whether the Overview shows the tree rather than its summary (`whole`). Opening and folding are the
+ * person's; the reader's own history keeps its own scroll.
  */
-export type FamilyShape = { folds: Map<string, boolean>; more: Set<string>; position: { scroll: number }; at: string | null };
+export type FamilyShape = { folds: Map<string, boolean>; more: Set<string>; position: { scroll: number }; at: string | null; whole: boolean };
 const shapes = new Map<string, FamilyShape>();
 const positions = new Map<string, { scroll: number }>();
 function familyPosition(root: string) {
@@ -57,7 +58,7 @@ function familyPosition(root: string) {
 }
 export function familyShape(root: string): FamilyShape {
   let shape = shapes.get(root);
-  if (!shape) shapes.set(root, shape = { folds: new Map(), more: new Set(), position: familyPosition(root), at: null });
+  if (!shape) shapes.set(root, shape = { folds: new Map(), more: new Set(), position: familyPosition(root), at: null, whole: false });
   return shape;
 }
 /** Tests start from no memory. */

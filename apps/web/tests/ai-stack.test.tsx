@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { AiStack } from '../src/features/panels/AiStack';
 import { readAgentsDraft } from '../src/features/panels/agent-settings-draft';
-import { landing } from '../src/features/panels/row-drag';
+import { landing } from '../src/lib/row-drag';
 import { readStack, stackIssues, writeStack, type StackRowDraft } from '../src/features/panels/ai-stack-draft';
 beforeAll(async () => { startI18n(); await i18n.changeLanguage('en'); });
 afterEach(cleanup);
@@ -62,4 +62,6 @@ test('a dragged row lands past each row whose middle it has crossed, whatever th
   const rows = [{ top: 0, height: 40 }, { top: 40, height: 100 }, { top: 140, height: 40 }];
   expect([0, 49, 51, 119, 121].map(dy => landing(rows, 0, dy))).toEqual([0, 0, 1, 1, 2]);
   expect([-49, -51, -119, -121].map(dy => landing(rows, 2, dy))).toEqual([2, 1, 1, 0]);
+  // Taller than those after it, it still reaches the end.
+  expect(landing([{ top: 0, height: 300 }, { top: 300, height: 100 }, { top: 400, height: 40 }], 0, 140)).toBe(2);
 });

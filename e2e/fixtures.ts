@@ -189,14 +189,14 @@ export async function openAbout(reader: Locator) {
     if (await reader.locator("[data-phone-switch]").count()) {
       const details = reader.locator("[data-phone-switch]");
       if (await details.getAttribute("aria-current") !== "page") await details.click();
-      await reader.locator('[data-inbox-widget="context"]').click();
+      await reader.locator('[data-widget-open="context"]').click();
     } else if (await page.locator("[data-inbox-right]").count()) {
-      const widget = page.locator('[data-inbox-widget="context"]');
+      const widget = page.locator('[data-widget-open="context"]');
       if (!await widget.isVisible()) await page.locator("[data-inbox-right]").hover();
       await widget.click();
     } else {
       await reader.locator("[data-reader-overview-button]").click();
-      await page.locator('[data-desk-body] [data-inbox-widget="context"]').click();
+      await page.locator('[data-desk-body] [data-widget-open="context"]').click();
     }
   }
   await expect(about).toBeVisible();
