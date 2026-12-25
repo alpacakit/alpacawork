@@ -153,7 +153,8 @@ test('numeric phase/resource details are capped, private URLs discarded, and the
   expect(options).toContainEqual({ type: 'event', buffered: true, durationThreshold: 16 });
   receive.get('event')!({ getEntries: () => Array.from({ length: MAX_DETAIL_ENTRIES + 1 }, () => ({ startTime: 10, duration: 96, processingStart: 30, processingEnd: 70, name: 'PRIVATE', target: document.body })) });
   receive.get('long-animation-frame')!({ getEntries: () => [{ startTime: 10, duration: 100, blockingDuration: 20, renderStart: 60, styleAndLayoutStart: 80, scripts: [{ sourceURL: 'PRIVATE' }] }] });
-  receive.get('resource')!({ getEntries: () => ['/api/task/PRIVATE?secret=PRIVATE', '/assets/PRIVATE.js', '/api/events', '/PRIVATE'].map(path => ({ name: new URL(path, location.href).href, duration: 50, transferSize: 100, requestStart: 10, responseStart: 25, initiatorType: 'fetch' })) });
+  receive.get('resource')!({ getEntries: () => ['/api/task/PRIVATE?secret=PRIVATE', '/assets/PRIVATE.js', '/api/events', '/PRIVATE'].map(path => ({ name: new URL(path, location.href).href, duration: 50, transferSize: 100, requestStart: 10, responseStart: 25, initiatorType: 'fetch',
+    serverTiming: path.startsWith('/api/task') ? [{ name: 'app', duration: 9 }] : [] })) });
   document.body.innerHTML = '<button data-list-next="PRIVATE">PRIVATE</button><li data-row="PRIVATE"></li><li data-report-key="PRIVATE"></li><button data-report-key="PRIVATE">image</button>';
   document.dispatchEvent(new Event('scroll'));
   for (let n = 0; n < MAX_CONTEXT_EVENTS; n++) document.querySelector('button')!.click();
@@ -162,7 +163,8 @@ test('numeric phase/resource details are capped, private URLs discarded, and the
   expect(readSample(sample)).toBeDefined();
   expect(sample.details.input).toEqual({ count: 500, dropped: 1, inputDelayMs: 10000, maxInputDelayMs: 20, processingMs: 20000, presentationMs: 18000, durationMs: 48000, maxDurationMs: 96 });
   expect(sample.details.render).toEqual({ count: 1, dropped: 0, preRenderMs: 50, renderMs: 50, styleLayoutMs: 30 });
-  for (const row of Object.values(sample.details.resources) as any[]) expect(row).toEqual({ count: 1, durationMs: 50, maxDurationMs: 50, ttfbCount: 1, ttfbMs: 15, transferBytes: 100, dropped: 0 });
+  for (const [category, row] of Object.entries(sample.details.resources))
+    expect(row).toEqual({ count: 1, durationMs: 50, maxDurationMs: 50, ttfbCount: 1, ttfbMs: 15, serverMs: category === 'api' ? 9 : 0, transferBytes: 100, dropped: 0 });
   expect(sample.details.dom).toMatchObject({ rows: 1, reports: 1 });
   expect(sample.context.events.at(-1).kind).toBe('intent-task-next'); expect(sample.context.dropped).toBe(1);
   expect(JSON.stringify(sample)).not.toContain('PRIVATE');

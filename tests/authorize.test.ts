@@ -177,6 +177,7 @@ const cases: { act: Act; action: Action; task: TaskFacts | null; allow: readonly
   { act: 'checklist.result', action: { name: 'checklist.result' }, task: child(), allow: ['own', 'worker'] },
   { act: 'check.register', action: { name: 'check.register' }, task: project, allow: ['own', 'parent', 'sibling', ...proxies] },
   ...(['check.manage', 'model.rules.write', 'policy.set'] as const).map(act => ({ act, action: { name: act }, task: null, allow: proxies })),
+  { act: 'host.history', action: { name: 'host.history' }, task: null, allow: everyone },
   ...(['snippet.list', 'snippet.add'] as const)
     .map(act => ({ act, action: { name: act }, task: null, allow: everyone.filter(who => who !== 'heldParent') })),
   ...(['automation.types', 'automation.pull', 'automation.versions', 'automation.get', 'automation.list',

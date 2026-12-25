@@ -1,10 +1,20 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { join } from 'node:path';
-import { ENDPOINT, MAX_REQUEST_BYTES, readSample } from './protocol.ts';
+import { screenSamplesDirectory } from '../host/screen-samples.ts';
+import { ENDPOINT, MAX_REQUEST_BYTES, SERVER_TIMING, readSample } from './protocol.ts';
 import { performanceWriter } from './writer.ts';
 
 export function createWorkspacePerformanceReceiver(root: string, buildId: string) {
-  return createPerformanceReceiver(join(root, '.alpacawork/diagnostics/performance'), buildId, console.warn);
+  return createPerformanceReceiver(screenSamplesDirectory(root), buildId, console.warn);
+}
+
+/** The time an API answer took here, for the page's own measurement of it; what is left of its wait is outside this handler. */
+function timeAnswer(req: IncomingMessage, res: ServerResponse) {
+  if (!req.url?.startsWith('/api/')) return;
+  const began = performance.now(), writeHead = res.writeHead;
+  res.writeHead = function (this: ServerResponse, ...head: unknown[]) {
+    res.setHeader('Server-Timing', `${SERVER_TIMING};dur=${(performance.now() - began).toFixed(1)}`);
+    return Reflect.apply(writeHead, res, head) as ServerResponse;
+  } as typeof writeHead;
 }
 
 /** Shared by the built server and Vite. The adapter supplies its validated exact origin. */
@@ -14,7 +24,7 @@ export function createPerformanceReceiver(directory: string, buildId: string, wa
   const bodies = new Set<() => void>();
   return {
     handle(req: IncomingMessage, res: ServerResponse, origin: string): boolean {
-      if (req.url?.split('?')[0] !== ENDPOINT) return false;
+      if (req.url?.split('?')[0] !== ENDPOINT) { timeAnswer(req, res); return false; }
       const reject = (status: number) => { res.writeHead(status, { Connection: 'close' }); res.end(); req.resume(); };
       if (req.method !== 'POST') { reject(405); return true; }
       if (!req.headers.origin || req.headers.origin !== origin) { reject(403); return true; }

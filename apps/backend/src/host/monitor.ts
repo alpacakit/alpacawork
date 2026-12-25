@@ -148,6 +148,11 @@ export class HostMonitor {
     return { from, to, minutes: this.read(store => store.minutes(from, to)) ?? [] };
   }
 
+  /** The minute values of [from, to]; null without a record. The minute under way is not in it yet. */
+  minutesBetween(from: number, to: number): MinuteRow[] | null {
+    return this.source.supported ? this.read(store => store.minutes(from, to)) : null;
+  }
+
   close(): void {
     clearInterval(this.timer);
     this.timer = undefined;

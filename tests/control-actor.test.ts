@@ -425,6 +425,8 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'settings.read', call: get('/api/commands/settings/get'), allow: everyone, note: 'a Run gets only the settings a project can decide' },
     { act: 'settings.set', call: post('/api/commands/settings/set', { key: 'theme', value: 'dark', expectedRevision: STALE }),
       allow: proxies },
+    { act: 'host.history', call: get('/api/commands/host/history?from=2026-01-01T09:00:00Z&to=2026-01-01T09:10:00Z'), allow: everyone,
+      note: 'measurements that name no task' },
     { act: 'snippet.list', call: get('/api/commands/snippet/list'), allow: everyone.filter(who => who !== 'H'), note: 'the person\'s own snippets' },
     { act: 'snippet.read', call: get('/api/commands/snippet/get'), allow: proxies, note: 'full snippet text' },
     { act: 'snippet.add', call: post('/api/commands/snippet/set', { key: 'k', text: 'x', expectedRevision: STALE }),

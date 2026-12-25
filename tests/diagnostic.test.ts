@@ -6,12 +6,13 @@ import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync, statSync, 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createPerformanceReceiver } from '../apps/backend/src/diagnostics/receiver.ts';
+import { readScreenSamples, screenSampleFiles, screenSamplesDirectory } from '../apps/backend/src/host/screen-samples.ts';
 import { emptyLifecycle, emptyDetails, emptyMetrics, MAX_LOG_BYTES, MAX_REQUEST_BYTES, ENDPOINT, readSample, MAX_CONTEXT_EVENTS, MAX_DETAIL_ENTRIES, INPUT_KEYS, RENDER_KEYS, RESOURCE_KEYS, RESOURCE_CATEGORIES, LIFECYCLE_TIMES, RETURN_TRIGGERS, SCREENS, zeroes } from '../apps/backend/src/diagnostics/protocol.ts';
 import { releaseKind } from '@alpacawork/backend/test-dist/release/layout.js';
 
 const buildId = 'a'.repeat(40) + '-diagnostic';
 const sample = () => ({ buildId, tab: 'test', sinceMs: 5000,
-  details: { ...emptyDetails(), resources: Object.fromEntries(['api', 'asset', 'stream', 'other'].map(key => [key, { count: 0, durationMs: 0, maxDurationMs: 0, ttfbCount: 0, ttfbMs: 0, transferBytes: 0, dropped: 0 }])) }, lifecycle: emptyLifecycle(), context: { atStart: ['unknown'], atSample: ['list'], events: [], dropped: 0 }, metrics: { ...emptyMetrics(), componentRenders: null, reactRenderMs: null }, components: [],
+  details: { ...emptyDetails(), resources: Object.fromEntries(['api', 'asset', 'stream', 'other'].map(key => [key, { count: 0, durationMs: 0, maxDurationMs: 0, ttfbCount: 0, ttfbMs: 0, serverMs: 0, transferBytes: 0, dropped: 0 }])) }, lifecycle: emptyLifecycle(), context: { atStart: ['unknown'], atSample: ['list'], events: [], dropped: 0 }, metrics: { ...emptyMetrics(), componentRenders: null, reactRenderMs: null }, components: [],
   supported: { reactCommits: true, reactRender: false, componentNames: false, longtask: true, longFrame: false, resource: true, heap: false, eventTiming: false, renderPhases: false } });
 
 test('context boundary rejects unknown enums, invalid times, counts and oversized lists; strips arbitrary fields', () => {
@@ -86,6 +87,7 @@ test('receiver allowlist, identity, bounded rotation, permissions and isolated s
   const server = createServer((req, res) => {
     const origin = `http://${req.headers.host}`;
     if (receiver.handle(req, res, origin)) return;
+    if (req.url === '/api/slow') { setTimeout(() => res.writeHead(200, { 'Content-Type': 'text/plain' }).end(), 60); return; }
     res.end('normal API');
   }).listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -103,9 +105,28 @@ test('receiver allowlist, identity, bounded rotation, permissions and isolated s
   assert.equal(statSync(current).mode & 0o777, 0o600); assert.equal(statSync(directory).mode & 0o777, 0o700);
   writeFileSync(current, ' '.repeat(MAX_LOG_BYTES)); assert.equal((await send(sample())).status, 204);
   assert.equal(statSync(previous).size, MAX_LOG_BYTES); assert.ok(statSync(current).size < MAX_LOG_BYTES);
+  const answer = await fetch(origin + '/api/slow');
+  assert.equal(answer.headers.get('content-type'), 'text/plain');
+  assert.ok(Number(/^app;dur=([\d.]+)$/.exec(answer.headers.get('server-timing') ?? '')?.[1]) >= 50);
   rmSync(current); mkdirSync(current);
   assert.equal((await send(sample())).status, 503); assert.equal((await send(sample())).status, 503);
   assert.equal(warnings.length, 1); assert.equal(await (await fetch(origin + '/api')).text(), 'normal API');
+});
+
+test('recorded samples are read back by time across both files, with what is no longer kept or readable told', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'alpacawork-diagnostic-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const minute = (n: number) => Date.UTC(2026, 0, 1, 9, n), line = (n: number) => JSON.stringify({ at: new Date(minute(n)).toISOString(), n }) + '\n';
+  const read = async (from: number, to: number) => {
+    const { samples, ...rest } = await readScreenSamples(root, minute(from), minute(to));
+    return { ...rest, minutes: samples.map(sample => sample.n) };
+  };
+  assert.deepEqual(await read(0, 9), { oldestAt: null, unreadable: 0, minutes: [] });
+  const files = screenSampleFiles(screenSamplesDirectory(root));
+  mkdirSync(screenSamplesDirectory(root), { recursive: true });
+  writeFileSync(files.previous, line(1) + line(2) + line(3));
+  writeFileSync(files.current, line(4) + '{"at":"2026-01-01T09:0\n' + line(5));
+  assert.deepEqual(await read(2, 4), { oldestAt: new Date(minute(1)).toISOString(), unreadable: 1, minutes: [2, 3, 4] });
 });
 
 test('incomplete bodies have a deadline and finite admission', async t => {

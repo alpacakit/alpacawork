@@ -1,13 +1,13 @@
 import { constants } from 'node:fs';
 import { stat, mkdir, open, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
 import { platform } from '@alpacawork/core';
+import { screenSampleFiles } from '../host/screen-samples.ts';
 import { MAX_LOG_BYTES } from './protocol.ts';
 
 /** One serial writer, bounded admission. A line lost to a storage fault is not retried; the next one is. */
 export function performanceWriter(directory: string, warn: (message: string) => void) {
   let tail = Promise.resolve(), pending = 0, failed = false;
-  const current = join(directory, 'current.jsonl'), previous = join(directory, 'previous.jsonl');
+  const { current, previous } = screenSampleFiles(directory);
   async function fileSize(path: string) {
     try { return (await stat(path)).size; }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0; throw error; }

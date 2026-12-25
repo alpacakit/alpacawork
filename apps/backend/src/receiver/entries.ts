@@ -20,6 +20,7 @@ import { addedByAi } from '../control/added-by-ai.js';
 import { SCREEN, authorizeRead, foldersNode, initNode, readControl, requireActor, requireAdmin, requireCaller, requireRoot, taskCommands, checklistCommands, withAct, withRequestLimit,
   type JsonCommandName, type ServerCommand, type Context as TaskContext } from '../entries.js';
 import { type HostMonitor } from '../host/monitor.js';
+import { readScreenSamples } from '../host/screen-samples.js';
 import type { AgentLimitsMonitor } from '../agents/limits.js';
 import { maintenance } from '../maintenance.js';
 import { ProjectedPages } from './index-pages.js';
@@ -64,6 +65,8 @@ export interface Context extends TaskContext, ProjectedReadContext {
   desktopPushToken?: string;
   presence?: Presence;
   host?: HostMonitor;
+  /** This release records the performance of its screens. */
+  screenRecording?: boolean;
   limits?: AgentLimitsMonitor;
   presenceChanged?: () => void;
   presenceSettings?: () => ReturnType<ReturnType<typeof createPersonSettings>['values']>;
@@ -510,6 +513,15 @@ const implementations = {
   'scoped-settings/set': {
     act: input => ({ action: scopedSettingsWriteAction(input.values), task: input.project ?? null }),
     run: (root, input, context) => saveScopedSettings(root, context, input),
+  },
+  'host/history': {
+    run: async (root, input, context) => {
+      authorizeRead(root, context, { name: 'host.history' }, null);
+      const from = Date.parse(input.from), to = Date.parse(input.to);
+      return { from: input.from, to: input.to,
+        minutes: requireHost(context).minutesBetween(from, to)?.map(row => ({ ...row, at: new Date(row.at).toISOString() })) ?? null,
+        screen: { recording: context.screenRecording === true, ...await readScreenSamples(root, from, to) } };
+    },
   },
   'snippet/list': {
     run: (root, input, context) => {

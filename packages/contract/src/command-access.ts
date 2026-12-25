@@ -136,6 +136,8 @@ export type Action =
   | { name: 'scoped-settings.read' | 'scoped-settings.set' | 'scoped-settings.set.person' }
   /** snippet list, get, set and delete: the texts the person calls in the input. */
   | { name: 'snippet.list' | 'snippet.read' | 'snippet.add' | 'snippet.set' }
+  /** host history: numbers this machine and the open screens recorded, which name no task. */
+  | { name: 'host.history' }
   | { name: 'check.register' | 'check.manage' | 'checklist.manage' | 'checklist.result' }
   /** policy set: the global policy and each project's own. */
   | { name: 'policy.set' }
@@ -292,6 +294,7 @@ export const ACTIONS = {
   'check.manage': { grants: [['user']] },
   'checklist.manage': { grants: [['own']] },
   'checklist.result': { grants: [['placement']] },
+  'host.history': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
   'snippet.list': { grants: [['user'], ['run'], ['automation_ai']] },
   'snippet.add': { grants: [['user'], ['run']] },
   'snippet.read': { grants: [['user']] },

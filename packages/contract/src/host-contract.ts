@@ -92,6 +92,28 @@ export const hostEpisodeMinutesSchema = z.object({
 }).strict();
 export type HostEpisodeMinutes = z.infer<typeof hostEpisodeMinutesSchema>;
 
+const HISTORY_LIMIT_MS = 2 * 3_600_000;
+const instant = z.iso.datetime({ offset: true });
+export const hostHistoryInput = z.object({ from: instant, to: instant }).strict()
+  .refine(({ from, to }) => { const length = Date.parse(to) - Date.parse(from); return length > 0 && length <= HISTORY_LIMIT_MS; },
+    { path: ['to'], message: 'Must be after --from, by 2 hours at most' });
+/** `host history`: what this machine and the open screens recorded in a stretch of time. */
+export const hostHistorySchema = z.object({
+  from: instant, to: instant,
+  /** Null when this machine keeps no record or it cannot be read. */
+  minutes: z.array(z.object({ at: instant, cpuAverage: percent.nullable(), cpuMax: percent.nullable(),
+    memoryFreeAverage: percent, memoryFreeMin: percent }).strict()).nullable(),
+  screen: z.object({
+    /** Whether the running release records its screens (a diagnostic release). */
+    recording: z.boolean(),
+    oldestAt: instant.nullable(),
+    unreadable: z.number().int().nonnegative(),
+    /** As recorded: numbers and fixed names, without titles, text or addresses. */
+    samples: z.array(z.looseObject({ at: instant })),
+  }).strict(),
+}).strict();
+export type HostHistory = z.infer<typeof hostHistorySchema>;
+
 /** "vitest ×4": a Run's heaviest command and how many of it run; the one form the tab and the record share. */
 export function heaviestText(heaviest: { name: string; count: number } | null): string {
   if (!heaviest) return '';

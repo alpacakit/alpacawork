@@ -1,4 +1,4 @@
-import { ENDPOINT, INPUT_KEYS, RENDER_KEYS, RESOURCE_KEYS, RESOURCE_CATEGORIES, MAX_DETAIL_ENTRIES, emptyDetails, zeroes, type Details } from '../../backend/src/diagnostics/protocol.ts';
+import { ENDPOINT, INPUT_KEYS, RENDER_KEYS, RESOURCE_KEYS, RESOURCE_CATEGORIES, MAX_DETAIL_ENTRIES, SERVER_TIMING, emptyDetails, zeroes, type Details } from '../../backend/src/diagnostics/protocol.ts';
 
 export function freshDetails(supported: { eventTiming: boolean; renderPhases: boolean; resource: boolean }): Details {
   return { ...emptyDetails(), input: supported.eventTiming ? zeroes(INPUT_KEYS) : null,
@@ -46,5 +46,7 @@ export function addResource(details: Details, category: typeof RESOURCE_CATEGORI
   row.durationMs += entry.duration; row.maxDurationMs = Math.max(row.maxDurationMs, entry.duration); row.transferBytes += entry.transferSize;
   if (finite(entry.requestStart, entry.responseStart) && entry.requestStart > 0 && entry.responseStart >= entry.requestStart) {
     row.ttfbCount++; row.ttfbMs += entry.responseStart - entry.requestStart;
+    // Counted with the wait it is part of, so that ttfbMs - serverMs is the rest of the same waits.
+    row.serverMs += entry.serverTiming?.find(timing => timing.name === SERVER_TIMING)?.duration ?? 0;
   }
 }
