@@ -6,7 +6,7 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { ControlStore } from '@alpacawork/db';
 import { RUN_FILES, runFolder, type RunConditions } from '@alpacawork/contract/run';
-import type { ChangeResultsView, SettingKind } from '@alpacawork/contract/change-results';
+import { CHANGE_STATES, type ChangeResultsView, type SettingKind } from '@alpacawork/contract/change-results';
 import { AnalysisReader } from '@alpacawork/backend/test-dist/analysis/reads.js';
 import { measureChange, changeRecords } from '@alpacawork/backend/test-dist/analysis/change-results.js';
 import { settingSources, type SettingRead } from '@alpacawork/backend/test-dist/analysis/change-result-sources.js';
@@ -393,6 +393,13 @@ test('an owner\'s Run reads the same numbers as a person reading its project alo
   // Besides the global rules every workspace starts with, only the project's own check changes are listed.
   const mine = asRun.changes.filter(change => change.kind === 'check');
   assert.deepEqual(mine.map(change => change.id), [`check:${changed}`, `check:${first}`]);
+  // Read by state, the changes and the counts are the same ones: every change is under exactly one state.
+  const byState = await Promise.all(CHANGE_STATES.map(async state => await reader.changeResults({ period: '28d', state }, run) as ChangeResultsView));
+  assert.deepEqual(byState.flatMap(view => view.changes.map(({ id }) => id)).sort(), asRun.changes.map(({ id }) => id).sort());
+  assert.deepEqual(byState.map(view => view.total), CHANGE_STATES.map(state => byState[0]!.counts!.states[state]));
+  assert.equal(byState[0]!.counts!.kinds.check, mine.length);
+  const ofOne = await reader.changeResults({ period: '28d', kind: 'check', target: 'K1' }, run) as ChangeResultsView;
+  assert.deepEqual(ofOne.changes.map(({ id }) => id), mine.map(({ id }) => id));
   const change = mine[0]!;
   const { comparison } = change.measures[0]!;
   assert.equal(comparison.state === 'not-comparable' || [comparison.before.counted, comparison.after.counted].join(), '1,1');

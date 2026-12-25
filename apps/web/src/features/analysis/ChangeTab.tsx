@@ -1,59 +1,75 @@
-import { settingKindSchema, type ChangeResult, type SettingKind } from "@alpacawork/contract/change-results";
-import { useState, type ReactNode } from "react";
+import { settingKindSchema, type ChangeState, type SettingKind } from "@alpacawork/contract/change-results";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Disclosure, MoreLine } from "@/components/ui/disclosure";
-import { ChangeLines, changeState, toldSides, type ChangeState } from "./ChangeParts";
+import { Disclosure } from "@/components/ui/disclosure";
+import { ChangeLines } from "./ChangeParts";
 import { FilterChip } from "./CompareFilters";
 import { Section } from "./CompareParts";
-import { useChanges, type AllChanges } from "./data";
-import type { TabProps } from "./DetailFigures";
+import { useChangeList, useChangeResult } from "./data";
+import type { AnalysisDetailProps, TabProps } from "./DetailFigures";
+import { PageTail } from "./DetailRows";
 import { format } from "./format";
 import { setFilters } from "./open";
 import { SectionSkeleton } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
 
-const SHOWN = 6;
-
-const moved = ({ measures }: ChangeResult) => measures.some(({ comparison }) => comparison.state === "compared" && comparison.difference !== "unclear");
-const hasShare = ({ measures }: ChangeResult) => measures.some(({ comparison }) => comparison.state === "too-few" && toldSides(comparison).length > 0);
+type Place = Pick<AnalysisDetailProps, "project" | "span">;
+type Opened = { opened: string | undefined; onOpen: (change: string | undefined) => void };
+type ChangePages = NonNullable<ReturnType<typeof useChangeList>["data"]>;
 
 /** What came of each change of the settings: the results before and after it. */
 export function ChangeTab({ project, span, filters }: TabProps) {
   const { t } = useTranslation("analysis");
   const [kind, setKind] = useState<SettingKind>();
-  const [all, setAll] = useState(false);
-  const set = useReadSet("changes", [useChanges(project, span, null)]);
-  return <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
-    const { head, changes } = data as AllChanges;
-    // The one opened stays in sight whatever kind is chosen.
-    const shown = changes.filter(change => !kind || change.kind === kind || change.id === filters.change);
-    const groups: Record<ChangeState, typeof changes> = { waiting: [], compared: [], few: [], alone: [] };
-    for (const change of shown) groups[changeState(change)].push(change);
-    // What moved comes before what cannot be told, and what has numbers on one side before what has none.
-    groups.compared.sort((a, b) => Number(moved(b)) - Number(moved(a)));
-    groups.few.sort((a, b) => Number(hasShare(b)) - Number(hasShare(a)));
-    const lines = (of: typeof changes) => <ChangeLines changes={of} zone={head.timeZone} opened={filters.change} onOpen={change => setFilters({ change })} />;
-    const compared = all ? groups.compared : groups.compared.filter((change, at) => at < SHOWN || change.id === filters.change);
-    return <>
-      <div className="mb-5"><FilterChip label={t("compare.filter.kind")} value={kind} none={t("compare.any")} onChange={key => setKind(key as SettingKind | undefined)}
-        choices={settingKindSchema.options.flatMap(key => { const count = changes.filter(change => change.kind === key).length; return count ? [{ key, label: t(`changes.kind.${key}`), count }] : []; })} /></div>
-      {groups.waiting.length > 0 && <Section name="changesWaiting" aside={format("tasks", groups.waiting.length)}>{lines(groups.waiting)}</Section>}
-      <Section name="changesCompared" aside={format("tasks", groups.compared.length)}>
-        {compared.length ? lines(compared) : <p className="text-sm text-muted">{t("changes.noneCompared")}</p>}
-        {groups.compared.length > SHOWN && <MoreLine open={all} onClick={() => setAll(!all)} label={t(all ? "work.fewer" : "overview.more")}
-          count={all ? undefined : format("tasks", groups.compared.length - compared.length)} />}
-      </Section>
-      {(["few", "alone"] as const).map(state => groups[state].length > 0 && <Fold key={state} summary={t(`changes.state.${state}`)} count={format("tasks", groups[state].length)}
-        holds={groups[state].some(change => change.id === filters.change)}>{lines(groups[state])}</Fold>)}
-    </>;
-  }}</ReadPart>;
+  // A change pressed here opens in its place; one come to from elsewhere can be on no page read, so it stands on top.
+  const [pressed, setPressed] = useState<string>();
+  const place = { project, span }, opened = filters.change === pressed ? pressed : undefined;
+  const lines: Opened = { opened, onOpen: change => { setPressed(change); setFilters({ change }); } };
+  const waiting = useChangeList(project, span, { kind, state: "waiting", limit: "10" });
+  const compared = useChangeList(project, span, { kind, state: "compared", limit: "6" });
+  const set = useReadSet("changes", [waiting, compared]);
+  const kinds = compared.data?.pages[0]!.counts?.kinds;
+  return <>
+    <div className="mb-5"><FilterChip label={t("compare.filter.kind")} value={kind} none={t("compare.any")} onChange={key => setKind(key as SettingKind | undefined)}
+      choices={settingKindSchema.options.filter(key => !kinds || kinds[key]).map(key => ({ key, label: t(`changes.kind.${key}`), count: kinds?.[key] }))} /></div>
+    {filters.change && !opened && <Arrived key={filters.change} project={project} change={filters.change} />}
+    <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{data => {
+      const { states } = (data[1] as ChangePages).pages[0]!.counts!;
+      return <>
+        {states.waiting > 0 && <Section name="changesWaiting" aside={format("tasks", states.waiting)}><Pages data={data[0] as ChangePages} query={waiting} {...lines} /></Section>}
+        <Section name="changesCompared" aside={format("tasks", states.compared)}>
+          {states.compared ? <Pages data={data[1] as ChangePages} query={compared} {...lines} /> : <p className="text-sm text-muted">{t("changes.noneCompared")}</p>}
+        </Section>
+        {(["few", "alone"] as const).map(state => states[state] > 0 && <Fold key={state} state={state} count={states[state]} kind={kind} {...place} {...lines} />)}
+      </>;
+    }}</ReadPart>
+  </>;
 }
 
-/** Changes folded under why they cannot be compared; it unfolds when one of them is opened from elsewhere. */
-function Fold({ holds, ...props }: { holds: boolean; summary: string; count: string; children: ReactNode }) {
-  const [open, setOpen] = useState(holds);
-  const [held, setHeld] = useState(holds);
-  if (held !== holds) { setHeld(holds); if (holds) setOpen(true); }
-  return <Disclosure className="border-t border-line py-2" rowClassName="[--hang:0px] min-h-9 text-sm" bodyClassName="pt-1" open={open}
-    onOpenChange={setOpen} {...props} />;
+function Pages({ data, query, ...lines }: Opened & { data: ChangePages; query: ReturnType<typeof useChangeList> }) {
+  return <><ChangeLines changes={data.pages.flatMap(page => page.changes)} zone={data.pages[0]!.head.timeZone} {...lines} /><PageTail query={query} /></>;
+}
+
+/** The change come to from a mark, another tab or another change, brought into sight. */
+function Arrived({ project, change }: { project: string | null; change: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const read = useChangeResult(project, change);
+  const set = useReadSet("arrived", [read]);
+  useEffect(() => box.current?.scrollIntoView({ block: "nearest" }), []);
+  return <div ref={box}><Section name="changeArrived"><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
+    const { change: found, head } = (data as NonNullable<typeof read.data>).pages[0]!;
+    return <ChangeLines changes={[found]} zone={head.timeZone} opened={found.id} onOpen={() => setFilters({ change: undefined })} />;
+  }}</ReadPart></Section></div>;
+}
+
+/** Changes folded under why they cannot be compared, read once they are unfolded. */
+function Fold({ state, count, ...list }: Place & Opened & { state: ChangeState; count: number; kind: SettingKind | undefined }) {
+  const { t } = useTranslation("analysis");
+  return <Disclosure className="border-t border-line py-2" rowClassName="[--hang:0px] min-h-9 text-sm" bodyClassName="pt-1"
+    summary={t(`changes.state.${state}`)} count={format("tasks", count)}><Folded state={state} {...list} /></Disclosure>;
+}
+function Folded({ project, span, kind, state, ...lines }: Place & Opened & { state: ChangeState; kind: SettingKind | undefined }) {
+  const read = useChangeList(project, span, { kind, state, limit: "10" });
+  const set = useReadSet("folded", [read]);
+  return <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => <Pages data={data as ChangePages} query={read} {...lines} />}</ReadPart>;
 }

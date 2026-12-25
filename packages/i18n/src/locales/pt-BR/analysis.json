@@ -122,7 +122,6 @@
     "prCount": "PRs de entregáveis",
     "project": "Projeto",
     "prTasksNote": "Conta os PRs de entregáveis das tarefas aceitas neste período. A lista aberta a partir do total exibe as tarefas com PR; quando uma tarefa tem vários PRs, a soma das quantidades mostradas em cada linha corresponde ao total.",
-    "pullRequests": "Detalhes de PRs de entregáveis",
     "questionsPerAccepted": "Perguntas por tarefa aceita",
     "reviewsPerAccepted": "Revisões por tarefa aceita",
     "taskDimensions": "Detalhamento de tarefas",
@@ -137,7 +136,6 @@
     "usageBasis": "Tokens, tempo de execução e inícios contam todas as execuções iniciadas neste período pela data de início (incluindo tarefas em andamento). Tarefas concluídas contam as aceitas ou paradas no período.",
     "usageDimensions": "Detalhamento de consumo (por início)",
     "usageDimensionsBasis": "Conta todos os inícios realizados neste período pela data de início (incluindo tarefas em andamento). Os tokens somam saída, entrada e cache; skills, ferramentas e MCP contabilizam cada item usado em cada início.",
-    "usageHistory": "Detalhes de consumo, inícios e chamadas",
     "waitingHistory": "Evolução da espera",
     "wastedShare": "Parcela parada, em revisão ou adiada",
     "wastedShareBasis": "“Parcela parada, em revisão ou adiada” é a proporção de todos os tokens de cada intervalo correspondente a tarefas que estão atualmente paradas, aguardando revisão ou adiadas.",
@@ -190,7 +188,6 @@
     "stopped": "Parada"
   },
   "overview": {
-    "activity": "Atividade diária",
     "allCauses": "Todas as causas",
     "allEfforts": "Todos os esforços",
     "allModels": "Todos os modelos",
@@ -351,7 +348,16 @@
       "withoutQuestionsOneSubmission": "Sem perguntas, um envio",
       "withoutVersions": "Sem versões registradas",
       "zero": "0 vezes",
-      "rollingMedian": "Mediana móvel de 7 dias"
+      "rollingMedian": "Mediana móvel de 7 dias",
+      "quickResponseMedian": "Mediana de resposta (até 30 min)",
+      "multipleTokenShare": "Parcela de tokens adicionais em 2+ devoluções",
+      "multipleAiShare": "Parcela de tempo extra de IA em 2+ devoluções",
+      "ngRate": "Taxa de falhas nas verificações",
+      "excludedWithNg": "Excluídos com falhas",
+      "checkAddedAfterAcceptance": "Itens adicionados após a aceitação",
+      "checkAfterAcceptance": "Resultados após a aceitação",
+      "submissionsWithoutSendBack": "Envios com 0 devoluções",
+      "afterAcceptance": "Devolvidas após a aceitação"
     },
     "more": "Mostrar mais",
     "noFirstViewed": "O horário em que você abriu a pergunta não é registrado, então o tempo é medido da criação até a resposta.",
@@ -390,7 +396,8 @@
       "checkChanges": "Mudanças nesta verificação, antes e depois",
       "checkTurns": "Sequência de vereditos e consumo até o próximo",
       "changesWaiting": "Mudanças ainda reunindo resultados",
-      "changesCompared": "Mudanças comparadas antes e depois"
+      "changesCompared": "Mudanças comparadas antes e depois",
+      "changeArrived": "Mudança selecionada"
     },
     "runState": {
       "cancelled": "Cancelada",
@@ -595,8 +602,6 @@
     "sendBackCost": "Acrescentado por devoluções (por tarefa)",
     "costNote": "Calculado com preços públicos",
     "tokensPerTask": "Tokens (média por tarefa)",
-    "unpricedTasks": "Tarefas omitidas por preço desconhecido",
-    "unpricedRuns": "Inícios omitidos por preço desconhecido",
     "compareModels": "Comparar os modelos",
     "matched": "Respostas iguais à recomendação",
     "matchedAll": "Respostas iguais à recomendação (todo o período)",
@@ -693,7 +698,13 @@
       "ng_many": "{{count}} NG",
       "ng_other": "{{count}} NG"
     },
-    "baseMost": "Referência: {{model}}, o que tem mais tarefas. Abra uma linha para trocá-la."
+    "baseMost": "Referência: {{model}}, o que tem mais tarefas. Abra uma linha para trocá-la.",
+    "unpriced_one": "{{count}} sem preço conhecido ficou fora do custo.",
+    "unpriced_many": "{{count}} sem preço conhecido ficaram fora do custo.",
+    "unpriced_other": "{{count}} sem preço conhecido ficaram fora do custo.",
+    "unrecorded_one": "Falta a {{count}} parte do registro de uso, então o custo aparece menor que o real.",
+    "unrecorded_many": "Falta a {{count}} parte do registro de uso, então o custo aparece menor que o real.",
+    "unrecorded_other": "Falta a {{count}} parte do registro de uso, então o custo aparece menor que o real."
   },
   "rules": {
     "work": "Trabalho",
@@ -748,7 +759,8 @@
     "noNote": "Sem texto",
     "noNg": "Nenhum NG.",
     "compareMakers": "Comparar criadores nesta verificação",
-    "compareReviewers": "Comparar revisores nesta verificação"
+    "compareReviewers": "Comparar revisores nesta verificação",
+    "whole": "Todos os vereditos do período (os filtros acima não se aplicam)"
   },
   "changes": {
     "kind": {

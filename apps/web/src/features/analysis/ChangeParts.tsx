@@ -1,5 +1,5 @@
-import type { ChangeComparison, ChangeResult, ChangeSide } from "@alpacawork/contract/change-results";
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ChangeComparison, ChangeResult, ChangeSide, SettingKind } from "@alpacawork/contract/change-results";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Disclosure, DisclosureBody, InlineDisclosureMark } from "@/components/ui/disclosure";
 import { Tag } from "@/components/ui/tag";
@@ -7,21 +7,26 @@ import { FieldDiffList } from "@/features/change-history/FieldDiffList";
 import { formatActor } from "@/features/change-history/format";
 import { useViewStore } from "@/state/view-store";
 import { useChangeTitle } from "./change-words";
-import { FEW, shareText } from "./CompareParts";
-import { useChangeResult } from "./data";
-import { TaskLink } from "./DetailRows";
+import { shareText } from "./CompareParts";
+import { useChangeList, useChangeResult } from "./data";
+import { PageTail, TaskLink } from "./DetailRows";
 import { format, instant, waitDuration } from "./format";
 import { setFilters } from "./open";
 import { LinkButton, SectionSkeleton } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
+import type { Span } from "./place";
 
-/** What a change can be told by: its results are on the way, can be compared, are too few, or have nothing beside them. */
-export type ChangeState = "waiting" | "compared" | "few" | "alone";
-export function changeState({ measures }: ChangeResult): ChangeState {
-  const states = measures.map(({ comparison }) => comparison);
-  if (states.some(comparison => comparison.state === "compared")) return "compared";
-  if (states.some(comparison => comparison.state === "too-few" && comparison.cause === "waiting")) return "waiting";
-  return states.some(comparison => comparison.state === "too-few") ? "few" : "alone";
+/** The changes of one setting in the days, each opened in its place. */
+export function ChangesOf({ project, span, kind, target }: { project: string | null; span: Span; kind: SettingKind; target: string }) {
+  const { t } = useTranslation("analysis");
+  const [opened, setOpened] = useState<string>();
+  const read = useChangeList(project, span, { kind, target, limit: "10" });
+  const set = useReadSet("changesOf", [read]);
+  return <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
+    const pages = (data as NonNullable<typeof read.data>).pages;
+    return pages[0]!.total ? <><ChangeLines changes={pages.flatMap(page => page.changes)} zone={pages[0]!.head.timeZone} opened={opened} onOpen={setOpened} /><PageTail query={read} /></>
+      : <p className="text-sm text-muted">{t("changes.none")}</p>;
+  }}</ReadPart>;
 }
 
 /** Changes of settings, each with its result; a press opens it in its place (`opened`: the one open). */
@@ -32,11 +37,8 @@ export function ChangeLines({ changes, zone, opened, onOpen }: { changes: Change
 function ChangeLine({ change, zone, open, onOpen }: { change: ChangeResult; zone: string; open: boolean; onOpen: (change: string | undefined) => void }) {
   const { t } = useTranslation("analysis");
   const title = useChangeTitle();
-  const box = useRef<HTMLLIElement>(null);
-  // Come to from a mark, the opened change is brought into sight.
-  useEffect(() => { if (open) box.current?.scrollIntoView({ block: "nearest" }); }, [open]);
   const id = `change-${change.id}`, reason = change.edits.filter(edit => edit.reason.status === "recorded").at(-1)?.reason;
-  return <li ref={box} className="border-t border-line first:border-t-0">
+  return <li className="border-t border-line first:border-t-0">
     <button type="button" data-change={change.id} aria-expanded={open} aria-controls={id} onClick={() => onOpen(open ? undefined : change.id)}
       className="hang block rounded-control py-2 text-start hover:bg-hover">
       <span className="flex justify-between gap-2 text-xs text-soft"><span>{instant(change.lastAt, zone)}<span className="ms-3">{t(`changes.kind.${change.kind}`)}</span>
@@ -52,8 +54,8 @@ function ChangeLine({ change, zone, open, onOpen }: { change: ChangeResult; zone
 const of = (side: ChangeSide) => `${shareText(side.positive, side.counted)} (${side.positive}/${side.counted})`;
 
 /** The sides of a change with too few cases to compare whose own share still can be told. */
-export const toldSides = ({ before, after }: Extract<ChangeComparison, { state: "too-few" }>) =>
-  ([["before", before], ["after", after]] as const).filter(([, side]) => side.counted >= FEW);
+const toldSides = ({ before, after }: Extract<ChangeComparison, { state: "too-few" }>) =>
+  ([["before", before], ["after", after]] as const).filter(([, side]) => side.share !== null);
 
 /** One measure of a change in one line: before and after, or why there is nothing to compare. */
 function Result({ kind, measure, comparison }: { kind: ChangeResult["kind"]; measure: ChangeResult["measures"][number]["id"]; comparison: ChangeComparison }) {
@@ -90,7 +92,7 @@ function ChangeDetail({ change, zone }: { change: ChangeResult; zone: string }) 
         {sides.map(([name, side]) => <td key={name} className="py-0.5 ps-3 text-end tabular-nums">{side ? value(side) : "—"}</td>)}</tr>;
       return <table key={id} className="mt-4 w-full max-w-140">
         <thead><tr className="align-baseline"><td />{sides.map(([name, side]) => <th key={name} scope="col" className="ps-3 pb-1 text-end font-medium">{t(`changes.side.${name}`)}
-          {side && <span className="block text-xs font-normal text-soft">{instant(side.from, zone)} –<br />{instant(side.to, zone)}</span>}</th>)}</tr></thead>
+          {side && <span className="block text-xs font-normal whitespace-nowrap text-soft">{instant(side.from, zone)} –<br />{instant(side.to, zone)}</span>}</th>)}</tr></thead>
         <tbody>{line(id, t(`changes.measure.${id}`), of)}
           {NOT_COUNTED.map(key => sides.some(([, side]) => side && side[key] > 0) && line(key, t(`changes.notCounted.${key}`), side => side[key]))}</tbody>
       </table>;

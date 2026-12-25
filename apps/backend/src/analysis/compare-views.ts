@@ -47,11 +47,11 @@ const workRow = (work: Work): AnalysisCompareWork =>
   ({ task: work.unit.task, title: work.unit.title, good: work.good, cost: work.cost, ng: isItem(work) ? work.ng : null });
 
 export function byMaker(work: readonly Work[], units: ReadonlyMap<string, WorkUnit>, figures: RunFigures, medians: Medians,
-  usual: string | null, input: Pick<AnalysisCompareInput, 'base' | 'check'>, ruleChange: string | undefined) {
+  usual: string | null, input: Pick<AnalysisCompareInput, 'base' | 'check'>, ruleChange: string | null) {
   const groups = groupBy(work, each => each.maker);
   const base = groups.get(input.base ?? usual ?? '') ? input.base ?? usual : null, against = base === null ? null : groups.get(base)!;
   const rows = [...groups].map(([key, made]): AnalysisCompareRow<'model'> => {
-    const later = ruleChange === undefined ? null : made.filter(each => each.unit.requestedAt >= Date.parse(ruleChange));
+    const later = ruleChange === null ? null : made.filter(each => each.unit.requestedAt >= Date.parse(ruleChange));
     const compared = against && key !== base;
     return { key, ...sideOf(made, medians), totalCost: sum(costs(made)),
       ownCost: input.check !== undefined ? null
@@ -130,7 +130,7 @@ export function skillDetail(work: readonly Work[], skill: string, medians: Media
 
 const WEEKS_SHOWN = 8;
 /** The period cut into whole weeks back from its last day; a period with no whole week has none. */
-export function weeksOf(period: AnalysisDays) {
+function weeksOf(period: AnalysisDays) {
   const weeks: AnalysisDays[] = [];
   for (let to = period.to; weeks.length < WEEKS_SHOWN; to = addAnalysisDays(weeks[0]!.from, -1)) {
     const from = addAnalysisDays(to, -6);
@@ -190,19 +190,23 @@ export function checkDetailOf(items: readonly WorkItem[], units: ReadonlyMap<str
   };
 }
 
+const makerOf = (unit: WorkUnit) => unit.maker === null ? [] : [unit.maker];
+function tasksBy(units: readonly WorkUnit[], keys: (unit: WorkUnit) => Iterable<string>, labels?: ReadonlyMap<string, string>) {
+  const counts = new Map<string, number>();
+  for (const unit of units) for (const key of new Set(keys(unit))) counts.set(key, (counts.get(key) ?? 0) + 1);
+  return [...counts].map(([key, count]) => ({ key, label: labels?.get(key) ?? key, count })).sort((a, b) => b.count - a.count || byName(a, b));
+}
+/** The model that made the most of the period's tasks. */
+export const usualMaker = (units: readonly WorkUnit[]) => tasksBy(units, makerOf)[0]?.key ?? null;
+
 /** What each filter can be set to, with how many of the period's tasks it holds. */
 export function choicesOf(units: readonly WorkUnit[], sizes: readonly string[]) {
-  const counted = (keys: (unit: WorkUnit) => Iterable<string>, labels?: ReadonlyMap<string, string>) => {
-    const counts = new Map<string, number>();
-    for (const unit of units) for (const key of new Set(keys(unit))) counts.set(key, (counts.get(key) ?? 0) + 1);
-    return [...counts].map(([key, count]) => ({ key, label: labels?.get(key) ?? key, count })).sort((a, b) => b.count - a.count || byName(a, b));
-  };
   const labels = new Map(units.flatMap(unit => unit.items.map(item => [item.key, item.label] as const)));
   return {
     sizes: sizes.map(size => ({ key: size, label: size, count: units.filter(unit => unit.size === size).length })),
-    folders: counted(unit => unit.folders),
-    checks: counted(unit => unit.items.flatMap(item => item.key.includes(':') ? [] : [item.key]), labels),
-    models: counted(unit => unit.maker === null ? [] : [unit.maker]),
-    skills: counted(unit => unit.skillsKnown ? unit.skills : []),
+    folders: tasksBy(units, unit => unit.folders),
+    checks: tasksBy(units, unit => unit.items.flatMap(item => item.key.includes(':') ? [] : [item.key]), labels),
+    models: tasksBy(units, makerOf),
+    skills: tasksBy(units, unit => unit.skillsKnown ? unit.skills : []),
   };
 }

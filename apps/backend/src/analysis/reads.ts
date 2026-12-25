@@ -1,7 +1,7 @@
 import type { AnalysisChangeResultsInput } from '@alpacawork/contract/change-results';
 import type { AnalysisCompareInput } from '@alpacawork/contract/analysis-compare';
 import { countedProject, readChangeResults } from './change-result-reads.js';
-import { readComparison, runFigures } from './compare.js';
+import { readCompareChoices, readComparison, runFigures } from './compare.js';
 import { acceptedCosts, modelCosts } from './cost-metrics.js';
 import { metricsStart } from './daily-metrics.js';
 import { acceptanceOf, coreMetrics, withoutCorrection } from './core-metrics.js';
@@ -31,7 +31,7 @@ import { readConditionChanges } from './timeline-reads.js';
 import { analysisChartStart, type AnalysisConditionChangesInput } from '@alpacawork/contract/analysis';
 import { matchesUsage, modelKeyOf, recordedModelName, tallyCalls, tallyGroups, usageGroup, usageIdentity, type UsageIdentity } from './usage-axes.js';
 import { analysisProject, matchingProject } from './scope.js';
-import { pageBytes, pageOf } from './paging.js';
+import { pageOf } from './paging.js';
 import { checkDetail } from './check-detail.js';
 import { readAcceptedChecks, summarizeChecks } from './check-metrics.js';
 import { acceptedMembers, type AcceptedUnit } from './accepted-selection.js';
@@ -693,24 +693,23 @@ class ScopedAnalysis {
   }
 
   async process(input: AnalysisTasksInput, slices: Slices): Promise<AnalysisTasksProcessView> {
-    const head = this.head(input), order = input.order ?? 'firstNg';
+    const head = this.head(input);
     const units = await this.acceptedIn(head, slices), tasks = await acceptedMembers(units, this.facts, slices);
     const { items, deliverables, ...excluded } = await summarizeProcessFacts(tasks, this.facts.process, this.facts.nodes, this.allows, slices);
-    const { counts, rows } = await summarizeChecks(items, order, slices);
-    const checks = pageOf(rows, ['process', head.project, head.timeZone, head.period, order, rows.map(row => row.key)],
-      input.cursor, input.limit ?? 6, { fits: pageBytes(row => row) });
+    const { counts } = await summarizeChecks(items, slices);
     const decisions = new DecisionSum('ai');
     for (const { unit } of units) {
       decisions.add(unit.instructions);
       if (slices.due) await slices.pause();
     }
-    return { head, checks: { counts, ...excluded, ...checks }, deliverables, aiDecisions: decisions.side('ai') };
+    return { head, checks: { counts, ...excluded }, deliverables, aiDecisions: decisions.side('ai') };
   }
 
   async compare(db: DatabaseSync, root: string, caller: Caller, input: AnalysisCompareInput, slices: Slices) {
     const head = this.head(input);
-    return readComparison(db, root, caller, input, { head, now: this.now, facts: this.facts, accepted: await this.acceptedIn(head, slices),
-      launches: [...this.launchesIn(head.period, {})], allows: this.allows, date: this.date, ...this.reading() }, slices);
+    const scope = { head, now: this.now, facts: this.facts, accepted: await this.acceptedIn(head, slices),
+      launches: [...this.launchesIn(head.period, {})], allows: this.allows, date: this.date, ...this.reading() };
+    return input.by ? readComparison(db, root, caller, input.by, input, scope, slices) : readCompareChoices(db, root, caller, scope, slices);
   }
 
   /** The Runs' models and tools as this read has them, for what prices them. */
@@ -718,12 +717,12 @@ class ScopedAnalysis {
 
   async acceptedCost(db: DatabaseSync, root: string, input: AnalysisTasksInput, slices: Slices) {
     const head = this.head(input), accepted = await this.acceptedIn({ period: { from: metricsStart(head), to: head.period.to } }, slices);
-    return acceptedCosts(head, accepted, await runFigures(db, root, this.reading()), slices);
+    return acceptedCosts(head, accepted, await runFigures(db, root, this.facts, this.reading()), slices);
   }
 
   async modelCost(db: DatabaseSync, root: string, input: AnalysisUsageInput, slices: Slices) {
     const head = this.head(input);
-    return modelCosts(head, this.launchesIn(head.period, input), await runFigures(db, root, this.reading()),
+    return modelCosts(head, this.launchesIn(head.period, input), await runFigures(db, root, this.facts, this.reading()),
       task => this.facts.nodes.get(task)?.title ?? task, slices);
   }
 
@@ -753,8 +752,9 @@ class ScopedAnalysis {
 
   /** What made a piece of work, by the rule the comparison uses. */
   private makers(db: DatabaseSync): MakerRuns {
-    const judges = judgedBy(readVerdictsBy(db));
-    return runs => makerRuns(runs, judges, this.models);
+    // Only a breakdown by what made the work asks for it.
+    let judges: ReturnType<typeof judgedBy> | undefined;
+    return runs => makerRuns(runs, judges ??= judgedBy(readVerdictsBy(db, this.facts)), this.models);
   }
 
   private dimensionKeys = (run: FactLaunch, axis: AnalysisDimensionBy): DimensionKey[] =>

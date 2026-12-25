@@ -108,7 +108,6 @@
     "prCount": "交付物 PR 数",
     "project": "项目",
     "prTasksNote": "统计期间内已验收任务的交付物 PR 总数。点击总数打开的列表会列出包含 PR 的任务；当单个任务有多个 PR 时，各行显示的 PR 数量之和即为总数。",
-    "pullRequests": "交付物 PR 详情",
     "questionsPerAccepted": "提问数（每个已验收任务）",
     "reviewsPerAccepted": "确认次数（每个已验收任务）",
     "taskDimensions": "任务明细",
@@ -121,7 +120,6 @@
     "usageBasis": "令牌、运行时间与启动次数按启动日期统计期间内开始的全部运行（含进行中的任务）。结束的任务指期间内已验收或已中止的任务数。",
     "usageDimensions": "消耗明细（按启动）",
     "usageDimensionsBasis": "按启动日期统计期间内开始的全部运行（含进行中的任务）。令牌为输出、输入与缓存之和；技能、工具与 MCP 会计入每次启动中使用过的全部项目。",
-    "usageHistory": "消耗、启动与调用详情",
     "waitingHistory": "待处理趋势",
     "wastedShare": "中止、待验收或搁置占比",
     "wastedShareBasis": "“中止、待验收或搁置占比”指各区间全部令牌中，当前处于已中止、待验收或搁置状态的任务所占令牌合计的比例。",
@@ -168,7 +166,6 @@
     "stopped": "中止"
   },
   "overview": {
-    "activity": "每日活动",
     "allCauses": "所有原因",
     "allEfforts": "所有 effort",
     "allModels": "所有模型",
@@ -329,7 +326,16 @@
       "withoutQuestionsOneSubmission": "无任何提问且一次提交",
       "withoutVersions": "无版本记录",
       "zero": "0次",
-      "rollingMedian": "7日移动中位数"
+      "rollingMedian": "7日移动中位数",
+      "quickResponseMedian": "回答时间中位数（30分钟内）",
+      "multipleTokenShare": "2次及以上占追加令牌比",
+      "multipleAiShare": "2次及以上占追加 AI 时间比",
+      "ngRate": "未通过率",
+      "excludedWithNg": "不适用项中有未通过",
+      "checkAddedAfterAcceptance": "验收后新增的检查项",
+      "checkAfterAcceptance": "验收后的判定",
+      "submissionsWithoutSendBack": "0次退回的提交明细",
+      "afterAcceptance": "验收后退回"
     },
     "more": "显示更多",
     "noFirstViewed": "未记录打开提问的时间，因此回答时间按从创建提问到回答计算。",
@@ -368,7 +374,8 @@
       "checkChanges": "此检查的变更及前后对比",
       "checkTurns": "判定过程与再次判定前的消耗",
       "changesWaiting": "等待结果的变更",
-      "changesCompared": "已完成前后对比的变更"
+      "changesCompared": "已完成前后对比的变更",
+      "changeArrived": "所选变更"
     },
     "runState": {
       "cancelled": "已取消",
@@ -553,8 +560,6 @@
     "sendBackCost": "退回增加的部分（每个任务）",
     "costNote": "按公开单价换算的金额",
     "tokensPerTask": "令牌（单任务平均）",
-    "unpricedTasks": "因单价不明而未计入的任务",
-    "unpricedRuns": "因单价不明而未计入的启动",
     "compareModels": "比较各模型",
     "matched": "与推荐一致的回答",
     "matchedAll": "与推荐一致的回答（整个期间）",
@@ -637,7 +642,9 @@
       "corrected": "有修改",
       "ng_other": "NG {{count}} 次"
     },
-    "baseMost": "基准为件数最多的 {{model}}。展开某行可更换。"
+    "baseMost": "基准为件数最多的 {{model}}。展开某行可更换。",
+    "unpriced_other": "{{count}} 件单价不明，未计入金额。",
+    "unrecorded_other": "{{count}} 件缺少部分用量记录，显示的金额低于实际。"
   },
   "rules": {
     "work": "委托的工作",
@@ -686,7 +693,8 @@
     "noNote": "无说明",
     "noNg": "没有 NG。",
     "compareMakers": "按此检查比较制作模型",
-    "compareReviewers": "按此检查比较检查模型"
+    "compareReviewers": "按此检查比较检查模型",
+    "whole": "整个期间的判定（上方的筛选不影响）"
   },
   "changes": {
     "kind": {

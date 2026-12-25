@@ -1,6 +1,6 @@
 import {
   ANALYSIS_CHECK_KEY_MAX_LENGTH,
-  ANALYSIS_CHECK_ORDERS as CHECK_ORDERS,
+  ANALYSIS_CHECK_METRICS as CHECK_METRICS,
   ANALYSIS_DIMENSION_AXES as DIMENSION_BYS,
   ANALYSIS_DRILL_SOURCES as DRILL_SOURCES,
   ANALYSIS_DRILL_TABS as DRILL_TABS,
@@ -30,8 +30,8 @@ export type Group = typeof TASK_GROUPS[number] | typeof USAGE_GROUPS[number];
 export const LIST_SETS = ["passed", "reworked", "stopped", "accepted", "finished", "judged", "waitingForUser", "used"] as const;
 export type ListSet = typeof LIST_SETS[number];
 export type ListValue = AnalysisValue;
-export { CHECK_ORDERS, DIMENSION_BYS, DRILL_SOURCES, DRILL_TABS, FAILURE_CAUSES };
-export type CheckOrder = typeof CHECK_ORDERS[number];
+export { DIMENSION_BYS, DRILL_SOURCES, DRILL_TABS, FAILURE_CAUSES };
+export type CheckMetric = typeof CHECK_METRICS[number];
 export type DimensionBy = typeof DIMENSION_BYS[number];
 export type DrillSource = typeof DRILL_SOURCES[number];
 export type DrillTab = typeof DRILL_TABS[number];
@@ -48,7 +48,7 @@ export type DrilldownSelection = DrillMetric & {
   tab?: DrillTab;
   task?: string | null;
   check?: string | null;
-  metric?: CheckOrder | null;
+  metric?: CheckMetric | null;
   cause?: FailureCause | null;
   model?: string | null;
   effort?: string | null;
@@ -57,7 +57,7 @@ export type DrilldownSelection = DrillMetric & {
 };
 /** The drill-down conditions as the URL holds them: every field present, defaults filled. */
 export type DrillPlace = DrillMetric & {
-  source: DrillSource; tab: DrillTab; task: string | null; check: string | null; metric: CheckOrder | null;
+  source: DrillSource; tab: DrillTab; task: string | null; check: string | null; metric: CheckMetric | null;
   cause: FailureCause | null; model: string | null; effort: string | null; subjectMissing: boolean;
 };
 
@@ -172,7 +172,7 @@ function readDrill(url: URLSearchParams): DrillPlace | null {
   const text = (suffix: string) => { const value = url.get(`drill${suffix}`); return value === null || value === "" ? null : value; };
   return normalizeDrill({
     source, tab: oneOf(DRILL_TABS, url.get("drillTab")) ?? "tasks",
-    task: text("Task"), check: text("Check"), metric: oneOf(CHECK_ORDERS, text("Metric")),
+    task: text("Task"), check: text("Check"), metric: oneOf(CHECK_METRICS, text("Metric")),
     cause: oneOf(FAILURE_CAUSES, text("Cause")), model: text("Model"), effort: text("Effort"),
     subjectMissing: url.get("drillSubjectMissing") === "1",
     facet: text("Facet") ?? undefined,

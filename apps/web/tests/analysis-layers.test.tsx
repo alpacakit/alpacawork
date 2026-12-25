@@ -18,6 +18,7 @@ import {
   AnalysisLiveProvider, FRESH_AFTER_MS, drilldownQuery, useChanges, useCheckDetail, useCore, useDrilldown,
   useTasksView, useUnitList, useUsageCost, useWaiting,
 } from "../src/features/analysis/data";
+import { analysisCompareChoicesSchema } from "@alpacawork/contract/analysis-compare";
 import { resolveAnalysisViewCodec } from "../src/features/analysis/codecs";
 import { AnalysisLayerPane } from "../src/features/analysis/AnalysisLayers";
 import { UsageHistoryDetails } from "../src/features/analysis/UsageHistoryDetails";
@@ -63,13 +64,6 @@ const corePayload = (period: string): AnalysisTasksCoreView => ({
     time: { aiMs: average, thisTaskWaitMs: average, awayWaitMs: 0, otherTasksWaitMs: 0 } }, previous: null },
   activeWork: [], daily: [],
 });
-const processPayload = (period: string) => ({
-  head: headOf(period), checks: { total: 0, cursor: null, counts: checkRates, rows: [], addedAfterAcceptance: 0, verdictsAfterAcceptance: 0 },
-  deliverables: { measured: 0, initialOnly: 0, revisedOnce: 0, revisedMultiple: 0, revisionRate: null, addedVersions: 0,
-    revisedAgainVersions: 0, revisedAgainRate: null, importedWithoutHistory: 0, importedTimingUnknown: 0, withoutVersions: 0,
-    addedAfterAcceptance: 0, versionsAfterAcceptance: 0, droppedBeforeAcceptance: 0 },
-  aiDecisions: decisionCounts,
-});
 const waitingPayload = (period: string) => ({
   head: headOf(period), waitingForUser: { review: 0, answer: 0 },
   waitAges: { under1Day: 0, from1To3Days: 0, from3To7Days: 0, atLeast7Days: 0 },
@@ -102,7 +96,7 @@ const tasksFullPayload = (period: string) => ({
   ever: null, breakdown: null, activeWork: [],
   unfinished: { tasks: 0, time: { review: 0, answer: 0 }, waits: { away: 0, otherTasks: 0, thisTask: 0 } },
 });
-const usageCostPayload = (period: string) => ({ head: headOf(period), total: 0, unpriced: 0, models: [], weeks: [] });
+const usageCostPayload = (period: string) => ({ head: headOf(period), total: 0, unpriced: 0, unrecorded: 0, models: [], weeks: [] });
 const unitListPayload = (period: string) => ({ head: headOf(period), total: 0, rows: [], cursor: null });
 
 type Ask = { url: URL; view: string | null; path: string };
@@ -576,7 +570,7 @@ test("a period with more changes than one page holds has all of them", async () 
     measures: [{ id: "passed", comparison: { state: "not-comparable", cause: "reverted" } }] });
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://fixture"), next = url.searchParams.has("cursor");
-    return Response.json({ head: { ...headOf("7d"), scope: "subtree", generatedAt: at }, total: 101, cursor: next ? null : "page-2",
+    return Response.json({ head: { ...headOf("7d"), scope: "subtree", generatedAt: at }, total: 101, counts: null, cursor: next ? null : "page-2",
       changes: next ? [change(100)] : Array.from({ length: 100 }, (_, at) => change(at)) });
   }));
   const data = screenData(), client = makeClient(), store = createWorkspaceStore(data);
@@ -595,10 +589,8 @@ test("codecs route every analysis view without a cross-view union", () => {
   expect(codec("tasks", "period=7d&view=rework")).toBe(analysisTasksReworkViewSchema);
   expect(codec("tasks", "period=7d&view=waiting")).toBe(analysisTasksWaitingViewSchema);
   expect(codec("tasks", "period=7d&view=check&check=K42")?.safeParse({ pages: [checkPayload("7d")], pageParams: [null] }).success).toBe(true);
-  const processCodec = codec("tasks", "period=7d&view=process&order=firstNg")!;
-  expect(processCodec).not.toBe(analysisTasksProcessViewSchema);
-  expect(processCodec.safeParse({ pages: [processPayload("7d")], pageParams: [null] }).success).toBe(true);
-  expect(processCodec.safeParse(processPayload("7d")).success).toBe(false);
+  expect(codec("tasks", "period=7d&view=process")).toBe(analysisTasksProcessViewSchema);
+  expect(codec("compare", "period=7d&view=choices")).toBe(analysisCompareChoicesSchema);
   expect(codec("usage", "period=7d&view=history")).toBe(analysisUsageViewSchema);
   expect(codec("usage", "period=7d")).toBe(analysisUsageViewSchema);
   const usageBreakdownCodec = codec("usage", "period=7d&view=breakdown&by=model")!;

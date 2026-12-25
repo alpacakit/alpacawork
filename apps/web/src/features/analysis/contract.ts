@@ -6,8 +6,8 @@ import type {
   AnalysisUsageCostView, AnalysisUsageCounts, AnalysisUsageDimensionsView, AnalysisUsageHistoryBreakdownView,
   AnalysisUsageOperationsView, AnalysisUsageView,
 } from "@alpacawork/contract/analysis";
-export type { AnalysisCompareSide as CompareSide, AnalysisCompareView as CompareView, AnalysisCompareWork as CompareWork } from "@alpacawork/contract/analysis-compare";
-export type { CheckOrder, DimensionBy, DrilldownSelection, Group, ListSet, ListValue } from "./place";
+export type { AnalysisCompareChoices as CompareChoices, AnalysisCompareSide as CompareSide, AnalysisCompareView as CompareView, AnalysisCompareWork as CompareWork } from "@alpacawork/contract/analysis-compare";
+export type { DimensionBy, DrilldownSelection, Group, ListSet, ListValue } from "./place";
 
 /*
  * What the analysis commands answer (`analysis tasks`, `analysis usage`, `analysis turns`, `analysis list`,

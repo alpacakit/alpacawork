@@ -1,6 +1,6 @@
 /** `analysis compare`: accepted work of the period put side by side by one thing that can be chosen. */
 import type { DatabaseSync } from 'node:sqlite';
-import type { AnalysisCompareInput, AnalysisCompareView } from '@alpacawork/contract/analysis-compare';
+import type { AnalysisCompareBy, AnalysisCompareChoices, AnalysisCompareInput, AnalysisCompareView } from '@alpacawork/contract/analysis-compare';
 import { ANALYSIS_WORK_SIZES } from '@alpacawork/contract/analysis-place';
 import type { AnalysisHead } from '@alpacawork/contract/analysis';
 import type { Caller } from '@alpacawork/contract/command-access';
@@ -13,12 +13,13 @@ import { projectsAbove } from '../control/task-store.js';
 import { acceptedMembers, type AcceptedUnit } from './accepted-selection.js';
 import { readAcceptedChecks } from './check-metrics.js';
 import { sizeMedians } from './comparison.js';
-import { comparedUnits, readVerdictsBy, RunFigures, type RunReading } from './compared-work.js';
+import { comparedUnits, readVerdictsBy, RunFigures, type RunReading, type Work } from './compared-work.js';
 import { readRules, ruleChangesOf, ruleDetail, ruleRows } from './compare-rules.js';
 import { byCheck, byMaker, byReviewer, bySkill, checkDetailOf, choicesOf, recheckedNgRows, reviewVerdicts, selectItems,
-  selectWork, skillDetail, workRows } from './compare-views.js';
+  selectWork, skillDetail, usualMaker, workRows } from './compare-views.js';
 import type { AnalysisFacts, FactLaunch } from './facts.js';
 import { pageBytes, pageOf } from './paging.js';
+import { usageUnrecorded } from './run-cost.js';
 import type { Slices } from './slices.js';
 
 export type ComparedScope = {
@@ -31,23 +32,29 @@ export type ComparedScope = {
 
 const RULE_CHANGES_SHOWN = 5;
 
-export async function runFigures(db: DatabaseSync, root: string, reading: Pick<RunReading, 'models' | 'tallyOf'>) {
+export async function runFigures(db: DatabaseSync, root: string, facts: AnalysisFacts, reading: Pick<RunReading, 'models' | 'tallyOf'>) {
   const settings = readAgentsSettings(root);
   if (!settings.ok) throw settings.error;
-  return new RunFigures({ ...reading, verdictsBy: readVerdictsBy(db), ratesOf: await recordedModelRates(root, settings.config.agents) });
+  return new RunFigures({ ...reading, verdictsBy: readVerdictsBy(db, facts), ratesOf: await recordedModelRates(root, settings.config.agents) });
 }
 
-export async function readComparison(db: DatabaseSync, root: string, caller: Caller, input: AnalysisCompareInput, scope: ComparedScope,
-  slices: Slices): Promise<AnalysisCompareView> {
-  const { head, facts, allows } = scope;
-  const figures = await runFigures(db, root, scope);
-  const units = await comparedUnits(scope.accepted, facts, figures, slices), byTask = new Map(units.map(unit => [unit.unit.task, unit]));
-  const medians = sizeMedians(units), choices = choicesOf(units, ANALYSIS_WORK_SIZES);
-  // The rules of the projects counted, and those above them that apply there too.
+/** The rules of the projects counted, and those above them that apply there too, as far as the reader may read them. */
+function readableRules(db: DatabaseSync, caller: Caller, { head, facts, allows }: ComparedScope) {
   const projects = [...facts.nodes.values()].flatMap(node => node.kind === 'project' && allows(node.id) ? [node.id] : []);
-  const versions = readModelVersions(db, { ids: new Set(head.project === null ? projects : [...projects, ...projectsAbove(db, head.project)]), global: true })
+  return readModelVersions(db, { ids: new Set(head.project === null ? projects : [...projects, ...projectsAbove(db, head.project)]), global: true })
     .filter(version => canReadModelRule(db, caller, version.key));
-  const ruleChanges = ruleChangesOf(versions, scope.date);
+}
+
+export async function readCompareChoices(db: DatabaseSync, root: string, caller: Caller, scope: ComparedScope, slices: Slices): Promise<AnalysisCompareChoices> {
+  const units = await comparedUnits(scope.accepted, scope.facts, await runFigures(db, root, scope.facts, scope), slices);
+  return { head: scope.head, ...choicesOf(units, ANALYSIS_WORK_SIZES),
+    ruleChanges: ruleChangesOf(readableRules(db, caller, scope), scope.date).slice(0, RULE_CHANGES_SHOWN) };
+}
+
+export async function readComparison(db: DatabaseSync, root: string, caller: Caller, by: AnalysisCompareBy, input: AnalysisCompareInput,
+  scope: ComparedScope, slices: Slices): Promise<AnalysisCompareView> {
+  const { head, facts, allows } = scope;
+  const figures = await runFigures(db, root, facts, scope);
   if (slices.due) await slices.pause();
 
   const { cursor, key, limit = 20, ...selection } = input;
@@ -60,42 +67,50 @@ export async function readComparison(db: DatabaseSync, root: string, caller: Cal
     return { rows: row ? [row] : [], total: rows.length, cursor: null };
   };
   const listed = <T>(rows: readonly T[]) => page(rows, cursor, [key]);
-  const common = (work: readonly { cost: number | null; skillsKnown: boolean }[]) => ({ head, choices, ruleChanges: ruleChanges.slice(0, RULE_CHANGES_SHOWN),
-    counted: { all: work.length, unpriced: work.filter(each => each.cost === null).length, skillsUnknown: work.filter(each => !each.skillsKnown).length } });
 
-  switch (input.by) {
+  if (by === 'rule') {
+    // Only a size asks for the work itself: the rules are counted by the Runs they chose the AI for.
+    const sizes = input.size === undefined ? null
+      : new Map((await comparedUnits(scope.accepted, facts, figures, slices)).map(({ unit, size }) => [unit.task, size]));
+    const launches = scope.launches.flatMap(({ run, root }) => !sizes || sizes.get(root) === input.size ? [run] : []);
+    const reading = { db, now: scope.now, versions: readableRules(db, caller, scope), figures };
+    const rules = await readRules(reading, launches, slices), rows = ruleRows(rules, reading), rule = rules.find(each => each.key === key);
+    if (key !== undefined && !rule) throw new Problem(PROBLEM_CODE.notFound, `No Run in the period came under the rule ${key}`);
+    const detail = rule && ruleDetail(rule, figures, task => facts.nodes.get(task)?.title ?? task);
+    return { by, head, counted: { all: launches.length, unpriced: launches.filter(run => figures.cost(run) === null).length,
+      unrecorded: launches.filter(usageUnrecorded).length, skillsUnknown: 0 },
+      ...chosen(rows), detail: detail ? { by, ...detail, unused: listed(detail.unused) } : null };
+  }
+
+  const units = await comparedUnits(scope.accepted, facts, figures, slices), byTask = new Map(units.map(unit => [unit.unit.task, unit]));
+  const medians = sizeMedians(units);
+  const common = (work: readonly Pick<Work, 'cost' | 'unrecorded' | 'skillsKnown'>[]) => ({ head, counted: {
+    all: work.length, unpriced: work.filter(each => each.cost === null).length, unrecorded: work.filter(each => each.unrecorded).length,
+    skillsUnknown: work.filter(each => !each.skillsKnown).length } });
+  switch (by) {
     case 'model': {
-      const work = selectWork(units, input), { base, rows } = byMaker(work, byTask, figures, medians, choices.models[0]?.key ?? null, input, ruleChanges[0]);
-      return { by: 'model', ...common(work), base, ...chosen(rows),
-        detail: key === undefined ? null : { by: 'model', work: listed(workRows(work.filter(each => each.maker === key))) } };
+      const [rulesChangedAt = null] = ruleChangesOf(readableRules(db, caller, scope), scope.date);
+      const work = selectWork(units, input), { base, rows } = byMaker(work, byTask, figures, medians, usualMaker(units), input, rulesChangedAt);
+      return { by, ...common(work), base, rulesChangedAt, ...chosen(rows),
+        detail: key === undefined ? null : { by, work: listed(workRows(work.filter(each => each.maker === key))) } };
     }
     case 'reviewer': {
       const items = selectItems(units, input), verdicts = [...reviewVerdicts(items, byTask, figures)];
-      return { by: 'reviewer', ...common(items), ...chosen(byReviewer(verdicts, figures)),
-        detail: key === undefined ? null : { by: 'reviewer', recheckedNg: listed(recheckedNgRows(verdicts, figures, key)) } };
+      return { by, ...common(items), ...chosen(byReviewer(verdicts, figures)),
+        detail: key === undefined ? null : { by, recheckedNg: listed(recheckedNgRows(verdicts, figures, key)) } };
     }
     case 'skill': {
       const work = selectWork(units, input), { keys, render } = bySkill(work, medians), paged = chosen(keys.map(key => ({ key })));
-      return { by: 'skill', ...common(work), ...paged, rows: paged.rows.map(row => render(row.key)),
+      return { by, ...common(work), ...paged, rows: paged.rows.map(row => render(row.key)),
         detail: key === undefined ? null : skillDetail(work, key, medians) };
     }
     case 'check': {
       const items = selectItems(units, input), rows = byCheck(items, head.period, input.order ?? 'firstNg');
-      if (key === undefined) return { by: 'check', ...common(items), ...page(rows), detail: null };
+      if (key === undefined) return { by, ...common(items), ...page(rows), detail: null };
       const judged = items.filter(item => item.key === key), tasks = await acceptedMembers(scope.accepted, facts, slices);
       const recorded = await readAcceptedChecks(db, tasks, { kind: 'visible', allows, refs: false }, slices, { check: key });
       const { notes, ...rest } = checkDetailOf(judged, byTask, figures, recorded.items, input.firstOnly ?? false);
-      return { by: 'check', ...common(judged), ...chosen(rows), detail: { by: 'check', ...rest, notes: listed(notes) } };
-    }
-    case 'rule': {
-      const sized = (root: string) => input.size === undefined || byTask.get(root)?.size === input.size;
-      const launches = scope.launches.flatMap(({ run, root }) => sized(root) ? [run] : []);
-      const reading = { db, now: scope.now, versions, figures };
-      const rules = await readRules(reading, launches, slices), rows = ruleRows(rules, reading), rule = rules.find(each => each.key === key);
-      if (key !== undefined && !rule) throw new Problem(PROBLEM_CODE.notFound, `No Run in the period came under the rule ${key}`);
-      const detail = rule && ruleDetail(rule, figures, task => facts.nodes.get(task)?.title ?? task);
-      return { by: 'rule', ...common([]), counted: { all: launches.length, unpriced: launches.filter(run => figures.cost(run) === null).length, skillsUnknown: 0 },
-        ...chosen(rows), detail: detail ? { by: 'rule', ...detail, unused: listed(detail.unused) } : null };
+      return { by, ...common(judged), ...chosen(rows), detail: { by, ...rest, notes: listed(notes) } };
     }
   }
 }

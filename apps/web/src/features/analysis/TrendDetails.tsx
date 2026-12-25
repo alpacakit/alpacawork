@@ -25,7 +25,7 @@ export function RevisionDetails(props: AnalysisDetailProps) {
   const metric = (name: string) => t(`overview.metric.${name}`);
   return <>
     <ReadPart set={set} skeleton={<SectionSkeleton />}>{([data]) => {
-      const { deliverables } = (data as { pages: ProcessTasksView[] }).pages[0]!;
+      const { deliverables } = data as ProcessTasksView;
       const excluded = deliverables.importedWithoutHistory + deliverables.importedTimingUnknown + deliverables.withoutVersions;
       return <Row left={<>
         <BlockTitle name="revisions" info={<>

@@ -5,10 +5,10 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { checkCatalogAddress } from "@/domain/viewer-target";
 import { useViewStore } from "@/state/view-store";
 import type { AnalysisCompareRow } from "@alpacawork/contract/analysis-compare";
-import { ChangeLines } from "./ChangeParts";
+import { ChangesOf } from "./ChangeParts";
 import { FilterBar } from "./CompareFilters";
 import { CompareTable, FEW, ModelKey, pagesOf, QualityTag, Rate, Section, shareText, usd, type Column } from "./CompareParts";
-import { useChanges, useCheckDetail, useCompare, type AllChanges } from "./data";
+import { useCheckDetail, useCompare } from "./data";
 import { dayLabel, format, duration, instant, numberText } from "./format";
 import { DetailHeading, PageTail, SubjectRow, TaskLink, detailDrill } from "./DetailRows";
 import { setFilters as setFaceFilters } from "./open";
@@ -88,7 +88,7 @@ function CheckProblems({ place, project, check }: { place: AnalysisPlace; projec
   const set = useReadSet("checkProblems", [read]);
   const owner = useViewStore(state => state.project);
   return <>
-    <FilterBar names={["size", "model"]} filters={filters} view={read.data?.pages[0]} set={change => setFilters({ ...filters, ...change })} />
+    <FilterBar names={["size", "model"]} project={project} span={place.span} filters={filters} set={change => setFilters({ ...filters, ...change })} />
     <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisOverview" />}>{([data]) => {
       const pages = pagesOf(data, "check"), { rows: [row], detail, head } = pages[0]!;
       if (!row || detail?.by !== "check") return <p className="mb-5 text-sm text-muted">{t("compare.none")}</p>;
@@ -108,7 +108,7 @@ function CheckProblems({ place, project, check }: { place: AnalysisPlace; projec
           <Lead name={t("issues.rework")} value={<Value kind="money" value={row.rework.total} big />} note={t("issues.reworkMedian", { cost: usd(row.rework.median) })} />
         </Leads></div>
         <Weeks weeks={row.weeks} />
-        <CheckChanges project={project} span={place.span} check={check} />
+        <Section name="checkChanges"><ChangesOf project={project} span={place.span} kind="check" target={check} /></Section>
         <Section name="ngNotes">
           <Seg label={t("overview.row.ngNotes")} value={notes} onChange={setNotes} items={[["all", t("issues.allNotes")], ["first", t("issues.firstNotes")]]} />
           <ul className="mt-2">{written.map(note => <li key={`${note.task} ${note.at}`} className="border-b border-line py-2">
@@ -139,17 +139,6 @@ function CheckProblems({ place, project, check }: { place: AnalysisPlace; projec
       </>;
     }}</ReadPart>
   </>;
-}
-
-/** What changed in the check itself, each opened here. */
-function CheckChanges({ project, span, check }: Pick<AnalysisPlace, "span"> & { project: string | null; check: string }) {
-  const { t } = useTranslation("analysis");
-  const [opened, setOpened] = useState<string>();
-  const set = useReadSet("checkChanges", [useChanges(project, span, "check")]);
-  return <Section name="checkChanges"><ReadPart set={set} skeleton={<SectionSkeleton />}>{([data]) => {
-    const { head, changes } = data as AllChanges, own = changes.filter(change => change.target.id === check);
-    return own.length ? <ChangeLines changes={own} zone={head.timeZone} opened={opened} onOpen={setOpened} /> : <p className="text-sm text-muted">{t("changes.none")}</p>;
-  }}</ReadPart></Section>;
 }
 
 /** The share that got NG first, week by week. */

@@ -108,7 +108,6 @@
     "prCount": "成果物 PR 数",
     "project": "プロジェクト",
     "prTasksNote": "期間内に受け入れたタスクの成果物 PR 件数を集計しています。件数から開く一覧には PR があるタスクを並べており、1つのタスクに複数の PR がある場合は各行の PR 件数を合計すると全体の件数と一致します。",
-    "pullRequests": "成果物 PR の詳細",
     "questionsPerAccepted": "質問数（受け入れタスク1件あたり）",
     "reviewsPerAccepted": "確認回数（受け入れタスク1件あたり）",
     "taskDimensions": "タスクの内訳",
@@ -121,7 +120,6 @@
     "usageBasis": "トークン・実行時間・起動数は期間内に開始されたすべての実行（進行中のタスクを含む）を起動日基準で集計しています。終了したタスクは期間内に受け入れまたは中止された件数です。",
     "usageDimensions": "消費の内訳（起動基準）",
     "usageDimensionsBasis": "期間内に開始されたすべての実行を起動日基準で集計しています（進行中のタスクを含みます）。トークンは出力・入力・キャッシュの合計で、スキル・ツール・MCP では使用したすべての項目に計上します。",
-    "usageHistory": "消費・起動・呼び出しの詳細",
     "waitingHistory": "対応待ちの推移",
     "wastedShare": "中止・確認待ち・保留の割合",
     "wastedShareBasis": "「中止・確認待ち・保留の割合」は、各区間のトークン全体のうち、現時点で中止・確認待ち・保留となっているタスクのトークン合計が占める割合です。",
@@ -168,7 +166,6 @@
     "stopped": "中止"
   },
   "overview": {
-    "activity": "日別の活動",
     "allCauses": "すべての原因",
     "allEfforts": "すべての effort",
     "allModels": "すべてのモデル",
@@ -329,7 +326,16 @@
       "withoutQuestionsOneSubmission": "承認確認もなし・1回提出",
       "withoutVersions": "版の記録なし",
       "zero": "0回",
-      "rollingMedian": "7日移動の中央値"
+      "rollingMedian": "7日移動の中央値",
+      "quickResponseMedian": "回答時間の中央値（30分以内）",
+      "multipleTokenShare": "2回以上が占める追加トークン比",
+      "multipleAiShare": "2回以上が占める追加 AI 稼働比",
+      "ngRate": "NG判定率",
+      "excludedWithNg": "対象外のうちNGあり",
+      "checkAddedAfterAcceptance": "受け入れ後に追加された項目",
+      "checkAfterAcceptance": "受け入れ後の判定",
+      "submissionsWithoutSendBack": "差し戻し0回の提出内訳",
+      "afterAcceptance": "受け入れ後の差し戻し"
     },
     "more": "さらに表示",
     "noFirstViewed": "質問を開いた時刻は未記録のため、作成から回答までの時間を示しています。",
@@ -368,7 +374,8 @@
       "checkChanges": "このチェックの変更と前後",
       "checkTurns": "判定の流れと再判定までの消費",
       "changesWaiting": "結果待ちの変更",
-      "changesCompared": "前後を比べられた変更"
+      "changesCompared": "前後を比べられた変更",
+      "changeArrived": "選んだ変更"
     },
     "runState": {
       "cancelled": "取消",
@@ -553,8 +560,6 @@
     "sendBackCost": "差し戻しで増えた分（1件あたり）",
     "costNote": "公開単価で換算した金額",
     "tokensPerTask": "トークン（1件平均）",
-    "unpricedTasks": "単価が分からず入れていないタスク",
-    "unpricedRuns": "単価が分からず入れていない起動",
     "compareModels": "モデルどうしを比べる",
     "matched": "おすすめどおりの回答",
     "matchedAll": "おすすめどおりの回答（期間全体）",
@@ -637,7 +642,9 @@
       "corrected": "直しあり",
       "ng_other": "NG {{count}}回"
     },
-    "baseMost": "基準は、件数がいちばん多い {{model}}。行を開くと替えられます。"
+    "baseMost": "基準は、件数がいちばん多い {{model}}。行を開くと替えられます。",
+    "unpriced_other": "単価が分からない {{count}}件は、金額に入れていません。",
+    "unrecorded_other": "使用量の記録が欠けた {{count}}件は、金額が実際より低く出ています。"
   },
   "rules": {
     "work": "頼む仕事",
@@ -686,7 +693,8 @@
     "noNote": "指摘文なし",
     "noNg": "NG はありません。",
     "compareMakers": "このチェックで作ったモデルを比べる",
-    "compareReviewers": "このチェックで点検したモデルを比べる"
+    "compareReviewers": "このチェックで点検したモデルを比べる",
+    "whole": "期間全体の判定（上の絞り込みは効きません）"
   },
   "changes": {
     "kind": {

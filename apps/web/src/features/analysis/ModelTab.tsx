@@ -8,7 +8,7 @@ import { Seg } from "@/components/ui/tabs";
 import { useProjectNames } from "@/features/change-history/data";
 import { openSettings } from "@/state/dialog-store";
 import { FilterBar } from "./CompareFilters";
-import { CompareTable, CostTag, FEW, ModelKey, pagesOf, QualityTag, Rate, Scatter, Section, shareText, times, usd, WorkLines, type Column } from "./CompareParts";
+import { CompareTable, CostGaps, CostTag, FEW, ModelKey, pagesOf, QualityTag, Rate, Scatter, Section, shareText, times, usd, WorkLines, type Column } from "./CompareParts";
 import type { CostUsageView } from "./contract";
 import { useCompare, useUsageCost, type CompareQuery } from "./data";
 import type { AnalysisDetailProps, TabProps } from "./DetailFigures";
@@ -26,9 +26,8 @@ export function ModelTab({ project, span, filters, root }: TabProps) {
   const { size, since, folder, check, base } = filters;
   const same = { size, since, folder, check };
   const place = { project, span };
-  const choices = useCompare(project, span, { by: "model", ...same, base, limit: "100" });
   return <>
-    <FilterBar names={["size", "since", "folder", "check"]} filters={filters} view={choices.data?.pages[0]} />
+    <FilterBar names={["size", "since", "folder", "check"]} {...place} filters={filters} />
     {!check && <Section name="rules" note={since || folder ? t("rules.onlySize") : undefined}><RuleResults {...place} size={size} /></Section>}
     <Section name={filters.reviewers ? "reviewers" : "models"}>
       <Seg label={t("overview.row.models")} value={filters.reviewers ? "reviewers" : "makers"}
@@ -54,11 +53,11 @@ function RuleResults({ project, span, size }: Place & { size?: string }) {
   const columns: Column<RuleRow>[] = [
     { key: "runs", label: t("rules.runs"), cell: row => format("times", row.runs), sort: row => row.runs },
     { key: "total", label: t("compare.cost"), cell: row => row.runs ? usd(row.totalCost) : "—", sort: row => row.totalCost },
-    { key: "adopted", label: t("rules.adopted"), cell: row => row.adopted === null ? "—" : <Rate part={row.adopted} whole={row.judged} />,
-      sort: row => row.adopted === null || !row.judged ? null : row.adopted / row.judged },
+    { key: "adopted", label: t("rules.adopted"), cell: row => row.adopted === null ? "—" : <Rate part={row.adopted} whole={row.decided} />,
+      sort: row => row.adopted === null || !row.decided ? null : row.adopted / row.decided },
   ];
   return <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
-    const rows = [...pagesOf(data, "rule")[0]!.rows].sort((a, b) => b.totalCost - a.totalCost);
+    const page = pagesOf(data, "rule")[0]!, rows = [...page.rows].sort((a, b) => b.totalCost - a.totalCost);
     if (!rows.length) return <p className="text-sm text-muted">{t("compare.none")}</p>;
     return <>
       <CompareTable label={t("overview.row.rules")} heading={t("rules.work")} columns={columns} rows={all ? rows : rows.slice(0, SHOWN_RULES)}
@@ -67,6 +66,7 @@ function RuleResults({ project, span, size }: Place & { size?: string }) {
         detail={row => <RuleDetail project={project} span={span} size={size} rule={row} />} />
       {rows.length > SHOWN_RULES && <MoreLine open={all} onClick={() => setAll(!all)} label={t(all ? "work.fewer" : "overview.more")}
         count={all ? undefined : format("tasks", rows.length - SHOWN_RULES)} />}
+      <CostGaps {...page.counted} />
       <LinkButton onClick={() => setFilters({ change: undefined }, "change")}>{t("rules.changes")}</LinkButton>
     </>;
   }}</ReadPart>;
@@ -83,8 +83,8 @@ function RuleDetail({ project, span, size, rule }: Place & { size?: string; rule
     const columns: Column<Use>[] = [
       { key: "runs", label: t("rules.runs"), cell: use => format("times", use.runs), sort: use => use.runs },
       { key: "cost", label: t("rules.costOne"), cell: use => usd(use.cost), sort: use => use.cost },
-      { key: "adopted", label: t("rules.adopted"), cell: use => use.adopted === null ? "—" : <Rate part={use.adopted} whole={use.judged} />,
-        sort: use => use.adopted === null || !use.judged ? null : use.adopted / use.judged },
+      { key: "adopted", label: t("rules.adopted"), cell: use => use.adopted === null ? "—" : <Rate part={use.adopted} whole={use.decided} />,
+        sort: use => use.adopted === null || !use.decided ? null : use.adopted / use.decided },
     ];
     const table = (label: string, rows: Use[]) => rows.length > 0 && <div className="mt-3"><h4 className="mb-1 text-sm font-medium">{label}</h4>
       <CompareTable label={label} heading={t("overview.metric.model")} columns={columns} rows={rows} rowKey={use => `${use.model} ${use.named}`} sort="runs"
@@ -115,7 +115,7 @@ function Makers({ project, span, query }: Place & { query: CompareQuery }) {
   const read = useCompare(project, span, { ...query, limit: "100" });
   const set = useReadSet("makers", [read]);
   return <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisOverview" />}>{([data]) => {
-    const { rows, base, ruleChanges, head, counted } = pagesOf(data, "model")[0]!;
+    const { rows, base, rulesChangedAt, head, counted } = pagesOf(data, "model")[0]!;
     if (!rows.length) return <p className="text-sm text-muted">{t("compare.none")}</p>;
     const good = t(query.check ? "compare.goodFirst" : "compare.good"), relative = t("compare.relative");
     const enough = rows.filter(row => row.count >= FEW), rest = rows.filter(row => row.count < FEW);
@@ -128,7 +128,7 @@ function Makers({ project, span, query }: Place & { query: CompareQuery }) {
         {row.sized < row.count && <small className="block text-xs text-soft">{t("compare.of", { count: row.sized })}</small>}</>, sort: row => row.relativeCost },
       { key: "total", label: t("compare.total"), cell: row => usd(row.totalCost), sort: row => row.totalCost },
     ];
-    const latest = ruleChanges[0] && !query.since && instant(ruleChanges[0], head.timeZone);
+    const latest = rulesChangedAt && !query.since && instant(rulesChangedAt, head.timeZone);
     const name = (row: ModelRow) => <><ModelKey name={row.key} />{row.key === base ? <Tag tone="recommended">{t("compare.base")}</Tag>
       : row.quality === "unclear" && row.costDifference === "unclear" ? <Tag tone="neutral-tint">{t("compare.bothUnclear")}</Tag>
         : row.count >= FEW && <><QualityTag value={row.quality} prefix /><CostTag value={row.costDifference} prefix /></>}</>;
@@ -149,6 +149,7 @@ function Makers({ project, span, query }: Place & { query: CompareQuery }) {
         <InfoCard name={t("compare.tags")}><p>{t("compare.tagsInfo")}</p></InfoCard></p>}
       {table(enough.length ? enough : rest)}
       {enough.length > 0 && rest.length > 0 && <><MoreLine open={few} onClick={() => setFew(!few)} label={t("compare.few", { count: rest.length })} />{few && table(rest)}</>}
+      <CostGaps {...counted} />
     </>;
   }}</ReadPart>;
 }
@@ -180,12 +181,12 @@ function Reviewers({ project, span, query }: Place & { query: CompareQuery }) {
     { key: "cost", label: t("compare.verdictCost"), cell: row => usd(row.cost), sort: row => row.cost },
   ];
   return <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
-    const { rows } = pagesOf(data, "reviewer")[0]!;
+    const { rows, counted } = pagesOf(data, "reviewer")[0]!;
     if (!rows.length) return <p className="text-sm text-muted">{t("overview.empty")}</p>;
-    return <CompareTable label={t("compare.reviewers")} heading={t("compare.reviewers")} columns={columns} rows={rows} rowKey={row => row.key} sort="verdicts"
+    return <><CompareTable label={t("compare.reviewers")} heading={t("compare.reviewers")} columns={columns} rows={rows} rowKey={row => row.key} sort="verdicts"
       name={row => <ModelKey name={row.key} />} faint={row => row.verdicts < FEW}
       note={row => t("compare.recheckNote", { ok: row.ok, rechecked: row.rechecked, another: row.recheckedByAnother })}
-      detail={row => <ReviewerDetail project={project} span={span} query={{ ...query, key: row.key }} />} />;
+      detail={row => <ReviewerDetail project={project} span={span} query={{ ...query, key: row.key }} />} /><CostGaps {...counted} /></>;
   }}</ReadPart>;
 }
 
@@ -213,7 +214,7 @@ function ModelSpend({ project, span, root }: Place & { root: HTMLElement | null 
   const read = useUsageCost(project, span, root);
   const set = useReadSet("spend", [read.usage]);
   return <div ref={read.ref}><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
-    const { models, total } = data as CostUsageView;
+    const { models, total, unpriced, unrecorded } = data as CostUsageView;
     const rest = models.slice(SHOWN_SPEND);
     const sum = (read: (model: SpendModel) => number) => rest.reduce((all, model) => all + read(model), 0);
     const rows: SpendRow[] = models.slice(0, SHOWN_SPEND).map(model => ({ ...model, name: model.model, parts: model.efforts.map(({ effort, ...part }) => ({ name: effort ?? t("usage.effortNone"), ...part })) }));
@@ -231,6 +232,7 @@ function ModelSpend({ project, span, root }: Place & { root: HTMLElement | null 
           {row.tasks.length > 0 && <><h4 className="mt-3 text-sm font-medium">{t("compare.costlyTasks")}</h4>
             <ul>{row.tasks.map(task => <li key={task.task}><TaskLink task={task.task} title={task.title}><b className="shrink-0 text-xs font-medium tabular-nums">{usd(task.total)}</b></TaskLink></li>)}</ul></>}
         </>} /> : <p className="text-sm text-muted">{t("overview.empty")}</p>}
+      <CostGaps unpriced={unpriced} unrecorded={unrecorded} />
     </Section>;
   }}</ReadPart></div>;
 }

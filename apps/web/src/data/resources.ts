@@ -162,7 +162,7 @@ export const resources = {
    * `applyReadEvidence` marks stale entries invalidated so returning or switching views refetches immediately, while an
    * active analysis screen refreshes only its visible layers through the live controller (live.tsx).
    */
-  analysisView: <T,>(root: string, name: "tasks" | "usage" | "turns", input: Record<string, string | null>) => {
+  analysisView: <T,>(root: string, name: "tasks" | "usage" | "turns" | "compare", input: Record<string, string | null>) => {
     // The key holds what is asked as the request says it (one string), as every read's key holds only plain values.
     const query = analysisQuery(input);
     return queryOptions({
@@ -208,12 +208,6 @@ export const resources = {
     return analysisInfinite(root, "list", query,
       () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.list.drilldown), page => page.cursor ?? undefined);
   },
-  /** The check list with its first NG, regression, repetition order (`analysis tasks --view process`), cursor-paged. */
-  analysisProcess: (root: string, input: Record<string, string | null>) => {
-    const query = analysisQuery({ ...input, view: "process" });
-    return analysisInfinite(root, "tasks", query,
-      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.tasks.process), page => page.checks.cursor ?? undefined);
-  },
   /** Check detail with cursor-paged artifact comparisons. */
   analysisCheck: (root: string, input: Record<string, string | null>) => {
     const query = analysisQuery({ ...input, view: "check" });
@@ -229,7 +223,7 @@ export const resources = {
   /** Accepted work grouped by one thing that can be chosen (`analysis compare`), cursor-paged. */
   analysisCompare: (root: string, input: Record<string, string | null | undefined>) =>
     analysisInfinite(root, "compare", analysisQuery(input),
-      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.compare), compareCursor),
+      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.compare.rows), compareCursor),
   /** The results before and after each change of a setting (`analysis change-results`), cursor-paged. */
   analysisChangeResults: (root: string, input: Record<string, string | null | undefined>) =>
     analysisInfinite(root, "change-results", analysisQuery(input),

@@ -1,12 +1,12 @@
 import { analysisDrillSources } from "@alpacawork/contract/analysis-place";
 import type { AnalysisCheckOrder, AnalysisCompareBy } from "@alpacawork/contract/analysis-compare";
-import type { ChangeResultsView, SettingKind } from "@alpacawork/contract/change-results";
+import type { ChangeResultsView, ChangeState, SettingKind } from "@alpacawork/contract/change-results";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { resources } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
-import { type Bucket, type CoreTasksView, type CostTasksView, type CostUsageView, type DimensionBy,
-  type DrilldownSelection, type Group, type ReworkTasksView,
+import { type Bucket, type CompareChoices, type CoreTasksView, type CostTasksView, type CostUsageView, type DimensionBy,
+  type DrilldownSelection, type Group, type ProcessTasksView, type ReworkTasksView,
   type TasksView, type TurnsActivityView, type UsageHistoryBreakdownView,
   type UsageOperationsView, type UsageView, type WaitingTasksView } from "./contract";
 import { filterQuery, type LaunchFilter } from "./series";
@@ -134,11 +134,11 @@ export function useWaiting(project: string | null, span: Span, scrollRoot: HTMLE
   return { ref: layer.ref, waiting: useQuery({ ...options, ...layer.readOptions }) };
 }
 
-/** Revised deliverables and the owners' decisions on their members' results. */
+/** The checks' counts, revised deliverables and the owners' decisions on their members' results. */
 export function useProcess(project: string | null, span: Span) {
   const root = useWorkspaceInfo(info => info.root);
-  const options = resources.analysisProcess(root, { ...scope(project, span), order: null });
-  return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
+  const options = resources.analysisView<ProcessTasksView>(root, "tasks", { ...scope(project, span), view: "process" });
+  return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
 }
 
 /** Turns by the Runs each launched, and the launches with what failed and what was spent in vain. */
@@ -169,11 +169,26 @@ export function useCompare(project: string | null, span: Span, query: CompareQue
   return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, !!query) });
 }
 
+/** What each filter can be set to in these days (`analysis compare --view choices`), read once for every tab. */
+export function useCompareChoices(project: string | null, span: Span) {
+  const root = useWorkspaceInfo(info => info.root);
+  const options = resources.analysisView<CompareChoices>(root, "compare", { ...scope(project, span), view: "choices" });
+  return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
+}
+
+export type ChangeQuery = { kind?: SettingKind; target?: string; state?: ChangeState; limit: string };
+/** The changes of the settings in the days, a page at a time: those of one kind, of one setting or in one state. */
+export function useChangeList(project: string | null, span: Span, query: ChangeQuery) {
+  const root = useWorkspaceInfo(info => info.root);
+  const options = resources.analysisChangeResults(root, { ...scope(project, span), ...query });
+  return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
+}
+
 /**
- * Every change of the settings in the days with its results (`analysis change-results`), of one kind or all. The pages
- * are read on to the last: a chart's marks and a list by state both need the whole. Until then the read has no answer.
+ * Every change of the settings in the days with its results (`analysis change-results`), of one kind. The pages
+ * are read on to the last: a chart's marks need the whole. Until then the read has no answer.
  */
-export function useChanges(project: string | null, span: Span, kind: SettingKind | null): PartRead<AllChanges> {
+export function useChanges(project: string | null, span: Span, kind: SettingKind): PartRead<AllChanges> {
   const root = useWorkspaceInfo(info => info.root);
   const options = resources.analysisChangeResults(root, { ...scope(project, span), kind, limit: "100" });
   const query = useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
@@ -185,7 +200,7 @@ export function useChanges(project: string | null, span: Span, kind: SettingKind
   return { data: whole, isPlaceholderData, isError: isError || isFetchNextPageError, error,
     refetch: () => isFetchNextPageError ? fetchNextPage() : refetch() };
 }
-export type AllChanges = Pick<ChangeResultsView, "head" | "changes">;
+type AllChanges = Pick<ChangeResultsView, "head" | "changes">;
 
 /** One change: what it changed, and the work counted before and after it. */
 export function useChangeResult(project: string | null, change: string | null) {

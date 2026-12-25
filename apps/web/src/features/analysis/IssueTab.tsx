@@ -3,13 +3,13 @@ import { useTranslation } from "react-i18next";
 import type { AnalysisCheckOrder, AnalysisCompareRow } from "@alpacawork/contract/analysis-compare";
 import { Seg } from "@/components/ui/tabs";
 import { FilterBar } from "./CompareFilters";
-import { CompareTable, pagesOf, Section, shareText, usd, type Column } from "./CompareParts";
+import { CompareTable, CostGaps, pagesOf, Section, shareText, usd, type Column } from "./CompareParts";
 import type { ProcessTasksView, ReworkTasksView } from "./contract";
 import { useCompare, useProcess, useRework } from "./data";
 import type { TabProps } from "./DetailFigures";
 import { PageTail } from "./DetailRows";
-import { format, spanLabel } from "./format";
-import { BarList, SectionSkeleton, type OpenMetric } from "./OverviewParts";
+import { format, percent, spanLabel } from "./format";
+import { BarList, Figure, SectionSkeleton, type OpenMetric } from "./OverviewParts";
 import { ReadPart, tip, useReadSet } from "./parts";
 import type { CompareFilters } from "./place";
 
@@ -29,18 +29,38 @@ export function IssueTab({ project, span, filters, open, openCheck }: TabProps &
     { key: "weeks", label: t("issues.weeks"), cell: row => <WeekShares weeks={row.weeks} /> },
   ];
   return <>
-    <FilterBar names={["folder", "size", "model"]} filters={filters} view={read.data?.pages[0]} />
-    <Section name="ngChecks">
+    <FilterBar names={["folder", "size", "model"]} project={project} span={span} filters={filters} />
+    <Section name="ngChecks" info={<CheckCounts project={project} span={span} />}>
       <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
-        const rows = pagesOf(data, "check").flatMap(page => page.rows);
+        const pages = pagesOf(data, "check"), rows = pages.flatMap(page => page.rows);
         return rows.length ? <><CompareTable label={t("overview.row.ngChecks")} heading={t("compare.filter.check")} columns={columns} rows={rows} rowKey={row => row.key}
           name={row => <span><small className="me-1 font-mono text-xs font-normal text-soft">{row.key}</small>{row.label}</span>}
-          go={row => openCheck(row.key)} sort={order} onSort={key => setOrder(key as AnalysisCheckOrder)} /><PageTail query={read} /></>
+          go={row => openCheck(row.key)} sort={order} onSort={key => setOrder(key as AnalysisCheckOrder)} /><CostGaps {...pages[0]!.counted} /><PageTail query={read} /></>
           : <p className="text-sm text-muted">{t("overview.empty")}</p>;
       }}</ReadPart>
     </Section>
     <Reasons project={project} span={span} open={open} narrowed={!!(folder || size || model)} />
   </>;
+}
+
+/** Every verdict of the days, and what the counts above leave out; read when its card is opened. */
+function CheckCounts({ project, span }: Pick<TabProps, "project" | "span">) {
+  const { t } = useTranslation("analysis");
+  const set = useReadSet("checkCounts", [useProcess(project, span)]);
+  const rows = (checks: ProcessTasksView["checks"] | null) => {
+    const row = (name: string, read: (checks: ProcessTasksView["checks"]) => string) =>
+      <Figure label={t(`overview.metric.${name}`)} value={checks ? read(checks) : "…"} />;
+    return <>
+      {row("verdicts", ({ counts }) => format("times", counts.verdicts))}
+      {row("ngRate", ({ counts }) => `${percent(counts.ngRate)} (${counts.ng}/${counts.verdicts})`)}
+      {row("excluded", ({ counts }) => format("plain", counts.excluded))}
+      {row("excludedWithNg", ({ counts }) => format("plain", counts.excludedWithNg))}
+      {row("checkAddedAfterAcceptance", ({ addedAfterAcceptance }) => format("plain", addedAfterAcceptance))}
+      {row("checkAfterAcceptance", ({ verdictsAfterAcceptance }) => format("times", verdictsAfterAcceptance))}
+    </>;
+  };
+  return <div className="mt-2"><h4 className="text-sm font-medium">{t("issues.whole")}</h4>
+    <ReadPart set={set} skeleton={rows(null)}>{([data]) => rows((data as ProcessTasksView).checks)}</ReadPart></div>;
 }
 
 /** The share of items that got NG first, week by week: a small line, and the last two weeks in numbers. */
@@ -75,7 +95,7 @@ function UserReasons({ project, span, open }: ReasonProps) {
 function AiReasons({ project, span, open }: ReasonProps) {
   const set = useReadSet("aiReasons", [useProcess(project, span)]);
   return <ReadPart set={set} skeleton={<SectionSkeleton />}>{([data]) =>
-    <ReasonBars decisions={(data as { pages: ProcessTasksView[] }).pages[0]!.aiDecisions} by="ai" open={open} />}</ReadPart>;
+    <ReasonBars decisions={(data as ProcessTasksView).aiDecisions} by="ai" open={open} />}</ReadPart>;
 }
 
 function ReasonBars({ decisions: { taken, causes, aspects }, by, open }: { decisions: ReworkTasksView["decisions"]["user"]; by: By; open: OpenMetric }) {

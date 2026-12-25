@@ -115,7 +115,6 @@
     "prCount": "Deliverable PRs",
     "project": "Project",
     "prTasksNote": "Counts deliverable PRs on tasks accepted in this period. Opening the list shows tasks that have deliverable PRs; when a single task has multiple PRs, summing the PR counts shown on each row matches the total.",
-    "pullRequests": "Deliverable PR details",
     "questionsPerAccepted": "Questions per accepted task",
     "reviewsPerAccepted": "Reviews per accepted task",
     "taskDimensions": "Task breakdown",
@@ -129,7 +128,6 @@
     "usageBasis": "Tokens, run time and launches count all runs started in this period by launch day (including tasks still in progress). Finished tasks count tasks accepted or stopped in this period.",
     "usageDimensions": "Usage breakdown (by launch)",
     "usageDimensionsBasis": "Counts all launches started in this period by launch day (including tasks still in progress). Tokens sum output, input and cache; skills, tools and MCP credit every item used in each launch.",
-    "usageHistory": "Usage, launch & call details",
     "waitingHistory": "Waiting trend",
     "wastedShare": "Stopped, review or hold share",
     "wastedShareBasis": "“Stopped, review or hold share” is the share of all tokens in each interval spent on tasks that are currently stopped, awaiting review or on hold.",
@@ -179,7 +177,6 @@
     "stopped": "Stopped"
   },
   "overview": {
-    "activity": "Daily activity",
     "allCauses": "All causes",
     "allEfforts": "All efforts",
     "allModels": "All models",
@@ -340,7 +337,16 @@
       "withoutQuestionsOneSubmission": "No questions, one submission",
       "withoutVersions": "No recorded versions",
       "zero": "0 times",
-      "rollingMedian": "7-day median"
+      "rollingMedian": "7-day median",
+      "quickResponseMedian": "Median response (within 30 min)",
+      "multipleTokenShare": "2+ send-backs share of extra tokens",
+      "multipleAiShare": "2+ send-backs share of extra AI time",
+      "ngRate": "Fail verdict rate",
+      "excludedWithNg": "Excluded items with fails",
+      "checkAddedAfterAcceptance": "Items added after acceptance",
+      "checkAfterAcceptance": "Verdicts after acceptance",
+      "submissionsWithoutSendBack": "Submissions with 0 send-backs",
+      "afterAcceptance": "Sent back after acceptance"
     },
     "more": "Show more",
     "noFirstViewed": "First-viewed time is not recorded, so response time is measured from when the question was created.",
@@ -379,7 +385,8 @@
       "checkChanges": "Changes to this check, before and after",
       "checkTurns": "How verdicts went, and usage until the next one",
       "changesWaiting": "Changes still gathering results",
-      "changesCompared": "Changes compared before and after"
+      "changesCompared": "Changes compared before and after",
+      "changeArrived": "Selected change"
     },
     "runState": {
       "cancelled": "Cancelled",
@@ -574,8 +581,6 @@
     "sendBackCost": "Added by send-backs (per task)",
     "costNote": "Converted at public prices",
     "tokensPerTask": "Tokens (avg. per task)",
-    "unpricedTasks": "Tasks left out for an unknown price",
-    "unpricedRuns": "Launches left out for an unknown price",
     "compareModels": "Compare the models",
     "matched": "Answers matching the recommendation",
     "matchedAll": "Answers matching the recommendation (whole period)",
@@ -665,7 +670,11 @@
       "ng_one": "{{count}} NG",
       "ng_other": "{{count}} NGs"
     },
-    "baseMost": "Baseline: {{model}}, which has the most tasks. Open a row to change it."
+    "baseMost": "Baseline: {{model}}, which has the most tasks. Open a row to change it.",
+    "unpriced_one": "{{count}} with an unknown price is left out of the cost.",
+    "unpriced_other": "{{count}} with an unknown price are left out of the cost.",
+    "unrecorded_one": "{{count}} lacks part of its usage record, so its cost shows lower than it was.",
+    "unrecorded_other": "{{count}} lack part of their usage record, so their cost shows lower than it was."
   },
   "rules": {
     "work": "Work",
@@ -717,7 +726,8 @@
     "noNote": "No text",
     "noNg": "No NG.",
     "compareMakers": "Compare makers on this check",
-    "compareReviewers": "Compare reviewers on this check"
+    "compareReviewers": "Compare reviewers on this check",
+    "whole": "Every verdict of the period (the filters above do not apply)"
   },
   "changes": {
     "kind": {

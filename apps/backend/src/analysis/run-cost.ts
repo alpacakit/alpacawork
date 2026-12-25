@@ -14,6 +14,11 @@ export function runCost(run: FactLaunch, models: ReadonlyMap<string, string>, ra
     tokens.cacheWrite * rates.cacheWrite) / 1e6;
 }
 
+const UNRECORDED_AFTER_MS = 60_000;
+/** Whether a Run worked long enough to have used tokens and left no record of them, so that its cost of 0 is not all it cost. */
+export const usageUnrecorded = (run: FactLaunch) =>
+  !run.live && run.ended !== null && run.ended - run.started >= UNRECORDED_AFTER_MS && !runUsageTokens(run);
+
 /** What several Runs cost together; null when there is none, or when any of them cannot be priced, so that a part is never read as the whole. */
 export function totalCost(costs: Iterable<number | null>): number | null {
   let total: number | null = null;

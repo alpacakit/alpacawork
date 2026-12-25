@@ -52,7 +52,8 @@ export const analysisRecordStart = (head: { firstDay: string | null; today: stri
 export const ANALYSIS_WORK_SIZES = ['small', 'medium', 'large'] as const;
 export type AnalysisWorkSize = typeof ANALYSIS_WORK_SIZES[number];
 
-export const ANALYSIS_CHECK_ORDERS = ['firstNg', 'regressed', 'repeated'] as const;
+/** Which NG of a check are meant: the first verdict, one after an OK, or the second and later. */
+export const ANALYSIS_CHECK_METRICS = ['firstNg', 'regressed', 'repeated'] as const;
 export const ANALYSIS_DIMENSION_AXES = ['model', 'skill', 'effort', 'agent', 'tool', 'mcp'] as const;
 export const ANALYSIS_DRILL_SOURCES = [
   'multipleSendBacks', 'checkNg', 'multipleRevisions', 'runFailures',

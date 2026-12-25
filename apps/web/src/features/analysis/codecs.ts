@@ -4,12 +4,12 @@
  * persistence restores previously saved `analysis-view` slots.
  *
  * The view name and its `view=` query decide the exact schema; unrelated schemas are never
- * tried in a union. Cursor-paged views (`process`, `dimensions`, `drilldown`, and the task
+ * tried in a union. Cursor-paged views (`dimensions`, `drilldown`, and the task
  * list) are stored as infinite-query page envelopes.
  */
 import type { QueryKey } from "@tanstack/react-query";
 import type { z } from "zod";
-import { analysisCompareViewSchema } from "@alpacawork/contract/analysis-compare";
+import { analysisCompareChoicesSchema, analysisCompareViewSchema } from "@alpacawork/contract/analysis-compare";
 import { changeResultDetailSchema, changeResultsViewSchema } from "@alpacawork/contract/change-results";
 import {
   analysisDrilldownViewSchema,
@@ -57,7 +57,7 @@ export const analysisSchemas = {
   },
   turns: { list: analysisTurnsViewSchema, activity: analysisTurnsActivityViewSchema },
   list: { values: analysisUnitListSchema, drilldown: analysisDrilldownViewSchema },
-  compare: analysisCompareViewSchema,
+  compare: { rows: analysisCompareViewSchema, choices: analysisCompareChoicesSchema },
   changeResults: { list: changeResultsViewSchema, detail: changeResultDetailSchema },
 } as const;
 
@@ -68,7 +68,7 @@ const viewCodecs = {
     core: analysisSchemas.tasks.core,
     cost: analysisSchemas.tasks.cost,
     rework: analysisSchemas.tasks.rework,
-    process: pageReadCodec(analysisSchemas.tasks.process),
+    process: analysisSchemas.tasks.process,
     waiting: analysisSchemas.tasks.waiting,
     check: pageReadCodec(analysisSchemas.tasks.check),
   },
@@ -83,7 +83,7 @@ const viewCodecs = {
   },
   turns: { list: analysisSchemas.turns.list, activity: analysisSchemas.turns.activity },
   list: { values: pageReadCodec(analysisSchemas.list.values), drilldown: pageReadCodec(analysisSchemas.list.drilldown) },
-  compare: pageReadCodec(analysisSchemas.compare),
+  compare: { rows: pageReadCodec(analysisSchemas.compare.rows), choices: analysisSchemas.compare.choices },
   changeResults: { list: pageReadCodec(analysisSchemas.changeResults.list), detail: pageReadCodec(analysisSchemas.changeResults.detail) },
 } as const;
 
@@ -132,7 +132,11 @@ export function resolveAnalysisViewCodec(key: QueryKey): z.ZodType | undefined {
         default: return undefined;
       }
     case "compare":
-      return viewCodecs.compare;
+      switch (view) {
+        case null: return viewCodecs.compare.rows;
+        case "choices": return viewCodecs.compare.choices;
+        default: return undefined;
+      }
     case "change-results":
       return query.has("change") ? viewCodecs.changeResults.detail : viewCodecs.changeResults.list;
     default:

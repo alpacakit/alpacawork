@@ -18,9 +18,9 @@ import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTask
   analysisTasksProcessViewSchema, analysisTasksCheckViewSchema, analysisTasksWaitingViewSchema, analysisDrilldownViewSchema,
   analysisTasksCostViewSchema, analysisUsageCostViewSchema, analysisUsageOperationsViewSchema, analysisUsageDimensionsViewSchema, analysisTurnsActivityViewSchema,
   analysisJudgmentValues, analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues, analysisWaitingValues } from './analysis.js';
-import { ANALYSIS_CHECK_ORDERS, ANALYSIS_COMPARE_BY, analysisCompareInput, analysisCompareViewSchema } from './analysis-compare.js';
+import { ANALYSIS_CHECK_ORDERS, ANALYSIS_COMPARE_BY, analysisCompareChoicesSchema, analysisCompareInput, analysisCompareViewSchema } from './analysis-compare.js';
 import { ANALYSIS_WORK_SIZES } from './analysis-place.js';
-import { analysisChangeResultsInput, changeResultDetailSchema, changeResultsViewSchema,
+import { CHANGE_STATES, analysisChangeResultsInput, changeResultDetailSchema, changeResultsViewSchema,
   settingKindSchema } from './change-results.js';
 import { ANALYSIS_REBUILD_WAIT_MS, analysisRebuildSchema, analysisTurnsInput, analysisTurnsViewSchema } from './analysis.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
@@ -450,9 +450,9 @@ const definitions = {
     { output: analysisRebuildSchema, mcp: false, runTimeoutMs: ANALYSIS_REBUILD_WAIT_MS }),
   'analysis/tasks': command('read', 'Count finished tasks, acceptance totals and user judgments by period and trend bucket, with counts by wait kind and age at the end of each bucket and period (now for today), lifetime totals, unfinished waits and active analysis work', analysisTasksInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, text('by', `Breakdown (${analysisTaskGroups})`),
-    text('view', 'breakdown: return the --by breakdown alone; core: first acceptance and cost; rework: send-backs and questions; process: checks and revisions; check: one check in depth; waiting: current waiting and calendar; cost: what the accepted tasks cost at public prices, by role'),
-    text('check', 'Check key from the process view'), text('order', 'Check sort order (firstNg, regressed, repeated)'),
-    text('cursor', 'Cursor from the preceding process, check or breakdown page'), number('limit', 'Maximum rows per page (up to 100)'),
+    text('view', 'breakdown: return the --by breakdown alone; core: first acceptance and cost; rework: send-backs and questions; process: check verdicts, revisions and decisions by owners; check: one check in depth; waiting: current waiting and calendar; cost: what the accepted tasks cost at public prices, by role'),
+    text('check', 'Check key from analysis compare --by check'),
+    text('cursor', 'Cursor from the preceding check or breakdown page'), number('limit', 'Maximum rows per page (up to 100)'),
   ], { output: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema, analysisTasksCoreViewSchema, analysisTasksReworkViewSchema,
     analysisTasksProcessViewSchema, analysisTasksCheckViewSchema, analysisTasksWaitingViewSchema, analysisTasksCostViewSchema]) }),
   'analysis/usage': command('read', 'Count task launches and measured AI usage', analysisUsageInput, [
@@ -474,7 +474,7 @@ const definitions = {
     text('decisionBy', 'Filter by decisions made by the user or AI'),
     text('decisionCode', 'Select a decision outcome'), text('decisionCause', 'Select a decision cause'),
     text('decisionAspect', 'Select a decision aspect'),
-    text('task', 'Restrict the drill-down to one task or analysis unit'), text('check', 'Check key from the process view'),
+    text('task', 'Restrict the drill-down to one task or analysis unit'), text('check', 'Check key from analysis compare --by check'),
     text('metric', 'Select checks by firstNg, regressed or repeated; omit for any NG'),
     text('cause', 'Run failure cause from the operations view'), boolean('subjectMissing', 'Show counted NG judgments without a visible subject'),
   ], { output: z.union([analysisUnitListSchema, analysisDrilldownViewSchema]) }),
@@ -517,18 +517,19 @@ const definitions = {
     'a skill, a check, or the model rule that chose the AI, with the filters holding the rest still',
     analysisCompareInput, [
     ...analysisScope, ...analysisPeriodOptions, text('by', `What to compare: ${ANALYSIS_COMPARE_BY.join(', ')}`),
+    text('view', 'choices: list instead what each filter can be set to in the period, and when the model rules changed'),
     text('key', 'Read one row with its details: its key in the rows'),
     text('size', `Only work of one size by its number of checks (${ANALYSIS_WORK_SIZES.join(', ')}: up to 5, 6 to 14, 15 or more)`),
     text('folder', 'Only work judged by checks of one top folder'), text('check', 'Compare the items of one check instead of whole tasks (K12)'),
     text('model', 'Only work made by one model, as model(effort)'), text('skill', 'Only work whose making Runs read one skill'),
-    text('since', 'Only tasks requested from this instant on (ruleChanges lists when the model rules changed)'),
+    text('since', 'Only tasks requested from this instant on (--view choices lists when the model rules changed)'),
     text('base', 'The model the others are compared with (default: the one that made the most)'),
     text('order', `What the checks are listed by (${ANALYSIS_CHECK_ORDERS.join(', ')}; default firstNg)`),
     boolean('firstOnly', 'With one check, only the notes of first verdicts'),
     text('cursor', 'cursor from the previous page'), number('limit', 'Rows per page, 1–100 (default 20)'),
-  ], { output: analysisCompareViewSchema, help: help(
+  ], { output: z.union([analysisCompareViewSchema, analysisCompareChoicesSchema]), help: help(
     'good counts the tasks accepted with no correction asked for or, with --check, the items OK at the first verdict. cost is the median of what ' +
-    'every Run of the task spent by its acceptance, at public prices; a task with a Run that has no price has none. relativeCost is the ' +
+    'every Run of the task spent by its acceptance, at public prices; a task with a Run that has no price has none, and counted.unrecorded tasks cost more than shown. relativeCost is the ' +
     'median of each cost over the usual cost of work of its size.',
     'quality and costDifference compare with the base, or used with unused: few means fewer than 10 on a side, unclear that chance could make ' +
     'the difference, not that they are the same. costDifference compares only work of the same size.',
@@ -541,7 +542,10 @@ const definitions = {
     ...analysisScope, ...analysisPeriodOptions, text('scope', 'self: the project named alone; subtree: with the projects under it. ' +
       'Default: subtree for people and the coordinator, self for a Run, which cannot read subtree'),
     text('kind', `One kind of setting (${settingKindSchema.options.join(', ')})`),
-    text('change', 'Read one change by its ID, or by the ID of any of its edits. Takes no period or kind'),
+    text('target', 'One setting, by its target.id or target.title'),
+    text('state', `Only changes that can be told by one thing (${CHANGE_STATES.join(', ')}), those that say the most first; ` +
+      'counts then gives how many there are of each state and kind'),
+    text('change', 'Read one change by its ID, or by the ID of any of its edits. Takes no period, kind, target or state'),
     text('cursor', 'cursor from the previous page'), number('limit', 'Most changes (default 50) or, with --change, cases (default 100) per page, up to 100'),
   ], { output: z.union([changeResultsViewSchema, changeResultDetailSchema]), help: help(
     'The period lists the changes by the days their version in effect changed. It does not cut the time compared: each side is as long as ' +

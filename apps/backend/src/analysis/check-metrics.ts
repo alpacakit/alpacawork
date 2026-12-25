@@ -18,7 +18,6 @@ type FoldedCheck = { item: ChecklistItem; key: string; verdicts: JudgedVerdict[]
 type VerdictScope = { kind: 'owners' } | { kind: 'visible'; allows: (project: string) => boolean; refs: boolean };
 export type AcceptedCheck = Omit<FoldedCheck, 'verdicts'> & { unit: Unit; task: string; verdicts: SeenVerdict[] };
 type Checks = AnalysisTasksProcessView['checks'];
-export type CheckMetric = 'firstNg' | 'regressed' | 'repeated';
 
 const isVerdict = (event: ChecklistEvent): event is Verdict => event.kind === 'ng' || event.kind === 'ok';
 const noRefs = { hasSubject: false, subjects: [], evidence: [] };
@@ -211,20 +210,16 @@ class CheckCounts {
   }
 }
 
-export async function summarizeChecks(items: Iterable<CheckSummary>, order: CheckMetric, slices: Slices) {
+/** Every item counted together, and the one accepted last, whose words are shown for the check. */
+export async function summarizeChecks(items: Iterable<CheckSummary>, slices: Slices) {
   const total = new CheckCounts();
-  const byKey = new Map<string, { latest: CheckSummary; counts: CheckCounts }>();
+  let latest: CheckSummary | null = null;
   for (const check of items) {
     total.add(check);
-    const group = accumulatorAt(byKey, check.key, () => ({ latest: check, counts: new CheckCounts() }));
-    group.counts.add(check);
-    if (check.at > group.latest.at) group.latest = check;
+    if (!latest || check.at > latest.at) latest = check;
     if (slices.due) await slices.pause();
   }
-  const rows = [...byKey].map(([key, { latest, counts }]) => ({
-    key, label: latest.label, category: latest.category, ...counts.totals(),
-  })).sort((a, b) => b[order] - a[order] || a.key.localeCompare(b.key, 'en', { numeric: true }));
-  return { counts: total.totals(), rows };
+  return { counts: total.totals(), latest };
 }
 
 type ItemWithVerdicts = Pick<AcceptedCheck, 'task' | 'item' | 'key'>;

@@ -23,7 +23,7 @@ export type RuleReading = {
   figures: RunFigures;
 };
 
-export const isTaskOrder = ({ key }: ModelRuleVersion) => key.kind === 'order' && !key.coordinator;
+const isTaskOrder = ({ key }: ModelRuleVersion) => key.kind === 'order' && !key.coordinator;
 
 /** The last instant of each day on which an order changed, newest first. */
 export function ruleChangesOf(versions: readonly ModelRuleVersion[], date: (time: number) => string) {
@@ -106,8 +106,8 @@ const ofReviews = (runs: readonly RuleRun[], figures: RunFigures) => runs.filter
 
 function outcome(runs: readonly RuleRun[], reviews: boolean, figures: RunFigures) {
   const costs = runs.flatMap(({ run }) => figures.cost(run) ?? []);
-  const judged = runs.filter(({ decision }) => decision !== null && decision !== 'dropped');
-  return { runs: runs.length, judged: judged.length, adopted: reviews ? null : judged.filter(({ decision }) => decision === 'adopted').length,
+  const decided = runs.filter(({ decision }) => decision !== null && decision !== 'dropped');
+  return { runs: runs.length, decided: decided.length, adopted: reviews ? null : decided.filter(({ decision }) => decision === 'adopted').length,
     cost: median(costs), totalCost: costs.reduce((total, cost) => total + cost, 0) };
 }
 

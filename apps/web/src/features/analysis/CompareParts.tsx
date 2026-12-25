@@ -106,6 +106,13 @@ export function Section({ name, aside, note, info, children }: { name: string; a
   </section>;
 }
 
+/** What the money beside it does not hold: work with no known price is left out, work with no usage on record is told for less. */
+export function CostGaps({ unpriced, unrecorded }: { unpriced: number; unrecorded: number }) {
+  const { t } = useTranslation("analysis");
+  if (!unpriced && !unrecorded) return null;
+  return <p className="my-2 text-xs text-soft">{[unpriced > 0 && t("compare.unpriced", { count: unpriced }), unrecorded > 0 && t("compare.unrecorded", { count: unrecorded })].filter(Boolean).join(" ")}</p>;
+}
+
 /** One answer of a comparison, by what it compares. A component reads one `by` only, so a stand-in answer is of it too. */
 export const pagesOf = <By extends CompareView["by"]>(data: unknown, _by: By) => (data as { pages: Extract<CompareView, { by: By }>[] }).pages;
 

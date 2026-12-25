@@ -21,12 +21,18 @@ export type AnalysisCheckOrder = z.infer<typeof analysisCheckOrderSchema>;
 const name = z.string().min(1).max(1024);
 const instant = z.iso.datetime({ offset: true });
 export const analysisCompareInput = z.strictObject({
-  ...scope, ...dates.shape, by: analysisCompareBySchema, key: name.optional(),
+  ...scope, ...dates.shape, by: analysisCompareBySchema.optional(), view: z.literal('choices').optional(), key: name.optional(),
   size: analysisWorkSizeSchema.optional(), folder: name.optional(), check: name.optional(), model: name.optional(),
   skill: name.optional(), since: instant.optional(), base: name.optional(), order: analysisCheckOrderSchema.optional(), firstOnly: z.boolean().optional(),
   cursor: z.string().min(1).max(2048).optional(), limit: z.number().int().min(1).max(100).optional(),
 }).superRefine((input, ctx) => {
   validateDates(input, ctx);
+  if (input.view) {
+    for (const field of ['by', 'key', 'size', 'folder', 'check', 'model', 'skill', 'since', 'base', 'order', 'firstOnly', 'cursor', 'limit'] as const)
+      if (input[field] !== undefined) ctx.addIssue({ code: 'custom', path: [field], message: 'The choices are of the whole period' });
+    return;
+  }
+  if (!input.by) return ctx.addIssue({ code: 'custom', path: ['by'], message: 'Choose what to compare, or read the choices' });
   const refuse = (field: 'base' | 'order' | 'firstOnly' | 'model' | 'skill' | 'check' | 'folder' | 'since', message: string) =>
     input[field] !== undefined && ctx.addIssue({ code: 'custom', path: [field], message });
   if (input.by !== 'model') refuse('base', 'Only a comparison by model has a base');
@@ -96,8 +102,8 @@ const checkRow = z.strictObject({
   weeks: z.array(z.strictObject({ from: analysisDaySchema, to: analysisDaySchema, judged: count, firstNg: count })),
 });
 const ruleSide = z.strictObject({
-  runs: count, judged: count,
-  /** Results used without a fix or a redo; null for review work, whose reply being received says nothing of its quality. */
+  runs: count, decided: count,
+  /** Of those decided, results used without a fix or a redo; null for review work, whose reply being received says nothing of its quality. */
   adopted: count.nullable(), cost: money.nullable(), totalCost: money,
 });
 const ruleRow = ruleSide.extend({
@@ -130,21 +136,30 @@ export type AnalysisCompareDetail = z.infer<typeof detail>;
 const choice = z.strictObject({ key: name, label: z.string(), count });
 const common = {
   head: analysisHeadSchema,
-  /** What each filter can be set to in these days, with the accepted tasks each holds. */
-  choices: z.strictObject({ sizes: z.array(choice), folders: z.array(choice), checks: z.array(choice), models: z.array(choice), skills: z.array(choice) }),
-  /** The last instant of each day the model rules changed, newest first. */
-  ruleChanges: z.array(instant),
-  /** What the filters left to compare, and what of it could not be: no price, or no record of the skills read. */
-  counted: z.strictObject({ all: count, unpriced: count, skillsUnknown: count }),
+  /**
+   * What the filters left to compare, and what of it could not be: no price, or no record of the skills read.
+   * `unrecorded`: those holding a Run that worked for a minute or more and left no usage, so that its cost is missing.
+   */
+  counted: z.strictObject({ all: count, unpriced: count, unrecorded: count, skillsUnknown: count }),
   total: count, cursor: z.string().nullable(),
 };
 export const analysisCompareViewSchema = z.discriminatedUnion('by', [
-  z.strictObject({ by: z.literal('model'), ...common, base: name.nullable(), rows: z.array(modelRow), detail: detail.nullable() }),
+  z.strictObject({ by: z.literal('model'), ...common, base: name.nullable(),
+    /** When the model rules last changed: what `sinceRuleChange` counts from. */
+    rulesChangedAt: instant.nullable(), rows: z.array(modelRow), detail: detail.nullable() }),
   z.strictObject({ by: z.literal('reviewer'), ...common, rows: z.array(reviewerRow), detail: detail.nullable() }),
   z.strictObject({ by: z.literal('skill'), ...common, rows: z.array(skillRow), detail: detail.nullable() }),
   z.strictObject({ by: z.literal('check'), ...common, rows: z.array(checkRow), detail: detail.nullable() }),
   z.strictObject({ by: z.literal('rule'), ...common, rows: z.array(ruleRow), detail: detail.nullable() }),
 ]);
+/** What each filter can be set to in these days, with the accepted tasks each holds. */
+export const analysisCompareChoicesSchema = z.strictObject({
+  head: analysisHeadSchema,
+  sizes: z.array(choice), folders: z.array(choice), checks: z.array(choice), models: z.array(choice), skills: z.array(choice),
+  /** The last instant of each day the model rules changed, newest first. */
+  ruleChanges: z.array(instant),
+});
+export type AnalysisCompareChoices = z.infer<typeof analysisCompareChoicesSchema>;
 export type AnalysisCompareInput = z.infer<typeof analysisCompareInput>;
 export type AnalysisCompareView = z.infer<typeof analysisCompareViewSchema>;
 export type AnalysisCompareRow<By extends AnalysisCompareBy> = Extract<AnalysisCompareView, { by: By }>['rows'][number];

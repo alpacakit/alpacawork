@@ -70,7 +70,7 @@ test('work belongs to the model that wrote the most outside reviews, and one fix
   assert.equal(byCheck(units.flatMap(each => each.items), { from: '2026-12-01', to: '2026-12-28' }, 'rework')[0]!.rework.total, 4);
   // Under one check, the model that made what was judged first is compared.
   const work = selectWork(units, { by: 'model', check: 'K1' });
-  assert.deepEqual(byMaker(work, new Map([['T1', unit!]]), figures, sizeMedians(units), null, { check: 'K1' }, undefined).rows
+  assert.deepEqual(byMaker(work, new Map([['T1', unit!]]), figures, sizeMedians(units), null, { check: 'K1' }, null).rows
     .map(row => [row.key, row.count, row.good]), [['maker(high)', 1, 0]]);
 });
 
@@ -98,12 +98,12 @@ test('a rule is judged by the Runs it chose the AI for since it last changed, an
     of('R2', 150, 'opus-new', { decision: 'adopted' }), of('R3', 160, 'opus-new', { decision: 'redo' }), of('R5', 180, 'opus', {}), of('R4', 170, 'other', { selected: 'other', named: true })] }],
   // The latest Run has not reported its model yet, so what it asked for says nothing of the alias.
   { versions: [version], figures: figuresOf({ models: new Map([['R1', 'opus-old'], ['R2', 'opus-new'], ['R3', 'opus-new']]) }) } as unknown as Parameters<typeof ruleRows>[1]);
-  assert.deepEqual([row!.order, row!.runs, row!.judged, row!.adopted, row!.named, row!.before], [['opus-new(medium)'], 3, 2, 1, 1, 1]);
+  assert.deepEqual([row!.order, row!.runs, row!.decided, row!.adopted, row!.named, row!.before], [['opus-new(medium)'], 3, 2, 1, 1, 1]);
 });
 
 test('a rule that asks for reviews shows no share of replies taken, not even for a model whose Runs judged nothing', () => {
   const of = (id: string, model: string) => ({ run: run(id, 1, { model }), selected: model, model: `${model}(high)`, named: false, later: true, decision: 'adopted' });
   const detail = ruleDetail({ key: 'W1@P2', work: 'W1', version: null, runs: [of('R1', 'judge'), of('R2', 'judge'), of('R3', 'idle')] } as unknown as Parameters<typeof ruleDetail>[0],
     figuresOf({ verdictsBy: new Map([['R1', 2], ['R2', 2]]) }), task => task);
-  assert.deepEqual(detail.models.map(row => [row.model, row.adopted]), [['judge(high)', null], ['idle(high)', null]]);
+  assert.deepEqual(detail.after.map(row => [row.model, row.adopted]), [['judge(high)', null], ['idle(high)', null]]);
 });

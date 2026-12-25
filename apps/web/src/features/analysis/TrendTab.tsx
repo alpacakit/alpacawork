@@ -2,6 +2,7 @@ import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { analysisWaitAges, analysisWaitKinds } from "@alpacawork/contract/analysis-place";
 import { AnalysisDisclosure } from "./AnalysisDisclosure";
+import { CostGaps } from "./CompareParts";
 import type { AnalysisDetailProps } from "./DetailFigures";
 import type { CoreTasksView, CostTasksView, CostUsageView, ReworkTasksView, WaitingTasksView } from "./contract";
 import { useUsageCost, useWaiting } from "./data";
@@ -51,7 +52,17 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
         { name: `${metric("withoutCorrection")}${t("sep")}${metric("rolling7")}`, values: daily.map(point => point.rolling7.withoutCorrection.value), format: percent },
         { name: `${metric("withoutChoiceOrCorrection")}${t("sep")}${metric("rolling7")}`, color: "var(--color-done)",
           values: daily.map(point => point.rolling7.withoutChoiceOrCorrection.value), format: percent },
-      ] }]}>
+      ] }]}
+      info={<>
+        <h4 className="text-sm font-medium">{metric("submissionsWithoutSendBack")}</h4>
+        {(["oneSubmission", "multipleSubmissions", "noSubmission"] as const).map(bucket =>
+          <Figure key={bucket} label={metric(bucket)} value={format("tasks", sendBacks.buckets[bucket].tasks)} />)}
+        <h4 className="text-sm font-medium">{metric("sentBack")}</h4>
+        <Figure label={metric("noResubmission")} value={format("tasks", sendBacks.buckets.noResubmission.tasks)} />
+        <Figure label={metric("afterAcceptance")} value={format("times", sendBacks.afterAcceptance)} />
+        <Figure label={metric("multipleTokenShare")} value={partOf(sendBacks.multipleTokenShare, value => format("tokens", value))} />
+        <Figure label={metric("multipleAiShare")} value={partOf(sendBacks.multipleAiShare, duration)} />
+      </>}>
       <Figure label={metric("stopped")} value={format("tasks", value.stopped)} open={value.stopped ? () => open(accepted("stopped")) : undefined} />
       <h4 className="mt-3 text-sm font-medium">{t("trend.sendBackCost")}</h4>
       {(["one", "multiple"] as const).map(facet => {
@@ -63,10 +74,12 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
     </MetricTrend>
     <LayerTitle name="cost">{t("trend.costNote")}</LayerTitle>
     <MetricTrend name="cost" head={head} daily={cost.daily} open={open} kind="money" marks={marks} series={roles}
-      lines={[{ scale: "money", lines: [{ name: metric("rollingMedian"), values: cost.daily.map(point => point.rolling7), format: usd }] }]}>
+      lines={[{ scale: "money", lines: [{ name: metric("rollingMedian"), values: cost.daily.map(point => point.rolling7), format: usd }] }]}
+      info={(["first", "later"] as const).map(part => { const { perTask } = value.tokens[part];
+        return <Figure key={part} label={`${metric(`${part}Tokens`)}${t("sep")}${t("trend.tokensPerTask")}`} value={perTask === null ? "—" : format("tokens", perTask)} />; })}>
       <Figure label={t("trend.tokensPerTask")} value={value.tokens.total.perTask === null ? "—" : format("tokens", value.tokens.total.perTask)}
         open={value.accepted ? () => open(accepted("tokens")) : undefined} />
-      {spent.unpriced > 0 && <Figure label={t("trend.unpricedTasks")} value={format("tasks", spent.unpriced)} />}
+      <CostGaps unpriced={spent.unpriced} unrecorded={spent.unrecorded} />
     </MetricTrend>
     <ModelCost {...details} root={root} />
     <LayerTitle name="time" />
@@ -85,14 +98,22 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
     <MetricTrend name="questions" head={head} daily={rework.daily} open={open} selection={{ source: "recommendations", facet: "all" }} series={[]}
       lines={[{ scale: "percent", top: 1, lines: [{ name: `${t("trend.matched")}${t("sep")}${metric("rolling7")}`,
         values: rework.daily.map(point => point.rolling7.identified.value), format: percent }] }]}
-      info={<p>{t("overview.noFirstViewed")}</p>}>
+      info={<>
+        <p>{t("overview.noFirstViewed")}</p>
+        {(["direct", "relayed", "unknownSource", "accept", "choose"] as const).map(key =>
+          <Figure key={key} label={t(`overview.questionCorrection.${key}`)} value={format("questions", questions.corrected[key])} />)}
+        <Figure label={metric("quickResponseMedian")} value={questions.response.within30MinutesMedianMs === null ? "—"
+          : `${duration(questions.response.within30MinutesMedianMs)} (${format("questions", questions.response.within30Minutes)})`} />
+      </>}>
       <Figure label={t("trend.matchedAll")} value={ratio(recommendations.identified)}
         open={recommendations.identified.numerator ? () => open({ source: "recommendations", facet: "matched" }) : undefined} />
-      {(["answered", "corrected", "replaced", "open"] as const).map(facet => {
+      {(["answered", "corrected", "replaced", "withdrawn", "open"] as const).map(facet => {
         const count = { answered: questions.normal + questions.corrected.questions, corrected: questions.corrected.questions,
-          replaced: questions.replaced.questions, open: questions.open }[facet];
+          replaced: questions.replaced.questions, withdrawn: questions.withdrawn, open: questions.open }[facet];
         return <Figure key={facet} label={metric(facet)} value={format("questions", count)} open={count ? () => open({ source: "questions", facet }) : undefined} />;
       })}
+      <Figure label={metric("unidentified")} value={format("questions", recommendations.unidentified)}
+        open={recommendations.unidentified ? () => open({ source: "recommendations", facet: "unidentified" }) : undefined} />
       <Figure label={metric("responseMedian")} value={questions.response.medianMs === null ? "—" : duration(questions.response.medianMs)} />
     </MetricTrend>
     <Waiting {...details} root={root} />
@@ -109,6 +130,9 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
 const usd = (value: number) => format("money", value);
 const ratio = ({ value, numerator, denominator }: { value: number | null; numerator: number; denominator: number }) =>
   `${percent(value)} (${numerator}/${denominator})`;
+
+const partOf = ({ value, numerator, denominator }: ReworkTasksView["sendBacks"]["multipleAiShare"], amount: (value: number) => string) =>
+  value === null ? "—" : `${percent(value)} (${amount(numerator)}/${amount(denominator)})`;
 
 /** The four numbers the tab opens with, each with its last seven days beside the seven before. */
 function LeadFigures({ core, cost, open }: Pick<Props, "core" | "cost" | "open">) {
@@ -165,7 +189,7 @@ function ModelCostRow({ view }: { view: CostUsageView }) {
     <Figure label={t("compare.total")} value={usd(view.total)} />
     <Parts items={items.map(item => ({ color: item.color, name: item.name, value: usd(item.total), share: percent(view.total ? item.total / view.total : null),
       onOpen: () => showFace({ tab: "model" }) }))} />
-    {view.unpriced > 0 && <Figure label={t("trend.unpricedRuns")} value={format("times", view.unpriced)} />}
+    <CostGaps unpriced={view.unpriced} unrecorded={view.unrecorded} />
     <LinkButton onClick={() => showFace({ tab: "model" })}>{t("trend.compareModels")}</LinkButton>
   </>}>
     {view.weeks.length > 0 && <div className="grid auto-cols-[minmax(0,1fr)] grid-flow-col gap-x-2 narrow:gap-x-1">

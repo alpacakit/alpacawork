@@ -12,15 +12,20 @@ import { projectIdSchema, runIdSchema, taskIdSchema } from './fields.js';
 export const settingKindSchema = z.enum(['policy', 'check', 'automation', 'skill', 'model-rule']);
 export const analysisChangeResultsScopeSchema = z.enum(['self', 'subtree']);
 
+/** What a change can be told by: its results are on the way, can be compared, are too few, or have nothing beside them. */
+export const CHANGE_STATES = ['waiting', 'compared', 'few', 'alone'] as const;
+export type ChangeState = typeof CHANGE_STATES[number];
+
 const changeId = z.string().min(1).max(1024);
 export const analysisChangeResultsInput = z.strictObject({
   ...scope, ...dates.shape, change: changeId.optional(), kind: settingKindSchema.optional(),
+  target: z.string().min(1).max(1024).optional(), state: z.enum(CHANGE_STATES).optional(),
   scope: analysisChangeResultsScopeSchema.optional(), cursor: z.string().min(1).max(2048).optional(),
   limit: z.number().int().min(1).max(100).optional(),
 }).superRefine((input, ctx) => {
   if (input.change === undefined) return validateDates(input, ctx);
-  for (const field of ['period', 'end', 'from', 'to', 'kind'] as const) if (input[field] !== undefined)
-    ctx.addIssue({ code: 'custom', path: [field], message: 'Reading one change takes no period or kind' });
+  for (const field of ['period', 'end', 'from', 'to', 'kind', 'target', 'state'] as const) if (input[field] !== undefined)
+    ctx.addIssue({ code: 'custom', path: [field], message: 'Reading one change takes no period, kind, target or state' });
 });
 
 const instant = z.iso.datetime({ offset: true });
@@ -138,6 +143,8 @@ const generated = { scope: analysisChangeResultsScopeSchema, generatedAt: instan
 export const changeResultsViewSchema = z.strictObject({
   head: analysisHeadSchema.extend(generated),
   changes: z.array(changeResultSchema), total: count, cursor: z.string().nullable(),
+  /** With a state: the changes of each state, and the period's changes of each kind whichever was chosen. */
+  counts: z.strictObject({ states: z.record(z.enum(CHANGE_STATES), count), kinds: z.partialRecord(settingKindSchema, count) }).nullable(),
 });
 
 export const changeResultDetailSchema = z.strictObject({
@@ -151,6 +158,12 @@ export const changeResultDetailSchema = z.strictObject({
   cases: z.array(caseSchema), total: count, cursor: z.string().nullable(),
 });
 
+export function changeState({ measures }: Pick<ChangeResult, 'measures'>): ChangeState {
+  const comparisons = measures.map(({ comparison }) => comparison);
+  if (comparisons.some(({ state }) => state === 'compared')) return 'compared';
+  if (comparisons.some(comparison => comparison.state === 'too-few' && comparison.cause === 'waiting')) return 'waiting';
+  return comparisons.some(({ state }) => state === 'too-few') ? 'few' : 'alone';
+}
 export type SettingKind = z.infer<typeof settingKindSchema>;
 export type ChangeMeasureId = z.infer<typeof measureIdSchema>;
 export type AnalysisChangeResultsScope = z.infer<typeof analysisChangeResultsScopeSchema>;

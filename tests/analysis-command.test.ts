@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ANALYSIS_COMPARE_BY, analysisCompareViewSchema } from '@alpacawork/contract/analysis-compare';
+import { ANALYSIS_COMPARE_BY, analysisCompareChoicesSchema, analysisCompareViewSchema } from '@alpacawork/contract/analysis-compare';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -304,8 +304,7 @@ test('check and Run drill-downs reconcile visible results with aggregate counts'
         return body;
       };
       const drill = { view: 'drilldown', set: 'accepted', source: 'checkNg', check: 'K43', metric: 'regressed' };
-      const process = analysisTasksProcessViewSchema.parse(await read('tasks', { view: 'process' }));
-      const check = process.checks.rows.find(row => row.key === 'K43')!;
+      const { check } = analysisTasksCheckViewSchema.parse(await read('tasks', { view: 'check', check: 'K43' }));
       assert.deepEqual([check.regressedTasks, check.withSubject, check.withoutSubject], [2, 0, 2]);
       const tasks = analysisDrilldownViewSchema.parse(await read('list', { ...drill, tab: 'tasks' }));
       assert.equal(tasks.total, check.regressedTasks);
@@ -519,6 +518,8 @@ test('analysis catches up without rebuilding across a server restart and a prune
       operations: await route('usage', 'view=operations'),
       waiting: await route('tasks', 'view=waiting'),
       dimensions: await route('usage', 'view=dimensions&by=model'),
+      cost: await route('tasks', 'view=cost'),
+      compared: await Promise.all(ANALYSIS_COMPARE_BY.map(by => route('compare', 'by=' + by))),
       history: await route('usage', 'view=history'),
       list: await route('list', 'set=accepted'),
       task: await read(app, commandPath('analysis/task') + '?task=T2&timeZone=UTC'),
@@ -551,8 +552,7 @@ test('analysis catches up without rebuilding across a server restart and a prune
     });
     const live = await views(app);
     const checks = analysisTasksProcessViewSchema.parse(live.process).checks;
-    assert.ok(checks.rows.some(row => row.key === 'K44' && row.firstNg === 1));
-    assert.ok(checks.counts.withNote > 0);
+    assert.ok(checks.counts.firstNg > 0 && checks.counts.withNote > 0);
     const derived = new DatabaseSync(storePath, { readOnly: true });
     try {
       const { fact } = derived.prepare("SELECT fact FROM analysis_process WHERE id='T2'").get()!;
@@ -810,7 +810,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
       await t.test('process projections agree with their on-demand details at first acceptance', async () => {
         const selection = { from: '2026-09-25', to: '2026-09-25', timeZone: 'UTC' };
         const process = analysisTasksProcessViewSchema.parse(await read('tasks', { ...selection, view: 'process' }));
-        assert.deepEqual(process.checks.rows.map(row => row.key), ['K42']);
+        assert.equal(process.checks.counts.active, 1);
         assert.equal(process.checks.addedAfterAcceptance, 1);
         assert.equal(process.checks.verdictsAfterAcceptance, 1);
         const rework = analysisTasksReworkViewSchema.parse(await read('tasks', { ...selection, view: 'rework' }));
@@ -1236,6 +1236,8 @@ test('analysis commands share selection, contribution and tally rules over a sma
         // Work no Run made has no model to stand under in the comparison.
         const unmade = analysisUsageDimensionsViewSchema.parse(await read('usage', { ...base, view: 'dimensions', by: 'model' })).rows
           .find(row => row.status === 'noRun')?.withoutCorrection ?? 0;
+        const choices = analysisCompareChoicesSchema.parse(await read('compare', { ...base, view: 'choices' }));
+        assert.equal(choices.models.reduce((sum, model) => sum + model.count, 0) + unmade, core.accepted);
         for (const by of ANALYSIS_COMPARE_BY) {
           const view = analysisCompareViewSchema.parse(await read('compare', { ...base, by }));
           if (view.by !== 'model') continue;
