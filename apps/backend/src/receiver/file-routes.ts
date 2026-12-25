@@ -159,16 +159,11 @@ export function htmlFrameResponse(text: string): Response {
 
 const FRAME_SCRIPT = `<script>(()=>{try{localStorage}catch(e){const m=new Map();Object.defineProperty(window,"localStorage",{configurable:true,` +
   `value:{getItem:(k)=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(k,String(v))},removeItem:(k)=>{m.delete(k)},clear:()=>m.clear()}});}` +
-  `let viewportWidth,viewportHeight,contentChanged=true;
+  `let viewportHeight=innerHeight,assignedHeight,settledGap=0;
   const measure=()=>{
     const body=document.body;
-    if(!body)return;
-    const heightEcho=!contentChanged&&viewportWidth===innerWidth&&viewportHeight!==innerHeight;
-    viewportWidth=innerWidth;
-    viewportHeight=innerHeight;
-    contentChanged=false;
-    // A height we just assigned is a viewport change, not a new content measurement.
-    if(heightEcho)return;
+    // A page still being parsed is shorter than it will be, and one sized with vh never grows back.
+    if(!body||document.readyState==="loading")return;
     const root=document.documentElement;
     const bodyBox=body.getBoundingClientRect();
     const bodyStyle=getComputedStyle(body);
@@ -187,21 +182,30 @@ const FRAME_SCRIPT = `<script>(()=>{try{localStorage}catch(e){const m=new Map();
         }
       }
     }
-    parent.postMessage({alpacaworkFrame:1,height:Math.ceil(height)},"*");
+    height=Math.ceil(height);
+    const gap=height-innerHeight;
+    // Browser zoom can round the assigned height by a pixel.
+    const assignmentArrived=viewportHeight!==innerHeight&&Math.abs(innerHeight-assignedHeight)<=1;
+    viewportHeight=innerHeight;
+    // A gap left after our height arrived belongs to a page sized from the viewport.
+    // Following it would resize the frame forever, so only a different gap is a content change.
+    if(assignmentArrived)settledGap=gap;
+    if(gap===settledGap)return;
+    assignedHeight=height;
+    parent.postMessage({alpacaworkFrame:1,height},"*");
   };
   let queued=false;
   const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;measure()});};
-  const changed=()=>{contentChanged=true;schedule();};
   addEventListener("resize",schedule);
   // Interactive CSS can move content without mutating the DOM or resizing the body.
   for(const event of ["load","input","change","focusin","focusout","pointerover","pointerout","pointerdown","pointerup","transitionend","animationend"]){
-    addEventListener(event,changed,true);
+    addEventListener(event,schedule,true);
   }
   addEventListener("DOMContentLoaded",()=>{
     const body=document.body;
     if(!body)return;
     new ResizeObserver(schedule).observe(body,{box:"border-box"});
-    new MutationObserver(changed).observe(document.documentElement,{attributes:true,childList:true,characterData:true,subtree:true});
+    new MutationObserver(schedule).observe(document.documentElement,{attributes:true,childList:true,characterData:true,subtree:true});
     schedule();
   });
 })();</script>`;

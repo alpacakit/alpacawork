@@ -14,10 +14,11 @@ const report = "Review the interactive mockups";
 const viewportPage = `<!doctype html>
 <style>
   body { margin: 0; }
-  main { height: 100dvh; display: flex; flex-direction: column; }
+  main { height: calc(100dvh - 1px); display: flex; flex-direction: column; }
   section { min-height: 0; flex: 1; overflow: auto; }
 </style>
-<main><h1>Settings</h1><section><p style="min-height:800px">Options</p><button onclick="this.textContent = 'Option selected'">Last option</button></section></main>`;
+<main><h1>Settings</h1><section><p style="min-height:800px">Options</p><button onclick="this.textContent = 'Option selected'">Last option</button></section></main>
+<script>addEventListener("resize", () => { document.body.dataset.redrawn = innerHeight; });</script>`;
 const resizablePage = `<!doctype html>
 <style>
   .menu > aside { display: none; position: absolute; top: 1100px; height: 60px; }
@@ -87,8 +88,14 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     await lastOption.click({ timeout: 5000 });
     await expect(document.getByRole("button", { name: "Option selected" })).toBeVisible();
     await expect.poll(() => document.locator("section").evaluate(section => section.clientHeight)).toBeGreaterThan(300);
-    const viewportHeight = phone ? 633 : 750;
-    await expect.poll(() => document.locator("html").evaluate(html => html.clientHeight)).toBe(viewportHeight);
+    // The page is a pixel shorter than its frame and redraws on resize: the frame fits it once and then stays.
+    const fittedHeight = phone ? 632 : 749;
+    const frameHeight = () => document.locator("html").evaluate(html => html.clientHeight);
+    await expect.poll(frameHeight).toBe(fittedHeight);
+    await document.locator("html").evaluate(async () => {
+      for (let frame = 0; frame < 20; frame++) await new Promise(requestAnimationFrame);
+    });
+    expect(await frameHeight()).toBe(fittedHeight);
     // The frame's growing with its page and the tab of its own are the same code at both widths.
     if (phone) return;
 
