@@ -69,7 +69,7 @@ function RuleResults({ project, span, size }: Place & { size?: string }) {
         rowKey={row => row.key} sort="total" name={row => <>{row.label ?? t("panels:models.default")}{!project && row.project && <small className="text-xs font-normal text-soft">{projects.get(row.project)}</small>}</>}
         note={row => order(row.order)}
         detail={row => <RuleDetail project={project} span={span} size={size} rule={row} />} />
-      {rows.length > SHOWN_RULES && <MoreLine open={all} onClick={() => setAll(!all)} 
+      {rows.length > SHOWN_RULES && <MoreLine open={all} onClick={() => setAll(!all)}
         label={all ? t("work.fewer") : t("work.more", { count: rows.length - SHOWN_RULES })} />}
       <CostGaps {...page.counted} />
       <LinkButton onClick={() => setFilters({ change: undefined }, "change")}>{t("rules.changes")}</LinkButton>
