@@ -1,4 +1,4 @@
-import { automationEventMatches, automationEvents } from '@alpacawork/contract/automation-program';
+import { automationEvents, automationTriggerMatches, automationTriggers } from '@alpacawork/contract/automation-program';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
@@ -9,7 +9,9 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import { taskOrigin } from '@alpacawork/raw/task-log-schema';
 import { isAutomationCaller, type Caller } from '../control/authorize.js';
+import { taskEventTail } from '../control/task-history.js';
 import { readTask } from '../control/task-store.js';
+import { eventActors } from './events.js';
 import { signalFilterMiss } from './bundle-events.js';
 import { appendBundleSignal, bundleLimit, enqueueBundleRun } from './bundle-runs.js';
 import { bundleVersion, readBundleAutomation, type BundleAutomation } from './bundle-store.js';
@@ -105,16 +107,17 @@ export function signalTarget(db: DatabaseSync, id: string, caller: Caller): stri
   return project;
 }
 
-function signalSender(caller: Caller): SignalSender {
+function signalSender(db: DatabaseSync, caller: Caller): SignalSender {
   if (isAutomationCaller(caller))
     throw new Problem(PROBLEM_CODE.forbidden, 'Automation callers cannot send signals');
-  return caller.kind === 'run' ? { kind: 'task', taskId: caller.taskId } : { kind: caller.kind };
+  if (caller.kind !== 'run') return { kind: caller.kind === 'human' ? 'user' : 'coordinator' };
+  return { kind: 'ai', ...eventActors(db).placementAt(caller.placementId, taskEventTail(db)) };
 }
 
 /** The caller has passed the command table in this same transaction, including for replays. */
 export function receiveSignal(db: DatabaseSync, automation: BundleAutomation, input: CommandInput<'automation/signal'>,
   caller: Caller, opId: string, now: Date): AutomationSignalResult {
-  return acceptSignal(db, automation, input.data ?? null, signalSender(caller), input.key ?? opId, now, input.key ?? null);
+  return acceptSignal(db, automation, input.data ?? null, signalSender(db, caller), input.key ?? opId, now, input.key ?? null);
 }
 
 /** HTTP hooks and commands both commit the signal and its retry receipt here. */
@@ -141,9 +144,10 @@ export function acceptSignal(db: DatabaseSync, automation: BundleAutomation, dat
   if (!automation.live || automation.deleted)
     throw new Problem(PROBLEM_CODE.conflict, 'Only an enabled signal automation accepts signals');
   const version = bundleVersion(db, automation.uuid, automation.live);
-  const kind = version.config.on.event, event = automationEvents[kind];
-  if (event.source !== 'signal')
+  const [trigger] = automationTriggers(version.config.on);
+  if (trigger?.event !== 'signal')
     throw new Problem(PROBLEM_CODE.conflict, 'Only an enabled signal automation accepts signals');
+  const kind = trigger.event, event = automationEvents[kind];
   assertSignalReceiptCapacity(db, automation);
   const at = now.toISOString(), id = randomUUID();
   const item = { at, by, key: publicKey, data };
@@ -151,7 +155,7 @@ export function acceptSignal(db: DatabaseSync, automation: BundleAutomation, dat
   const limit = bundleLimit(db, automation, version.config, now);
   // A coalesced receipt may wait out the cooldown or the previous task; a single event is decided now.
   const refusal = !event.coalesce
-    ? automationEventMatches(version.config.on, signal) ? limit : signalFilterMiss
+    ? automationTriggerMatches(trigger, signal) ? limit : signalFilterMiss
     : limit?.kind === 'automation_expired' || limit?.kind === 'daily_limit' ? limit : null;
   const receipt = event.coalesce && !refusal ? appendBundleSignal(db, automation, kind, id, item, now)
     : { status: refusal ? 'skipped' as const : 'accepted' as const,

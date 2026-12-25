@@ -1,7 +1,7 @@
 import type { Config, RunHandler } from 'alpacawork';
 
 export const config = {
-  on: { event: 'run.state_changed', where: { to: 'failed', role: 'owner' } },
+  on: { event: 'run', where: { action: 'failed', role: 'owner' } },
   limits: { perDay: 10 },
 } satisfies Config;
 

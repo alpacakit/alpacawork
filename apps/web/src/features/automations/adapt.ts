@@ -45,12 +45,16 @@ function toAiUsage(uses: readonly string[] | null): { use?: "agent" | "coordinat
   return { ...use ? { use } : {}, ...stage ? { stage } : {} };
 }
 
+/** A trigger with nothing to narrow it by has no `where`. */
+const whenOf = (when: AutomationVersion["facts"]["when"]): Version["facts"]["when"] =>
+  ({ ...when, on: when.on.map(({ event, where }) => ({ event, where: record(where) })) });
+
 /**
  * The facts of a version. An AI row is said by the call it records (its purpose and use) and the AI it resolves to.
  * When `tasks.request` omits `ai`, the run target can be the task's current owner instead of the default model.
  */
 function toFacts(facts: AutomationVersion["facts"]): Version["facts"] {
-  return { ...facts, when: { ...facts.when, where: record(facts.when.where) },
+  return { ...facts, when: whenOf(facts.when),
     ai: facts.ai.map(row => {
       const ownerOrDefault = row.name === null && row.uses?.length === 1 && row.uses[0] === "tasks.request";
       return { name: row.name, agent: row.agent, model: row.model, effort: row.effort, purpose: row.purpose, costHint: row.costHint,
@@ -95,7 +99,7 @@ function targetWords(target: unknown): string | null {
 /** An event's line and what arrived with it, by its kind: a task's title or a signal's newest data. */
 export function toEvent(event: ProgramAutomationEvent): RunEvent {
   const { kind, ref, manual, at } = event;
-  return { kind, ref, manual, at, ...automationEventDisplay(event),
+  return { kind, action: "action" in event ? event.action : null, ref, manual, at, ...automationEventDisplay(event),
     ...("description" in event && typeof event.description === "string" ? { description: event.description } : {}) };
 }
 
@@ -158,7 +162,7 @@ export function toAutomation(view: AutomationProgramView): Automation {
 
 /** A directory row holds its own small set of facts, independent of the version shown in its window. */
 function listedVersion(version: ListItem["latest"]): ListedVersion {
-  return { ...version, when: { ...version.when, where: record(version.when.where) } };
+  return { ...version, when: whenOf(version.when) };
 }
 
 function fromListItem({ latest, live, nextAt, attention, ...item }: ListItem): ListedAutomation {

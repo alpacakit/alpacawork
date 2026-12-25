@@ -490,7 +490,7 @@ describe("ChangeHistoryFace screen behavior", () => {
         },
         {
           entry: sampleEntries[1]!,
-          changes: [{ label: "trigger", before: JSON.stringify({ when: { event: "schedule", where: { cron: "0 9 * * *" }, textKey: "trigger.schedule", filter: null }, timezone: "UTC" }), after: JSON.stringify({ when: { event: "schedule", where: { cron: "0 10 * * *" }, textKey: "trigger.schedule", filter: null }, timezone: "UTC" }) }],
+          changes: [{ label: "trigger", before: JSON.stringify({ when: { on: [{ event: "schedule", where: { cron: "0 9 * * *" } }], filter: null }, timezone: "UTC" }), after: JSON.stringify({ when: { on: [{ event: "schedule", where: { cron: "0 10 * * *" } }], filter: null }, timezone: "UTC" }) }],
           status: "changed-later",
           selected: false,
           expected: 104,
@@ -678,7 +678,7 @@ describe("ChangeHistoryFace screen behavior", () => {
         },
         {
           entry: { ...sampleEntries[1]!, minor: false },
-          changes: [{ label: "trigger", before: JSON.stringify({ when: { event: "schedule", where: { cron: "0 9 * * *" }, textKey: "trigger.schedule", filter: null }, timezone: "UTC" }), after: JSON.stringify({ when: { event: "schedule", where: { cron: "0 10 * * *" }, textKey: "trigger.schedule", filter: null }, timezone: "UTC" }) }],
+          changes: [{ label: "trigger", before: JSON.stringify({ when: { on: [{ event: "schedule", where: { cron: "0 9 * * *" } }], filter: null }, timezone: "UTC" }), after: JSON.stringify({ when: { on: [{ event: "schedule", where: { cron: "0 10 * * *" } }], filter: null }, timezone: "UTC" }) }],
           status: "ready",
           selected: true,
           expected: 104,

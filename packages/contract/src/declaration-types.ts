@@ -17,12 +17,16 @@ export const docComment = (text: string | undefined, indent = ''): string => {
 };
 const formatKey = (key: string) => identifier.test(key) ? key : JSON.stringify(key);
 
-/** `task.state_changed` becomes `TaskStateChanged` (the caller appends a suffix such as `Event`). */
+/** `tasks.get` becomes `TasksGet` (the caller appends a suffix such as `Event`). */
 export const typeName = (name: string) =>
   name.split(/[._-]/).map(word => word[0]!.toUpperCase() + word.slice(1)).join('');
 
 type SchemaNode = boolean | Record<string, unknown>;
 type SchemaObject = Record<string, unknown>;
+
+/** The branches of a union, with the branches of a union inside it in their place. */
+const alternativesOf = (node: SchemaObject): SchemaObject[] | undefined =>
+  ((node.oneOf ?? node.anyOf) as SchemaObject[] | undefined)?.flatMap(branch => alternativesOf(branch) ?? [branch]);
 
 /** A structural answer shape: which object keys are required, where null is allowed, and the array/union nesting. */
 export type DeclarationShape =
@@ -120,7 +124,7 @@ export function schemaTypes(name: string, contract: z.ZodType, typeNameOf: Decla
     }
     if ('const' in node) return JSON.stringify(node.const);
     if (node.enum) return (node.enum as unknown[]).map(value => JSON.stringify(value)).join(' | ') || 'never';
-    const alternatives = (node.oneOf ?? node.anyOf) as Record<string, unknown>[] | undefined;
+    const alternatives = alternativesOf(node);
     if (alternatives) {
       const rendered = alternatives.map(branch => type(branch, 0));
       if (rendered.some(part => part.includes('\n'))) {

@@ -9,7 +9,7 @@ import { z } from 'zod';
 import type { AutomationOperationInput } from '@alpacawork/contract/automation-program';
 import { withControlWrite } from '../control/task-transition.js';
 import { restoreId } from '../release/journal.js';
-import { wordsPrefix } from './bundle-events.js';
+import { wordsPrefix } from './words-prefix.js';
 import { AlpacaworkError, type BundlePhase } from './bundle-ipc.js';
 import {
   finishOperation, hasPreview, nextOrdinal, permit, reserveOperation, resolveOperationFault,

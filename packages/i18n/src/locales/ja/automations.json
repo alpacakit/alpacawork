@@ -144,15 +144,13 @@
     "examplesTitle": "依頼の例",
     "examples": {
       "schedule": "毎週月曜9時に、作業中のタスクをまとめて報告する自動化を作成して",
-      "state": "タスクが完了したら、結果を Slack に通知する自動化を作成して",
+      "task": "タスクが完了したら、結果を Slack に通知する自動化を作成して",
       "signal": "CI が失敗した通知を受け取ったら、原因を調査するタスクを作る自動化を作成して"
     },
     "customTitle": "カスタム自動化はまだありません"
   },
   "field": {
-    "by": "送信元",
-    "by_ai": "AI",
-    "by_human": "あなた",
+    "by": "発生元",
     "from": "変更前",
     "result": "結果",
     "result_failed": "失敗",
@@ -162,9 +160,9 @@
     "sha": "コミット",
     "task": "タスク",
     "to": "変更後",
-    "type": "種類",
-    "role": "役割",
-    "runState": "実行の状態"
+    "action": "出来事",
+    "requestTo": "依頼先",
+    "askedTo": "質問先"
   },
   "group": {
     "attention": "対応待ち",
@@ -405,73 +403,98 @@
     "howToSend": "呼び出しコマンド"
   },
   "trigger": {
-    "contains": "「{{text}}」を含む",
-    "includeAutomated": "自動化が作成したタスクも含む",
-    "kind": {
-      "accept": "受け入れ",
-      "answer": "回答",
-      "question": "質問",
-      "report": "報告",
-      "send_back": "差し戻し",
-      "instruction": "指示"
-    },
-    "message": {
-      "ai": {
-        "accept": "AI が受け入れたとき",
-        "answer": "AI が回答したとき",
-        "question": "AI が質問したとき",
-        "report": "AI が報告したとき",
-        "send_back": "AI が差し戻したとき",
-        "instruction": "AI が指示したとき"
-      },
-      "any": "{{who}}からメッセージが届いたとき",
-      "human": {
-        "accept": "あなたが受け入れたとき",
-        "answer": "あなたが回答したとき",
-        "question": "あなたが質問したとき",
-        "report": "あなたが報告したとき",
-        "send_back": "あなたが差し戻したとき",
-        "instruction": "あなたが指示したとき"
-      },
-      "many": "{{who}}から{{kinds}}があったとき"
-    },
     "mine": "あなたが依頼したタスクのみ",
-    "or": "・",
+    "or": "{{items, list(type: disjunction)}}",
     "other": "{{event}} が起きたとき",
     "schedule": "{{text}}",
     "signal": "外部から呼び出されたとき",
     "signalShort": "外部呼び出し",
-    "state": "タスクが{{to}}になったとき",
-    "stateFromTo": "{{from}}から{{to}}になったとき",
-    "usedAny": "{{skills}} のいずれかを使用したタスク",
-    "usedOne": "{{skill}} を使用したタスク",
-    "who": {
-      "ai": "AI",
-      "human": "あなた"
-    },
-    "withSkills": "{{text}}（{{skills}}）",
-    "coordinatorInstruction": "コーディネーターが指示したとき",
-    "run": "{{who}}が{{to}}とき",
-    "runWho": {
-      "ai": "AI の実行",
-      "owner": "責任者の AI の実行",
-      "member": "作業者の AI の実行"
-    },
-    "runState": {
-      "running": "開始した",
-      "succeeded": "成功した",
-      "failed": "失敗した",
-      "stopped": "停止された"
-    },
-    "role": {
-      "user": "あなた",
-      "coordinator": "コーディネーター",
-      "owner": "責任者",
-      "member": "作業者"
-    },
     "signalHttp": "外部呼び出し（HTTP）",
     "signalCli": "外部呼び出し（CLI）",
-    "anyState": "任意の状態"
+    "state": "タスクが{{to}}になったとき",
+    "stateFromTo": "タスクが{{from}}から{{to}}になったとき",
+    "used": "{{skills}} を使用したタスク",
+    "contains": "「{{text}}」を含む",
+    "includeAutomated": "自動化の操作と、自動化が作成したタスクも対象",
+    "by": "{{who}}による",
+    "role": "{{who}}のみ",
+    "to": "{{who}}あて",
+    "narrowed": "{{text}}（{{notes}}）",
+    "orWhen": "{{first}}、または、{{second}}",
+    "many": "{{items}}があったとき",
+    "who": {
+      "user": "あなた",
+      "coordinator": "コーディネーター",
+      "ai": "AI",
+      "owner": "責任者",
+      "member": "作業者",
+      "automation": "自動化",
+      "task": "別のタスクの責任者"
+    },
+    "when": {
+      "request": {
+        "sent": "AI に依頼があったとき"
+      },
+      "question": {
+        "asked": "AI が質問したとき",
+        "answered": "質問に回答があったとき",
+        "closed": "質問が回答なしで終わったとき"
+      },
+      "report": {
+        "progress": "AI が途中の報告をしたとき",
+        "done": "AI が完了を報告したとき",
+        "accepted": "成果が受け入れられたとき",
+        "sent_back": "成果が差し戻されたとき"
+      },
+      "comment": {
+        "added": "コメントが追加されたとき"
+      },
+      "run": {
+        "started": "AI の実行が開始したとき",
+        "succeeded": "AI の実行が成功したとき",
+        "failed": "AI の実行が失敗したとき",
+        "stopped": "AI の実行が停止されたとき"
+      },
+      "task": {
+        "created": "タスクが作成されたとき",
+        "held": "タスクが保留になったとき",
+        "unheld": "タスクの保留が解除されたとき",
+        "archived": "タスクがアーカイブされたとき",
+        "restored": "タスクが復元されたとき"
+      }
+    },
+    "what": {
+      "request": {
+        "sent": "依頼"
+      },
+      "question": {
+        "asked": "質問",
+        "answered": "質問への回答",
+        "closed": "回答なしで終わった質問"
+      },
+      "report": {
+        "progress": "途中の報告",
+        "done": "完了の報告",
+        "accepted": "成果の受け入れ",
+        "sent_back": "成果の差し戻し"
+      },
+      "comment": {
+        "added": "コメント"
+      },
+      "run": {
+        "started": "実行の開始",
+        "succeeded": "実行の成功",
+        "failed": "実行の失敗",
+        "stopped": "実行の停止"
+      },
+      "task": {
+        "created": "タスクの作成",
+        "held": "タスクの保留",
+        "unheld": "保留の解除",
+        "archived": "アーカイブ",
+        "restored": "復元"
+      }
+    }
   },
   "try": {
     "badData": "JSON の形式と入力した項目を確認してください。",
@@ -565,16 +588,22 @@
     },
     "trigger": {
       "schedule": "定期実行",
-      "state": "状態変更",
-      "message": "指示・質問",
+      "request": "依頼",
+      "question": "質問と回答",
+      "report": "報告と成果の判断",
+      "comment": "コメント",
       "run": "AI の実行",
+      "task": "タスクの変化",
       "signal": "外部呼び出し"
     },
     "triggerHint": {
       "schedule": "指定した時刻・間隔で実行",
-      "state": "タスクの状態が変更されたとき",
-      "message": "指示・差し戻し・質問が届いたとき",
+      "request": "あなたや AI が AI に依頼したとき",
+      "question": "AI が質問したとき・回答があったとき",
+      "report": "途中や完了の報告・受け入れ・差し戻しがあったとき",
+      "comment": "タスクにコメントが追加されたとき",
       "run": "AI の実行が開始・終了したとき",
+      "task": "作成・状態の変更・保留・アーカイブなどがあったとき",
       "signal": "HTTP / CLI から呼び出されたとき"
     },
     "from": "変更前",
@@ -582,11 +611,12 @@
     "fromMenu": "変更前の状態",
     "toMenu": "変更後の状態",
     "anyState": "すべて",
-    "by": "送信元",
+    "by": "依頼元",
     "whose": "実行者",
     "scheduleView": "定期実行の表示",
     "actor": {
-      "human": "あなた",
+      "user": "あなた",
+      "coordinator": "コーディネーター",
       "ai": "AI",
       "owner": "責任者",
       "member": "作業者"

@@ -1,6 +1,6 @@
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationHookResultSchema } from "@alpacawork/contract/automation";
-import { automationApprovalSetResultSchema, automationCalendarSchema, automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type AutomationApprovalSettingInput, type AutomationResultChoice, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
+import { automationApprovalSetResultSchema, automationCalendarSchema, automationEventKindSchema, automationEvents, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type AutomationApprovalSettingInput, type AutomationResultChoice, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema } from "@alpacawork/contract/automation-program";
 import { taskStateSchema } from "@alpacawork/contract/fields";
 import { z } from "zod";
@@ -361,7 +361,7 @@ export function useTrialCandidates(automation: Pick<Automation, "id" | "latest">
   const root = useWorkspaceInfo(info => info.root);
   const { id, latest: { digest } } = automation;
   return useQuery({ ...trialRead, queryKey: ["automation-trial-candidates", root, id, digest, session],
-    enabled: !!root && automation.latest.facts.when.event !== "schedule",
+    enabled: !!root && automation.latest.facts.when.on[0]?.event !== "schedule",
     queryFn: ({ signal }) => api.request(`${commandRoute("automation/trial-candidates")}?automation=${encodeURIComponent(id)}&version=${encodeURIComponent(digest)}`,
       automationTrialCandidatesResultSchema, signal) });
 }
@@ -395,19 +395,11 @@ export function writtenEvent(kind: string, written: string, at = new Date().toIS
   return automationEventSchema.parse(automationWrittenEvent(automationEventKindSchema.parse(kind), at, JSON.parse(written)));
 }
 
-/** Start from the newest matching event, or the configured kind and filter if there is no example yet. */
+/** Start from the newest matching event, or its first trigger if there is no example yet. */
 export function eventTemplate(when: Automation["latest"]["facts"]["when"], sample?: z.infer<typeof automationTrialCandidatesResultSchema>["example"]): string {
   if (sample !== null && sample !== undefined) return JSON.stringify(sample, null, 2);
-  const kind = automationEventKindSchema.parse(when.event);
-  const example = automationEvents[kind].example(new Date().toISOString());
-  const first = (value: unknown) => Array.isArray(value) ? value[0] : value;
-  if (kind === "task.message") {
-    const by = when.where.by === "ai" ? "ai" : "human";
-    return JSON.stringify({ ...example, by, type: first(when.where.type) ?? automationMessages[by][0] }, null, 2);
-  }
-  if (kind === "task.state_changed")
-    return JSON.stringify({ ...example, ...when.where.from ? { from: first(when.where.from) } : {}, to: first(when.where.to) }, null, 2);
-  return JSON.stringify(example, null, 2);
+  const { event, where } = when.on[0]!;
+  return JSON.stringify(automationEvents[event].example(new Date().toISOString(), where as never), null, 2);
 }
 
 export const trialPreviewExpired = (error: unknown) => error instanceof ApiError && error.code === "conflict"

@@ -72,7 +72,7 @@ await aw.coordinator.getContext({ timeoutMs: 10_000 });
 表中の「条件つき」の条件は次のとおりです。
 
 - `tasks.request`・`tasks.stop`: この自動化が直接作ったタスクのみ可（[タスクに対する権限](#タスクに対する権限)）。`tasks.request` は `limits.tasksPerRun >= 1` も必要
-- `tasks.comment`: この自動化が作ったタスク（子タスクを含む）またはイベント元のタスクのみ可（[タスクに対する権限](#タスクに対する権限)）
+- `tasks.comment`: この自動化が作ったタスク（子タスクを含む）またはイベント元のタスクのみ可。`comment` のトリガーに `includeAutomated: true` を書いた自動化では使えません（[タスクに対する権限](#タスクに対する権限)）
 - `coordinator.getContext`: `config.uses.coordinator: true` が必要
 - `coordinator.run`: `config.uses.coordinator: true` と `limits.tasksPerRun >= 1` が必要
 
@@ -375,7 +375,7 @@ type TaskDetail = Task & {
   lastRun: Run | null;        // 責任者の最新 Run（作業者の Run は含まない）
   canRequest: boolean;        // この呼び手が今 tasks.request を送れるか
   report: { at: string; title: string; description: string } | null;
-  question: { id: string; title: string; description: string } | null;
+  question: { id: string; title: string; description: string; items: QuestionItem[] } | null; // QuestionItem は「トリガーと event」を参照
   values: Record<string, Json>;
   records: TaskRecord[];      // 新しい順に 50 件まで（1 件 16 KiB で切り詰め）
   skills: { names: string[]; complete: boolean } | null;
@@ -428,8 +428,9 @@ type RunDetail = Run & {
 ```ts
 type TaskRecord = {
   at: string;
-  by: 'human' | 'ai' | 'automation';
-  kind: 'report' | 'question' | 'answer' | 'send_back' | 'accept' | 'instruction' | 'comment';
+  event: 'request' | 'question' | 'report' | 'comment' | 'task'; // event・action・by は「トリガーと event」と同じ
+  action: string;
+  by: EventActor;
   title: string;
   description: string; // 16 KiB まで
   truncated: boolean;

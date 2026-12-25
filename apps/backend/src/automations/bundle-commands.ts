@@ -7,7 +7,7 @@ import type { CommandInput } from '@alpacawork/contract/commands';
 import type { Caller } from '@alpacawork/contract/command-access';
 import { runNumber } from '@alpacawork/contract/run';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
-import { AUTOMATION_AI_CALL_OPERATIONS, automationEventSchema, automationEvents, automationTrialExpiredDetailSchema } from '@alpacawork/contract/automation-program';
+import { AUTOMATION_AI_CALL_OPERATIONS, automationEventSchema, automationOnEvent, automationTrialExpiredDetailSchema } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { ControlStore, controlChanges, touch, type ChangeLog } from '@alpacawork/db';
 import { authorize } from '../control/authorize.js';
@@ -316,7 +316,7 @@ export const bundleCommands = {
           const { automation, project, canReadCount } = trialAutomation(db, context, input.automation!, input.version!);
           const version = bundleRunnableVersion(db, automation.uuid, automation.latest);
           const { config, directEffects } = bundleTrialSettings(db, automation.uuid, automation.latest);
-          const now = new Date(), scheduled = automationEvents[config.on.event].candidates === 'next';
+          const now = new Date(), scheduled = automationOnEvent(config.on).candidates === 'next';
           const trial = { directEffects, ...(scheduled && canReadCount && { dailyLimit: bundleDailyLimitReached(db, automation.uuid, config, now) }) };
           if (directEffects) return { automation, project, trial, choice: null };
           const event = bundleEventChoice(db, root, config, project, automation, input, now);
@@ -343,7 +343,7 @@ export const bundleCommands = {
         if (project !== null) bundleProject(db, project);
         const version = prepared || bundleRunnableVersion(db, automation!.uuid, automation!.latest);
         const now = new Date();
-        const byClock = automationEvents[version.config.on.event].candidates === 'next';
+        const byClock = automationOnEvent(version.config.on).candidates === 'next';
         const events = bundleEventCandidates(db, root, version.config, project, automation, now);
         const event = input.event === undefined && input.syntheticEvent === undefined && byClock && events.length
           ? events[0]! : bundleEventChoice(db, root, version.config, project, automation, input, now);
