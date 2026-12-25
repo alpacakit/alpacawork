@@ -454,12 +454,9 @@ test("Overview offers a jump to History while the URL still names a file on the 
     const noteRow = view.container.querySelector('[data-file-row="notes.md"]')!;
     fireEvent.pointerDown(noteRow);
     fireEvent.click(noteRow);
-    fireEvent.click(overview);
-    expect(overview.getAttribute("aria-selected")).toBe("true");
-    expect(useViewStore.getState().view).toBe("T1/notes.md");
-    fireEvent.pointerDown(noteRow);
-    fireEvent.click(noteRow);
+    // The file was behind its own list, so it comes out beside the list instead of covering it.
     const noteTab = view.container.querySelector('[data-desk-tab="file:notes.md"] [role="tab"]');
+    expect(view.container.querySelector('[data-desk-tab="files"] [role="tab"]')?.getAttribute("aria-selected")).toBe("true");
     expect(noteTab?.getAttribute("aria-selected")).toBe("true");
   } finally {
     view.unmount();
