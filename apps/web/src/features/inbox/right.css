@@ -64,7 +64,7 @@
   [data-widget-brief] {
     display: grid;
     grid-template-columns: 0fr;
-    min-width: 0;
+    min-width: --spacing(2);
     margin-inline-start: calc(-1 * --spacing(4));
     opacity: 0;
     transition: margin var(--motion-base) var(--ease-out), grid-template-columns var(--motion-base) var(--ease-out), opacity var(--motion-fast) var(--ease-out) var(--brief-wait,);

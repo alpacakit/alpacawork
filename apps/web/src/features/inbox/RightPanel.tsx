@@ -1525,24 +1525,27 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
     <>
       <span className="col-start-1 flex min-w-0 items-center gap-2">
         <Icon name={card.icon} data-widget-caption-icon />
-        {/* Where the figures do not fit after the name (a long word, a narrow column), they stand under it whole. */}
-        <span className={cn("flex flex-wrap items-center gap-x-2", brief && folded ? "flex-none" : "min-w-0")}>
-          <span className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{label}</span>
-          {(counted !== undefined || !!ng) && (
-            <span className="flex min-w-0 items-center gap-x-2 tabular-nums">
-              {counted !== undefined && <span data-widget-caption-count className="min-w-0 truncate">{counted}</span>}
-              {!!ng && <span data-widget-ng className="flex-none">{t("inbox.right.ng", { n: ng })}</span>}
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          {/* Where the figures do not fit after the name (a long word, a narrow column), they stand under it whole. Beside
+              a brief the name keeps its own width, so the line stands still while the brief's room opens and closes. */}
+          <span className={cn("flex flex-wrap items-center gap-x-2", brief ? "max-w-full flex-none" : "min-w-0")}>
+            <span className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{label}</span>
+            {(counted !== undefined || !!ng) && (
+              <span className="flex min-w-0 items-center gap-x-2 tabular-nums">
+                {counted !== undefined && <span data-widget-caption-count className="min-w-0 truncate">{counted}</span>}
+                {!!ng && <span data-widget-ng className="flex-none">{t("inbox.right.ng", { n: ng })}</span>}
+              </span>
+            )}
+          </span>
+          {(brief || fresh) && (
+            <span data-widget-brief data-shown={folded || unlisted || undefined} aria-hidden={!folded && !unlisted} className={brief ? undefined : "flex-none"}>
+              <span className="flex min-w-0 items-center">
+                {brief}
+                {fresh && <NewDot aria-hidden="true" />}
+              </span>
             </span>
           )}
         </span>
-        {(brief || fresh) && (
-          <span data-widget-brief data-shown={folded || unlisted || undefined} aria-hidden={!folded && !unlisted} className={brief && folded ? "shrink-[99]" : "flex-none"}>
-            <span className="flex min-w-0 items-center">
-              {brief}
-              {fresh && <NewDot aria-hidden="true" />}
-            </span>
-          </span>
-        )}
       </span>
       <span className="col-start-3 flex">
         {children ? <DisclosureChevron open={!folded} /> : openTab && <Icon name="right" className="size-3 flex-none text-soft" />}
@@ -1556,7 +1559,7 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
       <div data-widget-caption className="grid flex-none items-center">
         {press ? (
           <button type="button" data-widget-heading {...(children ? { "aria-expanded": !folded, "aria-controls": id } : { "data-widget-open": card.key })}
-            data-active={active && folded || undefined} onClick={press} className="focus-inset grid cursor-pointer grid-cols-subgrid items-center text-start">
+            data-active={active && !children || undefined} onClick={press} className="focus-inset grid cursor-pointer grid-cols-subgrid items-center text-start">
             {line}
           </button>
         ) : <span data-widget-heading className="grid grid-cols-subgrid items-center">{line}</span>}
