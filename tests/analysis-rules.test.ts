@@ -11,6 +11,7 @@ import { coreMetrics } from '@alpacawork/backend/test-dist/analysis/core-metrics
 import { acceptedTaskDrilldown } from '@alpacawork/backend/test-dist/analysis/drilldown.js';
 import { reworkMetrics } from '@alpacawork/backend/test-dist/analysis/rework-metrics.js';
 import { Slices } from '@alpacawork/backend/test-dist/analysis/slices.js';
+import { orderTasks, type ListedTask } from '@alpacawork/backend/test-dist/analysis/task-rows.js';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
 import { DailyUsage, warmAnalysisWhenIdle } from '@alpacawork/backend/test-dist/analysis/reads.js';
 import { waitAge, waitAt } from '@alpacawork/backend/test-dist/analysis/waiting.js';
@@ -721,7 +722,7 @@ test('first acceptance separates merge follow-ups, explicit send-backs and quest
   assert.deepEqual([rework.daily[0]!.sentBackOnce, rework.daily[0]!.sentBackMultiple], [1, 1]);
   const tokenList = await acceptedTaskDrilldown(head, analysisListInput.parse({
     from: day, to: day, view: 'drilldown', set: 'accepted', source: 'acceptance', facet: 'tokens',
-  }), [twice, once], () => { throw new Error('Token lists must not compute waits'); }, new Slices());
+  }), [once, twice], () => { throw new Error('Token lists must not compute waits'); }, { unitOf: () => undefined, costOf: () => null }, new Slices());
   assert.equal(tokenList.tab, 'tasks');
   if (tokenList.tab === 'tasks') {
     assert.deepEqual(tokenList.rows.map(row => row.tokens), [90, 20]);
@@ -759,4 +760,15 @@ test('first acceptance separates merge follow-ups, explicit send-backs and quest
     responses: 2, open: 2, replaced: [0, 0], recommendable: [1, 1], unmatched: 0,
     rolling: { numerator: 1, denominator: 1, value: 1 },
   });
+});
+
+test('a list of tasks comes most first by what is asked for, equals by the last to end, and those without it last', async () => {
+  const task = (id: string, value: number | null, ended: string | null, cost: number | null) => ({ id, title: id, value, cost,
+    unit: { outcome: { finishedAt: ended && `${ended}T00:00:00Z` } } as ListedTask['unit'] });
+  const rows = [task('T2', 1, '2026-03-01', null), task('T10', 1, '2026-03-02', 5), task('T3', null, null, 9), task('T4', 1, '2026-03-01', 7)];
+  const costOf = (unit: ListedTask['unit']) => rows.find(row => row.unit === unit)!.cost;
+  const order = async (sort?: 'value' | 'day' | 'cost') => (await orderTasks(rows, sort, costOf, new Slices())).map(({ id }) => id);
+  assert.deepEqual(await order(), ['T10', 'T2', 'T4', 'T3']);
+  assert.deepEqual(await order('day'), ['T10', 'T2', 'T4', 'T3']);
+  assert.deepEqual(await order('cost'), ['T3', 'T4', 'T10', 'T2']);
 });

@@ -1,9 +1,16 @@
 import { runUsageTokens } from '@alpacawork/contract';
-import type { TokenRates } from '../agents/vercel-pricing.js';
+import { readAgentsSettings } from '../agents-settings.js';
+import { recordedModelRates, type TokenRates } from '../agents/vercel-pricing.js';
 import type { FactLaunch } from './facts.js';
 import { recordedModelName } from './usage-axes.js';
 
 export type RatesOf = (run: Pick<FactLaunch, 'agent' | 'provider'>, model: string) => TokenRates | null;
+/** The prices as they stand now: those the settings register, else the published ones. */
+export async function readRates(root: string): Promise<RatesOf> {
+  const settings = readAgentsSettings(root);
+  if (!settings.ok) throw settings.error;
+  return recordedModelRates(root, settings.config.agents);
+}
 
 /** A Run's tokens at its model's price, in dollars: 0 when it recorded no tokens, null when it did but has no price. */
 export function runCost(run: FactLaunch, models: ReadonlyMap<string, string>, ratesOf: RatesOf): number | null {

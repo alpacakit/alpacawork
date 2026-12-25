@@ -13,7 +13,7 @@ import { runUsageTokens, sumRunUsage, totalTokenCounters } from '@alpacawork/con
 import { ControlStore, type ChangeLog } from '@alpacawork/db';
 import { addAnalysisDays as addDays, analysisTokenParts, analysisTokenTotal, analysisUserWaitMs,
   hasAnalysisUsageFilters, isAnalysisAxisBy, isAnalysisTallyBy, perAcceptedTask, type AnalysisAcceptedTotals, type AnalysisBucket, type AnalysisDays, type AnalysisHead,
-  type AnalysisTurnsInput, type AnalysisAxisBy, type AnalysisJudgment, type AnalysisJudgmentCounts, type AnalysisListInput, type AnalysisListRow, type AnalysisDrillTask, type AnalysisModel, type AnalysisTallyBy, type AnalysisTaskInput, type AnalysisTaskBy,
+  type AnalysisTurnsInput, type AnalysisAxisBy, type AnalysisJudgment, type AnalysisJudgmentCounts, type AnalysisListInput, type AnalysisModel, type AnalysisTallyBy, type AnalysisTaskInput, type AnalysisTaskBy,
   type AnalysisTaskCounts, type AnalysisTasksInput, type AnalysisTasksView, type AnalysisWork, type AnalysisUnitList,
   type AnalysisUnitValues, type AnalysisUsageBy, type AnalysisUsageCounts, type AnalysisUsageFilters, type AnalysisUsageInput,
   analysisAxisBy, analysisDimensionBy, type AnalysisDimensionBy, type AnalysisTasksProcessView, type AnalysisTasksWaitingView,
@@ -39,7 +39,8 @@ import { AnalysisStore } from './analysis-store.js';
 import { summarizeProcessFacts } from './process-facts.js';
 import { judgedBy, makerRuns, readVerdictsBy } from './compared-work.js';
 import { acceptedDimensionKeys, dimensionMetrics, type DimensionKey, type MakerRuns } from './dimension-metrics.js';
-import { acceptedDrilldown, acceptedTaskDrilldown, accumulateTask, drillPage, failureDrilldown, taskDrillPage } from './drilldown.js';
+import { acceptedDrilldown, acceptedTaskDrilldown, accumulateTask, drillPage, failureDrilldown, taskDrillPage, type CountedTask, type TaskReading } from './drilldown.js';
+import { endsOf, orderTasks, searchTasks, taskCosts, type CostOf, type ListedTask } from './task-rows.js';
 import { failureRows, launchRow, launchState, operationMetrics } from './operation-metrics.js';
 import { AnalysisTurnReader } from './turn-reads.js';
 import type { PublishedFrame } from '../receiver/projection-contract.js';
@@ -271,11 +272,10 @@ function usageChart(head: AnalysisHead, bucket: AnalysisBucket | undefined, view
 }
 type UsageChart = ReturnType<typeof usageChart>;
 
-function row(unit: Unit, value: number | null): AnalysisListRow {
+function row(unit: Unit, value: number | null) {
   // A unit done without acceptance has not finished: its row names no outcome, and its time is when it was done.
   return { id: unit.node.id, project: unit.node.project!, title: unit.node.title,
-    outcome: unit.outcome.outcome === 'doneUnaccepted' ? null : unit.outcome.outcome,
-    finishedAt: unit.outcome.finishedAt, ...(unit.outcome.doneAt ? { doneAt: unit.outcome.doneAt } : {}), value };
+    outcome: unit.outcome.outcome === 'doneUnaccepted' ? null : unit.outcome.outcome, ...endsOf(unit), value };
 }
 
 /**
@@ -787,17 +787,17 @@ class ScopedAnalysis {
     return undefined;
   }
 
-  async drilldownTaskMetrics(db: DatabaseSync, input: AnalysisListInput, slices: Slices) {
+  /** What a list's rows tell of a task beside its value: when it ended and what it cost. */
+  async taskReading(root: string): Promise<TaskReading> {
+    return { unitOf: task => this.facts.units.get(task), costOf: await taskCosts(root, this.models, this.now) };
+  }
+
+  async drilldownTaskMetrics(db: DatabaseSync, input: AnalysisListInput, reading: TaskReading, slices: Slices) {
     const head = this.head(input), makers = this.makers(db), waits = (unit: Unit) => waitsOf(this.facts, unit, this.now);
-    if (input.facet === 'stopped') {
-      const units = within(this.datedUnits, head.period)
-        .filter(({ unit }) => !unit.outcome.acceptedAt && unit.outcome.stoppedAt).map(({ unit }) => unit);
-      return acceptedTaskDrilldown(head, input, units, waits, slices);
-    }
     const accepted = await this.acceptedIn(head, slices);
     if (input.source !== 'dimensionAcceptance')
-      return acceptedTaskDrilldown(head, input, accepted.map(({ unit }) => unit), waits, slices);
-    const by = analysisDimensionBy.parse(input.by), rows: AnalysisDrillTask[] = [];
+      return acceptedTaskDrilldown(head, input, accepted.map(({ unit }) => unit), waits, reading, slices);
+    const by = analysisDimensionBy.parse(input.by), rows: CountedTask[] = [];
     let found: DimensionKey | undefined;
     for (const item of accepted) {
       if (slices.due) await slices.pause();
@@ -810,7 +810,7 @@ class ScopedAnalysis {
         rows.push({ task: unit.node.id, title: unit.node.title, count: 1, tokens: null, runMs: null });
     }
     const dimension = await this.resolveDimension(makers, input, head, slices, found);
-    const page = taskDrillPage(head, input, rows);
+    const page = await taskDrillPage(head, input, rows, reading, slices);
     return dimension ? { ...page, dimension } : page;
   }
 
@@ -831,7 +831,7 @@ class ScopedAnalysis {
     return { candidates, found };
   }
 
-  async drilldownLaunches(db: DatabaseSync, input: AnalysisListInput, slices: Slices) {
+  async drilldownLaunches(db: DatabaseSync, input: AnalysisListInput, reading: TaskReading, slices: Slices) {
     const head = this.head(input), makers = this.makers(db), { candidates, found } = await this.selectedLaunches(input, head, slices);
     const dimension = await this.resolveDimension(makers, input, head, slices, found);
     if (input.tab === 'launches') {
@@ -839,7 +839,7 @@ class ScopedAnalysis {
       const page = { tab: 'launches' as const, ...drillPage(head, input, rows, row => row.run) };
       return dimension ? { ...page, dimension } : page;
     }
-    const tasks = new Map<string, AnalysisDrillTask>();
+    const tasks = new Map<string, CountedTask>();
     for (const { root, run } of candidates) {
       const row = accumulateTask(tasks, root, task => this.facts.nodes.get(task)?.title ?? task);
       const launch = launchRow(run, this.now, this.models);
@@ -848,17 +848,17 @@ class ScopedAnalysis {
       if (launch.tokens !== null) row.tokens = (row.tokens ?? 0) + launch.tokens;
       if (slices.due) await slices.pause();
     }
-    const page = taskDrillPage(head, input, tasks.values());
+    const page = await taskDrillPage(head, input, tasks.values(), reading, slices);
     return dimension ? { ...page, dimension } : page;
   }
 
-  async drilldownAccepted(db: DatabaseSync, input: AnalysisListInput, slices: Slices) {
+  async drilldownAccepted(db: DatabaseSync, input: AnalysisListInput, reading: TaskReading, slices: Slices) {
     const head = this.head(input), units = await this.acceptedIn(head, slices);
     const tasks = await acceptedMembers(units, this.facts, slices);
-    return acceptedDrilldown(db, head, input, tasks, units, this.facts, this.allows, slices);
+    return acceptedDrilldown(db, head, input, tasks, units, this.facts, this.allows, reading, slices);
   }
 
-  async drilldownFailures(db: DatabaseSync, input: AnalysisListInput, slices: Slices) {
+  async drilldownFailures(db: DatabaseSync, input: AnalysisListInput, reading: TaskReading, slices: Slices) {
     const head = this.head(input), makers = this.makers(db), byTask = new Map<string, FactLaunch[]>();
     const { candidates, found } = await this.selectedLaunches(input, head, slices);
     const dimension = await this.resolveDimension(makers, input, head, slices, found);
@@ -877,7 +877,7 @@ class ScopedAnalysis {
         entries.sort((a, b) => a.started - b.started || Number(a.id.slice(1)) - Number(b.id.slice(1)));
     }
     const failed = await failureRows(candidates, task => byTask.get(task) ?? [], this.now, this.models, slices);
-    const result = await failureDrilldown(head, input, failed, rootOf, task => this.facts.nodes.get(task)?.title ?? task, slices);
+    const result = await failureDrilldown(head, input, failed, rootOf, task => this.facts.nodes.get(task)?.title ?? task, reading, slices);
     return dimension ? { ...result, dimension } : result;
   }
 
@@ -1205,33 +1205,31 @@ class ScopedAnalysis {
     return rows;
   }
 
-  private async orderedEntries(input: AnalysisListInput, head: AnalysisHead, oldestFirst: boolean, slices: Slices): Promise<Entry[]> {
+  private async orderedEntries(input: AnalysisListInput, head: AnalysisHead, costOf: CostOf, slices: Slices): Promise<Entry[]> {
     const read = input.set === 'used' ? this.usageEntries(input, head, slices)
       : input.set === 'judged' ? this.judgmentEntries(input, head.period, slices)
       : input.set === 'waitingForUser' ? this.waitingEntries(input, head.period.to, slices)
       : this.taskEntries(input, head, slices);
     const entries = await read;
     if (slices.due) await slices.pause();
-    entries.sort((a, b) => ((b.value ?? 0) - (a.value ?? 0)) ||
-      (oldestFirst ? 1 : -1) * (a.finishedAt < b.finishedAt ? -1 : a.finishedAt > b.finishedAt ? 1 : 0) || a.number - b.number);
-    return entries;
+    return orderTasks(entries, input.sort, costOf, slices);
   }
 
-  async list(input: AnalysisListInput, slices: Slices): Promise<AnalysisUnitList> {
-    const head = this.head(input);
-    const oldestFirst = input.set === 'finished' && input.period === 'today' && !input.end && !input.by && !input.value;
+  async list(root: string, input: AnalysisListInput, slices: Slices): Promise<AnalysisUnitList> {
+    const head = this.head(input), { costOf } = await this.taskReading(root);
     // Plain task counts depend only on the date selection and this scope's facts. Reuse the order across pages.
     // Waiting lists depend on the current time, which can change a task's elapsed wait without any change to its facts.
-    const lists = input.set !== 'used' && input.set !== 'waitingForUser' && !input.value && !input.by ? this.view?.taskLists : undefined;
-    const key = JSON.stringify([head.period, input.set, oldestFirst]);
+    // Prices can change without the facts too.
+    const lists = input.sort !== 'cost' && input.set !== 'used' && input.set !== 'waitingForUser' && !input.value && !input.by ? this.view?.taskLists : undefined;
+    const key = JSON.stringify([head.period, input.set, input.sort ?? 'value']);
     let entries = lists?.get(key);
     if (!entries) {
-      entries = await this.orderedEntries(input, head, oldestFirst, slices);
+      entries = await this.orderedEntries(input, head, costOf, slices);
       lists?.set(key, entries);
     }
-    const page = pageOf(entries, [head.project, head.timeZone, head.period, input.set, input.by, input.key, input.value,
-      input.model, input.effort, input.effortMissing === true], input.cursor, input.limit ?? 100);
-    return { head, ...page, rows: page.rows.map(({ unit, value }) => row(unit, value)) };
+    const page = pageOf(searchTasks(entries, input.text), [head.project, head.timeZone, head.period, input.set, input.by, input.key, input.value,
+      input.model, input.effort, input.effortMissing === true, input.sort, input.text], input.cursor, input.limit ?? 100);
+    return { head, ...page, rows: page.rows.map(({ unit, value }) => ({ ...row(unit, value), cost: costOf(unit) })) };
   }
 
   /** The user's actions on every task, as the counts read them (presence.ts). */
@@ -1274,10 +1272,9 @@ class ScopedAnalysis {
       tallied: { runs: talliedRuns, of: tallyEligible, since: this.tallyDay } };
   }
 }
-/** A unit in a list before the list is written out: its value, and what its order reads, taken once. */
-type Entry = { unit: Unit; value: number | null; finishedAt: string; number: number };
-const entry = (unit: Unit, value: number | null): Entry =>
-  ({ unit, value, finishedAt: unit.outcome.finishedAt ?? unit.outcome.doneAt ?? '', number: Number(unit.node.id.slice(1)) });
+/** A unit in a list before the list is written out. */
+type Entry = ListedTask & { unit: Unit };
+const entry = (unit: Unit, value: number | null): Entry => ({ id: unit.node.id, title: unit.node.title, value, unit });
 
 /** The earliest instant of a scope's record (its first day), for a read that dates nothing else: kept per facts. */
 const firsts = new WeakMap<AnalysisFacts, Map<string, number>>();
@@ -1428,22 +1425,25 @@ export class AnalysisReader {
   usageDimensions(input: AnalysisUsageInput, caller: Caller) {
     return this.scoped(input, caller, 'scope', (view, slices) => this.withDb(db => view.dimensions(db, input, slices)), this.detailSlices());
   }
-  drilldownTurns(
+  async drilldownTurns(
     frame: PublishedFrame,
     input: AnalysisListInput,
+    caller: Caller,
     readScope: string | null,
     resolveHistoryTurn?: (task: string, origin: string, at: string) => Promise<string | undefined>,
   ) {
-    return this.turnReader.drillActivity(frame, input, readScope, this.timeZone, resolveHistoryTurn);
+    const reading = await this.scoped(input, caller, 'facts', view => view.taskReading(this.root));
+    return this.turnReader.drillActivity(frame, input, readScope, this.timeZone, reading, resolveHistoryTurn);
   }
 
   drilldown(input: AnalysisListInput, caller: Caller) {
-    return this.scoped(input, caller, 'scope', (view, slices) => this.withDb(db => {
+    return this.scoped(input, caller, 'scope', (view, slices) => this.withDb(async db => {
+      const reading = await view.taskReading(this.root);
       switch (input.source) {
-        case 'runFailures': return view.drilldownFailures(db, input, slices);
-        case 'launches': return view.drilldownLaunches(db, input, slices);
-        case 'checkNg': case 'multipleSendBacks': case 'multipleRevisions': return view.drilldownAccepted(db, input, slices);
-        default: return view.drilldownTaskMetrics(db, input, slices);
+        case 'runFailures': return view.drilldownFailures(db, input, reading, slices);
+        case 'launches': return view.drilldownLaunches(db, input, reading, slices);
+        case 'checkNg': case 'multipleSendBacks': case 'multipleRevisions': return view.drilldownAccepted(db, input, reading, slices);
+        default: return view.drilldownTaskMetrics(db, input, reading, slices);
       }
     }), this.detailSlices());
   }
@@ -1457,7 +1457,7 @@ export class AnalysisReader {
   usageChoices(input: AnalysisUsageInput, caller: Caller) {
     return this.scoped(input, caller, 'scope', (view, slices) => view.usageChoices(input, slices));
   }
-  list(input: AnalysisListInput, caller: Caller) { return this.scoped(input, caller, 'scope', (view, slices) => view.list(input, slices)); }
+  list(input: AnalysisListInput, caller: Caller) { return this.scoped(input, caller, 'scope', (view, slices) => view.list(this.root, input, slices)); }
   task(input: AnalysisTaskInput, caller: Caller) { return this.scoped(input, caller, 'facts', view => view.task(input.task)); }
   turns(frame: PublishedFrame, input: AnalysisTurnsInput, readScope: string | null) {
     return this.turnReader.read(frame, input, readScope, this.timeZone, this.models(), this.tallies);

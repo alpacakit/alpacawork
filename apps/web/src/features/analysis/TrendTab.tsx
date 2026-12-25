@@ -23,7 +23,7 @@ type Props = AnalysisDetailProps & { core: CoreTasksView; cost: CostTasksView; r
 /** How the work goes: its quality, cost, time and questions by day, the tasks waiting for the user, and how much was done each day. */
 export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...details }: Props) {
   const { t } = useTranslation("analysis");
-  const { open, project, span } = details;
+  const { open, openList, project, span } = details;
   const { counts: { value }, daily, head } = core;
   const marks = useSettingMarks(project, span, head);
   const metric = (name: string) => t(`overview.metric.${name}`);
@@ -74,7 +74,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
         <Figure label={metric("multipleTokenShare")} value={amountOf(sendBacks.multipleTokenShare, value => format("tokens", value))} />
         <Figure label={metric("multipleAiShare")} value={amountOf(sendBacks.multipleAiShare, duration)} />
       </>}>
-      <Figure label={metric("stopped")} value={format("tasks", value.stopped)} open={value.stopped ? () => open(accepted("stopped")) : undefined} />
+      <Figure label={metric("stopped")} value={format("tasks", value.stopped)} open={value.stopped ? () => openList({ set: "stopped", value: null, group: null, member: null }) : undefined} />
       <Figure label={metric("withoutQuestionsOneSubmission")} value={format("tasks", value.withoutQuestionsOneSubmission)}
         open={value.withoutQuestionsOneSubmission ? () => open(accepted("withoutQuestionsOneSubmission")) : undefined} />
       <SubTitle className="mt-3">{t("trend.sendBackCost")}</SubTitle>

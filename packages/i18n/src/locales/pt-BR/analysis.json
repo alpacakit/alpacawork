@@ -178,7 +178,11 @@
     "outcome": "Resultado",
     "task": "Tarefa",
     "usedTitle": "{{name}}",
-    "usedNote": "Tarefas em que uma IA trabalhou neste período, inclusive as em andamento ou concluídas depois."
+    "usedNote": "Tarefas em que uma IA trabalhou neste período, inclusive as em andamento ou concluídas depois.",
+    "search": "Buscar por ID ou título",
+    "versions_one": "{{count}} versão",
+    "versions_other": "{{count}} versões",
+    "versions_many": "{{count}} versões"
   },
   "outcome": {
     "none": "Em andamento",
@@ -796,7 +800,8 @@
     "whole": "Todos os vereditos do período (sem filtro)",
     "counted": "O que contar",
     "allNg": "Todos os NG (sem filtro)",
-    "noLists": "Com filtros ativos, os números não abrem suas tarefas."
+    "noLists": "Com filtros ativos, os números não abrem suas tarefas.",
+    "findCheck": "Buscar uma verificação"
   },
   "changes": {
     "kind": {

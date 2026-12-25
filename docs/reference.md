@@ -323,7 +323,10 @@ With `--set used --by skill|tool|mcp`, omit `--key` to list Tasks with at least 
 
 `tokens` sums output, input and cache. `calls` requires a `tool` or `mcp` breakdown. `--value` returns and sorts by
 that contribution. `--limit` accepts up to
-100 rows. Use the returned `cursor` with the same selection to get the next page. Related PR counts use distinct GitHub
+100 rows. Use the returned `cursor` with the same selection to get the next page. `--sort day` puts the Tasks that ended
+last first, and `--sort cost` those that cost the most; Tasks with equal values come in the order they ended, the last
+first. `--text` keeps the Tasks whose ID or title contains it. Each row returns its end and its `cost` at public prices,
+from the request to the acceptance or so far, with the Tasks under it (`null` when a Run has no known price). Related PR counts use distinct GitHub
 links from task values and reports. `analysis list --value prs` shows the Tasks credited with PRs during the selected
 period. Each link is credited to the earliest accepted Task in the project scope, with the lowest Task ID breaking a tie
 at the same acceptance time. The accepted list's row values add up to the corresponding period total or trend bucket.

@@ -15,28 +15,45 @@ import type { AnalysisFacts } from './facts.js';
 import { failureRows } from './operation-metrics.js';
 import { pageBytes, pageOf } from './paging.js';
 import type { Slices } from './slices.js';
+import { endsOf, orderTasks, searchTasks, type CostOf } from './task-rows.js';
 
-const byTaskCount = (a: AnalysisDrillTask, b: AnalysisDrillTask) => b.count - a.count || a.task.localeCompare(b.task, 'en', { numeric: true });
+/** A task as a drill-down counts it, before its end and its cost are told (task-rows.ts). */
+export type CountedTask = Pick<AnalysisDrillTask, 'task' | 'title' | 'count' | 'tokens' | 'runMs'>;
+/** What the rows of a list of tasks are read from beside its own counts. */
+export type TaskReading = { unitOf: (task: string) => Unit | undefined; costOf: CostOf };
 
 const rowSelection = ({ cursor: _cursor, limit: _limit, from: _from, to: _to, period: _period, end: _end,
   timeZone: _timeZone, project: _project, ...filters }: AnalysisListInput) => Object.entries(filters).sort();
 
-export function drillPage<T>(head: AnalysisHead, input: AnalysisListInput, rows: readonly T[], key: (row: T) => string | number) {
-  return { head, source: input.source!, ...pageOf(rows,
-    [head.project, head.timeZone, head.period, rowSelection(input), rows.map(key)],
-    input.cursor, input.limit ?? 20, { fits: pageBytes(row => row) }) };
+export const drillPage = <T>(head: AnalysisHead, input: AnalysisListInput, rows: readonly T[], key: (row: T) => string | number) =>
+  drillPageOf(head, input, rows, key, row => row);
+function drillPageOf<T, Row>(head: AnalysisHead, input: AnalysisListInput, rows: readonly T[], key: (row: T) => string | number, render: (row: T) => Row) {
+  const page = pageOf(rows, [head.project, head.timeZone, head.period, rowSelection(input), rows.map(key)],
+    input.cursor, input.limit ?? 20, { fits: pageBytes(render) });
+  return { head, source: input.source!, ...page, rows: page.rows.map(render) };
 }
 
 type Root = (task: string) => string;
 type TaskTitle = (task: string) => string;
-export function accumulateTask(rows: Map<string, AnalysisDrillTask>, task: string, title: TaskTitle) {
+export function accumulateTask(rows: Map<string, CountedTask>, task: string, title: TaskTitle) {
   return accumulatorAt(rows, task, () => ({ task, title: title(task), count: 0, tokens: null, runMs: null }));
 }
 
-export function taskDrillPage(head: AnalysisHead, input: AnalysisListInput, rows: Iterable<AnalysisDrillTask>) {
-  const ordered = [...rows].sort(byTaskCount);
-  return { tab: 'tasks' as const, matches: ordered.reduce((sum, row) => sum + row.count, 0),
-    ...drillPage(head, input, ordered, row => row.task) };
+/** What a drill-down's tasks are counted by: the amount its facet names, else how many records of each matched. */
+const countedBy = (row: CountedTask, facet: string | undefined) => facet && tokenFacets.has(facet) ? row.tokens
+  : facet && timeFacets.has(facet) ? row.runMs : row.count;
+
+export async function taskDrillPage(head: AnalysisHead, input: AnalysisListInput, rows: Iterable<CountedTask>,
+  { unitOf, costOf }: TaskReading, slices: Slices) {
+  let matches = 0;
+  const listed = [];
+  for (const row of rows) {
+    matches += row.count;
+    listed.push({ id: row.task, title: row.title, value: countedBy(row, input.facet), unit: unitOf(row.task), row });
+  }
+  const ordered = searchTasks(await orderTasks(listed, input.sort, costOf, slices), input.text);
+  return { tab: 'tasks' as const, matches, ...drillPageOf(head, input, ordered, ({ id }) => id,
+    ({ row, unit }): AnalysisDrillTask => ({ ...row, ...endsOf(unit), cost: costOf(unit) })) };
 }
 
 function taskMetric(unit: Unit, input: AnalysisListInput): number {
@@ -44,7 +61,7 @@ function taskMetric(unit: Unit, input: AnalysisListInput): number {
   if (source === 'acceptance') {
     const category = acceptanceOf(unit);
     if (facet === 'withoutCorrection') return Number(withoutCorrection(category));
-    if (coreCostFacets.has(facet ?? '')) return 1;
+    if (facet && (tokenFacets.has(facet) || timeFacets.has(facet))) return 1;
     if (facet === 'withoutQuestionsOneSubmission') return Number(withoutQuestionsOneSubmission(unit));
     return Number(!facet || facet === category);
   }
@@ -63,16 +80,16 @@ function taskMetric(unit: Unit, input: AnalysisListInput): number {
   return count;
 }
 
-const coreCostFacets = new Set(['tokens', 'firstTokens', 'laterTokens', 'aiMs', 'thisTaskWaitMs']);
+const tokenFacets = new Set(['tokens', 'firstTokens', 'laterTokens']), timeFacets = new Set(['aiMs', 'thisTaskWaitMs']);
 
 export async function acceptedTaskDrilldown(head: AnalysisHead, input: AnalysisListInput, units: readonly Unit[],
-  waits: WaitsOf, slices: Slices) {
-  const rows: AnalysisDrillTask[] = [];
+  waits: WaitsOf, reading: TaskReading, slices: Slices) {
+  const rows: CountedTask[] = [];
   for (const unit of units) {
     if (!input.task || unit.taskIds.includes(input.task)) {
-      const count = input.facet === 'stopped' ? 1 : taskMetric(unit, input);
+      const count = taskMetric(unit, input);
       if (count) {
-        const row: AnalysisDrillTask = { task: unit.node.id, title: unit.node.title, count, tokens: null, runMs: null };
+        const row: CountedTask = { task: unit.node.id, title: unit.node.title, count, tokens: null, runMs: null };
         const facet = input.facet;
         if (facet === 'tokens' || facet === 'firstTokens' || facet === 'laterTokens') {
           const tokens = coreTokens(unit);
@@ -84,7 +101,7 @@ export async function acceptedTaskDrilldown(head: AnalysisHead, input: AnalysisL
     }
     if (slices.due) await slices.pause();
   }
-  return taskDrillPage(head, input, rows);
+  return taskDrillPage(head, input, rows, reading, slices);
 }
 
 type CheckSelection = { item: AcceptedCheck; count: number };
@@ -102,9 +119,9 @@ async function selectChecks(items: readonly AcceptedCheck[], metric: AnalysisLis
 
 export async function acceptedDrilldown(db: DatabaseSync, head: AnalysisHead, input: AnalysisListInput,
   tasks: readonly AcceptedTask[], units: readonly AcceptedUnit[], facts: AnalysisFacts, allows: (project: string) => boolean,
-  slices: Slices): Promise<AnalysisDrilldownView> {
+  reading: TaskReading, slices: Slices): Promise<AnalysisDrilldownView> {
   const root: Root = task => facts.rootOf.get(task) ?? task, title: TaskTitle = task => facts.nodes.get(task)?.title ?? task;
-  const tab = input.tab ?? 'tasks', taskMap = new Map<string, AnalysisDrillTask>();
+  const tab = input.tab ?? 'tasks', taskMap = new Map<string, CountedTask>();
   const source = input.source!;
   if (source === 'checkNg') {
     const { items } = await readAcceptedChecks(db, tasks, { kind: 'visible', allows, refs: tab === 'subjects' },
@@ -174,12 +191,12 @@ export async function acceptedDrilldown(db: DatabaseSync, head: AnalysisHead, in
       return { tab, ...drillPage(head, input, rows, row => row.event) };
     }
   }
-  const page = taskDrillPage(head, input, taskMap.values());
-  return source === 'multipleSendBacks' ? { ...page, matches: page.total } : page;
+  const page = await taskDrillPage(head, input, taskMap.values(), reading, slices);
+  return source === 'multipleSendBacks' ? { ...page, matches: taskMap.size } : page;
 }
 
 export async function failureDrilldown(head: AnalysisHead, input: AnalysisListInput, rows: Awaited<ReturnType<typeof failureRows>>,
-  root: Root, title: TaskTitle, slices: Slices): Promise<AnalysisDrilldownView> {
+  root: Root, title: TaskTitle, reading: TaskReading, slices: Slices): Promise<AnalysisDrilldownView> {
   const matching = rows.filter(row => (!input.cause || row.cause === input.cause) &&
     (!input.task || row.task === input.task || root(row.task) === input.task));
   if (input.tab === 'runs') {
@@ -192,7 +209,7 @@ export async function failureDrilldown(head: AnalysisHead, input: AnalysisListIn
     return { tab: 'runs', ...drillPage(head, input, matching, row => row.run),
       retries: { attempts, succeeded, successRate: perAcceptedTask(succeeded, attempts) } };
   }
-  const tasks = new Map<string, AnalysisDrillTask>();
+  const tasks = new Map<string, CountedTask>();
   for (const failed of matching) {
     const row = accumulateTask(tasks, root(failed.task), title);
     row.count++;
@@ -200,5 +217,5 @@ export async function failureDrilldown(head: AnalysisHead, input: AnalysisListIn
     if (failed.tokens !== null) row.tokens = (row.tokens ?? 0) + failed.tokens;
     if (slices.due) await slices.pause();
   }
-  return taskDrillPage(head, input, tasks.values());
+  return taskDrillPage(head, input, tasks.values(), reading, slices);
 }

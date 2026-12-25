@@ -1,39 +1,26 @@
-import type { InfiniteData } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { analysisRecordStart, analysisTokenTotal, isAnalysisTallyBy } from "@alpacawork/contract/analysis";
 import { tokenStep } from "@/domain/tokens";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Seg } from "@/components/ui/tabs";
-import { cn } from "@/lib/utils";
-import type { Bucket, TasksView, UsageChoice, UsageChoicesView, UsageCounts, UsageHistoryBreakdownView, UsageView } from "./contract";
+import type { Bucket, TasksView, UsageCounts, UsageHistoryBreakdownView, UsageView } from "./contract";
 import { useTasksView, useUsageBreakdownHistory, useUsageChoices, useUsageView } from "./data";
 import { DetailBinControl, DetailTrend, useBucket, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
 import { dayLabel, daysBetween, delta, format, numberText, share, shareDelta, type Kind } from "./format";
 import { useKept } from "./kept";
+import { choicePage, EFFORT_ORDER, LaunchChips, type ChoiceGroup, type ChoicePage, type SeriesBy } from "./launch-choices";
 import { Figure, HEADING, InfoCard, Meanings } from "./OverviewParts";
 import { Compare, ReadPart, useReadSet, Value } from "./parts";
 import type { ListPlace, ListSet, ListValue, Span } from "./place";
 import { BarChart, ChartGroup, DayAxis, Parts, Row, lineTop, useLineLabel, useScale, type Bin, type DayList, type RowSay } from "./rows";
 import { EFFORT_NONE, type LaunchFilter } from "./series";
 
-type SeriesBy = "model" | "effort";
 type CallsBy = "skill" | "tool" | "mcp";
 type Amount = "tokens" | "runMs" | "launches";
-type ChoiceGroup = { key: string; value: string | null; label: string; total: number };
-type ChoicePage = {
-  groups: readonly ChoiceGroup[];
-  remaining: number;
-  hasMore: boolean;
-  pending: boolean;
-  more: () => void;
-};
-
 const NO_FILTER: LaunchFilter = { model: null, effort: null };
 const HOUR = 3_600_000;
 const WASTED_TREND = "var(--wasted-trend)";
 const MODEL_COLORS = ["bg-series-1", "bg-series-2", "bg-series-3", "bg-series-4", "bg-series-5"];
-const EFFORT_ORDER = ["minimal", "low", "medium", "high", "xhigh", "max"];
 const EFFORT_COLORS = ["bg-step-1", "bg-step-2", "bg-step-3", "bg-step-4", "bg-step-5", "bg-step-6"];
 const OTHER_EFFORT_COLORS = ["bg-series-2", "bg-series-4", "bg-series-5", "bg-series-3"];
 const REST = "bg-series-other";
@@ -51,35 +38,6 @@ function listOf(set: ListSet, value: ListValue | null,
 
 function dayList(bin: Bin, list: ListPlace): DayList {
   return { set: list.set, value: list.value, group: list.group, member: list.member, from: bin.from, to: bin.to, filter: list.filter ?? null };
-}
-
-function choiceGroups(by: SeriesBy, choices: readonly UsageChoice[]): ChoiceGroup[] {
-  const groups: ChoiceGroup[] = choices.map(choice => ({
-    key: choice.key,
-    value: choice.value,
-    label: choice.label,
-    total: choice.launches,
-  })).filter(group => group.total > 0);
-  const rank = (value: string | null) => value === null ? EFFORT_ORDER.length + 1
-    : EFFORT_ORDER.includes(value) ? EFFORT_ORDER.indexOf(value) : EFFORT_ORDER.length;
-  return by === "model"
-    ? groups.sort((a, b) => b.total - a.total || a.label.localeCompare(b.label))
-    : groups.sort((a, b) => rank(a.value) - rank(b.value) || a.label.localeCompare(b.label));
-}
-
-function choicePage(by: SeriesBy, data: unknown, query: {
-  hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => unknown;
-}): ChoicePage {
-  const pages = (data as InfiniteData<UsageChoicesView>).pages;
-  const choices = pages.flatMap(page => page.choices);
-  const total = pages[0]?.total ?? choices.length;
-  return {
-    groups: choiceGroups(by, choices),
-    remaining: Math.max(0, total - choices.length),
-    hasMore: query.hasNextPage,
-    pending: query.isFetchingNextPage,
-    more: () => { void query.fetchNextPage(); },
-  };
 }
 
 function colourBook(by: SeriesBy, groups: readonly ChoiceGroup[]) {
@@ -441,22 +399,6 @@ function LaunchControls({ launchBy, setLaunchBy, filter, setFilter, modelChoices
   modelChoices: ChoicePage; effortChoices: ChoicePage;
 }) {
   const { t } = useTranslation("analysis");
-  const options = (by: SeriesBy): [string, string][] => {
-    if (by === "model") {
-      const list: [string, string][] = modelChoices.groups.map(group => [group.value ?? group.key, group.label]);
-      if (filter.model !== null && !list.some(([value]) => value === filter.model)) list.push([filter.model, filter.model]);
-      return list;
-    }
-    const list: [string, string][] = effortChoices.groups.map(group => [
-      group.value === null ? EFFORT_NONE : group.value,
-      group.value === null ? t("usage.effortNone") : group.label,
-    ]);
-    if (filter.effort !== null && !list.some(([value]) => value === filter.effort)) {
-      list.push([filter.effort, filter.effort === EFFORT_NONE ? t("usage.effortNone") : filter.effort]);
-    }
-    return list;
-  };
-  const set = (by: SeriesBy, value: string) => setFilter({ ...filter, [by]: value || null });
   return <div className="mt-3 flex flex-col gap-2">
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="text-xs text-muted">{t("details.launchColor")}</span>
@@ -464,24 +406,7 @@ function LaunchControls({ launchBy, setLaunchBy, filter, setFilter, modelChoices
         items={[["model", t("usage.by.model")], ["effort", t("usage.by.effort")]]} />
     </div>
     <div className="flex flex-wrap gap-2">
-      {(["model", "effort"] as const).map(by => {
-        const value = by === "model" ? filter.model ?? "" : filter.effort ?? "";
-        const page = by === "model" ? modelChoices : effortChoices;
-        return <div key={by} className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
-          <NativeSelect aria-label={t(`usage.by.${by}`)} value={value} onChange={event => set(by, event.target.value)}
-            className={cn("min-w-0 truncate text-ink", value && "border-ink font-semibold")}>
-            <option value="">{t(by === "model" ? "overview.allModels" : "overview.allEfforts")}</option>
-            {options(by).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </NativeSelect>
-          {page.hasMore && page.remaining > 0 && <button type="button" disabled={page.pending}
-            data-usage-choices-more={by}
-            aria-label={`${t(`usage.by.${by}`)} · ${t("work.more", { count: page.remaining })}`}
-            onClick={page.more}
-            className="h-7 shrink-0 rounded-control border border-line px-2 text-xs text-muted hover:bg-hover hover:text-ink disabled:opacity-50">
-            {t("work.more", { count: page.remaining })}
-          </button>}
-        </div>;
-      })}
+      <LaunchChips filter={filter} pages={{ model: modelChoices, effort: effortChoices }} onChange={(by, value) => setFilter({ ...filter, [by]: value })} />
     </div>
   </div>;
 }

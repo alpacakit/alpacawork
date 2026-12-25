@@ -1,5 +1,6 @@
 import { createContext, useContext, useLayoutEffect, type ComponentProps, type ReactNode } from "react";
 import { create } from "zustand";
+import type { AnalysisListSort } from "@alpacawork/contract/analysis-place";
 import { Disclosure } from "@/components/ui/disclosure";
 
 /**
@@ -32,9 +33,18 @@ export function KeptDisclosure({ name, ...props }: { name: string } & Omit<Compo
     {...props} open={open} onOpenChange={setOpen} />;
 }
 
+/** The order and the search of a detail's list of tasks; no `sort` is the order it comes in, `text` as it is searched for. */
+export type Arranged = { sort?: AnalysisListSort; text: string };
+export const ARRANGED = "arranged", NOT_ARRANGED: Arranged = { text: "" };
+/** A list longer than this is searched by its words. */
+export const SEARCHED = 12;
+
 const tops = new Map<string, number>();
-/** A detail that is closed opens again from its top. */
-export const forgetScroll = (name: string) => { tops.delete(name); };
+/** A detail that is closed opens again from its top, its list of tasks whole and in the order of the number pressed. */
+export const forgetLayer = (name: string) => {
+  tops.delete(name);
+  useKeptStore.setState(({ [`${name}/${ARRANGED}`]: _arranged, ...rest }) => rest, true);
+};
 
 /**
  * The scroll box stands where `name` was last read, from the top the first time. What is still being read makes the page

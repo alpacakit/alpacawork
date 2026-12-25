@@ -4,7 +4,7 @@ import type { AnalysisCheckOrder, AnalysisCompareRow } from "@alpacawork/contrac
 import { ANALYSIS_CHECK_METRICS } from "@alpacawork/contract/analysis-place";
 import { Seg } from "@/components/ui/tabs";
 import { CheckFolderTag } from "@/features/reader/turns/Checklist";
-import { isNarrowed, FilterBar, NoRecord } from "./CompareFilters";
+import { CheckFinder, isNarrowed, FilterBar, NoRecord } from "./CompareFilters";
 import { CompareTable, CostGaps, pagesOf, Section, usd, type Column } from "./CompareParts";
 import type { ProcessTasksView, ReworkTasksView } from "./contract";
 import { useCompare, useProcess, useRework } from "./data";
@@ -38,8 +38,9 @@ export function IssueTab({ project, span, filters, open, openCheck }: TabProps &
     <FilterBar names={names} project={project} span={span} filters={filters} />
     <Section name="ngChecks" info={<><Meanings of={[...ANALYSIS_CHECK_METRICS.map(key => ({ key, name: t(`overview.metric.${key}`) })), { key: "rework", name: t("issues.rework") }]} /><CostGaps {...read.data?.pages[0]?.counted} />
       <CheckCounts project={project} span={span} /></>}>
-      <Seg label={t("issues.counted")} value={counted} onChange={next => { setCounted(next); setOrder(next); }}
+      <div className="flex flex-wrap items-center gap-2"><Seg label={t("issues.counted")} value={counted} onChange={next => { setCounted(next); setOrder(next); }}
         items={ANALYSIS_CHECK_METRICS.map(key => [key, t(`overview.metric.${key}`)])} />
+        <CheckFinder project={project} span={span} openCheck={openCheck} /></div>
       <div className="mt-3"><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
         const pages = pagesOf(data, "check"), rows = pages.flatMap(page => page.rows);
         return rows.length ? <><CompareTable label={t("overview.row.ngChecks")} heading={t("compare.filter.check")} columns={columns} rows={rows} rowKey={row => row.key}

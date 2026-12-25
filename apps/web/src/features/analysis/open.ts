@@ -3,7 +3,7 @@ import { changeHistoryPlace } from "@/features/change-history/place";
 import { checkCatalogAddress } from "@/domain/viewer-target";
 import { navigate } from "@/lib/history";
 import { useViewStore } from "@/state/view-store";
-import { analysisFace, analysisHome, belowLayer, layerOn, type AnalysisFace, type AnalysisPlace, type CompareFilters } from "./place";
+import { analysisFace, analysisHome, belowLayer, layerOn, type AnalysisFace, type AnalysisPlace, type CompareFilters, type Span } from "./place";
 
 /** Where the analysis was last left, its layers closed: coming back to it finds it so. */
 let left: AnalysisPlace | null = null;
@@ -22,11 +22,13 @@ export function setFilters(change: CompareFilters, tab?: AnalysisFace["tab"]) {
   const { analysis } = useViewStore.getState();
   if (analysis) showFace({ ...tab && { tab }, filters: { ...analysis.filters, ...change } });
 }
-/** The same from a detail, which stays open and counts by them too: written over its step, so Back still closes it. */
-export const setFiltersHere = (change: CompareFilters) => navigate(() => {
+/** The same from a detail, which stays open and is counted by them too: written over its step, so Back still closes it. */
+const showFaceHere = (change: Partial<AnalysisFace>) => navigate(() => {
   const { analysis, showAnalysis } = useViewStore.getState();
-  if (analysis) showAnalysis(layerOn({ ...analysis, filters: { ...analysis.filters, ...change } }, analysis));
+  if (analysis) showAnalysis(layerOn({ ...analysis, ...change }, analysis));
 }, { write: "over" });
+export const setFiltersHere = (change: CompareFilters) => showFaceHere({ filters: { ...useViewStore.getState().analysis?.filters, ...change } });
+export const setSpanHere = (span: Span) => showFaceHere({ span });
 
 /** The group of the change history that alpacawork makes itself (the harness: how the AI is picked, told and checked). */
 const HARNESS_GROUP = 1;

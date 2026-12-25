@@ -2,8 +2,8 @@ import { beforeAll, expect, test } from "vitest";
 import { TOKEN_STEPS, tokenText } from "../src/domain/tokens";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { comparison, delta, duration, format, parts, share, shareDelta, splitFigure } from "../src/features/analysis/format";
-import { listHeading, listMeasure, showsDays, waitingListTime } from "../src/features/analysis/lists";
-import { analysisSurfaces, analysisValues, belowLayer, readAnalysis, settleSpan, spanNow, spanQuery, stepChosen, type AnalysisPlace } from "../src/features/analysis/place";
+import { drillWords, heading, listCount, listMeasure, listTitle, showsDays, waitingListTime } from "../src/features/analysis/lists";
+import { analysisSurfaces, analysisValues, belowLayer, normalizeDrill, readAnalysis, settleSpan, spanNow, spanQuery, stepChosen, type AnalysisPlace } from "../src/features/analysis/place";
 import { axisLabels } from "../src/features/analysis/charts";
 import { dayIntent, legendRoom, lineDots } from "../src/features/analysis/rows";
 import { tipAround, tipBeside, tipPlace } from "../src/features/analysis/parts";
@@ -28,14 +28,23 @@ test("hours are written to one place under ten and whole from ten; a count is gr
   expect(duration(59.4 * 60_000)).toBe("59分");
 });
 
+const headingOf = (list: never, count: number) => heading(listTitle(list), listCount(count));
 test("a list's heading says what it lists and how many tasks apart, in English too", async () => {
-  expect(listHeading({ set: "used", value: "output" } as never, 3)).toBe("出力のタスク・3件");
-  expect(listHeading({ set: "reworked", value: "lead" } as never, 24)).toBe("修正・差し戻しあり・24件");
+  expect(headingOf({ set: "used", value: "output" } as never, 3)).toBe("出力のタスク・3件");
+  expect(headingOf({ set: "reworked", value: "lead" } as never, 24)).toBe("修正・差し戻しあり・24件");
   await i18n.changeLanguage("en");
   try {
-    expect(listHeading({ set: "used", value: "output" } as never, 3)).toBe("Output · 3 tasks");
-    expect(listHeading({ set: "finished", value: null } as never, 1)).toBe("Finished tasks · 1 task");
+    expect(headingOf({ set: "used", value: "output" } as never, 3)).toBe("Output · 3 tasks");
+    expect(headingOf({ set: "finished", value: null } as never, 1)).toBe("Finished tasks · 1 task");
   } finally { await i18n.changeLanguage("ja"); }
+});
+
+test("a drill-down is named by the number that was pressed, the rest of its conditions beside it", () => {
+  const words = (selection: Parameters<typeof normalizeDrill>[0]) => drillWords(normalizeDrill(selection));
+  expect(words({ source: "acceptance" })).toEqual({ title: "受け入れたタスク", about: [] });
+  expect(words({ source: "acceptance", facet: "withoutCorrection" })).toEqual({ title: "修正なし", about: ["受け入れたタスク"] });
+  expect(words({ source: "checkNg", check: "K29", metric: "firstNg" })).toEqual({ title: "初回 NG", about: ["K29", "NG が出た項目"] });
+  expect(words({ source: "multipleSendBacks", facet: "one" })).toEqual({ title: "差し戻し 1回", about: [] });
 });
 
 test("waiting lists and lists of tasks finished on one day omit the finish date", () => {

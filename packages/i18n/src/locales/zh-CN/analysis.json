@@ -158,7 +158,9 @@
     "outcome": "结果",
     "task": "任务",
     "usedTitle": "{{name}} 的任务",
-    "usedNote": "此期间 AI 处理过的任务，也包含进行中或在期间之后完成的任务。"
+    "usedNote": "此期间 AI 处理过的任务，也包含进行中或在期间之后完成的任务。",
+    "search": "按 ID 或标题搜索",
+    "versions_other": "{{count}} 个版本"
   },
   "outcome": {
     "none": "进行中",
@@ -736,7 +738,8 @@
     "whole": "期间内的全部判定（不筛选）",
     "counted": "统计对象",
     "allNg": "全部 NG（不筛选）",
-    "noLists": "筛选期间无法从数字打开任务列表。"
+    "noLists": "筛选期间无法从数字打开任务列表。",
+    "findCheck": "查找检查"
   },
   "changes": {
     "kind": {

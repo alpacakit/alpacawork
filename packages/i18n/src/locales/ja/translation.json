@@ -582,7 +582,6 @@
       "automation_builtin_ai_unavailable": "指示からルールを抽出するには有効な AI が必要です。",
       "request_parameters_invalid": "この操作の内容をサーバーが読み取れませんでした。ページを再読み込みしてから、もう一度お試しください。",
       "analysis_day_out_of_range": "記録がある範囲の日を、終わりの日に選んでください。",
-      "analysis_check_does_not_exist": "選んだ期間の結果に、この確認項目はありません。",
       "period_end_before_start": "期間の終わりは、始まりより後にしてください。",
       "turn_record_too_large": "この記録は大きすぎて表示できません。",
       "turn_does_not_exist": "選んだ期間とプロジェクトに、このやり取りはありません。",
