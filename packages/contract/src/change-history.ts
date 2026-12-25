@@ -5,10 +5,15 @@ import { modelRuleKeySchema } from './model-rules.js';
 import { changeReasonInputSchema, historyReasonSchema } from './change-reason.js';
 import { validTimeZone } from './personal-settings.js';
 
-export const changeHistoryKindSchema = z.enum(['check', 'automation', 'automation-approval', 'policy', 'model-rule', 'git']);
+export const changeHistoryKindSchema = z.enum(['check', 'automation', 'automation-approval', 'policy', 'model-rule', 'skill', 'file', 'git']);
 export type ChangeHistoryKind = z.infer<typeof changeHistoryKindSchema>;
 
 const sequence = z.number().int().positive();
+
+/** The rows that follow files as they change: the same row is rewritten through the day. */
+export const FILE_CHANGE_KINDS = ['skill', 'file'] as const satisfies readonly ChangeHistoryKind[];
+/** How long after its last change a row still counts as being changed. */
+export const CHANGING_MS = 5 * 60_000;
 
 export const historyTargetSchema = z.object({
   kind: changeHistoryKindSchema,
@@ -25,6 +30,8 @@ const historyScopeShape = {
   madeBy: automationIdSchema.optional(),
   /** Narrows `madeBy` to the tasks one of its runs created. */
   madeByRun: z.number().int().positive().optional(),
+  /** What one group shows. */
+  group: sequence.optional(),
 };
 
 const historyScopeSchema = z.object(historyScopeShape);
@@ -41,7 +48,8 @@ export const historyListInputSchema = z.strictObject({
   q: z.string().trim().max(200).optional(),
   from: z.number().int().optional(),
   to: z.number().int().optional(),
-  before: sequence.optional(),
+  /** Where the page before this one ended: a row can move between two reads, so its place is named and not the row. */
+  before: z.string().regex(/^\d+:\d+$/).optional(),
   limit: z.number().int().min(1).max(100).default(50),
 }).refine(input => input.from === undefined || input.to === undefined || input.from < input.to,
   { path: ['to'], message: 'The end must follow the start' })
@@ -58,10 +66,11 @@ export const isCommitRef = (targetId: string) => /^[a-f0-9]{7,64}$/i.test(target
 /** The same for one commit recorded once whole and once, by a Run that knew no more, in short. */
 export const gitTargetKey = (targetId: string) => isCommitRef(targetId) ? targetId.slice(0, 7) : targetId;
 /**
- * Which line of the list a Git entry belongs to within one day: its task's pull requests and commits make one, and a
- * reference recorded for no task makes its own.
+ * Which line of the list a Git entry belongs to within one day: its task's work makes one; without a task, so does what
+ * was done in one work copy; any other reference makes its own.
  */
-export const gitLineKey = (task: string | null | undefined, targetId: string) => task ?? gitTargetKey(targetId);
+export const gitLineKey = (entry: { task: string | null; workCopy: string | null; targetId: string }) =>
+  entry.task ?? entry.workCopy ?? gitTargetKey(entry.targetId);
 
 export const historyEntrySchema = z.object({
   seq: sequence,
@@ -69,18 +78,40 @@ export const historyEntrySchema = z.object({
   target: historyTargetSchema,
   project: z.string().nullable(),
   title: z.string(),
-  action: z.enum(['created', 'updated', 'removed', 'restored', 'activated', 'deactivated', 'referenced', 'committed', 'merged']),
+  action: z.enum(['created', 'updated', 'removed', 'restored', 'activated', 'deactivated', 'referenced', 'committed', 'merged', 'uncommitted']),
   actor: z.string().nullable(),
   task: z.string().nullable(),
   /** The task's present title, which names a Git reference on the screen. */
   taskTitle: z.string().nullable(),
   minor: z.boolean(),
+  /** The work copy a commit, or what is not committed yet, was found in. */
+  workCopy: z.string().nullable(),
+  /** How many of its files the read is about; null where the row is not about files. */
+  files: z.number().int().nonnegative().nullable(),
 });
 
 export const historyListSchema = z.object({
   entries: z.array(historyEntrySchema),
-  nextBefore: sequence.nullable(),
+  nextBefore: z.string().nullable(),
 });
+
+/** What the files of one row held: before the change and after it. */
+export const historyFilesSchema = z.object({
+  files: z.array(z.object({
+    path: z.string(),
+    /** The path as the place it is in names it. */
+    name: z.string(),
+    before: z.string().nullable(),
+    after: z.string().nullable(),
+    /** Why the text is left out: too large or not text, or a file that holds secrets. */
+    withheld: z.enum(['size', 'secret']).optional(),
+  })),
+  /** Files past the most one read gives. */
+  more: z.number().int().nonnegative(),
+  /** Who changed them and when, oldest first; empty where the row itself says so. */
+  times: z.array(z.object({ at: z.number().int(), actor: z.string().nullable(), task: z.string().nullable() })),
+});
+export type HistoryFiles = z.infer<typeof historyFilesSchema>;
 
 /** How much a scope holds, for a way into its list. */
 export const historySummarySchema = z.object({

@@ -18,7 +18,7 @@ import { personalSkillsFolder } from '../installation/agent-skill-links.js';
  * The person's own instruction files an agent reads at every start, relative to HOME: they steer it as skills do, and
  * no commit holds them. A work folder's own instruction files are in its commit.
  */
-const PERSONAL_INSTRUCTIONS = ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.agents/AGENTS.md'];
+export const PERSONAL_INSTRUCTIONS = ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.agents/AGENTS.md'];
 /** A file up to this size is digested by its bytes; a larger one (a video, an archive) by its size and time. */
 const WHOLE_FILE = 256 * 1024;
 /** A skill of more files than this is too large to digest at every start: its digest is null. */
@@ -49,10 +49,13 @@ function commitAt(cwd: string): string | null {
   } catch { return null; }
 }
 
+/** Where a project keeps skills of its own, relative to its code location. */
+export const PROJECT_SKILL_FOLDERS = ['.claude/skills', '.agents/skills'] as const;
+
 /** What an agent of `adapter` working in `cwd` runs under now. */
 export function observeConditions(input: { adapter: string; cwd: string; version: string; release: string | null; home?: string }): RunConditions {
   const home = input.home ?? platform.user.home(), personal = personalSkillsFolder(input.adapter, home);
-  const folders = [[personal, 'personal'], [join(input.cwd, '.claude/skills'), 'project'], [join(input.cwd, '.agents/skills'), 'project']] as const;
+  const folders = [[personal, 'personal'], ...PROJECT_SKILL_FOLDERS.map(folder => [join(input.cwd, folder), 'project'] as const)] as const;
   const seen: string[] = [];
   const skills = folders.flatMap(([folder, scope]) => {
     if (seen.some(item => platform.paths.same(item, folder))) return [];

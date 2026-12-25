@@ -1,0 +1,155 @@
+/**
+ * Which files a group is about, as paths that name one file once. A path is followed to the file it stands for, and a
+ * path in a Git work copy is named by where the repository's main work copy holds it, so the same file in every copy
+ * has one name. Only the file system is read; stored paths use "/".
+ */
+import { lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { opendir } from 'node:fs/promises';
+import { basename, dirname, join, relative, resolve } from 'node:path';
+import type { ChangeGroupRecord } from '@alpacawork/contract';
+import { PERSONAL_SKILL_FOLDERS } from '../installation/agent-skill-links.js';
+import { PERSONAL_INSTRUCTIONS, PROJECT_SKILL_FOLDERS } from '../runs/conditions.js';
+
+export const slashed = (path: string) => process.platform === 'win32' ? path.replaceAll('\\', '/') : path;
+/** Whether `path` is `place` or lies in it. */
+export const within = (path: string, place: string) => path === place || path.startsWith(place.endsWith('/') ? place : `${place}/`);
+
+/** A path as its links lead, up to the part that does not exist. */
+export function realPath(path: string): string {
+  const missing: string[] = [];
+  for (let at = resolve(path); ; at = dirname(at)) {
+    try { return join(realpathSync(at), ...missing); }
+    catch { if (dirname(at) === at) return resolve(path); missing.unshift(basename(at)); }
+  }
+}
+
+/** A work copy: its top folder, its own Git folder, and the Git folder and main work copy all copies share. */
+export type WorkCopy = { top: string; gitDir: string; common: string; main: string };
+
+/** The work copy a real path lies in, read from the files Git keeps; null outside one. */
+export function workCopyOf(path: string): WorkCopy | null {
+  for (let top = path; ; top = dirname(top)) {
+    const entry = join(top, '.git');
+    const stat = lstatSync(entry, { throwIfNoEntry: false });
+    if (stat?.isDirectory()) return { top, gitDir: entry, common: entry, main: top };
+    if (stat?.isFile()) {
+      const link = /^gitdir: (.+)$/m.exec(readFileSync(entry, 'utf8'))?.[1];
+      if (!link) return null;
+      const gitDir = resolve(top, link);
+      let common = gitDir;
+      try { common = realPath(resolve(gitDir, readFileSync(join(gitDir, 'commondir'), 'utf8').trim())); }
+      catch { return { top, gitDir, common, main: top }; }
+      return { top, gitDir, common, main: basename(common) === '.git' ? dirname(common) : common };
+    }
+    if (dirname(top) === top) return null;
+  }
+}
+
+/** The one name of the file or folder `path` stands for. */
+export function canonicalPath(path: string): string {
+  const real = realPath(path), copy = workCopyOf(real);
+  return slashed(copy && copy.main !== copy.top ? join(copy.main, relative(copy.top, real)) : real);
+}
+
+/** What a place holds: skills, each its own folder in it; one skill; or files someone named. */
+export type Place = { path: string; holds: 'skills' | 'skill' | 'files' };
+export type PlaceEnvironment = { home: string; projects: readonly string[] };
+
+/** A skills folder, and each skill in it that a link leads to elsewhere. */
+function skillPlaces(folder: string): Place[] {
+  const root = canonicalPath(folder), places: Place[] = [{ path: root, holds: 'skills' }];
+  let entries;
+  try { entries = readdirSync(folder, { withFileTypes: true }); } catch { return places; }
+  for (const entry of entries) {
+    if (!entry.isSymbolicLink() || entry.name.startsWith('.')) continue;
+    const target = canonicalPath(join(folder, entry.name));
+    if (!within(target, root)) places.push({ path: target, holds: 'skill' });
+  }
+  return places;
+}
+
+/** The folders whose links decide where skills are. */
+export const skillFolders = ({ home, projects }: PlaceEnvironment) => [
+  ...PERSONAL_SKILL_FOLDERS.map(folder => join(home, folder)),
+  ...projects.flatMap(project => PROJECT_SKILL_FOLDERS.map(folder => join(project, folder))),
+];
+
+export const enteredPath = (path: string, home: string) => /^~[/\\]/.test(path) ? join(home, path.slice(2)) : path;
+
+/** Where the files a group shows are. The first place that names a path stands for it. */
+export function groupPlaces(group: { records: readonly ChangeGroupRecord[]; paths: readonly string[] }, environment: PlaceEnvironment): Place[] {
+  const places = [
+    ...group.records.includes('skill') ? skillFolders(environment).flatMap(skillPlaces) : [],
+    ...group.records.includes('instructions')
+      ? PERSONAL_INSTRUCTIONS.map((path): Place => ({ path: canonicalPath(join(environment.home, path)), holds: 'files' })) : [],
+    ...group.paths.map((path): Place => ({ path: canonicalPath(enteredPath(path, environment.home)), holds: 'files' })),
+  ];
+  const named = new Map<string, Place>();
+  for (const place of places) if (!named.has(place.path)) named.set(place.path, place);
+  return [...named.values()];
+}
+
+/** Places without those another one already covers: each file is watched once. */
+export const outermost = (paths: Iterable<string>): string[] => {
+  const kept: string[] = [];
+  for (const path of [...new Set(paths)].sort((a, b) => a.length - b.length))
+    if (!kept.some(place => within(path, place))) kept.push(path);
+  return kept;
+};
+
+/** What a changed file outside Git is a change of: the skill it belongs to, else the named file or folder it lies in. */
+export type Subject = { kind: 'skill' | 'file'; path: string };
+export function subjectOf(path: string, places: readonly Place[]): Subject | null {
+  let named: string | undefined;
+  for (const place of places) {
+    if (!within(path, place.path)) continue;
+    if (place.holds === 'skill') return { kind: 'skill', path: place.path };
+    if (place.holds === 'skills') {
+      const [skill, ...rest] = path.slice(place.path.length + 1).split('/');
+      if (skill && rest.length && !skill.startsWith('.')) return { kind: 'skill', path: `${place.path}/${skill}` };
+    } else if (named === undefined || place.path.length < named.length) named = place.path;
+  }
+  return named === undefined ? null : { kind: 'file', path: named };
+}
+
+/** Folders that are never watched or read. */
+export const skippedFolder = (name: string) => name === '.git' || name === 'node_modules';
+/** A place with more folders than this is watched only in part, and one with more files is read only in part. */
+export const PLACE_FOLDERS = 2_000;
+export const PLACE_FILES = 10_000;
+
+/** Whether a place has more than is watched. */
+export async function isLargePlace(path: string): Promise<boolean> {
+  let folders = 0, files = 0;
+  const pending = [path];
+  while (pending.length) {
+    if (++folders > PLACE_FOLDERS) return true;
+    const folder = pending.pop()!;
+    let entries;
+    try { entries = await opendir(folder); } catch { continue; }
+    for await (const entry of entries) {
+      if (entry.isDirectory()) { if (!skippedFolder(entry.name)) pending.push(join(folder, entry.name)); }
+      else if (++files > PLACE_FILES) return true;
+    }
+  }
+  return false;
+}
+
+/** How a path someone entered stands now. */
+export async function describePath(path: string, home: string) {
+  const real = realPath(enteredPath(path, home)), stat = statSync(real, { throwIfNoEntry: false });
+  const state = workCopyOf(real) ? 'git' as const : stat ? 'files' as const : 'missing' as const;
+  return { path, state: stat ? state : 'missing' as const, large: !!stat?.isDirectory() && await isLargePlace(real) };
+}
+
+const SECRET_FILE = /^(?:\.env(?:\..+)?|\.netrc|\.npmrc|\.pypirc|\.pgpass|id_(?:rsa|dsa|ecdsa|ed25519)|credentials(?:\.json)?|auth\.json|secrets?\.(?:json|ya?ml|toml|env|txt)|.+\.(?:pem|key|p12|pfx|jks|keystore|asc|gpg))$/i;
+const SECRET_SAMPLE = /^\.env\.(?:example|sample|template|dist)$/i;
+/** A file whose text is neither kept nor shown. */
+export const holdsSecret = (path: string) => { const name = basename(path); return SECRET_FILE.test(name) && !SECRET_SAMPLE.test(name); };
+/** The largest text that is kept and shown. */
+export const SHOWN_TEXT = 256 * 1024;
+/** A file's bytes as text, or null for one too large to show or not text. */
+export function shownText(bytes: Buffer): string | null {
+  if (bytes.length > SHOWN_TEXT || bytes.includes(0)) return null;
+  try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { return null; }
+}

@@ -613,6 +613,7 @@
       "automation_hook_does_not_exist": "This automation has no address for receiving signals.",
       "automation_hook_signal_only": "Only an automation started by a signal can have a receiving address.",
       "automation_signing_key_invalid": "Enter a signing key that starts with whsec_.",
+      "change_group_does_not_exist": "This group no longer exists.",
       "change_history_entry_does_not_exist": "This change is not in the history.",
       "restore_plan_changed": "The settings changed while you were choosing what to restore. Check what will be restored again.",
       "check_does_not_exist": "This check was not found.",

@@ -57,7 +57,7 @@ test('project policy writes are indexed in the shared timeline and undo restores
   save('Policy two');
   const page = store.read(db => listChangeHistory(db, { project, kind: 'policy', limit: 1 }));
   assert.equal(page.entries.length, 1);
-  assert.equal(page.nextBefore, page.entries[0]!.seq);
+  assert.equal(page.nextBefore, `${page.entries[0]!.at}:${page.entries[0]!.seq}`);
   const latest = page.entries[0]!;
   assert.equal(latest.target.id, project);
   assert.equal(latest.action, 'updated');

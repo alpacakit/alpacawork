@@ -1,0 +1,79 @@
+/** What the files of one history row held before the change and after it, read when someone opens the row. */
+import type { DatabaseSync } from 'node:sqlite';
+import { inflateRawSync } from 'node:zlib';
+import { readFile, stat } from 'node:fs/promises';
+import { basename, join, relative } from 'node:path';
+import { gitTargetKey, type HistoryEntry, type HistoryFiles } from '@alpacawork/contract';
+import { blobs } from './git.js';
+import { holdsSecret, SHOWN_TEXT, shownText, slashed, within, workCopyOf } from './places.js';
+
+/** The most files one read gives, and the most text; the rest is counted. */
+const FILES = 100, TEXT = 4 * 1024 * 1024;
+
+type Source =
+  | { kind: 'kept'; files: { path: string; before: string | null | undefined; after: string | null | undefined }[] }
+  | { kind: 'uncommitted'; main: string; copy: string }
+  | { kind: 'commit'; main: string; sha: string }
+  | { kind: 'none' };
+export type EntryFiles = { source: Source; paths: string[]; total: number; times: HistoryFiles['times']; base: string };
+
+/** What the control database knows of the row's files; `places` narrows them to what a group shows. */
+export function entryFiles(db: DatabaseSync, entry: HistoryEntry, places: readonly string[] | null): EntryFiles {
+  const shown = (path: string) => places === null || places.some(place => within(path, place));
+  const times = db.prepare('SELECT at,actor,task FROM change_times WHERE seq=? ORDER BY started_at').all(entry.seq)
+    .map(row => ({ at: Number(row.at), actor: row.actor as string | null, task: row.task as string | null }));
+  const own = db.prepare('SELECT path,before_digest,after_digest FROM change_files WHERE seq=? ORDER BY path').all(entry.seq)
+    .filter(row => shown(String(row.path)));
+  if (entry.target.kind === 'skill' || entry.target.kind === 'file') {
+    const content = db.prepare('SELECT body FROM change_contents WHERE digest=?');
+    const text = (digest: unknown) => {
+      if (digest === null) return null;
+      const body = content.get(digest as string)?.body;
+      return body === undefined ? undefined : inflateRawSync(body as Uint8Array).toString('utf8');
+    };
+    const files = own.slice(0, FILES).map(row => ({ path: String(row.path), before: text(row.before_digest), after: text(row.after_digest) }));
+    return { source: { kind: 'kept', files }, paths: files.map(file => file.path), total: own.length, times, base: entry.target.id };
+  }
+  if (entry.action === 'uncommitted') {
+    const paths = own.map(row => String(row.path)), main = workCopyOf(entry.workCopy!)?.main;
+    return { source: main === undefined ? { kind: 'none' } : { kind: 'uncommitted', main: slashed(main), copy: entry.workCopy! },
+      paths: paths.slice(0, FILES), total: paths.length, times, base: main ?? '' };
+  }
+  const ref = gitTargetKey(entry.target.id), found = db.prepare('SELECT repo,sha FROM git_refs WHERE ref=?').get(ref);
+  if (!found) return { source: { kind: 'none' }, paths: [], total: 0, times, base: '' };
+  const paths = db.prepare('SELECT path FROM git_ref_files WHERE ref=? ORDER BY path').all(ref).map(row => String(row.path)).filter(shown);
+  const main = String(found.repo);
+  return { source: { kind: 'commit', main, sha: String(found.sha) }, paths: paths.slice(0, FILES), total: paths.length, times, base: main };
+}
+
+export async function readEntryFiles({ source, paths, total, times, base }: EntryFiles): Promise<HistoryFiles> {
+  // null: no file there; undefined: a file whose text is not shown.
+  let texts: (string | null | undefined)[][];
+  if (source.kind === 'none') return { files: [], more: 0, times };
+  if (source.kind === 'kept') texts = source.files.map(({ before, after }) => [before, after]);
+  else {
+    const inside = paths.map(path => slashed(relative(source.main, path)));
+    const text = (bytes: Buffer | null | undefined) => bytes ? shownText(bytes) ?? undefined : bytes;
+    const dir = source.kind === 'uncommitted' ? source.copy : source.main, open = inside.map(path => !holdsSecret(path));
+    const asked = inside.filter((_, at) => open[at]);
+    const [before, after] = source.kind === 'uncommitted'
+      ? [await blobs(dir, asked.map(path => `HEAD:${path}`)), await Promise.all(asked.map(path => workingFile(join(dir, path))))]
+      : [await blobs(dir, asked.map(path => `${source.sha}^:${path}`)), await blobs(dir, asked.map(path => `${source.sha}:${path}`))];
+    let at = 0;
+    texts = open.map(shown => { if (!shown) return [undefined, undefined]; const pair = [text(before[at]), text(after[at])]; at++; return pair; });
+  }
+  let left = TEXT;
+  const files = paths.map((path, at): HistoryFiles['files'][number] => {
+    const [before, after] = texts[at]!, name = path === base ? basename(path) : slashed(relative(base, path));
+    if (holdsSecret(path)) return { path, name, before: null, after: null, withheld: 'secret' };
+    left -= (before?.length ?? 0) + (after?.length ?? 0);
+    if (before === undefined || after === undefined || left < 0) return { path, name, before: null, after: null, withheld: 'size' };
+    return { path, name, before, after };
+  });
+  return { files, more: total - paths.length, times };
+}
+
+async function workingFile(path: string): Promise<Buffer | null | undefined> {
+  try { const held = await stat(path); return !held.isFile() ? null : held.size > SHOWN_TEXT ? undefined : await readFile(path); }
+  catch { return null; }
+}

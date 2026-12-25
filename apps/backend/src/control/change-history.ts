@@ -1,6 +1,6 @@
 import type { Caller } from '@alpacawork/contract/command-access';
 import { createHash } from 'node:crypto';
-import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
+import type { DatabaseSync, SQLOutputValue, StatementSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import {
   gitLineKey, gitTargetKey, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema,
@@ -12,6 +12,7 @@ import {
 } from '../automations/bundle-store.js';
 import { calendar } from '../analysis/calendar.js';
 import { automationMadeTaskIds } from '../automations/automation-task-records.js';
+import { readGroup, RECORD_KINDS, type StoredGroup } from './change-groups.js';
 import { appendRestoredChecks, checkRestoreCatalog } from './check-catalog.js';
 import { checkFieldsAt, checkOwner, checkSnapshotsAt, registeredCheck, type CheckFields, type CheckSnapshot, type Scope } from './check-catalog-state.js';
 import {
@@ -41,6 +42,8 @@ const mapEntry = (row: Row): HistoryEntry => ({
   task: row.task === null || row.task === undefined ? null : String(row.task),
   taskTitle: typeof row.task_title === 'string' ? row.task_title : null,
   minor: Number(row.minor) === 1,
+  workCopy: row.work_copy === null || row.work_copy === undefined ? null : String(row.work_copy),
+  files: null,
 });
 
 function historyRow(db: DatabaseSync, seq: number): Row {
@@ -60,14 +63,33 @@ function versionIdValue(value: SQLOutputValue | undefined): number | null {
 /** The screen names a Git reference by its task, so that title finds it. */
 const NAMED_BY_TASK = "(kind='git' AND instr(lower(task_title),lower(?))>0)";
 
+/** Rows of `table` whose path is one of the places in the parameter, a JSON array, or lies in one. */
+const underPlaces = (table: 'change_files' | 'git_ref_files') => `json_each(?) place CROSS JOIN ${table} f
+  ON f.path>=place.value AND f.path<place.value||'0' AND (f.path=place.value OR f.path>=place.value||'/')`;
+/** The key the files of a Git reference are kept under (gitTargetKey). */
+const GIT_KEY = "CASE WHEN target_id GLOB 'http*' THEN target_id ELSE substr(target_id,1,7) END";
+
+/** Where the files a read is about are: the places of the group it is of. */
+export type GroupPlaces = (group: StoredGroup) => string[];
+
 /**
  * The conditions for what a read is about, shared by the list and its summary so the two count the same rows. Each scope
- * that names tasks takes their subtrees.
+ * that names tasks takes their subtrees. What is not committed yet is no record, and shows only in a group.
  */
-function historyScope(db: DatabaseSync, scope: ChangeHistoryScope & { project?: string }) {
+function historyScope(db: DatabaseSync, scope: ChangeHistoryScope & { project?: string }, placesOf: GroupPlaces) {
   const where: string[] = [];
   const params: Array<string | number> = [];
-  if (scope.project !== undefined) { where.push('project=?'); params.push(scope.project); }
+  let places: string | null = null;
+  if (scope.group === undefined) where.push("action<>'uncommitted'");
+  else {
+    const group = readGroup(db, scope.group);
+    places = JSON.stringify(placesOf(group));
+    where.push(`(kind IN (SELECT value FROM json_each(?)) OR seq IN (SELECT f.seq FROM ${underPlaces('change_files')})
+      OR kind='git' AND action<>'uncommitted' AND ${GIT_KEY} IN (SELECT f.ref FROM ${underPlaces('git_ref_files')}))`);
+    params.push(JSON.stringify(group.records.flatMap(record => RECORD_KINDS[record])), places, places);
+  }
+  // A group is the workspace's, so what belongs to no project shows in it whichever project is chosen.
+  if (scope.project !== undefined) { where.push(scope.group === undefined ? 'project=?' : '(project=? OR project IS NULL)'); params.push(scope.project); }
   if (scope.kind !== undefined) { where.push('kind=?'); params.push(scope.kind); }
   if (scope.target !== undefined) { where.push('target_id=?'); params.push(scope.target); }
   const taskSets = [
@@ -78,26 +100,39 @@ function historyScope(db: DatabaseSync, scope: ChangeHistoryScope & { project?: 
     where.push('task IN (SELECT value FROM json_each(?))');
     params.push(JSON.stringify(taskTreeIds(db, roots)));
   }
-  return { where, params };
+  return { where, params, places };
+}
+
+/** How many files each entry is about: in a group, those the group shows. */
+function withFiles(db: DatabaseSync, entries: HistoryEntry[], places: string | null): HistoryEntry[] {
+  const own = db.prepare(places === null ? 'SELECT count(*) AS total FROM change_files WHERE seq=?'
+    : `SELECT count(DISTINCT f.path) AS total FROM ${underPlaces('change_files')} WHERE f.seq=?`);
+  const git = places === null ? null : db.prepare(`SELECT count(DISTINCT f.path) AS total FROM ${underPlaces('git_ref_files')} WHERE f.ref=?`);
+  const count = (statement: StatementSync, key: number | string) =>
+    Number((places === null ? statement.get(key) : statement.get(places, key))!.total);
+  return entries.map(entry => {
+    if (entry.target.kind === 'skill' || entry.target.kind === 'file' || entry.action === 'uncommitted') return { ...entry, files: count(own, entry.seq) };
+    return entry.target.kind === 'git' && git ? { ...entry, files: count(git, gitTargetKey(entry.target.id)) } : entry;
+  });
 }
 
 const whereClause = (where: readonly string[]) => where.length ? 'WHERE ' + where.join(' AND ') : '';
 
-const ENTRY_COLUMNS = 'seq,at,kind,target_id,project,title,action,actor,task,task_title,minor';
+const ENTRY_COLUMNS = 'seq,at,kind,target_id,project,title,action,actor,task,task_title,minor,work_copy';
 
 /** How many of the latest changes a summary names. */
 const SUMMARY_LATEST = 3;
 
-export function summarizeChangeHistory(db: DatabaseSync, input: HistorySummaryInput): HistorySummary {
+export function summarizeChangeHistory(db: DatabaseSync, input: HistorySummaryInput, placesOf: GroupPlaces = () => []): HistorySummary {
   const { timeZone, ...scope } = parseInput(historySummaryInputSchema, input);
-  const { where, params } = historyScope(db, scope);
+  const { where, params } = historyScope(db, scope, placesOf);
   const settings = Number(db.prepare(`SELECT count(*) AS total FROM change_history ${whereClause([...where, "kind<>'git'"])}`)
     .get(...params)!.total);
-  const refs = db.prepare(`SELECT task,target_id,at FROM change_history ${whereClause([...where, "kind='git'"])}`).all(...params);
+  const refs = db.prepare(`SELECT task,target_id,work_copy,at FROM change_history ${whereClause([...where, "kind='git'"])}`).all(...params);
   // As many as the list has lines: each setting change, and each line the Git entries make on each day.
   const day = calendar(timeZone);
   const gitLines = new Set(refs.map(row =>
-    `${gitLineKey(row.task === null ? null : String(row.task), String(row.target_id))} ${day(Number(row.at))}`)).size;
+    `${gitLineKey({ task: row.task as string | null, workCopy: row.work_copy as string | null, targetId: String(row.target_id) })} ${day(Number(row.at))}`)).size;
   // A pull request or commit is counted once however often it was recorded, as the list names it.
   const git = new Set(refs.map(row => gitTargetKey(String(row.target_id)))).size;
   const latest = db.prepare(`SELECT ${ENTRY_COLUMNS} FROM ${ENTRIES} ${whereClause([...where, "kind<>'git'"])}
@@ -105,9 +140,9 @@ export function summarizeChangeHistory(db: DatabaseSync, input: HistorySummaryIn
   return { lines: settings + gitLines, git, latest: latest.map(mapEntry) };
 }
 
-export function listChangeHistory(db: DatabaseSync, input: HistoryListInput): HistoryList {
+export function listChangeHistory(db: DatabaseSync, input: HistoryListInput, placesOf: GroupPlaces = () => []): HistoryList {
   const parsed = parseInput(historyListInputSchema, input);
-  const { where, params } = historyScope(db, parsed);
+  const { where, params, places } = historyScope(db, parsed, placesOf);
   const query = parsed.q;
   if (query) {
     if ([...query].length >= 3 && !query.includes('\0')) {
@@ -124,15 +159,16 @@ export function listChangeHistory(db: DatabaseSync, input: HistoryListInput): Hi
   if (parsed.from !== undefined) { where.push('at>=?'); params.push(parsed.from); }
   if (parsed.to !== undefined) { where.push('at<?'); params.push(parsed.to); }
   if (parsed.before !== undefined) {
-    const cursor = historyRow(db, parsed.before);
+    const [at, seq] = parsed.before.split(':').map(Number);
     where.push('(at,seq)<(?,?)');
-    params.push(Number(cursor.at), parsed.before);
+    params.push(at!, seq!);
   }
   const sql = `SELECT ${ENTRY_COLUMNS} FROM ${ENTRIES} h ${whereClause(where)} ORDER BY at DESC,seq DESC LIMIT ?`;
   const rows = db.prepare(sql).all(...params, parsed.limit + 1);
   const hasMore = rows.length > parsed.limit;
   const entries = (hasMore ? rows.slice(0, parsed.limit) : rows).map(mapEntry);
-  return { entries, nextBefore: hasMore ? entries.at(-1)!.seq : null };
+  const last = entries.at(-1);
+  return { entries: withFiles(db, entries, places), nextBefore: hasMore ? `${last!.at}:${last!.seq}` : null };
 }
 
 function checkFieldsChanges(before: CheckFields | null, after: CheckFields | null): HistoryValue[] {
@@ -291,7 +327,7 @@ function gitDetail(db: DatabaseSync, row: Row): HistoryGit {
       deliverable: `D${Number(part.deliverable_id)}`, version: Number(part.number), part: String(part.label),
     };
   }
-  if (row.action === 'committed')
+  if (row.action === 'committed' || row.action === 'uncommitted')
     return { type: 'commit', url: null, status: 'unknown', ...(row.git_branch === null ? {} : { branch: String(row.git_branch) }) };
   return { type: 'pr', url: pullRequestUrl(), status: row.action === 'merged' ? 'merged' : 'open' };
 }
@@ -299,13 +335,10 @@ function gitDetail(db: DatabaseSync, row: Row): HistoryGit {
 const hasSelectableRestoreItem = (plan: ComputedPlan) => plan.items.some(item => item.auto.status === 'ready');
 
 export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanReadHistory): HistoryDetail {
-  const row = historyRow(db, Number(seq));
-  const entry = mapEntry(row);
+  const entry = readHistoryEntry(db, Number(seq), canRead), row = historyRow(db, entry.seq);
   const kind = entry.target.kind;
-  if (!canRead({ kind, targetId: entry.target.id, project: entry.project })) {
-    throw new Problem(PROBLEM_CODE.notFound, 'Change history entry does not exist', { seq },
-      { reason: { kind: 'change_history_entry_does_not_exist' } });
-  }
+  // A change to files is undone in the files.
+  if (kind === 'skill' || kind === 'file') return { entry: withFiles(db, [entry], null)[0]!, changes: [], canUndo: false, canRestorePoint: false };
   const capabilities = {
     canUndo: hasSelectableRestoreItem(computePlan(db, { seq: entry.seq, mode: 'undo' })),
     canRestorePoint: hasSelectableRestoreItem(computePlan(db, { seq: entry.seq, mode: 'point' })),
@@ -326,6 +359,14 @@ export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanRea
     return { entry, changes, ...capabilities, liveVersion: live ? String(live.number) : null, ...reasons };
   }
   return { entry, changes, ...capabilities, ...reasons };
+}
+
+/** One entry its reader may read. */
+export function readHistoryEntry(db: DatabaseSync, seq: number, canRead: CanReadHistory): HistoryEntry {
+  const entry = mapEntry(historyRow(db, seq));
+  if (!canRead({ kind: entry.target.kind, targetId: entry.target.id, project: entry.project }))
+    throw new Problem(PROBLEM_CODE.notFound, 'Change history entry does not exist', { seq }, { reason: { kind: 'change_history_entry_does_not_exist' } });
+  return entry;
 }
 
 /** What one entry changed, value by value. The caller has checked that its reader may read it. */
@@ -499,6 +540,7 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
     }
     if (boundaryEntry.target.kind === 'model-rule' ||
         boundaryEntry.target.kind === 'automation-approval' ||
+        boundaryEntry.target.kind === 'skill' || boundaryEntry.target.kind === 'file' ||
         boundaryEntry.target.kind === 'check' && boundaryEntry.target.id.startsWith('/')) {
       return { request, items: [], git: [] };
     }
@@ -506,7 +548,7 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
     const latestSeq = latest ? Number(latest.seq) : boundaryEntry.seq;
     const items = planTargets(db, 'undo', [{ row: boundary, version: boundary, side: 'before', latestSeq }]);
     const related = boundaryEntry.task === null ? [] : db.prepare(`SELECT * FROM ${ENTRIES}
-      WHERE kind='git' AND task=? ORDER BY seq DESC`).all(boundaryEntry.task).map(mapEntry);
+      WHERE kind='git' AND action<>'uncommitted' AND task=? ORDER BY seq DESC`).all(boundaryEntry.task).map(mapEntry);
     return { request, items, git: related };
   }
 
@@ -544,7 +586,7 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
     return { row, version, side: row.at_or_before === null ? 'before' : 'after', latestSeq: Number(row.latest_seq) };
   });
   const items = planTargets(db, 'point', targets);
-  const gitRows = db.prepare(`SELECT * FROM ${ENTRIES} WHERE project IS ? AND kind='git' AND (at,seq)>(?,?)
+  const gitRows = db.prepare(`SELECT * FROM ${ENTRIES} WHERE project IS ? AND kind='git' AND action<>'uncommitted' AND (at,seq)>(?,?)
     ORDER BY at DESC,seq DESC`).all(boundaryEntry.project, ...position);
   return { request, items, git: gitRows.map(mapEntry) };
 }

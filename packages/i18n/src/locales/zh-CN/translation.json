@@ -613,6 +613,7 @@
       "automation_hook_does_not_exist": "此自动化没有用于接收信号的地址。",
       "automation_hook_signal_only": "只有由信号启动的自动化才能有接收地址。",
       "automation_signing_key_invalid": "请输入以 whsec_ 开头的有效签名密钥。",
+      "change_group_does_not_exist": "此分组已不存在。",
       "change_history_entry_does_not_exist": "历史记录中没有此更改。",
       "restore_plan_changed": "在您选择恢复内容时设置已更改。请重新确认要恢复的内容。",
       "check_does_not_exist": "未找到此检查项。",

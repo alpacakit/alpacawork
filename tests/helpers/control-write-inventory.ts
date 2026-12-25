@@ -45,7 +45,8 @@ export const unobservedTables = new Set(['agents', 'cli_operations', 'file_path_
   // Analysis progress is stored in a separate, rebuildable database.
   'analysis_meta',
   // Change history pages and version details have independent, on-demand reads.
-  'change_history', 'change_operations', 'change_reasons', 'automation_state_versions', 'automation_approval_versions', 'run_git_observations', 'change_history_search', 'change_history_search_config',
+  'change_groups', 'change_places', 'change_place_files', 'change_contents', 'change_files', 'change_times', 'change_copies', 'change_copy_places',
+  'git_refs', 'git_ref_files', 'change_history', 'change_operations', 'change_reasons', 'automation_state_versions', 'automation_approval_versions', 'run_git_observations', 'change_history_search', 'change_history_search_config',
   'change_history_search_data', 'change_history_search_docsize', 'change_history_search_idx',
   // Audit log populated by SQLite triggers and pruned/reset by server maintenance.
   'record_changes', 'sqlite_sequence',

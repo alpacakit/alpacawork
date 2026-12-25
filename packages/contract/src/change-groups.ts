@@ -1,0 +1,43 @@
+import { z } from 'zod';
+
+/** alpacawork's own records a group can show. A skill or an instruction file is found where agents read it. */
+export const changeGroupRecordSchema = z.enum(['policy', 'check', 'automation', 'model-rule', 'skill', 'instructions']);
+export type ChangeGroupRecord = z.infer<typeof changeGroupRecordSchema>;
+export const CHANGE_GROUP_NAME_LIMIT = 40;
+export const CHANGE_GROUP_PATHS_LIMIT = 50;
+
+const pathSchema = z.string().trim().min(1).max(1000).refine(path => /^(?:\/|~\/|[A-Za-z]:[\\/])/.test(path) && !path.includes('\0'),
+  'Enter a full path, or one that starts with ~/');
+
+/** A change to a group: what is left out stays. The built-in group keeps its name. */
+export const changeGroupInputSchema = z.strictObject({
+  name: z.string().trim().min(1).max(CHANGE_GROUP_NAME_LIMIT).optional(),
+  records: z.array(changeGroupRecordSchema).max(20).transform(records => [...new Set(records)]).optional(),
+  paths: z.array(pathSchema).max(CHANGE_GROUP_PATHS_LIMIT).transform(paths => [...new Set(paths)]).optional(),
+  widget: z.boolean().optional(),
+});
+export type ChangeGroupInput = z.input<typeof changeGroupInputSchema>;
+
+export const changeGroupSchema = z.object({
+  id: z.number().int().positive(),
+  /** null: the built-in group, which the screen names. */
+  name: z.string().nullable(),
+  records: z.array(changeGroupRecordSchema),
+  paths: z.array(z.object({
+    path: z.string(),
+    /** git: in a repository, where earlier commits can be read too; files: outside one; missing: not there now. */
+    state: z.enum(['git', 'files', 'missing']),
+    /** More folders than are watched: a change in the rest shows later. */
+    large: z.boolean(),
+  })),
+  widget: z.boolean(),
+  /** Up to when its changes were seen. */
+  seenAt: z.number().int(),
+});
+export type ChangeGroup = z.infer<typeof changeGroupSchema>;
+
+export const changeGroupsSchema = z.object({ groups: z.array(changeGroupSchema) });
+export const changeGroupSeenSchema = z.strictObject({ at: z.number().int().nonnegative() });
+
+/** The event of /api/events that says the change history has something new; its data is the revision. */
+export const CHANGES_EVENT = 'changes';
