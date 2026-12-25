@@ -53,9 +53,12 @@ const WAVE_STEP = 24;
 function gather({ place, light, mark, colour }: Lit, arriving: boolean) {
   const slow = duration("slow"), run = slow * 1.4, hop = duration("fast");
   const begins = Math.max(0, duration("read") - Number(light.currentTime ?? 0)), leaves = begins + run, lands = leaves + hop / 2;
-  const speed = place.querySelector(`:is(${FIGURES}) ~ [data-token-speed]`), chart = [...place.querySelectorAll("[data-minute-bars]")].find(drawn);
+  const speed = place.querySelector(`:is(${FIGURES}) ~ [data-token-speed]`);
   // Every place is read before anything is drawn over the place.
-  const box = place.getBoundingClientRect(), at = mark.getBoundingClientRect(), floor = chart?.getBoundingClientRect();
+  const box = place.getBoundingClientRect(), at = mark.getBoundingClientRect();
+  // A full row wraps its chart under the mark's line and clips it there (TaskRow); this layer is not clipped, so it leaves that chart alone.
+  const chart = [...place.querySelectorAll("[data-minute-bars]")].find(each => drawn(each) && each.getBoundingClientRect().top <= at.bottom);
+  const floor = chart?.getBoundingClientRect();
   const x = at.left - box.left + at.width / 2, y = at.top - box.top + at.height / 2;
   const { width, height } = box, foot = height - 0.5, r = CORNER, arc = `A${r - 0.5},${r - 0.5} 0 0`;
 

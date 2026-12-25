@@ -227,7 +227,8 @@ function TimeTip({ shown, mark, heading, long, body, className, data }: {
       className={cn("relative z-1 flex-none cursor-pointer rounded-control whitespace-nowrap tabular-nums decoration-dotted underline-offset-3",
         "touch-target [--touch-room-x:--spacing(1)] hover:underline data-[state=open]:underline",
         className)}>
-      {mark}{shown}
+      {/* The words are cut in a box of their own: cut by the press, its reach past its edges would go too. */}
+      {mark}<span className="truncate">{shown}</span>
     </button>
   </Tip>;
 }
@@ -286,10 +287,8 @@ export function WaitedNote({ waited }: { waited: ReturnType<typeof useWaitedWord
   const { t } = useTranslation("tree");
   if (!waited) return null;
   // It gives way, cut with "…", before the title and the times do: it is a reason to look, not the row's name.
-  return <span className="min-w-0 shrink-[50] overflow-hidden text-ellipsis whitespace-nowrap">
-    <TimeTip data={{ "data-row-waited": "" }} shown={waited.shown} heading={t("reader:order.waitedTip")} long={waited.shown}
-      body={close => <OrderTipBody items={waited.items} onFollow={id => followOrder(close, id)} />} className="inline text-ink" />
-  </span>;
+  return <TimeTip data={{ "data-row-waited": "" }} shown={waited.shown} heading={t("reader:order.waitedTip")} long={waited.shown}
+    body={close => <OrderTipBody items={waited.items} onFollow={id => followOrder(close, id)} />} className="flex min-w-0 shrink-[50] text-ink" />;
 }
 
 /**

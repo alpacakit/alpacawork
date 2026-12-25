@@ -46,6 +46,23 @@ test("round the closed heading the light waits for its count of agents, then tin
   expect(heading.querySelector('[data-light="bar"]')).toBeNull();
 });
 
+test("the light draws no wave for a chart that a full row wraps under its line, where the row hides it", async () => {
+  const waves = async (chartTop: number) => {
+    const row = place("");
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return this.matches("[data-minute-bars]") ? new DOMRect(0, chartTop, 48, 9) : new DOMRect(0, 0, 15, 15);
+    });
+    startLight(row, "red", "claude");
+    row.innerHTML = '<span data-row-running-runs=""><svg data-agent-mark="claude"></svg></span><svg data-minute-bars=""></svg>';
+    await settled();
+    rect.mockRestore();
+    expect(drawn(row)).toContain("gather");
+    return row.querySelectorAll('[data-light="bar"]').length;
+  };
+  expect(await waves(3)).toBe(12);
+  expect(await waves(26)).toBe(0);
+});
+
 test("a row's speed counts up only for output that has just begun, not for a minute read late after a reload", () => {
   expect(justBegun([0, 0, 0, 0])).toBe(false);
   expect(justBegun([0, 0, 0, 40])).toBe(true);
