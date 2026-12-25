@@ -49,9 +49,9 @@ export function Leads({ children }: { children: ReactNode }) {
  */
 export function Lead({ name, value, note, compare }: { name: ReactNode; value: ReactNode; note?: ReactNode; compare?: ReactNode }) {
   return <div className="row-span-4 grid min-w-0 grid-rows-subgrid pb-0.5">
-    {/* On a phone a name takes the small step so it stays on one line in a half column; where it still cannot (the
-        narrowest screens, longer languages) it breaks in balanced phrases and stands on the number under it. */}
-    <div className="flex min-w-0 flex-wrap items-center text-base text-muted narrow:items-end narrow:text-sm narrow:text-balance narrow:[word-break:auto-phrase]">{name}</div>
+    {/* On a phone a name takes the small step so it stays on one line in a half column; where it still cannot (narrow
+        panes, longer languages) it breaks in balanced phrases and stands on the number under it. */}
+    <div className="flex min-w-0 flex-wrap items-end text-base text-balance text-muted [word-break:auto-phrase] narrow:text-sm">{name}</div>
     <div className="mt-1 flex min-w-0 flex-wrap content-start items-center gap-x-5 gap-y-1 narrow:gap-x-3">{value}</div>
     <div className="mt-2 min-w-0 text-xs text-soft">{note}</div>
     {/* Its line stays where there is no span before to compare with, so a change of span moves nothing below. */}
@@ -76,7 +76,7 @@ const linesOf = <T,>(lines: Lines<T> | undefined): T[] => Array.isArray(lines) ?
  * room), so the numbers stand in one column down the rows and do not move when a day is pointed at.
  */
 export function Parts({ items = [], line }: { items?: PartItem[]; line?: Lines<LegendLine> }) {
-  const row = "col-span-3 grid grid-cols-subgrid content-center items-baseline";
+  const row = cn("col-span-3 grid grid-cols-subgrid content-center items-baseline", LINE);
   // Where the column is too narrow for a name beside its numbers (under 13rem: a window under about 900px), each name
   // takes a line of its own and its numbers stand under it, in the same two columns.
   const name = "flex min-w-0 items-baseline text-muted [overflow-wrap:anywhere] [word-break:auto-phrase] @max-[13rem]:col-span-3";
@@ -87,18 +87,17 @@ export function Parts({ items = [], line }: { items?: PartItem[]; line?: Lines<L
     <span data-part-col="share" className="inline-flex items-baseline gap-0.5 justify-self-end text-end whitespace-nowrap">
       <span className={cn("ps-2 text-xs empty:p-0", look)}>{words}</span>{mark}</span>;
   return <div className="@container mt-3 text-base">
-    <div className="grid w-full grid-cols-[minmax(0,1fr)_var(--part-value,auto)_var(--part-share,auto)] gap-y-1">
+    <div className="grid w-full grid-cols-[minmax(0,1fr)_var(--part-value,auto)_var(--part-share,auto)]">
       {items.map(item => {
         const cells = <>
-          <span className={name}>{item.color && <TextMark className="me-2"><i aria-hidden className={cn("inline-block size-2 flex-none rounded-mark", item.color)} /></TextMark>}{item.name}</span>
+          <span className={name}>{item.color && <TextMark className="me-2"><i aria-hidden className={cn("inline-block size-2 flex-none rounded-mark", item.color)} /></TextMark>}<PartName>{item.name}</PartName></span>
           <span data-part-col="value" className={value}>{item.value}</span>
           {beside(item.share, item.onOpen ? <OpenMark /> : <MarkRoom />, "text-soft tabular-nums")}
         </>;
         // A part that opens its tasks: the whole line takes the press and the keys, as one way in.
         return item.onOpen ? <button key={item.name} type="button" data-part-index={item.index} onClick={item.onOpen}
-          className={cn(row, PRESS_ROW, LINE)}>{cells}</button>
-          // A part that can open keeps the pressed line's height while it counts none, so a change of span moves nothing below.
-          : <div key={item.name} className={cn(row, "onOpen" in item && LINE)}>{cells}</div>;
+          className={cn(row, PRESS_ROW)}>{cells}</button>
+          : <div key={item.name} className={row}>{cells}</div>;
       })}
       {linesOf(line).map((item, index) => <Fragment key={item.name}>
         <div className={cn(row, index === 0 && items.length > 0 && "mt-2")}>
@@ -110,6 +109,23 @@ export function Parts({ items = [], line }: { items?: PartItem[]; line?: Lines<L
       </Fragment>)}
     </div>
   </div>;
+}
+
+/**
+ * A part's name. An identifier (a model's name: letters and marks without a space) stays on one line, and where that is
+ * too short it is cut before its last piece, so names that differ only there (`-5-5`, `-5-6`) still tell apart; pointed
+ * at while cut, it says itself whole. Words wrap.
+ */
+function PartName({ children: name }: { children: string }) {
+  if (!/^[\x21-\x7e]+$/.test(name)) return name;
+  const end = identifierEnd(name);
+  return <span data-tip={name} data-tip-cut="" className="flex min-w-0 whitespace-nowrap">
+    <span className="truncate">{name.slice(0, end)}</span>{end < name.length && <span className="flex-none">{name.slice(end)}</span>}</span>;
+}
+/** Where an identifier's last piece begins: at the first mark among its last 8 letters, or at its very end. */
+export function identifierEnd(name: string) {
+  const from = Math.max(1, name.length - 8), mark = name.slice(from).search(/[-_:/[]/);
+  return mark < 0 ? name.length : from + mark;
 }
 
 /**
@@ -487,7 +503,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
   }, [hover.hovered, hover.chosen, bins, narrow, stacked, children]);
   return <GroupContext value={group}><PointedContext value={hover}><PointedRowContext value={shown}>
     {!narrow && <span aria-live="polite" className="sr-only">{said}</span>}
-    <div ref={self} className="relative @max-[36rem]/analysis:[--analysis-stacked:1]" onMouseLeave={narrow ? undefined : close} onKeyDownCapture={cancel} onFocusCapture={cancel}>
+    <div ref={self} className="relative @max-pane-sm/analysis:[--analysis-stacked:1]" onMouseLeave={narrow ? undefined : close} onKeyDownCapture={cancel} onFocusCapture={cancel}>
       {!narrow && !stacked && <Columns layer="back" />}
       <div className="relative">{children}</div>
       {!narrow && !stacked && <Columns layer="front" />}
@@ -978,7 +994,7 @@ function Dots({ dots, points, inSpan }: { dots: ReturnType<typeof lineDots>["dot
         <path d="M0.5 4.5 L4 1 L7.5 4.5" className="fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.5]" /></svg>;
       return (inSpan(at) || hovered === at) && <em key={at} style={{ left: `${dot.x}%`, top: `${dot.y}%` }}
         className={cn("absolute -translate-1/2 rounded-full ring-2 ring-surface", hovered === at ? "size-2.25" : "size-1.75",
-          dot.faint ? "border-[1.5px] border-current bg-surface" : "bg-current")} />;
+          dot.faint ? "border-2 border-current bg-surface" : "bg-current")} />;
     })}
   </div>;
 }

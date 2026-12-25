@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { TextMark } from "@/components/ui/text-mark";
+import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { HelpTip } from "@/components/ui/tip";
 import { tokenStep } from "@/domain/tokens";
 import { cn } from "@/lib/utils";
 import { watchCut } from "@/lib/words-cut";
 import type { Head } from "./contract";
-import { dayLabel, duration, format, partOf, shareOf, unitOf, word, type Kind } from "./format";
+import { duration, format, partOf, shareOf, shortSpan, unitOf, word, type Kind } from "./format";
 import { LINE, MarkRoom, OpenMark, PRESS_ROW } from "./parts";
 import type { DrilldownSelection, ListPlace } from "./place";
 import { BarChart, barPeak, ChartGroup, ChartMarks, DayAxis, drawnPast, LineLanes, Parts, Row, useScale, type Bin, type DayList, type LineScale, type RowSay, type SettingMarks } from "./rows";
@@ -22,6 +22,11 @@ export function InfoCard({ name, children }: { name: string; children: ReactNode
   return <HelpTip label={t("overview.infoLabel", { name })} heading={name} align="start" className="w-80 text-sm">
     <div className="mt-1 space-y-2 text-pretty text-soft [word-break:auto-phrase]">{children}</div>
   </HelpTip>;
+}
+
+/** A name with its info mark after its last word, kept on that word's line however the name wraps. `shown`: the name as drawn. */
+export function Explained({ name, shown = name, children }: { name: string; shown?: ReactNode; children: ReactNode }) {
+  return <span>{shown}<span className="whitespace-nowrap">{"\u00a0"}<CapCentred><InfoCard name={name}>{children}</InfoCard></CapCentred></span></span>;
 }
 
 /** What the names on the screen mean, each after its colour where it has one: what an info card opens with. */
@@ -61,9 +66,9 @@ export function BlockTitle({ name, info, size = "small" }: { name: string; info?
   const { t, i18n } = useTranslation("analysis");
   // A section whose title says it all has no words of its own.
   const title = t(`overview.row.${name}`), key = `overview.info.${name}`, words = i18n.exists(key, { ns: "analysis" }) && t(key);
-  return <div className="mb-3 flex items-center gap-1.5">
-    <h3 className={HEADING[size]}>{title}</h3>
-    {(words || info) && <InfoCard name={title}>{words && <p>{words}</p>}{info}</InfoCard>}
+  const heading = <h3 className="inline">{title}</h3>;
+  return <div className={cn(HEADING[size], "mb-3")}>
+    {words || info ? <Explained name={title} shown={heading}>{words && <p>{words}</p>}{info}</Explained> : heading}
   </div>;
 }
 
@@ -182,14 +187,14 @@ export function MetricTrend({ name, head, daily, series, lines = [], kind = "pla
 /** The days a chart is drawn over; where the chosen ones are a part of them, that they are the framed ones. */
 export function DrawnDays({ bins, span, className }: { bins: readonly Bin[]; span: { from: string; to: string }; className?: string }) {
   const { t } = useTranslation("analysis");
-  const days = t("range", { from: dayLabel(bins[0]!.from), to: dayLabel(bins.at(-1)!.to) });
+  const days = shortSpan(bins[0]!.from, bins.at(-1)!.to);
   return <p className={cn("text-xs text-soft", className)}>{t(drawnPast(bins, span) ? "chart.drawnPast" : "chart.chosen", { days })}</p>;
 }
 
 /** Amounts side by side as bars on one scale, each with its number; one with tasks opens them. */
 export function BarList({ items }: { items: { key: string; label: ReactNode; value: number; text: ReactNode; color?: string; open?: () => void }[] }) {
   const most = Math.max(...items.map(item => item.value), 0) || 1;
-  return <ul className="grid grid-cols-[fit-content(45%)_minmax(3rem,1fr)_auto] text-sm @max-[36rem]/analysis:grid-cols-[fit-content(40%)_minmax(3rem,1fr)_auto]">{items.map(({ key, label, value, text, color, open }) => {
+  return <ul className="grid grid-cols-[fit-content(45%)_minmax(3rem,1fr)_auto] text-sm @max-pane-sm/analysis:grid-cols-[fit-content(40%)_minmax(3rem,1fr)_auto]">{items.map(({ key, label, value, text, color, open }) => {
     const cells = <>
       <span className="text-muted [overflow-wrap:anywhere] [word-break:auto-phrase]">{label}</span>
       <span className="h-2.5"><i style={{ width: `${value / most * 100}%` }} className={cn("block h-full rounded-e-mark", color ?? colors.total)} /></span>

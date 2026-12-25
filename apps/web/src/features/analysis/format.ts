@@ -169,6 +169,8 @@ export function dayWithWeekday(day: string) {
   return said.get(at) ?? keepSaid(at, i18n.t("analysis:day", { day: dayLabel(day), weekday: weekdayLabel(day) }));
 }
 export const spanLabel = (from: string, to: string) => from === to ? dayWithWeekday(from) : word("range", { from: dayWithWeekday(from), to: dayWithWeekday(to) });
+/** The same without weekdays, where the room is short. */
+export const shortSpan = (from: string, to: string) => from === to ? dayLabel(from) : word("range", { from: dayLabel(from), to: dayLabel(to) });
 /** An instant, as the day and the clock in the server's zone. */
 export const instant = (iso: string, zone: string) =>
   `${fmt({ month: "numeric", day: "numeric" }, zone).format(new Date(iso))} ${fmt({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }, zone).format(new Date(iso))}`;

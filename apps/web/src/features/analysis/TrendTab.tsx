@@ -7,11 +7,12 @@ import { NoRecord } from "./CompareFilters";
 import { CostGaps, usd } from "./CompareParts";
 import type { AnalysisDetailProps } from "./DetailFigures";
 import type { CoreTasksView, CostTasksView, CostUsageView, ReworkTasksView, UsageOperationsView, WaitingTasksView } from "./contract";
+import { modelColors, OTHERS_COLOR } from "./series";
 import { useOperations, useUsageCost, useWaiting } from "./data";
 import { dayLabel, daysBetween, delta, duration, format, partOf, previousName, share, shareDelta, shareOf, spanLabel } from "./format";
 import { LaunchChart } from "./LaunchChart";
 import { showFace } from "./open";
-import { ageColors, amounts, Aside, BarList, BlockTitle, colors, Figure, InfoCard, LayerTitle, LinkButton, Meanings, MetricTrend, Rate, SectionSkeleton, SubTitle, Uncounted, type ChartSeries } from "./OverviewParts";
+import { ageColors, amounts, Aside, BarList, BlockTitle, colors, Explained, Figure, LayerTitle, LinkButton, Meanings, MetricTrend, Rate, SectionSkeleton, SubTitle, Uncounted, type ChartSeries } from "./OverviewParts";
 import { ReadPart, tipOpens, useReadSet, Value } from "./parts";
 import type { ListValue } from "./place";
 import { Lead, Leads, Parts, Row } from "./rows";
@@ -163,7 +164,7 @@ function LeadFigures({ core, cost, open }: Pick<Props, "core" | "cost" | "open">
   const week = core.daily.at(-1)?.rolling7;
   /** A moving value ends on its day, so the last day's is that of the seven days to it: said unless they are the days shown. */
   const weeks = (now: ReactNode, before: ReactNode, gap: string | null) => {
-    const told = gap && <span className="ms-1 whitespace-nowrap">{gap}</span>;
+    const told = gap && <>{" "}<span className="whitespace-nowrap">{gap}</span></>;
     return <div className="text-soft">
       {!isWeek && <div>{period.to === today ? t("trend.last7") : t("trend.until7", { day: dayLabel(period.to) })} {now}{told}</div>}
       <div>{previousName(7)} {before}{isWeek && told}</div>
@@ -179,7 +180,7 @@ function LeadFigures({ core, cost, open }: Pick<Props, "core" | "cost" | "open">
     return now !== undefined && weeks(words(now), words(before), now === null || before === null ? null : delta(kind, now, before));
   };
   const choose = (facet?: string) => () => open({ source: "acceptance", facet });
-  const named = (key: string, name = metric(key)) => <span className="flex items-center gap-1.5">{name}<InfoCard name={name}><p>{t(`overview.meaning.${key}`)}</p></InfoCard></span>;
+  const named = (key: string, name = metric(key)) => <Explained name={name}><p>{t(`overview.meaning.${key}`)}</p></Explained>;
   return <Leads>
     <Lead name={named("withoutCorrection")} compare={shares("withoutCorrection")}
       value={<Value kind="percent" value={value.withoutCorrectionRate.value} big onOpen={value.withoutCorrectionRate.numerator ? choose("withoutCorrection") : undefined} />}
@@ -194,8 +195,7 @@ function LeadFigures({ core, cost, open }: Pick<Props, "core" | "cost" | "open">
   </Leads>;
 }
 
-const SHOWN_MODELS = 5, SHOWN_WEEKS = 8;
-const SERIES = ["bg-series-1", "bg-series-2", "bg-series-3", "bg-series-4", "bg-series-5", "bg-series-other"] as const;
+const SHOWN_WEEKS = 8;
 
 /** What every Run cost by its model: the days' total, and each week's shares. */
 function ModelCost({ project, span, openList, root }: AnalysisDetailProps & { root: HTMLElement | null }) {
@@ -206,10 +206,9 @@ function ModelCost({ project, span, openList, root }: AnalysisDetailProps & { ro
 
 function ModelCostRow({ view, openList }: { view: CostUsageView; openList: AnalysisDetailProps["openList"] }) {
   const { t } = useTranslation("analysis");
-  const shown = view.models.slice(0, SHOWN_MODELS), rest = view.models.slice(SHOWN_MODELS);
-  const items = [...shown.map(({ model, total, weeks }) => ({ name: model, total, weeks })), ...rest.length ? [{ name: t("details.others"),
-    total: rest.reduce((sum, model) => sum + model.total, 0), weeks: view.weeks.map((_, week) => rest.reduce((sum, model) => sum + model.weeks[week]!, 0)) }] : []]
-    .map((item, at) => ({ ...item, color: SERIES[at < shown.length ? at : SHOWN_MODELS]! }));
+  const colours = modelColors(view.models), rest = view.models.filter(({ model }) => !colours.has(model));
+  const items = [...view.models.flatMap(({ model, total, weeks }) => { const color = colours.get(model); return color ? [{ name: model, total, weeks, color }] : []; }), ...rest.length ? [{ name: t("details.others"), color: OTHERS_COLOR,
+    total: rest.reduce((sum, model) => sum + model.total, 0), weeks: view.weeks.map((_, week) => rest.reduce((sum, model) => sum + model.weeks[week]!, 0)) }] : []];
   const from = Math.max(0, view.weeks.length - SHOWN_WEEKS);
   if (!items.length) return <Row left={<BlockTitle name="modelCost" />}><p className="text-sm text-muted">{t("empty.period")}</p></Row>;
   return <Row left={<>

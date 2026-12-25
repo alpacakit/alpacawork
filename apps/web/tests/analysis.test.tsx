@@ -5,8 +5,10 @@ import { comparison, delta, duration, format, parts, share, shareDelta, splitFig
 import { drillWords, heading, listCount, listMeasure, listTitle, showsDays, waitingListTime } from "../src/features/analysis/lists";
 import { analysisSurfaces, analysisValues, belowLayer, normalizeDrill, readAnalysis, settleSpan, spanNow, spanQuery, stepChosen, type AnalysisPlace } from "../src/features/analysis/place";
 import { axisLabels } from "../src/features/analysis/charts";
-import { dayIntent, legendRoom, lineDots } from "../src/features/analysis/rows";
+import { dayIntent, identifierEnd, legendRoom, lineDots } from "../src/features/analysis/rows";
 import { tipAround, tipBeside, tipPlace } from "../src/features/analysis/parts";
+import { chipsThatFit } from "../src/features/analysis/CompareFilters";
+import { modelColors } from "../src/features/analysis/series";
 import { isStep, surfacesOf } from "../src/state/history-step";
 import type { Navigation } from "../src/state/view-store";
 
@@ -263,4 +265,24 @@ test("a number written with its unit parts again into the number and the unit, s
   expect(splitFigure("2.5時間")).toEqual({ value: "2.5", unit: "時間" });
   expect(splitFigure("430")).toEqual({ value: "430", unit: "" });
   expect(splitFigure("—")).toEqual({ value: "—", unit: "" });
+});
+
+test("chips stand on one line: all where they fit, else as many as leave room for the button the rest stand behind", () => {
+  expect(chipsThatFit([100, 100, 100], 80, 8, 316)).toBe(3);
+  expect(chipsThatFit([100, 100, 100], 80, 8, 315)).toBe(2);
+  expect(chipsThatFit([100, 100, 100], 80, 8, 295)).toBe(1);
+  expect(chipsThatFit([256, 100], 80, 8, 200)).toBe(1);
+});
+
+test("an identifier too long for its line keeps the piece that tells it apart", () => {
+  const cut = (name: string) => [name.slice(0, identifierEnd(name)), name.slice(identifierEnd(name))];
+  expect(cut("claude-opus-5-5")).toEqual(["claude-opus", "-5-5"]);
+  expect(cut("gpt-6.3-astra")).toEqual(["gpt-6.3", "-astra"]);
+  expect(cut("claude-haiku-4-5-20251001")).toEqual(["claude-haiku-4-5-20251001", ""]);
+});
+
+test("the costliest five models have the colours, those without a cost only where one is left", () => {
+  const models = ["a", "b", "c", "d", "e", "f"].map(model => ({ model }));
+  expect([...modelColors(models, ["f", "z"]).keys()]).toEqual(["a", "b", "c", "d", "e"]);
+  expect([...modelColors(models.slice(0, 4), ["b", "z", "y"]).keys()]).toEqual(["a", "b", "c", "d", "z"]);
 });

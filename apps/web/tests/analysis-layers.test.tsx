@@ -772,6 +772,7 @@ test("UsageHistoryDetails loads additional model and effort choices on demand wi
         },
       });
     }
+    if (url.pathname.endsWith("/analysis/usage") && view === "cost") return Response.json(usageCostPayload("7d"));
     if (url.pathname.endsWith("/analysis/usage") && view === "choices") {
       if (by === "model") {
         return Response.json(cursor
@@ -835,4 +836,19 @@ test("a list of tasks is put in order and searched by the server, its rows stand
   await view.findByText("Title of T9");
   // What found one task is still there to be changed.
   expect((view.getByRole("searchbox") as HTMLInputElement).value).toBe("T9");
+});
+
+test("a list opened from a model says the model by its name", async () => {
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), location.origin);
+    if (url.pathname.endsWith("/analysis/list")) return Response.json(unitListPayload("7d"));
+    return Response.json({ head: headOf("7d"), breakdown: { by: "agent", total: 1, cursor: null, rows: [{ key: "k1", label: "claude",
+      finished: 1, accepted: 1, passed: 1, share: 1, leadMedianMs: null, submitsPerAccepted: null }] } });
+  }));
+  const data = screenData(), client = makeClient(), store = createWorkspaceStore(data);
+  const place = { ...analysisHome(), list: { set: "finished", value: null, group: "agent", member: "k1" } as const };
+  const view = render(<Surface client={client} store={store} data={data}><AnalysisLayerPane place={place} project={null} /></Surface>);
+  await waitFor(() => expect(view.container.textContent).toMatch(/claude・/));
+  expect(view.container.textContent).not.toContain("[object");
 });

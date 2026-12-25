@@ -96,6 +96,9 @@ export const tipOpens = (words: string, way: string, open: () => void) => ({ ...
 /** A way out of a window beside a mark. */
 export const WAY = "group/open flex min-h-9 items-baseline gap-0.5 pt-1.5 whitespace-nowrap text-muted hover:text-ink";
 
+/** Words that say themselves (`data-tip-cut`) have nothing to add while none of them is cut. */
+const isWhole = (words: HTMLElement) => "tipCut" in words.dataset && [...words.children].every(piece => piece.scrollWidth <= piece.clientWidth);
+
 /** The small window beside a mark, for every mark inside the analysis that says its value (`tip`, `tipOpens`). */
 export function PointerTip({ root }: { root: HTMLElement | null }) {
   const [shown, setShown] = useState<{ mark: HTMLElement; words: string; x: number; top: number; bottom: number } | null>(null);
@@ -140,7 +143,7 @@ export function PointerTip({ root }: { root: HTMLElement | null }) {
     }
     const over = (event: MouseEvent) => {
       const next = (event.target as Element | null)?.closest?.<HTMLElement>("[data-tip]");
-      if (next?.dataset.tip) place(next); else hideSoon();
+      if (next?.dataset.tip && !isWhole(next)) place(next); else hideSoon();
     };
     // Leaving for the window itself keeps it (its own enter may come first, so this one must not undo it).
     const leave = (event: MouseEvent) => { if (!tip.current?.contains(event.relatedTarget as Node | null)) hideSoon(); };

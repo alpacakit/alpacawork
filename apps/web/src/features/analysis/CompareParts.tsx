@@ -45,13 +45,13 @@ export const ColumnName = ({ label, order, onPress }: { label: string; order?: "
   : <span className="[word-break:auto-phrase]">{label}</span>;
 
 export type Column<T> = { key: string; label: string; cell: (row: T) => ReactNode; sort?: (row: T) => number | null };
-const COLUMNS = "grid grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))] gap-x-3 @max-[50rem]/analysis:grid-cols-[repeat(var(--n),minmax(0,1fr))] @max-[50rem]/analysis:gap-x-2";
-const NAME = "min-w-0 @max-[50rem]/analysis:col-span-full";
+const COLUMNS = "grid grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))] gap-x-3 @max-pane-md/analysis:grid-cols-[repeat(var(--n),minmax(0,1fr))] @max-pane-md/analysis:gap-x-2";
+const NAME = "min-w-0 @max-pane-md/analysis:col-span-full";
 /** Few short numbers beside a name that a narrow page has room for too: one line to a row. */
-const INLINE = "@max-[50rem]/analysis:grid-cols-[minmax(0,1fr)_repeat(var(--n),4rem)]";
+const INLINE = "@max-pane-md/analysis:grid-cols-[minmax(0,1fr)_repeat(var(--n),4rem)]";
 /** Rows that open or lead on end with a column for their mark; where the name has a line of its own, the mark ends that line. */
-const MARKED = "grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))_--spacing(3.5)]", MARKED_INLINE = "@max-[50rem]/analysis:grid-cols-[minmax(0,1fr)_repeat(var(--n),4rem)_--spacing(3.5)]";
-const NAME_LINE = "@max-[50rem]/analysis:col-span-full @max-[50rem]/analysis:row-start-1";
+const MARKED = "grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))_--spacing(3.5)]", MARKED_INLINE = "@max-pane-md/analysis:grid-cols-[minmax(0,1fr)_repeat(var(--n),4rem)_--spacing(3.5)]";
+const NAME_LINE = "@max-pane-md/analysis:col-span-full @max-pane-md/analysis:row-start-1";
 
 const useOpenRows = (table: string) => useKept<readonly string[]>(`${table}:open`, []);
 /** Opens a row of the table of this name and goes to it: the way there from a mark that stands for the row. */
@@ -102,7 +102,7 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
   // `top` rather than transform: only names that are stuck move with the phone's bar, and CSS cannot tell that they are.
   return <div role="table" aria-label={label} style={{ "--n": columns.length } as CSSProperties} className="text-sm">
     <div role="row" className={cn(grid, "sticky top-(--stick-top,0px) z-1 items-end border-b border-line bg-surface pb-1 text-xs text-soft transition-[top] duration-(--motion-base)")}>
-      <span role="columnheader" className={cn(nameRoom, "min-h-7 content-center pointer-coarse:min-h-9", !inline && "@max-[50rem]/analysis:sr-only")}>{heading}</span>
+      <span role="columnheader" className={cn(nameRoom, "min-h-7 content-center pointer-coarse:min-h-9", !inline && "@max-pane-md/analysis:sr-only")}>{heading}</span>
       {columns.map(column => <span key={column.key} role="columnheader" aria-sort={sort.key !== column.key ? undefined : sort.down ? "descending" : "ascending"} className="min-h-7 content-center text-end pointer-coarse:min-h-9">
         <ColumnName label={column.label} order={sort.key !== column.key ? undefined : sort.down ? "down" : "up"} onPress={column.sort && (() => press(column.key))} />
       </span>)}
@@ -110,7 +110,7 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
     {ordered.map(row => {
       const key = rowKey(row), opened = open.includes(key), act = detail ? () => turn(key) : go && (() => go(row));
       const cells = <>
-        <span role="cell" className={cn(nameRoom, marked && !inline && cn(NAME_LINE, "@max-[50rem]/analysis:pe-6"))}>
+        <span role="cell" className={cn(nameRoom, marked && !inline && cn(NAME_LINE, "@max-pane-md/analysis:pe-6"))}>
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 font-medium [overflow-wrap:anywhere]">{name(row)}</span>
           {note && <span className="block text-xs text-soft">{note(row)}</span>}
         </span>

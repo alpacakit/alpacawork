@@ -694,6 +694,12 @@
 
   --container-dialog: 460px;
   --container-dialog-wide: 790px;
+
+  /* The widths at which a reading pane changes its layout (`@min-pane-sm/analysis`): two columns, wide tables, and room
+     for everything on one line. */
+  --container-pane-sm: 36rem;
+  --container-pane-md: 50rem;
+  --container-pane-lg: 64rem;
 }
 
 /* A phone's steps (Type steps, above) under the narrow variant, the same names everywhere. They are set on the body,

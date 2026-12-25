@@ -52,9 +52,9 @@ export function TaskList<Row extends TaskRow>({ query, rows, total, zone, days, 
     {searched && <TaskSearch text={text} onChange={next => set({ text: next })} />}
     {rows.length ? <>
       <div style={{ "--n": columns.length } as CSSProperties}
-        className="mt-3 grid grid-cols-[auto_minmax(0,1fr)_repeat(var(--n),fit-content(8rem))_auto] gap-x-3 @max-[36rem]/list:grid-cols-[minmax(--spacing(12),1fr)_repeat(var(--n),fit-content(8rem))_auto]">
+        className="mt-3 grid grid-cols-[auto_minmax(0,1fr)_repeat(var(--n),fit-content(8rem))_auto] gap-x-3 @max-pane-sm/list:grid-cols-[minmax(--spacing(12),1fr)_repeat(var(--n),fit-content(8rem))_auto]">
         <div className={cn(line, "items-end border-b border-line pb-1 text-xs text-soft")}>
-          <span className="col-span-2 min-h-7 whitespace-nowrap content-center pointer-coarse:min-h-9 @max-[36rem]/list:col-span-1">{t("list.task")}</span>
+          <span className="col-span-2 min-h-7 whitespace-nowrap content-center pointer-coarse:min-h-9 @max-pane-sm/list:col-span-1">{t("list.task")}</span>
           {columns.map(({ key, label, sorted }) => <span key={key} className="min-h-7 content-center text-end pointer-coarse:min-h-9">
             <ColumnName label={label} order={sorted && sort === key ? "down" : undefined} onPress={sorted ? () => set({ sort: key }) : undefined} /></span>)}
         </div>
@@ -63,7 +63,7 @@ export function TaskList<Row extends TaskRow>({ query, rows, total, zone, days, 
             onClick={event => useViewStore.getState().openTask(row.id, { reader: true, returnTo: event.currentTarget })}
             className={cn(line, PRESS_ROW, "min-h-(--control) items-baseline gap-y-0.5 py-1.5 text-sm")}>
             <RowId id={row.id} />
-            <span className="min-w-0 text-base @max-[36rem]/list:order-first @max-[36rem]/list:col-span-full">
+            <span className="min-w-0 text-base @max-pane-sm/list:order-first @max-pane-sm/list:col-span-full">
               <span dir="auto" className="block truncate">{row.title}</span>
               {note && <span className="block text-xs text-soft">{note(row)}</span>}
             </span>

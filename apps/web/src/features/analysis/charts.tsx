@@ -89,7 +89,7 @@ export const Grass = memo(function Grass({ from, counts, firstDay, today, span, 
           const chosen = day >= span.from && day <= span.to;
           const words = t("tasks.grassTip", { day: dayWithWeekday(day), count });
           return <button key={day} data-day={day} tabIndex={day === (stop ?? today) ? 0 : -1} onFocus={() => setStop(day)}
-            className={cn(cell, LEVEL[level(count)], count > 0 && "cursor-pointer", "hover:outline-[1.5px] hover:outline-ink hover:outline-offset-1 hover:outline-solid",
+            className={cn(cell, LEVEL[level(count)], count > 0 && "cursor-pointer", "hover:outline-2 hover:outline-ink hover:outline-offset-1 hover:outline-solid",
               marked && chosen && "ring-1 ring-ink")}
             {...count ? tipOpens(words, t("window.list"), () => open(day)) : { ...tip(words), type: "button", "data-tip-tap": "" }} />;
         }),
