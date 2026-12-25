@@ -420,14 +420,14 @@
     "by": "{{who}}のみ",
     "to": "{{who}}あて",
     "narrowed": "{{text}}（{{notes}}）",
-    "orWhen": "{{first}}、または{{second}}",
+    "orWhen": "{{first}}、または、{{second}}",
     "many": "{{items}}があったとき",
     "who": {
       "user": "あなた",
       "coordinator": "コーディネーター",
       "ai": "AI",
-      "owner": "責任者の AI",
-      "member": "作業者の AI",
+      "owner": "責任者",
+      "member": "作業者",
       "automation": "自動化",
       "task": "別のタスクの AI"
     },
