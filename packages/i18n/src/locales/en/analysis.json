@@ -218,6 +218,7 @@
       "time": "How long the AI worked, and how long it waited for your review or answer.",
       "turns": "Shows daily turns grouped by no launch, 1 launch and multiple launches, with a line for tokens used by launches matched to a single turn. Turn counts and tokens from launches matched to 1 turn are dated by the turn’s start day. Launches shared across multiple turns or whose turn could not be matched are counted once on the day the run started to avoid double counting, keeping unmeasured and running launches separate.",
       "waiting": "Tasks waiting for your review or answer right now.",
+      "activity": "How many tasks finished each day, by being accepted or stopped. Every recorded day is shown, whatever period is chosen.",
       "cost": "What every AI on a task cost (owner, workers and reviewers), converted at public prices. Reviews can be told apart only from December 4; before that they count as workers.",
       "modelCost": "The total of every AI launched in the period. It includes tasks not accepted, so it is larger than the sum of the cost per task.",
       "rules": "Launches since the current rule took effect that ran on the model the rule names. Launches whose model a request named are shown when you open the row. The cost is that of the launched AI alone. “Used as is by the AI” is the share of replies the asking AI used without a fix or a redo, among launches with a recorded decision. It is left out for reviews, because receiving a review does not show that it was right.",
@@ -241,7 +242,8 @@
       "quality": "Quality",
       "cost": "Cost",
       "time": "Time",
-      "questions": "Questions"
+      "questions": "Questions",
+      "usage": "Usage"
     },
     "metric": {
       "accepted": "Accepted",
@@ -373,6 +375,7 @@
       "time": "AI active time and review wait",
       "turns": "Turn usage and launches",
       "waiting": "Tasks waiting now",
+      "activity": "Daily activity",
       "cost": "Cost per task",
       "modelCost": "Cost by model (all launches)",
       "rules": "Results of the current model rules",

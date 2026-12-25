@@ -229,6 +229,7 @@
       "time": "Cuánto trabajó la IA y cuánto esperó tu revisión o respuesta.",
       "turns": "Muestra los turnos diarios divididos en sin arranque, 1 arranque y varios arranques, junto con la línea de tokens de las ejecuciones asociadas a un solo turno. El número de turnos y las ejecuciones asociadas a un turno se cuentan en el día en que comenzó el turno. Las ejecuciones compartidas entre varios turnos o sin turno identificado se cuentan una sola vez el día en que se inició la ejecución para evitar duplicidades, manteniendo aparte las no medidas y las que siguen en curso.",
       "waiting": "Tareas que ahora esperan tu revisión o respuesta.",
+      "activity": "Cuántas tareas terminaron cada día, aceptadas o detenidas. Se muestran todos los días registrados, sea cual sea el periodo elegido.",
       "cost": "Lo que costó toda la IA de una tarea (responsable, encargados y revisores), a precios públicos. Las revisiones solo se distinguen desde el 4 de diciembre; antes cuentan como encargados.",
       "modelCost": "El total de toda la IA iniciada en el período. Incluye tareas no aceptadas, por lo que supera la suma del coste por tarea.",
       "rules": "Arranques desde que rige la regla actual con el modelo que esta indica. Los que nombraron el modelo en la solicitud aparecen al abrir la fila. El coste es solo el de la IA iniciada. «Usado tal cual por la IA» es la proporción de respuestas que la IA solicitante usó sin corregir ni rehacer, entre los arranques con decisión registrada. No se muestra en las revisiones, porque recibir una revisión no indica que fuera correcta.",
@@ -252,7 +253,8 @@
       "quality": "Calidad",
       "cost": "Coste",
       "time": "Tiempo",
-      "questions": "Preguntas"
+      "questions": "Preguntas",
+      "usage": "Uso"
     },
     "metric": {
       "accepted": "Aceptadas",
@@ -384,6 +386,7 @@
       "time": "Tiempo activo de la IA y espera de revisión",
       "turns": "Consumo y arranques por turno",
       "waiting": "Tareas en espera ahora",
+      "activity": "Actividad diaria",
       "cost": "Coste por tarea",
       "modelCost": "Coste por modelo (todos los arranques)",
       "rules": "Resultados de las reglas de modelos actuales",

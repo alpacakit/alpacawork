@@ -229,6 +229,7 @@
       "time": "Quanto a IA trabalhou e quanto esperou sua revisão ou resposta.",
       "turns": "Exibe os turnos diários divididos em sem início, 1 início e vários inícios, com uma linha para os tokens das execuções vinculadas a um único turno. A contagem de turnos e as execuções vinculadas a um turno seguem o dia em que o turno começou. Execuções compartilhadas entre vários turnos ou sem turno identificado são contadas uma única vez no dia em que a execução começou para evitar duplicidade, mantendo separadas as não medidas e as que seguem em andamento.",
       "waiting": "Tarefas que agora esperam sua revisão ou resposta.",
+      "activity": "Quantas tarefas terminaram em cada dia, aceitas ou interrompidas. Todos os dias registrados aparecem, seja qual for o período escolhido.",
       "cost": "Quanto custou toda a IA de uma tarefa (responsável, encarregados e revisores), a preços públicos. As revisões só se distinguem desde 4 de dezembro; antes contam como encarregados.",
       "modelCost": "O total de toda a IA iniciada no período. Inclui tarefas não aceitas, por isso supera a soma do custo por tarefa.",
       "rules": "Inícios desde que a regra atual vale, no modelo que ela indica. Os que nomearam o modelo no pedido aparecem ao abrir a linha. O custo é só o da IA iniciada. “Usado como veio pela IA” é a proporção de respostas que a IA solicitante usou sem corrigir nem refazer, entre os inícios com decisão registrada. Não aparece nas revisões, pois receber uma revisão não mostra que ela estava certa.",
@@ -252,7 +253,8 @@
       "quality": "Qualidade",
       "cost": "Custo",
       "time": "Tempo",
-      "questions": "Perguntas"
+      "questions": "Perguntas",
+      "usage": "Uso"
     },
     "metric": {
       "accepted": "Aceitas",
@@ -384,6 +386,7 @@
       "time": "Tempo ativo da IA e espera de revisão",
       "turns": "Consumo e inícios por turno",
       "waiting": "Tarefas em espera agora",
+      "activity": "Atividade diária",
       "cost": "Custo por tarefa",
       "modelCost": "Custo por modelo (todos os inícios)",
       "rules": "Resultados das regras de modelos atuais",

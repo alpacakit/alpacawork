@@ -2,6 +2,7 @@ import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { analysisWaitAges, analysisWaitKinds } from "@alpacawork/contract/analysis-place";
 import { AnalysisDisclosure } from "./AnalysisDisclosure";
+import { Grass } from "./charts";
 import { CostGaps } from "./CompareParts";
 import type { AnalysisDetailProps } from "./DetailFigures";
 import type { CoreTasksView, CostTasksView, CostUsageView, ReworkTasksView, WaitingTasksView } from "./contract";
@@ -17,7 +18,7 @@ import { WorkBand } from "./WorkBand";
 
 type Props = AnalysisDetailProps & { core: CoreTasksView; cost: CostTasksView; rework: ReworkTasksView; root: HTMLElement | null };
 
-/** How the work goes: its quality, cost, time and questions by day, and the tasks waiting for the user. */
+/** How the work goes: its quality, cost, time and questions by day, the tasks waiting for the user, and how much was done each day. */
 export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...details }: Props) {
   const { t } = useTranslation("analysis");
   const { open, project, span } = details;
@@ -122,7 +123,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
         open={recommendations.unidentified ? () => open({ source: "recommendations", facet: "unidentified" }) : undefined} />
       <Figure label={metric("responseMedian")} value={questions.response.medianMs === null ? "—" : duration(questions.response.medianMs)} />
     </MetricTrend>
-    <Waiting {...details} root={root} />
+    <WaitingAndActivity {...details} root={root} />
     <div className="mt-6">
       <AnalysisDisclosure name="waitingHistory" {...details} />
       <AnalysisDisclosure name="taskHistory" {...details} />
@@ -222,21 +223,27 @@ function ModelCostRow({ view }: { view: CostUsageView }) {
 }
 const shortDay = (day: string) => `${Number(day.slice(5, 7))}/${Number(day.slice(8))}`;
 
-/** The tasks waiting for the user now, by what they wait for and for how long. */
-function Waiting({ project, span, openList, root }: AnalysisDetailProps & { root: HTMLElement | null }) {
+/** The tasks waiting for the user now, by what they wait for and for how long, and the calendar of the finished ones: one read answers both. */
+function WaitingAndActivity({ project, span, openList, root }: AnalysisDetailProps & { root: HTMLElement | null }) {
   const { t } = useTranslation("analysis");
   const read = useWaiting(project, span, root);
   const set = useReadSet("waiting", [read.waiting]);
-  return <div ref={read.ref}><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisRow" />}>{([data]) => {
-    const { head, waitingForUser, waitAges } = data as WaitingTasksView;
+  return <div ref={read.ref}><ReadPart set={set} skeleton={<><SectionSkeleton shape="analysisRow" /><SectionSkeleton shape="analysisRow" /></>}>{([data]) => {
+    const { head, waitingForUser, waitAges, grass } = data as WaitingTasksView;
     const list = (value: ListValue) => () => openList({ set: "waitingForUser", value, group: null, member: null, days: { from: head.today, to: head.today } });
-    return <Row left={<>
-      <BlockTitle name="waiting" />
-      {analysisWaitKinds.map(kind => <Figure key={kind} label={t(`waiting.${kind}`)} value={format("tasks", waitingForUser[kind])}
-        open={waitingForUser[kind] ? list(kind) : undefined} />)}
-    </>}>
-      <BarList items={analysisWaitAges.map(age => ({ key: age, label: t(`waitAges.${age}`), value: waitAges[age],
-        text: format("tasks", waitAges[age]), open: waitAges[age] ? list(age) : undefined }))} />
-    </Row>;
+    return <>
+      <Row left={<>
+        <BlockTitle name="waiting" />
+        {analysisWaitKinds.map(kind => <Figure key={kind} label={t(`waiting.${kind}`)} value={format("tasks", waitingForUser[kind])}
+          open={waitingForUser[kind] ? list(kind) : undefined} />)}
+      </>}>
+        <BarList items={analysisWaitAges.map(age => ({ key: age, label: t(`waitAges.${age}`), value: waitAges[age],
+          text: format("tasks", waitAges[age]), open: waitAges[age] ? list(age) : undefined }))} />
+      </Row>
+      <LayerTitle name="usage" />
+      <Row left={<BlockTitle name="activity" />}>
+        <Grass from={grass.from} counts={grass.finished} firstDay={head.firstDay} today={head.today} span={head.period} />
+      </Row>
+    </>;
   }}</ReadPart></div>;
 }
