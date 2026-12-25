@@ -307,7 +307,7 @@ function AllRunsLine({ run, automation, onOpen }: { run: Run; automation: Listed
   const { t } = useTranslation("automations");
   const meta = useId();
   const line = runWords(t, run);
-  return <li data-automation-run={`${run.automationId}:${run.number}`}
+  return <li data-automation-run={`${run.automationId}:${run.number}`} data-motion-key={`${run.automationId}:${run.number}`}
     className={cn(LIST_ROW, "py-2 hover:bg-hover")}>
     <div className={ROW_GRID}>
       <span className="flex self-center"><RunMark run={run} /></span>

@@ -1203,8 +1203,8 @@ export function growChart(chart: Element | null) {
 
 /**
  * A short list's rows (`data-moving-row`) when what it lists changes (`keys`): a new one fades in where it lands, coming
- * down the shift into it as a History row does (useListMotion), and the rest glide from where they were. Where they
- * were is read as the change is drawn, so a row opened or folded since moves nothing. With `folds`, a row that has gone
+ * down the shift into it as a History row does (useListMotion), and the rest glide from where they were as its rows do.
+ * Where they were is read as the change is drawn, so a row opened or folded since moves nothing. With `folds`, a row that has gone
  * stays drawn where it stood and folds away as the rows under it close up into its place, and a new one taking its
  * place is uncovered by that fold rather than faded in over it. That picture stands in the list (positioned), so it
  * goes where the list goes; what holds the list keeps its height meanwhile (`moveContentGroup`).
@@ -1227,20 +1227,20 @@ export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string, f
     drawn.current = root ? keys : null;
     before.current = null;
     if (!was || !root || !canAnimate(root) || !was.size && !folds) return;
-    const timing = folds ? listPace() : appearPace(), still = reducedMotion(), rise = distance("shift");
+    const pace = listPace(), still = reducedMotion(), rise = distance("shift");
     const now = spots();
     // Gone from the list, not merely folded shut.
     const gone = folds && !still ? [...was].filter(([, spot]) => !root.contains(spot.row) && !now.has(spot.row.dataset.movingRow!)) : [];
-    for (const [, spot] of gone) foldRow(root, spot, timing);
+    for (const [, spot] of gone) foldRow(root, spot, pace);
     for (const [key, spot] of now) {
       const from = was.get(key), by = from === undefined ? 0 : from.top - spot.top;
       if (from !== undefined) {
-        if (Math.abs(by) >= 1 && !still) flipTranslateY(spot.row, by, timing);
+        if (Math.abs(by) >= 1 && !still) flipTranslateY(spot.row, by, pace);
         continue;
       }
       const over = gone.find(([, each]) => each.top < spot.top + spot.height - 1 && each.top + each.height > spot.top + 1)?.[1];
       spot.row.animate(over ? [{ clipPath: `inset(${over.top + over.height - spot.top}px 0 0 0)` }, { clipPath: "inset(0 0 0 0)" }]
-        : rise ? [{ opacity: 0, transform: `translateY(${-rise}px)` }, { opacity: 1, transform: "none" }] : [{ opacity: 0 }, { opacity: 1 }], timing);
+        : rise ? [{ opacity: 0, transform: `translateY(${-rise}px)` }, { opacity: 1, transform: "none" }] : [{ opacity: 0 }, { opacity: 1 }], folds ? pace : appearPace());
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keys]);
