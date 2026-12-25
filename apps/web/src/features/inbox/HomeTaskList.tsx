@@ -286,7 +286,7 @@ function DoingRows({ rows, restOpen, onToggleRest }: {
   const rest = rows.slice(FIRST_DOING);
   const list = { section: "doing", dated: false } as const;
   return (
-    <div ref={body} data-inbox-doing-body>
+    <div ref={body} data-inbox-doing-body className="relative">
       <TaskRows rows={rows.slice(0, FIRST_DOING)} {...list} />
       {rest.length > 0 && <>
         <DisclosureBody open={restOpen} release scrollBack={scrollBack}>
@@ -339,7 +339,7 @@ function InboxView({
   const list = useRef<HTMLElement>(null);
   useTaskListMotion(list, [days]);
   return (
-    <section ref={list} data-inbox-section="review">
+    <section ref={list} data-inbox-section="review" className="relative">
       <AutomationAttentionRows stacked={stacked} />
       {waitingCount === 0 ? (
         <p data-motion-key="none" className="m-0 px-pane py-3 text-xs text-soft">
@@ -373,7 +373,7 @@ function ResultsView({ days, failed, retry }: { days: readonly Day<AutomationRes
   useListMotion(list, [days]);
   if (!days) return failed ? <div className="px-pane py-2"><ReadFailure what={t("list.failed")} error={failed} retry={retry} /></div>
     : <RegionSkeleton shape="rows" />;
-  return <section ref={list} data-inbox-section="automations">
+  return <section ref={list} data-inbox-section="automations" className="relative">
     {days.length === 0 && <p className="m-0 px-pane py-3 text-xs text-soft">{t("results.empty")}</p>}
     {days.map(day => <Fragment key={day.key}>
       <DayLine day={day} count={days.length > 1 ? day.rows.length : undefined} />
@@ -412,7 +412,7 @@ function OtherView({
   const list = useRef<HTMLDivElement>(null);
   useTaskListMotion(list, [bySection, closedCounts.finished, closedCounts.shelved]);
   return (
-    <div ref={list} data-inbox-other-sections className="flex flex-col gap-6">
+    <div ref={list} data-inbox-other-sections className="relative flex flex-col gap-6">
       {sections.length === 0 && !closedCounts.shelved ? (
         <p className="m-0 px-pane py-8 text-center text-base text-soft">
           {t("inbox.none")}

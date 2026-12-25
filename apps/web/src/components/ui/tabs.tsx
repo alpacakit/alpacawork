@@ -31,12 +31,12 @@ export const TAB = cn(TAB_BUTTON, "h-7 whitespace-nowrap touch-target [--touch-r
  */
 export const ITEM_TAB = cn(
   "relative flex h-7 min-w-0 items-center rounded-control px-2 text-sm text-muted narrow:h-9",
-  "transition-[background-color,color,opacity] duration-(--motion-fast) ease-out data-active:font-medium data-active:text-ink data-active:transition-colors",
+  "transition-hover-reveal data-active:font-medium data-active:text-ink data-active:transition-colors",
   "not-data-active:hover:bg-hover not-data-active:hover:text-ink",
   "[&:not([data-active]):not(:has([data-inbox-tab-close]:active)):active]:bg-press [&:not([data-active]):active]:duration-0",
 );
 /** An item tab's ×. */
-export const ITEM_TAB_CLOSE = "flex flex-none cursor-pointer items-center justify-center rounded-control text-muted transition-[background-color,color,opacity] duration-(--motion-fast) ease-out hover:bg-hover hover:text-ink active:bg-press";
+export const ITEM_TAB_CLOSE = "flex flex-none cursor-pointer items-center justify-center rounded-control text-muted transition-hover-reveal hover:bg-hover hover:text-ink active:bg-press";
 
 /**
  * A folder or a kind to narrow what is below to: a tab that lays its own neutral ground (the tint is for where you

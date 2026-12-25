@@ -33,6 +33,21 @@
   }
 }
 
+/* The one change of colour a pointer, a selection or a press gives and takes back: rows, headings, tabs and "more"
+   lines. It sets the utilities' own length and curve too, so a transition-* beside it keeps them. */
+@utility transition-hover {
+  --tw-duration: var(--motion-fast);
+  --tw-ease: var(--ease-out);
+  transition-property: background-color, color;
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--ease-out);
+}
+/* The same for what also comes up under the pointer (a tab and its ×). */
+@utility transition-hover-reveal {
+  @apply transition-hover;
+  transition-property: background-color, color, opacity;
+}
+
 /* A frame's rows that run edge to edge: the first and the last follow the frame's inner corner (`frame-*`), the
    others are square. The frame is a `stack`, a group of rows inside it a `stack-group` (which hands the frame's corners
    on to its own first and last), and a row a `stack-row`. */

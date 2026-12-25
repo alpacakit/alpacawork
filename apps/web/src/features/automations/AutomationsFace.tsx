@@ -94,7 +94,7 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
   // A row switched on or off changes groups: it moves there, and the rows and headings around it make room.
   const list = useRef<HTMLDivElement>(null);
   useListMotion(list, [groups]);
-  return <div ref={list} data-automation-table>
+  return <div ref={list} data-automation-table className="relative">
     {automations?.some(automation => automation.builtin) && <BuiltinNotice />}
     {!empty && <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} inlineSearch={inlineSearch} onStartGuide={onStartGuide} />}
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />

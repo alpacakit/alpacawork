@@ -1,5 +1,5 @@
 import { act, render } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi, onTestFinished } from "vitest";
 import { DisclosureBody, registerFoldAnchor } from "@/components/ui/disclosure";
 import { HandedLine, useHandOver } from "@/components/ui/hand-over";
 import { glideFlowAround } from "@/lib/motion";
@@ -676,8 +676,11 @@ test("a fold that ends while it waits to turn stands at its end, and settles whe
   await vi.waitFor(() => expect(body.textContent).toBe(""));
 });
 
-test("an open swapping disclosure records its settled height after a compositor fold and animates the next swap", async () => {
+test("an open swapping disclosure records its settled height after a compositor fold and animates the next swap, on a list's pace", async () => {
   const { recorded } = installWaapiHarness();
+  const style = document.documentElement.style;
+  for (const [step, ms] of [["base", 200], ["unfold", 240], ["slow", 320]]) style.setProperty(`--motion-${step}`, `${ms}ms`);
+  onTestFinished(() => { for (const step of ["base", "unfold", "slow"]) style.removeProperty(`--motion-${step}`); });
   let height = 40;
   let observed: (() => void) | null = null;
   vi.stubGlobal("ResizeObserver", class {
@@ -698,6 +701,8 @@ test("an open swapping disclosure records its settled height after a compositor 
   act(() => { observed?.(); });
   const openClip = recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip")).at(-1)!;
   expect(verticalSpan(openClip).distance).toBe(40);
+  // Opened by a press, it unfolds; grown with no press, it keeps step with the list's items (below).
+  expect(openClip.options.duration).toBe(240);
 
   // Opening finishes without changing box layout height again; onFoldSettled records 40px as the settled height.
   await act(async () => { openClip.finish(); await Promise.resolve(); });
@@ -709,6 +714,7 @@ test("an open swapping disclosure records its settled height after a compositor 
   const swapClip = recorded.find(entry => entry.target.hasAttribute("data-disclosure-clip"));
   expect(swapClip).toBeDefined();
   expect(verticalSpan(swapClip!)).toEqual({ startY: -100, endY: 0, distance: 100 });
+  expect(swapClip!.options.duration).toBe(200);
 });
 
 test("a data-fold-surface's ground follows the fold's edge by transform alone, opening and closing", async () => {

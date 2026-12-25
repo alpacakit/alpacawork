@@ -37,6 +37,10 @@ export function duration(step: Step) {
   return value.endsWith("ms") || !value.endsWith("s") ? amount : amount * 1000;
 }
 export const easing = (curve: Curve) => token(`--ease-${curve}`) || "ease";
+/** Items of a list changing places, and the room they stand in growing or shrinking with them: one length and curve. */
+export const listPace = () => ({ duration: duration("base"), easing: easing("move") });
+/** Something coming into its place or going from it, as it fades: one length and curve. */
+export const appearPace = () => ({ duration: duration("base"), easing: easing("out") });
 /** A distance things travel, none under reduced motion (said here too: a script cannot wait for the sheet's rule). */
 export const distance = (name: "shift" | "shift-far") => reducedMotion() ? 0 : Number.parseFloat(token(`--motion-${name}`)) || 0;
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -328,7 +332,10 @@ export function firstFlowInView(element: HTMLElement, view: { top: number; botto
 }
 
 /** The flow's glides (`glideFlowAround`), each with where it draws what it carries against where that is laid out. */
-const flowGlides = new WeakMap<Animation, { from: number; to: number }>();
+/** The frame each glide of what stands after a box was made in: what a list standing in one is carried by. */
+const flowGlides = new WeakMap<Animation, number>();
+/** When the frame being drawn began: the page's timeline time, which holds until the next frame. */
+const frameNow = () => Number(document.timeline?.currentTime ?? performance.now());
 
 /**
  * Single owner for gliding surrounding flow around a height-changing element (`element`) without per-frame layout.
@@ -424,7 +431,7 @@ export function glideFlowAround(
   const glide = (sibling: HTMLElement) => {
     if (typeof sibling.animate !== "function") return null;
     const animation = flipTranslateY(sibling, fromY, siblingTiming, { to: toY, taken: taken.get(sibling) });
-    flowGlides.set(animation, { from: fromY, to: toY });
+    flowGlides.set(animation, frameNow());
     siblingGlides.push({ element: sibling, animation, fromY, toY });
     return animation;
   };
@@ -1159,7 +1166,7 @@ export function glideFramedBox(
 
 /** What was read where a placeholder stood (or a wait too short to show one): it comes in over --motion-base where it lands, moving nothing. */
 function fadeIn(element: Element | null) {
-  if (canAnimate(element)) element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration(reducedMotion() ? "fast" : "base"), easing: easing("out") });
+  if (canAnimate(element)) element.animate([{ opacity: 0 }, { opacity: 1 }], appearPace());
 }
 /** A box whose wait ends: what it then holds fades in (its own ground stays). One drawn with what it waits for already held just stands. */
 export function useFadeIn(box: RefObject<HTMLElement | null>, waiting: boolean) {
@@ -1217,7 +1224,7 @@ export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string, f
     drawn.current = root ? keys : null;
     before.current = null;
     if (!was || !root || !canAnimate(root) || !was.size && !folds) return;
-    const timing = { duration: duration("base"), easing: easing(folds ? "move" : "out") }, still = reducedMotion(), rise = distance("shift");
+    const timing = folds ? listPace() : appearPace(), still = reducedMotion(), rise = distance("shift");
     const now = spots();
     // Gone from the list, not merely folded shut.
     const gone = folds && !still ? [...was].filter(([, spot]) => !root.contains(spot.row) && !now.has(spot.row.dataset.movingRow!)) : [];
@@ -2014,13 +2021,14 @@ const layers = (paths: readonly { item: HTMLElement; from: number; to: number }[
   const level = traded.every(b => Math.abs(a.from - a.to) > Math.abs(b.from - b.to) - 1) ? 1 : 0;
   return traded.length ? [[a.item, level] as const] : [];
 }));
-/** A move that waits (`delay`) is drawn as it starts until then: where the item stood, or not yet there. One that goes on keeps its clock, so a slow frame meanwhile does not hold it up. */
-const move = (moves: Moves, item: HTMLElement, { by: from, on }: Start, timing: KeyframeAnimationOptions, over?: number) => {
-  const by = on ? on.by : from, pace = on ? on.timing : timing;
-  const animation = flipTranslateY(item, by, pace, { startTime: on?.started });
+/** A move that waits (`delay`) is drawn as it starts until then: where the item stood, or not yet there. One that goes on
+ * keeps its clock, so a slow frame meanwhile does not hold it up; a new one takes the clock it is carried on (`since`). */
+const move = (moves: Moves, item: HTMLElement, { by: from, on }: Start, timing: KeyframeAnimationOptions, since: Animation["startTime"], over?: number) => {
+  const by = on ? on.by : from, pace = on ? on.timing : timing, started = on ? on.started : since;
+  const animation = flipTranslateY(item, by, pace, { startTime: started });
   const level = over === undefined ? on?.level : Math.max(over, on?.level ?? 0);
   const ground = level === undefined ? null : drawOnGround(item, level, pace);
-  if (ground && on && on.started !== null) ground.startTime = on.started;
+  if (ground && started !== null) ground.startTime = started;
   const under = { animation, by, level, ground };
   for (const key of keysOf(item)) moves.set(key, under);
   void animation.finished.then(() => { for (const [key, each] of moves) if (each === under) moves.delete(key); }, () => {});
@@ -2028,26 +2036,43 @@ const move = (moves: Moves, item: HTMLElement, { by: from, on }: Start, timing: 
 /**
  * How a change in a list goes with the motion of what the list stands in. A surface still moving (the reader coming in or
  * turning to another task, a sheet rising) is waited for (`wait`), so the one is seen after the other and never both at
- * once. A flow glide starting with the change to carry the list (a section above unfolding as a row leaves the list for
- * it) is the other half of that change, so the list goes with it (`carried`), on its clock and curve: what the two move
- * against each other stands still. Such a glide is found only if it is already made: a section above the list starts its
- * fold in a layout effect that runs before the list's.
+ * once. A disclosure carrying the list (a section above unfolding as a row leaves the list for it) is the other half of
+ * that change, about to start or under way alike, so the list goes with it (`carried`): on its clock (`started`, null
+ * while it has none yet), curve and what is left of it (`progress` of its way is behind), so what the two move
+ * against each other stands still. A disclosure the list stands inside only clips it and moves nothing: it is not waited
+ * for. A carrying glide is found only once it is made: a section above the list starts its fold in a layout effect that
+ * runs before the list's.
  */
 const surroundingMotion = (root: HTMLElement) => {
   let wait = 0;
-  let carried: { from: number; to: number; timing: KeyframeAnimationOptions } | null = null;
+  let carried: { made: number; started: Animation["startTime"]; progress: number; timing: KeyframeAnimationOptions } | null = null;
   for (let at: HTMLElement | null = root; at; at = at.parentElement) for (const animation of at.getAnimations?.() ?? []) {
-    const flow = flowGlides.get(animation);
-    if (flow && animation.startTime === null) {
+    if (animation.id === FOLD_CLIP_ID || animation.id === FOLD_HELD_ID) continue;
+    const made = flowGlides.get(animation);
+    const { endTime, localTime, progress } = animation.effect?.getComputedTiming() ?? {};
+    if (made !== undefined) {
+      // One done and only holding its end carries nothing. Of several, the one made last is this change's.
+      if (animation.playState === "finished" || animation.playState === "idle" || progress === 1 || carried && carried.made >= made) continue;
       const { duration, easing } = animation.effect!.getTiming();
-      carried ??= { ...flow, timing: { duration: duration as number, easing } };
-      continue;
-    }
-    const { endTime, localTime } = animation.effect?.getComputedTiming() ?? {};
-    if (at !== root && animation.playState === "running" && Number.isFinite(Number(endTime)))
+      carried = { made, started: animation.startTime, progress: progress ?? 0, timing: { duration: duration as number, easing } };
+    } else if (at !== root && animation.playState === "running" && Number.isFinite(Number(endTime)))
       wait = Math.max(wait, Number(endTime) - Number(localTime ?? 0));
   }
   return { wait, carried: wait ? null : carried };
+};
+/**
+ * Puts what was drawn before its clock was known on the clock of a disclosure still waiting for its own, once that has
+ * one. A disclosure in the list (a card folding as rows leave it) or one carrying it runs on through a redraw, while a
+ * move the redraw makes anew would otherwise start a frame apart from it. Other glides inside the list (a row's words
+ * changing its height) are none of these.
+ */
+const followDisclosure = (root: HTMLElement, animations: readonly Animation[]) => {
+  const followers = animations.filter(each => each.startTime === null);
+  if (!followers.length) return;
+  let leader = root.getAnimations?.({ subtree: true }).find(each => each.id === FOLD_CLIP_ID && each.startTime === null);
+  for (let at = root.parentElement; at && !leader; at = at.parentElement) leader = at.getAnimations?.().find(each => flowGlides.has(each) && each.startTime === null);
+  // One ended meanwhile stays ended: a clock given to it would set it going again.
+  void leader?.ready.then(() => { for (const each of followers) if (each.playState !== "idle") each.startTime = leader.startTime; }, () => {});
 };
 /**
  * What a change set going inside the items it moves (a report folding as a newer one opens above it) ends at once: the
@@ -2158,7 +2183,7 @@ function footUnder(item: HTMLElement, ground: HTMLElement, by: number) {
   return foot;
 }
 const CONTENT_SIZE = "list-content-size";
-export const FOLD_CLIP_ID = "fold-clip";
+export const FOLD_CLIP_ID = "fold-clip", FOLD_HELD_ID = "fold-held";
 const contentStarts = new WeakMap<Element, number>();
 const ownHeightSettledListeners = new Set<(box: Element) => void>();
 
@@ -2259,8 +2284,7 @@ function moveContentGroup(parent: HTMLElement, entries: readonly ContentDelta[])
   const growsSurface = netChange > 0.5 && parent.hasAttribute("data-fold-surface") && canAnimate(parent);
   activeContentGroups.get(parent)?.stop(growsSurface);
 
-  const dur = duration("base");
-  const ease = easing("move");
+  const { duration: dur, easing: ease } = listPace();
   const shrinking = entries.filter(entry => entry.change < -0.5);
   const shrink = shrinking.reduce((sum, entry) => sum - entry.change, 0);
   const growth = entries.reduce((sum, entry) => sum + Math.max(0, entry.change), 0);
@@ -2360,7 +2384,7 @@ export function arrivalStarts<Item extends { contains(other: Item): boolean }>(i
  * it passed on): the item taking it in stands where that row stood.
  */
 export type Held = { row: Element; shift: number; key?: string; scrollDelta?: number };
-/** Where an item stands, from the list's top, and how tall it is; stuck when it is held to the top (sticky). */
+/** Where an item stands, from the list's top and left side, and its size; stuck when it is held to the top (sticky). */
 type Spot = { top: number; height: number; stuck: boolean; item: HTMLElement; left: number; width: number };
 /**
  * A picture of a card or a card's row that has gone folds up from its foot on the step and curve of what closes up under
@@ -2373,44 +2397,50 @@ function foldAway(picture: HTMLElement, height: number, timing: KeyframeAnimatio
   const out = -REVEAL_ROOM, foot = (off: number) => ({ clipPath: `inset(${out}px ${out}px ${off}px ${out}px)` });
   picture.animate([foot(0), foot(height)], { ...timing, fill: "both" });
   return picture.animate([{ opacity: 1 }, { opacity: 0 }], crossed
-    ? { ...timing, duration: Number(timing.duration) / 2, easing: "linear", fill: "forwards" }
+    ? { ...half(timing), easing: "linear", fill: "forwards" }
     : { ...timing, easing: easing("in"), fill: "both" });
 }
+/** Marks a list's box of pictures: nothing in it is an item, or a change to the list. */
+const GONE = "data-motion-gone";
+const isGone = (node: Node) => node instanceof Element && node.hasAttribute(GONE);
+/** The same step in half its time. */
+const half = (timing: KeyframeAnimationOptions): KeyframeAnimationOptions => ({ ...timing, duration: Number(timing.duration) / 2 });
 /**
  * The items that have gone from the list, each drawn where it stood and going as the items under it close up, so they
  * do not glide up through an empty place: a card (an item on a ground) folds away (`foldAway`, on `move`), a row fades.
- * Each is a picture only: no key, no pointer, unseen by assistive technology.
+ * Each is a picture only: no key, no pointer, unseen by assistive technology. The pictures are placed from the list's
+ * top left corner, so whatever moves the list (a scroll, a section above unfolding) takes them with its rows. They stand
+ * in a box of no size whose overflow is only drawn (`contain: layout`): one reaching past the list's foot lengthens no
+ * scroll.
  */
-function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, timing: KeyframeAnimationOptions,
+function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, timing: KeyframeAnimationOptions,
     move: KeyframeAnimationOptions, crossed: boolean) {
+  const layer = document.createElement("div");
+  layer.setAttribute(GONE, "");
+  layer.setAttribute("aria-hidden", "true");
+  Object.assign(layer.style, { position: "absolute", top: "0px", left: "0px", width: "0px", height: "0px", contain: "layout" });
+  // An empty element before the pictures: none of them is taken for the first of its kind (`first:` drops a row's line).
+  layer.append(document.createElement("i"));
+  root.append(layer);
   for (const [item, spot] of gone) {
     for (const each of [item, ...item.querySelectorAll("[data-motion-key]")]) each.removeAttribute("data-motion-key");
     item.inert = true;
     item.setAttribute("aria-hidden", "true");
-    Object.assign(item.style, { position: "fixed", top: "0px", left: "0px", width: `${spot.width}px`,
+    Object.assign(item.style, { position: "absolute", top: `${spot.top}px`, left: `${spot.left}px`, width: `${spot.width}px`,
       height: `${spot.height}px`, margin: "0", pointerEvents: "none", transform: "none" });
-    root.append(item);
-  }
-  standAt(gone, base);
-  for (const [item, spot] of gone) {
+    layer.append(item);
     // A row is gone in the first half of the move, so its words and those coming into its place are seldom drawn over
     // each other; a card's foot is cut where they come, so it is seen folding all the way.
     const card = groundOf(item);
     const going = card ? foldAway(item, spot.height, move, crossed)
-      : item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" });
+      : item.animate([{ opacity: 1 }, { opacity: 0 }], { ...half(timing), fill: "forwards" });
     // A card stays until it has folded, not only faded.
     const done = card ? Promise.all(item.getAnimations().map(each => each.finished)) : going.finished;
-    done.then(() => item.remove(), () => item.remove());
-  }
-}
-/** Puts each picture on the screen where its spot is, whatever box around it `fixed` is measured from by now. */
-function standAt(gone: ReadonlyMap<HTMLElement, Spot>, base: number) {
-  // Read all positions together before adjusting any of the pictures.
-  const pictures = Array.from(gone, ([item, spot]) => ({ item, spot, at: item.getBoundingClientRect() }));
-  for (const { item, spot, at } of pictures) {
-    const dx = spot.left - at.left, dy = spot.top + base - at.top;
-    if (Math.abs(dx) >= 0.5) item.style.left = `${Number.parseFloat(item.style.left) + dx}px`;
-    if (Math.abs(dy) >= 0.5) item.style.top = `${Number.parseFloat(item.style.top) + dy}px`;
+    const leave = () => {
+      item.remove();
+      if (layer.childElementCount < 2) layer.remove();
+    };
+    done.then(leave, leave);
   }
 }
 /** A picture of an item that stays in the list, to be drawn where it was: a copy, without the ids the item keeps. */
@@ -2421,10 +2451,10 @@ function pictureOf(item: HTMLElement): HTMLElement {
   for (const each of copy.querySelectorAll(":scope > [data-motion-foot-room]")) each.remove();
   return copy;
 }
-/** A list as one frame showed it: where its items stood and at what width, how far layout has clamped its scroll position
+/** A list as one frame showed it: which items it held, where they stood and at what width, how far layout has clamped its scroll position
  * since (by the changes made after that frame), how far each was drawn off its place, the moves under way, how much of
  * each item's foot was hidden and the reveals running. */
-type Painted = { frame: number; was: Map<string, Spot> | null; width: number; clamped: number; offsets: Map<string, number>; underWay: Map<string, UnderWay>;
+type Painted = { frame: number; known: Map<string, HTMLElement>; was: Map<string, Spot> | null; width: number; clamped: number; offsets: Map<string, number>; underWay: Map<string, UnderWay>;
   hidden: Map<string, number>; revealing: Map<string, Reveal & { started: Animation["startTime"] }> };
 /** An item still showing its new part: the key of the item under it, and the clip's frames, as it runs. */
 type Reveal = { item: HTMLElement; box: HTMLElement; /** How far a ground shrunk (its foot, `footUnder`), or 0. */ shrunk: number; under: string; frames: Keyframe[]; timing: KeyframeAnimationOptions; animation: Animation };
@@ -2474,8 +2504,8 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * once, only what is in sight moves. An item moved a screen or more from where it was seen (pushed out of sight by many
  * arriving above it) is not seen crossing the screen: a picture of it fades where it stood, as one gone does, while what
  * arrives fades in, so the old rows go on being drawn as the new ones come in. While the surface the list stands in is
- * still moving, the change waits for it to end; a flow glide carrying the list as the change is drawn is gone along with
- * instead (`surroundingMotion`).
+ * still moving, the change waits for it to end; a disclosure carrying the list, about to start or under way, is gone
+ * along with instead (`surroundingMotion`).
  * An item that goes with something to say (`lights` gives its colour: a task completed) is lit where it stood, as what a
  * message reaches is, and the list closes up only once it has been held for --motion-read.
  * A list read in a column that keeps one of its items where it stands on the screen as the list changes (a reader read
@@ -2488,6 +2518,7 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * move while it is stuck to the top: there it stands still whatever moves under it.
  * Places are read against `box`, so `box` is what the items stand on and move with as one: when something moves the
  * whole list (a pull drawing its sheet down), `box` is that sheet, not the scroller around it, and the move is no change.
+ * `box` is positioned: the pictures of what has gone are placed against it (`fadeOut`).
  * The scroller around it does not anchor (`overflow-anchor: none`): a browser keeping an item in place by scrolling would
  * move every item a second time. What the scroller's end clamps off as the list gets shorter is counted, so the items
  * still move from where they were seen; a scroll made by a hand or a script is not, and shows at once. The scroll
@@ -2524,9 +2555,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   contentRestored.current = onContentRestored;
   const lit = useRef(lights);
   lit.current = lights;
-  // The hold of lit items (`lights`): when the last has been read, the delays of what waits for it, the pictures drawn
-  // meanwhile, and the scroll position the list was left at.
-  const hold = useRef({ until: 0, waits: new Set<number>(), pictures: new Map<HTMLElement, Spot>(), scrolled: 0 }).current;
+  // The hold of lit items (`lights`): when the last has been read, the delays of what waits for it, and the scroll
+  // position the list was left at.
+  const hold = useRef({ until: 0, waits: new Set<number>(), scrolled: 0 }).current;
   const watchesRef = useRef(watchesDrawing);
   watchesRef.current = watchesDrawing;
   const moves = useRef<Moves>(new Map()).current;
@@ -2608,7 +2639,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   };
   const watchStructure = (node: Element) => {
     const mo = mutationObserver.current;
-    if (!mo) return;
+    if (!mo || isGone(node)) return;
     if (node.hasAttribute("data-motion-content")) {
       watchContentRoomsIn(node);
       return;
@@ -2804,7 +2835,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       const flow = item.hasAttribute("data-motion-sticky")
         ? (rectCache.get(item.parentElement!) ?? item.parentElement!.getBoundingClientRect()).top
         : drawn;
-      const spot: Spot = { top: flow - base, height, stuck: Math.abs(drawn - flow) >= 1, item, left, width };
+      const spot: Spot = { top: flow - base, height, stuck: Math.abs(drawn - flow) >= 1, item, left: left - place.left, width };
       const keep = keepTargets.has(item);
       for (const key of keys) {
         now.set(key, spot);
@@ -2858,8 +2889,12 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       width.current = root.clientWidth;
       // A new width moves the items sideways, and a gone one is drawn from where it was last read. Only that side is read
       // again: their places up and down, which moves are planned from, stay.
+      const side = root.getBoundingClientRect().left;
       for (const spot of spots.current.values()) {
-        if (spot.item.isConnected) ({ left: spot.left, width: spot.width } = spot.item.getBoundingClientRect());
+        if (!spot.item.isConnected) continue;
+        const { left, width } = spot.item.getBoundingClientRect();
+        spot.left = left - side;
+        spot.width = width;
       }
     }
     if (dirty.scroll) {
@@ -2883,7 +2918,6 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   const closeUpOnScroll = (root: HTMLElement) => {
     const until = hold.until;
     const follow = () => {
-      standAt(hold.pictures, root.getBoundingClientRect().top);
       if (Math.abs(scrollPosition(root) - hold.scrolled) < 1) return;
       hold.until = 0;
       for (const each of root.getAnimations({ subtree: true })) {
@@ -2895,7 +2929,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     setTimeout(() => {
       document.removeEventListener("scroll", follow, { capture: true });
       // The last hold's end takes what was kept for it.
-      if (hold.until === until || hold.until === 0) { hold.waits.clear(); hold.pictures.clear(); }
+      if (hold.until === until || hold.until === 0) hold.waits.clear();
     }, duration("read") + duration("base"));
   };
   // One change of what the list holds, from any cause: measured, planned, and shown moving or taken quietly.
@@ -2931,13 +2965,15 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // callbacks shares it with tasks after that frame is painted too, so a later change there may plan from that frame's start.
     const frame = Number(document.timeline?.currentTime ?? performance.now());
     const snap = hadDirtyHeight
-      ? { frame, was: spots.current, width: width.current, clamped: 0, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn }
+      ? { frame, known: prevKnown, was: spots.current, width: width.current, clamped: 0, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn }
       : painted.current?.frame === frame
         ? painted.current
-        : (painted.current = { frame, was: spots.current, width: width.current, clamped: 0, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn });
+        : (painted.current = { frame, known: prevKnown, was: spots.current, width: width.current, clamped: 0, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn });
     // Do not retain stale pre-height-change coordinates in painted.current for a subsequent change in the same frame.
     if (hadDirtyHeight) painted.current = null;
-    const { offsets, underWay, hidden, revealing } = snap;
+    // What was there, and where, is what the last painted frame showed: a change drawn twice before it is painted brings
+    // the same new items both times.
+    const { known, offsets, underWay, hidden, revealing } = snap;
     const painting = snap.was;
     // What earlier changes since the painted frame clamped off; this change adds its own as it is seen (`seenFrom`).
     const clampedBefore = snap.clamped;
@@ -2982,7 +3018,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // group's first row, the first of what a reply takes in, an item React drew anew. The others it took in have gone.
     // The item the column holds comes from the row it was held as, which is where the column keeps it.
     const cameFrom = (item: HTMLElement) => item === still && stillKey !== undefined ? stillKey : keysOf(item).find(key => was.has(key));
-    const existed = (item: HTMLElement) => cameFrom(item) !== undefined || keysOf(item).some(key => prevKnown.has(key));
+    const existed = (item: HTMLElement) => cameFrom(item) !== undefined || keysOf(item).some(key => known.has(key));
     const change = { settled: performance.now() - drawnAt.current >= SETTLING_MS, stayed: allItems.filter(existed) };
     // Avoid forcing content-visibility layout and a second measure when nothing will animate during initial settling.
     if (!change.settled && !items.some(item => !existed(item) && decide.current(item, change))) return;
@@ -2991,7 +3027,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // takes its own a frame later, which no change tells: one drawn anew in sight (arriving, or taking another's place) is
     // laid out now, so the items under it make room for what it is. It is left to the browser again once it has been drawn.
     const unseen = items.filter(item => {
-      if (keysOf(item).some(key => prevKnown.get(key) === item)) return false;
+      if (keysOf(item).some(key => known.get(key) === item)) return false;
       const spot = now.get(keysOf(item)[0]!)!;
       return seen(spot.top, spot.height) && (getComputedStyle(item).contentVisibility === "auto" || item.hasAttribute("data-open-work"));
     });
@@ -3096,10 +3132,13 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     }
     // An item gone inside another that has gone goes with it.
     for (const item of gone.keys()) if ([...gone.keys()].some(other => other !== item && other.contains(item))) gone.delete(item);
+    // Pictures still going stay where they are seen, as the rows do, when the shorter list clamps the scroll.
+    if (clampedNow) for (const picture of root.querySelectorAll<HTMLElement>(`:scope > [${GONE}] > :not(:first-child)`))
+      picture.style.top = `${Number.parseFloat(picture.style.top) - clampedNow}px`;
     const { wait: surrounding, carried } = surroundingMotion(root);
     // What went with something to say is lit where it stood and held to be read; then it fades and the list closes up.
     const farewells = new Map<HTMLElement, string>();
-    if (!carried) for (const item of gone.keys()) {
+    if (!carried || carried.started !== null) for (const item of gone.keys()) {
       const colour = lit.current(item.dataset.motionKey!);
       if (colour) farewells.set(item, colour);
     }
@@ -3108,16 +3147,20 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // Read the shared tokens before starting any moves: reading style between row writes flushes it for each row.
     const rise = distance("shift");
     // Moving, an item starts from rest and settles long, so no frame jumps; appearing and going, it fades on ease-out.
-    const step: KeyframeAnimationOptions = { duration: duration("base"), delay: wait, fill: "backwards" };
-    const timing: KeyframeAnimationOptions = { ...step, easing: easing("move"), ...carried?.timing };
-    const fade: KeyframeAnimationOptions = { ...step, easing: easing("out") };
+    const step: KeyframeAnimationOptions = { delay: wait, fill: "backwards" };
+    const timing: KeyframeAnimationOptions = { ...step, ...listPace(), ...carried?.timing };
+    const fade: KeyframeAnimationOptions = { ...step, ...appearPace() };
+    // Riding a carrying glide under way, a new move joins its clock part way: started as far back, it is drawn where the
+    // item is now and ends with the carrying one.
+    const since = !wait && carried ? carried.started : null, left = since === null ? 1 : 1 - carried!.progress;
+    const riding = glides.map(([item, by, on]) => [item, on ? by : by / left, on] as const);
     const from = new Map(glides.map(([item, by]) => [item, now.get(keysOf(item)[0]!)!.top + by]));
     const levels = layers(items.flatMap(item => {
       const to = now.get(keysOf(item)[0]!)!;
       return to.stuck ? [] : [{ item, from: from.get(item) ?? to.top, to: to.top }];
     }));
-    for (const [item, by, on] of glides) move(moves, item, { by, on }, timing, levels.get(item));
-    const shift = arrivalStarts(items, arriving, new Map(glides.map(([item, by, on]) => [item, { by, on }])), rise);
+    for (const [item, by, on] of riding) move(moves, item, { by, on }, timing, since, levels.get(item));
+    const shift = arrivalStarts(items, arriving, new Map(riding.map(([item, by, on]) => [item, { by, on }])), rise);
     // A new part shows only where the item under it has gone by: the first item below it that was there before (what
     // could be drawn over it) is where its foot is cut, on the glides' own step and curve. With nothing below that was
     // there, nothing can be drawn over it. Only its foot is clipped: what stands out of its sides or top (a mark on the
@@ -3141,7 +3184,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       const frames = goesOn ? goesOn.frames : revealFrames(start(own) - start(below), gap, grown, footDrawn(ground ?? item, ground !== null, grown));
       const box = !frames ? null : !shrunk ? ground ?? item : ground ? footUnder(item, ground, shrunk) : null;
       if (!frames || !box) continue;
-      const pace = (goesOn ?? clock)?.timing ?? timing, started = (goesOn ?? clock)?.started ?? null;
+      const held = goesOn ?? clock, pace = held?.timing ?? timing, started = held ? held.started : since;
       const animation = box.animate(frames, { ...pace, id: REVEAL });
       if (started !== null) animation.startTime = started;
       if (shrunk) { const gone = () => box.parentElement?.remove(); void animation.finished.then(gone, gone); }
@@ -3159,23 +3202,14 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
           const to = now.get(keysOf(item)[0]!)!, top = to.top + by;
           return top < spot.top + spot.height - 1 && top + to.height > spot.top + 1;
         }));
-        fadeOut(root, gone, screen, fade, timing, crossed);
+        fadeOut(root, gone, fade, timing, crossed);
         for (const item of unfolded) item.animate([{ opacity: 0 }, { opacity: 1 }], fade);
-        // A flow carrying the list carries the pictures too: they move back by as much, to go from where they stood.
-        if (carried) for (const picture of gone.keys()) picture.animate(
-          [{ transform: "none" }, { transform: `translateY(${carried.from - carried.to}px)` }], { ...carried.timing, fill: "forwards" });
         // Putting them back in the list is no change to plan for.
         watcher.current?.takeRecords();
-        // The boxes around the list start their own moves after it, in the same commit: they may move the list, and a
-        // box that moves is what `fixed` is measured from.
-        queueMicrotask(() => standAt(gone, root.getBoundingClientRect().top));
         for (const [item, colour] of farewells) flash(item, colour, true);
       }
     }
     if (holdLeft) {
-      // Pictures of earlier changes stay where they are seen, as the rows do, when the shorter list clamps the scroll.
-      for (const [item, spot] of hold.pictures) if (item.isConnected) hold.pictures.set(item, { ...spot, top: spot.top - clampedNow }); else hold.pictures.delete(item);
-      for (const [item, spot] of gone) hold.pictures.set(item, spot);
       hold.waits.add(wait);
       hold.scrolled = scrollPosition(root);
       if (farewells.size) closeUpOnScroll(root);
@@ -3186,8 +3220,11 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     for (const item of arriving) {
       item.animate([{ opacity: 0 }, { opacity: 1 }], fade);
       const start = shift.get(item)!;
-      if (start.by) move(moves, item, start, timing);
+      if (start.by) move(moves, item, start, timing, since);
     }
+    followDisclosure(root, [...moves.values()].flatMap(({ animation, ground }) => ground ? [animation, ground] : [animation])
+      .concat([...reveals.values()].map(({ animation }) => animation),
+        [...root.querySelectorAll(`:scope > [${GONE}]`)].flatMap(pictures => pictures.getAnimations?.({ subtree: true }) ?? [])));
   };
   useLayoutEffect(() => {
     const root = box.current;
@@ -3223,6 +3260,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       let addedItems = false, removedItems = false, outsideItem = false, insideContent = false;
       const redrawn = new Set<HTMLElement>();
       for (const record of records) {
+        const nodes = [...record.addedNodes, ...record.removedNodes];
+        if (nodes.length && nodes.every(isGone)) continue;
         for (const node of record.addedNodes) {
           if (!(node instanceof Element)) continue;
           watchAdded(node);

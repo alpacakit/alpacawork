@@ -5,8 +5,10 @@ import {
   firstFlowInView,
   flowView,
   FOLD_CLIP_ID,
+  FOLD_HELD_ID,
   elapsed,
   glideFlowAround,
+  listPace,
   reducedMotion,
   syncStartTimes,
   trackOwnHeight,
@@ -14,7 +16,6 @@ import {
 } from "@/lib/motion";
 import { askedFor, scheduleFrame, TAKE_OVER_MS, takeOver } from "@/lib/scroll-hub";
 
-const FOLD_HELD_ID = "fold-held";
 const FOLD_SIBLING_ID = "fold-sibling";
 const FOLD_SURFACE_ID = "fold-surface";
 
@@ -290,6 +291,7 @@ export function startFold({
   lead = TAKE_OVER_MS,
   carries = false,
   since = performance.now(),
+  swapped = false,
   finalHeight,
 }: {
   body: HTMLElement;
@@ -301,6 +303,8 @@ export function startFold({
   lead?: number;
   /** When the work on it began, for a caller that measured for it first. */
   since?: number;
+  /** What an open body holds changed (`swap`), with no press: it grows or shrinks as a list's items move (`listPace`). */
+  swapped?: boolean;
   /** How far in px the scroller went back as a close started, taken off its content's place (`scrollBack`). */
   contentShift?: number;
   /** While it moves, how far in px `body` is drawn up over what stands above it (a line it folds back into, `useHandOver`). */
@@ -359,8 +363,9 @@ export function startFold({
     anchor?.host.onHeightCommit();
     return null;
   }
+  const pace = swapped ? listPace() : { duration: unfoldTime(distance, duration("unfold"), duration("slow")), easing: easing("unfold") };
   const { time, curve, ease } = last ? goOn(last, laidOut + edge.from, laidOut + edge.to)
-    : { time: unfoldTime(distance, duration("unfold"), duration("slow")), curve: easing("unfold"), ease: easeOf(easing("unfold")) };
+    : { time: pace.duration, curve: pace.easing, ease: easeOf(pace.easing) };
 
   const clipFrames: Keyframe[] = [edge.from, edge.to].map(y => ({ transform: `translate3d(0px, ${y}px, 0px)` }));
   const heldFrames: Keyframe[] = [edge.from, edge.to].map(y => ({ transform: `translate3d(0px, ${-y - contentShift}px, 0px)` }));

@@ -98,7 +98,7 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     const from = drawn.current, to = whole();
     if (from === null || Math.abs(to - from) < 1) return;
     target.current = to;
-    const session = startFold({ body: box, clip: innerClip, held: inside, from, to, finalHeight: "" });
+    const session = startFold({ body: box, clip: innerClip, held: inside, from, to, swapped: true, finalHeight: "" });
     if (!session) { target.current = null; steady.current = to; }
   }, [swap, open]);
   // Unfolding, it goes to its body's height as that height is drawn, not as it was when the press came: what lays itself
@@ -154,7 +154,7 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
       if (from === null || Math.abs(to - from) < 0.5) { steady.current = to; return; }
       steady.current = to;
       target.current = to;
-      const session = startFold({ body: box, clip: innerClip, held: inside, from, to, finalHeight: "" });
+      const session = startFold({ body: box, clip: innerClip, held: inside, from, to, swapped: true, finalHeight: "" });
       if (!session) target.current = null;
     };
     const sizes = new ResizeObserver(follow);
@@ -352,7 +352,8 @@ export function DisclosureChevron({ open, busy = false }: { open: boolean; busy?
   const box = "press-end size-3 flex-none [--edge-press:--spacing(3)] [--edge-icon:--spacing(3)] text-muted";
   if (busy) return <Icon name="pending" className={`${box} animate-spin`} />;
   // The turning box is HTML: Chromium restyles every frame of a turn on the SVG itself, and composites it on a box.
-  return <span className={`${box} block row-on:text-ink transition-transform duration-(--motion-base) ${open ? "rotate-180" : ""}`}>
+  // It turns with the fold it opens: on the fold's curve and shortest length (a taller fold runs to --motion-slow).
+  return <span className={`${box} block row-on:text-ink transition-transform duration-(--motion-unfold) ease-(--ease-unfold) ${open ? "rotate-180" : ""}`}>
     <Icon name="down" className="block size-full" />
   </span>;
 }
@@ -415,7 +416,7 @@ type DataAttributes = { [name: `data-${string}`]: string | number | boolean | un
  * the mark at the far end. Where rows are inset from their box, the line stands in the same inset.
  */
 export const MORE_LINE = "hang touch-target-y flex-none gap-1 min-h-8 narrow:min-h-11 py-1 text-xs text-soft "
-  + "transition-[background-color,color] duration-(--motion-fast) ease-out hover:bg-hover active:bg-press active:transition-none";
+  + "transition-hover hover:bg-hover active:bg-press active:transition-none";
 
 /** The line that shows the rest of a list's rows, or the rows folded under their own name (`ground`, a faint one). */
 export function MoreLine({ label, count, open, fresh, ground, ...button }: { label: string; count?: ReactNode; open: boolean; fresh?: boolean; ground?: boolean }

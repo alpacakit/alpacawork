@@ -1,12 +1,12 @@
 import { useRef } from "react";
-import { render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { glideFlowAround, useListMotion, useRowsMove } from "../src/lib/motion";
 
 /** A gone row's picture is left behind when the stubbed fade never ends: take it away with the test. */
 afterEach(() => {
   vi.restoreAllMocks(); vi.unstubAllGlobals();
-  for (const picture of document.querySelectorAll<HTMLElement>('[aria-hidden="true"]')) if (picture.style.position === "fixed") picture.remove();
+  for (const layer of document.querySelectorAll("[data-motion-gone]")) layer.remove();
 });
 
 function List({ rows }: { rows: string[] }) {
@@ -20,6 +20,9 @@ function Column({ rows, wide }: { rows: string[]; wide: number }) {
   useListMotion(box, [rows.join(), wide]);
   return <div ref={box} data-wide={wide}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>;
 }
+
+/** The pictures of rows that have gone, as drawn for the fade. */
+const pictures = (scope: ParentNode = document) => [...scope.querySelectorAll<HTMLElement>("[data-motion-gone] > :not(:first-child)")];
 
 function stubMotion() {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -36,7 +39,9 @@ function stubMotion() {
   Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
     const move = { key: this.dataset.motionKey!, from: String(frames[0]!.transform), startTime: null as number | null };
     if (frames[0]!.transform) moves.push(move);
+    let ready!: () => void;
     return Object.assign(move, { playState: "running", cancel() {}, finished: new Promise(() => {}),
+      ready: new Promise<void>(resolve => { ready = resolve; }), drawn: (time: number) => { move.startTime = time; ready(); },
       effect: { getTiming: () => timing, getComputedTiming: () => ({ progress: 0.5 }) } }) as unknown as Animation;
   } as unknown as Element["animate"];
   return { moves, at: (time: number) => { now = time; } };
@@ -151,7 +156,7 @@ test("a row that goes while a completed one is held goes from where it was seen,
   at(2100);
   // The stub draws a move half done: "d" lands at 60px, is drawn 15px under it, and goes from there.
   rerender(<Completing rows={["b", "c"]} completed={["a"]} />);
-  expect([...document.querySelectorAll<HTMLElement>('div[aria-hidden="true"]')].map(picture => picture.style.top)).toEqual(["0px", "75px"]);
+  expect(pictures().map(picture => picture.style.top)).toEqual(["0px", "75px"]);
 });
 
 /** Two groups under their headings; a row whose group changes is drawn anew in the other. */
@@ -270,33 +275,32 @@ test("an arriving row's reveal reaches only a little past its top and sides: a c
   }
 });
 
-/** The pictures of rows that have gone, as drawn for the fade. */
-const pictures = (scope: ParentNode = document) => [...scope.querySelectorAll<HTMLElement>('[aria-hidden="true"]')].filter(el => el.style.position === "fixed");
 
-test("rows going together are all put where they stood before any is measured, so the page is laid out once", () => {
-  const { at } = stubMotion();
-  const layout = vi.mocked(Element.prototype.getBoundingClientRect), measure = layout.getMockImplementation()!;
-  // How many gone rows stood where they stood each time one of them was measured.
-  const standing: number[] = [];
-  layout.mockImplementation(function (this: Element) {
-    if (this.getAttribute("aria-hidden") === "true") standing.push(pictures().length);
-    return measure.call(this);
-  });
-  const { rerender } = render(<List rows={["a", "b", "c", "d"]} />);
-  at(2000);
-  rerender(<List rows={["a", "d"]} />);
-  expect(standing.length).toBeGreaterThan(1);
-  for (const standingThen of standing) expect(standingThen).toBe(2);
-});
-
-test("a row that goes fades in the list's box, over its own ground", () => {
+test("a row that goes fades in the list's box, placed against it, so whatever moves the list moves it too", () => {
   const { at } = stubMotion();
   const { container, rerender } = render(<List rows={["a", "b", "c"]} />);
   at(2000);
   rerender(<List rows={["a", "c"]} />);
   const [picture] = pictures(container);
-  expect(picture).toBeDefined();
-  expect(picture!.parentElement).toBe(container.firstElementChild);
+  expect(container.firstElementChild!.contains(picture!)).toBe(true);
+  expect([picture!.style.position, picture!.style.top]).toEqual(["absolute", "30px"]);
+});
+
+function Ticking({ rows, tick }: { rows: string[]; tick: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [rows.join(), tick]);
+  return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>;
+}
+
+test("a second change drawn in the frame a row arrives in still brings it in as new", () => {
+  const { moves, at } = stubMotion();
+  const { rerender } = render(<Ticking rows={["a", "b"]} tick={0} />);
+  at(2000);
+  rerender(<Ticking rows={["x", "a", "b"]} tick={0} />);
+  moves.splice(0);
+  // The next write's answer is drawn before the frame: "x" is still on its way in.
+  rerender(<Ticking rows={["x", "a", "b"]} tick={1} />);
+  expect(moves.map(({ key }) => key)).toContain("x");
 });
 
 test("rows pushed a screen away by many arriving above fade where they were seen as the new ones fade in", () => {
@@ -809,7 +813,8 @@ test("a row leaving at the foot of a scrolled list moves the rows above from whe
   expect(moves.map(({ key, from }) => [key, from])).toEqual([["a", "translateY(-30px)"]]);
   const [picture] = pictures(view.container);
   expect(picture).toBeDefined();
-  expect(picture!.style.top).toBe("100px");
+  // The list stands 100px down after the clamp, where "b" was seen.
+  expect(picture!.style.top).toBe("0px");
   picture!.remove();
   view.unmount();
   // An explicit scroll of a row, not clamped by the edge, is shown at once and none of the rows glides from its old place.
@@ -863,33 +868,17 @@ test("a row leaving at the foot of a scrolled list moves the rows above from whe
   clampedThen.unmount();
 });
 
-test("a gone row's picture stays where the row stood when a box around the list starts to move with it", async () => {
-  const { at } = stubMotion();
-  const layout = vi.mocked(Element.prototype.getBoundingClientRect), measure = layout.getMockImplementation()!;
-  // A box that moves is what `fixed` is measured from; this one stands 27px in and 99px down.
-  let around = { left: 0, top: 0 };
-  layout.mockImplementation(function (this: HTMLElement) {
-    if (this.getAttribute("aria-hidden") !== "true") return measure.call(this);
-    const left = around.left + Number.parseFloat(this.style.left), top = around.top + Number.parseFloat(this.style.top);
-    return { ...measure.call(this), left, top } as DOMRect;
-  });
-  const { container, rerender } = render(<List rows={["a", "b", "c"]} />);
-  at(2000);
-  rerender(<List rows={["a", "c"]} />);
-  around = { left: 27, top: 99 };
-  await Promise.resolve();
-  expect(pictures(container)[0]!.getBoundingClientRect()).toMatchObject({ left: 0, top: 30 });
-});
-
-test("a list carried by a flow glide starting with its change goes on that clock and curve, what has gone staying where it stood", () => {
+test("a list carried by a flow glide goes on that clock and curve, also one already on its way", async () => {
   const { at } = stubMotion();
   // Animations are read back from the element they run on, as a browser does; one not yet drawn has no start time.
   const running = new Map<Element, Animation[]>(), moves: [string, string, string, unknown, unknown][] = [];
   const animate = Element.prototype.animate, getAnimations = Element.prototype.getAnimations;
   onTestFinished(() => { Element.prototype.getAnimations = getAnimations; });
   Element.prototype.getAnimations = function (this: Element) { return running.get(this) ?? []; };
+  const made: { startTime: number | null }[] = [];
   Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
     const animation = animate.call(this, frames, timing);
+    if (frames[0]!.transform) made.push(animation as unknown as { startTime: number | null });
     running.set(this, [...running.get(this) ?? [], animation]);
     if (frames[0]!.transform) moves.push([this.dataset.motionKey ?? this.id ?? "",
       String(frames[0]!.transform), String(frames.at(-1)!.transform), timing.duration, timing.easing]);
@@ -902,8 +891,19 @@ test("a list carried by a flow glide starting with its change goes on that clock
   glideFlowAround(container.querySelector<HTMLElement>("#above")!, { from: -30, to: 0 }, { duration: 240, easing: "linear" });
   moves.splice(0);
   rerender(page(["a", "c"]));
-  expect(moves).toEqual([
-    ["c", "translateY(30px)", "none", 240, "linear"],
-    ["", "none", "translateY(-30px)", 240, "linear"],
-  ]);
+  expect(moves).toEqual([["c", "translateY(30px)", "none", 240, "linear"]]);
+  // Neither is drawn yet: the list's move takes the clock the glide is then given.
+  await act(async () => { (made[0] as unknown as { drawn(time: number): void }).drawn(2016); });
+  expect(made.map(({ startTime }) => startTime)).toEqual([2016, 2016]);
+  // Half way through a later glide, a change joins it: from its start, the whole way covered by the half that is left.
+  cleanup(); running.clear(); at(4000);
+  const later = render(page(["a", "b", "c"]));
+  at(6000);
+  glideFlowAround(later.container.querySelector<HTMLElement>("#above")!, { from: -30, to: 0 }, { duration: 240, easing: "linear" });
+  made.at(-1)!.startTime = 6000;
+  at(6120);
+  moves.splice(0); made.splice(0);
+  later.rerender(page(["a", "c"]));
+  expect(moves).toEqual([["c", "translateY(60px)", "none", 240, "linear"]]);
+  expect(made.map(({ startTime }) => startTime)).toContain(6000);
 });
