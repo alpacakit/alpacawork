@@ -9,7 +9,7 @@ import { analysisFindingRules, analysisSubjectSchema } from '@alpacawork/raw/ana
 import { ASPECTS, CAUSES, DECISION_CODES, decisionOriginSchema, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
 import { analysisTurnTextSchema, turnKeySchema, turnReasonSchema, turnVerdictSchema } from './history-turns.js';
 import {
-  ANALYSIS_CHECK_KEY_MAX_LENGTH, ANALYSIS_CHECK_ORDERS, ANALYSIS_DIMENSION_AXES, ANALYSIS_DRILL_SOURCES,
+  ANALYSIS_CHECK_KEY_MAX_LENGTH, ANALYSIS_CHECK_METRICS, ANALYSIS_DIMENSION_AXES, ANALYSIS_DRILL_SOURCES,
   ANALYSIS_DRILL_TABS, ANALYSIS_FAILURE_CAUSES, analysisDrillAllowsMissingSubject, analysisDrillSources,
   ANALYSIS_PERIODS, ANALYSIS_SETS, analysisJudgmentValues, analysisPeriodDays, analysisRecordStart,
   analysisTaskValues, analysisUsageValues, analysisValuesForSet, analysisWaitAges, analysisWaitKinds,
@@ -33,7 +33,7 @@ export const analysisTaskBySchema = z.enum(['model', 'agent', 'project']);
 const analysisTallyBySchema = z.enum(['skill', 'tool', 'mcp']);
 const analysisAxisBySchema = z.enum(['model', 'effort']);
 export const analysisUsageBySchema = z.enum([...analysisTaskBySchema.options, 'effort', 'role', ...analysisTallyBySchema.options]);
-export const analysisUsageProjectionSchema = z.enum(['period', 'history', 'breakdown', 'history-breakdown', 'choices', 'operations', 'dimensions']);
+export const analysisUsageProjectionSchema = z.enum(['period', 'history', 'breakdown', 'history-breakdown', 'choices', 'operations', 'dimensions', 'cost']);
 export type AnalysisTallyBy = z.infer<typeof analysisTallyBySchema>;
 export const isAnalysisTallyBy = (by: AnalysisUsageBy | undefined): by is AnalysisTallyBy =>
   analysisTallyBySchema.options.some(option => option === by);
@@ -76,7 +76,7 @@ function validateAlone(input: { view?: string | undefined; by?: string | undefin
 }
 const analysisPage = { cursor: z.string().min(1).max(2048).optional(), limit: z.number().int().min(1).max(100).optional() };
 const checkKey = z.string().min(1).max(ANALYSIS_CHECK_KEY_MAX_LENGTH);
-export const analysisCheckOrder = z.enum(ANALYSIS_CHECK_ORDERS);
+const checkMetric = z.enum(ANALYSIS_CHECK_METRICS);
 export const analysisDrillSource = z.enum(ANALYSIS_DRILL_SOURCES);
 const drillTab = z.enum(ANALYSIS_DRILL_TABS);
 export const analysisFailureCause = z.enum(ANALYSIS_FAILURE_CAUSES);
@@ -86,16 +86,15 @@ export type AnalysisDimensionBy = z.infer<typeof analysisDimensionBy>;
 
 export const analysisTasksInput = z.strictObject({
   ...scope, ...dates.shape, bucket: analysisBucketSchema.optional(), by: analysisTaskBySchema.optional(),
-  view: z.enum(['breakdown', 'core', 'rework', 'process', 'check', 'waiting']).optional(),
-  check: checkKey.optional(), order: analysisCheckOrder.optional(), ...analysisPage,
+  view: z.enum(['breakdown', 'core', 'rework', 'process', 'check', 'waiting', 'cost']).optional(),
+  check: checkKey.optional(), ...analysisPage,
 }).superRefine(validateDates).superRefine(validateAlone).superRefine((input, ctx) => {
-  const { view, check, order, cursor, limit, bucket, by } = input;
+  const { view, check, cursor, limit, bucket, by } = input;
   const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
   if (view && view !== 'breakdown' && (by || bucket)) issue('view', 'The selected view has a fixed projection');
   if ((view === 'check') !== (check !== undefined)) issue('check', 'The check view requires one check key');
-  if (order && view !== 'process') issue('order', 'Order applies to the process view');
-  if ((cursor || limit !== undefined) && view !== 'process' && view !== 'check' && view !== 'breakdown' && !(view === undefined && by))
-    issue('cursor', 'Paging applies to the process, check and breakdown views');
+  if ((cursor || limit !== undefined) && view !== 'check' && view !== 'breakdown' && !(view === undefined && by))
+    issue('cursor', 'Paging applies to the check and breakdown views');
 });
 export const analysisUsageInput = z.strictObject({
   ...scope, ...dates.shape, ...usageFilters.shape, bucket: analysisBucketSchema.optional(), by: analysisUsageBySchema.optional(),
@@ -122,7 +121,7 @@ export const analysisListInput = z.strictObject({
   value: analysisValueSchema.optional(), ...analysisPage,
   view: z.literal('drilldown').optional(), source: analysisDrillSource.optional(), tab: drillTab.optional(),
   task: taskIdSchema.optional(), check: checkKey.optional(), cause: analysisFailureCause.optional(),
-  metric: analysisCheckOrder.optional(), subjectMissing: z.boolean().optional(),
+  metric: checkMetric.optional(), subjectMissing: z.boolean().optional(),
   facet: z.string().min(1).max(64).optional(),
   decisionBy: z.enum(['user', 'ai']).optional(), decisionCode: z.enum(DECISION_CODES).optional(),
   decisionCause: z.enum(CAUSES).optional(), decisionAspect: z.enum(ASPECTS).optional(),
@@ -397,8 +396,38 @@ const coreTotals = z.strictObject({
 export const analysisTasksCoreViewSchema = z.strictObject({
   head: analysisHeadSchema, counts: pair(coreTotals), activeWork: z.array(analysisWorkSchema),
   daily: z.array(coreTotals.extend({ day: analysisDaySchema, rolling7: coreTrend })),
+  /** What `rolling7` was seven days before the last day, also when the period starts after it. */
+  weekBefore: coreTrend,
 });
 export type AnalysisTasksCoreView = z.infer<typeof analysisTasksCoreViewSchema>;
+
+const dollars = z.number().nonnegative();
+/** Who spent it: the owner, a member that reviewed, or any other member. */
+const roleCosts = z.strictObject({ owner: dollars, worker: dollars, reviewer: dollars });
+/**
+ * `median`: one accepted task's cost, over those whose every Run has a price; `unpriced`: the others, left out of `roles` too.
+ * `unrecorded`: those with a Run that worked for a minute or more and left no usage, so that its cost is missing.
+ */
+const acceptedCost = z.strictObject({ accepted: count, unpriced: count, unrecorded: count, median: dollars.nullable(), roles: roleCosts });
+export const analysisTasksCostViewSchema = z.strictObject({
+  head: analysisHeadSchema, counts: pair(acceptedCost),
+  daily: z.array(acceptedCost.extend({ day: analysisDaySchema, rolling7: dollars.nullable() })),
+  /** What `rolling7` was seven days before the last day, also when the period starts after it. */
+  weekBefore: dollars.nullable(),
+});
+export type AnalysisTasksCostView = z.infer<typeof analysisTasksCostViewSchema>;
+
+const costPart = z.strictObject({ roles: roleCosts, total: dollars });
+/** Every Run started in the period, whatever became of its task; `unpriced` counts those with no price, `unrecorded` those of a minute or more with no usage. */
+export const analysisUsageCostViewSchema = z.strictObject({
+  head: analysisHeadSchema, total: dollars, unpriced: count, unrecorded: count,
+  /** Whole weeks back from the last day; `models[].weeks` follows them. */
+  weeks: z.array(z.strictObject({ from: analysisDaySchema, to: analysisDaySchema })),
+  models: z.array(costPart.extend({ model: z.string(), weeks: z.array(dollars),
+    efforts: z.array(costPart.extend({ effort: z.string().nullable() })),
+    tasks: z.array(costPart.extend({ task: taskIdSchema, title: z.string() })) })),
+});
+export type AnalysisUsageCostView = z.infer<typeof analysisUsageCostViewSchema>;
 
 export const analysisSendBackBuckets = [
   'oneSubmission', 'multipleSubmissions', 'once', 'twice', 'threeOrMore', 'noSubmission', 'noResubmission',
@@ -788,8 +817,8 @@ const revisions = z.strictObject({
 });
 export const analysisTasksProcessViewSchema = z.strictObject({
   head: analysisHeadSchema,
-  checks: z.strictObject({ ...viewPage, counts: checkRates, rows: z.array(checkGroup),
-    addedAfterAcceptance: count, verdictsAfterAcceptance: count }),
+  /** The items of every accepted task counted together; `analysis compare --by check` tells them apart by check. */
+  checks: z.strictObject({ counts: checkRates, addedAfterAcceptance: count, verdictsAfterAcceptance: count }),
   deliverables: revisions,
   aiDecisions: decisionCounts,
 });
@@ -859,7 +888,6 @@ export const analysisTasksCheckViewSchema = z.strictObject({
     intervals: count, runMs: fraction, tokens: fraction, parallelWorkIncluded: z.literal(true), overlappingRuns: count,
     measured: count, tokensUnknown: count, live: count, endedTimeUnknown: count,
   }),
-  initialModels: z.array(z.strictObject({ identity: checkModel.nullable(), judged: count, ok: count, okRate: share })),
   topModelSequences: z.array(z.strictObject({
     sequence: z.array(z.strictObject({ identity: checkModel.nullable(), verdict: z.enum(['ng', 'ok']) })), items: count,
   })),

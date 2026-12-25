@@ -7,7 +7,7 @@ import {
   type ResolvedModelPricing, type VercelPricingSnapshot,
 } from '@alpacawork/contract';
 import { settingAdapter } from '@alpacawork/contract/agent-settings';
-import type { BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
+import { AGENT_ADAPTERS, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 import { hasCode } from '@alpacawork/core';
 import { META_DIRECTORY } from '@alpacawork/raw';
 import { writeCatalogCache } from './catalog-cache.js';
@@ -169,4 +169,44 @@ export function pricingForAgents(root: string, agents: Record<string, AgentSetti
     });
     return priced.length ? [[profile, Object.fromEntries(priced)]] : [];
   }));
+}
+
+/** What a model's tokens cost, in dollars per million. */
+export type TokenRates = Record<keyof typeof metrics, number>;
+const isAdapter = (id: string): id is BuiltinAdapterId => Object.hasOwn(AGENT_ADAPTERS, id);
+
+/**
+ * The price of the model a Run recorded: the one registered for its agent, else the published one. Every Run is priced
+ * at the standard speed and the lowest input band, because a Run records neither its speed nor the size of each request.
+ */
+export async function recordedModelRates(root: string, agents: Record<string, AgentSetting>) {
+  const cache = cacheFor(root);
+  await cache.ready;
+  const { snapshot } = cache;
+  // A router lists another provider's models under its own prefix; the published ID differs only there.
+  const bySuffix = new Map<string, string | null>();
+  for (const id of Object.keys(snapshot?.models ?? {})) {
+    const suffix = id.slice(id.lastIndexOf('/') + 1);
+    bySuffix.set(suffix, bySuffix.has(suffix) ? null : id);
+  }
+  const found = new Map<string, TokenRates | null>();
+  return (run: { agent: string; provider: string }, model: string): TokenRates | null => {
+    const key = JSON.stringify([run.agent, run.provider, model]), known = found.get(key);
+    if (known !== undefined) return known;
+    const setting = agents[run.agent];
+    const adapter = (setting ? settingAdapter(run.agent, setting) : null) ?? (isAdapter(run.provider) ? run.provider : null);
+    const id = (adapter && gatewayId(adapter, model, undefined)) ?? bySuffix.get(model.slice(model.lastIndexOf('/') + 1)) ?? undefined;
+    const rates = standardRates(resolveModelPricing(setting?.pricing?.[model], snapshot, id), adapter);
+    found.set(key, rates);
+    return rates;
+  };
+}
+
+function standardRates({ standard }: ResolvedModelPricing, adapter: BuiltinAdapterId | null): TokenRates | null {
+  const lowest = standard?.bands[0];
+  if (lowest?.input === undefined) return null;
+  const input = Number(lowest.input), rate = (metric: keyof typeof metrics) => Number(lowest[metric] ?? input);
+  // Claude Code writes its prompt cache for one hour, which costs twice the input; the published rate is the 5-minute one.
+  const cacheWrite = adapter === 'claude' && standard!.source === 'vercel' ? 2 * input : rate('cacheWrite');
+  return { input, output: rate('output'), cacheRead: rate('cacheRead'), cacheWrite };
 }

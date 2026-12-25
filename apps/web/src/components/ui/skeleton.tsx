@@ -225,10 +225,10 @@ function AnalysisFace() {
   </div>;
 }
 
-function AnalysisSection() {
+function AnalysisSection({ rows = 3 }: { rows?: number }) {
   return <div>
     <div className="mb-3 pt-3"><Bar className="h-4 w-32" /></div>
-    {[0, 1, 2].map(row => <div key={row} className={cn(ANALYSIS_GRID, ANALYSIS_ROW)}>
+    {Array.from({ length: rows }, (_, row) => <div key={row} className={cn(ANALYSIS_GRID, ANALYSIS_ROW)}>
       <div className="col-start-1 min-w-0 space-y-3">
         <Bar className="h-4 w-28" />
         <Bar className="h-3 w-36 max-w-4/5" />
@@ -252,6 +252,8 @@ function AnalysisListRow({ row }: { row: number }) {
 const SHAPES = {
   analysisOverview: () => <AnalysisFace />,
   analysisSection: () => <AnalysisSection />,
+  // One of its rows by itself.
+  analysisRow: () => <AnalysisSection rows={1} />,
   // The tasks behind a number: its days, its title, then its rows under their column names.
   analysisList: () => <div className="mt-1">
     <Bar className="h-6 w-48" /><Bar className="mt-2 h-3 w-32" />

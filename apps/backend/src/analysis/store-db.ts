@@ -4,7 +4,7 @@ import { hasCode } from '@alpacawork/core';
 
 export const SCHEMA_VERSION = 3;
 // Bump when any materialized analysis rule changes.
-export const LOGIC_VERSION = 1;
+export const LOGIC_VERSION = 2;
 const tables = ['analysis_tasks', 'analysis_runs', 'analysis_units', 'analysis_process', 'analysis_messages'] as const;
 export type FactTable = typeof tables[number];
 

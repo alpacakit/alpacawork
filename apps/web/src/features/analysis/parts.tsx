@@ -221,7 +221,7 @@ export function ReadPart({ set, skeleton, children }: { set: ReadSet; skeleton: 
   }} />;
   if (set.data) return <Shown current={set.current} className={appearance.className}>{children(set.data)}</Shown>;
   if (offline) return <ReadNote kind="absent" />;
-  return <>{skeleton}</>;
+  return <div data-first-read className="contents">{skeleton}</div>;
 }
 
 /**

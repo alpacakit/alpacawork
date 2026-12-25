@@ -1,4 +1,4 @@
-import { analysisHome, belowLayer, type AnalysisPlace } from "@/features/analysis/place";
+import { analysisFace, belowLayer, type AnalysisPlace } from "@/features/analysis/place";
 import { useViewStore } from "@/state/view-store";
 import { addressLinkedReaderTab } from "./desk-reader-address";
 import type { TabRef } from "./tab-kinds";
@@ -6,7 +6,7 @@ import type { TabRef } from "./tab-kinds";
 export const ANALYSIS_DESK = "analysis";
 
 export function analysisLayerTabs(place: AnalysisPlace): TabRef[] {
-  const home = analysisHome(place.span);
+  const home = analysisFace(place);
   return [
     ...(place.list ? [{ kind: "analysis-list", place: { ...home, list: place.list } } as const] : []),
     ...(place.check ? [{ kind: "analysis-check", place: { ...home, check: place.check } } as const] : []),

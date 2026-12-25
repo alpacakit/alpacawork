@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { AnalysisCheckSubject } from "@alpacawork/contract/analysis";
 import type { ChecklistVerdictVersionRef } from "@alpacawork/contract";
@@ -30,20 +30,24 @@ export function DetailHeading({ title, days, children }: {
 
 export function PageTail({ query }: { query: {
   error: Error | null; isFetchNextPageError: boolean; isFetchingNextPage: boolean;
-  hasNextPage: boolean; fetchNextPage: () => unknown;
+  hasNextPage: boolean; isPlaceholderData: boolean; fetchNextPage: () => unknown;
 } }) {
+  // While the last answer stands for the next, so does whether it had more: the button's place does not come and go.
+  const [more, setMore] = useState(query.hasNextPage);
+  if (!query.isPlaceholderData && more !== query.hasNextPage) setMore(query.hasNextPage);
   return query.isFetchNextPageError
     ? <ReadFailure error={query.error} retry={() => void query.fetchNextPage()} />
     : query.isFetchingNextPage ? <RegionSkeleton shape="analysisRows" />
-      : <More show={query.hasNextPage} pending={false} next={() => void query.fetchNextPage()} />;
+      : <More show={more} pending={query.isPlaceholderData} next={() => void query.fetchNextPage()} />;
 }
 
-export function TaskLink({ task, title, event, children }: { task: string; title?: string; event?: string; children?: ReactNode }) {
+/** `note` stands under the title, where a narrow row has room for its words; `children` at the row's end, for a number. */
+export function TaskLink({ task, title, note, event, children }: { task: string; title?: string; note?: ReactNode; event?: string; children?: ReactNode }) {
   return <button type="button" data-unit-row={task}
     className="flex min-h-10 w-full items-baseline gap-x-2 rounded-control py-2 text-start hover:bg-hover"
     onClick={e => useViewStore.getState().openTask(task, { reader: true, event, returnTo: e.currentTarget })}>
     <span className="shrink-0 font-mono text-xs text-muted">{task}</span>
-    {title && <span dir="auto" className="min-w-0 flex-1 break-words">{title}</span>}{children}
+    {title && <span className="min-w-0 flex-1 break-words"><span dir="auto" className="block">{title}</span>{note && <span className="block text-xs text-soft">{note}</span>}</span>}{children}
   </button>;
 }
 

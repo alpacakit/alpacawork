@@ -11,7 +11,7 @@ export type Parts = { value: string; unit: string; tight?: boolean };
  * What a number counts, and so its unit: things (tasks, PRs, conversations: 件), events (times, questions: 回), people,
  * hours, percentages, tokens, or a bare number. A language whose names already say what is counted (English) writes no count word.
  */
-export type Kind = "tasks" | "times" | "prs" | "conversations" | "people" | "questions" | "plain" | "percent" | "hours" | "tokens";
+export type Kind = "tasks" | "times" | "prs" | "conversations" | "people" | "questions" | "plain" | "percent" | "hours" | "tokens" | "money";
 const COUNT_WORD = { tasks: "unit.tasks", times: "unit.times", prs: "unit.prs", conversations: "unit.conversations", people: "unit.people", questions: "unit.questions" } as const;
 
 const locale = () => i18n.resolvedLanguage ?? i18n.language ?? "en";
@@ -61,6 +61,12 @@ const scaleOf = tokenStep;
  */
 const hourValue = (hours: number) => { const tenth = Math.round(hours * 10) / 10; return tenth >= 10 ? whole(hours) : fixed(tenth, 1); };
 
+/** Dollars at public prices: cents under ten, one place under a hundred, whole from there, by the value as it rounds. */
+const moneyText = (value: number) => {
+  const places = Math.round(value * 100) / 100 < 10 ? 2 : Math.round(value * 10) / 10 < 100 ? 1 : 0;
+  return `$${fixed(value, places)}`;
+};
+
 export function parts(kind: Kind, value: number): Parts {
   switch (kind) {
     case "tasks": case "times": case "prs": case "conversations": case "people": case "questions":
@@ -68,6 +74,7 @@ export function parts(kind: Kind, value: number): Parts {
     case "percent": return shareParts(value);
     case "plain": return { value: whole(value), unit: "" };
     case "hours": return { value: hourValue(value / HOUR), unit: word("unit.hours") };
+    case "money": return { value: moneyText(value), unit: "" };
     case "tokens": {
       const { value: number, unit } = tokenParts(value);
       return unit ? { value: number, unit, tight: true } : { value: whole(value), unit: "" };
@@ -116,6 +123,7 @@ export function waitDuration(ms: number): string {
 function gapValue(kind: Kind, gap: number, larger: number): string {
   // Like tokens, the gap has the places of the larger value (160時間, −1), not of its own size.
   if (kind === "hours") return Math.round(larger / HOUR * 10) / 10 >= 10 ? whole(gap / HOUR) : fixed(gap / HOUR, 1);
+  if (kind === "money") return moneyText(gap);
   if (kind !== "tokens") return whole(gap);
   const scale = scaleOf(larger);
   // The gap has the places its value has (9.9B, +2.0B), so the two read alike.

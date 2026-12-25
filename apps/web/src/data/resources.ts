@@ -1,3 +1,4 @@
+import type { AnalysisCompareView } from "@alpacawork/contract/analysis-compare";
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { agentLimitsResponseSchema } from "@alpacawork/contract/agent-limits";
 import { analysisCodecsModule } from "@/features/analysis/codecs-lazy";
@@ -48,10 +49,10 @@ export const readAgentLimits = (fresh: boolean, signal?: AbortSignal) =>
   api.readWithin(fresh ? "limits?fresh=true" : "limits", agentLimitsResponseSchema, AGENT_CHECK_READ_MS, signal);
 
 /** Query text and paged reads shared by every analysis projection: one key shape, one cursor encoding. */
-type AnalysisViewName = "tasks" | "usage" | "turns" | "list";
-const analysisQuery = (input: Record<string, string | null | undefined>) => {
+type AnalysisViewName = "tasks" | "usage" | "turns" | "list" | "compare" | "change-results";
+const analysisQuery = (input: Record<string, string | readonly string[] | null | undefined>) => {
   const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(input)) if (value !== null && value !== undefined && value !== "") query.set(key, value);
+  for (const [key, value] of Object.entries(input)) for (const each of typeof value === "string" ? [value] : value ?? []) if (each) query.append(key, each);
   return query.toString();
 };
 const analysisInfinite = <T,>(root: string, name: AnalysisViewName, query: string,
@@ -64,6 +65,18 @@ const analysisInfinite = <T,>(root: string, name: AnalysisViewName, query: strin
   placeholderData: keepPreviousData,
   staleTime: Infinity,
 });
+
+/** The next page of a comparison: of its rows or, with one row chosen, of what that row's detail lists. */
+function compareCursor({ cursor, detail }: AnalysisCompareView) {
+  if (cursor || !detail) return cursor;
+  switch (detail.by) {
+    case "model": return detail.work.cursor;
+    case "reviewer": return detail.recheckedNg.cursor;
+    case "check": return detail.notes.cursor;
+    case "rule": return detail.unused.cursor;
+    case "skill": return null;
+  }
+}
 
 export const agentProfilesKey = ['agent-profiles'] as const;
 export const changeHistoryKey = ['change-history'] as const;
@@ -152,7 +165,7 @@ export const resources = {
    * `applyReadEvidence` marks stale entries invalidated so returning or switching views refetches immediately, while an
    * active analysis screen refreshes only its visible layers through the live controller (live.tsx).
    */
-  analysisView: <T,>(root: string, name: "tasks" | "usage" | "turns", input: Record<string, string | null>) => {
+  analysisView: <T,>(root: string, name: "tasks" | "usage" | "turns" | "compare", input: Record<string, string | null>) => {
     // The key holds what is asked as the request says it (one string), as every read's key holds only plain values.
     const query = analysisQuery(input);
     return queryOptions({
@@ -198,12 +211,6 @@ export const resources = {
     return analysisInfinite(root, "list", query,
       () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.list.drilldown), page => page.cursor ?? undefined);
   },
-  /** The check list with its first NG, regression, repetition order (`analysis tasks --view process`), cursor-paged. */
-  analysisProcess: (root: string, input: Record<string, string | null>) => {
-    const query = analysisQuery({ ...input, view: "process" });
-    return analysisInfinite(root, "tasks", query,
-      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.tasks.process), page => page.checks.cursor ?? undefined);
-  },
   /** Check detail with cursor-paged artifact comparisons. */
   analysisCheck: (root: string, input: Record<string, string | null>) => {
     const query = analysisQuery({ ...input, view: "check" });
@@ -216,21 +223,22 @@ export const resources = {
     return analysisInfinite(root, "usage", query,
       () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.usage.dimensions), page => page.cursor ?? undefined);
   },
-  /** When what Runs ran under changed (`analysis condition-changes`), for what it is asked, kept as the face's are. */
-  analysisConditionChanges: (root: string, input: Record<string, string | null>) => {
-    const query = analysisQuery(input);
-    return queryOptions({
-      queryKey: ['analysis-view', root, 'condition-changes', query] as const,
-      queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey,
-        () => api.request(
-          `${commandRoute('analysis/condition-changes')}?${queryKey[3]}`,
-          analysisCodecsModule.load().then(mod => mod.analysisSchemas.conditionChanges),
-          signal,
-        )),
-      placeholderData: keepPreviousData,
-      staleTime: Infinity,
-    });
-  },
+  /** Accepted work grouped by one thing that can be chosen (`analysis compare`), cursor-paged. */
+  analysisCompare: (root: string, input: Record<string, string | null | undefined>) =>
+    analysisInfinite(root, "compare", analysisQuery(input),
+      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.compare.rows), compareCursor),
+  /** The results before and after each change of a setting (`analysis change-results`), cursor-paged. */
+  analysisChangeResults: (root: string, input: Record<string, string | readonly string[] | null | undefined>) =>
+    analysisInfinite(root, "change-results", analysisQuery(input),
+      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.changeResults.list), page => page.cursor ?? undefined),
+  /** Which settings changed when, without their results (`analysis change-results --view dates`), cursor-paged. */
+  analysisChangeDates: (root: string, input: Record<string, string | readonly string[] | null | undefined>) =>
+    analysisInfinite(root, "change-results", analysisQuery({ ...input, view: "dates" }),
+      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.changeResults.dates), page => page.cursor ?? undefined),
+  /** One change of a setting, what it changed and the work counted on each side of it. */
+  analysisChangeResult: (root: string, input: Record<string, string | null | undefined>) =>
+    analysisInfinite(root, "change-results", analysisQuery(input),
+      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.changeResults.detail), page => page.cursor ?? undefined),
   personalSettings: (root: string) => queryOptions({
     queryKey: ["person-settings", root] as const,
     queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, () => api.request(`${commandRoute("settings/get")}?own=true`, personalSettingsResponseSchema, signal)),

@@ -5,7 +5,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync } from 'node:sqlite';
 import { checklistId, modelRuleKeySchema, modelWorkOrderStages, policyKey, requestModelPickSchema,
-  type ModelRuleKey, type ModelRuleVersion, type RequestModelPick } from '@alpacawork/contract';
+  type ModelRuleKey, type ModelRuleVersion } from '@alpacawork/contract';
 import { isRunEnded, type RunConditions, type RunState } from '@alpacawork/contract/run';
 import type { SettingEdit } from '@alpacawork/contract/change-results';
 import { TALLY_VERSION } from '../agents/adapters/tally.js';
@@ -17,6 +17,7 @@ import { inProjects, projectChain, projectValues, type Projects } from '../contr
 import { PERSONAL_SKILL_FOLDERS } from '../installation/agent-skill-links.js';
 import type { FactLaunch, TaskNode, Unit } from './facts.js';
 import { iso } from './rules.js';
+import { candidatesOf, chosenForRequest, type Candidate } from './request-candidates.js';
 import { mergePeriods, versionAt, type SettingKindRules, type SettingPoint, type SettingSpan, type SettingTimeline,
   type Case, type Wanted } from './change-results.js';
 
@@ -569,21 +570,6 @@ function modelSettings(read: SettingRead, versions: readonly ModelRuleVersion[])
   });
 }
 
-type Candidate = RequestModelPick['candidates'][number];
-/** Sources that name an AI for this one request, ahead of any rule. */
-const CHOSEN: ReadonlySet<string> = new Set(['request', 'placement', 'request_policy', 'placement_policy', 'selected']);
-
-/** The candidates whose launch a Run's matches, the most exact ones. */
-function candidatesOf(run: { agent: string; values: Record<string, unknown> }, candidates: readonly Candidate[]) {
-  const matched = candidates.flatMap(candidate => {
-    const values = Object.entries(candidate.effective).filter(([, value]) => value !== null);
-    return candidate.agent === run.agent && values.every(([key, value]) => isDeepStrictEqual(run.values[key], value))
-      ? [{ candidate, exact: values.length }] : [];
-  });
-  const most = Math.max(...matched.map(each => each.exact));
-  return matched.filter(each => each.exact === most).map(each => each.candidate);
-}
-
 /** The rows of each request, in the order the query gave them. */
 function byRequest<T extends Record<string, unknown>>(rows: readonly T[]) {
   const found = new Map<string, T[]>();
@@ -657,7 +643,7 @@ const modelRules: SettingSource = {
             const expected = versionAt(timeline, began).version;
             const classify = (candidate: Candidate): Case['version'] => {
               if (candidate.version !== null && String(candidate.version) === expected) return { state: 'known', id: expected };
-              if (CHOSEN.has(candidate.source) || candidate.named) return { state: 'bypassed' };
+              if (chosenForRequest(candidate)) return { state: 'bypassed' };
               const rule = candidate.version === null ? undefined : byVersion.get(candidate.version)?.key;
               const stage = rule ? stages.indexOf(stageOf(rule)) : stages.length;
               const nearer = rule ? places.indexOf(rule.project) - places.indexOf(timeline.key.project) : 0;

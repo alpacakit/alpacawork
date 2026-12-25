@@ -112,7 +112,13 @@ The screen and these read commands use the same counts. A person or the coordina
 | `alpacawork analysis findings --task <task>` | Places in that timeline worth a look, each by a rule with its threshold and evidence |
 | `alpacawork analysis at --task <task> --at <ISO>` | The situation at one instant: states, Runs and their steps, the queue, open questions, recent history, and the Task's values then (as `task values --at` reads them; null with `valuesReason` when not known) |
 | `alpacawork analysis condition-changes --period 28d` | When what Runs ran under changed (version, skills, instruction files) |
-| `alpacawork analysis change-results --period 7d` | Each change of a policy, check, automation, skill or model rule, with the results before and after it |
+| `alpacawork analysis compare --by model --period 28d` | Accepted tasks compared by the model that made them: share accepted without a correction, cost, and whether the difference from the most used model is beyond chance. `--by reviewer`, `skill`, `check` and `rule` compare the reviewing model, a skill used or not, each check, and each model rule |
+| `alpacawork analysis compare --by check --key <K ID>` | One of those rows with its details; `--size`, `--folder`, `--check`, `--model`, `--skill` and `--since` hold the other conditions still |
+| `alpacawork analysis compare --view choices --period 28d` | What each of those conditions can be set to in the period, with the accepted tasks each holds |
+| `alpacawork analysis tasks --view cost --period 28d` | What the accepted tasks cost at public prices, by day and by owner, member and review |
+| `alpacawork analysis usage --view cost --period 28d` | What every launch cost at public prices, by model, role and week |
+| `alpacawork analysis change-results --period 7d` | Each change of a policy, check, automation, skill or model rule, with the results before and after it. `--kind` and `--target` narrow it to one setting, and `--state` to those whose results are still coming in (`waiting`), are compared (`compared`), are too few (`too-few`) or have no other side (`not-comparable`) |
+| `alpacawork analysis change-results --period 7d --view dates` | Only which setting changed when, without the results |
 | `alpacawork analysis change-results --change <id>` | One of those changes: what was edited and the cases behind its counts |
 
 Periods are `today`, `7d`, `28d` and `all`. Use `--end YYYY-MM-DD` to move the first three periods.

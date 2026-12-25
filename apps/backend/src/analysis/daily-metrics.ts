@@ -7,10 +7,12 @@ export const average = (total: number, tasks: number) => ({ total, perTask: perA
 
 const WEEK = 7;
 
-/** Bounds for both selected periods and the days needed by the first rolling window. */
+/** The seven days before the period's last seven. */
+export const weekBefore = ({ to }: AnalysisDays): AnalysisDays => ({ from: addAnalysisDays(to, 1 - 2 * WEEK), to: addAnalysisDays(to, -WEEK) });
+
+/** Bounds for both selected periods, the days needed by the first rolling window and the week before the last. */
 export function metricsStart({ period, previous }: AnalysisHead) {
-  const window = addAnalysisDays(period.from, 1 - WEEK);
-  return previous && previous.from < window ? previous.from : window;
+  return [addAnalysisDays(period.from, 1 - WEEK), weekBefore(period).from, ...previous ? [previous.from] : []].sort()[0]!;
 }
 
 /** A civil-day window includes empty days. Only an empty denominator has no ratio. */

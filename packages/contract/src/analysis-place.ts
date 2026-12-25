@@ -48,7 +48,12 @@ export const analysisValuesForSet = (set: AnalysisSet) =>
  */
 export const analysisRecordStart = (head: { firstDay: string | null; today: string }) => head.firstDay ?? head.today;
 
-export const ANALYSIS_CHECK_ORDERS = ['firstNg', 'regressed', 'repeated'] as const;
+/** How big a piece of work was, told by the number of its checks: up to 5, 6 to 14, 15 or more. */
+export const ANALYSIS_WORK_SIZES = ['small', 'medium', 'large'] as const;
+export type AnalysisWorkSize = typeof ANALYSIS_WORK_SIZES[number];
+
+/** Which NG of a check are meant: the first verdict, one after an OK, or the second and later. */
+export const ANALYSIS_CHECK_METRICS = ['firstNg', 'regressed', 'repeated'] as const;
 export const ANALYSIS_DIMENSION_AXES = ['model', 'skill', 'effort', 'agent', 'tool', 'mcp'] as const;
 export const ANALYSIS_DRILL_SOURCES = [
   'multipleSendBacks', 'checkNg', 'multipleRevisions', 'runFailures',
