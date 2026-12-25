@@ -92,7 +92,7 @@ export type LineEffect = {
   /** The same in one word, which reads as what `by` did. */
   did: string;
   tone: "added" | "removed" | "changed" | "plain";
-  /** The change that makes it so. */
+  /** The change that makes it so; of several, an automation's, as those come unasked. */
   by: HistoryEntry;
 };
 
@@ -109,14 +109,15 @@ export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "ent
     return { text, did: text, tone: "plain", by: entry };
   }
   // What a line's day came to: gone at its end, else new if it began that day.
-  const said = (text: string, tone: LineEffect["tone"], by = entry, did = text): LineEffect => ({ text, did, tone, by });
-  if (entry.action === "removed") return said(t("line.removed"), "removed");
+  const changer = entries.find(({ action, madeBy }) => madeBy && action === entry.action) ?? entry;
+  const said = (text: string, tone: LineEffect["tone"], by = changer, did = text): LineEffect => ({ text, did, tone, by });
+  if (entry.action === "removed") return said(t("line.removed"), "removed", entry);
   const created = entries.find(({ action }) => action === "created");
   if (created) return said(t("line.added"), "added", created);
   if (entry.action !== "updated") return said(actionLabel(t, entry.action), "changed");
   const fields = [...new Set(entries.flatMap(({ check }) => check?.fields ?? []))];
-  if (fields.length > 0) return said(t("line.fieldChanged", { field: fields.length === 1 ? fieldLabel(t, fields[0]!) : t("line.conditions") }), "changed", entry, t("line.changed"));
-  return said(files !== null && files > 1 ? t("live.files", { count: files }) : t("line.changed"), "changed", entry, t("line.changed"));
+  if (fields.length > 0) return said(t("line.fieldChanged", { field: fields.length === 1 ? fieldLabel(t, fields[0]!) : t("line.conditions") }), "changed", changer, t("line.changed"));
+  return said(files !== null && files > 1 ? t("live.files", { count: files }) : t("line.changed"), "changed", changer, t("line.changed"));
 }
 
 /** The word beside a line's mark: the folder a check is in, else the kind of thing it is. */
@@ -303,15 +304,15 @@ function makerOf({ madeBy, task, taskTitle, actor, target }: HistoryEntry, { inT
 }
 
 /**
- * Everyone behind a line, each once. The one it names comes first: an automation, as its changes come unasked, or else
- * the maker of what the line says was done.
+ * Everyone behind a line, each once: the maker of `by`, the change the line tells of, then the others. Nobody where that
+ * maker goes without saying in the list, as another's name would then stand for its deed.
  */
-export function lineMakers(line: Pick<HistoryLine, "entries">, by: HistoryEntry, listedFor: ListedFor): LineMaker[] {
-  const makers = new Map([by, ...line.entries].flatMap((entry) => {
+export function lineMakers(entries: readonly HistoryEntry[], by: HistoryEntry, listedFor: ListedFor): LineMaker[] {
+  if (!makerOf(by, listedFor)) return [];
+  return [...new Map([by, ...entries].flatMap((entry) => {
     const maker = makerOf(entry, listedFor);
     return maker ? [[`${maker.by} ${maker.id}`, maker] as const] : [];
-  }));
-  return [...makers.values()].sort((a, b) => Number(b.by === "automation") - Number(a.by === "automation"));
+  })).values()];
 }
 
 /** A person, an AI or alpacawork itself: on its own, or as the maker in the sentence "line.told". */

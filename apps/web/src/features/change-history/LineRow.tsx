@@ -31,7 +31,7 @@ export function EffectWords({ line, changing, className }: { line: HistoryLine; 
 
 const ACTOR_ICON: Partial<Record<string, IconName>> = { system: "settings", deploy: "settings", human: "human", coordinator: "human" };
 
-/** The first of a line's makers, and how many more there are. */
+/** The first of a line's makers, and how many more there are, with the automations' figure where one is among them. */
 function Makers({ makers: [first, ...others] }: { makers: readonly [LineMaker, ...LineMaker[]] }) {
   const { t } = useTranslation("changes");
   const icon = first.by === "automation" ? "play" : first.by === "actor" ? ACTOR_ICON[first.id ?? ""] : undefined;
@@ -41,7 +41,10 @@ function Makers({ makers: [first, ...others] }: { makers: readonly [LineMaker, .
     <span dir="auto" className="truncate">
       {first.by === "automation" ? first.name : first.by === "task" ? first.title : formatActor(first.id, t, "maker")}
     </span>
-    {others.length > 0 && <span className="flex-none">{t("maker.more", { others: others.length })}</span>}
+    {others.length > 0 && <>
+      {others.some(({ by }) => by === "automation") && <Icon name="play" className="size-3 flex-none self-center" />}
+      <span className="flex-none">{t("maker.more", { others: others.length })}</span>
+    </>}
   </span>;
 }
 
@@ -61,7 +64,7 @@ export function LineRow({ line, changing = false, dated = false, own = false, in
   const { t, i18n } = useTranslation("changes");
   const projectNames = useProjectNames();
   const { entry, at } = line, { kind } = entry.target, unread = isUnread(line), { did, tone, by } = lineEffect(t, line);
-  const [first, ...others] = own ? [] : lineMakers(line, by, { inTask, inAutomation });
+  const [first, ...others] = own ? [] : lineMakers(line.entries, changing ? entry : by, { inTask, inAutomation });
   const who = first && <Makers makers={[first, ...others]} />;
   const what = <span data-change-effect className={cn("min-w-0 truncate", kind !== "git" && "flex-none", unread && EFFECT_INK[tone])}>{did}</span>;
   return <button

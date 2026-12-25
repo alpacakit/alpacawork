@@ -98,6 +98,15 @@ test("a line says who or what did it, and leaves out the task or automation whos
   const target = { kind: "file" as const, id: "/a/AGENTS.md" };
   expect(said([makeEntry({ seq: 9, at, target, actor: null }), makeEntry({ seq: 8, at, target, ...tidy }), makeEntry({ seq: 7, at, target, ...tidy, madeBy })], { group: 1 }))
     .toEqual(["Changed by Nightly reviewand 2 more"]);
+  // Whoever is named did what the line says: added, removed, or changing it now.
+  const other = { actor: "run", task: "T2", taskTitle: "Sweep" };
+  const changed = makeEntry({ seq: 9, at, target: check, ...other, madeBy }), created = makeEntry({ seq: 8, at, target: check, action: "created", ...tidy });
+  expect(said([changed, created], { group: 1 })).toEqual(["Added by T1Tidy upand 1 more"]);
+  expect(said([changed, created], { group: 1, inTask: "T1" })).toEqual(["Added"]);
+  expect(said([makeEntry({ seq: 10, at, target: check, action: "removed", ...tidy }), changed], { group: 1 })).toEqual(["Removed by T1Tidy upand 1 more"]);
+  const now = Date.now();
+  expect(said([makeEntry({ seq: 12, at: now, target, ...tidy }), makeEntry({ seq: 11, at: now - 1, target, ...other, madeBy })], { group: 1 }))
+    .toEqual(["T1Tidy upand 1 moreChanging"]);
 });
 
 describe("change history URL place rules", () => {
