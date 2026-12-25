@@ -38,7 +38,7 @@ export function SendBackDetails({ project, span, open }: AnalysisDetailProps) {
         </Fragment>)}
       </MetricTrend>
       <MetricTrend name="tokens" head={head} daily={daily} open={open} selection={{ source: "acceptance", facet: "tokens" }} kind="tokens"
-        series={(["first", "later"] as const).map(part => ({ name: metric(`${part}Tokens`), color: colors[part], total: tokens[part].total,
+        series={(["first", "later"] as const).map(part => ({ name: metric(`${part}Tokens`), color: { first: colors.part1, later: colors.part2 }[part], total: tokens[part].total,
           values: daily.map(day => day.tokens[part].perTask ?? 0), label: tokens[part].perTask === null ? "—" : format("tokens", tokens[part].perTask) }))}
         lines={[{ scale: "tokens", lines: [{ name: metric("rolling7"), values: daily.map(day => day.rolling7.tokensPerTask.value), format: value => format("tokens", value) }] }]} />
     </>;

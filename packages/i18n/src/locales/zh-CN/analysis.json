@@ -78,6 +78,7 @@
     "openDay": "打开 {{day}} 的变更"
   },
   "chart": {
+    "partial": "进行中",
     "binLabel": "{{day}} · {{name}} {{value}}",
     "keys": "左右方向键切换列，Enter 打开该列的任务列表"
   },

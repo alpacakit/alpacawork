@@ -703,7 +703,7 @@ const banded = (bins: Bin[], span: Days) => bins.some(bin => !lit(bin, span));
  * right. Charts of one row stand on each other, each on its own scale; those that `follow` the first leave it the
  * marks of the changes and the keys.
  */
-function Frame({ row, scale, lines, height, follow, children }: { row: number; scale: string; lines: { label: string; color?: string }[]; height: string; follow?: boolean; children: ReactNode }) {
+function Frame({ row, scale, lines, height, follow, amounts, children }: { row: number; scale: string; /** Amounts stand over the bars: room for one over the top. */ amounts?: boolean; lines: { label: string; color?: string }[]; height: string; follow?: boolean; children: ReactNode }) {
   const group = useGroup(), all = useContext(MarksContext);
   const marks = row === 0 && !follow ? all : undefined;
   const { t } = useTranslation("analysis");
@@ -721,13 +721,13 @@ function Frame({ row, scale, lines, height, follow, children }: { row: number; s
   };
   return <>{row === 0 && !follow && <MarkStrip />}<div data-chart-row={row} {...keys} className={cn("rounded-mark", follow && "mt-3")}>
     <div aria-hidden className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-soft">
-      <span className="whitespace-nowrap">{scale}</span>
+      <span className={cn("whitespace-nowrap", amounts && "relative top-4")}>{scale}</span>
       {(marks || lines.length > 0) && <span className="ms-auto flex flex-wrap justify-end gap-x-3">
         {marks && <span className="flex items-baseline"><TextMark className="me-1.5"><MarkDiamond className="size-2" /></TextMark>{t(marks === "failed" ? "change.failed" : "change.legend")}</span>}
         {lines.map(({ label, color }, index) => <span key={index} className="flex items-baseline"><LineMark color={color} />{label}</span>)}
       </span>}
     </div>
-    <div className={cn("relative", height)}>
+    <div className={cn("relative", amounts && "mt-4", height)}>
       <i aria-hidden className="pointer-events-none absolute inset-x-0 top-0 border-t border-line" />
       <i aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-line" />
       {!group.narrow && group.stacked && <Columns layer="back" />}
@@ -796,6 +796,18 @@ function Bins({ row, uncounted, drawn }: { row: number; uncounted?: (at: number)
   </div>;
 }
 
+/** Each bin's amount over its bar where the bins have room, and that a day still going on is not whole. */
+function Amounts({ row, shares }: { row: number; shares: number[] }) {
+  const group = useGroup();
+  const { t } = useTranslation("analysis");
+  return <div aria-hidden className="pointer-events-none absolute inset-0 grid auto-cols-[minmax(0,1fr)] grid-flow-col text-center text-xs whitespace-nowrap tabular-nums">
+    {group.bins.map((bin, at) => <span key={bin.from} className="relative min-w-0">
+      {shares[at]! > 0 && <span style={{ bottom: `${shares[at]! * 100}%` }} className="absolute inset-x-0 text-muted">{group.rows[row]?.total(at)}</span>}
+      {!bin.complete && shares[at]! < 0.8 && <span className="absolute inset-x-0 top-0.5 text-soft">{t("chart.partial")}</span>}
+    </span>)}
+  </div>;
+}
+
 /** A line over the bars: its values (null bins break the line), scale, colour and optional faint points. */
 export type Overlay = { values: (number | null)[]; top: number; label: string; color?: string; faint?: (at: number) => boolean };
 
@@ -807,13 +819,14 @@ export type Tone = "turn" | "working" | "muted";
 function useDensity() {
   const group = useGroup();
   const box = useRef<HTMLDivElement>(null);
-  const density = useWidthBucket<"thin" | "mid" | "points">(
+  const density = useWidthBucket<"thin" | "mid" | "points" | "roomy">(
     box,
     (width) => {
       // Before clientWidth is measured, start dense records directly in "thin" to avoid mounting per-part bars only to
       // replace them on the first layout pass.
       const effective = width || (group.narrow ? 360 : 840);
       const perBin = effective / Math.max(1, group.bins.length);
+      if (width > 0 && perBin >= ROOMY_BIN_PX) return "roomy";
       if (width > 0 && perBin >= 12) return "points";
       if (perBin < 4) return "thin";
       return "mid";
@@ -845,7 +858,7 @@ export function LineChart({ row, height, scale, lines, follow }: { row: number; 
   const { box, density } = useDensity();
   return <div ref={box}><Frame row={row} scale={scale} lines={lines} height={height} follow={follow}>
     <Bins row={row} drawn={[]} />
-    {lines.map((line, index) => <Line key={index} {...line} points={density === "points"} />)}
+    {lines.map((line, index) => <Line key={index} {...line} points={density === "points" || density === "roomy"} />)}
   </Frame></div>;
 }
 
@@ -865,7 +878,7 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
   const group = useGroup();
   const { box, density } = useDensity();
   const overlays = linesOf(overlay);
-  const thin = density === "thin";
+  const thin = density === "thin", roomy = density === "roomy" && !proportional;
   // A bin over the scale's top (one outside the chosen span: the top is the span's) stands to the top, its parts in
   // their shares of it, and is cut there with a small break across it.
   const bars = (at: number) => {
@@ -904,9 +917,10 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
     return stacked ? <span style={{ height: whole, gap }}
       className={cn("flex flex-none origin-bottom flex-col-reverse overflow-hidden", grow && "animate-bar")}>{parts}</span> : parts;
   };
-  return <div ref={box}><Frame row={row} scale={scale.label} lines={overlays} height={height} follow={follow}>
+  return <div ref={box}><Frame row={row} scale={scale.label} lines={overlays} height={height} follow={follow} amounts={roomy}>
     <Bins row={row} uncounted={uncounted} drawn={group.bins.map((_, at) => bars(at))} />
-    {overlays.map((line, index) => <Line key={index} {...line} points={density === "points"} />)}
+    {roomy && <Amounts row={row} shares={group.bins.map((_, at) => uncounted?.(at) ? 0 : Math.min(1, values(at).reduce((sum, [, value]) => sum + Math.max(0, value), 0) / scale.top))} />}
+    {overlays.map((line, index) => <Line key={index} {...line} points={density === "points" || density === "roomy"} />)}
   </Frame></div>;
 }
 
@@ -989,7 +1003,9 @@ export function useLineLabel() {
       : inUnit(numberText(Math.round(top * 100) / 100), unitOf(kind));
 }
 
-type DayAxisLayout = { named: ReadonlySet<number>; atEnd: ReadonlySet<number> };
+/** From how many pixels a bin has room for its day's name under it and its amount over its bar. */
+const ROOMY_BIN_PX = 44;
+type DayAxisLayout = { centred: boolean; named: ReadonlySet<number>; atEnd: ReadonlySet<number> };
 
 function sameNumberSet(a: ReadonlySet<number>, b: ReadonlySet<number>): boolean {
   if (a.size !== b.size) return false;
@@ -998,18 +1014,19 @@ function sameNumberSet(a: ReadonlySet<number>, b: ReadonlySet<number>): boolean 
 }
 
 const sameDayAxisLayout = (a: DayAxisLayout, b: DayAxisLayout) =>
-  sameNumberSet(a.named, b.named) && sameNumberSet(a.atEnd, b.atEnd);
+  a.centred === b.centred && sameNumberSet(a.named, b.named) && sameNumberSet(a.atEnd, b.atEnd);
 
 /** The days under a chart: as many names as its width holds. */
 export function DayAxis() {
   const group = useGroup();
   const { bins, bucket } = group;
-  const wide = bucket !== "day";
   const box = useRef<HTMLDivElement>(null);
-  const { named, atEnd } = useWidthBucket<DayAxisLayout>(
+  const { centred, named, atEnd } = useWidthBucket<DayAxisLayout>(
     box,
     (width) => {
       const room = width || bins.length * 68;
+      // Weeks and months, and days with room for every name, are named under their middle.
+      const wide = bucket !== "day" || room / bins.length >= ROOMY_BIN_PX;
       const shown = axisLabels(bins.length, wide, at => wide || weekday(bins[at]!.from) === 0, room);
       // A day's name that would run past the axis's end is drawn ending at it.
       const nextNamed = new Set<number>();
@@ -1018,14 +1035,14 @@ export function DayAxis() {
         nextNamed.add(at);
         if (!wide && at > 0 && (at + 1) * room / bins.length > room - 34) nextAtEnd.add(at);
       }
-      return { named: nextNamed, atEnd: nextAtEnd };
+      return { centred: wide, named: nextNamed, atEnd: nextAtEnd };
     },
     { source: "client", equal: sameDayAxisLayout },
   );
   const name = (bin: Bin) => bucket === "month" ? monthLabel(bin.from) : dayLabel(bin.from);
   return <div ref={box} aria-hidden className="mt-1.5 grid h-4.5 auto-cols-[minmax(0,1fr)] grid-flow-col">
     {bins.map((bin, at) => <span key={bin.from} className={cn("overflow-visible text-xs whitespace-nowrap text-soft",
-      wide ? "w-full text-center" : atEnd.has(at) ? "flex w-full justify-end" : "w-0")}>
+      centred ? "w-full text-center" : atEnd.has(at) ? "flex w-full justify-end" : "w-0")}>
       {named.has(at) ? name(bin) : ""}</span>)}
   </div>;
 }

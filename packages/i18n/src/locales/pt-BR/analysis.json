@@ -88,6 +88,7 @@
     "openDay": "Abrir as mudanças de {{day}}"
   },
   "chart": {
+    "partial": "parcial",
     "binLabel": "{{day}} · {{name}} {{value}}",
     "keys": "As setas para a esquerda e a direita mudam de coluna; Enter mostra as tarefas dela"
   },

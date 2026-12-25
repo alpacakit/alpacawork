@@ -83,6 +83,7 @@
     "openDay": "Open the changes of {{day}}"
   },
   "chart": {
+    "partial": "so far",
     "binLabel": "{{day}} · {{name}} {{value}}",
     "keys": "Left and right arrow keys move between columns; Enter lists their tasks"
   },

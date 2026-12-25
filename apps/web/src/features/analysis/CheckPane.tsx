@@ -179,6 +179,6 @@ function Weeks({ weeks }: { weeks: AnalysisCompareRow<"check">["weeks"] }) {
   return <ol aria-label={t("issues.weeks")} className={cn("grid min-w-0 flex-1 auto-cols-[minmax(0,3.5rem)] grid-flow-col justify-end gap-x-1.5 text-center text-xs", shown.length > 5 && "basis-full")}>{shown.map(week => <li key={week.from}
     data-tip-tap="" {...tip(`${spanLabel(week.from, week.to)}  ${shareText(week.firstNg, week.judged)} ${week.firstNg}/${week.judged}`)}>
     <b className="block font-medium">{shareText(week.firstNg, week.judged)}</b>
-    <span className="flex h-12 items-end border-b border-line"><i style={{ height: `${week.judged ? week.firstNg / week.judged * 100 : 0}%` }} className="block w-full rounded-t-mark bg-turn" /></span>
+    <span className="flex h-12 items-end border-b border-line"><i style={{ height: `${week.judged ? week.firstNg / week.judged * 100 : 0}%` }} className="block w-full rounded-t-mark bg-series-1" /></span>
     <span className="block truncate pt-0.5 text-soft">{dayLabel(week.from)}</span></li>)}</ol>;
 }

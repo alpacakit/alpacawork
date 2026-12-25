@@ -8,7 +8,7 @@ import { tokenStep } from "@/domain/tokens";
 import { cn } from "@/lib/utils";
 import { watchCut } from "@/lib/words-cut";
 import type { Head } from "./contract";
-import { format, type Kind } from "./format";
+import { format, unitOf, type Kind } from "./format";
 import { LINE, MarkRoom, OpenMark, PRESS_ROW } from "./parts";
 import type { DrilldownSelection, ListPlace } from "./place";
 import { BarChart, ChartGroup, ChartMarks, DayAxis, LineChart, Parts, Row, lineTop, useLineLabel, useScale, type DayList, type LineScale, type RowSay, type SettingMarks } from "./rows";
@@ -98,7 +98,8 @@ export type LineGroup = { scale: LineScale; top?: number; lines: ChartLine[] };
 
 export const colors = {
   good: "bg-done", choice: "bg-answered", change: "bg-reworked", stopped: "bg-stopped-part",
-  first: "bg-turn", later: "bg-answered", muted: "bg-soft",
+  /** One amount; the two or three fixed parts of one whole; the time that waits for you. */
+  total: "bg-series-1", part1: "bg-step-2", part2: "bg-step-4", part3: "bg-step-6", you: "bg-turn", unknown: "bg-series-other",
 } as const;
 
 const dayDrill = (drill: DrilldownSelection, from: string, to: string): DayList => ({ drill, from, to });
@@ -119,7 +120,7 @@ export function MetricTrend({ name, head, daily, series, lines = [], kind = "pla
   const peak = daily.reduce((max, _, at) => Math.max(max, total(at)), 0);
   const tokenScale = kind === "tokens" ? tokenStep(peak) : null;
   const scale = useScale(peak, tokenScale?.at ?? (kind === "hours" ? 3_600_000 : 1),
-    tokenScale?.unit ?? (kind === "hours" ? t("unit.hours") : ""), kind !== "hours" && !tokenScale);
+    tokenScale?.unit ?? (kind === "plain" || kind === "money" || kind === "percent" || kind === "tokens" ? "" : unitOf(kind)), kind !== "hours" && !tokenScale);
   const written = (line: ChartLine, value: number | null | undefined) => value === null || value === undefined ? "—" : line.format(value);
   const all = lines.flatMap(group => group.lines);
   const said = series.length ? all : all.slice(1);
@@ -157,12 +158,12 @@ export function MetricTrend({ name, head, daily, series, lines = [], kind = "pla
 }
 
 /** Amounts side by side as bars on one scale, each with its number; one with tasks opens them. */
-export function BarList({ items }: { items: { key: string; label: ReactNode; value: number; text: ReactNode; open?: () => void }[] }) {
+export function BarList({ items }: { items: { key: string; label: ReactNode; value: number; text: ReactNode; color?: string; open?: () => void }[] }) {
   const most = Math.max(...items.map(item => item.value), 0) || 1;
-  return <ul className="grid grid-cols-[fit-content(45%)_minmax(3rem,1fr)_auto] text-sm @max-[36rem]/analysis:grid-cols-[minmax(0,2fr)_minmax(3rem,3fr)_auto]">{items.map(({ key, label, value, text, open }) => {
+  return <ul className="grid grid-cols-[fit-content(45%)_minmax(3rem,1fr)_auto] text-sm @max-[36rem]/analysis:grid-cols-[minmax(0,2fr)_minmax(3rem,3fr)_auto]">{items.map(({ key, label, value, text, color, open }) => {
     const cells = <>
       <span className="text-muted [overflow-wrap:anywhere] [word-break:auto-phrase]">{label}</span>
-      <span className="h-2.5"><i style={{ width: `${value / most * 100}%` }} className="block h-full rounded-e-mark bg-turn" /></span>
+      <span className="h-2.5"><i style={{ width: `${value / most * 100}%` }} className={cn("block h-full rounded-e-mark", color ?? colors.total)} /></span>
       <span className="inline-flex items-baseline justify-end gap-0.5 text-end font-medium whitespace-nowrap tabular-nums">{text}{open ? <OpenMark /> : <MarkRoom />}</span>
     </>;
     const row = cn("col-span-full grid grid-cols-subgrid items-center gap-x-3", LINE);

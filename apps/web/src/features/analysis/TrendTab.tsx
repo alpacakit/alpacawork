@@ -33,7 +33,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
     ({ name: metric(name), color, total, values: daily.map(read), selection: accepted(facet) });
   const { sendBacks, questions, recommendations } = rework;
   const spent = cost.counts.value;
-  const roleNames = ["owner", "worker", "reviewer"] as const, roleColors = [colors.first, colors.later, colors.good];
+  const roleNames = ["owner", "worker", "reviewer"] as const, roleColors = [colors.part1, colors.part2, colors.part3];
   const roles = roleNames.map((role, at): ChartSeries => {
     const total = spent.roles[role], all = spent.roles.owner + spent.roles.worker + spent.roles.reviewer;
     return { name: t(`compare.role.${role}`), color: roleColors[at]!, total,
@@ -46,7 +46,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
     {head.firstDay === null && <p className="mb-5 text-soft">{t("face.empty")}</p>}
     <LeadFigures core={core} cost={cost} open={open} />
     <LayerTitle name="quality" />
-    <MetricTrend name="quality" head={head} daily={daily} open={open} selection={accepted()} marks={marks}
+    <MetricTrend name="quality" head={head} daily={daily} open={open} selection={accepted()} kind="tasks" marks={marks}
       series={[
         series("withoutChoiceOrCorrection", colors.good, value.withoutChoiceOrCorrection, point => point.withoutChoiceOrCorrection),
         series("withChoiceWithoutCorrection", colors.choice, value.withChoiceWithoutCorrection, point => point.withChoiceWithoutCorrection),
@@ -95,16 +95,16 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
     <LayerTitle name="time" />
     <MetricTrend name="time" head={head} daily={daily} open={open} selection={accepted()} kind="hours"
       series={[
-        { ...series("aiMs", colors.first, value.time.aiMs.total, point => point.time.aiMs.total), name: metric("aiMsTotal") },
-        series("thisTaskWaitMs", colors.later, value.time.thisTaskWaitMs.total, point => point.time.thisTaskWaitMs.total),
+        { ...series("aiMs", colors.total, value.time.aiMs.total, point => point.time.aiMs.total), name: metric("aiMsTotal") },
+        series("thisTaskWaitMs", colors.you, value.time.thisTaskWaitMs.total, point => point.time.thisTaskWaitMs.total),
       ]}
       info={<>
-        {meanings(["aiMsTotal", colors.first], ["thisTaskWaitMs", colors.later], ["rolling7"])}
+        {meanings(["aiMsTotal", colors.total], ["thisTaskWaitMs", colors.you], ["rolling7"])}
         <Figure label={metric("awayWaitMs")} value={duration(value.time.awayWaitMs)} />
         <Figure label={metric("otherTasksWaitMs")} value={duration(value.time.otherTasksWaitMs)} />
       </>}
       lines={[hours("rollingAiMs", undefined, point => point.rolling7.aiMsPerTask.value),
-        hours("rollingWait", "var(--color-answered)", point => point.rolling7.thisTaskWaitMsPerTask.value)]}>
+        hours("rollingWait", "var(--color-turn)", point => point.rolling7.thisTaskWaitMsPerTask.value)]}>
       <Figure label={metric("thisTaskWaitAverage")} value={value.time.thisTaskWaitMs.perTask === null ? "—" : duration(value.time.thisTaskWaitMs.perTask)} />
     </MetricTrend>
     <LayerTitle name="questions" />
@@ -209,12 +209,15 @@ function ModelCostRow({ view }: { view: CostUsageView }) {
   return <Row left={<>
     <BlockTitle name="modelCost" />
     <Figure label={t("compare.total")} value={usd(view.total)} />
-    <Parts items={items.map(item => ({ color: item.color, name: item.name, value: usd(item.total), share: percent(view.total ? item.total / view.total : null),
-      onOpen: () => showFace({ tab: "model" }) }))} />
+    {view.weeks.length > 1 && <Parts items={items.map(item => ({ color: item.color, name: item.name, value: usd(item.total), share: percent(view.total ? item.total / view.total : null),
+      }))} />}
     <CostGaps unpriced={view.unpriced} unrecorded={view.unrecorded} />
     <LinkButton onClick={() => showFace({ tab: "model" })}>{t("trend.compareModels")}</LinkButton>
   </>}>
-    {view.weeks.length > 0 && <div className="grid auto-cols-[minmax(0,1fr)] grid-flow-col gap-x-2 narrow:gap-x-1">
+    {/* One week's shares are read as lengths from one line; weeks side by side as stacks. */}
+    {view.weeks.length === 1 && <BarList items={items.map(item => ({ key: item.name, label: item.name, value: item.total, color: item.color,
+      text: <>{usd(item.total)}<small className="ms-1.5 min-w-[5ch] text-xs font-normal text-soft">{percent(view.total ? item.total / view.total : null)}</small></> }))} />}
+    {view.weeks.length > 1 && <div className="grid auto-cols-[minmax(0,1fr)] grid-flow-col gap-x-2 narrow:gap-x-1">
       {view.weeks.slice(from).map((week, index) => {
         const at = from + index, total = items.reduce((sum, item) => sum + item.weeks[at]!, 0);
         const words = [`${spanLabel(week.from, week.to)}  ${usd(total)}`, ...items.filter(item => item.weeks[at]! > 0)

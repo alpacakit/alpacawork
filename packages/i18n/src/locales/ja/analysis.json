@@ -78,6 +78,7 @@
     "openDay": "{{day}} の変更を開く"
   },
   "chart": {
+    "partial": "途中",
     "binLabel": "{{day}}・{{name}} {{value}}",
     "keys": "左右の矢印キーで列を選び、Enter でその列のタスクの一覧を開く"
   },

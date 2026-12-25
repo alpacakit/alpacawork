@@ -126,7 +126,7 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
       const perLabel = key === "submits" ? "details.reviewsPerAccepted" : "details.questionsPerAccepted";
       return <section key={key}>
         <DetailTrend {...chart} title={t(`until.${key}`)} kind={kind}
-          series={[{ label: t("details.total"), color: "bg-turn", total: accepted[key],
+          series={[{ label: t("details.total"), color: "bg-series-1", total: accepted[key],
             values: points.map(point => point.accepted[key]), list: listCondition("accepted", key) }]}
           lines={[{ name: t(perLabel), base, values: points.map(point => perAcceptedTask(point.accepted[key], point.counts.accepted)),
             summary: perTask(perAcceptedTask(accepted[key], now.accepted), kind), format: value => perTask(value, kind) }]} />
