@@ -1,5 +1,5 @@
 import type { OpenAutomation } from "@/features/automations/place";
-import type { AnalysisPlace } from "@/features/analysis/place";
+import type { AnalysisLayer } from "@/features/analysis/place";
 import { appContentAddress, changeGroupAddress, automationRunAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import type { ReaderPane } from "@/state/view-store";
 
@@ -14,10 +14,10 @@ type TabFields = {
   automations: object;
   changes: object;
   "automation-preview": OpenAutomation;
-  "analysis-check": { place: AnalysisPlace };
-  "analysis-drill": { place: AnalysisPlace };
-  "analysis-list": { place: AnalysisPlace };
-  "analysis-card": { place: AnalysisPlace };
+  "analysis-check": { place: AnalysisLayer };
+  "analysis-drill": { place: AnalysisLayer };
+  "analysis-list": { place: AnalysisLayer };
+  "analysis-card": { place: AnalysisLayer };
   task: { owner: string; event?: string };
   "task-overview": { owner: string };
   file: { path: string; owner?: string };

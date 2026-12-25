@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import type { AnalysisCheckOrder, AnalysisCompareRow } from "@alpacawork/contract/analysis-compare";
 import { ANALYSIS_CHECK_METRICS } from "@alpacawork/contract/analysis-place";
@@ -11,6 +11,7 @@ import { useCompare, useProcess, useRework } from "./data";
 import type { TabProps } from "./DetailFigures";
 import { PageTail } from "./DetailRows";
 import { format, percent, spanLabel } from "./format";
+import { useKept } from "./kept";
 import { BarList, Figure, Meanings, SectionSkeleton, type OpenMetric } from "./OverviewParts";
 import { ReadPart, tip, useReadSet } from "./parts";
 import type { CheckMetric, CompareFilters } from "./place";
@@ -20,8 +21,8 @@ type CheckRow = AnalysisCompareRow<"check">;
 /** What keeps going wrong: the checks that got NG, and why results were sent back. */
 export function IssueTab({ project, span, filters, open, openCheck }: TabProps & { openCheck: (check: string) => void }) {
   const { t } = useTranslation("analysis");
-  const [counted, setCounted] = useState<CheckMetric>("firstNg");
-  const [order, setOrder] = useState<AnalysisCheckOrder>(counted);
+  const [counted, setCounted] = useKept<CheckMetric>("counted", "firstNg");
+  const [order, setOrder] = useKept<AnalysisCheckOrder>("order", counted);
   const { folder, size, model }: CompareFilters = filters;
   const read = useCompare(project, span, { by: "check", folder, size, model, order, limit: "10" });
   const set = useReadSet("checks", [read]);
@@ -100,7 +101,7 @@ type By = "user" | "ai";
 
 function Reasons({ project, span, open, narrowed }: Pick<TabProps, "project" | "span" | "open"> & { narrowed: boolean }) {
   const { t } = useTranslation("analysis");
-  const [by, setBy] = useState<By>("user");
+  const [by, setBy] = useKept<By>("reasonsBy", "user");
   const props = { project, span, open };
   return <Section name="reasons" note={narrowed ? t("issues.reasonsWhole") : undefined}>
     <Seg label={t("overview.row.reasons")} value={by} onChange={setBy} items={[["user", t("overview.metric.user")], ["ai", t("overview.metric.ai")]]} />

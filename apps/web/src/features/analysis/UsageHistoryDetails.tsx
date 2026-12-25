@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { InfiniteData } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { analysisRecordStart, analysisTokenTotal, isAnalysisTallyBy } from "@alpacawork/contract/analysis";
@@ -9,8 +8,9 @@ import { Seg } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import type { Bucket, TasksView, UsageChoice, UsageChoicesView, UsageCounts, UsageHistoryBreakdownView, UsageView } from "./contract";
 import { useTasksView, useUsageBreakdownHistory, useUsageChoices, useUsageView } from "./data";
-import { DetailBinControl, DetailTrend, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
+import { DetailBinControl, DetailTrend, useBucket, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
 import { dayLabel, daysBetween, delta, format, numberText, share, shareDelta, type Kind } from "./format";
+import { useKept } from "./kept";
 import { Figure, InfoCard, Meanings } from "./OverviewParts";
 import { Compare, ReadPart, useReadSet, Value } from "./parts";
 import type { ListPlace, ListSet, ListValue, Span } from "./place";
@@ -107,11 +107,11 @@ function colourBook(by: SeriesBy, groups: readonly ChoiceGroup[]) {
  */
 export function UsageHistoryDetails({ project, span, openList }: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
-  const [bucket, setBucket] = useState<Bucket>("day");
+  const [bucket, setBucket] = useBucket();
   const usage = useUsageView(project, span, bucket, null, true, "history");
   const tasks = useTasksView(project, span, bucket, null);
-  const [launchBy, setLaunchBy] = useState<SeriesBy>("model");
-  const [filter, setFilter] = useState<LaunchFilter>(NO_FILTER);
+  const [launchBy, setLaunchBy] = useKept<SeriesBy>("launchBy", "model");
+  const [filter, setFilter] = useKept<LaunchFilter>("launchFilter", NO_FILTER);
   const launches = useUsageBreakdownHistory(project, span, bucket, launchBy, filter);
   const modelChoices = useUsageChoices(project, "model");
   const effortChoices = useUsageChoices(project, "effort");
@@ -490,7 +490,7 @@ function CallsHistory({ project, span, bucket, bins, openList }: {
   project: string | null; span: Span; bucket: Bucket; bins: Bin[]; openList: AnalysisDetailProps["openList"];
 }) {
   const { t } = useTranslation("analysis");
-  const [callsBy, setCallsBy] = useState<CallsBy>("skill");
+  const [callsBy, setCallsBy] = useKept<CallsBy>("callsBy", "skill");
   const read = useUsageBreakdownHistory(project, span, bucket, callsBy, null);
   const set = useReadSet("usage-calls", [read]);
   return <section className="border-t border-line pt-5">

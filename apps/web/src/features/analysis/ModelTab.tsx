@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AnalysisCompareRow } from "@alpacawork/contract/analysis-compare";
 import { Button } from "@/components/ui/button";
@@ -15,6 +14,7 @@ import { useCompare, useUsageCost, type CompareQuery } from "./data";
 import type { AnalysisDetailProps, TabProps } from "./DetailFigures";
 import { PageTail, TaskLink } from "./DetailRows";
 import { format, instant } from "./format";
+import { useKept } from "./kept";
 import { setFilters } from "./open";
 import { LinkButton, Meanings, SectionSkeleton } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
@@ -51,7 +51,7 @@ const SHOWN_RULES = 6;
 function RuleResults({ project, span, size }: Place & { size?: string }) {
   const { t } = useTranslation("analysis");
   const projects = useProjectNames();
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useKept("allRules", false);
   const read = useCompare(project, span, { by: "rule", size, limit: "100" });
   const set = useReadSet("rules", [read]);
   const order = ([first, ...others]: string[]) => !first ? t("rules.none") : others.length ? t("rules.order", { first, others: others.join(t("rules.join")) }) : first;
@@ -115,7 +115,7 @@ type ModelRow = AnalysisCompareRow<"model">;
 /** The models that made the accepted work, or the items of one check. */
 function Makers({ project, span, query }: Place & { query: CompareQuery }) {
   const { t } = useTranslation("analysis");
-  const [few, setFew] = useState(false);
+  const [few, setFew] = useKept("few", false);
   const read = useCompare(project, span, { ...query, limit: "100" });
   const set = useReadSet("makers", [read]);
   return <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisOverview" />}>{([data]) => {

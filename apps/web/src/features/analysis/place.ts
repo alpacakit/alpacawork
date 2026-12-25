@@ -85,7 +85,8 @@ export type CardPeriod = typeof CARD_PERIODS[number];
 export type CardSpan = { length: CardPeriod; end: string | null };
 /** `card`: the share card open over the analysis, and its days. `check`: the check whose detail panel is open. `drill`:
  * the common drill-down panel and its conditions. */
-export type AnalysisPlace = AnalysisFace & { list: ListPlace | null; card: CardSpan | null; check?: string; drill?: DrillPlace };
+export type AnalysisLayer = { list: ListPlace | null; card: CardSpan | null; check?: string; drill?: DrillPlace };
+export type AnalysisPlace = AnalysisFace & AnalysisLayer;
 
 /** What the face is read for. The first is where it opens. */
 export const ANALYSIS_TABS = ["trend", "model", "skill", "issue", "change"] as const;
@@ -109,6 +110,12 @@ export function analysisFace(place: AnalysisFace, change: Partial<AnalysisFace> 
   const set = Object.fromEntries(COMPARE_FILTERS.flatMap(name => filters?.[name] ? [[name, filters[name]]] : [])) as CompareFilters;
   return { ...analysisHome(span), ...tab && tab !== ANALYSIS_TABS[0] ? { tab } : {}, ...Object.keys(set).length ? { filters: set } : {} };
 }
+
+/** What is open over a place, without the span and filters it is counted by. */
+export const analysisLayer = ({ list, card, check, drill }: AnalysisLayer): AnalysisLayer =>
+  ({ list, card, ...check ? { check } : {}, ...drill ? { drill } : {} });
+/** A layer counted by a face's span and filters: the face holds the only copy of them, whichever tab the layer stands in. */
+export const layerOn = (face: AnalysisFace, layer: AnalysisLayer): AnalysisPlace => ({ ...analysisFace(face), ...analysisLayer(layer) });
 
 /** A day the URL names, when it is one on the calendar (2026-13-18 is not). */
 const isDay = (value: string | undefined): value is string =>
@@ -270,6 +277,8 @@ export function analysisSurfaces(place: AnalysisPlace | null): string[] {
 }
 const surfaceParams = (pairs: [string, string][]) => pairs.filter(([key]) => !(FACE_KEYS as readonly string[]).includes(key))
   .map(pair => pair.join("=")).join("&");
+/** The one name of a layer, the same whatever span it is counted by. */
+export const layerName = (layer: AnalysisLayer) => analysisSurfaces(layerOn(analysisHome(), layer)).at(-1) ?? "";
 /** The place with only its `depth` bottom layers open. */
 export function belowLayer(place: AnalysisPlace, depth: number): AnalysisPlace {
   const layers = analysisSurfaces(place).slice(0, Math.max(0, depth)).map(surface => surface.split(":")[0]);
@@ -296,7 +305,7 @@ export function spanDays(span: Span, today: string, firstDay: string | null): { 
   const length = analysisPeriodDays[span.period];
   return { from: length === null ? analysisRecordStart({ firstDay, today }) : addDays(today, 1 - length), to: today };
 }
-const periodOfLength = (length: number) => PERIODS.find(period => analysisPeriodDays[period] === length);
+export const periodOfLength = (length: number) => PERIODS.find(period => analysisPeriodDays[period] === length);
 
 /**
  * The span as the commands take it: a named period ending today as it is; whole days as a named period of the same
@@ -332,6 +341,12 @@ export function stepChosen(span: Span, head: { today: string; firstDay: string |
   const next = stepSpan(spanDays(span, head.today, head.firstDay), direction);
   if (direction < 0 ? !head.firstDay || next.from < head.firstDay : next.to > head.today) return null;
   return settleSpan(next, head.today);
+}
+
+/** The span of the same length that ends today, or null where the chosen one already does. */
+export function spanNow(span: Span, today: string): Span | null {
+  if (!("from" in span) || span.to >= today) return null;
+  return settleSpan({ from: addDays(today, 1 - daysBetween(span.from, span.to)), to: today }, today);
 }
 
 /** The card's days as the URL says them: a length, and after `~` the day it ends on when that is not today. */

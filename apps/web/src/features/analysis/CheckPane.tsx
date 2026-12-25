@@ -1,6 +1,5 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Disclosure } from "@/components/ui/disclosure";
 import { Seg } from "@/components/ui/tabs";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { checkCatalogAddress } from "@/domain/viewer-target";
@@ -15,7 +14,8 @@ import type { CompareView } from "./contract";
 import { useCheckDetail, useCompare } from "./data";
 import { dayLabel, format, duration, instant, numberText, spanLabel } from "./format";
 import { DetailHeading, PageTail, SubjectRow, TaskLink, detailDrill } from "./DetailRows";
-import { setFilters as setFaceFilters } from "./open";
+import { KeptDisclosure, useKept } from "./kept";
+import { setFilters as setFaceFilters, setFiltersHere } from "./open";
 import { BarList, CutText, Figure, InfoCard, LinkButton, Meanings, SectionSkeleton } from "./OverviewParts";
 import { ReadPart, tip, useReadSet, Value } from "./parts";
 import type { AnalysisPlace, CheckMetric, CompareFilters } from "./place";
@@ -26,7 +26,7 @@ const convergence = ["firstOk", "oneNgThenOk", "multipleNgThenOk", "endedNg"] as
 /** One check: how often it gets NG and what that costs, what the NGs said, where they come from, and how they end. */
 export function CheckPane({ place, project }: { place: AnalysisPlace; project: string | null }) {
   const { t } = useTranslation("analysis");
-  const [filters, setFilters] = useState<CompareFilters>({ size: place.filters?.size, model: place.filters?.model });
+  const filters: CompareFilters = { size: place.filters?.size, model: place.filters?.model };
   const query = useCheckDetail(project, place.span, place.check ?? null);
   const pages = query.data?.pages ?? [];
   const view = pages[0];
@@ -40,11 +40,11 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
     row ? [row.model, row.effort].filter(Boolean).join(" · ") : metric("modelUnrecorded");
   const ng: OpenNg = criteria =>
     detailDrill(place, { source: "checkNg", check: check.key, metric: criteria, tab: "tasks" });
-  const folded = (name: string, total: string, body: ReactNode) => <Disclosure className="border-t border-line py-1" rowClassName="[--hang:0px] min-h-9 text-sm" bodyClassName="pt-1 pb-3"
-    summary={metric(name)} count={total}>{body}</Disclosure>;
+  const folded = (name: string, total: string, body: ReactNode) => <KeptDisclosure name={name} className="border-t border-line py-1" rowClassName="[--hang:0px] min-h-9 text-sm" bodyClassName="pt-1 pb-3"
+    summary={metric(name)} count={total}>{body}</KeptDisclosure>;
   return <div className="@container/analysis pb-5" data-analysis-detail="check" data-read-in-order>
     <DetailHeading title={<><span className="me-2 font-mono text-base font-normal text-soft">{check.key}</span>{check.label}</>} days={head.period} />
-    <CheckProblems place={place} project={project} check={check.key} ng={ng} filters={filters} setFilters={setFilters} />
+    <CheckProblems place={place} project={project} check={check.key} ng={ng} filters={filters} />
     <Section name="checkTurns" note={filters.size || filters.model ? t("issues.reasonsWhole") : undefined}>
       <h4 className="mb-1 text-sm text-soft">{metric("instructionResults")}</h4>
       <BarList items={convergence.map(key => ({ key, label: metric(key), value: view.convergence[key], text: count(view.convergence[key]) }))} />
@@ -76,13 +76,13 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
 /** NG notes read at a time: enough to see what repeats, few enough that the sections under them stay near. */
 const NOTES = 5;
 
-/** What passes, how often it did not and what that cost, what the NGs said, and by which model, reviewer and skill; the page's own filters hold the work still. */
-function CheckProblems({ place, project, check, ng, filters, setFilters }: {
-  place: AnalysisPlace; project: string | null; check: string; ng: OpenNg; filters: CompareFilters; setFilters: (filters: CompareFilters) => void;
+/** What passes, how often it did not and what that cost, what the NGs said, and by which model, reviewer and skill; the face's filters hold the work still, here as in its tabs. */
+function CheckProblems({ place, project, check, ng, filters }: {
+  place: AnalysisPlace; project: string | null; check: string; ng: OpenNg; filters: CompareFilters;
 }) {
   const { t } = useTranslation("analysis");
   const metric = (name: string) => t(`overview.metric.${name}`);
-  const [notes, setNotes] = useState<"all" | "first">("all");
+  const [notes, setNotes] = useKept<"all" | "first">("notes", "all");
   const read = useCompare(project, place.span, { by: "check", key: check, ...filters, firstOnly: notes === "first" ? "true" : undefined, limit: String(NOTES) });
   const set = useReadSet("checkProblems", [read]);
   const owner = useViewStore(state => state.project);
@@ -100,7 +100,7 @@ function CheckProblems({ place, project, check, ng, filters, setFilters }: {
         {detail?.pass ? <CutText lines="line-clamp-3">{detail.pass}</CutText> : <p>{t("issues.noPass")}</p>}
         {owner && <div><LinkButton onClick={() => useViewStore.getState().setView(checkCatalogAddress(owner, { check }))}>{t("issues.catalog")}</LinkButton></div>}
       </div>
-      <FilterBar names={["size", "model"]} project={project} span={place.span} filters={filters} set={change => setFilters({ ...filters, ...change })} />
+      <FilterBar names={["size", "model"]} project={project} span={place.span} filters={filters} set={setFiltersHere} />
       {!row || !detail ? <p className="mb-5 text-sm text-muted">{t("compare.none")}</p> : <>
         <div className="grid gap-x-8 gap-y-3 pb-6 @min-[40rem]/analysis:grid-cols-2">
           <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
@@ -147,7 +147,7 @@ type By = "makers" | "reviewers" | "skills";
 /** The first NGs by who made the work, who judged it, and which skill was read for it: one of the three at a time. */
 function NgBy({ check, detail }: { check: string; detail: CheckDetail }) {
   const { t } = useTranslation("analysis");
-  const [chosen, setBy] = useState<By>("makers");
+  const [chosen, setBy] = useKept<By>("by", "makers");
   const names = { makers: t("compare.makers"), reviewers: t("compare.reviewers"), skills: t("compare.filter.skill") };
   const kinds = (["makers", "reviewers", "skills"] as const).filter(kind => detail[kind].length > 0);
   if (!kinds.length) return null;

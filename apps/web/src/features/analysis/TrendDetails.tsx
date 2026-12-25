@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { Seg } from "@/components/ui/tabs";
 import { totalTokenCounters } from "@alpacawork/contract";
@@ -9,6 +9,7 @@ import { DimensionDetails } from "./DimensionDetails";
 import type { CoreTasksView, ProcessTasksView, ReworkTasksView, TurnsActivityView, UsageDimensionsView } from "./contract";
 import { useCore, useDimensions, useProcess, useRework, useTurnActivity } from "./data";
 import { duration, format, percent } from "./format";
+import { useKept } from "./kept";
 import { BlockTitle, colors, Figure, MetricTrend, More, SectionSkeleton, type OpenMetric } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
 import { DIMENSION_BYS, type DimensionBy, type DrilldownSelection } from "./place";
@@ -105,7 +106,7 @@ function TurnChart({ activity, open }: AnalysisDetailProps & { activity: TurnsAc
 export function BreakdownDetails(props: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
   const { project, span, open } = props;
-  const [axis, setAxis] = useState<DimensionBy>("model");
+  const [axis, setAxis] = useKept<DimensionBy>("breakdown", "model");
   const read = useDimensions(project, span, axis);
   const set = useReadSet("dimensions", [read]);
   return <>

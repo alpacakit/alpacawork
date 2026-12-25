@@ -1,5 +1,5 @@
 import type { AnalysisCostTag, AnalysisQualityTag } from "@alpacawork/contract/analysis-compare";
-import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useId, useRef, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureBody, InlineDisclosureMark } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
@@ -8,6 +8,7 @@ import { TextMark } from "@/components/ui/text-mark";
 import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
 import { decimalText, format } from "./format";
+import { KeptIn, useKept } from "./kept";
 import { ModelName, tip } from "./parts";
 import { TaskLink } from "./DetailRows";
 import type { CompareView, CompareWork } from "./contract";
@@ -60,12 +61,12 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
   /** The column the rows start in the order of; with `onSort` they come in it already, and another is asked for. */
   sort?: string; onSort?: (key: string) => void;
 }) {
-  const [own, setOwn] = useState({ key: first, down: true });
+  const [own, setOwn] = useKept(`${label}:order`, { key: first, down: true });
   const sort = onSort ? { key: first, down: true } : own;
   const press = (key: string) => onSort ? onSort(key) : setOwn({ key, down: own.key === key ? !own.down : true });
   // Each row opens and closes by itself: another one closing above would carry the pressed row out of sight.
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const turn = (key: string) => setOpen(before => { const next = new Set(before); if (!next.delete(key)) next.add(key); return next; });
+  const [open, setOpen] = useKept<readonly string[]>(`${label}:open`, []);
+  const turn = (key: string) => setOpen(open.includes(key) ? open.filter(each => each !== key) : [...open, key]);
   const id = useId(), grid = cn(COLUMNS, inline && INLINE), nameRoom = inline ? "min-w-0" : NAME;
   const by = columns.find(column => column.key === sort.key)?.sort;
   // A row with too few to judge (`faint`), then one with nothing to order by, stands last whichever way the rows go.
@@ -90,7 +91,7 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
       </span>)}
     </div>
     {ordered.map(row => {
-      const key = rowKey(row), opened = open.has(key), act = detail ? () => turn(key) : go && (() => go(row));
+      const key = rowKey(row), opened = open.includes(key), act = detail ? () => turn(key) : go && (() => go(row));
       const cells = <>
         <span role="cell" className={nameRoom}>
           <span className="flex items-baseline gap-x-2 font-medium"><span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1 [overflow-wrap:anywhere]">{name(row)}</span>
@@ -103,7 +104,7 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
       return <div key={key} role="rowgroup" className="border-b border-line">
         {act ? <button type="button" role="row" data-compare-row={key} aria-expanded={detail ? opened : undefined} aria-controls={detail ? `${id}-${key}` : undefined}
           onClick={act} className={cn(look, "focus-inset -mx-1 w-[calc(100%+--spacing(2))] rounded-control px-1 hover:bg-hover narrow:min-h-11")}>{cells}</button> : <div role="row" className={look}>{cells}</div>}
-        {detail && <DisclosureBody id={`${id}-${key}`} open={opened} release swap=""><div className="relative z-2 border-s-2 border-line bg-surface ps-3 pb-3">{detail(row)}</div></DisclosureBody>}
+        {detail && <DisclosureBody id={`${id}-${key}`} open={opened} release swap=""><div className="relative z-2 border-s-2 border-line bg-surface ps-3 pb-3"><KeptIn name={key}>{detail(row)}</KeptIn></div></DisclosureBody>}
       </div>;
     })}
   </div>;

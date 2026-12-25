@@ -1,10 +1,9 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { analysisJudgmentValues, analysisWaitAges, analysisWaitKinds, analysisRecordStart, analysisTimeMs, analysisUserWaitMs, perAcceptedTask } from "@alpacawork/contract/analysis";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import type { Bucket, TasksView } from "./contract";
 import { useTasksView } from "./data";
-import { DetailBinControl, DetailTrend, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
+import { DetailBinControl, DetailTrend, useBucket, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
 import { daysBetween, decimalText, delta, duration, format, inUnit, percent, previousName, share, shareDelta } from "./format";
 import { Compare, ReadPart, gapTone, useReadSet } from "./parts";
 import { Figure, InfoCard } from "./OverviewParts";
@@ -26,7 +25,7 @@ const fraction = (part: number, total: number, display: (value: number) => strin
  * by day, week or month, and every number opens its tasks in the list for the same span.
  */
 export function TaskHistoryDetails({ project, span, openList }: AnalysisDetailProps) {
-  const [bucket, setBucket] = useState<Bucket>("day");
+  const [bucket, setBucket] = useBucket();
   const query = useTasksView(project, span, bucket, null);
   const set = useReadSet("task-history", [query]);
   return <div className="space-y-4 pb-5" data-analysis-detail="task-history">
@@ -151,7 +150,7 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
  */
 export function WaitingHistoryDetails({ project, span, openList }: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
-  const [bucket, setBucket] = useState<Bucket>("day");
+  const [bucket, setBucket] = useBucket();
   const query = useTasksView(project, span, bucket, null);
   const set = useReadSet("waiting-history", [query]);
   return <div className="space-y-4 pb-5" data-analysis-detail="waiting-history">
@@ -189,7 +188,7 @@ export function WaitingHistoryDetails({ project, span, openList }: AnalysisDetai
  */
 export function PullRequestDetails({ project, span, openList }: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
-  const [bucket, setBucket] = useState<Bucket>("day");
+  const [bucket, setBucket] = useBucket();
   const query = useTasksView(project, span, bucket, null);
   const set = useReadSet("pr-history", [query]);
   return <div className="space-y-2 pb-5" data-analysis-detail="pr-history">

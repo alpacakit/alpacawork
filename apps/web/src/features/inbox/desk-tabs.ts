@@ -3,6 +3,8 @@ import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { viewerTarget } from "@/domain/viewer-target";
 import { navigate, type DeskIntent } from "@/lib/history";
+import { forgetScroll } from "@/features/analysis/kept";
+import { layerName } from "@/features/analysis/place";
 import { reducedMotion, duration, easing } from "@/lib/motion";
 import type { ViewerPosition } from "@/state/history-step";
 import { faceOf, isNarrow, readerOn, screenNavigation, useViewStore, type Navigation } from "@/state/view-store";
@@ -182,6 +184,7 @@ export function closeDeskTab(task: string, tab: Entry) {
     const { tasks } = store.getState();
     const addressed = urlTabId(task) === tab.id;
     const change = closeTab(layout, tasks, task, tab.id, addressed);
+    if ("place" in tab.ref) forgetScroll(layerName(tab.ref.place));
     applyLayout(task, change);
     if (addressed) addressTab(task, change.opener ?? shownAt(change.layout, change.tasks[task]!, tab.at));
     focusSlot(change.opener?.at ?? tab.at, held);

@@ -467,6 +467,7 @@
     "earlier": "Previous period",
     "label": "Period",
     "later": "Next period",
+    "now": "Back to today",
     "today": "Today"
   },
   "previous": {
