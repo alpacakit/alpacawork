@@ -11,8 +11,9 @@ import {
 import {
   bundleLimits, configAccess, bundleVersionSummaries, bundleWhen, readBundleAutomation, restoreBundleAutomation, type SavedVersion,
 } from '../automations/bundle-store.js';
+import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { calendar } from '../analysis/calendar.js';
-import { automationMadeTaskIds } from '../automations/automation-task-records.js';
+import { automationMadeTaskIds, automationsBehind } from '../automations/automation-task-records.js';
 import { readGroup, RECORD_KINDS, type StoredGroup } from './change-groups.js';
 import { appendRestoredChecks, checkRestoreCatalog } from './check-catalog.js';
 import { checkFieldsReader, checkSnapshotsAt, registeredCheck, type CheckFields, type CheckSnapshot, type Folder, type Scope } from './check-catalog-state.js';
@@ -35,9 +36,10 @@ const ENTRIES = '(SELECT c.*,(SELECT t.title FROM tasks t WHERE t.external_id=c.
 
 function mapEntries(db: DatabaseSync, rows: readonly Row[]): HistoryEntry[] {
   const changes = checkChanges(db, rows);
-  return rows.map(row => mapEntry(row, changes.get(row)));
+  const madeBy = automationsBehind(db, new Set(rows.flatMap(row => typeof row.task === 'string' ? [row.task] : [])));
+  return rows.map(row => mapEntry(row, changes.get(row), madeBy.get(String(row.task)) ?? null));
 }
-const mapEntry = (row: Row, check: CheckChange | undefined): HistoryEntry => ({
+const mapEntry = (row: Row, check: CheckChange | undefined, madeBy: AutomationOrigin | null): HistoryEntry => ({
   seq: Number(row.seq),
   at: Number(row.at),
   target: { kind: String(row.kind) as ChangeHistoryKind, id: String(row.target_id) },
@@ -47,6 +49,7 @@ const mapEntry = (row: Row, check: CheckChange | undefined): HistoryEntry => ({
   actor: row.actor === null || row.actor === undefined ? null : String(row.actor),
   task: row.task === null || row.task === undefined ? null : String(row.task),
   taskTitle: typeof row.task_title === 'string' ? row.task_title : null,
+  madeBy,
   minor: Number(row.minor) === 1,
   unread: row.unread === null ? null : Number(row.unread),
   check: check ? { folder: check.path.split('/').find(Boolean) ?? null, fields: check.changes.map(change => change.label) } : null,

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { automationIdSchema } from '@alpacawork/raw/automation';
+import { automationIdSchema, automationOriginSchema } from '@alpacawork/raw/automation';
 import { projectIdSchema, taskIdSchema } from './fields.js';
 import { modelRuleKeySchema } from './model-rules.js';
 import { changeReasonInputSchema, historyReasonSchema } from './change-reason.js';
@@ -102,6 +102,8 @@ export const historyEntrySchema = z.object({
   task: z.string().nullable(),
   /** The task's present title, which names a Git reference on the screen. */
   taskTitle: z.string().nullable(),
+  /** The automation that made the task, or else the nearest task above it that one made. */
+  madeBy: automationOriginSchema.nullable(),
   minor: z.boolean(),
   unread: unreadMarkSchema.nullable(),
   /** For a check or a folder of checks: the top folder it is in, and which of its fields changed. */

@@ -148,6 +148,8 @@
   --auto: oklch(44% 0.095 195);
   /* The kinds of change in the change history, quieter than any state so that a list of them stays calm; an automation's
      change takes --auto. */
+  /* What a change did, beside added (--done) and removed (--error). */
+  --altered: oklch(48% 0.085 80);
   --kind-check: oklch(46% 0.055 235);
   --kind-policy: oklch(47% 0.06 75);
   --kind-model: oklch(48% 0.08 320);
@@ -287,6 +289,7 @@
   --sent-back: oklch(78% 0.13 70);
   --changed: oklch(74% 0.12 290);
   --auto: oklch(76% 0.095 192);
+  --altered: oklch(82% 0.09 88);
   --kind-check: oklch(80% 0.045 225);
   --kind-policy: oklch(80% 0.06 85);
   --kind-model: oklch(78% 0.06 320);
@@ -444,6 +447,7 @@
   --color-todo: var(--todo);
   --color-changed: var(--changed);
   --color-auto: var(--auto);
+  --color-altered: var(--altered);
   --color-kind-check: var(--kind-check);
   --color-kind-policy: var(--kind-policy);
   --color-kind-model: var(--kind-model);

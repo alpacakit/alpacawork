@@ -87,7 +87,14 @@ export function refsBesideTitle({ entry, refs }: Pick<HistoryLine, "entry" | "re
 }
 
 /** What stands beside a line's mark and title: what of the thing changed, and whether it came or went. */
-export type LineEffect = { text: string; tone: "added" | "removed" | "changed" };
+export type LineEffect = {
+  text: string;
+  /** The same in one word, which reads as what `by` did. */
+  did: string;
+  tone: "added" | "removed" | "changed";
+  /** The change that makes it so, whose maker the line names. */
+  by: HistoryEntry;
+};
 
 /** How many files a line is about; null where its references may repeat one. */
 function lineFiles({ entries, refs }: Pick<HistoryLine, "entries" | "refs">): number | null {
@@ -99,15 +106,17 @@ export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "ent
   const { entry, entries } = line, files = lineFiles(line);
   if (entry.target.kind === "git") {
     const text = [gitRefsLabel(t, refsBesideTitle(line)), files !== null && t("live.files", { count: files })].filter(Boolean).join(" · ");
-    return { text, tone: "changed" };
+    return { text, did: text, tone: "changed", by: entry };
   }
   // What a line's day came to: gone at its end, else new if it began that day.
-  if (entry.action === "removed") return { text: t("line.removed"), tone: "removed" };
-  if (entries.some(({ action }) => action === "created")) return { text: t("line.added"), tone: "added" };
-  if (entry.action !== "updated") return { text: actionLabel(t, entry.action), tone: "changed" };
+  const said = (text: string, tone: LineEffect["tone"], by = entry, did = text): LineEffect => ({ text, did, tone, by });
+  if (entry.action === "removed") return said(t("line.removed"), "removed");
+  const created = entries.find(({ action }) => action === "created");
+  if (created) return said(t("line.added"), "added", created);
+  if (entry.action !== "updated") return said(actionLabel(t, entry.action), "changed");
   const fields = [...new Set(entries.flatMap(({ check }) => check?.fields ?? []))];
-  if (fields.length > 0) return { text: t("line.fieldChanged", { field: fields.length === 1 ? fieldLabel(t, fields[0]!) : t("line.conditions") }), tone: "changed" };
-  return { text: files !== null && files > 1 ? t("live.files", { count: files }) : t("line.changed"), tone: "changed" };
+  if (fields.length > 0) return said(t("line.fieldChanged", { field: fields.length === 1 ? fieldLabel(t, fields[0]!) : t("line.conditions") }), "changed", entry, t("line.changed"));
+  return said(files !== null && files > 1 ? t("live.files", { count: files }) : t("line.changed"), "changed", entry, t("line.changed"));
 }
 
 /** The word beside a line's mark: the folder a check is in, else the kind of thing it is. */
@@ -283,6 +292,19 @@ export function formatActor(actor: string | null, t: TFunction<"changes">): stri
   if (actor === "system") return t("actor.system");
   if (actor === "run" || actor === "coordinator" || actor === "automation") return t(`actor.${actor}`);
   return actor;
+}
+
+/** Who made a change where no task tells it, worded to stand in "line.told". */
+export function makerName(actor: string, t: TFunction<"changes">): string {
+  switch (actor) {
+    case "user": case "human": return t("maker.user");
+    case "coordinator": return t("maker.coordinator");
+    case "run": return t("maker.run");
+    case "automation": return t("maker.automation");
+    case "deploy": return t("maker.deploy");
+    case "system": return "alpacawork";
+    default: return actor;
+  }
 }
 
 const codeFiles = (value: string | null) =>

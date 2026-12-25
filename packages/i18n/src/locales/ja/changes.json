@@ -75,6 +75,13 @@
     "ai": "AI",
     "coordinator": "コーディネーターの権限"
   },
+  "maker": {
+    "user": "あなた",
+    "coordinator": "コーディネーター",
+    "run": "担当AI",
+    "automation": "自動化",
+    "deploy": "alpacawork の更新"
+  },
   "actor": {
     "unknown": "不明",
     "user": "利用者",
@@ -301,7 +308,8 @@
     "pull": "PR",
     "commit": "コミット",
     "model": "モデル",
-    "unread": "未読"
+    "unread": "未読",
+    "told": "<who/> が<did/>"
   },
   "openScreen": "変更履歴の画面を開く"
 }

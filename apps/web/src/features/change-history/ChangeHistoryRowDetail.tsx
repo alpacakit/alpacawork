@@ -369,7 +369,7 @@ export function ChangeHistoryRowDetail({
       {/* Sibling changes linked to the same task */}
       {taskRelated.length > 0 && (
         <div data-change-related>
-          <LinkedEntries title={t("detail.relatedTitle", { count: taskRelated.length })} lines={taskRelated} onSelectEntry={onSelectEntry} />
+          <LinkedEntries title={t("detail.relatedTitle", { count: taskRelated.length })} lines={taskRelated} inTask={entry.task ?? undefined} onSelectEntry={onSelectEntry} />
         </div>
       )}
     </div>
@@ -380,10 +380,12 @@ export function ChangeHistoryRowDetail({
 function LinkedEntries({
   title,
   lines,
+  inTask,
   onSelectEntry,
 }: {
   title: string;
   lines: readonly HistoryLine[];
+  inTask?: string;
   onSelectEntry: (seq: number) => void;
 }) {
   return (
@@ -395,6 +397,7 @@ function LinkedEntries({
             <LineRow
               line={line}
               dated
+              inTask={inTask}
               data-change-related-entry={line.entry.seq}
               onClick={() => onSelectEntry(line.entry.seq)}
             />

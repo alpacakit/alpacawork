@@ -75,6 +75,13 @@
     "ai": "IA",
     "coordinator": "Acceso como coordinador"
   },
+  "maker": {
+    "user": "ti",
+    "coordinator": "el coordinador",
+    "run": "un agente",
+    "automation": "una automatización",
+    "deploy": "una actualización de alpacawork"
+  },
   "actor": {
     "unknown": "Desconocido",
     "user": "Tú",
@@ -341,7 +348,8 @@
     "pull": "PR",
     "commit": "Commit",
     "model": "Modelos",
-    "unread": "Sin leer"
+    "unread": "Sin leer",
+    "told": "<did/> por <who/>"
   },
   "openScreen": "Abrir la pantalla del historial de cambios"
 }

@@ -75,6 +75,13 @@
     "ai": "AI",
     "coordinator": "协调员权限"
   },
+  "maker": {
+    "user": "你",
+    "coordinator": "协调者",
+    "run": "代理",
+    "automation": "自动化",
+    "deploy": "alpacawork 更新"
+  },
   "actor": {
     "unknown": "未知",
     "user": "你",
@@ -301,7 +308,8 @@
     "pull": "PR",
     "commit": "提交",
     "model": "模型",
-    "unread": "未读"
+    "unread": "未读",
+    "told": "由 <who/> 所<did/>"
   },
   "openScreen": "打开变更历史页面"
 }

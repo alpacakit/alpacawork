@@ -37,9 +37,9 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
   const before = useUnreadBefore(scope, dayFilterBounds(day).from!), earlier = !!before.data?.unread;
   const { lines, ownLines } = useMemo(() => data ? groupEntriesByDay(entries, now, true)[0] ?? { lines: [], ownLines: [] } : { lines: undefined, ownLines: [] }, [data, entries, now]);
   const unread = lines?.filter(isUnread).length ?? 0, count = lines?.length ?? 0;
-  const rows = (shown: readonly HistoryLine[]) => <ul className="m-0 flex list-none flex-col p-0">
+  const rows = (shown: readonly HistoryLine[], own = false) => <ul className="m-0 flex list-none flex-col p-0">
     {shown.map((line) => <li key={line.id}>
-      <LineRow line={line} changing={isChanging(line, now)} data-group-row={line.entry.seq}
+      <LineRow line={line} own={own} inTask={only ? task : undefined} changing={isChanging(line, now)} data-group-row={line.entry.seq}
         data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => onOpen(line.entry.seq)} />
     </li>)}
   </ul>;
@@ -66,7 +66,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
         : before.isError && !before.data && <ReadFailure error={before.error} retry={() => void before.refetch()} />}
       {/* As in the tab: what the reader asked for is counted, and listed when unfolded. */}
       {ownLines.length > 0 && <MoreLine data-group-own label={t("group.own", { count: ownLines.length })} open={ownOpen} onClick={() => setOwnOpen(!ownOpen)} />}
-      {ownOpen && rows(ownLines)}
+      {ownOpen && rows(ownLines, true)}
       {count + ownLines.length === 0 && <p data-widget-meta className="m-0 py-1">{t("card.empty")}</p>}
     </>}
   </div>;

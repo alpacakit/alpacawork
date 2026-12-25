@@ -2,6 +2,7 @@ import type { HistoryEntry } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { ApiError } from "../src/data/client";
 import { createWorkspaceStore, WorkspaceContext } from "../src/data/workspace-store";
@@ -44,6 +45,7 @@ function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number 
     actor: "user",
     task: null,
     taskTitle: null,
+    madeBy: null,
     minor: false,
     unread: null,
     check: null,
@@ -55,19 +57,43 @@ function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number 
 
 afterEach(cleanup);
 
+function renderList(entries: HistoryEntry[], props: Partial<ComponentProps<typeof ChangeHistoryList>> = {}) {
+  const read = { entries, isPending: false, isError: false, hasNextPage: false, isFetchingNextPage: false } as unknown as ReturnType<typeof useChangeHistoryList>;
+  return render(<WorkspaceContext value={createWorkspaceStore(screenData())}><QueryClientProvider client={new QueryClient()}>
+    <ChangeHistoryList listQuery={read} dayGroups={groupEntriesByDay(entries, entries[0]!.at, props.group !== undefined)}
+      openSeq={null} onOpen={() => {}} onOpenView={() => {}} narrowed={false} empty={{ title: "" }} {...props} />
+  </QueryClientProvider></WorkspaceContext>).container;
+}
+
 test("a group's list shows the user's own changes at once where it is narrowed, folded where it is not", async () => {
   startI18n(); await i18n.changeLanguage("en");
-  const at = new Date(2026, 6, 23, 12).getTime(), own = makeEntry({ seq: 1, at, actor: "human", title: "Own change" });
-  const read = { entries: [own], isPending: false, isError: false, hasNextPage: false, isFetchingNextPage: false } as unknown as ReturnType<typeof useChangeHistoryList>;
-  const fold = (narrowed: boolean) => {
-    const shown = render(<WorkspaceContext value={createWorkspaceStore(screenData())}><QueryClientProvider client={new QueryClient()}><ChangeHistoryList listQuery={read} dayGroups={groupEntriesByDay([own], at, true)} group={1}
-      openSeq={null} onOpen={() => {}} onOpenView={() => {}} narrowed={narrowed} scoped={false} empty={{ title: "" }} /></QueryClientProvider></WorkspaceContext>);
-    const row = shown.container.querySelector("[data-change-fold] [aria-expanded]")!;
-    return row.getAttribute("aria-expanded");
-  };
+  const own = makeEntry({ seq: 1, at: new Date(2026, 6, 23, 12).getTime(), actor: "human", title: "Own change" });
+  const fold = (narrowed: boolean) =>
+    renderList([own], { group: 1, narrowed }).querySelector("[data-change-fold] [aria-expanded]")!.getAttribute("aria-expanded");
   expect(fold(true)).toBe("true");
   cleanup();
   expect(fold(false)).toBe("false");
+});
+
+test("a line says who or what did it, and leaves out the task or automation whose changes are listed", async () => {
+  startI18n(); await i18n.changeLanguage("en");
+  const at = new Date(2026, 6, 23, 12).getTime(), check = { kind: "check" as const, id: "K1" };
+  const tidy = { actor: "run", task: "T1", taskTitle: "Tidy up" };
+  const madeBy = { automationId: "A1", revision: 1, runNumber: 2, name: "Nightly review" };
+  const said = (entries: HistoryEntry[], props?: Parameters<typeof renderList>[1]) => {
+    const words = [...renderList(entries, props).querySelectorAll("[data-change-line]")]
+      .map((row) => row.querySelector("[data-change-title]")!.nextElementSibling!.textContent);
+    cleanup();
+    return words;
+  };
+  const byTask = makeEntry({ seq: 1, at, ...tidy }), byAutomation = makeEntry({ seq: 2, at, ...tidy, madeBy });
+  expect(said([byTask, byAutomation, makeEntry({ seq: 3, at, actor: "human" }), makeEntry({ seq: 4, at, actor: null })]))
+    .toEqual(["Changed by T1Tidy up", "Changed by Nightly review", "Changed by you", "Changed"]);
+  expect(said([byTask], { inTask: "T1" })).toEqual(["Changed"]);
+  expect(said([byAutomation], { shownAutomation: "A1" })).toEqual(["Changed by T1Tidy up"]);
+  // What was added that day is said of the one that added it, not of who touched it last.
+  expect(said([makeEntry({ seq: 6, at, target: check, actor: "system" }), makeEntry({ seq: 5, at, target: check, action: "created", ...tidy })], { group: 1 }))
+    .toEqual(["Added by T1Tidy up"]);
 });
 
 describe("change history URL place rules", () => {

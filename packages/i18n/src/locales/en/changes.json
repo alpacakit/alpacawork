@@ -75,6 +75,13 @@
     "ai": "AI",
     "coordinator": "Coordinator access"
   },
+  "maker": {
+    "user": "you",
+    "coordinator": "the coordinator",
+    "run": "an agent",
+    "automation": "an automation",
+    "deploy": "an alpacawork update"
+  },
   "actor": {
     "unknown": "Unknown",
     "user": "You",
@@ -321,7 +328,8 @@
     "pull": "PR",
     "commit": "Commit",
     "model": "Models",
-    "unread": "Unread"
+    "unread": "Unread",
+    "told": "<did/> by <who/>"
   },
   "openScreen": "Open the change history screen"
 }
