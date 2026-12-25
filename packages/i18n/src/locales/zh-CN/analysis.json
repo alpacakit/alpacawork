@@ -151,7 +151,6 @@
     "count_other": "{{n}} 个",
     "day": "结束日",
     "empty": "没有任务",
-    "more_other": "显示其余 {{count}} 个",
     "outcome": "结果",
     "task": "任务",
     "usedTitle": "{{name}} 的任务"
@@ -168,7 +167,6 @@
     "allModels": "所有模型",
     "checkDetail": "检查详情",
     "clearDimension": "清除筛选",
-    "closeInfo": "关闭说明",
     "decision": {
       "adopted": "采用",
       "continue": "继续请求",
@@ -211,7 +209,12 @@
       "checkTurns": "按你的每次指示计数。同一项目在两次指示中判定则计为2件。",
       "changesWaiting": "前后各满10件后即可比较。",
       "sendBacks": "追加部分为从首次退回到验收所使用的量。",
-      "tokens": "已验收任务在验收前平均使用的令牌。"
+      "tokens": "已验收任务在验收前平均使用的令牌。",
+      "waiting": "当前等待你确认或回答的任务，与所选期间无关。",
+      "checkBy": "首次判定为 NG 的项目占比，按制作模型、检查模型或读取的技能划分。少于10件时淡色显示。",
+      "skillModels": "在同一模型内比较使用与未使用该技能的任务，不混入模型之间的差异。",
+      "skillChanges": "期间内此技能的变更及其前后结果。展开该行可查看变更内容。",
+      "checkChanges": "期间内此检查的变更及其前后结果。展开该行可查看变更内容。"
     },
     "infoLabel": "打开{{name}}的说明",
     "layer": {
@@ -335,7 +338,6 @@
       "extraTokens": "追加令牌",
       "extraTime": "追加 AI 工作时间"
     },
-    "more": "显示更多",
     "noFirstViewed": "未记录打开提问的时间，因此回答时间按从创建提问到回答计算。",
     "questionCorrection": {
       "accept": "确认与验收提问",

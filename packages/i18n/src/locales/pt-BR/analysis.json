@@ -169,9 +169,6 @@
     "count_other": "{{n}} tarefas",
     "day": "Concluída",
     "empty": "Nenhuma tarefa",
-    "more_many": "Mostrar mais {{count}}",
-    "more_one": "Mostrar mais {{count}}",
-    "more_other": "Mostrar mais {{count}}",
     "outcome": "Resultado",
     "task": "Tarefa",
     "usedTitle": "{{name}}"
@@ -188,7 +185,6 @@
     "allModels": "Todos os modelos",
     "checkDetail": "Detalhes da verificação",
     "clearDimension": "Limpar filtros",
-    "closeInfo": "Fechar explicação",
     "decision": {
       "adopted": "Adotado",
       "continue": "Continuação",
@@ -231,7 +227,12 @@
       "checkTurns": "Contado por cada instrução sua: um item verificado em duas instruções conta duas vezes.",
       "changesWaiting": "São comparadas quando há 10 resultados antes e depois.",
       "sendBacks": "O adicional é o que foi usado da primeira devolução até a aceitação.",
-      "tokens": "Média de tokens que uma tarefa usou até a aceitação."
+      "tokens": "Média de tokens que uma tarefa usou até a aceitação.",
+      "waiting": "Tarefas que aguardam sua revisão ou resposta agora, seja qual for o período.",
+      "checkBy": "Proporção de itens cujo primeiro veredito foi NG, por modelo criador, modelo revisor ou skill lida. Com menos de 10, aparece esmaecida.",
+      "skillModels": "Compara, dentro do mesmo modelo, as tarefas que usaram a skill e as que não usaram, sem misturar diferenças entre modelos.",
+      "skillChanges": "Mudanças nesta skill no período, com os resultados antes e depois. Abra uma linha para ver o que mudou.",
+      "checkChanges": "Mudanças nesta verificação no período, com os resultados antes e depois. Abra uma linha para ver o que mudou."
     },
     "infoLabel": "Abrir explicação de {{name}}",
     "layer": {
@@ -355,7 +356,6 @@
       "extraTokens": "Tokens adicionais",
       "extraTime": "Tempo adicional da IA"
     },
-    "more": "Mostrar mais",
     "noFirstViewed": "O horário em que você abriu a pergunta não é registrado, então o tempo é medido da criação até a resposta.",
     "questionCorrection": {
       "accept": "Pergunta de aprovação ou aceitação",

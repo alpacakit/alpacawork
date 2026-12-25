@@ -122,7 +122,7 @@ export function DrillPane({ place, project }: { place: AnalysisPlace; project: s
       </div>}
       {total === 0 && <p className="text-sm text-muted">{t("overview.empty")}</p>}
       <ul className="divide-y divide-line">{pages.filter(page => page.tab === current.tab).map((page, at) => <DrillRows key={at} page={page} />)}</ul>
-      <PageTail query={query} />
+      <PageTail query={query} total={total!} shown={pages.reduce((sum, page) => sum + page.rows.length, 0)} />
     </>}
   </div>;
 }

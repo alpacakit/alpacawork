@@ -5,8 +5,8 @@ import type { Bucket, TasksView } from "./contract";
 import { useTasksView } from "./data";
 import { DetailBinControl, DetailTrend, useBucket, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
 import { daysBetween, decimalText, delta, duration, format, inUnit, percent, previousName, share, shareDelta } from "./format";
-import { Compare, ReadPart, gapTone, useReadSet } from "./parts";
-import { Figure, InfoCard } from "./OverviewParts";
+import { Before, Compare, ReadPart, gapTone, useReadSet } from "./parts";
+import { Figure, InfoCard, SubTitle } from "./OverviewParts";
 import type { ListPlace, ListSet, ListValue } from "./place";
 
 type ListCondition = Omit<ListPlace, "days">;
@@ -83,11 +83,8 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
     <div>
       <Figure label={t("tasks.passed")} value={`${format("tasks", now.passed)} · ${share(now.share)}`}
         open={now.passed ? open("passed", "lead") : undefined} />
-      {before && <div className="flex flex-wrap gap-x-2 text-xs text-soft">
-        <span className="whitespace-nowrap">{previousName(length)} {format("tasks", before.passed)}{before.share !== null && `${t("sep")}${share(before.share)}`}</span>
-        <b className="font-normal whitespace-nowrap text-muted">{passedGap}
-          {shareGap !== null && <>{t("sep")}<span className={gapTone(now.share!, before.share!, "up")}>{shareGap}</span></>}</b>
-      </div>}
+      {before && <Before gap={<>{passedGap}{shareGap !== null && <>{t("sep")}<span className={gapTone(now.share!, before.share!, "up")}>{shareGap}</span></>}</>}>
+        {previousName(length)} {format("tasks", before.passed)}{before.share !== null && `${t("sep")}${share(before.share)}`}</Before>}
       {ever && <Figure label={t("period.all")}
         value={`${format("tasks", ever.counts.passed)}${ever.counts.share !== null ? `${t("sep")}${share(ever.counts.share)}` : ""}`}
         open={ever.counts.passed ? open("passed", "lead", record) : undefined} />}
@@ -103,7 +100,7 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
         values: points.map(point => perAcceptedTask(point.counts.passed, point.counts.accepted)), format: value => format("percent", value) }]} />
     <DetailTrend {...chart} title={t("judgments.title")} series={judgmentSeries} kind="times" list={listCondition("judged", null)} />
     <section className="space-y-2">
-      <h4 className="font-medium">{t("details.timeTitle")}</h4>
+      <SubTitle>{t("details.timeTitle")}</SubTitle>
       <Figure label={t("tasks.accepted")} value={format("tasks", now.accepted)}
         open={now.accepted ? open("accepted", null) : undefined} />
       <Figure label={t("time.total")} value={format("hours", totalTime)}

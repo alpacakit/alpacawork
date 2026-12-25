@@ -160,8 +160,6 @@
     "count_other": "{{n}} tasks",
     "day": "Finished",
     "empty": "No tasks",
-    "more_one": "Show {{count}} more",
-    "more_other": "Show {{count}} more",
     "outcome": "Outcome",
     "task": "Task",
     "usedTitle": "{{name}}"
@@ -178,7 +176,6 @@
     "allModels": "All models",
     "checkDetail": "Check details",
     "clearDimension": "Clear filters",
-    "closeInfo": "Close details",
     "decision": {
       "adopted": "Adopted",
       "continue": "Continuation",
@@ -221,7 +218,12 @@
       "checkTurns": "Counted for each of your instructions: an item checked under two instructions counts twice.",
       "changesWaiting": "Compared once both before and after have 10 results.",
       "sendBacks": "The extra is what was used from the first send-back to acceptance.",
-      "tokens": "Average tokens an accepted task used before it was accepted."
+      "tokens": "Average tokens an accepted task used before it was accepted.",
+      "waiting": "Tasks waiting for your review or answer right now, whatever period is chosen.",
+      "checkBy": "The share of items whose first verdict was NG, by the model that made the work, the model that reviewed it, or the skill read for it. Fewer than 10 are shown faintly.",
+      "skillModels": "Tasks that used the skill beside tasks that did not, within the same model, so differences between models do not mix in.",
+      "skillChanges": "Changes to this skill in the period, with the results before and after. Open a row to see what changed.",
+      "checkChanges": "Changes to this check in the period, with the results before and after. Open a row to see what changed."
     },
     "infoLabel": "Open details for {{name}}",
     "layer": {
@@ -345,7 +347,6 @@
       "extraTokens": "Extra tokens",
       "extraTime": "Extra AI working time"
     },
-    "more": "Show more",
     "noFirstViewed": "First-viewed time is not recorded, so response time is measured from when the question was created.",
     "questionCorrection": {
       "accept": "Approval/acceptance question",

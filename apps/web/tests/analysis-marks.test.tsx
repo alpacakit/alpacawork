@@ -348,7 +348,7 @@ test("a list's next page stands as rows while it is read, and one that could not
     </TestWorkspace>,
   );
   await vi.waitFor(() => expect(view.container.querySelectorAll("[data-analysis-layer] li")).toHaveLength(100));
-  await act(async () => view.getByRole("button", { name: /残り/ }).click());
+  await act(async () => view.getByRole("button", { name: /ほか/ }).click());
   // Asked for: its rows' places stand where they will come, not nothing.
   await vi.waitFor(() => expect(view.container.querySelector("[data-analysis-layer] [data-skeleton]")).not.toBeNull());
   await act(async () => page(null));

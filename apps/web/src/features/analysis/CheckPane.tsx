@@ -16,7 +16,7 @@ import { dayLabel, format, duration, instant, numberText, spanLabel } from "./fo
 import { DetailHeading, PageTail, SubjectRow, TaskLink, detailDrill } from "./DetailRows";
 import { KeptDisclosure, useKept } from "./kept";
 import { setFilters as setFaceFilters, setFiltersHere } from "./open";
-import { BarList, CutText, Figure, InfoCard, LinkButton, Meanings, SectionSkeleton } from "./OverviewParts";
+import { BarList, CutText, Figure, InfoCard, LinkButton, Meanings, SectionSkeleton, SubTitle } from "./OverviewParts";
 import { ReadPart, tip, useReadSet, Value } from "./parts";
 import type { AnalysisPlace, CheckMetric, CompareFilters } from "./place";
 
@@ -32,7 +32,7 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
   const view = pages[0];
   if (!view || query.isPlaceholderData) return <ReadPart set={{ data: null, current: false, reads: [query] }}
     skeleton={<RegionSkeleton shape="analysisList" />}>{() => null}</ReadPart>;
-  const { check, calls, followUp, head } = view;
+  const { check, calls, followUp, head } = view, comparisons = pages.flatMap(page => page.comparisons.rows);
   const count = (value: number) => format("plain", value);
   const metric = (name: string) => t(`overview.metric.${name}`);
   const rate = (value: number | null) => value === null ? "—" : numberText(value);
@@ -40,18 +40,17 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
     row ? [row.model, row.effort].filter(Boolean).join(" · ") : metric("modelUnrecorded");
   const ng: OpenNg = criteria =>
     detailDrill(place, { source: "checkNg", check: check.key, metric: criteria, tab: "tasks" });
-  const folded = (name: string, total: string, body: ReactNode) => <KeptDisclosure name={name} className="border-t border-line py-1" rowClassName="[--hang:0px] min-h-9 text-sm" bodyClassName="pt-1 pb-3"
-    summary={metric(name)} count={total}>{body}</KeptDisclosure>;
+  const folded = (name: string, total: string, body: ReactNode) => <KeptDisclosure name={name} summary={metric(name)} count={total}>{body}</KeptDisclosure>;
   return <div className="@container/analysis pb-5" data-analysis-detail="check" data-read-in-order>
     <DetailHeading title={<><span className="me-2 font-mono text-base font-normal text-soft">{check.key}</span>{check.label}</>} days={head.period} />
     <CheckProblems place={place} project={project} check={check.key} ng={ng} filters={filters} />
     <Section name="checkTurns" note={filters.size || filters.model ? t("issues.reasonsWhole") : undefined}>
-      <h4 className="mb-1 text-sm text-soft">{metric("instructionResults")}</h4>
+      <SubTitle>{metric("instructionResults")}</SubTitle>
       <BarList items={convergence.map(key => ({ key, label: metric(key), value: view.convergence[key], text: count(view.convergence[key]) }))} />
       <div className="my-4">
         <Figure label={metric("callsPerTurn")} value={rate(calls.perTurn.value)} />
         <Figure label={metric("callsPerTask")} value={rate(calls.perTask.value)} />
-        <Figure label={<span className="inline-flex items-center">{metric("followUp")}<InfoCard inline name={metric("followUp")}>
+        <Figure label={<span className="inline-flex items-center gap-1.5">{metric("followUp")}<InfoCard name={metric("followUp")}>
           <p>{t("overview.info.followUp")}</p>
           {(["measured", "tokensUnknown", "live", "overlappingRuns", "endedTimeUnknown"] as const).map(key =>
             <Figure key={key} label={metric(key)} value={count(followUp[key])} />)}
@@ -66,9 +65,9 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
         <Figure label={metric("recorded")} value={`${view.skills.recordedRuns}/${view.skills.runs}`} />
         {view.skills.rows.map(row => <Figure key={row.name} label={row.name} value={format("times", row.runs)} />)}</>)}
       {folded("comparisons", format("tasks", view.comparisons.total), <>
-        <ul>{pages.flatMap(page => page.comparisons.rows.map(row => <SubjectRow key={row.event} row={row} zone={head.timeZone} />))}</ul>
+        <ul>{comparisons.map(row => <SubjectRow key={row.event} row={row} zone={head.timeZone} />)}</ul>
         {!view.comparisons.total && <p className="text-sm text-muted">{t("overview.empty")}</p>}
-        <PageTail query={query} /></>)}
+        <PageTail query={query} total={view.comparisons.total} shown={comparisons.length} /></>)}
     </Section>
   </div>;
 }
@@ -96,7 +95,7 @@ function CheckProblems({ place, project, check, ng, filters }: {
     return <>
       {row?.folder && <p className="mb-3 flex"><CheckFolderTag path={row.folder} /></p>}
       <div className="mb-4 text-sm text-soft">
-        <h4 className="font-medium">{t("issues.pass")}</h4>
+        <SubTitle>{t("issues.pass")}</SubTitle>
         {detail?.pass ? <CutText lines="line-clamp-3">{detail.pass}</CutText> : <p>{t("issues.noPass")}</p>}
         {owner && <div><LinkButton onClick={() => useViewStore.getState().setView(checkCatalogAddress(owner, { check }))}>{t("issues.catalog")}</LinkButton></div>}
       </div>
@@ -105,8 +104,8 @@ function CheckProblems({ place, project, check, ng, filters }: {
         <div className="grid gap-x-8 gap-y-3 pb-6 @min-[40rem]/analysis:grid-cols-2">
           <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
             <div>
-              <h4 className="flex items-center text-sm text-soft">{metric("firstNg")}<InfoCard inline name={metric("firstNg")}>
-                <Meanings of={[...(["firstNg", "repeated", "regressed"] as const).map(key => ({ key, name: metric(key) })), { key: "rework", name: t("issues.rework") }]} /></InfoCard></h4>
+              <div className="flex items-center gap-1.5 text-base text-muted">{metric("firstNg")}<InfoCard name={metric("firstNg")}>
+                <Meanings of={[...(["firstNg", "repeated", "regressed"] as const).map(key => ({ key, name: metric(key) })), { key: "rework", name: t("issues.rework") }]} /></InfoCard></div>
               <Value kind="percent" value={row.judged ? row.firstNg / row.judged : null} big onOpen={whole ? () => ng("firstNg") : undefined} />
               <p className="text-xs text-soft">{row.firstNg}/{format("tasks", row.judged)}</p>
             </div>
@@ -127,7 +126,7 @@ function CheckProblems({ place, project, check, ng, filters }: {
               {note.reviewer && <span>{t("issues.reviewer", { model: note.reviewer })}</span>}</p>
             <TaskLink task={note.task} title={note.title} /></li>)}</ul>
           {!written.length && <p className="text-sm text-muted">{t("issues.noNg")}</p>}
-          <PageTail query={read} />
+          <PageTail query={read} total={detail.notes.total} shown={written.length} />
         </Section>
         {detail.costly.length > 0 && <Section name="costlyFixes"><ul>{detail.costly.map(task => <li key={task.task}><TaskLink task={task.task} title={task.title}
           note={<span className="text-(--sent-back)">{t("compare.work.ng", { count: task.ng })}</span>}><b className="shrink-0 text-xs font-medium tabular-nums">{usd(task.cost)}</b></TaskLink></li>)}</ul></Section>}
