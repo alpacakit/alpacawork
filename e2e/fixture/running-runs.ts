@@ -19,6 +19,8 @@ import { RUN_FILES } from '@alpacawork/contract/run';
 import { tryLock, unlock } from '@alpacawork/core';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
+import { ControlStore } from '@alpacawork/db';
+import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
@@ -106,6 +108,20 @@ export async function runningRuns() {
     /** The owner of `busy` asks the reader while its Run still goes. */
     askBusy: () => report(busy, { state: 'waiting', askTo: 'user', title: 'Which one should it be?', description: 'A or B.' }),
     queueMemberFollowUp: (run: string) => askMember(busy, store.write(tx => tx.getPlacement(tx.get(run)!.placementId)!), 'Check one more thing'),
+    /** Seed one NG checklist item on a task so live turn-check folding can be exercised through the real server. */
+    addNgCheck: (taskId: string, text: string) => {
+      const control = new ControlStore(root);
+      try {
+        control.write(db => {
+          const row = db.prepare('SELECT id FROM tasks WHERE external_id = ?').get(taskId) as { id: string };
+          const at = new Date().toISOString();
+          appendChecklistEvent(db, String(row.id), { kind: 'added', item: 1, at, run: null, because: null,
+            detail: { text, pass: 'Check passes cleanly', how: 'self', path: null, source: { kind: 'none' } } });
+          appendChecklistEvent(db, String(row.id), { kind: 'ng', item: 1, at, run: null, because: null,
+            detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: 'self', via: 'ng', note: 'Still failing' } });
+        });
+      } finally { control.close(); }
+    },
     /** When a Run started, for a page clock set to a working time. */
     startedAt: (id: string) => Date.parse(store.get(id)!.started_at!),
     close: () => { for (const id of [...locks.keys()]) release(id); store.close(); rmSync(root, { recursive: true, force: true }); },

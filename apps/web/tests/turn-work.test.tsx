@@ -637,7 +637,7 @@ test("embedded and standalone work keep their totals when opened and label the s
   const loose = render(ui(null, false));
   await waitFor(() => expect(loose.container.querySelector("[data-turn-work-head]")?.getAttribute("aria-expanded")).toBe("false"));
   expect(loose.container.querySelector("[data-turn-work]")?.hasAttribute("data-turn-work-folded")).toBe(true);
-  expect(loose.container.querySelector("[data-turn-work-head]")?.className).toContain("aria-expanded:hover:bg-(--hover)");
+  expect(loose.container.querySelector("[data-turn-work-head]")?.className).toContain("hover:bg-(--hover)");
   const looseSummary = () => loose.container.querySelector("[data-turn-work-head]")?.textContent;
   const folded = looseSummary();
   expect(folded).toContain("turns.untilResult");

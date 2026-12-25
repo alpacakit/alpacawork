@@ -278,3 +278,46 @@ runningRunsTest('a live Work row header never overlaps its owner/agent with its 
     expect(layout.timeOutsideFirstLine, `${width}px: rail time stays aligned with the first line`).toBe(false);
   }
 });
+
+runningRunsTest('a live queued turn keeps its NG check inside the WorkRow tray and collapses cleanly without duplication', async ({ page, runtime, scene }) => {
+  scene.addNgCheck(scene.queuedOnly, 'Verify turn check collapses cleanly');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${runtime.origin}/?agent=1&task=${scene.queuedOnly}`);
+  const workRow = page.locator('li[data-work-row]').first();
+  const tray = workRow.locator('[data-turn-footer-tray]');
+  const toggle = tray.locator('[data-turn-check-toggle="working"]');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(tray.locator('[data-turn-check-row="C1"]')).toBeVisible();
+  await expect(page.locator('[data-turn-check-preview]')).toHaveCount(0);
+  // Checks sit inside WorkRow's tray rather than floating outside the turn list.
+  await expect(page.locator('[data-working-turn-checks]')).toHaveCount(1);
+  await expect(tray.locator('[data-turn-work-head]')).toHaveCount(0);
+  await settleMotion(page, workRow, true);
+
+  // Sample every animation frame during collapse and reopen: zero duplicate check rows and no preview strip.
+  const probe = await tray.evaluateHandle(el => {
+    const sample = () => {
+      const ids = [...el.querySelectorAll<HTMLElement>('[data-turn-check-row]')].map(r => r.dataset.turnCheckRow);
+      return { total: ids.length, unique: new Set(ids).size, preview: el.querySelectorAll('[data-turn-check-preview]').length };
+    };
+    const frames = [sample()];
+    let next = requestAnimationFrame(function tick() { frames.push(sample()); next = requestAnimationFrame(tick); });
+    return { stop: () => { cancelAnimationFrame(next); return [...frames, sample()]; } };
+  });
+  const body = tray.locator('[data-working-turn-checks] [data-disclosure-body]');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(body).toHaveAttribute('data-open', 'false');
+  await settleMotion(page, workRow, true);
+  expect((await body.boundingBox())!.height).toBeLessThan(1);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(body).toHaveAttribute('data-open', 'true');
+  await settleMotion(page, workRow, true);
+  expect((await body.boundingBox())!.height).toBeGreaterThan(20);
+  await expect(tray.locator('[data-turn-check-row="C1"]')).toBeVisible();
+  const frames = await probe.evaluate(seen => seen.stop());
+  await probe.dispose();
+  expect(frames.filter(f => f.total !== f.unique || f.preview > 0), 'no duplicate rows or preview on any frame').toEqual([]);
+});

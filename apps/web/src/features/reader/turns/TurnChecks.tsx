@@ -313,14 +313,30 @@ export function TurnCheckList({
       ))}
     </ul>
   );
-  // The rows both lengths begin with stay; past them the short list's own rows fold away as the rest unfold.
+  // Each item appears once: shared prefix stays static, and when `short` swaps in a representative OK past the prefix,
+  // keep that row static in its final position while the hidden items before and after it unfold around it.
   const list = (short: readonly TurnCheckEntry[], all: readonly TurnCheckEntry[]) => {
     let kept = 0;
     while (kept < short.length && short[kept] === all[kept]) kept++;
+    const tail = short.slice(kept);
+    if (tail.length === 1) {
+      const rep = tail[0]!;
+      const repAt = all.indexOf(rep, kept);
+      if (repAt >= kept) {
+        const before = all.slice(kept, repAt);
+        const after = all.slice(repAt + 1);
+        return <>
+          {rows(all.slice(0, kept), false)}
+          {before.length > 0 && <DisclosureBody open={expanded} release>{rows(before, kept > 0)}</DisclosureBody>}
+          {rows([rep], kept > 0 || (expanded && before.length > 0))}
+          {after.length > 0 && <DisclosureBody open={expanded} release>{rows(after, true)}</DisclosureBody>}
+        </>;
+      }
+    }
     return <>
       {rows(short.slice(0, kept), false)}
-      <DisclosureBody open={!expanded} release>{rows(short.slice(kept), kept > 0)}</DisclosureBody>
-      <DisclosureBody open={expanded} release>{rows(all.slice(kept), kept > 0)}</DisclosureBody>
+      {tail.length > 0 && <DisclosureBody open={!expanded} release>{rows(tail, kept > 0)}</DisclosureBody>}
+      {all.length > kept && <DisclosureBody open={expanded} release>{rows(all.slice(kept), kept > 0)}</DisclosureBody>}
     </>;
   };
   return (
@@ -491,7 +507,8 @@ function useTurnCheckFold(defaultOpen: boolean, workingKey?: string | null) {
 
 /**
  * Shared disclosure shell for turn-check bands in History: owns the single rule that a 0-check turn renders
- * statically with no toggle button, no preview, and no empty disclosure body.
+ * statically with no toggle button and no empty disclosure body, and every non-empty turn folds through one
+ * `DisclosureBody` with no out-of-band duplicate rows.
  */
 function TurnCheckDisclosure({
   checks,
@@ -505,7 +522,6 @@ function TurnCheckDisclosure({
   showCounts = true,
   done = false,
   dataToggle,
-  beforeBody,
   children,
 }: {
   checks: TurnChecks;
@@ -519,7 +535,6 @@ function TurnCheckDisclosure({
   showCounts?: boolean;
   done?: boolean;
   dataToggle: string;
-  beforeBody?: ReactNode;
   children: ReactNode;
 }) {
   const empty = checks.total === 0;
@@ -541,15 +556,14 @@ function TurnCheckDisclosure({
   return (
     <>
       {header}
-      {!empty && beforeBody}
       {!empty && <DisclosureBody open={open}>{children}</DisclosureBody>}
     </>
   );
 }
 
 /**
- * The checks of the live working turn: expanded on a computer, folded on a phone with up to two NG checks shown
- * right below the band. Shown in the same slot with a static empty header when the turn has zero checks.
+ * The checks of the live working turn: expanded on a computer, folded on a phone (with counts and progress in the
+ * header band). Shown in the same slot with a static empty header when the turn has zero checks.
  */
 export function WorkingTurnChecks({
   turnKey,
@@ -557,36 +571,30 @@ export function WorkingTurnChecks({
   from,
   to = null,
   onSelectItem,
+  inTray = false,
 }: {
   turnKey: string | null;
   turnNumber: number | null;
   from: string | null;
   to?: string | null;
   onSelectItem: OpenCheck;
+  inTray?: boolean;
 }) {
   const narrow = useNarrow();
   const { checks } = useTurnChecks(from ? turnHeadSpan({ from, to }) : null);
   const fresh = useFreshChecks(checks);
   const fold = useTurnCheckFold(!narrow, turnKey);
-  const { open } = fold;
   const { t } = useTurnWords();
   if (!checks || turnNumber === null) return null;
-  const ngPreview = !open ? checks.ng.slice(0, 2) : [];
   return (
-    <div data-working-turn-checks data-moving-row="checks" className="border-t border-line">
+    <div data-working-turn-checks data-moving-row="checks" className={inTray ? "stack-group" : "stack-group border-t border-line"}>
       <TurnCheckDisclosure
         checks={checks}
         {...fold}
         title={t("turns.checklist.turnView.workingLabel", { n: turnNumber })}
         origin={originSummary(checks, t)}
+        footerRow={inTray}
         dataToggle="working"
-        beforeBody={ngPreview.length > 0 ? (
-          <ul data-turn-check-preview className={`${CHECK_ROWS} ${CARD_CHECK_LIST}`}>
-            {ngPreview.map(entry => (
-              <TurnEntryRow key={entry.item.id} entry={entry} freshSeq={fresh.get(entry.item.id)} onSelectItem={onSelectItem} />
-            ))}
-          </ul>
-        ) : undefined}
       >
         <div className={CARD_CHECK_LIST}>
           <TurnCheckList checks={checks} cap={narrow ? 4 : 6} onSelectItem={onSelectItem} fresh={fresh} />

@@ -200,13 +200,16 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // Its owner has just begun and nobody else is at work: who works and for how long is the working card's to say. Folded,
   // it is its head line alone too.
   const oneLine = head.live && head.seats === 1 || !shown;
-  // Standalone (resultless turn): a box on --well under WorkRow's head. Embedded inside a framed footer tray:
-  // shares the tray ground open and closed; the enclosing tray owns dividers between non-empty bands.
+  // Standalone (resultless turn): a box on --well under WorkRow's head. Inside a framed footer tray (either embedded
+  // in a result card or paired with turn checks in WorkRow): shares the tray ground open and closed; the enclosing tray
+  // owns the outer frame, fold surface, and dividers between non-empty bands.
   const divider = inTray ? "" : "border-t border-line";
-  const frame = embedded ? `${divider} stack-group text-xs` : "frame-control-0 stack mt-2 overflow-clip bg-well text-xs";
+  const frame = embedded ? `${divider} stack-group text-xs`
+    : inTray ? "stack-group text-xs"
+    : "frame-control-0 stack mt-2 overflow-clip bg-well text-xs";
   const shownNotice = notice && <div className="px-card pt-2">{notice}</div>;
-  // The room of the folded line it waits for: a standalone head is a finger's height at every width, a card's row only on a phone.
-  const lineRoom = embedded ? WORK_LINE_ROOM : "h-11";
+  // The room of the folded line it waits for: a standalone head is a finger's height at every width, a tray/card row only on a phone.
+  const lineRoom = embedded || inTray ? WORK_LINE_ROOM : "h-11";
   const openSurface = inTray ? "border-t border-line" : "bg-well";
   const tallies = tallyOf(rows);
   const title = <span className={embedded ? "history-footer-title" : "font-semibold text-ink"}>{t("turns.work")}</span>;
@@ -214,7 +217,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
     <Tallies counts={tallies} said />
   </span>;
   const header = (onToggle?: () => void, totals?: ReactNode) => (
-    <TurnWorkHeader embedded={embedded} open={shown} onToggle={onToggle}>
+    <TurnWorkHeader embedded={embedded} inTray={inTray} open={shown} onToggle={onToggle}>
       {embedded ? <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           {title}
@@ -242,11 +245,11 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
       // Embedded folded rows already have the turn's head figures before detail loads, so render them in-place to avoid pop-in.
       : !notice && embedded && oneLine && figures ? header()
       // Far from the screen it keeps the room alone: blocks that pulse out of sight are work for nothing.
-      : !near ? (oneLine ? <div className={lineRoom} /> : embedded ? <div className={openSurface}><div {...turnWorkRoom(head.seats)} /></div> : <div {...turnWorkRoom(head.seats)} />)
-      : oneLine ? <RegionSkeleton shape="turnWorkLine" waitFrom={waitFrom} className={embedded ? undefined : "*:h-11"} />
-      : embedded ? <div className={openSurface}><RegionSkeleton shape="turnWork" waitFrom={waitFrom} rows={head.seats} /></div>
+      : !near ? (oneLine ? <div className={lineRoom} /> : embedded || inTray ? <div className={openSurface}><div {...turnWorkRoom(head.seats)} /></div> : <div {...turnWorkRoom(head.seats)} />)
+      : oneLine ? <RegionSkeleton shape="turnWorkLine" waitFrom={waitFrom} className={embedded || inTray ? undefined : "*:h-11"} />
+      : embedded || inTray ? <div className={openSurface}><RegionSkeleton shape="turnWork" waitFrom={waitFrom} rows={head.seats} /></div>
       : <RegionSkeleton shape="turnWork" waitFrom={waitFrom} rows={head.seats} />;
-    return <div ref={box} data-turn-work={turnKey} data-turn-work-wait data-row-cut={embedded || undefined} className={`@container ${frame}`}>
+    return <div ref={box} data-turn-work={turnKey} data-turn-work-wait data-row-cut={embedded || inTray || undefined} className={`@container ${frame}`}>
       {notice ? <>{header(fold)}<DisclosureBody open={shown}>{shownNotice}{waiting}</DisclosureBody></> : waiting}
     </div>;
   }
@@ -267,27 +270,28 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   const details = <>{shownNotice}{!quiet && projection && <LiveSeats live={head.live} work={work} rows={rows} seatFilter={seatFilter}
     onSeatFilterChange={next => onFilterChange({ seatFilter: next, jobsOnly })} projection={projection} interactive={hasSeatList} />}<div data-turn-flow-all>{flow(hasSeatList)}</div></>;
   // Opened, each agent's time and tokens stand in a list at its top, and everyone's work under it, open as it is.
-  // Only standalone TurnWork owns its own fold surface; embedded TurnWork glides with the enclosing tray and card frame.
-  return <>{!embedded && verdicts.length > 0 && <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={props.result} taskId={props.task.id} />}
-    <div ref={box} data-turn-work={turnKey} data-fold-surface={embedded ? undefined : ""} data-turn-work-shown={shown} data-turn-work-folded={!shown || undefined} data-row-cut={embedded || undefined} data-turn-back={verdicts.some(notUsed) || undefined} onClickCapture={held} className={frame}>
+  // Only standalone TurnWork owns its own fold surface; embedded or tray TurnWork glides with the enclosing tray frame.
+  return <>{!embedded && !inTray && verdicts.length > 0 && <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={props.result} taskId={props.task.id} />}
+    <div ref={box} data-turn-work={turnKey} data-fold-surface={embedded || inTray ? undefined : ""} data-turn-work-shown={shown} data-turn-work-folded={!shown || undefined} data-row-cut={embedded || inTray || undefined} data-turn-back={verdicts.some(notUsed) || undefined} onClickCapture={held} className={frame}>
     {header(fold, totals)}
     <DisclosureBody release open={shown} swap={rowKeys(rows)}>
-      {embedded ? <div className={openSurface}>{details}</div> : details}
+      {embedded || inTray ? <div className={openSurface}>{details}</div> : details}
     </DisclosureBody>
   </div></>;
 });
 
-function TurnWorkHeader({ embedded, open, onToggle, children }: {
+function TurnWorkHeader({ embedded, inTray, open, onToggle, children }: {
   embedded?: boolean;
+  inTray?: boolean;
   open: boolean;
   onToggle?: () => void;
   children: ReactNode;
 }) {
   const end = <span className={`${TURN_HEADER_END}${onToggle ? "" : " opacity-40"}`}><DisclosureChevron open={open} /></span>;
   const line = <TurnHeaderLine end={end}>{children}</TurnHeaderLine>;
-  const layout = embedded ? `${CARD_DISCLOSURE_ROW} stack-row py-2` : "block min-h-11 w-full px-card py-2 text-left";
+  const layout = embedded || inTray ? `${CARD_DISCLOSURE_ROW} stack-row py-2` : "block min-h-11 w-full px-card py-2 text-left";
   const press = embedded ? `${CARD_PRESS} active:bg-press`
-    : "stack-row not-active:aria-expanded:hover:bg-(--hover) not-active:group-data-opens/work:group-hover/work:bg-(--hover) active:bg-press";
+    : "stack-row cursor-pointer not-active:hover:bg-(--hover) not-active:group-data-opens/work:group-has-[[data-work-row-head]:hover]/work:bg-(--hover) active:bg-press";
   return onToggle
     ? <button type="button" data-turn-work-head aria-expanded={open} onClick={onToggle} className={`${layout} ${press}`}>{line}</button>
     : <div className={layout}>{line}</div>;

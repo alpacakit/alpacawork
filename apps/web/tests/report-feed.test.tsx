@@ -436,7 +436,7 @@ test("a turn's work embeds in its report card folded, opens for an address into 
   expect(workRecord.dataset.opens).toBe("true");
   expect(workRecord.className).toContain("group/work");
   expect(workRecord.className).toMatch(/(^| )mb-\(--ground-room\)( |$)/);
-  expect(box()!.className).toContain("bg-well");
+  expect((box()!.closest<HTMLElement>("[data-turn-footer-tray]") ?? box()!).className).toContain("bg-well");
   fireEvent.click(row.querySelector("[data-row-kind]")!);
   await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("true"));
   expect(box()!.closest("[data-record]")!.hasAttribute("data-opens")).toBe(false);

@@ -156,7 +156,7 @@ test("the overview accordion keeps turns folded initially and keeps earlier conf
   expect(container.querySelector('[data-turn-check-row="C4"]')).toBeNull();
 });
 
-test("working checks are expanded on a computer and folded on a phone with up to two NG checks shown", async () => {
+test("working checks toggle cleanly on both computer and phone without out-of-band preview rows", async () => {
   const items = [
     item("C1", "Fixed", [added(t(10)), sent("ng", t(15)), sent("ok", t(20))]),
     item("C2", "Second", [added(t(10)), sent("ng", t(15)), sent("ng", t(16))]),
@@ -169,8 +169,17 @@ test("working checks are expanded on a computer and folded on a phone with up to
   const ui = wrap(<ChecklistOf.Provider value={list}><WorkingTurnChecks turnKey={turnKey} turnNumber={3} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>);
   const desktop = render(ui);
   const name = /workingLabel 3.*turn\.ok 1.*ng 3.*unchecked 1/;
-  expect(desktop.getByRole("button", { name }).getAttribute("aria-expanded")).toBe("true");
+  const desktopToggle = desktop.getByRole("button", { name });
+  expect(desktopToggle.getAttribute("aria-expanded")).toBe("true");
   expect(desktop.container.querySelectorAll("[data-turn-check-row]")).toHaveLength(5);
+  expect(desktop.container.querySelector("[data-turn-check-preview]")).toBeNull();
+  fireEvent.click(desktopToggle);
+  await waitFor(() => expect(desktopToggle.getAttribute("aria-expanded")).toBe("false"));
+  expect(desktop.container.querySelector('[data-disclosure-body][data-open="false"]')).not.toBeNull();
+  expect(desktop.container.querySelector("[data-turn-check-preview]")).toBeNull();
+  fireEvent.click(desktopToggle);
+  await waitFor(() => expect(desktopToggle.getAttribute("aria-expanded")).toBe("true"));
+  expect(desktop.container.querySelector('[data-disclosure-body][data-open="true"]')).not.toBeNull();
   cleanup();
 
   const original = window.matchMedia;
@@ -178,12 +187,46 @@ test("working checks are expanded on a computer and folded on a phone with up to
   const { container, getByRole } = render(ui);
   const toggle = getByRole("button", { name });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  const preview = [...container.querySelectorAll<HTMLElement>("[data-turn-check-preview] [data-turn-check-row]")];
-  expect(preview.map(row => row.dataset.turnCheckRow)).toEqual(["C2", "C3"]);
-  toggle.click();
-  await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"));
   expect(container.querySelector("[data-turn-check-preview]")).toBeNull();
+  expect(container.querySelectorAll("[data-turn-check-row]")).toHaveLength(0);
+  fireEvent.click(toggle);
+  await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"));
   expect(container.querySelectorAll("[data-turn-check-row]").length).toBeGreaterThan(2);
+  fireEvent.click(toggle);
+  await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("false"));
+  expect(container.querySelector('[data-disclosure-body][data-open="false"]')).not.toBeNull();
+});
+
+test("expanding more items with a representative OK check never renders duplicate row IDs", async () => {
+  const items = [
+    item("C1", "NG 1", [added(t(1)), sent("ng", t(2))]),
+    item("C2", "NG 2", [added(t(1)), sent("ng", t(2))]),
+    item("C3", "NG 3", [added(t(1)), sent("ng", t(2))]),
+    item("C4", "NG 4", [added(t(1)), sent("ng", t(2))]),
+    item("C5", "NG 5", [added(t(1)), sent("ng", t(2))]),
+    item("C6", "Unchecked 6", [added(t(1))]),
+    item("C7", "OK 7", [added(t(1)), sent("ok", t(3))]),
+    item("C8", "OK 8", [added(t(1)), sent("ok", t(4))]),
+  ];
+  const list = checklist(items);
+  const { container } = render(wrap(
+    <ChecklistOf.Provider value={list}>
+      <WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={t(0)} onSelectItem={() => {}} />
+    </ChecklistOf.Provider>,
+  ));
+  const rowIds = () => [...container.querySelectorAll<HTMLElement>("[data-turn-check-row]")].map(el => el.dataset.turnCheckRow);
+  expect(rowIds()).toEqual(["C1", "C2", "C3", "C4", "C5", "C7"]);
+  const more = container.querySelector<HTMLButtonElement>("[data-turn-check-more]")!;
+  fireEvent.click(more);
+  await waitFor(() => expect(more.getAttribute("aria-expanded")).toBe("true"));
+  const expandedIds = rowIds();
+  expect(expandedIds).toEqual(["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8"]);
+  expect(new Set(expandedIds).size).toBe(expandedIds.length);
+  fireEvent.click(more);
+  await waitFor(() => expect(more.getAttribute("aria-expanded")).toBe("false"));
+  // Even while DisclosureBody keeps mounted rows during exit, each check ID appears at most once.
+  const closingIds = rowIds();
+  expect(new Set(closingIds).size).toBe(closingIds.length);
 });
 
 test("review checks open by default in all-passed state, compacting to three rows on a phone", () => {
