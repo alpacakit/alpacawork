@@ -6,6 +6,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg } from "@/components/ui/tabs";
 import { openInboxCheck, openInboxDeliverable, openInboxTurns } from "@/features/inbox/state";
+import { CheckFolderTag } from "@/features/reader/turns/Checklist";
 import { useDrilldown } from "./data";
 import type { DrilldownView } from "./contract";
 import { DetailHeading, PageTail, SubjectRow, TaskLink, detailDrill, openAnalysisItem } from "./DetailRows";
@@ -137,7 +138,7 @@ function DrillRows({ page }: { page: DrilldownView }) {
     </li>)}</>;
     case "subjects": return <>{page.rows.map(row => <SubjectRow key={row.event} row={row} zone={zone} />)}</>;
     case "history": return <>{page.rows.map(row => <li key={row.event} className="py-2">
-      <TaskLink task={row.task} title={row.text} event={String(row.event)}>
+      <TaskLink task={row.task} title={row.text} note={row.folder && <CheckFolderTag path={row.folder} />} event={String(row.event)}>
         <span className="shrink-0 font-mono text-xs text-muted">{row.item} · {row.verdict.toUpperCase()}</span>
       </TaskLink>
       <p className="text-xs text-muted">{instant(row.at, zone)}{row.run && ` · ${row.run}`}</p>

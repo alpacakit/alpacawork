@@ -6,6 +6,7 @@ import { MoreLine } from "@/components/ui/disclosure";
 import { Tag } from "@/components/ui/tag";
 import { Seg } from "@/components/ui/tabs";
 import { useProjectNames } from "@/features/change-history/data";
+import { CheckFolderTag } from "@/features/reader/turns/Checklist";
 import { openSettings } from "@/state/dialog-store";
 import { FilterBar } from "./CompareFilters";
 import { Note, CompareTable, CostGaps, CostTag, FEW, ModelKey, pagesOf, QualityTag, Rate, Scatter, Section, shareText, times, usd, WorkLines, type Column } from "./CompareParts";
@@ -199,7 +200,7 @@ function ReviewerDetail({ project, span, query }: Place & { query: CompareQuery 
     if (!rows.length) return <p className="text-sm text-muted">{t("compare.noRecheckedNg")}</p>;
     return <><h4 className="text-sm font-medium">{t("compare.recheckedNg")}</h4>
       <ul>{rows.map(row => <li key={row.task}><TaskLink task={row.task} title={row.title}
-        note={row.checks.map(check => <span key={check.key} className="block">{!check.key.includes(":") && <span className="font-mono">{check.key} </span>}{check.label}
+        note={row.checks.map(check => <span key={check.key} className="block">{!check.key.includes(":") && <span className="font-mono">{check.key} </span>}{check.label} <CheckFolderTag path={check.folder} className="align-middle" />
           {check.count > 1 && ` ${format("times", check.count)}`}</span>)}>
         <b className="shrink-0 text-xs font-medium tabular-nums">{format("times", row.checks.reduce((sum, check) => sum + check.count, 0))}</b></TaskLink></li>)}</ul>
       <PageTail query={read} /></>;

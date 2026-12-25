@@ -9,6 +9,7 @@ describe("deliverable-evidence part binding", () => {
         task: "T1",
         item: "C1",
         text: "Header alignment",
+        path: null,
         verdicts: [
           {
             kind: "ng" as const,

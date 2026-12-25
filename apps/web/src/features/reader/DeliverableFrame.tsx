@@ -28,6 +28,7 @@ import { FrameOpenActions } from "./FrameOpenActions";
 import { DeliverableChangeStack, DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
 import { useImageViewer } from "./ImageSlider";
 import { deliverableFrameKey, MarkdownGallery } from "./markdown-gallery";
+import { CheckFolderTag } from "./turns/Checklist";
 import { VerdictSquare } from "./VerdictSquare";
 
 type Props = {
@@ -290,7 +291,7 @@ export function DeliverableFrame(props: Props) {
                 <VerdictSquare kind="ng" />
                 {isComparing && t("deliverable.version", { n: v.version })} {t("deliverable.verdictNg")}
               </span>
-              {v.note || v.text}
+              {v.note || <>{v.text} <CheckFolderTag path={v.path} className="align-middle" /></>}
             </span>
             <Icon name="right" className="size-3.5 shrink-0 text-soft" />
           </button>

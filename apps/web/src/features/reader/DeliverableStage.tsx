@@ -50,6 +50,7 @@ import { diffLooks, readDiff, readsAsProse, type ReadDiff } from "./diff/diff-fi
 import { useImageViewer } from "./ImageSlider";
 import { DeliverableGitInfo } from "./DeliverableGitInfo";
 import { ProductionMeta } from "./ProductionMeta";
+import { CheckFolderTag } from "./turns/Checklist";
 import { TurnTag } from "./turns/TurnTag";
 import { COLUMN, looksWide, useStageHistoryLayout } from "./reading-column";
 import { VerdictSquare } from "./VerdictSquare";
@@ -887,6 +888,7 @@ function DeliverableStageContent({
                 <span className="flex w-full items-center gap-1.5 font-semibold text-(--sent-back)">
                   <VerdictSquare kind="ng" />
                   <span className="min-w-0 flex-1 truncate text-ink">{v.text}</span>
+                  <CheckFolderTag path={v.path} />
                   <Icon name="right" className="size-3.5 shrink-0 text-muted" />
                 </span>
                 {v.note && <span className="text-sm font-normal text-ink">{v.note}</span>}
