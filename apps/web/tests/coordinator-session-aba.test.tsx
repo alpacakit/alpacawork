@@ -1,3 +1,4 @@
+import { coordinatorMessageDigest } from '@alpacawork/contract/coordinator';
 import { snapshotJson, messageJson, servedJson, served, SERVED } from './conversation-fixture';
 import { setConversationState } from './conversation-fixture';
 /** Coordinator async boundaries, not Task POST ABA nor the seen ACK. */
@@ -123,7 +124,7 @@ for (const boundary of ['root', 'generation'] as const) for (const stage of ['pr
       if (url.includes('task/view')) return reply(viewsOf(served).find(v => v.task.id === new URL(url, 'http://fixture').searchParams.get('task')));
       return reply(conv());
     });
-    const accepted = () => conv([{ id: submitted.id, at: new Date().toISOString(), ask: submitted.text,
+    const accepted = () => conv([{ id: submitted.id, at: new Date().toISOString(), ask: submitted.text, inputDigest: coordinatorMessageDigest({ conversationId: cid, ...submitted }),
       ...(submitted.answers ? { answers: submitted.answers } : {}), attachments: [],
       status: 'queued', waiting: true, answer: null, seen: false, answeredAt: null, error: null, result: null }]);
     vi.stubGlobal('fetch', fetcher);

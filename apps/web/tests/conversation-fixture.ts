@@ -54,7 +54,7 @@ export function messageStatus(fixture: FixtureConversation, id: string, status?:
   const turn = fixture.turns.find(each => each.id === id);
   const name = status ?? (fixture.cancelled?.includes(id) ? 'withdrawn' : turn?.status ?? 'missing');
   if (name === 'withdrawn' || name === 'missing') return { id, status: name };
-  return { id, status: name, inputDigest: turn ? turnDigest(fixture.id, turn) : OTHER_INPUT };
+  return { id, status: name, inputDigest: turn ? servedTurn(fixture.id, turn).inputDigest : OTHER_INPUT };
 }
 /** A send's, a withdrawal's or a send-now's answer: the snapshot and where that message is now. */
 export function messageJson(fixture: FixtureConversation, id: string, status?: StatusName) {

@@ -12,7 +12,7 @@ import { useWorkspaceInfo } from '@/data/queries';
 import { useConversation, type AnswerAt, type FocusAt } from '../coordinator';
 import { NARROW_QUERY } from '@/state/view-store';
 import { draftDocument, emptyDocument, hasReaderOperation, inlines, replyTo, taskLabel, sameAnswer, type AutomationBadge, type Document, type Inline } from './document';
-import { badged, closed, edited, observed, offered, unbadged, withLine } from './lifecycle';
+import { badged, closed, edited, observed, offered, timed, unbadged, withLine } from './lifecycle';
 import { EMPTY_DOC_JSON, EMPTY_INPUT_VALUES, openCoordinatorDraft } from './coordinator-draft';
 import { projectInput, editProjectedInput, type InputEdit } from './input-ownership';
 
@@ -28,7 +28,8 @@ function readDraftDocument(values: Record<string, string>): Document {
   return parsed;
 }
 
-const useVoiceLock = create<{ key: string | null }>(() => ({ key: null }));
+/** The input a recording holds, and when it began: its words come later than they were spoken. */
+const useVoiceLock = create<{ key: string | null; since: number }>(() => ({ key: null, since: 0 }));
 const editingEntry = (key: string) => {
   const entry = useDraftStore.getState().entries[key];
   return entry?.status === 'editing' ? entry : null;
@@ -43,8 +44,9 @@ export function mutateInput(key: string, transform: (visible: Record<string, str
   const existing = entries[key];
   if (existing && existing.status !== 'editing') return false;
   const visible = existing ? projectInput(entries, key)! : EMPTY_INPUT_VALUES;
-  const values = transform(visible);
-  if (!values) return false;
+  const changed = transform(visible);
+  if (!changed) return false;
+  const values = timed(visible, changed, voice ? useVoiceLock.getState().since : undefined);
   if (!existing) {
     // Open through the single draft opener if an action (e.g. answering a question) writes before the input mounts.
     return openCoordinatorDraft(key, values);
@@ -132,7 +134,7 @@ export function intendInDraft(key: string, task: Task, intent: SentIntent, words
   });
 }
 export function lockInputVoice(key: string, active: boolean) {
-  if (active || useVoiceLock.getState().key === key) useVoiceLock.setState({ key: active ? key : null });
+  if (active || useVoiceLock.getState().key === key) useVoiceLock.setState({ key: active ? key : null, since: Date.now() });
 }
 
 let coordinatorField: { element: HTMLElement; commit: () => void; place?: (at: true | FocusAt) => void } | null = null;

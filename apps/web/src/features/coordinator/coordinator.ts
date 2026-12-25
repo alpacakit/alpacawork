@@ -96,7 +96,7 @@ type View = {
    * which AI the turn starts with (the conversation's `nextLaunch`).
    */
   ask: (input: { conversationId: string; id: string; text: string; automation?: string; automationRun?: number; skills?: string[]; attachments: string[];
-    intent?: CoordinatorIntent; answers?: CoordinatorAnswers; replyTo?: string | null; retryOf?: string }, basis?: WriteBasis, keepalive?: boolean) => Promise<boolean>;
+    intent?: CoordinatorIntent; answers?: CoordinatorAnswers; replyTo?: string | null; retryOf?: string; beganAt?: string }, basis?: WriteBasis, keepalive?: boolean) => Promise<boolean>;
   messageAction: (action: "withdraw" | "send-now", id: string) => Promise<void>;
   clear: () => Promise<void>;
   /** The coordinator starts again from the next message, with its memo; the conversation stays. */

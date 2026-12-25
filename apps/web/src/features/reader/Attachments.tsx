@@ -15,6 +15,7 @@ import { attachmentLocation, attachmentsOf, attachmentsValue, kindText, linkSafe
 import { isAudio, isImage, isMedia, isVideo } from "@/domain/task-files";
 import { useImageViewer, type SliderImage } from "./ImageSlider";
 import { VideoPoster } from "./TaskMedia";
+import { timed } from "@/features/coordinator/editor/lifecycle";
 import { updateDraft, useDraftStore, type DraftEntry } from "@/features/forms/draft-store";
 import { useReloadHolds } from "@/features/update/reload-holds";
 import { cn } from "@/lib/utils";
@@ -113,9 +114,10 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
   }, [paths]);
   /**
    * The one write of these fields into the draft where it is now, all in one save: null keeps no field at all, as a
-   * draft with nothing there has none. False when there is no draft, or the save failed.
+   * draft with nothing there has none. `picked`: the person put a file in, which counts as writing. False when there
+   * is no draft, or the save failed.
    */
-  const writeFields = (fields: (values: Record<string, string>) => Record<string, string | null>) => {
+  const writeFields = (fields: (values: Record<string, string>) => Record<string, string | null>, picked = false) => {
     const entry = useDraftStore.getState().entries[location()];
     if (!entry) return false;
     const values = { ...entry.values };
@@ -123,7 +125,7 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
       delete values[field];
       if (value !== null) values[field] = value;
     }
-    return updateDraft(location(), { values });
+    return updateDraft(location(), { values: picked ? timed(entry.values, values) : values });
   };
   const save = (change: (list: Attachment[]) => Attachment[], completed?: string) => writeFields(values => ({
     attachments: attachmentsValue(change(attachmentsOf(values))).attachments ?? null,
@@ -133,7 +135,7 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
     const uploads = uploadsOf(values).filter(each => each.opId !== opId);
     if (record) uploads.push(record);
     return { uploadOps: uploads.length ? JSON.stringify(uploads) : null };
-  });
+  }, record !== null);
   /**
    * An upload's end: its record goes and its card leaves, once. Storage that cannot take the change does not hold the
    * card: the draft store says so on screen, and a record left behind is settled by its receipt on the next load.

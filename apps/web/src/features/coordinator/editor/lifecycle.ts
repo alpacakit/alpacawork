@@ -54,6 +54,24 @@ export function edited(values: Values, transform: (current: Document) => Documen
   const bound = readerDraftTask && taskReferencesIn(next, []).has(readerDraftTask) ? values : rest;
   return { values: { ...bound, phase: 'composing', doc }, document: next };
 }
+/** A pause this long ends a stretch of writing: what the person did since is what they write about next. */
+const WRITING_PAUSE_MS = 5 * 60_000;
+/**
+ * Keeps when the person began to write (`beganAt`), which goes with the message: whoever works on it looks at the
+ * screen from just before then. It is their first change to an input with nothing of theirs in it, a file picked
+ * included, or their first after a pause, so words left from earlier do not date the message. `wroteAt` is their last
+ * change. Neither focus nor what the screen puts in begins it. `at` is when they acted, before `after` for spoken words.
+ */
+export function timed(before: Values, after: Values, at = Date.now()): Values {
+  if (!composing(after)) {
+    const { beganAt: _began, wroteAt: _wrote, ...rest } = after;
+    return rest;
+  }
+  if (before.doc === after.doc && before.uploadOps === after.uploadOps) return after;
+  const goesOn = before.beganAt && at - Date.parse(before.wroteAt!) < WRITING_PAUSE_MS
+    && composing(before) && (hasFiles(before) || !emptied(before));
+  return { ...after, beganAt: goesOn ? before.beganAt! : new Date(at).toISOString(), wroteAt: new Date().toISOString() };
+}
 /**
  * What the screen shows now (`panel` over `project`; null where a layer shows nothing, and a project not known yet
  * left out, which keeps what was seen of it): an opening seeds a prepared or emptied draft and is only noted in one
@@ -100,7 +118,10 @@ export function offered(values: Values, line: Document['content'][number]): Valu
   return { ...rest, phase: 'prepared', doc: JSON.stringify({ type: 'doc', content: [labelled] }) };
 }
 /** Local submission prepares the visible next input; the outbox still retains the original body until admission. */
-export const submitted = (values: Values, requestId: string): Values => ({ ...values, phase: 'prepared', requestId });
+export function submitted(values: Values, requestId: string): Values {
+  const { beganAt: _began, wroteAt: _wrote, ...rest } = values;
+  return { ...rest, phase: 'prepared', requestId };
+}
 /** Admission leaves the current input's remaining labels, with what was seen; it never restores the sent labels. */
 export function afterSend(values: Values, remaining: Document): Values {
   return { doc: JSON.stringify(contextLabels(remaining)), phase: 'prepared', seen: values.seen ?? '', seenProject: values.seenProject ?? '', requestId: crypto.randomUUID() };

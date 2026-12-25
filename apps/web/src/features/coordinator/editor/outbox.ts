@@ -48,7 +48,8 @@ type Stage = 'queued' | 'checking' | 'posted' | 'accepted' | 'refused';
 const fixedSchema = z.object({ conversationId: z.string(), text: z.string(),
   automation: automationBadgeTargetSchema.optional(), automationRun: automationBadgeRunSchema.optional(),
   skills: z.array(z.string()).optional(), attachments: z.array(z.string()), intent: coordinatorIntentSchema.optional(),
-  answers: coordinatorAnswersInputSchema.optional(), replyTo: z.string().nullable().optional() });
+  answers: coordinatorAnswersInputSchema.optional(), replyTo: z.string().nullable().optional(),
+  beganAt: z.string().optional() });
 export type Fixed = z.infer<typeof fixedSchema>;
 /** The fixed request and the reader's bindings as this owner stores them in a record's values. */
 const fixedOf = (values: Record<string, string>): Fixed => fixedSchema.parse(JSON.parse(values.submitted!));

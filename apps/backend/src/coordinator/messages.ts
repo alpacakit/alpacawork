@@ -121,6 +121,29 @@ export function saidAt(db: DatabaseSync, requestIds: readonly string[]): Map<str
   return new Map(db.prepare('SELECT id,submitted_at FROM requests WHERE id IN (SELECT value FROM json_each(?))')
     .all(JSON.stringify([...new Set(requestIds)])).map(row => [String(row.id), String(row.submitted_at)]));
 }
+/**
+ * When the person wrote the message an actor speaks for, as the agent given its words is told: they saw what they write
+ * about shortly before they began. One sent again after a failure keeps the times of the message it stands for. None
+ * for words that did not come through the screen's conversation.
+ */
+export function writingTimes(db: DatabaseSync, actor: TaskLog['actor']): string | undefined {
+  let id = actor.kind === 'main' ? actor.message : undefined;
+  let written: { sent: string; began: string | null } | undefined;
+  while (id) {
+    const row = db.prepare(`SELECT q.submitted_at AS sent,json_extract(r.record,'$.message.beganAt') AS began,
+      json_extract(r.record,'$.message.retryOf') AS retry_of FROM requests q JOIN runs r ON r.request_id=q.id AND r.attempt=0
+      WHERE q.id=?`).get(id);
+    if (!row) break;
+    written = { sent: String(row.sent), began: row.began === null ? null : String(row.began) };
+    id = row.retry_of === null ? undefined : String(row.retry_of);
+  }
+  if (!written) return undefined;
+  const second = (at: string) => at.replace(/\.\d+Z$/, 'Z');
+  // The device's clock may run ahead of this one; a beginning after the end says nothing.
+  return written.began !== null && Date.parse(written.began) <= Date.parse(written.sent)
+    ? `The user began writing at ${second(written.began)} and sent it at ${second(written.sent)}.`
+    : `The user sent it at ${second(written.sent)}.`;
+}
 function userMark(log: readonly TaskLog[]): { at: string; message: string | null } | null {
   const mark = [...log].reverse().find(entry => entry.userRequested !== undefined);
   if (mark?.userRequested !== true || mark.actor.kind === 'automation') return null;
