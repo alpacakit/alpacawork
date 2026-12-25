@@ -106,7 +106,7 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     await document.locator("html").evaluate(async () => {
       for (let frame = 0; frame < 40; frame++) await new Promise(requestAnimationFrame);
     });
-    expect(await frameHeight()).toBeGreaterThan(viewportHeight - 15);
+    expect(await frameHeight()).toBeGreaterThan(viewportHeight - 40);
     // The frame's growing with its page and the tab of its own are the same code at both widths.
     if (phone) return;
 
@@ -138,6 +138,16 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     await expect.poll(height).toBeGreaterThan(1300);
     await toggle.click();
     await expect.poll(height).toBeLessThan(200);
+    // Content below the minimum height must not keep the frame moving.
+    const heights = await preview.evaluate(async frame => {
+      const seen = new Set<number>();
+      for (let count = 0; count < 90; count++) {
+        await new Promise(requestAnimationFrame);
+        if (count >= 45) seen.add(frame.getBoundingClientRect().height);
+      }
+      return [...seen];
+    });
+    expect(heights).toEqual([120]);
 
     await stage.getByRole("button", { name: "HTMLを別タブで最大化" }).click();
     const htmlTab = page.locator('[data-inbox-tab="deliverable-html"]:visible');

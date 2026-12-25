@@ -182,44 +182,48 @@ const FRAME_SCRIPT = `<script>(()=>{try{localStorage}catch(e){const m=new Map();
     return height;
   };
   const assign=(height)=>parent.postMessage({alpacaworkFrame:1,height:Math.ceil(height)},"*");
-  // A page sized from the viewport moves whenever we resize the frame. Following that movement never ends,
-  // so movement soon after a resize is held until it stops, then tested by resizing the frame one pixel.
-  const responseMs=200;
-  let width=innerWidth,viewport=innerHeight,resizedAt=-Infinity,content,moves=0,followedGap,timer,probing=false;
-  const probe=()=>{
-    const before=contentHeight();
-    probing=true;
-    assign(innerHeight+1);
-    timer=setTimeout(()=>{
-      probing=false;
-      timer=undefined;
-      const moved=contentHeight()-before;
-      followedGap=moved>0&&moved<2?Math.ceil(before+moved)-innerHeight:undefined;
-      viewport=innerHeight;
-      resizedAt=-Infinity;
-      measure();
-    },responseMs);
+  // A page sized from the viewport moves whenever we resize the frame, and following it never ends.
+  // So movement soon after a resize is held until it stops. Then a small step shows whether the content
+  // moves with the frame; if not, its height is assigned once. Only a change of its own starts this over.
+  const responseMs=200,trialStep=40;
+  let width=innerWidth,viewport=innerHeight,resizedAt=-Infinity,content,moves=0,timer,attempt="none",trialContent;
+  const settle=()=>{
+    timer=undefined;
+    const height=contentHeight(),gap=Math.ceil(height)-innerHeight;
+    if(gap===0){
+      attempt="none";
+    }else if(attempt==="none"){
+      attempt="trial";
+      trialContent=height;
+      assign(innerHeight+Math.max(-trialStep,Math.min(trialStep,gap)));
+      // The frame may already be at its limit, and then no resize arrives.
+      timer=setTimeout(settle,responseMs);
+    }else if(attempt==="trial"&&height===trialContent){
+      attempt="assigned";
+      assign(height);
+    }
   };
   const measure=()=>{
     // A page still being parsed is shorter than it will be, and one sized with vh never grows back.
-    if(!document.body||document.readyState==="loading"||probing)return;
-    const height=contentHeight(),gap=Math.ceil(height)-innerHeight;
-    // Restart the wait only for movement: a page may redraw at the same height without a pause.
-    if(height!==content||innerHeight!==viewport)timer=clearTimeout(timer);
+    if(!document.body||document.readyState==="loading")return;
+    const height=contentHeight(),moved=height!==content,resized=innerHeight!==viewport;
     if(innerWidth!==width){
       resizedAt=-Infinity;
-    }else if(innerHeight!==viewport){
+    }else if(resized){
       resizedAt=performance.now();
       moves=0;
     }
-    if(height!==content)moves++;
+    if(moved)moves++;
     width=innerWidth;
     viewport=innerHeight;
     content=height;
-    if(gap===0||gap===followedGap)return;
+    if(!moved&&!resized)return;
+    timer=clearTimeout(timer);
     // Content that keeps moving while the frame stands still is changing by itself.
-    if(moves>2||performance.now()-resizedAt>responseMs)assign(height);
-    else timer??=setTimeout(probe,responseMs);
+    if(moves>2||performance.now()-resizedAt>responseMs){
+      attempt="none";
+      if(moved&&Math.ceil(height)!==innerHeight)assign(height);
+    }else timer=setTimeout(settle,responseMs);
   };
   let queued=false;
   const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;measure()});};
