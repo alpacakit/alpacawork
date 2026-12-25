@@ -27,7 +27,6 @@ import { useCachedAutomationList, useTaskAutomationRuns } from "@/features/autom
 import { outcomeWord } from "@/features/automations/home-data";
 import { ROW_THUMB } from "@/features/reader/deliverable-look";
 import { FamilyTree } from "@/features/reader/FamilyTree";
-import { familyShape } from "@/features/reader/family";
 import { LiveWorkTime, ModelShares } from "@/features/reader/turns/TaskStats";
 import { Thumb } from "@/features/reader/files/FilesTab";
 import { useShelfSheet } from "@/features/reader/files/file-shelves";
@@ -119,8 +118,7 @@ export type Gist = {
 type Line = { item: Item; quiet: boolean };
 
 /**
- * What a card says on a computer: the few records worth a glance. All of them are a tab's to list (OPENS); `rest` holds
- * the others only where no tab does, behind "n more".
+ * What a card says on a computer: the few records worth a glance, and in `rest` the others, behind "n more".
  */
 type Summary = { bar?: BarPart[]; lines: Line[]; rest: Line[] };
 
@@ -192,10 +190,10 @@ function needsAttention(item: Item): boolean {
   }
 }
 
-/** The first few of `items`; the others are kept only for a card no tab lists in full. */
-function summaryOf(items: readonly Item[], { bar, untabbed }: { bar?: BarPart[]; untabbed?: boolean } = {}): Summary {
+/** The first few of `items`, and the others for the line that unfolds them. */
+function summaryOf(items: readonly Item[], bar?: BarPart[]): Summary {
   const lines = items.map((item): Line => ({ item, quiet: !needsAttention(item) }));
-  return { bar, lines: lines.slice(0, AT_REST), rest: untabbed ? lines.slice(AT_REST) : [] };
+  return { bar, lines: lines.slice(0, AT_REST), rest: lines.slice(AT_REST) };
 }
 
 /** How many records a folded card names. */
@@ -278,8 +276,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
           bar: checkShares(checklist.summary),
           lines: gistLines(all, 0),
         },
-        // The tab lists the checks by turn, so before a first turn it has none of them.
-        summary: summaryOf(hasTurns ? all.filter(needsAttention) : all, { bar: checkShares(checklist.summary), untabbed: !hasTurns }),
+        summary: summaryOf(all, checkShares(checklist.summary)),
         signature: signatureOf(all, (entry) => (entry.kind === "check" ? entry.item.status : "")),
       }, pending.length > 0 ? AT_REST : 6),
     );
@@ -391,9 +388,8 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
             progress,
             brief: { value: `${capCount(progress.done)}/${capCount(progress.total)}`, ...(progress.done === progress.total ? { tone: "done" as const } : {}) },
             gist: { bar: childShares(progress, going), lines: gistLines(pressing, 0) },
-            summary: summaryOf(pressing, { bar: childShares(progress, going) }),
           }
-        : { gist: { lines: gistLines(above, 1) }, summary: summaryOf(above) }),
+        : { gist: { lines: gistLines(above, 1) } }),
     );
   }
 
@@ -408,7 +404,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
       widget("dependencies", dependencies, {
         count: dependencies.length,
         gist: { lines: gistLines(dependencies, 1) },
-        summary: summaryOf(dependencies, { untabbed: true }),
+        summary: summaryOf(dependencies),
       }),
     );
   }
@@ -935,17 +931,11 @@ const FamilyWidgetCard = memo(function FamilyWidgetCard({
   const onPick = useCallback((id: string) => {
     if (id !== taskId) openTaskLink(id);
   }, [taskId]);
-  const shape = familyShape(root.id);
-  const [whole, setWhole] = useState(shape.whole);
   const tree = <FamilyTree root={root} current={taskId} index={index} onPick={onPick} phone={phone} />;
   if (phone) return <PhoneSection card={card} label={label} count={childrenWords(card, t)}>{tree}</PhoneSection>;
   return (
     <DeskCard taskId={taskId} card={card} label={label} count={childrenWords(card, t)}>
-      {/* The tree draws the same tasks, so it takes their place. */}
-      <DisclosureBody open={!whole}><SummaryLines taskId={taskId} summary={card.summary} /></DisclosureBody>
-      <DisclosureBody open={whole} release>{tree}</DisclosureBody>
-      <MoreLine label={t(whole ? "inbox.widgets.collapse" : "inbox.widgets.wholeTree")} open={whole}
-        onClick={() => setWhole(shape.whole = !whole)} />
+      {tree}
     </DeskCard>
   );
 });
@@ -1256,7 +1246,7 @@ function SummaryLines({ taskId, summary: { bar, lines, rest }, arrived }: { task
       {lines.length > 0 && <ul className="m-0 flex list-none flex-col p-0">{lines.map(row)}</ul>}
       {rest.length > 0 && (
         <>
-          <DisclosureBody open={more}><ul className="m-0 flex list-none flex-col p-0">{rest.map(row)}</ul></DisclosureBody>
+          <DisclosureBody open={more} release><ul className="m-0 flex list-none flex-col p-0">{rest.map(row)}</ul></DisclosureBody>
           <MoreLine
             label={more ? t("inbox.widgets.collapse") : t("inbox.widgets.more", { n: rest.length })}
             open={more}
@@ -1518,17 +1508,22 @@ type SectionProps = {
 };
 
 /**
- * On a computer a card's name opens all of it in a tab, and the mark at its heading's end folds it to that one line,
- * for every task (overview-layout.ts).
+ * On a computer a card's heading is one press from edge to edge, and the mark at its end says what it does: it folds the
+ * card to that line and back, for every task (overview-layout.ts). The tab that has all of it opens from a mark of its
+ * own beside it; a card that is only its heading has nothing to fold, so there the whole line opens the tab.
  */
 function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, action, children }: SectionProps) {
   const { t } = useTranslation("ui");
   const id = useId();
-  const folded = useCardFolded(card.key);
+  const kept = useCardFolded(card.key);
+  const folded = !children || kept;
   const opens = OPENS[card.key];
   const active = useOverviewTab(taskId, (ref) => ref.kind === opens?.tab);
+  const openTab = opens && (() => opens.open(taskId));
   const counted = brief && folded ? undefined : count;
-  const name = (
+  const tabMark = children && openTab;
+  const openLabel = t("deliverable.openInTab", { ns: "reader" });
+  const line = (
     <>
       <Icon name={card.icon} data-widget-caption-icon />
       {/* Where the figures do not fit after the name (a long word, a narrow column), they stand under it whole. */}
@@ -1549,28 +1544,35 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
           </span>
         </span>
       )}
+      <span className="ms-auto flex flex-none items-center gap-1">
+        {action && <span className="w-(--control)" />}
+        {tabMark && <span className="w-(--control)" />}
+        {children ? <DisclosureChevron open={!folded} /> : openTab && <Icon name="right" className="size-3 flex-none text-soft" />}
+      </span>
     </>
   );
+  const fold = () => overviewLayout.set(foldCard(overviewLayout.get(), card.key));
+  const press = children ? fold : openTab;
   return (
-    <section data-inbox-widget={card.key} data-fold-surface="" data-active={active || undefined}
-      aria-label={label} tabIndex={-1} className="flex flex-col">
-      <div data-widget-caption className="flex flex-none items-center">
-        {opens ? (
-          <button type="button" data-widget-open={card.key} onClick={() => opens.open(taskId)} className="flex min-w-0 cursor-pointer items-center text-left">
-            {name}
-            <Icon name="right" data-widget-caption-icon className="size-3 flex-none" />
+    <section data-inbox-widget={card.key} data-fold-surface="" aria-label={label} tabIndex={-1} className="flex flex-col">
+      <div data-widget-caption className="grid flex-none items-center">
+        {press ? (
+          <button type="button" data-widget-heading {...(children ? { "aria-expanded": !folded, "aria-controls": id } : { "data-widget-open": card.key })}
+            data-active={active && folded || undefined} onClick={press} className="focus-inset flex min-w-0 cursor-pointer items-center text-start">
+            {line}
           </button>
-        ) : <span data-widget-name className="flex min-w-0 items-center">{name}</span>}
-        <span className="ms-auto flex flex-none items-center">
-          {action}
-          {children && (
-            <Button type="button" variant="quiet" size="icon" data-widget-fold-toggle aria-expanded={!folded} aria-controls={id}
-              aria-label={t(folded ? "inbox.widgets.unfold" : "inbox.widgets.fold", { name: label })}
-              onClick={() => overviewLayout.set(foldCard(overviewLayout.get(), card.key))}>
-              <DisclosureChevron open={!folded} />
-            </Button>
-          )}
-        </span>
+        ) : <span data-widget-heading className="flex min-w-0 items-center">{line}</span>}
+        {(action || tabMark) && (
+          <span data-widget-caption-action data-before-mark={press ? "" : undefined} className="flex flex-none items-center">
+            {action}
+            {tabMark && (
+              <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} data-active={active || undefined}
+                aria-label={`${label} ${openLabel}`} onClick={openTab} {...inboxTip(openLabel)}>
+                <Icon name="externalLink" className="size-3.5" />
+              </Button>
+            )}
+          </span>
+        )}
       </div>
       {children && (
         <DisclosureBody id={id} open={!folded}>

@@ -603,9 +603,6 @@
         "git_many": "{{count}} PRs e commits",
         "git_other": "{{count}} PRs e commits"
       },
-      "fold": "Recolher {{name}}",
-      "unfold": "Expandir {{name}}",
-      "wholeTree": "Ver a árvore inteira",
       "moved": "{{name}} foi para a posição {{place}}",
       "choose": "Adicionar ou remover seções",
       "empty": "Sem conteúdo"

@@ -200,15 +200,13 @@ test("a folded card names what needs attention first, two at most, or its newest
   expect(calm.marks).toBeUndefined();
 });
 
-test("a computer's card names three records at most, and keeps the others only where no tab lists them", () => {
+test("a computer's card names three records at most, the ones that need attention first, and keeps the others behind them", () => {
   const summaryOf = (facts: Partial<WidgetFacts>, key: string) => {
     const { lines, rest } = widgetsOf(baseFacts(facts)).find((w) => w.key === key)!.summary;
     return [lines, rest].map((part) => part.map(({ item }) => item.key));
   };
-  // The turns' tab lists the checks once there is a turn: then only the failed ones are worth the card's room.
   const checklist = checklistView(["ok", "unchecked", "ng", "unchecked", "ng"]);
-  expect(summaryOf({ checklist, hasTurns: true }, "checklist")).toEqual([["c3", "c5"], []]);
-  expect(summaryOf({ checklist, hasTurns: false }, "checklist")).toEqual([["c3", "c5", "c2"], ["c4", "c1"]]);
+  expect(summaryOf({ checklist, hasTurns: true }, "checklist")).toEqual([["c3", "c5", "c2"], ["c4", "c1"]]);
   // Each automation once, by its latest run.
   const automationRuns = [
     automationRun(1, { automationId: "A1", at: "2026-12-01T00:00:00Z", state: "failed" }),

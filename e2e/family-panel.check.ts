@@ -62,7 +62,6 @@ test.describe('pc', () => {
     await open(page, runtime, '?task=T1142');
     await shown(page, 'T1142');
     await expect(widget(page)).toHaveAccessibleName(/\S/);
-    await widget(page).locator('[data-widget-more]').click();
     await expect(panel(page)).toBeVisible();
     // Beside the reader, never over what it shows.
     expect(await clear(page)).toBe(true);

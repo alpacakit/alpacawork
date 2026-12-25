@@ -565,9 +565,6 @@
       "changes": {
         "git_other": "PR・コミット {{count}}件"
       },
-      "fold": "{{name}}を折りたたむ",
-      "unfold": "{{name}}を展開する",
-      "wholeTree": "ツリー全体を表示",
       "moved": "{{name}}を{{place}}番目に移動しました",
       "choose": "表示項目の追加・削除",
       "empty": "ありません"
