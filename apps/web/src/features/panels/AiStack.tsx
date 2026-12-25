@@ -96,7 +96,7 @@ export function AiStack({ title, lead, single, kind, rows, agents, excluded, onC
         <ChoiceName name="model" className="col-start-3 ps-3" />
         <ChoiceName name="effort" className="col-start-4 ps-3" />
       </div>}
-      <ol ref={list} aria-label={title} className={cn('relative m-0 list-none p-0 [overflow-anchor:none]', COLUMN_ROW)}>
+      <ol ref={list} aria-label={title} className={cn('relative m-0 list-none p-0', COLUMN_ROW)}>
         {rows.map((row, index) => <StackRow key={row.id} row={row} place={drag.place(index)} movable={rows.length > 1}
           agents={agents} enabled={enabled} start={start}
           issues={issues.filter(issue => issue.rowId === row.id)} repeats={repeatedRow(rows, index, agents)} excluded={!!excluded?.(row)}

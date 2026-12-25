@@ -10,5 +10,5 @@ import { cn } from "@/lib/utils";
 export function NewsList({ deps, className, ...props }: ComponentProps<"div"> & { deps: DependencyList }) {
   const box = useRef<HTMLDivElement>(null);
   useListMotion(box, deps, (item, change) => change.settled && newsAbove(item, change), undefined, { keepsReading: true });
-  return <div ref={box} {...props} className={cn("relative [overflow-anchor:none]", className)} />;
+  return <div ref={box} {...props} className={cn("relative", className)} />;
 }

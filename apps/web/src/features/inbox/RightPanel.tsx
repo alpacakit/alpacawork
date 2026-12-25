@@ -866,7 +866,7 @@ export const Widgets = memo(function Widgets({
   // The cards and their rows move as one list. Several cards read their own rows, so it watches what is drawn.
   const list = useRef<HTMLDivElement>(null);
   useListMotion(list, [[...cards.map(({ key }) => key), files ? "files" : ""].join()], undefined, undefined, { watchesDrawing: true, keepsReading: true });
-  return <div ref={list} data-overview-list className="relative flex flex-none flex-col [overflow-anchor:none]">
+  return <div ref={list} data-overview-list className="relative flex flex-none flex-col">
     {phone ? cards.map(({ key, node }) => node && <div key={key} data-motion-key={key} data-motion-holder className="relative">{node}</div>)
       : <OverviewStack cards={cards} />}
     {files}

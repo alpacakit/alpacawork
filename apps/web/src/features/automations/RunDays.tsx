@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { DayHead, DayWords } from "@/features/reader/DayHead";
 import { calendarDays } from "@/domain/time";
 import { useListMotion } from "@/lib/motion";
-import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import type { Run } from "./shape";
 import { dayCounts } from "./words";
@@ -17,7 +16,7 @@ export function RunDays({ runs, row, directory }: { runs: readonly Run[]; row: (
   // The runs themselves, not only which they are: one read further may stand taller above what is read.
   useListMotion(list, [runs], undefined, undefined, { keepsReading: true });
   // The history stays inside its column: the day headings and the rows' marks start on the column's edge.
-  return <div ref={directory ? list : undefined} data-automation-run-days className={cn("relative [--day-head:1.5rem] [--gutter:0px] [--history-inset:0px] [--history-sticky-edge:0px]", directory && "[overflow-anchor:none]")}>
+  return <div ref={directory ? list : undefined} data-automation-run-days className="relative [--day-head:1.5rem] [--gutter:0px] [--history-inset:0px] [--history-sticky-edge:0px]">
     {calendarDays(runs, run => Date.parse(run.at)).map(day => {
       const counts = dayCounts(day.rows);
       const parts: { key: string; text: string; error?: boolean }[] = [];
