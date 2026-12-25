@@ -82,7 +82,7 @@ function Folded({ name, title, count, children }: { name: string; title?: string
 }
 
 /** NG notes read at a time: enough to see what repeats, few enough that what is under them stays near. */
-const NOTES = 3;
+const NOTES = 4;
 
 /** What passes, how often it did not and what that cost, what the NGs said, and by which model, reviewer and skill; the face's filters hold the work still, here as in its tabs. */
 function CheckProblems({ place, project, check, ng, filters, course }: {
@@ -108,7 +108,7 @@ function CheckProblems({ place, project, check, ng, filters, course }: {
       <FilterBar names={["size", "model"]} project={project} span={place.span} filters={filters} set={setFiltersHere} />
       {!row || !detail ? <p className="mb-5 text-sm text-muted">{t("compare.none")}</p> : <>
         <div className="grid gap-x-8 gap-y-3 pb-6 @min-[40rem]/analysis:grid-cols-2">
-          <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+          <div className="flex flex-wrap content-start items-end gap-x-6 gap-y-3">
             <div>
               <div className="flex items-center gap-1.5 text-base text-muted">{metric("firstNg")}<InfoCard name={metric("firstNg")}>
                 <Meanings of={[...(["firstNg", "repeated", "regressed"] as const).map(key => ({ key, name: metric(key) })), { key: "rework", name: t("issues.rework") }]} /></InfoCard></div>
