@@ -705,6 +705,7 @@
     "share": "比例",
     "rework": "修改金额",
     "weeks": "每周 NG 率",
+    "perInstruction": "按指示计数：{{total}} 项",
     "reasonsWhole": "不受筛选影响。",
     "aspect": "修改之处",
     "pass": "合格条件",

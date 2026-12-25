@@ -705,6 +705,7 @@
     "share": "割合",
     "rework": "修正の金額",
     "weeks": "NG 率の推移",
+    "perInstruction": "指示ごとに数えて {{total}}件",
     "reasonsWhole": "絞り込みは反映されません。",
     "aspect": "修正した点",
     "pass": "合格の条件",

@@ -160,7 +160,7 @@ export function MetricTrend({ name, head, daily, series, lines = [], kind = "pla
 /** Amounts side by side as bars on one scale, each with its number; one with tasks opens them. */
 export function BarList({ items }: { items: { key: string; label: ReactNode; value: number; text: ReactNode; color?: string; open?: () => void }[] }) {
   const most = Math.max(...items.map(item => item.value), 0) || 1;
-  return <ul className="grid grid-cols-[fit-content(45%)_minmax(3rem,1fr)_auto] text-sm @max-[36rem]/analysis:grid-cols-[minmax(0,2fr)_minmax(3rem,3fr)_auto]">{items.map(({ key, label, value, text, color, open }) => {
+  return <ul className="grid grid-cols-[fit-content(45%)_minmax(3rem,1fr)_auto] text-sm @max-[36rem]/analysis:grid-cols-[fit-content(40%)_minmax(3rem,1fr)_auto]">{items.map(({ key, label, value, text, color, open }) => {
     const cells = <>
       <span className="text-muted [overflow-wrap:anywhere] [word-break:auto-phrase]">{label}</span>
       <span className="h-2.5"><i style={{ width: `${value / most * 100}%` }} className={cn("block h-full rounded-e-mark", color ?? colors.total)} /></span>

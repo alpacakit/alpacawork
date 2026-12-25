@@ -734,6 +734,7 @@
     "share": "Share",
     "rework": "Cost to fix",
     "weeks": "NG by week",
+    "perInstruction": "Counted per instruction: {{total}}",
     "reasonsWhole": "Filters do not apply here.",
     "aspect": "What was fixed",
     "pass": "Pass condition",

@@ -763,6 +763,7 @@
     "share": "Proporção",
     "rework": "Custo de corrigir",
     "weeks": "NG por semana",
+    "perInstruction": "Contado por instrução: {{total}}",
     "reasonsWhole": "Os filtros não se aplicam aqui.",
     "aspect": "O que foi corrigido",
     "pass": "Condição para passar",

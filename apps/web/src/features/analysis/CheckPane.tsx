@@ -45,6 +45,8 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
     <DetailHeading title={<><span className="me-2 font-mono text-base font-normal text-soft">{check.key}</span>{check.label}</>} days={head.period} />
     <CheckProblems place={place} project={project} check={check.key} ng={ng} filters={filters} course={<div>
       <BlockTitle name="checkTurns" />
+      {/* An item two instructions had judged is two here and one in the share beside it. */}
+      <p className="text-xs text-soft">{t("issues.perInstruction", { total: count(convergence.reduce((sum, key) => sum + view.convergence[key], 0)) })}</p>
       <BarList items={convergence.map(key => ({ key, label: metric(key), value: view.convergence[key], text: count(view.convergence[key]) }))} />
       {!whole && <Note className="mt-1 text-xs">{t("issues.reasonsWhole")}</Note>}
     </div>} />
