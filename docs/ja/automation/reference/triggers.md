@@ -20,7 +20,7 @@
 
 ## 動かしたい場面から選ぶ
 
-タスクが作られてから片付くまでの場面と、`config.on` に書く内容です。
+タスクが作られてから片付くまでの場面と、`config.on` に書く内容です。どの行も子タスクで起きた分を含みます。あなたが直接依頼したタスクだけで動かすには、`condition` で `event.task.userRequested` を確かめます。
 
 | 動かしたい場面 | `event` | `where` |
 | --- | --- | --- |
@@ -35,13 +35,14 @@
 | 質問が回答なしで終わったとき | `task.changed` | `{ type: 'question_closed' }` |
 | AI が作業を報告したとき | `task.message` | `{ by: 'ai', type: 'report' }` |
 | 確認待ちになったとき（質問でも成果の確認でも） | `task.state_changed` | `{ to: 'waiting' }` |
-| 成果を差し戻したとき・受け入れたとき | `task.message` | `{ by: 'human', type: 'send_back' }`・`{ by: 'human', type: 'accept' }` |
+| 確認待ちの成果を差し戻したとき・受け入れたとき | `task.message` | `{ by: 'human', type: 'send_back' }`・`{ by: 'human', type: 'accept' }` |
 | 保留にしたとき・解除したとき | `task.changed` | `{ type: 'held' }`・`{ type: 'released' }` |
 | エラーになったとき | `task.state_changed` | `{ to: 'error' }` |
-| 完了・中止になったとき | `task.state_changed` | `{ to: ['done', 'stopped'] }` |
-| アーカイブされたとき | `task.changed` | `{ type: 'archived' }` |
+| 完了・中止になるたび | `task.state_changed` | `{ to: ['done', 'stopped'] }` |
+| タスクが片付いた最後（アーカイブされたとき） | `task.changed` | `{ type: 'archived' }` |
 
-- 完了や中止のあとに追加の指示を送るとタスクは作業中に戻り、次に終わったときに `{ to: ['done', 'stopped'] }` でもう一度動きます。片付けのように最後に 1 回だけ動かしたい処理は、`archived` で受けます。アーカイブしたタスクも、復元して再びアーカイブするともう一度動きます。
+- 完了や中止は 1 回とは限りません。追加の指示を送るとタスクは作業中に戻り、終わるたびに動きます。最後の後始末は `archived` で受けます。アーカイブしないタスクでは動きません。
+- 復元したタスクを再びアーカイブすると、`archived` でもう一度動きます。1 つのタスクで必ず 1 回だけにするには、済んだタスクの ID を[記憶フォルダ](context.md#記憶フォルダfolder)に書き、次からは `run` の初めに読んで飛ばします。
 - アーカイブで動くのは、そのタスク自身をアーカイブしたときです。プロジェクトをアーカイブしても、中のタスクごとには動きません。子タスクが残っているタスクは、子タスクを削除するまでアーカイブできません。
 
 ## 共通の型
@@ -209,16 +210,16 @@ export const config = {
 | `type` | 値 \| 配列 | すべての種類 | メッセージの種類（下表） |
 | `role` | 値 \| 配列 | どちらも | 送り主の役割（下表） |
 | `contains` | `string` | 絞らない | タイトルか切り詰め前の本文に含む文字列（大文字・小文字を区別、最大 500 文字、空白のみ不可） |
-| `askedTo` | `'user' \| 'task'` | 絞らない | 質問とその回答を宛先で絞る。`user` はあなたあて、`task` は親タスクの AI あて。指定すると質問と回答以外のメッセージでは動かない |
+| `askedTo` | `'user' \| 'task'` | 絞らない | 質問とその回答を宛先で絞る。`user` はあなたあて、`task` は親タスクの AI あて（`event.question.askedTo` の値とは異なる）。指定すると質問と回答以外のメッセージでは動かない |
 | `includeAutomated` | `boolean` | `false` | 自動化が作成したタスク上で人や AI が起こした対象メッセージも含めるか |
 
 `by: 'human'` のときの `type`（`HumanMessageType`）と `role`（`HumanMessageRole`）です。
 
 | 項目 | 値 | 意味 |
 | --- | --- | --- |
-| `type` | `answer` | 質問への回答 |
-| `type` | `send_back` | 成果の差し戻し |
-| `type` | `accept` | 成果の受け入れ |
+| `type` | `answer` | 質問への回答（成果を受け入れるかを尋ねる質問への回答も含む） |
+| `type` | `send_back` | 完了の報告を受けて確認待ちになった成果の差し戻し |
+| `type` | `accept` | 完了の報告を受けて確認待ちになった成果の受け入れ |
 | `type` | `instruction` | タスクへの指示 |
 | `role` | `user` | あなた |
 | `role` | `coordinator` | コーディネーター |
@@ -298,7 +299,7 @@ export const config = {
 | --- | --- | --- |
 | `id` | `string` | 質問の ID（`aw.tasks.get` の `task.question.id` と同じ） |
 | `title` | `string` | 質問のタイトル |
-| `askedTo` | `string \| null` | 回答する親タスクの ID。あなたあてなら `null` |
+| `askedTo` | `string \| null` | あなたあてなら `null`、親タスクの AI あてならそのタスクの ID（例 `'T10'`） |
 | `state` | `'open' \| 'answered' \| 'withdrawn' \| 'expired'` | このイベントの時点の質問の状態。`withdrawn` は取り下げ、`expired` はタスクの中止や移動による失効 |
 | `items` | `EventQuestionItem[]` | 設問（聞いた順） |
 
@@ -306,7 +307,7 @@ export const config = {
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `kind` | `'accept' \| 'choose'` | `accept` は成果をそのまま受け入れるかの確認、`choose` はそれ以外の判断 |
+| `kind` | `'accept' \| 'choose'` | `accept` は成果をそのまま受け入れるかを尋ねる設問、`choose` はそれ以外の判断を尋ねる設問。どちらに答えても `type: 'answer'` のメッセージになる |
 | `text` | `string` | 設問の文 |
 | `note` | `string \| null` | 補足。なければ `null` |
 | `choices` | `QuestionChoice[]` | 選択肢（`name`、説明の `description`、おすすめの理由の `recommended`。説明がない・おすすめでない場合は `null`）。自由に答える設問では空 |
@@ -318,11 +319,18 @@ export const config = {
 | 値 | 意味 |
 | --- | --- |
 | `choice` | 選択肢から選んだ |
-| `other` | どの選択肢でもない答えを選んだ |
+| `other` | 選択肢にない答えとして「その他」を選んだ |
 | `stop` | 中止を選んだ |
-| `unmatched` | 文章だけの回答などで、どの選択肢か読み取れなかった |
+| `unmatched` | 選択肢も「その他」も選ばず、文章だけで答えたなど、どれを選んだか読み取れなかった |
 
-回答の文章そのものは `event.description` にあります。`unmatched` や `other` のときは、こちらを読んでください。
+回答の文章は、設問ごとに分けず全体が `event.description` に入ります。画面で選択肢を選んだ回答は、行の先頭に `設問の番号-選択肢の最初の語` が付きます。設問 1 で `Detailed` を選び、設問 2 で「その他」を選んで文章を書いた例です。
+
+```text
+1-Detailed
+2-other Use the brand color.
+```
+
+`other` や `unmatched` のときは、この文章を読んで処理を決めます。質問に回答せず、タスクに新しい指示を送った場合は `answer` ではなく `instruction` になり、質問は回答なしで終わります（[タスクの変化](#タスクの変化taskchanged)の `question_closed`）。
 
 ---
 
