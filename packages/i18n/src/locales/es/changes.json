@@ -76,16 +76,17 @@
     "coordinator": "Acceso como coordinador"
   },
   "maker": {
+    "unknown": "un origen desconocido",
     "user": "ti",
     "coordinator": "el coordinador",
     "run": "un agente",
     "automation": "una automatización",
-    "deploy": "una actualización de alpacawork"
+    "deploy": "una actualización de alpacawork",
+    "more": "y {{others}} más"
   },
   "actor": {
     "unknown": "Desconocido",
     "user": "Tú",
-    "system": "Sistema",
     "run": "Agente",
     "coordinator": "Coordinador",
     "automation": "Automatización",

@@ -146,10 +146,10 @@
   --changed: oklch(50% 0.2 290);
   /* Tasks created by an automation: a cool teal distinct from working blue, done green, turn orange and unread violet. */
   --auto: oklch(44% 0.095 195);
-  /* The kinds of change in the change history, quieter than any state so that a list of them stays calm; an automation's
-     change takes --auto. */
   /* What a change did, beside added (--done) and removed (--error). */
   --altered: oklch(48% 0.085 80);
+  /* The kinds of change in the change history, quieter than any state so that a list of them stays calm; an automation's
+     change takes --auto. */
   --kind-check: oklch(46% 0.055 235);
   --kind-policy: oklch(47% 0.06 75);
   --kind-model: oklch(48% 0.08 320);

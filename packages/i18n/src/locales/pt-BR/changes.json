@@ -76,16 +76,17 @@
     "coordinator": "Acesso de coordenador"
   },
   "maker": {
+    "unknown": "uma origem desconhecida",
     "user": "você",
     "coordinator": "o coordenador",
     "run": "um agente",
     "automation": "uma automação",
-    "deploy": "uma atualização do alpacawork"
+    "deploy": "uma atualização do alpacawork",
+    "more": "e mais {{others}}"
   },
   "actor": {
     "unknown": "Desconhecido",
     "user": "Você",
-    "system": "Sistema",
     "run": "Agente",
     "coordinator": "Coordenador",
     "automation": "Automação",

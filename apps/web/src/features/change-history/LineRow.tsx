@@ -1,12 +1,12 @@
 import type { HistoryEntry } from "@alpacawork/contract";
 import type { ComponentProps, ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { Icon } from "@/components/ui/icon";
+import { Icon, type IconName } from "@/components/ui/icon";
 import { NewDot } from "@/components/ui/new-mark";
 import { formatLogTime } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useProjectNames } from "./data";
-import { formatEntryClock, historyEntryTitle, KIND_ICON, KIND_INK, kindLabel, lineEffect, lineKindName, makerName, type LineEffect } from "./format";
+import { formatActor, formatEntryClock, historyEntryTitle, KIND_ICON, KIND_INK, kindLabel, lineEffect, lineKindName, lineMakers, type LineEffect, type LineMaker, type ListedFor } from "./format";
 import { gitForm, isUnread, type HistoryLine } from "./grouping";
 
 /** What kind of thing a line changed, by a figure and a word in the kind's own ink. */
@@ -18,7 +18,7 @@ export function KindMark({ entry, className }: { entry: HistoryEntry; className?
   </span>;
 }
 
-const EFFECT_INK: Record<LineEffect["tone"], string> = { added: "text-done", removed: "text-error", changed: "text-altered" };
+const EFFECT_INK: Record<LineEffect["tone"], string> = { added: "text-done", removed: "text-error", changed: "text-altered", plain: "text-muted" };
 
 /** What of the thing changed; while it is still being changed, that. */
 export function EffectWords({ line, changing, className }: { line: HistoryLine; changing: boolean; className?: string }) {
@@ -29,16 +29,19 @@ export function EffectWords({ line, changing, className }: { line: HistoryLine; 
   </span>;
 }
 
-/** Who or what made a change: the automation behind its task, the task, or else a person or alpacawork itself. */
-function Maker({ entry, inAutomation }: { entry: HistoryEntry; inAutomation?: string }) {
+const ACTOR_ICON: Partial<Record<string, IconName>> = { system: "settings", deploy: "settings", human: "human", coordinator: "human" };
+
+/** The first of a line's makers, and how many more there are. */
+function Makers({ makers: [first, ...others] }: { makers: readonly [LineMaker, ...LineMaker[]] }) {
   const { t } = useTranslation("changes");
-  const { madeBy, task, taskTitle, actor } = entry;
-  const icon = madeBy && madeBy.automationId !== inAutomation ? "play" : task ? null : actor === "system" || actor === "deploy" ? "settings"
-    : actor === "human" || actor === "coordinator" ? "human" : null;
+  const icon = first.by === "automation" ? "play" : first.by === "actor" ? ACTOR_ICON[first.id ?? ""] : undefined;
   return <span data-change-maker className="flex min-w-0 items-baseline gap-1">
     {icon && <Icon name={icon} className="size-3 flex-none self-center" />}
-    {task && icon !== "play" && <span className="flex-none text-muted tabular-nums">{task}</span>}
-    <span dir="auto" className="truncate">{icon === "play" ? madeBy!.name : task ? taskTitle : makerName(actor!, t)}</span>
+    {first.by === "task" && <span className="flex-none text-muted tabular-nums">{first.id}</span>}
+    <span dir="auto" className="truncate">
+      {first.by === "automation" ? first.name : first.by === "task" ? first.title : formatActor(first.id, t, "maker")}
+    </span>
+    {others.length > 0 && <span className="flex-none">{t("maker.more", { others: others.length })}</span>}
   </span>;
 }
 
@@ -54,17 +57,13 @@ export function LineRow({ line, changing = false, dated = false, own = false, in
   dated?: boolean;
   /** Listed under words that say the user had it made. */
   own?: boolean;
-  /** The task or the automation whose changes these are: a line does not name it again. */
-  inTask?: string;
-  inAutomation?: string;
-} & Omit<ComponentProps<"button">, "children">) {
+} & ListedFor & Omit<ComponentProps<"button">, "children">) {
   const { t, i18n } = useTranslation("changes");
   const projectNames = useProjectNames();
   const { entry, at } = line, { kind } = entry.target, unread = isUnread(line), { did, tone, by } = lineEffect(t, line);
-  // A Git line is titled by its task, so only an automation behind that says more.
-  const named = !own && (by.task === null ? by.actor !== null : by.task !== inTask && (kind !== "git" || by.madeBy !== null && by.madeBy.automationId !== inAutomation));
-  const maker = <Maker entry={by} inAutomation={inAutomation} />;
-  const what = <span data-change-effect className={cn("min-w-0 truncate", kind !== "git" && "flex-none", unread && kind !== "git" && EFFECT_INK[tone])}>{did}</span>;
+  const [first, ...others] = own ? [] : lineMakers(line, by, { inTask, inAutomation });
+  const who = first && <Makers makers={[first, ...others]} />;
+  const what = <span data-change-effect className={cn("min-w-0 truncate", kind !== "git" && "flex-none", unread && EFFECT_INK[tone])}>{did}</span>;
   return <button
     type="button"
     data-change-line={entry.seq}
@@ -84,9 +83,9 @@ export function LineRow({ line, changing = false, dated = false, own = false, in
         {unread && <span className="sr-only">{t("line.unread")} </span>}
         {historyEntryTitle(entry, t, projectNames)}
       </span>
-      <span className="flex min-w-0 items-baseline text-xs whitespace-pre text-soft @2xl/changes:flex-2">
-        {changing || kind === "git" ? <span className="flex min-w-0 items-baseline gap-2">{named && maker}{changing ? <ChangingMark /> : what}</span>
-          : named ? <Trans t={t} i18nKey="line.told" components={{ who: maker, did: what }} /> : what}
+      <span className="flex h-lh min-w-0 items-baseline text-xs whitespace-pre text-soft @2xl/changes:flex-2">
+        {changing || kind === "git" ? <span className="flex min-w-0 items-baseline gap-2">{who}{changing ? <ChangingMark /> : what}</span>
+          : who ? <Trans t={t} i18nKey="line.told" components={{ who, did: what }} /> : what}
       </span>
     </span>
     <span data-change-time className="flex h-lh flex-none items-center text-sm">

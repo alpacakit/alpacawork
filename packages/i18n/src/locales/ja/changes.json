@@ -76,20 +76,21 @@
     "coordinator": "コーディネーターの権限"
   },
   "maker": {
+    "unknown": "不明な担当",
     "user": "あなた",
     "coordinator": "コーディネーター",
     "run": "担当AI",
     "automation": "自動化",
-    "deploy": "alpacawork の更新"
+    "deploy": "alpacawork の更新",
+    "more": "ほか{{others}}"
   },
   "actor": {
     "unknown": "不明",
-    "user": "利用者",
-    "system": "システム",
+    "user": "あなた",
     "run": "担当AI",
     "coordinator": "コーディネーター",
     "automation": "自動化",
-    "deploy": "alpacawork の入れ替え",
+    "deploy": "alpacawork の更新",
     "unknownWriter": "変えた担当は分かりません"
   },
   "day": {

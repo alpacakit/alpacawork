@@ -86,13 +86,13 @@ export function refsBesideTitle({ entry, refs }: Pick<HistoryLine, "entry" | "re
   return entry.taskTitle ? refs : refs.slice(1);
 }
 
-/** What stands beside a line's mark and title: what of the thing changed, and whether it came or went. */
+/** What a line's changes came to: what of the thing changed, whether it came or went, and by which change. */
 export type LineEffect = {
   text: string;
   /** The same in one word, which reads as what `by` did. */
   did: string;
-  tone: "added" | "removed" | "changed";
-  /** The change that makes it so, whose maker the line names. */
+  tone: "added" | "removed" | "changed" | "plain";
+  /** The change that makes it so. */
   by: HistoryEntry;
 };
 
@@ -106,7 +106,7 @@ export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "ent
   const { entry, entries } = line, files = lineFiles(line);
   if (entry.target.kind === "git") {
     const text = [gitRefsLabel(t, refsBesideTitle(line)), files !== null && t("live.files", { count: files })].filter(Boolean).join(" · ");
-    return { text, did: text, tone: "changed", by: entry };
+    return { text, did: text, tone: "plain", by: entry };
   }
   // What a line's day came to: gone at its end, else new if it began that day.
   const said = (text: string, tone: LineEffect["tone"], by = entry, did = text): LineEffect => ({ text, did, tone, by });
@@ -285,24 +285,42 @@ export function resolveDiffValue(
   return value;
 }
 
-export function formatActor(actor: string | null, t: TFunction<"changes">): string {
-  if (!actor) return t("actor.unknown");
-  if (actor === "deploy") return t("actor.deploy");
-  if (actor === "user" || actor === "human") return t("actor.user");
-  if (actor === "system") return t("actor.system");
-  if (actor === "run" || actor === "coordinator" || actor === "automation") return t(`actor.${actor}`);
-  return actor;
+/** The task or the automation whose changes a list shows, which its lines do not name again. */
+export type ListedFor = { inTask?: string; inAutomation?: string };
+
+/** Who or what made a change: the automation behind its task, or else the task, or else a person or alpacawork itself. */
+export type LineMaker =
+  | { by: "automation"; id: string; name: string }
+  | { by: "task"; id: string; title: string | null }
+  | { by: "actor"; id: string | null };
+
+function makerOf({ madeBy, task, taskTitle, actor, target }: HistoryEntry, { inTask, inAutomation }: ListedFor): LineMaker | null {
+  if (task !== null && task === inTask) return null;
+  if (madeBy && madeBy.automationId !== inAutomation) return { by: "automation", id: madeBy.automationId, name: madeBy.name };
+  if (task === null) return { by: "actor", id: actor };
+  // A Git line is titled by its task.
+  return target.kind === "git" ? null : { by: "task", id: task, title: taskTitle };
 }
 
-/** Who made a change where no task tells it, worded to stand in "line.told". */
-export function makerName(actor: string, t: TFunction<"changes">): string {
+/**
+ * Everyone behind a line, each once. The one it names comes first: an automation, as its changes come unasked, or else
+ * the maker of what the line says was done.
+ */
+export function lineMakers(line: Pick<HistoryLine, "entries">, by: HistoryEntry, listedFor: ListedFor): LineMaker[] {
+  const makers = new Map([by, ...line.entries].flatMap((entry) => {
+    const maker = makerOf(entry, listedFor);
+    return maker ? [[`${maker.by} ${maker.id}`, maker] as const] : [];
+  }));
+  return [...makers.values()].sort((a, b) => Number(b.by === "automation") - Number(a.by === "automation"));
+}
+
+/** A person, an AI or alpacawork itself: on its own, or as the maker in the sentence "line.told". */
+export function formatActor(actor: string | null, t: TFunction<"changes">, form: "actor" | "maker" = "actor"): string {
   switch (actor) {
-    case "user": case "human": return t("maker.user");
-    case "coordinator": return t("maker.coordinator");
-    case "run": return t("maker.run");
-    case "automation": return t("maker.automation");
-    case "deploy": return t("maker.deploy");
+    case null: return t(`${form}.unknown`);
+    case "human": return t(`${form}.user`);
     case "system": return "alpacawork";
+    case "user": case "run": case "coordinator": case "automation": case "deploy": return t(`${form}.${actor}`);
     default: return actor;
   }
 }

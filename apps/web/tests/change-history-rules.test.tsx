@@ -88,12 +88,16 @@ test("a line says who or what did it, and leaves out the task or automation whos
   };
   const byTask = makeEntry({ seq: 1, at, ...tidy }), byAutomation = makeEntry({ seq: 2, at, ...tidy, madeBy });
   expect(said([byTask, byAutomation, makeEntry({ seq: 3, at, actor: "human" }), makeEntry({ seq: 4, at, actor: null })]))
-    .toEqual(["Changed by T1Tidy up", "Changed by Nightly review", "Changed by you", "Changed"]);
+    .toEqual(["Changed by T1Tidy up", "Changed by Nightly review", "Changed by you", "Changed by an unknown source"]);
   expect(said([byTask], { inTask: "T1" })).toEqual(["Changed"]);
   expect(said([byAutomation], { shownAutomation: "A1" })).toEqual(["Changed by T1Tidy up"]);
   // What was added that day is said of the one that added it, not of who touched it last.
   expect(said([makeEntry({ seq: 6, at, target: check, actor: "system" }), makeEntry({ seq: 5, at, target: check, action: "created", ...tidy })], { group: 1 }))
-    .toEqual(["Added by T1Tidy up"]);
+    .toEqual(["Added by T1Tidy upand 1 more"]);
+  // An automation among a day's makers is the one named, whoever came after it.
+  const target = { kind: "file" as const, id: "/a/AGENTS.md" };
+  expect(said([makeEntry({ seq: 9, at, target, actor: null }), makeEntry({ seq: 8, at, target, ...tidy }), makeEntry({ seq: 7, at, target, ...tidy, madeBy })], { group: 1 }))
+    .toEqual(["Changed by Nightly reviewand 2 more"]);
 });
 
 describe("change history URL place rules", () => {
