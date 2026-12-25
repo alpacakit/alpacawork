@@ -249,12 +249,12 @@ analysisTaskTest("a history reference reopens its original comparison base", asy
   await openReference();
   await main.getByRole("tab", { name: /Receipt preview$/ }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Split below", exact: true }).click();
-  const range = bottom.locator("[data-compare-range]");
-  await expect(range).toHaveText("Version 1 → Version 3");
-  await bottom.locator("[data-compare-base-previous]").click();
-  await expect(range).toHaveText("Version 2 → Version 3");
+  const base = bottom.locator("[data-compare-base-select]");
+  await expect(base).toHaveValue("1");
+  await base.selectOption("2");
+  await expect(base).toHaveValue("2");
   await openReference();
-  await expect(range).toHaveText("Version 1 → Version 3");
+  await expect(base).toHaveValue("1");
 });
 
 analysisTaskTest("a task tab opens History without a menu, and Overview opens shared item tabs with real data", async ({ page, runtime }) => {

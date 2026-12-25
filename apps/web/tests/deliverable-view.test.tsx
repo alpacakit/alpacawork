@@ -360,6 +360,8 @@ describe("deliverableAddress and deliverableReference", () => {
       initial: 1,
       all: [3, 2, 1],
     });
+    // A link can compare with a later version; the control has to be able to show it.
+    expect(resolveCompareBaseOptions({ number: 3, based_on: 2 }, 5)?.all).toEqual([5, 2, 1]);
     expect(resolveCompareBaseOptions({ number: 4, based_on: 1 })).toEqual({
       previous: 1,
       initial: 1,

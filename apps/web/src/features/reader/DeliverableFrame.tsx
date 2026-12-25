@@ -134,7 +134,6 @@ export function DeliverableFrame(props: Props) {
     wholeParts,
     taskId,
     chosen,
-    comparisonSummary,
   } = frame;
 
   const against = againstOverride ?? props.against;
@@ -175,7 +174,7 @@ export function DeliverableFrame(props: Props) {
     );
   }
 
-  const compareBaseOptions = resolveCompareBaseOptions(current);
+  const compareBaseOptions = resolveCompareBaseOptions(current, chosen.base);
   const reasons = [...previous.ngVerdicts, ...review.ngVerdicts];
   const heading = lead ?? name;
   const showModes = !!current && availableModes.length >= 2;
@@ -306,7 +305,6 @@ export function DeliverableFrame(props: Props) {
             fromVersion={base}
             toVersion={current.number}
             pair={pair}
-            summary={comparisonSummary}
             chosenBase={chosen.base}
             fileUnchanged={noFileChanges}
             unchangedParts={wholeParts}

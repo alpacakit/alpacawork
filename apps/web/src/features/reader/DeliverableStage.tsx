@@ -201,7 +201,6 @@ export function DeliverableStage(props: DeliverableStageProps) {
     pair,
     taskId,
     chosen,
-    comparisonSummary,
   } = frame;
   const earlier = isComparing && pair?.earlier && isDeliverableMediaPart(pair.earlier.part) ? pair.earlier : null;
   const earlierFrame = useDeliverableRead(deliverableFrame, { id, version: String(earlier?.version ?? "") }, !!earlier, { task: taskId });
@@ -312,7 +311,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
   const partPath = part?.kind === "file" ? part.path ?? part.label : null;
   const showsLineRows = !!activeFilePart && rendersAsLineRows(activeFilePart, showSource, !!effectiveTextHighlight);
   const wide = isComparing || showsLineRows || looksWide(partPath);
-  const compareBaseOptions = resolveCompareBaseOptions(current);
+  const compareBaseOptions = resolveCompareBaseOptions(current, chosen.base);
   // Hide the part strip when change mode already displays every change part (gallery or vertical stack).
   const stripItems = options.length + (unchangedOptions.length > 0 ? 1 : 0);
   const showPartStrip = !noFileChanges && (mode === "compare"
@@ -404,7 +403,6 @@ export function DeliverableStage(props: DeliverableStageProps) {
       mode={mode}
       isComparing={isComparing}
       comparison={comparison}
-      comparisonSummary={comparisonSummary}
       chosen={chosen}
       options={options}
       unchangedOptions={unchangedOptions}
@@ -743,7 +741,6 @@ function DeliverableStageContent({
   mode,
   isComparing,
   comparison,
-  comparisonSummary,
   chosen,
   options,
   unchangedOptions,
@@ -792,7 +789,6 @@ function DeliverableStageContent({
   mode: FrameState["mode"];
   isComparing: boolean;
   comparison: FrameState["comparison"];
-  comparisonSummary: FrameState["comparisonSummary"];
   chosen: FrameState["chosen"];
   options: FrameState["options"];
   unchangedOptions: FrameState["unchangedOptions"];
@@ -902,7 +898,6 @@ function DeliverableStageContent({
             fromVersion={base}
             toVersion={current.number}
             pair={pair}
-            summary={comparisonSummary}
             chosenBase={chosen.base}
             fileUnchanged={noFileChanges}
             unchangedParts={wholeParts}
