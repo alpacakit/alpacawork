@@ -2,16 +2,16 @@ import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Seg } from "@/components/ui/tabs";
 import { totalTokenCounters } from "@alpacawork/contract";
-import { ANALYSIS_LAUNCH_STATES, ANALYSIS_REVISION_CATEGORIES, ANALYSIS_TURN_LAUNCH_CLASSES } from "@alpacawork/contract/analysis-place";
+import { ANALYSIS_REVISION_CATEGORIES, ANALYSIS_TURN_LAUNCH_CLASSES } from "@alpacawork/contract/analysis-place";
 import { AnalysisTable } from "./AnalysisTable";
 import type { AnalysisDetailProps } from "./DetailFigures";
 import { DimensionDetails } from "./DimensionDetails";
-import type { CoreTasksView, ProcessTasksView, ReworkTasksView, TurnsActivityView, UsageDimensionsView, UsageOperationsView } from "./contract";
-import { useCore, useDimensions, useOperations, useProcess, useRework } from "./data";
+import type { CoreTasksView, ProcessTasksView, ReworkTasksView, TurnsActivityView, UsageDimensionsView } from "./contract";
+import { useCore, useDimensions, useProcess, useRework, useTurnActivity } from "./data";
 import { duration, format, percent } from "./format";
-import { BlockTitle, colors, Figure, MetricTrend, More, SectionSkeleton, type ChartSeries, type OpenMetric } from "./OverviewParts";
+import { BlockTitle, colors, Figure, MetricTrend, More, SectionSkeleton, type OpenMetric } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
-import { DIMENSION_BYS, FAILURE_CAUSES, type DimensionBy, type DrilldownSelection, type ListValue } from "./place";
+import { DIMENSION_BYS, type DimensionBy, type DrilldownSelection } from "./place";
 import { Row } from "./rows";
 import { PullRequestDetails } from "./TaskHistoryDetails";
 import { UsageHistoryDetails } from "./UsageHistoryDetails";
@@ -74,68 +74,31 @@ export function RevisionDetails(props: AnalysisDetailProps) {
 }
 
 const usageTokens = ({ tokens }: TurnsActivityView["attribution"]["assigned"]) => tokens ? totalTokenCounters(tokens) : null;
-const used = (value: ListValue) => ({ set: "used", value, group: null, member: null }) as const;
-type LaunchMeasure = "launches" | "tokens" | "failed";
 
-/** The turns and the Runs they launched, with what failed and what was spent on work that was not accepted. */
+/** The turns by how many Runs each launched. */
 export function TurnDetails(props: AnalysisDetailProps) {
   const { project, span } = props;
-  const { activity, operations } = useOperations(project, span);
-  const set = useReadSet("turns", [activity, operations]);
+  const set = useReadSet("turns", [useTurnActivity(project, span)]);
   return <>
-    <ReadPart set={set} skeleton={<SectionSkeleton />}>{([turns, launches]) =>
-      <TurnCharts {...props} activity={turns as TurnsActivityView} operations={launches as UsageOperationsView} />}</ReadPart>
+    <ReadPart set={set} skeleton={<SectionSkeleton />}>{([turns]) => <TurnChart {...props} activity={turns as TurnsActivityView} />}</ReadPart>
     <UsageHistoryDetails {...props} />
   </>;
 }
 
-function TurnCharts({ activity, operations, open, openList }: AnalysisDetailProps & { activity: TurnsActivityView; operations: UsageOperationsView }) {
+function TurnChart({ activity, open }: AnalysisDetailProps & { activity: TurnsActivityView }) {
   const { t } = useTranslation("analysis");
-  const [measure, setMeasure] = useState<LaunchMeasure>("launches");
-  const { head, daily, usage, failures, wasted } = operations;
   const metric = (name: string) => t(`overview.metric.${name}`);
-  const select = (facet?: string) => ({ source: "launches", tab: "launches", facet }) as const;
-  const failed = { source: "runFailures", tab: "runs" } as const;
-  const launchSeries: Record<LaunchMeasure, ChartSeries[]> = {
-    launches: ANALYSIS_LAUNCH_STATES.map((facet, at) => ({ name: metric(facet), color: [colors.good, colors.stopped, colors.first][at]!,
-      total: usage[facet], values: daily.map(point => point.usage[facet]), selection: select(facet) })),
-    failed: [{ name: metric("failed"), color: colors.change, total: failures.failed, values: daily.map(point => point.failures.failed), selection: failed }],
-    tokens: [{ name: metric("tokens"), color: colors.first, total: usage.tokens, values: daily.map(point => point.usage.tokens), selection: select() }],
-  };
-  return <>
-    <MetricTrend name="turns" head={activity.head} daily={activity.daily} open={open} selection={{ source: "turnActivity", tab: "turns" }}
-      series={ANALYSIS_TURN_LAUNCH_CLASSES.map((facet, at) => ({
-        name: metric(facet), color: [colors.stopped, colors.good, colors.choice][at]!,
-        total: activity[facet], values: activity.daily.map(point => point[facet]), selection: { source: "turnActivity", facet, tab: "turns" },
-      }))}
-      lines={[{ scale: "tokens", lines: [{ name: metric("tokens"), values: activity.daily.map(point => usageTokens(point.attribution.assigned)), format: value => format("tokens", value) }] }]}>
-      {(["assigned", "merged", "unknown"] as const).map(type => {
-        const tokens = usageTokens(activity.attribution[type]);
-        return <Figure key={type} label={metric(type)} value={tokens === null ? "—" : format("tokens", tokens)} />;
-      })}
-    </MetricTrend>
-    <MetricTrend name="launches" head={head} daily={daily} series={launchSeries[measure]} kind={measure === "tokens" ? "tokens" : "plain"}
-      selection={measure === "failed" ? failed : select()} open={open}
-      headline={<Seg label={t("overview.row.launches")} value={measure} onChange={setMeasure}
-        items={(["launches", "tokens", "failed"] as const).map(key => [key, metric(key)])} />}>
-      <Figure label={metric("failureRate")} value={percent(failures.failureRate)}
-        open={measure !== "failed" && failures.failed ? () => open(failed) : undefined} />
-      {measure === "failed" && <>
-        <Figure label={metric("measured")} value={`${format("plain", failures.measured)}${t("sep")}${format("tokens", failures.tokens)}`}
-          open={failures.measured ? () => open({ ...failed, facet: "measured" }) : undefined} />
-        <Figure label={metric("tokensUnknown")} value={format("plain", failures.tokensUnknown)}
-          open={failures.tokensUnknown ? () => open({ ...failed, facet: "tokensUnknown" }) : undefined} />
-        {FAILURE_CAUSES.flatMap(cause => {
-          const count = operations.causes[cause];
-          return count ? [<Figure key={cause} label={t(`overview.failure.${cause}`)} value={format("plain", count)} open={() => open({ ...failed, cause })} />] : [];
-        })}
-      </>}
-      <Figure label={metric("wastedStopped")} value={`${format("tokens", wasted.stopped)}${t("sep")}${format("tasks", wasted.stoppedTasks)}`}
-        open={wasted.stopped ? () => openList(used("wastedStopped")) : undefined} />
-      <Figure label={metric("wastedStalled")} value={format("tokens", wasted.stalled)}
-        open={wasted.stalled ? () => openList(used("wastedStalled")) : undefined} />
-    </MetricTrend>
-  </>;
+  return <MetricTrend name="turns" head={activity.head} daily={activity.daily} open={open} selection={{ source: "turnActivity", tab: "turns" }}
+    series={ANALYSIS_TURN_LAUNCH_CLASSES.map((facet, at) => ({
+      name: metric(facet), color: [colors.stopped, colors.good, colors.choice][at]!,
+      total: activity[facet], values: activity.daily.map(point => point[facet]), selection: { source: "turnActivity", facet, tab: "turns" },
+    }))}
+    lines={[{ scale: "tokens", lines: [{ name: metric("tokens"), values: activity.daily.map(point => usageTokens(point.attribution.assigned)), format: value => format("tokens", value) }] }]}>
+    {(["assigned", "merged", "unknown"] as const).map(type => {
+      const tokens = usageTokens(activity.attribution[type]);
+      return <Figure key={type} label={metric(type)} value={tokens === null ? "—" : format("tokens", tokens)} />;
+    })}
+  </MetricTrend>;
 }
 
 /** The days' work by one axis (model, skill, tool, …). */

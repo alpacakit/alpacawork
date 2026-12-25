@@ -141,14 +141,19 @@ export function useProcess(project: string | null, span: Span) {
   return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
 }
 
-/** Turns by the Runs each launched, and the launches with what failed and what was spent in vain. */
-export function useOperations(project: string | null, span: Span) {
+/** Turns by the Runs each launched. */
+export function useTurnActivity(project: string | null, span: Span) {
   const root = useWorkspaceInfo(info => info.root);
-  const activityOptions = resources.analysisView<TurnsActivityView>(root, "turns", { ...scope(project, span), view: "activity" });
-  const operationsOptions = resources.analysisView<UsageOperationsView>(root, "usage", { ...scope(project, span), view: "operations" });
-  const activity = useQuery({ ...activityOptions, ...useAnalysisReadOptions(activityOptions.queryKey) });
-  const operations = useQuery({ ...operationsOptions, ...useAnalysisReadOptions(operationsOptions.queryKey) });
-  return { activity, operations };
+  const options = resources.analysisView<TurnsActivityView>(root, "turns", { ...scope(project, span), view: "activity" });
+  return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
+}
+
+/** The launches by day, with what failed and what was spent in vain (read when near). */
+export function useOperations(project: string | null, span: Span, scrollRoot: HTMLElement | null) {
+  const root = useWorkspaceInfo(info => info.root);
+  const options = resources.analysisView<UsageOperationsView>(root, "usage", { ...scope(project, span), view: "operations" });
+  const layer = useAnalysisLayer(scrollRoot, [options.queryKey]);
+  return { ref: layer.ref, operations: useQuery({ ...options, ...layer.readOptions }) };
 }
 
 /** One axis of the breakdown (model, skill, tool, …), cursor-paged. */

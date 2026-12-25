@@ -5,9 +5,10 @@ import { AnalysisDisclosure } from "./AnalysisDisclosure";
 import { Grass } from "./charts";
 import { CostGaps } from "./CompareParts";
 import type { AnalysisDetailProps } from "./DetailFigures";
-import type { CoreTasksView, CostTasksView, CostUsageView, ReworkTasksView, WaitingTasksView } from "./contract";
-import { useUsageCost, useWaiting } from "./data";
+import type { CoreTasksView, CostTasksView, CostUsageView, ReworkTasksView, UsageOperationsView, WaitingTasksView } from "./contract";
+import { useOperations, useUsageCost, useWaiting } from "./data";
 import { delta, duration, format, percent, shareDelta, spanLabel } from "./format";
+import { LaunchChart } from "./LaunchChart";
 import { showFace } from "./open";
 import { BarList, BlockTitle, colors, Figure, LayerTitle, LinkButton, MetricTrend, SectionSkeleton, type ChartSeries } from "./OverviewParts";
 import { ReadPart, tip, useReadSet, Value } from "./parts";
@@ -124,6 +125,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
       <Figure label={metric("responseMedian")} value={questions.response.medianMs === null ? "—" : duration(questions.response.medianMs)} />
     </MetricTrend>
     <WaitingAndActivity {...details} root={root} />
+    <Launches {...details} root={root} />
     <div className="mt-6">
       <AnalysisDisclosure name="waitingHistory" {...details} />
       <AnalysisDisclosure name="taskHistory" {...details} />
@@ -246,4 +248,12 @@ function WaitingAndActivity({ project, span, openList, root }: AnalysisDetailPro
       </Row>
     </>;
   }}</ReadPart></div>;
+}
+
+/** How many Runs were launched each day, and their tokens. */
+function Launches({ project, span, open, openList, root }: AnalysisDetailProps & { root: HTMLElement | null }) {
+  const read = useOperations(project, span, root);
+  const set = useReadSet("operations", [read.operations]);
+  return <div ref={read.ref}><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisRow" />}>{([view]) =>
+    <LaunchChart operations={view as UsageOperationsView} open={open} openList={openList} />}</ReadPart></div>;
 }
