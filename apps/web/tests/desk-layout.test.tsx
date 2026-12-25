@@ -5,7 +5,7 @@ import { closeTab, defaultAnalysisLayout, defaultLayout, emptyTabs, moveTab, ope
 import { analysisDeskLayout, deskLayout } from "@/features/inbox/desk-preferences";
 import { activateDeskTab, closeDeskTab, deskModel, moveDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
-import { tabsToTuck, useCompactDeskTabs } from "@/features/inbox/DeskWorkspace";
+import { tabsToTuck, useDeskTabFit } from "@/features/inbox/DeskWorkspace";
 import { useTabPresentation } from "@/features/inbox/TaskTabs";
 import { analysisHome, normalizeDrill } from "@/features/analysis/place";
 import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openInboxDeliverableDiff, openInboxOverview, openReaderFile } from "@/features/inbox/state";
@@ -66,21 +66,39 @@ test("History stays visible while an item is opened and its row stops showing wh
   expect(item(overview)).toBeUndefined();
 });
 
-test("openings use the other visible slot and an already open item keeps its own slot", () => {
+test("every kind of tab opens beside what was pressed, wherever another tab was opened or moved before", () => {
   const layout = defaultLayout();
-  expect(placeFor(layout, emptyTabs, deliverable, { from: "center.top", rightVisible: true })).toBe("right.top");
-  expect(placeFor(layout, emptyTabs, deliverable, { from: "right.top", rightVisible: true })).toBe("center.top");
-  expect(placeFor(layout, emptyTabs, deliverable, { from: "center.top", rightVisible: false })).toBe("center.top");
+  const check = { kind: "checklist", itemId: "C1" } as const;
+  for (const ref of [deliverable, file, check]) {
+    expect(placeFor(layout, emptyTabs, ref, { from: "right.top", rightVisible: true })).toBe("center.top");
+    expect(placeFor(layout, emptyTabs, ref, { from: "center.top", rightVisible: true })).toBe("right.top");
+    expect(placeFor(layout, emptyTabs, ref, { rightVisible: true })).toBe("right.top");
+    expect(placeFor(layout, emptyTabs, ref, { from: "center.top", rightVisible: false })).toBe("center.top");
+  }
+  const opened = openTab(layout, emptyTabs, file, { from: "right.top", rightVisible: true, now: 1 }).tabs;
+  const moved = moveTab(layout, { T1: opened }, "T1", "file:notes.md", { at: "right.top" });
+  expect(placeFor(moved.layout, moved.tasks.T1!, { kind: "file", path: "other.md" }, { from: "right.top", rightVisible: true })).toBe("center.top");
+});
 
-  const tabs = openTab(layout, emptyTabs, deliverable, { from: "right.top", rightVisible: true, now: 1 }).tabs;
-  expect(placeFor(layout, tabs, { ...deliverable, version: 2 }, { from: "center.top", rightVisible: true })).toBe("center.top");
+test("opened items gather in the slot without History or Overview, so both stay in view", () => {
+  const layout = defaultLayout();
+  const opened = openTab(layout, emptyTabs, file, { from: "right.top", rightVisible: true, now: 1 }).tabs;
+  const split = moveTab(layout, { T1: opened }, "T1", "file:notes.md", { column: "right", split: "bottom" });
+  for (const from of ["center.top", "right.top"] as const) {
+    expect(placeFor(split.layout, split.tasks.T1!, deliverable, { from, rightVisible: true })).toBe("right.bottom");
+  }
+});
 
-  const grouped = { ...layout, home: { ...layout.home, overview: "center.top" as const } };
-  expect(placeFor(grouped, emptyTabs, deliverable, { from: "center.top", rightVisible: true })).toBe("right.top");
-
-  const split = { ...layout, split: { center: null, right: 0.5 }, home: { ...layout.home, overview: "right.bottom" as const } };
-  const two = openTab(split, emptyTabs, file, { rightVisible: true, now: 1 }).tabs;
-  expect(placeFor(split, two, deliverable, { from: "right.bottom", rightVisible: true })).toBe("right.top");
+test("an open tab comes forward where it is, except from behind the list that was pressed", () => {
+  const layout = defaultLayout();
+  const open = openTab(layout, emptyTabs, deliverable, { from: "center.top", rightVisible: true, now: 1 }).tabs;
+  expect(placeFor(layout, open, { ...deliverable, version: 2 }, { from: "right.top", rightVisible: true })).toBe("right.top");
+  const covered = openTab(layout, open, { kind: "overview" }, { rightVisible: true, now: 2 }).tabs;
+  expect(placeFor(layout, covered, deliverable, { from: "center.top", rightVisible: true })).toBe("right.top");
+  expect(placeFor(layout, covered, deliverable, { at: "right.top", from: "right.top", rightVisible: true })).toBe("right.top");
+  const beside = openTab(layout, covered, deliverable, { from: "right.top", rightVisible: true, now: 3 }).tabs;
+  expect(shownAt(layout, beside, "right.top")?.id).toBe("overview");
+  expect(shownAt(layout, beside, "center.top")?.id).toBe("deliverable:D1");
 });
 
 test("switching tasks returns an item slot to its face when its source is in another slot", () => {
@@ -115,13 +133,14 @@ test("shared tabs do not use up the places kept for opened items", () => {
   expect(tabsAt(layout, tabs, "right.top")).toHaveLength(6);
 });
 
-test("an unused split disappears while a saved home keeps a split available", () => {
+test("an unused split disappears while Overview kept below leaves the slot above for opened items", () => {
   const layout = { ...defaultLayout(), split: { center: null, right: 0.5 } };
   expect(trimSplits(layout, {}).split.right).toBeNull();
-  const withHome = { ...layout, home: { ...layout.home, file: "right.bottom" as const } };
-  expect(trimSplits(withHome, {}).split.right).toBe(0.5);
-  expect(placeFor(withHome, emptyTabs, file, { rightVisible: true })).toBe("right.bottom");
-  expect(placeFor(withHome, emptyTabs, file, { from: "center.top", rightVisible: true })).toBe("right.bottom");
+  const below = { ...layout, home: { ...layout.home, overview: "right.bottom" as const } };
+  expect(trimSplits(below, {}).split.right).toBe(0.5);
+  for (const from of ["center.top", "right.bottom"] as const) {
+    expect(placeFor(below, emptyTabs, file, { from, rightVisible: true })).toBe("right.top");
+  }
 });
 
 test("moving a fourth item into a slot keeps the moved item and removes the least recently used item", () => {
@@ -736,39 +755,36 @@ test("separate checklist tabs of the same task have distinct visible and accessi
   expect(loaded2.accessibleName).toBe("T1 · C2 · Second check passes");
 });
 
-test("a tab row whose padding shrinks with compaction keeps one form for one width", () => {
-  // The row is 310 wide and its tab needs 290: it does not fit inside the expanded padding, but would inside the compact one.
-  const padding = (element: Element) => element.hasAttribute("data-desk-compact") ? 4 : 16;
-  let report = () => {};
+test("choosing another tab changes neither the width a tab keeps nor which tabs are tucked away", () => {
   vi.stubGlobal("ResizeObserver", class {
-    constructor(callback: ResizeObserverCallback) {
-      report = () => {
-        const bar = document.querySelector("[data-bar]")!;
-        callback([{ target: bar, contentRect: { width: 310 - 2 * padding(bar) } } as ResizeObserverEntry], this as unknown as ResizeObserver);
-      };
-    }
-    observe() {}
+    constructor(private readonly report: () => void) {}
+    observe() { this.report(); }
     disconnect() {}
   });
+  const widths: Record<string, number> = { history: 70, automations: 120, turns: 150, checks: 160 };
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    return { width: this.hasAttribute("data-bar") ? 310 : 290 } as DOMRect;
+    return { width: this.hasAttribute("data-bar") ? 400 : widths[this.dataset.deskTab!] ?? 30 } as DOMRect;
   });
-  vi.spyOn(window, "getComputedStyle").mockImplementation((element) => (
-    { paddingLeft: `${padding(element)}px`, paddingRight: `${padding(element)}px`, columnGap: "0px" } as CSSStyleDeclaration
-  ));
-  function Row() {
+  function Row({ selected }: { selected: string }) {
     const bar = useRef<HTMLDivElement>(null);
-    useCompactDeskTabs(bar);
-    return <div ref={bar} data-bar><span data-desk-tab /></div>;
+    useDeskTabFit(bar, "T1");
+    return <div ref={bar} data-bar>
+      {Object.keys(widths).map(id => <span key={id} data-desk-tab={id} data-desk-fixed={id === "history" ? "" : undefined}
+        data-active={id === selected || undefined} aria-selected={id === selected} />)}
+      <span data-desk-more /><span data-desk-add />
+    </div>;
   }
-  render(<Row />);
-  const bar = document.querySelector("[data-bar]")!;
+  const row = (selected: string) => {
+    render(<Row selected={selected} />);
+    const tabs = [...document.querySelectorAll<HTMLElement>("[data-desk-tab]")]
+      .map(tab => [tab.dataset.deskTab, tab.style.getPropertyValue("--desk-tab-min"), tab.hasAttribute("data-desk-tucked")]);
+    cleanup();
+    return tabs;
+  };
 
-  // Compacting changes the content box, which the observer reports again.
-  report();
-  expect(bar.hasAttribute("data-desk-compact")).toBe(true);
-  report();
-  expect(bar.hasAttribute("data-desk-compact")).toBe(true);
+  // All of the names need 530; shortened, the four tabs fit.
+  expect(row("history")).toEqual([["history", "70px", false], ["automations", "100px", false], ["turns", "100px", false], ["checks", "100px", false]]);
+  for (const selected of ["automations", "turns", "checks"]) expect(row(selected)).toEqual(row("history"));
 });
 
 test("a crowded row tucks tabs away from its end and keeps the selected one", () => {
@@ -776,8 +792,19 @@ test("a crowded row tucks tabs away from its end and keeps the selected one", ()
 
   expect(tabsToTuck(row("d"), 190, 30)).toEqual([]);
   // +N takes room of its own, so two tabs give theirs up.
-  expect(tabsToTuck(row("d"), 170, 30)).toEqual(["b", "c"]);
-  expect(tabsToTuck(row("a"), 170, 30)).toEqual(["c", "d"]);
+  expect(tabsToTuck(row("d"), 170, 30)).toEqual(["c", "b"]);
+  expect(tabsToTuck(row("a"), 170, 30)).toEqual(["d", "c"]);
   // Nothing but the selected tab is left when even it has no room.
-  expect(tabsToTuck(row("b"), 40, 30)).toEqual(["a", "c", "d"]);
+  expect(tabsToTuck(row("b"), 40, 30)).toEqual(["d", "c", "a"]);
+  // The tabs already tucked stay so while one in sight is chosen; one chosen from among them takes another's place.
+  const even = (selected: string) => ["a", "b", "c", "d"].map(id => ({ id, width: 60, selected: id === selected }));
+  const tucked = tabsToTuck(even("d"), 150, 30);
+  expect(tucked).toEqual(["c", "b"]);
+  expect(tabsToTuck(even("a"), 150, 30, tucked)).toEqual(tucked);
+  expect(tabsToTuck(even("c"), 150, 30, tucked)).toEqual(["b", "d"]);
+  // The desk's own tab stays while the one item left beside it can give the room.
+  const own = { id: "overview", width: 66, selected: false }, item = (id: string) => ({ id, width: 100, give: 20, selected: id === "b" });
+  expect(tabsToTuck([own, item("a"), item("b")], 180, 30)).toEqual(["a"]);
+  expect(tabsToTuck([own, item("b")], 146, 30)).toEqual([]);
+  expect(tabsToTuck([own, item("b")], 145, 30)).toEqual(["overview"]);
 });

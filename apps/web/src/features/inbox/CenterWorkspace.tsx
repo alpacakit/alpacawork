@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { historyCursor } from "@alpacawork/contract";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
+import { HEAD_MARK_GAP } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { ListPager } from "@/features/reader/ReaderHeader";
 import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { useViewStore } from "@/state/view-store";
@@ -32,14 +34,18 @@ export const InboxDesk = memo(function InboxDesk({ placement, ...shape }: {
   const historyHasNew = useHistoryArrival(taskId, history.shown, taskHistory);
   const [sourceByTab, setSource] = useState<Record<string, boolean>>({});
   const changeSource = useCallback((id: string, next: boolean) => setSource(prev => ({ ...prev, [id]: next })), []);
+  // History names its task in its own head. The badge keeps its room there, so the tabs have the same row on every tab.
+  const badge = (owner: string, at: Slot, hidden = false) => <span className={cn("flex items-center", HEAD_MARK_GAP, hidden && "invisible")}>
+    <DeskTaskId id={owner} />{columnOf(at) === "center" && owner === task?.id && <ListPager id={owner} />}
+  </span>;
   const paint = (active: Entry, at: Slot) => {
-    if (active.ref.kind === "history") return { body: <div className={deskColumnClass} ref={history.place} /> };
-    if (active.ref.kind === "overview") return { body: <div className={deskColumnClass} ref={overview.place} /> };
+    const face = active.ref.kind === "history" ? history : active.ref.kind === "overview" ? overview : null;
+    if (face) return { badge: task && badge(task.id, at, true), body: <div className={deskColumnClass} ref={face.place} /> };
     if (!task || !isItemTab(active.ref)) return { body: null };
     const item = active.ref;
     const owner = tabOwner(task.id, item);
     return {
-      badge: <><DeskTaskId id={owner} />{columnOf(at) === "center" && owner === task.id && <ListPager id={owner} />}</>,
+      badge: badge(owner, at),
       reading: <TaskReadingLine key={task.id} taskId={task.id} pane={tabAddress(task.id, item).pane} />,
       body: <OpenTaskTabBody task={task.id} project={task.projectId}
         files={item.kind === "files" ? detail : undefined} context={item.kind === "context" ? detail : undefined}

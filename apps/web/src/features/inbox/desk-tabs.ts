@@ -109,7 +109,7 @@ function selectDeskTab(task: string, tab: Entry) {
   const state = store.getState();
   const layout = preferences.get();
   const current = state.tasks[task] ?? emptyTabs;
-  const options = { from: tab.at, rightVisible: state.rightVisible };
+  const options = { from: tab.at, at: tab.at, rightVisible: state.rightVisible };
   const opened = openTab(layout, current, tab.ref, { ...options, now: ++tick });
   applyLayout(task, { layout: opened.layout, tasks: state.tasks[task] === opened.tabs ? state.tasks : { ...state.tasks, [task]: opened.tabs } });
 }
@@ -222,8 +222,8 @@ function applyArrangement(change: ReturnType<typeof resetLayout>, task: string) 
   applyLayout(task, change);
   if (!addressed || change.tasks[task]?.open.some((entry) => entry.id === addressed.id)) return;
   const next = change.tasks[task] ?? emptyTabs;
-  const at = addressed.at && visibleSlots(change.layout, next, current.rightVisible).includes(addressed.at)
-    ? addressed.at : change.layout.home[addressed.ref.kind];
+  const visible = visibleSlots(change.layout, next, current.rightVisible);
+  const at = visible.includes(addressed.at) ? addressed.at : visible[0]!;
   addressTab(task, shownAt(change.layout, next, at));
 }
 

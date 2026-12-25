@@ -154,69 +154,82 @@ export function DeskWorkspace({
   </>;
 }
 
-/** The width the selected tab keeps for its name and its ×; a longer name ends in an ellipsis. */
-const SELECTED_TAB_ROOM = 128;
+/** The width a tab keeps while names shorten: its mark, a few letters and its ×. */
+const SHORT_TAB = 100;
+/** The width the only opened item left in a row keeps, so the desk's own tabs stay beside it. */
+const LAST_TAB = 80;
 
-/** The tabs to tuck away so the rest fit in `room` with `more` beside them: from the row's end, never the selected one. */
-export function tabsToTuck(tabs: readonly { id: string; width: number; selected: boolean }[], room: number, more: number) {
-  let over = tabs.reduce((total, tab) => total + tab.width, 0) - room;
-  if (over <= 0) return [];
-  over += more;
-  const tucked: string[] = [];
-  for (const tab of [...tabs].reverse()) {
-    if (over <= 0) break;
-    if (tab.selected) continue;
-    tucked.unshift(tab.id);
-    over -= tab.width;
+/** `give` is how much narrower an opened item gets while it is the only one left; the desk's own tabs have none. */
+type FitTab = { id: string; width: number; give?: number; selected: boolean };
+
+/**
+ * The tabs to tuck away, in the order they go, so the rest fit in `room` with `more` beside them: those already tucked
+ * (`before`) in their order, then from the row's end, never the selected one. Choosing a tab in sight so tucks the same ones.
+ */
+export function tabsToTuck(tabs: readonly FitTab[], room: number, more: number, before: readonly string[] = []) {
+  const gone: string[] = [];
+  let left = tabs, reserved = 0;
+  const fits = () => {
+    const items = left.filter(tab => tab.give !== undefined);
+    return left.reduce((total, tab) => total + tab.width, reserved) - (items.length === 1 ? items[0]!.give! : 0) <= room;
+  };
+  if (fits()) return [];
+  reserved = more;
+  for (const id of new Set([...before, ...tabs.map(tab => tab.id).reverse()])) {
+    if (fits()) break;
+    const tab = left.find(other => other.id === id);
+    if (!tab || tab.selected) continue;
+    left = left.filter(other => other !== tab);
+    gone.push(id);
   }
-  return tucked;
+  return gone;
 }
 
-/** Fits the row's tabs to its width: every name, then only the selected one's, then the tabs with no room tucked away. */
-export function useCompactDeskTabs(ref: RefObject<HTMLDivElement | null>) {
+/**
+ * Fits the row's tabs to its width: every name, then shortened names, then the tabs with no room tucked away. Choosing
+ * a tab in sight moves none of them; one chosen from the tucked ones takes the place of others. `desk` is whose tabs they are.
+ */
+export function useDeskTabFit(ref: RefObject<HTMLDivElement | null>, desk: string) {
   const [tucked, setTucked] = useState<readonly string[]>([]);
   useLayoutEffect(() => {
     const bar = ref.current;
     if (!bar) return;
+    let before: readonly string[] = [];
     const sizedPart = ":is([data-desk-tab], [data-desk-more], [data-desk-add], [data-desk-tab-actions])";
     const fit = () => {
       // A row not laid out has nothing to fit.
       const width = bar.getBoundingClientRect().width;
       if (!width) return;
       const children = Array.from(bar.querySelectorAll<HTMLElement>(`:scope > ${sizedPart}`));
-      const isTab = (part: HTMLElement) => part.dataset.deskTab !== undefined;
-      const isMore = (part: HTMLElement) => part.dataset.deskMore !== undefined;
+      const tabs = children.filter(part => part.dataset.deskTab !== undefined);
+      const more = children.filter(part => part.dataset.deskMore !== undefined);
+      const rest = children.filter(part => !tabs.includes(part) && !more.includes(part));
       const tuck = (ids: readonly string[]) => {
-        for (const part of children) if (isTab(part)) part.toggleAttribute("data-desk-tucked", ids.includes(part.dataset.deskTab!));
+        for (const tab of tabs) tab.toggleAttribute("data-desk-tucked", ids.includes(tab.dataset.deskTab!));
       };
-      // Measure the expanded tabs at their natural widths, including fixed tabs and the selected tab's close button.
+      // Every part is measured at its natural width, +N included.
       tuck([]);
-      bar.removeAttribute("data-desk-compact");
       bar.setAttribute("data-desk-measuring", "");
       bar.setAttribute("data-desk-crowded", "");
-      // The room is read from the expanded row too: compaction changes the row's own padding, so the room of a compact row
-      // would give another answer and the row would flip between the two.
+      const style = getComputedStyle(bar);
+      const gap = parseFloat(style.columnGap) || 0;
       // Each part is measured with the gap after it, so the row's room holds one gap more.
-      const measure = () => {
-        const style = getComputedStyle(bar);
-        const gap = parseFloat(style.columnGap) || 0;
-        return {
-          room: width - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0) + gap,
-          widthOf: (part: HTMLElement) => part.getBoundingClientRect().width + gap,
-        };
-      };
-      const sum = (parts: HTMLElement[], widthOf: (part: HTMLElement) => number) => parts.reduce((total, part) => total + widthOf(part), 0);
-      const expanded = measure();
-      const compact = sum(children.filter(part => !isMore(part)), expanded.widthOf) > expanded.room;
-      bar.toggleAttribute("data-desk-compact", compact);
-      let noRoom: string[] = [];
-      if (compact) {
-        const { room, widthOf } = measure();
-        const tabs = children.filter(isTab).map(part => {
-          const selected = part.dataset.active !== undefined;
-          return { id: part.dataset.deskTab!, selected, width: selected ? Math.min(widthOf(part), SELECTED_TAB_ROOM) : widthOf(part) };
-        });
-        noRoom = tabsToTuck(tabs, room - sum(children.filter(part => !isTab(part) && !isMore(part)), widthOf), sum(children.filter(isMore), widthOf));
+      const room = width - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0) + gap;
+      const widthOf = (part: HTMLElement) => part.getBoundingClientRect().width;
+      const taken = (parts: HTMLElement[]) => parts.reduce((total, part) => total + widthOf(part) + gap, 0);
+      const sizes = tabs.map(tab => {
+        const full = widthOf(tab), fixed = tab.dataset.deskFixed !== undefined;
+        return { tab, full, fixed, least: fixed ? full : Math.min(full, SHORT_TAB) };
+      });
+      const noRoom = tabsToTuck(sizes.map(({ tab, fixed, least }) => ({
+        id: tab.dataset.deskTab!, selected: tab.dataset.active !== undefined, width: least + gap,
+        ...(!fixed && { give: Math.max(0, least - LAST_TAB) }),
+      })), room - taken(rest), taken(more), before);
+      before = noRoom;
+      const alone = sizes.filter(({ tab, fixed }) => !fixed && !noRoom.includes(tab.dataset.deskTab!)).length === 1;
+      for (const { tab, full, fixed, least } of sizes) {
+        tab.style.setProperty("--desk-tab-width", `${full}px`);
+        tab.style.setProperty("--desk-tab-min", `${alone && !fixed ? Math.min(least, LAST_TAB) : least}px`);
       }
       bar.removeAttribute("data-desk-measuring");
       bar.toggleAttribute("data-desk-crowded", noRoom.length > 0);
@@ -244,7 +257,7 @@ export function useCompactDeskTabs(ref: RefObject<HTMLDivElement | null>) {
       content.disconnect();
       document.fonts?.removeEventListener("loadingdone", fit);
     };
-  }, [ref]);
+  }, [ref, desk]);
   return tucked;
 }
 
@@ -260,7 +273,7 @@ const DeskSlot = memo(function DeskSlot({
   const activate = useCallback((entry: Entry) => activateDeskTab(desk, entry), [desk]);
   const close = useCallback((entry: Entry) => closeDeskTab(desk, entry), [desk]);
   const bar = useRef<HTMLDivElement>(null);
-  const tucked = useCompactDeskTabs(bar);
+  const tucked = useDeskTabFit(bar, desk);
   const describe = useTabPresentation(desk, words.checklist, words.deliverables, words.deliverableEntities);
   const label = t(columnOf(at) === "right" ? "inbox.tabs.rightLabel" : "inbox.tabs.label");
   const maxLabel = t(maximized ? "inbox.tabs.restore" : "inbox.tabs.maximize");
@@ -272,7 +285,7 @@ const DeskSlot = memo(function DeskSlot({
         historyHasNew={historyHasNew} activate={activate} close={close} />
       <TuckedTabs entries={stableEntries.filter(entry => tucked.includes(entry.id))} describe={describe} activate={activate} />
       {!isFaceDesk(desk) && <AddTab task={desk} at={at} />}
-      <div data-desk-tab-actions className={cn("ms-auto flex flex-none items-center [[data-desk-compact]>&>button]:w-(--layout-ctrl-sm-h)", HEAD_MARK_GAP)}>
+      <div data-desk-tab-actions className={cn("ms-auto flex flex-none items-center", HEAD_MARK_GAP)}>
         {badge}
         <Button type="button" variant="quiet" size="icon" data-desk-maximize aria-label={maxLabel} aria-pressed={maximized}
           onClick={() => toggleDeskMaximize(at)} {...inboxTip(maxLabel)}>

@@ -1,25 +1,84 @@
-import type { ComponentProps } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import type { TaskDetail } from "../src/data/types";
 import { ImageSlider, type SliderImage } from "../src/features/reader/ImageSlider";
-import { useTaskDeliverables } from "../src/features/reader/deliverable-data";
+import { taskDeliverablesOptions } from "../src/data/deliverables";
 import { FilesTab } from "../src/features/reader/files/FilesTab";
+import { queryClient } from "../src/data/query-client";
+import { useViewStore } from "../src/state/view-store";
+import { openScreenLink } from "../src/state/bootstrap";
+import { taskFilesLink } from "../src/data/task-file-url";
+import { DeskTabsContext, useDeskTabs } from "../src/features/inbox/desk-tabs";
+import { emptyTabs } from "../src/features/inbox/desk-layout";
+import type { Slot } from "../src/features/inbox/tab-kinds";
 import { TestWorkspace, dto, screenData, tree, valuesView } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const file = (name: string) => ({ name, size: 8, revision: "r", at: "2026-10-03T00:00:00.000Z" });
-const Files = (props: Pick<ComponentProps<typeof FilesTab>, "task" | "path">) =>
-  <FilesTab {...props} deliverables={useTaskDeliverables(undefined)} filesOpen onFilesOpenChange={() => {}} onPick={() => {}} />;
 const sheet = (names: string[], path = "") => {
   const data = screenData(tree({ tasks: [dto()] }));
   const files = names.map(file);
   const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files, deliverableCount: 0, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
-  render(<TestWorkspace data={data}><Files task={task} path={path} /></TestWorkspace>);
+  render(<TestWorkspace data={data}><FilesTab task={task} path={path} /></TestWorkspace>);
 };
+
+test("a deliverable opens apart from its list, and pressing its row again closes it", () => {
+  const data = screenData(tree({ tasks: [dto()] }));
+  const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files: [], deliverableCount: 2, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
+  queryClient.setQueryData(taskDeliverablesOptions(data.info.root, task.id).queryKey, { items: ["D1", "D2"].map(id => (
+    { id, name: `Preview ${id}`, latest: 1, thumbnail: null, primary_path: "a.md", updated_at: "2026-10-03T00:00:00.000Z", dropped_at: null, turnVersions: [] })), heads: [] } as never);
+  useViewStore.getState().openTask(task.id, { reader: true, pane: "files" });
+  render(<TestWorkspace data={data}><FilesTab task={task} path="" /></TestWorkspace>);
+  const row = screen.getByRole("button", { name: /Preview D2/ });
+  expect(document.querySelector("[data-deliverable-pick][aria-current]")).toBeNull();
+  fireEvent.click(row);
+  expect(useViewStore.getState().view).toBe("deliverable:D2");
+  expect(row.getAttribute("aria-current")).toBe("true");
+  fireEvent.click(row);
+  expect(useViewStore.getState().view).toBeNull();
+});
+
+test("every deliverable in sight is marked in the list, and pressing a marked row closes that one", () => {
+  const data = screenData(tree({ tasks: [dto()] }));
+  const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files: [], deliverableCount: 2, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
+  queryClient.setQueryData(taskDeliverablesOptions(data.info.root, task.id).queryKey, { items: ["D1", "D2"].map(id => (
+    { id, name: `Preview ${id}`, latest: 1, thumbnail: null, primary_path: "a.md", updated_at: "2026-10-03T00:00:00.000Z", dropped_at: null, turnVersions: [] })), heads: [] } as never);
+  useViewStore.getState().openTask(task.id, { reader: true, pane: "files" });
+  const at = (id: string, slot: Slot) => ({ id: `deliverable:${id}`, ref: { kind: "deliverable" as const, deliverableId: id }, at: slot, lastUsed: 1 });
+  useDeskTabs.setState({ rightVisible: true, tasks: { [task.id]: { ...emptyTabs, open: [at("D1", "center.top"), at("D2", "right.top")], shown: { "center.top": "deliverable:D1", "right.top": "deliverable:D2" } } } });
+  render(<TestWorkspace data={data}><DeskTabsContext value={task.id}><FilesTab task={task} path="" /></DeskTabsContext></TestWorkspace>);
+  const marked = () => [...document.querySelectorAll("[data-deliverable-pick][aria-current]")].map(row => row.getAttribute("data-deliverable-pick"));
+  expect(marked()).toEqual(["D1", "D2"]);
+  fireEvent.click(screen.getByRole("button", { name: /Preview D2/ }));
+  expect(marked()).toEqual(["D1"]);
+});
+
+test("the other files stay as they were turned while the tab is drawn anew or its folder moves, and a link to a folder unfolds them", () => {
+  const data = screenData(tree({ tasks: [dto()] }));
+  const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files: [file("report.md"), file("work/log.txt")], deliverableCount: 1, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
+  const page = (path = "") => render(<TestWorkspace data={data}><FilesTab task={task} path={path} /></TestWorkspace>);
+  const fold = () => document.querySelector("[data-files-other] [aria-expanded]")!;
+  page();
+  expect(fold().getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(fold());
+  cleanup();
+  page();
+  expect(fold().getAttribute("aria-expanded")).toBe("true");
+  // Into a folder, and Back out of it.
+  fireEvent.click(screen.getByRole("button", { name: /^Work files/ }));
+  cleanup();
+  page();
+  expect(fold().getAttribute("aria-expanded")).toBe("true");
+  cleanup();
+  page("work/");
+  fireEvent.click(fold());
+  expect(fold().getAttribute("aria-expanded")).toBe("false");
+  act(() => openScreenLink(taskFilesLink(task.id, "work/")));
+  expect(fold().getAttribute("aria-expanded")).toBe("true");
+});
 
 test("task folder files count towards the folder chip; only work/ files are listed apart", () => {
   sheet(["shots/demo.webm", "work/log.txt", "report.md", "memo.txt"]);
@@ -60,7 +119,7 @@ test("every picture shows the time it was written, a set's versions too", () => 
   const at = (name: string, minute: number) => ({ ...file(name), at: `2026-10-03T00:${String(minute).padStart(2, "0")}:00.000Z` });
   const files = [at("shots/card-light.png", 1), at("shots/card-dark.png", 2), at("shots/a.png", 3)];
   const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files, deliverableCount: 0, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
-  render(<TestWorkspace data={data}><Files task={task} path="" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><FilesTab task={task} path="" /></TestWorkspace>);
   expect(new Set([...document.querySelectorAll("section li time")].map(time => time.getAttribute("datetime"))))
     .toEqual(new Set(files.map(each => each.at)));
 });
@@ -80,7 +139,7 @@ test("an image over the attachment limit opens like any other, and a sound plays
   const data = screenData(tree({ tasks: [dto()], attachmentBytes: 1024 * 1024 }));
   const files = [{ ...file("swipe.gif"), size: 5 * 1024 * 1024 }, { ...file("voice.m4a"), size: 5 * 1024 * 1024 }];
   const task = { ...data.tasks[0]!, body: "", logs: [], files, deliverableCount: 0, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
-  render(<TestWorkspace data={data}><Files task={task} path="" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><FilesTab task={task} path="" /></TestWorkspace>);
   expect(screen.getByText(i18n.t("reader:files.media"))).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "swipe.gif" }));
   expect((await screen.findByRole("img", { name: "swipe.gif" })).getAttribute("src")).toMatch(/path=swipe\.gif&v=r$/);

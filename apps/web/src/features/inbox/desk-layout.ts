@@ -1,5 +1,5 @@
 import type { ViewerPosition } from "@/state/history-step";
-import { carriedTab, fixedKinds, isFixedKind, isSharedTab, kindNames, kinds, nextTabId, tabId, takeOverTabs, type Column, type FaceDeskKind, type FixedKind, type Kind, type Slot, type TabRef } from "./tab-kinds";
+import { carriedTab, fixedKinds, isFixedKind, isSharedTab, kinds, nextTabId, tabId, takeOverTabs, type Column, type FaceDeskKind, type FixedKind, type Slot, type TabRef } from "./tab-kinds";
 
 export const columns = ["center", "right"] as const;
 export const slots = ["center.top", "center.bottom", "right.top", "right.bottom"] as const;
@@ -9,28 +9,24 @@ export const opposite = (column: Column): Column => column === "center" ? "right
 export const fixedSlot = (layout: DeskLayout, kind: FixedKind): Slot => layout.home[kind];
 
 export type DeskLayout = {
-  home: Record<Kind, Slot>;
+  /** Where each tab that never closes stays. Opened items have no place of their own; `placeFor` picks it. */
+  home: Record<FixedKind, Slot>;
   fixedOrder: FixedKind[];
   split: Record<Column, number | null>;
   maximized: Slot | null;
 };
 type LayoutRules = { itemLimit: number };
 export type DeskArrangement = DeskLayout & LayoutRules;
-const itemKinds = kindNames.filter(kind => !isFixedKind(kind) && kind !== "automation-preview" && !kind.startsWith("analysis-"));
-export const taskKinds: Kind[] = ["history", "overview", ...itemKinds.filter(kind => kind !== "task" && kind !== "task-overview")];
-export const analysisKinds = kindNames.filter(kind => (!isFixedKind(kind) || kind === "analysis") && kind !== "automation-preview" && !kinds[kind].besideTask);
-export const resourceDeskKinds = (face: Exclude<FaceDeskKind, "analysis">): Kind[] =>
-  [face, ...itemKinds.filter(kind => !kinds[kind].besideTask), "automation-preview"];
-const layoutFor = (available: readonly Kind[], itemLimit: number): DeskArrangement => ({
-  home: Object.fromEntries(available.map((kind) => [kind, kinds[kind].defaultHome])) as DeskLayout["home"],
-  fixedOrder: available.filter(isFixedKind),
+const layoutFor = (fixedOrder: FixedKind[], itemLimit: number): DeskArrangement => ({
+  home: Object.fromEntries(fixedOrder.map((kind) => [kind, kinds[kind].fixed])) as DeskLayout["home"],
+  fixedOrder,
   split: { center: null, right: null },
   maximized: null,
   itemLimit,
 });
-export const defaultLayout = () => layoutFor(taskKinds, 3);
-export const defaultAnalysisLayout = () => layoutFor(analysisKinds, 4);
-export const defaultResourceLayout = (face: Exclude<FaceDeskKind, "analysis">) => layoutFor(resourceDeskKinds(face), 4);
+export const defaultLayout = () => layoutFor(["history", "overview"], 3);
+export const defaultAnalysisLayout = () => layoutFor(["analysis"], 4);
+export const defaultResourceLayout = (face: Exclude<FaceDeskKind, "analysis">) => layoutFor([face], 4);
 
 export type Entry = {
   ref: TabRef; id: string; at: Slot; from?: string; lastUsed: number;
@@ -120,7 +116,7 @@ const fixedEntry = Object.fromEntries(slots.map((at) => [
 ])) as Record<Slot, Record<FixedKind, Entry>>;
 
 export function tabsAt(layout: DeskLayout, task: TaskTabs, at: Slot): Entry[] {
-  const open = task.open.filter((tab) => tab.at === at && (!kinds[tab.ref.kind].fixed || layout.home[tab.ref.kind] === at));
+  const open = task.open.filter((tab) => tab.at === at && (!isFixedKind(tab.ref.kind) || fixedSlot(layout, tab.ref.kind) === at));
   for (const kind of [...layout.fixedOrder].reverse()) {
     if (fixedSlot(layout, kind) !== at) continue;
     const existing = open.find((tab) => tab.id === kind);
@@ -163,32 +159,33 @@ export function showingTab(layout: DeskLayout, task: TaskTabs, rightVisible: boo
   return undefined;
 }
 
-/** `at` is the slot the person asked for; without it the tab goes beside the one it was opened from. */
+/** `from` is the slot whose content was pressed; `at` is the slot the person asked for. */
 type DeskDestination = { from?: Slot; at?: Slot; rightVisible: boolean };
 
-/** The desktop destination rule for open intents, including items named by the URL. */
+/**
+ * Where a tab opens, the same for every kind: what was pressed stays in view. A slot kept for opened items comes first,
+ * so History and Overview stay too; without one it is the column beside. An open tab comes forward where it is, unless
+ * it is behind what was pressed.
+ */
 export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: DeskDestination): Slot {
-  const { from, rightVisible } = options;
-  const home = layout.home[ref.kind];
-  if (kinds[ref.kind].fixed) return home;
+  const { from, at, rightVisible } = options;
+  if (isFixedKind(ref.kind)) return fixedSlot(layout, ref.kind);
   if (layout.maximized) return layout.maximized;
-  const existing = task.open.find((tab) => tab.id === tabId(ref));
-  if (existing?.at) return existing.at;
-  if (options.at) return options.at;
+  const id = tabId(ref);
+  const existing = task.open.find((tab) => tab.id === id);
+  if (existing && (at || existing.at !== from || shownAt(layout, task, from)?.id === id)) return existing.at;
+  if (at) return at;
+  const source = from ?? fixedSlot(layout, layout.fixedOrder[0]!);
   const visible = visibleSlots(layout, task, rightVisible);
-  const source = from && tabsAt(layout, task, from).length ? from : undefined;
-  if (!source) {
-    if (!rightVisible && columnOf(home) === "right") return visible[0] ?? "center.top";
-    return home;
-  }
-  const retained = Object.values(layout.home).filter((at) =>
-    layout.split[columnOf(at)] !== null && (columnOf(at) === "center" || rightVisible));
-  const alternatives = [...new Set([...visible, ...retained])].filter((at) => at !== source);
-  if (alternatives.includes(home)) return home;
-  if (alternatives.length) return alternatives.reduce((latest, at) =>
-    (shownAt(layout, task, at)?.lastUsed ?? 0) > (shownAt(layout, task, latest)?.lastUsed ?? 0) ? at : latest,
-  );
-  return rightVisible ? topOf(opposite(columnOf(source))) : source;
+  const reachable = slots.filter((slot) => rightVisible || visible.some((other) => columnOf(other) === columnOf(slot)))
+    .filter((slot) => slot === topOf(columnOf(slot)) || layout.split[columnOf(slot)] !== null);
+  const held = new Set(layout.fixedOrder.map((kind) => fixedSlot(layout, kind)));
+  const lastItem = (slot: Slot) => maxLastUsed(task.open.filter((tab) => tab.at === slot && !isFixedKind(tab.ref.kind)));
+  const [best] = reachable.filter((slot) => slot !== source).sort((a, b) =>
+    Number(held.has(a)) - Number(held.has(b))
+    || Number(columnOf(a) === columnOf(source)) - Number(columnOf(b) === columnOf(source))
+    || lastItem(b) - lastItem(a));
+  return best ?? source;
 }
 
 /** Each slot keeps the latest few opened items; the tabs shared by every task are not among them. */
@@ -318,7 +315,7 @@ function insert(entries: Entry[], entry: Entry, target: TabBarTarget): Entry[] {
 
 function remapColumn(layout: DeskArrangement, tasks: Record<string, TaskTabs>, column: Column, from: Slot, to: Slot, ratio: number | null, splittingTask?: string): DeskChange {
   const home = { ...layout.home };
-  for (const kind of kindNames) if (home[kind] === from) home[kind] = to;
+  for (const kind of layout.fixedOrder) if (home[kind] === from) home[kind] = to;
   const nextTasks: Record<string, TaskTabs> = {};
   for (const [task, tabs] of Object.entries(tasks)) {
     const source = shownAt(layout, tabs, from);
@@ -375,7 +372,8 @@ function moveToSlot(layout: DeskArrangement, tasks: Record<string, TaskTabs>, ta
   if (!entry || target.before === id) return { layout, tasks };
 
   const fixed = kinds[entry.ref.kind].fixed;
-  const nextLayout = { ...layout, home: { ...layout.home, [entry.ref.kind]: target.at } };
+  const nextLayout = isFixedKind(entry.ref.kind)
+    ? { ...layout, home: { ...layout.home, [entry.ref.kind]: target.at } } : { ...layout };
   const nextTasks = { ...tasks, [task]: tabs };
   for (const [key, current] of Object.entries(nextTasks)) {
     if (!fixed && key !== task) continue;
@@ -398,11 +396,14 @@ function moveToSlot(layout: DeskArrangement, tasks: Record<string, TaskTabs>, ta
   return settleChange(nextLayout, nextTasks, task, target.at);
 }
 
+/** Resetting the layout gathers the opened items here. */
+const resetSlot: Slot = "right.top";
+
 export function resetLayout(tasks: Record<string, TaskTabs>, layout = defaultLayout()): DeskChange {
   const reset: Record<string, TaskTabs> = {};
   for (const [task, tabs] of Object.entries(tasks)) {
     const open = capSlots(layout, tabs.open.filter((tab) => !kinds[tab.ref.kind].fixed)
-      .map((tab) => ({ ...tab, at: tab.at && layout.home[tab.ref.kind] })));
+      .map((tab) => ({ ...tab, at: tab.at && resetSlot })));
     const shown: TaskTabs["shown"] = {};
     for (const id of Object.values(tabs.shown)) {
       const entry = open.find((tab) => tab.id === id);

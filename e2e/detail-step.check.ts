@@ -120,7 +120,7 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
   const expectContext = async (page: Page, id: string) => {
     if (phone) await shown(page, id);
     else {
-      await expect(page.locator('[data-desk-task-id]').getByText(id, { exact: true })).toBeVisible();
+      await expect(page.locator('[data-desk-task-id]:visible').getByText(id, { exact: true })).toBeVisible();
       await expect.poll(() => new URL(page.url()).searchParams.get('task')).toBe(id);
     }
     await expect.poll(() => tab(page)).toBe('about');

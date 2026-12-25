@@ -1,3 +1,4 @@
+import { unfoldLinkedFolder } from "./files-fold";
 import { startTime } from '@/features/telemetry/count';
 import { useSyncExternalStore } from "react";
 import { create } from "zustand";
@@ -444,6 +445,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
   }), true),
   setReaderWhole: (whole) => set((state) => ({ reader: { ...state.reader, whole } })),
   openTaskFile: faceIntent((taskId, path) => {
+    unfoldLinkedFolder(taskId, path);
     const opening = fileOpeningInReader(taskId, path);
     if (opening.view && storedReaderAddress(get())) {
       set({ view: opening.view });

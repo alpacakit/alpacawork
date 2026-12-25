@@ -148,7 +148,6 @@ export function startDeskDrag(
   chip.dataset.deskGhostChip = "";
   chip.querySelector("[data-inbox-tab-close]")?.remove();
   chip.classList.add("shadow-float");
-  const iconOnly = !source.hasAttribute("data-active") && !!source.closest("[data-desk-compact]");
   chip.style.height = `${origin.height}px`;
   const captions = document.createElement("div");
   captions.dataset.deskCaption = "";
@@ -342,7 +341,6 @@ export function startDeskDrag(
       const bounds = main.getBoundingClientRect();
       const style = getComputedStyle(main);
       const clip = `inset(0 ${Math.max(0, innerWidth - bounds.right + parseFloat(style.paddingRight))}px 0 ${Math.max(0, bounds.left + parseFloat(style.paddingLeft))}px)`;
-      const rtl = iconOnly && getComputedStyle(source).direction === "rtl";
       const samples = labels.map(label => [label, captionText(label)] as const);
       const meter = captions.cloneNode() as HTMLDivElement;
       Object.assign(meter.style, { position: "absolute", visibility: "hidden" });
@@ -354,7 +352,6 @@ export function startDeskDrag(
       ghostHeight = ghost.offsetHeight;
       captionWidths = new Map(samples.map(([label, sample]) => [label, sample.offsetWidth]));
       captionHeight = meter.offsetHeight;
-      if (rtl) anchorX += chipWidth - origin.width;
       anchorX = Math.max(0, Math.min(anchorX, chipWidth));
       meter.remove();
       previewFrame.style.clipPath = clip;
