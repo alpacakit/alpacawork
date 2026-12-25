@@ -32,6 +32,8 @@ export type { ChangeHistoryScope };
 
 export type ChangeHistoryQueryFilters = ChangeHistoryScope & {
   project?: string | null;
+  /** What one group shows. */
+  group?: number;
   q?: string;
   day?: string;
 };
@@ -55,6 +57,7 @@ export function changeHistoryListPath(
 ): string {
   const params = scopeParams(filters);
   if (filters.project) params.set("project", filters.project);
+  if (filters.group) params.set("group", String(filters.group));
   if (filters.q) params.set("q", filters.q);
   const { from, to } = dayFilterBounds(filters.day, nowMs);
   if (from !== undefined) params.set("from", String(from));
@@ -76,6 +79,7 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version
       ...changeHistoryKey,
       root,
       filters.project ?? null,
+      filters.group ?? null,
       ...CHANGE_HISTORY_SCOPE_KEYS.map((key) => filters[key] ?? null),
       filters.q ?? "",
       filters.day ?? null,
@@ -84,6 +88,9 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage: HistoryList) => lastPage.nextBefore ?? undefined,
     staleTime: 0,
+    // Being read again draws nothing by itself; a list that keeps up with a version waits for that read to end.
+    notifyOnChangeProps: ["data", "error", "isError", "isPending", "hasNextPage", "isFetchingNextPage", "isFetchNextPageError",
+      ...(version === undefined ? [] : ["isFetching" as const])],
     queryFn: async ({ pageParam, signal }): Promise<HistoryList & { of?: string }> =>
       ({ ...await api.request(changeHistoryListPath(filters, pageParam), historyListSchema, signal), of: version }),
   });

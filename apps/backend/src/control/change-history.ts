@@ -63,9 +63,15 @@ function versionIdValue(value: SQLOutputValue | undefined): number | null {
 /** The screen names a Git reference by its task, so that title finds it. */
 const NAMED_BY_TASK = "(kind='git' AND instr(lower(task_title),lower(?))>0)";
 
-/** Rows of `table` whose path is one of the places in the parameter, a JSON array, or lies in one. */
-const underPlaces = (table: 'change_files' | 'git_ref_files') => `json_each(?) place CROSS JOIN ${table} f
-  ON f.path>=place.value AND f.path<place.value||'0' AND (f.path=place.value OR f.path>=place.value||'/')`;
+/**
+ * The test of a file `f` being at one of the places, or in one. Every row asked about brings few files and looks them up
+ * by itself, so a read costs what it returns, however much the places have collected.
+ */
+type InPlaces = { test: string; params: string[] };
+const inPlaces = (places: readonly string[]): InPlaces => ({
+  test: `(${places.map(() => "(f.path=? OR f.path>=? AND f.path<?)").join(' OR ') || '0'})`,
+  params: places.flatMap(place => [place, `${place}/`, `${place}0`]),
+});
 /** The key the files of a Git reference are kept under (gitTargetKey). */
 const GIT_KEY = "CASE WHEN target_id GLOB 'http*' THEN target_id ELSE substr(target_id,1,7) END";
 
@@ -76,17 +82,17 @@ export type GroupPlaces = (group: StoredGroup) => string[];
  * The conditions for what a read is about, shared by the list and its summary so the two count the same rows. Each scope
  * that names tasks takes their subtrees. What is not committed yet is no record, and shows only in a group.
  */
-function historyScope(db: DatabaseSync, scope: ChangeHistoryScope & { project?: string }, placesOf: GroupPlaces) {
+function historyScope(db: DatabaseSync, scope: ChangeHistoryScope & { project?: string; group?: number }, placesOf: GroupPlaces = () => []) {
   const where: string[] = [];
   const params: Array<string | number> = [];
-  let places: string | null = null;
+  let inside: InPlaces | null = null;
   if (scope.group === undefined) where.push("action<>'uncommitted'");
   else {
     const group = readGroup(db, scope.group);
-    places = JSON.stringify(placesOf(group));
-    where.push(`(kind IN (SELECT value FROM json_each(?)) OR seq IN (SELECT f.seq FROM ${underPlaces('change_files')})
-      OR kind='git' AND action<>'uncommitted' AND ${GIT_KEY} IN (SELECT f.ref FROM ${underPlaces('git_ref_files')}))`);
-    params.push(JSON.stringify(group.records.flatMap(record => RECORD_KINDS[record])), places, places);
+    inside = inPlaces(placesOf(group));
+    where.push(`(kind IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT 1 FROM change_files f WHERE f.seq=h.seq AND ${inside.test})
+      OR kind='git' AND action<>'uncommitted' AND EXISTS (SELECT 1 FROM git_ref_files f WHERE f.ref=${GIT_KEY} AND ${inside.test}))`);
+    params.push(JSON.stringify(group.records.flatMap(record => RECORD_KINDS[record])), ...inside.params, ...inside.params);
   }
   // A group is the workspace's, so what belongs to no project shows in it whichever project is chosen.
   if (scope.project !== undefined) { where.push(scope.group === undefined ? 'project=?' : '(project=? OR project IS NULL)'); params.push(scope.project); }
@@ -100,16 +106,15 @@ function historyScope(db: DatabaseSync, scope: ChangeHistoryScope & { project?: 
     where.push('task IN (SELECT value FROM json_each(?))');
     params.push(JSON.stringify(taskTreeIds(db, roots)));
   }
-  return { where, params, places };
+  return { where, params, inside };
 }
 
 /** How many files each entry is about: in a group, those the group shows. */
-function withFiles(db: DatabaseSync, entries: HistoryEntry[], places: string | null): HistoryEntry[] {
-  const own = db.prepare(places === null ? 'SELECT count(*) AS total FROM change_files WHERE seq=?'
-    : `SELECT count(DISTINCT f.path) AS total FROM ${underPlaces('change_files')} WHERE f.seq=?`);
-  const git = places === null ? null : db.prepare(`SELECT count(DISTINCT f.path) AS total FROM ${underPlaces('git_ref_files')} WHERE f.ref=?`);
-  const count = (statement: StatementSync, key: number | string) =>
-    Number((places === null ? statement.get(key) : statement.get(places, key))!.total);
+function withFiles(db: DatabaseSync, entries: HistoryEntry[], inside: InPlaces | null): HistoryEntry[] {
+  const { test, params } = inside ?? { test: '1', params: [] };
+  const own = db.prepare(`SELECT count(*) AS total FROM change_files f WHERE f.seq=? AND ${test}`);
+  const git = inside && db.prepare(`SELECT count(*) AS total FROM git_ref_files f WHERE f.ref=? AND ${test}`);
+  const count = (statement: StatementSync, key: number | string) => Number(statement.get(key, ...params)!.total);
   return entries.map(entry => {
     if (entry.target.kind === 'skill' || entry.target.kind === 'file' || entry.action === 'uncommitted') return { ...entry, files: count(own, entry.seq) };
     return entry.target.kind === 'git' && git ? { ...entry, files: count(git, gitTargetKey(entry.target.id)) } : entry;
@@ -123,26 +128,26 @@ const ENTRY_COLUMNS = 'seq,at,kind,target_id,project,title,action,actor,task,tas
 /** How many of the latest changes a summary names. */
 const SUMMARY_LATEST = 3;
 
-export function summarizeChangeHistory(db: DatabaseSync, input: HistorySummaryInput, placesOf: GroupPlaces = () => []): HistorySummary {
+export function summarizeChangeHistory(db: DatabaseSync, input: HistorySummaryInput): HistorySummary {
   const { timeZone, ...scope } = parseInput(historySummaryInputSchema, input);
-  const { where, params } = historyScope(db, scope, placesOf);
-  const settings = Number(db.prepare(`SELECT count(*) AS total FROM change_history ${whereClause([...where, "kind<>'git'"])}`)
+  const { where, params } = historyScope(db, scope);
+  const settings = Number(db.prepare(`SELECT count(*) AS total FROM change_history h ${whereClause([...where, "kind<>'git'"])}`)
     .get(...params)!.total);
-  const refs = db.prepare(`SELECT task,target_id,work_copy,at FROM change_history ${whereClause([...where, "kind='git'"])}`).all(...params);
+  const refs = db.prepare(`SELECT task,target_id,work_copy,at FROM change_history h ${whereClause([...where, "kind='git'"])}`).all(...params);
   // As many as the list has lines: each setting change, and each line the Git entries make on each day.
   const day = calendar(timeZone);
   const gitLines = new Set(refs.map(row =>
     `${gitLineKey({ task: row.task as string | null, workCopy: row.work_copy as string | null, targetId: String(row.target_id) })} ${day(Number(row.at))}`)).size;
   // A pull request or commit is counted once however often it was recorded, as the list names it.
   const git = new Set(refs.map(row => gitTargetKey(String(row.target_id)))).size;
-  const latest = db.prepare(`SELECT ${ENTRY_COLUMNS} FROM ${ENTRIES} ${whereClause([...where, "kind<>'git'"])}
+  const latest = db.prepare(`SELECT ${ENTRY_COLUMNS} FROM ${ENTRIES} h ${whereClause([...where, "kind<>'git'"])}
     ORDER BY at DESC,seq DESC LIMIT ?`).all(...params, SUMMARY_LATEST);
   return { lines: settings + gitLines, git, latest: latest.map(mapEntry) };
 }
 
 export function listChangeHistory(db: DatabaseSync, input: HistoryListInput, placesOf: GroupPlaces = () => []): HistoryList {
   const parsed = parseInput(historyListInputSchema, input);
-  const { where, params, places } = historyScope(db, parsed, placesOf);
+  const { where, params, inside } = historyScope(db, parsed, placesOf);
   const query = parsed.q;
   if (query) {
     if ([...query].length >= 3 && !query.includes('\0')) {
@@ -168,7 +173,7 @@ export function listChangeHistory(db: DatabaseSync, input: HistoryListInput, pla
   const hasMore = rows.length > parsed.limit;
   const entries = (hasMore ? rows.slice(0, parsed.limit) : rows).map(mapEntry);
   const last = entries.at(-1);
-  return { entries: withFiles(db, entries, places), nextBefore: hasMore ? `${last!.at}:${last!.seq}` : null };
+  return { entries: withFiles(db, entries, inside), nextBefore: hasMore ? `${last!.at}:${last!.seq}` : null };
 }
 
 function checkFieldsChanges(before: CheckFields | null, after: CheckFields | null): HistoryValue[] {

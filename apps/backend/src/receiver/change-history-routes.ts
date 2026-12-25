@@ -13,7 +13,7 @@ import {
 } from '../control/change-history.js';
 import { createGroup, deleteGroup, markGroupSeen, readGroup, readGroups, updateGroup, type StoredGroup } from '../control/change-groups.js';
 import { entryFiles, readEntryFiles } from '../changes/entry-files.js';
-import { describePath, groupPlaces } from '../changes/places.js';
+import { describePath, groupPlaces, outermost } from '../changes/places.js';
 import { publishedProjectLocations } from '../control/project-settings.js';
 import { operationFingerprint, withControlTransaction } from '../control/task-transition.js';
 import type { Mutate } from './lifecycle.js';
@@ -32,7 +32,6 @@ const querySchema = z.strictObject({
 const summaryQuerySchema = z.strictObject({
   ...historySummaryInputSchema.shape,
   madeByRun: sequence.optional(),
-  group: sequence.optional(),
 }).pipe(historySummaryInputSchema);
 const headers = { ...jsonHeaders, 'Cache-Control': 'no-store' };
 const prefix = '/api/change-history';
@@ -48,8 +47,8 @@ export function installChangeHistoryRoutes(api: Hono, options: {
   /** A list was opened: files that changed unnoticed are looked for behind it. */ opened: () => void;
   /** What the groups show, or have been seen up to, changed. */ regrouped: (watched: boolean) => void;
 }) {
-  const placesOf = (group: StoredGroup) => groupPlaces(group,
-    { home: options.home, projects: Object.values(publishedProjectLocations(options.root)).filter(Boolean) }).map(place => place.path);
+  const placesOf = (group: StoredGroup) => outermost(groupPlaces(group,
+    { home: options.home, projects: Object.values(publishedProjectLocations(options.root)).filter(Boolean) }).map(place => place.path));
   const authorizeScreen = (db: DatabaseSync, caller: Caller) =>
     authorize(db, caller, SCREEN, { task: null, quote: null });
   const readForScreen = <T,>(request: Request, work: (db: DatabaseSync, caller: Caller) => T) => {
@@ -67,7 +66,7 @@ export function installChangeHistoryRoutes(api: Hono, options: {
     return c.json(result, 200, headers);
   });
   api.get(`${prefix}/summary`, c => {
-    const result = readForScreen(c.req.raw, db => summarizeChangeHistory(db, parseInput(summaryQuerySchema, c.req.query()), placesOf));
+    const result = readForScreen(c.req.raw, db => summarizeChangeHistory(db, parseInput(summaryQuerySchema, c.req.query())));
     return c.json(result, 200, headers);
   });
   api.get(`${prefix}/:seq`, c => {

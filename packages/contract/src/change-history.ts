@@ -30,8 +30,6 @@ const historyScopeShape = {
   madeBy: automationIdSchema.optional(),
   /** Narrows `madeBy` to the tasks one of its runs created. */
   madeByRun: z.number().int().positive().optional(),
-  /** What one group shows. */
-  group: sequence.optional(),
 };
 
 const historyScopeSchema = z.object(historyScopeShape);
@@ -45,6 +43,8 @@ const RUN_WITHOUT_AUTOMATION = { path: ['madeByRun'], message: 'A run is named w
 export const historyListInputSchema = z.strictObject({
   project: projectIdSchema.optional(),
   ...historyScopeShape,
+  /** What one group shows. */
+  group: sequence.optional(),
   q: z.string().trim().max(200).optional(),
   from: z.number().int().optional(),
   to: z.number().int().optional(),
