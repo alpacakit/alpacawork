@@ -87,7 +87,7 @@ test('change history reads committed settings and protects a confirmed restore a
       }
     });
   } finally { store.close(); }
-  const all = (limit: number, before?: number) =>
+  const all = (limit: number, before?: string) =>
     ok(get(`${rootPath}?project=${project}&limit=${limit}${before === undefined ? '' : `&before=${before}`}`))
       .then(body => historyListSchema.parse(body));
   const currentPage = await all(2);

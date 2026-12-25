@@ -103,7 +103,7 @@ import { hostPushEvent } from '../host/alert.js';
 import type { RunRoot } from '../host/measure.js';
 import { readUnfinishedRunRecords } from '../runs/view.js';
 import { readAgentsSettings } from '../agents-settings.js';
-import { CHANGES_EVENT, MODEL_LISTS_CHANGED_EVENT, MODEL_LIST_UPDATES_HEADER } from '@alpacawork/contract';
+import { CHANGES_EVENT, MODEL_LISTS_CHANGED_EVENT, MODEL_LIST_UPDATES_HEADER, type ChangesEventData } from '@alpacawork/contract';
 import { initializeVercelPricing, releaseVercelPricing } from '../agents/vercel-pricing.js';
 import { initializeModelLists, releaseModelLists } from '../agents/model-lists.js';
 import { ModelRules } from '../control/model-rules.js';
@@ -770,13 +770,16 @@ export async function startServer(root: string, port: number, options: ServerOpt
     try { subscriber.end(); } catch { /* The socket is already closed. */ }
     return false;
   }
-  let changesTold: number | null = null, changesRevision = 0;
+  let changesTold: number | null = null;
   /** Tells every screen that the change history gained an entry, or that rows which follow files moved (`rewritten`). */
   function publishChanges(rewritten = false): void {
     const latest = Number(readControl(db => db.prepare("SELECT seq FROM sqlite_sequence WHERE name='change_history'").get())?.seq ?? 0);
     if (!rewritten && (changesTold === null || latest === changesTold)) { changesTold = latest; return; }
-    changesTold = latest; changesRevision++;
-    for (const subscriber of streams) publish(subscriber, CHANGES_EVENT, String(changesRevision));
+    changesTold = latest;
+    tellChanges('entries');
+  }
+  function tellChanges(what: ChangesEventData): void {
+    for (const subscriber of streams) publish(subscriber, CHANGES_EVENT, what);
   }
   let modelListsChanged = false;
   const modelListProfiles = () => JSON.stringify(readControlEnvironment(root).profiles);
@@ -892,7 +895,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
     readJson: request => body(request, 64 * 1024),
     home: options.changeWatch?.home ?? platform.user.home(),
     opened: () => changeWatch?.opened(),
-    regrouped: watched => { if (watched) changeWatch?.regrouped(); publishChanges(true); },
+    regrouped: watched => {
+      if (!watched) { tellChanges('groups'); return; }
+      changeWatch?.regrouped();
+      publishChanges(true);
+    },
   });
   api.get('/api/automations/:id/hook', c => {
     authorizeRead(callerOf(c.req.raw), { name: 'automation.hook.get' });

@@ -349,7 +349,7 @@ export const noFigures = (of: string) => ({ of, stats: { ms: 0, runningSince: []
 /** Each task's first History page as the test gave it, supplied through the same Query key the reader requests. */
 export function seedHistory(value: Served) {
   // The change history's groups, none.
-  queryClient.setQueryData(["change-history", value.root, "groups"], { groups: [] });
+  queryClient.setQueryData(["change-groups", value.root], { groups: [] });
   for (const task of value.tasks) {
     const page: TaskHistoryDTO = { events: value.history?.[task.id] ?? [], nextBefore: null, live: null };
     const key = resources.history(value.root, task.id).queryKey;

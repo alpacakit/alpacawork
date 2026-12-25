@@ -39,5 +39,7 @@ export type ChangeGroup = z.infer<typeof changeGroupSchema>;
 export const changeGroupsSchema = z.object({ groups: z.array(changeGroupSchema) });
 export const changeGroupSeenSchema = z.strictObject({ at: z.number().int().nonnegative() });
 
-/** The event of /api/events that says the change history has something new; its data is the revision. */
+/** The event of /api/events that says the change history has something new. */
 export const CHANGES_EVENT = 'changes';
+/** What it says changed: the entries, and so whatever is read from them, or only what is kept of the groups. */
+export type ChangesEventData = 'entries' | 'groups';

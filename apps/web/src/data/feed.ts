@@ -10,7 +10,7 @@ import { i18n } from "@alpacawork/i18n";
 import { ApiError } from "./client";
 import { PROBLEM_RULE } from "@alpacawork/core/codes";
 import { problemSchema } from "@alpacawork/contract/problem";
-import { agentProfilesFor, agentProfilesKey, discardReadResources, indexKey, onReadEvent, readScopeEpoch, recoverReads, receivePatch, receiveStreamIndex, recheckShownReads, resources } from "./resources";
+import { agentProfilesFor, agentProfilesKey, changeGroupsKey, changeHistoryKey, discardReadResources, indexKey, onReadEvent, readScopeEpoch, recoverReads, receivePatch, receiveStreamIndex, recheckShownReads, resources } from "./resources";
 import { applyConnection, onBackInReach, useConnection } from "./connection";
 import { receiveServerFacts } from "../state/read-store";
 import { later } from "@/lib/later";
@@ -200,7 +200,8 @@ export function useWorkspace() {
             throw new ApiError(() => i18n.t("workspace.invalidStream"), "invalid_response");
           setServerBuild(response.headers.get(WEB_BUILD_HEADER));
           // What changed while nothing was listening was told to nobody.
-          void queryClient.invalidateQueries({ queryKey: ["change-history"] });
+          void queryClient.invalidateQueries({ queryKey: changeGroupsKey });
+          void queryClient.invalidateQueries({ queryKey: changeHistoryKey });
         },
         onmessage(event) {
           if (controller.signal.aborted || retired || !onlineManager.isOnline()) return;
@@ -223,7 +224,8 @@ export function useWorkspace() {
             return;
           }
           if (event.event === CHANGES_EVENT) {
-            void queryClient.invalidateQueries({ queryKey: ["change-history"] });
+            void queryClient.invalidateQueries({ queryKey: changeGroupsKey });
+            if (event.data !== "groups") void queryClient.invalidateQueries({ queryKey: changeHistoryKey });
             return;
           }
           if (event.event !== "index" && event.event !== "patch") return;

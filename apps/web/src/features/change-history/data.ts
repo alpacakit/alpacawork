@@ -21,7 +21,7 @@ import { useMemo, useRef } from "react";
 import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
 import { useHeldHistoryMarks, useProjects, useWorkspaceInfo } from "@/data/queries";
-import { api } from "@/data/resources";
+import { api, changeGroupsKey, changeHistoryKey } from "@/data/resources";
 import { useKeptUp } from "@/data/turns";
 import { dayFilterBounds } from "./place";
 
@@ -73,7 +73,7 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version
   const root = useWorkspaceInfo((info) => info.root);
   const query = useInfiniteQuery({
     queryKey: [
-      "change-history",
+      ...changeHistoryKey,
       root,
       filters.project ?? null,
       ...CHANGE_HISTORY_SCOPE_KEYS.map((key) => filters[key] ?? null),
@@ -111,7 +111,7 @@ export function changeHistorySummaryRead(root: string, scope: ChangeHistoryScope
   // The lines are counted by the calendar the list is drawn with.
   params.set("timeZone", Intl.DateTimeFormat().resolvedOptions().timeZone);
   const path = `change-history/summary?${params}`;
-  return { path, queryKey: ["change-history", root, "summary", path] as const };
+  return { path, queryKey: [...changeHistoryKey, root, "summary", path] as const };
 }
 
 /**
@@ -165,7 +165,7 @@ export function useChangeHistoryDetail(seq: number | null, enabled: boolean) {
 export function useChangeFiles(seq: number, group: number | undefined) {
   const root = useWorkspaceInfo((info) => info.root);
   return useQuery({
-    queryKey: ["change-history", root, "files", seq, group ?? null] as const,
+    queryKey: [...changeHistoryKey, root, "files", seq, group ?? null] as const,
     enabled: Boolean(root),
     staleTime: 0,
     gcTime: 0,
@@ -174,7 +174,7 @@ export function useChangeFiles(seq: number, group: number | undefined) {
   });
 }
 
-const groupsKey = (root: string) => ["change-history", root, "groups"] as const;
+const groupsKey = (root: string) => [...changeGroupsKey, root] as const;
 const NO_GROUPS: ChangeGroup[] = [];
 
 /** The groups the change history can be seen through; undefined until they are read. */
@@ -291,7 +291,7 @@ export function useRestoreApply() {
     },
     onSuccess: () => {
       for (const prefix of [
-        "change-history",
+        ...changeHistoryKey,
         "change-history-detail",
         "automations",
         "automation",
