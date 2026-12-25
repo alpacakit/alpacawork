@@ -15,7 +15,7 @@ import type { AnalysisDetailProps, TabProps } from "./DetailFigures";
 import { PageTail, TaskLink } from "./DetailRows";
 import { format, instant } from "./format";
 import { setFilters } from "./open";
-import { InfoCard, LinkButton, SectionSkeleton } from "./OverviewParts";
+import { LinkButton, Meanings, SectionSkeleton } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
 
 type Place = Pick<AnalysisDetailProps, "project" | "span">;
@@ -26,10 +26,14 @@ export function ModelTab({ project, span, filters, root }: TabProps) {
   const { size, since, folder, check, base } = filters;
   const same = { size, since, folder, check };
   const place = { project, span };
+  const metric = (name: string) => t(`overview.metric.${name}`);
+  const meanings = filters.reviewers ? [{ key: "firstNg", name: metric("firstNg") }, { key: "recheckedNg", name: t("compare.recheckedNg") }]
+    : [check ? { key: "firstOk", name: metric("firstOk") } : { key: "withoutCorrection", name: metric("withoutCorrection") }, { key: "costOne", name: t("compare.costOne") },
+      { key: "relative", name: t("compare.relative") }, { key: "tags", name: t("compare.tags") }];
   return <>
     <FilterBar names={["size", "since", "folder", "check"]} {...place} filters={filters} />
-    {!check && <Section name="rules" note={since || folder ? t("rules.onlySize") : undefined}><RuleResults {...place} size={size} /></Section>}
-    <Section name={filters.reviewers ? "reviewers" : "models"}>
+    {!check && <Section name="rules" info={<Meanings of={[{ key: "adopted", name: t("rules.adopted") }, { key: "costRun", name: t("rules.costOne") }, { key: "named", name: t("rules.named") }]} />} note={since || folder ? t("rules.onlySize") : undefined}><RuleResults {...place} size={size} /></Section>}
+    <Section name={filters.reviewers ? "reviewers" : "models"} info={<Meanings of={meanings} />}>
       <Seg label={t("overview.row.models")} value={filters.reviewers ? "reviewers" : "makers"}
         items={[["makers", t("compare.makers")], ["reviewers", t("compare.reviewers")]]}
         onChange={value => setFilters({ reviewers: value === "reviewers" ? "1" : undefined })} />
@@ -96,7 +100,6 @@ function RuleDetail({ project, span, size, rule }: Place & { size?: string; rule
       {rule.description && <p className="text-soft">{rule.description}</p>}
       {table(at ? t("rules.after", { at }) : t("rules.whole"), detail.after)}
       {table(t("rules.before"), detail.before)}
-      <Note className="mt-2 text-xs">{t("rules.namedNote")}</Note>
       {unused.length > 0 && <><h4 className="mt-3 text-sm font-medium">{t("rules.unused")}</h4>
         <ul>{unused.map(use => <li key={use.task}><TaskLink task={use.task} title={use.title}
           note={use.runs.map(run => <span key={run.run} className="block"><span className="text-(--sent-back)">{t(`overview.decision.${run.decision}`)}</span> <ModelKey name={run.model} /></span>)} /></li>)}</ul>
@@ -130,8 +133,9 @@ function Makers({ project, span, query }: Place & { query: CompareQuery }) {
     ];
     const latest = rulesChangedAt && !query.since && instant(rulesChangedAt, head.timeZone);
     const name = (row: ModelRow) => <><ModelKey name={row.key} />{row.key === base ? <Tag tone="recommended">{t("compare.base")}</Tag>
-      : row.quality === "unclear" && row.costDifference === "unclear" ? <Tag tone="neutral-tint">{t("compare.bothUnclear")}</Tag>
-        : row.count >= FEW && <><QualityTag value={row.quality} prefix /><CostTag value={row.costDifference} prefix /></>}</>;
+      : row.count >= FEW && (row.quality === "unclear" && row.costDifference === "unclear" ? <QualityTag value="unclear" />
+        // Only what differs is said beside the other: a clear difference is not lost among what is not.
+        : <span className="flex flex-none gap-x-2">{row.quality !== "unclear" && <QualityTag value={row.quality} prefix />}{row.costDifference !== "unclear" && <CostTag value={row.costDifference} prefix />}</span>)}</>;
     const note = (row: ModelRow) => {
       const after = latest ? row.sinceRuleChange : null;
       return <span className="flex flex-wrap gap-x-3">
@@ -143,10 +147,8 @@ function Makers({ project, span, query }: Place & { query: CompareQuery }) {
       sort="total" name={name} note={note} faint={row => row.count < FEW}
       detail={row => <MakerDetail project={project} span={span} query={{ ...query, key: row.key }} canBase={row.key !== base && row.count >= FEW} />} />;
     return <>
-      <Note className="mb-3 text-sm">{t(query.check ? "compare.itemsNote" : "compare.tasksNote", { count: counted.all })}</Note>
+      <Note className="mb-3 text-sm [overflow-wrap:anywhere]">{base && enough.length > 1 ? t("compare.baseNote", { count: counted.all, model: base }) : t("compare.of", { count: counted.all })}</Note>
       {points.length > 1 && <Scatter points={points} left={enough.filter(row => !points.some(point => point.key === row.key)).map(row => row.key)} yName={good} xName={relative} />}
-      {base && enough.length > 1 && <p className="mb-2 flex items-center gap-1 text-sm text-soft"><span className="min-w-0 text-pretty [overflow-wrap:anywhere] [word-break:auto-phrase]">{t(query.base ? "compare.baseNote" : "compare.baseMost", { model: base })}</span>
-        <InfoCard name={t("compare.tags")}><p>{t("compare.tagsInfo")}</p></InfoCard></p>}
       {table(enough.length ? enough : rest)}
       {enough.length > 0 && rest.length > 0 && <><MoreLine open={few} onClick={() => setFew(!few)} label={t("compare.few", { count: rest.length })} />{few && table(rest)}</>}
       <CostGaps {...counted} />

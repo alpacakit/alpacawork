@@ -44,12 +44,12 @@ export function PageTail({ query }: { query: {
       : <More show={more} pending={query.isPlaceholderData} next={() => void query.fetchNextPage()} />;
 }
 
-/** `note` stands under the title, where a narrow row has room for its words; `children` at the row's end, for a number. */
+/** The ID keeps the room of a four-digit one, so the titles of a list start on one edge. `note` stands under the title, where a narrow row has room for its words; `children` at the row's end, for a number. */
 export function TaskLink({ task, title, note, event, children }: { task: string; title?: string; note?: ReactNode; event?: string; children?: ReactNode }) {
   return <button type="button" data-unit-row={task}
     className="flex min-h-10 w-full items-baseline gap-x-2 rounded-control py-2 text-start hover:bg-hover"
     onClick={e => useViewStore.getState().openTask(task, { reader: true, event, returnTo: e.currentTarget })}>
-    <span className="shrink-0 font-mono text-xs text-muted">{task}</span>
+    <span className="min-w-[5ch] shrink-0 font-mono text-xs text-muted">{task}</span>
     {title && <span className="min-w-0 flex-1 break-words"><span dir="auto" className="block">{title}</span>{note && <span className="block text-xs text-soft">{note}</span>}</span>}{children}
   </button>;
 }

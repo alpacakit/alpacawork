@@ -60,7 +60,7 @@ export function RevisionDetails(props: AnalysisDetailProps) {
             <Figure key={key} label={metric(key)} value={format("plain", deliverables[key])} />)}
           <Figure label={metric("revisionsAddedAfterAcceptance")} value={format("plain", deliverables.addedAfterAcceptance)} />
         </>} />
-        <Figure label={metric("measured")} value={format("tasks", deliverables.measured)} />
+        <Figure label={metric("recorded")} value={format("tasks", deliverables.measured)} />
         <Figure label={metric("revisionRate")} value={percent(deliverables.revisionRate)} />
         <Figure label={metric("revisedAgainRate")} value={`${percent(deliverables.revisedAgainRate)} (${deliverables.revisedAgainVersions}/${deliverables.addedVersions})`} />
         <Figure label={metric("excluded")} value={format("tasks", excluded)} />

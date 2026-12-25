@@ -16,7 +16,7 @@ import { FAILURE_CAUSES, type AnalysisPlace, type DrilldownSelection, type Drill
 import { EFFORT_NONE } from "./series";
 
 const details = (row: { count?: number; tokens: number | null; runMs: number | null }) => [
-  row.count === undefined ? null : format("plain", row.count),
+  row.count === undefined || row.count === 1 ? null : format("times", row.count),
   row.tokens === null ? null : format("tokens", row.tokens),
   row.runMs === null ? null : duration(row.runMs),
 ].filter(Boolean).join(" · ");
@@ -148,10 +148,10 @@ function DrillRows({ page }: { page: DrilldownView }) {
       </Button>
     </li>)}</>;
     case "sendBacks": return <>{page.rows.map(row => <li key={row.event}><TaskLink task={row.task} event={row.event} title={instant(row.at, zone)} /></li>)}</>;
-    case "deliverables": return <>{page.rows.map(row => <li key={row.id} className="flex items-center gap-x-2 py-1">
-      <Button type="button" variant="quiet" className="h-auto min-w-0 flex-1 justify-start whitespace-normal text-start text-ink"
+    case "deliverables": return <>{page.rows.map(row => <li key={row.id} className="flex items-baseline gap-x-2 py-1">
+      <Button type="button" variant="quiet" className="h-auto min-w-0 flex-1 items-baseline justify-start gap-x-2 px-0 whitespace-normal text-start text-ink"
         onClick={() => openAnalysisItem(row.task, () => openInboxDeliverable(row.task, row.id, { version: Number(row.latest.split("@")[1]) }))}>
-        <span className="shrink-0 font-mono text-xs text-muted">{row.latest}</span><span className="min-w-0 break-words">{row.name}</span>
+        <span className="min-w-[8ch] shrink-0 font-mono text-xs text-muted">{row.latest}</span><span className="min-w-0 break-words">{row.name}</span>
       </Button>
       <span className="shrink-0 text-xs tabular-nums text-muted">{format("plain", row.versions)}</span>
     </li>)}</>;
@@ -164,9 +164,9 @@ function DrillRows({ page }: { page: DrilldownView }) {
       </p>}
     </li>)}</>;
     case "turns": return <>{page.rows.map(row => <li key={row.turn} className="py-1">
-      <Button type="button" variant="quiet" className="h-auto w-full justify-start whitespace-normal text-start text-ink"
+      <Button type="button" variant="quiet" className="h-auto w-full items-baseline justify-start gap-x-2 px-0 whitespace-normal text-start text-ink"
         onClick={() => openAnalysisItem(row.task, () => openInboxTurns(row.task, row.historyTurn ?? row.turn))}>
-        <span className="shrink-0 font-mono text-xs text-muted">{row.task}</span><span className="min-w-0 break-words">{row.title}</span>
+        <span className="min-w-[5ch] shrink-0 font-mono text-xs text-muted">{row.task}</span><span className="min-w-0 break-words">{row.title}</span>
       </Button>
       <p className="text-xs text-muted">{instant(row.from, zone)} · {details({ ...row, count: row.launches })}</p>
     </li>)}</>;

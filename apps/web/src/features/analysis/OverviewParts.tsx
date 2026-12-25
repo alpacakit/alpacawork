@@ -1,12 +1,14 @@
-import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { useHoverCardInteraction, useHoverCardTarget } from "@/components/ui/hover-card";
 import { Icon } from "@/components/ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { TextMark } from "@/components/ui/text-mark";
 import { tokenStep } from "@/domain/tokens";
 import { cn } from "@/lib/utils";
+import { watchCut } from "@/lib/words-cut";
 import { useNarrow } from "@/state/view-store";
 import type { Head } from "./contract";
 import { format, type Kind } from "./format";
@@ -17,7 +19,9 @@ import { BarChart, ChartGroup, ChartMarks, DayAxis, LineChart, Parts, Row, lineT
 export type OpenMetric = (selection: DrilldownSelection) => void;
 export type OpenList = (list: ListPlace) => void;
 
-export function InfoCard({ name, children }: { name: string; children: ReactNode }) {
+export function InfoCard({ name, inline = false, children }: { name: string; children: ReactNode;
+  /** After a name in a line of text: the button takes the mark's own size, so the line keeps its height. A press reaches past it. */
+  inline?: boolean }) {
   const { t } = useTranslation("analysis");
   const narrow = useNarrow();
   const [shown, setShown] = useState(false);
@@ -35,7 +39,7 @@ export function InfoCard({ name, children }: { name: string; children: ReactNode
       onClick={event => { if (!narrow && event.currentTarget.matches(":focus-visible")) event.preventDefault(); }}
       aria-label={t("overview.infoLabel", { name })}
     >
-      <Button variant="quiet" size="icon" className="shrink-0">
+      <Button variant="quiet" size="icon" className={cn("shrink-0", inline && "ms-1 size-4")}>
         <Icon name="info" className="size-4" />
       </Button>
     </PopoverTrigger>
@@ -50,6 +54,27 @@ export function InfoCard({ name, children }: { name: string; children: ReactNode
       <div className="mt-1 space-y-2 text-sm text-pretty text-soft [word-break:auto-phrase]">{children}</div>
     </PopoverContent>
   </Popover>;
+}
+
+/** What the names on the screen mean, each after its colour where it has one: what an info card opens with. */
+export function Meanings({ of }: { of: { key: string; name: string; color?: string }[] }) {
+  const { t } = useTranslation("analysis");
+  return <dl className="space-y-2">{of.map(({ key, name, color }) => <div key={key}>
+    <dt className="flex items-baseline font-medium text-ink">{color && <TextMark className="me-1.5"><i aria-hidden className={cn("inline-block size-2 flex-none rounded-mark", color)} /></TextMark>}{name}</dt>
+    <dd>{t(`overview.meaning.${key}`)}</dd></div>)}</dl>;
+}
+
+/** Words of any length kept to some lines (`lines`, a line-clamp), the rest shown on a press. */
+export function CutText({ lines, className, children }: { lines: string; className?: string; children: string }) {
+  const { t } = useTranslation("ui");
+  const box = useRef<HTMLParagraphElement>(null);
+  const [cut, setCut] = useState(false), [whole, setWhole] = useState(false);
+  useEffect(() => whole || !box.current ? undefined : watchCut(box.current, setCut), [whole]);
+  return <>
+    <p ref={box} dir="auto" className={cn("[overflow-wrap:anywhere]", !whole && lines, className)}>{children}</p>
+    {(cut || whole) && <button type="button" aria-expanded={whole} onClick={() => setWhole(!whole)}
+      className="touch-target-y rounded-control text-xs text-muted hover:text-ink hover:underline">{t(whole ? "coordinatorCard.messageShort" : "coordinatorCard.messageWhole")}</button>}
+  </>;
 }
 
 export function LayerTitle({ name, children }: { name: string; children?: ReactNode }) {
@@ -145,7 +170,7 @@ export function MetricTrend({ name, head, daily, series, lines = [], kind = "pla
         color: item.color, name: item.name, value: item.label ?? format(kind, item.total),
         onOpen: item.selection && item.total ? () => open(item.selection!) : undefined,
       }))} line={all.map(line => ({ name: line.name, color: line.color, value: written(line, line.values.at(-1)) }))} />
-      {children && <div className="@max-[36rem]/analysis:mt-2">{children}</div>}
+      {children && <div className="mt-2">{children}</div>}
     </>}>
       {lines.map(({ scale: unit, top: given, lines: of }, index) => {
         const top = given ?? lineTop(of.flatMap(line => line.values), () => true);

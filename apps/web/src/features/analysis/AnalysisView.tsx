@@ -68,7 +68,7 @@ function AnalysisBody({ place, mode }: Props) {
         16px, and on a computer the column it stands in already set the line. */}
     <ListScroll ref={setRoot} overlaid className={cn("overflow-x-hidden overflow-y-auto", mode === "sheet" ? "pane-side -mx-(--list-line) scroll-gutter [--stick-top:var(--bar-h,0px)] in-data-[bar-away=hidden]:[--stick-top:var(--screen-top,0px)]" : "pane-read -mx-(--scroll-side) scroll-gutter [--scroll-room:var(--hang)]")}>
       <div className="@container/analysis flex flex-col gap-6 pb-8">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 @max-[36rem]/analysis:gap-y-1 @max-[36rem]/analysis:justify-between">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 @max-[72rem]/analysis:gap-x-2 @max-[36rem]/analysis:gap-y-1 @max-[36rem]/analysis:justify-between">
           <div className="me-auto @max-[36rem]/analysis:w-full"><Seg place className="@max-[36rem]/analysis:[&>button]:px-2" label={t("tabs.label")} value={tab} onChange={next => showFace({ tab: next, filters: { ...filters, change: undefined } })}
             items={ANALYSIS_TABS.map(each => [each, t(`tabs.${each}`)] as const)} /></div>
           <Seg label={t("period.label")} value={preset} onChange={period => showSpan({ period: period as Period })}
@@ -81,7 +81,7 @@ function AnalysisBody({ place, mode }: Props) {
             <StepButton direction="right" next={later} step={showSpan} />
             <ActionMenu actions={actions} />
           </div>
-          <div className="flex min-w-0 flex-wrap items-center gap-2 @max-[36rem]/analysis:hidden">
+          <div className="flex items-center gap-2 @max-[72rem]/analysis:hidden">
             {actions.map(({ key, label, disabled, run, ...icon }) => <Button key={key} variant="outline" disabled={disabled} onClick={run}><ActionIcon {...icon} />{label}</Button>)}
           </div>
         </div>
@@ -100,7 +100,7 @@ function AnalysisBody({ place, mode }: Props) {
   </>;
 }
 
-/** What can be done with the whole face: buttons where there is room, one menu where the page is narrow. */
+/** What can be done with the whole face: buttons on a wide page, one menu on a narrower one. */
 type Action = { key: string; icon: IconName; label: string; disabled?: boolean; spins?: boolean; run: () => void };
 const ActionIcon = ({ icon, spins }: Pick<Action, "icon" | "spins">) => <Icon name={icon} className={cn("size-3.5", spins && "motion-safe:animate-spin")} />;
 
@@ -110,7 +110,7 @@ function ActionMenu({ actions }: { actions: Action[] }) {
   const label = t("inbox.moreActions");
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
-      <Button type="button" variant="quiet" size="icon" aria-label={label} title={label} aria-haspopup="menu" className="hidden @max-[36rem]/analysis:inline-flex">
+      <Button type="button" variant="quiet" size="icon" aria-label={label} title={label} aria-haspopup="menu" className="hidden @max-[72rem]/analysis:inline-flex">
         <Icon name="more" className="size-4" />
       </Button>
     </PopoverTrigger>

@@ -5,7 +5,7 @@ import { ANALYSIS_LAUNCH_STATES } from "@alpacawork/contract/analysis-place";
 import type { AnalysisDetailProps } from "./DetailFigures";
 import type { UsageOperationsView } from "./contract";
 import { format, percent } from "./format";
-import { colors, Figure, MetricTrend, type ChartSeries } from "./OverviewParts";
+import { colors, Figure, Meanings, MetricTrend, type ChartSeries } from "./OverviewParts";
 import { FAILURE_CAUSES, type ListValue } from "./place";
 
 const used = (value: ListValue) => ({ set: "used", value, group: null, member: null }) as const;
@@ -27,6 +27,7 @@ export function LaunchChart({ operations, open, openList }: Pick<AnalysisDetailP
   };
   return <MetricTrend name="launches" head={head} daily={daily} series={launchSeries[measure]} kind={measure === "tokens" ? "tokens" : "plain"}
     selection={measure === "failed" ? failed : select()} open={open}
+    info={<Meanings of={["wastedStopped", ...measure === "failed" ? ["measured"] : []].map(key => ({ key, name: metric(key) }))} />}
     headline={<Seg label={t("overview.row.launches")} value={measure} onChange={setMeasure}
       items={(["launches", "tokens", "failed"] as const).map(key => [key, metric(key)])} />}>
     <Figure label={metric("failureRate")} value={percent(failures.failureRate)}

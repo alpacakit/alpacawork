@@ -15,7 +15,7 @@ import { Shown } from "./today";
  * no brackets. The card writes it the same way (card-draw.ts).
  */
 export const ModelName = ({ model }: { model: AnalysisModel }) =>
-  <><InlineAgentMark model={model.name} />{model.name}{model.effort && <span className="ms-1 text-xs text-soft">{model.effort}</span>}</>;
+  <><InlineAgentMark model={model.name} />{model.name}{model.effort && <>{" "}<span className="text-xs text-soft">{model.effort}</span></>}</>;
 
 /**
  * A breakdown's row by its name: a task no AI was given says so, a model is named as `ModelName` names it, any other
