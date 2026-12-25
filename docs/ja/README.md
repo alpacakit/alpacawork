@@ -9,6 +9,14 @@ alpacawork は、AI オーケストレーションツールです。PC の Claud
 - [はじめかた](getting-started.md) — 入れて、1件頼んで、確かめるまで
 - [使いかた](guide.md) — 頼む、質問に答える、報告を確かめる、保留や中止
 - [自分の仕事に合わせる](projects.md) — 既存のリポジトリ、方針、使う AI とモデル
+- 画面と機能
+  - [入力欄でできること](features/input.md) — ファイル、タスク、スキル、スニペットを添える
+  - [タスクの画面](features/task.md) — 履歴、概要、成果物の見比べ
+  - [チェックリスト](features/checklist.md) — できあがりを AI が確かめる項目
+  - [作業の進み具合と利用上限](features/status.md) — いつ終わりそうか、上限や PC に余裕があるか
+  - [分析](features/analysis.md) — 任せた仕事の質、金額、時間
+  - [変更履歴](features/changes.md) — 方針やチェックなどの変更を見て、元に戻す
+  - [推奨スキル](features/skills.md) — AI の進め方やできることを変える
 - [自動化](automation/README.md) — 決まったきっかけで動く小さなプログラム。目的別の目次
   - [はじめての自動化](automation/tutorial.md) — 画面で依頼して、試して、有効にするまで
   - [SDK（ベータ）](automation/sdk/README.md) — 外部の Node.js プログラムや CI から alpacawork を呼ぶ
