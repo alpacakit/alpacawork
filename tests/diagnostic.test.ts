@@ -132,7 +132,7 @@ test('fresh ordinary build excludes diagnostic executable modules and browser co
   for (const folder of ['apps/backend/dist/diagnostics']) assert.throws(() => statSync(new URL('../' + folder, import.meta.url)));
   const output = new URL('../apps/backend/dist/', import.meta.url);
   for (const file of readdirSync(output, { recursive: true }).map(String).filter(file => file.endsWith('.js')))
-    assert.doesNotMatch(readFileSync(new URL(file, output), 'utf8'), /\/__dev-performance|log write failed; recording stopped/, file);
+    assert.doesNotMatch(readFileSync(new URL(file, output), 'utf8'), /\/__dev-performance|log write failed; samples are lost/, file);
 });
 
 test('writer admits at most eight pending saves and preserves serial order', async t => {

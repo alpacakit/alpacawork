@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { platform } from '@alpacawork/core';
 import { MAX_LOG_BYTES } from './protocol.ts';
 
-/** One serial writer, bounded admission, no retry after a storage fault. */
+/** One serial writer, bounded admission. A line lost to a storage fault is not retried; the next one is. */
 export function performanceWriter(directory: string, warn: (message: string) => void) {
   let tail = Promise.resolve(), pending = 0, failed = false;
   const current = join(directory, 'current.jsonl'), previous = join(directory, 'previous.jsonl');
@@ -13,15 +13,12 @@ export function performanceWriter(directory: string, warn: (message: string) => 
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0; throw error; }
   }
   return {
-    get failed() { return failed; },
     write(value: unknown): Promise<boolean> | undefined {
-      if (failed) return Promise.resolve(false);
       if (pending >= 8) return undefined;
       const line = JSON.stringify(value) + '\n';
       if (Buffer.byteLength(line) > MAX_LOG_BYTES) return Promise.resolve(false);
       pending++;
       const saved = tail.then(async () => {
-        if (failed) return false;
         try {
           await mkdir(directory, { recursive: true, mode: 0o700 });
           const size = await fileSize(current);
@@ -34,10 +31,11 @@ export function performanceWriter(directory: string, warn: (message: string) => 
           try {
             await fd.writeFile(line);
           } finally { await fd.close(); }
+          failed = false;
           return true;
         } catch {
+          if (!failed) warn('[performance] log write failed; samples are lost until it works again');
           failed = true;
-          warn('[performance] log write failed; recording stopped for this server');
           return false;
         }
       }).finally(() => { pending--; });

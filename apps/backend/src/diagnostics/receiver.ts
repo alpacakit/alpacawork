@@ -18,7 +18,7 @@ export function createPerformanceReceiver(directory: string, buildId: string, wa
       const reject = (status: number) => { res.writeHead(status, { Connection: 'close' }); res.end(); req.resume(); };
       if (req.method !== 'POST') { reject(405); return true; }
       if (!req.headers.origin || req.headers.origin !== origin) { reject(403); return true; }
-      if (closed || writer.failed) { reject(503); return true; }
+      if (closed) { reject(503); return true; }
       if (active >= 8) { reject(429); return true; }
       if (req.headers['content-type']?.split(';')[0] !== 'application/json') { reject(415); return true; }
       active++;

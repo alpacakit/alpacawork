@@ -46,7 +46,7 @@ for (let round = 0; round < Number(values.rounds); round++) {
     }
     const rows = result.observations.at(-1).rows;
     result.passed = result.events.filter((event: any) => event.kind === 'response' && event.status === 204).length >= 4 && rows.length >= 4
-      && result.events.every((event: any) => event.kind !== 'console' || !event.text.includes('recording stopped'))
+      && result.events.every((event: any) => event.kind !== 'console' || !event.text.includes('sample not saved'))
       && result.events.filter((event: any) => event.kind === 'post').length === result.events.filter((event: any) => event.kind === 'response' && event.status === 204).length
       && rows[0].sinceMs >= 4900 && rows[0].sinceMs < 6500
       && rows.slice(-2).every((row: any, n: number) => row.sinceMs > rows.at(-3 + n).sinceMs && row.sinceMs - rows.at(-3 + n).sinceMs < 6000);

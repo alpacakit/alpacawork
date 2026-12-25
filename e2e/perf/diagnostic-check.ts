@@ -53,7 +53,7 @@ try {
       const body = readFileSync(path); runtime[basename(release) + '/' + folder + '/' + file] = createHash('sha256').update(body).digest('hex');
       // Release control knows the endpoint for edition validation; it does not implement collection.
       if (release === production && !folder.endsWith('/public') && !file.startsWith('release/'))
-        assert.ok(!body.includes(Buffer.from('/__dev-performance')) && !body.includes(Buffer.from('log write failed; recording stopped')), path);
+        assert.ok(!body.includes(Buffer.from('/__dev-performance')) && !body.includes(Buffer.from('log write failed; samples are lost')), path);
     }
   }
   for (const release of [production, diagnostic]) for (const file of readdirSync(join(release, 'apps/backend/public/assets'))) {

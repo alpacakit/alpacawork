@@ -18,12 +18,12 @@ const SCROLL_GAP_MS = 200;
 
 /** Only development or explicit diagnostic HTML imports this module. No app stores, props, text, URLs or Fiber roots are retained. */
 export function startPerformance(options: { buildId: string; componentNames: boolean }) {
-  let failed = false;
+  let outdated = false;
   const lifecycle = createLifecycle(document.visibilityState);
   const lifeVisibility = () => lifecycle.visibility(document.visibilityState);
   const lifePagehide = () => lifecycle.pagehide();
   const lifeResume = () => lifecycle.returned('resume');
-  // Page-lifetime observation survives pagehide for BFCache; permanent failure/dispose removes it.
+  // Page-lifetime observation survives pagehide for BFCache; an outdated build/dispose removes it.
   document.addEventListener('visibilitychange', lifeVisibility);
   document.addEventListener('resume', lifeResume);
   window.addEventListener('pagehide', lifePagehide);
@@ -136,7 +136,7 @@ export function startPerformance(options: { buildId: string; componentNames: boo
     operated();
     // Counting the page and building the sample wait for a free moment, so they never sit between a press and its paint.
     const schedule = () => {
-      const window = since, sendWindow = () => { if (since === window) void send(); };
+      const began = since, sendWindow = () => { if (since === began) void send(); };
       if (typeof requestIdleCallback === 'function') requestIdleCallback(sendWindow, { timeout: 1_000 }); else sendWindow();
     };
     const send = async () => {
@@ -160,9 +160,13 @@ export function startPerformance(options: { buildId: string; componentNames: boo
       try {
         const response = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'omit',
           body: JSON.stringify(sample), signal: sending.signal });
-        if (!response.ok) throw new Error('receiver');
-      } catch {
-        if (live && !warned) { warned = true; failed = true; stop(); removeLifecycleListeners(); console.warn('[performance] receiver unavailable; recording stopped until reload'); }
+        // Another build is being served: only a reload can make this page's samples match it again.
+        if (response.status === 409) { outdated = true; stop(); removeLifecycleListeners(); }
+        if (!response.ok) throw new Error(`receiver answered ${response.status}`);
+        warned = false;
+      } catch (error) {
+        // A restart, sleep or a dropped connection costs its own window; the next one tries again.
+        if (live && !warned) { warned = true; console.warn('[performance] sample not saved', error); }
       } finally { clearTimeout(timeout); sending = undefined; }
     };
     let timer = setInterval(schedule, INTERVAL_MS);
@@ -180,7 +184,7 @@ export function startPerformance(options: { buildId: string; componentNames: boo
     return stop;
   }
   let stop = start();
-  const resume = (event: PageTransitionEvent) => { if (event.persisted && !failed) { lifecycle.returned('pageshow-persisted'); stop(); stop = start(false); } };
+  const resume = (event: PageTransitionEvent) => { if (event.persisted && !outdated) { lifecycle.returned('pageshow-persisted'); stop(); stop = start(false); } };
   window.addEventListener('pageshow', resume);
   function removeLifecycleListeners() {
     document.removeEventListener('visibilitychange', lifeVisibility); document.removeEventListener('resume', lifeResume);
