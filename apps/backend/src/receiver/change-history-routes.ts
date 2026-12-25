@@ -42,13 +42,15 @@ const summaryQuerySchema = z.strictObject({
 const headers = { ...jsonHeaders, 'Cache-Control': 'no-store' };
 const prefix = '/api/change-history';
 const SIZE_STANDS_MS = 10 * 60_000;
+/** One opened line can stand for a busy day's changes, each naming its mark. */
+const READ_LIMIT_BYTES = 1024 * 1024;
 
 export function installChangeHistoryRoutes(api: Hono, options: {
   root: string;
   read: <T>(work: (db: DatabaseSync) => T) => T;
   caller: (request: Request) => Caller;
   callerIn: (db: DatabaseSync, request: Request) => Caller;
-  readJson: (request: Request) => Promise<unknown>;
+  readJson: (request: Request, limit?: number) => Promise<unknown>;
   mutate: Mutate;
   /** Whose files a group's skills and instructions are. */ home: string;
   /** A list was opened: files that changed unnoticed are looked for behind it. */ opened: () => void;
@@ -135,7 +137,7 @@ export function installChangeHistoryRoutes(api: Hono, options: {
     });
   };
   api.post(`${prefix}/read`, async c => {
-    const input = parseInput(historyReadInputSchema, await options.readJson(c.req.raw));
+    const input = parseInput(historyReadInputSchema, await options.readJson(c.req.raw, READ_LIMIT_BYTES));
     await write(c.req.raw, 'change-history.read', input, db => readChanges(db, input, placesOf));
     options.readSome();
     return c.json({}, 200, headers);

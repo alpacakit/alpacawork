@@ -892,7 +892,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   installChangeHistoryRoutes(api, {
     root, read: readControl, caller: callerOf, mutate: orderedWrite,
     callerIn: (db, request) => identifyIn(root, db, scopeOf(request).claim),
-    readJson: request => body(request, 64 * 1024),
+    readJson: (request, limit = 64 * 1024) => body(request, limit),
     home: options.changeWatch?.home ?? platform.user.home(),
     opened: () => changeWatch?.opened(),
     readSome: () => tellChanges('read'),

@@ -77,6 +77,9 @@ test('change history reads committed settings and protects a confirmed restore a
   assert.equal((await get(rootPath, { authorization })).status, 403);
   assert.equal((await get(`${rootPath}/${entry.seq}`, { authorization })).status, 403);
 
+  // One opened line stands for a whole day, so what it reads goes in one request however busy the day was.
+  await ok(post(`${rootPath}/read`, { marks: Array.from({ length: 20_000 }, (_, index) => 1_000_000 + index) }));
+
   const pullRequest = (number: number) => `https://github.com/example/release/pull/${number}`;
   const store = new ControlStore(fixture.root);
   try {

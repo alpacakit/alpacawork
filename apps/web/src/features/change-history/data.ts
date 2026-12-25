@@ -1,6 +1,5 @@
 import {
   CHANGE_HISTORY_SCOPE_KEYS,
-  READ_MARKS_LIMIT,
   changeGroupsSchema,
   historyDetailSchema,
   historyFilesSchema,
@@ -140,19 +139,12 @@ export function useUnreadBefore(scope: Parameters<typeof scopeParams>[0], to: nu
   });
 }
 
-/** A busy day opened at once can hold more marks than one request takes. */
-const withinLimit = (input: HistoryReadInput): HistoryReadInput[] => !("marks" in input) ? [input]
-  : Array.from({ length: Math.ceil(input.marks.length / READ_MARKS_LIMIT) }, (_, index) =>
-    ({ marks: input.marks.slice(index * READ_MARKS_LIMIT, (index + 1) * READ_MARKS_LIMIT) }));
-
 /** Marks changes as read. The server then tells every screen, which reads its lists again. */
 export function useReadChanges({ errorToast }: { errorToast?: false } = {}) {
   return useMutation({
     meta: errorToast === false ? { errorToast } : undefined,
-    mutationFn: async (input: HistoryReadInput) => {
-      const basis = workspaceWriteBasis();
-      for (const part of withinLimit(input)) await api.request("change-history/read", z.unknown(), undefined, part, crypto.randomUUID(), basis);
-    },
+    mutationFn: (input: HistoryReadInput) =>
+      api.request("change-history/read", z.unknown(), undefined, input, crypto.randomUUID(), workspaceWriteBasis()),
   });
 }
 
