@@ -205,12 +205,14 @@ export function startReadScheduler(client: QueryClient): () => void {
     const index = readIndex(client);
     if (!index || !watching()) return;
     if (seen?.root !== index.root || seen.rows !== index.tasks) {
-      const turns = new Map(index.tasks.flatMap(task => {
+      const turns = index.tasks.flatMap(task => {
         const turn = userTurn(task.ball);
-        return turn ? [[task.id, turn.key] as const] : [];
-      }));
-      if (seen?.root === index.root) for (const [id, key] of turns) if (seen.turns.get(id) !== key) queue(id);
-      seen = { root: index.root, rows: index.tasks, turns };
+        return turn ? [{ id: task.id, key: turn.key, at: Date.parse(turn.at) }] : [];
+      });
+      // Oldest first: the queue drops from its front, so past the limit those that stand high in the list stay.
+      if (seen?.root === index.root)
+        for (const { id, key } of turns.sort((a, b) => a.at - b.at)) if (seen.turns.get(id) !== key) queue(id);
+      seen = { root: index.root, rows: index.tasks, turns: new Map(turns.map(({ id, key }) => [id, key])) };
     }
     readQueued();
   };

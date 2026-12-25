@@ -284,6 +284,19 @@ test('a Task whose turn becomes the user\'s is read before it is opened, two at 
   await eventually(() => expect(histories()).toContain('history T4'));
 });
 
+test('of more turns than can wait to be read ahead, the newest, at the top of the list, are kept', async () => {
+  const many = Array.from({ length: 9 }, (_, n) => `T${n + 1}`);
+  const s = screen(tree({ tasks: many.map(id => dto({ id })) }));
+  await pause();
+  // T1 turned last and T9 first, the other way round from the order the index gives them in.
+  const waiting = tree({ tasks: many.map((id, n) => taskFixture({ id, ball: userBall('review', 'e1', new Date(Date.parse(at) - n * 60_000).toISOString()) })) });
+  const pv = s.client.getQueryData<ProjectedIndexDTO>(indexKey)!.sourcePv + 1;
+  raise(s.client, Object.fromEntries(many.map(id => [id, pv])), indexOf(waiting).tasks);
+  await eventually(() => expect(s.asked.filter(ask => ask.startsWith('history'))).toHaveLength(8));
+  expect(s.asked).toContain('history T1');
+  expect(s.asked).not.toContain('history T9');
+});
+
 test('a History held from before the user\'s turn does not stand for the Task while it is read again', async () => {
   const s = screen(plain, true, {}, {}, historyFixture([{ id: 'e1', kind: 'report' }]));
   s.scheduler.opened('T1', true);
