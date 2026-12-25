@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type DependencyList, type
 import { STYLE_ATTRIBUTES_META, extractStyleAttributes } from "./style-attributes";
 import { drawnNow, pickVisibleCandidates } from "./visible-rows";
 import { layoutTop } from "./reading-scroll";
-import { afterDrawn, carryScroll, scrollLost } from "./scroll-hub";
+import { SCROLL_LEAD, afterDrawn, carryScroll, scrollLost } from "./scroll-hub";
 
 /**
  * The motion rules for what script moves: the same steps and curves styles.css names, read from it, so a Web
@@ -358,6 +358,7 @@ export function glideFlowAround(
     duration: number;
     easing: string;
     fill?: FillMode;
+    delay?: number;
     pinned?: HTMLElement | null;
     pinnedBelow?: boolean;
     scope?: HTMLElement | null;
@@ -368,6 +369,8 @@ export function glideFlowAround(
     adds?: boolean;
     /** Glides by `translate`, so a list moving the same siblings by `transform` in the same change adds to it. */
     besideTransform?: boolean;
+    /** How far the scroller goes back along the move (`glideSurfaceEdge`). */
+    scrolls?: number;
   },
 ): { animations: Animation[]; siblingGlides: FlowSiblingGlide[]; cleanup: () => void } {
   const { from: fromY, to: toY } = shift;
@@ -418,7 +421,8 @@ export function glideFlowAround(
     current = parent;
   }
 
-  const baseTiming: KeyframeAnimationOptions = { duration: options.duration, easing: options.easing, fill: options.fill };
+  const baseTiming: KeyframeAnimationOptions = { duration: options.duration, easing: options.easing, fill: options.fill,
+    ...options.delay ? { delay: options.delay } : {} };
   const animations: Animation[] = [];
   const siblingGlides: FlowSiblingGlide[] = [];
   const surfaceCleanups: (() => void)[] = [];
@@ -468,7 +472,7 @@ export function glideFlowAround(
       surfaceCleanups.push(() => moves.delete(element));
     }
     const others = [...moves].reduce((sum, [holder, move]) => holder === element ? sum : sum + move.end, 0);
-    const edge = glideSurfaceEdge(surface, fromY, toY + others, surfaceTiming);
+    const edge = glideSurfaceEdge(surface, fromY, toY + others, surfaceTiming, options.scrolls);
     if (!edge) continue;
     animations.push(...edge.animations);
     surfaceCleanups.push(edge.stop);
@@ -492,6 +496,8 @@ export function glideFlowAround(
  * does the drawing. The box rides the edge and its child rides back, so the drawing stays put while the corners cut it.
  * The surface isolates while it moves, so that the frame (z -2) lies behind the content and the lining. A lining the content
  * passes over is at z -1, one that covers the content passing under it is above.
+ * What sticks inside the surface (`data-fold-stuck`, a heading over its rows) is pushed off by the edge coming up to it,
+ * as it is by hand scrolling. `scrolls` is how far the scroller goes back along the move, which brings the edge down.
  * A move that takes over a running one starts where that one draws the edge now. The ground is drawn as a flat fill and
  * per-side borders without shadow, inside the surface's border box (a surface that clips its overflow would cut a
  * border drawn there): what every fold surface has. An outline drawn inside that box is drawn the same way by a second
@@ -502,6 +508,7 @@ function glideSurfaceEdge(
   fromY: number,
   toY: number,
   timing: KeyframeAnimationOptions,
+  scrolls = 0,
 ): { animations: Animation[]; stop: () => void } | null {
   const running = activeSurfaceEdges.get(surface);
   if (running) {
@@ -526,6 +533,14 @@ function glideSurfaceEdge(
   const cap = Math.max(br, bl, bottom, rim);
   if (width <= 0 || height + Math.min(fromY, toY) < cap) return null;
 
+  // How far past its foot each stuck part stands at the start and at the end, on the screen: negative, it is pushed.
+  const foot = surface.getBoundingClientRect().bottom - bottom;
+  const stuck = [...surface.querySelectorAll<HTMLElement>("[data-fold-stuck]")]
+    .filter(part => part.closest("[data-fold-surface]") === surface)
+    .map(part => {
+      const room = foot - part.getBoundingClientRect().bottom;
+      return { part, from: room + fromY, to: room + toY + scrolls };
+    });
   // Read before the hand-over: the computed style is live and turns transparent with it.
   const ground: Partial<CSSStyleDeclaration> = {
     position: "absolute",
@@ -597,6 +612,13 @@ function glideSurfaceEdge(
     // One inside a surface within this one is moved by that surface.
     if (lining.closest("[data-fold-surface]") !== surface) continue;
     animations.push(glide(lining, 1), glide(lining.firstElementChild as HTMLElement, -1));
+  }
+  for (const { part, from, to } of stuck) {
+    if (Math.min(from, to) > -0.5) continue;
+    const at = (room: number, offset: number) => ({ translate: `0px ${Math.min(0, room)}px`, offset });
+    // Pushed from where the edge reaches it (or until the edge lets it go), not over the whole way.
+    const meets = from * to < 0 ? [at(0, from / (from - to))] : [];
+    animations.push(part.animate([at(from, 0), ...meets, at(to, 1)], timing));
   }
   let stopped = false;
   const stop = () => {
@@ -2078,6 +2100,12 @@ const CARRY_ID = "list-carry";
 type Going = { to: number; started: Animation["startTime"]; timing: KeyframeAnimationOptions };
 
 /**
+ * An open disclosure that follows the height of what it holds (`DisclosureBody` with `swap`) is the one owner of a
+ * shrink of a list in it: it keeps the height, gives the scroller back the `taken` px layout has taken off it, and
+ * closes up after `wait` ms, all on one clock. False: it does not this time, and the list sees to its own scroll.
+ */
+export const shrinkOwners = new WeakMap<Element, (taken: number, wait: number) => boolean>();
+/**
  * A list grown shorter than its scroller can stand at, where layout has just clamped it `lost` px for that: the list is
  * kept that much taller, so the scroller stands where the list was seen, and the scroll goes back on the clock of its
  * rows' move (`timing`, or that of `on`, one already heading there), the height let go when it ends. `wrote` is told each
@@ -2092,20 +2120,22 @@ const carryBack = (root: HTMLElement, lost: number, timing: KeyframeAnimationOpt
   const moveTo = (top: number) => { scroller.scrollTop = top; wrote(scroller.scrollTop); };
   const to = scroller.scrollTop;
   moveTo(to + lost);
-  const clock = root.animate([{}, {}], { ...on?.timing ?? timing, id: CARRY_ID });
+  const pace = on?.timing ?? timing;
+  const clock = root.animate([{}, {}], { ...pace, delay: Number(pace.delay ?? 0) - SCROLL_LEAD, id: CARRY_ID });
   if (on && on.started !== null) clock.startTime = on.started;
   let kept = true;
   const letGo = () => { if (kept) root.style.minHeight = saved; kept = false; };
   carryScroll(clock, scroller, {
+    shrink: lost,
     progress: () => clock.playState === "finished" ? 1 : clock.effect?.getComputedTiming().progress ?? 0,
-    left: () => scrollLost(scroller, lost),
+    left: shorter => scrollLost(scroller, shorter),
     moveTo,
     live: () => kept,
   });
   void clock.finished.then(letGo, () => {});
   return { end: () => {
     if (!kept) return null;
-    const going = { to, started: clock.startTime, timing: clock.effect!.getTiming() as KeyframeAnimationOptions };
+    const going = { to, started: clock.startTime, timing: pace };
     letGo();
     clock.cancel();
     return going;
@@ -2190,7 +2220,7 @@ const cutAway = (scope: HTMLElement, item: HTMLElement, top: number, height: num
 };
 
 /** Set on a disclosure while rows of a list glide up into it from past its foot: it does not clip them meanwhile. */
-export const CLOSING_UP = "data-rows-closing-up";
+const CLOSING_UP = "data-rows-closing-up";
 /**
  * The disclosures in the list that would cut items on their way: each item's foot starts (`foot`, on the screen) past
  * where the disclosure now ends, as the last rows of one that got shorter do. One folding clips by its fold.
@@ -3088,8 +3118,11 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const follow = () => {
       if (Math.abs(scrollPosition(root) - hold.scrolled) < 1) return;
       hold.until = 0;
-      for (const each of root.getAnimations({ subtree: true })) {
-        const delay = Number(each.effect?.getTiming().delay);
+      // All that waits for the hold, the disclosure closing up around the list and what moves with it included.
+      const host = scrollHostOf(root);
+      for (const each of host instanceof Element ? host.getAnimations({ subtree: true }) : document.getAnimations()) {
+        // A scroll's clock runs a frame ahead of the moves it goes with.
+        const delay = Number(each.effect?.getTiming().delay) + (each.id === CARRY_ID ? SCROLL_LEAD : 0);
         if (hold.waits.has(delay) && Number(each.currentTime) < delay) each.currentTime = delay;
       }
     };
@@ -3325,6 +3358,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const { wait: surrounding, carried } = surroundingMotion(root);
     // What went with something to say is lit where it stood and held to be read; then it fades and the list closes up.
     const farewells = new Map<HTMLElement, string>();
+    // Not while a disclosure made now, its clock not yet set, carries the list: the row left for what it unfolds, and
+    // holding it here would part the two halves of one change. One already under way is an earlier change's.
     if (!carried || carried.started !== null) for (const item of gone.keys()) {
       const colour = lit.current(item.dataset.motionKey!);
       if (colour) farewells.set(item, colour);
@@ -3344,6 +3379,15 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       const to = now.get(keysOf(item)[0]!)!;
       return to.stuck ? [] : [{ item, holder: holdersOf(root, item)[0], from: drawnFrom(item), to: to.top }];
     }));
+    // Shorter, a list in a disclosure that follows its height leaves the shrink to it; asked before what is cut short
+    // is looked for, as that disclosure then clips by its fold.
+    let owned = false;
+    if (tall - root.offsetHeight >= 1) {
+      const host = scrollHostOf(root);
+      for (let at = root.parentElement; at && at !== host && !owned; at = at.parentElement)
+        owned = shrinkOwners.get(at)?.(lost, wait) ?? false;
+    }
+    if (owned) seenScroll.current = scrollPosition(root);
     const cut = cutShort(root, glides.map(([item, by]) => {
       const to = now.get(keysOf(item)[0]!)!;
       return [item, to.top + screen + by + to.height] as const;
@@ -3419,9 +3463,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         for (const [item, colour] of farewells) flash(item, colour, true);
       }
     }
-    carrying.current = lost ? carryBack(root, lost, timing, going && Math.abs(going.to - clampedTo) < 1 ? going : null,
+    carrying.current = lost && !owned ? carryBack(root, lost, timing, going && Math.abs(going.to - clampedTo) < 1 ? going : null,
       top => { seenScroll.current = hold.scrolled = top; }) : null;
-    if (lost) stood.current = root.offsetHeight;
+    if (lost && !owned) stood.current = root.offsetHeight;
     if (holdLeft) {
       hold.waits.add(wait);
       hold.scrolled = scrollPosition(root);

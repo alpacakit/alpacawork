@@ -1,8 +1,9 @@
+import { useRef } from "react";
 import { act, render } from "@testing-library/react";
 import { afterEach, expect, test, vi, onTestFinished } from "vitest";
 import { DisclosureBody, registerFoldAnchor } from "@/components/ui/disclosure";
 import { HandedLine, useHandOver } from "@/components/ui/hand-over";
-import { glideFlowAround } from "@/lib/motion";
+import { glideFlowAround, useListMotion } from "@/lib/motion";
 import { afterDrawn, askedFor, flushFrame, takeOver } from "@/lib/scroll-hub";
 
 type RecordedAnimation = {
@@ -38,6 +39,7 @@ function installWaapiHarness(now = () => 0, { starts = 0, lag = 0 } = {}) {
     const remove = () => { active.get(this)?.delete(animation); };
     const animation = {
       id: opts.id ?? "",
+      effect: { getTiming: () => opts, getComputedTiming: () => ({}) },
       // The compositor starts it `starts` ms after it was asked for, unless it is told when it started.
       get startTime() { return told ?? (now() < startAt ? null : startAt); },
       set startTime(time) { told = time; },
@@ -483,6 +485,70 @@ test("a close near the foot of its scroller scrolls back along the move rather t
   // 300 that go, in 500, it can scroll 100.
   tall = 900;
   expect(at(1000)).toBe(100);
+});
+
+function Rows({ name, rows }: { name: string; rows: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [rows]);
+  return <div ref={box} data-list={name}>{Array.from({ length: rows }, (_, at) => <div key={at} data-motion-key={`${name}/${at}`} />)}</div>;
+}
+
+// Each list keeping its own height, the one inside the disclosure hid its shrink from it, which then closed up after the
+// rows had moved; and two moves each taking back the scroll as if alone left part of it to drop at the end.
+test("lists shrinking at the foot of a scroller, one in a following disclosure, neither jump as they start nor drop at the end", async () => {
+  let now = 0;
+  const frames: FrameRequestCallback[] = [];
+  const { recorded } = installWaapiHarness(() => now);
+  vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frames.push(frame));
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private tell: () => void) {}
+    observe(element: Element) { if (element.hasAttribute("data-disclosure-body")) this.tell(); }
+    unobserve() {}
+    disconnect() {}
+  });
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  // 30px a row; a list is as tall as its rows or as it is kept, and a disclosure as its list unless told a height.
+  // Layout clamps the scroller, 60px tall.
+  const tall = (box: HTMLElement): number => Number.parseFloat(box.style.height)
+    || (box.dataset.list ? Math.max(box.querySelectorAll(":scope > [data-motion-key]").length * 30, Number.parseFloat(box.style.minHeight) || 0)
+      : tall(box.querySelector<HTMLElement>("[data-list]")!));
+  const whole = (scroller: Element) => [...scroller.children].reduce((sum, child) => sum + tall(child as HTMLElement), 0);
+  let scrollTop = 0, scroller: Element | undefined;
+  const clamp = () => { if (scroller) scrollTop = Math.max(0, Math.min(scrollTop, whole(scroller) - 60)); };
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return this.tagName === "SECTION" ? scrollTop : 0; });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) {
+    if (this.tagName === "SECTION") { scrollTop = value; clamp() }
+  });
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) { return this.tagName === "SECTION" ? whole(this) : 0; });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) { return this.tagName === "SECTION" ? 60 : 0; });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return tall(this); });
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    clamp();
+    return new DOMRect(0, 0, 300, this.hasAttribute("data-motion-key") ? 30 : tall(this as HTMLElement));
+  });
+  const page = (rows: number) => <section style={{ overflowY: "auto" }}>
+    <DisclosureBody open swap={`${rows}`}><Rows name="in" rows={rows} /></DisclosureBody>
+    <Rows name="under" rows={rows} />
+  </section>;
+  now = 2000;
+  const view = render(page(3));
+  scroller = view.container.querySelector("section")!;
+  const kept = () => [...view.container.querySelectorAll<HTMLElement>("[data-list], [data-disclosure-body]")]
+    .map(box => box.style.minHeight || box.style.height).filter(Boolean);
+  scroller.scrollTop = 120;
+  now = 3000;
+  view.rerender(page(2));
+  // Nothing has moved yet, and the disclosure closes up in step with its rows rather than after them.
+  expect(scroller.scrollTop).toBe(120);
+  expect(recorded.some(entry => entry.target.hasAttribute("data-disclosure-clip"))).toBe(true);
+  now = 10000;
+  act(() => { for (const frame of frames.splice(0)) frame(now); });
+  for (const entry of recorded) entry.finish();
+  act(() => { for (const frame of frames.splice(0)) frame(now); });
+  expect(scroller.scrollTop).toBe(60);
+  await act(async () => { await Promise.resolve(); });
+  expect([scroller.scrollTop, kept()]).toEqual([60, []]);
 });
 
 test("a releasing disclosure awaits a started fold animation and releases on idle, or releases immediately when no animation starts", async () => {

@@ -14,7 +14,7 @@ import {
   trackOwnHeight,
   type FlowSiblingGlide,
 } from "@/lib/motion";
-import { askedFor, carryScroll, scheduleFrame, scrollLost, TAKE_OVER_MS, takeOver } from "@/lib/scroll-hub";
+import { SCROLL_LEAD, askedFor, carryScroll, scheduleFrame, scrollLost, TAKE_OVER_MS, takeOver } from "@/lib/scroll-hub";
 
 const FOLD_SIBLING_ID = "fold-sibling";
 const FOLD_SURFACE_ID = "fold-surface";
@@ -44,7 +44,7 @@ export type FoldAnchorHost = {
 };
 
 type Ease = (x: number) => number;
-type FoldRecord = { from: number; to: number; time: number; ease: Ease };
+type FoldRecord = { from: number; to: number; time: number; ease: Ease; delay: number };
 type FoldSession = {
   body: HTMLElement;
   animations: Animation[];
@@ -198,7 +198,7 @@ export function currentFoldHeight(body: HTMLElement): number {
 }
 
 /** The height `record`'s move draws `ms` into it. */
-const heightAt = ({ from, to, time, ease }: FoldRecord, ms: number) => Math.max(0, from + (to - from) * ease(ms / time));
+const heightAt = ({ from, to, time, ease, delay }: FoldRecord, ms: number) => Math.max(0, from + (to - from) * ease((ms - delay) / time));
 
 /** Cancels any active fold session on `body` and removes its in-flight compositor animations. */
 export function cancelFold(body: HTMLElement): void {
@@ -292,6 +292,8 @@ export function startFold({
   carries = false,
   since = performance.now(),
   swapped = false,
+  wait = 0,
+  taken = 0,
   finalHeight,
 }: {
   body: HTMLElement;
@@ -311,6 +313,10 @@ export function startFold({
   over?: number;
   /** Whether something fades along with it, so it runs its time even where the height stays the same. */
   carries?: boolean;
+  /** How long, in ms, it stays as drawn before it moves, for what it holds to be read first. */
+  wait?: number;
+  /** How far in px layout has already taken the scroller back for this close: given back before the frame is drawn. */
+  taken?: number;
   /** Inline `style.height` to apply once the fold completes (`""` for open/auto, `"0px"` or `"<least>px"` for closed). */
   finalHeight: string;
 }): FoldSession | null {
@@ -318,7 +324,8 @@ export function startFold({
   const prevRecord = lastRecord.get(body);
   const moving = prevSession && !prevSession.finished ? prevSession : null;
   const now = performance.now();
-  const last = moving && prevRecord ? drawOn(prevRecord, elapsed(moving.clipAnimation), drawn, to, lead) : null;
+  // Held still first, it does not go on along the move under way: it stays where that one is drawn.
+  const last = moving && prevRecord && !wait ? drawOn(prevRecord, elapsed(moving.clipAnimation), drawn, to, lead) : null;
   // The height it has furthest from `to`: turned back, the move it takes over from still goes a little further.
   const from = last ? last.start : drawn;
 
@@ -347,6 +354,10 @@ export function startFold({
   // Keep layout at the height this move was measured against. The content can resize before its observer retargets
   // the fold, but the clip, surface and following rows must keep the same reference height until then.
   const laidOut = grows ? to : from;
+  const scroller = !grows && scrollRoot && scrollRoot !== body.ownerDocument.body ? scrollRoot : null;
+  const owner = anchor && scroller === anchor.scope ? anchor.host.footScroll : undefined;
+  const moveTo = (top: number) => { if (owner) owner.moveTo(top); else scroller!.scrollTop = top; };
+  const scrolled = scroller && taken ? scroller.scrollTop + taken : null;
   body.style.height = `${laidOut}px`;
   if (over) body.style.marginTop = `${-over}px`;
   trackOwnHeight(body, drawn);
@@ -363,6 +374,8 @@ export function startFold({
     anchor?.host.onHeightCommit();
     return null;
   }
+  // With the height it had laid out again, the scroller stands where it was seen.
+  if (scrolled !== null) moveTo(scrolled);
   const pace = swapped ? listPace() : { duration: unfoldTime(distance, duration("unfold"), duration("slow")), easing: easing("unfold") };
   const { time, curve, ease } = last ? goOn(last, laidOut + edge.from, laidOut + edge.to)
     : { time: pace.duration, curve: pace.easing, ease: easeOf(pace.easing) };
@@ -371,14 +384,18 @@ export function startFold({
   const heldFrames: Keyframe[] = [edge.from, edge.to].map(y => ({ transform: `translate3d(0px, ${-y - contentShift}px, 0px)` }));
 
   const fill: FillMode = grows ? "backwards" : "both";
-  const options: KeyframeAnimationOptions = { duration: time, easing: curve, fill };
+  const options: KeyframeAnimationOptions = { duration: time, easing: curve, fill, ...wait ? { delay: wait } : {} };
 
   const clipAnimation = clip.animate(clipFrames, { ...options, id: FOLD_CLIP_ID });
   const heldAnimation = held.animate(heldFrames, { ...options, id: FOLD_HELD_ID });
+  const shrink = from - to;
+  const back = (shorter: number) => owner?.lost(body, shorter) ?? scrollLost(scroller!, shorter);
   const flow = glideFlowAround(body, edge, {
+    scrolls: scroller ? Math.max(0, back(shrink)) : 0,
     duration: time,
     easing: curve,
     fill,
+    delay: wait,
     pinned,
     pinnedBelow,
     scope: anchor?.scope,
@@ -395,7 +412,7 @@ export function startFold({
     askedFor(animations, since);
   }
 
-  const record = { from: laidOut + edge.from, to: laidOut + edge.to, time, ease };
+  const record = { from: laidOut + edge.from, to: laidOut + edge.to, time, ease, delay: wait };
   lastRecord.set(body, record);
 
   const session: FoldSession = {
@@ -429,15 +446,16 @@ export function startFold({
 
   // A close near the foot of its scroller leaves it less to scroll than where it stands, so what is above comes down:
   // carried back along the fold's own curve, rather than at once as the height goes.
-  const scroller = !grows && scrollRoot && scrollRoot !== body.ownerDocument.body ? scrollRoot : null;
   if (scroller && scroller.scrollTop > 0) {
-    const owner = anchor && scroller === anchor.scope ? anchor.host.footScroll : undefined;
-    const shrink = from - to;
     carryScroll(session, scroller, {
+      shrink,
       // The animation's own time: nothing has moved on screen while it waits to start.
-      progress: () => ease(Number(session.clipAnimation.currentTime ?? 0) / time),
-      left: () => owner?.lost(body, shrink) ?? scrollLost(scroller, shrink),
-      moveTo: top => { if (owner) owner.moveTo(top); else scroller.scrollTop = top; },
+      progress: () => {
+        const at = Number(session.clipAnimation.currentTime ?? 0);
+        return at > 0 ? ease((at + SCROLL_LEAD - wait) / time) : 0;
+      },
+      left: back,
+      moveTo,
       live: () => !session.finished,
     });
   }
@@ -510,7 +528,7 @@ function drawOn(last: FoldRecord, ms: number, drawn: number, to: number, lead: n
     const height = heightAt(last, ms + later) + shift;
     return side * height > side * to ? to : height;
   };
-  const steps = ms < last.time ? Math.round(lead / STEP) : 0;
+  const steps = ms < last.delay + last.time ? Math.round(lead / STEP) : 0;
   const path = Array.from({ length: steps }, (_, n) => at(n * STEP)), turn = at(steps * STEP);
   const way = side || Math.sign(drawn - turn);
   return { path, turn, speed: at(steps * STEP + 1) - turn, start: way * Math.min(way * drawn, way * turn, ...path.map(height => way * height)) };
