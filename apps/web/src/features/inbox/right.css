@@ -26,34 +26,30 @@
     min-height: var(--control);
   }
   /* A heading is one press over the whole line, whose ground keeps the same room to the card's edges on every side, as
-     the rows' under it do. An action stands over it, in the room the heading leaves it. */
-  [data-overview-card] [data-widget-caption] {
+     the rows' under it do. The line has three columns: the name, the actions, and the mark of what a press does. The
+     heading lies under all three, and the actions stand over it in theirs. */
+  [data-inbox="columns"] [data-overview-card] [data-widget-caption] {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: --spacing(1);
     margin-inline: calc(-1 * var(--hang));
-  }
-  [data-overview-card] [data-widget-caption] > * {
-    grid-area: 1 / 1;
   }
   [data-overview-card] [data-widget-heading] {
     min-height: var(--control);
+    grid-area: 1 / 1 / auto / -1;
     padding: --spacing(1) var(--hang);
-    gap: --spacing(2);
     border-radius: var(--radius-control);
     transition: background-color var(--motion-fast) var(--ease-out);
   }
-  [data-inbox="columns"] [data-overview-card] [data-widget-caption-action] {
-    justify-self: end;
+  [data-inbox="columns"] [data-overview-card] [data-widget-caption] > [data-widget-caption-action] {
+    grid-area: 1 / 2;
     margin: 0;
-  }
-  [data-inbox="columns"] [data-overview-card] [data-widget-caption-action][data-before-mark] {
-    margin-inline-end: calc(var(--hang) + --spacing(4));
   }
   @media (hover: hover) {
     [data-overview-stack]:not([data-dragging]) button[data-widget-heading]:hover {
       background: var(--hover);
     }
   }
-  [data-overview-card] [data-widget-heading][data-active],
-  [data-overview-card] [data-widget-open][data-active] {
+  [data-overview-card] [data-widget-heading][data-active] {
     background: var(--tint);
   }
   [data-inbox="columns"] [data-widget-body] {

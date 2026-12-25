@@ -200,7 +200,7 @@ test("a folded card names what needs attention first, two at most, or its newest
   expect(calm.marks).toBeUndefined();
 });
 
-test("a computer's card names three records at most, the ones that need attention first, and keeps the others behind them", () => {
+test("a computer's card names three records at most, the ones that need attention first, and only the checks keep the others behind them", () => {
   const summaryOf = (facts: Partial<WidgetFacts>, key: string) => {
     const { lines, rest } = widgetsOf(baseFacts(facts)).find((w) => w.key === key)!.summary;
     return [lines, rest].map((part) => part.map(({ item }) => item.key));
@@ -212,8 +212,11 @@ test("a computer's card names three records at most, the ones that need attentio
     automationRun(1, { automationId: "A1", at: "2026-12-01T00:00:00Z", state: "failed" }),
     automationRun(2, { automationId: "A1", at: "2026-12-02T00:00:00Z" }),
     automationRun(5, { automationId: "A2", at: "2026-12-01T00:00:00Z" }),
+    automationRun(6, { automationId: "A3", at: "2026-11-30T00:00:00Z" }),
+    automationRun(7, { automationId: "A4", at: "2026-11-29T00:00:00Z" }),
   ];
-  expect(summaryOf({ automationRuns }, "automations")).toEqual([["A1:2", "A2:5"], []]);
+  // The tab lists them all, so the card does not hold the fourth.
+  expect(summaryOf({ automationRuns }, "automations")).toEqual([["A1:2", "A2:5", "A3:6"], []]);
   // Settings changes never push out the line that counts the commits.
   const latest = [3, 2, 1].map((seq) => ({ seq })) as unknown as NonNullable<WidgetFacts["changes"]>["latest"];
   expect(summaryOf({ changes: { lines: 5, git: 2, latest } }, "changes")).toEqual([["change:3", "change:2", "changes-git"], []]);

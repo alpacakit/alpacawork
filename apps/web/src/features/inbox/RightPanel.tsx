@@ -118,7 +118,8 @@ export type Gist = {
 type Line = { item: Item; quiet: boolean };
 
 /**
- * What a card says on a computer: the few records worth a glance, and in `rest` the others, behind "n more".
+ * What a card says on a computer: the few records worth a glance. A card with a tab leaves the others to it; `rest`
+ * holds them, behind "n more", for the checks, which are read here as well, and for a card no tab lists.
  */
 type Summary = { bar?: BarPart[]; lines: Line[]; rest: Line[] };
 
@@ -190,10 +191,10 @@ function needsAttention(item: Item): boolean {
   }
 }
 
-/** The first few of `items`, and the others for the line that unfolds them. */
-function summaryOf(items: readonly Item[], bar?: BarPart[]): Summary {
+/** The first few of `items`; the others are kept only for a card that unfolds to them. */
+function summaryOf(items: readonly Item[], { bar, unfolds }: { bar?: BarPart[]; unfolds?: boolean } = {}): Summary {
   const lines = items.map((item): Line => ({ item, quiet: !needsAttention(item) }));
-  return { bar, lines: lines.slice(0, AT_REST), rest: lines.slice(AT_REST) };
+  return { bar, lines: lines.slice(0, AT_REST), rest: unfolds ? lines.slice(AT_REST) : [] };
 }
 
 /** How many records a folded card names. */
@@ -276,7 +277,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
           bar: checkShares(checklist.summary),
           lines: gistLines(all, 0),
         },
-        summary: summaryOf(all, checkShares(checklist.summary)),
+        summary: summaryOf(all, { bar: checkShares(checklist.summary), unfolds: true }),
         signature: signatureOf(all, (entry) => (entry.kind === "check" ? entry.item.status : "")),
       }, pending.length > 0 ? AT_REST : 6),
     );
@@ -404,7 +405,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
       widget("dependencies", dependencies, {
         count: dependencies.length,
         gist: { lines: gistLines(dependencies, 1) },
-        summary: summaryOf(dependencies),
+        summary: summaryOf(dependencies, { unfolds: true }),
       }),
     );
   }
@@ -928,10 +929,7 @@ const FamilyWidgetCard = memo(function FamilyWidgetCard({
   phone?: boolean;
 }) {
   const { t } = useTranslation("ui");
-  const onPick = useCallback((id: string) => {
-    if (id !== taskId) openTaskLink(id);
-  }, [taskId]);
-  const tree = <FamilyTree root={root} current={taskId} index={index} onPick={onPick} phone={phone} />;
+  const tree = <FamilyTree root={root} current={taskId} index={index} onPick={openTaskLink} phone={phone} />;
   if (phone) return <PhoneSection card={card} label={label} count={childrenWords(card, t)}>{tree}</PhoneSection>;
   return (
     <DeskCard taskId={taskId} card={card} label={label} count={childrenWords(card, t)}>
@@ -1525,28 +1523,28 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
   const openLabel = t("deliverable.openInTab", { ns: "reader" });
   const line = (
     <>
-      <Icon name={card.icon} data-widget-caption-icon />
-      {/* Where the figures do not fit after the name (a long word, a narrow column), they stand under it whole. */}
-      <span className={cn("flex flex-wrap items-center gap-x-2", brief ? "flex-none" : "min-w-0")}>
-        <span className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{label}</span>
-        {(counted !== undefined || !!ng) && (
-          <span className="flex min-w-0 items-center gap-x-2 tabular-nums">
-            {counted !== undefined && <span data-widget-caption-count className="min-w-0 truncate">{counted}</span>}
-            {!!ng && <span data-widget-ng className="flex-none">{t("inbox.right.ng", { n: ng })}</span>}
+      <span className="col-start-1 flex min-w-0 items-center gap-2">
+        <Icon name={card.icon} data-widget-caption-icon />
+        {/* Where the figures do not fit after the name (a long word, a narrow column), they stand under it whole. */}
+        <span className={cn("flex flex-wrap items-center gap-x-2", brief && folded ? "flex-none" : "min-w-0")}>
+          <span className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{label}</span>
+          {(counted !== undefined || !!ng) && (
+            <span className="flex min-w-0 items-center gap-x-2 tabular-nums">
+              {counted !== undefined && <span data-widget-caption-count className="min-w-0 truncate">{counted}</span>}
+              {!!ng && <span data-widget-ng className="flex-none">{t("inbox.right.ng", { n: ng })}</span>}
+            </span>
+          )}
+        </span>
+        {(brief || fresh) && (
+          <span data-widget-brief data-shown={folded || unlisted || undefined} aria-hidden={!folded && !unlisted} className={brief && folded ? "shrink-[99]" : "flex-none"}>
+            <span className="flex min-w-0 items-center">
+              {brief}
+              {fresh && <NewDot aria-hidden="true" />}
+            </span>
           </span>
         )}
       </span>
-      {(brief || fresh) && (
-        <span data-widget-brief data-shown={folded || unlisted || undefined} aria-hidden={!folded && !unlisted} className={brief ? "shrink-[99]" : "flex-none"}>
-          <span className="flex min-w-0 items-center">
-            {brief}
-            {fresh && <NewDot aria-hidden="true" />}
-          </span>
-        </span>
-      )}
-      <span className="ms-auto flex flex-none items-center gap-1">
-        {action && <span className="w-(--control)" />}
-        {tabMark && <span className="w-(--control)" />}
+      <span className="col-start-3 flex">
         {children ? <DisclosureChevron open={!folded} /> : openTab && <Icon name="right" className="size-3 flex-none text-soft" />}
       </span>
     </>
@@ -1558,15 +1556,15 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
       <div data-widget-caption className="grid flex-none items-center">
         {press ? (
           <button type="button" data-widget-heading {...(children ? { "aria-expanded": !folded, "aria-controls": id } : { "data-widget-open": card.key })}
-            data-active={active && folded || undefined} onClick={press} className="focus-inset flex min-w-0 cursor-pointer items-center text-start">
+            data-active={active && folded || undefined} onClick={press} className="focus-inset grid cursor-pointer grid-cols-subgrid items-center text-start">
             {line}
           </button>
-        ) : <span data-widget-heading className="flex min-w-0 items-center">{line}</span>}
+        ) : <span data-widget-heading className="grid grid-cols-subgrid items-center">{line}</span>}
         {(action || tabMark) && (
-          <span data-widget-caption-action data-before-mark={press ? "" : undefined} className="flex flex-none items-center">
+          <span data-widget-caption-action className="flex flex-none items-center">
             {action}
             {tabMark && (
-              <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} data-active={active || undefined}
+              <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} data-active={active || undefined} className="data-active:bg-tint"
                 aria-label={`${label} ${openLabel}`} onClick={openTab} {...inboxTip(openLabel)}>
                 <Icon name="externalLink" className="size-3.5" />
               </Button>
