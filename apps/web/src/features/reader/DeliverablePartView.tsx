@@ -525,8 +525,8 @@ export function DeliverablePartCompare({
   const hasWhole = !!(fromPart || toPart);
   const usingFocus = hasFocus && !showWhole;
   const showUnifiedDiff = pair.status === "changed" && !!diff && textComparable;
-  // Two columns name their versions themselves, so the row above them only offers the base.
-  const versionsOnColumns = !showNoFileChanges && !showUnifiedDiff && !look.single;
+  // Columns name both versions themselves (a single one through its "same as" tag), so the row above only offers the base.
+  const versionsOnColumns = !showNoFileChanges && !showUnifiedDiff;
   const showRange = !versionsOnColumns || (!!compareBaseOptions && !!onCompareBaseChange);
   const canToggleWhole = hasFocus && hasWhole;
   const frame = useRef<HTMLDivElement>(null);
@@ -581,7 +581,7 @@ export function DeliverablePartCompare({
               <span className="font-normal text-muted">{t("deliverable.absentIn", { n: column.note.version })}</span>
             )}
           </span>
-          {!verdictBadge && column.tag && <PairTagView tag={column.tag} />}
+          {(!verdictBadge || look.single) && column.tag && <PairTagView tag={column.tag} />}
         </div>
         {content.kind === "part" ? (
           <DeliverablePartView

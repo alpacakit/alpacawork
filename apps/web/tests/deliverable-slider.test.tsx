@@ -8,6 +8,7 @@ import { viewerTarget } from "@/domain/viewer-target";
 import { CheckStage } from "@/features/reader/CheckStage";
 import { DeliverableItemList } from "@/features/reader/DeliverableItemList";
 import { DeliverableMediaGallery } from "@/features/reader/DeliverableMediaGallery";
+import { DeliverablePartCompare } from "@/features/reader/DeliverablePartView";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { ReportFeed } from "@/features/reader/ReportFeed";
 import { useViewStore } from "@/state/view-store";
@@ -343,6 +344,19 @@ describe("deliverable media slider", () => {
     expect(currentSrc()).toBe("/api/deliverables/D1/versions/2/parts/header");
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "ArrowRight" });
     await waitFor(() => expect(currentSrc()).toContain("/api/deliverables/D1/versions/2/parts/clip"));
+  });
+
+  test("an unchanged item names both versions once, on its column, also when it carries a verdict", () => {
+    const part = { label: "phone", role: "whole" as const, kind: "file" as const, path: "phone.png", ref: null };
+    const { container } = render(
+      <TestWorkspace>
+        <DeliverablePartCompare id="D1" fromVersion={1} toVersion={2} toVerdictBadge="ng"
+          pair={{ label: "phone", status: "unchanged", from: part, to: part, diff: null }} />
+      </TestWorkspace>,
+    );
+    expect(within(container).getAllByText("Version 2")).toHaveLength(1);
+    expect(within(container).getByText("Same as version 1")).not.toBeNull();
+    expect(container.querySelector("[data-compare-range]")).toBeNull();
   });
 
   test("DeliverableItemList keeps unchanged options searchable without previous-turn marks when no base exists", () => {
