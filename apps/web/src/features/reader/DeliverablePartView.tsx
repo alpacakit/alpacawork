@@ -84,7 +84,7 @@ const PART_MARK_CLASS: Record<PairMark, string> = {
   removed: "bg-(--sent-back)",
 };
 
-/** The small dot that carries a comparison part's status in the strip, headings, counts and tags. */
+/** The small dot that carries a comparison part's status in the item list, headings and tags. */
 export function PartMark({ mark }: { mark: PairMark }) {
   return <span aria-hidden="true" data-part-mark={mark} className={cn("size-1.5 flex-none rounded-full", PART_MARK_CLASS[mark])} />;
 }
@@ -452,7 +452,6 @@ export function DeliverablePartCompare({
   fromVersion,
   toVersion,
   pair,
-  summary,
   fileUnchanged,
   unchangedParts = [],
   onOpenWholePart,
@@ -482,7 +481,6 @@ export function DeliverablePartCompare({
   fromVersion: number;
   toVersion: number;
   pair: DeliverableComparisonPart<StoredPart>;
-  summary?: { changed: number; added: number; removed: number; unchanged: number } | null;
   fileUnchanged?: boolean;
   unchangedParts?: readonly StoredPart[];
   onOpenWholePart?: (label: string) => void;
@@ -540,15 +538,6 @@ export function DeliverablePartCompare({
       .replace(/^--- (?:a\/)?before\b/m, `--- ${targetPath}`)
       .replace(/^\+\+\+ (?:b\/)?after\b/m, `+++ ${targetPath}`);
   }, [diff, sample?.path, sample?.label]);
-
-  const showQuickBaseButtons =
-    !!compareBaseOptions &&
-    !!onCompareBaseChange &&
-    compareBaseOptions.previous !== compareBaseOptions.initial;
-  const showBaseSelect =
-    !!compareBaseOptions &&
-    !!onCompareBaseChange &&
-    (compareBaseOptions.all.length > 2 || !showQuickBaseButtons);
 
   const renderColumn = (side: "from" | "to", column: PairColumn<StoredPart>, verdictBadge?: "ng" | "ok") => {
     const content = column.content;
@@ -620,85 +609,37 @@ export function DeliverablePartCompare({
   return (
     <div ref={frame} className="@container/comparison flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span data-compare-range="" className="text-xs font-medium tabular-nums text-muted">
-          {t("deliverable.range", { from: fromVersion, to: toVersion })}
-        </span>
+        {/* The one place that names both versions, and where the base is chosen. */}
+        <div data-compare-range="" className="flex items-center gap-2 text-sm tabular-nums text-ink">
+          {compareBaseOptions && onCompareBaseChange ? (
+            <NativeSelect
+              data-compare-base-select=""
+              aria-label={t("deliverable.compareAgainst")}
+              value={chosenBase ?? fromVersion}
+              onChange={event => onCompareBaseChange(Number(event.target.value))}
+              className="text-sm"
+            >
+              {compareBaseOptions.all.map(version => (
+                <option key={version} value={version}>
+                  {version === compareBaseOptions.previous
+                    ? t("deliverable.comparePrevious", { n: version })
+                    : version === compareBaseOptions.initial
+                      ? t("deliverable.compareInitial")
+                      : t("deliverable.version", { n: version })}
+                </option>
+              ))}
+            </NativeSelect>
+          ) : (
+            <span>{t("deliverable.version", { n: fromVersion })}</span>
+          )}
+          <span aria-hidden="true" className="text-muted">→</span>
+          <span className="whitespace-nowrap">{t("deliverable.version", { n: toVersion })}</span>
+        </div>
 
-        {summary && (showNoFileChanges ? (
+        {showNoFileChanges && (
           <span data-no-file-changes="" className="inline-flex h-[22px] items-center rounded-full bg-well px-2 text-xs text-muted">
             {t("deliverable.noFileChanges")}
           </span>
-        ) : (
-          <span data-compare-counts="" className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-muted">
-            {summary.changed > 0 && (
-              <span className="inline-flex items-center gap-1.5">
-                <PartMark mark="changed" />
-                {t("deliverable.countChanged", { count: summary.changed })}
-              </span>
-            )}
-            {summary.added > 0 && (
-              <span className="inline-flex items-center gap-1.5">
-                <PartMark mark="added" />
-                {t("deliverable.countAdded", { count: summary.added })}
-              </span>
-            )}
-            {summary.removed > 0 && (
-              <span className="inline-flex items-center gap-1.5">
-                <PartMark mark="removed" />
-                {t("deliverable.countRemoved", { count: summary.removed })}
-              </span>
-            )}
-            {summary.unchanged > 0 && <span>{t("deliverable.countUnchanged", { count: summary.unchanged })}</span>}
-          </span>
-        ))}
-
-        {compareBaseOptions && onCompareBaseChange && (
-          <div
-            role="group"
-            aria-label={t("deliverable.compareAgainst")}
-            data-compare-base-controls=""
-            className="flex flex-wrap items-center gap-1"
-          >
-            {showQuickBaseButtons && (
-              <>
-                <Button size="small"
-                  type="button"
-                  variant="quiet"
-                  data-compare-base-previous=""
-                  aria-pressed={(chosenBase ?? fromVersion) === compareBaseOptions.previous}
-                  onClick={() => onCompareBaseChange(compareBaseOptions.previous)}
-                  className={STAGE_TOGGLE}
-                >
-                  {t("deliverable.comparePrevious", { n: compareBaseOptions.previous })}
-                </Button>
-                <Button size="small"
-                  type="button"
-                  variant="quiet"
-                  data-compare-base-initial=""
-                  aria-pressed={(chosenBase ?? fromVersion) === compareBaseOptions.initial}
-                  onClick={() => onCompareBaseChange(compareBaseOptions.initial)}
-                  className={STAGE_TOGGLE}
-                >
-                  {t("deliverable.compareInitial")}
-                </Button>
-              </>
-            )}
-            {showBaseSelect && (
-              <NativeSelect
-                data-compare-base-select=""
-                aria-label={t("deliverable.compareAgainst")}
-                value={chosenBase ?? fromVersion}
-                onChange={event => onCompareBaseChange(Number(event.target.value))}
-                className="text-sm tabular-nums text-ink"
-              >
-                {compareBaseOptions.all.map(ver => (
-                  <option key={ver} value={ver}>
-                    {t("deliverable.version", { n: ver })}
-                  </option>
-                ))}
-              </NativeSelect>
-            )}
-          </div>
         )}
 
         <div className="ms-auto flex items-center gap-1">

@@ -201,7 +201,6 @@ export function DeliverableStage(props: DeliverableStageProps) {
     pair,
     taskId,
     chosen,
-    comparisonSummary,
   } = frame;
   const earlier = isComparing && pair?.earlier && isDeliverableMediaPart(pair.earlier.part) ? pair.earlier : null;
   const earlierFrame = useDeliverableRead(deliverableFrame, { id, version: String(earlier?.version ?? "") }, !!earlier, { task: taskId });
@@ -404,7 +403,6 @@ export function DeliverableStage(props: DeliverableStageProps) {
       mode={mode}
       isComparing={isComparing}
       comparison={comparison}
-      comparisonSummary={comparisonSummary}
       chosen={chosen}
       options={options}
       unchangedOptions={unchangedOptions}
@@ -743,7 +741,6 @@ function DeliverableStageContent({
   mode,
   isComparing,
   comparison,
-  comparisonSummary,
   chosen,
   options,
   unchangedOptions,
@@ -792,7 +789,6 @@ function DeliverableStageContent({
   mode: FrameState["mode"];
   isComparing: boolean;
   comparison: FrameState["comparison"];
-  comparisonSummary: FrameState["comparisonSummary"];
   chosen: FrameState["chosen"];
   options: FrameState["options"];
   unchangedOptions: FrameState["unchangedOptions"];
@@ -902,7 +898,6 @@ function DeliverableStageContent({
             fromVersion={base}
             toVersion={current.number}
             pair={pair}
-            summary={comparisonSummary}
             chosenBase={chosen.base}
             fileUnchanged={noFileChanges}
             unchangedParts={wholeParts}

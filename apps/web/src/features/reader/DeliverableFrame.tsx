@@ -134,7 +134,6 @@ export function DeliverableFrame(props: Props) {
     wholeParts,
     taskId,
     chosen,
-    comparisonSummary,
   } = frame;
 
   const against = againstOverride ?? props.against;
@@ -306,7 +305,6 @@ export function DeliverableFrame(props: Props) {
             fromVersion={base}
             toVersion={current.number}
             pair={pair}
-            summary={comparisonSummary}
             chosenBase={chosen.base}
             fileUnchanged={noFileChanges}
             unchangedParts={wholeParts}
