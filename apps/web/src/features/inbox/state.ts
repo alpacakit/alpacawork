@@ -1,3 +1,4 @@
+import type { ChangeHistoryKind } from "@alpacawork/contract";
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { useSurfaceReveal } from "@/components/ui/preserved-surface";
@@ -6,7 +7,7 @@ import { deliverableViewOf, type CheckCatalogView, type DeliverableDiffView, typ
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
 import { openChangeHistory } from "@/features/change-history/open";
-import { groupTabPlace, updateTabPlace } from "@/features/change-history/tab-places";
+import { CHANGES_TAB, groupTabPlace, updateTabPlace } from "@/features/change-history/tab-places";
 import { dismissSearch } from "@/features/chrome/search-ref";
 import { foldConversation } from "@/features/coordinator/coordinator";
 import { navigate } from "@/lib/history";
@@ -288,15 +289,10 @@ export function addInboxTab(taskId: string, kind: AddedTab, at?: Slot) {
   else openItem(taskId, tab, null, undefined, { at });
 }
 
-/** The change history or the automations beside a task: of that task and the tasks below it, or all of them. */
-export function showAllInTab(taskId: string, kind: "app-changes" | "app-automations", all: boolean) {
-  (isNarrow() ? changePhoneTab : changeDeskTab)(taskId, { kind }, { all: all || undefined });
-}
-
-/** Opens the change history or the automations beside a task, on that task and the tasks below it. */
-export function openInboxOwn(taskId: string, kind: "app-changes" | "app-automations") {
-  addInboxTab(taskId, kind);
-  showAllInTab(taskId, kind, false);
+/** Opens the change history beside a task: on one change where `seq` names it, else on the list, narrowed to `kind` where it is given. */
+export function openInboxChanges(taskId: string, seq?: number, kind?: ChangeHistoryKind) {
+  updateTabPlace(CHANGES_TAB, seq !== undefined ? { seq } : { seq, kind, target: undefined, day: undefined, q: undefined });
+  addInboxTab(taskId, "app-changes");
 }
 
 /** Opens a group of the change history beside a task, on one of its changes where `seq` names it. */

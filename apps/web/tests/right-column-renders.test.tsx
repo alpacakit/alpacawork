@@ -15,7 +15,7 @@ import { overviewLayout } from "../src/features/inbox/overview-layout";
 import { openInboxPage, useInboxStore } from "../src/features/inbox/state";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { useViewStore } from "../src/state/view-store";
-import { automation, listOf, run as automationRun, seedAutomations } from "./automation-fixture";
+import { automation, listOf, run as automationRun, seedAllRuns, seedAutomations } from "./automation-fixture";
 import { baselines, dto, indexOf, noFigures, run, screenData, seedHistory, seedViews, tree } from "./fixtures";
 
 let familyTreeRenders = 0;
@@ -107,10 +107,7 @@ test("right column skips full redraws on Run activity ticks and center tab switc
     dataForSeed,
     listOf([automation({ id: "auto-1", name: "Nightly sync" })]),
   );
-  queryClient.setQueryData(
-    ["automation-task-runs", initialIndex.root, "T1", initialIndex.automationsVersion],
-    [automationRun(1, { automationId: "auto-1", state: "done" })],
-  );
+  seedAllRuns(dataForSeed, "limit=50", [automationRun(1, { automationId: "auto-1", state: "done" })]);
 
   useViewStore.setState((state) => ({
     selected: "T1",
@@ -208,10 +205,10 @@ test("a card can be added to a task that has nothing for it", () => {
       </WorkspaceContext>
     </QueryClientProvider>,
   );
-  const card = () => container.querySelector('[data-inbox-widget="automations"]');
+  const card = () => container.querySelector('[data-inbox-widget="artifacts"]');
   expect(card()).toBeNull();
   fireEvent.click(container.querySelector("[data-overview-choose]")!);
-  const choice = document.querySelector('[data-overview-choice="automations"]')!;
+  const choice = document.querySelector('[data-overview-choice="artifacts"]')!;
   fireEvent.click(choice);
   expect(card()).not.toBeNull();
   fireEvent.click(choice);
@@ -249,9 +246,9 @@ test("switching tasks keeps the rail's icons in place without the figures of the
   await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
   expect(rail()).toHaveLength(icons);
 
-  // A Task that cannot be read is no longer on its way: nothing of the Task left stays, only what is here of its own (its figures).
+  // A Task that cannot be read is no longer on its way: nothing of the Task left stays, only its own figures and the cards of the whole app.
   refuse(new Response(JSON.stringify({ error: { code: "forbidden", message: "no" } }), { status: 403, headers: { "content-type": "application/json" } }));
-  await vi.waitFor(() => expect(rail().map((icon) => icon.querySelector("[data-icon]")?.getAttribute("data-icon"))).toEqual(["activity"]));
+  await vi.waitFor(() => expect(rail().map((icon) => icon.querySelector("[data-icon]")?.getAttribute("data-icon"))).toEqual(["play", "changes", "activity"]));
   vi.restoreAllMocks();
 });
 

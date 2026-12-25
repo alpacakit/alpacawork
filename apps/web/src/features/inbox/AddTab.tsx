@@ -4,8 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { MENU_GROUP, menuRow } from "@/components/ui/menu-rows";
 import { Popup } from "@/components/ui/popup";
-import { useTaskAutomations } from "@/features/automations/data";
-import { useChangeGroups, useTaskChangeSummary } from "@/features/change-history/data";
+import { useChangeGroups } from "@/features/change-history/data";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { useDeskTabs } from "./desk-tabs";
@@ -45,13 +44,7 @@ function AddTabRows({ task, at, onDone }: { task: string; at?: Slot; onDone: () 
   const isOpen = (tab: AddedRow) => tab.kind === "app-group" ? open?.some(each => each.kind === "app-group" && each.group === tab.group) : shown.has(tab.kind);
   const describe = useTabPresentation(task, undefined, [], []);
   const { detail } = useOpenTaskCore();
-  const changes = useTaskChangeSummary(task).data?.lines, automations = useTaskAutomations(task).rows?.length;
-  const ofTask = (count: number | undefined) => count === undefined ? "" : t("inbox.tabs.taskCount", { count });
-  const amounts: Partial<Record<string, string>> = {
-    files: detail && t("inbox.tabs.count", { count: detail.deliverableCount }),
-    "app-changes": ofTask(changes),
-    "app-automations": ofTask(automations),
-  };
+  const amounts: Partial<Record<string, string>> = { files: detail && t("inbox.tabs.count", { count: detail.deliverableCount }) };
   const sections: [name: string, rows: AddedRow[]][] = [
     [t("inbox.tabs.scope.task"), ADDED_TABS.task.map(kind => ({ kind }))],
     [t("inbox.tabs.wholeApp"), [...ADDED_TABS.app.map(kind => ({ kind })), ...changeGroups.map(({ id }) => ({ kind: "app-group" as const, group: id }))]],

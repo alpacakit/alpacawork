@@ -15,7 +15,7 @@ import { AutomationAttentionRows } from "../src/features/automations/AttentionRo
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
 import { approvalChoices, shortenProjectName } from "../src/features/automations/approval-data";
 import { dayCounts } from "../src/features/automations/words";
-import { automation, listOf, run, seedAutomations, seedOne, serverPreview, serverRun, serverCandidate, version } from "./automation-fixture";
+import { automation, listOf, run, seedAllRuns, seedAutomations, seedOne, serverPreview, serverRun, serverCandidate, version } from "./automation-fixture";
 import { screenData, TestWorkspace, tree } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
@@ -1077,7 +1077,7 @@ test("all-runs desktop view renders each run with automation metadata, summary, 
   const data = screenData();
   const sampleRun = run(1, { automationId: fine.id, state: "done", summary: "Completed morning digest" });
   seedAutomations(data, listOf([fine]), { [fine.id]: [sampleRun] });
-  queryClient.setQueryData(["automation-runs", data.info.root, "all", null, null, data.info.automationsVersion, ""], [sampleRun]);
+  seedAllRuns(data, "limit=50", [sampleRun]);
   useViewStore.getState().showAutomations({ tab: "runs" });
   render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "runs" }} /></TestWorkspace>);
 
@@ -1193,23 +1193,24 @@ test("a result listed in the automations tab opens itself: its run over the hist
 test("an automation's changes open what they are about, never the automation already shown, and are read again as it moves", async () => {
   const data = screenData();
   seedAutomations(data, listOf([fine, draft]));
-  const entry = (seq: number, id: string) => ({ seq, at: "2026-11-27T00:00:00.000Z", target: { kind: "automation", id }, project: "P1",
-    title: id, action: "updated", actor: "user", task: null, taskTitle: null, minor: false });
+  const entry = (seq: number, id: string) => ({ seq, at: Date.parse("2026-11-27T00:00:00.000Z"), target: { kind: "automation", id }, project: "P1",
+    title: id, action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: false, check: null, reason: null });
   const lists: string[] = [];
   vi.spyOn(api, "request").mockImplementation(async path => {
     if (path.startsWith("change-history/summary")) return { lines: 2, git: 0, latest: [] };
     if (path.startsWith("change-history?")) { lists.push(path); return { entries: [entry(2, draft.id), entry(1, fine.id)], nextBefore: null }; }
     const seq = Number(path.split("/")[1]);
-    return { ...entry(seq, seq === 2 ? draft.id : fine.id), changes: [], canUndo: false, canRestorePoint: false };
+    return { entry: entry(seq, seq === 2 ? draft.id : fine.id), changes: [], canUndo: false, canRestorePoint: false };
   });
   const shown = (on: typeof data) => <TestWorkspace data={on}><AutomationWindow id={fine.id} mode="embedded" inTab /></TestWorkspace>;
   const view = render(shown(data));
   fireEvent.click(document.querySelector('[data-automation-pane="changes"]')!);
-  await waitFor(() => expect(document.querySelector('[data-change-row-toggle="1"]')).not.toBeNull());
-  fireEvent.click(document.querySelector('[data-change-row-toggle="1"]')!);
+  await waitFor(() => expect(document.querySelector('[data-change-line="1"]')).not.toBeNull());
+  fireEvent.click(document.querySelector('[data-change-line="1"]')!);
   await waitFor(() => expect(document.querySelector('[data-change-detail="1"]')).not.toBeNull());
   expect(document.querySelector('[data-change-open-target="1"]')).toBeNull();
-  fireEvent.click(document.querySelector('[data-change-row-toggle="2"]')!);
+  fireEvent.click(document.querySelector("[data-detail-back]")!);
+  fireEvent.click(document.querySelector('[data-change-line="2"]')!);
   await waitFor(() => expect(document.querySelector('[data-change-open-target="2"]')).not.toBeNull());
   fireEvent.click(document.querySelector('[data-change-open-target="2"]')!);
   expect(useViewStore.getState().changes?.view).toContain(draft.id);

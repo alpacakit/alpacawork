@@ -31,13 +31,10 @@ export const changeGroupSchema = z.object({
     large: z.boolean(),
   })),
   widget: z.boolean(),
-  /** Up to when its changes were seen. */
-  seenAt: z.number().int(),
 });
 export type ChangeGroup = z.infer<typeof changeGroupSchema>;
 
 export const changeGroupsSchema = z.object({ groups: z.array(changeGroupSchema) });
-export const changeGroupSeenSchema = z.strictObject({ at: z.number().int().nonnegative() });
 
 /** The event of /api/events that says the change history has something new. */
 export const CHANGES_EVENT = 'changes';

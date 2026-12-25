@@ -647,7 +647,8 @@
         "openCheck": "Abrir detalhes de {{id}}"
       },
       "taskOnly": "Só esta tarefa",
-      "taskOnlyBadge": "Só para esta tarefa"
+      "taskOnlyBadge": "Só para esta tarefa",
+      "back": "Todas as verificações"
     },
     "close": "Fechar",
     "columns": {

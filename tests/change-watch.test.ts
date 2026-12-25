@@ -11,7 +11,7 @@ import { changeGroupsSchema, historyFilesSchema, historyListSchema, type ChangeG
 import { startChangeWatch } from '@alpacawork/backend/test-dist/changes/job.js';
 import { ChangeWatcher } from '@alpacawork/backend/test-dist/changes/watcher.js';
 import { createGroup, deleteGroup, readGroupDefinitions } from '@alpacawork/backend/test-dist/control/change-groups.js';
-import { listChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
+import { listChangeHistory, readChanges } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { entryFiles, readEntryFiles } from '@alpacawork/backend/test-dist/changes/entry-files.js';
 import { describePath, holdsSecret, secretText, isUnwatchable } from '@alpacawork/backend/test-dist/changes/places.js';
 import { readWatchedState, recordFileChanges, unresolvedReferences } from '@alpacawork/backend/test-dist/control/file-changes.js';
@@ -45,7 +45,7 @@ function folders(t: TestContext) {
 function watched(t: TestContext) {
   const at = folders(t), store = new ControlStore(at.root);
   t.after(() => store.close());
-  const group = store.write(db => createGroup(db, { name: 'Tests', paths: [join(at.repo, 'tests')] }, Date.now()));
+  const group = store.write(db => createGroup(db, { name: 'Tests', paths: [join(at.repo, 'tests')] }));
   const open = () => new ChangeWatcher({ root: at.root, home: at.home,
     setup: () => ({ groups: store.read(readGroupDefinitions), projects: [] }), state: store.read(readWatchedState),
     unresolved: () => store.read(unresolvedReferences),
@@ -55,7 +55,8 @@ function watched(t: TestContext) {
   const rows = (id?: number): HistoryEntry[] =>
     store.read(db => listChangeHistory(db, id === undefined ? {} : { group: id }, held => held.paths)).entries;
   return { ...at, group, rows, look: () => watcher.sweep(),
-    addGroup: (paths: string[]) => store.write(db => createGroup(db, { name: 'More', paths }, Date.now())),
+    addGroup: (paths: string[]) => store.write(db => createGroup(db, { name: 'More', paths })),
+    read: ({ seq, at }: HistoryEntry) => store.write(db => readChanges(db, { entries: [{ seq, at }] }, () => [])),
     removeGroup: (id: number) => store.write(db => deleteGroup(db, id)),
     files: (entry: HistoryEntry) => readEntryFiles(store.read(db => entryFiles(db, entry, null))),
     contents: () => Number(store.read(db => db.prepare('SELECT count(*) AS total FROM change_contents').get())!.total),
@@ -65,7 +66,7 @@ function watched(t: TestContext) {
 }
 
 test('a file outside Git has one row a day, which goes when the file holds again what it held', async t => {
-  const { look, rows, write, home } = watched(t);
+  const { look, rows, write, home, read } = watched(t);
   await look();
   assert.deepEqual(rows(), [], 'what was there when watching began is no change');
   const skill = 'home/.claude/skills/release/SKILL.md';
@@ -75,6 +76,12 @@ test('a file outside Git has one row a day, which goes when the file holds again
   await look();
   assert.deepEqual(rows().map(({ target, action, files, actor }) => ({ target, action, files, actor })),
     [{ target: { kind: 'skill', id: join(home, '.claude/skills/release') }, action: 'updated', files: 1, actor: null }]);
+  // Read, the row is new again once its files change again.
+  read(rows()[0]!);
+  assert.equal(rows()[0]!.unread, false);
+  write(skill, 'one\ntwo\nthree\nfour\n');
+  await look();
+  assert.equal(rows()[0]!.unread, true);
   write(skill, 'one\n');
   await look();
   assert.deepEqual(rows(), []);

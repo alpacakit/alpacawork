@@ -895,8 +895,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
     readJson: request => body(request, 64 * 1024),
     home: options.changeWatch?.home ?? platform.user.home(),
     opened: () => changeWatch?.opened(),
-    regrouped: watched => {
-      if (!watched) { tellChanges('groups'); return; }
+    readSome: () => tellChanges('entries'),
+    regrouped: () => {
       changeWatch?.regrouped();
       tellChanges('groups');
       publishChanges(true);

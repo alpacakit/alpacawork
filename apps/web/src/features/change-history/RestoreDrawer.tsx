@@ -27,7 +27,7 @@ import {
   targetOpenIcon,
 } from "./format";
 import { isRestoreConflict, linesAcrossDays } from "./grouping";
-import { GitRefName } from "./TimelineRow";
+import { GitRefName } from "./LineRow";
 
 type PlanItem = HistoryRestorePlan["items"][number];
 

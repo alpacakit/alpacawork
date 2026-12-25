@@ -9,7 +9,7 @@ import { RunStore } from '@alpacawork/runs';
 import { PROBLEM_CODE } from '@alpacawork/core';
 import { historyRestoreApplySchema } from '@alpacawork/contract';
 import {
-  applyChangeRestore, listChangeHistory, planChangeRestore, readChangeHistory, summarizeChangeHistory,
+  applyChangeRestore, listChangeHistory, planChangeRestore, readChangeHistory, readChanges, summarizeChangeHistory,
 } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { writeCatalog, getCheck } from '@alpacawork/backend/test-dist/control/check-catalog.js';
@@ -146,6 +146,33 @@ test('the changes of a task are those its agents and those of the tasks below it
   assert.deepEqual(of(child.id), [made[1]]);
 });
 
+test('a change is unread until it is read, unless the reader asked for it', async t => {
+  const flow = await taskFlow(t);
+  const store = new ControlStore(flow.root);
+  t.after(() => store.close());
+  const { placementId } = await flow.task('Working task');
+  const write = (text: string, actor: Parameters<typeof writePolicyText>[3]['actor']) =>
+    store.write(db => writePolicyText(db, flow.project, text, { actor })!);
+  const byAgent = { kind: 'placement', placementId } as const;
+  const first = write('One', byAgent);
+  write('Two', human);
+  const second = write('Three', byAgent), third = write('Four', byAgent);
+  const unread = () => store.read(db => listChangeHistory(db, { project: flow.project, unread: true })).entries;
+  assert.deepEqual(unread().map(entry => entry.seq), [third, second, first]);
+
+  const { seq, at } = unread()[1]!;
+  store.write(db => readChanges(db, { entries: [{ seq, at: at - 1 }] }, () => []));
+  assert.equal(unread().length, 3, 'it changed after what was read');
+  store.write(db => readChanges(db, { entries: [{ seq, at }] }, () => []));
+  assert.deepEqual(unread().map(entry => entry.seq), [third, first]);
+  const readUpTo = (through: number) => store.write(db => readChanges(db, { list: { project: flow.project }, through }, () => []));
+  const [newest, oldest] = unread().map(entry => entry.at);
+  readUpTo(oldest! - 1);
+  assert.equal(unread().length, 2);
+  readUpTo(newest!);
+  assert.deepEqual(unread(), []);
+});
+
 test('the changes behind an automation are those of the tasks it created, by run', async t => {
   const flow = await taskFlow(t);
   const store = new ControlStore(flow.root);
@@ -171,7 +198,7 @@ test('the changes behind an automation are those of the tasks it created, by run
   assert.deepEqual(of(), [c, b, a]);
   assert.deepEqual(of(1), [b, a]);
   const summary = store.read(db => summarizeChangeHistory(db, { madeBy: automation.id, madeByRun: 1, timeZone: 'UTC' }));
-  assert.deepEqual([summary.lines, summary.latest.map(entry => entry.seq)], [2, [b, a]]);
+  assert.deepEqual([summary.lines, summary.settings, summary.latest.map(entry => entry.seq)], [2, 2, [b, a]]);
   assert.equal(store.read(db => summarizeChangeHistory(db, { madeBy: automation.id, madeByRun: 3, timeZone: 'UTC' })).lines, 0);
 });
 
@@ -204,6 +231,8 @@ test('check definitions keep their version chain across edits, undo, and restore
   assert.equal(list.entries.length, 3);
   const updated = list.entries[0]!;
   assert.equal(updated.action, 'updated');
+  // A list says which parts of a check changed without their texts.
+  assert.deepEqual(updated.check, { path: 'Quality', fields: ['pass', 'how'] });
   const detail = store.read(db => readChangeHistory(db, updated.seq, () => true));
   assert.equal(detail.entry.title, 'Mobile layout stays usable');
   const pass = detail.changes.find(change => change.label === 'pass');

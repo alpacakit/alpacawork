@@ -5,7 +5,7 @@ import type { DatabaseSync, SQLOutputValue, StatementSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import {
   gitLineKey, gitTargetKey, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema,
-  type ChangeHistoryKind, type ChangeHistoryScope, type HistoryDetail, type HistoryEntry, type HistoryGit, type HistoryList, type HistoryListInput,
+  type ChangeHistoryKind, type ChangeHistoryScope, type HistoryDetail, type HistoryEntry, type HistoryGit, type HistoryList, type HistoryListInput, type HistoryReadInput,
   type HistorySummary, type HistorySummaryInput, type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
 } from '@alpacawork/contract';
 import {
@@ -30,10 +30,10 @@ type Row = Record<string, SQLOutputValue>;
 type HistoryAction = HistoryEntry['action'];
 type PlanItem = HistoryRestorePlan['items'][number];
 
-/** The recorded rows, each with its task's present title. */
-const ENTRIES = '(SELECT c.*,(SELECT t.title FROM tasks t WHERE t.external_id=c.task) AS task_title FROM change_history c)';
+/** The recorded rows, each with its task's present title and whether the reader has yet to open it. */
+const ENTRIES = '(SELECT c.*,(SELECT t.title FROM tasks t WHERE t.external_id=c.task) AS task_title,EXISTS(SELECT 1 FROM change_unread u WHERE u.seq=c.seq) AS unread FROM change_history c)';
 
-const mapEntry = (row: Row): HistoryEntry => ({
+const mapEntry = (db: DatabaseSync, row: Row): HistoryEntry => ({
   seq: Number(row.seq),
   at: Number(row.at),
   target: { kind: String(row.kind) as ChangeHistoryKind, id: String(row.target_id) },
@@ -44,6 +44,8 @@ const mapEntry = (row: Row): HistoryEntry => ({
   task: row.task === null || row.task === undefined ? null : String(row.task),
   taskTitle: typeof row.task_title === 'string' ? row.task_title : null,
   minor: Number(row.minor) === 1,
+  unread: Number(row.unread) === 1,
+  check: row.kind === 'check' ? checkGlance(db, row) : null,
   workCopy: row.work_copy === null || row.work_copy === undefined ? null : String(row.work_copy),
   files: null, fileNames: [], reason: null,
 });
@@ -142,7 +144,7 @@ function reasonStart(db: DatabaseSync, reasonId: SQLOutputValue | undefined, can
 
 const whereClause = (where: readonly string[]) => where.length ? 'WHERE ' + where.join(' AND ') : '';
 
-const ENTRY_COLUMNS = 'seq,at,kind,target_id,project,title,action,actor,task,task_title,minor,work_copy,reason_id';
+const ENTRY_COLUMNS = 'seq,at,kind,target_id,project,title,action,actor,task,task_title,minor,unread,work_copy,reason_id,before_check_seq,after_check_seq';
 
 /** How many of the latest changes a summary names. */
 const SUMMARY_LATEST = 3;
@@ -161,7 +163,7 @@ export function summarizeChangeHistory(db: DatabaseSync, input: HistorySummaryIn
   const git = new Set(refs.map(row => gitTargetKey(String(row.target_id)))).size;
   const latest = db.prepare(`SELECT ${ENTRY_COLUMNS} FROM ${ENTRIES} h ${whereClause([...where, "kind<>'git'"])}
     ORDER BY at DESC,seq DESC LIMIT ?`).all(...params, SUMMARY_LATEST);
-  return { lines: settings + gitLines, git, latest: latest.map(mapEntry) };
+  return { lines: settings + gitLines, settings, git, latest: latest.map(row => mapEntry(db, row)) };
 }
 
 export function listChangeHistory(db: DatabaseSync, input: HistoryListInput, placesOf: GroupPlaces = () => [],
@@ -181,6 +183,7 @@ export function listChangeHistory(db: DatabaseSync, input: HistoryListInput, pla
       params.push(query, query, query, query);
     }
   }
+  if (parsed.unread) where.push('seq IN (SELECT seq FROM change_unread)');
   if (parsed.from !== undefined) { where.push('at>=?'); params.push(parsed.from); }
   if (parsed.to !== undefined) { where.push('at<?'); params.push(parsed.to); }
   if (parsed.before !== undefined) {
@@ -192,9 +195,21 @@ export function listChangeHistory(db: DatabaseSync, input: HistoryListInput, pla
   const rows = db.prepare(sql).all(...params, parsed.limit + 1);
   const hasMore = rows.length > parsed.limit;
   const entries = (hasMore ? rows.slice(0, parsed.limit) : rows)
-    .map(row => ({ ...mapEntry(row), reason: inside && reasonStart(db, row.reason_id, canRead) }));
+    .map(row => ({ ...mapEntry(db, row), reason: inside && reasonStart(db, row.reason_id, canRead) }));
   const last = entries.at(-1);
   return { entries: withFiles(db, entries, inside), nextBefore: hasMore ? `${last!.at}:${last!.seq}` : null };
+}
+
+/** Marks what the reader has read. An entry that changed after they read it stays unread. */
+export function readChanges(db: DatabaseSync, input: HistoryReadInput, placesOf: GroupPlaces): void {
+  if ('entries' in input) {
+    const read = db.prepare('DELETE FROM change_unread WHERE seq=(SELECT seq FROM change_history WHERE seq=? AND at<=?)');
+    for (const { seq, at } of input.entries) read.run(seq, at);
+    return;
+  }
+  const { where, params } = historyScope(db, input.list, placesOf);
+  db.prepare(`DELETE FROM change_unread WHERE seq IN (SELECT seq FROM change_history h
+    ${whereClause([...where, 'seq IN (SELECT seq FROM change_unread)', 'at<=?'])})`).run(...params, input.through);
 }
 
 function checkFieldsChanges(before: CheckFields | null, after: CheckFields | null): HistoryValue[] {
@@ -290,7 +305,7 @@ function historyReasonDetails(db: DatabaseSync, row: Row, canRead: CanReadHistor
   if (reasonId === null) return { reason };
   const relatedEntries = db.prepare(`SELECT h.* FROM ${ENTRIES} h JOIN change_reasons r ON r.id=h.reason_id
       WHERE r.operation_id=(SELECT operation_id FROM change_reasons WHERE id=?) AND h.seq<>? ORDER BY h.seq DESC`)
-    .all(reasonId, Number(row.seq)).map(mapEntry)
+    .all(reasonId, Number(row.seq)).map(related => mapEntry(db, related))
     .filter(entry => canRead({ kind: entry.target.kind, targetId: entry.target.id, project: entry.project }));
   return { reason, ...(relatedEntries.length ? { relatedEntries } : {}) };
 }
@@ -321,6 +336,24 @@ function modelChanges(db: DatabaseSync, row: Row, key: ModelRuleKey): HistoryVal
     const right = modelVersionText(after?.[field]);
     return left === right ? [] : [{ label, before: left, after: right }];
   });
+}
+
+/** A folder of the catalog is recorded by its path; a check by its ID. */
+const isFolder = (target: string) => target.startsWith('/');
+
+function checkChanges(db: DatabaseSync, row: Row): { path: string; changes: HistoryValue[] } {
+  const id = String(row.target_id), scope = checkOwner(db, id), afterSeq = versionIdValue(row.after_check_seq);
+  if (!scope || afterSeq === null) throw new Error(`Check history is missing its registration: ${Number(row.seq)}`);
+  const before = row.before_check_seq === null ? null : checkFieldsAt(db, scope, id, afterSeq - 1);
+  const after = checkFieldsAt(db, scope, id, afterSeq);
+  return { path: (after ?? before)?.path ?? '', changes: checkFieldsChanges(before, after) };
+}
+
+/** What a list says of a change to a check without its texts. */
+function checkGlance(db: DatabaseSync, row: Row): HistoryEntry['check'] {
+  const id = String(row.target_id);
+  const { path, changes } = isFolder(id) ? { path: id.slice(1), changes: folderChanges(db, row) } : checkChanges(db, row);
+  return { path, fields: changes.map(change => change.label) };
 }
 
 function folderChanges(db: DatabaseSync, row: Row): HistoryValue[] {
@@ -389,7 +422,7 @@ export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanRea
 
 /** One entry its reader may read. */
 export function readHistoryEntry(db: DatabaseSync, seq: number, canRead: CanReadHistory): HistoryEntry {
-  const entry = mapEntry(historyRow(db, seq));
+  const entry = mapEntry(db, historyRow(db, seq));
   if (!canRead({ kind: entry.target.kind, targetId: entry.target.id, project: entry.project }))
     throw new Problem(PROBLEM_CODE.notFound, 'Change history entry does not exist', { seq }, { reason: { kind: 'change_history_entry_does_not_exist' } });
   return entry;
@@ -415,18 +448,13 @@ function entryChanges(db: DatabaseSync, row: Row, entry: HistoryEntry): HistoryV
     const current = readBundleAutomation(db, entry.target.id);
     return automationChanges(db, current.uuid, automationVersionLabels(db, current.uuid), before, after, true);
   }
-  if (entry.target.id.startsWith('/')) return folderChanges(db, row);
-  const scope = checkOwner(db, entry.target.id);
-  const afterSeq = versionIdValue(row.after_check_seq);
-  if (!scope || afterSeq === null) throw new Error(`Check history is missing its registration: ${entry.seq}`);
-  const before = row.before_check_seq === null ? null : checkFieldsAt(db, scope, entry.target.id, afterSeq - 1);
-  return checkFieldsChanges(before, checkFieldsAt(db, scope, entry.target.id, afterSeq));
+  return isFolder(entry.target.id) ? folderChanges(db, row) : checkChanges(db, row).changes;
 }
 
 /** What the entry `seq` changed, without planning how to restore it. The caller has checked that its reader may read it. */
 export function readHistoryChanges(db: DatabaseSync, seq: number): HistoryValue[] {
   const row = historyRow(db, seq);
-  return entryChanges(db, row, mapEntry(row));
+  return entryChanges(db, row, mapEntry(db, row));
 }
 
 // ---------------------------------------------------------------------------
@@ -540,7 +568,7 @@ function planTargets(db: DatabaseSync, mode: 'undo' | 'point', targets: readonly
   const catalog = checkRestoreCatalog(db);
   const items: Planned[] = [];
   for (const { row, version, side, latestSeq } of targets) {
-    const entry = mapEntry(row);
+    const entry = mapEntry(db, row);
     let planned: Planned | null = null;
     if (entry.target.kind === 'check') {
       const check = checks.get(entry.target.id);
@@ -559,7 +587,7 @@ function planTargets(db: DatabaseSync, mode: 'undo' | 'point', targets: readonly
 
 function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'point' }): ComputedPlan {
   const boundary = historyRow(db, request.seq);
-  const boundaryEntry = mapEntry(boundary);
+  const boundaryEntry = mapEntry(db, boundary);
   if (request.mode === 'undo') {
     if (boundaryEntry.target.kind === 'git') {
       return { request, items: [], git: [boundaryEntry] };
@@ -574,7 +602,7 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
     const latestSeq = latest ? Number(latest.seq) : boundaryEntry.seq;
     const items = planTargets(db, 'undo', [{ row: boundary, version: boundary, side: 'before', latestSeq }]);
     const related = boundaryEntry.task === null ? [] : db.prepare(`SELECT * FROM ${ENTRIES}
-      WHERE kind='git' AND action<>'uncommitted' AND task=? ORDER BY seq DESC`).all(boundaryEntry.task).map(mapEntry);
+      WHERE kind='git' AND action<>'uncommitted' AND task=? ORDER BY seq DESC`).all(boundaryEntry.task).map(row => mapEntry(db, row));
     return { request, items, git: related };
   }
 
@@ -614,7 +642,7 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
   const items = planTargets(db, 'point', targets);
   const gitRows = db.prepare(`SELECT * FROM ${ENTRIES} WHERE project IS ? AND kind='git' AND action<>'uncommitted' AND (at,seq)>(?,?)
     ORDER BY at DESC,seq DESC`).all(boundaryEntry.project, ...position);
-  return { request, items, git: gitRows.map(mapEntry) };
+  return { request, items, git: gitRows.map(row => mapEntry(db, row)) };
 }
 
 function stableStringify(value: unknown): string {

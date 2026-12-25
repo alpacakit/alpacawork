@@ -39,7 +39,7 @@ import { TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { HomeTaskList } from "@/features/inbox/HomeTaskList";
 import { ListPager } from "@/features/reader/ReaderHeader";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
-import { automation, listOf, run as automationRun, seedAutomations, version } from "./automation-fixture";
+import { automation, listOf, run as automationRun, seedAllRuns, seedAutomations, version } from "./automation-fixture";
 import { useFocusedRun } from "../src/features/automations/open";
 import { Workbench } from "../src/features/shell/Workbench";
 import { dto, historyFixture, homeFixture, narrowScreen, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
@@ -93,8 +93,6 @@ function baseFacts(overrides: Partial<WidgetFacts> = {}): WidgetFacts {
     lists: null,
     checklist: undefined,
     deliverables: [],
-    automationRuns: undefined,
-    automationNames: new Map(),
     hasStats: false,
     ...overrides,
   };
@@ -185,41 +183,15 @@ test("a folded card names what needs attention first, two at most, or its newest
   const dropped = deliverable("D3", "2026-12-02T00:00:00Z", { verdict_summary: { ok: 0, ng: 1 }, dropped_at: "2026-12-02T01:00:00Z" });
   expect(named(gistOf({ deliverableEntities: [newest, sentBack, dropped] }, "artifacts"))).toEqual(["D1"]);
   expect(named(gistOf({ deliverableEntities: [newest, dropped] }, "artifacts"))).toEqual(["D2 quiet"]);
-
-  // Automations: a failed run is named before the latest one, and each run is one mark, oldest first.
-  const runs = [
-    automationRun(1, { at: "2026-12-01T00:00:00Z" }),
-    automationRun(2, { at: "2026-12-02T00:00:00Z", state: "failed" }),
-    automationRun(3, { at: "2026-12-03T00:00:00Z" }),
-  ];
-  const failedOnce = gistOf({ automationRuns: runs }, "automations");
-  expect(named(failedOnce)).toEqual(["A2:2"]);
-  expect(failedOnce.marks?.map((mark) => mark.failed)).toEqual([false, true, false]);
-  const calm = gistOf({ automationRuns: [runs[0]!] }, "automations");
-  expect(named(calm)).toEqual(["A2:1 quiet"]);
-  expect(calm.marks).toBeUndefined();
 });
 
-test("a computer's card names three records at most, the ones that need attention first, and only the checks keep the others behind them", () => {
+test("a computer's card names three records at most, the ones that need attention first, the others behind them", () => {
   const summaryOf = (facts: Partial<WidgetFacts>, key: string) => {
     const { lines, rest } = widgetsOf(baseFacts(facts)).find((w) => w.key === key)!.summary;
     return [lines, rest].map((part) => part.map(({ item }) => item.key));
   };
   const checklist = checklistView(["ok", "unchecked", "ng", "unchecked", "ng"]);
   expect(summaryOf({ checklist, hasTurns: true }, "checklist")).toEqual([["c3", "c5", "c2"], ["c4", "c1"]]);
-  // Each automation once, by its latest run.
-  const automationRuns = [
-    automationRun(1, { automationId: "A1", at: "2026-12-01T00:00:00Z", state: "failed" }),
-    automationRun(2, { automationId: "A1", at: "2026-12-02T00:00:00Z" }),
-    automationRun(5, { automationId: "A2", at: "2026-12-01T00:00:00Z" }),
-    automationRun(6, { automationId: "A3", at: "2026-11-30T00:00:00Z" }),
-    automationRun(7, { automationId: "A4", at: "2026-11-29T00:00:00Z" }),
-  ];
-  // The tab lists them all, so the card does not hold the fourth.
-  expect(summaryOf({ automationRuns }, "automations")).toEqual([["A1:2", "A2:5", "A3:6"], []]);
-  // Settings changes never push out the line that counts the commits.
-  const latest = [3, 2, 1].map((seq) => ({ seq })) as unknown as NonNullable<WidgetFacts["changes"]>["latest"];
-  expect(summaryOf({ changes: { lines: 5, git: 2, latest } }, "changes")).toEqual([["change:3", "change:2", "changes-git"], []]);
 });
 
 test("the folded task tree draws its children as one bar and names the ones that need attention, failed first", () => {
@@ -528,8 +500,7 @@ test.each(["automations", "changes"] as const)("a task over %s opens automation 
   const taskEvent = { ...base, facts: { ...base.facts, when: { event: "task.message" as const, where: {}, textKey: "trigger.message", filter: null } } };
   const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Task with automation runs" })] }));
   seedAutomations(data, listOf([automation({ id: "A1", name: "Rule checker", latest: taskEvent, live: taskEvent })]));
-  queryClient.setQueryData(["automation-task-runs", data.info.root, "T1", data.info.automationsVersion],
-    [automationRun(7, { automationId: "A1", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "Synthetic failure" })]);
+  seedAllRuns(data, "limit=50", [automationRun(7, { automationId: "A1", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "Synthetic failure" })]);
   useViewStore.setState({ navigationReady: true });
   history.replaceState(null, "", `/?face=${face}&agent=1`);
   const view = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
@@ -544,12 +515,13 @@ test.each(["automations", "changes"] as const)("a task over %s opens automation 
       expect(view.container.querySelector('[data-desk-slot] [data-desk-tab="task-overview"]')).toBeTruthy();
       const found = view.container.querySelector("[data-desk-slot] [data-widget-right] [data-inbox-widget='automations']");
       expect(found?.textContent).toContain("Rule checker");
-      expect(found?.textContent).toContain("Failed");
-      return found!;
+      const row = found?.querySelector('[data-automation-run="A1:7"]');
+      expect(row?.querySelector('[aria-label="Failed"]')).toBeTruthy();
+      return row!;
     });
     expect(useViewStore.getState().reader.pane).toBe("task");
     expect(useViewStore.getState().reader.summary).toBe(true);
-    fireEvent.click(widget.querySelector("[data-inbox-scan-row]")!);
+    fireEvent.click(widget.querySelector("button")!);
     expect(useViewStore.getState().automation).toEqual({ id: "A1", pane: "log" });
     expect(useFocusedRun.getState()).toEqual({ id: "A1", number: 7 });
     await waitFor(() => expect(view.container.querySelector('[data-desk-tab="automation-preview"]')?.textContent).toContain("Rule checker"));

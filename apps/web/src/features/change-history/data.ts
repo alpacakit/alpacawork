@@ -12,17 +12,20 @@ import {
   type ChangeHistoryScope,
   type HistoryEntry,
   type HistoryList,
+  type HistoryReadInput,
   type HistoryRestoreApply,
   type HistoryRestoreInput,
   type HistorySummary,
 } from "@alpacawork/contract";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { z } from "zod";
 import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
-import { useHeldHistoryMarks, useProjects, useWorkspaceInfo } from "@/data/queries";
+import { useHeldHistoryMarks, useProjects, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { api, changeGroupsKey, changeHistoryKey } from "@/data/resources";
 import { useKeptUp } from "@/data/turns";
+import { isAgentView } from "@/lib/agent-view";
 import { dayFilterBounds } from "./place";
 
 /** The most the server gives at once: one task can record dozens of references in a day. */
@@ -38,6 +41,8 @@ export type ChangeHistoryQueryFilters = ChangeHistoryScope & {
   day?: string;
 };
 
+type ListPage = { before?: string; nowMs?: number; unread?: boolean; limit?: number };
+
 function scopeParams(scope: ChangeHistoryScope): URLSearchParams {
   const params = new URLSearchParams();
   for (const key of CHANGE_HISTORY_SCOPE_KEYS) if (scope[key]) params.set(key, String(scope[key]));
@@ -52,8 +57,7 @@ export function useProjectNames(): ReadonlyMap<string, string> {
 
 export function changeHistoryListPath(
   filters: ChangeHistoryQueryFilters,
-  before?: string,
-  nowMs?: number,
+  { before, nowMs, unread, limit = CHANGE_HISTORY_PAGE_LIMIT }: ListPage = {},
 ): string {
   const params = scopeParams(filters);
   if (filters.project) params.set("project", filters.project);
@@ -63,7 +67,8 @@ export function changeHistoryListPath(
   if (from !== undefined) params.set("from", String(from));
   if (to !== undefined) params.set("to", String(to));
   if (before !== undefined) params.set("before", before);
-  params.set("limit", String(CHANGE_HISTORY_PAGE_LIMIT));
+  if (unread) params.set("unread", "true");
+  params.set("limit", String(limit));
   return `change-history?${params.toString()}`;
 }
 
@@ -92,7 +97,7 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version
     notifyOnChangeProps: ["data", "error", "isError", "isPending", "hasNextPage", "isFetchingNextPage", "isFetchNextPageError",
       ...(version === undefined ? [] : ["isFetching" as const])],
     queryFn: async ({ pageParam, signal }): Promise<HistoryList & { of?: string }> =>
-      ({ ...await api.request(changeHistoryListPath(filters, pageParam), historyListSchema, signal), of: version }),
+      ({ ...await api.request(changeHistoryListPath(filters, { before: pageParam }), historyListSchema, signal), of: version }),
   });
   useKeptUp(query, query.data?.pages[0]?.of, version, version !== undefined);
 
@@ -112,9 +117,50 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version
   return { ...query, entries };
 }
 
+/** Whether something the filters show from before `to` is still unread. */
+export function useUnreadBefore(filters: ChangeHistoryQueryFilters, to: number): boolean {
+  const root = useWorkspaceInfo((info) => info.root);
+  const path = `${changeHistoryListPath({ ...filters, day: undefined }, { unread: true, limit: 1 })}&to=${to}`;
+  return !!useQuery({
+    queryKey: [...changeHistoryKey, root, "unread", path] as const,
+    enabled: Boolean(root),
+    staleTime: 0,
+    queryFn: ({ signal }) => api.request(path, historyListSchema, signal),
+  }).data?.entries.length;
+}
+
+/** Marks changes as read. The server then tells every screen, which reads its lists again. */
+export function useReadChanges() {
+  return useMutation({
+    // Nothing the reader asked for fails with it: what stays unread is marked the next time it is opened.
+    meta: { errorToast: false },
+    mutationFn: (input: HistoryReadInput) =>
+      api.request("change-history/read", z.unknown(), undefined, input, crypto.randomUUID(), workspaceWriteBasis()),
+  });
+}
+
+/** An opened change is read, and stays so as it changes under the reader's eyes. An agent looking at the screen reads nothing. */
+export function useReadWhileOpen(entries: readonly HistoryEntry[]) {
+  const { mutate } = useReadChanges();
+  const off = useWriteDisabled() || isAgentView();
+  const visible = useSyncExternalStore(subscribeVisibility, () => !document.hidden);
+  const unread = JSON.stringify(entries.filter((entry) => entry.unread).slice(0, 500).map(({ seq, at }) => ({ seq, at })));
+  useEffect(() => {
+    if (!off && visible && unread !== "[]") mutate({ entries: JSON.parse(unread) as { seq: number; at: number }[] });
+  }, [off, visible, unread, mutate]);
+}
+
+const subscribeVisibility = (listener: () => void) => {
+  document.addEventListener("visibilitychange", listener);
+  return () => document.removeEventListener("visibilitychange", listener);
+};
+
+type SummaryScope = ChangeHistoryScope & { project?: string | null };
+
 /** The read behind a scope's summary: its path, and the key it is cached under. */
-export function changeHistorySummaryRead(root: string, scope: ChangeHistoryScope) {
+export function changeHistorySummaryRead(root: string, scope: SummaryScope) {
   const params = scopeParams(scope);
+  if (scope.project) params.set("project", scope.project);
   // The lines are counted by the calendar the list is drawn with.
   params.set("timeZone", Intl.DateTimeFormat().resolvedOptions().timeZone);
   const path = `change-history/summary?${params}`;
@@ -125,7 +171,7 @@ export function changeHistorySummaryRead(root: string, scope: ChangeHistoryScope
  * How many lines a scope's list has and the latest of its changes, for a way into it. `version` moves when the scope may
  * hold something new; what was read for it stays shown while it is read again.
  */
-export function useChangeHistorySummary(scope: ChangeHistoryScope, version: string | undefined, enabled = true) {
+export function useChangeHistorySummary(scope: SummaryScope, version: string | undefined, enabled = true) {
   const root = useWorkspaceInfo((info) => info.root);
   const { path, queryKey } = changeHistorySummaryRead(root, scope);
   const active = Boolean(root) && enabled && version !== undefined;
@@ -145,11 +191,6 @@ export function useChangeHistorySummary(scope: ChangeHistoryScope, version: stri
 export function useTaskChangeVersion(task: string) {
   const root = useWorkspaceInfo((info) => info.root);
   return useHeldHistoryMarks(root, task).history;
-}
-
-/** The summary of the changes a task and the tasks below it made. */
-export function useTaskChangeSummary(task: string, enabled = true) {
-  return useChangeHistorySummary({ taskTree: task }, useTaskChangeVersion(task), enabled);
 }
 
 /**
@@ -200,22 +241,19 @@ export function useChangeGroups(): ChangeGroup[] | undefined {
 type GroupChange =
   | { create: ChangeGroupInput }
   | { id: number; input: ChangeGroupInput }
-  | { remove: number }
-  | { seen: number; at: number };
+  | { remove: number };
 
-/** One change to the groups; the answer holds the groups as it left them. `quiet`: a failure is nothing the reader asked for. */
-export function useChangeGroupEdit(quiet = false) {
+/** One change to the groups; the answer holds the groups as it left them. */
+export function useChangeGroupEdit() {
   const client = useQueryClient();
   return useMutation({
     // One after another, as a list of paths is sent whole.
     scope: { id: "change-groups" },
-    meta: quiet ? { errorToast: false } : undefined,
     mutationFn: async (change: GroupChange) => {
       const basis = workspaceWriteBasis(), opId = crypto.randomUUID();
       const [path, body] = "create" in change ? ["change-groups", change.create] as const
         : "input" in change ? [`change-groups/${change.id}`, change.input] as const
-        : "remove" in change ? [`change-groups/${change.remove}/delete`, {}] as const
-        : [`change-groups/${change.seen}/seen`, { at: change.at }] as const;
+        : [`change-groups/${change.remove}/delete`, {}] as const;
       const answer = await api.request(path, changeGroupsSchema, undefined, body, opId, basis);
       client.setQueryData(groupsKey(basis.root), answer);
       return answer.groups;

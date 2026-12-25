@@ -2,16 +2,16 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Hono } from 'hono';
 import { z } from 'zod';
 import {
-  changeGroupInputSchema, changeGroupSeenSchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema,
+  changeGroupInputSchema, historyListInputSchema, historyReadInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema,
 } from '@alpacawork/contract';
 import { ControlStore } from '@alpacawork/db';
 import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { SCREEN } from '../entries.js';
 import { authorize, canReadHistoryScope, type Caller } from '../control/authorize.js';
 import {
-  applyChangeRestore, listChangeHistory, planChangeRestore, readChangeHistory, readHistoryEntry, summarizeChangeHistory,
+  applyChangeRestore, listChangeHistory, planChangeRestore, readChangeHistory, readChanges, readHistoryEntry, summarizeChangeHistory,
 } from '../control/change-history.js';
-import { createGroup, deleteGroup, markGroupSeen, readGroup, readGroups, updateGroup, type StoredGroup } from '../control/change-groups.js';
+import { createGroup, deleteGroup, readGroup, readGroups, updateGroup, type StoredGroup } from '../control/change-groups.js';
 import { entryFiles, readEntryFiles } from '../changes/entry-files.js';
 import { describePath, groupPlaces, isLargePlace, isUnwatchable, outermost } from '../changes/places.js';
 import { publishedProjectLocations } from '../control/project-settings.js';
@@ -27,6 +27,7 @@ const querySchema = z.strictObject({
   from: wholeNumber.optional(),
   to: wholeNumber.optional(),
   group: sequence.optional(),
+  unread: z.literal('true').transform(() => true as const).optional(),
   limit: sequence.optional(),
 }).pipe(historyListInputSchema);
 const summaryQuerySchema = z.strictObject({
@@ -46,7 +47,8 @@ export function installChangeHistoryRoutes(api: Hono, options: {
   mutate: Mutate;
   /** Whose files a group's skills and instructions are. */ home: string;
   /** A list was opened: files that changed unnoticed are looked for behind it. */ opened: () => void;
-  /** What the groups show, or have been seen up to, changed. */ regrouped: (watched: boolean) => void;
+  /** What the groups show changed. */ regrouped: () => void;
+  /** Entries were read, which every screen shows. */ readSome: () => void;
 }) {
   const placesOf = (group: StoredGroup) => outermost(groupPlaces(group,
     { home: options.home, projects: Object.values(publishedProjectLocations(options.root)).filter(Boolean) }).map(place => place.path));
@@ -110,6 +112,26 @@ export function installChangeHistoryRoutes(api: Hono, options: {
     return c.json(result, 200, headers);
   });
 
+  const write = async (request: Request, operation: string, input: object, work: (db: DatabaseSync) => void) => {
+    const opId = requireOperationId(request.headers.get('x-alpacawork-op-id') ?? undefined);
+    await options.mutate(() => {
+      const store = new ControlStore(options.root);
+      try {
+        store.writeOperation({ opId, operation, fingerprint: operationFingerprint(input) }, db => {
+          authorizeScreen(db, options.callerIn(db, request));
+          work(db);
+          return { status: 200, body: {} };
+        });
+      } finally { store.close(); }
+    });
+  };
+  api.post(`${prefix}/read`, async c => {
+    const input = parseInput(historyReadInputSchema, await options.readJson(c.req.raw));
+    await write(c.req.raw, 'change-history.read', input, db => readChanges(db, input, placesOf));
+    options.readSome();
+    return c.json({}, 200, headers);
+  });
+
   const groups = '/api/change-groups';
   /** Counting a folder's folders takes a walk through them, so an answer stands for a while. */
   const sizes = new Map<string, { until: number; large: Promise<boolean> }>();
@@ -129,36 +151,22 @@ export function installChangeHistoryRoutes(api: Hono, options: {
     return input;
   };
   /** Every change to the groups answers with the groups as it left them. */
-  const change = async (request: Request, input: object, watched: boolean, work: (db: DatabaseSync) => void) => {
-    const opId = requireOperationId(request.headers.get('x-alpacawork-op-id') ?? undefined);
-    await options.mutate(() => {
-      const store = new ControlStore(options.root);
-      try {
-        store.writeOperation({ opId, operation: 'change-groups', fingerprint: operationFingerprint(input) }, db => {
-          authorizeScreen(db, options.callerIn(db, request));
-          work(db);
-          return { status: 200, body: {} };
-        });
-      } finally { store.close(); }
-    });
-    options.regrouped(watched);
+  const change = async (request: Request, input: object, work: (db: DatabaseSync) => void) => {
+    await write(request, 'change-groups', input, work);
+    options.regrouped();
     return listGroups(request);
   };
   api.get(groups, async c => c.json(await listGroups(c.req.raw), 200, headers));
   api.post(groups, async c => {
     const input = await readInput(c.req.raw);
-    return c.json(await change(c.req.raw, input, true, db => { createGroup(db, input, Date.now()); }), 200, headers);
+    return c.json(await change(c.req.raw, input, db => { createGroup(db, input); }), 200, headers);
   });
   api.post(`${groups}/:id`, async c => {
     const id = parseInput(sequence, c.req.param('id')), input = await readInput(c.req.raw);
-    return c.json(await change(c.req.raw, { id, input }, true, db => updateGroup(db, id, input)), 200, headers);
+    return c.json(await change(c.req.raw, { id, input }, db => updateGroup(db, id, input)), 200, headers);
   });
   api.post(`${groups}/:id/delete`, async c => {
     const id = parseInput(sequence, c.req.param('id'));
-    return c.json(await change(c.req.raw, { id }, true, db => deleteGroup(db, id)), 200, headers);
-  });
-  api.post(`${groups}/:id/seen`, async c => {
-    const id = parseInput(sequence, c.req.param('id')), { at } = parseInput(changeGroupSeenSchema, await options.readJson(c.req.raw));
-    return c.json(await change(c.req.raw, { id, at }, false, db => markGroupSeen(db, id, Math.min(at, Date.now()))), 200, headers);
+    return c.json(await change(c.req.raw, { id }, db => deleteGroup(db, id)), 200, headers);
   });
 }

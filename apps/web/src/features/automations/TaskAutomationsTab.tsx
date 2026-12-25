@@ -1,132 +1,100 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useMemo } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
+import { create } from "zustand";
+import { PaneBar } from "@/components/ui/detail-bar";
+import { GearButton } from "@/components/ui/gear-button";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
-import { Tag } from "@/components/ui/tag";
-import { formatLogTime } from "@/domain/time";
-import { AppScopeSwitch } from "@/features/inbox/AppScopeSwitch";
-import { openInboxAutomationRun, showAllInTab } from "@/features/inbox/state";
+import { Seg } from "@/components/ui/tabs";
+import { CHANGE_HISTORY_DAY_PRESETS, dayFilterBounds } from "@/features/change-history/place";
+import { OnlyThisTask, useOnlyThisTask } from "@/features/inbox/OnlyThisTask";
+import { openInboxAutomationRun } from "@/features/inbox/state";
 import { useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
-import { useWidthBucket } from "@/lib/element-width";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
-import { cn } from "@/lib/utils";
-import { AutomationMark, AutomationScopeTile, LIST_ROW, ROW_COVER } from "./AutomationMark";
-import { AutomationToggle } from "./AutomationToggle";
-import { useOlderRuns, useTaskAutomations, type AutomationRuns } from "./data";
-import { describeAutomation } from "./filters";
-import { RunMark } from "./RunParts";
-import type { ListedAutomation, Run } from "./shape";
-import { runWords } from "./words";
+import { useNow } from "@/state/clock";
+import { FilterMenu, ResultFilter, TriggerFilter } from "./AutomationFilters";
+import { AutomationLine, RunLine } from "./BesideRows";
+import { useAutomationsBeside } from "./data";
+import { describeAutomation, matchesAutomation, matchesResult } from "./filters";
+import { openAutomations } from "./open";
+import type { AutomationsPlace } from "./place";
+import { RunDays } from "./RunDays";
 
-/** Two columns stand side by side once each has room for a run's line and its time. */
-const TWO_COLUMNS = 680;
+type Period = typeof CHANGE_HISTORY_DAY_PRESETS[number];
+/** What the tab shows and how each of its two lists is narrowed: the same beside every task, and found so on coming back from one opened. */
+type Place = Pick<AutomationsPlace, "trigger" | "result"> & { list: "automations" | "runs"; state?: "on" | "off"; period?: Period };
+const usePlace = create<Place>(() => ({ list: "automations" }));
+const show = (patch: Partial<Place>) => usePlace.setState(patch);
 
-/** The automations as a tab beside a task: those that belong with it and the tasks below it, or every one, each with its own latest runs. */
-export function TaskAutomationsTab({ task, all }: { task: string; all: boolean }) {
-  const pane = useRef<HTMLDivElement>(null);
-  const wide = useWidthBucket(pane, width => width >= TWO_COLUMNS, { ignoreZero: true });
-  return <div ref={pane} data-app-content="automations" className="@container flex min-h-0 flex-1 flex-col">
-    <div ref={measureScrollGutter} className="flex-none overflow-hidden border-b border-line py-2 scroll-gutter-ground">
-      <AppScopeSwitch task={task} kind="app-automations" all={all} />
-    </div>
-    <Scroller key={all ? "all" : task}><Automations task={task} all={all} wide={wide} /></Scroller>
-  </div>;
-}
-
-function Scroller({ children }: { children: ReactNode }) {
+/** The automations as a tab beside a task: the list of them, and the history of their runs. */
+export function TaskAutomationsTab({ task }: { task: string }) {
+  const { t } = useTranslation("automations");
+  const only = useOnlyThisTask("automations"), { list } = usePlace();
+  const beside = useAutomationsBeside(task, only);
   const attach = useViewerScroll(useViewerReading());
   const area = useComposedRefs<HTMLDivElement>(attach, measureScrollGutter);
-  return <div ref={area} data-sheet-scroll className="min-h-0 flex-1 overflow-auto pt-1 pb-8 scroll-gutter">{children}</div>;
-}
-
-function Automations({ task, all, wide }: { task: string; all: boolean; wide: boolean }) {
-  const { t } = useTranslation("automations");
-  const { rows, error, retry } = useTaskAutomations(task, all);
-  const { initial, note } = useViewerReading();
-  const [unfolded, setUnfolded] = useState(initial?.unfolded ?? []);
-  const unfold = (id: string) => {
-    const next = [...unfolded, id];
-    setUnfolded(next);
-    note({ unfolded: next });
-  };
-  if (!rows) return error ? <ReadFailure what={t("list.failed")} error={error} retry={retry} /> : <PendingRegion pending shape="rows" />;
-  if (!rows.length) return all ? <Message tone="empty" size="region" title={t("empty.title")} />
-    : <Message tone="empty" size="region" title={t("taskTab.empty")}
-      secondary={{ label: t("taskTab.showAll"), run: () => showAllInTab(task, "app-automations", true) }} />;
-  return <div className="flex items-start gap-8">{(wide ? twoColumns(rows) : [rows]).map((column, at) =>
-    <ul key={at} className="m-0 min-w-0 flex-1 list-none p-0">{column.map(row => <Group key={row.automation.id} task={task} all={all} open={unfolded.includes(row.automation.id)} onUnfold={() => unfold(row.automation.id)} {...row} />)}</ul>)}</div>;
-}
-
-/** Read down the left column, then the right: the list is cut where the taller column is shortest. */
-function twoColumns(rows: readonly AutomationRuns[]): (readonly AutomationRuns[])[] {
-  const lines = rows.map(row => 2 + row.runs.length + Number(row.more)), all = lines.reduce((sum, count) => sum + count, 0);
-  let cut = rows.length, least = all, left = 0;
-  lines.forEach((count, at) => {
-    left += count;
-    const taller = Math.max(left, all - left);
-    if (taller < least) [cut, least] = [at + 1, taller];
-  });
-  return [rows.slice(0, cut), rows.slice(cut)].filter(column => column.length);
-}
-
-function Group({ task, all, open, onUnfold, automation, runs, more }: AutomationRuns & { task: string; all: boolean; open: boolean; onUnfold: () => void }) {
-  const { t } = useTranslation("automations");
-  const group = useRef<HTMLLIElement>(null), pressed = useRef(false);
-  const older = useOlderRuns(automation.id, all ? null : task, open);
-  const answer = !open ? null : older.data ? "read" : older.error ? "failed" : null, shown = runs.length;
-  // The pressed button is gone once its answer stands: the first older run, or the retry, takes its focus.
-  useEffect(() => {
-    if (!answer || !pressed.current) return;
-    if (answer === "read") pressed.current = false;
-    if (document.activeElement !== document.body) return;
-    const next = answer === "read" ? group.current?.querySelectorAll<HTMLElement>("[data-automation-run] button")[shown]
-      : [...group.current?.querySelectorAll<HTMLElement>("button") ?? []].at(-1);
-    next?.focus({ preventScroll: true });
-  }, [answer, shown]);
-  return <li ref={group} data-automation-group={automation.id} className="border-b border-line py-2 last:border-b-0">
-    <AutomationHead automation={automation} showProject={all} idle={!runs.length} onOpen={() => openInboxAutomationRun(task, automation.id)} />
-    {runs.length > 0 && <ul className="m-0 list-none p-0">{(open && older.data || runs).map(run =>
-      <RunLine key={run.number} run={run} onOpen={() => openInboxAutomationRun(task, automation.id, run.number)} />)}</ul>}
-    {more && !(open && older.data) && (older.error
-      ? <ReadFailure what={t("runs.failed")} error={older.error} retry={() => older.refetch()} />
-      : <Button type="button" variant="quiet" size="small" data-automation-older aria-busy={open} className="ms-4 text-muted aria-busy:opacity-38"
-        onClick={() => { pressed.current = true; if (!open) onUnfold(); }}>{t("taskTab.older")}</Button>)}
-  </li>;
-}
-
-function AutomationHead({ automation, showProject, idle, onOpen }: {
-  automation: ListedAutomation; showProject: boolean; idle: boolean; onOpen: () => void;
-}) {
-  const { t } = useTranslation("automations");
-  const meta = useId();
-  return <div data-automation-row={automation.id} className={cn(LIST_ROW, "flex items-center gap-2 py-1 before:hidden hover:bg-hover")}>
-    <div className="min-w-0 flex-1">
-      <div className="flex min-w-0 items-center gap-2">
-        <button type="button" aria-describedby={meta} onClick={onOpen} title={automation.name}
-          className={cn("min-w-0 truncate text-start text-base font-semibold", ROW_COVER, automation.enabled ? "text-ink" : "text-muted")}>{automation.name}</button>
-        <AutomationMark automation={automation} listed />
+  const List = list === "runs" ? Runs : Automations;
+  return <div data-app-content="automations" className="flex min-h-0 flex-1 flex-col">
+    <PaneBar>
+      <div className="mx-auto flex max-w-4xl items-center gap-2">
+        <Seg label={t("list.views")} value={list} onChange={value => show({ list: value })}
+          items={[["automations", t("list.tabList")], ["runs", t("runs.title")]]} />
+        <OnlyThisTask content="automations" />
+        <GearButton data-automations-open-screen className="ms-auto flex-none" label={t("openScreen")} onClick={openAutomations} />
       </div>
-      <div id={meta} className="flex min-w-0 items-baseline gap-2 text-xs text-muted">
-        {showProject && <AutomationScopeTile project={automation.project} />}
-        <span className="min-w-0 truncate">{describeAutomation(t, automation).label}</span>
-        {idle && <span data-automation-not-run className="ms-auto flex-none">{t("taskTab.notRun")}</span>}
+    </PaneBar>
+    <div key={`${only ? task : "all"} ${list}`} ref={area} data-sheet-scroll className="min-h-0 flex-1 overflow-auto py-2 pb-8 scroll-gutter">
+      <div className="mx-auto max-w-4xl">
+        {beside.automations && beside.runs ? <List task={task} only={only} automations={beside.automations} runs={beside.runs} />
+          : beside.error ? <ReadFailure what={t("list.failed")} error={beside.error} retry={beside.retry} /> : <PendingRegion pending shape="rows" />}
       </div>
     </div>
-    <div className="relative z-1 flex w-8 flex-none justify-end"><AutomationToggle automation={automation} variant="row" /></div>
   </div>;
 }
 
-function RunLine({ run, onOpen }: { run: Run; onOpen: () => void }) {
-  const { t, i18n } = useTranslation("automations");
-  const words = runWords(t, run);
-  return <li data-automation-run={`${run.automationId}:${run.number}`}
-    className={cn(LIST_ROW, "flex min-h-7 items-center gap-2 before:hidden hover:bg-hover narrow:min-h-11")}>
-    <RunMark run={run} />
-    <button type="button" onClick={onOpen} title={words}
-      className={cn("min-w-0 flex-1 truncate text-start text-sm", ROW_COVER, run.state === "failed" ? "text-error" : run.state === "skipped" ? "text-muted" : "text-ink")}>{words}</button>
-    {run.kind === "trial" && <Tag data-automation-trial>{t("origin.trial")}</Tag>}
-    <time dateTime={run.at} className="flex-none text-xs text-muted tabular-nums">{formatLogTime(run.at, i18n.language)}</time>
-  </li>;
+type ListProps = { task: string; only: boolean } & { [K in "automations" | "runs"]: NonNullable<ReturnType<typeof useAutomationsBeside>[K]> };
+const FILTERS = "mb-2 flex flex-wrap items-center gap-2";
+
+function Automations({ task, only, automations }: ListProps) {
+  const { t } = useTranslation("automations");
+  const { state, trigger } = usePlace();
+  const facts = useMemo(() => automations.map(item => describeAutomation(t, item)), [automations, t]);
+  const matching = (place: Pick<Place, "state" | "trigger">) => facts.filter(item =>
+    (!place.state || item.automation.enabled === (place.state === "on")) && matchesAutomation(item, { tab: "list", trigger: place.trigger }, ""));
+  const shown = matching({ state, trigger });
+  if (!automations.length) return <Message tone="empty" size="region" title={t(only ? "taskTab.empty" : "empty.title")} />;
+  return <>
+    <div className={FILTERS}>
+      <FilterMenu stage="state" label={t("filter.stage.state")} current={state ?? ""} active={!!state} onChange={value => show({ state: value || undefined })}
+        choices={[{ value: "", name: t("filter.all"), count: matching({ trigger }).length },
+          ...(["on", "off"] as const).map(value => ({ value, name: t(`mark.${value}`), count: matching({ trigger, state: value }).length }))]} />
+      <TriggerFilter current={trigger} countFor={value => matching({ state, trigger: value }).length} onChange={value => show({ trigger: value })} />
+    </div>
+    {shown.length ? <ul className="m-0 list-none p-0">{shown.map(({ automation }) =>
+      <AutomationLine key={automation.id} automation={automation} switched onOpen={() => openInboxAutomationRun(task, automation.id)} />)}</ul>
+      : <Message tone="empty" size="region" title={t("list.noMatches")} secondary={{ label: t("list.clearFilters"), run: () => show({ state: undefined, trigger: undefined }) }} />}
+  </>;
+}
+
+function Runs({ task, only, automations, runs }: ListProps) {
+  const { t } = useTranslation(["automations", "changes"]);
+  const { result, period } = usePlace(), now = useNow();
+  const names = useMemo(() => new Map(automations.map(({ id, name }) => [id, name])), [automations]);
+  const inPeriod = (each: Period | undefined) => {
+    const { from = -Infinity, to = Infinity } = dayFilterBounds(each, now);
+    return runs.filter(run => Date.parse(run.at) >= from && Date.parse(run.at) < to);
+  };
+  const within = inPeriod(period), shown = within.filter(run => matchesResult(run, result));
+  if (!runs.length) return <Message tone="empty" size="region" title={t(only ? "taskTab.noRuns" : "runs.empty")} />;
+  return <>
+    <div className={FILTERS}>
+      <ResultFilter current={result} runs={within} onChange={value => show({ result: value })} />
+      <FilterMenu stage="period" label={t("filter.stage.period")} current={period ?? ""} active={!!period} onChange={value => show({ period: value || undefined })}
+        choices={[{ value: "", name: t("filter.all") }, ...CHANGE_HISTORY_DAY_PRESETS.map(value => ({ value, name: t(`changes:filters.dayPreset.${value}`) }))]} />
+    </div>
+    {shown.length ? <RunDays runs={shown} directory row={run =>
+      <RunLine run={run} name={names.get(run.automationId) ?? run.automationId} onOpen={() => openInboxAutomationRun(task, run.automationId, run.number)} />} />
+      : <Message tone="empty" size="region" title={t("runs.emptyFiltered")} secondary={{ label: t("list.clearFilters"), run: () => show({ result: undefined, period: undefined }) }} />}
+  </>;
 }

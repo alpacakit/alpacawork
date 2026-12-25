@@ -45,6 +45,8 @@ export const historyListInputSchema = z.strictObject({
   ...historyScopeShape,
   /** What one group shows. */
   group: sequence.optional(),
+  /** Only what the reader has yet to open. */
+  unread: z.literal(true).optional(),
   q: z.string().trim().max(200).optional(),
   from: z.number().int().optional(),
   to: z.number().int().optional(),
@@ -56,6 +58,7 @@ export const historyListInputSchema = z.strictObject({
   .refine(runNamesItsAutomation, RUN_WITHOUT_AUTOMATION);
 
 export const historySummaryInputSchema = z.strictObject({
+  project: projectIdSchema.optional(),
   ...historyScopeShape,
   /** The reader's: the day a line belongs to is theirs. */
   timeZone: z.string().refine(validTimeZone, 'Expected an IANA time zone'),
@@ -72,6 +75,10 @@ export const gitTargetKey = (targetId: string) => isCommitRef(targetId) ? target
 export const gitLineKey = (entry: { task: string | null; workCopy: string | null; targetId: string }) =>
   entry.task ?? entry.workCopy ?? gitTargetKey(entry.targetId);
 
+/** The values a change can hold. */
+const historyValueLabelSchema = z.enum(['text', 'path', 'when', 'pass', 'how', 'command', 'howText',
+  'name', 'trigger', 'condition', 'limits', 'ai', 'destinations', 'coordinator', 'code', 'savedVersion', 'liveVersion', 'editApproval', 'policy', 'modelOrder', 'modelRow', 'modelState', 'modelExpiry', 'modelTrial', 'modelReturnVersion']);
+
 export const historyEntrySchema = z.object({
   seq: sequence,
   at: z.number().int(),
@@ -84,6 +91,10 @@ export const historyEntrySchema = z.object({
   /** The task's present title, which names a Git reference on the screen. */
   taskTitle: z.string().nullable(),
   minor: z.boolean(),
+  /** The reader has yet to open it since it last changed. */
+  unread: z.boolean(),
+  /** For a check: the folder it is in, and which of its fields changed. */
+  check: z.object({ path: z.string(), fields: z.array(historyValueLabelSchema) }).nullable(),
   /** The work copy a commit, or what is not committed yet, was found in. */
   workCopy: z.string().nullable(),
   /** How many of its files the read is about; null where the row is not about files. */
@@ -98,6 +109,16 @@ export const historyListSchema = z.object({
   entries: z.array(historyEntrySchema),
   nextBefore: z.string().nullable(),
 });
+
+/**
+ * What the reader has read: the entries opened, each as it stood then (one that changed since stays unread), or all that
+ * a list shows, up to the newest it showed.
+ */
+export const historyReadInputSchema = z.union([
+  z.strictObject({ entries: z.array(z.strictObject({ seq: sequence, at: z.number().int() })).min(1).max(500) }),
+  z.strictObject({ list: z.strictObject({ project: projectIdSchema.optional(), ...historyScopeShape, group: sequence.optional() }), through: z.number().int() }),
+]);
+export type HistoryReadInput = z.infer<typeof historyReadInputSchema>;
 
 /** What the files of one row held: before the change and after it. */
 export const historyFilesSchema = z.object({
@@ -121,15 +142,16 @@ export type HistoryFiles = z.infer<typeof historyFilesSchema>;
 export const historySummarySchema = z.object({
   /** As many as the scope's list has lines: a task's Git work of a day is one. */
   lines: z.number().int().nonnegative(),
+  /** How many of those lines are not Git work. */
+  settings: z.number().int().nonnegative(),
   /** How many pull requests and commits it holds, each once. */
   git: z.number().int().nonnegative(),
-  /** The newest of the others. */
+  /** The newest that are not Git work. */
   latest: z.array(historyEntrySchema),
 });
 
 export const historyValueSchema = z.object({
-  label: z.enum(['text', 'path', 'when', 'pass', 'how', 'command', 'howText',
-    'name', 'trigger', 'condition', 'limits', 'ai', 'destinations', 'coordinator', 'code', 'savedVersion', 'liveVersion', 'editApproval', 'policy', 'modelOrder', 'modelRow', 'modelState', 'modelExpiry', 'modelTrial', 'modelReturnVersion']),
+  label: historyValueLabelSchema,
   before: z.string().nullable(),
   after: z.string().nullable(),
   beforeSavedAt: z.iso.datetime().optional(),

@@ -617,7 +617,9 @@
       "trigger": "Gatilho",
       "condition": "Condição",
       "action": "Ação",
-      "result": "Resultado"
+      "result": "Resultado",
+      "state": "Estado",
+      "period": "Período"
     },
     "trigger": {
       "schedule": "Agendamento",
@@ -704,7 +706,6 @@
     "otherRuns_one": "Execução desta automação em {{task}} ({{count}})",
     "otherRuns_other": "Execuções desta automação em {{task}} ({{count}})",
     "tune": "Ajustar {{id}}",
-    "openDetails": "Abrir detalhes de {{id}}",
     "summary": "Resumo",
     "noRun": "Esta automação ainda não foi executada em {{task}}.",
     "stepEvent": "1. Evento",
@@ -774,8 +775,9 @@
   },
   "taskTab": {
     "empty": "Nenhuma automação está relacionada a esta tarefa nem às tarefas abaixo",
-    "showAll": "Mostrar todas as automações",
-    "notRun": "Sem execuções",
-    "older": "Mostrar execuções anteriores"
-  }
+    "back": "Todas as automações",
+    "latestRuns": "Últimas execuções",
+    "noRuns": "Nenhuma execução nesta tarefa"
+  },
+  "openScreen": "Abrir a tela de automações"
 }

@@ -2,7 +2,6 @@ import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { deliverableReference } from '@alpacawork/contract/report-media';
 import { markdownMedia } from '@/domain/markdown';
-import { taskAutomationRunsAhead } from '@/features/automations/home-data';
 import { cachedFrameMedia, unansweredFrameReads, type ParsedDeliverableRef } from '@/features/reader/deliverable-data';
 import { measureMedia, mediaMeasured } from '@/features/reader/media-size';
 import { taskDeliverablesOptions } from './deliverables';
@@ -135,8 +134,6 @@ export function startReadScheduler(client: QueryClient): () => void {
     const { root, id } = opening;
     void read(opening, resources.taskView(root, id).queryKey).then(() => followView(opening), () => {});
     void read(opening, resources.taskFiles(root, id).queryKey).catch(() => {});
-    const runs = taskAutomationRunsAhead(client, root, id, readIndex(client)!.automationsVersion);
-    if (runs) void follow(opening, runs);
     if (history) readTurnIndex(opening);
     if (history) void read(opening, resources.history(root, id).queryKey).then(() => followHistory(opening), () => framed(opening));
   };
