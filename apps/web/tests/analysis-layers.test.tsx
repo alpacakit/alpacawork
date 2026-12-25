@@ -12,6 +12,7 @@ import {
   type AnalysisDrilldownView, type AnalysisTasksCoreView,
 } from "@alpacawork/contract/analysis";
 import { api, receiveFullIndex, recoverReads } from "../src/data/resources";
+import { useConnection } from "../src/data/connection";
 import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type WorkspaceData } from "../src/data/workspace-store";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import {
@@ -494,6 +495,21 @@ test("a reused analysis layer scrolls to the top when its place changes and keep
   pane.scrollTop = 40;
   view.rerender(surface(place("2026-12-13")));
   expect(pane.scrollTop).toBe(40);
+});
+
+test("a read dropped because the connection was not up yet is made once it is, though nothing has changed since", async () => {
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  const stub = stubAnalysisFetch();
+  useConnection.setState({ offline: true });
+  cleanups.push(() => useConnection.setState({ offline: false }));
+  const data = screenData();
+  const { client, surface } = setup(data);
+  const view = render(surface(data, { span: { period: "7d" } }));
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(output(view, "core")).toBe("empty");
+  await act(async () => { useConnection.setState({ offline: false }); await recoverReads(client); });
+  await waitFor(() => expect(output(view, "core")).toBe("ready"));
+  expect(stub.asks.filter(ask => ask.view === "core")).toHaveLength(1);
 });
 
 test("a visible layer that failed recovers on the next revision", async () => {

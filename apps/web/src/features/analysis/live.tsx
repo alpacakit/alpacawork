@@ -36,7 +36,7 @@ function createController(client: QueryClient): LiveController {
       return query.promise?.catch(() => {});
     }
     const { data, status, isInvalidated } = query.state;
-    if (!isInvalidated && status !== "error" && (data === undefined || !assessRead(client, query).needsRead)) return;
+    if (data !== undefined && !isInvalidated && status !== "error" && !assessRead(client, query).needsRead) return;
     return query.fetch(undefined, { cancelRefetch: false }).catch(() => {});
   };
   const pauseRefresh = () => {
