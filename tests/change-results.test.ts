@@ -159,7 +159,7 @@ test('an undone change, a first version and a save not yet in effect are not com
   const first = timeline([]);
   assert.equal(measureAt(change(first, 'e0'), [], day(30)).comparison.state, 'not-comparable');
   const saved = timeline([], { saved: [day(3)] });
-  assert.deepEqual(measureAt(change(saved, 's0'), [], day(30)).comparison, { state: 'not-comparable', cause: 'not-live' });
+  assert.deepEqual(measureAt(change(saved, 's0'), [], day(30)).comparison, { state: 'not-comparable', cause: 'not-in-effect' });
 });
 
 test('the Runs without a conditions record are counted only where a counted case rests on a Run', () => {

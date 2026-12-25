@@ -13,7 +13,7 @@ import { ControlStore } from '@alpacawork/db';
 import { readValuesAt } from '../control/task-values-store.js';
 import { runIdOf, RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
 import { analysisStepsMissingSchema, type AnalysisDeliverable, type AnalysisEvidence } from '@alpacawork/contract/analysis';
-import type { AnalysisAtInput, AnalysisAtView, AnalysisChangesInput, AnalysisChangesView, AnalysisHead, AnalysisFindingsInput, AnalysisFindingsView, AnalysisTraceInput,
+import type { AnalysisAtInput, AnalysisAtView, AnalysisConditionChangesInput, AnalysisConditionChangesView, AnalysisHead, AnalysisFindingsInput, AnalysisFindingsView, AnalysisTraceInput,
   AnalysisTraceScope, AnalysisTraceView } from '@alpacawork/contract/analysis';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import { needsCause, type TaskBaseState } from '@alpacawork/raw';
@@ -407,12 +407,12 @@ async function makeChanges(root: string, scope: string, launches: readonly { day
 
 const CHANGES = 100;
 /**
- * analysis changes: each Run of the scope that ran under a condition its agent had not run under before (a version, a
+ * analysis condition-changes: each Run of the scope that ran under a condition its agent had not run under before (a version, a
  * skill, an instruction file; these need the Runs' condition records), dated on the period's days. Every earlier Run
  * of the scope is read too, so the first Run of the period compares with the last before it.
  */
-export async function readChanges(root: string, head: AnalysisHead, launches: readonly { day: string; run: FactLaunch }[],
-  input: AnalysisChangesInput, slices: Slices): Promise<AnalysisChangesView> {
+export async function readConditionChanges(root: string, head: AnalysisHead, launches: readonly { day: string; run: FactLaunch }[],
+  input: AnalysisConditionChangesInput, slices: Slices): Promise<AnalysisConditionChangesView> {
   let making = made.get(launches);
   if (!making) {
     made.set(launches, making = makeChanges(root, JSON.stringify([root, head.project, head.timeZone]), launches, slices));
@@ -424,14 +424,14 @@ export async function readChanges(root: string, head: AnalysisHead, launches: re
   let offset = 0;
   if (input.cursor) {
     const match = /^([\w-]{12})\.(\d+)$/.exec(input.cursor);
-    if (!match || match[1] !== selector || Number(match[2]) > events.length) throw new Problem(PROBLEM_CODE.invalidInput, 'Use a cursor from the same analysis changes', undefined,
+    if (!match || match[1] !== selector || Number(match[2]) > events.length) throw new Problem(PROBLEM_CODE.invalidInput, 'Use a cursor from the same analysis condition-changes', undefined,
       { reason: { kind: 'invalid_page_cursor' } });
     offset = Number(match[2]);
   }
   const end = offset + (input.limit ?? CHANGES), period = runs.filter(run => inPeriod(run.day));
   return {
     head, runs: { launched: period.length, recorded: period.filter(run => run.conditions).length },
-    changes: events.slice(offset, end).map(({ run, changes }) => ({ id: `change:${run.id}`, at: iso(run.started!), run: run.id,
+    conditionChanges: events.slice(offset, end).map(({ run, changes }) => ({ id: `condition-change:${run.id}`, at: iso(run.started!), run: run.id,
       task: run.task, agent: run.agent, changes })),
     total: events.length, cursor: end < events.length ? `${selector}.${end}` : null,
   };

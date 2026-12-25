@@ -129,7 +129,7 @@ function requestedUnits(read: SettingRead, wanted: Wanted) {
 // Policies
 
 const policies: SettingSource = {
-  kind: 'policy', measure: 'accepted-as-is', accuracy: 'approximate', countsWithoutVersion: true,
+  kind: 'policy', measure: 'passed', accuracy: 'approximate', countsWithoutVersion: true,
   open(read) {
     const rows = read.db.prepare(`SELECT id,project,text,created_at FROM policy_versions WHERE ${inProjects('project')}
       ORDER BY id`).all(...projectValues(read.reaching));
@@ -453,7 +453,7 @@ function skillSettings(read: SettingRead): SkillSetting[] {
 }
 
 const skills: SettingSource = {
-  kind: 'skill', measure: 'accepted-as-is', accuracy: 'approximate', countsWithoutVersion: false,
+  kind: 'skill', measure: 'passed', accuracy: 'approximate', countsWithoutVersion: false,
   *prepare(read) {
     for (const run of observers(read)) {
       if (run.started === null) continue;

@@ -4,7 +4,7 @@ import { useLayoutEffect, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import {
-  analysisChangesViewSchema, analysisDrilldownViewSchema, analysisListInput, analysisTasksBreakdownViewSchema,
+  analysisConditionChangesViewSchema, analysisDrilldownViewSchema, analysisListInput, analysisTasksBreakdownViewSchema,
   analysisTasksCoreViewSchema, analysisTasksProcessViewSchema, analysisTasksReworkViewSchema, analysisTasksViewSchema,
   analysisTasksWaitingViewSchema, analysisTurnsActivityViewSchema, analysisTurnsViewSchema, analysisUnitListSchema,
   analysisUsageBreakdownViewSchema, analysisUsageChoicesViewSchema, analysisUsageDimensionsViewSchema,
@@ -126,7 +126,7 @@ const tasksFullPayload = (period: string) => ({
   ever: null, breakdown: null, activeWork: [],
   unfinished: { tasks: 0, time: { review: 0, answer: 0 }, waits: { away: 0, otherTasks: 0, thisTask: 0 } },
 });
-const changesPayload = (period: string) => ({ head: headOf(period), runs: { launched: 0, recorded: 0 }, changes: [], total: 0, cursor: null });
+const conditionChangesPayload = (period: string) => ({ head: headOf(period), runs: { launched: 0, recorded: 0 }, conditionChanges: [], total: 0, cursor: null });
 const unitListPayload = (period: string) => ({ head: headOf(period), total: 0, rows: [], cursor: null });
 
 type Ask = { url: URL; view: string | null; path: string };
@@ -181,7 +181,7 @@ function stubAnalysisFetch(): Stub {
       if (view === "drilldown") return Response.json(drilldownPayload(period));
       return Response.json(unitListPayload(period));
     }
-    if (path.endsWith("/analysis/changes")) return Response.json(changesPayload(period));
+    if (path.endsWith("/analysis/condition-changes")) return Response.json(conditionChangesPayload(period));
     throw new Error("Unexpected HTTP " + url.pathname + url.search);
   }));
   return stub;
@@ -234,7 +234,7 @@ function LayersHarness({ span, check = null, drill = null, rebuild = false }:
       <output data-value="core-period">{core.tasks.data?.head.period.from ?? "none"}</output>
       <output data-value="core-accepted">{core.tasks.data?.counts.value.accepted}</output>
       <output data-value="core-placeholder">{String(core.tasks.isPlaceholderData)}</output>
-      <output data-value="core-changes">{core.changes.data ? "ready" : "empty"}</output>
+      <output data-value="core-changes">{core.conditionChanges.data ? "ready" : "empty"}</output>
     </div>
     <div ref={rework.ref} data-layer="rework">
       <output data-value="rework">{rework.rework.data ? "ready" : rework.rework.isError ? "error" : "empty"}</output>
@@ -303,7 +303,7 @@ test("only layer 1 is read first; layers 2-4 wait for the viewport and check/dri
   await waitFor(() => expect(output(view, "core")).toBe("ready"));
   expect(output(view, "core-changes")).toBe("ready");
   const views = () => stub.asks.map(ask => `${ask.path.split("/").at(-1)}:${ask.view ?? ""}`);
-  expect(views().sort()).toEqual(["changes:", "tasks:core"]);
+  expect(views().sort()).toEqual(["condition-changes:", "tasks:core"]);
   expect(output(view, "rework")).toBe("empty");
   expect(output(view, "process")).toBe("empty");
   expect(output(view, "operations")).toBe("empty");
@@ -346,9 +346,9 @@ test("only layer 1 is read first; layers 2-4 wait for the viewport and check/dri
     .map(ask => `${ask.path.split("/").at(-1)}:${ask.view ?? ""}`).sort();
   view.rerender(surface(data, { span: { period: "28d" } }));
   await waitFor(() => expect(output(view, "core-period")).toBe("2026-11-21"));
-  expect(switched()).toEqual(["changes:", "tasks:core"]);
+  expect(switched()).toEqual(["condition-changes:", "tasks:core"]);
   nearLayer(layer("rework"));
-  await waitFor(() => expect(switched()).toEqual(["changes:", "tasks:core", "tasks:rework"]));
+  await waitFor(() => expect(switched()).toEqual(["condition-changes:", "tasks:core", "tasks:rework"]));
 });
 
 test("a revision refetches only visible layers; an off-screen loaded layer refetches when it returns to view", async () => {
@@ -369,7 +369,7 @@ test("a revision refetches only visible layers; an off-screen loaded layer refet
   hideLayer(layer("core"));
   hideLayer(layer("process"));
   const countOf = (path: string, viewName: string | null) => stub.asks.filter(ask => ask.path.endsWith(path) && ask.view === viewName).length;
-  const before = { core: countOf("/analysis/tasks", "core"), changes: countOf("/analysis/changes", null), rework: countOf("/analysis/tasks", "rework"),
+  const before = { core: countOf("/analysis/tasks", "core"), changes: countOf("/analysis/condition-changes", null), rework: countOf("/analysis/tasks", "rework"),
     process: countOf("/analysis/tasks", "process"), activity: countOf("/analysis/turns", "activity") };
 
   const index = client.getQueryData<ProjectedIndexDTO>(["index"])!;
@@ -379,14 +379,14 @@ test("a revision refetches only visible layers; an off-screen loaded layer refet
   await act(async () => { await vi.advanceTimersByTimeAsync(FRESH_AFTER_MS + 30); });
   await waitFor(() => expect(countOf("/analysis/tasks", "rework")).toBe(before.rework + 1));
   expect(countOf("/analysis/tasks", "core")).toBe(before.core);
-  expect(countOf("/analysis/changes", null)).toBe(before.changes);
+  expect(countOf("/analysis/condition-changes", null)).toBe(before.changes);
   expect(countOf("/analysis/tasks", "process")).toBe(before.process);
   expect(countOf("/analysis/turns", "activity")).toBe(before.activity);
 
   // Core has been left stale; coming back into the viewport reads it once, without reading the still hidden process layer.
   showLayer(layer("core"));
   await waitFor(() => expect(countOf("/analysis/tasks", "core")).toBe(before.core + 1));
-  await waitFor(() => expect(countOf("/analysis/changes", null)).toBe(before.changes + 1));
+  await waitFor(() => expect(countOf("/analysis/condition-changes", null)).toBe(before.changes + 1));
   expect(countOf("/analysis/tasks", "process")).toBe(before.process);
   showLayer(layer("process"));
   await waitFor(() => expect(countOf("/analysis/tasks", "process")).toBe(before.process + 1));
@@ -524,7 +524,7 @@ test("a hidden tab does not refresh; becoming visible refreshes stale visible la
   hideLayer(layer("process"));
   const processReads = () => stub.asks.filter(ask => ask.view === "process").length;
   const countOf = (path: string, viewName: string | null) => stub.asks.filter(ask => ask.path.endsWith(path) && ask.view === viewName).length;
-  const before = { core: countOf("/analysis/tasks", "core"), changes: countOf("/analysis/changes", null), rework: countOf("/analysis/tasks", "rework") };
+  const before = { core: countOf("/analysis/tasks", "core"), changes: countOf("/analysis/condition-changes", null), rework: countOf("/analysis/tasks", "rework") };
 
   setVisibility("hidden");
   const index = client.getQueryData<ProjectedIndexDTO>(["index"])!;
@@ -539,7 +539,7 @@ test("a hidden tab does not refresh; becoming visible refreshes stale visible la
   await act(async () => { await recoverReads(client); });
   await waitFor(() => expect(output(view, "rework")).toBe("ready"));
   await waitFor(() => expect(countOf("/analysis/tasks", "core")).toBe(before.core + 1));
-  await waitFor(() => expect(countOf("/analysis/changes", null)).toBe(before.changes + 1));
+  await waitFor(() => expect(countOf("/analysis/condition-changes", null)).toBe(before.changes + 1));
   expect(countOf("/analysis/tasks", "rework")).toBe(before.rework + 1);
 
   expect(processReads()).toBe(1);
@@ -673,7 +673,7 @@ test("codecs route every analysis view without a cross-view union", () => {
   const drillCodec = codec("list", "period=7d&view=drilldown&set=accepted&source=checkNg&tab=tasks")!;
   expect(drillCodec).not.toBe(analysisDrilldownViewSchema);
   expect(drillCodec.safeParse({ pages: [drilldownPayload("7d")], pageParams: [null] }).success).toBe(true);
-  expect(codec("changes", "period=7d&limit=100")).toBe(analysisChangesViewSchema);
+  expect(codec("condition-changes", "period=7d&limit=100")).toBe(analysisConditionChangesViewSchema);
   expect(codec("tasks", "period=7d&view=unknown")).toBeUndefined();
   expect(codec("usage", "period=7d&view=core")).toBeUndefined();
   expect(codec("turns", "period=7d&view=drilldown")).toBeUndefined();

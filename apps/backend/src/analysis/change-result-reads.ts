@@ -222,7 +222,7 @@ export async function readChangeResults(db: DatabaseSync, root: string, caller: 
   for (const source of settingSources) if (listedKind(source.kind)) await open(source);
   // The days pick the changes by when their version in effect changed; they do not cut the time either side covers.
   const listed = records.filter(record => listedKind(record.rules.kind) &&
-    record.points.some(point => (record.row !== 'changed' || point.effective) && inDays(date(point.at), head.period)))
+    record.points.some(point => (record.row !== 'changed' || point.changedVersion) && inDays(date(point.at), head.period)))
     .sort((a, b) => b.h2 - a.h2 || b.h1 - a.h1 || a.id.localeCompare(b.id));
   // The other kinds are read only to tell what else changed in the time of a listed change.
   if (listed.length) for (const source of settingSources) if (!listedKind(source.kind)) await open(source);

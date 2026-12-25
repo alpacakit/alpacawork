@@ -246,7 +246,7 @@ export type DayList = { drill: DrilldownSelection; from: string; to: string } | 
 type Box = { left: number; right: number; top: number; bottom: number };
 /** The day pointed at, its row, and (under a finger) the box of the bin pressed, the window's place. */
 type Pointed = { at: number; row: number; box: Box | null };
-/** A change of what Runs ran under (`analysis changes`), on its local day, with each thing that changed in words. */
+/** A change of what Runs ran under (`analysis condition-changes`), on its local day, with each thing that changed in words. */
 export type ChangeMark = { day: string; words: string[] };
 /**
  * A group's changes: their marks, "reading" until they are read, or "failed" when they could not be (the changes' line

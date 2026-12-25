@@ -34,7 +34,7 @@ const editSchema = z.strictObject({
   previousSeenAt: instant.nullable(),
   action: z.enum(['created', 'updated', 'activated', 'removed', 'restored']),
   /** Whether this edit changed the version in effect; saving an automation alone does not. */
-  effective: z.boolean(),
+  changedVersion: z.boolean(),
   actor: z.string().nullable(),
   /** The task that made the edit; null when none did or the reader cannot read it. */
   task: taskIdSchema.nullable(),
@@ -43,7 +43,7 @@ const editSchema = z.strictObject({
   reason: historyReasonSchema,
 });
 
-const measureIdSchema = z.enum(['first-check-ok', 'accepted-as-is', 'request-adopted', 'automation-done']);
+const measureIdSchema = z.enum(['first-check-ok', 'passed', 'request-adopted', 'automation-done']);
 
 /** One side of a comparison. Each case that began in the window falls in exactly one of the counts. */
 const sideSchema = z.strictObject({
@@ -90,14 +90,14 @@ const comparisonSchema = z.union([
     after: sideSchema }),
   z.strictObject({ state: z.literal('not-comparable'), cause: z.literal('removed'), window: windowSchema, before: sideSchema,
     after: z.null() }),
-  z.strictObject({ state: z.literal('not-comparable'), cause: z.enum(['reverted', 'not-live', 'unsupported']) }),
+  z.strictObject({ state: z.literal('not-comparable'), cause: z.enum(['reverted', 'not-in-effect', 'unsupported']) }),
 ]);
 
 export const changeResultSchema = z.strictObject({
   id: changeId, kind: settingKindSchema,
   /** `id` names the setting within its kind; `title` is its display name. */
   target: z.strictObject({ id: z.string(), title: z.string(), project: projectIdSchema.nullable() }),
-  /** When the version in effect first and last changed; for not-live and unsupported, when the edit was made. */
+  /** When the version in effect first and last changed; for not-in-effect and unsupported, when the edit was made. */
   firstAt: instant, lastAt: instant,
   /** Oldest first. Saves before `firstAt` are included (automations). */
   edits: z.array(editSchema).min(1),

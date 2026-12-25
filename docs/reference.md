@@ -111,7 +111,7 @@ The screen and these read commands use the same counts. A person or the coordina
 | `alpacawork analysis trace --task <task>` | One Task's timeline: lanes, spans, marks, a breakdown of its wall time and which Runs have step times |
 | `alpacawork analysis findings --task <task>` | Places in that timeline worth a look, each by a rule with its threshold and evidence |
 | `alpacawork analysis at --task <task> --at <ISO>` | The situation at one instant: states, Runs and their steps, the queue, open questions, recent history, and the Task's values then (as `task values --at` reads them; null with `valuesReason` when not known) |
-| `alpacawork analysis changes --period 28d` | When what Runs ran under changed (version, skills, instruction files) |
+| `alpacawork analysis condition-changes --period 28d` | When what Runs ran under changed (version, skills, instruction files) |
 | `alpacawork analysis change-results --period 7d` | Each change of a policy, check, automation, skill or model rule, with the results before and after it |
 | `alpacawork analysis change-results --change <id>` | One of those changes: what was edited and the cases behind its counts |
 
@@ -209,7 +209,7 @@ a record carries its first line. The rules:
 - `idle`: a stretch this long with nothing running, queued, asked or in review in the task or under it; at: its start, durationMs: its length.
 
 An `instruction` mark's `label` is what its sender said it was (`kind`, and `fixes` for a fix), or `null` when it was sent with none.
-`analysis changes` takes the scope and days of `analysis tasks`. Its
+`analysis condition-changes` takes the scope and days of `analysis tasks`. Its
 changes need the Runs' condition records and compare each agent's Runs in the order they started; `runs.recorded`
 counts the period's Runs that have them. A placement's agent, model and effort are its task's: they come from the
 launch records, compare the Runs of that placement, and appear as `change` marks of `analysis trace` only. An item added to or gone from a set already recorded

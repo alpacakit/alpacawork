@@ -23,8 +23,8 @@ import { clocks, emptyClock, iso, lastEndedAt, median, shareOf, unitMarks, type 
 import { waitAge, waitAt, waitingSnapshots } from './waiting.js';
 import { CluesSum, DecisionSum, waitsOf, waitsOfResult } from './clues.js';
 import { addSplit, emptySplit, splitWaits, type WaitSplit } from './presence.js';
-import { readChanges } from './timeline-reads.js';
-import { analysisChartStart, type AnalysisChangesInput } from '@alpacawork/contract/analysis';
+import { readConditionChanges } from './timeline-reads.js';
+import { analysisChartStart, type AnalysisConditionChangesInput } from '@alpacawork/contract/analysis';
 import { matchesUsage, modelKeyOf, recordedModelName, tallyCalls, tallyGroups, usageGroup, usageIdentity, type UsageIdentity } from './usage-axes.js';
 import { analysisProject, matchingProject } from './scope.js';
 import { pageBytes, pageOf } from './paging.js';
@@ -1438,8 +1438,8 @@ export class AnalysisReader {
       allows: view.allows, date: view.date, ...view.counted(),
     }, slices)), this.detailSlices(), readScope => narrowed = countedProject(input, readScope));
   }
-  changes(input: AnalysisChangesInput, caller: Caller) {
-    return this.scoped(input, caller, 'scope', (view, slices) => readChanges(this.root, view.head(input), view.datedLaunches, input, slices));
+  conditionChanges(input: AnalysisConditionChangesInput, caller: Caller) {
+    return this.scoped(input, caller, 'scope', (view, slices) => readConditionChanges(this.root, view.head(input), view.datedLaunches, input, slices));
   }
 }
 

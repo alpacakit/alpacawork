@@ -213,15 +213,15 @@ export const resources = {
     return analysisInfinite(root, "usage", query,
       () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.usage.dimensions), page => page.cursor ?? undefined);
   },
-  /** When what Runs ran under changed (`analysis changes`), for what it is asked, kept as the face's are. */
-  analysisChanges: (root: string, input: Record<string, string | null>) => {
+  /** When what Runs ran under changed (`analysis condition-changes`), for what it is asked, kept as the face's are. */
+  analysisConditionChanges: (root: string, input: Record<string, string | null>) => {
     const query = analysisQuery(input);
     return queryOptions({
-      queryKey: ['analysis-view', root, 'changes', query] as const,
+      queryKey: ['analysis-view', root, 'condition-changes', query] as const,
       queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey,
         () => api.request(
-          `${commandRoute('analysis/changes')}?${queryKey[3]}`,
-          analysisCodecsModule.load().then(mod => mod.analysisSchemas.changes),
+          `${commandRoute('analysis/condition-changes')}?${queryKey[3]}`,
+          analysisCodecsModule.load().then(mod => mod.analysisSchemas.conditionChanges),
           signal,
         )),
       placeholderData: keepPreviousData,

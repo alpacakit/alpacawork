@@ -24,7 +24,7 @@ export type SettingKindRules = {
 };
 
 /** One edit, before this calculation decides whether it changed the version in effect. */
-export type SettingPoint = Omit<SettingEdit, 'at' | 'previousSeenAt' | 'effective' | 'reason' | 'task'> & {
+export type SettingPoint = Omit<SettingEdit, 'at' | 'previousSeenAt' | 'changedVersion' | 'reason' | 'task'> & {
   at: number; previousSeenAt: number | null; task: string | null; reasonId: number | null;
   /** False where no record tells which version a case ran under, so nothing is counted. */
   supported: boolean;
@@ -74,10 +74,10 @@ type ChangeEdits = {
   timeline: SettingTimeline;
   /** The first edit that changed the version in effect. */
   id: string;
-  row: 'changed' | 'not-live' | 'unsupported';
+  row: 'changed' | 'not-in-effect' | 'unsupported';
   /** When the version in effect first and last changed. */
   h1: number; h2: number;
-  points: (SettingPoint & { effective: boolean })[];
+  points: (SettingPoint & { changedVersion: boolean })[];
 };
 
 /** The longest the sides of a change can be, and what ends them there. */
@@ -104,14 +104,14 @@ function sidesOf({ rules, timeline, row, h1, h2 }: ChangeEdits) {
 /** Splits one setting's edits into its changes. */
 export function changeRecords(rules: SettingKindRules, timeline: SettingTimeline): ChangeRecord[] {
   const boundaries = new Set(timeline.spans.flatMap(span => span.cause.by === 'edit' ? [span.cause.edit] : []));
-  const points = [...timeline.edits].sort((a, b) => a.at - b.at).map(point => ({ ...point, effective: boundaries.has(point.id) }));
+  const points = [...timeline.edits].sort((a, b) => a.at - b.at).map(point => ({ ...point, changedVersion: boundaries.has(point.id) }));
   const single = (point: (typeof points)[number], row: ChangeEdits['row']): ChangeEdits =>
     ({ rules, timeline, id: point.id, row, h1: point.at, h2: point.at, points: [point] });
   const records: ChangeEdits[] = [];
   let group: ChangeEdits | null = null, pending: typeof points = [];
   for (const point of points) {
     if (!point.supported) records.push(single(point, 'unsupported'));
-    else if (!point.effective) pending.push(point);
+    else if (!point.changedVersion) pending.push(point);
     else {
       if (group && point.at - group.h1 <= GROUP_MS) {
         group.points.push(...pending, point);
@@ -120,7 +120,7 @@ export function changeRecords(rules: SettingKindRules, timeline: SettingTimeline
       pending = [];
     }
   }
-  return [...records, ...pending.map(point => single(point, 'not-live'))]
+  return [...records, ...pending.map(point => single(point, 'not-in-effect'))]
     .map(record => ({ ...record, frame: { ...limitOf(record), ...sidesOf(record) } }));
 }
 
@@ -287,7 +287,7 @@ export function otherChanges(record: ChangeRecord, comparison: ChangeComparison,
   return records.flatMap(other => {
     if (other.rules.kind === kind && other.timeline.identity === identity) return [];
     if (!reaches(target.project, other.timeline.target.project)) return [];
-    const at = other.points.find(point => point.effective && point.at >= from && point.at < to)?.at;
+    const at = other.points.find(point => point.changedVersion && point.at >= from && point.at < to)?.at;
     return at === undefined ? [] : [{ record: other, at, side: at < h1 ? 'before' as const : at >= h2 ? 'after' as const : 'during' as const }];
   }).sort((a, b) => a.at - b.at);
 }

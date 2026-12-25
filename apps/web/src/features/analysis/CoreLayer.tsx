@@ -2,7 +2,7 @@ import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { AnalysisDisclosure } from "./AnalysisDisclosure";
 import type { AnalysisDetailProps } from "./DetailFigures";
-import type { ChangesView, CoreTasksView } from "./contract";
+import type { ConditionChangesView, CoreTasksView } from "./contract";
 import { useChangeMarks } from "./changes";
 import { duration, format, shareDelta, percent } from "./format";
 import { lineTop, Lead, Leads } from "./rows";
@@ -12,12 +12,12 @@ import { WorkBand } from "./WorkBand";
 
 const amount = (kind: "hours" | "tokens", value: number | null) => value === null ? "—" : kind === "hours" ? duration(value) : format(kind, value);
 
-export const CoreLayer = memo(function CoreLayer({ view, changes, changesFailed, current, open, details }: {
-  view: CoreTasksView; changes?: ChangesView; changesFailed: boolean; current: boolean; open: OpenMetric; details: AnalysisDetailProps;
+export const CoreLayer = memo(function CoreLayer({ view, conditionChanges, conditionChangesFailed, current, open, details }: {
+  view: CoreTasksView; conditionChanges?: ConditionChangesView; conditionChangesFailed: boolean; current: boolean; open: OpenMetric; details: AnalysisDetailProps;
 }) {
   const { t } = useTranslation("analysis");
   const { counts: { value, previous }, daily, head } = view;
-  const marks = useChangeMarks({ data: changes, isError: changesFailed }, head, current);
+  const marks = useChangeMarks({ data: conditionChanges, isError: conditionChangesFailed }, head, current);
   const metric = (name: string) => t(`overview.metric.${name}`);
   const rollingName = metric("rolling7");
   const selection = (facet?: string) => ({ source: "acceptance" as const, facet });

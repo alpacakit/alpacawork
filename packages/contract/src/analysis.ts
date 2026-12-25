@@ -743,20 +743,20 @@ export const analysisAtViewSchema = z.strictObject({
   values: z.record(z.string(), z.unknown()).nullable(), valuesReason: z.enum(['not-created', 'not-recorded']).nullable(),
 });
 
-/** `analysis changes`: when what Runs ran under changed, over the same scope and days as `analysis tasks`. */
-export const analysisChangesInput = z.strictObject({
+/** `analysis condition-changes`: when what Runs ran under changed, over the same scope and days as `analysis tasks`. */
+export const analysisConditionChangesInput = z.strictObject({
   ...scope, ...dates.shape, cursor: z.string().min(1).max(2048).optional(), limit: z.number().int().min(1).max(100).optional(),
 }).superRefine(validateDates);
-export const analysisChangesViewSchema = z.strictObject({
+export const analysisConditionChangesViewSchema = z.strictObject({
   head: analysisHeadSchema,
   /** The Runs of the period's days, and how many of them kept their conditions (a Run from before they were kept has none). */
   runs: z.strictObject({ launched: count, recorded: count }),
-  changes: z.array(z.strictObject({ id: z.string(), at: instant, run: runId, task: taskIdSchema, agent: z.string(),
+  conditionChanges: z.array(z.strictObject({ id: z.string(), at: instant, run: runId, task: taskIdSchema, agent: z.string(),
     changes: z.array(changeSchema).min(1) })),
   total: count, cursor: z.string().nullable(),
 });
-export type AnalysisChangesInput = z.infer<typeof analysisChangesInput>;
-export type AnalysisChangesView = z.infer<typeof analysisChangesViewSchema>;
+export type AnalysisConditionChangesInput = z.infer<typeof analysisConditionChangesInput>;
+export type AnalysisConditionChangesView = z.infer<typeof analysisConditionChangesViewSchema>;
 export type AnalysisTraceInput = z.infer<typeof analysisTraceInput>;
 export type AnalysisFindingsInput = z.infer<typeof analysisFindingsInput>;
 export type AnalysisAtInput = z.infer<typeof analysisAtInput>;

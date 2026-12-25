@@ -461,7 +461,7 @@ const implementations = {
       return readTrace(root, input, await context.analysis!.activity(requireCaller(context)));
     },
   },
-  'analysis/changes': { run: (_root, input, context) => context.analysis!.changes(input, requireCaller(context)) },
+  'analysis/condition-changes': { run: (_root, input, context) => context.analysis!.conditionChanges(input, requireCaller(context)) },
   'analysis/change-results': { run: (_root, input, context) => context.analysis!.changeResults(input, requireCaller(context)) },
   'analysis/findings': { run: (root, input, context) => { authorizeRead(root, context, { name: 'task.read' }, input.task); return readFindings(root, input); } },
   'analysis/at': { run: (root, input, context) => { authorizeRead(root, context, { name: 'task.read' }, input.task); return readAt(root, input); } },

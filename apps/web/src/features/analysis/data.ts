@@ -100,11 +100,11 @@ const coreOptions = (root: string, project: string | null, span: Span) =>
 export function useCoreLayer(project: string | null, span: Span, scrollRoot: HTMLElement | null) {
   const root = useWorkspaceInfo(info => info.root);
   const taskOptions = coreOptions(root, project, span);
-  const changeOptions = resources.analysisChanges(root, { ...scope(project, span), limit: "100" });
-  const layer = useAnalysisLayer("core", scrollRoot, [taskOptions.queryKey, changeOptions.queryKey]);
+  const conditionChangeOptions = resources.analysisConditionChanges(root, { ...scope(project, span), limit: "100" });
+  const layer = useAnalysisLayer("core", scrollRoot, [taskOptions.queryKey, conditionChangeOptions.queryKey]);
   const tasks = useQuery({ ...taskOptions, ...layer.readOptions });
-  const changes = useQuery({ ...changeOptions, ...layer.readOptions });
-  return { ...layer, tasks, changes };
+  const conditionChanges = useQuery({ ...conditionChangeOptions, ...layer.readOptions });
+  return { ...layer, tasks, conditionChanges };
 }
 
 /** Layer 2 (read when it comes near the viewport): send-backs, questions, recommendations. */

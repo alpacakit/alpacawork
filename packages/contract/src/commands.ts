@@ -13,7 +13,7 @@ import { analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
 import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTaskInput, analysisTasksBreakdownViewSchema, analysisUsageBreakdownViewSchema,
   analysisUsageHistoryBreakdownViewSchema, analysisUsageChoicesViewSchema,
   analysisTraceInput, analysisTraceViewSchema, analysisFindingsInput, analysisFindingsViewSchema, analysisAtInput, analysisAtViewSchema,
-  analysisSpanKinds, analysisMarkKinds, analysisFindingRules, ANALYSIS_FINDING_RULE_MEANINGS, ANALYSIS_STEPS_MISSING_MEANINGS, analysisChangesInput, analysisChangesViewSchema,
+  analysisSpanKinds, analysisMarkKinds, analysisFindingRules, ANALYSIS_FINDING_RULE_MEANINGS, ANALYSIS_STEPS_MISSING_MEANINGS, analysisConditionChangesInput, analysisConditionChangesViewSchema,
   analysisTasksViewSchema, analysisTasksCoreViewSchema, analysisTasksReworkViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
   analysisTasksProcessViewSchema, analysisTasksCheckViewSchema, analysisTasksWaitingViewSchema, analysisDrilldownViewSchema,
   analysisUsageOperationsViewSchema, analysisUsageDimensionsViewSchema, analysisTurnsActivityViewSchema,
@@ -501,10 +501,10 @@ const definitions = {
       'Measurements that include earlier Runs are excluded from tokens. Decisions on shared or incompletely linked work are marked unknown.',
       'Model, effort and agent groups use the first assigned owner Run of a directly instructed task. Role, decision, skill and MCP groups can share turns.',
       'The default project period is 28 days. Use --turn with a listed key to read its work, then run get, run summary, run steps, or run conditions for Run evidence.') }),
-  'analysis/changes': command('read', 'List when what Runs ran under changed (alpacawork\'s version, a skill, an instruction file), ' +
-    'each with the first Run under the new condition, over the days analysis tasks reads', analysisChangesInput, [
+  'analysis/condition-changes': command('read', 'List when what Runs ran under changed (alpacawork\'s version, a skill, an instruction file), ' +
+    'each with the first Run under the new condition, over the days analysis tasks reads', analysisConditionChangesInput, [
     ...analysisScope, ...analysisPeriodOptions, text('cursor', 'cursor from the previous page'), number('limit', 'Most changes per page (up to 100, default 100)'),
-  ], { output: analysisChangesViewSchema, help: help(
+  ], { output: analysisConditionChangesViewSchema, help: help(
     'Changes need the Runs\' condition records and compare each agent\'s Runs in the order they started; runs.recorded counts the period\'s ' +
     'Runs that have them. A placement\'s agent, model or effort is its task\'s: analysis trace shows those.',
     'An item added to or gone from a set already recorded is a change; the first conditions recorded are not.',
@@ -539,8 +539,9 @@ const definitions = {
     'compared: both sides have 10 counted; difference is unclear unless Fisher\'s exact test gives p < 0.05. too-few: waiting, about ' +
     'readyInMs more, estimated from the pace before the change while nothing is counted after it; before-few, after-few and slow ' +
     'will not reach 10. not-comparable: new or removed (no version on one side: the counts of the side there is are still given), ' +
-    'reverted, not-live (saved, not in effect) or unsupported (no record says which version was used).',
-    'Skills are listed per personal folder, so one edit can show a row for each. Project skills are not listed.') }),
+    'reverted, not-in-effect (saved, not in effect) or unsupported (no record says which version was used).',
+    'Skills are listed per personal folder, so one edit can show a row for each. Project skills are not listed.',
+    'For when what Runs ran under changed (alpacawork\'s version, a skill, an instruction file), read analysis condition-changes.') }),
   'analysis/trace': command('read', 'Read one task\'s timeline: lanes (the task, the tasks under it and each placement that ran), spans and ' +
     'marks in time order, the wall time split into parts that do not overlap, the time the user was waited on, and which Runs have step times',
     analysisTraceInput, [

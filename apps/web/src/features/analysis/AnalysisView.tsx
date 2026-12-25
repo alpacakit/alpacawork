@@ -84,7 +84,7 @@ function AnalysisBody({ place, mode }: Props) {
         </div>
         <section ref={core.ref} data-analysis-section="core">
           <ReadPart set={set} skeleton={<OverviewSkeleton core />}>
-            {([view]) => <CoreLayer view={view as CoreTasksView} changes={core.changes.data} changesFailed={core.changes.isError}
+            {([view]) => <CoreLayer view={view as CoreTasksView} conditionChanges={core.conditionChanges.data} conditionChangesFailed={core.conditionChanges.isError}
               current={set.current} open={open} details={details} />}
           </ReadPart>
         </section>

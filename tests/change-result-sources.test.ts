@@ -221,9 +221,9 @@ test('saving an automation changes nothing until it is enabled', t => {
   const automations = counts(reading(db), 'automation', ref => `run ${ref.number}`);
   const enabled = automations.change('automation:A1:3');
   assert.equal(enabled.record.id, 'automation:A1:4');
-  assert.deepEqual(enabled.record.points.map(point => [point.id, point.effective]), [['automation:A1:3', false], ['automation:A1:4', true]]);
+  assert.deepEqual(enabled.record.points.map(point => [point.id, point.changedVersion]), [['automation:A1:3', false], ['automation:A1:4', true]]);
   assert.deepEqual(enabled.placed, ['run 1 before counted', 'run 2 after counted']);
-  assert.equal(automations.change('automation:A1:5').record.row, 'not-live');
+  assert.equal(automations.change('automation:A1:5').record.row, 'not-in-effect');
 });
 
 test('a save that enables itself keeps the save\'s and the activation\'s own reason and history entry', t => {
