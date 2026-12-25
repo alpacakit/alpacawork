@@ -10,6 +10,12 @@ type Hook = { supportsFiber: boolean; isDisabled?: boolean; renderers: Map<numbe
   onCommitFiberRoot?: (...args: any[]) => void; onCommitFiberUnmount?: () => void; checkDCE?: () => void };
 declare global { interface Window { __REACT_DEVTOOLS_GLOBAL_HOOK__?: Hook } }
 
+/** Frames are counted only this long after an operation: a frame loop that never ends keeps an untouched page awake. */
+const WATCH_MS = 2_000;
+/** Untouched this long, a window without a long task or frame has nothing to tell and is not sent. */
+const QUIET_MS = 30_000;
+const SCROLL_GAP_MS = 200;
+
 /** Only development or explicit diagnostic HTML imports this module. No app stores, props, text, URLs or Fiber roots are retained. */
 export function startPerformance(options: { buildId: string; componentNames: boolean }) {
   let failed = false;
@@ -27,7 +33,7 @@ export function startPerformance(options: { buildId: string; componentNames: boo
     const supported: Sample['supported'] = { reactCommits: false, reactRender: false, componentNames: options.componentNames, longtask: false, longFrame: false, resource: false, heap: false, eventTiming: false, renderPhases: false };
     let details = freshDetails(supported);
     const fresh = () => ({ ...emptyMetrics(), reactRenderMs: null, componentRenders: options.componentNames ? 0 : null });
-    let metrics: Sample['metrics'] = fresh(), since = performance.now(), lastFrame = 0, scrollUntil = 0, frame = 0;
+    let metrics: Sample['metrics'] = fresh(), since = performance.now(), lastFrame = 0, scrollUntil = 0, frame = 0, operatedAt = since;
     let live = true, sending: AbortController | undefined, warned = false;
     let context: Sample['context'] = { atStart: screenContext(), atSample: ['unknown'], events: [], dropped: 0 };
     const visible = () => live && document.visibilityState === 'visible';
@@ -37,12 +43,16 @@ export function startPerformance(options: { buildId: string; componentNames: boo
       if (!visible()) return;
       if (context.events.length === MAX_CONTEXT_EVENTS) {
         context.dropped = Math.min(1e12, context.dropped + 1);
-        if (kind === 'scroll') return;
         context.events.shift();
       }
       context.events.push({ atMs: Math.max(0, performance.now() - since), kind, screen: screenContext() });
     };
-    const input = (event: Event) => { if (visible()) { const kind = inputAction(event); if (kind) record(kind); } };
+    const operated = () => {
+      if (!visible()) return;
+      operatedAt = performance.now();
+      if (!frame) frame = requestAnimationFrame(tick);
+    };
+    const input = (event: Event) => { operated(); const kind = inputAction(event); if (kind) record(kind); };
     const hook: Hook = window.__REACT_DEVTOOLS_GLOBAL_HOOK__ ??= {
       supportsFiber: true, renderers: new Map(), inject(renderer) { const id = this.renderers.size + 1; this.renderers.set(id, renderer); return id; },
       checkDCE() {}, onCommitFiberUnmount() {},
@@ -103,28 +113,40 @@ export function startPerformance(options: { buildId: string; componentNames: boo
         // 2ms tolerance avoids treating normal 60Hz clock jitter as missed frames. This is an rAF estimate, not compositor FPS.
         if (gap > 1000 / 60 + 2) { metrics.framesOverBudget++; if (now < scrollUntil) metrics.scrollFramesOverBudget++; }
       }
-      lastFrame = now; frame = requestAnimationFrame(tick);
+      const watching = visible() && now - operatedAt < WATCH_MS;
+      lastFrame = watching ? now : 0; frame = watching ? requestAnimationFrame(tick) : 0;
     }
-    const scroll = () => { if (visible()) { metrics.scrolls++; scrollUntil = performance.now() + 200; record('scroll'); } };
+    const scroll = () => {
+      if (!visible()) return;
+      operated(); metrics.scrolls++;
+      // One gesture fires an event per frame: only its start reads the screen and takes a context entry.
+      if (operatedAt >= scrollUntil) record('scroll');
+      scrollUntil = operatedAt + SCROLL_GAP_MS;
+    };
     const visibility = () => {
-      reset(); lastFrame = 0; cancelAnimationFrame(frame); clearInterval(timer);
-      if (visible()) { frame = requestAnimationFrame(tick); timer = setInterval(send, INTERVAL_MS); }
+      reset(); lastFrame = 0; cancelAnimationFrame(frame); frame = 0; clearInterval(timer);
+      if (visible()) { operated(); timer = setInterval(schedule, INTERVAL_MS); }
     };
     document.addEventListener('scroll', scroll, { passive: true, capture: true });
     document.addEventListener('visibilitychange', visibility);
     document.addEventListener('resume', visibility);
     document.addEventListener('click', input, true);
     document.addEventListener('input', input, true);
-    frame = requestAnimationFrame(tick);
+    for (const type of ['keydown', 'pointerdown']) document.addEventListener(type, operated, { passive: true, capture: true });
+    operated();
+    // Counting the page and building the sample wait for a free moment, so they never sit between a press and its paint.
+    const schedule = () => {
+      const window = since, sendWindow = () => { if (since === window) void send(); };
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(sendWindow, { timeout: 1_000 }); else sendWindow();
+    };
     const send = async () => {
       if (!visible()) return;
+      if (performance.now() - operatedAt > QUIET_MS && !metrics.longTasks && !metrics.longFrames) { reset(); return; }
       const now = performance.now(), wall = Date.now(); metrics.visibleMs = now - since;
       metrics.fps = metrics.frameMs ? metrics.frames * 1000 / metrics.frameMs : 0;
-      const elements = document.querySelectorAll('*'); metrics.domElements = elements.length;
-      for (const element of elements) {
-        if (element.localName === 'li' && element.hasAttribute('data-row')) details.dom.rows++;
-        if (element.localName === 'li' && element.hasAttribute('data-report-key')) details.dom.reports++;
-      }
+      metrics.domElements = document.getElementsByTagName('*').length;
+      details.dom.rows = document.querySelectorAll('li[data-row]').length;
+      details.dom.reports = document.querySelectorAll('li[data-report-key]').length;
       details.dom.viewportWidth = window.innerWidth; details.dom.viewportHeight = window.innerHeight;
       const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
       supported.heap = !!memory; metrics.heapBytes = memory?.usedJSHeapSize ?? 0;
@@ -143,13 +165,14 @@ export function startPerformance(options: { buildId: string; componentNames: boo
         if (live && !warned) { warned = true; failed = true; stop(); removeLifecycleListeners(); console.warn('[performance] receiver unavailable; recording stopped until reload'); }
       } finally { clearTimeout(timeout); sending = undefined; }
     };
-    let timer = setInterval(send, INTERVAL_MS);
+    let timer = setInterval(schedule, INTERVAL_MS);
     const stop = () => {
       if (!live) return;
       live = false; clearInterval(timer); cancelAnimationFrame(frame); sending?.abort(); observers.forEach(observer => observer.disconnect());
       document.removeEventListener('scroll', scroll, true); document.removeEventListener('visibilitychange', visibility);
       document.removeEventListener('resume', visibility);
       document.removeEventListener('click', input, true); document.removeEventListener('input', input, true);
+      for (const type of ['keydown', 'pointerdown']) document.removeEventListener(type, operated, true);
       window.removeEventListener('pagehide', stop);
       if (hook.onCommitFiberRoot === commit) hook.onCommitFiberRoot = previous;
     };
