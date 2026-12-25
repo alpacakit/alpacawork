@@ -114,7 +114,7 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
       default:
         return (
           <span data-figure={card.key} data-tone={brief.tone}>
-            <span>{cardLabel(card.key, t)} {brief.value}</span>
+            <span>{cardLabel(card, t)} {brief.value}</span>
           </span>
         );
     }

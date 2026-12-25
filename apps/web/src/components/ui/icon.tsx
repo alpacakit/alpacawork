@@ -130,6 +130,13 @@ const paths = {
   /* The folded bar's menu. */
   menu: <path d="M4 6.5h16M4 12h16M4 17.5h16" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  sliders: (
+    <>
+      <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+      <circle cx="16" cy="7" r="2" />
+      <circle cx="8" cy="17" r="2" />
+    </>
+  ),
   /* The image viewer's video row. Play and pause are filled, as `run` is, so whether it plays reads from the shape. */
   play: <path d="M8 5.5v13l10-6.5z" fill="currentColor" />,
   pause: <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" />,

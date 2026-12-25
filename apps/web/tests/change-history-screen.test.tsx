@@ -8,6 +8,7 @@ import { WorkspaceContext, createWorkspaceStore } from "../src/data/workspace-st
 import { formatClock } from "../src/domain/time";
 import { TaskChangesTab } from "@/features/change-history/TaskChangesTab";
 import { ChangeHistoryFace } from "../src/features/change-history/ChangeHistoryFace";
+import { ChangeHistoryRowDetail } from "../src/features/change-history/ChangeHistoryRowDetail";
 import { restoreAttemptKey } from "../src/features/change-history/data";
 import { openItemChangeHistory } from "../src/features/change-history/open";
 import { deskModel } from "../src/features/inbox/desk-tabs";
@@ -64,6 +65,8 @@ const sampleEntries: HistoryEntry[] = [
     task: "T1",
     taskTitle: null,
     minor: false,
+    workCopy: null,
+    files: null, fileNames: [], reason: null,
   },
   {
     seq: 104,
@@ -76,6 +79,8 @@ const sampleEntries: HistoryEntry[] = [
     task: "T1",
     taskTitle: null,
     minor: true,
+    workCopy: null,
+    files: null, fileNames: [], reason: null,
   },
   {
     seq: 103,
@@ -88,6 +93,8 @@ const sampleEntries: HistoryEntry[] = [
     task: null,
     taskTitle: null,
     minor: true,
+    workCopy: null,
+    files: null, fileNames: [], reason: null,
   },
   {
     seq: 102,
@@ -100,6 +107,8 @@ const sampleEntries: HistoryEntry[] = [
     task: "T1",
     taskTitle: null,
     minor: false,
+    workCopy: null,
+    files: null, fileNames: [], reason: null,
   },
   ...Array.from({ length: 22 }, (_, index): HistoryEntry => ({
     seq: 90 - index,
@@ -119,6 +128,8 @@ const sampleEntries: HistoryEntry[] = [
     task: null,
     taskTitle: null,
     minor: false,
+    workCopy: null,
+    files: null, fileNames: [], reason: null,
   })),
 ];
 
@@ -183,8 +194,29 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(document.querySelector("[data-change-restore-point]")).toBeNull();
   });
 
+  test("an opened day stands while a new change is read, and says when one cannot be", async () => {
+    const entry = (seq: number): HistoryEntry => ({ ...sampleEntries[0]!, seq });
+    const day = (seqs: number[]) => <TestWorkspace data={makeWorkspace()}>
+      <ChangeHistoryRowDetail entry={entry(seqs[0]!)} members={seqs.map(entry)} day={{ on: true, choose: () => {} }} group={1} relatedEntries={[]}
+        onSelectEntry={() => {}} onRequestRestore={() => {}} scoped onOpenView={() => {}} />
+    </TestWorkspace>;
+    let answer!: (response: Response) => void;
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const seq = Number(/change-history\/(\d+)/.exec(String(input instanceof Request ? input.url : input))?.[1]);
+      if (seq === 303) return new Promise((resolve) => { answer = resolve; });
+      return Promise.resolve(jsonResponse({ entry: entry(seq), changes: [{ label: "pass", before: `v${seq}`, after: `v${seq + 1}` }], canUndo: true, canRestorePoint: true }));
+    });
+    const { rerender } = render(day([302, 301]));
+    const shown = await waitFor(() => { const found = document.querySelector("[data-change-detail]"); expect(found?.textContent).toContain("v303"); return found; });
+    rerender(day([303, 302, 301]));
+    await waitFor(() => expect(answer).toBeTruthy());
+    expect(document.querySelector("[data-change-detail]"), "the same content, not a loading frame").toBe(shown);
+    await act(async () => answer(jsonResponse({ error: { code: "invalid", message: "unreadable", retry: "fix" } }, 400)));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy());
+  });
+
   test("renders 4 kinds, folds today's minor changes, paginates a long past day, and loads next server page", async () => {
-    const firstPage: HistoryList = { entries: sampleEntries.slice(0, 10), nextBefore: 85 };
+    const firstPage: HistoryList = { entries: sampleEntries.slice(0, 10), nextBefore: "85:85" };
     const secondPage: HistoryList = { entries: sampleEntries.slice(10), nextBefore: null };
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -258,7 +290,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (url.includes("before=")) return jsonResponse({ entries: past.slice(6), nextBefore: null });
-      return jsonResponse({ entries: past.slice(0, 6), nextBefore: past[5]!.seq });
+      return jsonResponse({ entries: past.slice(0, 6), nextBefore: `${past[5]!.at}:${past[5]!.seq}` });
     });
     render(
       <TestWorkspace data={makeWorkspace()}>
@@ -267,7 +299,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     );
     const readOn = () => fetcher.mock.calls.some(([call]) => String(call).includes("before="));
     await waitFor(() => expect(document.querySelector("[data-change-load-more]")).toBeTruthy());
-    fireEvent.change(document.querySelector("[data-change-kind-filter]")!, { target: { value: "check" } });
+    fireEvent.change(document.querySelector("[data-change-view-select]")!, { target: { value: "kind:check" } });
     await waitFor(() => expect(document.querySelectorAll("[data-change-row]")).toHaveLength(6));
     expect(readOn()).toBe(false);
     fireEvent.change(document.querySelector("[data-change-day-filter]")!, { target: { value: "yesterday" } });
@@ -707,6 +739,8 @@ describe("ChangeHistoryFace screen behavior", () => {
           task: "T1",
           taskTitle: null,
           minor: false,
+          workCopy: null,
+          files: null, fileNames: [], reason: null,
         },
       ];
       const gitWithRawUrl: HistoryDetail = {
@@ -977,12 +1011,12 @@ describe("ChangeHistoryFace screen behavior", () => {
     const at = nowOffset(0, 0);
     const modelKey = { kind: "order" as const, project: "P1", coordinator: false, work: "W4", target: null };
     const customEntries: HistoryEntry[] = [
-      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, taskTitle: null, minor: false },
-      { seq: 202, at: at - 1000, target: { kind: "policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, taskTitle: null, minor: false },
-      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false },
-      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, taskTitle: null, minor: false },
-      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false },
-      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, taskTitle: null, minor: false },
+      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], reason: null },
+      { seq: 202, at: at - 1000, target: { kind: "policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], reason: null },
+      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], reason: null },
+      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], reason: null },
+      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], reason: null },
+      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], reason: null },
     ];
     const customDetails: Record<number, HistoryDetail> = {
       201: {

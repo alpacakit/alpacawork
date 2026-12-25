@@ -1,6 +1,6 @@
 import type { OpenAutomation } from "@/features/automations/place";
 import type { AnalysisPlace } from "@/features/analysis/place";
-import { appContentAddress, automationRunAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
+import { appContentAddress, changeGroupAddress, automationRunAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import type { ReaderPane } from "@/state/view-store";
 
 export type InboxPage = "stats" | "context";
@@ -34,6 +34,8 @@ type TabFields = {
   /** The app's change history and automations beside a task: its own and its child tasks', or everyone's. */
   "app-changes": { all?: true };
   "app-automations": { all?: true };
+  /** The change history seen through one of its groups: one tab, which moves from group to group. */
+  "app-group": { group: number };
 };
 export type Kind = keyof TabFields;
 export type TabRef<K extends Kind = Kind> = { [P in K]: { kind: P } & TabFields[P] }[K];
@@ -167,6 +169,14 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   },
   "app-changes": appContent("changes"),
   "app-automations": appContent("automations"),
+  "app-group": {
+    scope: "task",
+    carries: ({ group }) => ({ group }),
+    fromView: (task, _, target, destination) =>
+      target?.kind === "changes" && target.group !== undefined && target.task === task && (destination === "desk" || destination === "phone")
+        ? { kind: "app-group", group: target.group } : null,
+    address: (task, { group }) => itemAddress(changeGroupAddress(task, group)),
+  },
 };
 
 function appContent<K extends "app-changes" | "app-automations">(content: "changes" | "automations"): TabKind<K> {
@@ -175,7 +185,7 @@ function appContent<K extends "app-changes" | "app-automations">(content: "chang
     scope: "task",
     carries: ({ all }) => ({ all }) as Partial<TabRef<K>>,
     fromView: (task, _, target, destination) =>
-      target?.kind === content && target.task === task && (destination === "desk" || destination === "phone")
+      target?.kind === content && target.group === undefined && target.task === task && (destination === "desk" || destination === "phone")
         ? { kind, ...(target.all && { all: true }) } as TabRef<K> : null,
     address: (task, tab) => itemAddress(appContentAddress(content, task, tab.all)),
   };

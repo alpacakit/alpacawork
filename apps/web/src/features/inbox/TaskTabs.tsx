@@ -50,7 +50,9 @@ import { COLUMN } from "@/features/reader/reading-column";
 import { useAutomation, useCachedAutomationList } from "@/features/automations/home-data";
 import { AutomationRunStage } from "@/features/automations/AutomationRunStage";
 import { LazyAutomationWindow, taskAutomationsSurface } from "@/features/automations/lazy";
-import { taskChangesSurface } from "@/features/change-history/lazy";
+import { useChangeGroups } from "@/features/change-history/data";
+import { groupTitle } from "@/features/change-history/format";
+import { taskChangesSurface, taskGroupSurface } from "@/features/change-history/lazy";
 import { CHECK_TONE, CHECK_MARK } from "@/components/ui/check-look";
 
 function orderedCheckItems(list: TaskChecklistView) {
@@ -105,6 +107,8 @@ export function useTabPresentation(
   deliverableEntities: readonly DeliverableSummary[],
 ) {
   const { t } = useTranslation(["ui", "reader", "analysis"]);
+  const { t: tc } = useTranslation("changes");
+  const changeGroups = useChangeGroups();
   // Fast map of check items by ID for tab titles & status icons.
   const checkById = useMemo(() => {
     const map = new Map<string, { text: string; status: "ok" | "ng" | "unchecked" | "excluded" }>();
@@ -150,6 +154,10 @@ export function useTabPresentation(
       case "app-changes":
         name = t("inbox.view.changes");
         icon = "changes";
+        break;
+      case "app-group":
+        name = groupTitle(tc, changeGroups?.find(({ id }) => id === shown.group));
+        icon = "sliders";
         break;
       case "automation-preview":
         name = automationNames.get(shown.id) ?? shown.id;
@@ -467,6 +475,11 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   if (activeTab.kind === "app-changes" || activeTab.kind === "app-automations") {
     const { Surface } = activeTab.kind === "app-changes" ? taskChangesSurface : taskAutomationsSurface;
     return <DeskTabReading key={`${task}:${id}`} desk={desk} tabId={id}><Surface task={task} all={!!activeTab.all} /></DeskTabReading>;
+  }
+
+  if (activeTab.kind === "app-group") {
+    const { Surface } = taskGroupSurface;
+    return <DeskTabReading key={`${task}:${id}:${activeTab.group}`} desk={desk} tabId={id}><Surface task={task} group={activeTab.group} /></DeskTabReading>;
   }
 
   const owner = tabOwner(task, activeTab);

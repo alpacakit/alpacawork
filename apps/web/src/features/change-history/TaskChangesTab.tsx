@@ -1,12 +1,11 @@
-import { useCallback, useState } from "react";
-import { openInboxView } from "@/features/inbox/state";
+import { useCallback, useMemo } from "react";
+import { PendingRegion } from "@/components/ui/loadable";
+import { openInboxView, showGroupInTab } from "@/features/inbox/state";
 import { AppScopeSwitch } from "@/features/inbox/AppScopeSwitch";
 import { ChangeHistoryTimeline } from "./ChangeHistoryTimeline";
-import { useTaskChangeSummary, useTaskChangeVersion } from "./data";
-import { changeHistoryHome, changeHistoryPlace, type ChangeHistoryPlace } from "./place";
-
-/** What was searched and unfolded, by task or for all: another tab in between leaves it so. */
-const left = new Map<string, ChangeHistoryPlace>();
+import { useChangeGroups, useTaskChangeSummary, useTaskChangeVersion } from "./data";
+import type { ChangeHistoryPlace } from "./place";
+import { groupTabPlace, updateTabPlace, useTabPlace } from "./tab-places";
 
 /** The change history as a tab beside a task. */
 export function TaskChangesTab({ task, all }: { task: string; all: boolean }) {
@@ -15,12 +14,8 @@ export function TaskChangesTab({ task, all }: { task: string; all: boolean }) {
 
 function Changes({ task, all }: { task: string; all: boolean }) {
   const key = all ? "all" : task;
-  const [place, setPlace] = useState(() => left.get(key) ?? changeHistoryHome);
-  const update = useCallback((patch: Partial<ChangeHistoryPlace>) => setPlace(current => {
-    const next = changeHistoryPlace({ ...current, ...patch });
-    left.set(key, next);
-    return next;
-  }), [key]);
+  const place = useTabPlace(key);
+  const update = useCallback((patch: Partial<ChangeHistoryPlace>) => updateTabPlace(key, patch), [key]);
   const open = useCallback((view: string) => openInboxView(task, view), [task]);
   const count = useTaskChangeSummary(task).data?.lines;
   const version = useTaskChangeVersion(task);
@@ -28,5 +23,22 @@ function Changes({ task, all }: { task: string; all: boolean }) {
     <ChangeHistoryTimeline inTab place={place} update={update} onOpenView={open} taskTree={all ? undefined : task}
       version={all ? undefined : version}
       head={<AppScopeSwitch task={task} kind="app-changes" all={all} count={count} />} />
+  </div>;
+}
+
+/** A group of the change history as a tab beside a task; one deleted since gives its place to the built-in one. */
+export function TaskGroupTab({ task, group: asked }: { task: string; group: number }) {
+  const groups = useChangeGroups();
+  const group = groups && (groups.find(({ id }) => id === asked) ?? groups[0])?.id;
+  const kept = useTabPlace(groupTabPlace(group ?? asked));
+  const place = useMemo(() => ({ ...kept, group }), [kept, group]);
+  const update = useCallback((patch: Partial<ChangeHistoryPlace>) => {
+    if (patch.group !== undefined && patch.group !== group) showGroupInTab(task, asked, patch.group);
+    else if (group !== undefined) updateTabPlace(groupTabPlace(group), patch);
+  }, [task, asked, group]);
+  const open = useCallback((view: string) => openInboxView(task, view), [task]);
+  return <div data-app-content="group" className="flex min-h-0 flex-1 flex-col">
+    {group === undefined ? <PendingRegion pending={!groups} shape="rows" />
+      : <ChangeHistoryTimeline key={group} inTab place={place} update={update} onOpenView={open} />}
   </div>;
 }

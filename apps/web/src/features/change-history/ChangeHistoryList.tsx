@@ -12,12 +12,14 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { DayWords } from "@/features/reader/DayHead";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
-import { ChangeHistoryRowDetail } from "./ChangeHistoryRowDetail";
+import { ChangeHistoryRowDetail, FollowedRowDetail } from "./ChangeHistoryRowDetail";
 import { useProjectNames, type useChangeHistoryList } from "./data";
 import { formatDayHeading, historyEntryTitle } from "./format";
 import {
   chunkTodayLines,
-  groupEntriesByDay,
+  followsFiles,
+  holdOpenLine,
+  isChanging,
   isDayBoundaryTruncated,
   paginateDayLines,
   PAST_DAY_PAGE_SIZE,
@@ -48,8 +50,14 @@ function topInSight(area: HTMLElement | null, row: HTMLElement | null): number |
  * The changes of one read by day, newest first, each opening in place. It is drawn inside the surface that scrolls it
  * (`data-sheet-scroll` or `data-list-scroll`).
  */
-export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView, shownAutomation, narrowed, scoped, showTask, oneDay = false, empty }: {
+export function ChangeHistoryList({ listQuery, dayGroups: read, group: groupId, isNew, expandedSeq, onExpand, onOpenView, shownAutomation, narrowed, scoped, showTask, oneDay = false, empty }: {
   listQuery: ReturnType<typeof useChangeHistoryList>;
+  /** The read's entries by day. */
+  dayGroups: ChangeHistoryDayGroup[];
+  /** The group they are seen through. */
+  group?: number;
+  /** Whether a line changed since the reader last looked at the group. */
+  isNew?: (line: HistoryLine) => boolean;
   expandedSeq: number | null;
   onExpand: (seq: number | undefined) => void;
   onOpenView: (view: string) => void;
@@ -69,8 +77,14 @@ export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView
   const projectNames = useProjectNames();
   const today = useNow();
   const entries = listQuery.entries;
-  const dayGroups = useMemo(() => groupEntriesByDay(entries), [entries]);
-  const foldMinor = !narrowed;
+  // The order is settled as changes arrive, so closing the row moves nothing until the next: the clock alone lets go of no row.
+  const heldRef = useRef({ read, entries, seq: expandedSeq, shown: read });
+  if (heldRef.current.read !== read) {
+    const held = heldRef.current, seq = expandedSeq ?? (held.entries === entries ? held.seq : null);
+    heldRef.current = { read, entries, seq, shown: groupId === undefined || seq === null ? read : holdOpenLine(held.shown, read, seq) };
+  }
+  const dayGroups = heldRef.current.shown;
+  const foldMinor = !narrowed && groupId === undefined;
 
   // The workspace keeps the timeline mounted while another tab is selected.
   const [openDays, setOpenDays] = useState<Record<string, boolean>>({});
@@ -82,21 +96,38 @@ export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView
     anchor: HistoryEntry;
   } | null>(null);
 
+  const [openOwn, setOpenOwn] = useState<Record<string, boolean>>({});
+  /** The open row as the list last held it, and whether it was opened from here. */
+  const openedRef = useRef<{ seq: number; line?: string } | null>(null);
+
   const rootRef = useRef<HTMLDivElement>(null);
-  const anchorRef = useRef<{ find: () => HTMLElement | null; top: number } | null>(null);
+  /** `room`: held even where the list is too short to scroll that far. */
+  const anchorRef = useRef<{ find: () => HTMLElement | null; top: number; room?: boolean } | null>(null);
   /** Where a row gone to from another one is to stand, once what opens and closes for it has its height. */
   const arrivalRef = useRef<{ find: () => HTMLElement | null; top: number } | null>(null);
   /** What scrolls the list: the surface it is drawn in. */
   const scroller = useCallback(() => rootRef.current?.closest<HTMLElement>("[data-sheet-scroll],[data-list-scroll]") ?? null, []);
 
-  const holdPlace = useCallback((find: () => HTMLElement | null) => {
+  /** The room given under the list is taken back as far as it is out of sight, so doing it moves nothing. */
+  const trimRoom = useCallback(() => {
+    const root = rootRef.current, area = scroller(), room = parseFloat(root?.style.paddingBottom || "0");
+    if (root && area && room) root.style.paddingBottom = `${Math.max(0, room - Math.max(0, area.scrollHeight - area.clientHeight - area.scrollTop))}px`;
+  }, []);
+  useEffect(() => {
+    const area = scroller();
+    area?.addEventListener("scroll", trimRoom, { passive: true });
+    return () => area?.removeEventListener("scroll", trimRoom);
+  }, [trimRoom]);
+
+  const drawnRef = useRef(dayGroups);
+  const holdPlace = useCallback((find: () => HTMLElement | null, room = false) => {
     const container = scroller();
     const element = find();
     if (!container || !element) return;
-    anchorRef.current = { find, top: element.getBoundingClientRect().top - container.getBoundingClientRect().top };
+    anchorRef.current = { find, room, top: element.getBoundingClientRect().top - container.getBoundingClientRect().top };
   }, []);
-  const captureAnchor = useCallback((selector: string) => {
-    holdPlace(() => rootRef.current?.querySelector<HTMLElement>(selector) ?? null);
+  const captureAnchor = useCallback((selector: string, room = false) => {
+    holdPlace(() => rootRef.current?.querySelector<HTMLElement>(selector) ?? null, room);
   }, [holdPlace]);
   const restoreAnchor = useCallback(() => {
     const pending = anchorRef.current;
@@ -106,8 +137,27 @@ export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView
     const element = pending.find();
     if (!element) return;
     const delta = element.getBoundingClientRect().top - container.getBoundingClientRect().top - pending.top;
-    if (Math.abs(delta) > 1) container.scrollTop += delta;
+    if (Math.abs(delta) <= 1) return;
+    if (pending.room) rootRef.current!.style.paddingBottom = `${container.clientHeight}px`;
+    container.scrollTop += delta;
+    if (pending.room) trimRoom();
   }, []);
+
+  // What arrives above what is being read moves it nowhere: its place is noted while the list before still stands. An
+  // open row is what is read wherever the list stands; without one, the list at its top shows what arrives.
+  if (drawnRef.current !== dayGroups) {
+    drawnRef.current = dayGroups;
+    const area = scroller();
+    if (groupId !== undefined && area && !anchorRef.current && !arrivalRef.current) {
+      const { top, bottom } = area.getBoundingClientRect();
+      const inSight = [...rootRef.current!.querySelectorAll<HTMLElement>("[data-change-row]")].filter((each) => {
+        const at = each.getBoundingClientRect();
+        return at.bottom > top && at.top < bottom;
+      });
+      const row = inSight.find((each) => each.querySelector("[data-change-row-toggle][aria-expanded=true]")) ?? (area.scrollTop > 0 ? inSight[0] : undefined);
+      if (row) captureAnchor(`[data-change-row="${row.dataset.changeRow}"]`, true);
+    }
+  }
 
   // Keep the interacted row or day heading visually steady after expand/collapse or page turn.
   useLayoutEffect(() => {
@@ -120,7 +170,7 @@ export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView
       anchorRef.current = arrival;
     }
     restoreAnchor();
-  }, [expandedSeq, openDays, dayPages, openMinorChunks, restoreAnchor]);
+  }, [expandedSeq, openDays, dayPages, openMinorChunks, openOwn, dayGroups, restoreAnchor]);
   // A fold closing out of sight above lands at once and the first row in sight is held; one seen closes with its motion.
   useLayoutEffect(() => {
     const area = scroller();
@@ -171,6 +221,7 @@ export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView
 
   const toggleRow = (line: HistoryLine) => {
     captureAnchor(`[data-change-row="${line.entry.seq}"]`);
+    openedRef.current = { seq: line.entry.seq };
     onExpand(isLineOpen(line) ? undefined : line.entry.seq);
   };
 
@@ -179,17 +230,20 @@ export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView
     const targetGroup = dayGroups.find((group) => group.entries.some((entry) => entry.seq === seq));
     if (!targetGroup) return false;
     const index = targetGroup.lines.findIndex((line) => line.seqs.has(seq));
-    const find = () => rootRef.current?.querySelector<HTMLElement>(`[data-change-row="${targetGroup.lines[index]!.entry.seq}"]`) ?? null;
+    // Among the lines kept apart at the day's end, it is on every page of the day.
+    const line = targetGroup.lines[index] ?? targetGroup.ownLines.find((own) => own.seqs.has(seq))!;
+    const find = () => rootRef.current?.querySelector<HTMLElement>(`[data-change-row="${line.entry.seq}"]`) ?? null;
     arrivalRef.current = { find, top: topInSight(scroller(), find()) ?? ARRIVAL_ROOM };
     setOpenDays((prev) => ({ ...prev, [targetGroup.dayKey]: true }));
-    setDayPages((prev) => ({ ...prev, [targetGroup.dayKey]: Math.floor(index / PAST_DAY_PAGE_SIZE) }));
+    if (index >= 0) setDayPages((prev) => ({ ...prev, [targetGroup.dayKey]: Math.floor(index / PAST_DAY_PAGE_SIZE) }));
     return true;
   };
 
   const selectRelatedEntry = (seq: number) => {
     onExpand(seq);
+    openedRef.current = { seq };
     // Another reference of the open line takes its place there.
-    const openLine = dayGroups.flatMap((group) => group.lines).find(isLineOpen);
+    const openLine = dayGroups.flatMap((group) => [...group.lines, ...group.ownLines]).find(isLineOpen);
     if (openLine?.seqs.has(seq)) return;
     setPendingRelatedSeq(revealRelatedEntry(seq) ? null : seq);
   };
@@ -208,10 +262,30 @@ export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView
     }
   }, [pendingRelatedSeq, dayGroups, listQuery.hasNextPage, listQuery.isFetchingNextPage]);
 
+  // In a group a row can be opened from outside the list, which then goes to it; and an open line's entry can give way
+  // to another of the same line (what was not committed is), which the line then opens on.
+  useEffect(() => {
+    if (groupId === undefined || expandedSeq === null || !listQuery.data) { if (expandedSeq === null) openedRef.current = null; return; }
+    const lines = dayGroups.flatMap((group) => [...group.lines, ...group.ownLines].map((line) => ({ id: `${group.dayKey}-${line.id}`, line })));
+    const open = lines.find(({ line }) => line.seqs.has(expandedSeq));
+    if (open) {
+      if (openedRef.current?.seq !== expandedSeq) revealRelatedEntry(expandedSeq);
+      openedRef.current = { seq: expandedSeq, line: open.id };
+      return;
+    }
+    const next = lines.find(({ id }) => id === openedRef.current?.line);
+    if (!next) return;
+    openedRef.current = { seq: next.line.entry.seq, line: next.id };
+    onExpand(next.line.entry.seq);
+  }, [groupId, expandedSeq, dayGroups]);
+
   const lineRow = (line: HistoryLine) => (
     <ChangeHistoryRow
       key={line.id}
       line={line}
+      group={groupId}
+      changing={isChanging(line, today)}
+      fresh={isNew?.(line)}
       openSeq={isLineOpen(line) ? expandedSeq : null}
       onToggle={() => toggleRow(line)}
       allEntries={entries}
@@ -267,6 +341,17 @@ export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView
               ? null
               : paginateDayLines(group.lines, dayPages[group.dayKey] ?? 0, PAST_DAY_PAGE_SIZE);
 
+            const ownOpen = openOwn[group.dayKey] ?? group.ownLines.some(isLineOpen);
+            const own = group.ownLines.length > 0 && (
+              <div data-change-own={group.dayKey} className={cn(group.lines.length > 0 && "border-t border-line")}>
+                <TimelineRow data-change-disclosure icon={null} title={t("group.own", { count: group.ownLines.length })} quiet oneLine open={ownOpen}
+                  onClick={() => setOpenOwn((prev) => ({ ...prev, [group.dayKey]: !ownOpen }))} />
+                <DisclosureBody open={ownOpen} release>
+                  <div className="divide-y divide-line border-t border-line">{group.ownLines.map(lineRow)}</div>
+                </DisclosureBody>
+              </div>
+            );
+
             return (
               <section key={group.dayKey} data-change-day={group.dayKey} aria-label={headingText}>
                 {!slice ? (<>
@@ -302,13 +387,14 @@ export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView
                       );
                     })}
                   </div>
+                  {own}
                 </>) : (
                   <PastDay
                     dayKey={group.dayKey}
                     open={dayOpen}
                     words={words}
                     preview={historyEntryTitle(
-                      (group.lines.find((line) => line.entry.target.kind !== "git") ?? group.lines[0]!).entry, t, projectNames)}
+                      (group.lines.find((line) => line.entry.target.kind !== "git") ?? group.lines[0] ?? group.ownLines[0]!).entry, t, projectNames)}
                     onClick={() => {
                       captureAnchor(`[data-change-day-toggle="${group.dayKey}"]`);
                       setOpenDays((prev) => ({ ...prev, [group.dayKey]: !dayOpen }));
@@ -364,6 +450,7 @@ export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView
                         </Button>
                       </div>
                     )}
+                    {own}
                   </PastDay>
                 )}
               </section>
@@ -404,6 +491,9 @@ export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView
 
 function ChangeHistoryRow({
   line,
+  group,
+  changing,
+  fresh,
   openSeq,
   onToggle,
   allEntries,
@@ -415,6 +505,9 @@ function ChangeHistoryRow({
   shownAutomation,
 }: {
   line: HistoryLine;
+  group?: number;
+  changing: boolean;
+  fresh?: boolean;
   /** The entry shown under the line while it is open: its own, or another of its task's references. */
   openSeq: number | null;
   onToggle: () => void;
@@ -436,6 +529,9 @@ function ChangeHistoryRow({
     <div data-change-row={entry.seq} data-change-kind={entry.target.kind}>
       <LineTimelineRow
         line={line}
+        inGroup={group !== undefined}
+        changing={changing}
+        fresh={fresh}
         {...(entry.minor && { quiet: true })}
         showTask={showTask}
         data-change-disclosure
@@ -448,6 +544,7 @@ function ChangeHistoryRow({
         <OpenedRow
           entry={current}
           line={line}
+          group={group}
           allEntries={allEntries}
           onSelectEntry={onSelectEntry}
           onRequestRestore={onRequestRestore}
@@ -461,13 +558,20 @@ function ChangeHistoryRow({
 }
 
 /** What a row opens onto, drawn (its related changes read) only while there is something to see. */
-function OpenedRow({ entry, line, allEntries, ...actions }: {
+function OpenedRow({ entry, line, group, allEntries, ...actions }: {
   entry: HistoryEntry;
   line: HistoryLine;
+  group?: number;
   allEntries: readonly HistoryEntry[];
 } & Pick<ComponentProps<typeof ChangeHistoryRowDetail>, "onSelectEntry" | "onRequestRestore" | "scoped" | "onOpenView" | "shownAutomation">) {
   const related = useMemo(() => relatedTaskEntries(allEntries, line), [allEntries, line]);
-  return <ChangeHistoryRowDetail entry={entry} refs={line.refs} relatedEntries={related} {...actions} />;
+  const git = line.entry.target.kind === "git", members = git ? line.refs : line.entries;
+  // A line opens onto its whole day, and onto one change where that one was asked for.
+  const [on, choose] = useState(entry.seq === line.entry.seq);
+  const day = group !== undefined && !git && members.length > 1 ? { on, choose } : undefined;
+  return followsFiles(entry)
+    ? <FollowedRowDetail entry={entry} members={members} group={group} onSelectEntry={actions.onSelectEntry} />
+    : <ChangeHistoryRowDetail entry={entry} members={members} day={day} group={group} relatedEntries={related} {...actions} />;
 }
 
 /** A past day: folded, its head shows the day's first change, which gives its room over to the list as it unfolds. */

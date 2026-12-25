@@ -41,7 +41,7 @@ test('change history reads committed settings and protects a confirmed restore a
   const save = async (text: string) => ok(post('commands/policy/set', {
     project, text, expectedRevision: await revision(), reason: 'Save project policy in test',
   }));
-  const list = (limit: number, before?: number) =>
+  const list = (limit: number, before?: string) =>
     ok(get(`${rootPath}?project=${project}&kind=policy&limit=${limit}${before === undefined ? '' : `&before=${before}`}`))
       .then(body => historyListSchema.parse(body));
   const plan = (seq: number) => ok(post(`${rootPath}/restore-plan`, { mode: 'undo', seq }))
@@ -68,7 +68,7 @@ test('change history reads committed settings and protects a confirmed restore a
   assert.equal(page.entries.length, 1);
   const entry = page.entries[0]!;
   assert.equal(entry.target.id, project);
-  assert.equal(page.nextBefore, entry.seq);
+  assert.equal(page.nextBefore, `${entry.at}:${entry.seq}`);
   assert.ok((await list(1, page.nextBefore!)).entries[0]!.seq < entry.seq);
   const detail = historyDetailSchema.parse(await ok(get(`${rootPath}/${entry.seq}`)));
   assert.deepEqual(detail.reason, { status: 'missing' });
@@ -87,7 +87,7 @@ test('change history reads committed settings and protects a confirmed restore a
       }
     });
   } finally { store.close(); }
-  const all = (limit: number, before?: number) =>
+  const all = (limit: number, before?: string) =>
     ok(get(`${rootPath}?project=${project}&limit=${limit}${before === undefined ? '' : `&before=${before}`}`))
       .then(body => historyListSchema.parse(body));
   const currentPage = await all(2);

@@ -1,6 +1,6 @@
 import { exclusionText } from "@/domain/model-exclusion";
 import { GLOBAL_POLICY, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema } from "@alpacawork/contract";
-import type { ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryRestorePlan, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
+import type { ChangeGroup, ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryRestorePlan, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
 import { automationBundleSchema } from "@alpacawork/contract/automation-program";
 import { i18n } from "@alpacawork/i18n";
 import type { TFunction } from "i18next";
@@ -10,7 +10,7 @@ import { formatCalendarDate, formatClock } from "@/domain/time";
 import { factsSchema } from "@/features/automations/shape";
 import { limitItems, whenNotes, whenText } from "@/features/automations/words";
 import { buildFilesPatch, type FilesPatchSummary } from "@/features/reader/diff/text-diff";
-import { isPullRequest, type HistoryLine } from "./grouping";
+import { followsFiles, gitForm, type HistoryLine } from "./grouping";
 import { localDayKey } from "./place";
 
 export function kindIcon(kind: ChangeHistoryKind): IconName {
@@ -25,6 +25,9 @@ export function kindIcon(kind: ChangeHistoryKind): IconName {
       return "settings";
     case "model-rule":
       return "agent";
+    case "skill":
+      return "file";
+    case "file":
     case "git":
       return "code";
   }
@@ -74,9 +77,10 @@ export function historyEntryTitle(
 
 /** What a task changed in Git: a lone pull request by its name, the rest by their number, as a bare SHA says nothing here. */
 function gitRefsLabel(t: TFunction<"changes">, refs: readonly HistoryEntry[]): string {
-  const pulls = refs.filter(isPullRequest);
-  const commits = refs.filter((ref) => !isPullRequest(ref));
+  const pulls = refs.filter((ref) => gitForm(ref) === "pull");
+  const commits = refs.filter((ref) => gitForm(ref) === "commit");
   return [
+    refs.some((ref) => gitForm(ref) === "uncommitted") && t("action.uncommitted"),
     pulls.length > 1 ? t("git.pulls", { count: pulls.length }) : pulls[0]?.title,
     commits.length > 0 && t("git.commits", { count: commits.length }),
   ].filter(Boolean).join(" · ");
@@ -91,6 +95,51 @@ export function refsBesideTitle({ entry, refs }: Pick<HistoryLine, "entry" | "re
 export function gitLineMeta(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs">): string {
   return gitRefsLabel(t, refsBesideTitle(line)) || kindLabel(t, "git");
 }
+
+/** How many files a line is about: none said where its references may repeat one. */
+function lineFiles({ entries, refs }: Pick<HistoryLine, "entries" | "refs">): number | null {
+  const said = refs.length === 1 ? refs : entries.filter(followsFiles);
+  return said.length === 0 || said.some((entry) => entry.files === null) ? null : said.reduce((sum, entry) => sum + entry.files!, 0);
+}
+
+/** A line's title where a day's changes to one thing make one line: a skill's name says little alone. */
+export function groupLineTitle(t: TFunction<"changes">, entry: HistoryEntry, projects: ReadonlyMap<string, string>): string {
+  const title = historyEntryTitle(entry, t, projects);
+  return entry.target.kind === "skill" ? `${kindLabel(t, "skill")} ${title}` : title;
+}
+
+/** How many files a line names. */
+const NAMES = 3;
+
+/** Said under such a title: which files changed, or why. */
+export function groupLineNote(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs" | "entries">): string | undefined {
+  const reason = line.entries.find((entry) => entry.reason)?.reason;
+  const said = line.refs.length > 0 ? line.refs : line.entries.filter(followsFiles);
+  const names = [...new Set(said.flatMap((entry) => entry.fileNames))], shown = names.slice(0, NAMES);
+  if (shown.length > 0) {
+    // References may repeat a file, so how many more there are is known only of a single one.
+    const hidden = names.length > shown.length || said.some(({ files, fileNames }) => (files ?? 0) > fileNames.length);
+    const count = said.length === 1 ? said[0]!.files! - shown.length : undefined;
+    return [...shown, ...hidden ? [count === undefined ? t("detail.moreFilesUncounted") : t("detail.moreFiles", { count })] : []].join(" · ");
+  }
+  return reason ? reasonText(t, reason) : undefined;
+}
+
+export const reasonText = (t: TFunction<"changes">, { source, text }: { source: "user" | "system"; text: string }): string =>
+  source === "system" ? t(`detail.systemReasons.${text}`, { defaultValue: t("detail.systemReason") }) : text;
+
+/** What a line says beside its title where a day's changes to one thing make one line. */
+export function groupLineMeta(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs" | "entries">): string {
+  const { target: { kind } } = line.entry, files = lineFiles(line);
+  if (kind === "git") return [files !== null && t("live.files", { count: files }), gitRefsLabel(t, refsBesideTitle(line))].filter(Boolean).join(" · ") || kindLabel(t, "git");
+  return [kindLabel(t, kind), line.entries.length > 1 ? t("live.updates", { count: line.entries.length }) : actionLabel(t, line.entry.action)].join(" · ");
+}
+
+export const groupName = (t: TFunction<"changes">, group: Pick<ChangeGroup, "name"> | undefined): string =>
+  group?.name ?? t("group.builtin");
+/** What a group's tab and its Overview card are called. */
+export const groupTitle = (t: TFunction<"changes">, group: Pick<ChangeGroup, "name"> | undefined): string =>
+  t("group.title", { name: groupName(t, group) });
 
 /** A change in one line without its title: what kind of thing was changed, by its ID where people know it by one, and how. */
 export function historyEntrySummary(entry: Pick<HistoryEntry, "target" | "action">, t: TFunction<"changes">): string {
@@ -253,6 +302,7 @@ export function resolveDiffValue(
 
 export function formatActor(actor: string | null, t: TFunction<"changes">): string {
   if (!actor) return t("actor.unknown");
+  if (actor === "deploy") return t("actor.deploy");
   if (actor === "user" || actor === "human") return t("actor.user");
   if (actor === "system") return t("actor.system");
   if (actor === "run" || actor === "coordinator" || actor === "automation") return t(`actor.${actor}`);

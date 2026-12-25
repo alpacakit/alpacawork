@@ -4,18 +4,23 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { ApiError } from "../src/data/client";
 import {
   buildCodeDiff,
+  groupLineNote,
   resolveDiffValue,
   restoreItemEffect,
 } from "../src/features/change-history/format";
 import {
   chunkTodayLines,
   groupEntriesByDay,
+  changesTogether,
+  holdOpenLine,
   historyLines,
   isDayBoundaryTruncated,
   isRestoreConflict,
   paginateDayLines,
   relatedTaskEntries,
+  type ChangeHistoryDayGroup,
 } from "../src/features/change-history/grouping";
+import { isUnseen } from "../src/features/change-history/group-news";
 import {
   changeHistoryMoved,
   changeHistorySurfaces,
@@ -36,6 +41,8 @@ function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number 
     task: null,
     taskTitle: null,
     minor: false,
+    workCopy: null,
+    files: null, fileNames: [], reason: null,
     ...overrides,
   };
 }
@@ -135,6 +142,43 @@ describe("change history grouping, folding, and pagination", () => {
     expect(isDayBoundaryTruncated(groups, "2026-12-18", false)).toBe(false);
   });
 
+  test("a group shows one line for each thing changed in a day, what is changing first and the user's own apart", () => {
+    const now = new Date(2026, 11, 19, 12, 0, 0).getTime(), minute = 60_000;
+    const skill = { kind: "skill" as const, id: "/skills/a" }, git = (id: string) => ({ kind: "git" as const, id });
+    const entries = [
+      makeEntry({ seq: 6, at: now - minute, target: { kind: "policy", id: "P1" }, actor: "coordinator" }),
+      makeEntry({ seq: 5, at: now - 2 * minute, target: { kind: "check", id: "K1" }, actor: "run", task: "T1" }),
+      makeEntry({ seq: 4, at: now - 3 * minute, target: git("worktree:/copy//repo/tests"), action: "uncommitted", actor: "run", task: "T2", workCopy: "/copy", files: 1, fileNames: [] }),
+      makeEntry({ seq: 3, at: now - 20 * minute, target: skill, actor: null, files: 1, fileNames: [] }),
+      makeEntry({ seq: 2, at: now - 30 * minute, target: { kind: "check", id: "K1" }, actor: "run", task: "T1" }),
+      makeEntry({ seq: 1, at: now - 40 * minute, target: git("a".repeat(40)), action: "committed", actor: "run", task: "T2", files: 2, fileNames: [] }),
+    ];
+    const [day] = groupEntriesByDay(entries, now, true);
+    expect(day!.lines.map((line) => line.entries.map(({ seq }) => seq))).toEqual([[4, 1], [5, 2], [3]]);
+    expect(day!.ownLines.map((line) => line.entry.seq)).toEqual([6]);
+    expect(day!.lines.map((line) => isUnseen(line, now - 25 * minute, now))).toEqual([false, true, true]);
+  });
+
+  test("the open line keeps its place when it is the one that changes", () => {
+    const at = new Date(2026, 11, 19, 12, 0, 0).getTime(), later = at + 60 * 60_000;
+    const row = (seq: number, time: number, id: string) => makeEntry({ seq, at: time, target: { kind: "skill", id }, files: 1 });
+    const ids = (days: ChangeHistoryDayGroup[]) => days[0]!.lines.map((line) => line.entry.target.id);
+    const before = groupEntriesByDay([row(3, at, "/c"), row(2, at - 1000, "/b"), row(1, at - 2000, "/a")], later, true);
+    const after = groupEntriesByDay([row(1, later, "/a"), row(4, later - 1000, "/d"), row(3, at, "/c"), row(2, at - 1000, "/b")], later, true);
+    expect(ids(after)).toEqual(["/a", "/d", "/c", "/b"]);
+    expect(ids(holdOpenLine(before, after, 1))).toEqual(["/d", "/c", "/b", "/a"]);
+    expect(ids(holdOpenLine(before, after, 2)), "a line that stands lower already").toEqual(["/a", "/d", "/c", "/b"]);
+  });
+
+  test("puts a day's changes to one setting together, leaving out what came back", () => {
+    const change = (label: "when" | "pass" | "text", before: string | null, after: string | null) => ({ label, before, after });
+    expect(changesTogether([
+      { changes: [change("when", "a", "b"), change("pass", "x", "y")] },
+      { changes: [change("when", "b", "c"), change("text", null, "new")] },
+      { changes: [change("pass", "y", "x")] },
+    ])).toEqual([change("when", "a", "c"), change("text", null, "new")]);
+  });
+
   test("folds consecutive minor entries only when foldMinor is enabled", () => {
     const base = new Date(2026, 11, 19, 12, 0, 0).getTime();
     const entries = [
@@ -213,6 +257,16 @@ describe("change history grouping, folding, and pagination", () => {
 
 describe("change history formatting, Git labels, code diffs, and restore effects", () => {
   beforeAll(() => startI18n());
+
+  test("a line names files of everything it stands for, and counts the rest only where none can repeat", () => {
+    const t = i18n.getFixedT("en", "changes");
+    const commit = (seq: number, files: number, ...fileNames: string[]) =>
+      makeEntry({ seq, at: seq, target: { kind: "git", id: String(seq).repeat(40) }, action: "committed", task: "T1", files, fileNames });
+    const note = (...entries: HistoryEntry[]) => groupLineNote(t, historyLines(entries, true)[0]!);
+    expect(note(commit(1, 5, "a", "b", "c"))).toBe("a · b · c · 2 more files");
+    expect(note(commit(2, 1, "z"), commit(1, 5, "a", "b", "c"))).toBe("z · a · b · and more");
+    expect(note(commit(2, 1, "a"), commit(1, 2, "a", "b"))).toBe("a · b");
+  });
 
   test("shows the model changes in settings terms and retains the configured order", async () => {
     await i18n.loadLanguages("ja");
