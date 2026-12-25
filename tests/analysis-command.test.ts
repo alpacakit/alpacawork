@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { ANALYSIS_COMPARE_BY, analysisCompareViewSchema } from '@alpacawork/contract/analysis-compare';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,7 +14,7 @@ import { ANALYSIS_ACCEPTANCE_CATEGORIES, ANALYSIS_DIMENSION_AXES, ANALYSIS_LAUNC
   ANALYSIS_REVISION_CATEGORIES, ANALYSIS_TURN_LAUNCH_CLASSES, analysisWaitAges, analysisWaitKinds } from '@alpacawork/contract/analysis-place';
 import { commandPath } from '@alpacawork/contract/command-path';
 import { mcpReadTool } from '@alpacawork/contract/mcp';
-import { analysisTasksCoreViewSchema, analysisTasksReworkViewSchema, analysisTasksViewSchema, analysisTurnDetailSchema, analysisTurnsListSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageBreakdownViewSchema,
+import { analysisTasksCoreViewSchema, analysisTasksCostViewSchema, analysisUsageCostViewSchema, analysisTasksReworkViewSchema, analysisTasksViewSchema, analysisTurnDetailSchema, analysisTurnsListSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageBreakdownViewSchema,
   analysisUsageHistoryBreakdownViewSchema, analysisUsageChoicesViewSchema,
   analysisDrilldownViewSchema, analysisTasksCheckViewSchema, analysisTasksProcessViewSchema, analysisTurnsActivityViewSchema,
   analysisTasksWaitingViewSchema, analysisUsageDimensionsViewSchema, analysisUsageOperationsViewSchema,
@@ -555,7 +556,7 @@ test('analysis catches up without rebuilding across a server restart and a prune
     const derived = new DatabaseSync(storePath, { readOnly: true });
     try {
       const { fact } = derived.prepare("SELECT fact FROM analysis_process WHERE id='T2'").get()!;
-      assert.doesNotMatch(String(fact), /The synthetic draft is legible|Synthetic ng at|"run":|"because":/);
+      assert.doesNotMatch(String(fact), /The synthetic draft is legible|Synthetic ng at|"because":/);
     } finally { derived.close(); }
     assert.notDeepEqual(before.operations, live.operations);
     assert.equal(meta().last_rebuilt_at, previous.last_rebuilt_at);
@@ -706,6 +707,9 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.equal(rework.questions.closed, 0);
         assert.deepEqual(rework.daily.map(({ accepted }) => accepted), core.daily.map(({ accepted }) => accepted));
       });
+      // A Run is named by the model its log reports once that log is read, so its row's key stands only from then on.
+      const readSkills = () => read<AnalysisUsageView>('usage', { ...trend, by: 'skill' });
+      while ((await readSkills()).breakdown?.counted?.value.launches !== 2) await new Promise(resolve => setTimeout(resolve, 25));
       await t.test('overview charts and their lists use the same cohorts and contributions', async () => {
         const range = { from: '2026-09-25', to: '2026-09-26', timeZone: 'UTC' };
         const readDrill = async (source: string, params: Record<string, string> = {}, set = 'accepted') =>
@@ -1210,7 +1214,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
       }
       const after = await read<AnalysisUsageView>('usage', { ...acceptanceRange, from: '2026-09-27', to: '2026-09-28', by: 'tool' });
       assert.deepEqual(after.breakdown?.counted?.previous, toolTotals);
-      const [skill, mcp] = await Promise.all([read<AnalysisUsageView>('usage', { ...trend, by: 'skill' }),
+      const [skill, mcp] = await Promise.all([readSkills(),
         read<AnalysisUsageView>('usage', { ...trend, by: 'mcp' })]);
       assert.deepEqual(skill.breakdown?.counted?.value, { calls: 3, launches: 2 });
       assert.deepEqual(mcp.breakdown?.counted?.value, { calls: 3, launches: 1 });
@@ -1220,6 +1224,25 @@ test('analysis commands share selection, contribution and tally rules over a sma
           for (const point of series!) if (point) assert.equal(point.counts.reduce((sum, [, count]) => sum + count, 0), point.calls);
           assert.deepEqual(groups!.map(group => [group.key, group.total]).sort(),
             rows.map(row => [row.key, row.calls]).sort());
+        }
+      });
+      await t.test('compared work and its cost count the same accepted tasks as the acceptance figures', async () => {
+        const core = analysisTasksCoreViewSchema.parse(await read('tasks', { ...base, view: 'core' })).counts.value;
+        const cost = analysisTasksCostViewSchema.parse(await read('tasks', { ...base, view: 'cost' })).counts.value;
+        // The synthetic workspace has no price list: a cost it cannot tell is counted, not shown as nothing spent.
+        assert.deepEqual([cost.accepted, cost.unpriced, cost.median], [core.accepted, core.accepted, null]);
+        const spent = analysisUsageCostViewSchema.parse(await read('usage', { ...base, view: 'cost' }));
+        assert.equal(spent.total, spent.models.reduce((sum, model) => sum + model.total, 0));
+        // Work no Run made has no model to stand under in the comparison.
+        const unmade = analysisUsageDimensionsViewSchema.parse(await read('usage', { ...base, view: 'dimensions', by: 'model' })).rows
+          .find(row => row.status === 'noRun')?.withoutCorrection ?? 0;
+        for (const by of ANALYSIS_COMPARE_BY) {
+          const view = analysisCompareViewSchema.parse(await read('compare', { ...base, by }));
+          if (view.by !== 'model') continue;
+          assert.deepEqual([view.counted.all, view.rows.reduce((sum, row) => sum + row.good, 0) + unmade], [core.accepted, core.withoutCorrectionRate.numerator]);
+          const [first] = view.rows, one = analysisCompareViewSchema.parse(await read('compare', { ...base, by, key: first!.key, limit: '1' }));
+          assert.ok(one.detail?.by === 'model');
+          assert.deepEqual([one.rows, one.detail.work.total], [[first], first!.count]);
         }
       });
       await t.test('lists without a key add up to each collected usage total', async () => {

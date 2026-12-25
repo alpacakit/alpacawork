@@ -1,0 +1,176 @@
+import type { AnalysisCostTag, AnalysisQualityTag } from "@alpacawork/contract/analysis-compare";
+import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { DisclosureBody, InlineDisclosureMark } from "@/components/ui/disclosure";
+import { Icon } from "@/components/ui/icon";
+import { Tag } from "@/components/ui/tag";
+import { TextMark } from "@/components/ui/text-mark";
+import { useWidthBucket } from "@/lib/element-width";
+import { cn } from "@/lib/utils";
+import { decimalText, format } from "./format";
+import { ModelName, tip } from "./parts";
+import { TaskLink } from "./DetailRows";
+import type { CompareView, CompareWork } from "./contract";
+import { BlockTitle } from "./OverviewParts";
+
+/** Under this many a share or a median is shown but never judged (the server marks it `few`). */
+export const FEW = 10;
+export const usd = (value: number | null) => value === null ? "—" : format("money", value);
+export const shareText = (part: number, whole: number) => whole ? `${Math.round(part / whole * 100)}%` : "—";
+
+/** A share with what it is of: 66% 12/18. */
+export const Rate = ({ part, whole }: { part: number; whole: number }) => whole
+  ? <span className="whitespace-nowrap"><b className="font-semibold">{shareText(part, whole)}</b> <small className="text-xs text-soft">{part}/{whole}</small></span> : <>—</>;
+
+/** A model as the comparison keys it (`claude-opus-5-6(high)`), written as the analysis names every model. */
+export function ModelKey({ name }: { name: string }) {
+  const match = /^(.*)\(([^()]+)\)$/.exec(name);
+  return <span><ModelName model={{ name: match?.[1] ?? name, effort: match?.[2] ?? null }} /></span>;
+}
+
+export function QualityTag({ value, prefix }: { value: AnalysisQualityTag | null; prefix?: boolean }) {
+  const { t } = useTranslation("analysis");
+  if (!value) return null;
+  return <Tag tone={value === "better" ? "ok-tint" : value === "worse" ? "ng-tint" : "neutral-tint"}>
+    {prefix && t("compare.quality")} {t(`compare.qualityTag.${value}`)}</Tag>;
+}
+export function CostTag({ value, prefix }: { value: AnalysisCostTag | null; prefix?: boolean }) {
+  const { t } = useTranslation("analysis");
+  if (!value) return null;
+  return <Tag tone={value === "lower" ? "ok-tint" : value === "higher" ? "ng-tint" : "neutral-tint"}>
+    {prefix && t("compare.cost")} {t(`compare.costTag.${value}`)}</Tag>;
+}
+
+export type Column<T> = { key: string; label: string; cell: (row: T) => ReactNode; sort?: (row: T) => number | null };
+const COLUMNS = "grid grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))] gap-x-3 @max-[36rem]/analysis:grid-cols-[repeat(var(--n),minmax(0,1fr))] @max-[36rem]/analysis:gap-x-2";
+const NAME = "min-w-0 @max-[36rem]/analysis:col-span-full";
+
+/**
+ * Things compared row by row: a press on a column's name puts the rows in its order, a press on a row opens what stands
+ * behind it (`detail`) or goes there (`go`). Where the page is narrow a row's name takes a line of its own.
+ */
+export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, note, detail, go, faint, sort: first, onSort }: {
+  label: string; heading: string; columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string; name: (row: T) => ReactNode;
+  note?: (row: T) => ReactNode; detail?: (row: T) => ReactNode; go?: (row: T) => void; faint?: (row: T) => boolean;
+  /** The column the rows start in the order of; with `onSort` they come in it already, and another is asked for. */
+  sort?: string; onSort?: (key: string) => void;
+}) {
+  const [own, setOwn] = useState({ key: first, down: true });
+  const sort = onSort ? { key: first, down: true } : own;
+  const press = (key: string) => onSort ? onSort(key) : setOwn({ key, down: own.key === key ? !own.down : true });
+  const [open, setOpen] = useState<string | null>(null);
+  const id = useId();
+  const by = columns.find(column => column.key === sort.key)?.sort;
+  // A row with nothing to order by stands last whichever way the rows go.
+  const ordered = by && !onSort ? [...rows].sort((a, b) => {
+    const x = by(a), y = by(b);
+    return x === null || y === null ? Number(x === null) - Number(y === null) : (y - x) * (sort.down ? 1 : -1);
+  }) : rows;
+  return <div role="table" aria-label={label} style={{ "--n": columns.length } as CSSProperties} className="text-sm">
+    <div role="row" className={cn(COLUMNS, "items-end border-b border-line pb-1 text-xs text-soft")}>
+      <span role="columnheader" className={cn(NAME, "min-h-7 content-center pointer-coarse:min-h-9 @max-[36rem]/analysis:sr-only")}>{heading}</span>
+      {columns.map(column => <span key={column.key} role="columnheader" aria-sort={sort.key !== column.key ? undefined : sort.down ? "descending" : "ascending"} className="min-h-7 content-center text-end pointer-coarse:min-h-9">
+        {column.sort ? <button type="button" onClick={() => press(column.key)}
+          className={cn("min-h-7 rounded-control text-end [word-break:auto-phrase] hover:text-ink pointer-coarse:min-h-9", sort.key === column.key && "font-semibold text-ink")}>
+          {column.label}{sort.key === column.key && <span aria-hidden> {sort.down ? "↓" : "↑"}</span>}</button> : column.label}
+      </span>)}
+    </div>
+    {ordered.map(row => {
+      const key = rowKey(row), opened = open === key, act = detail ? () => setOpen(opened ? null : key) : go && (() => go(row));
+      const cells = <>
+        <span role="cell" className={NAME}>
+          <span className="flex items-baseline gap-x-2 font-medium"><span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 [overflow-wrap:anywhere]">{name(row)}</span>
+            {detail ? <InlineDisclosureMark open={opened} /> : go && <TextMark className="text-muted"><Icon name="right" className="size-3.5" /></TextMark>}</span>
+          {note && <span className="block text-xs text-soft">{note(row)}</span>}
+        </span>
+        {columns.map(column => <span key={column.key} role="cell" className="text-end tabular-nums">{column.cell(row)}</span>)}
+      </>;
+      const look = cn(COLUMNS, "items-baseline gap-y-1 py-2 text-start", faint?.(row) && "text-soft");
+      return <div key={key} role="rowgroup" className="border-b border-line">
+        {act ? <button type="button" role="row" data-compare-row={key} aria-expanded={detail ? opened : undefined} aria-controls={detail ? `${id}-${key}` : undefined}
+          onClick={act} className={cn(look, "w-full rounded-control hover:bg-hover narrow:min-h-11")}>{cells}</button> : <div role="row" className={look}>{cells}</div>}
+        {detail && <DisclosureBody id={`${id}-${key}`} open={opened} release><div className="border-s-2 border-line ps-3 pb-3">{opened && detail(row)}</div></DisclosureBody>}
+      </div>;
+    })}
+  </div>;
+}
+
+/** A part of a comparing tab: its name, what its numbers are, and the numbers. */
+export function Section({ name, aside, note, info, children }: { name: string; aside?: ReactNode; note?: ReactNode; info?: ReactNode; children: ReactNode }) {
+  return <section data-analysis-section={name} className="border-t border-line pt-4 pb-8 first:border-t-0 first:pt-0">
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4"><BlockTitle name={name} info={info} />{aside && <span className="text-sm text-soft">{aside}</span>}</div>
+    {note && <p className="mb-3 text-sm text-soft">{note}</p>}
+    {children}
+  </section>;
+}
+
+/** One answer of a comparison, by what it compares. A component reads one `by` only, so a stand-in answer is of it too. */
+export const pagesOf = <By extends CompareView["by"]>(data: unknown, _by: By) => (data as { pages: Extract<CompareView, { by: By }>[] }).pages;
+
+/** One task behind a compared number: how it went, its title and what it cost. */
+export function WorkLines({ rows }: { rows: CompareWork[] }) {
+  const { t } = useTranslation("analysis");
+  return <ul>{rows.map(row => <li key={`${row.task}-${row.title}`}>
+    <TaskLink task={row.task} title={row.title}>
+      <span className="shrink-0 text-xs"><span className={row.good ? "text-done" : "text-(--sent-back)"}>
+        {row.ng === null ? t(row.good ? "compare.work.good" : "compare.work.corrected") : row.good ? "OK" : t("compare.work.ng", { count: row.ng })}</span>
+        <b className="ms-3 font-medium tabular-nums">{usd(row.cost)}</b></span>
+    </TaskLink>
+  </li>)}</ul>;
+}
+
+export type Point = { key: string; count: number; share: number; ratio: number };
+const RATIOS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];
+/** What the cost of work of one size is told as: times the median of that size. */
+export const times = (value: number, unit: string) => `${decimalText(value, value < 9.95 ? 1 : 0)}${unit}`;
+
+/** Each model by its quality (up) and what it costs for work of the same size (right); a dot is as large as its work. */
+export function Scatter({ points, yName, xName }: { points: Point[]; yName: string; xName: string }) {
+  const { t } = useTranslation("analysis");
+  const box = useRef<HTMLDivElement>(null);
+  const width = useWidthBucket<number>(box, given => Math.round((given || 600) / 20) * 20, { source: "client" });
+  const height = 240, left = 36, right = 8;
+  const low = Math.min(...points.map(point => point.ratio)) * 0.75, high = Math.max(...points.map(point => point.ratio)) * 1.35;
+  const shares = points.map(point => point.share * 100);
+  const floor = Math.max(0, Math.floor((Math.min(...shares) - 6) / 10) * 10), roof = Math.min(100, Math.ceil((Math.max(...shares) + 6) / 10) * 10);
+  const step = roof - floor > 50 ? 20 : 10;
+  const x = (ratio: number) => left + Math.log(ratio / low) / Math.log(high / low) * (width - left - right);
+  const y = (share: number) => 8 + (1 - (share * 100 - floor) / (roof - floor)) * (height - 16);
+  const radius = (count: number) => Math.max(5, Math.min(16, Math.sqrt(count) * 1.6));
+  const labels = placeLabels(points.map(point => ({ key: point.key, x: x(point.ratio), y: y(point.share), r: radius(point.count), size: point.count })), { left, width, height });
+  const unit = t("compare.times");
+  return <figure className="mb-5">
+    <figcaption className="flex justify-between gap-3 text-xs text-soft"><span>↑ {yName} %</span><span>{t("compare.dotSize")}</span></figcaption>
+    <div ref={box} className="relative mt-1" style={{ height: height + 18 }}>
+      {Array.from({ length: Math.floor((roof - floor) / step) + 1 }, (_, at) => floor + at * step).map(mark => <span key={mark} aria-hidden
+        className="absolute inset-x-0 border-t border-line text-xs text-soft" style={{ top: y(mark / 100), marginInlineStart: left }}>
+        <span className="absolute end-full -translate-y-1/2 pe-1.5">{mark}</span></span>)}
+      {RATIOS.filter(mark => mark >= low && mark <= high).map(mark => <span key={mark} aria-hidden className="absolute -translate-x-1/2 text-xs whitespace-nowrap text-soft"
+        style={{ left: x(mark), top: height }}>{mark}{unit}</span>)}
+      {points.map(point => <i key={point.key} data-tip-tap="" {...tip([point.key, `${yName} ${Math.round(point.share * 100)}%`, `${xName} ${times(point.ratio, unit)}`, format("tasks", point.count)].join("\n"))}
+        role="img" className="absolute -translate-1/2 rounded-full bg-series-1/80 ring-2 ring-surface"
+        style={{ left: x(point.ratio), top: y(point.share), width: radius(point.count) * 2, height: radius(point.count) * 2 }} />)}
+      {labels.map(label => <span key={label.key} aria-hidden className="pointer-events-none absolute -translate-y-1/2 text-xs whitespace-nowrap text-ink"
+        style={{ left: label.x, top: label.y }}>{label.key}</span>)}
+    </div>
+    <div className="text-end text-xs text-soft">{xName} →</div>
+  </figure>;
+}
+
+/** Names beside their dots where they cover neither a dot nor another name; one with no such room goes unwritten (its dot says it). */
+export function placeLabels(dots: { key: string; x: number; y: number; r: number; size: number }[], { left, width, height }: { left: number; width: number; height: number }) {
+  const letter = 6.4, half = 8;
+  const taken = dots.map(dot => ({ x0: dot.x - dot.r, x1: dot.x + dot.r, y0: dot.y - dot.r, y1: dot.y + dot.r }));
+  const out: { key: string; x: number; y: number }[] = [];
+  for (const dot of [...dots].sort((a, b) => b.size - a.size)) {
+    const wide = dot.key.length * letter, beside = dot.r + 5;
+    const spots = [[beside, 0], [-beside - wide, 0], [-wide / 2, -beside - half], [-wide / 2, beside + half], [beside, 14], [beside, -14], [-beside - wide, 14], [-beside - wide, -14]]
+      .map(([dx, dy]) => ({ x: dot.x + dx!, y: dot.y + dy! }));
+    const free = spots.find(({ x, y }) => x >= left && x + wide <= width && y >= half && y <= height - half
+      && !taken.some(box => x < box.x1 && x + wide > box.x0 && y - half < box.y1 && y + half > box.y0));
+    if (!free) continue;
+    taken.push({ x0: free.x, x1: free.x + wide, y0: free.y - half, y1: free.y + half });
+    out.push({ key: dot.key, ...free });
+  }
+  return out;
+}

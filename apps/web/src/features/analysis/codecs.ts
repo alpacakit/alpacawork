@@ -9,12 +9,14 @@
  */
 import type { QueryKey } from "@tanstack/react-query";
 import type { z } from "zod";
+import { analysisCompareViewSchema } from "@alpacawork/contract/analysis-compare";
+import { changeResultDetailSchema, changeResultsViewSchema } from "@alpacawork/contract/change-results";
 import {
-  analysisConditionChangesViewSchema,
   analysisDrilldownViewSchema,
   analysisTasksBreakdownViewSchema,
   analysisTasksCheckViewSchema,
   analysisTasksCoreViewSchema,
+  analysisTasksCostViewSchema,
   analysisTasksProcessViewSchema,
   analysisTasksReworkViewSchema,
   analysisTasksViewSchema,
@@ -24,6 +26,7 @@ import {
   analysisUnitListSchema,
   analysisUsageBreakdownViewSchema,
   analysisUsageChoicesViewSchema,
+  analysisUsageCostViewSchema,
   analysisUsageDimensionsViewSchema,
   analysisUsageHistoryBreakdownViewSchema,
   analysisUsageOperationsViewSchema,
@@ -37,6 +40,7 @@ export const analysisSchemas = {
     full: analysisTasksViewSchema,
     breakdown: analysisTasksBreakdownViewSchema,
     core: analysisTasksCoreViewSchema,
+    cost: analysisTasksCostViewSchema,
     rework: analysisTasksReworkViewSchema,
     process: analysisTasksProcessViewSchema,
     waiting: analysisTasksWaitingViewSchema,
@@ -47,12 +51,14 @@ export const analysisSchemas = {
     breakdown: analysisUsageBreakdownViewSchema,
     historyBreakdown: analysisUsageHistoryBreakdownViewSchema,
     choices: analysisUsageChoicesViewSchema,
+    cost: analysisUsageCostViewSchema,
     operations: analysisUsageOperationsViewSchema,
     dimensions: analysisUsageDimensionsViewSchema,
   },
   turns: { list: analysisTurnsViewSchema, activity: analysisTurnsActivityViewSchema },
   list: { values: analysisUnitListSchema, drilldown: analysisDrilldownViewSchema },
-  conditionChanges: analysisConditionChangesViewSchema,
+  compare: analysisCompareViewSchema,
+  changeResults: { list: changeResultsViewSchema, detail: changeResultDetailSchema },
 } as const;
 
 const viewCodecs = {
@@ -60,6 +66,7 @@ const viewCodecs = {
     full: analysisSchemas.tasks.full,
     breakdown: pageReadCodec(analysisSchemas.tasks.breakdown),
     core: analysisSchemas.tasks.core,
+    cost: analysisSchemas.tasks.cost,
     rework: analysisSchemas.tasks.rework,
     process: pageReadCodec(analysisSchemas.tasks.process),
     waiting: analysisSchemas.tasks.waiting,
@@ -70,12 +77,14 @@ const viewCodecs = {
     breakdown: pageReadCodec(analysisSchemas.usage.breakdown),
     historyBreakdown: analysisSchemas.usage.historyBreakdown,
     choices: pageReadCodec(analysisSchemas.usage.choices),
+    cost: analysisSchemas.usage.cost,
     operations: analysisSchemas.usage.operations,
     dimensions: pageReadCodec(analysisSchemas.usage.dimensions),
   },
   turns: { list: analysisSchemas.turns.list, activity: analysisSchemas.turns.activity },
   list: { values: pageReadCodec(analysisSchemas.list.values), drilldown: pageReadCodec(analysisSchemas.list.drilldown) },
-  conditionChanges: analysisSchemas.conditionChanges,
+  compare: pageReadCodec(analysisSchemas.compare),
+  changeResults: { list: pageReadCodec(analysisSchemas.changeResults.list), detail: pageReadCodec(analysisSchemas.changeResults.detail) },
 } as const;
 
 /** Pure resolver registered explicitly by `data/read-model.ts` once this module loads. */
@@ -83,14 +92,14 @@ export function resolveAnalysisViewCodec(key: QueryKey): z.ZodType | undefined {
   if (key.length !== 4) return;
   const [, , name, queryText] = key;
   if (typeof name !== "string" || typeof queryText !== "string") return;
-  let view: string | null;
-  try { view = new URLSearchParams(queryText).get("view"); } catch { return; }
+  const query = new URLSearchParams(queryText), view = query.get("view");
   switch (name) {
     case "tasks":
       switch (view) {
         case null: return viewCodecs.tasks.full;
         case "breakdown": return viewCodecs.tasks.breakdown;
         case "core": return viewCodecs.tasks.core;
+        case "cost": return viewCodecs.tasks.cost;
         case "rework": return viewCodecs.tasks.rework;
         case "process": return viewCodecs.tasks.process;
         case "waiting": return viewCodecs.tasks.waiting;
@@ -105,6 +114,7 @@ export function resolveAnalysisViewCodec(key: QueryKey): z.ZodType | undefined {
         case "breakdown": return viewCodecs.usage.breakdown;
         case "history-breakdown": return viewCodecs.usage.historyBreakdown;
         case "choices": return viewCodecs.usage.choices;
+        case "cost": return viewCodecs.usage.cost;
         case "operations": return viewCodecs.usage.operations;
         case "dimensions": return viewCodecs.usage.dimensions;
         default: return undefined;
@@ -121,11 +131,13 @@ export function resolveAnalysisViewCodec(key: QueryKey): z.ZodType | undefined {
         case "drilldown": return viewCodecs.list.drilldown;
         default: return undefined;
       }
-    case "condition-changes":
-      return view === null ? viewCodecs.conditionChanges : undefined;
+    case "compare":
+      return viewCodecs.compare;
+    case "change-results":
+      return query.has("change") ? viewCodecs.changeResults.detail : viewCodecs.changeResults.list;
     default:
       return undefined;
   }
 }
 
-export { analysisConditionChangesViewSchema, analysisUnitListSchema };
+export { analysisUnitListSchema };

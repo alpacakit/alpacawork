@@ -4,6 +4,12 @@ import type { Slices } from './slices.js';
 export type AcceptedUnit = { unit: Unit; at: number };
 export type AcceptedTask = { node: TaskNode; accepted: AcceptedUnit };
 
+/** The Runs that worked on it, from its request to its acceptance. */
+export function acceptedLaunches({ unit, at }: AcceptedUnit) {
+  const from = Date.parse(unit.outcome.requestedAt);
+  return unit.launches.filter(run => run.started >= from && run.started <= at);
+}
+
 export async function acceptedMembers(units: readonly AcceptedUnit[], facts: AnalysisFacts, slices: Slices) {
   const tasks: AcceptedTask[] = [];
   for (const accepted of units) {

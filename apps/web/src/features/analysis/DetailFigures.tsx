@@ -4,11 +4,13 @@ import { Seg } from "@/components/ui/tabs";
 import { tokenStep } from "@/domain/tokens";
 import type { Bucket, Head } from "./contract";
 import { format, type Kind } from "./format";
-import type { ChartLine, OpenList } from "./OverviewParts";
-import type { ListPlace, Span } from "./place";
+import type { ChartLine, OpenList, OpenMetric } from "./OverviewParts";
+import type { CompareFilters, ListPlace, Span } from "./place";
 import { BarChart, ChartGroup, DayAxis, Parts, Row, useScale, type Bin, type RowSay } from "./rows";
 
-export type AnalysisDetailProps = { project: string | null; span: Span; openList: OpenList };
+export type AnalysisDetailProps = { project: string | null; span: Span; openList: OpenList; open: OpenMetric };
+/** What each tab of the face is given. */
+export type TabProps = AnalysisDetailProps & { filters: CompareFilters; root: HTMLElement | null };
 type DetailList = Omit<ListPlace, "days">;
 export type DetailSeries = {
   label: string;
@@ -27,7 +29,7 @@ export function DetailBinControl({ bucket, onChange }: { bucket: Bucket; onChang
 export function DetailTrend({ title, head, bucket, bins, series, lines, list, proportional, kind = "plain", openList }: {
   title: string; head: Head; bucket: Bucket; bins: readonly Bin[]; series: readonly DetailSeries[];
   kind?: Kind; list?: DetailList; openList: OpenList; proportional?: boolean;
-  lines?: (ChartLine & { summary?: string; base?: readonly number[] })[];
+  lines?: (ChartLine & { top?: number; summary?: string; base?: readonly number[] })[];
 }) {
   const { t } = useTranslation("analysis");
   const columns = useMemo(() => [...bins], [bins]);
@@ -47,7 +49,7 @@ export function DetailTrend({ title, head, bucket, bins, series, lines, list, pr
   const listFor = (bin: Bin, list: DetailList) => ({ ...list, from: bin.from, to: bin.to });
   const lineValue = (line: ChartLine, at: number) => {
     const value = line.values[at];
-    return value == null ? "—" : line.format?.(value) ?? display(value);
+    return value == null ? "—" : line.format(value);
   };
   const row: RowSay = {
     name: title,

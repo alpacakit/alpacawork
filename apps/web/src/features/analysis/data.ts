@@ -1,13 +1,17 @@
 import { analysisDrillSources } from "@alpacawork/contract/analysis-place";
+import type { AnalysisCheckOrder, AnalysisCompareBy } from "@alpacawork/contract/analysis-compare";
+import type { ChangeResultsView, SettingKind } from "@alpacawork/contract/change-results";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo } from "react";
 import { resources } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
-import { type Bucket, type CheckOrder, type CoreTasksView, type DimensionBy,
+import { type Bucket, type CoreTasksView, type CostTasksView, type CostUsageView, type DimensionBy,
   type DrilldownSelection, type Group, type ReworkTasksView,
   type TasksView, type TurnsActivityView, type UsageHistoryBreakdownView,
   type UsageOperationsView, type UsageView, type WaitingTasksView } from "./contract";
 import { filterQuery, type LaunchFilter } from "./series";
-import { cardDays, normalizeDrill, spanQuery, type CardSpan, type ListPlace, type Span } from "./place";
+import type { PartRead } from "./parts";
+import { cardDays, normalizeDrill, spanQuery, type CardSpan, type CompareFilters, type ListPlace, type Span } from "./place";
 import { FRESH_AFTER_MS, LIST_PAGE, useCompleteMarks, useTodayFinished, type Answer } from "./today";
 import { useAnalysisLayer, useAnalysisReadOptions } from "./live";
 
@@ -90,54 +94,104 @@ export function useUnitList(project: string | null, span: Span, list: ListPlace 
 export const answerOf = <T,>(query: { data: T | undefined; isPlaceholderData: boolean }): Answer<T> | null =>
   query.data === undefined ? null : { data: query.data, current: !query.isPlaceholderData };
 
-/**
- * Layer 1 (read on first display): the core accepted-task metrics and the conditions changes.
- * The returned `ref` belongs on the layer's viewport wrapper.
- */
 const coreOptions = (root: string, project: string | null, span: Span) =>
   resources.analysisView<CoreTasksView>(root, "tasks", { ...scope(project, span), view: "core" });
 
-export function useCoreLayer(project: string | null, span: Span, scrollRoot: HTMLElement | null) {
+/** The accepted tasks' core numbers: the face's days on every tab, and what the trend opens with. */
+export function useCore(project: string | null, span: Span) {
   const root = useWorkspaceInfo(info => info.root);
-  const taskOptions = coreOptions(root, project, span);
-  const conditionChangeOptions = resources.analysisConditionChanges(root, { ...scope(project, span), limit: "100" });
-  const layer = useAnalysisLayer("core", scrollRoot, [taskOptions.queryKey, conditionChangeOptions.queryKey]);
-  const tasks = useQuery({ ...taskOptions, ...layer.readOptions });
-  const conditionChanges = useQuery({ ...conditionChangeOptions, ...layer.readOptions });
-  return { ...layer, tasks, conditionChanges };
+  const options = coreOptions(root, project, span);
+  return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
 }
 
-/** Layer 2 (read when it comes near the viewport): send-backs, questions, recommendations. */
-export function useReworkLayer(project: string | null, span: Span, scrollRoot: HTMLElement | null) {
+/** What the accepted tasks cost, day by day and by role. */
+export function useTasksCost(project: string | null, span: Span) {
+  const root = useWorkspaceInfo(info => info.root);
+  const options = resources.analysisView<CostTasksView>(root, "tasks", { ...scope(project, span), view: "cost" });
+  return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
+}
+
+/** Send-backs, questions and the user's decisions on the accepted tasks. */
+export function useRework(project: string | null, span: Span) {
   const root = useWorkspaceInfo(info => info.root);
   const options = resources.analysisView<ReworkTasksView>(root, "tasks", { ...scope(project, span), view: "rework" });
-  const layer = useAnalysisLayer("rework", scrollRoot, [options.queryKey]);
-  const rework = useQuery({ ...options, ...layer.readOptions });
-  return { ...layer, rework };
+  return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
 }
 
-/** Layer 3 (read when near): the check and deliverable process view (cursor-paged) and turn activity. */
-export function useProcessLayer(project: string | null, span: Span, scrollRoot: HTMLElement | null, order: CheckOrder = "firstNg") {
+/** What every Run of the days cost, by model and role; read when near unless `eager`. */
+export function useUsageCost(project: string | null, span: Span, scrollRoot: HTMLElement | null, eager = false) {
   const root = useWorkspaceInfo(info => info.root);
-  const processOptions = resources.analysisProcess(root, { ...scope(project, span), order });
+  const options = resources.analysisView<CostUsageView>(root, "usage", { ...scope(project, span), view: "cost" });
+  const layer = useAnalysisLayer(scrollRoot, [options.queryKey], eager);
+  return { ref: layer.ref, usage: useQuery({ ...options, ...layer.readOptions }) };
+}
+
+/** The tasks waiting for the user now (read when near). */
+export function useWaiting(project: string | null, span: Span, scrollRoot: HTMLElement | null) {
+  const root = useWorkspaceInfo(info => info.root);
+  const options = resources.analysisView<WaitingTasksView>(root, "tasks", { ...scope(project, span), view: "waiting" });
+  const layer = useAnalysisLayer(scrollRoot, [options.queryKey]);
+  return { ref: layer.ref, waiting: useQuery({ ...options, ...layer.readOptions }) };
+}
+
+/** Revised deliverables and the owners' decisions on their members' results. */
+export function useProcess(project: string | null, span: Span) {
+  const root = useWorkspaceInfo(info => info.root);
+  const options = resources.analysisProcess(root, { ...scope(project, span), order: null });
+  return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
+}
+
+/** Turns by the Runs each launched, and the launches with what failed and what was spent in vain. */
+export function useOperations(project: string | null, span: Span) {
+  const root = useWorkspaceInfo(info => info.root);
   const activityOptions = resources.analysisView<TurnsActivityView>(root, "turns", { ...scope(project, span), view: "activity" });
-  const layer = useAnalysisLayer("process", scrollRoot, [processOptions.queryKey, activityOptions.queryKey]);
-  const process = useInfiniteQuery({ ...processOptions, ...layer.readOptions });
-  const activity = useQuery({ ...activityOptions, ...layer.readOptions });
-  return { ...layer, process, activity };
+  const operationsOptions = resources.analysisView<UsageOperationsView>(root, "usage", { ...scope(project, span), view: "operations" });
+  const activity = useQuery({ ...activityOptions, ...useAnalysisReadOptions(activityOptions.queryKey) });
+  const operations = useQuery({ ...operationsOptions, ...useAnalysisReadOptions(operationsOptions.queryKey) });
+  return { activity, operations };
 }
 
-/** Layer 4 (read when near): Run operations, waiting, and one usage dimensions axis (cursor-paged). */
-export function useOperationsLayer(project: string | null, span: Span, scrollRoot: HTMLElement | null, by: DimensionBy = "model") {
+/** One axis of the breakdown (model, skill, tool, …), cursor-paged. */
+export function useDimensions(project: string | null, span: Span, by: DimensionBy) {
   const root = useWorkspaceInfo(info => info.root);
-  const operationsOptions = resources.analysisView<UsageOperationsView>(root, "usage", { ...scope(project, span), view: "operations" });
-  const waitingOptions = resources.analysisView<WaitingTasksView>(root, "tasks", { ...scope(project, span), view: "waiting" });
-  const dimensionOptions = resources.analysisDimensions(root, { ...scope(project, span), by });
-  const layer = useAnalysisLayer("operations", scrollRoot, [operationsOptions.queryKey, waitingOptions.queryKey, dimensionOptions.queryKey]);
-  const operations = useQuery({ ...operationsOptions, ...layer.readOptions });
-  const waiting = useQuery({ ...waitingOptions, ...layer.readOptions });
-  const dimensions = useInfiniteQuery({ ...dimensionOptions, ...layer.readOptions });
-  return { ...layer, operations, waiting, dimensions };
+  const options = resources.analysisDimensions(root, { ...scope(project, span), by });
+  return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
+}
+
+/** The filters a comparison counts by; each tab passes only those that mean something to it. */
+export type CompareQuery = { by: AnalysisCompareBy; key?: string } & Omit<CompareFilters, "reviewers" | "change">
+  & { order?: AnalysisCheckOrder; firstOnly?: string; limit?: string };
+
+/** Accepted work grouped by one thing that can be chosen (`analysis compare`), cursor-paged. */
+export function useCompare(project: string | null, span: Span, query: CompareQuery | null) {
+  const root = useWorkspaceInfo(info => info.root);
+  const options = resources.analysisCompare(root, query ? { ...scope(project, span), ...query } : {});
+  return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, !!query) });
+}
+
+/**
+ * Every change of the settings in the days with its results (`analysis change-results`), of one kind or all. The pages
+ * are read on to the last: a chart's marks and a list by state both need the whole. Until then the read has no answer.
+ */
+export function useChanges(project: string | null, span: Span, kind: SettingKind | null): PartRead<AllChanges> {
+  const root = useWorkspaceInfo(info => info.root);
+  const options = resources.analysisChangeResults(root, { ...scope(project, span), kind, limit: "100" });
+  const query = useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
+  const { data, hasNextPage, isFetching, isError, isFetchNextPageError, isPlaceholderData, fetchNextPage, refetch, error } = query;
+  useEffect(() => { if (hasNextPage && !isFetching && !isError && !isPlaceholderData) void fetchNextPage(); },
+    [hasNextPage, isFetching, isError, isPlaceholderData, fetchNextPage, data]);
+  const whole = useMemo(() => data && !hasNextPage
+    ? { head: data.pages[0]!.head, changes: data.pages.flatMap(page => page.changes) } : undefined, [data, hasNextPage]);
+  return { data: whole, isPlaceholderData, isError: isError || isFetchNextPageError, error,
+    refetch: () => isFetchNextPageError ? fetchNextPage() : refetch() };
+}
+export type AllChanges = Pick<ChangeResultsView, "head" | "changes">;
+
+/** One change: what it changed, and the work counted before and after it. */
+export function useChangeResult(project: string | null, change: string | null) {
+  const root = useWorkspaceInfo(info => info.root);
+  const options = resources.analysisChangeResult(root, change ? { project, change } : {});
+  return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, !!change) });
 }
 
 /** On-demand check detail: read only while a check is selected. */

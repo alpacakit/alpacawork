@@ -136,23 +136,43 @@ export async function readAcceptedChecks(db: DatabaseSync, tasks: readonly Accep
 export const countedVerdicts = ({ verdicts }: AcceptedCheck) => verdicts.filter(verdict => verdict.counted);
 export const activeCheck = ({ item }: AcceptedCheck) => item.status !== 'excluded';
 
-export function checkPattern(verdicts: readonly SeenVerdict[]) {
-  let ng = 0, sawOk = false, regressed = false, withSubject = 0, withNote = 0;
-  for (const { event, links } of verdicts) {
-    if (event.kind === 'ok') { sawOk = true; continue; }
+/** One counted verdict on a check: when it was sent, the Run that sent it, and whether it was OK. */
+export type Judgment = { at: number; run: string | null; ok: boolean };
+
+/** What a check's counted verdicts, in order, say of it. */
+export function judgmentPattern(judged: readonly Pick<Judgment, 'ok'>[]) {
+  let ng = 0, sawOk = false, regressed = false;
+  for (const { ok } of judged) {
+    if (ok) { sawOk = true; continue; }
     ng++;
     regressed ||= sawOk;
+  }
+  return { verdicts: judged.length, ng, firstNg: Number(judged[0]?.ok === false), regressed: Number(regressed), repeated: Number(ng >= 2) };
+}
+
+export function checkPattern(verdicts: readonly SeenVerdict[]) {
+  let withSubject = 0, withNote = 0;
+  for (const { event, links } of verdicts) if (event.kind === 'ng') {
     withSubject += Number(links.hasSubject);
     withNote += Number(Boolean(event.detail.note?.trim()));
   }
-  return { ng, firstNg: Number(verdicts[0]?.event.kind === 'ng'), regressed: Number(regressed), repeated: Number(ng >= 2),
-    withSubject, withNote };
+  return { ...judgmentPattern(verdicts.map(({ event }) => ({ ok: event.kind === 'ok' }))), withSubject, withNote };
+}
+
+/** A check at acceptance with its verdicts one by one: what is stored, and what every count of it derives from. */
+export function acceptedCheckRecord(check: AcceptedCheck, verdicts = countedVerdicts(check)) {
+  return { key: check.key, label: check.item.text, category: check.item.path, how: check.item.how, excluded: !activeCheck(check),
+    judged: verdicts.map(({ event }): Judgment => ({ at: Date.parse(event.at), run: event.run ?? null, ok: event.kind === 'ok' })),
+    withNote: checkPattern(verdicts).withNote };
+}
+export type CheckRecord = ReturnType<typeof acceptedCheckRecord>;
+
+export function summarizeCheckRecord({ judged, how: _, ...check }: CheckRecord, withSubject: number) {
+  return { ...check, ...judgmentPattern(judged), withSubject };
 }
 
 export function summarizeAcceptedCheck(check: AcceptedCheck, verdicts = countedVerdicts(check)) {
-  const { ng, firstNg, regressed, withNote, withSubject } = checkPattern(verdicts);
-  return { key: check.key, label: check.item.text, category: check.item.path,
-    excluded: !activeCheck(check), verdicts: verdicts.length, ng, firstNg, regressed, withNote, withSubject };
+  return summarizeCheckRecord(acceptedCheckRecord(check, verdicts), checkPattern(verdicts).withSubject);
 }
 
 export type CheckSummary = ReturnType<typeof summarizeAcceptedCheck> & { task: string; at: number };

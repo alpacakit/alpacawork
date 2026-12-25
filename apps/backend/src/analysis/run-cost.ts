@@ -1,0 +1,25 @@
+import { runUsageTokens } from '@alpacawork/contract';
+import type { TokenRates } from '../agents/vercel-pricing.js';
+import type { FactLaunch } from './facts.js';
+import { recordedModelName } from './usage-axes.js';
+
+export type RatesOf = (run: Pick<FactLaunch, 'agent' | 'provider'>, model: string) => TokenRates | null;
+
+/** A Run's tokens at its model's price, in dollars: 0 when it recorded no tokens, null when it did but has no price. */
+export function runCost(run: FactLaunch, models: ReadonlyMap<string, string>, ratesOf: RatesOf): number | null {
+  const tokens = runUsageTokens(run);
+  if (!tokens || !(tokens.input || tokens.output || tokens.cacheRead || tokens.cacheWrite)) return 0;
+  const model = recordedModelName(run, models), rates = model === null ? null : ratesOf(run, model);
+  return rates && (tokens.input * rates.input + tokens.output * rates.output + tokens.cacheRead * rates.cacheRead +
+    tokens.cacheWrite * rates.cacheWrite) / 1e6;
+}
+
+/** What several Runs cost together; null when there is none, or when any of them cannot be priced, so that a part is never read as the whole. */
+export function totalCost(costs: Iterable<number | null>): number | null {
+  let total: number | null = null;
+  for (const cost of costs) {
+    if (cost === null) return null;
+    total = (total ?? 0) + cost;
+  }
+  return total;
+}

@@ -33,7 +33,7 @@ export const analysisTaskBySchema = z.enum(['model', 'agent', 'project']);
 const analysisTallyBySchema = z.enum(['skill', 'tool', 'mcp']);
 const analysisAxisBySchema = z.enum(['model', 'effort']);
 export const analysisUsageBySchema = z.enum([...analysisTaskBySchema.options, 'effort', 'role', ...analysisTallyBySchema.options]);
-export const analysisUsageProjectionSchema = z.enum(['period', 'history', 'breakdown', 'history-breakdown', 'choices', 'operations', 'dimensions']);
+export const analysisUsageProjectionSchema = z.enum(['period', 'history', 'breakdown', 'history-breakdown', 'choices', 'operations', 'dimensions', 'cost']);
 export type AnalysisTallyBy = z.infer<typeof analysisTallyBySchema>;
 export const isAnalysisTallyBy = (by: AnalysisUsageBy | undefined): by is AnalysisTallyBy =>
   analysisTallyBySchema.options.some(option => option === by);
@@ -86,7 +86,7 @@ export type AnalysisDimensionBy = z.infer<typeof analysisDimensionBy>;
 
 export const analysisTasksInput = z.strictObject({
   ...scope, ...dates.shape, bucket: analysisBucketSchema.optional(), by: analysisTaskBySchema.optional(),
-  view: z.enum(['breakdown', 'core', 'rework', 'process', 'check', 'waiting']).optional(),
+  view: z.enum(['breakdown', 'core', 'rework', 'process', 'check', 'waiting', 'cost']).optional(),
   check: checkKey.optional(), order: analysisCheckOrder.optional(), ...analysisPage,
 }).superRefine(validateDates).superRefine(validateAlone).superRefine((input, ctx) => {
   const { view, check, order, cursor, limit, bucket, by } = input;
@@ -399,6 +399,29 @@ export const analysisTasksCoreViewSchema = z.strictObject({
   daily: z.array(coreTotals.extend({ day: analysisDaySchema, rolling7: coreTrend })),
 });
 export type AnalysisTasksCoreView = z.infer<typeof analysisTasksCoreViewSchema>;
+
+const dollars = z.number().nonnegative();
+/** Who spent it: the owner, a member that reviewed, or any other member. */
+const roleCosts = z.strictObject({ owner: dollars, worker: dollars, reviewer: dollars });
+/** `median`: one accepted task's cost, over those whose every Run has a price; `unpriced`: the others, left out of `roles` too. */
+const acceptedCost = z.strictObject({ accepted: count, unpriced: count, median: dollars.nullable(), roles: roleCosts });
+export const analysisTasksCostViewSchema = z.strictObject({
+  head: analysisHeadSchema, counts: pair(acceptedCost),
+  daily: z.array(acceptedCost.extend({ day: analysisDaySchema, rolling7: dollars.nullable() })),
+});
+export type AnalysisTasksCostView = z.infer<typeof analysisTasksCostViewSchema>;
+
+const costPart = z.strictObject({ roles: roleCosts, total: dollars });
+/** Every Run started in the period, whatever became of its task; `unpriced` counts those with no price. */
+export const analysisUsageCostViewSchema = z.strictObject({
+  head: analysisHeadSchema, total: dollars, unpriced: count,
+  /** Whole weeks back from the last day; `models[].weeks` follows them. */
+  weeks: z.array(z.strictObject({ from: analysisDaySchema, to: analysisDaySchema })),
+  models: z.array(costPart.extend({ model: z.string(), weeks: z.array(dollars),
+    efforts: z.array(costPart.extend({ effort: z.string().nullable() })),
+    tasks: z.array(costPart.extend({ task: taskIdSchema, title: z.string() })) })),
+});
+export type AnalysisUsageCostView = z.infer<typeof analysisUsageCostViewSchema>;
 
 export const analysisSendBackBuckets = [
   'oneSubmission', 'multipleSubmissions', 'once', 'twice', 'threeOrMore', 'noSubmission', 'noResubmission',

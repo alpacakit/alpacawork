@@ -120,23 +120,23 @@ export function useAnalysisLive(): LiveController {
 }
 
 /**
- * Reads a range when its layer is near the viewport. Cached answers remain available when it leaves.
+ * Reads a range when its layer is near the viewport, or at once when `eager` (it stands on the first screen). Cached answers remain available when it leaves.
  * Revision refresh follows the actual viewport.
  */
-export function useAnalysisLayer(layer: "core" | "rework" | "process" | "operations", root: HTMLElement | null, keys: readonly QueryKey[]) {
+export function useAnalysisLayer(root: HTMLElement | null, keys: readonly QueryKey[], eager = false) {
   const [node, setNode] = useState<HTMLElement | null>(null);
   const supported = typeof IntersectionObserver !== "undefined";
   const [near, setNear] = useState(false);
-  const [visible, setVisible] = useState(() => layer === "core" || !supported);
+  const [visible, setVisible] = useState(() => eager || !supported);
   useEffect(() => {
-    if (!supported || !node || !root || layer === "core") return;
+    if (!supported || !node || !root || eager) return;
     const observer = new IntersectionObserver(entries => {
       const entry = entries[entries.length - 1];
       if (entry) setNear(entry.isIntersecting);
     }, { root, rootMargin: "80px 0px" });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [supported, layer, node, root]);
+  }, [supported, eager, node, root]);
   useEffect(() => {
     if (!supported || !node || !root) return;
     const observer = new IntersectionObserver(entries => {
@@ -147,7 +147,7 @@ export function useAnalysisLayer(layer: "core" | "rework" | "process" | "operati
     return () => observer.disconnect();
   }, [supported, node, root]);
   const showing = useContext(AnalysisReadVisibility);
-  const canRead = layer === "core" || !supported || (!!root && (near || visible));
+  const canRead = eager || !supported || (!!root && (near || visible));
   useAnalysisLiveReads(showing && canRead && visible, keys);
   // Proximity starts the first read. The controller decides when to refresh a held value.
   return { ref: setNode, readOptions: { enabled: canRead, staleTime: "static" as const }, visible };

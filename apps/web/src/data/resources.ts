@@ -1,3 +1,4 @@
+import type { AnalysisCompareView } from "@alpacawork/contract/analysis-compare";
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { agentLimitsResponseSchema } from "@alpacawork/contract/agent-limits";
 import { analysisCodecsModule } from "@/features/analysis/codecs-lazy";
@@ -48,7 +49,7 @@ export const readAgentLimits = (fresh: boolean, signal?: AbortSignal) =>
   api.readWithin(fresh ? "limits?fresh=true" : "limits", agentLimitsResponseSchema, AGENT_CHECK_READ_MS, signal);
 
 /** Query text and paged reads shared by every analysis projection: one key shape, one cursor encoding. */
-type AnalysisViewName = "tasks" | "usage" | "turns" | "list";
+type AnalysisViewName = "tasks" | "usage" | "turns" | "list" | "compare" | "change-results";
 const analysisQuery = (input: Record<string, string | null | undefined>) => {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(input)) if (value !== null && value !== undefined && value !== "") query.set(key, value);
@@ -64,6 +65,18 @@ const analysisInfinite = <T,>(root: string, name: AnalysisViewName, query: strin
   placeholderData: keepPreviousData,
   staleTime: Infinity,
 });
+
+/** The next page of a comparison: of its rows or, with one row chosen, of what that row's detail lists. */
+function compareCursor({ cursor, detail }: AnalysisCompareView) {
+  if (cursor || !detail) return cursor;
+  switch (detail.by) {
+    case "model": return detail.work.cursor;
+    case "reviewer": return detail.recheckedNg.cursor;
+    case "check": return detail.notes.cursor;
+    case "rule": return detail.unused.cursor;
+    case "skill": return null;
+  }
+}
 
 export const agentProfilesKey = ['agent-profiles'] as const;
 export const agentProfilesFor = (root: string) => [...agentProfilesKey, root] as const;
@@ -213,21 +226,18 @@ export const resources = {
     return analysisInfinite(root, "usage", query,
       () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.usage.dimensions), page => page.cursor ?? undefined);
   },
-  /** When what Runs ran under changed (`analysis condition-changes`), for what it is asked, kept as the face's are. */
-  analysisConditionChanges: (root: string, input: Record<string, string | null>) => {
-    const query = analysisQuery(input);
-    return queryOptions({
-      queryKey: ['analysis-view', root, 'condition-changes', query] as const,
-      queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey,
-        () => api.request(
-          `${commandRoute('analysis/condition-changes')}?${queryKey[3]}`,
-          analysisCodecsModule.load().then(mod => mod.analysisSchemas.conditionChanges),
-          signal,
-        )),
-      placeholderData: keepPreviousData,
-      staleTime: Infinity,
-    });
-  },
+  /** Accepted work grouped by one thing that can be chosen (`analysis compare`), cursor-paged. */
+  analysisCompare: (root: string, input: Record<string, string | null | undefined>) =>
+    analysisInfinite(root, "compare", analysisQuery(input),
+      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.compare), compareCursor),
+  /** The results before and after each change of a setting (`analysis change-results`), cursor-paged. */
+  analysisChangeResults: (root: string, input: Record<string, string | null | undefined>) =>
+    analysisInfinite(root, "change-results", analysisQuery(input),
+      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.changeResults.list), page => page.cursor ?? undefined),
+  /** One change of a setting, what it changed and the work counted on each side of it. */
+  analysisChangeResult: (root: string, input: Record<string, string | null | undefined>) =>
+    analysisInfinite(root, "change-results", analysisQuery(input),
+      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.changeResults.detail), page => page.cursor ?? undefined),
   personalSettings: (root: string) => queryOptions({
     queryKey: ["person-settings", root] as const,
     queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, () => api.request(`${commandRoute("settings/get")}?own=true`, personalSettingsResponseSchema, signal)),

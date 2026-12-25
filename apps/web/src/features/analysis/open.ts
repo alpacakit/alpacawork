@@ -1,5 +1,5 @@
 import { useViewStore } from "@/state/view-store";
-import { analysisHome, belowLayer, type AnalysisPlace } from "./place";
+import { analysisFace, analysisHome, belowLayer, type AnalysisFace, type AnalysisPlace, type CompareFilters } from "./place";
 
 /** Where the analysis was last left, its layers closed: coming back to it finds it so. */
 let left: AnalysisPlace | null = null;
@@ -7,3 +7,14 @@ useViewStore.subscribe(state => { if (state.analysis) left = belowLayer(state.an
 
 /** Opens the analysis face where it was last left (the default span the first time). */
 export const openAnalysis = () => useViewStore.getState().showAnalysis(left ?? analysisHome());
+
+/** Moves the face now shown to other days, another tab or other filters, its layers closed. */
+export function showFace(change: Partial<AnalysisFace>) {
+  const { analysis, showAnalysis } = useViewStore.getState();
+  if (analysis) showAnalysis(analysisFace(analysis, change));
+}
+/** Sets some of the comparison's filters (undefined takes one away), the rest as they are. */
+export function setFilters(change: CompareFilters, tab?: AnalysisFace["tab"]) {
+  const { analysis } = useViewStore.getState();
+  if (analysis) showFace({ ...tab && { tab }, filters: { ...analysis.filters, ...change } });
+}

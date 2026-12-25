@@ -1,13 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { AcceptedTask } from './accepted-selection.js';
-import { countedVerdicts, readAcceptedChecks, summarizeAcceptedCheck, type CheckSummary } from './check-metrics.js';
+import { acceptedCheckRecord, countedVerdicts, readAcceptedChecks, summarizeCheckRecord, type CheckRecord,
+  type CheckSummary } from './check-metrics.js';
 import { accumulatorAt } from './daily-metrics.js';
 import { addDeliverableRevision, deliverableCounts, finishDeliverableCounts, readDeliverableRevisions,
   type DeliverableRevision } from './deliverable-metrics.js';
 import type { TaskNode } from './facts.js';
 import type { Slices } from './slices.js';
 
-type Check = Omit<CheckSummary, 'task' | 'at' | 'withSubject'> & {
+type Check = CheckRecord & {
   // One group per counted NG with subjects. Any visible owner makes that NG count once.
   subjectOwners?: readonly (readonly string[])[];
 };
@@ -24,9 +25,9 @@ export async function buildProcessFacts(db: DatabaseSync, tasks: readonly Accept
   const checks = new Map<string, Check[]>();
   for (const item of items) {
     const verdicts = countedVerdicts(item);
-    const { withSubject: _, ...summary } = summarizeAcceptedCheck(item, verdicts);
+    const record = acceptedCheckRecord(item, verdicts);
     const subjectOwners = verdicts.flatMap(({ links }) => links.subjectOwners ? [links.subjectOwners] : []);
-    accumulatorAt(checks, item.task, () => []).push(subjectOwners.length ? { ...summary, subjectOwners } : summary);
+    accumulatorAt(checks, item.task, () => []).push(subjectOwners.length ? { ...record, subjectOwners } : record);
     if (slices.due) await slices.pause();
   }
   const revisions = new Map<string, DeliverableRevision[]>();
@@ -67,7 +68,7 @@ export async function summarizeProcessFacts(tasks: readonly AcceptedTask[], stor
     verdictsAfterAcceptance += fact.verdictsAfterAcceptance;
     for (const { subjectOwners, ...check } of fact.checks) {
       const withSubject = subjectOwners?.filter(owners => owners.some(visible)).length ?? 0;
-      items.push({ ...check, withSubject, at: accepted.at, task: node.id });
+      items.push({ ...summarizeCheckRecord(check, withSubject), at: accepted.at, task: node.id });
       if (slices.due) await slices.pause();
     }
     for (const revision of fact.revisions) addDeliverableRevision(deliverables, revision);
