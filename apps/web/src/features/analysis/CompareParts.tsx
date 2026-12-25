@@ -8,7 +8,7 @@ import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
 import { decimalText, format, share } from "./format";
 import { KeptIn, useKept } from "./kept";
-import { ModelName, OpenMark, PRESS_ROW, tip } from "./parts";
+import { ModelName, OpenMark, PRESS_ROW, tipOpens } from "./parts";
 import { PRESS } from "@/components/ui/disclosure";
 import { TaskLink } from "./DetailRows";
 import type { CompareView, CompareWork } from "./contract";
@@ -53,6 +53,20 @@ const INLINE = "@max-[50rem]/analysis:grid-cols-[minmax(0,1fr)_repeat(var(--n),4
 const MARKED = "grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))_--spacing(3.5)]", MARKED_INLINE = "@max-[50rem]/analysis:grid-cols-[minmax(0,1fr)_repeat(var(--n),4rem)_--spacing(3.5)]";
 const NAME_LINE = "@max-[50rem]/analysis:col-span-full @max-[50rem]/analysis:row-start-1";
 
+const useOpenRows = (table: string) => useKept<readonly string[]>(`${table}:open`, []);
+/** Opens a row of the table of this name and goes to it: the way there from a mark that stands for the row. */
+export function useOpenRow(table: string) {
+  const [open, setOpen] = useOpenRows(table);
+  return (key: string) => {
+    if (!open.includes(key)) setOpen([...open, key]);
+    requestAnimationFrame(() => {
+      const row = document.querySelector<HTMLElement>(`[role="table"][aria-label="${CSS.escape(table)}"] [data-compare-row="${CSS.escape(key)}"]`);
+      row?.scrollIntoView({ block: "center" });
+      row?.focus({ preventScroll: true });
+    });
+  };
+}
+
 /**
  * Things compared row by row: a press on a column's name puts the rows in its order, a press on a row opens what stands
  * behind it (`detail`) or goes there (`go`), its mark at the end of the row, so the marks stand on one edge down the rows. Where the page has no room for a name beside the numbers, the name takes a line of its own.
@@ -69,7 +83,7 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
   const sort = onSort ? { key: first, down: true } : own;
   const press = (key: string) => onSort ? onSort(key) : setOwn({ key, down: own.key === key ? !own.down : true });
   // Each row opens and closes by itself: another one closing above would carry the pressed row out of sight.
-  const [open, setOpen] = useKept<readonly string[]>(`${label}:open`, []);
+  const [open, setOpen] = useOpenRows(label);
   const turn = (key: string) => setOpen(open.includes(key) ? open.filter(each => each !== key) : [...open, key]);
   const marked = !!(detail || go);
   const id = useId(), grid = cn(COLUMNS, inline && INLINE, marked && MARKED, marked && inline && MARKED_INLINE), nameRoom = inline ? "min-w-0" : NAME;
@@ -152,8 +166,15 @@ const RATIOS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];
 /** What the cost of work of one size is told as: times the median of that size. */
 export const times = (value: number, unit: string) => `${decimalText(value, value < 9.95 ? 1 : 0)}${unit}`;
 
-/** Each model by its quality (up) and what it costs for work of the same size (right); a dot is as large as its work. `left`: those it cannot place. */
-export function Scatter({ points, left: missing, yName, xName }: { points: Point[]; left: string[]; yName: string; xName: string }) {
+/** A model's name short enough to stand beside its dot, its start and its effort kept; the dot says it whole. */
+const NAME_LETTERS = 20;
+export const shortName = (name: string) => name.length <= NAME_LETTERS ? name : `${name.slice(0, 10)}…${name.slice(10 - NAME_LETTERS + 1)}`;
+
+/**
+ * Each model by its quality (up) and what it costs for work of the same size (right); a dot is as large as its work, and
+ * opens the model's row (`open`). `left`: those it cannot place.
+ */
+export function Scatter({ points, left: missing, yName, xName, open }: { points: Point[]; left: string[]; yName: string; xName: string; open: (key: string) => void }) {
   const { t } = useTranslation("analysis");
   const box = useRef<HTMLDivElement>(null);
   const width = useWidthBucket<number>(box, given => Math.round((given || 600) / 20) * 20, { source: "client" });
@@ -165,7 +186,7 @@ export function Scatter({ points, left: missing, yName, xName }: { points: Point
   const x = (ratio: number) => left + Math.log(ratio / low) / Math.log(high / low) * (width - left - right);
   const y = (share: number) => 8 + (1 - (share * 100 - floor) / (roof - floor)) * (height - 16);
   const radius = (count: number) => Math.max(5, Math.min(16, Math.sqrt(count) * 1.6));
-  const labels = placeLabels(points.map(point => ({ key: point.key.replace(/^claude-/, ""), x: x(point.ratio), y: y(point.share), r: radius(point.count) })), { left, width, height });
+  const labels = placeLabels(points.map(point => ({ key: point.key, name: shortName(point.key.replace(/^claude-/, "")), x: x(point.ratio), y: y(point.share), r: radius(point.count) })), { left, width, height });
   const unit = t("compare.times");
   return <figure className="mb-5">
     <figcaption className="flex justify-between gap-3 text-xs text-soft"><span>↑ {yName} %</span><span>{t("compare.dotSize")}</span></figcaption>
@@ -175,13 +196,13 @@ export function Scatter({ points, left: missing, yName, xName }: { points: Point
         <span className="absolute end-full -translate-y-1/2 pe-1.5">{mark}</span></span>)}
       {RATIOS.filter(mark => mark >= low && mark <= high).map(mark => <span key={mark} aria-hidden className="absolute -translate-x-1/2 text-xs whitespace-nowrap text-soft"
         style={{ left: x(mark), top: height }}>{mark}{unit}</span>)}
-      {points.map(point => <i key={point.key} data-tip-tap="" {...tip([point.key, `${yName} ${share(point.share)}`, `${xName} ${times(point.ratio, unit)}`, format("tasks", point.count)].join("\n"))}
-        role="img" className="absolute -translate-1/2 rounded-full bg-series-1/80 ring-2 ring-surface"
+      {points.map(point => <button key={point.key} {...tipOpens([point.key, `${yName} ${share(point.share)}`, `${xName} ${times(point.ratio, unit)}`, format("tasks", point.count)].join("\n"), t("compare.openRow"), () => open(point.key))}
+        className="absolute -translate-1/2 cursor-pointer rounded-full bg-series-1/80 ring-2 ring-surface before:absolute before:-inset-1 before:content-[''] pointer-coarse:before:-inset-3"
         style={{ left: x(point.ratio), top: y(point.share), width: radius(point.count) * 2, height: radius(point.count) * 2 }} />)}
       <svg aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-60 w-full overflow-visible stroke-muted">
         {labels.map(({ key, line }) => line && <line key={key} {...line} />)}</svg>
       {labels.map(label => <span key={label.key} aria-hidden className="pointer-events-none absolute -translate-y-1/2 text-xs whitespace-nowrap text-ink"
-        style={{ left: label.x, top: label.y }}>{label.key}</span>)}
+        style={{ left: label.x, top: label.y }}>{label.name}</span>)}
     </div>
     <div className="flex justify-between gap-3 text-xs text-soft" style={{ marginInlineStart: left }}><span>← {t("compare.cheaper")}</span><span>{xName}</span><span>{t("compare.dearer")} →</span></div>
     {missing.length > 0 && <p className="mt-1 text-xs text-soft">{t("compare.notPlaced", { models: missing.join(t("rules.join")) })}</p>}
@@ -193,7 +214,7 @@ const AWAY = [28, 44, 60, 80, 104, 132, 164, 196];
  * Names beside their dots where they cover neither a dot nor another name and no other dot is nearer; one with no such
  * room stands off, a line from its dot to it that crosses no name. In a crowd a name may lie on a dot, never on another name.
  */
-export function placeLabels(dots: { key: string; x: number; y: number; r: number }[], { left, width, height }: { left: number; width: number; height: number }) {
+export function placeLabels(dots: { key: string; name: string; x: number; y: number; r: number }[], { left, width, height }: { left: number; width: number; height: number }) {
   const letter = 6.4, half = 8;
   type Box = { x0: number; x1: number; y0: number; y1: number };
   const meet = (a: Box, b: Box) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
@@ -202,10 +223,10 @@ export function placeLabels(dots: { key: string; x: number; y: number; r: number
     Math.hypot(Math.max(room.x0 - dot.x, 0, dot.x - room.x1), Math.max(room.y0 - dot.y, 0, dot.y - room.y1)) - dot.r;
   const marks: Box[] = dots.map(dot => ({ x0: dot.x - dot.r, x1: dot.x + dot.r, y0: dot.y - dot.r, y1: dot.y + dot.r }));
   const names: Box[] = [], lines: Box[] = [];
-  const out: { key: string; x: number; y: number; line?: { x1: number; y1: number; x2: number; y2: number } }[] = [];
+  const out: { key: string; name: string; x: number; y: number; line?: { x1: number; y1: number; x2: number; y2: number } }[] = [];
   // The longest first: it has the fewest places to go.
-  for (const dot of [...dots].sort((a, b) => b.key.length - a.key.length)) {
-    const wide = dot.key.length * letter, beside = dot.r + 5;
+  for (const dot of [...dots].sort((a, b) => b.name.length - a.name.length)) {
+    const wide = dot.name.length * letter, beside = dot.r + 5;
     const spot = (x: number, y: number, line?: { x1: number; y1: number; x2: number; y2: number }) => ({ x, y, line, room: { x0: x, x1: x + wide, y0: y - half, y1: y + half },
       // The line as the points it passes, close enough together that no name fits between two.
       steps: line ? Array.from({ length: 16 }, (_, at) => ({ x: line.x1 + (line.x2 - line.x1) * at / 16, y: line.y1 + (line.y2 - line.y1) * at / 16 }))
@@ -224,7 +245,7 @@ export function placeLabels(dots: { key: string; x: number; y: number; r: number
     if (!at) continue;
     names.push(at.room);
     lines.push(...at.steps);
-    out.push({ key: dot.key, x: at.x, y: at.y, line: at.line });
+    out.push({ key: dot.key, name: dot.name, x: at.x, y: at.y, line: at.line });
   }
   return out;
 }

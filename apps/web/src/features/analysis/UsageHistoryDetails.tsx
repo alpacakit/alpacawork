@@ -6,13 +6,13 @@ import { Seg } from "@/components/ui/tabs";
 import type { Bucket, TasksView, UsageCounts, UsageHistoryBreakdownView, UsageView } from "./contract";
 import { useTasksView, useUsageBreakdownHistory, useUsageChoices, useUsageView } from "./data";
 import { DetailBinControl, DetailTrend, useBucket, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
-import { dayLabel, daysBetween, delta, format, numberText, share, shareDelta, type Kind } from "./format";
+import { dayLabel, daysBetween, delta, format, share, shareDelta, type Kind } from "./format";
 import { useKept } from "./kept";
 import { choicePage, EFFORT_ORDER, LaunchChips, type ChoiceGroup, type ChoicePage, type SeriesBy } from "./launch-choices";
-import { Figure, HEADING, InfoCard, Meanings } from "./OverviewParts";
+import { DrawnDays, Figure, HEADING, InfoCard, Meanings } from "./OverviewParts";
 import { Compare, ReadPart, useReadSet, Value } from "./parts";
 import type { ListPlace, ListSet, ListValue, Span } from "./place";
-import { BarChart, ChartGroup, DayAxis, Parts, Row, lineTop, useLineLabel, useScale, type Bin, type DayList, type RowSay } from "./rows";
+import { BarChart, barPeak, ChartGroup, DayAxis, LineLanes, Parts, Row, useScale, type Bin, type DayList, type Lane, type RowSay } from "./rows";
 import { EFFORT_NONE, type LaunchFilter } from "./series";
 
 type CallsBy = "skill" | "tool" | "mcp";
@@ -143,7 +143,6 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
   const taskPoints = taskSeries && taskSeries.length === points.length
     && taskSeries.every((point, at) => point.from === points[at]!.from && point.to === points[at]!.to) ? taskSeries : null;
   const finishedOn = (at: number) => taskPoints?.[at]?.counts.finished ?? 0;
-  const steady = (at: number) => finishedOn(at) >= 10;
 
   const modelGroups = modelChoices.groups;
   const effortGroups = effortChoices.groups;
@@ -187,10 +186,6 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
     runMs: at => points[at]!.counts.runMs,
     launches: launchBinTotal,
   };
-  const startsInSpan = (at: number) => !!bins[at] && bins[at]!.from <= days.to && bins[at]!.to >= days.from;
-  const inSpan = (at: number) => startsInSpan(at);
-  const spanMost = (read: (at: number) => number) =>
-    Math.max(0, ...bins.map((_, at) => startsInSpan(at) ? read(at) : 0));
   const countUnit = t("unit.countWords") === "no" ? "" : t("unit.times_other", { count: 2 });
   const unitOf = (kind: Kind, top: number): [number, string, boolean] => {
     const step = kind === "tokens" ? tokenStep(top) : null;
@@ -199,7 +194,7 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
     return [1, kind === "times" ? countUnit : "", true];
   };
   const scaleArgs = (key: Amount) => {
-    const most = spanMost(amount[key]);
+    const most = barPeak(bins.map((_, at) => amount[key](at)));
     const [unit, name, wholeOnly] = unitOf(kinds[key], most);
     return [most, unit, name, wholeOnly] as const;
   };
@@ -212,21 +207,12 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
   const per: Record<Amount, (number | null)[]> = {
     tokens: perFinished("tokens"), runMs: perFinished("runMs"), launches: perFinished("launches"),
   };
-  const lineLabel = useLineLabel();
-  const overlay = (key: Amount) => {
-    const values = per[key], top = lineTop(values, steady, inSpan);
-    return { values, top, label: lineLabel(key === "tokens" ? "tokens" : key === "runMs" ? "hours" : "times", top), faint: (at: number) => !steady(at) };
-  };
-  const overlays = taskPoints ? {
-    tokens: overlay("tokens"),
-    runMs: overlay("runMs"),
-    launches: isFiltered ? undefined : overlay("launches"),
-  } : null;
+  const scaleOf = { tokens: "tokens", runMs: "hours", launches: "times" } as const;
+  const perLanes = (key: Amount): Lane[] => taskPoints
+    ? [{ scale: scaleOf[key], lines: [{ label: t("details.perFinished"), values: per[key], faint: at => finishedOn(at) < 10 }] }] : [];
   const shares = points.map(point => wastedShare(point.counts));
-  const percentages = shares.map(value => value === null ? null : value * 100);
-  const shareTop = Math.max(1, Math.min(100, lineTop(percentages, () => true, inSpan)));
   const shareLine = { name: t("details.wastedShare"), color: WASTED_TREND };
-  const shareOverlay = { values: percentages, top: shareTop, label: `${numberText(shareTop)}%`, color: WASTED_TREND };
+  const shareLane: Lane = { scale: "percent", lines: [{ label: shareLine.name, color: shareLine.color, values: shares }] };
   const currentShare = wastedShare(now);
   const finishedBase = (at: number) => t("details.finishedBase", { count: finishedOn(at) });
   const perLine = (key: Amount) => taskPoints ? {
@@ -344,6 +330,7 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
   };
 
   return <div className="space-y-2">
+    <DrawnDays bins={bins} span={days} />
     <ChartGroup bins={bins} span={days} today={today} bucket={dataBucket} rows={rows} open={openDay}>
       <div key={`${bins.length}:${bins[0]?.from ?? ""}:${bins.at(-1)?.to ?? ""}`}>
         <Row row={0} className="border-t-0" left={<>
@@ -353,8 +340,8 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
           {now.tokensUnknown > 0 && <p className="mt-1 text-xs text-soft">{t("details.tokensUnknown", { count: now.tokensUnknown })}</p>}
           <Parts items={tokenSpanParts} line={[spanShare, ...(spanPerTokens ? [spanPerTokens] : [])]} />
         </>}>
-          <BarChart row={0} height="h-56 narrow:h-22" scale={scales.tokens} tone="working" grow
-            overlay={[shareOverlay, ...(overlays ? [overlays.tokens] : [])]}
+          <LineLanes row={0} height="h-16" lanes={[shareLane, ...perLanes("tokens")]} />
+          <BarChart row={0} follow height="h-40 narrow:h-22" scale={scales.tokens} tone="working" grow
             values={at => {
               const counts = points[at]!.counts;
               const waste: [string, number, number][] = wasteParts.map(({ color, read }, index) =>
@@ -368,8 +355,9 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
             onOpen={() => openList(listOf("used", "runMs"))} />
           <Parts line={perEntry("runMs")} />
         </>}>
-          <BarChart row={1} height="h-20 narrow:h-16" scale={scales.runMs} tone="working" grow
-            overlay={overlays?.runMs} values={at => [["", amount.runMs(at)]]} />
+          <LineLanes row={1} height="h-16" lanes={perLanes("runMs")} />
+          <BarChart row={1} follow={!!taskPoints} height="h-20 narrow:h-16" scale={scales.runMs} tone="working" grow
+            values={at => [["", amount.runMs(at)]]} />
         </Row>
         <Row row={2} left={<>
           <UsageValue label={t("usage.launches")} kind="times" value={isFiltered ? spanLaunchTotal : now.launches}
@@ -381,8 +369,8 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
           <Parts items={[...launchSpanParts, ...(!isFiltered ? [newConversationsPart] : [])]}
             line={!isFiltered ? perEntry("launches") : undefined} />
         </>}>
-          <BarChart row={2} height="h-30 narrow:h-24" scale={scales.launches} grow
-            overlay={overlays?.launches}
+          <LineLanes row={2} height="h-16" lanes={isFiltered ? [] : perLanes("launches")} />
+          <BarChart row={2} follow={!isFiltered && !!taskPoints} height="h-30 narrow:h-24" scale={scales.launches} grow
             values={at => launchBinCounts[at]!.map(([index, value]) => {
               const part = launchParts[index]!;
               return [part.color, value, index] as [string, number, number];
@@ -480,7 +468,7 @@ function CallsContent({ view, bucket, bins, openList }: {
           {allTime > 0 && <p className="text-xs text-soft">{t("lead.ever", { value: format("times", allTime) })}</p>}
         </>}
       </div>
-      <p className="text-xs text-soft">{t("details.callsSince", { date: dayLabel(since) })}</p>
+      <p className="text-xs text-soft">{t("chart.since", { date: dayLabel(since) })}</p>
     </div>
     {series && detailSeries.length > 0 && <DetailTrend title={t("details.callsTrend")} head={head} bucket={bucket}
       bins={bins} series={detailSeries} kind="times" openList={openList} />}

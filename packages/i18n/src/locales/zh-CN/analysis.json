@@ -83,7 +83,10 @@
   "chart": {
     "partial": "进行中",
     "binLabel": "{{day}} · {{name}} {{value}}",
-    "keys": "左右方向键切换列，Enter 打开该列的任务列表"
+    "keys": "左右方向键切换列，Enter 打开该列的任务列表",
+    "chosen": "所选期间 {{days}}",
+    "drawnPast": "{{days}} · 方框内为所选期间",
+    "since": "自 {{date}} 起记录"
   },
   "day": "{{day}}（{{weekday}}）",
   "def": {
@@ -94,7 +97,6 @@
     "allTimePrs": "全部期间交付物 PR",
     "answerMethod": "按选项回答比例",
     "callsBasis": "工具与 MCP 计调用次数，技能计使用它的启动次数。",
-    "callsSince": "自 {{date}} 起记录",
     "callsTrend": "调用趋势",
     "correctionFreeRate": "无修改率",
     "dimensions": "详细明细",
@@ -684,7 +686,8 @@
     "dearer": "较贵",
     "unclear": "无明确差异",
     "baseNote_other": "比较 {{count}} 件・基准：{{model}}",
-    "checkOnly": "选择检查时，不显示模型规则的结果和按模型的金额明细。"
+    "checkOnly": "选择检查时，不显示模型规则的结果和按模型的金额明细。",
+    "openRow": "打开表格中的对应行"
   },
   "rules": {
     "work": "工作种类",

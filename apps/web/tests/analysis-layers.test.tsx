@@ -610,7 +610,7 @@ test("a period with more changes than one page holds has all of them", async () 
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://fixture"), next = url.searchParams.has("cursor");
     return Response.json({ head: { ...headOf("7d"), scope: "subtree", generatedAt: at }, total: 101, cursor: next ? null : "page-2",
-      changes: next ? [change(100)] : Array.from({ length: 100 }, (_, at) => change(at)) });
+      historyFrom: null, changes: next ? [change(100)] : Array.from({ length: 100 }, (_, at) => change(at)) });
   }));
   const data = screenData(), client = makeClient(), store = createWorkspaceStore(data);
   function Count() { return <output>{useChangeDates(null, { period: "7d" }, ["policy"]).data?.changes.length}</output>; }
@@ -637,7 +637,7 @@ test("a change come to from elsewhere can be left where scrolling into view answ
 test("every model in a crowded chart keeps its name at a phone's width, told from the other dots, and no name covers another or is crossed by a line", () => {
   const dots = [["sonnet-5-6(high)", 117, 38, 7], ["opus-5-6(medium)", 91, 64, 11], ["opus-5-5(high)", 149, 87, 16], ["opus-5-5(medium)", 133, 101, 9], ["opencode-go/deepseek-v4.1-flash(high)", 136, 95, 5],
     ["sonnet-5-5(high)", 80, 163, 6], ["gpt-6.2-sol(high)", 110, 163, 10], ["gemini-4-neon(high)", 226, 184, 10]] as const;
-  const names = placeLabels(dots.map(([key, x, y, r]) => ({ key, x, y, r })), { left: 36, width: 288, height: 240 });
+  const names = placeLabels(dots.map(([key, x, y, r]) => ({ key, name: key, x, y, r })), { left: 36, width: 288, height: 240 });
   expect(names).toHaveLength(dots.length);
   const over = (name: typeof names[number], x: number, y: number, half = 8) => x > name.x && x < name.x + name.key.length * 6.4 && Math.abs(y - name.y) < half;
   for (const name of names.filter(name => !name.line)) {

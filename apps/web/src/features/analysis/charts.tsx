@@ -1,8 +1,8 @@
-import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { addDays, dayWithWeekday, monthLabel, weekdayLabel } from "./format";
-import { tip } from "./parts";
+import { tip, tipOpens } from "./parts";
 
 /** The calendar of finished tasks, and which days a chart's axis names (the charts themselves: rows.tsx). */
 type Days = { from: string; to: string };
@@ -41,8 +41,14 @@ export function grassLevels(counts: number[]): (count: number) => number {
 }
 const LEVEL = ["bg-grass-0", "bg-grass-1", "bg-grass-2", "bg-grass-3", "bg-grass-4"];
 
-/** The calendar of finished tasks: a cell a day, a column a week from Monday, deeper with more finished. */
-export const Grass = memo(function Grass({ from, counts, firstDay, today, span }: { from: string; counts: number[]; firstDay: string | null; today: string; span: Days }) {
+/** How many days each arrow key moves on the calendar: a column is a week. */
+const DAY_KEYS: Record<string, number> = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 };
+
+/**
+ * The calendar of finished tasks: a cell a day, a column a week from Monday, deeper with more finished. A day with some
+ * opens them (`open`). The keys reach the calendar once, on its last day, and the arrows go from day to day.
+ */
+export const Grass = memo(function Grass({ from, counts, firstDay, today, span, open }: { from: string; counts: number[]; firstDay: string | null; today: string; span: Days; open: (day: string) => void }) {
   const { t } = useTranslation("analysis");
   const level = useMemo(() => grassLevels(counts), [counts]);
   // The chosen days are ringed, unless they are all the days there are.
@@ -58,11 +64,19 @@ export const Grass = memo(function Grass({ from, counts, firstDay, today, span }
   const monthStarts = (column: number) => !!weeks[column] && Number(weeks[column]![0]!.slice(8)) <= 7;
   const names = useMemo(() => [0, 3, 6].map(day => [day, weekdayLabel(addDays(from, day))] as const), [from]);
   const cell = "block size-3.5 rounded-mark";
+  const [stop, setStop] = useState<string | null>(null);
+  const move = (event: KeyboardEvent<HTMLElement>) => {
+    const step = DAY_KEYS[event.key], days = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-day]")];
+    const next = step && days[days.indexOf(event.target as HTMLElement) + step];
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+  };
   // A long record is wider than the room: the calendar scrolls inside itself, and shows its latest weeks first.
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (box.current) box.current.scrollLeft = box.current.scrollWidth; }, [from, counts.length]);
   return <div ref={box} className="max-w-full min-w-0 overflow-x-auto pb-1 [scrollbar-width:thin]">
-    <div role="group" aria-label={t("tasks.grass")} className="grid w-max grid-flow-col grid-rows-[16px_repeat(7,14px)] gap-0.75">
+    <div role="group" aria-label={t("tasks.grass")} onKeyDown={move} className="grid w-max grid-flow-col grid-rows-[16px_repeat(7,14px)] gap-0.75">
       <em />
       {[0, 1, 2, 3, 4, 5, 6].map(day => <em key={day} className="flex h-3.5 items-center justify-end pe-1 text-xs not-italic text-soft">{names.find(([at]) => at === day)?.[1] ?? ""}</em>)}
       {weeks.map((week, column) => [
@@ -73,11 +87,11 @@ export const Grass = memo(function Grass({ from, counts, firstDay, today, span }
           // A day outside the record (before it began, after today) is a small dot: where the record runs is seen.
           if (firstDay && day < firstDay || day > today) return <span key={day} aria-hidden className={cn(cell, "grid place-items-center")}><i className="block size-0.5 rounded-full bg-lit-line" /></span>;
           const chosen = day >= span.from && day <= span.to;
-          // A day says its count when pointed at, or pressed under a finger; the span is chosen from the period's switch.
-          return <span key={day} data-tip-tap=""
-            className={cn(cell, LEVEL[level(count)], "hover:outline-[1.5px] hover:outline-ink hover:outline-offset-1 hover:outline-solid",
+          const words = t("tasks.grassTip", { day: dayWithWeekday(day), count });
+          return <button key={day} data-day={day} tabIndex={day === (stop ?? today) ? 0 : -1} onFocus={() => setStop(day)}
+            className={cn(cell, LEVEL[level(count)], count > 0 && "cursor-pointer", "hover:outline-[1.5px] hover:outline-ink hover:outline-offset-1 hover:outline-solid",
               marked && chosen && "ring-1 ring-ink")}
-            {...tip(t("tasks.grassTip", { day: dayWithWeekday(day), count }))} />;
+            {...count ? tipOpens(words, t("window.list"), () => open(day)) : { ...tip(words), type: "button", "data-tip-tap": "" }} />;
         }),
       ])}
     </div>

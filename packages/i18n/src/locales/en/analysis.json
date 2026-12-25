@@ -89,7 +89,10 @@
   "chart": {
     "partial": "so far",
     "binLabel": "{{day}} · {{name}} {{value}}",
-    "keys": "Left and right arrow keys move between columns; Enter lists their tasks"
+    "keys": "Left and right arrow keys move between columns; Enter lists their tasks",
+    "chosen": "Chosen period: {{days}}",
+    "drawnPast": "{{days}} · the chosen period is framed",
+    "since": "Recorded since {{date}}"
   },
   "day": "{{weekday}} {{day}}",
   "def": {
@@ -100,7 +103,6 @@
     "allTimePrs": "All-time deliverable PRs",
     "answerMethod": "Choice-answer share",
     "callsBasis": "Tools and MCP count calls; skills count the launches that used them.",
-    "callsSince": "Recorded since {{date}}",
     "callsTrend": "Calls trend",
     "correctionFreeRate": "No-fix rate",
     "dimensions": "Detailed breakdown",
@@ -712,7 +714,8 @@
     "unclear": "No clear difference",
     "baseNote_one": "{{count}} task compared · baseline: {{model}}",
     "baseNote_other": "{{count}} tasks compared · baseline: {{model}}",
-    "checkOnly": "While a check is chosen, the results of the model rules and the cost breakdown by model are not shown."
+    "checkOnly": "While a check is chosen, the results of the model rules and the cost breakdown by model are not shown.",
+    "openRow": "Open its row in the table"
   },
   "rules": {
     "work": "Kind of work",

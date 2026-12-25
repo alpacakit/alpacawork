@@ -93,7 +93,7 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
     </div>
     <DetailTrend {...chart} title={t("details.finishedTrend")} series={finishedSeries} kind="tasks"
       list={listCondition("finished", null)}
-      lines={[{ name: t("details.correctionFreeRate"), top: 1, base, summary: now.share === null ? "—" : format("percent", now.share),
+      lines={[{ scale: "percent", name: t("details.correctionFreeRate"), top: 1, base, summary: now.share === null ? "—" : format("percent", now.share),
         values: points.map(point => perAcceptedTask(point.counts.passed, point.counts.accepted)), format: value => format("percent", value) }]} />
     <DetailTrend {...chart} title={t("judgments.title")} series={judgmentSeries} kind="times" list={listCondition("judged", null)} />
     <section className="space-y-2">
@@ -104,7 +104,7 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
         open={now.accepted ? open("accepted", "lead") : undefined} />
       <Compare kind="hours" value={totalTime} previous={acceptedBefore ? analysisTimeMs(acceptedBefore.time) : null} length={length} />
       <DetailTrend {...chart} title={t("details.timeBreakdown")} series={timeSeries} kind="hours" list={listCondition("accepted", "lead")}
-        lines={[{ name: t("details.leadMedian"), base, values: points.map(point => point.accepted.leadMedianMs),
+        lines={[{ scale: "hours", name: t("details.leadMedian"), base, values: points.map(point => point.accepted.leadMedianMs),
           summary: accepted.leadMedianMs === null ? "—" : format("hours", accepted.leadMedianMs), format: value => format("hours", value) }]} />
       <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
         <Figure label={t("time.review")} value={format("hours", time.review)} />
@@ -125,7 +125,7 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
         <DetailTrend {...chart} title={t(`until.${key}`)} kind={kind}
           series={[{ label: t("details.total"), color: "bg-series-1", total: accepted[key],
             values: points.map(point => point.accepted[key]), list: listCondition("accepted", key) }]}
-          lines={[{ name: t(perLabel), base, values: points.map(point => perAcceptedTask(point.accepted[key], point.counts.accepted)),
+          lines={[{ scale: kind, name: t(perLabel), base, values: points.map(point => perAcceptedTask(point.accepted[key], point.counts.accepted)),
             summary: perTask(perAcceptedTask(accepted[key], now.accepted), kind), format: value => perTask(value, kind) }]} />
         <Compare kind={kind} value={accepted[key]} previous={acceptedBefore?.[key] ?? null} length={length} />
         {key === "questions" && <>

@@ -8,10 +8,10 @@ import { tokenStep } from "@/domain/tokens";
 import { cn } from "@/lib/utils";
 import { watchCut } from "@/lib/words-cut";
 import type { Head } from "./contract";
-import { duration, format, partOf, shareOf, unitOf, word, type Kind } from "./format";
+import { dayLabel, duration, format, partOf, shareOf, unitOf, word, type Kind } from "./format";
 import { LINE, MarkRoom, OpenMark, PRESS_ROW } from "./parts";
 import type { DrilldownSelection, ListPlace } from "./place";
-import { BarChart, ChartGroup, ChartMarks, DayAxis, LineChart, Parts, Row, lineTop, useLineLabel, useScale, type DayList, type LineScale, type RowSay, type SettingMarks } from "./rows";
+import { BarChart, barPeak, ChartGroup, ChartMarks, DayAxis, drawnPast, LineLanes, Parts, Row, useScale, type Bin, type DayList, type LineScale, type RowSay, type SettingMarks } from "./rows";
 
 export type OpenMetric = (selection: DrilldownSelection) => void;
 export type OpenList = (list: ListPlace) => void;
@@ -132,16 +132,17 @@ const dayDrill = (drill: DrilldownSelection, from: string, to: string): DayList 
  * One subject: its name and numbers on the left, its charts of the same days on the right. Lines stand over the bars in
  * charts of their own, never on a second scale of the same chart. Without bars a day's total is its first line's value.
  */
-export function MetricTrend({ name, head, daily, series, lines = [], kind = "plain", headline, info, marks, selection, open, children }: {
+export function MetricTrend({ name, head, daily, series, lines = [], kind = "plain", headline, info, marks, dated, selection, open, children }: {
   name: string; head: Head; daily: readonly { day: string }[]; series: ChartSeries[]; lines?: LineGroup[];
   kind?: Kind; headline?: ReactNode; info?: ReactNode; marks?: SettingMarks;
+  /** It stands beside charts of other days: its own are said under its name. */
+  dated?: boolean;
   selection?: DrilldownSelection; open: OpenMetric; children?: ReactNode;
 }) {
   const { t } = useTranslation("analysis");
-  const lineLabel = useLineLabel();
   const bins = useMemo(() => daily.map(({ day }) => ({ from: day, to: day, complete: day < head.today })), [daily, head.today]);
   const total = (at: number) => series.reduce((sum, item) => sum + (item.values[at] ?? 0), 0);
-  const peak = daily.reduce((max, _, at) => Math.max(max, total(at)), 0);
+  const peak = barPeak(daily.map((_, at) => total(at)));
   const tokenScale = kind === "tokens" ? tokenStep(peak) : null;
   const scale = useScale(peak, tokenScale?.at ?? (kind === "hours" ? 3_600_000 : 1),
     tokenScale?.unit ?? (kind === "plain" || kind === "money" || kind === "percent" || kind === "tokens" ? "" : unitOf(kind)), kind !== "hours" && !tokenScale);
@@ -161,6 +162,7 @@ export function MetricTrend({ name, head, daily, series, lines = [], kind = "pla
     open={entry => { if ("drill" in entry) open({ ...entry.drill, days: { from: entry.from, to: entry.to } }); }}>
     <Row row={0} left={<>
       <BlockTitle name={name} info={info} />
+      {dated && <DrawnDays bins={bins} span={head.period} className="-mt-2 mb-2" />}
       {headline}
       <Parts items={series.map(item => ({
         color: item.color, name: item.name, value: item.label ?? format(kind, item.total), share: item.share,
@@ -168,17 +170,20 @@ export function MetricTrend({ name, head, daily, series, lines = [], kind = "pla
       }))} line={all.filter(line => !line.told).map(line => ({ name: line.name, color: line.color, value: written(line, line.values.at(-1)) }))} />
       {children && <div className="mt-2">{children}</div>}
     </>}>
-      {lines.map(({ scale: unit, top: given, lines: of }, index) => {
-        const top = given ?? lineTop(of.flatMap(line => line.values), () => true);
-        return <LineChart key={index} row={0} follow={index > 0} height="h-24 narrow:h-20" scale={lineLabel(unit, top)}
-          lines={of.map(line => ({ label: line.name, color: line.color, values: line.values, top }))} />;
-      })}
+      <LineLanes row={0} height="h-24 narrow:h-20" lanes={lines.map(({ lines: of, ...lane }) => ({ ...lane, lines: of.map(({ name, color, values }) => ({ label: name, color, values })) }))} />
       {series.length > 0 && <BarChart row={0} follow={lines.length > 0} height="h-28 narrow:h-24" scale={kind === "money" ? { ...scale, label: format("money", scale.top) } : scale}
         values={at => series.map((item, index) => [item.color, item.values[at] ?? 0, index])} />}
       <DayAxis />
     </Row>
   </ChartGroup>;
   return marks === undefined ? group : <ChartMarks value={marks}>{group}</ChartMarks>;
+}
+
+/** The days a chart is drawn over; where the chosen ones are a part of them, that they are the framed ones. */
+export function DrawnDays({ bins, span, className }: { bins: readonly Bin[]; span: { from: string; to: string }; className?: string }) {
+  const { t } = useTranslation("analysis");
+  const days = t("range", { from: dayLabel(bins[0]!.from), to: dayLabel(bins.at(-1)!.to) });
+  return <p className={cn("text-xs text-soft", className)}>{t(drawnPast(bins, span) ? "chart.drawnPast" : "chart.chosen", { days })}</p>;
 }
 
 /** Amounts side by side as bars on one scale, each with its number; one with tasks opens them. */

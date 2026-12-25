@@ -28,7 +28,7 @@ export function SendBackDetails({ project, span, open }: AnalysisDetailProps) {
     const counted = { zero: [colors.good, days.map(day => day.accepted - day.sentBackOnce - day.sentBackMultiple)],
       one: [colors.choice, days.map(day => day.sentBackOnce)], multiple: [colors.change, days.map(day => day.sentBackMultiple)] } as const;
     return <>
-      <MetricTrend name="sendBacks" head={head} daily={days} kind="tasks" open={open} selection={{ source: "acceptance" }}
+      <MetricTrend dated name="sendBacks" head={head} daily={days} kind="tasks" open={open} selection={{ source: "acceptance" }}
         series={(["zero", "one", "multiple"] as const).map(facet => ({ name: metric(facet), color: counted[facet][0], total: frequency[facet].tasks,
           values: [...counted[facet][1]], selection: { source: "multipleSendBacks", facet, tab: "tasks" } }))}>
         {(["one", "multiple"] as const).map(facet => <Fragment key={facet}>
@@ -37,7 +37,7 @@ export function SendBackDetails({ project, span, open }: AnalysisDetailProps) {
           <Figure label={metric("extraTime")} value={duration(frequency[facet].aiMs.total)} />
         </Fragment>)}
       </MetricTrend>
-      <MetricTrend name="tokens" head={head} daily={daily} open={open} selection={{ source: "acceptance", facet: "tokens" }} kind="tokens"
+      <MetricTrend dated name="tokens" head={head} daily={daily} open={open} selection={{ source: "acceptance", facet: "tokens" }} kind="tokens"
         series={(["first", "later"] as const).map(part => ({ name: metric(`${part}Tokens`), color: { first: colors.part1, later: colors.part2 }[part], total: tokens[part].total,
           values: daily.map(day => day.tokens[part].perTask ?? 0), label: tokens[part].perTask === null ? "—" : format("tokens", tokens[part].perTask) }))}
         lines={[{ scale: "tokens", lines: [{ name: metric("rolling7"), values: daily.map(day => day.rolling7.tokensPerTask.value), format: value => format("tokens", value) }] }]} />
@@ -90,7 +90,7 @@ export function TurnDetails(props: AnalysisDetailProps) {
 function TurnChart({ activity, open }: AnalysisDetailProps & { activity: TurnsActivityView }) {
   const { t } = useTranslation("analysis");
   const metric = (name: string) => t(`overview.metric.${name}`);
-  return <MetricTrend name="turns" head={activity.head} daily={activity.daily} kind="times" open={open} selection={{ source: "turnActivity", tab: "turns" }}
+  return <MetricTrend dated name="turns" head={activity.head} daily={activity.daily} kind="times" open={open} selection={{ source: "turnActivity", tab: "turns" }}
     series={ANALYSIS_TURN_LAUNCH_CLASSES.map((facet, at) => ({
       name: metric(facet), color: [colors.stopped, colors.good, colors.choice][at]!,
       total: activity[facet], values: activity.daily.map(point => point[facet]), selection: { source: "turnActivity", facet, tab: "turns" },

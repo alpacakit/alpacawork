@@ -130,12 +130,12 @@ export function skillDetail(work: readonly Work[], skill: string, medians: Media
 }
 
 const WEEKS_SHOWN = 8;
-/** The period cut into whole weeks back from its last day; a period with no whole week has none. */
-function weeksOf(period: AnalysisDays) {
+/** Whole weeks back from the period's last day: those it holds, and always the last two, so that a share has one to be read against. */
+export function weeksOf(period: AnalysisDays) {
   const weeks: AnalysisDays[] = [];
   for (let to = period.to; weeks.length < WEEKS_SHOWN; to = addAnalysisDays(weeks[0]!.from, -1)) {
     const from = addAnalysisDays(to, -6);
-    if (from < period.from) break;
+    if (weeks.length >= 2 && from < period.from) break;
     weeks.unshift({ from, to });
   }
   return weeks;
@@ -143,16 +143,19 @@ function weeksOf(period: AnalysisDays) {
 
 const firstNg = (items: readonly WorkItem[]) => ({ judged: items.length, firstNg: items.length - good(items).good });
 const reworkOf = (items: readonly WorkItem[]) => items.filter(item => item.ng).map(item => item.rework);
-/** Only checks kept for reuse: one written for a single task has nothing to be compared with. */
-export function byCheck(items: readonly WorkItem[], period: AnalysisDays, order: AnalysisCheckOrder) {
-  const weeks = weeksOf(period);
+/**
+ * Only checks kept for reuse: one written for a single task has nothing to be compared with. `earlier`: the items of the
+ * days before the period that its weeks reach back to; they count in the weeks alone.
+ */
+export function byCheck(items: readonly WorkItem[], earlier: readonly WorkItem[], weeks: readonly AnalysisDays[], order: AnalysisCheckOrder) {
+  const before = groupBy(earlier, item => item.key);
   const rows = [...groupBy(items, item => item.key.includes(':') ? null : item.key)].map(([key, judged]): AnalysisCompareRow<'check'> => {
     const latest = judged.reduce((a, b) => b.judged[0]!.at > a.judged[0]!.at ? b : a), rework = reworkOf(judged);
     return { key, label: latest.label, folder: latest.folder, ...firstNg(judged), ng: sum(judged.map(item => item.ng)),
       mostNg: Math.max(...judged.map(item => item.ng)), regressed: sum(judged.map(item => item.regressed)),
       repeated: sum(judged.map(item => item.repeated)),
       rework: { total: sum(rework), median: median(rework) },
-      weeks: weeks.map(week => ({ ...week, ...firstNg(judged.filter(({ unit }) => unit.day >= week.from && unit.day <= week.to)) })) };
+      weeks: weeks.map(week => ({ ...week, ...firstNg([...before.get(key) ?? [], ...judged].filter(({ unit }) => unit.day >= week.from && unit.day <= week.to)) })) };
   });
   const value = { firstNg: (row: AnalysisCompareRow<'check'>) => row.firstNg, regressed: (row: AnalysisCompareRow<'check'>) => row.regressed,
     repeated: (row: AnalysisCompareRow<'check'>) => row.repeated, rework: (row: AnalysisCompareRow<'check'>) => row.rework.total,

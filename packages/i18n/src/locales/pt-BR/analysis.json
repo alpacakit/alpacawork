@@ -95,7 +95,10 @@
   "chart": {
     "partial": "parcial",
     "binLabel": "{{day}} · {{name}} {{value}}",
-    "keys": "As setas para a esquerda e a direita mudam de coluna; Enter mostra as tarefas dela"
+    "keys": "As setas para a esquerda e a direita mudam de coluna; Enter mostra as tarefas dela",
+    "chosen": "Período escolhido: {{days}}",
+    "drawnPast": "{{days}} · o período escolhido está emoldurado",
+    "since": "Registrado desde {{date}}"
   },
   "day": "{{weekday}} {{day}}",
   "def": {
@@ -106,7 +109,6 @@
     "allTimePrs": "PRs de entregáveis (todo o período)",
     "answerMethod": "Respostas por opção",
     "callsBasis": "Ferramentas e MCP contam chamadas; skills, os inícios que as usaram.",
-    "callsSince": "Registrado desde {{date}}",
     "callsTrend": "Evolução das chamadas",
     "correctionFreeRate": "Taxa sem correções",
     "dimensions": "Detalhamento completo",
@@ -740,7 +742,8 @@
     "baseNote_one": "{{count}} tarefa comparada · referência: {{model}}",
     "baseNote_many": "{{count}} tarefas comparadas · referência: {{model}}",
     "baseNote_other": "{{count}} tarefas comparadas · referência: {{model}}",
-    "checkOnly": "Enquanto houver uma verificação escolhida, os resultados das regras de modelos e o detalhamento do custo por modelo não aparecem."
+    "checkOnly": "Enquanto houver uma verificação escolhida, os resultados das regras de modelos e o detalhamento do custo por modelo não aparecem.",
+    "openRow": "Abrir a linha na tabela"
   },
   "rules": {
     "work": "Tipo de trabalho",

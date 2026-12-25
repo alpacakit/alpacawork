@@ -5,9 +5,9 @@ import { tokenStep } from "@/domain/tokens";
 import type { Bucket, Head } from "./contract";
 import { format, type Kind } from "./format";
 import { useKeptEverywhere } from "./kept";
-import { SubTitle, type ChartLine, type OpenList, type OpenMetric } from "./OverviewParts";
+import { DrawnDays, SubTitle, type ChartLine, type OpenList, type OpenMetric } from "./OverviewParts";
 import type { CompareFilters, ListPlace, Span } from "./place";
-import { BarChart, ChartGroup, DayAxis, Parts, Row, useScale, type Bin, type RowSay } from "./rows";
+import { BarChart, barPeak, ChartGroup, DayAxis, LineLanes, Parts, Row, useScale, type Bin, type LineScale, type RowSay } from "./rows";
 
 export type AnalysisDetailProps = { project: string | null; span: Span; openList: OpenList; open: OpenMetric };
 /** What each tab of the face is given. */
@@ -32,7 +32,7 @@ export function DetailBinControl({ bucket, onChange }: { bucket: Bucket; onChang
 export function DetailTrend({ title, head, bucket, bins, series, lines, list, proportional, kind = "plain", openList }: {
   title: string; head: Head; bucket: Bucket; bins: readonly Bin[]; series: readonly DetailSeries[];
   kind?: Kind; list?: DetailList; openList: OpenList; proportional?: boolean;
-  lines?: (ChartLine & { top?: number; summary?: string; base?: readonly number[] })[];
+  lines?: (ChartLine & { scale: LineScale; top?: number; summary?: string; /** The tasks each point rests on. */ base?: readonly number[] })[];
 }) {
   const { t } = useTranslation("analysis");
   const columns = useMemo(() => [...bins], [bins]);
@@ -44,7 +44,7 @@ export function DetailTrend({ title, head, bucket, bins, series, lines, list, pr
     }
     return sum;
   };
-  const peak = bins.reduce((max, _, at) => Math.max(max, total(at) ?? 0), 0);
+  const peak = barPeak(bins.map((_, at) => total(at) ?? 0));
   const tokenScale = kind === "tokens" ? tokenStep(peak) : null;
   const scale = useScale(peak, tokenScale?.at ?? (kind === "hours" ? 3_600_000 : kind === "percent" ? 0.01 : 1),
     tokenScale?.unit ?? (kind === "hours" ? t("unit.hours") : kind === "percent" ? "%" : ""), kind !== "hours" && !tokenScale);
@@ -81,19 +81,18 @@ export function DetailTrend({ title, head, bucket, bins, series, lines, list, pr
       openList({ set, value, group, member, filter, days: { from, to } });
     }}>
     <Row row={0} left={<>
-      <SubTitle className="mb-2">{title}</SubTitle>
+      <SubTitle className="mb-0">{title}</SubTitle>
+      <DrawnDays bins={bins} span={head.period} className="mb-2" />
       <Parts items={series.map(({ label, color, total, list }) => ({
         name: label, color, value: total === undefined ? undefined : display(total),
         onOpen: total && list ? () => openList({ ...list, days: head.period }) : undefined,
       }))} line={lines?.map(line => ({ name: line.name, color: line.color, value: line.summary }))} />
     </>}>
-      <BarChart row={0} height="h-32 narrow:h-24" scale={proportional ? { top: 1, label: "100%" } : scale} proportional={proportional}
+      <LineLanes row={0} height="h-20 narrow:h-16" lanes={(lines ?? []).map(({ scale, top, name, color, values, base }) => ({ scale, top,
+        lines: [{ label: name, color, values, faint: base && (at => (base[at] ?? 0) < 10) }] }))} />
+      <BarChart row={0} follow={!!lines?.length} height="h-32 narrow:h-24" scale={proportional ? { top: 1, label: "100%" } : scale} proportional={proportional}
         values={at => series.map((item, index) => [item.color, item.values[at] ?? 0, index])}
-        uncounted={at => total(at) === null}
-        overlay={lines?.map(line => ({
-          label: line.name, top: line.top ?? line.values.reduce<number>((max, value) => Math.max(max, value ?? 0), 1),
-          values: line.values, color: line.color, faint: line.base ? at => (line.base?.[at] ?? 0) < 10 : undefined,
-        }))} />
+        uncounted={at => total(at) === null} />
       <DayAxis />
     </Row>
   </ChartGroup>;

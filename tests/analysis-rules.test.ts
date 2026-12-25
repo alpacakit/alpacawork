@@ -10,6 +10,7 @@ import { runUsageMs } from '@alpacawork/contract';
 import { coreMetrics } from '@alpacawork/backend/test-dist/analysis/core-metrics.js';
 import { acceptedTaskDrilldown } from '@alpacawork/backend/test-dist/analysis/drilldown.js';
 import { reworkMetrics } from '@alpacawork/backend/test-dist/analysis/rework-metrics.js';
+import { weeksOf } from '@alpacawork/backend/test-dist/analysis/compare-views.js';
 import { Slices } from '@alpacawork/backend/test-dist/analysis/slices.js';
 import { orderTasks, type ListedTask } from '@alpacawork/backend/test-dist/analysis/task-rows.js';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
@@ -31,6 +32,12 @@ function unitFacts(node: TaskNode, ids: string[], histories: Parameters<typeof u
 
 const epoch = Date.parse('2026-03-08T05:00:00Z');
 const stamp = (offset: number) => new Date(epoch + offset).toISOString();
+
+test('a check has a week to be read against even when the period is one week, and never more than the period holds beyond that', () => {
+  assert.deepEqual(weeksOf({ from: '2026-12-20', to: '2026-12-26' }),
+    [{ from: '2026-12-13', to: '2026-12-19' }, { from: '2026-12-20', to: '2026-12-26' }]);
+  assert.equal(weeksOf({ from: '2026-11-29', to: '2026-12-26' }).length, 4);
+});
 
 test('wasted usage follows current task states up to the project and a stop takes priority', () => {
   const nodes = new Map<string, Pick<TaskNode, 'kind' | 'state' | 'hold' | 'parent'>>([
