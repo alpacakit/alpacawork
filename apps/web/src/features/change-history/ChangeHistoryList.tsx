@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
+import { NewsList } from "@/components/ui/news-list";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { DayWords } from "@/features/reader/DayHead";
 import { useNow } from "@/state/clock";
@@ -14,6 +15,9 @@ import { chunkLines, isChanging, isDayBoundaryTruncated, isUnread, type ChangeHi
 import { LineRow } from "./LineRow";
 import { OpenedChange } from "./OpenedChange";
 import { RestoreDrawer } from "./RestoreDrawer";
+
+/** A motion key holds no space (several names are split by one), which a line's name may (a path). */
+const motionKey = encodeURIComponent;
 
 /**
  * The changes of one read by day, newest first; one that is opened takes the list's place, and closing it gives the list
@@ -75,16 +79,18 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
 
   const requestRestore = useCallback((request: HistoryRestoreInput, anchor: HistoryEntry) => setRestore({ request, anchor }), []);
 
-  const rows = (day: ChangeHistoryDayGroup, lines: readonly HistoryLine[]) => lines.map((line) => {
+  const row = (day: ChangeHistoryDayGroup, line: HistoryLine) => {
     const key = `${day.dayKey}-${line.id}`;
-    return <li key={line.id}>
+    return <li key={line.id} data-motion-key={motionKey(key)} data-motion-row="">
       <LineRow line={line} data-change-key={key} changing={isChanging(line, today)} showTask={showTask} onClick={() => {
         leftRef.current = { key, top: scroller()?.scrollTop ?? 0 };
         onOpen(line.entry.seq);
       }} />
     </li>;
-  });
-  const fold = (key: string, label: string, children: ReactNode) => <li key={key} data-change-fold={key}>
+  };
+  const rows = (day: ChangeHistoryDayGroup, lines: readonly HistoryLine[]) => lines.map((line) => row(day, line));
+  const fold = (key: string, label: string, children: ReactNode, row = true) => <li key={key} data-change-fold={key}
+    data-motion-key={motionKey(key)} data-motion-row={row ? "" : undefined}>
     <DisclosureRow open={!!unfolded[key]} onClick={() => setUnfolded((prev) => ({ ...prev, [key]: !prev[key] }))}
       className="hang min-h-9 text-xs text-muted hover:bg-hover active:bg-press narrow:min-h-11">
       <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -92,11 +98,11 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
     <DisclosureBody open={!!unfolded[key]} release><ul className="m-0 list-none p-0">{children}</ul></DisclosureBody>
   </li>;
 
-  const days = () => <div className="mx-auto flex max-w-4xl flex-col gap-5">
+  const days = () => <NewsList key={listQuery.read} deps={[dayGroups]} className="mx-auto flex max-w-4xl flex-col gap-5">
     {dayGroups.map((day) => {
       const { dayKey, lines, ownLines } = day, unread = lines.filter(isUnread).length, more = isDayBoundaryTruncated(dayGroups, dayKey, !!hasNextPage);
       return <section key={dayKey} data-change-day={dayKey} aria-label={formatDayHeading(dayKey, day.sampleAt, i18n.language, t)}>
-        <h3 data-change-day-head className="m-0 mb-1 flex min-h-8 items-center gap-2 border-b border-line text-xs font-normal tabular-nums">
+        <h3 data-change-day-head data-motion-key={motionKey(`day:${dayKey}`)} className="m-0 mb-1 flex min-h-8 items-center gap-2 border-b border-line text-xs font-normal tabular-nums">
           <span><DayWords at={day.sampleAt} today={today} /></span>
           {unread > 0 && <span data-change-day-unread className="ms-auto font-medium text-accent">{t(more ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
           {lines.length > 0 && <span className={unread > 0 ? "text-soft" : "ms-auto text-soft"}>
@@ -104,19 +110,21 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
           </span>}
         </h3>
         <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-          {chunkLines(lines, !narrowed && groupId === undefined).map((chunk) => chunk.kind === "line" ? rows(day, [chunk.line])
+          {chunkLines(lines, !narrowed && groupId === undefined).map((chunk) => chunk.kind === "line" ? row(day, chunk.line)
             : fold(`${dayKey}-${chunk.id}`, t("minor.summary", { count: chunk.lines.length }), rows(day, chunk.lines)))}
-          {ownLines.length > 0 && fold(`${dayKey}-own`, t("group.own", { count: ownLines.length }), rows(day, ownLines))}
+          {/* Under the day's lines, where older ones of the day are read in: no row a new line is told by. */}
+          {ownLines.length > 0 && fold(`${dayKey}-own`, t("group.own", { count: ownLines.length }), rows(day, ownLines), false)}
         </ul>
       </section>;
     })}
     {/* An older day or a later find never stops silently. */}
-    {hasNextPage && <div className="flex justify-center">
+    {/* Older changes come in under the last line: named after it, the button is placed anew under them. */}
+    {hasNextPage && <div data-motion-key={motionKey(`more:${last?.lines.at(-1)?.id ?? ""}`)} className="flex justify-center">
       <Button type="button" variant="outline" data-change-load-more disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
         {isFetchingNextPage ? t("list.loadingMore") : t("list.loadMore")}
       </Button>
     </div>}
-  </div>;
+  </NewsList>;
 
   return (
     <div ref={rootRef} className="@container/changes">

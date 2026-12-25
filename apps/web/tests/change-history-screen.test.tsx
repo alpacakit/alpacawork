@@ -1,5 +1,6 @@
 import type { HistoryDetail, HistoryEntry, HistoryList, HistoryRestorePlan } from "@alpacawork/contract";
 import { QueryClientProvider } from "@tanstack/react-query";
+import type { ComponentProps } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
@@ -8,6 +9,8 @@ import { WorkspaceContext, createWorkspaceStore } from "../src/data/workspace-st
 import { formatClock } from "../src/domain/time";
 import { TaskChangesTab } from "@/features/change-history/TaskChangesTab";
 import { ChangeHistoryFace } from "../src/features/change-history/ChangeHistoryFace";
+import { ChangeHistoryList } from "../src/features/change-history/ChangeHistoryList";
+import { groupEntriesByDay } from "../src/features/change-history/grouping";
 import { EntryFiles } from "../src/features/change-history/EntryFiles";
 import { GroupRows } from "../src/features/change-history/GroupRows";
 import { ChangeHistoryRowDetail } from "../src/features/change-history/ChangeHistoryRowDetail";
@@ -202,6 +205,22 @@ describe("ChangeHistoryFace screen behavior", () => {
     openChange(105);
     await waitFor(() => expect(document.querySelector('[data-change-restore-undo="105"]')).toBeTruthy());
     expect(document.querySelector("[data-change-restore-point]")).toBeNull();
+  });
+
+  test("a line coming in above leaves the lines there as they were, not drawn anew", () => {
+    const entry = (seq: number): HistoryEntry => ({ ...sampleEntries[0]!, seq, minor: false });
+    const list = (seqs: number[]) => {
+      const entries = seqs.map(entry);
+      const listQuery = { entries, data: { pages: [] }, read: "all", isPending: false, isError: false, hasNextPage: false,
+        isFetchingNextPage: false, isFetchNextPageError: false, fetchNextPage: vi.fn(), refetch: vi.fn() } as unknown as ComponentProps<typeof ChangeHistoryList>["listQuery"];
+      return <TestWorkspace data={makeWorkspace()}><ChangeHistoryList listQuery={listQuery} dayGroups={groupEntriesByDay(entries)} openSeq={null}
+        onOpen={() => {}} onOpenView={() => {}} narrowed={false} scoped={false} empty={{ title: "none" }} /></TestWorkspace>;
+    };
+    const { rerender } = render(list([2, 1]));
+    const there = document.querySelector('[data-change-line="1"]');
+    expect(there).toBeTruthy();
+    rerender(list([3, 2, 1]));
+    expect(document.querySelector('[data-change-line="1"]')).toBe(there);
   });
 
   test("an opened day stands while a new change is read, and says when one cannot be", async () => {

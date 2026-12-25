@@ -114,7 +114,8 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version
     return combined;
   }, [query.data]);
 
-  return { ...query, entries };
+  // `read` names what the list reads: another one is another list.
+  return { ...query, entries, read: JSON.stringify(filters) };
 }
 
 /** Reads a list on to its end while `on`: a day's lines and counts stand for all that was done that day. */

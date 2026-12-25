@@ -2140,17 +2140,20 @@ const surroundingMotion = (root: HTMLElement) => {
   return { wait, carried: wait ? null : carried };
 };
 /**
- * Puts what was drawn before its clock was known on the clock of a disclosure still waiting for its own, once that has
- * one. A disclosure in the list, one the list stands in (a card folding as rows leave it) or one carrying it runs on
- * through a redraw, while a move the redraw makes anew would otherwise start a frame apart from it. Other glides inside
- * the list (a row's words changing its height) are none of these.
+ * The disclosure's move still waiting for its clock that what a list draws is to run with. A disclosure in the list,
+ * one the list stands in (a card folding as rows leave it) or one carrying it runs on through a redraw, while a move the
+ * redraw makes anew would otherwise start a frame apart from it. Other glides inside the list (a row's words changing
+ * its height) are none of these.
  */
-const followDisclosure = (root: HTMLElement, animations: readonly Animation[]) => {
-  const followers = animations.filter(each => each.startTime === null);
-  if (!followers.length) return;
+const disclosureLeader = (root: HTMLElement) => {
   let leader = root.getAnimations?.({ subtree: true }).find(each => each.id === FOLD_CLIP_ID && each.startTime === null);
   for (let at = root.parentElement; at && !leader; at = at.parentElement)
     leader = at.getAnimations?.().find(each => (each.id === FOLD_CLIP_ID || flowGlides.has(each)) && each.startTime === null);
+  return leader;
+};
+/** Puts what was drawn before its clock was known on its leader's (`disclosureLeader`), once that has one. */
+const followDisclosure = (leader: Animation | undefined, animations: readonly Animation[]) => {
+  const followers = animations.filter(each => each.startTime === null);
   // One ended meanwhile stays ended: a clock given to it would set it going again.
   void leader?.ready.then(() => { for (const each of followers) if (each.playState !== "idle") each.startTime = leader.startTime; }, () => {});
 };
@@ -2261,8 +2264,8 @@ function revealFrames(closing: number, gap: number, changed: number, draw: (off:
 function footDrawn(box: HTMLElement, ground: boolean, changed: number): (off: number) => Keyframe {
   if (changed < 0) return off => ({ transform: `translateY(${off + changed}px)` });
   if (!ground) return off => ({ clipPath: `inset(-${REVEAL_ROOM}px -${REVEAL_ROOM}px ${off}px -${REVEAL_ROOM}px)` });
-  const style = getComputedStyle(box);
-  return off => ({ clipPath: `inset(-${REVEAL_ROOM}px 0px ${off}px 0px round 0px 0px ${style.borderBottomRightRadius} ${style.borderBottomLeftRadius})` });
+  const style = getComputedStyle(box), corners = `${style.borderBottomRightRadius} ${style.borderBottomLeftRadius}`;
+  return off => ({ clipPath: `inset(-${REVEAL_ROOM}px 0px ${off}px 0px round 0px 0px ${corners})` });
 }
 /**
  * A ground drawn on past its foot as it shrinks: a block of its colour, under it and behind it in the item, reaching
@@ -2597,6 +2600,17 @@ const entrySize = (entry: ResizeObserverEntry): { height: number; width: number 
 
 /** A list's change, as its `news` reads it: whether the list has settled, and the items that were there before it. */
 type ListChange = { settled: boolean; stayed: HTMLElement[] };
+
+/**
+ * News in a list read newest first: what came in above a row that was there (`data-motion-row`). What an older page adds
+ * under every row, what fills an empty list, and one row folding into another are not. What moves with the rows but is
+ * none of them (a day's heading, the button that reads older ones) does not count as a row that was there.
+ */
+export function newsAbove(item: Element, { stayed }: { stayed: readonly Element[] }): boolean {
+  // The items that stayed are in document order, so the last row among them bounds the new ones.
+  const last = stayed.filter(other => other.hasAttribute("data-motion-row")).at(-1);
+  return !!last && !!(item.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
 
 /**
  * A list whose items change places (a task moving to another group, a report arriving above the others): each item
@@ -3336,6 +3350,12 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     }));
     clipAgain();
     const flows = flowsIn(root);
+    // Read before any move starts, as each read after one lays the page out again.
+    const leader = disclosureLeader(root);
+    const feet = new Map(grows.map(([item, grown]) => {
+      const ground = groundOf(item);
+      return [item, footDrawn(ground ?? item, ground !== null, grown)] as const;
+    }));
     for (const [item, by, on] of glides) move(moves, item, { by, on }, timing, since, levels.get(item), flows.get(item)?.glides);
     for (const [body, rows] of cut) {
       body.setAttribute(CLOSING_UP, "");
@@ -3366,7 +3386,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       // attaching a second `clip-path` animation on the container itself so interactive rows inside stay hit-testable.
       const ground = groundOf(item), shrunk = goesOn ? goesOn.shrunk : Math.max(0, -grown);
       if (!shrunk && ground && activeClipBoxes.has(ground)) continue;
-      const frames = goesOn ? goesOn.frames : revealFrames(start(own) - start(below), gap, grown, footDrawn(ground ?? item, ground !== null, grown));
+      const frames = goesOn ? goesOn.frames : revealFrames(start(own) - start(below), gap, grown, feet.get(item)!);
       const box = !frames ? null : !shrunk ? ground ?? item : ground ? footUnder(item, ground, shrunk) : null;
       if (!frames || !box) continue;
       const held = goesOn ?? clock, pace = held?.timing ?? timing, started = held ? held.started : since;
@@ -3415,7 +3435,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       const start = shift.get(item)!;
       if (start.by) move(moves, item, start, timing, since);
     }
-    followDisclosure(root, [...moves.values()].flatMap(({ animation, ground }) => ground ? [animation, ground] : [animation])
+    followDisclosure(leader, [...moves.values()].flatMap(({ animation, ground }) => ground ? [animation, ground] : [animation])
       .concat([...reveals.values()].map(({ animation }) => animation),
         [...root.querySelectorAll(`[${GONE}]`)].flatMap(pictures => pictures.getAnimations?.({ subtree: true }) ?? [])));
   };

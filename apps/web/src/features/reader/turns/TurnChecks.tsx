@@ -718,7 +718,7 @@ function EarlierChecks({
   const { t } = useTurnWords();
   if (!items.length) return null;
   return (
-    <div data-turn-check-earlier data-motion-key="earlier">
+    <div data-turn-check-earlier>
       <WidgetDisclosure label={t("turns.checklist.turnView.earlier")} count={items.length}>
         <ul className={`my-0 flex list-none flex-col divide-y divide-line ${TURN_INDEX_DETAILS}`}>
           {items.map(item => (
@@ -857,7 +857,7 @@ export function TurnCheckIndexList({
   const renderRows = (rows: readonly IndexedTurn[]) => rows.length > 0 && (
     <ul data-turn-index-list className="my-0 list-none p-0">
       {rows.map(row => (
-        <li key={row.key} data-turn-index-row={mode === "accordion" ? row.key : undefined} data-motion-key={row.key} className="py-1">
+        <li key={row.key} data-turn-index-row={mode === "accordion" ? row.key : undefined} data-motion-key={row.key} data-motion-row="" className="py-1">
           {mode === "index" ? (
             <TurnSummaryRow row={row} says="began" focused={focusedTurn === row.key} onClick={() => onJumpTurn?.(row.key)} />
           ) : (
@@ -872,8 +872,10 @@ export function TurnCheckIndexList({
       ))}
     </ul>
   );
+  // What stands under the rows moves down with them. Outside the fold, older turns come in under it, which moves nothing:
+  // it takes the last turn's name, so it is placed anew under them.
   const footer = (
-    <>
+    <div data-motion-key={foldOlder ? "foot" : `foot:${visible.at(-1)?.key ?? ""}`}>
       {hasOlderTurns && onLoadOlder && (
         <div className="turn-index-footer py-1">
           <button
@@ -888,7 +890,7 @@ export function TurnCheckIndexList({
         </div>
       )}
       {index.earlier.length > 0 && <EarlierChecks key={taskId} items={index.earlier} senders={checklist?.senders} onSelectItem={onSelectItem} />}
-    </>
+    </div>
   );
   return (
     <div data-turn-check-index={mode} data-turn-check-task={taskId} className="@container/turns">
