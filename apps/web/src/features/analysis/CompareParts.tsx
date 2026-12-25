@@ -72,6 +72,8 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
   }) : rows;
   // The names stay at the top while the rows pass under them. What an opened row holds passes over them instead: it has
   // numbers and names of its own, which these would misname.
+  // Its ground is on what the unfolding clips, not on the body: the body stands at its full height from the start, and
+  // would blank the rows below until they had moved clear.
   // `top` rather than transform: only names that are stuck move with the phone's bar, and CSS cannot tell that they are.
   return <div role="table" aria-label={label} style={{ "--n": columns.length } as CSSProperties} className="text-sm">
     <div role="row" className={cn(COLUMNS, "sticky top-(--stick-top,0px) z-1 items-end border-b border-line bg-surface pb-1 text-xs text-soft transition-[top] duration-(--motion-base)")}>
@@ -95,8 +97,8 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
       const look = cn(COLUMNS, "items-baseline gap-y-1 py-2 text-start", faint?.(row) && "text-soft");
       return <div key={key} role="rowgroup" className="border-b border-line">
         {act ? <button type="button" role="row" data-compare-row={key} aria-expanded={detail ? opened : undefined} aria-controls={detail ? `${id}-${key}` : undefined}
-          onClick={act} className={cn(look, "w-full rounded-control hover:bg-hover narrow:min-h-11")}>{cells}</button> : <div role="row" className={look}>{cells}</div>}
-        {detail && <DisclosureBody id={`${id}-${key}`} open={opened} release swap="" className="relative z-2 bg-surface"><div className="border-s-2 border-line ps-3 pb-3">{detail(row)}</div></DisclosureBody>}
+          onClick={act} className={cn(look, "focus-inset -mx-1 w-[calc(100%+--spacing(2))] rounded-control px-1 hover:bg-hover narrow:min-h-11")}>{cells}</button> : <div role="row" className={look}>{cells}</div>}
+        {detail && <DisclosureBody id={`${id}-${key}`} open={opened} release swap=""><div className="relative z-2 border-s-2 border-line bg-surface ps-3 pb-3">{detail(row)}</div></DisclosureBody>}
       </div>;
     })}
   </div>;
