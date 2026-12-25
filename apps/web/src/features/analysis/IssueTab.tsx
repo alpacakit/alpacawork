@@ -1,8 +1,9 @@
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import type { AnalysisCheckOrder, AnalysisCompareRow } from "@alpacawork/contract/analysis-compare";
 import { ANALYSIS_CHECK_METRICS } from "@alpacawork/contract/analysis-place";
 import { Seg } from "@/components/ui/tabs";
+import { CheckFolderTag } from "@/features/reader/turns/Checklist";
 import { FilterBar } from "./CompareFilters";
 import { CompareTable, CostGaps, pagesOf, Section, shareText, usd, type Column } from "./CompareParts";
 import type { ProcessTasksView, ReworkTasksView } from "./contract";
@@ -10,7 +11,8 @@ import { useCompare, useProcess, useRework } from "./data";
 import type { TabProps } from "./DetailFigures";
 import { PageTail } from "./DetailRows";
 import { format, percent, spanLabel } from "./format";
-import { BarList, Figure, SectionSkeleton, type OpenMetric } from "./OverviewParts";
+import { useKept } from "./kept";
+import { BarList, Figure, Meanings, SectionSkeleton, SubTitle, type OpenMetric } from "./OverviewParts";
 import { ReadPart, tip, useReadSet } from "./parts";
 import type { CheckMetric, CompareFilters } from "./place";
 
@@ -19,8 +21,8 @@ type CheckRow = AnalysisCompareRow<"check">;
 /** What keeps going wrong: the checks that got NG, and why results were sent back. */
 export function IssueTab({ project, span, filters, open, openCheck }: TabProps & { openCheck: (check: string) => void }) {
   const { t } = useTranslation("analysis");
-  const [counted, setCounted] = useState<CheckMetric>("firstNg");
-  const [order, setOrder] = useState<AnalysisCheckOrder>(counted);
+  const [counted, setCounted] = useKept<CheckMetric>("counted", "firstNg");
+  const [order, setOrder] = useKept<AnalysisCheckOrder>("order", counted);
   const { folder, size, model }: CompareFilters = filters;
   const read = useCompare(project, span, { by: "check", folder, size, model, order, limit: "10" });
   const set = useReadSet("checks", [read]);
@@ -32,14 +34,15 @@ export function IssueTab({ project, span, filters, open, openCheck }: TabProps &
   ];
   return <>
     <FilterBar names={["folder", "size", "model"]} project={project} span={span} filters={filters} />
-    <Section name="ngChecks" info={<CheckCounts project={project} span={span} />}>
+    <Section name="ngChecks" info={<><Meanings of={[...ANALYSIS_CHECK_METRICS.map(key => ({ key, name: t(`overview.metric.${key}`) })), { key: "rework", name: t("issues.rework") }]} />
+      <CheckCounts project={project} span={span} /></>}>
       <Seg label={t("issues.counted")} value={counted} onChange={next => { setCounted(next); setOrder(next); }}
         items={ANALYSIS_CHECK_METRICS.map(key => [key, t(`overview.metric.${key}`)])} />
       <div className="mt-3"><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
         const pages = pagesOf(data, "check"), rows = pages.flatMap(page => page.rows);
         return rows.length ? <><CompareTable label={t("overview.row.ngChecks")} heading={t("compare.filter.check")} columns={columns} rows={rows} rowKey={row => row.key}
-          name={row => <span><small className="me-1 font-mono text-xs font-normal text-soft">{row.key}</small>{row.label}</span>}
-          go={row => openCheck(row.key)} sort={order} onSort={key => setOrder(key as AnalysisCheckOrder)} /><CostGaps {...pages[0]!.counted} /><PageTail query={read} /></>
+          name={row => <span><small className="me-1 font-mono text-xs font-normal text-soft">{row.key}</small>{row.label} <CheckFolderTag path={row.folder} className="align-middle" /></span>}
+          go={row => openCheck(row.key)} sort={order} onSort={key => setOrder(key as AnalysisCheckOrder)} /><PageTail query={read} total={pages[0]!.total} shown={rows.length} /><CostGaps {...pages[0]!.counted} /></>
           : <p className="text-sm text-muted">{t("overview.empty")}</p>;
       }}</ReadPart></div>
       <AllNg project={project} span={span} open={open} />
@@ -77,7 +80,7 @@ function CheckCounts({ project, span }: Pick<TabProps, "project" | "span">) {
       {row("checkAfterAcceptance", ({ verdictsAfterAcceptance }) => format("times", verdictsAfterAcceptance))}
     </>;
   };
-  return <div className="mt-2"><h4 className="text-sm font-medium">{t("issues.whole")}</h4>
+  return <div className="mt-2"><SubTitle>{t("issues.whole")}</SubTitle>
     <ReadPart set={set} skeleton={rows(null)}>{([data]) => rows((data as ProcessTasksView).checks)}</ReadPart></div>;
 }
 
@@ -88,9 +91,9 @@ export function WeekShares({ weeks }: { weeks: CheckRow["weeks"] }) {
   const last = shown.slice(-2).map(week => shareText(week.firstNg, week.judged)).join(" → ");
   return <span {...tip(shown.map(week => `${spanLabel(week.from, week.to)}  ${shareText(week.firstNg, week.judged)} ${week.firstNg}/${week.judged}`).join("\n"))} className="inline-block">
     <small className="text-xs whitespace-nowrap text-soft">{last}</small>
-    <svg aria-hidden viewBox="0 0 64 18" className="ms-auto block h-4.5 w-16 text-series-1"><path d="M0 17H64" className="stroke-line" />
+    {dots.length > 1 && <svg aria-hidden viewBox="0 0 64 18" className="ms-auto block h-4.5 w-16 text-series-1"><path d="M0 17H64" className="stroke-line" />
       <polyline points={dots.map(dot => `${dot.x},${dot.y}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="1.6" />
-      {dots.map(dot => <circle key={dot.x} cx={dot.x} cy={dot.y} r="2" fill="currentColor" />)}</svg>
+      {dots.map(dot => <circle key={dot.x} cx={dot.x} cy={dot.y} r="2" fill="currentColor" />)}</svg>}
   </span>;
 }
 
@@ -98,7 +101,7 @@ type By = "user" | "ai";
 
 function Reasons({ project, span, open, narrowed }: Pick<TabProps, "project" | "span" | "open"> & { narrowed: boolean }) {
   const { t } = useTranslation("analysis");
-  const [by, setBy] = useState<By>("user");
+  const [by, setBy] = useKept<By>("reasonsBy", "user");
   const props = { project, span, open };
   return <Section name="reasons" note={narrowed ? t("issues.reasonsWhole") : undefined}>
     <Seg label={t("overview.row.reasons")} value={by} onChange={setBy} items={[["user", t("overview.metric.user")], ["ai", t("overview.metric.ai")]]} />
@@ -122,7 +125,7 @@ function ReasonBars({ decisions: { taken, causes, aspects }, by, open }: { decis
   if (!taken.length) return <p className="text-sm text-muted">{t("overview.empty")}</p>;
   const bars = <Kind extends string>(title: string, rows: { kind: Kind; count: number }[], words: string, select: (kind: Kind) => Parameters<OpenMetric>[0]) => {
     const all = rows.reduce((sum, row) => sum + row.count, 0);
-    return <div><h4 className="mb-1 text-sm text-soft">{title}</h4>
+    return <div><SubTitle>{title}</SubTitle>
       {rows.length ? <BarList items={[...rows].sort((a, b) => b.count - a.count).map(row => ({ key: row.kind, label: t(`${words}.${row.kind}`), value: row.count,
         text: <>{shareText(row.count, all)}<small className="ms-1.5 text-xs text-soft">{row.count}</small></>, open: () => open(select(row.kind)) }))} />
         : <p className="text-sm text-muted">{t("overview.empty")}</p>}</div>;

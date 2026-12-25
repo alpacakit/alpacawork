@@ -4,7 +4,8 @@ import { Seg } from "@/components/ui/tabs";
 import { tokenStep } from "@/domain/tokens";
 import type { Bucket, Head } from "./contract";
 import { format, type Kind } from "./format";
-import type { ChartLine, OpenList, OpenMetric } from "./OverviewParts";
+import { useKeptEverywhere } from "./kept";
+import { SubTitle, type ChartLine, type OpenList, type OpenMetric } from "./OverviewParts";
 import type { CompareFilters, ListPlace, Span } from "./place";
 import { BarChart, ChartGroup, DayAxis, Parts, Row, useScale, type Bin, type RowSay } from "./rows";
 
@@ -20,6 +21,8 @@ export type DetailSeries = {
   list?: DetailList;
 };
 
+/** The bins the histories are drawn by, one for all of them: they are read beside each other. */
+export const useBucket = () => useKeptEverywhere<Bucket>("bucket", "day");
 export function DetailBinControl({ bucket, onChange }: { bucket: Bucket; onChange: (bucket: Bucket) => void }) {
   const { t } = useTranslation("analysis");
   return <Seg label={t("bucket.label")} value={bucket} onChange={onChange}
@@ -78,7 +81,7 @@ export function DetailTrend({ title, head, bucket, bins, series, lines, list, pr
       openList({ set, value, group, member, filter, days: { from, to } });
     }}>
     <Row row={0} left={<>
-      <h4 className="mb-2 font-medium">{title}</h4>
+      <SubTitle className="mb-2">{title}</SubTitle>
       <Parts items={series.map(({ label, color, total, list }) => ({
         name: label, color, value: total === undefined ? undefined : display(total),
         onOpen: total && list ? () => openList({ ...list, days: head.period }) : undefined,

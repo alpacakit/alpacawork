@@ -1,6 +1,6 @@
 import type { DrilldownSelection } from "./place";
 import type { LaunchFilter } from "./series";
-import { showFace } from "./open";
+import { openHarnessChanges } from "./open";
 import { isTokenUnit } from "@/domain/tokens";
 import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,7 +11,7 @@ import { subscribeStep } from "@/state/history-step";
 import { daysBetween, dayLabel, format, splitFigure, inUnit, monthLabel, numberText, spanLabel, ticks, unitOf, weekday } from "./format";
 import { axisLabels } from "./charts";
 import { useWidthBucket } from "@/lib/element-width";
-import { MarkRoom, OpenMark, tipAround } from "./parts";
+import { MarkRoom, OpenMark, tip, tipAround } from "./parts";
 import { ANALYSIS_GRID, ANALYSIS_GRID_BODY, ANALYSIS_LEADS, ANALYSIS_ROW } from "@/components/ui/skeleton";
 import { Icon } from "@/components/ui/icon";
 import { TextMark } from "@/components/ui/text-mark";
@@ -250,13 +250,11 @@ export type DayList = { drill: DrilldownSelection; from: string; to: string } | 
 type Box = { left: number; right: number; top: number; bottom: number };
 /** The day pointed at, its row, and (under a finger) the box of the bin pressed, the window's place. */
 type Pointed = { at: number; row: number; box: Box | null };
-/** A change of a setting on its local day, in words. */
-export type SettingMark = { day: string; words: string };
 /**
- * A group's changes: their marks, "reading" until they are read, or "failed" when they could not be (the changes' line
- * stands in each, so nothing moves when they arrive). A group without changes leaves them out and draws no line for them.
+ * The days (YYYY-MM-DD) marked over a group's first chart, "reading" until they are read, or "failed" when they could not
+ * be. The marks' line stands in each, so nothing moves when they arrive. A group without marks leaves them out.
  */
-export type SettingMarks = SettingMark[] | "reading" | "failed";
+export type SettingMarks = readonly string[] | "reading" | "failed";
 /**
  * What the group's charts are drawn from, the same while a day is pointed at, so pointing redraws none of their bars.
  * `pointedNow`: the day pointed at as of now, for what a key or a press does.
@@ -271,7 +269,7 @@ type GroupState = { bins: Bin[]; span: Days; bucket: Bucket; rows: RowSay[]; nar
   partStyle: () => CSSProperties | undefined };
 const GroupContext = createContext<GroupState | null>(null);
 const MarksContext = createContext<SettingMarks | undefined>(undefined);
-/** Provides change marks independently so their arrival redraws only MarkStrip (and an open mobile DayWindow). */
+/** Provides the marks independently so their arrival redraws only what says them, not the charts' bars. */
 export function ChartMarks({ value, children }: { value: SettingMarks; children: ReactNode }) {
   return <MarksContext value={value}>{children}</MarksContext>;
 }
@@ -489,7 +487,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
       <div className="relative">{children}</div>
       {!narrow && !stacked && <Columns layer="front" />}
     </div>
-    {narrow && shown?.box && <MobileDayWindow bins={bins} day={dayName(shown.at)} say={rows[shown.row]!} room={roomOf(rows[shown.row]!)} at={shown.at} box={shown.box}
+    {narrow && shown?.box && <DayWindow date={bins[shown.at]!.from} day={dayName(shown.at)} say={rows[shown.row]!} room={roomOf(rows[shown.row]!)} at={shown.at} box={shown.box}
       onList={listOf(shown.at, shown.row) ? () => press(shown.at, shown.row) : null}
       onPart={openDay}
       // The window steps to the day before or after, as if that day were pressed.
@@ -499,13 +497,6 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
   </PointedRowContext></PointedContext></GroupContext>;
 }
 const useGroup = () => useContext(GroupContext)!;
-
-function MobileDayWindow({ bins, at, ...rest }: Omit<ComponentProps<typeof DayWindow>, "marks" | "markRoom"> & { bins: Bin[] }) {
-  const changes = useContext(MarksContext);
-  const byBin = useMemo(() => marksByBin(bins, Array.isArray(changes) ? changes : []), [bins, changes]);
-  const markRoom = useMemo(() => [...byBin.values()], [byBin]);
-  return <DayWindow {...rest} at={at} marks={byBin.get(at)} markRoom={markRoom} />;
-}
 
 /** What is under a point of the screen: the chart row (its `data-chart-row`, -1 between charts) and the part of a stacked bar (`data-part`). */
 function under(x: number, y: number, self: Element) {
@@ -584,16 +575,13 @@ function useBinName() {
 /**
  * The window of a pressed day under a finger: the day (with ‹ › to the days beside it), the row's name and total
  * (large), its parts with their colours, each with tasks opening that part's tasks of the day, its per-task line and
- * base, and the way to its tasks. It stands over or under the bin, where there is room, so the bins beside it stay in
+ * base, and the ways to its tasks and to what changed that day. It stands over or under the bin, where there is room, so the bins beside it stay in
  * sight; only where neither has room, beside it. Kept on the screen.
  */
-function DayWindow({ day, marks, markRoom, say, room, at, box, onList, onPart, onStep, first, last }: { day: string;
-  /** What changed on the day, said here under a finger (on a computer the changes' line over the charts says it). */
-  marks: string[] | undefined;
-  /** Every day's changes in the span: their place is as tall as the tallest, so stepping to another day moves nothing. */
-  markRoom: string[][]; say: RowSay; room: { day: string; say: RowSay }; at: number; box: Box;
+function DayWindow({ day, date, say, room, at, box, onList, onPart, onStep, first, last }: { day: string; date: string; say: RowSay; room: { day: string; say: RowSay }; at: number; box: Box;
   onList: (() => void) | null; onPart: (list: (bin: Bin) => DayList) => void; onStep: (step: -1 | 1) => void; first: boolean; last: boolean }) {
   const { t } = useTranslation("analysis");
+  const marks = useContext(MarksContext);
   const self = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const window = self.current;
@@ -611,14 +599,6 @@ function DayWindow({ day, marks, markRoom, say, room, at, box, onList, onPart, o
   return <div ref={self} role="presentation" data-day-window=""
     className="surface-raised fixed z-(--layer-popover) w-max max-w-[calc(100vw-8px)] overflow-y-auto rounded-box border border-lit-line px-3 py-2 text-base shadow-float">
     <div className="-mx-1 flex items-center justify-between gap-2 text-soft">{step(-1, first)}<span>{day}</span>{step(1, last)}</div>
-    {/* Every day's list in one cell, each unseen but the day's, wrapping within the window's width (they never widen it);
-        a day without any says so. Some lines at most, the rest read by scrolling it, so one busy day does not make every
-        day's window tall. */}
-    {markRoom.length > 0 && <div className="mt-1 mb-2 grid max-h-24 overflow-y-auto overscroll-contain border-b border-line pb-2 text-sm text-ink [contain:inline-size] *:col-start-1 *:row-start-1">
-      {markRoom.map((words, index) => <WindowMarks key={index} words={words} className="invisible" />)}
-      {marks ? <WindowMarks data-window-marks="" words={marks} />
-        : <p className="flex items-baseline text-soft"><TextMark className="me-2"><MarkDiamond className="size-2" /></TextMark>{t("change.none")}</p>}
-    </div>}
     <div className="mt-1 flex items-baseline justify-between gap-6"><span className="text-muted">{say.name}</span><Total className="text-ink" written={say.total(at)} /></div>
     {/* As wide, and its columns as wide, as the widest any of the row's days takes (legendRoom): stepping to another day
         moves nothing. The room is laid out unseen and of no height. */}
@@ -654,15 +634,17 @@ function DayWindow({ day, marks, markRoom, say, room, at, box, onList, onPart, o
         {line.base && <div className="ps-5 text-soft">{line.base(at)}</div>}
       </Fragment>)}
     </div>}
-    {onList && <button type="button" data-window-list="" onClick={onList} className="group/open mt-2 flex w-full items-baseline gap-1 border-t border-line pt-2 text-muted hover:text-ink">{t("window.list")}<OpenMark /></button>}
+    {(onList || marks) && <div className="mt-2 flex justify-between gap-6 border-t border-line pt-1">
+      <button type="button" data-window-list="" disabled={!onList} onClick={() => onList?.()} className={cn(WAY, "disabled:invisible")}>{t("window.list")}<OpenMark /></button>
+      {/* Its room stays on a day without a change, so stepping to another day moves nothing. */}
+      {marks && <button type="button" data-window-changes="" onClick={() => openHarnessChanges(date)}
+        className={cn(WAY, !(Array.isArray(marks) && marks.includes(date)) && "invisible")}><TextMark className="me-1"><MarkDiamond className="size-2" /></TextMark>{t("change.legend")}<OpenMark /></button>}
+    </div>}
   </div>;
 }
 
-/** A day's changes in its window, one to a line, each after the changes' mark. */
-const WindowMarks = ({ words, ...props }: { words: string[] } & ComponentProps<"ul">) => <ul {...props}>
-  {words.map(each => <li key={each} className="flex items-baseline"><TextMark className="me-2"><MarkDiamond className="size-2" /></TextMark>
-    <span className="min-w-0 [overflow-wrap:anywhere]">{each}</span></li>)}
-</ul>;
+/** A way out of a day's window. */
+const WAY = "group/open flex min-h-9 items-baseline gap-0.5 pt-1.5 whitespace-nowrap text-muted hover:text-ink";
 
 /**
  * The left of a row while one of its days is pointed at or chosen (a computer's): the day and the row's name, its total
@@ -722,7 +704,8 @@ const banded = (bins: Bin[], span: Days) => bins.some(bin => !lit(bin, span));
  * marks of the changes and the keys.
  */
 function Frame({ row, scale, lines, height, follow, children }: { row: number; scale: string; lines: { label: string; color?: string }[]; height: string; follow?: boolean; children: ReactNode }) {
-  const group = useGroup();
+  const group = useGroup(), all = useContext(MarksContext);
+  const marks = row === 0 && !follow ? all : undefined;
   const { t } = useTranslation("analysis");
   // On a computer a chart takes the focus once: the arrows (Home, End) choose its day, starting from the span's last,
   // and its legend says it; Enter opens that day's tasks; Escape lets go.
@@ -739,7 +722,8 @@ function Frame({ row, scale, lines, height, follow, children }: { row: number; s
   return <>{row === 0 && !follow && <MarkStrip />}<div data-chart-row={row} {...keys} className={cn("rounded-mark", follow && "mt-3")}>
     <div aria-hidden className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-soft">
       <span className="whitespace-nowrap">{scale}</span>
-      {lines.length > 0 && <span className="ms-auto flex flex-wrap justify-end gap-x-3">
+      {(marks || lines.length > 0) && <span className="ms-auto flex flex-wrap justify-end gap-x-3">
+        {marks && <span className="flex items-baseline"><TextMark className="me-1.5"><MarkDiamond className="size-2" /></TextMark>{t(marks === "failed" ? "change.failed" : "change.legend")}</span>}
         {lines.map(({ label, color }, index) => <span key={index} className="flex items-baseline"><LineMark color={color} />{label}</span>)}
       </span>}
     </div>
@@ -753,82 +737,30 @@ function Frame({ row, scale, lines, height, follow, children }: { row: number; s
   </div></>;
 }
 
-/** Each bin's changes, each said once. */
-export function marksByBin(bins: readonly Bin[], changes: readonly SettingMark[]): Map<number, string[]> {
-  const marks = new Map<number, string[]>(), seen = new Map<number, Set<string>>();
-  for (const change of changes) {
-    let low = 0, high = bins.length - 1, at = -1;
-    while (low <= high) {
-      const mid = (low + high) >>> 1, bin = bins[mid]!;
-      if (change.day < bin.from) high = mid - 1;
-      else if (change.day > bin.to) low = mid + 1;
-      else { at = mid; break; }
-    }
-    if (at < 0) continue;
-    let words = marks.get(at), known = seen.get(at);
-    if (!words) { marks.set(at, words = []); seen.set(at, known = new Set()); }
-    if (!known!.has(change.words)) { known!.add(change.words); words.push(change.words); }
-  }
-  return marks;
-}
-
-/** On how many days of the bins something changed. */
-const markedDays = (bins: readonly Bin[], changes: readonly SettingMark[]) =>
-  new Set(changes.filter(change => bins[0]!.from <= change.day && change.day <= bins.at(-1)!.to).map(change => change.day)).size;
-/** The mark of a change: over its bin, and before the changes' name as their legend. */
+/** The mark of a day on which something changed: over its bin, and before its name in the legend. */
 const MarkDiamond = ({ className, ...props }: ComponentProps<"i">) => <i aria-hidden {...props} className={cn("block aspect-square rotate-45 bg-muted", className)} />;
 /**
- * The changes of how the AI is picked and told to work (model rules, policies) over the group's first chart,
- * on their days: a mark over each bin that has one, and one line of words, named by the mark, saying what changed on the
- * day pointed at (else on how many days), so the numbers before and after a change are read down the charts below it.
- * The line stands from the first, while the changes are read too, and is always one line tall, so neither their
- * arrival nor pointing at a day moves the charts; where a day's changes do not fit it, the line keeps only the day and
- * they are listed whole above it (over the room above the charts, never over the day's bars) while the day is pointed
- * at. Under a finger the line keeps saying on how many days, and the pressed day's window says its changes. The line
- * leads to the changes and their results.
+ * The days on which how the AI is picked or told to work (model rules, policies) changed, each a mark over its bin, so
+ * the numbers before and after are read down the charts below it. Pressed on a computer, a mark opens the changes of its
+ * day; under a finger the pressed day's window does (a bin there is narrower than a finger). The row stands from the
+ * first, while the days are read too, so their arrival moves no chart.
  */
 function MarkStrip() {
   const { t } = useTranslation("analysis");
-  const group = useGroup(), { hovered, chosen } = usePointed(), rawChanges = useContext(MarksContext);
-  const changes = Array.isArray(rawChanges) ? rawChanges : null;
-  const marks = useMemo(() => marksByBin(group.bins, changes ?? []), [group.bins, changes]);
-  const line = useRef<HTMLParagraphElement>(null);
-  const [cut, setCut] = useState(false);
-  // Under a finger the day's window says its changes.
-  const at = hovered, words = at === null || group.narrow ? undefined : marks.get(at);
-  // Measured again as the line's width changes too (the page narrowed with a day pointed at).
-  useLayoutEffect(() => {
-    const element = line.current;
-    if (!words || !element) { setCut(false); return; }
-    const measure = () => setCut(element.scrollWidth > element.clientWidth);
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(element);
-    return () => watch.disconnect();
-  }, [words]);
-  if (rawChanges === undefined) return null;
-  const days = changes && markedDays(group.bins, changes);
-  return <div data-mark-strip="" className="relative mb-2">
-    {!!days && <button type="button" aria-label={t("change.open")} title={t("change.open")} onClick={() => showFace({ tab: "change" })}
-      className="group/open absolute inset-x-0 top-0 z-2 h-5 rounded-control hover:bg-hover pointer-coarse:-top-2 pointer-coarse:h-9" />}
-    {/* No ellipsis while the list says the changes: it would stand alone where they are unseen. */}
-    <p ref={line} className={cn("h-5 overflow-hidden text-sm whitespace-nowrap", cut ? "text-clip" : "text-ellipsis")}>
-      <TextMark className="me-2"><MarkDiamond className="size-2" /></TextMark><span className="me-3 text-muted">{t("change.legend")}</span>
-      {at !== null && words ? <><b className="me-3 font-semibold text-ink">{group.dayName(at)}</b>
-        {/* Where they do not fit, the list above says them, and they keep only their room here (it is what tells they do not fit). */}
-        <span className={cn(cut && "invisible")}>{words.map((each, index) => <span key={each} className="text-ink">{index > 0 && <span aria-hidden className="mx-2 text-soft">/</span>}{each}</span>)}</span></>
-        : rawChanges === "failed" ? <span className="text-ink">{t("change.failed")}</span>
-        : days !== null && <span className="text-ink">{days ? <>{t("change.days", { count: days })}<OpenMark /></> : t("change.none")}</span>}
-    </p>
-    {cut && words && <ul data-mark-list="" className="pointer-events-none absolute start-0 bottom-full z-2 mb-1 max-w-full surface-raised rounded-control border-hairline border-lit-line px-2 py-1 text-sm text-ink shadow-float">
-      {words.map(each => <li key={each} className="[overflow-wrap:anywhere]">{each}</li>)}
-    </ul>}
-    <div aria-hidden className="mt-1.5 grid h-2.5 auto-cols-[minmax(0,1fr)] grid-flow-col">
-      {group.bins.map((bin, each) => <span key={bin.from} className="flex items-center justify-center">
-        {/* Within its bin however narrow: a side of 45% of it, turned and grown half again when lit, spans 95% of it. */}
-        {marks.has(each) && <MarkDiamond data-bin={each} data-lit={hovered === each || chosen === each ? "" : undefined} className="w-[min(--spacing(2),45%)] transition-transform duration-(--motion-base) data-lit:scale-150 data-lit:bg-ink" />}
-      </span>)}
-    </div>
+  const group = useGroup(), { hovered, chosen } = usePointed(), marks = useContext(MarksContext);
+  const days = useMemo(() => new Set(Array.isArray(marks) ? marks : []), [marks]);
+  if (marks === undefined) return null;
+  return <div data-mark-strip="" className="grid h-5 auto-cols-[minmax(0,1fr)] grid-flow-col">
+    {group.bins.map((bin, at) => {
+      if (!days.has(bin.from)) return <span key={bin.from} />;
+      // Within its bin however narrow: a side of 45% of it, turned and grown half again when lit, spans 95% of it.
+      const mark = <MarkDiamond data-lit={hovered === at || chosen === at ? "" : undefined} className="w-[min(--spacing(2),45%)] transition-transform duration-(--motion-base) data-lit:scale-150 data-lit:bg-ink" />;
+      const look = "flex items-center justify-center";
+      return group.narrow ? <span key={bin.from} data-mark={bin.from} className={look}>{mark}</span>
+        : <button key={bin.from} type="button" data-mark={bin.from} {...tip(t("change.openDay", { day: spanLabel(bin.from, bin.to) }))}
+          onMouseEnter={() => group.point(at, 0)} onMouseLeave={() => group.point(null)} onClick={() => openHarnessChanges(bin.from)}
+          className={cn(look, "relative z-2 rounded-mark hover:bg-hover")}>{mark}</button>;
+    })}
   </div>;
 }
 

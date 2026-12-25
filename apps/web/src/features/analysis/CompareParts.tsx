@@ -1,13 +1,14 @@
 import type { AnalysisCostTag, AnalysisQualityTag } from "@alpacawork/contract/analysis-compare";
-import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useId, useRef, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { DisclosureBody, InlineDisclosureMark } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { Tag } from "@/components/ui/tag";
 import { TextMark } from "@/components/ui/text-mark";
 import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
 import { decimalText, format } from "./format";
+import { KeptIn, useKept } from "./kept";
 import { ModelName, tip } from "./parts";
 import { TaskLink } from "./DetailRows";
 import type { CompareView, CompareWork } from "./contract";
@@ -25,44 +26,51 @@ export const Rate = ({ part, whole }: { part: number; whole: number }) => whole
 /** A model as the comparison keys it (`claude-opus-5-6(high)`), written as the analysis names every model. */
 export function ModelKey({ name }: { name: string }) {
   const match = /^(.*)\(([^()]+)\)$/.exec(name);
-  return <span><ModelName model={{ name: match?.[1] ?? name, effort: match?.[2] ?? null }} /></span>;
+  return <span className="[text-wrap:wrap]"><ModelName model={{ name: match?.[1] ?? name, effort: match?.[2] ?? null }} /></span>;
 }
 
 export function QualityTag({ value, prefix }: { value: AnalysisQualityTag | null; prefix?: boolean }) {
   const { t } = useTranslation("analysis");
   if (!value) return null;
   return <Tag tone={value === "better" ? "ok-tint" : value === "worse" ? "ng-tint" : "neutral-tint"}>
-    {prefix && t("compare.quality")} {t(`compare.qualityTag.${value}`)}</Tag>;
+    {prefix && t("compare.quality")} {t(value === "unclear" ? "compare.unclear" : `compare.qualityTag.${value}`)}</Tag>;
 }
 export function CostTag({ value, prefix }: { value: AnalysisCostTag | null; prefix?: boolean }) {
   const { t } = useTranslation("analysis");
   if (!value) return null;
   return <Tag tone={value === "lower" ? "ok-tint" : value === "higher" ? "ng-tint" : "neutral-tint"}>
-    {prefix && t("compare.cost")} {t(`compare.costTag.${value}`)}</Tag>;
+    {prefix && t("compare.cost")} {t(value === "unclear" ? "compare.unclear" : `compare.costTag.${value}`)}</Tag>;
 }
 
 export type Column<T> = { key: string; label: string; cell: (row: T) => ReactNode; sort?: (row: T) => number | null };
-const COLUMNS = "grid grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))] gap-x-3 @max-[36rem]/analysis:grid-cols-[repeat(var(--n),minmax(0,1fr))] @max-[36rem]/analysis:gap-x-2";
-const NAME = "min-w-0 @max-[36rem]/analysis:col-span-full";
+const COLUMNS = "grid grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))] gap-x-3 @max-[50rem]/analysis:grid-cols-[repeat(var(--n),minmax(0,1fr))] @max-[50rem]/analysis:gap-x-2";
+const NAME = "min-w-0 @max-[50rem]/analysis:col-span-full";
+/** Few short numbers beside a name that a narrow page has room for too: one line to a row. */
+const INLINE = "@max-[50rem]/analysis:grid-cols-[minmax(0,1fr)_repeat(var(--n),4rem)]";
+/** Rows that open or lead on end with a column for their mark; where the name has a line of its own, the mark ends that line. */
+const MARKED = "grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))_--spacing(3.5)]", MARKED_INLINE = "@max-[50rem]/analysis:grid-cols-[minmax(0,1fr)_repeat(var(--n),4rem)_--spacing(3.5)]";
+const NAME_LINE = "@max-[50rem]/analysis:col-span-full @max-[50rem]/analysis:row-start-1";
 
 /**
  * Things compared row by row: a press on a column's name puts the rows in its order, a press on a row opens what stands
- * behind it (`detail`) or goes there (`go`). Where the page is narrow a row's name takes a line of its own, its mark at the
- * line's end, so the marks stand on one edge down the rows.
+ * behind it (`detail`) or goes there (`go`), its mark at the end of the row, so the marks stand on one edge down the rows. Where the page has no room for a name beside the numbers, the name takes a line of its own.
  */
-export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, note, detail, go, faint, sort: first, onSort }: {
+export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, note, detail, go, faint, inline, sort: first, onSort }: {
   label: string; heading: string; columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string; name: (row: T) => ReactNode;
   note?: (row: T) => ReactNode; detail?: (row: T) => ReactNode; go?: (row: T) => void; faint?: (row: T) => boolean;
+  /** The numbers stay beside the name on a narrow page. */
+  inline?: boolean;
   /** The column the rows start in the order of; with `onSort` they come in it already, and another is asked for. */
   sort?: string; onSort?: (key: string) => void;
 }) {
-  const [own, setOwn] = useState({ key: first, down: true });
+  const [own, setOwn] = useKept(`${label}:order`, { key: first, down: true });
   const sort = onSort ? { key: first, down: true } : own;
   const press = (key: string) => onSort ? onSort(key) : setOwn({ key, down: own.key === key ? !own.down : true });
   // Each row opens and closes by itself: another one closing above would carry the pressed row out of sight.
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const turn = (key: string) => setOpen(before => { const next = new Set(before); if (!next.delete(key)) next.add(key); return next; });
-  const id = useId();
+  const [open, setOpen] = useKept<readonly string[]>(`${label}:open`, []);
+  const turn = (key: string) => setOpen(open.includes(key) ? open.filter(each => each !== key) : [...open, key]);
+  const marked = !!(detail || go);
+  const id = useId(), grid = cn(COLUMNS, inline && INLINE, marked && MARKED, marked && inline && MARKED_INLINE), nameRoom = inline ? "min-w-0" : NAME;
   const by = columns.find(column => column.key === sort.key)?.sort;
   // A row with too few to judge (`faint`), then one with nothing to order by, stands last whichever way the rows go.
   const ordered = by && !onSort ? [...rows].sort((a, b) => {
@@ -77,8 +85,8 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
   // would blank the rows below until they had moved clear.
   // `top` rather than transform: only names that are stuck move with the phone's bar, and CSS cannot tell that they are.
   return <div role="table" aria-label={label} style={{ "--n": columns.length } as CSSProperties} className="text-sm">
-    <div role="row" className={cn(COLUMNS, "sticky top-(--stick-top,0px) z-1 items-end border-b border-line bg-surface pb-1 text-xs text-soft transition-[top] duration-(--motion-base)")}>
-      <span role="columnheader" className={cn(NAME, "min-h-7 content-center pointer-coarse:min-h-9 @max-[36rem]/analysis:sr-only")}>{heading}</span>
+    <div role="row" className={cn(grid, "sticky top-(--stick-top,0px) z-1 items-end border-b border-line bg-surface pb-1 text-xs text-soft transition-[top] duration-(--motion-base)")}>
+      <span role="columnheader" className={cn(nameRoom, "min-h-7 content-center pointer-coarse:min-h-9", !inline && "@max-[50rem]/analysis:sr-only")}>{heading}</span>
       {columns.map(column => <span key={column.key} role="columnheader" aria-sort={sort.key !== column.key ? undefined : sort.down ? "descending" : "ascending"} className="min-h-7 content-center text-end pointer-coarse:min-h-9">
         {column.sort ? <button type="button" onClick={() => press(column.key)}
           className={cn("min-h-7 rounded-control text-end [word-break:auto-phrase] hover:text-ink pointer-coarse:min-h-9", sort.key === column.key && "font-semibold text-ink")}>
@@ -86,20 +94,20 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
       </span>)}
     </div>
     {ordered.map(row => {
-      const key = rowKey(row), opened = open.has(key), act = detail ? () => turn(key) : go && (() => go(row));
+      const key = rowKey(row), opened = open.includes(key), act = detail ? () => turn(key) : go && (() => go(row));
       const cells = <>
-        <span role="cell" className={NAME}>
-          <span className="flex items-baseline gap-x-2 font-medium"><span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 [overflow-wrap:anywhere] @max-[36rem]/analysis:flex-1">{name(row)}</span>
-            {detail ? <InlineDisclosureMark open={opened} /> : go && <TextMark className="text-muted"><Icon name="right" className="size-3.5" /></TextMark>}</span>
+        <span role="cell" className={cn(nameRoom, marked && !inline && cn(NAME_LINE, "@max-[50rem]/analysis:pe-6"))}>
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 font-medium [overflow-wrap:anywhere]">{name(row)}</span>
           {note && <span className="block text-xs text-soft">{note(row)}</span>}
         </span>
         {columns.map(column => <span key={column.key} role="cell" className="text-end tabular-nums">{column.cell(row)}</span>)}
+        {marked && <span aria-hidden className={cn("text-end", !inline && NAME_LINE)}>{detail ? <TextMark><DisclosureChevron open={opened} /></TextMark> : <TextMark className="text-muted"><Icon name="right" className="size-3.5" /></TextMark>}</span>}
       </>;
-      const look = cn(COLUMNS, "items-baseline gap-y-1 py-2 text-start", faint?.(row) && "text-soft");
+      const look = cn(grid, "items-baseline gap-y-1 py-2 text-start", faint?.(row) && "text-soft");
       return <div key={key} role="rowgroup" className="border-b border-line">
         {act ? <button type="button" role="row" data-compare-row={key} aria-expanded={detail ? opened : undefined} aria-controls={detail ? `${id}-${key}` : undefined}
           onClick={act} className={cn(look, "focus-inset -mx-1 w-[calc(100%+--spacing(2))] rounded-control px-1 hover:bg-hover narrow:min-h-11")}>{cells}</button> : <div role="row" className={look}>{cells}</div>}
-        {detail && <DisclosureBody id={`${id}-${key}`} open={opened} release swap=""><div className="relative z-2 border-s-2 border-line bg-surface ps-3 pb-3">{detail(row)}</div></DisclosureBody>}
+        {detail && <DisclosureBody id={`${id}-${key}`} open={opened} release swap=""><div className="relative z-2 border-s-2 border-line bg-surface ps-3 pb-3"><KeptIn name={key}>{detail(row)}</KeptIn></div></DisclosureBody>}
       </div>;
     })}
   </div>;
@@ -112,7 +120,7 @@ export const Note = ({ className, children }: { className: string; children: Rea
 /** A part of a comparing tab: its name, what its numbers are, and the numbers. */
 export function Section({ name, aside, note, info, children }: { name: string; aside?: ReactNode; note?: ReactNode; info?: ReactNode; children: ReactNode }) {
   return <section data-analysis-section={name} className="border-t border-line pt-4 pb-8">
-    <div className="flex flex-wrap items-baseline justify-between gap-x-4"><BlockTitle name={name} info={info} />{aside && <span className="ms-auto text-sm text-soft">{aside}</span>}</div>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4"><BlockTitle name={name} info={info} size="large" />{aside && <span className="ms-auto text-sm text-soft">{aside}</span>}</div>
     {note && <Note className="mb-3 text-sm">{note}</Note>}
     {children}
   </section>;
@@ -175,20 +183,23 @@ export function Scatter({ points, left: missing, yName, xName }: { points: Point
       {labels.map(label => <span key={label.key} aria-hidden className="pointer-events-none absolute -translate-y-1/2 text-xs whitespace-nowrap text-ink"
         style={{ left: label.x, top: label.y }}>{label.key}</span>)}
     </div>
-    <div className="text-end text-xs text-soft">{xName} →</div>
+    <div className="flex justify-between gap-3 text-xs text-soft" style={{ marginInlineStart: left }}><span>← {t("compare.cheaper")}</span><span>{xName}</span><span>{t("compare.dearer")} →</span></div>
     {missing.length > 0 && <p className="mt-1 text-xs text-soft">{t("compare.notPlaced", { models: missing.join(t("rules.join")) })}</p>}
   </figure>;
 }
 
 const AWAY = [28, 44, 60, 80, 104, 132, 164, 196];
 /**
- * Names beside their dots where they cover neither a dot nor another name; one with no such room stands off, a line from
- * its dot to it that crosses no name. In a crowd a name may lie on a dot, never on another name.
+ * Names beside their dots where they cover neither a dot nor another name and no other dot is nearer; one with no such
+ * room stands off, a line from its dot to it that crosses no name. In a crowd a name may lie on a dot, never on another name.
  */
 export function placeLabels(dots: { key: string; x: number; y: number; r: number }[], { left, width, height }: { left: number; width: number; height: number }) {
   const letter = 6.4, half = 8;
   type Box = { x0: number; x1: number; y0: number; y1: number };
   const meet = (a: Box, b: Box) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+  /** From a name to the edge of a dot. */
+  const gap = (room: Box, dot: { x: number; y: number; r: number }) =>
+    Math.hypot(Math.max(room.x0 - dot.x, 0, dot.x - room.x1), Math.max(room.y0 - dot.y, 0, dot.y - room.y1)) - dot.r;
   const marks: Box[] = dots.map(dot => ({ x0: dot.x - dot.r, x1: dot.x + dot.r, y0: dot.y - dot.r, y1: dot.y + dot.r }));
   const names: Box[] = [], lines: Box[] = [];
   const out: { key: string; x: number; y: number; line?: { x1: number; y1: number; x2: number; y2: number } }[] = [];
@@ -207,7 +218,9 @@ export function placeLabels(dots: { key: string; x: number; y: number; r: number
     })));
     const free = [...near, ...off].filter(({ x, y, room, steps }) => x >= left && x + wide <= width && y >= half && y <= height - half
       && ![...names, ...lines].some(box => meet(room, box)) && !steps.some(step => names.some(name => meet(step, name))));
-    const at = free.find(({ room }) => !marks.some(mark => meet(room, mark))) ?? free[0];
+    const clear = free.filter(({ room }) => !marks.some(mark => meet(room, mark)));
+    // Without a line a name is read as that of the dot nearest to it.
+    const at = clear.find(({ room, line }) => line || !dots.some(other => other !== dot && gap(room, other) < gap(room, dot))) ?? clear[0] ?? free[0];
     if (!at) continue;
     names.push(at.room);
     lines.push(...at.steps);

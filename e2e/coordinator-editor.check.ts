@@ -335,3 +335,27 @@ test.describe('undo focus (phone)', () => {
     await expect(field(page)).toContainText('After file');
   });
 });
+
+test.describe('a list over a long text, written by finger', () => {
+  test.use({ viewport: { width: 411, height: 866 }, hasTouch: true, isMobile: true });
+  test('the input gives an open list its room, keeps the caret in sight, and takes its height back when the list closes', async ({ page, runtime }) => {
+    await open(page, runtime, '?agent=1');
+    await writeCoordinator(page);
+    for (let line = 1; line <= 12; line++) { await page.keyboard.insertText(`Line ${line}`); await page.keyboard.press('Shift+Enter'); }
+    // The keyboard is up: a phone 866px tall has 466px left over it.
+    await page.setViewportSize({ width: 411, height: 466 });
+    const input = page.locator('[data-label-editor]'), list = page.getByRole('listbox');
+    const height = async (at: typeof input) => (await at.boundingBox())!.height;
+    await expect.poll(() => height(input)).toBeGreaterThan(200);
+    const written = await height(input);
+    await page.keyboard.type('#');
+    await expect.poll(() => height(list)).toBeGreaterThan(250);
+    expect(await input.evaluate(el => {
+      const caret = getSelection()!.getRangeAt(0).getBoundingClientRect(), box = el.getBoundingClientRect();
+      return caret.top >= box.top && caret.bottom <= box.bottom;
+    })).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(list).toHaveCount(0);
+    await expect.poll(() => height(input)).toBe(written);
+  });
+});

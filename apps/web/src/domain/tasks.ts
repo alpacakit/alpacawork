@@ -156,3 +156,10 @@ export function childProgress(id: string, index: TaskIndex): { done: number; tot
 /** A reference names an ID, regardless of list membership. Titles are only those already read. */
 export const resolveReference = (reference: string, index?: Pick<TaskIndex, 'byId'>): Pick<Task, 'id' | 'title'> | undefined =>
   parseTaskId(reference) ? index?.byId.get(reference) ?? { id: reference, title: '' } : undefined;
+
+/** The projects above this one, nearest first. */
+export function ancestorsOf<P extends { id: string; parentId: string | null }>(projects: readonly P[], project: Pick<P, "parentId">): P[] {
+  const above: P[] = [];
+  for (let at = projects.find(({ id }) => id === project.parentId); at; at = projects.find(({ id }) => id === at!.parentId)) above.push(at);
+  return above;
+}

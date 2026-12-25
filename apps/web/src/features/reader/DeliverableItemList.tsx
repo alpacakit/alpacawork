@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Popup } from "@/components/ui/popup";
 import { cn } from "@/lib/utils";
 import { PartMark } from "./DeliverablePartView";
-import type { PartStripOption } from "./deliverable-view";
+import type { PairMark, PartStripOption } from "./deliverable-view";
 
 export type DeliverableItemListProps = {
   options: readonly PartStripOption[];
@@ -19,6 +19,13 @@ export type DeliverableItemListProps = {
   /** Sidebar for wide panes with room for both the list and the body; compact opens the list from the current item. */
   layout: "sidebar" | "compact";
 };
+
+type ItemMark = Exclude<PairMark, "same">;
+const MARK_WORD = {
+  changed: "deliverable.itemChanged",
+  added: "deliverable.itemAdded",
+  removed: "deliverable.itemRemoved",
+} as const satisfies Record<ItemMark, string>;
 
 const normalize = (value: string) => value.normalize("NFKC").toLocaleLowerCase();
 
@@ -49,11 +56,13 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
   const selectedOption = selectedIndex >= 0 ? all[selectedIndex] : undefined;
 
   const marks = useMemo(() => {
-    const byLabel = new Map<string, "changed" | "added">();
+    const byLabel = new Map<string, ItemMark>();
     for (const label of itemChanges?.changed ?? []) byLabel.set(label, "changed");
     for (const label of itemChanges?.added ?? []) byLabel.set(label, "added");
+    // In a comparison each item brings its own; an item that is the same stands under the unchanged heading instead.
+    for (const { label, mark } of all) if (mark && mark !== "same") byLabel.set(label, mark);
     return byLabel;
-  }, [itemChanges]);
+  }, [all, itemChanges]);
   const filter = normalize(query.trim());
   const matches = (option: PartStripOption) => !filter || normalize(option.label).includes(filter);
   const shownOptions = options.filter(matches);
@@ -114,12 +123,11 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
           onClick={() => pick(option.label)}
           className="focus-inset w-full justify-start px-2 text-left whitespace-normal narrow:min-h-11"
         >
-          {option.mark && <PartMark mark={option.mark} />}
           <span className="min-w-0 flex-1 break-words">{option.label}</span>
           {mark && (
-            <span data-deliverable-turn-mark={mark} className="inline-flex flex-none items-center gap-1 whitespace-nowrap text-micro text-muted">
+            <span data-deliverable-item-mark={mark} className="inline-flex flex-none items-center gap-1 whitespace-nowrap text-micro text-muted">
               <PartMark mark={mark} />
-              {t(mark === "changed" ? "deliverable.itemChanged" : "deliverable.itemAdded")}
+              {t(MARK_WORD[mark])}
             </span>
           )}
         </Button>

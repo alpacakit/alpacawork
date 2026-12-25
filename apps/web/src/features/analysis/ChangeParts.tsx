@@ -1,7 +1,7 @@
 import type { ChangeComparison, ChangeResult, ChangeSide, SettingKind } from "@alpacawork/contract/change-results";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Disclosure, DisclosureBody, InlineDisclosureMark } from "@/components/ui/disclosure";
+import { DisclosureBody, InlineDisclosureMark } from "@/components/ui/disclosure";
 import { Tag } from "@/components/ui/tag";
 import { FieldDiffList } from "@/features/change-history/FieldDiffList";
 import { formatActor } from "@/features/change-history/format";
@@ -11,8 +11,9 @@ import { Rate } from "./CompareParts";
 import { useChangeList, useChangeResult } from "./data";
 import { PageTail, TaskLink } from "./DetailRows";
 import { format, instant, waitDuration } from "./format";
+import { KeptDisclosure, useKept } from "./kept";
 import { setFilters } from "./open";
-import { LinkButton, SectionSkeleton } from "./OverviewParts";
+import { LinkButton, SectionSkeleton, SubTitle } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
 import type { Span } from "./place";
 
@@ -23,7 +24,8 @@ export function ChangesOf({ project, span, kind, target }: { project: string | n
   const set = useReadSet("changesOf", [read]);
   return <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisRows" />}>{([data]) => {
     const pages = (data as NonNullable<typeof read.data>).pages;
-    return pages[0]!.total ? <><ChangeLines sameSetting changes={pages.flatMap(page => page.changes)} zone={pages[0]!.head.timeZone} /><PageTail query={read} /></>
+    const { total, head } = pages[0]!, changes = pages.flatMap(page => page.changes);
+    return total ? <><ChangeLines sameSetting changes={changes} zone={head.timeZone} /><PageTail query={read} total={total} shown={changes.length} /></>
       : <p className="text-sm text-muted">{t("changes.none")}</p>;
   }}</ReadPart>;
 }
@@ -36,7 +38,8 @@ export function ChangeLines({ changes, zone, sameSetting = false, open = false }
 function ChangeLine({ change, zone, named, initial }: { change: ChangeResult; zone: string; named: boolean; initial: boolean }) {
   const { t } = useTranslation("analysis");
   const title = useChangeTitle();
-  const [open, setOpen] = useState(initial);
+  // One come to by its own link stands open each time; the others are found as they were left.
+  const own = useState(true), kept = useKept(`change:${change.id}`, false), [open, setOpen] = initial ? own : kept;
   const id = useId(), reason = change.edits.filter(edit => edit.reason.status === "recorded").at(-1)?.reason;
   return <li className="border-t border-line first:border-t-0">
     <button type="button" data-change={change.id} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
@@ -84,7 +87,6 @@ function ChangeDetail({ change, zone }: { change: ChangeResult; zone: string }) 
   const project = useViewStore(state => state.project);
   const read = useChangeResult(project, change.id);
   const set = useReadSet("change", [read]);
-  const heading = (words: string) => <h4 className="mt-4 mb-1 text-sm font-medium">{words}</h4>;
   const windows = change.measures.flatMap(({ id, comparison }) => "before" in comparison ? [{ id, sides: [["before", comparison.before], ["after", comparison.after]] as const }] : []);
   return <div className="text-sm">
     {windows.map(({ id, sides }) => {
@@ -101,7 +103,7 @@ function ChangeDetail({ change, zone }: { change: ChangeResult; zone: string }) 
     <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisRows" />}>{([data]) => {
       const { editChanges, otherChanges } = (data as NonNullable<typeof read.data>).pages[0]!;
       return <>
-        {heading(t("changes.what"))}
+        <SubTitle className="mt-4">{t("changes.what")}</SubTitle>
         {change.edits.map(edit => {
           const changes = editChanges?.find(each => each.edit === edit.id)?.changes;
           return <div key={edit.id} className="mb-3">
@@ -112,7 +114,7 @@ function ChangeDetail({ change, zone }: { change: ChangeResult; zone: string }) 
           </div>;
         })}
         {change.kind === "model-rule" && <LinkButton onClick={() => setFilters({ change: undefined }, "model")}>{t("trend.compareModels")}</LinkButton>}
-        {!!otherChanges?.length && <Disclosure className="mt-3" rowClassName="min-h-9 text-sm" summary={t("changes.others")} count={format("tasks", otherChanges.length)}><OtherChanges zone={zone} rows={otherChanges} /></Disclosure>}
+        {!!otherChanges?.length && <div className="mt-3"><KeptDisclosure name={`others:${change.id}`} summary={t("changes.others")} count={format("tasks", otherChanges.length)}><OtherChanges zone={zone} rows={otherChanges} /></KeptDisclosure></div>}
       </>;
     }}</ReadPart>
   </div>;

@@ -6,6 +6,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg } from "@/components/ui/tabs";
 import { openInboxCheck, openInboxDeliverable, openInboxTurns } from "@/features/inbox/state";
+import { CheckFolderTag } from "@/features/reader/turns/Checklist";
 import { useDrilldown } from "./data";
 import type { DrilldownView } from "./contract";
 import { DetailHeading, PageTail, SubjectRow, TaskLink, detailDrill, openAnalysisItem } from "./DetailRows";
@@ -16,7 +17,7 @@ import { FAILURE_CAUSES, type AnalysisPlace, type DrilldownSelection, type Drill
 import { EFFORT_NONE } from "./series";
 
 const details = (row: { count?: number; tokens: number | null; runMs: number | null }) => [
-  row.count === undefined ? null : format("plain", row.count),
+  row.count === undefined || row.count === 1 ? null : format("times", row.count),
   row.tokens === null ? null : format("tokens", row.tokens),
   row.runMs === null ? null : duration(row.runMs),
 ].filter(Boolean).join(" · ");
@@ -121,7 +122,7 @@ export function DrillPane({ place, project }: { place: AnalysisPlace; project: s
       </div>}
       {total === 0 && <p className="text-sm text-muted">{t("overview.empty")}</p>}
       <ul className="divide-y divide-line">{pages.filter(page => page.tab === current.tab).map((page, at) => <DrillRows key={at} page={page} />)}</ul>
-      <PageTail query={query} />
+      <PageTail query={query} total={total!} shown={pages.reduce((sum, page) => sum + page.rows.length, 0)} />
     </>}
   </div>;
 }
@@ -137,7 +138,7 @@ function DrillRows({ page }: { page: DrilldownView }) {
     </li>)}</>;
     case "subjects": return <>{page.rows.map(row => <SubjectRow key={row.event} row={row} zone={zone} />)}</>;
     case "history": return <>{page.rows.map(row => <li key={row.event} className="py-2">
-      <TaskLink task={row.task} title={row.text} event={String(row.event)}>
+      <TaskLink task={row.task} title={row.text} note={row.folder && <CheckFolderTag path={row.folder} />} event={String(row.event)}>
         <span className="shrink-0 font-mono text-xs text-muted">{row.item} · {row.verdict.toUpperCase()}</span>
       </TaskLink>
       <p className="text-xs text-muted">{instant(row.at, zone)}{row.run && ` · ${row.run}`}</p>
@@ -148,10 +149,10 @@ function DrillRows({ page }: { page: DrilldownView }) {
       </Button>
     </li>)}</>;
     case "sendBacks": return <>{page.rows.map(row => <li key={row.event}><TaskLink task={row.task} event={row.event} title={instant(row.at, zone)} /></li>)}</>;
-    case "deliverables": return <>{page.rows.map(row => <li key={row.id} className="flex items-center gap-x-2 py-1">
-      <Button type="button" variant="quiet" className="h-auto min-w-0 flex-1 justify-start whitespace-normal text-start text-ink"
+    case "deliverables": return <>{page.rows.map(row => <li key={row.id} className="flex items-baseline gap-x-2 py-1">
+      <Button type="button" variant="quiet" className="h-auto min-w-0 flex-1 items-baseline justify-start gap-x-2 px-0 whitespace-normal text-start text-ink"
         onClick={() => openAnalysisItem(row.task, () => openInboxDeliverable(row.task, row.id, { version: Number(row.latest.split("@")[1]) }))}>
-        <span className="shrink-0 font-mono text-xs text-muted">{row.latest}</span><span className="min-w-0 break-words">{row.name}</span>
+        <span className="min-w-[8ch] shrink-0 font-mono text-xs text-muted">{row.latest}</span><span className="min-w-0 break-words">{row.name}</span>
       </Button>
       <span className="shrink-0 text-xs tabular-nums text-muted">{format("plain", row.versions)}</span>
     </li>)}</>;
@@ -164,9 +165,9 @@ function DrillRows({ page }: { page: DrilldownView }) {
       </p>}
     </li>)}</>;
     case "turns": return <>{page.rows.map(row => <li key={row.turn} className="py-1">
-      <Button type="button" variant="quiet" className="h-auto w-full justify-start whitespace-normal text-start text-ink"
+      <Button type="button" variant="quiet" className="h-auto w-full items-baseline justify-start gap-x-2 px-0 whitespace-normal text-start text-ink"
         onClick={() => openAnalysisItem(row.task, () => openInboxTurns(row.task, row.historyTurn ?? row.turn))}>
-        <span className="shrink-0 font-mono text-xs text-muted">{row.task}</span><span className="min-w-0 break-words">{row.title}</span>
+        <span className="min-w-[5ch] shrink-0 font-mono text-xs text-muted">{row.task}</span><span className="min-w-0 break-words">{row.title}</span>
       </Button>
       <p className="text-xs text-muted">{instant(row.from, zone)} · {details({ ...row, count: row.launches })}</p>
     </li>)}</>;

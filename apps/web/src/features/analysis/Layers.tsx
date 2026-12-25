@@ -2,10 +2,11 @@ import { useEffect } from "react";
 import { EFFORT_NONE } from "./series";
 import { useTranslation } from "react-i18next";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { ReadFailure, useReadAppearance } from "@/components/ui/loadable";
+import { useReadAppearance } from "@/components/ui/loadable";
 import { useViewStore } from "@/state/view-store";
 import { cn } from "@/lib/utils";
 import { useTasksBreakdown, useUnitList, useUsageBreakdown } from "./data";
+import { PageTail } from "./DetailRows";
 import { instant, spanLabel } from "./format";
 import { listCount, listHeading, listMeasure, showsDays, waitingListTime } from "./lists";
 import { ReadPart, rowName, Square } from "./parts";
@@ -40,7 +41,6 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
     .filter(Boolean).join(t("sep"));
   // Until its first page has come, the list stands as every part does (ReadPart): its shape, its failure, or offline.
   if (!first) return <ReadPart set={{ data: null, current: false, reads: [query] }} skeleton={<RegionSkeleton shape="analysisList" />}>{() => null}</ReadPart>;
-  const left = first.total - rows.length;
   // A list of a chart's bin says its days and what it lists on one line; a number's list says its span under it.
   // A waiting list describes its snapshot in the subtitle, whether opened from a number or a bin.
   const waiting = list.set === "waitingForUser";
@@ -86,11 +86,7 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
           </button>
         </li>)}</ul>
       </div>
-      {/* The next page comes in where its rows will stand; a page that could not be read says so, with a way to ask again. */}
-      {query.isFetchingNextPage ? <RegionSkeleton shape="analysisRows" />
-        : query.isFetchNextPageError ? <ReadFailure error={query.error} className="mt-2" retry={() => void query.fetchNextPage()} />
-        : left > 0 && query.hasNextPage && <button type="button" onClick={() => void query.fetchNextPage()}
-          className="hang-start touch-target-y mt-2 min-h-(--control) rounded-control pe-2 text-base text-muted decoration-ink underline-offset-4 hover:bg-hover hover:text-ink hover:underline">{t("list.more", { count: left })}</button>}
+      <PageTail query={query} total={first.total} shown={rows.length} />
     </> : <p className="mt-4 text-soft">{t("list.empty")}</p>}
   </div>;
 }

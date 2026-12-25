@@ -225,7 +225,7 @@
     font-weight: 400;
   }
 
-  [data-inbox] :is([data-widget-caption-count], [data-widget-meta], [data-widget-group], [data-widget-ng]) {
+  [data-inbox] :is([data-widget-caption-count], [data-widget-meta], [data-widget-ng]) {
     font-size: var(--text-xs);
     line-height: var(--text-xs--line-height);
     color: var(--soft);

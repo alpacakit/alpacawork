@@ -160,7 +160,7 @@ export function ChangeHistoryRowDetail({
       return;
     }
     if (entry.target.kind === "policy") {
-      if (entry.project) useDialogStore.getState().openProject(entry.project);
+      if (entry.project) useDialogStore.getState().openProject(entry.project, "policy");
       else openSettings("policy");
       return;
     }

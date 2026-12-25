@@ -12,6 +12,7 @@ import { cliRun } from './helpers/http-cli.ts';
 import { readCheckItemHistory, readDeliverableChecks } from '@alpacawork/backend/test-dist/control/deliverable-checks-read.js';
 import { listDeliverables, listDeliverableVersions, readDeliverable, writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { checklistVersionResults, type ChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
+import { writeCatalog } from '@alpacawork/backend/test-dist/control/check-catalog.js';
 import { writeChecklist } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
@@ -96,7 +97,9 @@ test('deliverable reads use the checklist fold marks per item and version, and e
     parts: [{ kind: 'url', role: 'whole', label: 'page', ref: 'https://example.test/v1' }] });
   const id = report.body.id;
   const { actor, caller } = ownerOf(reviewer);
-  writeChecklist(flow.root, reviewer.id, { kind: 'add', input: { new: true, text: 'Report fits', pass: 'No overflow', how: 'self' } },
+  await writeCatalog(flow.root, flow.project, 0, { kind: 'folder', path: 'Screen', when: 'When a screen is built', reason: 'Add the layout folder' },
+    human, human, randomUUID());
+  writeChecklist(flow.root, reviewer.id, { kind: 'add', input: { new: true, text: 'Report fits', pass: 'No overflow', how: 'self', path: 'Screen' } },
     actor, caller, randomUUID());
   const proof = prepareBlob(flow.root, Buffer.from('proof'), 1024);
   const ng = writeChecklist(flow.root, reviewer.id, { kind: 'ng', input: { item: 'C1', version: 1, generation: 0,
@@ -107,6 +110,7 @@ test('deliverable reads use the checklist fold marks per item and version, and e
 
   assert.deepEqual(readDeliverableChecks(store, human, id).items[0]?.verdicts.map(v =>
     [v.version, v.kind, v.final, v.inEffect]), [[1, 'ng', true, true]]);
+  assert.equal(readDeliverableChecks(store, human, id).items[0]?.path, 'Screen');
   assert.deepEqual(readDeliverableChecks(store, human, evidenceId).items, []);
   assert.deepEqual(listDeliverables(store, human, reviewer.id, { active: true, checks: true })
     .find(item => item.id === evidenceId)?.verdict_summary, { ok: 0, ng: 0 });

@@ -125,9 +125,9 @@ export function versionEvidence(
   version?: number,
   scope: "active" | "final" = "active",
 ) {
-  const ngVerdicts = version && checks ? checks.items.flatMap(({ task, item, text, verdicts }) =>
+  const ngVerdicts = version && checks ? checks.items.flatMap(({ task, item, text, path, verdicts }) =>
     verdicts.filter(v => v.version === version && v.kind === "ng" && v.final &&
-      (scope === "final" || v.inEffect)).map(v => ({ task, item, text, ...v })),
+      (scope === "final" || v.inEffect)).map(v => ({ task, item, text, path, ...v })),
   ) : [];
   const annotationsForLabel = (partLabel: string): MediaAnnotation[] =>
     collectAreaAnnotations(ngVerdicts, id, "ng", version, partLabel);

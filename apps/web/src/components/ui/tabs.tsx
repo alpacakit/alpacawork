@@ -51,11 +51,12 @@ export const TAB_COUNT = "rounded-full bg-hover px-1.5 py-0.5 text-xs tabular-nu
  * A tab's name, as wide as its bold self whether it is shown or not, so marking one never moves the tabs beside it:
  * the bold self is drawn unseen in the same place, as generated content with no words of its own for a screen reader
  * or a copy. A text's line box is centred by its font's ascent and descent, which differ by device: trimmed to the
- * capitals and the baseline, it is what the eye reads as the text, on any font.
+ * capitals and the baseline, it is what the eye reads as the text, on any font. `cut`: a name longer than its tab ends in "…".
  */
-export const TabLabel = React.memo(function TabLabel({ children }: { children: string }) {
-  return <span data-text={children} className="inline-grid after:invisible after:font-semibold after:content-[attr(data-text)_/_''] after:[grid-area:1/1] after:cap-box">
-    <span className="[grid-area:1/1] cap-box">{children}</span>
+export const TabLabel = React.memo(function TabLabel({ children, cut }: { children: string; cut?: boolean }) {
+  return <span data-text={children} className={cn("inline-grid after:invisible after:font-semibold after:content-[attr(data-text)_/_''] after:[grid-area:1/1]",
+    cut ? "min-w-0 grid-cols-[minmax(0,auto)] after:cap-truncate" : "after:cap-box")}>
+    <span className={cn("[grid-area:1/1]", cut ? "cap-truncate" : "cap-box")}>{children}</span>
   </span>;
 });
 
@@ -235,7 +236,7 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
   disabled?: readonly K[];
   /** The chosen one is where you are (a list), not a filter. */
   place?: boolean;
-  /** Two or three ways to show one thing, in a sunk track (ViewToggle's words). */
+  /** A few ways to show one thing, in a sunk track (ViewToggle's words), each on one line: a longer name is cut and told by its title. */
   track?: boolean;
 }) {
   // It stays within the width it has: where its choices do not fit on one line (a narrow phone, a longer language) they
@@ -244,14 +245,14 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
     track ? "frame-control-0.5 gap-0.5 bg-well [--touch-room-x:1px]" : "gap-x-0.5 gap-y-1 [--touch-room-y:--spacing(1)] narrow:gap-y-2 pointer-coarse:gap-y-2 pointer-coarse:[--touch-room-y:--spacing(2)]", className)}>
     {!track && <TabMarker place={place} current='[aria-current="true"]' />}
     {items.map(([key, name, count]) => <button key={key} type="button" data-seg={key} aria-current={key === value ? "true" : undefined}
-      disabled={disabled?.includes(key)}
+      disabled={disabled?.includes(key)} title={track ? name : undefined}
       onClick={() => key !== value ? onChange(key) : onAgain?.()}
-      className={cn(TAB_BUTTON, "max-w-full min-w-0 py-0.5 text-left wrap-anywhere",
+      className={cn(TAB_BUTTON, "max-w-full min-w-0 py-0.5 text-left", !track && "wrap-anywhere",
         "aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:text-soft disabled:hover:text-soft",
         track ? "min-h-6 rounded-inner narrow:min-h-8 pointer-coarse:min-h-8 aria-[current=true]:bg-tint aria-[current=true]:active:bg-tint-strong not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press"
           : "min-h-7 narrow:min-h-9",
         place && "group px-3 not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press not-aria-[current=true]:data-touch-press:bg-press")}>
-      <TabLabel>{name}</TabLabel>
+      <TabLabel cut={track}>{name}</TabLabel>
       {count !== undefined && <span className={cn("shrink-0 text-xs font-normal tabular-nums text-soft", place && "group-aria-[current=true]:text-muted")}>{count}</span>}
     </button>)}
   </div>;

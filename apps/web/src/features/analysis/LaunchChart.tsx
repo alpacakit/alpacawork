@@ -1,11 +1,11 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Seg } from "@/components/ui/tabs";
 import { ANALYSIS_LAUNCH_STATES } from "@alpacawork/contract/analysis-place";
 import type { AnalysisDetailProps } from "./DetailFigures";
 import type { UsageOperationsView } from "./contract";
 import { format, percent } from "./format";
-import { colors, Figure, MetricTrend, type ChartSeries } from "./OverviewParts";
+import { useKept } from "./kept";
+import { colors, Figure, Meanings, MetricTrend, type ChartSeries } from "./OverviewParts";
 import { FAILURE_CAUSES, type ListValue } from "./place";
 
 const used = (value: ListValue) => ({ set: "used", value, group: null, member: null }) as const;
@@ -14,7 +14,7 @@ type LaunchMeasure = "launches" | "tokens" | "failed";
 /** What was launched each day: how many Runs, their tokens, what failed, and what was spent on work that was not accepted. */
 export function LaunchChart({ operations, open, openList }: Pick<AnalysisDetailProps, "open" | "openList"> & { operations: UsageOperationsView }) {
   const { t } = useTranslation("analysis");
-  const [measure, setMeasure] = useState<LaunchMeasure>("launches");
+  const [measure, setMeasure] = useKept<LaunchMeasure>("launchMeasure", "launches");
   const { head, daily, usage, failures, wasted } = operations;
   const metric = (name: string) => t(`overview.metric.${name}`);
   const select = (facet?: string) => ({ source: "launches", tab: "launches", facet }) as const;
@@ -27,6 +27,7 @@ export function LaunchChart({ operations, open, openList }: Pick<AnalysisDetailP
   };
   return <MetricTrend name="launches" head={head} daily={daily} series={launchSeries[measure]} kind={measure === "tokens" ? "tokens" : "plain"}
     selection={measure === "failed" ? failed : select()} open={open}
+    info={<Meanings of={["wastedStopped", ...measure === "failed" ? ["measured"] : []].map(key => ({ key, name: metric(key) }))} />}
     headline={<Seg label={t("overview.row.launches")} value={measure} onChange={setMeasure}
       items={(["launches", "tokens", "failed"] as const).map(key => [key, metric(key)])} />}>
     <Figure label={metric("failureRate")} value={percent(failures.failureRate)}

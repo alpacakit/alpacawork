@@ -3,15 +3,16 @@ import { useTranslation } from "react-i18next";
 import type { AnalysisCheckSubject } from "@alpacawork/contract/analysis";
 import type { ChecklistVerdictVersionRef } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
+import { MoreLine } from "@/components/ui/disclosure";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ReadFailure } from "@/components/ui/loadable";
 import { openInboxCheck, openInboxDeliverable } from "@/features/inbox/state";
 import { VersionChips } from "@/features/reader/turns/ChecklistDeliverableRefs";
+import { CheckFolderTag } from "@/features/reader/turns/Checklist";
 import { navigate } from "@/lib/history";
 import { cn } from "@/lib/utils";
 import { isNarrow, useViewStore } from "@/state/view-store";
 import { instant, spanLabel } from "./format";
-import { More } from "./OverviewParts";
 import { normalizeDrill, type AnalysisPlace, type DrilldownSelection } from "./place";
 
 export function detailDrill(place: AnalysisPlace, selection: DrilldownSelection) {
@@ -31,25 +32,30 @@ export function DetailHeading({ title, days, named, children }: {
   </header>;
 }
 
-export function PageTail({ query }: { query: {
+/**
+ * What follows the rows read so far, of `total`: how many more there are, their places while they are read, or that they
+ * could not be. Its words stand on the line of the rows' (no hang), whatever the rows do.
+ */
+export function PageTail({ query, total, shown }: { total: number; shown: number; query: {
   error: Error | null; isFetchNextPageError: boolean; isFetchingNextPage: boolean;
   hasNextPage: boolean; isPlaceholderData: boolean; fetchNextPage: () => unknown;
 } }) {
-  // While the last answer stands for the next, so does whether it had more: the button's place does not come and go.
+  const { t } = useTranslation("analysis");
+  // While the last answer stands for the next, so does whether it had more: the line's place does not come and go.
   const [more, setMore] = useState(query.hasNextPage);
   if (!query.isPlaceholderData && more !== query.hasNextPage) setMore(query.hasNextPage);
-  return query.isFetchNextPageError
-    ? <ReadFailure error={query.error} retry={() => void query.fetchNextPage()} />
-    : query.isFetchingNextPage ? <RegionSkeleton shape="analysisRows" />
-      : <More show={more} pending={query.isPlaceholderData} next={() => void query.fetchNextPage()} />;
+  if (query.isFetchNextPageError) return <ReadFailure error={query.error} className="mt-2" retry={() => void query.fetchNextPage()} />;
+  if (query.isFetchingNextPage) return <RegionSkeleton shape="analysisRows" />;
+  return more && total > shown ? <div className="mt-1 [--hang:0px]"><MoreLine open={false} disabled={query.isPlaceholderData}
+    label={t("work.more", { count: total - shown })} onClick={() => void query.fetchNextPage()} /></div> : null;
 }
 
-/** `note` stands under the title, where a narrow row has room for its words; `children` at the row's end, for a number. */
+/** The ID keeps the room of a four-digit one, so the titles of a list start on one edge. `note` stands under the title, where a narrow row has room for its words; `children` at the row's end, for a number. */
 export function TaskLink({ task, title, note, event, children }: { task: string; title?: string; note?: ReactNode; event?: string; children?: ReactNode }) {
   return <button type="button" data-unit-row={task}
     className="flex min-h-10 w-full items-baseline gap-x-2 rounded-control py-2 text-start hover:bg-hover"
     onClick={e => useViewStore.getState().openTask(task, { reader: true, event, returnTo: e.currentTarget })}>
-    <span className="shrink-0 font-mono text-xs text-muted">{task}</span>
+    <span className="min-w-[5ch] shrink-0 font-mono text-xs text-muted">{task}</span>
     {title && <span className="min-w-0 flex-1 break-words"><span dir="auto" className="block">{title}</span>{note && <span className="block text-xs text-soft">{note}</span>}</span>}{children}
   </button>;
 }
@@ -75,7 +81,7 @@ export function SubjectRow({ row, zone }: { row: AnalysisCheckSubject; zone: str
   const refs = [...new Set(row.subject.map(pair => pair.before))].map(ref => chip(ref, "subject"))
     .concat(row.evidence.map(ref => chip(ref, "evidence")));
   return <li className="border-b border-line py-2">
-    <TaskLink task={row.task} event={String(row.event)} title={row.text}>
+    <TaskLink task={row.task} event={String(row.event)} title={row.text} note={row.folder && <CheckFolderTag path={row.folder} />}>
       <span className="shrink-0 text-xs text-muted">{row.item}</span>
     </TaskLink>
     <div className="mb-1 text-xs text-muted">{instant(row.at, zone)}{row.run && ` · ${row.run}`}</div>

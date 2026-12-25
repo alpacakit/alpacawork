@@ -1,9 +1,9 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
-import { Disclosure } from "@/components/ui/disclosure";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { defineLazySurface } from "@/lib/lazy-surface";
 import type { AnalysisDetailProps } from "./DetailFigures";
+import { KeptDisclosure } from "./kept";
 import { AnalysisReadVisibility } from "./live";
 
 const tasks = () => import("./TaskHistoryDetails");
@@ -33,11 +33,9 @@ export function AnalysisDisclosure({ name, ...props }: AnalysisDetailProps & { n
     return () => { observer.disconnect(); setVisible(false); };
   }, [supported, body]);
   const Detail = details[name];
-  // The row has no ground of its own and does not hang: the face's overlaid scrollbar is drawn where it would reach.
-  return <Disclosure className="mb-4" data-analysis-extra={name} swap="" summary={t(`details.${name}`)}
-    rowClassName="[--hang:0px] py-1 text-sm text-soft hover:text-ink" bodyClassName="min-w-0 pt-3">
+  return <KeptDisclosure name={name} data-analysis-extra={name} swap="" summary={t(`details.${name}`)}>
     <div ref={setBody}>
       <AnalysisReadVisibility value={!supported || visible}><Detail {...props} /></AnalysisReadVisibility>
     </div>
-  </Disclosure>;
+  </KeptDisclosure>;
 }

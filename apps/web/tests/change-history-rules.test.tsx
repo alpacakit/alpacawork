@@ -1,7 +1,12 @@
 import type { HistoryEntry } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { beforeAll, describe, expect, test } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { ApiError } from "../src/data/client";
+import { createWorkspaceStore, WorkspaceContext } from "../src/data/workspace-store";
+import { ChangeHistoryList } from "../src/features/change-history/ChangeHistoryList";
+import type { useChangeHistoryList } from "../src/features/change-history/data";
 import {
   buildCodeDiff,
   historyEntryTitle,
@@ -28,6 +33,7 @@ import {
   readChangeHistory,
 } from "../src/features/change-history/place";
 import { historyLinkFromView, historyLinkView } from "../src/features/change-history/tabs";
+import { screenData } from "./fixtures";
 
 function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number }): HistoryEntry {
   return {
@@ -46,6 +52,23 @@ function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number 
     ...overrides,
   };
 }
+
+afterEach(cleanup);
+
+test("a group's list shows the user's own changes at once where it is narrowed, folded where it is not", async () => {
+  startI18n(); await i18n.changeLanguage("en");
+  const at = new Date(2026, 6, 23, 12).getTime(), own = makeEntry({ seq: 1, at, actor: "human", title: "Own change" });
+  const read = { entries: [own], isPending: false, isError: false, hasNextPage: false, isFetchingNextPage: false } as unknown as ReturnType<typeof useChangeHistoryList>;
+  const fold = (narrowed: boolean) => {
+    const shown = render(<WorkspaceContext value={createWorkspaceStore(screenData())}><QueryClientProvider client={new QueryClient()}><ChangeHistoryList listQuery={read} dayGroups={groupEntriesByDay([own], at, true)} group={1}
+      openSeq={null} onOpen={() => {}} onOpenView={() => {}} narrowed={narrowed} scoped={false} empty={{ title: "" }} /></QueryClientProvider></WorkspaceContext>);
+    const row = shown.container.querySelector("[data-change-fold] [aria-expanded]")!;
+    return row.getAttribute("aria-expanded");
+  };
+  expect(fold(true)).toBe("true");
+  cleanup();
+  expect(fold(false)).toBe("false");
+});
 
 describe("change history URL place rules", () => {
   test("reads and round-trips valid change history parameters and drops invalid values", () => {

@@ -98,7 +98,7 @@ export function byReviewer(verdicts: readonly Verdict[], figures: RunFigures) {
 export const recheckedNgRows = (verdicts: readonly Verdict[], figures: RunFigures, model: string) =>
   [...groupBy(verdicts.filter(({ run, ok, next }) => ok && next && !next.ok && figures.modelOf(run) === model), ({ item }) => item.unit.task)]
     .map(([, found]) => ({ task: found[0]!.item.unit.task, title: found[0]!.item.unit.title,
-      checks: [...groupBy(found, ({ item }) => item.key)].map(([key, of]) => ({ key, label: of[0]!.item.label, count: of.length })) }));
+      checks: [...groupBy(found, ({ item }) => item.key)].map(([key, of]) => ({ key, label: of[0]!.item.label, folder: of[0]!.item.folder, count: of.length })) }));
 
 /** Work whose record does not tell which skills were read is on neither side. */
 function bySkillUse<T extends Work>(work: readonly T[], skill: string) {
@@ -204,11 +204,14 @@ export const usualMaker = (units: readonly WorkUnit[]) => countBy(units, makerOf
 
 /** What each filter can be set to, with how many of the period's tasks it holds; a check, with its items, as every count of one is. */
 export function choicesOf(units: readonly WorkUnit[], sizes: readonly string[]) {
-  const labels = new Map(units.flatMap(unit => unit.items.map(item => [item.key, item.label] as const)));
+  const items = new Map(units.flatMap(unit => unit.items.map(item => [item.key, item] as const)));
   return {
     sizes: sizes.map(size => ({ key: size, label: size, count: units.filter(unit => unit.size === size).length })),
     folders: countBy(units, unit => unit.folders),
-    checks: countBy(units, unit => unit.items.flatMap(item => item.key.includes(':') ? [] : [item.key])).map(row => ({ ...row, label: labels.get(row.key)! })),
+    checks: countBy(units, unit => unit.items.flatMap(item => item.key.includes(':') ? [] : [item.key])).map(row => {
+      const { label, folder } = items.get(row.key)!;
+      return { ...row, label, folder };
+    }),
     models: countBy(units, makerOf),
     skills: countBy(units, unit => unit.skillsKnown ? unit.skills : []),
   };
