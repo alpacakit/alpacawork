@@ -305,7 +305,7 @@ export function spanDays(span: Span, today: string, firstDay: string | null): { 
   const length = analysisPeriodDays[span.period];
   return { from: length === null ? analysisRecordStart({ firstDay, today }) : addDays(today, 1 - length), to: today };
 }
-export const periodOfLength = (length: number) => PERIODS.find(period => analysisPeriodDays[period] === length);
+const periodOfLength = (length: number) => PERIODS.find(period => analysisPeriodDays[period] === length);
 
 /**
  * The span as the commands take it: a named period ending today as it is; whole days as a named period of the same
