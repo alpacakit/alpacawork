@@ -172,10 +172,10 @@ export const keptScroll = (scroller: Element): number => keptBy.get(scroller) ??
 
 /**
  * Scrolls `scroller` to `top` so that what is read stays where it stands. Nothing is seen to move, so it is no step of
- * reading (`followReading` leaves it out) and no hand's scroll (`onHandScroll`).
+ * reading (`followReading` leaves it out) and no hand's scroll (`onHandScroll`). `from` is where it was seen to stand,
+ * when that is not where it stands now.
  */
-export function keepScroll(scroller: HTMLElement, top: number): void {
-  const from = scroller.scrollTop;
+export function keepScroll(scroller: HTMLElement, top: number, from = scroller.scrollTop): void {
   scroller.scrollTop = top;
   keptBy.set(scroller, keptScroll(scroller) + scroller.scrollTop - from);
   carriedTo.set(scroller, scroller.scrollTop);

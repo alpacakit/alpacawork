@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type DependencyList, type
 import { STYLE_ATTRIBUTES_META, extractStyleAttributes } from "./style-attributes";
 import { drawnNow, pickVisibleCandidates } from "./visible-rows";
 import { layoutTop } from "./reading-scroll";
-import { SCROLL_LEAD, afterDrawn, carryScroll, keepScroll, onHandScroll, scrollLost } from "./scroll-hub";
+import { SCROLL_LEAD, afterDrawn, carryScroll, keptScroll, onHandScroll, scrollLost } from "./scroll-hub";
+import { keepReading, type ReadingKeeper } from "./keep-reading";
 
 /**
  * The motion rules for what script moves: the same steps and curves styles.css names, read from it, so a Web
@@ -2621,8 +2622,8 @@ function pictureOf(item: HTMLElement): HTMLElement {
 /** A list as one frame showed it: which items it held, where they stood and at what width, how tall the list stood,
  * how far each item was drawn off its place, the moves under way, how much of each item's foot was hidden and the reveals
  * running. */
-/** `scrolled`: where the column stood in that frame; `kept`: how far its changes since have scrolled it (`keepsReading`). */
-type Painted = { frame: number; scrolled: number; kept: number; known: Map<string, HTMLElement>; was: Map<string, Spot> | null; width: number; tall: number; offsets: Map<string, number>; underWay: Map<string, UnderWay>;
+/** `column`: where a column keeping what is read stood then (`ColumnSeen`). */
+type Painted = { frame: number; column: ColumnSeen; known: Map<string, HTMLElement>; was: Map<string, Spot> | null; width: number; tall: number; offsets: Map<string, number>; underWay: Map<string, UnderWay>;
   hidden: Map<string, number>; revealing: Map<string, Reveal & { started: Animation["startTime"] }> };
 /** An item still showing its new part: the key of the item under it, and the clip's frames, as it runs. */
 type Reveal = { item: HTMLElement; box: HTMLElement; /** How far a ground shrunk (its foot, `footUnder`), or 0. */ shrunk: number; under: string; frames: Keyframe[]; timing: KeyframeAnimationOptions; animation: Animation };
@@ -2638,31 +2639,8 @@ const entrySize = (entry: ResizeObserverEntry): { height: number; width: number 
   return null;
 };
 
-/**
- * How far what is read in a list has moved in it since the frame that showed `was`: as far as the first item then in
- * view, `view` px down the list and on. Nothing is read above the list's start: what comes in there is in view, and
- * moves what is under it. An item holding others is the one read only where it starts in view, its heading then being
- * what is read first: what opens or comes in under that heading opens below it. Started above the view, its top stays
- * put whatever comes into it above, so the rows in it are read instead. Nothing is kept either when items of the list
- * itself trade places, as ones a hand reorders: nothing came in or went above what is read, and they are seen to move.
- */
-function readShift(was: ReadonlyMap<string, Spot>, now: ReadonlyMap<string, Spot>, view: number, listMoved: number): number {
-  if (view <= 0) return 0;
-  const spots = [...new Set(was.values())].filter(spot => !spot.item.hasAttribute("data-motion-sticky"))
-    .sort((a, b) => a.top - b.top);
-  // Any item with another in it holds rows, a folded group of them too.
-  const holding = new Set(spots.map(spot => spot.item.parentElement?.closest("[data-motion-key]")));
-  const toOf = (spot: Spot) => keysOf(spot.item).map(key => now.get(key)).find(Boolean);
-  const stayed = spots.filter(spot => !spot.within.length).flatMap(spot => toOf(spot) ?? []);
-  if (stayed.some((to, at) => at && to.top < stayed[at - 1]!.top)) return 0;
-  const read = spots.find(spot => spot.height > 0 && spot.top + spot.height > view + 1
-    && (spot.top >= view || !holding.has(spot.item)));
-  const to = read && toOf(read);
-  return to ? to.top - read.top + listMoved : 0;
-}
-
-/** Where each measured list started down what its column holds (`keepsReading`): what stands above it there can grow. */
-const listStarts = new WeakMap<ReadonlyMap<string, Spot>, number>();
+/** As the list was measured: all its column had then been scrolled to keep what is read, and where the list started in it. */
+type ColumnSeen = { kept: number; start: number };
 const startIn = (column: HTMLElement, base: number) => base - column.getBoundingClientRect().top - column.clientTop + column.scrollTop;
 
 /**
@@ -2731,11 +2709,10 @@ export function newsAbove(item: Element, { stayed }: { stayed: readonly Element[
  * below its top) names that item (`holds`) and how far the column has still to move to keep it there: the column moves
  * the list by as much as that item moves in it, so every item moves from where it was seen, around that one, and what
  * arrives comes in as it does at the top.
- * A list in a column that nothing else keeps says so (`keepsReading`), and scrolled past its start it keeps what is read
- * where it stands, whatever moved it: the column is scrolled, before the change is painted, by as much as the first item
- * in view moved in the list (`readShift`). So what comes in, goes or changes above the view moves nothing seen and is not
- * seen moving, nor does another width, and what comes in within the view moves what is under it as at the top. The list
- * itself is taken out of the browser's scroll anchoring, which would move it a second time.
+ * A list in a column that nothing else keeps says so (`keepsReading`): the column is then kept where it is read
+ * (`keepReading`), which scrolls it before a change is measured. Items are drawn from where that leaves them seen: what
+ * comes in, goes or changes above what is read is not seen moving, and what does so within the view moves what is under
+ * it as at the top.
  * An item may name several keys, space-separated: one standing for several rows (a group of them) is the item that was
  * there under any of them, so rows joining into a group, or a group taking in another row, move rather than arrive.
  * An item may stand in another (a row in its card): the outer one's move takes it along, and it moves only the rest of
@@ -2802,6 +2779,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   const carrying = useRef<ReturnType<typeof carryBack> | null>(null);
   // How tall the list stood when it was last measured or kept.
   const stood = useRef(0);
+  // The keeper of the column the list is read in (`keepsReading`), and where that stood when the list was last measured.
+  const keeper = useRef<ReadingKeeper | null>(null);
+  const columnSeen = useRef<ColumnSeen>({ kept: 0, start: 0 });
   // The items still showing their new part, by each item's first key: their foot is clipped until the item under them passes.
   const reveals = useRef(new Map<string, Reveal>()).current;
   const watcher = useRef<MutationObserver | null>(null);
@@ -2998,6 +2978,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     cancelSettle();
     disconnectMutation();
     disconnectResize();
+    keeper.current?.release();
+    keeper.current = null;
     contentRooms.clear();
     for (const active of moves.values()) { active.animation.cancel(); active.ground?.cancel(); }
     moves.clear();
@@ -3095,8 +3077,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         if (keep) kept.set(key, spot);
       }
     }
-    const column = keepsReading ? scrollHostOf(root) : null;
-    if (column instanceof HTMLElement) listStarts.set(kept, startIn(column, base));
+    const column = keeper.current?.column;
+    if (column) columnSeen.current = { kept: keptScroll(column), start: startIn(column, base) };
     if (watchesRef.current) {
       boxes.current = movingHeights(root);
       if (syncContents) readContents(root, false);
@@ -3189,47 +3171,14 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       if (hold.until === until || hold.until === 0) hold.waits.clear();
     }, duration("read") + duration("base"));
   };
-  // Scrolls the column so that what is read stays where it was (`keepsReading`), whatever moved it: rows coming or
-  // going, another width, a row changing its own height. `from` is where the column was seen for `was`, and what has
-  // been kept from there so far; `found` is where this change found the column, when it was kept before. Says where that
-  // was, how far the column now stands from it, and how far down the list is read from. Null when nothing is to be kept.
-  const keepRead = (
-    root: HTMLElement, was: ReadonlyMap<string, Spot>, now: ReadonlyMap<string, Spot>, base: number,
-    from: { scrolled: number; kept: number }, found?: number,
-  ) => {
-    const column = keepsReading ? scrollHostOf(root) : null;
-    if (!(column instanceof HTMLElement)) return null;
-    const at = column.scrollTop;
-    const start = startIn(column, base), wasStart = listStarts.get(was) ?? start;
-    // How far down the list it is read from. What covers the column's top is not read.
-    const view = from.scrolled + (parseFloat(getComputedStyle(column).scrollPaddingTop) || 0) - wasStart;
-    const off = readShift(was, now, view, start - wasStart);
-    // `from.kept` alone: an earlier change of this frame was kept, and this one takes that back.
-    if (!off && !from.kept) return null;
-    // Where the column would stand had nothing been kept. Clamped there by the list growing shorter, or already scrolled
-    // by the browser to where it is to go: it is kept from where it was seen.
-    const unkept = at - from.kept;
-    const origin = found
-      ?? (Math.abs(unkept - from.scrolled - off) < 1 || at >= column.scrollHeight - column.clientHeight - 1 && from.scrolled > unkept
-        ? from.scrolled : unkept);
-    keepScroll(column, origin + off);
-    from.kept += column.scrollTop - at;
-    seenScroll.current = column.scrollTop;
-    // `scrolled`: how far this call scrolled. `moved`, `view`: how far the list's items now stand from where they were
-    // seen in it, and how far down it the column now reads from.
-    const moved = column.scrollTop - origin - (start - wasStart);
-    return { found: origin, scrolled: column.scrollTop - at, moved, view: view + off - (start - wasStart) };
-  };
-  // A new size nothing is planned for is painted as it lands: what is read is kept before that.
-  const keepThroughResize = (root: HTMLElement) => {
-    const was = spots.current;
+  // A new size nothing is planned for is painted as it lands. Where what is read is kept, the places are read again now,
+  // so a change right after starts from them.
+  const readResized = (root: HTMLElement) => {
     // A list not drawn has no places to read.
-    if (!keepsReading || !was || !root.getClientRects().length) return;
-    const scrolled = seenScroll.current;
-    const { now, kept, base } = measure(root, false);
-    commitSpots(kept);
+    if (!keeper.current || !root.getClientRects().length) return;
+    keeper.current.keep();
+    commitSpots(measure(root, false).kept);
     painted.current = null;
-    keepRead(root, was, now, base, { scrolled, kept: 0 });
   };
   // One change of what the list holds, from any cause: measured, planned, and shown moving or taken quietly.
   // `dropped` says where a hand let go of items (`letGo`): they move from there.
@@ -3257,6 +3206,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const tall = stood.current;
     // A height kept for the scroll is let go and decided again from what is measured; a scroll on its way there goes on.
     const going = carrying.current?.end() ?? null;
+    const column = columnSeen.current;
+    keeper.current?.keep();
     let { allItems, items, offsets: drawnNow, underWay: goingNow, now, kept, base } = measure(root, true, false, still);
     const nextKnown = new Map<string, HTMLElement>();
     for (const item of allItems) for (const k of keysOf(item)) nextKnown.set(k, item);
@@ -3268,10 +3219,10 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // callbacks shares it with tasks after that frame is painted too, so a later change there may plan from that frame's start.
     const frame = frameNow();
     const snap = hadDirtyHeight
-      ? { frame, scrolled: before, kept: 0, known: prevKnown, was: spots.current, width: width.current, tall, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn }
+      ? { frame, column, known: prevKnown, was: spots.current, width: width.current, tall, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn }
       : painted.current?.frame === frame
         ? painted.current
-        : (painted.current = { frame, scrolled: before, kept: 0, known: prevKnown, was: spots.current, width: width.current, tall, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn });
+        : (painted.current = { frame, column, known: prevKnown, was: spots.current, width: width.current, tall, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn });
     // Do not retain stale pre-height-change coordinates in painted.current for a subsequent change in the same frame.
     if (hadDirtyHeight) painted.current = null;
     // What was there, and where, is what the last painted frame showed: a change drawn twice before it is painted brings
@@ -3296,14 +3247,14 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     let screen = base;
     // How far layout has clamped the scroll position for this list having grown shorter, and where that left it.
     let lost = 0, clampedTo = 0;
-    // Where the change found the column, once the column has been scrolled to keep what is read (`keepsReading`).
-    let found: number | undefined;
     const seenFrom = (now: Map<string, Spot>) => {
-      const kept = keepRead(root, painting, now, base, snap, found);
-      if (kept) {
-        found = kept.found;
-        screen = base - kept.scrolled;
-        return seenAfterScroll(painting, now, kept.moved, kept.view);
+      const host = keeper.current?.column;
+      // How far the column has been scrolled, since what was seen, to keep what is read.
+      const kept = host ? keptScroll(host) - snap.column.kept : 0;
+      if (host && kept) {
+        screen = base;
+        const view = host.getBoundingClientRect().top + host.clientTop + (parseFloat(getComputedStyle(host).scrollPaddingTop) || 0) - base;
+        return seenAfterScroll(painting, now, kept - (startIn(host, base) - snap.column.start), view);
       }
       if (stillKey === undefined) {
         // Nothing holds a row: the list is to stand where it was seen, the clamp given back (`carryBack`). The scroller
@@ -3595,8 +3546,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     committedDeps.current = deps;
     // A list not drawn now (an editor in its place) starts afresh when it is drawn again.
     if (!root) { forget(); return; }
-    // The browser is not to anchor in a list that keeps what is read itself: the two would move it twice.
-    if (keepsReading) root.style.overflowAnchor = "none";
+    const host = keepsReading && !keeper.current ? scrollHostOf(root) : null;
+    if (host instanceof HTMLElement) keeper.current = keepReading(host);
     if (watchesDrawing) {
       drainRecords();
       readContents(root, !!spots.current && canAnimate(root), !contentRooms.size);
@@ -3710,7 +3661,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         changed(root);
         return;
       }
-      keepThroughResize(root);
+      readResized(root);
       if (rootWidthChanged) markDirty(root, "width");
       else markDirty(root, resizedItems.length && !settling && dirty.scroll ? "scroll" : "height");
     });
