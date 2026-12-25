@@ -255,10 +255,11 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
   // Clip only top and bottom so outlines, focus rings, hanging press edges (`press-end`), and row highlights stay
   // intact horizontally on both sides without becoming a scroll container (so sticky headings inside still stick to
   // the reader's scroller). Callers that need horizontal corner clipping (such as a rounded footer tray) can override
-  // this with `overflow-clip` in `className`.
+  // this with `overflow-clip` in `className`. Open, it does not clip while a list's rows glide up into it from past its
+  // foot (`CLOSING_UP`); closed again, it does at once.
   return <div ref={body} id={id} data-disclosure-body data-open={open} aria-hidden={hidden} inert={hidden}
-    className={cn("overflow-x-visible overflow-y-clip", className)}>
-    <div ref={clip} data-disclosure-clip className="h-full overflow-x-visible overflow-y-clip">
+    className={cn("overflow-x-visible overflow-y-clip data-[open=true]:data-rows-closing-up:overflow-y-visible", className)}>
+    <div ref={clip} data-disclosure-clip className="h-full overflow-x-visible overflow-y-clip [[data-open=true][data-rows-closing-up]>&]:overflow-y-visible">
       <div ref={held} className="flow-root">{open || seen || peeks || eager ? children : null}</div>
     </div>
   </div>;

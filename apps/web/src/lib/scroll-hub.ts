@@ -151,6 +151,33 @@ export function afterDrawn(task: (lead: number) => void, moves: readonly Animati
   return () => cancel();
 }
 
+/** How far back `scroller` has to go from where it stands once what it holds is `shrink` px shorter. */
+export const scrollLost = (scroller: Element, shrink: number): number =>
+  scroller.scrollTop - Math.max(0, scroller.scrollHeight - shrink - scroller.clientHeight);
+
+/**
+ * Carries `scroller` back along a move that leaves it less to scroll than where it stands: on each frame, by the share of
+ * what is still left that the move has gone (`progress`, 0 to 1) since the frame before. What is left (`left`) is asked
+ * each time, from where the scroller stands then: what it holds may be laid out or let go while the move goes, and it may
+ * be scrolled by hand. Goes on while `live` says so, up to the move's end.
+ */
+export function carryScroll(key: object, scroller: Element, { progress, left, moveTo, live }: {
+  progress: () => number; left: () => number; moveTo: (top: number) => void; live: () => boolean;
+}): void {
+  let done = progress();
+  const follow = () => {
+    if (!live()) return;
+    const gone = progress();
+    if (gone > done) {
+      const rest = left();
+      if (rest >= 1) moveTo(scroller.scrollTop - rest * Math.min(1, (gone - done) / (1 - done)));
+      done = gone;
+    }
+    if (gone < 1) scheduleFrame(key, "write", follow);
+  };
+  scheduleFrame(key, "write", follow);
+}
+
 /** Starts `moves`, which first draw what they take over from for `lead` ms, at `now`, where that one stands. */
 export function takeOver(moves: readonly Animation[], now: number, lead: number): void {
   for (const move of moves) move.startTime = now;

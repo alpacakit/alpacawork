@@ -14,7 +14,7 @@ import {
   trackOwnHeight,
   type FlowSiblingGlide,
 } from "@/lib/motion";
-import { askedFor, scheduleFrame, TAKE_OVER_MS, takeOver } from "@/lib/scroll-hub";
+import { askedFor, carryScroll, scheduleFrame, scrollLost, TAKE_OVER_MS, takeOver } from "@/lib/scroll-hub";
 
 const FOLD_SIBLING_ID = "fold-sibling";
 const FOLD_SURFACE_ID = "fold-surface";
@@ -433,24 +433,13 @@ export function startFold({
   if (scroller && scroller.scrollTop > 0) {
     const owner = anchor && scroller === anchor.scope ? anchor.host.footScroll : undefined;
     const shrink = from - to;
-    let done = 0;
-    const follow = () => {
-      if (session.finished) return;
+    carryScroll(session, scroller, {
       // The animation's own time: nothing has moved on screen while it waits to start.
-      const progress = ease(Number(session.clipAnimation.currentTime ?? 0) / time);
-      // Asked on every frame, and from where it stands then: what the scroller holds may be laid out or let go while
-      // the fold moves, and it may be scrolled by hand.
-      const left = owner?.lost(body, shrink)
-        ?? scroller.scrollTop - Math.max(0, scroller.scrollHeight - shrink - scroller.clientHeight);
-      if (left >= 1 && progress > done) {
-        const at = scroller.scrollTop - left * Math.min(1, (progress - done) / (1 - done));
-        if (owner) owner.moveTo(at);
-        else scroller.scrollTop = at;
-      }
-      done = progress;
-      if (progress < 1) scheduleFrame(session, "write", follow);
-    };
-    scheduleFrame(session, "write", follow);
+      progress: () => ease(Number(session.clipAnimation.currentTime ?? 0) / time),
+      left: () => owner?.lost(body, shrink) ?? scrollLost(scroller, shrink),
+      moveTo: top => { if (owner) owner.moveTo(top); else scroller.scrollTop = top; },
+      live: () => !session.finished,
+    });
   }
 
   // Told after the scroll above has moved, so what draws from the frame reads where things stand in it.

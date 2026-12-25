@@ -394,6 +394,37 @@ test("rows moved only with their whole list stay in it, as something comes in ov
   expect(moved).toEqual(["b"]);
 });
 
+/** A list whose rows stand in a section's disclosure. */
+function Section({ rows }: { rows: string[] }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [rows.join()]);
+  return <div ref={box}><div data-disclosure-body data-open="true"><div data-disclosure-clip>
+    {rows.map(row => <div key={row} data-motion-key={row} />)}
+  </div></div></div>;
+}
+
+test("rows closing up into a disclosure that got shorter are not clipped at its new foot until they arrive", async () => {
+  stubMotion();
+  const laid = vi.mocked(Element.prototype.getBoundingClientRect).getMockImplementation()!;
+  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+    if (!this.hasAttribute("data-disclosure-body")) return laid.call(this);
+    const height = this.querySelectorAll("[data-motion-key]").length * 30;
+    return { top: 0, bottom: height, height, left: 0, right: 0, width: 0, x: 0, y: 0, toJSON() {} } as DOMRect;
+  });
+  const arrive: (() => void)[] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    return Object.assign(animate.call(this, frames, timing), { finished: new Promise<void>(resolve => { arrive.push(resolve); }) });
+  } as Element["animate"];
+  const { rerender, container } = render(<Section rows={["a", "b", "c"]} />);
+  vi.spyOn(performance, "now").mockReturnValue(2000);
+  const body = container.querySelector("[data-disclosure-body]")!;
+  rerender(<Section rows={["a", "c"]} />);
+  expect(body.hasAttribute("data-rows-closing-up")).toBe(true);
+  await act(async () => { for (const each of arrive.splice(0)) each(); });
+  expect(body.hasAttribute("data-rows-closing-up")).toBe(false);
+});
+
 /** A list that watches what is drawn into it, its first row holding a disclosure. */
 function Watched({ rows, words }: { rows: string[]; words: string }) {
   const box = useRef<HTMLDivElement>(null);
@@ -775,8 +806,21 @@ function Scrolled({ rows, tick = 0 }: { rows: string[]; tick?: number }) {
   );
 }
 
-test("a row leaving at the foot of a scrolled list moves the rows above from where they were seen, leaves those below still, and fades the gone row where it stood, while an explicit scroll is shown at once", () => {
+test("a row leaving at the foot of a scrolled list keeps the scroll where it was and carries it back with the rows, while an explicit scroll is shown at once", async () => {
   const { moves, at } = stubMotion();
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frames.push(frame));
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  const drawFrame = () => act(() => { for (const frame of frames.splice(0)) frame(0); });
+  // The clock the scroll goes back by is drawn as far as `carried` says.
+  let carried = 0, carriedOut = () => {};
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, keyframes: Keyframe[], timing: KeyframeAnimationOptions) {
+    const animation = animate.call(this, keyframes, timing);
+    if (timing.id !== "list-carry") return animation;
+    return Object.assign(animation, { finished: new Promise<void>(resolve => { carriedOut = resolve; }),
+      effect: { getTiming: () => timing, getComputedTiming: () => ({ progress: carried }) } });
+  } as Element["animate"];
   const layout = vi.mocked(Element.prototype.getBoundingClientRect);
   let scrollTop = 30;
   vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) {
@@ -785,8 +829,16 @@ test("a row leaving at the foot of a scrolled list moves the rows above from whe
   vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) {
     if (this.hasAttribute("data-scroller")) scrollTop = value;
   });
+  // What stands after the list in the scroller.
+  let under = 0;
+  // The list is as tall as its rows, or as it is kept.
+  const tall = (list: HTMLElement) => Math.max(list.querySelectorAll(":scope > [data-motion-key]").length * 30,
+    Number.parseFloat(list.style.minHeight) || 0);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.hasAttribute("data-list") ? tall(this) : 0;
+  });
   vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
-    return this.hasAttribute("data-scroller") ? this.querySelector("[data-list]")!.children.length * 30 : 0;
+    return this.hasAttribute("data-scroller") ? tall(this.querySelector<HTMLElement>("[data-list]")!) + under : 0;
   });
   vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
     return this.hasAttribute("data-scroller") ? 90 : 0;
@@ -796,8 +848,8 @@ test("a row leaving at the foot of a scrolled list moves the rows above from whe
     const rect = (top: number, height: number) =>
       ({ top, bottom: top + height, height, left: 0, right: 300, width: 300, x: 0, y: top, toJSON() {} }) as DOMRect;
     if (this.hasAttribute("data-list")) {
-      const height = this.children.length * 30;
-      scrollTop = Math.min(scrollTop, Math.max(0, height - 90));
+      const height = tall(this as HTMLElement);
+      scrollTop = Math.min(scrollTop, Math.max(0, height + under - 90));
       return rect(100 - scrollTop, height);
     }
     if (this.hasAttribute("data-motion-key")) {
@@ -808,15 +860,38 @@ test("a row leaving at the foot of a scrolled list moves the rows above from whe
   });
   const view = render(<Scrolled rows={["a", "b", "c", "d"]} />);
   at(2000);
-  // "b" goes while scrolled to the foot: the scroller clamps up a row, and the layout moves the list down the screen.
+  // "b" goes while scrolled to the foot: the list is kept as tall, so the scroller does not clamp; only the rows under
+  // "b" move, and "b" fades where it stood.
   view.rerender(<Scrolled rows={["a", "c", "d"]} />);
-  expect(moves.map(({ key, from }) => [key, from])).toEqual([["a", "translateY(-30px)"]]);
+  const list = view.container.querySelector<HTMLElement>("[data-list]")!;
+  expect(moves.map(({ key, from }) => [key, from])).toEqual([["c", "translateY(30px)"], ["d", "translateY(30px)"]]);
+  expect([scrollTop, list.style.minHeight]).toEqual([30, "120px"]);
   const [picture] = pictures(view.container);
-  expect(picture).toBeDefined();
-  // The list stands 100px down after the clamp, where "b" was seen.
-  expect(picture!.style.top).toBe("0px");
+  expect(picture!.style.top).toBe("30px");
   picture!.remove();
+  // Another change on the way keeps the scroller where it is and goes on to the same place.
+  carried = 0.5;
+  drawFrame();
+  expect(scrollTop).toBe(15);
+  view.rerender(<Scrolled rows={["a", "c", "d"]} tick={1} />);
+  expect([scrollTop, list.style.minHeight]).toEqual([15, "105px"]);
+  // The scroll ends where the shorter list can stand, and its height is let go.
+  carried = 1;
+  drawFrame();
+  expect(scrollTop).toBe(0);
+  await act(async () => carriedOut());
+  expect(list.style.minHeight).toBe("");
   view.unmount();
+  // Clamped by what stands after it getting shorter, the list, itself no shorter, is not kept taller.
+  under = 30;
+  scrollTop = 30;
+  at(3000);
+  const other = render(<Scrolled rows={["a", "b", "c"]} />);
+  at(3500);
+  under = 0;
+  other.rerender(<Scrolled rows={["a", "b", "c"]} tick={1} />);
+  expect([scrollTop, other.container.querySelector<HTMLElement>("[data-list]")!.style.minHeight]).toEqual([0, ""]);
+  other.unmount();
   // An explicit scroll of a row, not clamped by the edge, is shown at once and none of the rows glides from its old place.
   moves.length = 0;
   scrollTop = 0;
@@ -855,20 +930,9 @@ test("a row leaving at the foot of a scrolled list moves the rows above from whe
   twice.rerender(<Scrolled rows={["a", "b", "c", "d", "e"]} tick={1} />);
   expect(moves).toEqual([]);
   twice.unmount();
-  // A change later in the frame of a clamp draws the rows from where that frame showed them too.
-  scrollTop = 30;
-  at(12000);
-  const clampedThen = render(<Scrolled rows={["a", "b", "c", "d"]} />);
-  at(13000);
-  clampedThen.rerender(<Scrolled rows={["a", "c", "d"]} />);
-  expect(moves.map(({ key, from }) => [key, from])).toEqual([["a", "translateY(-30px)"]]);
-  clampedThen.rerender(<Scrolled rows={["a", "c", "d"]} tick={1} />);
-  expect(moves.map(({ key, from }) => [key, from])).toEqual([["a", "translateY(-30px)"], ["a", "translateY(-30px)"]]);
-  for (const picture of pictures(document.body)) picture.remove();
-  clampedThen.unmount();
 });
 
-test("a list carried by a flow glide goes on that clock and curve, also one already on its way; one in a disclosure starts with it", async () => {
+test("a list carried by a flow glide of the same frame goes on its clock and curve, one made before it does not; one in a disclosure starts with it", async () => {
   const { at } = stubMotion();
   // Animations are read back from the element they run on, as a browser does; one not yet drawn has no start time.
   const running = new Map<Element, Animation[]>(), moves: [string, string, string, unknown, unknown][] = [];
@@ -895,7 +959,7 @@ test("a list carried by a flow glide goes on that clock and curve, also one alre
   // Neither is drawn yet: the list's move takes the clock the glide is then given.
   await act(async () => { (made[0] as unknown as { drawn(time: number): void }).drawn(2016); });
   expect(made.map(({ startTime }) => startTime)).toEqual([2016, 2016]);
-  // Half way through a later glide, a change joins it: from its start, the whole way covered by the half that is left.
+  // A glide made in an earlier frame only takes the list's box along: the row moves its own way, on its own clock.
   cleanup(); running.clear(); at(4000);
   const later = render(page(["a", "b", "c"]));
   at(6000);
@@ -904,8 +968,8 @@ test("a list carried by a flow glide goes on that clock and curve, also one alre
   at(6120);
   moves.splice(0); made.splice(0);
   later.rerender(page(["a", "c"]));
-  expect(moves).toEqual([["c", "translateY(60px)", "none", 240, "linear"]]);
-  expect(made.map(({ startTime }) => startTime)).toContain(6000);
+  expect(moves).toEqual([["c", "translateY(30px)", "none", 200, expect.not.stringMatching("^linear$")]]);
+  expect(made.map(({ startTime }) => startTime)).toEqual([null]);
   // A card folding around the list still waits for its clock: the rows start on it once it has one, not a frame later.
   cleanup(); running.clear(); at(8000);
   const card = (rows: string[]) => <div id="clip"><List rows={rows} /></div>;
