@@ -53,33 +53,39 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
   const dayOf = (row: ListRow) => row.finishedAt ? instant(row.finishedAt, zone).split(" ")[0]! : null;
   const noDays = !showsDays(list, list.days ?? span);
   const measure = listMeasure(list);
-  const columns = noDays ? "grid-cols-[44px_minmax(0,1fr)_minmax(64px,auto)]" : "grid-cols-[44px_minmax(0,1fr)_56px_minmax(64px,auto)]";
-  return <div className={appearance.className}>
+  // Every line stands on the list's own columns, so the longest outcome moves no line apart from the others. Where the
+  // list is narrow, the title takes a line of its own over the rest.
+  const columns = noDays ? "grid-cols-[44px_minmax(0,1fr)_minmax(64px,auto)] @max-[36rem]/list:grid-cols-[44px_minmax(0,1fr)]"
+    : "grid-cols-[44px_minmax(0,1fr)_minmax(48px,auto)_minmax(64px,auto)] @max-[36rem]/list:grid-cols-[44px_minmax(0,1fr)_auto]";
+  const line = "col-span-full grid grid-cols-subgrid";
+  return <div className={cn("@container/list", appearance.className)}>
     {/* A phone's sheet names the list over it: only its days and its count are left to say, on the line under the name. */}
     <h3 className="text-xl font-semibold narrow:hidden">{[at, title].filter(Boolean).join(t("sep"))}</h3>
     <p className="mt-0.5 text-xs text-soft">
-      <span className="hidden narrow:inline">{[at, listCount(first.total), about.length > 0 && ""].filter(words => words !== null && words !== false).join(t("sep"))}</span>
-      {about.join(t("sep"))}
+      <span className="hidden narrow:inline">{[at, listCount(first.total), ...about].filter(Boolean).join(t("sep"))}</span>
+      <span className="narrow:hidden">{about.join(t("sep"))}</span>
     </p>
     {rows.length ? <>
-      {/* A heading that wraps (a narrow window, a long language) makes the line taller, never runs into the first row. */}
-      <div className={cn("mt-4 grid min-h-7 items-end gap-x-3 border-b border-line pb-1.5 text-xs text-soft", columns)}>
-        <span>{t("list.task")}</span><span />{!noDays && <span className="text-end [word-break:auto-phrase]">{t("list.day")}{!measure && "\u00a0▼"}</span>}
-        <span className="text-end whitespace-nowrap">{measure?.column ?? t("list.outcome")}{measure && " ▼"}</span>
+      <div className={cn("mt-4 grid gap-x-3", columns)}>
+        {/* A heading that wraps (a narrow window, a long language) makes the line taller, never runs into the first row. */}
+        <div className={cn(line, "min-h-7 items-end border-b border-line pb-1.5 text-xs text-soft")}>
+          <span>{t("list.task")}</span><span className="@max-[36rem]/list:hidden" />{!noDays && <span className="text-end [word-break:auto-phrase] @max-[36rem]/list:text-start">{t("list.day")}{!measure && "\u00a0▼"}</span>}
+          <span className="text-end whitespace-nowrap">{measure?.column ?? t("list.outcome")}{measure && " ▼"}</span>
+        </div>
+        <ul className={line}>{rows.map(row => <li key={row.id} className={cn(line, "border-b border-line")}>
+          <button type="button" data-unit-row={row.id}
+            onClick={event => useViewStore.getState().openTask(row.id, { reader: true, returnTo: event.currentTarget })}
+            className={cn(line, "hang min-h-(--control) items-center rounded-control text-start text-base hover:bg-hover @max-[36rem]/list:py-1.5 @max-[36rem]/list:text-sm")}>
+            <span className="text-muted">{row.id}</span>
+            <span dir="auto" className="truncate @max-[36rem]/list:order-first @max-[36rem]/list:col-span-full @max-[36rem]/list:text-base">{row.title}</span>
+            {!noDays && <span className="text-end text-soft @max-[36rem]/list:text-start">{dayOf(row) ?? ""}</span>}
+            <span className="text-end font-semibold whitespace-nowrap">
+              {measure && row.value !== null ? measure.write(row.value)
+                : <span className="inline-flex items-center font-normal text-muted">{row.outcome && <Square className={OUTCOME[row.outcome]} />}{outcomeWord(row, t)}</span>}
+            </span>
+          </button>
+        </li>)}</ul>
       </div>
-      <ul>{rows.map(row => <li key={row.id} className="border-b border-line">
-        <button type="button" data-unit-row={row.id}
-          onClick={event => useViewStore.getState().openTask(row.id, { reader: true, returnTo: event.currentTarget })}
-          className={cn("hang grid min-h-(--control) items-center gap-x-3 rounded-control text-start text-base hover:bg-hover narrow:min-h-11", columns)}>
-          <span className="text-muted">{row.id}</span>
-          <span dir="auto" className="truncate">{row.title}</span>
-          {!noDays && <span className="text-end text-soft">{dayOf(row) ?? ""}</span>}
-          <span className="text-end font-semibold whitespace-nowrap">
-            {measure && row.value !== null ? measure.write(row.value)
-              : <span className="inline-flex items-center font-normal text-muted">{row.outcome && <Square className={OUTCOME[row.outcome]} />}{outcomeWord(row, t)}</span>}
-          </span>
-        </button>
-      </li>)}</ul>
       {/* The next page comes in where its rows will stand; a page that could not be read says so, with a way to ask again. */}
       {query.isFetchingNextPage ? <RegionSkeleton shape="analysisRows" />
         : query.isFetchNextPageError ? <ReadFailure error={query.error} className="mt-2" retry={() => void query.fetchNextPage()} />

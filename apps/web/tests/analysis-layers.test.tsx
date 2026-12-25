@@ -188,8 +188,8 @@ const showLayer = (element: Element) => observeLayer(element, false, true);
 const hideLayer = (element: Element) => observeLayer(element, false, false);
 
 function RebuildButton() {
-  const { rebuild, action } = useAnalysisRebuild();
-  return <button onClick={() => void rebuild()}>{action}</button>;
+  const { rebuild } = useAnalysisRebuild();
+  return <button onClick={() => void rebuild()}>{i18n.t("analysis:rebuild.action")}</button>;
 }
 
 function LayersHarness({ span, check = null, drill = null, rebuild = false }:

@@ -241,10 +241,10 @@ function AnalysisSection({ rows = 3 }: { rows?: number }) {
   </div>;
 }
 
-/** A list over the analysis: its title and days, its columns' names, then its rows (ID, title, day, value). */
+/** A list over the analysis: its title and days, its columns' names, then its rows (ID, title, day, value; on a phone the title over the rest). */
 function AnalysisListRow({ row }: { row: number }) {
-  return <div className="grid h-8.75 grid-cols-[44px_minmax(0,1fr)_48px_minmax(64px,auto)] items-center gap-x-3 border-b border-line">
-    <Bar className="h-3 w-9" /><Bar className={cn("h-3.5", length(row))} /><Bar className="ms-auto h-3 w-8" /><Bar className="ms-auto h-3.5 w-14" />
+  return <div className="grid h-8.75 grid-cols-[44px_minmax(0,1fr)_48px_minmax(64px,auto)] items-center gap-x-3 border-b border-line narrow:h-14 narrow:grid-cols-[44px_minmax(0,1fr)_auto] narrow:content-center narrow:gap-y-2">
+    <Bar className="h-3 w-9" /><Bar className={cn("h-3.5 narrow:order-first narrow:col-span-full", length(row))} /><Bar className="ms-auto h-3 w-8 narrow:ms-0" /><Bar className="ms-auto h-3.5 w-14" />
   </div>;
 }
 

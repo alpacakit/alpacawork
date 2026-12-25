@@ -105,11 +105,15 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
   </div>;
 }
 
+/** Words about the numbers beside them: quiet, breaking between phrases. */
+export const Note = ({ className, children }: { className: string; children: ReactNode }) =>
+  <p className={cn("text-pretty text-soft [word-break:auto-phrase]", className)}>{children}</p>;
+
 /** A part of a comparing tab: its name, what its numbers are, and the numbers. */
 export function Section({ name, aside, note, info, children }: { name: string; aside?: ReactNode; note?: ReactNode; info?: ReactNode; children: ReactNode }) {
   return <section data-analysis-section={name} className="border-t border-line pt-4 pb-8">
     <div className="flex flex-wrap items-baseline justify-between gap-x-4"><BlockTitle name={name} info={info} />{aside && <span className="ms-auto text-sm text-soft">{aside}</span>}</div>
-    {note && <p className="mb-3 text-sm text-pretty text-soft [word-break:auto-phrase]">{note}</p>}
+    {note && <Note className="mb-3 text-sm">{note}</Note>}
     {children}
   </section>;
 }
@@ -118,7 +122,7 @@ export function Section({ name, aside, note, info, children }: { name: string; a
 export function CostGaps({ unpriced, unrecorded }: { unpriced: number; unrecorded: number }) {
   const { t } = useTranslation("analysis");
   if (!unpriced && !unrecorded) return null;
-  return <p className="my-2 text-xs text-pretty text-soft [word-break:auto-phrase]">{[unpriced > 0 && t("compare.unpriced", { count: unpriced }), unrecorded > 0 && t("compare.unrecorded", { count: unrecorded })].filter(Boolean).join(" ")}</p>;
+  return <Note className="my-2 text-xs">{[unpriced > 0 && t("compare.unpriced", { count: unpriced }), unrecorded > 0 && t("compare.unrecorded", { count: unrecorded })].filter(Boolean).join(" ")}</Note>;
 }
 
 /** One answer of a comparison, by what it compares. A component reads one `by` only, so a stand-in answer is of it too. */

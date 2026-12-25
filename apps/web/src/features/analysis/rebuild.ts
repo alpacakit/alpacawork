@@ -4,41 +4,37 @@ import { ANALYSIS_REBUILD_WAIT_MS, analysisRebuildSchema } from "@alpacawork/con
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { ApiError } from "@/data/client";
 import { api } from "@/data/resources";
+import { notify } from "@/lib/notify";
 import { useAnalysisLive } from "./live";
 
-type State = { kind: "idle" | "running" } | { kind: "done" } |
-  { kind: "failed"; reason: "connection" | "permission" | "rebuild" };
+/** The one toast a rebuild is told in: that it runs, then what it came to in the same place. */
+const TOAST = { id: "analysis-rebuild" };
 
-/** Counting every day again from the records: the act, whether it runs, and what it came to in words. */
+/** Counting every day again from the records: the act, and whether it runs. */
 export function useAnalysisRebuild() {
   const { t } = useTranslation("analysis");
   const live = useAnalysisLive();
-  const [state, setState] = useState<State>({ kind: "idle" });
-  const running = useRef(false);
+  const [running, setRunning] = useState(false);
+  const busy = useRef(false);
 
   async function rebuild() {
-    if (running.current) return;
-    running.current = true;
-    setState({ kind: "running" });
+    if (busy.current) return;
+    busy.current = true;
+    setRunning(true);
+    notify.pending(t("rebuild.running"), TOAST);
     try {
       await api.runWithin(commandRoute("analysis/rebuild"), analysisRebuildSchema, {}, ANALYSIS_REBUILD_WAIT_MS);
       await live.refreshAfterRebuild();
-      setState({ kind: "done" });
+      notify.success(t("rebuild.done"), TOAST);
     } catch (error) {
-      const reason = error instanceof ApiError && error.code === "network_error" ? "connection"
-        : error instanceof ApiError && error.code === "forbidden" ? "permission" : "rebuild";
-      setState({ kind: "failed", reason });
+      if (error instanceof ApiError && error.code === "forbidden") notify.error(t("rebuild.permission"), TOAST);
+      else notify.error(t(error instanceof ApiError && error.code === "network_error" ? "rebuild.connection" : "rebuild.failed"),
+        { ...TOAST, action: { label: t("rebuild.retry"), run: () => void rebuild() } });
     } finally {
-      running.current = false;
+      busy.current = false;
+      setRunning(false);
     }
   }
 
-  return {
-    rebuild, running: state.kind === "running",
-    action: state.kind === "failed" && state.reason !== "permission" ? t("rebuild.retry") : t("rebuild.action"),
-    said: state.kind === "running" ? t("rebuild.running")
-      : state.kind === "done" ? t("rebuild.done")
-      : state.kind === "failed" ? state.reason === "connection" ? t("rebuild.connection")
-        : state.reason === "permission" ? t("rebuild.permission") : t("rebuild.failed") : null,
-  };
+  return { rebuild, running };
 }

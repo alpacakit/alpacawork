@@ -3,6 +3,7 @@ import { Popover as PopoverPrimitive, Slot } from "radix-ui";
 import { cn } from "@/lib/utils";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { useCloseOnPhoneBack } from "@/lib/close-on-back";
+import { openerChain, rememberOpener } from "@/lib/focus-return";
 import { useLeaveMotion } from "@/lib/leave-motion";
 import { useComposedRefs } from "radix-ui/internal";
 import { useSurfaceDocument } from "@/lib/surface";
@@ -105,7 +106,13 @@ function PopoverContent({
   // Opened in the coordinator's own window, it opens there.
   const page = useSurfaceDocument().body;
   const leaving = useLeaveMotion("popover");
-  const isolated = useIsolatedSurface(useComposedRefs(ref, leaving.ref), onClick);
+  // What a row of it opens gives the focus back to what opened the popover, as the popover has gone by then.
+  const source = React.useContext(AnchorSource);
+  const remember = React.useCallback((node: HTMLElement | null) => {
+    const from = source?.current?.();
+    if (from && "ownerDocument" in from) rememberOpener(node, openerChain(from as Element));
+  }, [source]);
+  const isolated = useIsolatedSurface(useComposedRefs(ref, leaving.ref, remember), onClick);
   return (
     <>
       {scrim && (

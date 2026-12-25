@@ -57,9 +57,9 @@ function AnalysisBody({ place, mode }: Props) {
   const earlier = head ? stepChosen(span, head, -1) : null;
   const later = head ? stepChosen(span, head, 1) : null;
   const showSpan = (next: Span) => showFace({ span: next });
-  const { rebuild, running, action, said } = useAnalysisRebuild();
+  const { rebuild, running } = useAnalysisRebuild();
   const actions: Action[] = [
-    { key: "rebuild", icon: "reload", label: action, disabled: running, spins: running, run: () => void rebuild() },
+    { key: "rebuild", icon: "reload", label: t("rebuild.action"), disabled: running, spins: running, run: () => void rebuild() },
     { key: "share", icon: shareIcon(), label: t("card.make"), run: () => useViewStore.getState().showAnalysis({ ...place, card: cardSpanOf(span) }) },
   ];
   const tabProps = { project, span, filters, root, ...OPEN };
@@ -81,7 +81,6 @@ function AnalysisBody({ place, mode }: Props) {
             <StepButton direction="right" next={later} step={showSpan} />
             <ActionMenu actions={actions} />
           </div>
-          <span role="status" className="min-w-0 text-sm text-muted empty:hidden @max-[36rem]/analysis:order-last @max-[36rem]/analysis:w-full">{said}</span>
           <div className="flex min-w-0 flex-wrap items-center gap-2 @max-[36rem]/analysis:hidden">
             {actions.map(({ key, label, disabled, run, ...icon }) => <Button key={key} variant="outline" disabled={disabled} onClick={run}><ActionIcon {...icon} />{label}</Button>)}
           </div>
