@@ -64,10 +64,11 @@ export function readRunGitQueue(
       .all(since, JSON.stringify(hintIds.map(runNumber))) as RunGitCandidate[]
     : [];
   // Limit the candidate rows before checking eligibility. A pass walks even a large pre-history DB a page at a time.
+  // The stored state column follows the prompt and result, so reading it would also read both for every Run walked.
   const page = scanBefore === null
     ? []
     : db.prepare(`WITH page AS MATERIALIZED (
-        SELECT r.id, r.record, r.state, o.snapshot AS observedSnapshot
+        SELECT r.id, r.record, json_extract(r.record,'$.state') AS state, o.snapshot AS observedSnapshot
         FROM runs r LEFT JOIN run_git_observations o ON o.run_id = r.id
         WHERE r.id < ? ORDER BY r.id DESC LIMIT ?
       ) SELECT ${runFields}, observedSnapshot, (${runGitEligible}) AS eligible FROM page ORDER BY id DESC`)

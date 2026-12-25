@@ -692,15 +692,17 @@ export function useReadError(key: QueryKey): unknown {
 }
 /**
  * What the History held for a Task says of its figures on its newest page: the versions they are read
- * again for (`held`: such a page is held and current). Only what is held: it starts no read of History. `history`:
- * the version History must come from to be current, which moves with every record of the Task, held or not.
+ * again for (`held`: such a page is held, and is current or its own reader is keeping it so, in which case it stands
+ * until the newer one arrives). Only what is held: it starts no read of History. `history`: the version History must
+ * come from to be current, which moves with every record of the Task, held or not.
  */
 export function useHeldHistoryMarks(root: string, id: string) {
   const client = useQueryClient();
   return useCacheSnapshot(() => {
-    const key = resources.history(root, id).queryKey, index = readIndex(client);
-    const heldData = readQuery(client, key)?.state.data as { pages?: { figures?: { self: string; subtree: string } }[] } | undefined;
-    const data = readState(client, key).assessment.state === "current" ? heldData : undefined;
+    const key = resources.history(root, id).queryKey, index = readIndex(client), query = readQuery(client, key);
+    const heldData = query?.state.data as { pages?: { figures?: { self: string; subtree: string } }[] } | undefined;
+    const followed = !!query?.isActive() && query.state.status !== "error";
+    const data = followed || readState(client, key).assessment.state === "current" ? heldData : undefined;
     const first = data?.pages?.[0];
     const lastFigures = heldData?.pages?.[0]?.figures;
     const hasChildren = lastFigures ? lastFigures.self !== lastFigures.subtree : undefined;

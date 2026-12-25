@@ -10,7 +10,7 @@ import { Hono } from 'hono';
 import { compress } from 'hono/compress';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { errorBody, failure } from '@alpacawork/core';
-import { ControlStore, markControlFileSound } from '@alpacawork/db';
+import { ControlStore, lendControlConnections, markControlFileSound } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import type { Caller } from '../control/authorize.js';
 import { resolveCaller, resolvingMayImport } from '../control/credentials.js';
@@ -20,6 +20,7 @@ import type { ReadThreadData } from './read-thread.js';
 
 const { root, port, publicHost, backendPort, soundFile, answers } = workerData as ReadThreadData;
 if (soundFile) markControlFileSound(soundFile);
+const stopLending = lendControlConnections(root);
 
 const commands = new Map<string, (query: Record<string, string[]>) => Record<string, unknown> | null>();
 const eligible = [...serverCommands.values()].filter(command => command.implementation.readThread);
@@ -172,6 +173,6 @@ parentPort!.on('message', (message: 'stop' | 'finish') => {
     void Promise.all([...undecided].map(handOver => handOver())).then(() => parentPort!.postMessage({ stopped: true }));
     return;
   }
-  const done = () => parentPort!.postMessage({ finished: true });
+  const done = () => { stopLending(); parentPort!.postMessage({ finished: true }); };
   if (answering === 0) done(); else finished = done;
 });

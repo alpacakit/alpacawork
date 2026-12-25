@@ -186,6 +186,18 @@ test('settings, files, activity and the coordinator reach what they name, and no
   assert.deepEqual([...coordinator.tasks.keys()], ['T4']);
 });
 
+test("a write to a Task compared with its frozen summary moves its files read only when its folder's version moved", () => {
+  const before = world().map(item => item.task.id === 'T5' ? { ...item, fileVersion: 'first' as never } : item);
+  const was = before.find(item => item.task.id === 'T5')!;
+  const frozen = { summary: records(before).summary('T5')!, logLength: was.task.meta.log.length, responsible: null, reset: null };
+  const noted = withTask(before, 'T5', { log: [...was.task.meta.log, entry('L5-note', 5)] });
+  const written = (after: TaskBundle[]) => affected({ keys: [{ kind: 'task', id: 'T5' }], before: records(before), after: records(after),
+    owners: new Set(['T5']) }, undefined, id => id === 'T5' ? frozen : undefined);
+  has(written(noted), 'T5', 'view', 'history');
+  lacks(written(noted), 'T5', 'files');
+  has(written(noted.map(item => item.task.id === 'T5' ? { ...item, fileVersion: 'second' as never } : item)), 'T5', 'files');
+});
+
 test('a question closed on its asker reaches the Task its return waits at', () => {
   const ask = entry('L5-ask', 3, { kind: 'asked', title: 'Which?', askedTo: 'T3', decide: [], actor: { kind: 'placement', placementId: 'PL5' } });
   const base = world();

@@ -2,8 +2,10 @@ import { test } from 'node:test';
 import { changeFixture } from './helpers/change-fixture.ts';
 import assert from 'node:assert/strict';
 import {
-  ChangeLog, ControlStore, controlWriteMark, currentControlConnection, keepControlChanges, openServerWriter, recordSequence, serverWriter, touch, type ChangeSeq,
+  assertControlQuiescent, ChangeLog, ControlStore, controlDatabasePath, controlWriteMark, currentControlConnection, holdControlWriter, keepControlChanges,
+  openControlDatabase, openServerWriter, recordSequence, serverWriter, touch, type ChangeSeq,
 } from '@alpacawork/db';
+import { renameSync, rmSync } from 'node:fs';
 import { RunStore } from '@alpacawork/runs';
 import { DatabaseSync } from 'node:sqlite';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
@@ -410,4 +412,41 @@ test('borrowed control connections stay inside open transactions and do not leak
   assert.deepEqual(fromListener, { seen: undefined, error: null });
   assert.deepEqual(afterCommit, { seen: undefined, error: null });
   assert.deepEqual(afterRollback, { seen: undefined, error: null });
+});
+
+test('a serving process lends a closed connection again, never one still reading or one on a replaced file, and closes all on stop', t => {
+  const { root, after } = changeFixture(t), stop = openServerWriter(root);
+  after(stop);
+  const open = (readOnly = true) => openControlDatabase(root, { busyTimeoutMs: 1000 }, readOnly);
+  const title = (db: DatabaseSync) => db.prepare("SELECT title FROM tasks WHERE external_id='P1'").get()!.title;
+  const first = open(); first.close();
+  const again = open();
+  assert.equal(again, first);
+  again.prepare('SELECT external_id FROM tasks').iterate().next();
+  again.close();
+  assert.equal(again.isOpen, false, 'an unfinished cursor keeps a read point');
+  const inside = open(); inside.exec('BEGIN'); inside.close();
+  assert.equal(inside.isOpen, false, 'so does a transaction');
+
+  const kept = open(); kept.close();
+  const file = controlDatabasePath(root), copy = `${file}.copy`;
+  const source = new DatabaseSync(file);
+  source.prepare('VACUUM INTO ?').run(copy);
+  source.close();
+  const restored = new DatabaseSync(copy);
+  restored.exec("UPDATE tasks SET title='Restored' WHERE external_id='P1'");
+  restored.close();
+  for (const suffix of ['-wal', '-shm']) rmSync(file + suffix, { force: true });
+  renameSync(copy, file);
+  const current = open();
+  assert.equal(title(current), 'Restored');
+  assert.equal(kept.isOpen, false);
+
+  const lent = open(false), idle = open(false); idle.close();
+  stop();
+  assert.equal(current.isOpen, true, 'a borrower keeps its connection until it closes it');
+  current.close(); lent.close();
+  assert.deepEqual([current.isOpen, lent.isOpen, idle.isOpen], [false, false, false]);
+  const release = holdControlWriter(root);
+  try { assertControlQuiescent(root); } finally { release(); }
 });
