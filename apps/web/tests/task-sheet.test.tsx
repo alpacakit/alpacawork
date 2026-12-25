@@ -137,9 +137,47 @@ test("a sheet slid away whose unsaved changes are asked about first comes back t
   // Closing takes long enough to hold back frames, so the fall is started first.
   expect(vi.mocked(frame.animate).mock.lastCall![0]).toContainEqual({ transform: "translateY(calc(100% + 0px))" });
   expect(onClose).not.toHaveBeenCalled();
-  await act(() => vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce()));
+  // A press that comes before the frame finds the sheet already closing, so what it opens is not closed with it.
+  act(() => { document.body.dispatchEvent(pointer("pointerdown", 100, 600)); });
+  expect(onClose).toHaveBeenCalledOnce();
+  await act(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(onClose).toHaveBeenCalledOnce();
   expect(frame.style.height).toBe("610px");
   expect(frame.style.transform).toBe("");
+});
+
+test("a sheet slid away goes on falling from where the screen has it: the picture left behind takes the fall's start", async () => {
+  vi.stubGlobal("innerHeight", 915); setSheetShare(2 / 3);
+  const made: { frames: Keyframe[]; startTime: number | null }[] = [];
+  const native = Object.getOwnPropertyDescriptor(Element.prototype, "animate");
+  Object.defineProperty(Element.prototype, "animate", { configurable: true, writable: true, value: (frames: Keyframe[]) => {
+    // Only the fall on the live sheet has been on the screen; a cancelled animation forgets when it started.
+    const animation = { frames, startTime: made.length ? null : 40, finished: new Promise(() => {}), cancel() { animation.startTime = null; } };
+    made.push(animation);
+    return animation;
+  } });
+  const closed = vi.fn();
+  const Closing = () => {
+    const [open, setOpen] = useState(true);
+    return open ? <Moving onClose={() => { closed(); setOpen(false); }} /> : null;
+  };
+  try {
+    render(<Closing />);
+    const frame = control.frame.current!; frame.getAnimations = () => [];
+    vi.spyOn(frame, "getBoundingClientRect").mockImplementation(() => ({ top: 915 - Number.parseFloat(frame.style.height) }) as DOMRect);
+    act(() => {
+      pressGrip(frame, 310, 100);
+      window.dispatchEvent(pointer("pointermove", 900, 300));
+      window.dispatchEvent(pointer("pointerup", 900, 500));
+    });
+    await act(() => vi.waitFor(() => expect(closed).toHaveBeenCalledOnce()));
+    expect(made).toHaveLength(2);
+    expect(made[1]!.frames).toEqual(made[0]!.frames);
+    expect(made[1]!.startTime).toBe(40);
+  } finally {
+    if (native) Object.defineProperty(Element.prototype, "animate", native);
+    else delete (Element.prototype as { animate?: unknown }).animate;
+  }
 });
 
 const keptRaw = (raw: string | null) => {

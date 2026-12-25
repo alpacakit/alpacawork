@@ -97,22 +97,26 @@ function departure(el: HTMLElement, speed?: number) {
 
 /**
  * Starts a sheet let go to be closed on its way at once, on the live sheet: closing it takes long enough to hold back
- * the frames a picture of it (`leaveSheet`, which goes on from here) would start in. Null where nothing is moved.
+ * the frames a picture of it (`leaveSheet`, which takes this fall over) would start in. Null where nothing is moved.
  */
-export function fallSheet(el: HTMLElement, speed?: number): Animation | null {
+export function fallSheet(el: HTMLElement, speed?: number) {
   if (typeof el.animate !== 'function' || document.hidden || reducedMotion()) return null;
-  const { frames, timing } = departure(el, speed);
-  return el.animate(frames, timing);
+  const way = departure(el, speed);
+  return { ...way, motion: el.animate(way.frames, way.timing) };
 }
 
 /**
  * The live sheet closes immediately; an inert copy completes the same departure for both surfaces. `unname` takes from
  * the copy what makes the surfaces it carries findable.
  */
-export function leaveSheet(el: HTMLElement, speed?: number, unname?: (copy: HTMLElement) => void) {
+export function leaveSheet(el: HTMLElement, speed?: number, unname?: (copy: HTMLElement) => void,
+  fall?: ReturnType<typeof fallSheet>) {
   if (!el.isConnected || typeof el.animate !== 'function' || document.hidden) return;
+  // A fall already on the screen goes on from the same start: the live sheet's place read now is as old as the last
+  // frame the page drew, while the screen has gone on moving it. One not shown yet, or called off since, has no start.
+  const start = fall?.motion.startTime ?? null;
   // Read the original and its motion tokens before appending the picture invalidates page style.
-  const { frames, timing } = departure(el, speed);
+  const { frames, timing } = start === null ? departure(el, speed) : fall!;
   const { copy: ghost, place, remove } = stillCopy(el);
   // These identify live surfaces, including in document-wide :has selectors. The copy is only their picture.
   ghost.removeAttribute('data-sheet');
@@ -123,6 +127,7 @@ export function leaveSheet(el: HTMLElement, speed?: number, unname?: (copy: HTML
   queueMicrotask(() => {
     place();
     const motion = ghost.animate(frames, timing);
+    if (start !== null) motion.startTime = start;
     void motion.finished.then(remove, remove);
   });
 }
