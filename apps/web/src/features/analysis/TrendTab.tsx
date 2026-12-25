@@ -180,7 +180,7 @@ function LeadFigures({ core, cost, open }: Pick<Props, "core" | "cost" | "open">
       value={<Value kind="percent" value={value.withoutCorrectionRate.value} big onOpen={value.withoutCorrectionRate.numerator ? choose("withoutCorrection") : undefined} />}
       note={`${value.withoutCorrectionRate.numerator}/${format("tasks", value.accepted)}`} />
     <Lead name={named("withoutChoiceOrCorrection")} compare={shares("withoutChoiceOrCorrection")}
-      value={<Value kind="percent" value={value.withoutChoiceOrCorrectionRate.value} big />}
+      value={<Value kind="percent" value={value.withoutChoiceOrCorrectionRate.value} big onOpen={value.withoutChoiceOrCorrectionRate.numerator ? choose("withoutChoiceOrCorrection") : undefined} />}
       note={`${value.withoutChoiceOrCorrectionRate.numerator}/${format("tasks", value.accepted)}`} />
     <Lead name={named("costMedian", t("trend.costMedian"))} compare={amounts("money", cost.daily.at(-1)?.rolling7, cost.weekBefore)}
       value={<Value kind="money" value={spent.median} big />} note={format("tasks", spent.accepted - spent.unpriced)} />

@@ -1,5 +1,6 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TextMark } from "@/components/ui/text-mark";
 import { HelpTip } from "@/components/ui/tip";
@@ -8,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { watchCut } from "@/lib/words-cut";
 import type { Head } from "./contract";
 import { format, type Kind } from "./format";
-import { MarkRoom, OPEN, OpenMark } from "./parts";
+import { LINE, MarkRoom, OpenMark, PRESS_ROW } from "./parts";
 import type { DrilldownSelection, ListPlace } from "./place";
 import { BarChart, ChartGroup, ChartMarks, DayAxis, LineChart, Parts, Row, lineTop, useLineLabel, useScale, type DayList, type LineScale, type RowSay, type SettingMarks } from "./rows";
 
@@ -39,8 +40,8 @@ export function CutText({ lines, className, children }: { lines: string; classNa
   useEffect(() => whole || !box.current ? undefined : watchCut(box.current, setCut), [whole]);
   return <>
     <p ref={box} dir="auto" className={cn("[overflow-wrap:anywhere]", !whole && lines, className)}>{children}</p>
-    {(cut || whole) && <button type="button" aria-expanded={whole} onClick={() => setWhole(!whole)}
-      className="touch-target-y rounded-control text-xs text-muted hover:text-ink hover:underline">{t(whole ? "coordinatorCard.messageShort" : "coordinatorCard.messageWhole")}</button>}
+    {(cut || whole) && <Button type="button" variant="quiet" size="note" className="-ms-2" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+      {t(whole ? "coordinatorCard.messageShort" : "coordinatorCard.messageWhole")}</Button>}
   </>;
 }
 
@@ -73,15 +74,15 @@ export const SubTitle = ({ className, children }: { className?: string; children
 /** A named number. A count that can open its tasks passes `open` even while it has none, so its row keeps one height. */
 export function Figure(props: { label: ReactNode; value: ReactNode; open?: () => void }) {
   const { label, value, open } = props;
-  const id = useId();
-  const number = "min-w-0 text-end font-medium tabular-nums [overflow-wrap:anywhere]";
-  const room = "min-h-7 pointer-coarse:min-h-9";
-  return <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_fit-content(60%)] items-baseline gap-x-1 py-0.5 text-sm">
-    <span id={id} className="min-w-0 text-muted [overflow-wrap:anywhere]">{label}</span>
-    {open ? <button type="button" onClick={open} aria-labelledby={`${id} ${id}-value`}
-      className={cn(OPEN, number, room, "grid grid-cols-[minmax(0,1fr)_auto]")}>
-      <span id={`${id}-value`} className="min-w-0 whitespace-normal">{value}</span><OpenMark />
-    </button> : <span className={cn(number, "pe-4", "open" in props && room)}>{value}</span>}
+  const cells = <>
+    <span className="min-w-0 text-muted [overflow-wrap:anywhere]">{label}</span>
+    <span className="min-w-0 text-end font-medium tabular-nums [overflow-wrap:anywhere]">{value}</span>
+    {open ? <OpenMark /> : <MarkRoom />}
+  </>;
+  // No wider than the eye goes across from a name to its number.
+  const row = cn("grid grid-cols-[minmax(0,1fr)_fit-content(60%)_auto] content-center items-baseline gap-x-1 py-0.5 text-sm", LINE);
+  return <span className="block min-w-0 max-w-lg">
+    {open ? <button type="button" onClick={open} className={cn(row, PRESS_ROW)}>{cells}</button> : <span className={row}>{cells}</span>}
   </span>;
 }
 
@@ -164,18 +165,16 @@ export function BarList({ items }: { items: { key: string; label: ReactNode; val
       <span className="h-2.5"><i style={{ width: `${value / most * 100}%` }} className="block h-full rounded-e-mark bg-turn" /></span>
       <span className="inline-flex items-baseline justify-end gap-0.5 text-end font-medium whitespace-nowrap tabular-nums">{text}{open ? <OpenMark /> : <MarkRoom />}</span>
     </>;
-    const row = "col-span-full grid min-h-8 grid-cols-subgrid items-center gap-x-3 pointer-coarse:min-h-9";
+    const row = cn("col-span-full grid grid-cols-subgrid items-center gap-x-3", LINE);
     return <li key={key} className="col-span-full grid grid-cols-subgrid">{open
-      ? <button type="button" onClick={open} className={cn(row, "hang group/open rounded-control text-start hover:bg-hover")}>{cells}</button>
+      ? <button type="button" onClick={open} className={cn(row, PRESS_ROW)}>{cells}</button>
       : <div className={row}>{cells}</div>}</li>;
   })}</ul>;
 }
 
-/** A way to another tab or screen, in words. */
-export function LinkButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return <button type="button" onClick={onClick} className={cn(OPEN, "mt-2 min-h-7 text-sm whitespace-normal text-muted hover:text-ink pointer-coarse:min-h-9")}>
-    <span className="text-start">{children}</span><OpenMark /></button>;
-}
+/** What leaves this tab for another one, or for another screen: a button that names where it goes. */
+export const LinkButton = ({ onClick, children }: { onClick: () => void; children: ReactNode }) =>
+  <Button type="button" variant="outline" size="small" onClick={onClick} className="mt-2 max-w-full text-start whitespace-normal">{children}</Button>;
 
 export function SectionSkeleton({ shape = "analysisSection" }: { shape?: "analysisSection" | "analysisRow" | "analysisOverview" | "analysisList" | "analysisRows" }) {
   const [began] = useState(() => performance.now());

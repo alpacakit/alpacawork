@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
 import { useViewStore } from "@/state/view-store";
 import { cn } from "@/lib/utils";
+import { OpenMark, PRESS } from "./parts";
 import { spanLabel } from "./format";
 import { useKept } from "./kept";
 import { analysisFindingRules, isAnalysisCause } from "@alpacawork/contract/analysis";
@@ -25,15 +26,15 @@ export function WorkBand({ work }: { work: Work[] }) {
   const rows = (items: readonly Work[]) => <ul>{items.map(item => <li key={item.id}>
     <button type="button" data-work-row={item.id}
       onClick={event => useViewStore.getState().openTask(item.id, { reader: true, returnTo: event.currentTarget })}
-      className="grid min-h-(--control) w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-inner px-2 text-start hover:bg-hover narrow:items-start narrow:py-1">
+      className={cn("grid min-h-(--control) w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-inner px-2 text-start narrow:items-start narrow:py-1", PRESS)}>
       <span className="text-muted">{item.id}</span>
       {/* One line on a computer (title, then what it is about); two under a finger, what it is about under the title. */}
       <span className="flex min-w-0 items-baseline gap-x-3 narrow:block">
         <span dir="auto" className="truncate narrow:block">{item.title}</span>
         <span className="flex-none truncate text-xs text-soft narrow:block">{subjectWords(item.analysisSubject, t)}</span>
       </span>
-      <span className={cn("text-xs whitespace-nowrap", item.userTurn ? "font-semibold text-turn" : "text-muted")}>
-        {item.userTurn ? t("work.yourTurn") : t(`state.${item.state}`)}</span>
+      <span className={cn("flex items-baseline gap-0.5 text-xs whitespace-nowrap", item.userTurn ? "font-semibold text-turn" : "text-muted")}>
+        {item.userTurn ? t("work.yourTurn") : t(`state.${item.state}`)}<OpenMark /></span>
     </button>
   </li>)}</ul>;
   return <section data-work-band="" data-fold-surface="" aria-label={t("work.title")} className="frame-box-2 frame-lined mb-6 border-line">

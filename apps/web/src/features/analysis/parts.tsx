@@ -31,12 +31,18 @@ export const rowName = (row: { label: string; model?: { name: string } | Analysi
 export const Square = ({ className }: { className: string }) =>
   <i aria-hidden className={cn("me-1.5 inline-block size-2 flex-none rounded-mark", className)} />;
 
+/** How whatever is pressed on the analysis answers, as the app's rows do: a ground under the pointer, a deeper one while pressed. */
+export const PRESS = "transition-[background-color,color] duration-(--motion-fast) ease-out hover:bg-hover active:bg-press active:transition-none";
+/** The height of a line among names and numbers, pressed or not, so the lines of a list keep one rhythm. */
+export const LINE = "min-h-7 pointer-coarse:min-h-9";
 /**
- * Whatever opens tasks says so with one mark everywhere (the lead numbers, a row's numbers, a day's legend, the tables):
- * a › after it, at rest too, as a finger has no pointing to find it by. Pointed at or reached with the keys, it
- * stands on a ground and is underlined.
+ * A line that is pressed as a whole, its name as much as its number, to its very ends: its ground reaches --hang past its
+ * words. What it opens is said by the mark at its end: › goes on to something else (beside the page, or over it on a
+ * phone), ⌄ opens in its place.
  */
-export const OPEN = "group/open inline-flex items-baseline gap-0.5 whitespace-nowrap rounded-control -mx-1 px-1 decoration-ink underline-offset-4 hover:bg-hover hover:underline focus-visible:underline active:translate-y-px";
+export const PRESS_ROW = `hang group/open rounded-control text-start ${PRESS}`;
+/** A number that opens its tasks where it stands apart from a line (a lead number, a table's cell): the same answer, › after it. */
+export const OPEN = "group/open inline-flex items-baseline gap-0.5 whitespace-nowrap rounded-control -mx-1 px-1 " + PRESS;
 /**
  * The › of what opens tasks: muted at rest, in ink while pointed at (`OPEN`'s group), centred on the capitals of the
  * number before it (TextMark); `type` is that number's size where it is not the line's own.
@@ -58,7 +64,7 @@ export function Value({ kind, value, big, small, onOpen }: { kind: Kind; value: 
   const written = value === null ? { value: "—", unit: "" } : parts(kind, value);
   const type = big ? "text-figure narrow:text-figure-compact" : small ? "text-base" : "text-xl";
   const body = <>
-    <b className={cn("font-semibold tabular-nums decoration-ink underline-offset-4 group-hover/open:underline group-focus-visible/open:underline", type)}>{written.value}</b>
+    <b className={cn("font-semibold tabular-nums", type)}>{written.value}</b>
     {written.unit && <span className="text-base text-muted">{written.unit}</span>}
   </>;
   // One that could open tasks but has none (0) keeps the room of the mark, so a column of numbers stays one column.

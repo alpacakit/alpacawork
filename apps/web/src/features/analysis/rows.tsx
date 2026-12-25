@@ -11,7 +11,7 @@ import { subscribeStep } from "@/state/history-step";
 import { daysBetween, dayLabel, format, splitFigure, inUnit, monthLabel, numberText, spanLabel, ticks, unitOf, weekday } from "./format";
 import { axisLabels } from "./charts";
 import { useWidthBucket } from "@/lib/element-width";
-import { MarkRoom, OpenMark, tip, tipAround } from "./parts";
+import { LINE, MarkRoom, OpenMark, PRESS, PRESS_ROW, tip, tipAround } from "./parts";
 import { ANALYSIS_GRID, ANALYSIS_GRID_BODY, ANALYSIS_LEADS, ANALYSIS_ROW } from "@/components/ui/skeleton";
 import { Icon } from "@/components/ui/icon";
 import { TextMark } from "@/components/ui/text-mark";
@@ -75,7 +75,7 @@ const linesOf = <T,>(lines: Lines<T> | undefined): T[] => Array.isArray(lines) ?
  * room), so the numbers stand in one column down the rows and do not move when a day is pointed at.
  */
 export function Parts({ items = [], line }: { items?: PartItem[]; line?: Lines<LegendLine> }) {
-  const row = "col-span-3 grid grid-cols-subgrid items-baseline";
+  const row = "col-span-3 grid grid-cols-subgrid content-center items-baseline";
   // Where the column is too narrow for a name beside its numbers (under 13rem: a window under about 900px), each name
   // takes a line of its own and its numbers stand under it, in the same two columns.
   const name = "flex min-w-0 items-baseline text-muted [overflow-wrap:anywhere] [word-break:auto-phrase] @max-[13rem]:col-span-3";
@@ -95,9 +95,9 @@ export function Parts({ items = [], line }: { items?: PartItem[]; line?: Lines<L
         </>;
         // A part that opens its tasks: the whole line takes the press and the keys, as one way in.
         return item.onOpen ? <button key={item.name} type="button" data-part-index={item.index} onClick={item.onOpen}
-          className={cn(row, "group/open -mx-2 rounded-control px-2 text-start hover:bg-hover focus-visible:bg-hover active:translate-y-px pointer-coarse:min-h-9")}>{cells}</button>
+          className={cn(row, PRESS_ROW, LINE)}>{cells}</button>
           // A part that can open keeps the pressed line's height while it counts none, so a change of span moves nothing below.
-          : <div key={item.name} className={cn(row, "onOpen" in item && "pointer-coarse:min-h-9")}>{cells}</div>;
+          : <div key={item.name} className={cn(row, "onOpen" in item && LINE)}>{cells}</div>;
       })}
       {linesOf(line).map((item, index) => <Fragment key={item.name}>
         <div className={cn(row, index === 0 && items.length > 0 && "mt-2")}>
@@ -619,11 +619,11 @@ function DayWindow({ day, date, say, room, at, box, onList, onPart, onStep, firs
       {parts.map(part => {
         const cells = <>
           <span className="flex items-baseline whitespace-nowrap text-muted">{part.color && <TextMark className="me-2"><i className={cn("inline-block size-2 rounded-mark", part.color)} /></TextMark>}{part.name}</span>
-          <span className="text-end font-semibold whitespace-nowrap text-ink tabular-nums decoration-ink underline-offset-4 group-hover/open:underline">{part.value}</span>
+          <span className="text-end font-semibold whitespace-nowrap text-ink tabular-nums">{part.value}</span>
           <span className="flex items-baseline justify-end gap-0.5 text-xs whitespace-nowrap text-soft tabular-nums">{part.share ?? ""}{part.list && <OpenMark />}</span>
         </>;
         const row = "group/open col-span-3 grid grid-cols-subgrid items-center rounded-control px-2 py-1";
-        return part.list ? <button key={part.name} type="button" data-part-index={parts.indexOf(part)} onClick={() => onPart(part.list!)} className={cn(row, "text-start hover:bg-hover")}>{cells}</button>
+        return part.list ? <button key={part.name} type="button" data-part-index={parts.indexOf(part)} onClick={() => onPart(part.list!)} className={cn(row, "text-start", PRESS)}>{cells}</button>
           : <div key={part.name} className={row}>{cells}</div>;
       })}
     </div>}
@@ -656,7 +656,7 @@ function DayLegend({ say, at, day, onList, still }: { say: RowSay; at: number; d
   /** Laid in the flow (the room a row keeps), not over the left. */
   still?: boolean }) {
   // A day's numbers as the span's are written (Parts adds the › of what opens tasks).
-  const figure = (value: string) => <b className="font-semibold tabular-nums decoration-ink underline-offset-4 group-hover/open:underline group-focus-visible/open:underline">{value}</b>;
+  const figure = (value: string) => <b className="font-semibold tabular-nums">{value}</b>;
   return <div data-day-legend={still ? undefined : ""} className={cn(!still && "absolute inset-x-0 top-0")}>
     {/* One line, so the legend keeps to the row's room at a narrow width (the row's name is read out in full). */}
     <div title={`${day} ${say.name}`} className="mb-1 truncate text-base text-muted"><b className="me-2 font-semibold text-ink">{day}</b>{say.name}</div>
@@ -759,7 +759,7 @@ function MarkStrip() {
       return group.narrow ? <span key={bin.from} data-mark={bin.from} className={look}>{mark}</span>
         : <button key={bin.from} type="button" data-mark={bin.from} {...tip(t("change.openDay", { day: spanLabel(bin.from, bin.to) }))}
           onMouseEnter={() => group.point(at, 0)} onMouseLeave={() => group.point(null)} onClick={() => openHarnessChanges(bin.from)}
-          className={cn(look, "relative z-2 rounded-mark hover:bg-hover")}>{mark}</button>;
+          className={cn(look, "relative z-2 rounded-control", PRESS)}>{mark}</button>;
     })}
   </div>;
 }

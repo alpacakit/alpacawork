@@ -2,14 +2,13 @@ import type { AnalysisCostTag, AnalysisQualityTag } from "@alpacawork/contract/a
 import { useId, useRef, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
-import { Icon } from "@/components/ui/icon";
 import { Tag } from "@/components/ui/tag";
 import { TextMark } from "@/components/ui/text-mark";
 import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
 import { decimalText, format } from "./format";
 import { KeptIn, useKept } from "./kept";
-import { ModelName, tip } from "./parts";
+import { ModelName, OpenMark, PRESS, PRESS_ROW, tip } from "./parts";
 import { TaskLink } from "./DetailRows";
 import type { CompareView, CompareWork } from "./contract";
 import { BlockTitle } from "./OverviewParts";
@@ -89,7 +88,7 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
       <span role="columnheader" className={cn(nameRoom, "min-h-7 content-center pointer-coarse:min-h-9", !inline && "@max-[50rem]/analysis:sr-only")}>{heading}</span>
       {columns.map(column => <span key={column.key} role="columnheader" aria-sort={sort.key !== column.key ? undefined : sort.down ? "descending" : "ascending"} className="min-h-7 content-center text-end pointer-coarse:min-h-9">
         {column.sort ? <button type="button" onClick={() => press(column.key)}
-          className={cn("min-h-7 rounded-control text-end [word-break:auto-phrase] hover:text-ink pointer-coarse:min-h-9", sort.key === column.key && "font-semibold text-ink")}>
+          className={cn("-mx-1.5 min-h-7 w-[calc(100%+--spacing(3))] rounded-control px-1.5 text-end [word-break:auto-phrase] hover:text-ink pointer-coarse:min-h-9", PRESS, sort.key === column.key && "font-semibold text-ink")}>
           {column.label}{sort.key === column.key && <span aria-hidden>{sort.down ? "\u00a0↓" : "\u00a0↑"}</span>}</button> : column.label}
       </span>)}
     </div>
@@ -101,12 +100,12 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
           {note && <span className="block text-xs text-soft">{note(row)}</span>}
         </span>
         {columns.map(column => <span key={column.key} role="cell" className="text-end tabular-nums">{column.cell(row)}</span>)}
-        {marked && <span aria-hidden className={cn("text-end", !inline && NAME_LINE)}>{detail ? <TextMark><DisclosureChevron open={opened} /></TextMark> : <TextMark className="text-muted"><Icon name="right" className="size-3.5" /></TextMark>}</span>}
+        {marked && <span aria-hidden className={cn("text-end", !inline && NAME_LINE)}>{detail ? <TextMark><DisclosureChevron open={opened} /></TextMark> : <OpenMark />}</span>}
       </>;
       const look = cn(grid, "items-baseline gap-y-1 py-2 text-start", faint?.(row) && "text-soft");
       return <div key={key} role="rowgroup" className="border-b border-line">
         {act ? <button type="button" role="row" data-compare-row={key} aria-expanded={detail ? opened : undefined} aria-controls={detail ? `${id}-${key}` : undefined}
-          onClick={act} className={cn(look, "focus-inset -mx-1 w-[calc(100%+--spacing(2))] rounded-control px-1 hover:bg-hover narrow:min-h-11")}>{cells}</button> : <div role="row" className={look}>{cells}</div>}
+          onClick={act} className={cn(look, "focus-inset narrow:min-h-11", PRESS_ROW)}>{cells}</button> : <div role="row" className={look}>{cells}</div>}
         {detail && <DisclosureBody id={`${id}-${key}`} open={opened} release swap=""><div className="relative z-2 border-s-2 border-line bg-surface ps-3 pb-3"><KeptIn name={key}>{detail(row)}</KeptIn></div></DisclosureBody>}
       </div>;
     })}
