@@ -95,6 +95,8 @@ test(`right: a review's swipe writes a direct approval, and the card and state c
   let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; });
   const sent: Record<string, any>[] = [];
   await page.route(url => url.pathname === decide, async route => { sent.push(route.request().postDataJSON()); await gate; await route.continue(); });
+  // Clear before any pull, or the first frame of one would ease down from a full blur.
+  await expect(page.locator('[data-swipe-veil]')).toHaveCSS('opacity', '0');
   try {
     await pay(page, 'right');
     await expect.poll(() => sent.length).toBe(1);

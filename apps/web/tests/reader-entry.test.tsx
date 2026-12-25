@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import { Reader } from "../src/features/reader/Reader";
@@ -6,6 +6,7 @@ import { DeskReaderTab } from "../src/features/inbox/DeskReaderTab";
 import { useDraftStore } from "../src/features/forms/draft-store";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
+import { useOpeningWait } from "../src/data/read-scheduler";
 import { TestWorkspace, at, decideItem, dto, fieldList, questionFixture, screenData, taskFixture, tree, userBall } from "./fixtures";
 import { useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
@@ -35,6 +36,15 @@ test("History keeps its reading surface on an unplaced task; person and placemen
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("tablist")).toBeNull();
   expect(screen.queryByRole("button", { name: "Assign agents" })).toBeNull();
+});
+
+test("while what is held of the task is being read again, its placeholder stands from the first frame", () => {
+  onTestFinished(() => useOpeningWait.setState({ task: null, stale: false }));
+  useOpeningWait.setState({ task: "T1", stale: true });
+  open();
+  const placeholder = document.querySelector('[data-skeleton="reports"]')!;
+  expect(placeholder.classList.contains("animate-placeholder")).toBe(false);
+  expect(document.querySelector("[data-report-feed]")).toBeNull();
 });
 
 test("a pending question opens the phone reader at full height even when the placement is blocked", async () => {

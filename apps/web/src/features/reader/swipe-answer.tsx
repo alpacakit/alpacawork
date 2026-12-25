@@ -116,7 +116,11 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
     let settling: { animation: Animation; path: number[] } | null = null;
     // The stamp of a card let go without answering, fading as the card comes back.
     let fading: Animation[] = [];
-    const hide = () => { for (const each of fading) each.cancel(); fading = []; delete mark.dataset.swipe; delete mark.dataset.armed; };
+    // The next gesture's veil comes in from clear, not from where this one was left.
+    const hide = () => {
+      for (const each of fading) each.cancel(); fading = [];
+      delete mark.dataset.swipe; delete mark.dataset.armed; veil?.style.removeProperty("opacity");
+    };
     /** How far the finger has gone the way it took the card, 0..1 of the way to the line; back past its start is none. */
     const way = () => Math.min(1, Math.max(0, (action?.kind === "hold" ? -dx : dx) / line));
     /** The stamp as drawn so far, over the card it dims. It stays in the middle of the screen. */
@@ -162,7 +166,7 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
     };
     /** Let go: the card springs back into place from where it is drawn, moving at `speed` (px/ms) as it starts. */
     const back = (speed = 0) => {
-      const x = drawn, side = mark.dataset.swipe;
+      const x = drawn, side = mark.dataset.swipe, shade = veil?.style.opacity ?? "";
       reset(); drawn = 0;
       if (Math.abs(x) < 0.5 || reducedMotion() || typeof aside.animate !== "function") return putNextAway();
       const path = settle(x, speed);
@@ -170,6 +174,7 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
       settling = { animation, path };
       if (side) {
         mark.dataset.swipe = side;
+        if (veil) veil.style.opacity = shade;
         const fade = mark.animate([{ opacity: 1 }, { opacity: 0 }], { duration: duration("fast"), easing: easing("out"), fill: "forwards" });
         fading = [fade, ...veil ? [veil.animate(path.map(each => ({ transform: carried(each) })), { duration: settleTime(path), easing: "linear" })] : []];
         void fade.finished.then(hide, () => {});
@@ -288,11 +293,11 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
  * the side in `data-swipe`; `data-armed` once it is whole: styles/parts.css). Its box keeps the card's borders, unseen, so the
  * stamp stands where the leaving card's does. The veil goes with the card and takes it out of focus under the stamp.
  */
-function SwipeStamp({ box, stamp, right, left }: { right: StampMark | null; left: StampMark | null; box: string; stamp: RefObject<HTMLDivElement | null> }) {
+export function SwipeStamp({ box, stamp, right, left }: { right: StampMark | null; left: StampMark | null; box: string; stamp: RefObject<HTMLDivElement | null> }) {
   return (
     <div ref={stamp} aria-hidden="true" data-swipe-stamp
       className={cn(box, "group/swipe pointer-events-none invisible border-transparent bg-transparent shadow-none data-swipe:visible")}>
-      <div data-swipe-veil className={cn("absolute inset-0", OUT_OF_FOCUS)} />
+      <div data-swipe-veil className={cn("absolute inset-0 opacity-0", OUT_OF_FOCUS)} />
       {([["right", right], ["left", left]] as const).map(([side, action]) => action && (
         <div key={side} data-swipe-side={side} data-swipe-mark={action.kind}
           className={cn(stampPlace, "hidden", side === "right" ? "group-data-[swipe=right]/swipe:block" : "group-data-[swipe=left]/swipe:block")}>

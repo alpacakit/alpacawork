@@ -16,6 +16,11 @@ const boxes = new Map<HTMLElement, (cut: boolean) => void>();
 vi.mock("../src/lib/words-cut", () => ({ watchCut: (box: HTMLElement, tell: (cut: boolean) => void) => {
   boxes.set(box, tell); tell(!(globalThis as Fit).wordsFit?.(box)); return () => { boxes.delete(box); }; } }));
 
+// What is held is swept at an idle moment (lib/later.ts). jsdom has none, and the timer taken instead could leave a
+// sweep waiting while a test fakes the clock: here the idle moment comes as soon as the work at hand is done.
+vi.mock("../src/lib/later", async (original) => ({ ...await original<typeof import("../src/lib/later")>(),
+  whenIdle: (work: () => void) => queueMicrotask(work) }));
+
 if (typeof window !== "undefined") {
   window.matchMedia = ((query: string) => ({ matches: false, media: query, onchange: null,
     addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false,
