@@ -614,6 +614,7 @@
       "automation_hook_signal_only": "受け取るアドレスを作れるのは、外からの通知で始まる自動化だけです。",
       "automation_signing_key_invalid": "whsec_ で始まる正しい署名キーを入力してください。",
       "change_group_does_not_exist": "このグループはもうありません。",
+      "change_group_place_not_watched": "この場所は見張れません。特定のフォルダかファイルを足してください。",
       "change_history_entry_does_not_exist": "この変更は履歴にありません。",
       "restore_plan_changed": "戻す内容を選んでいる間に設定が変わりました。戻す内容をもう一度確かめてください。",
       "check_does_not_exist": "この確認項目はありません。",

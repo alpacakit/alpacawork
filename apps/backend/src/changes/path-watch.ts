@@ -2,10 +2,10 @@
  * Watches one path, whatever stands there: a folder with everything below it, one file, or nothing yet. A folder that
  * appears, is replaced or goes away is followed through its nearest existing parent.
  */
-import { lstatSync, watch, type FSWatcher } from 'node:fs';
+import { watch, type FSWatcher } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { WorkspaceWatch } from '../receiver/workspace-watch.js';
-import { PLACE_FOLDERS, skippedFolder } from './places.js';
+import { entryAt, PLACE_FOLDERS, skippedFolder } from './places.js';
 
 /** Folders all places may spend together; a place that finds none left is read at the next sweep instead. */
 export type FolderBudget = { left: number };
@@ -26,7 +26,7 @@ export class PathWatch {
     if (this.closed) return;
     this.parent?.close(); this.parent = null;
     let at = this.path, name: string;
-    do { name = basename(at); at = dirname(at); } while (dirname(at) !== at && !lstatSync(at, { throwIfNoEntry: false })?.isDirectory());
+    do { name = basename(at); at = dirname(at); } while (dirname(at) !== at && !entryAt(at)?.isDirectory());
     const nearest = at === dirname(this.path);
     try {
       this.parent = watch(at, { recursive: false }, (_event, file) => {
@@ -47,7 +47,7 @@ export class PathWatch {
 
   /** Looks at what stands at the path now, and watches below it when it is a folder. */
   private standing(first = false): void {
-    const stat = lstatSync(this.path, { bigint: true, throwIfNoEntry: false });
+    const stat = entryAt(this.path, { bigint: true });
     const identity = stat?.isDirectory() ? `${stat.dev}:${stat.ino}` : null;
     if (identity !== this.identity) {
       void this.tree?.close();

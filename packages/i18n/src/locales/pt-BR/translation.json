@@ -614,6 +614,7 @@
       "automation_hook_signal_only": "Somente uma automação iniciada por um sinal pode ter um endereço de recebimento.",
       "automation_signing_key_invalid": "Informe uma chave de assinatura válida que comece com whsec_.",
       "change_group_does_not_exist": "Este grupo não existe mais.",
+      "change_group_place_not_watched": "Este local não pode ser monitorado. Adicione uma pasta ou um arquivo específico.",
       "change_history_entry_does_not_exist": "Esta alteração não está no histórico.",
       "restore_plan_changed": "As configurações mudaram enquanto você escolhia o que restaurar. Confira novamente o que será restaurado.",
       "check_does_not_exist": "Esta verificação não foi encontrada.",

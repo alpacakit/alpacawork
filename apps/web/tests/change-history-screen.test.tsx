@@ -65,7 +65,7 @@ const sampleEntries: HistoryEntry[] = [
     taskTitle: null,
     minor: false,
     workCopy: null,
-    files: null,
+    files: null, fileNames: [],
   },
   {
     seq: 104,
@@ -79,7 +79,7 @@ const sampleEntries: HistoryEntry[] = [
     taskTitle: null,
     minor: true,
     workCopy: null,
-    files: null,
+    files: null, fileNames: [],
   },
   {
     seq: 103,
@@ -93,7 +93,7 @@ const sampleEntries: HistoryEntry[] = [
     taskTitle: null,
     minor: true,
     workCopy: null,
-    files: null,
+    files: null, fileNames: [],
   },
   {
     seq: 102,
@@ -107,7 +107,7 @@ const sampleEntries: HistoryEntry[] = [
     taskTitle: null,
     minor: false,
     workCopy: null,
-    files: null,
+    files: null, fileNames: [],
   },
   ...Array.from({ length: 22 }, (_, index): HistoryEntry => ({
     seq: 90 - index,
@@ -128,7 +128,7 @@ const sampleEntries: HistoryEntry[] = [
     taskTitle: null,
     minor: false,
     workCopy: null,
-    files: null,
+    files: null, fileNames: [],
   })),
 ];
 
@@ -718,7 +718,7 @@ describe("ChangeHistoryFace screen behavior", () => {
           taskTitle: null,
           minor: false,
           workCopy: null,
-          files: null,
+          files: null, fileNames: [],
         },
       ];
       const gitWithRawUrl: HistoryDetail = {
@@ -989,12 +989,12 @@ describe("ChangeHistoryFace screen behavior", () => {
     const at = nowOffset(0, 0);
     const modelKey = { kind: "order" as const, project: "P1", coordinator: false, work: "W4", target: null };
     const customEntries: HistoryEntry[] = [
-      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null },
-      { seq: 202, at: at - 1000, target: { kind: "policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null },
-      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null },
-      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null },
-      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null },
-      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null },
+      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [] },
+      { seq: 202, at: at - 1000, target: { kind: "policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [] },
+      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [] },
+      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [] },
+      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [] },
+      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [] },
     ];
     const customDetails: Record<number, HistoryDetail> = {
       201: {

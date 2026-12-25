@@ -306,6 +306,7 @@
     "paths": "Otros archivos y carpetas",
     "pathLabel": "Ruta de un archivo o carpeta",
     "pathPlaceholder": "Escribe una ruta",
+    "pathInvalid": "Escribe una ruta que empiece por / o ~/",
     "addPath": "Añadir",
     "removePath": "Quitar {{path}}",
     "pathNote": {
@@ -315,7 +316,10 @@
       "large": "Tiene muchas carpetas, así que los cambios en algunas aparecen más tarde"
     },
     "widget": "Mostrar una tarjeta en el resumen",
-    "remove": "Eliminar este grupo"
+    "remove": "Eliminar este grupo",
+    "removed": "Se eliminó {{name}}",
+    "undoRemove": "Deshacer",
+    "allTasks": "Todas las tareas"
   },
   "card": {
     "today": "Todas las tareas · hoy {{n}}",

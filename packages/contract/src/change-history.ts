@@ -88,6 +88,8 @@ export const historyEntrySchema = z.object({
   workCopy: z.string().nullable(),
   /** How many of its files the read is about; null where the row is not about files. */
   files: z.number().int().nonnegative().nullable(),
+  /** The first of them, as the skill or folder the row is of names them; empty for Git, and where the row is of one file. */
+  fileNames: z.array(z.string()),
 });
 
 export const historyListSchema = z.object({

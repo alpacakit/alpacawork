@@ -97,17 +97,16 @@ export function gitLineMeta(t: TFunction<"changes">, line: Pick<HistoryLine, "en
 }
 
 /** How many files a line is about: none said where its references may repeat one. */
-export function lineFiles({ entries, refs }: Pick<HistoryLine, "entries" | "refs">): number | null {
+function lineFiles({ entries, refs }: Pick<HistoryLine, "entries" | "refs">): number | null {
   const said = refs.length === 1 ? refs : entries.filter(followsFiles);
   return said.length === 0 || said.some((entry) => entry.files === null) ? null : said.reduce((sum, entry) => sum + entry.files!, 0);
 }
 
 /** What a line says beside its title where a day's changes to one thing make one line. */
 export function groupLineMeta(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs" | "entries">): string {
-  const { kind } = line.entry.target, files = lineFiles(line);
-  const counted = files !== null && t("live.files", { count: files });
-  if (kind === "git") return [counted, gitRefsLabel(t, refsBesideTitle(line))].filter(Boolean).join(" · ") || kindLabel(t, "git");
-  if (kind === "file") return counted || kindLabel(t, "file");
+  const { target: { kind }, fileNames } = line.entry, files = lineFiles(line);
+  if (kind === "git") return [files !== null && t("live.files", { count: files }), gitRefsLabel(t, refsBesideTitle(line))].filter(Boolean).join(" · ") || kindLabel(t, "git");
+  if (fileNames.length > 0) return [...fileNames, ...files! > fileNames.length ? [`+${files! - fileNames.length}`] : []].join(" · ");
   return [kindLabel(t, kind), line.entries.length > 1 ? t("live.updates", { count: line.entries.length }) : actionLabel(t, line.entry.action)].join(" · ");
 }
 

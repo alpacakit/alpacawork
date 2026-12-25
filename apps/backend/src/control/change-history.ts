@@ -19,6 +19,7 @@ import {
   readApprovalVersion, readAutomationStateVersion, readStoredChangeReason, saveChangeReason, validateChangeReason,
   type AutomationStateVersion, type CanReadHistory,
 } from './change-history-record.js';
+import { inPlace, placeRange } from './file-changes.js';
 import { commitUrl, pullRequestReference } from '../git-references.js';
 import { policyTextOf, readPolicy, writePolicy } from './policies.js';
 import { taskTreeIds } from './task-store.js';
@@ -43,7 +44,7 @@ const mapEntry = (row: Row): HistoryEntry => ({
   taskTitle: typeof row.task_title === 'string' ? row.task_title : null,
   minor: Number(row.minor) === 1,
   workCopy: row.work_copy === null || row.work_copy === undefined ? null : String(row.work_copy),
-  files: null,
+  files: null, fileNames: [],
 });
 
 function historyRow(db: DatabaseSync, seq: number): Row {
@@ -69,8 +70,8 @@ const NAMED_BY_TASK = "(kind='git' AND instr(lower(task_title),lower(?))>0)";
  */
 type InPlaces = { test: string; params: string[] };
 const inPlaces = (places: readonly string[]): InPlaces => ({
-  test: `(${places.map(() => "(f.path=? OR f.path>=? AND f.path<?)").join(' OR ') || '0'})`,
-  params: places.flatMap(place => [place, `${place}/`, `${place}0`]),
+  test: `(${places.map(() => inPlace('f.path')).join(' OR ') || '0'})`,
+  params: places.flatMap(placeRange),
 });
 /** The key the files of a Git reference are kept under (gitTargetKey). */
 const GIT_KEY = "CASE WHEN target_id GLOB 'http*' THEN target_id ELSE substr(target_id,1,7) END";
@@ -109,14 +110,18 @@ function historyScope(db: DatabaseSync, scope: ChangeHistoryScope & { project?: 
   return { where, params, inside };
 }
 
-/** How many files each entry is about: in a group, those the group shows. */
+const NAMES = 3;
+/** Which files each entry is about: in a group, those the group shows. */
 function withFiles(db: DatabaseSync, entries: HistoryEntry[], inside: InPlaces | null): HistoryEntry[] {
   const { test, params } = inside ?? { test: '1', params: [] };
   const own = db.prepare(`SELECT count(*) AS total FROM change_files f WHERE f.seq=? AND ${test}`);
+  const names = db.prepare(`SELECT path FROM change_files f WHERE f.seq=? AND ${test} ORDER BY path LIMIT ?`);
   const git = inside && db.prepare(`SELECT count(*) AS total FROM git_ref_files f WHERE f.ref=? AND ${test}`);
   const count = (statement: StatementSync, key: number | string) => Number(statement.get(key, ...params)!.total);
   return entries.map(entry => {
-    if (entry.target.kind === 'skill' || entry.target.kind === 'file' || entry.action === 'uncommitted') return { ...entry, files: count(own, entry.seq) };
+    if (entry.action === 'uncommitted') return { ...entry, files: count(own, entry.seq) };
+    if (entry.target.kind === 'skill' || entry.target.kind === 'file') return { ...entry, files: count(own, entry.seq),
+      fileNames: names.all(entry.seq, ...params, NAMES).map(row => String(row.path)).filter(path => path !== entry.target.id).map(path => path.slice(entry.target.id.length + 1)) };
     return entry.target.kind === 'git' && git ? { ...entry, files: count(git, gitTargetKey(entry.target.id)) } : entry;
   });
 }

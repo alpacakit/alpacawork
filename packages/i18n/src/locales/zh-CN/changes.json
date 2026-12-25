@@ -272,6 +272,7 @@
     "paths": "其他文件和文件夹",
     "pathLabel": "文件或文件夹的路径",
     "pathPlaceholder": "输入路径",
+    "pathInvalid": "请输入以 / 或 ~/ 开头的路径",
     "addPath": "添加",
     "removePath": "移除 {{path}}",
     "pathNote": {
@@ -281,7 +282,10 @@
       "large": "文件夹较多，部分变更会延迟显示"
     },
     "widget": "在概览中显示卡片",
-    "remove": "删除此分组"
+    "remove": "删除此分组",
+    "removed": "已删除“{{name}}”",
+    "undoRemove": "撤销",
+    "allTasks": "全部任务"
   },
   "card": {
     "today": "全部任务 今天 {{n}}",

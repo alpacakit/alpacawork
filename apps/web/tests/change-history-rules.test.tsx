@@ -38,7 +38,7 @@ function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number 
     taskTitle: null,
     minor: false,
     workCopy: null,
-    files: null,
+    files: null, fileNames: [],
     ...overrides,
   };
 }
@@ -144,10 +144,10 @@ describe("change history grouping, folding, and pagination", () => {
     const entries = [
       makeEntry({ seq: 6, at: now - minute, target: { kind: "policy", id: "P1" }, actor: "coordinator" }),
       makeEntry({ seq: 5, at: now - 2 * minute, target: { kind: "check", id: "K1" }, actor: "run", task: "T1" }),
-      makeEntry({ seq: 4, at: now - 3 * minute, target: git("worktree:/copy//repo/tests"), action: "uncommitted", actor: "run", task: "T2", workCopy: "/copy", files: 1 }),
-      makeEntry({ seq: 3, at: now - 20 * minute, target: skill, actor: null, files: 1 }),
+      makeEntry({ seq: 4, at: now - 3 * minute, target: git("worktree:/copy//repo/tests"), action: "uncommitted", actor: "run", task: "T2", workCopy: "/copy", files: 1, fileNames: [] }),
+      makeEntry({ seq: 3, at: now - 20 * minute, target: skill, actor: null, files: 1, fileNames: [] }),
       makeEntry({ seq: 2, at: now - 30 * minute, target: { kind: "check", id: "K1" }, actor: "run", task: "T1" }),
-      makeEntry({ seq: 1, at: now - 40 * minute, target: git("a".repeat(40)), action: "committed", actor: "run", task: "T2", files: 2 }),
+      makeEntry({ seq: 1, at: now - 40 * minute, target: git("a".repeat(40)), action: "committed", actor: "run", task: "T2", files: 2, fileNames: [] }),
     ];
     const [day] = groupEntriesByDay(entries, now, true);
     expect(day!.lines.map((line) => line.entries.map(({ seq }) => seq))).toEqual([[4, 1], [5, 2], [3]]);

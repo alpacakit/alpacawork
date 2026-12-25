@@ -289,6 +289,7 @@
     "paths": "Other files and folders",
     "pathLabel": "Path of a file or folder",
     "pathPlaceholder": "Enter a path",
+    "pathInvalid": "Enter a path that starts with / or ~/",
     "addPath": "Add",
     "removePath": "Remove {{path}}",
     "pathNote": {
@@ -298,7 +299,10 @@
       "large": "It has many folders, so changes in some of them appear later"
     },
     "widget": "Show a card in the Overview",
-    "remove": "Delete this group"
+    "remove": "Delete this group",
+    "removed": "Deleted {{name}}",
+    "undoRemove": "Undo",
+    "allTasks": "All tasks"
   },
   "card": {
     "today": "All tasks · today {{n}}",

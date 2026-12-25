@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Worker } from 'node:worker_threads';
 import { test, type TestContext } from 'node:test';
-import { ControlStore } from '@alpacawork/db';
+import { ControlStore, type ChangeLog } from '@alpacawork/db';
 import { changeGroupsSchema, historyFilesSchema, historyListSchema, type ChangeGroup, type HistoryEntry } from '@alpacawork/contract';
+import { startChangeWatch } from '@alpacawork/backend/test-dist/changes/job.js';
 import { ChangeWatcher } from '@alpacawork/backend/test-dist/changes/watcher.js';
-import { createGroup, readGroupDefinitions } from '@alpacawork/backend/test-dist/control/change-groups.js';
+import { createGroup, deleteGroup, readGroupDefinitions } from '@alpacawork/backend/test-dist/control/change-groups.js';
 import { listChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
+import { describePath, holdsSecret, isUnwatchable } from '@alpacawork/backend/test-dist/changes/places.js';
 import { readWatchedState, recordFileChanges, unresolvedReferences } from '@alpacawork/backend/test-dist/control/file-changes.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { NO_AGENT_CONFIG } from './coordinator-caller.fixture.ts';
@@ -51,6 +54,9 @@ function watched(t: TestContext) {
   const rows = (id?: number): HistoryEntry[] =>
     store.read(db => listChangeHistory(db, id === undefined ? {} : { group: id }, held => held.paths)).entries;
   return { ...at, group, rows, look: () => watcher.sweep(),
+    addGroup: (paths: string[]) => store.write(db => createGroup(db, { name: 'More', paths }, Date.now())),
+    removeGroup: (id: number) => store.write(db => deleteGroup(db, id)),
+    contents: () => Number(store.read(db => db.prepare('SELECT count(*) AS total FROM change_contents').get())!.total),
     writer: (entry: HistoryEntry, task: string) => store.write(db => recordFileChanges(db, { started: [], stopped: [], baseline: [], contents: [], files: [], commits: [],
       states: [], logs: [], gone: [], refs: [], named: [{ kind: 'git', target: entry.target.id, at: entry.at, writer: { actor: 'run', task } }] })),
     restart: async () => { await watcher.close(); watcher = open(); } };
@@ -70,6 +76,72 @@ test('a file outside Git has one row a day, which goes when the file holds again
   write(skill, 'one\n');
   await look();
   assert.deepEqual(rows(), []);
+});
+
+test('a place that may not be read leaves the other places watched', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async t => {
+  const { look, rows, write, base, home, addGroup } = watched(t);
+  mkdirSync(join(base, 'closed'));
+  chmodSync(join(base, 'closed'), 0);
+  try {
+    addGroup([join(base, 'closed', 'x'), join(base, 'closed')]);
+    await look();
+    write('home/.claude/skills/release/SKILL.md', 'one\ntwo\n');
+    await look();
+    assert.deepEqual(rows().map(({ target }) => target.id), [join(home, '.claude/skills/release')]);
+    assert.equal((await describePath(join(base, 'closed', 'x'), home, async () => false)).state, 'missing');
+  } finally { chmodSync(join(base, 'closed'), 0o700); }
+});
+
+test('what a file held is kept only while a place or a row still names it', async t => {
+  const { look, write, contents } = watched(t);
+  await look();
+  const skill = 'home/.claude/skills/release/SKILL.md', start = contents();
+  for (const text of ['two\n', 'three\n', 'four\n']) { write(skill, text); await look(); }
+  assert.equal(contents(), start + 1, 'what it held before today, and what it holds now');
+  write(skill, 'one\n');
+  await look();
+  assert.equal(contents(), start);
+});
+
+test('a folder added around a watched one, or taken away again, keeps the rows there are', async t => {
+  const { look, rows, write, base, repo, home, group, addGroup, removeGroup } = watched(t);
+  mkdirSync(join(base, 'notes/deep'), { recursive: true });
+  write('notes/deep/a.md', 'one\n');
+  const notes = addGroup([join(base, 'notes/deep')]);
+  write('copy/readme.md', 'changed before anything watched it\n');
+  await look();
+  write('copy/tests/a.test.ts', 'a1\na2\n');
+  write('notes/deep/a.md', 'two\n');
+  await look();
+  const seen = () => [...rows(group), ...rows(notes)].map(({ action, target, at, files }) => ({ action, kind: target.kind, at, files }));
+  const before = seen();
+  assert.deepEqual(before.map(({ action, files }) => [action, files]), [['uncommitted', 1], ['updated', 1]]);
+  const around = addGroup([repo, join(base, 'notes')]);
+  await look();
+  assert.deepEqual(seen(), before);
+  assert.deepEqual(rows(around).map(({ action, files }) => [action, files]).sort(), [['uncommitted', 2], ['updated', 1]]);
+  removeGroup(around);
+  await look();
+  assert.deepEqual(seen(), before);
+  addGroup([join(home, 'other'), join(repo, 'docs')]);
+  await look();
+  assert.deepEqual(seen(), before, 'a place beside the others brings no row');
+  write('notes/deep/a.md', 'one\n');
+  await look();
+  assert.deepEqual(rows(notes), []);
+});
+
+test('no group watches a whole home folder, or what alpacawork writes itself', () => {
+  for (const path of ['/', '~/', '/home', '/home/me', '/home/me/work/.alpacawork/db']) assert.equal(isUnwatchable(path, '/home/me'), true, path);
+  for (const path of ['~/work', '/home/me/.claude', '/etc/hosts']) assert.equal(isUnwatchable(path, '/home/me'), false, path);
+});
+
+test('the text of files that hold keys is neither kept nor shown', () => {
+  for (const name of ['.env', '.env.local', 'prod.env', '.credentials.json', 'credentials', '.git-credentials', 'hosts.yml', 'token.json', 'service-account.json',
+    'oauth_creds.json', '.claude.json', '.mcp.json', 'auth.json', '.npmrc', 'id_ed25519', 'server.pem', 'app.secrets.yaml', 'api_key.txt', '.vault-token'])
+    assert.equal(holdsSecret(`/x/${name}`), true, name);
+  for (const name of ['.env.example', 'SKILL.md', 'token-usage.md', 'tokens.css', 'secret-scan.ts', 'settings.json', 'package.json', 'config.toml', 'id_rsa.pub'])
+    assert.equal(holdsSecret(`/x/${name}`), false, name);
 });
 
 test('uncommitted work shows only in its group and becomes the commit, also when the server was stopped meanwhile', async t => {
@@ -116,7 +188,7 @@ test('a commit is counted once through a rebase, and what others committed is no
 });
 
 test('a change reaches an open screen while it is being made, with what each file held', async t => {
-  const { root, home, repo, write } = folders(t);
+  const { base, root, home, repo, copy, write } = folders(t);
   const app = await startServer(root, 0, { changeWatch: { home } });
   const listening = new AbortController();
   try {
@@ -164,13 +236,16 @@ test('a change reaches an open screen while it is being made, with what each fil
     assert.ok(heard > 0, 'the open screen was told');
     write('copy/tests/a.test.ts', 'a1\nlast\n');
     write('copy/tests/.env', 'TOKEN=hidden\n');
+    write('outside.txt', 'not in the copy\n');
+    symlinkSync(join(base, 'outside.txt'), join(copy, 'tests/link.txt'));
     const files = await until(async () => {
       const read = historyFilesSchema.parse(await api(`change-history/${live.seq}/files?group=${made.id}`));
-      return read.files.length === 2 ? read : undefined;
-    }, 'the second file');
+      return read.files.length === 3 ? read : undefined;
+    }, 'the other files');
     assert.deepEqual(files.files.map(({ path, before, after, withheld }) => ({ path, before, after, withheld })), [
       { path: join(repo, 'tests/.env'), before: null, after: null, withheld: 'secret' },
       { path: join(repo, 'tests/a.test.ts'), before: 'a1\n', after: 'a1\nlast\n', withheld: undefined },
+      { path: join(repo, 'tests/link.txt'), before: null, after: join(base, 'outside.txt'), withheld: undefined },
     ]);
 
     write('home/.claude/skills/release/SKILL.md', 'one\ntwo\n');
@@ -180,4 +255,14 @@ test('a change reaches an open screen while it is being made, with what each fil
     assert.equal((await groups('POST', {}, `/${made.id}/delete`)).length, 1);
     await until(async () => (await list(builtin!.id)).length === 1 ? true : undefined, 'the uncommitted row leaving with its place');
   } finally { listening.abort(); await app.close(); }
+});
+
+test('a watcher that fails is followed by another, and what that one finds is recorded', async () => {
+  const quiet = { register: () => () => {}, subscribe: () => () => {} } as unknown as ChangeLog;
+  const threads = ['throw new Error("lost")', "require('node:worker_threads').parentPort.postMessage({ batch: {} })"];
+  let job!: ReturnType<typeof startChangeWatch>;
+  await new Promise<void>(saved => { job = startChangeWatch({ root: '', home: '', changes: quiet, save: async () => saved(),
+    thread: () => new Worker(threads.shift()!, { eval: true }) }); });
+  await job.close();
+  assert.deepEqual(threads, []);
 });

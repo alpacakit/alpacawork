@@ -224,8 +224,7 @@ export function useWorkspace() {
             return;
           }
           if (event.event === CHANGES_EVENT) {
-            void queryClient.invalidateQueries({ queryKey: changeGroupsKey });
-            if (event.data !== "groups") void queryClient.invalidateQueries({ queryKey: changeHistoryKey });
+            void queryClient.invalidateQueries({ queryKey: event.data === "groups" ? changeGroupsKey : changeHistoryKey });
             return;
           }
           if (event.event !== "index" && event.event !== "patch") return;

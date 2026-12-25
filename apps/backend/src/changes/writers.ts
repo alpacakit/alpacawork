@@ -30,8 +30,11 @@ export class RunWriters {
   private readonly held = new Map<string, Held>();
   constructor(private readonly root: string) {}
 
-  /** Read on what every running agent has written out since the last look. */
-  async refresh(now = Date.now()): Promise<void> {
+  private reading: Promise<void> | undefined;
+  /** Read on what every running agent has written out since the last look. Looks at the same moment share one read. */
+  refresh(): Promise<void> { return this.reading ??= this.read(Date.now()).finally(() => { this.reading = undefined; }); }
+
+  private async read(now: number): Promise<void> {
     for (const run of readUnfinishedRunRecords(this.root)) {
       const known = this.held.get(run.id);
       if (known) { known.seen = now; continue; }

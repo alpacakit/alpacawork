@@ -614,6 +614,7 @@
       "automation_hook_signal_only": "Solo una automatización iniciada por una señal puede tener una dirección de recepción.",
       "automation_signing_key_invalid": "Escribe una clave de firma válida que empiece por whsec_.",
       "change_group_does_not_exist": "Este grupo ya no existe.",
+      "change_group_place_not_watched": "Este lugar no se puede vigilar. Añade una carpeta o un archivo concretos.",
       "change_history_entry_does_not_exist": "Este cambio no está en el historial.",
       "restore_plan_changed": "La configuración cambió mientras elegías qué restaurar. Revisa de nuevo lo que se restaurará.",
       "check_does_not_exist": "No se encontró esta comprobación.",

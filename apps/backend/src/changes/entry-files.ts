@@ -1,7 +1,7 @@
 /** What the files of one history row held before the change and after it, read when someone opens the row. */
 import type { DatabaseSync } from 'node:sqlite';
 import { inflateRawSync } from 'node:zlib';
-import { readFile, stat } from 'node:fs/promises';
+import { lstat, readFile, readlink } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 import { gitTargetKey, type HistoryEntry, type HistoryFiles } from '@alpacawork/contract';
 import { blobs } from './git.js';
@@ -73,7 +73,8 @@ export async function readEntryFiles({ source, paths, total, times, base }: Entr
   return { files, more: total - paths.length, times };
 }
 
+/** What Git would keep of a file: a link is the path it holds, so nothing outside the copy is read. */
 async function workingFile(path: string): Promise<Buffer | null | undefined> {
-  try { const held = await stat(path); return !held.isFile() ? null : held.size > SHOWN_TEXT ? undefined : await readFile(path); }
+  try { const held = await lstat(path); return held.isSymbolicLink() ? Buffer.from(await readlink(path)) : !held.isFile() ? null : held.size > SHOWN_TEXT ? undefined : await readFile(path); }
   catch { return null; }
 }

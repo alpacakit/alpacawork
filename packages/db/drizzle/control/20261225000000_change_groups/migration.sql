@@ -162,6 +162,8 @@ CREATE TABLE change_places (path TEXT PRIMARY KEY, since INTEGER NOT NULL) STRIC
 -- What each watched file outside Git held when last looked at.
 CREATE TABLE change_place_files (path TEXT PRIMARY KEY, digest TEXT NOT NULL) STRICT, WITHOUT ROWID;
 --> statement-breakpoint
+CREATE INDEX change_place_files_digest ON change_place_files(digest);
+--> statement-breakpoint
 CREATE TABLE change_contents (digest TEXT PRIMARY KEY, body BLOB NOT NULL) STRICT;
 --> statement-breakpoint
 -- The files a rewritten row is about. Outside Git, what each held before the day's first change and holds now.
@@ -173,7 +175,9 @@ CREATE TABLE change_files (
   PRIMARY KEY(seq, path)
 ) STRICT, WITHOUT ROWID;
 --> statement-breakpoint
-CREATE INDEX change_files_path ON change_files(path);
+CREATE INDEX change_files_before ON change_files(before_digest) WHERE before_digest IS NOT NULL;
+--> statement-breakpoint
+CREATE INDEX change_files_after ON change_files(after_digest) WHERE after_digest IS NOT NULL;
 --> statement-breakpoint
 -- Who changed a rewritten row's files, and when: one stretch per writer.
 CREATE TABLE change_times (
@@ -196,5 +200,3 @@ CREATE TABLE git_refs (ref TEXT PRIMARY KEY, repo TEXT NOT NULL, sha TEXT NOT NU
 CREATE INDEX git_refs_patch ON git_refs(patch_id) WHERE patch_id IS NOT NULL;
 --> statement-breakpoint
 CREATE TABLE git_ref_files (ref TEXT NOT NULL REFERENCES git_refs(ref) ON DELETE CASCADE, path TEXT NOT NULL, PRIMARY KEY(ref, path)) STRICT, WITHOUT ROWID;
---> statement-breakpoint
-CREATE INDEX git_ref_files_path ON git_ref_files(path);

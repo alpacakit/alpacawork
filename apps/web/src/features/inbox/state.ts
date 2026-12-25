@@ -277,7 +277,7 @@ export function openInboxFiles(taskId: string) {
 
 /** The tabs the add menu offers, in its order: what a task has much of, then the app's own content beside it. */
 export const ADDED_TABS = { task: ["turns", "files", "context", "stats"], app: ["app-changes", "app-automations"] } as const;
-type AddedTab = typeof ADDED_TABS[keyof typeof ADDED_TABS][number];
+export type AddedTab = typeof ADDED_TABS[keyof typeof ADDED_TABS][number];
 
 /** Shows a tab of the add menu: where it already stands, else at the end of the tabs the button is of. */
 export function addInboxTab(taskId: string, kind: AddedTab, at?: Slot) {
@@ -300,9 +300,12 @@ export function openInboxOwn(taskId: string, kind: "app-changes" | "app-automati
 }
 
 /** Opens a group of the change history beside a task, on one of its changes where `seq` names it. */
-export function openInboxGroup(taskId: string, group: number, seq?: number) {
+export function openInboxGroup(taskId: string, group: number, seq?: number, at?: Slot) {
   if (seq !== undefined) updateTabPlace(groupTabPlace(group), { seq, day: undefined });
-  openItem(taskId, itemTab({ kind: "app-group", group }));
+  const tab = itemTab({ kind: "app-group", group });
+  // A task has one such tab: where it already stands, it moves to this group.
+  const stands = !isNarrow() && useDeskTabs.getState().tasks[taskId]?.open.some(entry => entry.id === tab.id);
+  openItem(taskId, tab, null, undefined, stands ? undefined : { at });
 }
 
 /** Moves the group tab beside a task to another group. */

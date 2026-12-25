@@ -898,6 +898,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     regrouped: watched => {
       if (!watched) { tellChanges('groups'); return; }
       changeWatch?.regrouped();
+      tellChanges('groups');
       publishChanges(true);
     },
   });

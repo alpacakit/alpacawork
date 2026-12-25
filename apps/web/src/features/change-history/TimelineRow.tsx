@@ -7,7 +7,7 @@ import { NewDot } from "@/components/ui/new-mark";
 import { formatLogTime } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useProjectNames } from "./data";
-import { actionLabel, formatEntryClock, gitLineMeta, groupLineMeta, lineFiles, historyEntryTitle, kindIcon, kindLabel } from "./format";
+import { actionLabel, formatEntryClock, gitLineMeta, groupLineMeta, historyEntryTitle, kindIcon, kindLabel } from "./format";
 import { gitForm, type HistoryLine } from "./grouping";
 
 /**
@@ -16,12 +16,14 @@ import { gitForm, type HistoryLine } from "./grouping";
  * words share a baseline, the marks sit on the title's first line and the padding alone fills the row, so a title that
  * wraps on opening moves nothing.
  */
-export function TimelineRow({ icon, title, aside, meta, time, open, oneLine = false, quiet = false, fresh = false, className, ...props }: {
+export function TimelineRow({ icon, title, aside, mark, meta, time, open, oneLine = false, quiet = false, fresh = false, className, ...props }: {
   /** Left out: no icon column (linked changes). `null`: the column stays empty. */
   icon?: IconName | null;
   title: string;
   /** A second title read after the first, in the muted ink. */
   aside?: string;
+  /** Said at the end of the title's line. */
+  mark?: ReactNode;
   meta?: ReactNode;
   time?: string;
   /** Set on a row that opens in place: its mark is a chevron and, once open, the title is whole. A link's mark points on. */
@@ -51,10 +53,10 @@ export function TimelineRow({ icon, title, aside, meta, time, open, oneLine = fa
       {!linked && (
         <span className="lead h-5 self-start">{icon && <Icon name={icon} className="text-muted" />}</span>
       )}
-      <span
+      <span className="flex min-w-0 items-baseline gap-2"><span
         data-change-title
         className={cn(
-          "min-w-0 text-sm",
+          "min-w-0 flex-1 text-sm",
           quiet ? "text-muted" : "font-medium text-ink",
           open
             ? "[overflow-wrap:anywhere]"
@@ -64,7 +66,7 @@ export function TimelineRow({ icon, title, aside, meta, time, open, oneLine = fa
         {fresh && <><NewDot aria-hidden="true" className="me-1.5 align-middle" /><span className="sr-only">{t("live.fresh")} </span></>}
         {title}
         {aside && <span className="ms-2 font-normal text-muted">{aside}</span>}
-      </span>
+      </span>{mark && <span className="flex-none text-xs">{mark}</span>}</span>
       <span
         className={cn(
           "contents text-xs text-muted @max-md/changes:row-start-2 @max-md/changes:flex @max-md/changes:items-baseline @max-md/changes:justify-between @max-md/changes:gap-x-2",
@@ -115,17 +117,17 @@ export function LineTimelineRow({ line, linked = false, showTask = false, changi
   changing?: boolean;
   /** Seen through a group, where a day's changes to one thing make one line. */
   inGroup?: boolean;
-} & Omit<ComponentProps<typeof TimelineRow>, "title" | "aside" | "icon" | "meta" | "time">) {
+} & Omit<ComponentProps<typeof TimelineRow>, "title" | "aside" | "icon" | "mark" | "meta" | "time">) {
   const { t, i18n } = useTranslation("changes");
   const projectNames = useProjectNames();
   const { entry } = line;
-  const git = entry.target.kind === "git", files = changing ? lineFiles(line) : null;
+  const git = entry.target.kind === "git";
   return (
     <TimelineRow
       icon={linked ? undefined : kindIcon(entry.target.kind)}
       title={historyEntryTitle(entry, t, projectNames)}
-      meta={changing ? <span className="inline-flex items-center gap-1.5"><ChangingMark />{files !== null && t("live.files", { count: files })}</span>
-        : inGroup ? groupLineMeta(t, line)
+      mark={changing && <ChangingMark />}
+      meta={inGroup ? groupLineMeta(t, line)
         : git ? gitLineMeta(t, line)
         : [kindLabel(t, entry.target.kind), actionLabel(t, entry.action), ...showTask && entry.task ? [entry.task] : []].join(" · ")}
       time={linked ? formatLogTime(new Date(line.at).toISOString(), i18n.language) : formatEntryClock(line.at)}

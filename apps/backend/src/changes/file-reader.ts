@@ -1,15 +1,17 @@
 /** The files of the watched places outside Git: what each holds, compared with what it held when last looked at. */
 import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync, readdirSync, type BigIntStats } from 'node:fs';
+import { readFileSync, readdirSync, type BigIntStats } from 'node:fs';
 import { join } from 'node:path';
-import { holdsSecret, PLACE_FILES, PLACE_FOLDERS, SHOWN_TEXT, shownText, skippedFolder, within } from './places.js';
+import { deflateRawSync } from 'node:zlib';
+import { entryAt, holdsSecret, isGone, PLACE_FILES, PLACE_FOLDERS, SHOWN_TEXT, shownText, skippedFolder, within } from './places.js';
 import type { Span } from './writers.js';
 
 /** A stand-in for bytes that are not kept: by size and time, so nothing about them is stored. */
 const stamp = (stat: BigIntStats) => `~${stat.size}:${stat.mtimeNs}`;
 const stands = (stat: BigIntStats) => `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
 
-export type FileContent = { digest: string; text: string };
+/** A file's text as it is kept, compressed. */
+export type FileContent = { digest: string; body: Uint8Array };
 export type FileChange = { path: string; before: string | null; after: string | null; span: Span };
 
 export class FileReader {
@@ -35,7 +37,7 @@ export class FileReader {
     let folders = 0, files = 0;
     const pending = [path];
     while (pending.length) {
-      const at = pending.pop()!, stat = lstatSync(at, { bigint: true, throwIfNoEntry: false });
+      const at = pending.pop()!, stat = entryAt(at, { bigint: true });
       if (stat?.isFile()) { if (++files > PLACE_FILES) return; yield [at, stat]; continue; }
       if (!stat?.isDirectory() || ++folders > PLACE_FOLDERS) continue;
       let entries;
@@ -56,9 +58,9 @@ export class FileReader {
       if (!read || read.digest === before) continue;
       const at = Math.min(now, Number(stat.ctimeMs));
       changes.push({ path: file, before, after: read.digest, span: { from: at, to: at } });
-      if (read.text !== null) contents.push({ digest: read.digest, text: read.text });
+      if (read.text !== null) contents.push({ digest: read.digest, body: new Uint8Array(deflateRawSync(read.text)) });
     }
-    for (const [file, before] of this.known) if (!met.has(file) && paths.some(path => within(file, path)) && !lstatSync(file, { throwIfNoEntry: false })?.isFile())
+    for (const [file, before] of this.known) if (!met.has(file) && paths.some(path => within(file, path)) && (isGone(file) || entryAt(file)?.isFile() === false))
       changes.push({ path: file, before, after: null, span: { from: Math.min(since, now - 10_000), to: now } });
     this.looked = now;
     return { changes, contents };
@@ -71,5 +73,14 @@ export class FileReader {
   }
   /** Lets the next look read these again, after what it found could not be recorded. */
   forget(changes: readonly FileChange[]): void { for (const { path } of changes) this.stats.delete(path); }
-  drop(place: string): void { for (const path of [...this.known.keys()]) if (within(path, place)) { this.known.delete(path); this.stats.delete(path); } }
+  /** Forgets a place, but for its files that lie in one of `kept`, which are given back. */
+  drop(place: string, kept: readonly string[]): { path: string; digest: string }[] {
+    const stay: { path: string; digest: string }[] = [];
+    for (const [path, digest] of [...this.known]) {
+      if (!within(path, place)) continue;
+      if (kept.some(other => within(path, other))) stay.push({ path, digest });
+      else { this.known.delete(path); this.stats.delete(path); }
+    }
+    return stay;
+  }
 }

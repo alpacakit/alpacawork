@@ -306,6 +306,7 @@
     "paths": "Outros arquivos e pastas",
     "pathLabel": "Caminho de um arquivo ou pasta",
     "pathPlaceholder": "Digite um caminho",
+    "pathInvalid": "Digite um caminho que comece com / ou ~/",
     "addPath": "Adicionar",
     "removePath": "Remover {{path}}",
     "pathNote": {
@@ -315,7 +316,10 @@
       "large": "Tem muitas pastas, então as alterações em algumas aparecem depois"
     },
     "widget": "Mostrar um cartão na visão geral",
-    "remove": "Excluir este grupo"
+    "remove": "Excluir este grupo",
+    "removed": "{{name}} foi excluído",
+    "undoRemove": "Desfazer",
+    "allTasks": "Todas as tarefas"
   },
   "card": {
     "today": "Todas as tarefas · hoje {{n}}",

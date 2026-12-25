@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { basename, join, resolve } from 'node:path';
+import { basename, join, resolve, sep } from 'node:path';
 import type { StepHead } from '@alpacawork/contract/run';
 import { platform } from '@alpacawork/core';
 import { shellScript } from '../agents/adapters/activity.js';
@@ -180,13 +180,17 @@ const writesOperands = new Set(['rm', 'rmdir', 'mv', 'tee', 'touch', 'truncate',
 const writesLast = new Set(['cp', 'rsync', 'ln', 'install']);
 const TARGETS_KEPT = 50;
 
-/** The files and folders a script says it writes to, as absolute paths; a path only the shell can work out is left out. */
+/**
+ * The files and folders a script says it writes to, as absolute paths. Left out are a path only the shell can work out,
+ * and the working folder itself or one above it: a file moved or copied there does not account for all that lies in it.
+ */
 export function shellTargets(cwd: string, shell: { script: string | null; cwd: string | null }): string[] {
   let dir = shell.cwd ? resolve(cwd, shell.cwd) : cwd;
   const targets = new Set<string>();
   const add = (path: string | null | undefined) => {
     if (!path || path.startsWith('/dev/') || targets.size >= TARGETS_KEPT) return;
-    targets.add(path.startsWith('~/') ? join(platform.user.home(), path.slice(2)) : resolve(dir, path));
+    const target = path.startsWith('~/') ? join(platform.user.home(), path.slice(2)) : resolve(dir, path);
+    if (![cwd, dir].some(at => at === target || at.startsWith(target.endsWith(sep) ? target : target + sep))) targets.add(target);
   };
   for (const { words, writes } of redirectedInvocations(shell.script)) {
     writes.forEach(add);

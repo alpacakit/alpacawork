@@ -28,4 +28,5 @@ test('a command is evidence of writing only to the files it says it writes to', 
   assert.deepEqual(targets("cd /other && sed -i 's/a/b/' x.ts && git -C sub mv one two"), ['/other/s/a/b', '/other/x.ts', '/other/sub/one', '/other/sub/two']);
   assert.deepEqual(targets('cat tests/a.ts | grep x; ls tests; sed -n 1p tests/a.ts 2>/dev/null'), []);
   assert.deepEqual(targets('cp a "$DEST"'), []);
+  assert.deepEqual(targets('mv a.ts .. && cp -r a b . && cd sub && mv c /repo'), ['/repo/a.ts', '/repo/sub/c'], 'a folder it works in is no evidence for all that is in it');
 });

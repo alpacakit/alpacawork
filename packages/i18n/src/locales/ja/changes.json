@@ -272,6 +272,7 @@
     "paths": "ほかのファイル・フォルダ",
     "pathLabel": "ファイルかフォルダのパス",
     "pathPlaceholder": "パスを入力",
+    "pathInvalid": "「/」か「~/」で始まるパスを入力してください",
     "addPath": "足す",
     "removePath": "{{path}} を外す",
     "pathNote": {
@@ -281,7 +282,10 @@
       "large": "フォルダが多いため、一部の変更は遅れて出ます"
     },
     "widget": "概要に小窓を出す",
-    "remove": "このグループを削除"
+    "remove": "このグループを削除",
+    "removed": "「{{name}}」を削除しました",
+    "undoRemove": "元に戻す",
+    "allTasks": "全タスク"
   },
   "card": {
     "today": "全タスク 今日 {{n}}",

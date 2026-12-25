@@ -4,16 +4,15 @@
  * agent's end, a start of the server, a list being opened) leads to the same look, and what it finds is recorded
  * before it counts as seen.
  */
-import { lstatSync, statSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { faultReason } from '@alpacawork/core';
 import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
 import { gitTargetKey, isCommitRef, type ChangeGroupRecord } from '@alpacawork/contract';
-import type { ChangeBatch, FoundCommit, FoundRef, WatchedState } from '../control/file-changes.js';
+import { worktreeTarget, type ChangeBatch, type FoundCommit, type FoundRef, type WatchedState } from '../control/file-changes.js';
 import { FileReader } from './file-reader.js';
 import { commitFacts, ignoredFolders, isIgnored, knownCommits, loggedCommits, mergedPullRequests, uncommitted, workCopies, type LoggedCommit } from './git.js';
 import { gitLogFolder, PathWatch, watchFolder, type FolderBudget } from './path-watch.js';
-import { canonicalPath, groupPlaces, outermost, slashed, subjectOf, within, workCopyOf, type Place, type WorkCopy } from './places.js';
+import { canonicalPath, entryAt, groupPlaces, isGone, outermost, slashed, subjectOf, within, workCopyOf, type Place, type WorkCopy } from './places.js';
 import { RunWriters, type Span, type Writer } from './writers.js';
 
 /** A burst of notices becomes one look, and changes that never pause are still looked at this often. */
@@ -32,14 +31,12 @@ export type WatchSetup = {
   projects: { id: string; path: string }[];
 };
 type Watch = { close: () => void };
-type Copy = { copy: WorkCopy; logLine: string | null; states: Map<string, Record<string, string>>; watches: Watch[] };
+type Copy = { copy: WorkCopy; states: Map<string, Record<string, string>>; watches: Watch[] };
 type Repository = { main: string; common: string; places: string[]; copies: Map<string, Copy>; ignored: Set<string>; watches: Watch[] };
 type Unwritten = { kind: 'skill' | 'file' | 'git'; target: string; at: number; paths: { path: string; span: Span }[]; tries: number; due: number };
 
 const emptyBatch = (): ChangeBatch => ({ started: [], stopped: [], baseline: [], contents: [], files: [], commits: [], states: [], logs: [],
   gone: [], refs: [], named: [] });
-
-export const worktreeTarget = (copy: string, place: string) => `worktree:${copy}//${place}`;
 
 export class ChangeWatcher {
   private places: Place[] = [];
@@ -50,6 +47,7 @@ export class ChangeWatcher {
   private readonly writers: RunWriters;
   private readonly files: FileReader;
   private readonly since: Map<string, number>;
+  /** By work copy: the last line read of its commit log, and what it had not committed in each place. */
   private readonly logs: Map<string, string | null>;
   private readonly states: Map<string, Map<string, Record<string, string>>>;
   private readonly waiting = new Map<string, { first: number; paths: Set<string> | null; timer: ReturnType<typeof setTimeout> }>();
@@ -135,9 +133,15 @@ export class ChangeWatcher {
     const batch = emptyBatch(), fresh = roots.filter(root => !this.since.has(root));
     batch.started = fresh.map(path => ({ path, since: now }));
     batch.stopped = [...this.since.keys()].filter(path => !roots.includes(path));
-    for (const path of batch.stopped) { this.fileRoots.get(path)?.close(); this.fileRoots.delete(path); this.files.drop(path); }
+    // A file that was in one place and is now in another goes on from what it held.
+    for (const path of batch.stopped) {
+      this.fileRoots.get(path)?.close(); this.fileRoots.delete(path);
+      batch.baseline.push(...this.files.drop(path, inFiles));
+    }
     const began = this.files.look(inFiles.filter(root => fresh.includes(root)));
-    batch.baseline = began.changes.map(({ path, after }) => ({ path, digest: after }));
+    const met = began.changes.filter(({ before }) => before === null);
+    this.files.forget(began.changes.filter(({ before }) => before !== null));
+    batch.baseline.push(...met.map(({ path, after }) => ({ path, digest: after })));
     batch.contents = began.contents;
     for (const [main, repository] of this.repositories) if (!inGit.has(main)) { closeRepository(repository); this.repositories.delete(main); }
     const settle: (() => void)[] = [];
@@ -153,23 +157,23 @@ export class ChangeWatcher {
       // What was already committed or uncommitted when a place was added is no change found by watching it.
       const added = held.filter(place => fresh.includes(place));
       if (added.length) for (const item of repository.copies.values()) {
-        if (item.logLine === null) {
+        if (!this.logs.get(item.copy.top)) {
           const { last } = loggedCommits(item.copy, null, now);
-          if (last !== null) { batch.logs.push({ copy: item.copy.top, line: last }); settle.push(() => { item.logLine = last; }); }
+          if (last !== null) { batch.logs.push({ copy: item.copy.top, line: last }); settle.push(() => { this.logs.set(item.copy.top, last); }); }
         }
         const states = await this.copyStates(repository, item, added).catch(() => null);
         for (const [place, files] of states ?? []) {
           batch.states.push({ copy: item.copy.top, place, target: worktreeTarget(item.copy.top, place), title: basename(place), project: null,
-            state: files, files: [], at: null, writer: null });
+            state: files, files: Object.keys(files).map(path => `${main}/${path}`), at: null, writer: null });
           settle.push(() => item.states.set(place, files));
         }
       }
     }
     if (batch.started.length || batch.stopped.length || batch.gone.length) {
-      if (!await this.options.save(batch)) { this.files.forget(began.changes); throw new Error('The watched places could not be recorded'); }
+      if (!await this.options.save(batch)) { this.files.forget(met); throw new Error('The watched places could not be recorded'); }
       for (const { path } of batch.started) this.since.set(path, now);
       for (const path of batch.stopped) this.since.delete(path);
-      this.files.accept(began.changes);
+      this.files.accept(met);
       for (const done of settle) done();
     }
     for (const root of inFiles) if (!this.fileRoots.has(root)) this.fileRoots.set(root, new PathWatch(root, path => {
@@ -190,10 +194,13 @@ export class ChangeWatcher {
     for (const [top, item] of repository.copies) if (!found.has(top)) {
       item.watches.forEach(watch => watch.close()); repository.copies.delete(top); this.states.delete(top); this.logs.delete(top); gone.push(top);
     }
-    for (const top of this.logs.keys()) if (!found.has(top) && !gone.includes(top) && this.repositoryOf(top) === null && !statSync(top, { throwIfNoEntry: false }))
+    for (const top of this.logs.keys()) if (!found.has(top) && !gone.includes(top) && this.repositoryOf(top) === null && isGone(top))
       { this.logs.delete(top); this.states.delete(top); gone.push(top); }
-    for (const [top, copy] of found) if (!repository.copies.has(top))
-      repository.copies.set(top, { copy: { ...copy, top }, logLine: this.logs.get(top) ?? null, states: this.states.get(top) ?? new Map(), watches: [] });
+    for (const [top, copy] of found) if (!repository.copies.has(top)) {
+      const states = this.states.get(top) ?? new Map<string, Record<string, string>>();
+      this.states.set(top, states);
+      repository.copies.set(top, { copy: { ...copy, top }, states, watches: [] });
+    }
     return gone;
   }
   private repositoryOf(top: string): Repository | null {
@@ -217,7 +224,7 @@ export class ChangeWatcher {
       repository.watches = [common, copies].filter(watch => watch !== null);
     }
     // The copies in use come first, so they are watched when there are more folders than can be.
-    const used = (item: Copy) => statSync(join(gitLogFolder(item.copy.gitDir), 'HEAD'), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+    const used = (item: Copy) => entryAt(join(gitLogFolder(item.copy.gitDir), 'HEAD'))?.mtimeMs ?? 0;
     for (const item of [...repository.copies.values()].filter(item => !item.watches.length).sort((a, b) => used(b) - used(a))) {
       const top = item.copy.top, look = () => this.notice(top, null, async () => {
         const found = await this.lookAtCopy(repository, item);
@@ -240,7 +247,7 @@ export class ChangeWatcher {
   private deployed(path: string, at: number): boolean {
     const skills = managedSkillsRoot(this.options.home);
     if (!within(path, slashed(skills))) return false;
-    const receipt = lstatSync(join(skills, '.alpacawork', 'installed.json'), { throwIfNoEntry: false });
+    const receipt = entryAt(join(skills, '.alpacawork', 'installed.json'));
     return !!receipt && Math.abs(receipt.ctimeMs - at) < DEPLOYED_WITHIN;
   }
 
@@ -281,7 +288,7 @@ export class ChangeWatcher {
       if (!own) continue;
       const files = states.get(own.place)!;
       if (Object.keys(files).length >= FILES_KEPT) continue;
-      const stat = removed ? undefined : lstatSync(join(item.copy.top, path), { throwIfNoEntry: false });
+      const stat = removed ? undefined : entryAt(join(item.copy.top, path));
       files[path] = stat ? `${stat.size}:${stat.mtimeMs}` : '-';
     }
     return states;
@@ -296,8 +303,8 @@ export class ChangeWatcher {
   private async lookAtCopy(repository: Repository, item: Copy): Promise<{ batch: ChangeBatch; settle: () => void } | null> {
     const { copy } = item, { top } = copy, batch = emptyBatch(), now = Date.now();
     const known = repository.places.filter(place => this.since.has(place));
-    const log = loggedCommits(copy, item.logLine, Math.min(...known.map(place => this.since.get(place)!)));
-    if (log.last !== item.logLine) batch.logs.push({ copy: top, line: log.last });
+    const read = this.logs.get(top) ?? null, log = loggedCommits(copy, read, Math.min(...known.map(place => this.since.get(place)!)));
+    if (log.last !== read) batch.logs.push({ copy: top, line: log.last });
     const states = await this.copyStates(repository, item, known);
     const moved: { place: string; files: Record<string, string>; written: string[] }[] = [];
     for (const [place, files] of states) {
@@ -311,7 +318,7 @@ export class ChangeWatcher {
       let at: number | null = null, writer: { by: Writer; at: number } | null = null;
       const spans: { path: string; span: Span }[] = [];
       for (const path of written) {
-        const stat = lstatSync(join(top, path), { throwIfNoEntry: false });
+        const stat = entryAt(join(top, path));
         const time = stat ? Math.min(now, Math.trunc(stat.ctimeMs)) : now, span = { from: stat ? time : now - 10_000, to: time };
         at = Math.max(at ?? 0, time);
         const by = this.writers.wrote(`${top}/${path}`, span);
@@ -323,7 +330,7 @@ export class ChangeWatcher {
         files: Object.keys(files).map(path => `${repository.main}/${path}`), at, writer: writer?.by ?? null });
       if (at !== null && !writer) this.lookUpLater({ kind: 'git', target, at, paths: spans, tries: 0 });
     }
-    return { batch, settle: () => { item.logLine = log.last; for (const { place, files } of moved) item.states.set(place, files); } };
+    return { batch, settle: () => { this.logs.set(top, log.last); for (const { place, files } of moved) item.states.set(place, files); } };
   }
 
   private async foundCommits(repository: Repository, copy: WorkCopy, commits: readonly LoggedCommit[], places: readonly string[]): Promise<FoundCommit[]> {

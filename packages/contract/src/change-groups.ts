@@ -6,14 +6,14 @@ export type ChangeGroupRecord = z.infer<typeof changeGroupRecordSchema>;
 export const CHANGE_GROUP_NAME_LIMIT = 40;
 export const CHANGE_GROUP_PATHS_LIMIT = 50;
 
-const pathSchema = z.string().trim().min(1).max(1000).refine(path => /^(?:\/|~\/|[A-Za-z]:[\\/])/.test(path) && !path.includes('\0'),
+export const changeGroupPathSchema = z.string().trim().min(1).max(1000).refine(path => /^(?:\/|~\/|[A-Za-z]:[\\/])/.test(path) && !path.includes('\0'),
   'Enter a full path, or one that starts with ~/');
 
 /** A change to a group: what is left out stays. The built-in group keeps its name. */
 export const changeGroupInputSchema = z.strictObject({
   name: z.string().trim().min(1).max(CHANGE_GROUP_NAME_LIMIT).optional(),
   records: z.array(changeGroupRecordSchema).max(20).transform(records => [...new Set(records)]).optional(),
-  paths: z.array(pathSchema).max(CHANGE_GROUP_PATHS_LIMIT).transform(paths => [...new Set(paths)]).optional(),
+  paths: z.array(changeGroupPathSchema).max(CHANGE_GROUP_PATHS_LIMIT).transform(paths => [...new Set(paths)]).optional(),
   widget: z.boolean().optional(),
 });
 export type ChangeGroupInput = z.input<typeof changeGroupInputSchema>;
@@ -41,5 +41,5 @@ export const changeGroupSeenSchema = z.strictObject({ at: z.number().int().nonne
 
 /** The event of /api/events that says the change history has something new. */
 export const CHANGES_EVENT = 'changes';
-/** What it says changed: the entries, and so whatever is read from them, or only what is kept of the groups. */
+/** What it says changed: the entries, and so whatever is read from them, or what is kept of the groups. */
 export type ChangesEventData = 'entries' | 'groups';

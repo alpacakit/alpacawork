@@ -3,7 +3,7 @@
  * path in a Git work copy is named by where the repository's main work copy holds it, so the same file in every copy
  * has one name. Only the file system is read; stored paths use "/".
  */
-import { lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync, realpathSync, type BigIntStats, type Stats } from 'node:fs';
 import { opendir } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { hasCode } from '@alpacawork/core';
@@ -27,20 +27,26 @@ export function realPath(path: string): string {
 /** A work copy: its top folder, its own Git folder, and the Git folder and main work copy all copies share. */
 export type WorkCopy = { top: string; gitDir: string; common: string; main: string };
 
-/** A folder's Git entry; a file holds none. */
-function gitEntry(path: string) {
-  try { return lstatSync(path, { throwIfNoEntry: false }); }
-  catch (error) { if (hasCode(error, 'ENOTDIR')) return undefined; throw error; }
+/** What stands at a path itself, not where a link leads; undefined for nothing, and for what may not be looked at. */
+export function entryAt(path: string): Stats | undefined;
+export function entryAt(path: string, exact: { bigint: true }): BigIntStats | undefined;
+export function entryAt(path: string, exact?: { bigint: true }): Stats | BigIntStats | undefined {
+  try { return exact ? lstatSync(path, exact) : lstatSync(path); } catch { return undefined; }
+}
+/** Whether nothing stands at a path; one that may not be looked at is not known to be gone. */
+export function isGone(path: string): boolean {
+  try { lstatSync(path); return false; } catch (error) { return hasCode(error, 'ENOENT') || hasCode(error, 'ENOTDIR'); }
 }
 
 /** The work copy a real path lies in, read from the files Git keeps; null outside one. */
 export function workCopyOf(path: string): WorkCopy | null {
   for (let top = path; ; top = dirname(top)) {
     const entry = join(top, '.git');
-    const stat = gitEntry(entry);
+    const stat = entryAt(entry);
     if (stat?.isDirectory()) return { top, gitDir: entry, common: entry, main: top };
     if (stat?.isFile()) {
-      const link = /^gitdir: (.+)$/m.exec(readFileSync(entry, 'utf8'))?.[1];
+      let link: string | undefined;
+      try { link = /^gitdir: (.+)$/m.exec(readFileSync(entry, 'utf8'))?.[1]; } catch { return null; }
       if (!link) return null;
       const gitDir = resolve(top, link);
       let common = gitDir;
@@ -76,12 +82,12 @@ function skillPlaces(folder: string): Place[] {
 }
 
 /** The folders whose links decide where skills are. */
-export const skillFolders = ({ home, projects }: PlaceEnvironment) => [
+const skillFolders = ({ home, projects }: PlaceEnvironment) => [
   ...PERSONAL_SKILL_FOLDERS.map(folder => join(home, folder)),
   ...projects.flatMap(project => PROJECT_SKILL_FOLDERS.map(folder => join(project, folder))),
 ];
 
-export const enteredPath = (path: string, home: string) => /^~[/\\]/.test(path) ? join(home, path.slice(2)) : path;
+const enteredPath = (path: string, home: string) => /^~[/\\]/.test(path) ? join(home, path.slice(2)) : path;
 
 /** Where the files a group shows are. The first place that names a path stands for it. */
 export function groupPlaces(group: { records: readonly ChangeGroupRecord[]; paths: readonly string[] }, environment: PlaceEnvironment): Place[] {
@@ -104,7 +110,10 @@ export const outermost = (paths: Iterable<string>): string[] => {
   return kept;
 };
 
-/** What a changed file outside Git is a change of: the skill it belongs to, else the named file or folder it lies in. */
+/**
+ * What a changed file outside Git is a change of: the skill it belongs to, else the named file or folder it lies in. The
+ * nearest one stands, so a folder added around another leaves the other's rows as they are.
+ */
 export type Subject = { kind: 'skill' | 'file'; path: string };
 export function subjectOf(path: string, places: readonly Place[]): Subject | null {
   let named: string | undefined;
@@ -114,13 +123,18 @@ export function subjectOf(path: string, places: readonly Place[]): Subject | nul
     if (place.holds === 'skills') {
       const [skill, ...rest] = path.slice(place.path.length + 1).split('/');
       if (skill && rest.length && !skill.startsWith('.')) return { kind: 'skill', path: `${place.path}/${skill}` };
-    } else if (named === undefined || place.path.length < named.length) named = place.path;
+    } else if (named === undefined || place.path.length > named.length) named = place.path;
   }
   return named === undefined ? null : { kind: 'file', path: named };
 }
 
-/** Folders that are never watched or read. */
-export const skippedFolder = (name: string) => name === '.git' || name === 'node_modules';
+/** Folders that are never watched or read; alpacawork's own records move with every change recorded. */
+export const skippedFolder = (name: string) => name === '.git' || name === 'node_modules' || name === '.alpacawork';
+/** Whether a path is no place to watch: a folder that holds the whole home folder or system, or one never read. */
+export function isUnwatchable(path: string, home: string): boolean {
+  const real = slashed(realPath(enteredPath(path, home)));
+  return within(slashed(realPath(home)), real) || real.split('/').some(skippedFolder);
+}
 /** A place with more folders than this is watched only in part, and one with more files is read only in part. */
 export const PLACE_FOLDERS = 2_000;
 export const PLACE_FILES = 10_000;
@@ -142,17 +156,27 @@ export async function isLargePlace(path: string): Promise<boolean> {
   return false;
 }
 
-/** How a path someone entered stands now. */
-export async function describePath(path: string, home: string) {
-  const real = realPath(enteredPath(path, home)), stat = statSync(real, { throwIfNoEntry: false });
-  const state = workCopyOf(real) ? 'git' as const : stat ? 'files' as const : 'missing' as const;
-  return { path, state: stat ? state : 'missing' as const, large: !!stat?.isDirectory() && await isLargePlace(real) };
+/** How a path someone entered stands now; `large` says whether a folder has more than is watched. */
+export async function describePath(path: string, home: string, large: (folder: string) => Promise<boolean>) {
+  const real = realPath(enteredPath(path, home)), entry = entryAt(real);
+  return { path, state: !entry ? 'missing' as const : workCopyOf(real) ? 'git' as const : 'files' as const,
+    large: !!entry?.isDirectory() && await large(real) };
 }
 
-const SECRET_FILE = /^(?:\.env(?:\..+)?|\.netrc|\.npmrc|\.pypirc|\.pgpass|id_(?:rsa|dsa|ecdsa|ed25519)|credentials(?:\.json)?|auth\.json|secrets?\.(?:json|ya?ml|toml|env|txt)|.+\.(?:pem|key|p12|pfx|jks|keystore|asc|gpg))$/i;
+/** Files that agent CLIs, Git, gh, package managers and other tools keep keys in, by name. */
+const SECRET_FILE = new RegExp(`^(?:${[
+  String.raw`\.env(?:rc|\..+)?`, String.raw`.+\.env`, String.raw`[._]netrc`, String.raw`\.(?:npmrc|pypirc|pgpass|my\.cnf|htpasswd|dockercfg|dockerconfigjson|boto|s3cfg)`,
+  String.raw`\.yarnrc(?:\.yml)?`, String.raw`hosts\.ya?ml`, String.raw`auth\.(?:json|toml|ya?ml)`, String.raw`(?:\.claude|\.?mcp)\.json`,
+  String.raw`(?:service[-_]?account|oauth|gha-creds).*\.json`, 'kubeconfig', String.raw`id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?`, String.raw`.+\.(?:pem|key|p12|pfx|p8|ppk|jks|keystore|asc|gpg|kdbx)`,
+].join('|')})$`, 'i');
+/** A name that says it holds keys, on a file of values: code and prose about them are not keys. */
+const SECRET_NAME = /credential|token|secret|passw(?:or)?d|api[-_]?key|private[-_]?key/i, VALUES = /(?:^\.?[^.]+|\.(?:json[c5l]?|ya?ml|toml|ini|cfg|conf|config|env|txt|xml|properties|db|bak|old))$/i;
 const SECRET_SAMPLE = /^\.env\.(?:example|sample|template|dist)$/i;
 /** A file whose text is neither kept nor shown. */
-export const holdsSecret = (path: string) => { const name = basename(path); return SECRET_FILE.test(name) && !SECRET_SAMPLE.test(name); };
+export const holdsSecret = (path: string) => {
+  const name = basename(path);
+  return !SECRET_SAMPLE.test(name) && (SECRET_FILE.test(name) || SECRET_NAME.test(name) && VALUES.test(name));
+};
 /** The largest text that is kept and shown. */
 export const SHOWN_TEXT = 256 * 1024;
 /** A file's bytes as text, or null for one too large to show or not text. */

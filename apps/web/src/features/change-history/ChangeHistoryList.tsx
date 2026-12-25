@@ -93,21 +93,33 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, isNew,
   const openedRef = useRef<{ seq: number; line?: string } | null>(null);
 
   const rootRef = useRef<HTMLDivElement>(null);
-  const anchorRef = useRef<{ find: () => HTMLElement | null; top: number } | null>(null);
+  /** `room`: held even where the list is too short to scroll that far. */
+  const anchorRef = useRef<{ find: () => HTMLElement | null; top: number; room?: boolean } | null>(null);
   /** Where a row gone to from another one is to stand, once what opens and closes for it has its height. */
   const arrivalRef = useRef<{ find: () => HTMLElement | null; top: number } | null>(null);
   /** What scrolls the list: the surface it is drawn in. */
   const scroller = useCallback(() => rootRef.current?.closest<HTMLElement>("[data-sheet-scroll],[data-list-scroll]") ?? null, []);
 
+  /** The room given under the list is taken back as far as it is out of sight, so doing it moves nothing. */
+  const trimRoom = useCallback(() => {
+    const root = rootRef.current, area = scroller(), room = parseFloat(root?.style.paddingBottom || "0");
+    if (root && area && room) root.style.paddingBottom = `${Math.max(0, room - Math.max(0, area.scrollHeight - area.clientHeight - area.scrollTop))}px`;
+  }, []);
+  useEffect(() => {
+    const area = scroller();
+    area?.addEventListener("scroll", trimRoom, { passive: true });
+    return () => area?.removeEventListener("scroll", trimRoom);
+  }, [trimRoom]);
+
   const drawnRef = useRef(dayGroups);
-  const holdPlace = useCallback((find: () => HTMLElement | null) => {
+  const holdPlace = useCallback((find: () => HTMLElement | null, room = false) => {
     const container = scroller();
     const element = find();
     if (!container || !element) return;
-    anchorRef.current = { find, top: element.getBoundingClientRect().top - container.getBoundingClientRect().top };
+    anchorRef.current = { find, room, top: element.getBoundingClientRect().top - container.getBoundingClientRect().top };
   }, []);
-  const captureAnchor = useCallback((selector: string) => {
-    holdPlace(() => rootRef.current?.querySelector<HTMLElement>(selector) ?? null);
+  const captureAnchor = useCallback((selector: string, room = false) => {
+    holdPlace(() => rootRef.current?.querySelector<HTMLElement>(selector) ?? null, room);
   }, [holdPlace]);
   const restoreAnchor = useCallback(() => {
     const pending = anchorRef.current;
@@ -117,17 +129,25 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, isNew,
     const element = pending.find();
     if (!element) return;
     const delta = element.getBoundingClientRect().top - container.getBoundingClientRect().top - pending.top;
-    if (Math.abs(delta) > 1) container.scrollTop += delta;
+    if (Math.abs(delta) <= 1) return;
+    if (pending.room) rootRef.current!.style.paddingBottom = `${container.clientHeight}px`;
+    container.scrollTop += delta;
+    if (pending.room) trimRoom();
   }, []);
 
-  // What arrives above what is being read moves it nowhere: its place is noted while the list before still stands.
+  // What arrives above what is being read moves it nowhere: its place is noted while the list before still stands. An
+  // open row is what is read wherever the list stands; without one, the list at its top shows what arrives.
   if (drawnRef.current !== dayGroups) {
     drawnRef.current = dayGroups;
     const area = scroller();
-    if (groupId !== undefined && area && area.scrollTop > 0 && !anchorRef.current && !arrivalRef.current) {
-      const top = area.getBoundingClientRect().top;
-      const row = [...rootRef.current!.querySelectorAll<HTMLElement>("[data-change-row]")].find((each) => each.getBoundingClientRect().bottom > top);
-      if (row) captureAnchor(`[data-change-row="${row.dataset.changeRow}"]`);
+    if (groupId !== undefined && area && !anchorRef.current && !arrivalRef.current) {
+      const { top, bottom } = area.getBoundingClientRect();
+      const inSight = [...rootRef.current!.querySelectorAll<HTMLElement>("[data-change-row]")].filter((each) => {
+        const at = each.getBoundingClientRect();
+        return at.bottom > top && at.top < bottom;
+      });
+      const row = inSight.find((each) => each.querySelector("[data-change-row-toggle][aria-expanded=true]")) ?? (area.scrollTop > 0 ? inSight[0] : undefined);
+      if (row) captureAnchor(`[data-change-row="${row.dataset.changeRow}"]`, true);
     }
   }
 

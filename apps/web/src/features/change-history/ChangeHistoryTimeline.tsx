@@ -168,6 +168,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, inTab, taskTr
               search alone, so the selects and the list stay where they are. */}
           {inTab && inGroup && groups && <div className="flex items-center gap-2">
             <ChangeViewSelect place={place} update={update} groups={groups} groupsOnly className="w-48 min-w-0 text-sm" />
+            <span className="min-w-0 truncate text-xs text-muted">{t("group.allTasks")}</span>
           </div>}
           {!taskTree && !(inTab && inGroup) && <div className="flex items-center gap-2 narrow:flex-wrap">
             <div className="flex min-w-52 flex-1 gap-2 narrow:basis-full">

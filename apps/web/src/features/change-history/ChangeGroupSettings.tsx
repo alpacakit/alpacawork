@@ -1,11 +1,15 @@
-import { CHANGE_GROUP_NAME_LIMIT, CHANGE_GROUP_PATHS_LIMIT, changeGroupRecordSchema, type ChangeGroup, type ChangeGroupInput } from "@alpacawork/contract";
+import { CHANGE_GROUP_NAME_LIMIT, CHANGE_GROUP_PATHS_LIMIT, changeGroupPathSchema, changeGroupRecordSchema, type ChangeGroup, type ChangeGroupInput } from "@alpacawork/contract";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { isComposingKey } from "@/components/ui/composing";
 import { Dialog, DialogBody, DialogContent, DialogHeading } from "@/components/ui/dialog";
+import { FieldError } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
+import { offerBack } from "@/lib/notify";
+import { changeGroupsKey } from "@/data/resources";
 import { useChangeGroupEdit } from "./data";
 import { groupName, kindLabel } from "./format";
 
@@ -22,6 +26,9 @@ export function ChangeGroupSettings({ groups, first, onClose }: {
   const [picked, setPicked] = useState(first);
   const [made, setMade] = useState<number>();
   const edit = useChangeGroupEdit();
+  // Whether each place is there may have changed since the groups were read.
+  const client = useQueryClient();
+  useEffect(() => { void client.invalidateQueries({ queryKey: changeGroupsKey }); }, [client]);
   const group = groups.find(({ id }) => id === picked) ?? groups[0];
   const create = async () => {
     const known = new Set(groups.map(({ id }) => id));
@@ -43,7 +50,7 @@ export function ChangeGroupSettings({ groups, first, onClose }: {
                 <Icon name="plus" className="size-3.5" />{t("group.add")}
               </Button>
             </div>
-            {group && <GroupFields key={group.id} group={group} fresh={group.id === made} edit={edit} />}
+            {group && <GroupFields key={group.id} group={group} fresh={group.id === made} edit={edit} onRemoved={() => onClose()} />}
           </div>
         </DialogBody>
       </DialogContent>
@@ -51,10 +58,13 @@ export function ChangeGroupSettings({ groups, first, onClose }: {
   );
 }
 
-function GroupFields({ group, fresh, edit }: { group: ChangeGroup; fresh: boolean; edit: ReturnType<typeof useChangeGroupEdit> }) {
+function GroupFields({ group, fresh, edit, onRemoved }: {
+  group: ChangeGroup; fresh: boolean; edit: ReturnType<typeof useChangeGroupEdit>; onRemoved: () => void;
+}) {
   const { t } = useTranslation("changes");
   const [name, setName] = useState(group.name ?? "");
   const [path, setPath] = useState("");
+  const [invalid, setInvalid] = useState(false);
   const nameField = useRef<HTMLInputElement>(null);
   useEffect(() => { if (fresh) nameField.current?.select(); }, [fresh]);
   const change = (input: Extract<Parameters<typeof edit.mutate>[0], { input: unknown }>["input"], done?: () => void) =>
@@ -76,19 +86,28 @@ function GroupFields({ group, fresh, edit }: { group: ChangeGroup; fresh: boolea
   const leaving = useRef(rename);
   leaving.current = rename;
   useEffect(() => () => leaving.current(), []);
+  /** Deleted at once: what it showed stays in the history, and the group itself can be had back. */
+  const remove = () => edit.mutate({ remove: group.id }, { onSuccess: () => {
+    const { records, widget } = group, held = groupName(t, group);
+    offerBack("change-group-removed", "success", t("group.removed", { name: held }), t("group.undoRemove"),
+      () => edit.mutate({ create: { name: held, records, paths, widget } }));
+    onRemoved();
+  } });
   const addPath = () => {
-    const next = path.trim();
-    if (next) change({ paths: [...paths, next] }, () => setPath(""));
+    const next = path.trim(), refused = !!next && !changeGroupPathSchema.safeParse(next).success;
+    setInvalid(refused);
+    if (next && !refused) change({ paths: [...paths, next] }, () => setPath(""));
   };
   return <>
     {group.name !== null && <label className="flex flex-col gap-1.5">
       <span className={HEADING}>{t("group.name")}</span>
       <Input ref={nameField} name="group-name" maxLength={CHANGE_GROUP_NAME_LIMIT} value={name}
-        onChange={(event) => setName(event.target.value)} onBlur={rename} />
+        onChange={(event) => setName(event.target.value)} onBlur={rename}
+        onKeyDown={(event) => { if (event.key === "Enter" && !isComposingKey(event)) rename(); }} />
     </label>}
     <fieldset className="m-0 min-w-0 border-0 p-0">
       <legend className={HEADING}>{t("group.records")}</legend>
-      <div className="mt-1 grid grid-cols-2 gap-x-4">
+      <div className="mt-1 grid grid-cols-[repeat(3,auto)] justify-between gap-x-4 narrow:grid-cols-2 narrow:justify-stretch">
         {changeGroupRecordSchema.options.map((record) => <label key={record} className={CHECK}>
           <input type="checkbox" name="group-record" value={record} className="size-4 flex-none accent-ink" checked={records.includes(record)}
             onChange={(event) => press({ records: event.target.checked ? [...records, record] : records.filter((each) => each !== record) })} />
@@ -110,11 +129,12 @@ function GroupFields({ group, fresh, edit }: { group: ChangeGroup; fresh: boolea
         </li>)}
       </ul>}
       {paths.length < CHANGE_GROUP_PATHS_LIMIT && <div className="flex gap-2">
-        <Input name="group-path" value={path} aria-label={t("group.pathLabel")} placeholder={t("group.pathPlaceholder")} className="flex-1"
-          onChange={(event) => setPath(event.target.value)}
+        <Input name="group-path" value={path} aria-label={t("group.pathLabel")} placeholder={t("group.pathPlaceholder")} className="flex-1" aria-invalid={invalid}
+          onChange={(event) => { setPath(event.target.value); setInvalid(false); }}
           onKeyDown={(event) => { if (event.key === "Enter" && !isComposingKey(event)) { event.preventDefault(); addPath(); } }} />
         <Button type="button" variant="outline" data-change-group-path-add disabled={!path.trim() || edit.isPending} onClick={addPath}>{t("group.addPath")}</Button>
       </div>}
+      {invalid && <FieldError className="mt-0">{t("group.pathInvalid")}</FieldError>}
     </div>
     <label className={CHECK}>
       <input type="checkbox" name="group-widget" className="size-4 flex-none accent-ink" checked={pressed.widget ?? group.widget}
@@ -122,6 +142,6 @@ function GroupFields({ group, fresh, edit }: { group: ChangeGroup; fresh: boolea
       {t("group.widget")}
     </label>
     {group.name !== null && <Button type="button" variant="outline" data-change-group-remove className="self-start"
-      onClick={() => edit.mutate({ remove: group.id })}>{t("group.remove")}</Button>}
+      disabled={edit.isPending} onClick={remove}>{t("group.remove")}</Button>}
   </>;
 }

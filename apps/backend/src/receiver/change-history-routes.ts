@@ -5,7 +5,7 @@ import {
   changeGroupInputSchema, changeGroupSeenSchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema,
 } from '@alpacawork/contract';
 import { ControlStore } from '@alpacawork/db';
-import { parseInput } from '@alpacawork/core';
+import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { SCREEN } from '../entries.js';
 import { authorize, canReadHistoryScope, type Caller } from '../control/authorize.js';
 import {
@@ -13,7 +13,7 @@ import {
 } from '../control/change-history.js';
 import { createGroup, deleteGroup, markGroupSeen, readGroup, readGroups, updateGroup, type StoredGroup } from '../control/change-groups.js';
 import { entryFiles, readEntryFiles } from '../changes/entry-files.js';
-import { describePath, groupPlaces, outermost } from '../changes/places.js';
+import { describePath, groupPlaces, isLargePlace, isUnwatchable, outermost } from '../changes/places.js';
 import { publishedProjectLocations } from '../control/project-settings.js';
 import { operationFingerprint, withControlTransaction } from '../control/task-transition.js';
 import type { Mutate } from './lifecycle.js';
@@ -35,6 +35,7 @@ const summaryQuerySchema = z.strictObject({
 }).pipe(historySummaryInputSchema);
 const headers = { ...jsonHeaders, 'Cache-Control': 'no-store' };
 const prefix = '/api/change-history';
+const SIZE_STANDS_MS = 10 * 60_000;
 
 export function installChangeHistoryRoutes(api: Hono, options: {
   root: string;
@@ -110,8 +111,23 @@ export function installChangeHistoryRoutes(api: Hono, options: {
   });
 
   const groups = '/api/change-groups';
+  /** Counting a folder's folders takes a walk through them, so an answer stands for a while. */
+  const sizes = new Map<string, { until: number; large: Promise<boolean> }>();
+  const large = (folder: string) => {
+    const now = Date.now(), known = sizes.get(folder);
+    if (known && now < known.until) return known.large;
+    const counted = { until: now + SIZE_STANDS_MS, large: isLargePlace(folder) };
+    for (const [path, { until }] of sizes) if (until <= now) sizes.delete(path);
+    sizes.set(folder, counted);
+    return counted.large;
+  };
   const listGroups = async (request: Request) => ({ groups: await Promise.all(readForScreen(request, readGroups).map(async group =>
-    ({ ...group, paths: await Promise.all(group.paths.map(path => describePath(path, options.home))) }))) });
+    ({ ...group, paths: await Promise.all(group.paths.map(path => describePath(path, options.home, large))) }))) });
+  const readInput = async (request: Request) => {
+    const input = parseInput(changeGroupInputSchema, await options.readJson(request)), path = input.paths?.find(each => isUnwatchable(each, options.home));
+    if (path !== undefined) throw new Problem(PROBLEM_CODE.invalidInput, 'This place cannot be watched', { path }, { reason: { kind: 'change_group_place_not_watched' } });
+    return input;
+  };
   /** Every change to the groups answers with the groups as it left them. */
   const change = async (request: Request, input: object, watched: boolean, work: (db: DatabaseSync) => void) => {
     const opId = requireOperationId(request.headers.get('x-alpacawork-op-id') ?? undefined);
@@ -130,11 +146,11 @@ export function installChangeHistoryRoutes(api: Hono, options: {
   };
   api.get(groups, async c => c.json(await listGroups(c.req.raw), 200, headers));
   api.post(groups, async c => {
-    const input = parseInput(changeGroupInputSchema, await options.readJson(c.req.raw));
+    const input = await readInput(c.req.raw);
     return c.json(await change(c.req.raw, input, true, db => { createGroup(db, input, Date.now()); }), 200, headers);
   });
   api.post(`${groups}/:id`, async c => {
-    const id = parseInput(sequence, c.req.param('id')), input = parseInput(changeGroupInputSchema, await options.readJson(c.req.raw));
+    const id = parseInput(sequence, c.req.param('id')), input = await readInput(c.req.raw);
     return c.json(await change(c.req.raw, { id, input }, true, db => updateGroup(db, id, input)), 200, headers);
   });
   api.post(`${groups}/:id/delete`, async c => {

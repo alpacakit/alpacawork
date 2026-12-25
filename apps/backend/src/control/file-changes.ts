@@ -4,7 +4,6 @@
  * sources tell of it. The watcher (changes/watcher.ts) finds the changes; these rows follow them.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import { deflateRawSync } from 'node:zlib';
 import { gitTargetKey } from '@alpacawork/contract';
 import { calendar, serverZone } from '../analysis/calendar.js';
 import type { Writer } from '../changes/writers.js';
@@ -26,7 +25,8 @@ export type ChangeBatch = {
   stopped: string[];
   /** What files held that is no change to show; null for one that is gone. */
   baseline: { path: string; digest: string | null }[];
-  contents: { digest: string; text: string }[];
+  /** The text of files by its digest, compressed. */
+  contents: { digest: string; body: Uint8Array }[];
   files: FoundFiles[];
   commits: FoundCommit[];
   states: FoundState[];
@@ -36,6 +36,13 @@ export type ChangeBatch = {
   refs: FoundRef[];
   named: { kind: 'skill' | 'file' | 'git'; target: string; at: number; writer: Writer }[];
 };
+
+/** What a work copy's row for a place is of. */
+export const worktreeTarget = (copy: string, place: string) => `worktree:${copy}//${place}`;
+
+/** The test of `column` naming a place or a file in it: "0" follows "/", so the range holds all that starts with "<place>/". */
+export const inPlace = (column: string) => `(${column}=? OR ${column}>=? AND ${column}<?)`;
+export const placeRange = (place: string): [string, string, string] => [place, `${place}/`, `${place}0`];
 
 /** Changes by one writer less than this apart are one stretch. */
 const STRETCH_MS = 5 * 60_000;
@@ -60,7 +67,8 @@ function noteTime(db: DatabaseSync, seq: number, at: number, writer: Writer | nu
     if (day(Number(until)) < day(at)) db.prepare('DELETE FROM change_times WHERE seq=? AND started_at=?').run(seq, started_at!);
 }
 
-function recordFiles(db: DatabaseSync, found: FoundFiles, day: (at: number) => string): void {
+/** `released` takes the digests that a file or a row stops naming. */
+function recordFiles(db: DatabaseSync, found: FoundFiles, day: (at: number) => string, released: Set<string>): void {
   const saveFile = db.prepare(`INSERT INTO change_place_files(path,digest) VALUES (?,?) ON CONFLICT(path) DO UPDATE SET digest=excluded.digest`);
   const dropFile = db.prepare('DELETE FROM change_place_files WHERE path=?');
   for (const { path, after } of found.files) if (after === null) dropFile.run(path); else saveFile.run(path, after);
@@ -72,14 +80,19 @@ function recordFiles(db: DatabaseSync, found: FoundFiles, day: (at: number) => s
     action: 'updated', actor: found.writer?.actor ?? null, task: found.writer?.task ?? null });
   const save = db.prepare(`INSERT INTO change_files(seq,path,before_digest,after_digest) VALUES (?,?,?,?)
     ON CONFLICT(seq,path) DO UPDATE SET after_digest=excluded.after_digest`);
-  for (const { path, before, after } of found.files) save.run(seq, path, before, after);
+  const held = db.prepare('SELECT before_digest,after_digest FROM change_files WHERE seq=? AND path=?');
+  for (const { path, before, after } of found.files) {
+    const row = held.get(seq, path);
+    for (const digest of [before, row?.before_digest, row?.after_digest]) if (typeof digest === 'string') released.add(digest);
+    save.run(seq, path, before, after);
+  }
   // A file that holds again what it held before the day's first change did not change that day.
   db.prepare('DELETE FROM change_files WHERE seq=? AND before_digest IS after_digest').run(seq);
   const { files, added, removed } = db.prepare(`SELECT count(*) AS files, count(*) FILTER (WHERE before_digest IS NULL) AS added,
     count(*) FILTER (WHERE after_digest IS NULL) AS removed FROM change_files WHERE seq=?`).get(seq)!;
   if (!files) { db.prepare('DELETE FROM change_history WHERE seq=?').run(seq); return; }
-  const now = Number(db.prepare(`SELECT count(*) AS total FROM change_place_files WHERE path=? OR path>=? AND path<?`)
-    .get(found.path, `${found.path}/`, `${found.path}0`)!.total);
+  const now = Number(db.prepare(`SELECT count(*) AS total FROM change_place_files WHERE ${inPlace('path')}`)
+    .get(...placeRange(found.path))!.total);
   const before = now - Number(added) + Number(removed);
   db.prepare('UPDATE change_history SET at=?,action=?,actor=?,task=? WHERE seq=?')
     .run(at, before === 0 ? 'created' : now === 0 ? 'removed' : 'updated', found.writer?.actor ?? null, found.writer?.task ?? null, seq);
@@ -109,8 +122,10 @@ function recordCommit(db: DatabaseSync, found: FoundCommit): void {
     const replaced = gitTargetKey(found.replaces.sha);
     const old = db.prepare('SELECT ref FROM git_refs WHERE replaced_by IS NULL AND ref<>?1 AND (ref=?2 OR patch_id=?3)')
       .all(ref, replaced, found.replaces.patchId).map(row => String(row.ref));
+    // An agent's own record of the old commit stays when nothing will record the new one.
+    const goes = found.touched || found.writer ? '' : ' AND run_id IS NULL';
     for (const key of new Set([...old, replaced])) {
-      db.prepare(`DELETE FROM change_history WHERE ${COMMIT_ROWS}`).run(key);
+      db.prepare(`DELETE FROM change_history WHERE ${COMMIT_ROWS}${goes}`).run(key);
       db.prepare(`INSERT INTO git_refs(ref,repo,sha,replaced_by) VALUES (?,?,?,?) ON CONFLICT(ref) DO UPDATE SET replaced_by=excluded.replaced_by`)
         .run(key, found.repository, key === replaced ? found.replaces.sha : key, ref);
     }
@@ -136,7 +151,7 @@ function recordState(db: DatabaseSync, found: FoundState, day: (at: number) => s
   else db.prepare('DELETE FROM change_copy_places WHERE copy=? AND place=?').run(found.copy, found.place);
   const row = db.prepare("SELECT seq,actor,task FROM change_history WHERE target_id=? AND action='uncommitted'").get(found.target);
   if (!found.files.length) { if (row) db.prepare('DELETE FROM change_history WHERE seq=?').run(row.seq!); return; }
-  if (!row && found.at === null) return;
+  if (!row && found.at === null) { takeOver(db, found); return; }
   // The last known writer keeps the row: what follows without one is taken as the same work going on.
   const writer: Writer | null = found.writer ?? (row?.actor ? { actor: row.actor as Writer['actor'], task: row.task as string | null } : null);
   const project = projectOf(db, writer, found.project);
@@ -147,8 +162,22 @@ function recordState(db: DatabaseSync, found: FoundState, day: (at: number) => s
     noteTime(db, seq, found.at, found.writer, day);
   }
   db.prepare('DELETE FROM change_files WHERE seq=?').run(seq);
+  saveStateFiles(db, seq, found.files);
+}
+function saveStateFiles(db: DatabaseSync, seq: number, files: readonly string[]): void {
   const save = db.prepare('INSERT INTO change_files(seq,path) VALUES (?,?)');
-  for (const path of found.files) save.run(seq, path);
+  for (const path of files) save.run(seq, path);
+}
+
+/** A place that begins has a row at once when another place showed what the copy had not committed there. */
+function takeOver(db: DatabaseSync, found: FoundState): void {
+  const prior = db.prepare(`SELECT seq,at,actor,task,project FROM change_history h WHERE work_copy=? AND action='uncommitted'
+    AND EXISTS (SELECT 1 FROM change_files f WHERE f.seq=h.seq AND ${inPlace('f.path')}) ORDER BY at DESC LIMIT 1`).get(found.copy, ...placeRange(found.place));
+  if (!prior) return;
+  const seq = insertHistoryEntry(db, { at: Number(prior.at), kind: 'git', targetId: found.target, project: prior.project as string | null, title: found.title,
+    action: 'uncommitted', actor: prior.actor as Writer['actor'] | null, task: prior.task as string | null, workCopy: found.copy });
+  db.prepare('INSERT INTO change_times(seq,started_at,at,actor,task) SELECT ?,started_at,at,actor,task FROM change_times WHERE seq=?').run(seq, prior.seq!);
+  saveStateFiles(db, seq, found.files);
 }
 
 /** A writer found after the change was recorded. */
@@ -162,10 +191,13 @@ function nameWriter(db: DatabaseSync, { kind, target, at, writer }: ChangeBatch[
     .run(writer.actor, writer.task, kind === 'git' ? projectOf(db, writer, row.project as string | null) : null, row.seq!);
 }
 
-function stopPlace(db: DatabaseSync, path: string): void {
+function stopFiles(db: DatabaseSync, path: string, released: Set<string>): void {
   db.prepare('DELETE FROM change_places WHERE path=?').run(path);
-  db.prepare('DELETE FROM change_place_files WHERE path=? OR path>=? AND path<?').run(path, `${path}/`, `${path}0`);
-  db.prepare("DELETE FROM change_history WHERE action='uncommitted' AND target_id='worktree:'||work_copy||'//'||?").run(path);
+  for (const { digest } of db.prepare(`DELETE FROM change_place_files WHERE ${inPlace('path')} RETURNING digest`).all(...placeRange(path))) released.add(String(digest));
+}
+function stopCopies(db: DatabaseSync, path: string): void {
+  const drop = db.prepare("DELETE FROM change_history WHERE action='uncommitted' AND target_id=?");
+  for (const { copy } of db.prepare('SELECT copy FROM change_copy_places WHERE place=?').all(path)) drop.run(worktreeTarget(String(copy), path));
   db.prepare('DELETE FROM change_copy_places WHERE place=?').run(path);
 }
 
@@ -174,14 +206,18 @@ export function recordFileChanges(db: DatabaseSync, batch: ChangeBatch): void {
   if (!db.isTransaction) throw new Error('Recording file changes requires a write transaction');
   const day = calendar(serverZone());
   const saveContent = db.prepare('INSERT OR IGNORE INTO change_contents(digest,body) VALUES (?,?)');
-  for (const { digest, text } of batch.contents) saveContent.run(digest, deflateRawSync(text));
-  for (const path of batch.stopped) stopPlace(db, path);
+  const released = new Set<string>();
+  for (const { digest, body } of batch.contents) { saveContent.run(digest, body); released.add(digest); }
+  for (const path of batch.stopped) stopFiles(db, path, released);
   for (const { path, since } of batch.started) db.prepare('INSERT OR IGNORE INTO change_places(path,since) VALUES (?,?)').run(path, since);
+  const held = db.prepare('SELECT digest FROM change_place_files WHERE path=?');
   for (const { path, digest } of batch.baseline) {
+    const before = held.get(path);
+    if (before) released.add(String(before.digest));
     if (digest === null) db.prepare('DELETE FROM change_place_files WHERE path=?').run(path);
     else db.prepare('INSERT INTO change_place_files(path,digest) VALUES (?,?) ON CONFLICT(path) DO UPDATE SET digest=excluded.digest').run(path, digest);
   }
-  for (const files of batch.files) recordFiles(db, files, day);
+  for (const files of batch.files) recordFiles(db, files, day, released);
   for (const copy of batch.gone) {
     db.prepare("DELETE FROM change_history WHERE work_copy=? AND action='uncommitted'").run(copy);
     db.prepare('DELETE FROM change_copy_places WHERE copy=?').run(copy);
@@ -189,14 +225,16 @@ export function recordFileChanges(db: DatabaseSync, batch: ChangeBatch): void {
   }
   for (const commit of batch.commits) recordCommit(db, commit);
   for (const state of batch.states) recordState(db, state, day);
+  // After the places that take over from them took their rows.
+  for (const path of batch.stopped) stopCopies(db, path);
   for (const { copy, line } of batch.logs) db.prepare(`INSERT INTO change_copies(copy,log_line) VALUES (?,?)
     ON CONFLICT(copy) DO UPDATE SET log_line=excluded.log_line`).run(copy, line);
   for (const ref of batch.refs) saveReference(db, ref);
   for (const named of batch.named) nameWriter(db, named);
   // Only what a place holds now, and what a row shows, is kept.
-  if (batch.files.length || batch.stopped.length || batch.baseline.length) db.prepare(`DELETE FROM change_contents WHERE digest NOT IN (
-    SELECT digest FROM change_place_files UNION SELECT before_digest FROM change_files WHERE before_digest IS NOT NULL
-    UNION SELECT after_digest FROM change_files WHERE after_digest IS NOT NULL)`).run();
+  const drop = db.prepare(`DELETE FROM change_contents WHERE digest=?1 AND NOT EXISTS (SELECT 1 FROM change_place_files WHERE digest=?1)
+    AND NOT EXISTS (SELECT 1 FROM change_files WHERE before_digest=?1) AND NOT EXISTS (SELECT 1 FROM change_files WHERE after_digest=?1)`);
+  for (const digest of released) drop.run(digest);
 }
 
 /** What the watcher compares with, as last recorded. */
