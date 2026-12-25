@@ -56,7 +56,7 @@ function watched(t: TestContext) {
     store.read(db => listChangeHistory(db, id === undefined ? {} : { group: id }, held => held.paths)).entries;
   return { ...at, group, rows, look: () => watcher.sweep(),
     addGroup: (paths: string[]) => store.write(db => createGroup(db, { name: 'More', paths })),
-    read: ({ seq, at }: HistoryEntry) => store.write(db => readChanges(db, { entries: [{ seq, at }] }, () => [])),
+    read: ({ unread }: { unread?: number | null }) => store.write(db => readChanges(db, { marks: [unread!] }, () => [])),
     removeGroup: (id: number) => store.write(db => deleteGroup(db, id)),
     files: (entry: HistoryEntry) => readEntryFiles(store.read(db => entryFiles(db, entry, null))),
     contents: () => Number(store.read(db => db.prepare('SELECT count(*) AS total FROM change_contents').get())!.total),
@@ -66,7 +66,7 @@ function watched(t: TestContext) {
 }
 
 test('a file outside Git has one row a day, which goes when the file holds again what it held', async t => {
-  const { look, rows, write, home, read } = watched(t);
+  const { look, rows, write, home, read, files } = watched(t);
   await look();
   assert.deepEqual(rows(), [], 'what was there when watching began is no change');
   const skill = 'home/.claude/skills/release/SKILL.md';
@@ -78,10 +78,14 @@ test('a file outside Git has one row a day, which goes when the file holds again
     [{ target: { kind: 'skill', id: join(home, '.claude/skills/release') }, action: 'updated', files: 1, actor: null }]);
   // Read, the row is new again once its files change again.
   read(rows()[0]!);
-  assert.equal(rows()[0]!.unread, false);
+  assert.equal(rows()[0]!.unread, null);
   write(skill, 'one\ntwo\nthree\nfour\n');
   await look();
-  assert.equal(rows()[0]!.unread, true);
+  const shown = await files(rows()[0]!);
+  write(skill, 'one\ntwo\nthree\nfour\nfive\n');
+  await look();
+  read(shown);
+  assert.notEqual(rows()[0]!.unread, null, 'the text read was older than what the row holds');
   write(skill, 'one\n');
   await look();
   assert.deepEqual(rows(), []);

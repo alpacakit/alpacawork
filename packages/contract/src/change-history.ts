@@ -44,13 +44,15 @@ const RUN_WITHOUT_AUTOMATION = { path: ['madeByRun'], message: 'A run is named w
 const changeCursorSchema = z.string().regex(/^\d+:\d+$/);
 export const changeCursor = ({ at, seq }: { at: number; seq: number }) => `${at}:${seq}`;
 
-export const historyListInputSchema = z.strictObject({
+const listScopeShape = {
   project: projectIdSchema.optional(),
   ...historyScopeShape,
   /** What one group shows. */
   group: sequence.optional(),
-  /** Only what the reader has yet to open. */
-  unread: z.literal(true).optional(),
+};
+
+export const historyListInputSchema = z.strictObject({
+  ...listScopeShape,
   q: z.string().trim().max(200).optional(),
   from: z.number().int().optional(),
   to: z.number().int().optional(),
@@ -83,6 +85,12 @@ export const gitLineKey = (entry: { task: string | null; workCopy: string | null
 const historyValueLabelSchema = z.enum(['text', 'path', 'when', 'pass', 'how', 'command', 'howText',
   'name', 'trigger', 'condition', 'limits', 'ai', 'destinations', 'coordinator', 'code', 'savedVersion', 'liveVersion', 'editApproval', 'policy', 'modelOrder', 'modelRow', 'modelState', 'modelExpiry', 'modelTrial', 'modelReturnVersion']);
 
+/**
+ * Given to an entry the reader has yet to open, anew each time it changes and always above those given before: reading
+ * the mark reads the entry as it stood then. Null where there is nothing to read.
+ */
+const unreadMarkSchema = sequence;
+
 export const historyEntrySchema = z.object({
   seq: sequence,
   at: z.number().int(),
@@ -95,8 +103,7 @@ export const historyEntrySchema = z.object({
   /** The task's present title, which names a Git reference on the screen. */
   taskTitle: z.string().nullable(),
   minor: z.boolean(),
-  /** The reader has yet to open it since it last changed. */
-  unread: z.boolean(),
+  unread: unreadMarkSchema.nullable(),
   /** For a check or a folder of checks: the top folder it is in, and which of its fields changed. */
   check: z.object({ folder: z.string().nullable(), fields: z.array(historyValueLabelSchema) }).nullable(),
   /** The work copy a commit, or what is not committed yet, was found in. */
@@ -112,15 +119,19 @@ export const historyEntrySchema = z.object({
 export const historyListSchema = z.object({
   entries: z.array(historyEntrySchema),
   nextBefore: z.string().nullable(),
+  /** The newest unread mark there was; null where nothing was unread. */
+  through: unreadMarkSchema.nullable(),
 });
 
-/**
- * What the reader has read: the entries opened, each as it stood then (one that changed since stays unread), or all that
- * a list shows, up to the newest it showed.
- */
+/** Whether a list still holds something unread from before `to`. */
+export const historyUnreadInputSchema = z.strictObject({ ...listScopeShape, to: z.number().int() });
+export type HistoryUnreadInput = z.infer<typeof historyUnreadInputSchema>;
+export const historyUnreadSchema = z.object({ unread: z.boolean() });
+
+/** What the reader has read: the marks of what they opened, or all a list holds up to the newest there was when it was read. */
 export const historyReadInputSchema = z.union([
-  z.strictObject({ entries: z.array(z.strictObject({ seq: sequence, at: z.number().int() })).min(1).max(500) }),
-  z.strictObject({ list: z.strictObject({ project: projectIdSchema.optional(), ...historyScopeShape, group: sequence.optional() }), through: changeCursorSchema }),
+  z.strictObject({ marks: z.array(unreadMarkSchema).min(1) }),
+  z.strictObject({ list: z.strictObject(listScopeShape), through: unreadMarkSchema }),
 ]);
 export type HistoryReadInput = z.infer<typeof historyReadInputSchema>;
 
@@ -139,6 +150,8 @@ export const historyFilesSchema = z.object({
   more: z.number().int().nonnegative(),
   /** Who changed them and when, oldest first; empty where the row itself says so. */
   times: z.array(z.object({ at: z.number().int(), actor: z.string().nullable(), task: z.string().nullable() })),
+  /** The row's mark when they were read. */
+  unread: unreadMarkSchema.nullable(),
 });
 export type HistoryFiles = z.infer<typeof historyFilesSchema>;
 

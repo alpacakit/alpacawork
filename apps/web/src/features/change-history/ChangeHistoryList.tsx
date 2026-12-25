@@ -94,13 +94,13 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
 
   const days = () => <div className="mx-auto flex max-w-4xl flex-col gap-5">
     {dayGroups.map((day) => {
-      const { dayKey, lines, ownLines } = day, unread = lines.filter(isUnread).length;
+      const { dayKey, lines, ownLines } = day, unread = lines.filter(isUnread).length, more = isDayBoundaryTruncated(dayGroups, dayKey, !!hasNextPage);
       return <section key={dayKey} data-change-day={dayKey} aria-label={formatDayHeading(dayKey, day.sampleAt, i18n.language, t)}>
         <h3 data-change-day-head className="m-0 mb-1 flex min-h-8 items-center gap-2 border-b border-line text-xs font-normal tabular-nums">
           <span><DayWords at={day.sampleAt} today={today} /></span>
-          {unread > 0 && <span data-change-day-unread className="ms-auto font-medium text-accent">{t("day.unread", { count: unread })}</span>}
+          {unread > 0 && <span data-change-day-unread className="ms-auto font-medium text-accent">{t(more ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
           {lines.length > 0 && <span className={unread > 0 ? "text-soft" : "ms-auto text-soft"}>
-            {t(isDayBoundaryTruncated(dayGroups, dayKey, !!hasNextPage) ? "day.countMore" : "day.count", { count: lines.length })}
+            {t(more ? "day.countMore" : "day.count", { count: lines.length })}
           </span>}
         </h3>
         <ul className="m-0 flex list-none flex-col gap-0.5 p-0">

@@ -117,7 +117,7 @@ export function ChangeHistoryRowDetail({
   const whole = day?.on ?? false;
   const shown = whole ? [...members].reverse() : [entry];
   const detailQuery = useChangeHistoryDetails(shown.map(({ seq }) => seq));
-  useReadWhileShown(detailQuery.isPlaceholderData ? undefined : detailQuery.data?.map((each) => each.entry));
+  useReadWhileShown(detailQuery.data?.map((each) => each.entry.unread));
   const projects = useProjects();
   const projectNames = useProjectNames();
   const activeProject = useViewStore((state) => state.project);

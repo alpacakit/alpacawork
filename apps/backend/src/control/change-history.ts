@@ -4,9 +4,9 @@ import { basename } from 'node:path';
 import type { DatabaseSync, SQLOutputValue, StatementSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import {
-  gitLineKey, gitTargetKey, changeCursor, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema,
+  gitLineKey, gitTargetKey, changeCursor, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema, historyUnreadInputSchema,
   type ChangeHistoryKind, type ChangeHistoryScope, type HistoryDetail, type HistoryEntry, type HistoryGit, type HistoryList, type HistoryListInput, type HistoryReadInput,
-  type HistorySummary, type HistorySummaryInput, type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
+  type HistorySummary, type HistorySummaryInput, type HistoryUnreadInput, type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
 } from '@alpacawork/contract';
 import {
   bundleLimits, configAccess, bundleVersionSummaries, bundleWhen, readBundleAutomation, restoreBundleAutomation, type SavedVersion,
@@ -30,8 +30,8 @@ type Row = Record<string, SQLOutputValue>;
 type HistoryAction = HistoryEntry['action'];
 type PlanItem = HistoryRestorePlan['items'][number];
 
-/** The recorded rows, each with its task's present title and whether the reader has yet to open it. */
-const ENTRIES = '(SELECT c.*,(SELECT t.title FROM tasks t WHERE t.external_id=c.task) AS task_title,EXISTS(SELECT 1 FROM change_unread u WHERE u.seq=c.seq) AS unread FROM change_history c)';
+/** The recorded rows, each with its task's present title and its mark while the reader has yet to open it. */
+const ENTRIES = '(SELECT c.*,(SELECT t.title FROM tasks t WHERE t.external_id=c.task) AS task_title,(SELECT u.mark FROM change_unread u WHERE u.seq=c.seq) AS unread FROM change_history c)';
 
 function mapEntries(db: DatabaseSync, rows: readonly Row[]): HistoryEntry[] {
   const changes = checkChanges(db, rows);
@@ -48,7 +48,7 @@ const mapEntry = (row: Row, check: CheckChange | undefined): HistoryEntry => ({
   task: row.task === null || row.task === undefined ? null : String(row.task),
   taskTitle: typeof row.task_title === 'string' ? row.task_title : null,
   minor: Number(row.minor) === 1,
-  unread: Number(row.unread) === 1,
+  unread: row.unread === null ? null : Number(row.unread),
   check: check ? { folder: check.path.split('/').find(Boolean) ?? null, fields: check.changes.map(change => change.label) } : null,
   workCopy: row.work_copy === null || row.work_copy === undefined ? null : String(row.work_copy),
   files: null, fileNames: [], reason: null,
@@ -187,7 +187,6 @@ export function listChangeHistory(db: DatabaseSync, input: HistoryListInput, pla
       params.push(query, query, query, query);
     }
   }
-  if (parsed.unread) where.push('seq IN (SELECT seq FROM change_unread)');
   if (parsed.from !== undefined) { where.push('at>=?'); params.push(parsed.from); }
   if (parsed.to !== undefined) { where.push('at<?'); params.push(parsed.to); }
   if (parsed.before !== undefined) {
@@ -201,19 +200,30 @@ export function listChangeHistory(db: DatabaseSync, input: HistoryListInput, pla
   const page = hasMore ? rows.slice(0, parsed.limit) : rows;
   const entries = mapEntries(db, page).map((entry, index) => ({ ...entry, reason: inside && reasonStart(db, page[index]!.reason_id, canRead) }));
   const last = entries.at(-1);
-  return { entries: withFiles(db, entries, inside), nextBefore: hasMore ? changeCursor(last!) : null };
+  const newest = db.prepare('SELECT max(mark) AS mark FROM change_unread').get()!.mark;
+  return { entries: withFiles(db, entries, inside), nextBefore: hasMore ? changeCursor(last!) : null, through: newest === null ? null : Number(newest) };
 }
 
-/** Marks what the reader has read. An entry that changed after they read it stays unread. */
+/** What a list holds that is unread: read from the marks, which are few however long the history is. */
+function unreadOf(db: DatabaseSync, scope: Parameters<typeof historyScope>[1], placesOf: GroupPlaces) {
+  const { where, params } = historyScope(db, scope, placesOf);
+  return { from: 'change_unread u CROSS JOIN change_history h ON h.seq=u.seq', where, params };
+}
+
+export function hasUnreadBefore(db: DatabaseSync, input: HistoryUnreadInput, placesOf: GroupPlaces): boolean {
+  const { to, ...scope } = parseInput(historyUnreadInputSchema, input);
+  const { from, where, params } = unreadOf(db, scope, placesOf);
+  return db.prepare(`SELECT 1 FROM ${from} ${whereClause([...where, 'at<?'])} LIMIT 1`).get(...params, to) !== undefined;
+}
+
+/** What came or changed after the reader read it has a newer mark, and stays unread. */
 export function readChanges(db: DatabaseSync, input: HistoryReadInput, placesOf: GroupPlaces): void {
-  if ('entries' in input) {
-    const read = db.prepare('DELETE FROM change_unread WHERE seq=(SELECT seq FROM change_history WHERE seq=? AND at<=?)');
-    for (const { seq, at } of input.entries) read.run(seq, at);
+  if ('marks' in input) {
+    db.prepare('DELETE FROM change_unread WHERE mark IN (SELECT value FROM json_each(?))').run(JSON.stringify(input.marks));
     return;
   }
-  const { where, params } = historyScope(db, input.list, placesOf), [at, seq] = input.through.split(':').map(Number);
-  db.prepare(`DELETE FROM change_unread WHERE seq IN (SELECT seq FROM change_history h
-    ${whereClause([...where, 'seq IN (SELECT seq FROM change_unread)', '(at,seq)<=(?,?)'])})`).run(...params, at!, seq!);
+  const { from, where, params } = unreadOf(db, input.list, placesOf);
+  db.prepare(`DELETE FROM change_unread WHERE mark IN (SELECT mark FROM ${from} ${whereClause([...where, 'mark<=?'])})`).run(...params, input.through);
 }
 
 function checkFieldsChanges(before: CheckFields | null, after: CheckFields | null): HistoryValue[] {
@@ -352,7 +362,8 @@ function checkChanges(db: DatabaseSync, rows: readonly Row[]): Map<Row, CheckCha
   const about = rows.filter(row => row.kind === 'check'), changed = new Map<Row, CheckChange>();
   if (!about.length) return changed;
   const folders = about.filter(row => isFolder(String(row.target_id)));
-  const fieldsAt = checkFieldsReader(db, about.filter(row => !folders.includes(row)).map(row => String(row.target_id)));
+  const fieldsAt = checkFieldsReader(db, about.filter(row => !folders.includes(row))
+    .map(row => ({ check: String(row.target_id), throughSeq: versionIdValue(row.after_check_seq) ?? 0 })));
   const folderAt = folderReader(db, folders.flatMap(row => [row.before_check_seq, row.after_check_seq]));
   for (const row of about) {
     const id = String(row.target_id), afterSeq = versionIdValue(row.after_check_seq);

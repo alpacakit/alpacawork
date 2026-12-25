@@ -1,4 +1,3 @@
-import { changeCursor } from "@alpacawork/contract";
 import type { HistoryDetail, HistoryEntry, HistoryList, HistoryRestorePlan } from "@alpacawork/contract";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
@@ -9,6 +8,7 @@ import { WorkspaceContext, createWorkspaceStore } from "../src/data/workspace-st
 import { formatClock } from "../src/domain/time";
 import { TaskChangesTab } from "@/features/change-history/TaskChangesTab";
 import { ChangeHistoryFace } from "../src/features/change-history/ChangeHistoryFace";
+import { EntryFiles } from "../src/features/change-history/EntryFiles";
 import { GroupRows } from "../src/features/change-history/GroupRows";
 import { ChangeHistoryRowDetail } from "../src/features/change-history/ChangeHistoryRowDetail";
 import { restoreAttemptKey } from "../src/features/change-history/data";
@@ -68,7 +68,7 @@ const sampleEntries: HistoryEntry[] = [
     taskTitle: null,
     minor: false,
     workCopy: null,
-    files: null, fileNames: [], unread: false, check: null, reason: null,
+    files: null, fileNames: [], unread: null, check: null, reason: null,
   },
   {
     seq: 104,
@@ -82,7 +82,7 @@ const sampleEntries: HistoryEntry[] = [
     taskTitle: null,
     minor: true,
     workCopy: null,
-    files: null, fileNames: [], unread: false, check: null, reason: null,
+    files: null, fileNames: [], unread: null, check: null, reason: null,
   },
   {
     seq: 103,
@@ -96,7 +96,7 @@ const sampleEntries: HistoryEntry[] = [
     taskTitle: null,
     minor: true,
     workCopy: null,
-    files: null, fileNames: [], unread: false, check: null, reason: null,
+    files: null, fileNames: [], unread: null, check: null, reason: null,
   },
   {
     seq: 102,
@@ -110,7 +110,7 @@ const sampleEntries: HistoryEntry[] = [
     taskTitle: null,
     minor: false,
     workCopy: null,
-    files: null, fileNames: [], unread: false, check: null, reason: null,
+    files: null, fileNames: [], unread: null, check: null, reason: null,
   },
   ...Array.from({ length: 22 }, (_, index): HistoryEntry => ({
     seq: 90 - index,
@@ -131,7 +131,7 @@ const sampleEntries: HistoryEntry[] = [
     taskTitle: null,
     minor: false,
     workCopy: null,
-    files: null, fileNames: [], unread: false, check: null, reason: null,
+    files: null, fileNames: [], unread: null, check: null, reason: null,
   })),
 ];
 
@@ -194,7 +194,7 @@ describe("ChangeHistoryFace screen behavior", () => {
   test("a task's changes offer undoing one, not restoring to a point, which would undo other tasks' changes", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      return jsonResponse(url.includes("/api/change-history/105") ? detailsBySeq[105] : { entries: sampleEntries.slice(0, 1), nextBefore: null });
+      return jsonResponse(url.includes("/api/change-history/105") ? detailsBySeq[105] : { entries: sampleEntries.slice(0, 1), nextBefore: null, through: null });
     });
     render(<TestWorkspace data={makeWorkspace()}><TaskChangesTab task="T1" /></TestWorkspace>);
     fireEvent.click(document.querySelector("[data-only-this-task]")!);
@@ -226,8 +226,8 @@ describe("ChangeHistoryFace screen behavior", () => {
   });
 
   test("lists 4 kinds, folds today's minor changes, opens one in the list's place, and loads the next server page", async () => {
-    const firstPage: HistoryList = { entries: sampleEntries.slice(0, 10), nextBefore: "85:85" };
-    const secondPage: HistoryList = { entries: sampleEntries.slice(10), nextBefore: null };
+    const firstPage: HistoryList = { entries: sampleEntries.slice(0, 10), nextBefore: "85:85", through: null };
+    const secondPage: HistoryList = { entries: sampleEntries.slice(10), nextBefore: null, through: null };
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (url.includes("/api/change-history/105")) return jsonResponse(detailsBySeq[105]);
@@ -290,11 +290,11 @@ describe("ChangeHistoryFace screen behavior", () => {
   });
 
   test("a filter on one day reads that day to its end, one on a kind stops at the page it was given", async () => {
-    const past = sampleEntries.slice(4);
+    const past = sampleEntries.slice(4).map((entry) => ({ ...entry, unread: entry.seq }));
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      if (url.includes("before=")) return jsonResponse({ entries: past.slice(6), nextBefore: null });
-      return jsonResponse({ entries: past.slice(0, 6), nextBefore: `${past[5]!.at}:${past[5]!.seq}` });
+      if (url.includes("before=")) return jsonResponse({ entries: past.slice(6), nextBefore: null, through: null });
+      return jsonResponse({ entries: past.slice(0, 6), nextBefore: `${past[5]!.at}:${past[5]!.seq}`, through: null });
     });
     render(
       <TestWorkspace data={makeWorkspace()}>
@@ -306,6 +306,8 @@ describe("ChangeHistoryFace screen behavior", () => {
     fireEvent.change(document.querySelector("[data-change-view-select]")!, { target: { value: "kind:check" } });
     await waitFor(() => expect(document.querySelectorAll("[data-change-line]")).toHaveLength(6));
     expect(readOn()).toBe(false);
+    // The day its page ends in may hold more unread than was read of it.
+    expect([...document.querySelectorAll("[data-change-day-unread]")].at(-1)?.textContent).toMatch(/以上|\+/);
     fireEvent.change(document.querySelector("[data-change-day-filter]")!, { target: { value: "yesterday" } });
     await waitFor(() => expect(readOn()).toBe(true));
     await waitFor(() => expect(document.querySelectorAll("[data-change-line]")).toHaveLength(22));
@@ -316,7 +318,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     const [today, yesterday] = [sampleEntries[3]!, sampleEntries[4]!].map((entry) => ({ ...entry, task: "T1" }));
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      if (url.includes("/api/change-history?")) return jsonResponse({ entries: [today, yesterday], nextBefore: null });
+      if (url.includes("/api/change-history?")) return jsonResponse({ entries: [today, yesterday], nextBefore: null, through: null });
       return jsonResponse({ ...detailsBySeq[102], entry: url.includes("/90") ? yesterday : today });
     });
     render(
@@ -340,28 +342,54 @@ describe("ChangeHistoryFace screen behavior", () => {
   });
 
   test("an opened change alone is read, and the list reads all it shows at once", async () => {
-    const entries = sampleEntries.slice(0, 4).map((entry) => ({ ...entry, minor: false, unread: entry.target.kind !== "git" }));
+    const entries = sampleEntries.slice(0, 4).map((entry) => ({ ...entry, minor: false, unread: entry.target.kind === "git" ? null : entry.seq }));
     const read: unknown[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (url.includes("/api/change-history/read")) { read.push(JSON.parse(String(init?.body))); return jsonResponse({}); }
-      if (url.includes("/api/change-history?")) return jsonResponse({ entries, nextBefore: null });
-      return jsonResponse({ ...detailsBySeq[105], entry: { ...detailsBySeq[105]!.entry, unread: true } });
+      if (url.includes("/api/change-history?")) return jsonResponse({ entries, nextBefore: null, through: 110 });
+      return jsonResponse({ ...detailsBySeq[105], entry: { ...detailsBySeq[105]!.entry, unread: 105 } });
     });
     render(<TestWorkspace data={makeWorkspace()}><MountedFace /></TestWorkspace>);
     await waitFor(() => expect([...document.querySelectorAll("[data-change-line][data-unread]")].map((row) => row.getAttribute("data-change-line"))).toEqual(["105", "104", "103"]));
     expect(read).toEqual([]);
     openChange(105);
-    await waitFor(() => expect(read).toEqual([{ entries: [{ seq: 105, at: entries[0]!.at }] }]));
+    await waitFor(() => expect(read).toEqual([{ marks: [105] }]));
     fireEvent.click(document.querySelector("[data-detail-back]")!);
     fireEvent.click(document.querySelector("[data-change-read-all]")!);
     await waitFor(() => expect(read).toHaveLength(2));
-    expect(read[1]).toEqual({ list: {}, through: changeCursor(entries[0]!) });
+    expect(read[1]).toEqual({ list: {}, through: 110 });
+  });
+
+  test("followed files are read as they were drawn, not as the list knows them since", async () => {
+    const read: unknown[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (String(input).includes("/api/change-history/read")) { read.push(JSON.parse(String(init?.body))); return jsonResponse({}); }
+      return jsonResponse({ files: [], more: 0, times: [], unread: 7 });
+    });
+    render(<TestWorkspace data={makeWorkspace()}><EntryFiles entry={{ ...sampleEntries[0]!, unread: 9 }} group={undefined} /></TestWorkspace>);
+    await waitFor(() => expect(read).toEqual([{ marks: [7] }]));
+  });
+
+  test("a card whose later page fails says so and reads it again", async () => {
+    let fails = true;
+    const entry = { ...sampleEntries[0]!, at: Date.now() };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/unread?")) return jsonResponse({ unread: false });
+      if (!url.includes("before=")) return jsonResponse({ entries: [entry], nextBefore: "9:9", through: null });
+      return fails ? jsonResponse({ error: { code: "internal", message: "no" } }, 500) : jsonResponse({ entries: [{ ...entry, seq: 1, target: { kind: "check", id: "K1" } }], nextBefore: null, through: null });
+    });
+    render(<TestWorkspace data={makeWorkspace()}><GroupRows task="T1" group={1} onOpen={() => {}} /></TestWorkspace>);
+    const retry = await waitFor(() => { const button = document.querySelector<HTMLElement>("[data-read-failure] button"); expect(button).toBeTruthy(); return button!; });
+    fails = false;
+    fireEvent.click(retry);
+    await waitFor(() => expect(document.querySelectorAll("[data-group-row]")).toHaveLength(2));
   });
 
   test("a group's card counts what the reader asked for on a day that holds nothing else", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => jsonResponse({
-      entries: String(input).includes("unread=") ? [] : [{ ...sampleEntries[0]!, actor: "human", at: Date.now() }], nextBefore: null }));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => jsonResponse(String(input).includes("/unread?") ? { unread: false }
+      : { entries: [{ ...sampleEntries[0]!, actor: "human", at: Date.now() }], nextBefore: null, through: null }));
     render(<TestWorkspace data={makeWorkspace()}><GroupRows task="T1" group={1} onOpen={() => {}} /></TestWorkspace>);
     await waitFor(() => expect(document.querySelector("[data-group-own]")?.textContent).toMatch(/1/));
     expect(document.querySelector("[data-group-row]")).toBeNull();
@@ -373,7 +401,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (url.includes("/api/change-history/105")) return jsonResponse(detailsBySeq[105]);
-      if (url.includes("/api/change-history?")) return jsonResponse({ entries: sampleEntries.slice(0, 4), nextBefore: null });
+      if (url.includes("/api/change-history?")) return jsonResponse({ entries: sampleEntries.slice(0, 4), nextBefore: null, through: null });
       // Check catalog endpoints return minimal valid payloads.
       if (url.includes("checklist/list")) return jsonResponse({ folders: [], checks: [] });
       if (url.includes("checklist/get")) {
@@ -487,7 +515,7 @@ describe("ChangeHistoryFace screen behavior", () => {
         return jsonResponse({ restored: [105] });
       }
       if (url.includes("/api/change-history?")) {
-        return jsonResponse({ entries: sampleEntries.slice(0, 4), nextBefore: null });
+        return jsonResponse({ entries: sampleEntries.slice(0, 4), nextBefore: null, through: null });
       }
       return jsonResponse({}, 404);
     });
@@ -538,7 +566,7 @@ describe("ChangeHistoryFace screen behavior", () => {
 
   test("openItemChangeHistory narrows scope and allows returning to all items", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-      jsonResponse({ entries: sampleEntries.slice(0, 1), nextBefore: null }),
+      jsonResponse({ entries: sampleEntries.slice(0, 1), nextBefore: null, through: null }),
     );
 
     render(
@@ -573,7 +601,7 @@ describe("ChangeHistoryFace screen behavior", () => {
       vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         if (url.includes("/api/change-history?")) {
-          return jsonResponse({ entries: sampleEntries.slice(0, 2), nextBefore: null });
+          return jsonResponse({ entries: sampleEntries.slice(0, 2), nextBefore: null, through: null });
         }
         return jsonResponse({ automations: [], cursor: null });
       });
@@ -681,7 +709,7 @@ describe("ChangeHistoryFace screen behavior", () => {
         return jsonResponse({ restored: [105, 104] });
       }
       if (url.includes("/api/change-history?")) {
-        return jsonResponse({ entries: sampleEntries.slice(0, 4), nextBefore: null });
+        return jsonResponse({ entries: sampleEntries.slice(0, 4), nextBefore: null, through: null });
       }
       return jsonResponse({}, 404);
     });
@@ -773,7 +801,7 @@ describe("ChangeHistoryFace screen behavior", () => {
           taskTitle: null,
           minor: false,
           workCopy: null,
-          files: null, fileNames: [], unread: false, check: null, reason: null,
+          files: null, fileNames: [], unread: null, check: null, reason: null,
         },
       ];
       const gitWithRawUrl: HistoryDetail = {
@@ -800,7 +828,7 @@ describe("ChangeHistoryFace screen behavior", () => {
           return jsonResponse({ entry: phoneEntries[3]!, changes: [], canUndo: false, canRestorePoint: true });
         }
         if (url.includes("/api/change-history?")) {
-          return jsonResponse({ entries: phoneEntries, nextBefore: null });
+          return jsonResponse({ entries: phoneEntries, nextBefore: null, through: null });
         }
         if (url.includes("checklist/list")) return jsonResponse({ folders: [], checks: [] });
         if (url.includes("checklist/get")) {
@@ -992,7 +1020,7 @@ describe("ChangeHistoryFace screen behavior", () => {
         return jsonResponse(body.seq === 104 ? minorUndoPlan : pointUnselectedPlan);
       }
       if (url.includes("/api/change-history?")) {
-        return jsonResponse({ entries: sampleEntries.slice(0, 4), nextBefore: null });
+        return jsonResponse({ entries: sampleEntries.slice(0, 4), nextBefore: null, through: null });
       }
       return jsonResponse({}, 404);
     });
@@ -1043,12 +1071,12 @@ describe("ChangeHistoryFace screen behavior", () => {
     const at = nowOffset(0, 0);
     const modelKey = { kind: "order" as const, project: "P1", coordinator: false, work: "W4", target: null };
     const customEntries: HistoryEntry[] = [
-      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: false, check: null, reason: null },
-      { seq: 202, at: at - 1000, target: { kind: "policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: false, check: null, reason: null },
-      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: false, check: null, reason: null },
-      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: false, check: null, reason: null },
-      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: false, check: null, reason: null },
-      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: false, check: null, reason: null },
+      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 202, at: at - 1000, target: { kind: "policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
     ];
     const customDetails: Record<number, HistoryDetail> = {
       201: {
@@ -1100,7 +1128,7 @@ describe("ChangeHistoryFace screen behavior", () => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       const detail = /\/api\/change-history\/(\d+)/.exec(url);
       if (detail) return jsonResponse(customDetails[Number(detail[1])]);
-      if (url.includes("/api/change-history?")) return jsonResponse({ entries: customEntries, nextBefore: null });
+      if (url.includes("/api/change-history?")) return jsonResponse({ entries: customEntries, nextBefore: null, through: null });
       return jsonResponse({}, 404);
     });
 

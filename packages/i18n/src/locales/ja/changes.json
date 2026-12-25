@@ -93,7 +93,8 @@
     "earlier": "前の日",
     "earlierUnread": "前の日（未読あり）",
     "later": "次の日",
-    "unread_other": "未読 {{count}}"
+    "unread_other": "未読 {{count}}",
+    "unreadMore_other": "未読 {{count}}以上"
   },
   "minor": {
     "summary_other": "細かい変更 {{count}}件"

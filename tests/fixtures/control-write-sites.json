@@ -701,16 +701,16 @@
   },
   {
     "file": "apps/backend/src/control/change-history.ts",
-    "sql": "DELETE FROM change_unread WHERE seq=(SELECT seq FROM change_history WHERE seq=? AND at<=?)",
+    "sql": "DELETE FROM change_unread WHERE mark IN (SELECT value FROM json_each(?))",
     "table": "change_unread",
-    "line": 210,
+    "line": 222,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/control/change-history.ts",
-    "sql": "DELETE FROM change_unread WHERE seq IN (SELECT seq FROM change_history h {{}})",
+    "sql": "DELETE FROM change_unread WHERE mark IN (SELECT mark FROM {{}} {{}})",
     "table": "change_unread",
-    "line": 215,
+    "line": 226,
     "status": "unobserved"
   },
   {

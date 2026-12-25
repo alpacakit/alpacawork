@@ -44,7 +44,7 @@ export const isChanging = (line: Pick<HistoryLine, "entries">, now: number) =>
   line.entries.some((entry) => followsFiles(entry) && now - entry.at < CHANGING_MS);
 
 /** Whether the reader has yet to open something of the line. */
-export const isUnread = (line: Pick<HistoryLine, "entries">) => line.entries.some((entry) => entry.unread);
+export const isUnread = (line: Pick<HistoryLine, "entries">) => line.entries.some((entry) => entry.unread !== null);
 
 /** Made by the user, or by the coordinator on the user's words. */
 const isOwn = (entry: Pick<HistoryEntry, "actor">) => entry.actor === "human" || entry.actor === "coordinator";

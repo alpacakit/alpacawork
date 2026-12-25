@@ -7,9 +7,9 @@ import { test, type TestContext } from 'node:test';
 import { ControlStore } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { PROBLEM_CODE } from '@alpacawork/core';
-import { changeCursor, historyRestoreApplySchema } from '@alpacawork/contract';
+import { historyRestoreApplySchema } from '@alpacawork/contract';
 import {
-  applyChangeRestore, listChangeHistory, planChangeRestore, readChangeHistory, readChanges, summarizeChangeHistory,
+  applyChangeRestore, hasUnreadBefore, listChangeHistory, planChangeRestore, readChangeHistory, readChanges, summarizeChangeHistory,
 } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { writeCatalog, getCheck } from '@alpacawork/backend/test-dist/control/check-catalog.js';
@@ -20,7 +20,7 @@ import {
 import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { seedPolicy, writePolicyText } from './helpers/policies.ts';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
-import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
+import { insertHistoryEntry, systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { assignResponsible, initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
 import { readPolicy } from '@alpacawork/backend/test-dist/control/policies.js';
@@ -157,20 +157,24 @@ test('a change is unread until it is read, unless the reader asked for it', asyn
   const first = write('One', byAgent);
   write('Two', human);
   const second = write('Three', byAgent), third = write('Four', byAgent);
-  const unread = () => store.read(db => listChangeHistory(db, { project: flow.project, unread: true })).entries;
+  const list = () => store.read(db => listChangeHistory(db, { project: flow.project }));
+  const unread = () => list().entries.filter(entry => entry.unread !== null);
+  const before = (to: number) => store.read(db => hasUnreadBefore(db, { project: flow.project, to }, () => []));
+  const readAll = (through: number) => store.write(db => readChanges(db, { list: { project: flow.project }, through }, () => []));
   assert.deepEqual(unread().map(entry => entry.seq), [third, second, first]);
 
-  const { seq, at } = unread()[1]!;
-  store.write(db => readChanges(db, { entries: [{ seq, at: at - 1 }] }, () => []));
-  assert.equal(unread().length, 3, 'it changed after what was read');
-  store.write(db => readChanges(db, { entries: [{ seq, at }] }, () => []));
+  const opened = unread()[1]!.unread!;
+  store.write(db => readChanges(db, { marks: [opened] }, () => []));
   assert.deepEqual(unread().map(entry => entry.seq), [third, first]);
-  const readUpTo = (place: { at: number; seq: number }) =>
-    store.write(db => readChanges(db, { list: { project: flow.project }, through: changeCursor(place) }, () => []));
-  readUpTo({ at: unread()[0]!.at, seq: third - 1 });
-  assert.deepEqual(unread().map(entry => entry.seq), [third], 'one that came at the same moment was not in the list read');
-  readUpTo(unread()[0]!);
-  assert.deepEqual(unread(), []);
+  const through = list().through!, oldest = unread()[1]!.at;
+  assert.deepEqual([before(oldest), before(oldest + 1)], [false, true]);
+  // What is recorded after the list was read stays unread, however long ago it was made.
+  const late = store.write(db => insertHistoryEntry(db, { at: oldest - 1, kind: 'file', targetId: '/notes.md', project: flow.project, title: 'notes.md',
+    action: 'updated', actor: null, task: null }));
+  readAll(through);
+  assert.deepEqual(unread().map(entry => entry.seq), [late]);
+  readAll(list().through!);
+  assert.deepEqual([unread(), list().through], [[], null]);
 });
 
 test('the changes behind an automation are those of the tasks it created, by run', async t => {

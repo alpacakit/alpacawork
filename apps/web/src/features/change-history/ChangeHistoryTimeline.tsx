@@ -1,4 +1,4 @@
-import { GLOBAL_POLICY, changeCursor } from "@alpacawork/contract";
+import { GLOBAL_POLICY } from "@alpacawork/contract";
 import { useComposedRefs } from "radix-ui/internal";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -96,11 +96,12 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
   const openChange = useCallback((seq: number) => update({ seq }), [update]);
   const { mutate: read, isPending: reading } = useReadChanges();
   const writeDisabled = useWriteDisabled() || isAgentView();
-  /** What the list shows is read up to the newest it holds: what changes meanwhile stays unread. A search or a day shows a part of what this would read. */
-  const readAll = !place.q && !place.day && entries.some((entry) => entry.unread) && <Button type="button" variant="quiet" size="note" data-change-read-all
+  const through = listQuery.data?.pages[0]?.through;
+  /** What changed since the list was read stays unread. A search or a day shows a part of what this would read. */
+  const readAll = !place.q && !place.day && through && entries.some((entry) => entry.unread) && <Button type="button" variant="quiet" size="note" data-change-read-all
     disabled={writeDisabled || reading} onClick={() => read({
       list: { project: taskTree ? undefined : projectId ?? undefined, taskTree, group: place.group, kind: place.kind, target: place.target },
-      through: changeCursor(entries[0]!),
+      through,
     })}>{t("list.readAll")}</Button>;
   const wholeScreen = beside && <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace({ group: place.group, kind: place.kind }))} />;
   const isFiltered = Boolean(place.q || place.kind || place.target || place.day);

@@ -96,7 +96,9 @@
     "earlierUnread": "Previous day (unread changes)",
     "later": "Next day",
     "unread_one": "{{count}} unread",
-    "unread_other": "{{count}} unread"
+    "unread_other": "{{count}} unread",
+    "unreadMore_one": "{{count}}+ unread",
+    "unreadMore_other": "{{count}}+ unread"
   },
   "minor": {
     "summary_one": "{{count}} minor change",

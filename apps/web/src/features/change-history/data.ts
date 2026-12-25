@@ -7,6 +7,7 @@ import {
   historyRestorePlanSchema,
   historyRestoreResultSchema,
   historySummarySchema,
+  historyUnreadSchema,
   type ChangeGroup,
   type ChangeGroupInput,
   type ChangeHistoryScope,
@@ -41,11 +42,13 @@ export type ChangeHistoryQueryFilters = ChangeHistoryScope & {
   day?: string;
 };
 
-type ListPage = { before?: string; nowMs?: number; unread?: boolean; limit?: number };
+type ListPage = { before?: string; nowMs?: number };
 
-function scopeParams(scope: ChangeHistoryScope): URLSearchParams {
+function scopeParams(scope: ChangeHistoryScope & { project?: string | null; group?: number }): URLSearchParams {
   const params = new URLSearchParams();
   for (const key of CHANGE_HISTORY_SCOPE_KEYS) if (scope[key]) params.set(key, String(scope[key]));
+  if (scope.project) params.set("project", scope.project);
+  if (scope.group) params.set("group", String(scope.group));
   return params;
 }
 
@@ -57,18 +60,15 @@ export function useProjectNames(): ReadonlyMap<string, string> {
 
 export function changeHistoryListPath(
   filters: ChangeHistoryQueryFilters,
-  { before, nowMs, unread, limit = CHANGE_HISTORY_PAGE_LIMIT }: ListPage = {},
+  { before, nowMs }: ListPage = {},
 ): string {
   const params = scopeParams(filters);
-  if (filters.project) params.set("project", filters.project);
-  if (filters.group) params.set("group", String(filters.group));
   if (filters.q) params.set("q", filters.q);
   const { from, to } = dayFilterBounds(filters.day, nowMs);
   if (from !== undefined) params.set("from", String(from));
   if (to !== undefined) params.set("to", String(to));
   if (before !== undefined) params.set("before", before);
-  if (unread) params.set("unread", "true");
-  params.set("limit", String(limit));
+  params.set("limit", String(CHANGE_HISTORY_PAGE_LIMIT));
   return `change-history?${params.toString()}`;
 }
 
@@ -125,16 +125,18 @@ export function useReadToEnd({ data, hasNextPage, isFetchingNextPage, isFetchNex
   }, [on, pages, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 }
 
-/** Whether something the filters show from before `to` is still unread. */
-export function useUnreadBefore(filters: ChangeHistoryQueryFilters, to: number): boolean {
+/** Whether something the scope shows from before `to` is still unread. */
+export function useUnreadBefore(scope: Parameters<typeof scopeParams>[0], to: number): boolean {
   const root = useWorkspaceInfo((info) => info.root);
-  const path = `${changeHistoryListPath({ ...filters, day: undefined }, { unread: true, limit: 1 })}&to=${to}`;
+  const params = scopeParams(scope);
+  params.set("to", String(to));
+  const path = `change-history/unread?${params}`;
   return !!useQuery({
     queryKey: [...changeHistoryKey, root, "unread", path] as const,
     enabled: Boolean(root),
     staleTime: 0,
-    queryFn: ({ signal }) => api.request(path, historyListSchema, signal),
-  }).data?.entries.length;
+    queryFn: ({ signal }) => api.request(path, historyUnreadSchema, signal),
+  }).data?.unread;
 }
 
 /** Marks changes as read. The server then tells every screen, which reads its lists again. */
@@ -147,18 +149,19 @@ export function useReadChanges({ errorToast }: { errorToast?: false } = {}) {
 }
 
 /**
- * What stands open before the reader is read, and stays so as it changes under their eyes: the entries whose contents are
- * drawn, each as it was drawn; undefined until they are. An agent looking at the screen reads nothing.
+ * What stands open before the reader is read, and stays so as it changes under their eyes: `shown` holds the marks that
+ * came with the contents drawn, so contents that could not be read anew read nothing new. An agent looking at the screen
+ * reads nothing.
  */
-export function useReadWhileShown(shown: readonly HistoryEntry[] | undefined) {
+export function useReadWhileShown(shown: readonly (number | null)[] = []) {
   // Nothing the reader asked for fails with it: what stays unread is marked the next time it is opened.
   const { mutate } = useReadChanges({ errorToast: false });
   const off = useWriteDisabled() || isAgentView();
   const visible = useSyncExternalStore(subscribeVisibility, () => !document.hidden);
-  const unread = JSON.stringify((shown ?? []).filter((entry) => entry.unread).slice(0, 500).map(({ seq, at }) => ({ seq, at })));
+  const marks = JSON.stringify(shown.filter((mark) => mark !== null));
   useEffect(() => {
-    if (!off && visible && unread !== "[]") mutate({ entries: JSON.parse(unread) as { seq: number; at: number }[] });
-  }, [off, visible, unread, mutate]);
+    if (!off && visible && marks !== "[]") mutate({ marks: JSON.parse(marks) as number[] });
+  }, [off, visible, marks, mutate]);
 }
 
 const subscribeVisibility = (listener: () => void) => {
@@ -171,7 +174,6 @@ type SummaryScope = ChangeHistoryScope & { project?: string | null };
 /** The read behind a scope's summary: its path, and the key it is cached under. */
 export function changeHistorySummaryRead(root: string, scope: SummaryScope) {
   const params = scopeParams(scope);
-  if (scope.project) params.set("project", scope.project);
   // The lines are counted by the calendar the list is drawn with.
   params.set("timeZone", Intl.DateTimeFormat().resolvedOptions().timeZone);
   const path = `change-history/summary?${params}`;

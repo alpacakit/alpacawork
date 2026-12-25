@@ -39,7 +39,7 @@ function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number 
     task: null,
     taskTitle: null,
     minor: false,
-    unread: false,
+    unread: null,
     check: null,
     workCopy: null,
     files: null, fileNames: [], reason: null,

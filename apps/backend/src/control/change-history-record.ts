@@ -297,7 +297,7 @@ export function recordCheckHistory(db: DatabaseSync, input: {
       ...common, title: input.entry.slice(1), action: input.previousSeq === null ? 'created' : 'updated',
     });
   }
-  const fieldsAt = checkFieldsReader(db, [input.entry]);
+  const fieldsAt = checkFieldsReader(db, [{ check: input.entry, throughSeq: input.eventSeq }]);
   const after = fieldsAt(input.entry, input.eventSeq);
   const before = input.previousSeq === null ? null : fieldsAt(input.entry, input.eventSeq - 1);
   const title = after?.text ?? before?.text ?? input.entry;

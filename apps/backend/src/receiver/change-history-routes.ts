@@ -2,14 +2,14 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Hono } from 'hono';
 import { z } from 'zod';
 import {
-  changeGroupInputSchema, historyListInputSchema, historyReadInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema,
+  changeGroupInputSchema, historyListInputSchema, historyReadInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema, historyUnreadInputSchema,
 } from '@alpacawork/contract';
 import { ControlStore } from '@alpacawork/db';
 import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { SCREEN } from '../entries.js';
 import { authorize, canReadHistoryScope, type Caller } from '../control/authorize.js';
 import {
-  applyChangeRestore, listChangeHistory, planChangeRestore, readChangeHistory, readChanges, readHistoryEntry, summarizeChangeHistory,
+  applyChangeRestore, hasUnreadBefore, listChangeHistory, planChangeRestore, readChangeHistory, readChanges, readHistoryEntry, summarizeChangeHistory,
 } from '../control/change-history.js';
 import { createGroup, deleteGroup, readGroup, readGroups, updateGroup, type StoredGroup } from '../control/change-groups.js';
 import { entryFiles, readEntryFiles } from '../changes/entry-files.js';
@@ -27,9 +27,14 @@ const querySchema = z.strictObject({
   from: wholeNumber.optional(),
   to: wholeNumber.optional(),
   group: sequence.optional(),
-  unread: z.literal('true').transform(() => true as const).optional(),
   limit: sequence.optional(),
 }).pipe(historyListInputSchema);
+const unreadQuerySchema = z.strictObject({
+  ...historyUnreadInputSchema.shape,
+  madeByRun: sequence.optional(),
+  group: sequence.optional(),
+  to: wholeNumber,
+}).pipe(historyUnreadInputSchema);
 const summaryQuerySchema = z.strictObject({
   ...historySummaryInputSchema.shape,
   madeByRun: sequence.optional(),
@@ -71,6 +76,10 @@ export function installChangeHistoryRoutes(api: Hono, options: {
   api.get(`${prefix}/summary`, c => {
     const result = readForScreen(c.req.raw, db => summarizeChangeHistory(db, parseInput(summaryQuerySchema, c.req.query())));
     return c.json(result, 200, headers);
+  });
+  api.get(`${prefix}/unread`, c => {
+    const input = parseInput(unreadQuerySchema, c.req.query());
+    return c.json({ unread: readForScreen(c.req.raw, db => hasUnreadBefore(db, input, placesOf)) }, 200, headers);
   });
   api.get(`${prefix}/:seq`, c => {
     const result = readForScreen(c.req.raw, (db, caller) => readChangeHistory(db,

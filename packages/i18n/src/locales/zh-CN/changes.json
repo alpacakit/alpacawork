@@ -93,7 +93,8 @@
     "earlier": "前一天",
     "earlierUnread": "前一天（有未读变更）",
     "later": "后一天",
-    "unread_other": "{{count}} 项未读"
+    "unread_other": "{{count}} 项未读",
+    "unreadMore_other": "{{count}}+ 项未读"
   },
   "minor": {
     "summary_other": "细微变更 {{count}} 项"

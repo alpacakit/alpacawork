@@ -1194,11 +1194,11 @@ test("an automation's changes open what they are about, never the automation alr
   const data = screenData();
   seedAutomations(data, listOf([fine, draft]));
   const entry = (seq: number, id: string) => ({ seq, at: Date.parse("2026-11-27T00:00:00.000Z"), target: { kind: "automation", id }, project: "P1",
-    title: id, action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: false, check: null, reason: null });
+    title: id, action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null });
   const lists: string[] = [];
   vi.spyOn(api, "request").mockImplementation(async path => {
     if (path.startsWith("change-history/summary")) return { lines: 2, git: 0, latest: [] };
-    if (path.startsWith("change-history?")) { lists.push(path); return { entries: [entry(2, draft.id), entry(1, fine.id)], nextBefore: null }; }
+    if (path.startsWith("change-history?")) { lists.push(path); return { entries: [entry(2, draft.id), entry(1, fine.id)], nextBefore: null, through: null }; }
     const seq = Number(path.split("/")[1]);
     return { entry: entry(seq, seq === 2 ? draft.id : fine.id), changes: [], canUndo: false, canRestorePoint: false };
   });
