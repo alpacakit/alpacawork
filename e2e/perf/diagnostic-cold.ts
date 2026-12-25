@@ -36,13 +36,13 @@ for (let round = 0; round < Number(values.rounds); round++) {
       child!.stdout!.on('data', chunk => { result.stdout += chunk; const found = result.stdout.match(/"url":\s*"(http:[^"]+)"/); if (found) { clearTimeout(timer); done(found[1]!); } });
     });
     record('listening', { url }); await page.goto(url);
-    await page.getByText('Synthetic development project', { exact: true }).first().waitFor({ timeout: 20000 }); record('visible', {});
+    await page.getByText('Synthetic development project', { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 20000 }); record('visible', {});
     for (let n = 0; n < 7; n++) {
       await page.waitForTimeout(4500);
       const file = join(root, '.alpacawork/diagnostics/performance/current.jsonl');
       const rows = existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
       result.observations.push({ ms: performance.now() - began, rows });
-      if (n < 3) { await page.getByText('Synthetic development project', { exact: true }).first().click(); await page.keyboard.press('Escape'); await page.mouse.wheel(0, n % 2 ? -600 : 600); }
+      if (n < 3) { await page.getByText('Synthetic development project', { exact: true }).filter({ visible: true }).first().click(); await page.keyboard.press('Escape'); await page.mouse.wheel(0, n % 2 ? -600 : 600); }
     }
     const rows = result.observations.at(-1).rows;
     result.passed = result.events.filter((event: any) => event.kind === 'response' && event.status === 204).length >= 4 && rows.length >= 4

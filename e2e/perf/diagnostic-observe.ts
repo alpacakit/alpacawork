@@ -25,7 +25,7 @@ try {
   const host = measureHost(values.root), serverBefore = host.supported ? host.read().processes.get(app.pid) : undefined;
   const cpu = process.cpuUsage(), began = performance.now();
   await page.goto(app.url);
-  await page.getByText('Synthetic development project', { exact: true }).first().waitFor();
+  await page.getByText('Synthetic development project', { exact: true }).filter({ visible: true }).first().waitFor();
   result.firstVisibleMs = performance.now() - began;
   const before = await cdp.send('Performance.getMetrics');
   const frameWindow = page.evaluate(() => new Promise<number[]>(done => {
@@ -35,7 +35,7 @@ try {
   }));
   // Same read/open/back/scroll sequence for both editions. No API writes or agents.
   for (let n = 0; n < 3; n++) {
-    await page.getByText('Synthetic development project', { exact: true }).first().click();
+    await page.getByText('Synthetic development project', { exact: true }).filter({ visible: true }).first().click();
     await page.waitForTimeout(300); await page.mouse.wheel(0, 600);
     await page.waitForTimeout(300); await page.keyboard.press('Escape');
     await page.waitForTimeout(300); await page.mouse.wheel(0, -600);

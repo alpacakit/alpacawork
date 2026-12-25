@@ -32,7 +32,7 @@ try {
   const cdp = await page.context().newCDPSession(page); await cdp.send('Page.enable');
   cdp.on('Page.backForwardCacheNotUsed', event => record.cacheNotUsed.push(event));
   page.on('response', response => { if (new URL(response.url()).pathname === '/__dev-performance') record.posts.push({ status: response.status(), ms: performance.now() - began }); });
-  await page.goto(app.url); await page.getByText('Synthetic development project', { exact: true }).first().waitFor();
+  await page.goto(app.url); await page.getByText('Synthetic development project', { exact: true }).filter({ visible: true }).first().waitFor();
   await page.waitForResponse(response => new URL(response.url()).pathname === '/__dev-performance' && response.status() === 204);
   const identity = await page.evaluate(() => (window as any).__cacheIdentity);
   async function back(label: string) {

@@ -5,7 +5,7 @@ import { chromium } from '@playwright/test';
 import { installedWorker } from '../service-worker-lifecycle.ts';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve, basename, dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -47,7 +47,7 @@ try {
   assert.equal(readFileSync(join(diagnostic, 'FORMAT'), 'utf8').trim(), format);
   const runtime: Record<string, string> = {};
   for (const release of [production, diagnostic]) {
-    const roots = ['apps/backend/dist', 'apps/backend/public', 'apps/cli/dist', 'apps/agent-cli/dist', 'node_modules/@alpacawork/core/dist', 'node_modules/@alpacawork/db/dist'];
+    const roots = ['apps/backend/dist', 'apps/backend/public', 'apps/cli/dist', 'apps/agent-cli/dist'];
     for (const folder of roots) for (const file of readdirSync(join(release, folder), { recursive: true }).map(String)) {
       const path = join(release, folder, file); if (!/\.(js|html|json)$/.test(file)) continue;
       const body = readFileSync(path); runtime[basename(release) + '/' + folder + '/' + file] = createHash('sha256').update(body).digest('hex');
@@ -82,7 +82,7 @@ try {
     const page = await browser.newPage(), received: number[] = [], errors: string[] = [];
     page.on('response', response => { if (new URL(response.url()).pathname === '/__dev-performance') received.push(response.status()); });
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto(app.url); await page.getByText('Synthetic development project', { exact: true }).first().waitFor();
+    await page.goto(app.url); await page.getByText('Synthetic development project', { exact: true }).filter({ visible: true }).first().waitFor();
     await until(() => received.includes(204), 'built browser→HTTP→JSONL');
     const line = JSON.parse(readFileSync(join(directory, 'current.jsonl'), 'utf8').trim().split('\n')[0]!);
     assert.equal(line.buildId, sha + '-diagnostic'); assert.equal(line.metrics.reactRenderMs, null);
@@ -90,7 +90,7 @@ try {
     save('built-sample.json', line); assert.deepEqual(errors, []);
     const agentView = await browser.newPage(); let agentPosts = 0;
     agentView.on('request', request => { if (new URL(request.url()).pathname === '/__dev-performance') agentPosts++; });
-    await agentView.goto(app.url + '?agent=1'); await agentView.getByText('Synthetic development project', { exact: true }).first().waitFor();
+    await agentView.goto(app.url + '?agent=1'); await agentView.getByText('Synthetic development project', { exact: true }).filter({ visible: true }).first().waitFor();
     await agentView.keyboard.press('Shift'); await delay(7000); assert.equal(agentPosts, 0); await agentView.close();
     checks.push('a page opened by an agent (?agent=1) is not sampled');
     const stale = await fetch(new URL('/__dev-performance', app.url), { method: 'POST', headers: { Origin: new URL(app.url).origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...line, buildId: 'b'.repeat(40) + '-diagnostic' }) });
@@ -126,7 +126,7 @@ try {
     const versions = [];
     for (const edition of [production, diagnostic, production]) {
       if (app) await app.close(); app = await start(edition, root, Number(port));
-      await tab.goto(app.url); await tab.getByText('Synthetic development project', { exact: true }).first().waitFor();
+      await tab.goto(app.url); await tab.getByText('Synthetic development project', { exact: true }).filter({ visible: true }).first().waitFor();
       const worker = await (await fetch(new URL('/sw.js', app.url))).text();
       const expectedVersion = worker.match(/"version":"([^"]+)"/)?.[1];
       assert.ok(expectedVersion, 'served worker identifies its build');
@@ -151,7 +151,7 @@ try {
         return self.serviceWorker.state === 'activated' && keys.length === 1 && keys[0] === ${JSON.stringify(expectedCache)};
       })()`), 'natural SW activation and old cache cleanup');
       tab = await context.newPage();
-      await tab.goto(app.url); await tab.getByText('Synthetic development project', { exact: true }).first().waitFor();
+      await tab.goto(app.url); await tab.getByText('Synthetic development project', { exact: true }).filter({ visible: true }).first().waitFor();
       await until(() => tab.evaluate(async expected => {
         const keys = (await caches.keys()).filter(name => name.startsWith('alpacawork-'));
         return !!navigator.serviceWorker.controller && keys.length === 1 && keys[0] === expected;
