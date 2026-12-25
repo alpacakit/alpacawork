@@ -37,7 +37,7 @@ const EFFORT_ORDER = ["minimal", "low", "medium", "high", "xhigh", "max"];
 const EFFORT_COLORS = ["bg-step-1", "bg-step-2", "bg-step-3", "bg-step-4", "bg-step-5", "bg-step-6"];
 const OTHER_EFFORT_COLORS = ["bg-series-2", "bg-series-4", "bg-series-5", "bg-series-3"];
 const REST = "bg-series-other";
-const NONE = "bg-step-none";
+const NONE = "bg-effort-none";
 const tokens = (counts: UsageCounts) => analysisTokenTotal(counts.tokens);
 const wasted = ({ wasted: { stopped, stalled } }: UsageCounts) => stopped + stalled;
 const wastedShare = (counts: UsageCounts) => tokens(counts) ? wasted(counts) / tokens(counts) : null;

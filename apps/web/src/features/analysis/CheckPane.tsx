@@ -181,7 +181,7 @@ function NgBy({ check, detail }: { check: string; detail: CheckDetail }) {
         name={skill => <>{skill.skill}{skill.quality !== "unclear" && <QualityTag value={skill.quality} />}</>} go={skill => setFaceFilters({ skill: skill.skill, check }, "skill")}
         columns={(["used", "unused"] as const).map(key => ({ key, label: t(`skills.${key}`), cell: skill => <Rate part={skill[key].firstNg} whole={skill[key].judged} />, sort: skill => skill[key].judged ? skill[key].firstNg / skill[key].judged : null }))} />}
     </div>
-  </Folded>;;
+  </Folded>;
 }
 
 /** The share that got NG first, week by week: beside the whole's share while its bars have room there, under it when they are many. */
