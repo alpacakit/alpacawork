@@ -19,7 +19,7 @@ test("on the phone the next task keeps the shared tabs, and in place of an item 
   vi.stubGlobal("matchMedia", (media: string) => ({ matches: true, media, addEventListener() {}, removeEventListener() {} }));
   const { turnTo, show } = usePhoneTabs.getState();
   turnTo("T1");
-  show("T1", tab({ kind: "app-changes", all: true }));
+  show("T1", tab({ kind: "app-changes" }));
   show("T1", tab({ kind: "files" }));
   show("T1", tab({ kind: "stats" }));
   show("T1", tab({ kind: "files" }));
@@ -30,7 +30,6 @@ test("on the phone the next task keeps the shared tabs, and in place of an item 
   turnTo("T2");
   const { T2 } = usePhoneTabs.getState().tasks;
   expect(T2?.tabs.map(item => item.id)).toEqual(["app-changes", "files", "stats"]);
-  expect(T2?.tabs[0]).toMatchObject({ all: true });
   expect(T2?.active.id).toBe("files");
 
   turnTo("T1");

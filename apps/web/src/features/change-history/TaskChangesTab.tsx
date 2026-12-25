@@ -1,28 +1,18 @@
 import { useCallback, useMemo } from "react";
 import { PendingRegion } from "@/components/ui/loadable";
+import { OnlyThisTask, useOnlyThisTask } from "@/features/inbox/OnlyThisTask";
 import { openInboxView, showGroupInTab } from "@/features/inbox/state";
-import { AppScopeSwitch } from "@/features/inbox/AppScopeSwitch";
 import { ChangeHistoryTimeline } from "./ChangeHistoryTimeline";
-import { useChangeGroups, useTaskChangeSummary, useTaskChangeVersion } from "./data";
+import { useChangeGroups, useTaskChangeVersion } from "./data";
 import type { ChangeHistoryPlace } from "./place";
-import { groupTabPlace, updateTabPlace, useTabPlace } from "./tab-places";
+import { CHANGES_TAB, groupTabPlace, updateTabPlace, useTabPlace, type ChangesContent } from "./tab-places";
 
 /** The change history as a tab beside a task. */
-export function TaskChangesTab({ task, all }: { task: string; all: boolean }) {
-  return <Changes key={all ? "all" : task} task={task} all={all} />;
-}
-
-function Changes({ task, all }: { task: string; all: boolean }) {
-  const key = all ? "all" : task;
-  const place = useTabPlace(key);
-  const update = useCallback((patch: Partial<ChangeHistoryPlace>) => updateTabPlace(key, patch), [key]);
-  const open = useCallback((view: string) => openInboxView(task, view), [task]);
-  const count = useTaskChangeSummary(task).data?.lines;
-  const version = useTaskChangeVersion(task);
+export function TaskChangesTab({ task }: { task: string }) {
+  const place = useTabPlace(task, CHANGES_TAB);
+  const update = useCallback((patch: Partial<ChangeHistoryPlace>) => updateTabPlace(task, CHANGES_TAB, patch), [task]);
   return <div data-app-content="changes" className="flex min-h-0 flex-1 flex-col">
-    <ChangeHistoryTimeline inTab place={place} update={update} onOpenView={open} taskTree={all ? undefined : task}
-      version={all ? undefined : version}
-      head={<AppScopeSwitch task={task} kind="app-changes" all={all} count={count} />} />
+    <TabTimeline task={task} content="changes" place={place} update={update} />
   </div>;
 }
 
@@ -30,15 +20,25 @@ function Changes({ task, all }: { task: string; all: boolean }) {
 export function TaskGroupTab({ task, group: asked }: { task: string; group: number }) {
   const groups = useChangeGroups();
   const group = groups && (groups.find(({ id }) => id === asked) ?? groups[0])?.id;
-  const kept = useTabPlace(groupTabPlace(group ?? asked));
+  const kept = useTabPlace(task, groupTabPlace(group ?? asked));
   const place = useMemo(() => ({ ...kept, group }), [kept, group]);
   const update = useCallback((patch: Partial<ChangeHistoryPlace>) => {
     if (patch.group !== undefined && patch.group !== group) showGroupInTab(task, asked, patch.group);
-    else if (group !== undefined) updateTabPlace(groupTabPlace(group), patch);
+    else if (group !== undefined) updateTabPlace(task, groupTabPlace(group), patch);
   }, [task, asked, group]);
-  const open = useCallback((view: string) => openInboxView(task, view), [task]);
   return <div data-app-content="group" className="flex min-h-0 flex-1 flex-col">
     {group === undefined ? <PendingRegion pending={!groups} shape="rows" />
-      : <ChangeHistoryTimeline key={group} inTab place={place} update={update} onOpenView={open} />}
+      : <TabTimeline key={group} task={task} content={groupTabPlace(group)} place={place} update={update} />}
   </div>;
+}
+
+function TabTimeline({ task, content, place, update }: {
+  task: string; content: ChangesContent; place: ChangeHistoryPlace; update: (patch: Partial<ChangeHistoryPlace>) => void;
+}) {
+  const only = useOnlyThisTask(content);
+  const version = useTaskChangeVersion(task);
+  const open = useCallback((view: string) => openInboxView(task, view), [task]);
+  // Each of the two lists is read from its own top.
+  return <ChangeHistoryTimeline key={only ? task : "all"} beside={{ only, choice: <OnlyThisTask content={content} />, task, version }}
+    place={place} update={update} onOpenView={open} />;
 }

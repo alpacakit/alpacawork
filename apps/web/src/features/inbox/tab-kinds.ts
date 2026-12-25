@@ -31,9 +31,9 @@ type TabFields = {
   stats: { owner?: string };
   context: { owner?: string };
   files: { path?: string; owner?: string };
-  /** The app's change history and automations beside a task: its own and its child tasks', or everyone's. */
-  "app-changes": { all?: true };
-  "app-automations": { all?: true };
+  /** The app's change history and automations beside a task. */
+  "app-changes": object;
+  "app-automations": object;
   /** The change history seen through one of its groups: one tab, which moves from group to group. */
   "app-group": { group: number };
 };
@@ -183,11 +183,10 @@ function appContent<K extends "app-changes" | "app-automations">(content: "chang
   const kind = `app-${content}` as K;
   return {
     scope: "task",
-    carries: ({ all }) => ({ all }) as Partial<TabRef<K>>,
     fromView: (task, _, target, destination) =>
       target?.kind === content && target.group === undefined && target.task === task && (destination === "desk" || destination === "phone")
-        ? { kind, ...(target.all && { all: true }) } as TabRef<K> : null,
-    address: (task, tab) => itemAddress(appContentAddress(content, task, tab.all)),
+        ? { kind } as TabRef<K> : null,
+    address: (task) => itemAddress(appContentAddress(content, task)),
   };
 }
 

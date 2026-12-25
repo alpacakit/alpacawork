@@ -2,8 +2,6 @@ import { CHANGING_MS, FILE_CHANGE_KINDS, gitLineKey, gitTargetKey, isCommitRef, 
 import { ApiError } from "@/data/client";
 import { localDayKey } from "./place";
 
-export const PAST_DAY_PAGE_SIZE = 20;
-
 /** One line of the list: a change to a setting, or one task's work in Git; in a group, also a day's changes to one thing. */
 export type HistoryLine = {
   id: string;
@@ -28,19 +26,9 @@ export type ChangeHistoryDayGroup = {
   ownLines: HistoryLine[];
 };
 
-export type TodayTimelineChunk =
+export type LineChunk =
   | { kind: "line"; line: HistoryLine }
   | { kind: "minor-group"; id: string; lines: HistoryLine[] };
-
-export type DayPageSlice = {
-  items: HistoryLine[];
-  page: number;
-  totalPages: number;
-  startIndex: number;
-  endIndex: number;
-  hasNewer: boolean;
-  hasOlder: boolean;
-};
 
 const GIT_FORMS = ["uncommitted", "pull", "commit"] as const;
 export const gitForm = (entry: Pick<HistoryEntry, "target" | "action">): typeof GIT_FORMS[number] =>
@@ -54,6 +42,9 @@ export const followsFiles = (entry: Pick<HistoryEntry, "target" | "action">) =>
 /** Whether a line's files changed so lately that they may still be changing. */
 export const isChanging = (line: Pick<HistoryLine, "entries">, now: number) =>
   line.entries.some((entry) => followsFiles(entry) && now - entry.at < CHANGING_MS);
+
+/** Whether the reader has yet to open something of the line. */
+export const isUnread = (line: Pick<HistoryLine, "entries">) => line.entries.some((entry) => entry.unread !== null);
 
 /** Made by the user, or by the coordinator on the user's words. */
 const isOwn = (entry: Pick<HistoryEntry, "actor">) => entry.actor === "human" || entry.actor === "coordinator";
@@ -111,25 +102,6 @@ export function groupEntriesByDay(entries: readonly HistoryEntry[], nowMs = Date
   return groups;
 }
 
-/**
- * The same days with the open line no higher in its day than before: what stood above it stays there, so a line that is
- * being read keeps its place when it is the one that changes.
- */
-export function holdOpenLine(before: readonly ChangeHistoryDayGroup[], now: ChangeHistoryDayGroup[], openSeq: number): ChangeHistoryDayGroup[] {
-  for (const { dayKey, lines } of before) {
-    const stood = lines.findIndex((line) => line.seqs.has(openSeq));
-    if (stood < 0) continue;
-    const { id } = lines[stood]!, above = new Set(lines.slice(0, stood).map((line) => line.id));
-    return now.map((day) => {
-      const at = day.dayKey === dayKey ? day.lines.findIndex((line) => line.id === id) : -1;
-      const last = Math.max(...day.lines.map((line, index) => above.has(line.id) ? index : -1));
-      if (at < 0 || last < at) return day;
-      return { ...day, lines: [...day.lines.slice(0, at), ...day.lines.slice(at + 1, last + 1), day.lines[at]!, ...day.lines.slice(last + 1)] };
-    });
-  }
-  return now;
-}
-
 /** What several changes to one setting come to, oldest first: each field from before the first to after the last. */
 export function changesTogether(details: readonly Pick<HistoryDetail, "changes">[]): HistoryValue[] {
   const fields = new Map<HistoryValue["label"], HistoryValue>();
@@ -145,13 +117,10 @@ export function linesAcrossDays(entries: readonly HistoryEntry[]): HistoryLine[]
   return groupEntriesByDay(entries).flatMap((day) => day.lines.map((line) => ({ ...line, id: `${day.dayKey}-${line.id}` })));
 }
 
-/**
- * Folds consecutive lines of `minor` entries on today's timeline when not narrowed by search/filter,
- * keeping individual rows visible when folded mode is off.
- */
-export function chunkTodayLines(lines: readonly HistoryLine[], foldMinor: boolean): TodayTimelineChunk[] {
+/** Folds runs of lines whose change is `minor`, where the list folds them. */
+export function chunkLines(lines: readonly HistoryLine[], foldMinor: boolean): LineChunk[] {
   if (!foldMinor) return lines.map((line) => ({ kind: "line", line }));
-  const chunks: TodayTimelineChunk[] = [];
+  const chunks: LineChunk[] = [];
   let minorRun: HistoryLine[] = [];
   const flushMinor = () => {
     if (minorRun.length === 0) return;
@@ -168,27 +137,6 @@ export function chunkTodayLines(lines: readonly HistoryLine[], foldMinor: boolea
   }
   flushMinor();
   return chunks;
-}
-
-/** Paginates a past day into slices so large days stay readable. */
-export function paginateDayLines(
-  lines: readonly HistoryLine[],
-  requestedPage: number,
-  pageSize = PAST_DAY_PAGE_SIZE,
-): DayPageSlice {
-  const totalPages = Math.max(1, Math.ceil(lines.length / pageSize));
-  const page = Math.min(Math.max(0, requestedPage), totalPages - 1);
-  const startIndex = page * pageSize;
-  const endIndex = Math.min(lines.length, startIndex + pageSize);
-  return {
-    items: lines.slice(startIndex, endIndex),
-    page,
-    totalPages,
-    startIndex,
-    endIndex,
-    hasNewer: page > 0,
-    hasOlder: endIndex < lines.length,
-  };
 }
 
 /**

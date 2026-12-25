@@ -554,14 +554,8 @@
       "count_one": "{{count}} item",
       "count_many": "{{count}} itens",
       "count_other": "{{count}} itens",
-      "taskCount_one": "Esta tarefa e abaixo: {{count}}",
-      "taskCount_many": "Esta tarefa e abaixo: {{count}}",
-      "taskCount_other": "Esta tarefa e abaixo: {{count}}",
       "scope": {
-        "label": "Mostrar",
-        "task": "Esta tarefa",
-        "tree": "Esta tarefa e abaixo",
-        "all": "Tudo"
+        "task": "Esta tarefa"
       },
       "wholeApp": "Todo o aplicativo"
     },
@@ -598,19 +592,19 @@
         "waiter": "Seguinte",
         "done": "Anterior"
       },
-      "changes": {
-        "git_one": "{{count}} PR ou commit",
-        "git_many": "{{count}} PRs e commits",
-        "git_other": "{{count}} PRs e commits"
-      },
       "moved": "{{name}} foi para a posição {{place}}",
       "choose": "Adicionar ou remover seções",
-      "empty": "Sem conteúdo"
+      "empty": "Sem conteúdo",
+      "open": "Abrir {{name}}"
     },
     "side": "Resumo",
     "history": "Histórico",
     "nothingChosen": "Nenhuma tarefa selecionada",
     "none": "Nenhuma",
-    "emptyTitle": "Selecione uma tarefa para ver o histórico"
+    "emptyTitle": "Selecione uma tarefa para ver o histórico",
+    "onlyThisTask": {
+      "label": "Esta tarefa",
+      "hint": "Mostrar só esta tarefa e as tarefas abaixo"
+    }
   }
 }

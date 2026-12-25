@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { checkListScopeOf, type CheckStatus, type ChecklistSummary, type TaskChecklistView } from "@alpacawork/contract";
 import type { TFunction } from "i18next";
-import { Button } from "@/components/ui/button";
+import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
-import { Icon } from "@/components/ui/icon";
+import { GearButton } from "@/components/ui/gear-button";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Tag } from "@/components/ui/tag";
 import { openInboxCheckCatalog } from "@/features/inbox/state";
@@ -24,12 +24,8 @@ export const countChecks = (summary: ChecklistSummary) => summary.ok + summary.n
  * what stands behind them (the coordinator's AI, the limits' order), named in its label and tooltip.
  */
 export function CheckCatalogButton({ taskId }: { taskId: string }) {
-  const { t } = useTurnWords();
-  const label = t("checkCatalog.open");
-  return <Button type="button" variant="quiet" size="icon" data-check-catalog-open aria-label={label} title={label}
-    onClick={() => openInboxCheckCatalog(taskId)}>
-    <Icon name="settings" className="size-4" />
-  </Button>;
+  const { t } = useTranslation("reader");
+  return <GearButton data-check-catalog-open label={t("checkCatalog.open")} onClick={() => openInboxCheckCatalog(taskId)} />;
 }
 
 /** What reading the checklist shows: its list, the failure that kept it (a list read before may stand behind it), or the wait. */

@@ -93,18 +93,21 @@
     "count_other": "{{count}} registros",
     "countMore_one": "{{count}}+ registro",
     "countMore_many": "{{count}}+ registros",
-    "countMore_other": "{{count}}+ registros"
+    "countMore_other": "{{count}}+ registros",
+    "earlier": "Dia anterior",
+    "earlierUnread": "Dia anterior (há alterações não lidas)",
+    "later": "Próximo dia",
+    "unread_one": "{{count}} não lida",
+    "unread_many": "{{count}} não lidas",
+    "unread_other": "{{count}} não lidas",
+    "unreadMore_one": "{{count}}+ não lida",
+    "unreadMore_many": "{{count}}+ não lidas",
+    "unreadMore_other": "{{count}}+ não lidas"
   },
   "minor": {
     "summary_one": "{{count}} alteração menor",
     "summary_many": "{{count}} alterações menores",
     "summary_other": "{{count}} alterações menores"
-  },
-  "pager": {
-    "range": "{{start}}–{{end}} de {{total}}",
-    "rangeMore": "{{start}}–{{end}} de {{total}}+",
-    "newer": "{{count}} mais recentes",
-    "older": "{{count}} anteriores"
   },
   "filters": {
     "searchPlaceholder": "Buscar alterações",
@@ -130,7 +133,9 @@
   "list": {
     "failed": "Não foi possível carregar o histórico de alterações",
     "loadMore": "Carregar alterações anteriores",
-    "loadingMore": "Carregando..."
+    "loadingMore": "Carregando...",
+    "back": "Todas as alterações",
+    "readAll": "Marcar tudo como lido"
   },
   "reason": {
     "label": "Motivo da alteração (opcional)",
@@ -156,7 +161,7 @@
     "relatedTitle_one": "{{count}} registro relacionado na mesma tarefa",
     "relatedTitle_many": "{{count}} registros relacionados na mesma tarefa",
     "relatedTitle_other": "{{count}} registros relacionados na mesma tarefa",
-    "reason": "Motivo da alteração",
+    "reason": "O que motivou",
     "systemReason": "O sistema atualizou esta configuração",
     "systemReasons": {
       "seed_model_recommendations": "As configurações de modelos recomendadas foram adicionadas",
@@ -196,7 +201,6 @@
     "moreFiles_one": "Mais {{count}} arquivo",
     "moreFiles_many": "Mais {{count}} arquivos",
     "moreFiles_other": "Mais {{count}} arquivos",
-    "moreFilesUncounted": "e mais",
     "earlierTimes_one": "{{count}} vez antes",
     "earlierTimes_many": "{{count}} vezes antes",
     "earlierTimes_other": "{{count}} vezes antes"
@@ -279,17 +283,11 @@
     "commits_many": "{{count}} commits",
     "commits_other": "{{count}} commits"
   },
-  "entryLine": "{{action}}: {{target}}",
-  "entryLineKindOnly": "{{action}}: {{target}}",
   "live": {
     "changing": "Alterando",
     "files_one": "{{count}} arquivo",
     "files_many": "{{count}} arquivos",
-    "files_other": "{{count}} arquivos",
-    "updates_one": "Atualizado {{count}} vez",
-    "updates_many": "Atualizado {{count}} vezes",
-    "updates_other": "Atualizado {{count}} vezes",
-    "fresh": "Novo"
+    "files_other": "{{count}} arquivos"
   },
   "group": {
     "builtin": "Harness",
@@ -321,13 +319,29 @@
     "widget": "Mostrar um cartão na visão geral",
     "remove": "Excluir este grupo",
     "removed": "{{name}} foi excluído",
-    "undoRemove": "Desfazer",
-    "allTasks": "Todas as tarefas"
+    "undoRemove": "Desfazer"
   },
   "card": {
-    "today": "Todas as tarefas · hoje {{n}}",
-    "changing": "Alterando {{n}}",
-    "fresh": "Novos {{n}}",
-    "empty": "Nenhuma alteração hoje"
-  }
+    "empty": "Nenhuma alteração",
+    "more_one": "Mais {{count}}",
+    "more_many": "Mais {{count}}",
+    "more_other": "Mais {{count}}",
+    "git_one": "{{count}} PR ou commit",
+    "git_many": "{{count}} PRs e commits",
+    "git_other": "{{count}} PRs e commits"
+  },
+  "line": {
+    "policyOf": "Política de {{name}}",
+    "modelOf": "Modelos: {{name}}",
+    "removed": "Removido",
+    "added": "Adicionado",
+    "changed": "Alterado",
+    "fieldChanged": "Alteração em {{field}}",
+    "conditions": "vários campos",
+    "pull": "PR",
+    "commit": "Commit",
+    "model": "Modelos",
+    "unread": "Não lido"
+  },
+  "openScreen": "Abrir a tela do histórico de alterações"
 }

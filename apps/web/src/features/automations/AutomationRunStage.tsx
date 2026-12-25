@@ -21,7 +21,6 @@ import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
 import { AutomationMark } from "./AutomationMark";
 import { useMadeTaskLook, useRunDetail, useRunStop, useShownAutomation, useTaskAutomationRuns } from "./data";
-import { openAutomationInFace } from "./open";
 import { presentRunDetail, type RunPresentation } from "./run-presentation";
 import { askText, fieldWords } from "./RunParts";
 import type { Automation, Facts, Operation, Run, RunDetail, Version } from "./shape";
@@ -111,7 +110,6 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
     durationMs !== null && durationMs > 0 ? t("runTab.totalTime", { time: statsDurationText(durationMs, t, treeT) }) : null,
     totalCost > 0 ? `$${usd(totalCost)}` : null,
   ].filter((item): item is string => !!item) : [];
-  const openDetails = () => openAutomationInFace(automationId, headerRun ? "log" : "about", headerRun?.number);
 
   let body: ReactNode;
   if (detail.error && !full) {
@@ -190,15 +188,6 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
               className="narrow:flex-1"
             >
               {t("runTab.tune", { id: automationId })}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              data-run-open-details
-              onClick={openDetails}
-              className="narrow:flex-1"
-            >
-              {t("runTab.openDetails", { id: automationId })}
             </Button>
           </div>
         </div>

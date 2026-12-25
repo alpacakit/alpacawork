@@ -1,3 +1,4 @@
+import type { ChangeHistoryKind } from "@alpacawork/contract";
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { useSurfaceReveal } from "@/components/ui/preserved-surface";
@@ -6,7 +7,7 @@ import { deliverableViewOf, type CheckCatalogView, type DeliverableDiffView, typ
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
 import { openChangeHistory } from "@/features/change-history/open";
-import { groupTabPlace, updateTabPlace } from "@/features/change-history/tab-places";
+import { CHANGES_TAB, groupTabPlace, updateTabPlace } from "@/features/change-history/tab-places";
 import { dismissSearch } from "@/features/chrome/search-ref";
 import { foldConversation } from "@/features/coordinator/coordinator";
 import { navigate } from "@/lib/history";
@@ -288,20 +289,15 @@ export function addInboxTab(taskId: string, kind: AddedTab, at?: Slot) {
   else openItem(taskId, tab, null, undefined, { at });
 }
 
-/** The change history or the automations beside a task: of that task and the tasks below it, or all of them. */
-export function showAllInTab(taskId: string, kind: "app-changes" | "app-automations", all: boolean) {
-  (isNarrow() ? changePhoneTab : changeDeskTab)(taskId, { kind }, { all: all || undefined });
-}
-
-/** Opens the change history or the automations beside a task, on that task and the tasks below it. */
-export function openInboxOwn(taskId: string, kind: "app-changes" | "app-automations") {
-  addInboxTab(taskId, kind);
-  showAllInTab(taskId, kind, false);
+/** Opens the change history beside a task: on one change where `seq` names it, else on the list, narrowed to `kind` where it is given. */
+export function openInboxChanges(taskId: string, seq?: number, kind?: ChangeHistoryKind) {
+  updateTabPlace(taskId, CHANGES_TAB, seq !== undefined ? { seq } : { seq, kind, target: undefined, day: undefined, q: undefined });
+  addInboxTab(taskId, "app-changes");
 }
 
 /** Opens a group of the change history beside a task, on one of its changes where `seq` names it. */
 export function openInboxGroup(taskId: string, group: number, seq?: number, at?: Slot) {
-  if (seq !== undefined) updateTabPlace(groupTabPlace(group), { seq, day: undefined });
+  if (seq !== undefined) updateTabPlace(taskId, groupTabPlace(group), { seq, day: undefined });
   const tab = itemTab({ kind: "app-group", group });
   // A task has one such tab: where it already stands, it moves to this group.
   const stands = !isNarrow() && useDeskTabs.getState().tasks[taskId]?.open.some(entry => entry.id === tab.id);

@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, expect, test } from "vitest";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { automationRunAddress, viewerTarget } from "../src/domain/viewer-target";
 import { automation, listOf, run, seedAutomations, version } from "./automation-fixture";
@@ -59,7 +59,7 @@ function seedRun(data: ReturnType<typeof screenData>) {
   queryClient.setQueryData(["automation", data.info.root, "A1", data.info.automationsVersion, madeTasksKey(data.tasks, "A1")], one);
 }
 
-test("the run tab shows the task's run in three steps and opens the automation face on demand", async () => {
+test("the run tab shows the task's run in three steps", async () => {
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedRun(data);
   const view = render(
@@ -75,11 +75,6 @@ test("the run tab shows the task's run in three steps and opens the automation f
   expect(view.container.querySelector('[data-run-task="T2"]')).toBeTruthy();
   expect(view.container.querySelectorAll("[data-run-other]")).toHaveLength(2);
   expect(view.container.querySelector('[data-run-other="42"]')?.getAttribute("aria-current")).toBe("true");
-
-  act(() => fireEvent.click(view.container.querySelector("[data-run-open-details]")!));
-  expect(useViewStore.getState().automations).not.toBeNull();
-  expect(useViewStore.getState().automation).toEqual({ id: "A1", pane: "log" });
-  expect(useViewStore.getState().selected).toBeNull();
 });
 
 test("an explicit runNumber outside the task's triggered runs (such as madeBy) still loads its detail", async () => {
