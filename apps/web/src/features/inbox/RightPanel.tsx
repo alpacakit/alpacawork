@@ -21,12 +21,12 @@ import { WORK_FOLDER, baseName, folderOf, isMedia, type FileShelves, type TaskFi
 import { childProgress, childrenOf, type TaskIndex } from "@/domain/tasks";
 import { formatGlanceTime, formatLogTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
-import { ChangesCardActions, ChangesCardBody } from "@/features/change-history/ChangesCard";
+import { ChangesCardGear, ChangesCardBody } from "@/features/change-history/ChangesCard";
 import { useChangeGroupEdit, useChangeGroups } from "@/features/change-history/data";
 import { groupTitle } from "@/features/change-history/format";
 import { GroupRows } from "@/features/change-history/GroupRows";
 import { groupTabPlace } from "@/features/change-history/tab-places";
-import { AutomationsCardActions, AutomationsCardBody } from "@/features/automations/AutomationsCard";
+import { AutomationsCardGear, AutomationsCardBody } from "@/features/automations/AutomationsCard";
 import { ROW_THUMB } from "@/features/reader/deliverable-look";
 import { FamilyTree } from "@/features/reader/FamilyTree";
 import { LiveWorkTime, ModelShares } from "@/features/reader/turns/TaskStats";
@@ -49,6 +49,7 @@ import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import type { RightPlacement } from "./column-width";
 import { FILTER_TAB } from "@/components/ui/tabs";
 import { useVisibleTaskTab } from "./desk-tabs";
+import { OnlyThisTask } from "./OnlyThisTask";
 import { RightDock, type DockContent } from "./RightDock";
 import { OtherFiles } from "@/features/reader/files/OtherFiles";
 import { deliverableTurns, type TurnVersion } from "./deliverable-turns";
@@ -790,11 +791,11 @@ export const Widgets = memo(function Widgets({
   const draw = (card: Widget, label: string) => {
     const group = groupOfCard(card.key);
     const appWide = { taskId: task.id, card, label, phone };
-    if (group !== undefined) return <AppWideCard {...appWide} action={<ChangesCardActions content={groupTabPlace(group)} group={group} />}>
+    if (group !== undefined) return <AppWideCard {...appWide} action={<OnlyThisTask content={groupTabPlace(group)} />} gear={<ChangesCardGear group={group} />}>
       <GroupRows task={task.id} group={group} onOpen={(seq) => openInboxGroup(task.id, group, seq)} />
     </AppWideCard>;
-    if (card.key === "changes") return <AppWideCard {...appWide} action={<ChangesCardActions content="changes" />}><ChangesCardBody task={task.id} /></AppWideCard>;
-    if (card.key === "automations") return <AppWideCard {...appWide} action={<AutomationsCardActions />}><AutomationsCardBody task={task.id} /></AppWideCard>;
+    if (card.key === "changes") return <AppWideCard {...appWide} action={<OnlyThisTask content="changes" />} gear={<ChangesCardGear />}><ChangesCardBody task={task.id} /></AppWideCard>;
+    if (card.key === "automations") return <AppWideCard {...appWide} action={<OnlyThisTask content="automations" />} gear={<AutomationsCardGear />}><AutomationsCardBody task={task.id} /></AppWideCard>;
     if (card.empty) {
       const error = failures[card.key];
       return <DeskCard taskId={task.id} card={card} label={label} count={error ? undefined : t("inbox.widgets.empty")}>
@@ -915,16 +916,16 @@ const ContextWidgetCard = memo(function ContextWidgetCard({ task, detail, policy
   }
   const about = [detail?.values.values.goal, detail?.values.context, policy].find((text): text is string => typeof text === "string" && !!text.trim());
   return (
-    <DeskCard taskId={task.id} card={card} label={label} pressed action={task.kind === "project" && <ContextSettings task={task} />}>
+    <DeskCard taskId={task.id} card={card} label={label} pressed gear={<ContextSettings task={task} />}>
       {about && <p dir="auto" className="m-0 line-clamp-2 wrap-anywhere text-sm text-muted">{glanceOf(about)}</p>}
     </DeskCard>
   );
 });
 
 /** A card of what the whole app shares, with its marks: one group of the change history, the change history or the automations. */
-function AppWideCard({ taskId, card, label, phone, action, children }: { taskId: string; card: Widget; label: string; phone?: boolean; action: ReactNode; children: ReactNode }) {
-  if (!phone) return <DeskCard taskId={taskId} card={card} label={label} action={action}>{children}</DeskCard>;
-  return <PhoneSection card={card} label={label} action={<>{action}
+function AppWideCard({ taskId, card, label, phone, action, gear, children }: { taskId: string; card: Widget; label: string; phone?: boolean; action: ReactNode; gear: ReactNode; children: ReactNode }) {
+  if (!phone) return <DeskCard taskId={taskId} card={card} label={label} action={action} gear={gear}>{children}</DeskCard>;
+  return <PhoneSection card={card} label={label} action={<>{action}{gear}
     <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} aria-label={label} onClick={() => opensOf(card.key)!.open(taskId)}><Icon name="right" className="size-3" /></Button>
   </>}>{children}</PhoneSection>;
 }
@@ -1191,7 +1192,7 @@ function SummaryCard({ taskId, card, label, arrived }: { taskId: string; card: W
   return (
     <DeskCard taskId={taskId} card={card} label={label} count={count} ng={card.brief?.ng}
       fresh={news.length > 0} unlisted={news.some(({ key }) => !lines.some(({ item }) => item.key === key))}
-      action={checks && <CheckCatalogButton taskId={taskId} />}>
+      gear={checks && <CheckCatalogButton taskId={taskId} />}>
       {(!!summary.bar?.length || lines.length > 0) && <SummaryLines taskId={taskId} summary={summary} arrived={(key) => arrived(card.key, key)} />}
     </DeskCard>
   );
@@ -1412,11 +1413,11 @@ function ScanFileRow({
   );
 }
 
-type CardTab = { tab: Kind; group?: number; open: (taskId: string) => void };
+type CardTab = { tab: Kind; /** The tab of one of its things, which has the card's gear too. */ detail?: Kind; group?: number; open: (taskId: string) => void };
 
 /** Where a card's heading leads: the tab that has all of it, and the tab that then stands open. A card without one is all there is. */
 const OPENS: Partial<Record<InboxSectionKey, CardTab>> = {
-  checklist: { tab: "turns", open: openInboxTurns },
+  checklist: { tab: "turns", detail: "checklist", open: openInboxTurns },
   artifacts: { tab: "files", open: openInboxFiles },
   changes: { tab: "app-changes", open: (taskId) => openInboxChanges(taskId) },
   automations: { tab: "app-automations", open: (taskId) => addInboxTab(taskId, "app-automations") },
@@ -1442,6 +1443,8 @@ type SectionProps = {
   fresh?: boolean;
   unlisted?: boolean;
   action?: ReactNode;
+  /** The gear to the settings of what it shows. While a tab with that gear stands beside, the card's own gives way. */
+  gear?: ReactNode;
   /** What it shows leads nowhere of its own, so a press anywhere on it opens the card's tab. */
   pressed?: boolean;
   /** Without any, the card is its heading. */
@@ -1453,13 +1456,14 @@ type SectionProps = {
  * card to that line and back, for every task (overview-layout.ts). The tab that has all of it opens from a mark of its
  * own beside it; a card that is only its heading has nothing to fold, so there the whole line opens the tab.
  */
-function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, action, pressed, children }: SectionProps) {
+function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, action, gear, pressed, children }: SectionProps) {
   const { t } = useTranslation("ui");
   const id = useId();
   const kept = useCardFolded(card.key);
   const folded = !children || kept;
   const opens = opensOf(card.key);
   const active = useOverviewTab(taskId, (ref) => ref.kind === opens?.tab && (ref.kind !== "app-group" || ref.group === opens.group));
+  const detailShown = useOverviewTab(taskId, (ref) => ref.kind === opens?.detail);
   const openTab = opens && (() => opens.open(taskId));
   const counted = brief && folded ? undefined : count;
   const tabMark = children && openTab;
@@ -1507,9 +1511,10 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
             {line}
           </button>
         ) : <span data-widget-heading className="grid grid-cols-subgrid items-center">{line}</span>}
-        {(action || tabMark) && (
+        {(action || gear || tabMark) && (
           <span data-widget-caption-action className="flex flex-none items-center">
             {action}
+            {gear && <span className={cn("flex", (active || detailShown) && "invisible")}>{gear}</span>}
             {tabMark && (
               <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} data-active={active || undefined} className="data-active:bg-tint"
                 aria-label={`${label} ${openLabel}`} onClick={openTab} {...inboxTip(openLabel)}>

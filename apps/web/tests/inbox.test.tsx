@@ -407,7 +407,11 @@ test("Overview offers a jump to History while the URL still names a file on the 
     const overview = view.container.querySelector('[data-desk-tab="overview"] [role="tab"]')!;
     fireEvent.click(overview);
     expect(useViewStore.getState().view).toBe("T1/notes.md");
+    const gears = () => [...view.container.querySelectorAll("[data-check-catalog-open]")].filter(gear => !gear.closest(".invisible"));
+    expect(gears()).toHaveLength(1);
     fireEvent.click(view.container.querySelector('[data-widget-right] [data-widget-open="checklist"]')!);
+    // The tab has the gear now, so the card's gives way.
+    expect(gears().map(gear => !!gear.closest("[data-inbox-widget]"))).toEqual([false]);
     const jump = view.container.querySelector<HTMLButtonElement>('[data-widget-page="turns"] button[data-turn-index-row]');
     expect(jump).not.toBeNull();
     expect(jump?.textContent).toContain("The notes are ready");

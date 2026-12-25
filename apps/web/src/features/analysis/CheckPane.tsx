@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Seg } from "@/components/ui/tabs";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { checkCatalogAddress } from "@/domain/viewer-target";
+import { CheckFolderTag } from "@/features/reader/turns/Checklist";
 import { useViewStore } from "@/state/view-store";
 import type { AnalysisCompareRow } from "@alpacawork/contract/analysis-compare";
 import { ChangesOf } from "./ChangeParts";
@@ -105,6 +106,7 @@ function CheckProblems({ place, project, check, ng }: { place: AnalysisPlace; pr
         cell: each => <Rate part={each.firstNg} whole={each.judged} />, sort: each => each.firstNg / each.judged });
       const toModels = (reviewers?: string) => () => setFaceFilters({ check, reviewers }, "model");
       return <>
+        {row.folder && <p className="mb-3 flex"><CheckFolderTag path={row.folder} /></p>}
         <h4 className="text-sm text-soft">{t("issues.pass")}</h4>
         <p dir="auto" className="[overflow-wrap:anywhere]">{detail.pass ?? t("issues.noPass")}</p>
         {owner && <LinkButton onClick={() => useViewStore.getState().setView(checkCatalogAddress(owner, { check }))}>{t("issues.catalog")}</LinkButton>}

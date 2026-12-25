@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { AnalysisCheckOrder, AnalysisCompareRow } from "@alpacawork/contract/analysis-compare";
 import { ANALYSIS_CHECK_METRICS } from "@alpacawork/contract/analysis-place";
 import { Seg } from "@/components/ui/tabs";
+import { CheckFolderTag } from "@/features/reader/turns/Checklist";
 import { FilterBar } from "./CompareFilters";
 import { CompareTable, CostGaps, pagesOf, Section, shareText, usd, type Column } from "./CompareParts";
 import type { ProcessTasksView, ReworkTasksView } from "./contract";
@@ -38,7 +39,7 @@ export function IssueTab({ project, span, filters, open, openCheck }: TabProps &
       <div className="mt-3"><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
         const pages = pagesOf(data, "check"), rows = pages.flatMap(page => page.rows);
         return rows.length ? <><CompareTable label={t("overview.row.ngChecks")} heading={t("compare.filter.check")} columns={columns} rows={rows} rowKey={row => row.key}
-          name={row => <span><small className="me-1 font-mono text-xs font-normal text-soft">{row.key}</small>{row.label}</span>}
+          name={row => <span><small className="me-1 font-mono text-xs font-normal text-soft">{row.key}</small>{row.label} <CheckFolderTag path={row.folder} className="align-middle" /></span>}
           go={row => openCheck(row.key)} sort={order} onSort={key => setOrder(key as AnalysisCheckOrder)} /><CostGaps {...pages[0]!.counted} /><PageTail query={read} /></>
           : <p className="text-sm text-muted">{t("overview.empty")}</p>;
       }}</ReadPart></div>

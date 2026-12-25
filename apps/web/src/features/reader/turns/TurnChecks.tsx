@@ -213,18 +213,19 @@ function CheckItemRow({
           </CapCentred>
           <span className="sr-only">{t(`turns.checklist.status.${status}`)}</span>
         </span>
-        <span className="col-start-2 flex min-w-0 flex-nowrap items-center gap-x-2">
-          <span className="inline-flex flex-none items-center gap-x-1.5 whitespace-nowrap text-xs">
+        <span className="col-start-2 flex min-w-0 flex-nowrap items-center gap-x-1.5 text-xs">
+          <span className="inline-flex flex-none items-center gap-x-1.5 whitespace-nowrap">
             <span className="font-mono text-soft tabular-nums">{id}</span>
             <span aria-hidden="true" className="text-soft">·</span>
             <CheckOrigin source={source} />
-            <CheckFolderTag path={path} />
-            {tag && (
-              <Tag data-turn-check-tag={tag.tone} tone={TAG_TONE[tag.tone]} className="text-micro">
-                {tag.label}
-              </Tag>
-            )}
           </span>
+          {/* Short of room, the folder gives way before the name of the AI does. */}
+          <CheckFolderTag path={path} className="min-w-8 shrink-[9999]" />
+          {tag && (
+            <Tag data-turn-check-tag={tag.tone} tone={TAG_TONE[tag.tone]} className="text-micro">
+              {tag.label}
+            </Tag>
+          )}
           {sender && (
             <AgentLabel
               data-turn-check-sender

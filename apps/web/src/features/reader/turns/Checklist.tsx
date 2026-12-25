@@ -123,9 +123,11 @@ export function CheckOrigin({ source }: { source: Item["source"] }) {
   </span>;
 }
 
-/** The folder a check belongs to, said the same way beside a check wherever its folder is not already the heading over it. */
-export function CheckFolderTag({ path, className }: { path: string | null; className?: string }) {
-  return path && <Tag data-check-folder-tag className={cn("max-w-32 min-w-0", className)}><span className="min-w-0 truncate">{path}</span></Tag>;
+/**
+ * The folder a check belongs to, said the same way beside a check wherever its folder is not already the heading over it.
+ */
+export function CheckFolderTag({ path, className }: { path: string | null | undefined; className?: string }) {
+  return path && <Tag data-check-folder-tag title={path} className={cn("max-w-32 min-w-0", className)}><span className="min-w-0 truncate">{path}</span></Tag>;
 }
 
 /** One part of an unfolded line: its name, then what it says. */

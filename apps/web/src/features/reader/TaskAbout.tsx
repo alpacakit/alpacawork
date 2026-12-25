@@ -52,10 +52,10 @@ export function TaskAbout({ task, onFollow }: { task: ContextTask; onFollow: (id
 }
 
 /** A project's context holds its policy, which its settings change. A task's has nothing to set. */
-export function ContextSettings({ task, className }: { task: Pick<TaskDetail, "id" | "kind">; className?: string }) {
+export function ContextSettings({ task }: { task: Pick<TaskDetail, "id" | "kind"> }) {
   const { t } = useTranslation("changes");
   if (task.kind !== "project") return null;
-  return <GearButton data-context-settings className={className} label={t("detail.openProjectSettings")} onClick={() => useDialogStore.getState().openProject(task.id)} />;
+  return <GearButton data-context-settings label={t("detail.openProjectSettings")} onClick={() => useDialogStore.getState().openProject(task.id)} />;
 }
 
 /**
