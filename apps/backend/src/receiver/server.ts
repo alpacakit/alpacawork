@@ -748,7 +748,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     episodeHeld: start => push.holdHost(start === null ? null : hostPushKey(start)),
     log: line => console.error(line) });
   context.host = host;
-  context.screenRecording = createPerformanceReceiver !== undefined;
+  context.screenSampling = createPerformanceReceiver !== undefined;
   context.limits = new AgentLimitsMonitor({ environment: options.agentInspection,
     config: async () => {
       const settings = readAgentsSettings(root);

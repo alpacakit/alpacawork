@@ -23,6 +23,7 @@ export function createPerformanceReceiver(directory: string, buildId: string, wa
   let active = 0, closed = false;
   const bodies = new Set<() => void>();
   return {
+    /** Takes a sample (true), or starts timing any other answer for the caller to give (false). */
     handle(req: IncomingMessage, res: ServerResponse, origin: string): boolean {
       if (req.url?.split('?')[0] !== ENDPOINT) { timeAnswer(req, res); return false; }
       const reject = (status: number) => { res.writeHead(status, { Connection: 'close' }); res.end(); req.resume(); };
@@ -47,11 +48,13 @@ export function createPerformanceReceiver(directory: string, buildId: string, wa
         else chunks.push(chunk);
       };
       const end = () => {
-        let sample;
-        try { sample = readSample(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch { /* rejected below */ }
+        let input: { buildId?: unknown } | null = null;
+        try { input = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { /* rejected below */ }
         if (!release()) return;
+        // Before its shape: a page of another build may send another one, and only 409 tells it to stop.
+        if (typeof input?.buildId === 'string' && input.buildId !== buildId) { reject(409); return; }
+        const sample = readSample(input);
         if (!sample) { reject(400); return; }
-        if (sample.buildId !== buildId) { reject(409); return; }
         const saved = writer.write({ at: new Date().toISOString(), ...sample });
         if (!saved) { reject(429); return; }
         void saved.then(ok => { if (!res.destroyed) { res.writeHead(ok ? 204 : 503); res.end(); } });

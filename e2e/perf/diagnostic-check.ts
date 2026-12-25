@@ -88,6 +88,11 @@ try {
     assert.equal(line.buildId, sha + '-diagnostic'); assert.equal(line.metrics.reactRenderMs, null);
     assert.equal(line.metrics.componentRenders, null); assert.equal(line.supported.componentNames, false); assert.deepEqual(line.components, []);
     save('built-sample.json', line); assert.deepEqual(errors, []);
+    const agentView = await browser.newPage(); let agentPosts = 0;
+    agentView.on('request', request => { if (new URL(request.url()).pathname === '/__dev-performance') agentPosts++; });
+    await agentView.goto(app.url + '?agent=1'); await agentView.getByText('Synthetic development project', { exact: true }).first().waitFor();
+    await agentView.keyboard.press('Shift'); await delay(7000); assert.equal(agentPosts, 0); await agentView.close();
+    checks.push('a page opened by an agent (?agent=1) is not sampled');
     const stale = await fetch(new URL('/__dev-performance', app.url), { method: 'POST', headers: { Origin: new URL(app.url).origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...line, buildId: 'b'.repeat(40) + '-diagnostic' }) });
     assert.equal(stale.status, 409); checks.push('stale built-client identity rejected');
     // Force actual save failure while preserving the first successful sample.
@@ -98,8 +103,8 @@ try {
     assert.equal(stream.status, 200);
     const reader = stream.body!.getReader();
     assert.match(await reader.read().then(value => new TextDecoder().decode(value.value)), /index|hello/);
+    await page.keyboard.press('Shift'); // An untouched page stops sending.
     await until(() => received.includes(503), 'storage failure reaches browser');
-    const posts = received.length; await delay(6000); assert.equal(received.length, posts);
     assert.equal((await fetch(new URL('/api/workspace/live', app.url))).status, 200);
     assert.equal((await fetch(new URL('/api/task/view?task=T2', app.url))).status, 200);
     let continuation = '';
@@ -111,16 +116,16 @@ try {
       }
     } finally { clearTimeout(sseDeadline); streamAbort.abort(); }
     save('sse-after-fault.json', { sameConnection: true, continuation });
-    save('save-fault.json', { received, pageErrors: errors, api: 200, sse: 200, noRetryAfterMs: 6000 });
-    checks.push('built browser collection, unsupported values, storage failure API/SSE continuity, page stops');
+    const lost = received.length; rmSync(join(directory, 'current.jsonl'), { recursive: true }); await page.keyboard.press('Shift');
+    await until(() => received.slice(lost).includes(204), 'sampling goes on once the record can be written');
+    save('save-fault.json', { received, pageErrors: errors, api: 200, sse: 200 });
+    checks.push('built browser collection, unsupported values, storage failure API/SSE continuity, sampling resumes');
     // Reuse one origin and browser context for production→diagnostic→production SW takeover.
     await page.close(); await app.close(); const port = new URL(app.url).port;
     const context = await browser.newContext({ serviceWorkers: 'allow' }); let tab = await context.newPage();
     const versions = [];
     for (const edition of [production, diagnostic, production]) {
       if (app) await app.close(); app = await start(edition, root, Number(port));
-      // The diagnostic writer is new for each serve; remove the deliberate fault after stopping it.
-      if (existsSync(join(directory, 'current.jsonl')) && readdirSync(directory).includes('current.jsonl')) rmSync(join(directory, 'current.jsonl'), { recursive: true, force: true });
       await tab.goto(app.url); await tab.getByText('Synthetic development project', { exact: true }).first().waitFor();
       const worker = await (await fetch(new URL('/sw.js', app.url))).text();
       const expectedVersion = worker.match(/"version":"([^"]+)"/)?.[1];

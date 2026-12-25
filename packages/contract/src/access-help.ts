@@ -177,7 +177,7 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
     ['task checklist.' + name, [{ label: 'Manage the task checklist', action: { name: 'checklist.manage' } }]])),
   ...Object.fromEntries(['start', 'ok', 'ng', 'test'].map(name =>
     ['task checklist.' + name, [{ label: name === 'start' ? 'Record the start of a check' : 'Send a result', action: { name: 'checklist.result' } }]])),
-  'host.history': [{ label: 'Read recorded measurements', action: { name: 'host.history' } }],
+  'host.measurements': [{ label: 'Read recorded measurements', action: { name: 'host.measurements' } }],
   'snippet.list': [{ label: 'List or search snippets', action: { name: 'snippet.list' } }],
   'snippet.get': [{ label: 'Read the full text of snippets', action: { name: 'snippet.read' } }],
   'snippet.set': [{ label: 'Add a snippet', action: { name: 'snippet.add' } },

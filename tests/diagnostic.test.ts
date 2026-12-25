@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
 import { once } from 'node:events';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync, statSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -97,6 +98,7 @@ test('receiver allowlist, identity, bounded rotation, permissions and isolated s
   assert.equal((await send(sample(), null)).status, 403);
   assert.equal((await send(sample(), 'https://foreign.invalid')).status, 403);
   assert.equal((await send({ ...sample(), buildId: 'b'.repeat(40) + '-diagnostic' })).status, 409);
+  assert.equal((await send({ buildId: 'b'.repeat(40) + '-diagnostic', shapeOfAnotherBuild: true })).status, 409);
   assert.equal((await send({ ...sample(), extra: 'x'.repeat(MAX_REQUEST_BYTES) })).status, 413);
   assert.equal((await send({ ...sample(), metrics: { ...sample().metrics, reactRenderMs: 0 } })).status, 400);
   assert.equal((await send({ ...sample(), text: 'PRIVATE', metrics: { ...sample().metrics, secret: 'PRIVATE' } })).status, 204);
@@ -121,12 +123,24 @@ test('recorded samples are read back by time across both files, with what is no 
     const { samples, ...rest } = await readScreenSamples(root, minute(from), minute(to));
     return { ...rest, minutes: samples.map(sample => sample.n) };
   };
-  assert.deepEqual(await read(0, 9), { oldestAt: null, unreadable: 0, minutes: [] });
+  assert.deepEqual(await read(0, 9), { oldestAt: null, unreadableLines: 0, minutes: [] });
   const files = screenSampleFiles(screenSamplesDirectory(root));
   mkdirSync(screenSamplesDirectory(root), { recursive: true });
   writeFileSync(files.previous, line(1) + line(2) + line(3));
   writeFileSync(files.current, line(4) + '{"at":"2026-01-01T09:0\n' + line(5));
-  assert.deepEqual(await read(2, 4), { oldestAt: new Date(minute(1)).toISOString(), unreadable: 1, minutes: [2, 3, 4] });
+  assert.deepEqual(await read(2, 4), { oldestAt: new Date(minute(1)).toISOString(), unreadableLines: 1, minutes: [2, 3, 4] });
+});
+
+test('the skill prints a recorded sample with the time of its operation', t => {
+  const root = mkdtempSync(join(tmpdir(), 'alpacawork-diagnostic-')), file = join(root, 'measurements.json');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const recorded = readSample({ ...sample(), metrics: { ...sample().metrics, visibleMs: 5000 },
+    context: { atStart: ['list'], atSample: ['detail'], events: [{ atMs: 3000, kind: 'intent-task-open', screen: ['list'] }], dropped: 0 } });
+  assert.ok(recorded);
+  writeFileSync(file, JSON.stringify({ from: '2026-01-01T09:00:00Z', to: '2026-01-01T09:01:00Z', minutes: null,
+    screen: { sampling: true, oldestAt: null, unreadableLines: 0, samples: [{ at: '2026-01-01T09:00:10.000Z', ...recorded }] } }));
+  const { stdout, stderr } = spawnSync(process.execPath, ['skills/what-just-happened/scripts/timeline.mjs', file], { encoding: 'utf8' });
+  assert.match(stdout, /09:00:10 +test +0 +detail +task-open@08\.0 /, stderr);
 });
 
 test('incomplete bodies have a deadline and finite admission', async t => {

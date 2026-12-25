@@ -1,22 +1,25 @@
-# Getting stills from the recording
+# Stills from the recording
 
-`user-screen` is the name of the user's Mac in this PC's `~/.ssh/config` ([setup.md](setup.md)). backclip answers only on the Mac itself, so every command goes through `ssh`. `zsh -lc` puts Homebrew's folder on `PATH`, which a plain `ssh` command does not have.
+`frames.json` in the folder gives the file (`path`) and the time (`at.iso`) of each still. Look at a few spread over the stretch first, then the ones around the moment.
 
-```sh
-mac() { ssh -o BatchMode=yes -o ConnectTimeout=5 user-screen "zsh -lc '$1'"; }
-mac 'backclip recording get'
-```
+## A closer look at a moment
 
-`recorded` lists the stretches you can still ask for. Take one still per 5 seconds for the 5 minutes before the request, then copy them here and delete them there at once:
+For a movement or a short freeze, take the seconds around it close together, into a folder of their own:
 
 ```sh
-R=/tmp/what-just-happened-<task ID>
-mac "mkdir -m 700 $R && backclip clip frames --from $(at '-5 min') --to $T --every 5s --out-dir $R" > "$D/frames.json"
-scp -q -o BatchMode=yes "user-screen:$R/*" "$D/" && mac "rm -r $R"
+node "$S/stills.mjs" "$D/close" --from <3 seconds before> --to <5 seconds after> --every 200ms --width full
 ```
 
-- `frames[]` in `frames.json` gives the file and the time (`at`) of each still. Look at a few spread over the stretch first, then the ones around the moment.
-- One call covers at most 5 minutes and 60 stills. For a movement, ask again for the few seconds around it with `--every 200ms --width full`, or fetch a video with `backclip clip export --from … --to … --out $R/clip.mp4`.
-- Exit code 4 with `short: true` means part of the stretch was not recorded; `start` and `end` say which part you got. Exit code 2 did nothing; `error.hint` says what to do. `app_not_running` needs the user to start backclip.
-- Only read. Do not pause or resume the recording, change settings, use `--copy` or `--open`, or stop a range the user started: they are using that Mac.
-- The full list of options: `mac 'backclip clip frames -h'`.
+One call covers at most 5 minutes and 60 stills.
+
+## When it fails or is not complete
+
+| Answer | Meaning | What to do |
+|---|---|---|
+| Exit code 4, `short: true` | Part of the stretch was not recorded | Use what came; `start` and `end` say which part it is |
+| Exit code 2 | Nothing was taken | `error.hint` says what to do |
+| `app_not_running` | backclip is not open on the Mac | Ask the user to start it |
+| An error of `ssh` | The Mac was not reached | [setup.md](setup.md) |
+| `Stills are left on the Mac` | The copy there could not be deleted | Delete that folder over `ssh` once the Mac answers |
+
+`backclip recording get` lists the stretches still kept (`recorded`), and `backclip clip frames -h` every option: `ssh user-screen "zsh -lc 'backclip recording get'"`.

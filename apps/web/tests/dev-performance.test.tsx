@@ -79,6 +79,26 @@ test('an untouched page stops its frame loop and its sends, and an operation sta
   dispose();
 });
 
+test('a freeze right after the first operation of a rested page is told, and a prompt first frame adds nothing', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'] }); vi.resetModules();
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  let raf: FrameRequestCallback = () => {};
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { raf = callback; return 1; }); vi.stubGlobal('cancelAnimationFrame', () => {});
+  const fetch = vi.fn().mockResolvedValue({ ok: true, status: 204 }); vi.stubGlobal('fetch', fetch);
+  const { startPerformance } = await import('../dev/performance-client');
+  const dispose = startPerformance({ buildId: 'development', componentNames: false });
+  const press = async (firstFrameMs: number) => {
+    await vi.advanceTimersByTimeAsync(5000); raf(performance.now()); // the frame loop comes to rest
+    await vi.advanceTimersByTimeAsync(5000);
+    document.dispatchEvent(new Event('pointerdown')); raf(performance.now() + firstFrameMs);
+    await vi.advanceTimersByTimeAsync(5000);
+    return JSON.parse(fetch.mock.calls.at(-1)![1].body).metrics;
+  };
+  expect(await press(700)).toMatchObject({ frames: 1, maxFrameMs: 700 });
+  expect(await press(5)).toMatchObject({ frames: 0, maxFrameMs: 0 });
+  dispose();
+});
+
 test('returning to visibility starts a full five-second window', async () => {
   vi.useFakeTimers(); vi.resetModules();
   const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');

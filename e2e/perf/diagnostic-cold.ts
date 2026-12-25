@@ -35,7 +35,7 @@ for (let round = 0; round < Number(values.rounds); round++) {
       child!.once('exit', code => { clearTimeout(timer); fail(Error('CLI exited ' + code)); });
       child!.stdout!.on('data', chunk => { result.stdout += chunk; const found = result.stdout.match(/"url":\s*"(http:[^"]+)"/); if (found) { clearTimeout(timer); done(found[1]!); } });
     });
-    record('listening', { url }); await page.goto(url + '?agent=1');
+    record('listening', { url }); await page.goto(url);
     await page.getByText('Synthetic development project', { exact: true }).first().waitFor({ timeout: 20000 }); record('visible', {});
     for (let n = 0; n < 7; n++) {
       await page.waitForTimeout(4500);

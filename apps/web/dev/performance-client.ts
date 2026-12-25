@@ -15,6 +15,8 @@ const WATCH_MS = 2_000;
 /** Untouched this long, a window without a long task or frame has nothing to tell and is not sent. */
 const QUIET_MS = 30_000;
 const SCROLL_GAP_MS = 200;
+/** 2ms tolerance avoids treating normal 60Hz clock jitter as missed frames. */
+const FRAME_BUDGET_MS = 1000 / 60 + 2;
 
 /** Only development or explicit diagnostic HTML imports this module. No app stores, props, text, URLs or Fiber roots are retained. */
 export function startPerformance(options: { buildId: string; componentNames: boolean }) {
@@ -33,7 +35,7 @@ export function startPerformance(options: { buildId: string; componentNames: boo
     const supported: Sample['supported'] = { reactCommits: false, reactRender: false, componentNames: options.componentNames, longtask: false, longFrame: false, resource: false, heap: false, eventTiming: false, renderPhases: false };
     let details = freshDetails(supported);
     const fresh = () => ({ ...emptyMetrics(), reactRenderMs: null, componentRenders: options.componentNames ? 0 : null });
-    let metrics: Sample['metrics'] = fresh(), since = performance.now(), lastFrame = 0, scrollUntil = 0, frame = 0, operatedAt = since;
+    let metrics: Sample['metrics'] = fresh(), since = performance.now(), lastFrame = 0, firstFrame = false, scrollUntil = 0, frame = 0, operatedAt = since;
     let live = true, sending: AbortController | undefined, warned = false;
     let context: Sample['context'] = { atStart: screenContext(), atSample: ['unknown'], events: [], dropped: 0 };
     const visible = () => live && document.visibilityState === 'visible';
@@ -50,7 +52,7 @@ export function startPerformance(options: { buildId: string; componentNames: boo
     const operated = () => {
       if (!visible()) return;
       operatedAt = performance.now();
-      if (!frame) frame = requestAnimationFrame(tick);
+      if (!frame) { lastFrame = operatedAt; firstFrame = true; frame = requestAnimationFrame(tick); }
     };
     const input = (event: Event) => { operated(); const kind = inputAction(event); if (kind) record(kind); };
     const hook: Hook = window.__REACT_DEVTOOLS_GLOBAL_HOOK__ ??= {
@@ -108,13 +110,15 @@ export function startPerformance(options: { buildId: string; componentNames: boo
     supported.renderPhases = supported.longFrame && !!loaf && 'renderStart' in loaf.prototype && 'styleAndLayoutStart' in loaf.prototype;
     details = freshDetails(supported);
     function tick(now: number) {
-      if (visible() && lastFrame) {
-        const gap = now - lastFrame; metrics.frames++; metrics.frameMs += gap; metrics.maxFrameMs = Math.max(metrics.maxFrameMs, gap);
-        // 2ms tolerance avoids treating normal 60Hz clock jitter as missed frames. This is an rAF estimate, not compositor FPS.
-        if (gap > 1000 / 60 + 2) { metrics.framesOverBudget++; if (now < scrollUntil) metrics.scrollFramesOverBudget++; }
+      const gap = now - lastFrame, late = gap > FRAME_BUDGET_MS;
+      // The first one is measured from the operation, not from a frame: it counts only as a freeze, never as a smooth frame.
+      if (visible() && (late || !firstFrame)) {
+        metrics.frames++; metrics.frameMs += gap; metrics.maxFrameMs = Math.max(metrics.maxFrameMs, gap);
+        // This is an rAF estimate, not compositor FPS.
+        if (late) { metrics.framesOverBudget++; if (now < scrollUntil) metrics.scrollFramesOverBudget++; }
       }
-      const watching = visible() && now - operatedAt < WATCH_MS;
-      lastFrame = watching ? now : 0; frame = watching ? requestAnimationFrame(tick) : 0;
+      lastFrame = now; firstFrame = false;
+      frame = visible() && now - operatedAt < WATCH_MS ? requestAnimationFrame(tick) : 0;
     }
     const scroll = () => {
       if (!visible()) return;
@@ -124,7 +128,7 @@ export function startPerformance(options: { buildId: string; componentNames: boo
       scrollUntil = operatedAt + SCROLL_GAP_MS;
     };
     const visibility = () => {
-      reset(); lastFrame = 0; cancelAnimationFrame(frame); frame = 0; clearInterval(timer);
+      reset(); cancelAnimationFrame(frame); frame = 0; clearInterval(timer);
       if (visible()) { operated(); timer = setInterval(schedule, INTERVAL_MS); }
     };
     document.addEventListener('scroll', scroll, { passive: true, capture: true });
