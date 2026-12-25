@@ -88,7 +88,7 @@ export function AiStack({ title, lead, single, kind, rows, agents, excluded, onC
     setFocus({ row: id, part: 'move' });
   };
   const drag = useRowDrag(list, move);
-  useListMotion(list, [rows.map(row => row.id).join()]);
+  useListMotion(list, [rows.map(row => row.id).join()], undefined, undefined, { keepsReading: true });
   return <StackCard title={title} lead={lead} data-ai-stack={kind}>
     <div className={COLUMNS}>
       {rows.length > 0 && <div aria-hidden className={cn(COLUMN_ROW, 'px-3 pb-1 text-xs text-muted @max-[36.5rem]/ai-stack:hidden')}>

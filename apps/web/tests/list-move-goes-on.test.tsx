@@ -106,6 +106,48 @@ test("read below its top, rows move from where they were seen around the row the
   expect(moves.filter(({ from }) => from !== "translateY(-6px)")).toEqual([]);
 });
 
+/** A list in a scrolling column that nothing else keeps: a card of rows with a 20px foot, then rows on their own. */
+function ScrolledColumn({ card, rows }: { card: string[]; rows: string[] }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [card.join(), rows.join()], () => true, undefined, { keepsReading: true });
+  const items = (keys: string[]) => keys.map(key => <div key={key} data-motion-key={key} />);
+  return <div data-column style={{ overflowY: "auto" }}><div ref={box}><section data-motion-key="card" data-motion-holder>{items(card)}</section>{items(rows)}</div></div>;
+}
+
+test("scrolled down a list, a row arriving above the view moves nothing seen, and one arriving in it pushes rows down", () => {
+  const { moves, at } = stubMotion();
+  let scrolled = 0;
+  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+    const column = this.closest("[data-column]")!, card = column.querySelector("section")!;
+    const row = [...column.querySelectorAll("div[data-motion-key]")].indexOf(this);
+    const top = row < 0 ? 0 : row * 30 + (card.contains(this) ? 0 : 20), height = this === card ? card.children.length * 30 + 20 : 30;
+    const y = this === column ? 0 : top - scrolled;
+    return { top: y, bottom: y + height, height, left: 0, right: 0, width: 0, x: 0, y, toJSON() {} } as DOMRect;
+  });
+  const { container, rerender, unmount } = render(<ScrolledColumn card={["a", "b"]} rows={["c", "d"]} />);
+  Object.defineProperty(container.firstElementChild, "scrollTop", { get: () => scrolled, set: (top: number) => { scrolled = top; } });
+  const glides = () => moves.splice(0).filter(({ from }) => from !== "translateY(-6px)").map(({ key, from }) => [key, from]);
+  // Only the card's foot is in view of it: a row joining it lands above the view.
+  scrolled = 65;
+  at(2000);
+  rerender(<ScrolledColumn card={["a", "b", "x"]} rows={["c", "d"]} />);
+  expect([scrolled, glides()]).toEqual([95, []]);
+  at(4000);
+  rerender(<ScrolledColumn card={["a", "b", "x"]} rows={["c", "y", "d"]} />);
+  expect([scrolled, glides()]).toEqual([95, [["d", "translateY(-30px)"]]]);
+  // Two changes drawn before a frame is painted are measured from that frame, not one on top of the other.
+  at(6000);
+  rerender(<ScrolledColumn card={["a", "b", "x", "z"]} rows={["c", "y", "d"]} />);
+  rerender(<ScrolledColumn card={["a", "b", "x", "z", "w"]} rows={["c", "y", "d"]} />);
+  expect(scrolled).toBe(155);
+  // Rows trading places, as ones a hand reorders, are nothing arriving above: the column stays.
+  at(8000);
+  rerender(<ScrolledColumn card={["a", "b", "x", "z", "w"]} rows={["d", "c", "y"]} />);
+  expect(scrolled).toBe(155);
+  // The tests after this one place rows by their order in the whole document.
+  unmount();
+});
+
 test("a row arriving where a row went appears as that fades, so the place is never drawn empty", () => {
   const { at } = stubMotion();
   const fades: [string, number][] = [];

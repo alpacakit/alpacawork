@@ -166,9 +166,24 @@ const carries = new WeakMap<Element, Set<{ shrink: number; done: number; live: (
 /** Where each watched scroller was left: where it stood as the watch began, or where a carry or a hand has it since. */
 const carriedTo = new WeakMap<Element, number>();
 
+/** How far scripts have scrolled each scroller to keep what is read where it stands (`keepScroll`), in all. */
+const keptBy = new WeakMap<Element, number>();
+export const keptScroll = (scroller: Element): number => keptBy.get(scroller) ?? 0;
+
 /**
- * Calls `moved` each time `scroller` is scrolled by other than a carry (`carryScroll`), as by hand, with how far back
- * (up) all that has taken it since now. Returns a way to stop watching.
+ * Scrolls `scroller` to `top` so that what is read stays where it stands. Nothing is seen to move, so it is no step of
+ * reading (`followReading` leaves it out) and no hand's scroll (`onHandScroll`).
+ */
+export function keepScroll(scroller: HTMLElement, top: number): void {
+  const from = scroller.scrollTop;
+  scroller.scrollTop = top;
+  keptBy.set(scroller, keptScroll(scroller) + scroller.scrollTop - from);
+  carriedTo.set(scroller, scroller.scrollTop);
+}
+
+/**
+ * Calls `moved` each time `scroller` is scrolled by other than a carry (`carryScroll`, `keepScroll`), as by hand, with
+ * how far back (up) all that has taken it since now. Returns a way to stop watching.
  */
 export function onHandScroll(scroller: HTMLElement, moved: (back: number) => void): () => void {
   carriedTo.set(scroller, scroller.scrollTop);

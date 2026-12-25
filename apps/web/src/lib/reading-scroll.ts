@@ -1,4 +1,4 @@
-import { subscribeScroll, type ScrollSource } from "./scroll-hub";
+import { keptScroll, subscribeScroll, type ScrollSource } from "./scroll-hub";
 
 /** The direction of reading, shared by the list bar and the reader header. */
 type ReadingWay = "down" | "up" | "top";
@@ -36,13 +36,16 @@ export function followReading({ source, accepts, topRoom, bottomRoom, turn, layo
   layoutSize: (list: HTMLElement, height: number) => ReadingLayout;
 }) {
   const initial = source instanceof HTMLElement ? source : undefined;
-  const last = new WeakMap<Element, { top: number; layout: ReadingLayout }>();
+  // Where each scroller was at the last sample, with what had been scrolled by then to keep what is read (`keptScroll`):
+  // that part of a step is no reading.
+  const last = new WeakMap<Element, { top: number; kept: number; layout: ReadingLayout }>();
+  const note = (list: HTMLElement, top: number, layout: ReadingLayout) => last.set(list, { top, kept: keptScroll(list), layout });
   let run = 0;
   let pendingTurn: ReadingWay | null = null;
   const reset = (list?: HTMLElement) => {
     run = 0;
     pendingTurn = null;
-    if (list) last.set(list, { top: list.scrollTop, layout: layoutSize(list, list.clientHeight) });
+    if (list) note(list, list.scrollTop, layoutSize(list, list.clientHeight));
   };
   const different = (before: readonly number[] = [], after: readonly number[] = []) => before.length !== after.length || before.some((size, at) => size !== after[at]);
   const changed = (before: ReadingLayout, after: ReadingLayout) => different(before.size, after.size) || different(before.room, after.room);
@@ -64,8 +67,8 @@ export function followReading({ source, accepts, topRoom, bottomRoom, turn, layo
       const layout = layoutSize(list, height);
       // A layer changing its reserved room can emit this observer without resizing the scrollport. Keep that old
       // room until its anchoring scroll rebases; otherwise that first layout movement would be counted as reading.
-      if (!previous) last.set(list, { top, layout });
-      else if (different(previous.layout.size, layout.size)) { run = 0; last.set(list, { top, layout }); }
+      if (!previous) note(list, top, layout);
+      else if (different(previous.layout.size, layout.size)) { run = 0; note(list, top, layout); }
       if (inRevealZone(top, list.scrollHeight - height)) { run = 0; turn("top"); }
     }
   });
@@ -76,10 +79,10 @@ export function followReading({ source, accepts, topRoom, bottomRoom, turn, layo
     if (top < 0 || top > max) return;
     const previous = last.get(list), layout = layoutSize(list, height);
     if (!previous) resized.observe(list);
-    last.set(list, { top, layout });
+    note(list, top, layout);
     if (inRevealZone(top, max)) { run = 0; pendingTurn = "top"; return; }
     if (!previous || changed(previous.layout, layout)) { run = 0; return; }
-    const step = top - previous.top;
+    const step = top - previous.top - (keptScroll(list) - previous.kept);
     if (step === 0) return;
     run = Math.sign(step) === Math.sign(run) ? run + step : step;
     if (run > READING_THRESHOLD) pendingTurn = "down";

@@ -14,7 +14,8 @@ export function RunDays({ runs, row, directory }: { runs: readonly Run[]; row: (
   const { t } = useTranslation("automations");
   const today = useNow();
   const list = useRef<HTMLDivElement>(null);
-  useListMotion(list, [runs.map(run => `${run.automationId}:${run.number}`).join()]);
+  // The runs themselves, not only which they are: one read further may stand taller above what is read.
+  useListMotion(list, [runs], undefined, undefined, { keepsReading: true });
   // The history stays inside its column: the day headings and the rows' marks start on the column's edge.
   return <div ref={directory ? list : undefined} data-automation-run-days className={cn("relative [--day-head:1.5rem] [--gutter:0px] [--history-inset:0px] [--history-sticky-edge:0px]", directory && "[overflow-anchor:none]")}>
     {calendarDays(runs, run => Date.parse(run.at)).map(day => {
