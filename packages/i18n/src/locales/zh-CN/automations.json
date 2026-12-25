@@ -476,7 +476,7 @@
     "change": {
       "created": "创建",
       "held": "搁置",
-      "released": "解除搁置",
+      "released": "取消搁置",
       "archived": "归档",
       "restored": "恢复",
       "question_closed": "提问未获回答即关闭"
@@ -484,14 +484,14 @@
     "changed": {
       "created": "任务创建时",
       "held": "任务被搁置时",
-      "released": "任务解除搁置时",
+      "released": "任务取消搁置时",
       "archived": "任务归档时",
       "restored": "任务恢复时",
       "question_closed": "提问未获回答即关闭时",
       "many": "任务发生以下变化之一时：{{changes}}"
     },
-    "askedToUser": "仅向你提出的问题",
-    "askedToTask": "仅向父任务的 AI 提出的问题"
+    "askedToUser": "仅向你提出的问题及其回答",
+    "askedToTask": "仅向父任务的 AI 提出的问题及其回答"
   },
   "try": {
     "badData": "请检查 JSON 格式和填写的字段。",

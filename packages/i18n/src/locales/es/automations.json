@@ -523,23 +523,23 @@
     "anyState": "Cualquier estado",
     "change": {
       "created": "creación",
-      "held": "puesta en espera",
-      "released": "reanudación",
+      "held": "pausa",
+      "released": "fin de la pausa",
       "archived": "archivado",
       "restored": "restauración",
       "question_closed": "pregunta cerrada sin respuesta"
     },
     "changed": {
       "created": "Cuando se crea una tarea",
-      "held": "Cuando una tarea se pone en espera",
-      "released": "Cuando una tarea deja de estar en espera",
+      "held": "Cuando una tarea se pone en pausa",
+      "released": "Cuando se quita la pausa de una tarea",
       "archived": "Cuando se archiva una tarea",
       "restored": "Cuando se restaura una tarea",
       "question_closed": "Cuando una pregunta se cierra sin respuesta",
       "many": "Cuando ocurre uno de estos cambios en una tarea: {{changes}}"
     },
-    "askedToUser": "Solo preguntas dirigidas a ti",
-    "askedToTask": "Solo preguntas dirigidas a la IA de la tarea principal"
+    "askedToUser": "Solo preguntas dirigidas a ti y sus respuestas",
+    "askedToTask": "Solo preguntas dirigidas a la IA de la tarea superior y sus respuestas"
   },
   "try": {
     "badData": "Comprueba el formato JSON y los campos que has introducido.",
@@ -655,7 +655,7 @@
       "message": "Al recibir una instrucción, devolución o pregunta",
       "run": "Al empezar o terminar una ejecución de IA",
       "signal": "Por URL o comando",
-      "changed": "Cuando una tarea se crea, se pone en espera, se archiva, etc."
+      "changed": "Cuando una tarea se crea, se pone en pausa, se archiva, etc."
     },
     "from": "Desde",
     "to": "Hasta",

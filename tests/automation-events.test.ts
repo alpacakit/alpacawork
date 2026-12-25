@@ -206,6 +206,7 @@ test('every task milestone reaches its trigger, with the question and the picked
   const withdrawn = await flow.ask(child);
   await flow.withdraw(child, withdrawn);
   const stopped = await flow.ask(child);
+  await flow.person(child.id, 'held');
   await flow.person(child.id, 'stopped');
   flow.end(child, 'cancelled');
   for (const action of ['archive', 'restore'] as const)
@@ -218,8 +219,10 @@ test('every task milestone reaches its trigger, with the question and the picked
     const changed = received({ event: 'task.changed',
       where: { type: ['created', 'held', 'released', 'archived', 'restored', 'question_closed'] } });
     assert.deepEqual(changed.map(event => event.kind === 'task.changed' && [event.type, event.question?.id, event.question?.state]), [
-      ['created', undefined, undefined], ['question_closed', withdrawn, 'withdrawn'], ['question_closed', stopped, 'expired'],
+      ['created', undefined, undefined], ['question_closed', withdrawn, 'withdrawn'],
+      ['held', undefined, undefined], ['question_closed', stopped, 'expired'],
       ['archived', undefined, undefined], ['restored', undefined, undefined]]);
+    assert.equal(new Set(changed.map(event => event.ref)).size, changed.length);
     const messages = (where: Extract<AutomationConfig['on'], { event: 'task.message' }>['where']) =>
       received({ event: 'task.message', where }).map(event => event.kind === 'task.message' && event.question);
     const question = { title: 'Which way?', askedTo: null };

@@ -514,8 +514,8 @@
       "question_closed": "When a question closes without an answer",
       "many": "When a task has one of these changes: {{changes}}"
     },
-    "askedToUser": "Only questions addressed to you",
-    "askedToTask": "Only questions addressed to the parent task’s AI"
+    "askedToUser": "Only questions addressed to you and their answers",
+    "askedToTask": "Only questions addressed to the parent task’s AI and their answers"
   },
   "try": {
     "badData": "Check the JSON format and the fields you entered.",

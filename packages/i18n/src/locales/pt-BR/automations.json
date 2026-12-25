@@ -523,23 +523,23 @@
     "anyState": "Qualquer estado",
     "change": {
       "created": "criação",
-      "held": "suspensão",
-      "released": "retomada",
+      "held": "adiamento",
+      "released": "fim do adiamento",
       "archived": "arquivamento",
       "restored": "restauração",
       "question_closed": "pergunta encerrada sem resposta"
     },
     "changed": {
       "created": "Quando uma tarefa é criada",
-      "held": "Quando uma tarefa é colocada em espera",
-      "released": "Quando uma tarefa sai da espera",
+      "held": "Quando uma tarefa é adiada",
+      "released": "Quando o adiamento de uma tarefa é retirado",
       "archived": "Quando uma tarefa é arquivada",
       "restored": "Quando uma tarefa é restaurada",
       "question_closed": "Quando uma pergunta é encerrada sem resposta",
       "many": "Quando ocorre uma destas mudanças em uma tarefa: {{changes}}"
     },
-    "askedToUser": "Somente perguntas dirigidas a você",
-    "askedToTask": "Somente perguntas dirigidas à IA da tarefa principal"
+    "askedToUser": "Somente perguntas dirigidas a você e suas respostas",
+    "askedToTask": "Somente perguntas dirigidas à IA da tarefa pai e suas respostas"
   },
   "try": {
     "badData": "Confira o formato JSON e os campos preenchidos.",
@@ -655,7 +655,7 @@
       "message": "Ao receber uma instrução, devolução ou pergunta",
       "run": "Quando uma execução de IA começa ou termina",
       "signal": "Por URL ou comando",
-      "changed": "Quando uma tarefa é criada, colocada em espera, arquivada etc."
+      "changed": "Quando uma tarefa é criada, adiada, arquivada etc."
     },
     "from": "De",
     "to": "Para",

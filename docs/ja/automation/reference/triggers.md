@@ -15,7 +15,7 @@
 
 - プロジェクトの範囲: プロジェクトに属する自動化（画面でそのプロジェクトに作成、または CLI で `--under <projectId>` を指定）は、そのプロジェクトのイベントだけで動きます。`where` にプロジェクト ID を書く必要はありません。全プロジェクト向けの自動化（`--under` なし）は全プロジェクトのイベントが対象になります。
 - 子タスクの扱い: タスクに関するトリガー（`task.state_changed`・`task.message`・`task.changed`・`run.state_changed`）は、責任者が作成した子タスクでも発生します。`task.state_changed` であなたが直接依頼したタスクだけに絞る場合は `where.userRequestedOnly: true` を使います。ほかのトリガーでは `condition` で `event.task.userRequested` を確かめます。
-- 自動化起点の除外: タスクに関するトリガーでは、既定（`where.includeAutomated: false`）で自動化が作成したタスクに関するイベントが対象外になります（`task.state_changed` では自動化自身が起こした状態変更も対象外です）。これらを含めるには `where.includeAutomated: true` を指定します（この場合 `limits.tasksPerRun` は `0` のみ許可されます）。
+- 自動化起点の除外: タスクに関するトリガーでは、既定（`where.includeAutomated: false`）で自動化が作成したタスクに関するイベントが対象外になります（`task.state_changed` と `task.changed` では、自動化自身が起こした変化も対象外です）。これらを含めるには `where.includeAutomated: true` を指定します（この場合 `limits.tasksPerRun` は `0` のみ許可されます）。
 - `where` の配列指定の共通規則: 状態・役割・メッセージ種別・`skills` を配列で渡す場合、空配列と重複した値は指定できません。
 
 ## 動かしたい場面から選ぶ
@@ -350,7 +350,7 @@ export const config = {
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
 | `type` | `TaskChange \| TaskChange[]` | 必須 | 変化の種類（下表） |
-| `includeAutomated` | `boolean` | `false` | 自動化が作成したタスクの変化も含めるか |
+| `includeAutomated` | `boolean` | `false` | 自動化が作成したタスクの変化や、自動化が起こした変化も含めるか |
 
 `TaskChange` の値です。
 
@@ -358,10 +358,10 @@ export const config = {
 | --- | --- |
 | `created` | タスクが作成された |
 | `held` | 保留になった |
-| `released` | 保留が解除された（保留中のタスクが中止されたときを含む） |
+| `released` | 保留が解除された。保留中のまま中止・受け入れ・再依頼したときは発生せず、`task.state_changed` で受け取る |
 | `archived` | アーカイブされた |
 | `restored` | アーカイブや削除から復元された |
-| `question_closed` | 質問が回答なしで終わった。AI による取り下げのほか、質問中のタスクに新しい指示が届いた、AI が作業を再開・完了した、タスクが中止・移動された場合を含む |
+| `question_closed` | 質問が回答なしで終わった。AI による取り下げのほか、質問中のタスクに新しい指示が届いた、AI が新しい質問をした、AI が作業を再開・完了した、タスクが中止・移動された場合を含む |
 
 ### `event`
 

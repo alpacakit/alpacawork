@@ -490,8 +490,8 @@
       "question_closed": "質問が回答なしで終わったとき",
       "many": "タスクで{{changes}}があったとき"
     },
-    "askedToUser": "あなたあての質問のみ",
-    "askedToTask": "親タスクの AI あての質問のみ"
+    "askedToUser": "あなたあての質問とその回答のみ",
+    "askedToTask": "親タスクの AI あての質問とその回答のみ"
   },
   "try": {
     "badData": "JSON の形式と入力した項目を確認してください。",

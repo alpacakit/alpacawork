@@ -40,8 +40,6 @@ export function advanceEvents(db: DatabaseSync, through: number): void {
 // Hold is an overlay. A record that also changes the base state still carries that change.
 const baseState = (row: string) => `CASE WHEN json_extract(${row}.entry,'$.toState') IS NOT NULL
   THEN coalesce(json_extract(${row}.entry,'$.stage.baseState'),nullif(json_extract(${row}.entry,'$.toState'),'held')) END`;
-const holdState = (row: string) => `CASE WHEN json_extract(${row}.entry,'$.toState') IS NOT NULL
-  THEN coalesce(json_extract(${row}.entry,'$.stage.hold'),json_extract(${row}.entry,'$.toState')='held') END`;
 const taskOrigin = "(SELECT json_extract(entry,'$.origin') FROM task_log WHERE task_id=t.id AND ordinal=0)";
 // Keep TASK_RECORD_COLUMNS intact so taskEvent() validates stored TaskLog invariants;
 // decodeEvent() owns omitting words from the decoded event, while SQL skips extra body columns when unneeded.
@@ -53,9 +51,7 @@ const eventColumns = (includeWords: boolean) => `${TASK_RECORD_COLUMNS},l.event_
   (SELECT json_extract(entry,'$.userRequested') FROM task_log WHERE task_id=l.task_id AND ordinal<=l.ordinal
     AND kind IN ('created','user_request_changed') ORDER BY ordinal DESC LIMIT 1) AS task_requested,
   author.task_id=t.external_id AND author.responsible=0 AS member_message,t.base_state AS task_base_state,
-  t.kind AS task_kind,l.task_id,CAST(l.ordinal AS TEXT) AS ordinal,${holdState('l')} AS hold,
-  (SELECT ${holdState('prev')} FROM task_log prev WHERE prev.task_id=l.task_id AND prev.ordinal<l.ordinal
-    AND ${holdState('prev')} IS NOT NULL ORDER BY prev.ordinal DESC LIMIT 1) AS previous_hold`;
+  t.kind AS task_kind,l.task_id,CAST(l.ordinal AS TEXT) AS ordinal`;
 const eventRows = (includeWords: boolean) => `FROM task_log l JOIN tasks t ON t.id=l.task_id JOIN tasks p ON p.id=t.project_task_id
   ${TASK_RECORD_JOINS}${includeWords ? ' LEFT JOIN log_texts x ON x.log_id=l.id' : ''}
   LEFT JOIN placements author ON author.id=coalesce(json_extract(q.author,'$.placementId'),json_extract(l.entry,'$.actor.placementId'))`;
@@ -120,17 +116,17 @@ function eventQuestion(question: Question): AutomationEventQuestion {
     }) };
 }
 
-/** What happened to the Task besides its base state and the words on it. */
-function changes(entry: TaskLog, source: Record<string, unknown>, question: Question | undefined): TaskChange[] {
-  if (source.task_kind !== 'task') return [];
-  const found: TaskChange[] = [];
-  if (entry.kind === 'created' || entry.kind === 'archived' || entry.kind === 'restored')
-    found.push({ event: 'task_changed', type: entry.kind });
-  if (source.hold !== null && Number(source.hold) !== Number(source.previous_hold ?? 0))
-    found.push({ event: 'task_changed', type: source.hold ? 'held' : 'released' });
-  if (question?.closing && question.closing.kind !== 'answered')
-    found.push({ event: 'task_changed', type: 'question_closed', question: eventQuestion(question) });
-  return found;
+/**
+ * What happened to the Task besides its base state and the words on it: one change a record at most, since a reference
+ * names one event of a trigger. A stop, an acceptance or a restart that also lifts a hold is that state change, not a release.
+ */
+function changeOf(entry: TaskLog, source: Record<string, unknown>, question: Question | undefined): TaskChange | null {
+  if (source.task_kind !== 'task') return null;
+  const change = (type: TaskChange['type']): TaskChange => ({ event: 'task_changed', type });
+  if (entry.kind === 'created' || entry.kind === 'archived' || entry.kind === 'restored') return change(entry.kind);
+  if (question?.closing && question.closing.kind !== 'answered') return { ...change('question_closed'), question: eventQuestion(question) };
+  if (entry.toState === 'held') return change('held');
+  return entry.stage?.action === 'unhold' ? change('released') : null;
 }
 
 function decodeEvent(db: DatabaseSync, source: Record<string, unknown>, includeWords = true): TaskEvent[] {
@@ -139,10 +135,10 @@ function decodeEvent(db: DatabaseSync, source: Record<string, unknown>, includeW
   const entry = taskEvent(source, from);
   const said = words(entry, source), question = questionOf(db, entry, source);
   const message = said && question ? { ...said, question: eventQuestion(question) } : said;
-  const changed = changes(entry, source, question);
+  const changed = changeOf(entry, source, question);
   const transition: StateChange | null = from !== null && to !== null && to !== from && entry.kind !== 'created'
     ? { event: 'state_changed', from, to } : null;
-  if (!message && !transition && !changed.length) return [];
+  if (!message && !transition && !changed) return [];
   const title = entry.title ?? String(source.task_title);
   const description = includeWords ? descriptionOf(entry, source) : '';
   const common = { kind: 'task_event' as const, key: entry.id, sequence: Number(source.event_sequence),
@@ -154,7 +150,7 @@ function decodeEvent(db: DatabaseSync, source: Record<string, unknown>, includeW
   const events: TaskEvent[] = [];
   if (transition) events.push({ ...common, ...transition });
   if (message) events.push({ ...common, ...message });
-  for (const change of changed) events.push({ ...common, ...change });
+  if (changed) events.push({ ...common, ...changed });
   return events;
 }
 
@@ -172,7 +168,7 @@ const runFacts = (includeWords: boolean) => `r.record AS run_record,
 // The nullable columns from task history keep both kinds in the same ordered result set.
 const runColumns = (includeWords: boolean) => `e.id,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
   e.event_sequence,t.external_id,t.title AS task_title,p.external_id AS project,e."to" AS state,
-  NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,${runFacts(includeWords)}`;
+  NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,${runFacts(includeWords)}`;
 const isoOrNull = (value: string | null) => value === null ? null : new Date(value).toISOString();
 
 function decodeRunEvent(row: Record<string, unknown>): TaskEvent {
