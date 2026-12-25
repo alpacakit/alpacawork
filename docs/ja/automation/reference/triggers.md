@@ -243,7 +243,7 @@ export const config = {
 | --- | --- | --- |
 | `task` | [`EventTask`](#eventtaskeventtask) | メッセージのタスク |
 | `title` | `string` | メッセージのタイトル。なければタスクのタイトル |
-| `description` | `string` | メッセージの本文（`type: 'question'` では選択肢も含む） |
+| `description` | `string` | メッセージの本文（`type: 'question'` では選択肢も含む。`type: 'answer'` の形は [`EventQuestion`](#eventquestioneventquestion) の節の最後にある） |
 | `descriptionTruncated` | `boolean` | `description` を 64 KiB で切り詰めたか |
 | `question` | [`EventQuestion`](#eventquestioneventquestion) | 質問の設問・選択肢と回答。`type` が `question` か `answer` のときだけある |
 | `by` | `'human' \| 'ai'` | `human` はあなたとコーディネーター、`ai` はタスクの AI（`by` によって `type` と `role` の型が決まる） |
@@ -323,7 +323,7 @@ export const config = {
 | `stop` | 中止を選んだ |
 | `unmatched` | 選択肢も「その他」も選ばず、文章だけで答えたなど、どれを選んだか読み取れなかった |
 
-回答の文章は、設問ごとに分けず全体が `event.description` に入ります。画面で選択肢を選んだ回答は、行の先頭に `設問の番号-選択肢の最初の語` が付きます。設問 1 で `Detailed` を選び、設問 2 で「その他」を選んで文章を書いた例です。
+回答の文章は、設問ごとに分けず全体が `event.description` に入ります。画面で選択肢を選んだ回答は、行の先頭に `設問の番号-選択肢の最初の語` が付きます（選ばれた選択肢は `answer.choice` で取れるので、読み解く必要はありません）。設問 1 で `Detailed` を選び、設問 2 で「その他」を選んで文章を書いた例です。
 
 ```text
 1-Detailed
