@@ -710,6 +710,8 @@
     "pass": "合格条件",
     "noPass": "没有合格条件的记录。",
     "catalog": "打开检查设置",
+    "figures": "NG 次数与修改金额",
+    "verdicts": "判定次数与到下次判定的时间",
     "ngCount": "NG 次数",
     "most_other": "单件最多 {{count}} 次",
     "reworkMedian": "单件中位数 {{cost}}",

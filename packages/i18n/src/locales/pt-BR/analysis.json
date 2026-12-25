@@ -768,6 +768,8 @@
     "pass": "Condição para passar",
     "noPass": "Sem condição registrada.",
     "catalog": "Abrir as configurações da verificação",
+    "figures": "Vereditos NG e custo de corrigir",
+    "verdicts": "Vereditos e tempo até o próximo",
     "ngCount": "Vereditos NG",
     "most_one": "até {{count}} em uma tarefa",
     "most_many": "até {{count}} em uma tarefa",

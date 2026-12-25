@@ -739,6 +739,8 @@
     "pass": "Pass condition",
     "noPass": "No pass condition recorded.",
     "catalog": "Open the check settings",
+    "figures": "NG verdicts and cost to fix",
+    "verdicts": "Verdicts and time to the next one",
     "ngCount": "NG verdicts",
     "most_one": "up to {{count}} in one task",
     "most_other": "up to {{count}} in one task",

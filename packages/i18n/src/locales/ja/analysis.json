@@ -710,6 +710,8 @@
     "pass": "合格の条件",
     "noPass": "合格の条件の記録はありません。",
     "catalog": "チェックの設定を開く",
+    "figures": "NG の回数と修正の金額",
+    "verdicts": "判定の回数と次の判定までの時間",
     "ngCount": "NG の回数",
     "most_other": "1件で最多 {{count}}回",
     "reworkMedian": "1件の中央値 {{cost}}",

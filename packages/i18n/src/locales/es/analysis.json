@@ -768,6 +768,8 @@
     "pass": "Condición para aprobar",
     "noPass": "Sin condición registrada.",
     "catalog": "Abrir los ajustes de la comprobación",
+    "figures": "Veredictos NG y coste de corregir",
+    "verdicts": "Veredictos y tiempo hasta el siguiente",
     "ngCount": "Veredictos NG",
     "most_one": "hasta {{count}} en una tarea",
     "most_many": "hasta {{count}} en una tarea",
