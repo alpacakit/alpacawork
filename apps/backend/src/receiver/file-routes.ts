@@ -159,11 +159,8 @@ export function htmlFrameResponse(text: string): Response {
 
 const FRAME_SCRIPT = `<script>(()=>{try{localStorage}catch(e){const m=new Map();Object.defineProperty(window,"localStorage",{configurable:true,` +
   `value:{getItem:(k)=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(k,String(v))},removeItem:(k)=>{m.delete(k)},clear:()=>m.clear()}});}` +
-  `let viewportHeight=innerHeight,assignedHeight,settledGap=0;
-  const measure=()=>{
+  `const contentHeight=()=>{
     const body=document.body;
-    // A page still being parsed is shorter than it will be, and one sized with vh never grows back.
-    if(!body||document.readyState==="loading")return;
     const root=document.documentElement;
     const bodyBox=body.getBoundingClientRect();
     const bodyStyle=getComputedStyle(body);
@@ -182,17 +179,47 @@ const FRAME_SCRIPT = `<script>(()=>{try{localStorage}catch(e){const m=new Map();
         }
       }
     }
-    height=Math.ceil(height);
-    const gap=height-innerHeight;
-    // Browser zoom can round the assigned height by a pixel.
-    const assignmentArrived=viewportHeight!==innerHeight&&Math.abs(innerHeight-assignedHeight)<=1;
-    viewportHeight=innerHeight;
-    // A gap left after our height arrived belongs to a page sized from the viewport.
-    // Following it would resize the frame forever, so only a different gap is a content change.
-    if(assignmentArrived)settledGap=gap;
-    if(gap===settledGap)return;
-    assignedHeight=height;
-    parent.postMessage({alpacaworkFrame:1,height},"*");
+    return height;
+  };
+  const assign=(height)=>parent.postMessage({alpacaworkFrame:1,height:Math.ceil(height)},"*");
+  // A page sized from the viewport moves whenever we resize the frame. Following that movement never ends,
+  // so movement soon after a resize is held until it stops, then tested by resizing the frame one pixel.
+  const responseMs=200;
+  let width=innerWidth,viewport=innerHeight,resizedAt=-Infinity,content,moves=0,followedGap,timer,probing=false;
+  const probe=()=>{
+    const before=contentHeight();
+    probing=true;
+    assign(innerHeight+1);
+    timer=setTimeout(()=>{
+      probing=false;
+      timer=undefined;
+      const moved=contentHeight()-before;
+      followedGap=moved>0&&moved<2?Math.ceil(before+moved)-innerHeight:undefined;
+      viewport=innerHeight;
+      resizedAt=-Infinity;
+      measure();
+    },responseMs);
+  };
+  const measure=()=>{
+    // A page still being parsed is shorter than it will be, and one sized with vh never grows back.
+    if(!document.body||document.readyState==="loading"||probing)return;
+    const height=contentHeight(),gap=Math.ceil(height)-innerHeight;
+    // Restart the wait only for movement: a page may redraw at the same height without a pause.
+    if(height!==content||innerHeight!==viewport)timer=clearTimeout(timer);
+    if(innerWidth!==width){
+      resizedAt=-Infinity;
+    }else if(innerHeight!==viewport){
+      resizedAt=performance.now();
+      moves=0;
+    }
+    if(height!==content)moves++;
+    width=innerWidth;
+    viewport=innerHeight;
+    content=height;
+    if(gap===0||gap===followedGap)return;
+    // Content that keeps moving while the frame stands still is changing by itself.
+    if(moves>2||performance.now()-resizedAt>responseMs)assign(height);
+    else timer??=setTimeout(probe,responseMs);
   };
   let queued=false;
   const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;measure()});};

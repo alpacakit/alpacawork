@@ -18,7 +18,10 @@ const viewportPage = `<!doctype html>
   section { min-height: 0; flex: 1; overflow: auto; }
 </style>
 <main><h1>Settings</h1><section><p style="min-height:800px">Options</p><button onclick="this.textContent = 'Option selected'">Last option</button></section></main>
-<script>addEventListener("resize", () => { document.body.dataset.redrawn = innerHeight; });</script>`;
+<script>
+  const fit = () => { document.querySelector("main").style.height = innerHeight - 10 + "px"; };
+  addEventListener("resize", () => requestAnimationFrame(fit));
+</script>`;
 const resizablePage = `<!doctype html>
 <style>
   .menu > aside { display: none; position: absolute; top: 1100px; height: 60px; }
@@ -30,8 +33,17 @@ const resizablePage = `<!doctype html>
   <button onclick="this.focus()">Focus menu</button>
   <aside><button onclick="this.textContent='Menu option selected'">Last menu option</button></aside>
 </div>
-<button onclick="document.querySelector('article').hidden = !document.querySelector('article').hidden">Toggle details</button>
-<article hidden style="height:900px"><p>Details</p></article>`;
+<button onclick="toggleDetails()">Toggle details</button>
+<article hidden><p>Details</p></article>
+<script>
+  // The last growth lands about when the frame takes the height of the first.
+  const toggleDetails = () => {
+    const article = document.querySelector("article");
+    article.hidden = !article.hidden;
+    article.style.height = "900px";
+    requestAnimationFrame(() => requestAnimationFrame(() => { article.style.height = "1300px"; }));
+  };
+</script>`;
 
 test.use({ isolated: true, locale: "ja-JP" });
 
@@ -88,14 +100,13 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     await lastOption.click({ timeout: 5000 });
     await expect(document.getByRole("button", { name: "Option selected" })).toBeVisible();
     await expect.poll(() => document.locator("section").evaluate(section => section.clientHeight)).toBeGreaterThan(300);
-    // The page is a pixel shorter than its frame and redraws on resize: the frame fits it once and then stays.
-    const fittedHeight = phone ? 632 : 749;
+    // The page redraws itself shorter than its frame on every resize: the frame must not follow it down.
+    const viewportHeight = phone ? 633 : 750;
     const frameHeight = () => document.locator("html").evaluate(html => html.clientHeight);
-    await expect.poll(frameHeight).toBe(fittedHeight);
     await document.locator("html").evaluate(async () => {
-      for (let frame = 0; frame < 20; frame++) await new Promise(requestAnimationFrame);
+      for (let frame = 0; frame < 40; frame++) await new Promise(requestAnimationFrame);
     });
-    expect(await frameHeight()).toBe(fittedHeight);
+    expect(await frameHeight()).toBeGreaterThan(viewportHeight - 15);
     // The frame's growing with its page and the tab of its own are the same code at both widths.
     if (phone) return;
 
@@ -124,7 +135,7 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     await floating.click();
     await expect.poll(height).toBeLessThan(200);
     await toggle.click();
-    await expect.poll(height).toBeGreaterThan(900);
+    await expect.poll(height).toBeGreaterThan(1300);
     await toggle.click();
     await expect.poll(height).toBeLessThan(200);
 
