@@ -22,7 +22,7 @@ function renderWidgets(phone = false, one: object = card, failures = {}) {
   return render(<QueryClientProvider client={new QueryClient()}>
     <TurnWordsScope>
       <Widgets task={{ id: "T9", projectId: "P1" } as never} detail={undefined} shelves={undefined} index={{} as never} lists={null}
-        widgets={[one as never]} offered={[one as never]} failures={failures} checklist={checklist} turns={[]} hasOlderTurns={false} loadOlderTurns={() => {}} loadingOlderTurns={false}
+        widgets={[one as never]} offered={[one as never]} failures={failures} checklist={checklist} policies={{}} turns={[]} hasOlderTurns={false} loadOlderTurns={() => {}} loadingOlderTurns={false}
         arrived={() => false} phone={phone} />
     </TurnWordsScope>
   </QueryClientProvider>);

@@ -12,7 +12,6 @@ import { Bar, OverviewWidgetFace, RegionSkeleton } from "@/components/ui/skeleto
 import { TaskId } from "@/components/ui/task-id";
 import { TaskIcon } from "@/components/ui/state-label";
 import { taskLook, useTaskLook, type LookTask, type Tone } from "@/components/ui/tone";
-import { usePolicies } from "@/data/policies";
 import { useOutOfReach } from "@/data/reach";
 import { useTaskIndexFor } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
@@ -39,11 +38,11 @@ import { useTurnWords } from "@/features/reader/turns/turn-words";
 import { useDeviceValue } from "@/lib/device-storage";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
-import { useDialogStore } from "@/state/dialog-store";
 import { openTaskLink } from "@/state/bootstrap";
 import { iconForFile } from "./side-preview";
 import { useSideTaskData, type DeliverableSummary, type SideDeliverable } from "./side-shared";
-import { GearButton } from "@/components/ui/gear-button";
+import { PolicyCardBody, PolicyCardGear, useCardPolicies, type CardPolicies } from "./PolicyCard";
+import { glanceOf } from "./glance";
 import { CheckCatalogButton, CheckFolderTag, countChecks } from "@/features/reader/turns/Checklist";
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
@@ -156,12 +155,9 @@ export type WidgetFacts = {
   deliverableEntities?: readonly DeliverableSummary[];
   hasStats: boolean;
   hasTurns?: boolean;
-  /** The policy of the task's project, or a project's own. */
-  policy?: string;
+  /** The policies its agents are given. */
+  policies?: CardPolicies;
 };
-
-/** The project whose policy a task's agents are given: its own for a project. */
-const projectOf = (task: Pick<Task, "id" | "kind" | "projectId">) => task.kind === "project" ? task.id : task.projectId;
 
 /** How many records each card lists at rest; the rest wait behind "n more". */
 const AT_REST = 3;
@@ -250,7 +246,7 @@ function childShares(progress: { done: number; total: number }, going: readonly 
  * each stands, and whether the reader wants it, is the Overview's layout (overview-layout.ts).
  */
 export function widgetsOf(facts: WidgetFacts): Widget[] {
-  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns, policy } = facts;
+  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns, policies } = facts;
   const list: Widget[] = [];
 
   if (checklist && (countChecks(checklist.summary) > 0 || (task.kind === "task" && !!hasTurns))) {
@@ -362,7 +358,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
   // What the Context page shows (TaskAbout): the values.
   const context = detail?.values.context;
   if (typeof context === "string" && context.trim()) list.push(widget("context", []));
-  if (policy) list.push(widget("policy", []));
+  if (policies?.project || policies?.global) list.push(widget("policy", []));
 
   return list;
 }
@@ -399,8 +395,8 @@ type OverviewContent = Pick<OpenTaskData, "task" | "detail" | "shelves" | "index
   /** Why a card's records could not be read: without them a card that is empty may not be. */
   failures: Partial<Record<InboxSectionKey, unknown>>;
   checklist: TaskChecklistView | undefined;
-  /** The policy of the task's project, or a project's own. */
-  policy?: string;
+  /** The policies its agents are given. */
+  policies: CardPolicies;
   turns: readonly TurnBoundary[];
   hasOlderTurns: boolean;
   loadOlderTurns: () => void;
@@ -428,14 +424,12 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
   // History says which figures are current: read before it, they would be read again.
   const { query: stats, ready: hasStats } = useTaskRunStats(id, "self", !historyLoading);
   const hasTurns = turns.length > 0 || hasOlderTurns;
-  const project = projectOf(task);
-  const { query: policies, policyOf } = usePolicies(project);
-  const policy = policyOf(project)?.text;
+  const { policies, error: policiesError } = useCardPolicies(task);
 
   const layout = useDeviceValue(overviewLayout);
   const cards = useMemo(
-    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns, policy }),
-    [task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns, policy],
+    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns, policies }),
+    [task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns, policies],
   );
   const { t: tc } = useTranslation("changes");
   const groups = useChangeGroups();
@@ -450,13 +444,13 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
     return { widgets: all.filter(({ key, empty }) => layout.shown[key] ?? !empty), offered: all };
   }, [cards, groupCards, layout]);
   const failures = useMemo(
-    () => ({ artifacts: deliverablesError, checklist: failure, policy: policies.error }),
-    [deliverablesError, failure, policies.error],
+    () => ({ artifacts: deliverablesError, checklist: failure, policy: policiesError }),
+    [deliverablesError, failure, policiesError],
   );
   const loadOlderTurns = useCallback(() => { void fetchOlderTurns(); }, [fetchOlderTurns]);
   const content = useMemo(
-    () => ({ task, detail, shelves, index, lists, widgets, offered, failures, checklist, policy, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns }),
-    [task, detail, shelves, index, lists, widgets, offered, failures, checklist, policy, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns],
+    () => ({ task, detail, shelves, index, lists, widgets, offered, failures, checklist, policies, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns }),
+    [task, detail, shelves, index, lists, widgets, offered, failures, checklist, policies, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns],
   );
   const detailLoading = !detail || detail.id !== id;
   const loading = detailLoading || checksLoading || turnsAwaited || deliverablesLoading || stats.isLoading || !groups;
@@ -676,7 +670,7 @@ export function cardLabel({ key, name }: Pick<Widget, "key" | "name">, t: Words)
     case "context":
       return t("inbox.widgets.card.context");
     case "policy":
-      return t("project.policy", { ns: "panels" });
+      return t("settings.tabs.policy", { ns: "panels" });
     case "changes":
       return t("inbox.view.changes");
     default:
@@ -775,7 +769,7 @@ export const Widgets = memo(function Widgets({
   offered,
   failures,
   checklist,
-  policy,
+  policies,
   turns,
   hasOlderTurns,
   loadOlderTurns,
@@ -806,7 +800,9 @@ export const Widgets = memo(function Widgets({
     if (card.key === "changes") return <AppWideCard {...appWide} action={<OnlyThisTask content="changes" />} gear={<ChangesCardGear />}><ChangesCardBody task={task.id} /></AppWideCard>;
     if (card.key === "automations") return <AppWideCard {...appWide} action={<OnlyThisTask content="automations" />} gear={<AutomationsCardGear />}><AutomationsCardBody task={task.id} /></AppWideCard>;
     if (card.key === "policy") {
-      return <PolicyCard task={task} policy={policy} error={failures.policy} card={card} label={label} phone={phone} />;
+      const props = { card, label, gear: <PolicyCardGear task={task} policies={policies} /> };
+      const body = <PolicyCardBody policies={policies} error={failures.policy} />;
+      return phone ? <PhoneSection {...props} action={props.gear}>{body}</PhoneSection> : <DeskCard taskId={task.id} {...props}>{body}</DeskCard>;
     }
     if (card.empty) {
       const error = failures[card.key];
@@ -907,11 +903,6 @@ const FamilyWidgetCard = memo(function FamilyWidgetCard({
   );
 });
 
-/** A text at a glance runs its lines together: headings would read as stray words there, and the marks that open a line as stray signs. */
-const HEADING_LINE = /^\s*#+\s.*$/gm;
-const BLOCK_MARK = /^\s*(?:#+|[-*>])\s+/gm;
-const glanceOf = (text: string) => (text.replace(HEADING_LINE, "").trim() || text).replace(BLOCK_MARK, "");
-
 const ContextWidgetCard = memo(function ContextWidgetCard({ taskId, detail, card, label, phone }: { taskId: string; detail: TaskDetail | undefined; card: Widget; label: string; phone?: boolean }) {
   if (phone) {
     return (
@@ -933,17 +924,6 @@ const ContextWidgetCard = memo(function ContextWidgetCard({ taskId, detail, card
     </DeskCard>
   );
 });
-
-/** The rules every AI of the task's project is given, at a glance. Its gear leads to where they are read whole and changed. */
-function PolicyCard({ task, policy, error, card, label, phone }: { task: Task; policy?: string; error: unknown; card: Widget; label: string; phone?: boolean }) {
-  const { t } = useTranslation(["ui", "changes"]);
-  const gear = <GearButton data-policy-settings label={t("changes:detail.openPolicySettings")}
-    onClick={() => useDialogStore.getState().openProject(projectOf(task), "policy")} />;
-  const count = !policy && !error ? t("inbox.widgets.empty") : undefined;
-  const body = policy ? <p dir="auto" className="m-0 line-clamp-2 wrap-anywhere text-sm text-muted">{glanceOf(policy)}</p> : error ? <ReadFailure error={error} /> : null;
-  if (phone) return <PhoneSection card={card} label={label} count={count} action={gear}>{body}</PhoneSection>;
-  return <DeskCard taskId={task.id} card={card} label={label} count={count} gear={gear}>{body}</DeskCard>;
-}
 
 /** A card of what the whole app shares, with its marks: one group of the change history, the change history or the automations. */
 function AppWideCard({ taskId, card, label, phone, action, gear, children }: { taskId: string; card: Widget; label: string; phone?: boolean; action: ReactNode; gear: ReactNode; children: ReactNode }) {
