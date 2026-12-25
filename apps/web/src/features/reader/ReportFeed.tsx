@@ -87,7 +87,7 @@ import { ReportBody } from "./ReportBody";
 import { ReplySlip, TaskSlip } from "@/features/coordinator/HandoffLines";
 import { carriesAnswer, feedTurns, meetAbove, replyKey, sameRows, turnEnd, turnRail, waitingTurnForWork, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
-import { EVERYONE, HeldVerdicts, held, LastLiveTurn, TurnWork, useTakenAsIs, WorkingSince, type TurnWorkProps } from "./turns/TurnWork";
+import { EVERYONE, HeldVerdicts, held, LastLiveTurn, TurnWork, useTakenAsIs, WORK_TRAY, WorkingSince, type TurnWorkProps } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
 import { tokenText } from "@/domain/tokens";
 import { CARD_HOVER, CARD_PRESS, CARD_ROW, LiveFlow, LiveOutcome, MoreRow, partAim, personKey, CardEnd, WorkingSection, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
@@ -1138,13 +1138,14 @@ const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, self,
   </li></FeedTurnKey.Provider>;
 });
 
-/** Shared tray surface for WorkRow and rail-only check rows on --surface. */
-const WORK_TRAY = "frame-control-0 stack overflow-clip bg-well text-xs";
-
-function WorkRowPastChecks({ taskId, head }: { taskId: string; head: TurnHead }) {
+/** Live, past, or loading turn checks rendered inside a WorkRow or rail-only tray. */
+function TurnBandChecks({ taskId, turnKey, head }: { taskId: string; turnKey: string; head: TurnHead }) {
   const { checks, checksHeld } = useTurnChecks(turnHeadSpan(head));
-  if (checks) return <PastTurnCheckFooter checks={checks} turnNumber={head.number} onSelectItem={(id, seq) => openInboxCheck(taskId, id, seq)} inTray />;
-  return checksHeld ? <HeldCheckFold inTray /> : null;
+  if (!checks) return checksHeld ? <HeldCheckFold inTray /> : null;
+  const onSelect = (id: string, seq?: number) => openInboxCheck(taskId, id, seq);
+  return head.live
+    ? <WorkingTurnChecks turnKey={turnKey} turnNumber={head.number} from={head.from} to={head.to} onSelectItem={onSelect} inTray />
+    : <PastTurnCheckFooter checks={checks} turnNumber={head.number} onSelectItem={onSelect} inTray />;
 }
 
 /** A turn with neither a WorkRow nor a result row renders its checks as a rail item inside `<ol>`. */
@@ -1153,11 +1154,7 @@ function TurnChecksRailRow({ taskId, turnKey, head }: { taskId: string; turnKey:
   if (!checks && !checksHeld) return null;
   return <li data-turn-checks-row={turnKey} className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${head.live ? TINT.live : TINT.self} ${RAIL_INK}`}>
     <div data-turn-footer-tray="work" data-fold-surface="" className={`${WORK_TRAY} mb-(--ground-room)`}>
-      {checks
-        ? head.live
-          ? <WorkingTurnChecks turnKey={turnKey} turnNumber={head.number} from={head.from} to={head.to} onSelectItem={(id, seq) => openInboxCheck(taskId, id, seq)} inTray />
-          : <PastTurnCheckFooter checks={checks} turnNumber={head.number} onSelectItem={(id, seq) => openInboxCheck(taskId, id, seq)} inTray />
-        : <HeldCheckFold inTray />}
+      <TurnBandChecks taskId={taskId} turnKey={turnKey} head={head} />
     </div>
     <RailLine />
   </li>;
@@ -1209,11 +1206,9 @@ const WorkRow = memo(function WorkRow({ at, agent, turnKey, result, head, liveWo
       </div>
       {showChecks ? (
         <>
-          <HeldVerdicts task={task.id} turn={turnKey} head={head} result={result} />
+          <HeldVerdicts task={task.id} turn={turnKey} head={head} result={result} all />
           <div data-turn-footer-tray="work" data-fold-surface="" className={`${WORK_TRAY} mt-2`}>
-            {head.live
-              ? <WorkingTurnChecks turnKey={turnKey} turnNumber={head.number} from={head.from} to={head.to} onSelectItem={(id, seq) => openInboxCheck(task.id, id, seq)} inTray />
-              : <WorkRowPastChecks taskId={task.id} head={head} />}
+            <TurnBandChecks taskId={task.id} turnKey={turnKey} head={head} />
             <TurnWork {...turn} inTray />
           </div>
         </>

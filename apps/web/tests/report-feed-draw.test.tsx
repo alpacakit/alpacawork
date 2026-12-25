@@ -710,3 +710,40 @@ test("a resultless turn without WorkRow renders its check band as a rail row ins
   expect(railRow).not.toBeNull();
   expect(railRow!.querySelector("[data-turn-footer-tray] [data-turn-check-static='past']")).not.toBeNull();
 });
+
+test("WorkRow and rail-only turns share live, past, and loading check bands consistently", () => {
+  const value = tree({ tasks: [dto({ id: "T1" })] });
+  const data = screenData(value);
+  const events = historyFixture([
+    { id: "R3", kind: "request", at: "2026-09-25T12:00:00.000Z", title: "Live rail only", turn: { key: "turn-live-rail", part: "ask" } },
+    { id: "R2", kind: "request", at: "2026-09-25T11:00:00.000Z", title: "Live work row", turn: { key: "turn-live-work", part: "ask" } },
+    { id: "R1", kind: "request", at: "2026-09-25T10:00:00.000Z", title: "Past work row", turn: { key: "turn-past-work", part: "ask" } },
+  ]);
+  const liveRailHead = { number: 3, from: "2026-09-25T12:00:00.000Z", to: null, seats: 0, tokens: null, version: "v3", live: true, reasons: [] };
+  const liveWorkHead = { number: 2, from: "2026-09-25T11:00:00.000Z", to: "2026-09-25T12:00:00.000Z", seats: 1, tokens: null, version: "v2", live: true, reasons: [] };
+  const pastWorkHead = { number: 1, from: "2026-09-25T10:00:00.000Z", to: "2026-09-25T11:00:00.000Z", seats: 1, tokens: 100, version: "v1", live: false, reasons: [] };
+  const emptyChecklist = { summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, senders: {}, groups: [] };
+  queryClient.setQueryData(indexKey, indexOf(value));
+  queryClient.setQueryData(resources.history(value.root, "T1").queryKey, {
+    pages: [{
+      events, nextBefore: null, live: null,
+      turns: { "turn-live-rail": liveRailHead, "turn-live-work": liveWorkHead, "turn-past-work": pastWorkHead },
+      checklist: "1:",
+    }],
+    pageParams: [null],
+  });
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
+
+  // While the checklist is still loading, live and past WorkRows and live rail rows all hold their slot.
+  const view = render(<TestWorkspace data={{ ...data, seed: () => {} }}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  expect(document.querySelector('li[data-turn-checks-row="turn-live-rail"] [data-turn-check-held]')).not.toBeNull();
+  expect(document.querySelector('li[data-work-row="turn-live-work"] [data-turn-footer-tray] [data-turn-check-held]')).not.toBeNull();
+  expect(document.querySelector('li[data-work-row="turn-past-work"] [data-turn-footer-tray] [data-turn-check-held]')).not.toBeNull();
+
+  // Once loaded (0 checks), live turns render static working bands and past turns render static past bands.
+  queryClient.setQueryData(turnResources.checklist(value.root, "T1", "1:").queryKey, { of: "1:", checklist: emptyChecklist } as never);
+  view.rerender(<TestWorkspace data={{ ...data, seed: () => {} }}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  expect(document.querySelector('li[data-turn-checks-row="turn-live-rail"] [data-working-turn-checks] [data-turn-check-static="working"]')).not.toBeNull();
+  expect(document.querySelector('li[data-work-row="turn-live-work"] [data-turn-footer-tray] [data-working-turn-checks] [data-turn-check-static="working"]')).not.toBeNull();
+  expect(document.querySelector('li[data-work-row="turn-past-work"] [data-turn-footer-tray] [data-turn-check-footer] [data-turn-check-static="past"]')).not.toBeNull();
+});

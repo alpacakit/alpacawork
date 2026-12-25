@@ -83,12 +83,14 @@ test("a result taken as it is says so on its own row: no line of who took it sta
   // Taken by a done report it leads on to: the line is the way there.
   expect(plainlyAdopted([taken({ origin: "own_done", source: "L1", actorTask: "T0" })])).toBe(false);
   expect(plainlyAdopted([taken(), taken({ code: "fix" })])).toBe(false);
-  const held = (verdicts: TurnVerdict[]) => {
+  const held = (verdicts: TurnVerdict[], all = false) => {
     const queries = client();
     queries.setQueryData(["turn", "root", "T1", "t"], { work: { ...work([]), verdicts } });
-    return render(page(queries, <HeldVerdicts task="T1" turn="t" head={head("1", 1)} />)).container;
+    return render(page(queries, <HeldVerdicts task="T1" turn="t" head={head("1", 1)} all={all} />)).container;
   };
   expect(held([taken()]).querySelector("[data-turn-verdicts]")).toBeNull();
+  cleanup();
+  expect(held([taken()], true).querySelector("[data-turn-verdicts]")).not.toBeNull();
   cleanup();
   expect(held([taken({ code: "fix" })]).querySelector("[data-turn-verdicts]")).not.toBeNull();
 });

@@ -318,25 +318,15 @@ export function TurnCheckList({
   const list = (short: readonly TurnCheckEntry[], all: readonly TurnCheckEntry[]) => {
     let kept = 0;
     while (kept < short.length && short[kept] === all[kept]) kept++;
-    const tail = short.slice(kept);
-    if (tail.length === 1) {
-      const rep = tail[0]!;
-      const repAt = all.indexOf(rep, kept);
-      if (repAt >= kept) {
-        const before = all.slice(kept, repAt);
-        const after = all.slice(repAt + 1);
-        return <>
-          {rows(all.slice(0, kept), false)}
-          {before.length > 0 && <DisclosureBody open={expanded} release>{rows(before, kept > 0)}</DisclosureBody>}
-          {rows([rep], kept > 0 || (expanded && before.length > 0))}
-          {after.length > 0 && <DisclosureBody open={expanded} release>{rows(after, true)}</DisclosureBody>}
-        </>;
-      }
-    }
+    const rep = short[kept];
+    const repAt = rep ? all.indexOf(rep, kept) : -1;
+    const before = repAt >= kept ? all.slice(kept, repAt) : all.slice(kept);
+    const after = repAt >= kept ? all.slice(repAt + 1) : [];
     return <>
-      {rows(short.slice(0, kept), false)}
-      {tail.length > 0 && <DisclosureBody open={!expanded} release>{rows(tail, kept > 0)}</DisclosureBody>}
-      {all.length > kept && <DisclosureBody open={expanded} release>{rows(all.slice(kept), kept > 0)}</DisclosureBody>}
+      {rows(all.slice(0, kept), false)}
+      {before.length > 0 && <DisclosureBody open={expanded} release>{rows(before, kept > 0)}</DisclosureBody>}
+      {repAt >= kept && rows([rep!], kept > 0 || (expanded && before.length > 0))}
+      {after.length > 0 && <DisclosureBody open={expanded} release>{rows(after, true)}</DisclosureBody>}
     </>;
   };
   return (

@@ -87,11 +87,21 @@ export function useTakenAsIs(task: string, turn: string | null, head: TurnHead |
   return plainlyAdopted(useHeldTurnWork(task, turn ?? "", !!turn && !!head && head.seats > 0)?.verdicts);
 }
 
+/** Shared tray frame for standalone TurnWork, WorkRow, and rail-only check rows on --surface. */
+export const WORK_TRAY = "frame-control-0 stack overflow-clip bg-well text-xs";
+
 /** How a turn's result was answered, under the record it was answered on, when the work hangs elsewhere (under its result). */
-export const HeldVerdicts = memo(function HeldVerdicts({ task, turn, head, result }: { task: string; turn: string; head: TurnHead; result?: string }) {
+export const HeldVerdicts = memo(function HeldVerdicts({ task, turn, head, result, all = false }: {
+  task: string;
+  turn: string;
+  head: TurnHead;
+  result?: string;
+  /** Include plainly adopted verdicts (for resultless turns without a TakenWord row). */
+  all?: boolean;
+}) {
   const { t } = useTurnWords();
   const verdicts = useHeldTurnWork(task, turn, head.seats > 0)?.verdicts;
-  return verdicts?.length && !plainlyAdopted(verdicts) ? <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={result} taskId={task} /> : null;
+  return verdicts?.length && (all || !plainlyAdopted(verdicts)) ? <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={result} taskId={task} /> : null;
 });
 const verdictBy = (verdict: TurnVerdict, t: ReturnType<typeof useTurnWords>["t"]) => verdict.by === "asker" ? t("reportFeed.row.party.parent") : verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator") : verdict.by === "user" ? t("reportFeed.row.party.you") : null;
 
@@ -206,7 +216,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   const divider = inTray ? "" : "border-t border-line";
   const frame = embedded ? `${divider} stack-group text-xs`
     : inTray ? "stack-group text-xs"
-    : "frame-control-0 stack mt-2 overflow-clip bg-well text-xs";
+    : `${WORK_TRAY} mt-2`;
   const shownNotice = notice && <div className="px-card pt-2">{notice}</div>;
   // The room of the folded line it waits for: a standalone head is a finger's height at every width, a tray/card row only on a phone.
   const lineRoom = embedded || inTray ? WORK_LINE_ROOM : "h-11";

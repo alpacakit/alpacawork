@@ -227,6 +227,40 @@ test("expanding more items with a representative OK check never renders duplicat
   // Even while DisclosureBody keeps mounted rows during exit, each check ID appears at most once.
   const closingIds = rowIds();
   expect(new Set(closingIds).size).toBe(closingIds.length);
+  cleanup();
+
+  // Two sections (target + added): both unfold without duplicating representative OKs or prefix rows.
+  const twoSections = checklist([
+    item("C1", "Target NG 1", [added(t(-30)), sent("ng", t(-20))]),
+    item("C2", "Target NG 2", [added(t(-30)), sent("ng", t(-20))]),
+    item("C3", "Target NG 3", [added(t(-30)), sent("ng", t(-20))]),
+    item("C4", "Target OK 4", [added(t(-30)), sent("ng", t(-20)), sent("ok", t(5))]),
+    item("C5", "Added NG 1", [added(t(1)), sent("ng", t(2))]),
+    item("C6", "Added NG 2", [added(t(1)), sent("ng", t(2))]),
+    item("C7", "Added NG 3", [added(t(1)), sent("ng", t(2))]),
+    item("C8", "Added Unchecked", [added(t(1))]),
+  ]);
+  const two = render(wrap(
+    <ChecklistOf.Provider value={twoSections}>
+      <WorkingTurnChecks turnKey={turnKey} turnNumber={2} from={t(0)} onSelectItem={() => {}} />
+    </ChecklistOf.Provider>,
+  ));
+  const twoIds = () => [...two.container.querySelectorAll<HTMLElement>("[data-turn-check-row]")].map(el => el.dataset.turnCheckRow);
+  expect(twoIds()).toEqual(["C1", "C2", "C4", "C5", "C6", "C7"]);
+  const twoMore = two.container.querySelector<HTMLButtonElement>("[data-turn-check-more]")!;
+  fireEvent.click(twoMore);
+  await waitFor(() => expect(twoMore.getAttribute("aria-expanded")).toBe("true"));
+  expect(twoIds()).toEqual(["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8"]);
+  cleanup();
+
+  // Within cap: all items stay visible with no show-more toggle.
+  const small = render(wrap(
+    <ChecklistOf.Provider value={checklist([item("C1", "One", [added(t(1)), sent("ok", t(2))])])}>
+      <WorkingTurnChecks turnKey={turnKey} turnNumber={3} from={t(0)} onSelectItem={() => {}} />
+    </ChecklistOf.Provider>,
+  ));
+  expect(small.container.querySelectorAll("[data-turn-check-row]")).toHaveLength(1);
+  expect(small.container.querySelector("[data-turn-check-more]")).toBeNull();
 });
 
 test("review checks open by default in all-passed state, compacting to three rows on a phone", () => {
