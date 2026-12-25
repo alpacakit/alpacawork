@@ -29,6 +29,7 @@ const MEASURES: Record<ListValue, Measure> = {
   output: { name: "usage.output", format: "tokens" },
   input: { name: "usage.input", format: "tokens" },
   cache: { name: "usage.cache", format: "tokens" },
+  cost: { name: "compare.cost", column: "list.periodCost", format: "money" },
   wasted: { name: "usage.wasted", column: "usage.tokens", format: "tokens" },
   wastedStopped: { name: "outcome.stopped", column: "usage.tokens", format: "tokens" },
   wastedStalled: { name: "usage.wastedStalled", column: "usage.tokens", format: "tokens" },
@@ -87,6 +88,9 @@ export function drillMeasure({ source, facet }: DrillPlace): { column: string; w
   return source === "acceptance" || source === "dimensionAcceptance" ? null
     : { column: word(`overview.source.${source}`), amount: false, write: ({ count }) => format(TIMES.has(source) ? "times" : "tasks", count) };
 }
+
+/** The name of the cost column: a list that counts Runs says what those of its days cost, any other what each task cost in all. */
+export const costColumn = (countsRuns: boolean) => word(countsRuns ? "list.periodCost" : "compare.costOne");
 
 /**
  * A list's heading: what it lists, then how many tasks, apart ("出力のタスク・3件", "Output · 3 tasks"). The count

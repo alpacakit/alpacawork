@@ -8,7 +8,7 @@ import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
 import { decimalText, format, share } from "./format";
 import { KeptIn, useKept } from "./kept";
-import { ModelName, OpenMark, PRESS_ROW, tipOpens } from "./parts";
+import { ModelName, OpenMark, PRESS_ROW, TIP_NEAREST, tipOpens } from "./parts";
 import { PRESS } from "@/components/ui/disclosure";
 import { TaskLink } from "./DetailRows";
 import type { CompareView, CompareWork } from "./contract";
@@ -166,9 +166,12 @@ const RATIOS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];
 /** What the cost of work of one size is told as: times the median of that size. */
 export const times = (value: number, unit: string) => `${decimalText(value, value < 9.95 ? 1 : 0)}${unit}`;
 
-/** A model's name short enough to stand beside its dot, its start and its effort kept; the dot says it whole. */
+/** A model's name short enough to stand beside its dot, without who provides it, its start and its effort kept; the dot says it whole. */
 const NAME_LETTERS = 20;
-export const shortName = (name: string) => name.length <= NAME_LETTERS ? name : `${name.slice(0, 10)}…${name.slice(10 - NAME_LETTERS + 1)}`;
+export function shortName(model: string) {
+  const name = model.replace(/^(.*\/)?(claude-)?/, "");
+  return name.length <= NAME_LETTERS ? name : `${name.slice(0, 10)}…${name.slice(10 - NAME_LETTERS + 1)}`;
+}
 
 /**
  * Each model by its quality (up) and what it costs for work of the same size (right); a dot is as large as its work, and
@@ -186,18 +189,18 @@ export function Scatter({ points, left: missing, yName, xName, open }: { points:
   const x = (ratio: number) => left + Math.log(ratio / low) / Math.log(high / low) * (width - left - right);
   const y = (share: number) => 8 + (1 - (share * 100 - floor) / (roof - floor)) * (height - 16);
   const radius = (count: number) => Math.max(5, Math.min(16, Math.sqrt(count) * 1.6));
-  const labels = placeLabels(points.map(point => ({ key: point.key, name: shortName(point.key.replace(/^claude-/, "")), x: x(point.ratio), y: y(point.share), r: radius(point.count) })), { left, width, height });
+  const labels = placeLabels(points.map(point => ({ key: point.key, name: shortName(point.key), x: x(point.ratio), y: y(point.share), r: radius(point.count) })), { left, width, height });
   const unit = t("compare.times");
   return <figure className="mb-5">
     <figcaption className="flex justify-between gap-3 text-xs text-soft"><span>↑ {yName} %</span><span>{t("compare.dotSize")}</span></figcaption>
-    <div ref={box} className="relative mt-1" style={{ height: height + 18 }}>
+    <div ref={box} {...TIP_NEAREST} className="relative mt-1" style={{ height: height + 18 }}>
       {Array.from({ length: Math.floor((roof - floor) / step) + 1 }, (_, at) => floor + at * step).map(mark => <span key={mark} aria-hidden
         className="absolute inset-x-0 border-t border-line text-xs text-soft" style={{ top: y(mark / 100), marginInlineStart: left }}>
         <span className="absolute end-full -translate-y-1/2 pe-1.5">{mark}</span></span>)}
       {RATIOS.filter(mark => mark >= low && mark <= high).map(mark => <span key={mark} aria-hidden className="absolute -translate-x-1/2 text-xs whitespace-nowrap text-soft"
         style={{ left: x(mark), top: height }}>{mark}{unit}</span>)}
       {points.map(point => <button key={point.key} {...tipOpens([point.key, `${yName} ${share(point.share)}`, `${xName} ${times(point.ratio, unit)}`, format("tasks", point.count)].join("\n"), t("compare.openRow"), () => open(point.key))}
-        className="absolute -translate-1/2 cursor-pointer rounded-full bg-series-1/80 ring-2 ring-surface before:absolute before:-inset-1 before:content-[''] pointer-coarse:before:-inset-3"
+        className="absolute -translate-1/2 cursor-pointer rounded-full bg-series-1/80 ring-2 ring-surface pointer-coarse:before:absolute pointer-coarse:before:-inset-3 pointer-coarse:before:content-['']"
         style={{ left: x(point.ratio), top: y(point.share), width: radius(point.count) * 2, height: radius(point.count) * 2 }} />)}
       <svg aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-60 w-full overflow-visible stroke-muted">
         {labels.map(({ key, line }) => line && <line key={key} {...line} />)}</svg>

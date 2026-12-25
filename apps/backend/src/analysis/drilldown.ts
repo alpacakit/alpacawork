@@ -8,7 +8,7 @@ import { matchesAcceptedTask, type AcceptedTask, type AcceptedUnit } from './acc
 import type { WaitsOf } from './clues.js';
 import { acceptanceOf, coreAiMs, coreTokens, withoutCorrection, withoutQuestionsOneSubmission } from './core-metrics.js';
 import { hasAnswer, questionResults, recommendationsOf } from './question-metrics.js';
-import type { Unit } from './facts.js';
+import type { FactLaunch, Unit } from './facts.js';
 import { accumulatorAt } from './daily-metrics.js';
 import { readAcceptedDeliverables, revisionCategory } from './deliverable-metrics.js';
 import type { AnalysisFacts } from './facts.js';
@@ -18,7 +18,7 @@ import type { Slices } from './slices.js';
 import { endsOf, orderTasks, searchTasks, type CostOf } from './task-rows.js';
 
 /** A task as a drill-down counts it, before its end and its cost are told (task-rows.ts). */
-export type CountedTask = Pick<AnalysisDrillTask, 'task' | 'title' | 'count' | 'tokens' | 'runMs'>;
+export type CountedTask = Pick<AnalysisDrillTask, 'task' | 'title' | 'count' | 'tokens' | 'runMs'> & { runs?: FactLaunch[] };
 /** What the rows of a list of tasks are read from beside its own counts. */
 export type TaskReading = { unitOf: (task: string) => Unit | undefined; costOf: CostOf };
 
@@ -49,11 +49,11 @@ export async function taskDrillPage(head: AnalysisHead, input: AnalysisListInput
   const listed = [];
   for (const row of rows) {
     matches += row.count;
-    listed.push({ id: row.task, title: row.title, value: countedBy(row, input.facet), unit: unitOf(row.task), row });
+    listed.push({ id: row.task, title: row.title, value: countedBy(row, input.facet), unit: unitOf(row.task), runs: row.runs, row });
   }
-  const ordered = searchTasks(await orderTasks(listed, input.sort, costOf, slices), input.text);
+  const ordered = searchTasks(await orderTasks(listed, input.order, costOf, slices), input.text);
   return { tab: 'tasks' as const, matches, ...drillPageOf(head, input, ordered, ({ id }) => id,
-    ({ row, unit }): AnalysisDrillTask => ({ ...row, ...endsOf(unit), cost: costOf(unit) })) };
+    ({ row: { runs: _runs, ...row }, unit, runs }): AnalysisDrillTask => ({ ...row, ...endsOf(unit), cost: costOf({ unit, runs }) })) };
 }
 
 function taskMetric(unit: Unit, input: AnalysisListInput): number {

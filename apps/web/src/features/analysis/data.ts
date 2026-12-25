@@ -84,11 +84,11 @@ export function useUsageChoices(project: string | null, by: "model" | "effort", 
 }
 
 /** A list's tasks, put in order and searched by the server over every page. */
-export function useUnitList(project: string | null, span: Span, list: ListPlace | null, { sort, text }: Partial<Arranged> = {}) {
+export function useUnitList(project: string | null, span: Span, list: ListPlace | null, { order, text }: Partial<Arranged> = {}) {
   const root = useWorkspaceInfo(info => info.root);
   // A list opened from a chart's bin is for that bin's days; one opened from a number, for the span.
   const days = list?.days ? scope(project, list.days) : scope(project, span);
-  const input = list ? { ...days, ...filterQuery(list.filter), set: list.set, value: list.value, by: list.group, key: list.member, sort: sort ?? null, text: text || null, limit: String(LIST_PAGE) } : {};
+  const input = list ? { ...days, ...filterQuery(list.filter), set: list.set, value: list.value, by: list.group, key: list.member, order: order ?? null, text: text || null, limit: String(LIST_PAGE) } : {};
   const options = resources.analysisList(root, input);
   return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, !!list) });
 }
@@ -238,8 +238,8 @@ export function drilldownQuery(selection: DrilldownSelection): Record<string, st
 }
 
 /** On-demand common drill-down (`analysis list --view drilldown`): read only while its panel is open. */
-export function useDrilldown(project: string | null, span: Span, selection: DrilldownSelection | null, { sort, text }: Partial<Arranged> = {}) {
+export function useDrilldown(project: string | null, span: Span, selection: DrilldownSelection | null, { order, text }: Partial<Arranged> = {}) {
   const root = useWorkspaceInfo(info => info.root);
-  const options = resources.analysisDrilldown(root, selection ? { ...scope(project, selection.days ?? span), ...drilldownQuery(selection), sort: sort ?? null, text: text || null } : {});
+  const options = resources.analysisDrilldown(root, selection ? { ...scope(project, selection.days ?? span), ...drilldownQuery(selection), order: order ?? null, text: text || null } : {});
   return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, !!selection) });
 }

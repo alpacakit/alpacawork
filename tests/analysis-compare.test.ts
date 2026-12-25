@@ -4,12 +4,13 @@ import { test } from 'node:test';
 import type { ModelRuleVersion } from '@alpacawork/contract';
 import { costTag, qualityTag, workSize } from '@alpacawork/backend/test-dist/analysis/comparison.js';
 import { runCost, totalCost } from '@alpacawork/backend/test-dist/analysis/run-cost.js';
+import { taskCosts } from '@alpacawork/backend/test-dist/analysis/task-rows.js';
 import { comparedUnits, makerRuns, RunFigures, type RunReading } from '@alpacawork/backend/test-dist/analysis/compared-work.js';
 import { byCheck, byMaker, byReviewer, reviewVerdicts, selectWork } from '@alpacawork/backend/test-dist/analysis/compare-views.js';
 import { ruleDetail, ruleRows } from '@alpacawork/backend/test-dist/analysis/compare-rules.js';
 import { acceptedDimensionKeys } from '@alpacawork/backend/test-dist/analysis/dimension-metrics.js';
 import { sizeMedians } from '@alpacawork/backend/test-dist/analysis/comparison.js';
-import type { FactLaunch, AnalysisFacts } from '@alpacawork/backend/test-dist/analysis/facts.js';
+import type { FactLaunch, AnalysisFacts, Unit } from '@alpacawork/backend/test-dist/analysis/facts.js';
 import type { AcceptedUnit } from '@alpacawork/backend/test-dist/analysis/accepted-selection.js';
 import { savedSkills } from '@alpacawork/backend/test-dist/analysis/run-skills.js';
 import { TALLY_VERSION } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
@@ -55,6 +56,13 @@ test('a Run that used no tokens is free, and one with no price leaves the whole 
   assert.equal(totalCost([1, null, 2]), null);
 });
 
+test('a task in a list of the Runs of some days costs what those Runs did, and in any other list all of its Runs', () => {
+  const tokens = { input: 1e6, cacheRead: 0, cacheWrite: 0, output: 0 }, before = run('R1', 0, { tokens }), within = run('R2', 10, { tokens });
+  const unit = { launches: [before, within], outcome: { requestedAt: new Date(0).toISOString(), acceptedAt: null } } as unknown as Unit;
+  const costOf = taskCosts(() => rates, new Map(), 20), one = runCost(within, new Map(), () => rates)!;
+  assert.deepEqual([costOf({ unit, runs: [within] }), costOf({ unit })], [one, one * 2]);
+});
+
 test('work belongs to the model that wrote the most outside reviews, and one fix is shared by the checks it fixed', async () => {
   const runs = [run('R1', 1, { model: 'small-part' }), run('R2', 2, {}, 2), run('R3', 10, { model: 'reviewer' }, 9), run('R4', 20, {}, 6),
     run('R5', 30, { model: 'reviewer' }, 2)];
@@ -70,7 +78,7 @@ test('work belongs to the model that wrote the most outside reviews, and one fix
   assert.deepEqual(acceptedDimensionKeys('model', accepted('T1', runs), makers, launch => [{ key: launch.model!, label: launch.model! }]).map(({ key }) => key), ['maker']);
   assert.equal(unit!.cost, 20);
   assert.deepEqual(unit!.items.map(item => [item.key, item.good, item.rework]), [['K1', false, 4], ['K2', false, 4], ['K3', true, 0]]);
-  assert.equal(byCheck(units.flatMap(each => each.items), { from: '2026-12-01', to: '2026-12-28' }, 'rework')[0]!.rework.total, 4);
+  assert.equal(byCheck(units.flatMap(each => each.items), [], [], 'rework')[0]!.rework.total, 4);
   // Under one check, the model that made what was judged first is compared.
   const work = selectWork(units, { by: 'model', check: 'K1' });
   assert.deepEqual(byMaker(work, new Map([['T1', unit!]]), figures, sizeMedians(units), null, { check: 'K1' }, null).rows

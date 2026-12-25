@@ -38,7 +38,8 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
   const header = <header className="mb-4">
     <h3 className="mb-1.5 break-words text-xl font-semibold"><span className="me-2 font-mono text-base font-normal text-soft">{place.check}</span>{label}</h3>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-      <Seg label={t("period.label")} value={"period" in place.span ? place.span.period : ""} onChange={period => setSpanHere({ period: period as Period })}
+      {/* Beside the face its own days are in sight; a phone's sheet covers them. */}
+      <Seg className="hidden narrow:flex" label={t("period.label")} value={"period" in place.span ? place.span.period : ""} onChange={period => setSpanHere({ period: period as Period })}
         items={PERIODS.map(each => [each, t(`period.${each}`)] as const)} />
       <span className="text-xs text-soft">{view && !query.isPlaceholderData && spanLabel(view.head.period.from, view.head.period.to)}</span>
     </div>

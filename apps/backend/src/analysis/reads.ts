@@ -40,6 +40,7 @@ import { summarizeProcessFacts } from './process-facts.js';
 import { judgedBy, makerRuns, readVerdictsBy } from './compared-work.js';
 import { acceptedDimensionKeys, dimensionMetrics, type DimensionKey, type MakerRuns } from './dimension-metrics.js';
 import { acceptedDrilldown, acceptedTaskDrilldown, accumulateTask, drillPage, failureDrilldown, taskDrillPage, type CountedTask, type TaskReading } from './drilldown.js';
+import { readRates } from './run-cost.js';
 import { endsOf, orderTasks, searchTasks, taskCosts, type CostOf, type ListedTask } from './task-rows.js';
 import { failureRows, launchRow, launchState, operationMetrics } from './operation-metrics.js';
 import { AnalysisTurnReader } from './turn-reads.js';
@@ -790,7 +791,7 @@ class ScopedAnalysis {
 
   /** What a list's rows tell of a task beside its value: when it ended and what it cost. */
   async taskReading(root: string): Promise<TaskReading> {
-    return { unitOf: task => this.facts.units.get(task), costOf: await taskCosts(root, this.models, this.now) };
+    return { unitOf: task => this.facts.units.get(task), costOf: taskCosts(await readRates(root), this.models, this.now) };
   }
 
   async drilldownTaskMetrics(db: DatabaseSync, input: AnalysisListInput, reading: TaskReading, slices: Slices) {
@@ -845,6 +846,7 @@ class ScopedAnalysis {
       const row = accumulateTask(tasks, root, task => this.facts.nodes.get(task)?.title ?? task);
       const launch = launchRow(run, this.now, this.models);
       row.count++;
+      (row.runs ??= []).push(run);
       row.runMs = (row.runMs ?? 0) + launch.runMs;
       if (launch.tokens !== null) row.tokens = (row.tokens ?? 0) + launch.tokens;
       if (slices.due) await slices.pause();
@@ -1126,7 +1128,7 @@ class ScopedAnalysis {
   }
 
   /** Each unit with launches in the days (and the row, when given) and its value: launches are gathered by unit once. */
-  private async usageEntries(input: AnalysisListInput, head: AnalysisHead, slices: Slices): Promise<Entry[]> {
+  private async usageEntries(input: AnalysisListInput, head: AnalysisHead, costOf: CostOf, slices: Slices): Promise<Entry[]> {
     const by = input.by, byUnit = new Map<string, DatedLaunch[]>(), tallied = isAnalysisTallyBy(by);
     for (const item of this.launchesIn(head.period, input)) {
       if (slices.due) await slices.pause();
@@ -1138,16 +1140,19 @@ class ScopedAnalysis {
     }
     const entries: Entry[] = [];
     for (const [root, items] of byUnit) {
-      const item = this.usageEntry(this.facts.units.get(root)!, items, input);
-      if (!input.value || item.value !== null && item.value > 0) entries.push(item);
+      const item = this.usageEntry(this.facts.units.get(root)!, items, input, costOf);
+      // A cost that is not known is still one: its task stays, last.
+      if (!input.value || (item.value === null ? input.value === 'cost' : item.value > 0)) entries.push(item);
       if (slices.due) await slices.pause();
     }
     return entries;
   }
 
-  private usageEntry(unit: Unit, items: readonly DatedLaunch[], input: AnalysisListInput): Entry {
-    if (!input.value) return entry(unit, null);
-    if (input.value === 'calls') return entry(unit, items.reduce((sum, { run }) => sum + this.calls(run, input.by, input.key), 0));
+  private usageEntry(unit: Unit, items: readonly DatedLaunch[], input: AnalysisListInput, costOf: CostOf): Entry {
+    const runs = items.map(({ run }) => run), counted = (value: number | null) => ({ ...entry(unit, value), runs });
+    if (!input.value) return counted(null);
+    if (input.value === 'cost') return counted(costOf({ unit, runs }));
+    if (input.value === 'calls') return counted(runs.reduce((sum, run) => sum + this.calls(run, input.by, input.key), 0));
     const counts = this.useCounts(items);
     const values: Record<string, number> = {
       launches: counts.launches, runMs: counts.runMs, newConversations: counts.newConversations,
@@ -1155,7 +1160,7 @@ class ScopedAnalysis {
       wasted: counts.wasted.stopped + counts.wasted.stalled,
       wastedStopped: counts.wasted.stopped, wastedStalled: counts.wasted.stalled,
     };
-    return entry(unit, values[input.value] ?? null);
+    return counted(values[input.value] ?? null);
   }
 
   private async taskEntries(input: AnalysisListInput, head: AnalysisHead, slices: Slices): Promise<Entry[]> {
@@ -1207,13 +1212,13 @@ class ScopedAnalysis {
   }
 
   private async orderedEntries(input: AnalysisListInput, head: AnalysisHead, costOf: CostOf, slices: Slices): Promise<Entry[]> {
-    const read = input.set === 'used' ? this.usageEntries(input, head, slices)
+    const read = input.set === 'used' ? this.usageEntries(input, head, costOf, slices)
       : input.set === 'judged' ? this.judgmentEntries(input, head.period, slices)
       : input.set === 'waitingForUser' ? this.waitingEntries(input, head.period.to, slices)
       : this.taskEntries(input, head, slices);
     const entries = await read;
     if (slices.due) await slices.pause();
-    return orderTasks(entries, input.sort, costOf, slices);
+    return orderTasks(entries, input.order, costOf, slices);
   }
 
   async list(root: string, input: AnalysisListInput, slices: Slices): Promise<AnalysisUnitList> {
@@ -1221,16 +1226,16 @@ class ScopedAnalysis {
     // Plain task counts depend only on the date selection and this scope's facts. Reuse the order across pages.
     // Waiting lists depend on the current time, which can change a task's elapsed wait without any change to its facts.
     // Prices can change without the facts too.
-    const lists = input.sort !== 'cost' && input.set !== 'used' && input.set !== 'waitingForUser' && !input.value && !input.by ? this.view?.taskLists : undefined;
-    const key = JSON.stringify([head.period, input.set, input.sort ?? 'value']);
+    const lists = input.order !== 'cost' && input.set !== 'used' && input.set !== 'waitingForUser' && !input.value && !input.by ? this.view?.taskLists : undefined;
+    const key = JSON.stringify([head.period, input.set, input.order ?? 'value']);
     let entries = lists?.get(key);
     if (!entries) {
       entries = await this.orderedEntries(input, head, costOf, slices);
       lists?.set(key, entries);
     }
     const page = pageOf(searchTasks(entries, input.text), [head.project, head.timeZone, head.period, input.set, input.by, input.key, input.value,
-      input.model, input.effort, input.effortMissing === true, input.sort, input.text], input.cursor, input.limit ?? 100);
-    return { head, ...page, rows: page.rows.map(({ unit, value }) => ({ ...row(unit, value), cost: costOf(unit) })) };
+      input.model, input.effort, input.effortMissing === true, input.order, input.text], input.cursor, input.limit ?? 100);
+    return { head, ...page, rows: page.rows.map(each => ({ ...row(each.unit, each.value), cost: costOf(each) })) };
   }
 
   /** The user's actions on every task, as the counts read them (presence.ts). */

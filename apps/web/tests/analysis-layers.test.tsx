@@ -815,7 +815,7 @@ test("a list of tasks is put in order and searched by the server, its rows stand
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), location.origin);
     asks.push(url);
-    const arranged = url.searchParams.has("sort") || url.searchParams.has("text");
+    const arranged = url.searchParams.has("order") || url.searchParams.has("text");
     if (arranged) await new Promise<void>(resolve => { answer = resolve; });
     const rows = url.searchParams.has("text") ? [row("T9")] : arranged ? [row("T8")] : [row("T7")];
     return Response.json({ head: headOf("7d"), source: "checkNg", tab: "tasks", rows, matches: 20, total: url.searchParams.has("text") ? 1 : 20, cursor: null });
@@ -825,12 +825,12 @@ test("a list of tasks is put in order and searched by the server, its rows stand
   const view = render(<Surface client={client} store={store} data={data}><AnalysisLayerPane place={place} project={null} /></Surface>);
   await view.findByText("Title of T7");
   fireEvent.click(view.getByRole("button", { name: i18n.t("analysis:compare.costOne") }));
-  await waitFor(() => expect(asks.at(-1)!.searchParams.get("sort")).toBe("cost"));
+  await waitFor(() => expect(asks.at(-1)!.searchParams.get("order")).toBe("cost"));
   expect(view.getByText("Title of T7").closest("[data-answer]")!.getAttribute("data-answer")).toBe("other");
   await act(async () => answer!());
   await view.findByText("Title of T8");
   fireEvent.change(view.getByRole("searchbox"), { target: { value: "T9" } });
-  await waitFor(() => expect([asks.at(-1)!.searchParams.get("text"), asks.at(-1)!.searchParams.get("sort")]).toEqual(["T9", "cost"]));
+  await waitFor(() => expect([asks.at(-1)!.searchParams.get("text"), asks.at(-1)!.searchParams.get("order")]).toEqual(["T9", "cost"]));
   expect(view.getByText("Title of T8")).toBeTruthy();
   await act(async () => answer!());
   await view.findByText("Title of T9");

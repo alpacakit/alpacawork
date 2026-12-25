@@ -11,7 +11,7 @@ import type { DrilldownView } from "./contract";
 import { ItemRow, PageTail, RowId, SubjectRow, TaskLink, detailDrill, openAnalysisItem } from "./DetailRows";
 import { format, instant, spanLabel } from "./format";
 import { choicePage, LaunchChips, type SeriesBy } from "./launch-choices";
-import { drillMeasure, drillWords, heading, listCount, showsDays } from "./lists";
+import { costColumn, drillMeasure, drillWords, heading, listCount, showsDays } from "./lists";
 import { amounts, Figure } from "./OverviewParts";
 import { ReadPart } from "./parts";
 import { FAILURE_CAUSES, type AnalysisPlace, type DrilldownSelection, type DrillPlace, type FailureCause } from "./place";
@@ -99,7 +99,7 @@ function DrillTasks({ selection, query, pages, arranged, days }: {
 }) {
   const { head, total } = pages[0]!, measure = drillMeasure(selection);
   const rows = pages.flatMap(page => page.tab === "tasks" ? page.rows.map(row => ({ ...row, id: row.task })) : []);
-  return <TaskList query={query} rows={rows} total={total} zone={head.timeZone} arranged={arranged}
+  return <TaskList query={query} rows={rows} total={total} zone={head.timeZone} arranged={arranged} cost={costColumn(selection.source === "launches")}
     days={showsDays({ set: analysisDrillSources[selection.source].set === "used" ? "used" : "accepted" }, days)}
     amount={measure ? { label: measure.column, sorted: true, cell: measure.write } : undefined}
     note={measure && !measure.amount ? row => amounts({ tokens: row.tokens, ms: row.runMs }) : undefined} />;

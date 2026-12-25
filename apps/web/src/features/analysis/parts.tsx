@@ -93,6 +93,19 @@ export const tip = (words: string) => ({ "data-tip": words, "aria-label": words 
  * a press opens; under a finger a press says it, in a window that holds the way there (`way`).
  */
 export const tipOpens = (words: string, way: string, open: () => void) => ({ ...tip(words), type: "button" as const, "data-tip-way": way, onClick: open });
+/** For the box of marks that stand so close that a finger's reach of one lies over another: a press there is the nearest one's (`tipNearest`). */
+export const TIP_NEAREST = { "data-tip-nearest": "" };
+const TIP_PRESSED = "[data-tip-tap][data-tip],[data-tip-way]";
+/** The mark a press is for: the one pressed, or among those of such a box the one whose middle is nearest. */
+function tipNearest(pressed: HTMLElement | null, { clientX, clientY }: MouseEvent) {
+  const box = pressed?.closest("[data-tip-nearest]");
+  if (!box) return pressed;
+  const away = (mark: HTMLElement) => {
+    const { left, top, width, height } = mark.getBoundingClientRect();
+    return Math.hypot(left + width / 2 - clientX, top + height / 2 - clientY);
+  };
+  return [...box.querySelectorAll<HTMLElement>(TIP_PRESSED)].reduce((near, mark) => away(mark) < away(near) ? mark : near, pressed!);
+}
 /** A way out of a window beside a mark. */
 export const WAY = "group/open flex min-h-9 items-baseline gap-0.5 pt-1.5 whitespace-nowrap text-muted hover:text-ink";
 
@@ -131,8 +144,9 @@ export function PointerTip({ root }: { root: HTMLElement | null }) {
       const press = (event: MouseEvent) => {
         const at = event.target as Element | null;
         if (tip.current?.contains(at)) return;
-        const next = at?.closest?.<HTMLElement>("[data-tip-tap][data-tip],[data-tip-way]");
-        if (!next || next.dataset.tipWay && !event.detail) return hide();
+        const pressed = at?.closest?.<HTMLElement>(TIP_PRESSED) ?? null;
+        if (!pressed || pressed.dataset.tipWay && !event.detail) return hide();
+        const next = tipNearest(pressed, event)!;
         if (next.dataset.tipWay) event.stopPropagation();
         place(next);
       };

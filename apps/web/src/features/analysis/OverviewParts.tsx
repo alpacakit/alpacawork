@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -83,12 +83,13 @@ export const Aside = ({ children }: { children: ReactNode }) => <>{" "}<small cl
 export const Uncounted = ({ kind = "tasks" }: { kind?: Kind }) => <>—<Aside>{format(kind, 0)}</Aside></>;
 
 /**
- * Tokens and a time side by side, each by its name (トークン 19.4M・実行時間 30分), after how many times where that is
- * more than one; one not on record is left out, and with none there is null. A line breaks between them only.
+ * Tokens and a time side by side, each by its name (トークン 19.4M  実行時間 30分), after how many times where that is
+ * more than one; one not on record is left out, and with none there is null. A line breaks between them only, at a wide
+ * space, which leaves nothing at its end.
  */
 export function amounts({ times = 1, tokens, ms, time = "usage.runMs" }: { times?: number; tokens: number | null; ms: number | null; time?: "usage.runMs" | "time.ai" }) {
   const said = [times !== 1 && format("times", times), tokens !== null && `${word("usage.tokens")} ${format("tokens", tokens)}`, ms !== null && `${word(time)} ${duration(ms)}`].filter(each => each !== false);
-  return said.length ? said.map((each, at) => <span key={each} className="inline-block">{each}{at < said.length - 1 && <span className="whitespace-pre">{word("sep")}</span>}</span>) : null;
+  return said.length ? said.map((each, at) => <Fragment key={each}>{at > 0 && <span className="[word-spacing:0.75em]"> </span>}<span className="inline-block">{each}</span></Fragment>) : null;
 }
 
 /** A share with what it is of: 89% 85/95件. `of`: said otherwise than as a count. */

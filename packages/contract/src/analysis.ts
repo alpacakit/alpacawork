@@ -11,7 +11,7 @@ import { analysisTurnTextSchema, turnKeySchema, turnReasonSchema, turnVerdictSch
 import {
   ANALYSIS_CHECK_KEY_MAX_LENGTH, ANALYSIS_CHECK_METRICS, ANALYSIS_DIMENSION_AXES, ANALYSIS_DRILL_SOURCES,
   ANALYSIS_DRILL_TABS, ANALYSIS_FAILURE_CAUSES, analysisDrillAllowsMissingSubject, analysisDrillSources,
-  ANALYSIS_LIST_SORTS, ANALYSIS_PERIODS, ANALYSIS_SETS, analysisJudgmentValues, analysisPeriodDays, analysisRecordStart,
+  ANALYSIS_LIST_ORDERS, ANALYSIS_PERIODS, ANALYSIS_SETS, analysisJudgmentValues, analysisPeriodDays, analysisRecordStart,
   analysisTaskValues, analysisUsageValues, analysisValuesForSet, analysisWaitAges, analysisWaitKinds,
   analysisWaitingValues, addAnalysisDays, countAnalysisDays, analysisWeekday,
   type AnalysisJudgment, type AnalysisPeriod, type AnalysisSet, type AnalysisValue, type AnalysisWaitAge, type AnalysisWaitKind,
@@ -118,7 +118,7 @@ export const analysisUsageInput = z.strictObject({
 export const analysisListInput = z.strictObject({
   ...scope, ...dates.shape, ...usageFilters.shape,
   set: analysisSetSchema, by: analysisUsageBySchema.optional(), key: z.string().min(1).max(512).optional(),
-  value: analysisValueSchema.optional(), sort: z.enum(ANALYSIS_LIST_SORTS).optional(), text: z.string().trim().min(1).max(200).optional(), ...analysisPage,
+  value: analysisValueSchema.optional(), order: z.enum(ANALYSIS_LIST_ORDERS).optional(), text: z.string().trim().min(1).max(200).optional(), ...analysisPage,
   view: z.literal('drilldown').optional(), source: analysisDrillSource.optional(), tab: drillTab.optional(),
   task: taskIdSchema.optional(), check: checkKey.optional(), cause: analysisFailureCause.optional(),
   metric: checkMetric.optional(), subjectMissing: z.boolean().optional(),
@@ -134,7 +134,7 @@ export const analysisListInput = z.strictObject({
     const selection = source && analysisDrillSources[source];
     if (!selection || input.set !== selection.set) issue('source', 'Choose a drill-down source belonging to the selected set');
     if (input.value) issue('value', 'Use a drill-down selection or a named task value');
-    if (tab !== 'tasks' && (input.sort || input.text)) issue(input.sort ? 'sort' : 'text', 'The order and the search apply to lists of tasks');
+    if (tab !== 'tasks' && (input.order || input.text)) issue(input.order ? 'order' : 'text', 'The order and the search apply to lists of tasks');
     if ((by || key || source === 'dimensionAcceptance') && (!selection?.axis || !analysisDimensionBy.safeParse(by).success || !key))
       issue('by', 'Choose a supported dimension and its row key');
     if (facet && !selection?.facets?.includes(facet)) issue('facet', 'Choose a category belonging to the selected source');

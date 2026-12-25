@@ -227,7 +227,7 @@ function ModelCostRow({ view, openList }: { view: CostUsageView; openList: Analy
         const words = [`${spanLabel(week.from, week.to)}  ${usd(total)}`, ...items.filter(item => item.weeks[at]! > 0)
           .map(item => `${item.name}  ${usd(item.weeks[at]!)}  ${shareOf(item.weeks[at]!, total)}`),
         ...rest.filter(({ weeks }) => weeks[at]! / total >= 0.01).sort((a, b) => b.weeks[at]! - a.weeks[at]!).map(({ model, weeks }) => `– ${model}  ${usd(weeks[at]!)}`)].join("\n");
-        return <button key={week.from} {...tipOpens(words, t("window.list"), () => openList({ set: "used", value: "tokens", group: null, member: null, days: { from: week.from, to: week.to } }))}
+        return <button key={week.from} {...tipOpens(words, t("window.list"), () => openList({ set: "used", value: "cost", group: null, member: null, days: { from: week.from, to: week.to } }))}
           className="min-w-0 cursor-pointer rounded-mark text-center text-xs">
           <b className="block truncate font-semibold">{usd(total)}</b>
           <span className="my-1 flex h-44 flex-col-reverse gap-0.5 overflow-hidden rounded-t-mark narrow:h-36">

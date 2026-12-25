@@ -178,6 +178,7 @@
     "day": "Concluída",
     "empty": "Nenhuma tarefa",
     "outcome": "Resultado",
+    "periodCost": "Custo no período",
     "task": "Tarefa",
     "usedTitle": "{{name}}",
     "usedNote": "Tarefas em que uma IA trabalhou neste período, inclusive as em andamento ou concluídas depois.",
@@ -865,7 +866,7 @@
     }
   },
   "empty": {
-    "filtered": "Nada corresponde a estes filtros.",
+    "filtered": "Nada neste período corresponde a estes filtros.",
     "period": "Sem registros neste período.",
     "accepted": "Nenhuma tarefa foi aceita neste período.",
     "see": "{{period}}"

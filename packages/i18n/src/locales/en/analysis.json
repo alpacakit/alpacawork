@@ -168,6 +168,7 @@
     "day": "Finished",
     "empty": "No tasks",
     "outcome": "Outcome",
+    "periodCost": "Cost in period",
     "task": "Task",
     "usedTitle": "{{name}}",
     "usedNote": "Tasks an AI worked on in this period, those still in progress or finished later included.",
@@ -833,7 +834,7 @@
     }
   },
   "empty": {
-    "filtered": "Nothing matches these filters.",
+    "filtered": "Nothing in this period matches these filters.",
     "period": "No records in this period.",
     "accepted": "No tasks were accepted in this period.",
     "see": "{{period}}"

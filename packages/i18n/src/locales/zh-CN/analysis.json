@@ -38,7 +38,7 @@
     "model": "最常用的模型",
     "more": "其他​应用",
     "numbers": "显示的指标（最多 {{limit}} 项）",
-    "passed": "无需返工",
+    "passed": "无修改",
     "postCancel": "取消",
     "postClose": "知道了",
     "postCopied": "已将图片复制到剪贴板。请在 {{name}} 的发帖页面粘贴",
@@ -137,7 +137,7 @@
   },
   "home": {
     "label": "{{marks}}。打开分析",
-    "marks_other": "今天完成 {{count}} 个（无需返工 {{passed}} 个）"
+    "marks_other": "今天完成 {{count}} 个（无修改 {{passed}} 个）"
   },
   "judgments": {
     "accepts": "验收",
@@ -158,6 +158,7 @@
     "day": "结束日",
     "empty": "没有任务",
     "outcome": "结果",
+    "periodCost": "期间内金额",
     "task": "任务",
     "usedTitle": "{{name}} 的任务",
     "usedNote": "此期间 AI 处理过的任务，也包含进行中或在期间之后完成的任务。",
@@ -166,7 +167,7 @@
   },
   "outcome": {
     "none": "进行中",
-    "passed": "无需返工",
+    "passed": "无修改",
     "reworked": "有修改或退回",
     "stopped": "中止"
   },
@@ -513,7 +514,7 @@
     "grassMany": "多",
     "grassTip_other": "{{day}}　结束的任务 {{count}} 个",
     "noAgent": "未交给 AI",
-    "passed": "无需返工",
+    "passed": "无修改",
     "reworked": "有修改或退回",
     "stopped": "中止"
   },
@@ -801,7 +802,7 @@
     }
   },
   "empty": {
-    "filtered": "没有符合这些条件的记录。",
+    "filtered": "此期间没有符合这些条件的记录。",
     "period": "此期间没有记录。",
     "accepted": "此期间没有验收的任务。",
     "see": "查看{{period}}"

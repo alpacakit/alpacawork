@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { AnalysisListSort } from "@alpacawork/contract/analysis-place";
+import type { AnalysisListOrder } from "@alpacawork/contract/analysis-place";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { useTypingPause } from "@/components/ui/typing-pause";
@@ -25,25 +25,25 @@ type TaskRow = { id: string; title: string; finishedAt: string | null; doneAt?: 
 /**
  * The tasks behind one number, whichever list the server answered with: a search over a long one, and each task's ID and
  * title, the day it ended (`days`: not where every one ended on the same day), what the list was opened for (`amount`) and
- * its cost. A press on a column's name puts the most first; the pages come in that order.
+ * its cost (`cost`: its name; none where the list was opened for it). A press on a column's name puts the most first; the pages come in that order.
  */
-export function TaskList<Row extends TaskRow>({ query, rows, total, zone, days, amount, note, arranged }: {
+export function TaskList<Row extends TaskRow>({ query, rows, total, zone, days, amount, cost, note, arranged }: {
   query: Parameters<typeof PageTail>[0]["query"]; rows: Row[]; total: number; zone: string; days: boolean; arranged: ReturnType<typeof useArranged>;
   /** `sorted`: the list comes with the most of it first; an outcome has no such order. */
-  amount?: { label: string; sorted: boolean; cell: (row: Row) => ReactNode }; note?: (row: Row) => ReactNode;
+  amount?: { label: string; sorted: boolean; cell: (row: Row) => ReactNode }; cost: string | null; note?: (row: Row) => ReactNode;
 }) {
   const { t } = useTranslation("analysis");
-  const { text, set } = arranged, sort: AnalysisListSort = arranged.sort ?? (amount?.sorted ? "value" : "day");
+  const { text, set } = arranged, order: AnalysisListOrder = arranged.order ?? (amount?.sorted ? "value" : "day");
   // Once there, the field stays: what it finds may be few enough to need none.
   const [searched, setSearched] = useState(false);
   if (!searched && (total > SEARCHED || text)) setSearched(true);
-  const columns: { key: AnalysisListSort; label: string; sorted: boolean; cell: (row: Row) => ReactNode; look?: string }[] = [
+  const columns: { key: AnalysisListOrder; label: string; sorted: boolean; cell: (row: Row) => ReactNode; look?: string }[] = [
     ...days ? [{ key: "day" as const, label: t("list.day"), sorted: true, look: "text-soft", cell: ({ finishedAt, doneAt }: Row) => {
       const at = finishedAt ?? doneAt;
       return at ? instant(at, zone).split(" ")[0] : "";
     } }] : [],
     ...amount ? [{ key: "value" as const, look: "font-semibold", ...amount }] : [],
-    { key: "cost" as const, label: t("compare.costOne"), sorted: true, look: amount?.sorted ? undefined : "font-semibold", cell: ({ cost }: Row) => usd(cost) },
+    ...cost ? [{ key: "cost" as const, label: cost, sorted: true, look: amount?.sorted ? undefined : "font-semibold", cell: ({ cost }: Row) => usd(cost) }] : [],
   ];
   // Every line stands on the list's own columns, so the longest amount moves no line apart from the others. Where the
   // list is narrow, the title takes a line of its own over the rest, and the ID keeps its room beside the amounts.
@@ -56,7 +56,7 @@ export function TaskList<Row extends TaskRow>({ query, rows, total, zone, days, 
         <div className={cn(line, "items-end border-b border-line pb-1 text-xs text-soft")}>
           <span className="col-span-2 min-h-7 whitespace-nowrap content-center pointer-coarse:min-h-9 @max-pane-sm/list:col-span-1">{t("list.task")}</span>
           {columns.map(({ key, label, sorted }) => <span key={key} className="min-h-7 content-center text-end pointer-coarse:min-h-9">
-            <ColumnName label={label} order={sorted && sort === key ? "down" : undefined} onPress={sorted ? () => set({ sort: key }) : undefined} /></span>)}
+            <ColumnName label={label} order={sorted && order === key ? "down" : undefined} onPress={sorted ? () => set({ order: key }) : undefined} /></span>)}
         </div>
         <Shown current={!query.isPlaceholderData} className={line}><ul className={line}>{rows.map(row => <li key={row.id} className={cn(line, "border-b border-line")}>
           <button type="button" data-unit-row={row.id}

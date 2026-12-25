@@ -773,8 +773,8 @@ test('a list of tasks comes most first by what is asked for, equals by the last 
   const task = (id: string, value: number | null, ended: string | null, cost: number | null) => ({ id, title: id, value, cost,
     unit: { outcome: { finishedAt: ended && `${ended}T00:00:00Z` } } as ListedTask['unit'] });
   const rows = [task('T2', 1, '2026-03-01', null), task('T10', 1, '2026-03-02', 5), task('T3', null, null, 9), task('T4', 1, '2026-03-01', 7)];
-  const costOf = (unit: ListedTask['unit']) => rows.find(row => row.unit === unit)!.cost;
-  const order = async (sort?: 'value' | 'day' | 'cost') => (await orderTasks(rows, sort, costOf, new Slices())).map(({ id }) => id);
+  const costOf = ({ unit }: Pick<ListedTask, 'unit'>) => rows.find(row => row.unit === unit)!.cost;
+  const order = async (by?: 'value' | 'day' | 'cost') => (await orderTasks(rows, by, costOf, new Slices())).map(({ id }) => id);
   assert.deepEqual(await order(), ['T10', 'T2', 'T4', 'T3']);
   assert.deepEqual(await order('day'), ['T10', 'T2', 'T4', 'T3']);
   assert.deepEqual(await order('cost'), ['T3', 'T4', 'T10', 'T2']);

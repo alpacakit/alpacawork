@@ -6,7 +6,7 @@ import { useReadAppearance } from "@/components/ui/loadable";
 import { useTasksBreakdown, useUnitList, useUsageBreakdown } from "./data";
 import { Note } from "./CompareParts";
 import { spanLabel } from "./format";
-import { heading, listCount, listMeasure, listTitle, showsDays, waitingListTime } from "./lists";
+import { costColumn, heading, listCount, listMeasure, listTitle, showsDays, waitingListTime } from "./lists";
 import { ReadPart, rowName, Square } from "./parts";
 import type { ListRow } from "./contract";
 import type { AnalysisPlace, ListPlace, Span } from "./place";
@@ -61,7 +61,8 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
     {/* An AI's use is counted on the day it ran, whenever its task ends. */}
     {list.set === "used" && <Note className="mt-1 text-xs">{t("list.usedNote")}</Note>}
     <TaskList query={query} rows={rows} total={first.total} zone={zone} days={showsDays(list, list.days ?? span)} arranged={arranged}
-      amount={{ label: measure?.column ?? t("list.outcome"), sorted: !!measure, cell: row => measure && row.value !== null ? measure.write(row.value)
+      cost={list.value === "cost" ? null : costColumn(list.set === "used")}
+      amount={{ label: measure?.column ?? t("list.outcome"), sorted: !!measure, cell: row => measure ? row.value === null ? "—" : measure.write(row.value)
         : <span className="inline-flex items-center font-normal text-muted">{row.outcome && <Square className={OUTCOME[row.outcome]} />}{outcomeWord(row, t)}</span> }} />
   </div>;
 }

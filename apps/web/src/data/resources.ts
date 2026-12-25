@@ -58,7 +58,7 @@ const analysisQuery = (input: Record<string, string | readonly string[] | null |
 /** An analysis query without how its rows are arranged. */
 const recordsOf = (query: string) => {
   const records = new URLSearchParams(query);
-  for (const key of ["sort", "text"]) records.delete(key);
+  for (const key of ["order", "text"]) records.delete(key);
   return records.toString();
 };
 const analysisInfinite = <T,>(root: string, name: AnalysisViewName, query: string,
