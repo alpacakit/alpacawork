@@ -1,18 +1,18 @@
 import type { ChangeComparison, ChangeResult, ChangeSide } from "@alpacawork/contract/change-results";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { DisclosureBody, InlineDisclosureMark } from "@/components/ui/disclosure";
+import { Disclosure, DisclosureBody, InlineDisclosureMark } from "@/components/ui/disclosure";
 import { Tag } from "@/components/ui/tag";
 import { FieldDiffList } from "@/features/change-history/FieldDiffList";
 import { formatActor } from "@/features/change-history/format";
 import { useViewStore } from "@/state/view-store";
 import { useChangeTitle } from "./change-words";
-import { shareText } from "./CompareParts";
+import { FEW, shareText } from "./CompareParts";
 import { useChangeResult } from "./data";
 import { TaskLink } from "./DetailRows";
-import { instant, waitDuration } from "./format";
+import { format, instant, waitDuration } from "./format";
 import { setFilters } from "./open";
-import { SectionSkeleton } from "./OverviewParts";
+import { LinkButton, SectionSkeleton } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
 
 /** What a change can be told by: its results are on the way, can be compared, are too few, or have nothing beside them. */
@@ -24,20 +24,20 @@ export function changeState({ measures }: ChangeResult): ChangeState {
   return states.some(comparison => comparison.state === "too-few") ? "few" : "alone";
 }
 
-/** Changes of settings, each with its result; a press opens it on the tab of changes (`opened`: the one open here). */
-export function ChangeLines({ changes, zone, opened }: { changes: ChangeResult[]; zone: string; opened?: string }) {
-  return <ul>{changes.map(change => <ChangeLine key={change.id} change={change} zone={zone} open={change.id === opened} />)}</ul>;
+/** Changes of settings, each with its result; a press opens it in its place (`opened`: the one open). */
+export function ChangeLines({ changes, zone, opened, onOpen }: { changes: ChangeResult[]; zone: string; opened: string | undefined; onOpen: (change: string | undefined) => void }) {
+  return <ul>{changes.map(change => <ChangeLine key={change.id} change={change} zone={zone} open={change.id === opened} onOpen={onOpen} />)}</ul>;
 }
 
-function ChangeLine({ change, zone, open }: { change: ChangeResult; zone: string; open: boolean }) {
+function ChangeLine({ change, zone, open, onOpen }: { change: ChangeResult; zone: string; open: boolean; onOpen: (change: string | undefined) => void }) {
   const { t } = useTranslation("analysis");
   const title = useChangeTitle();
   const box = useRef<HTMLLIElement>(null);
-  // Come to from a mark, a skill or a check, the opened change is brought into sight.
+  // Come to from a mark, the opened change is brought into sight.
   useEffect(() => { if (open) box.current?.scrollIntoView({ block: "nearest" }); }, [open]);
   const id = `change-${change.id}`, reason = change.edits.filter(edit => edit.reason.status === "recorded").at(-1)?.reason;
   return <li ref={box} className="border-t border-line first:border-t-0">
-    <button type="button" data-change={change.id} aria-expanded={open} aria-controls={id} onClick={() => setFilters({ change: open ? undefined : change.id }, "change")}
+    <button type="button" data-change={change.id} aria-expanded={open} aria-controls={id} onClick={() => onOpen(open ? undefined : change.id)}
       className="hang block rounded-control py-2 text-start hover:bg-hover">
       <span className="flex justify-between gap-2 text-xs text-soft"><span>{instant(change.lastAt, zone)}<span className="ms-3">{t(`changes.kind.${change.kind}`)}</span>
         {change.edits.length > 1 && <span className="ms-3">{t("changes.edits", { count: change.edits.length })}</span>}</span><InlineDisclosureMark open={open} /></span>
@@ -51,6 +51,10 @@ function ChangeLine({ change, zone, open }: { change: ChangeResult; zone: string
 
 const of = (side: ChangeSide) => `${shareText(side.positive, side.counted)} (${side.positive}/${side.counted})`;
 
+/** The sides of a change with too few cases to compare whose own share still can be told. */
+export const toldSides = ({ before, after }: Extract<ChangeComparison, { state: "too-few" }>) =>
+  ([["before", before], ["after", after]] as const).filter(([, side]) => side.counted >= FEW);
+
 /** One measure of a change in one line: before and after, or why there is nothing to compare. */
 function Result({ kind, measure, comparison }: { kind: ChangeResult["kind"]; measure: ChangeResult["measures"][number]["id"]; comparison: ChangeComparison }) {
   const { t } = useTranslation("analysis");
@@ -63,7 +67,8 @@ function Result({ kind, measure, comparison }: { kind: ChangeResult["kind"]; mea
   }
   if (comparison.state === "too-few") {
     const counts = { before: comparison.before.counted, after: comparison.after.counted };
-    return <span className="text-soft">{comparison.cause === "waiting" ? t("changes.waiting", { time: waitDuration(comparison.readyInMs), ...counts }) : t(`changes.few.${comparison.cause}`, counts)}</span>;
+    return <><span className="block text-soft">{comparison.cause === "waiting" ? t("changes.waiting", { time: waitDuration(comparison.readyInMs), ...counts }) : t(`changes.few.${comparison.cause}`, counts)}</span>
+      {toldSides(comparison).map(([side, cases]) => <span key={side} className="block tabular-nums">{t(`changes.side.${side}`)}{t("sep")}{name} {of(cases)}</span>)}</>;
   }
   const side = comparison.cause === "new" ? comparison.after : comparison.cause === "removed" ? comparison.before : null;
   return <span className="text-soft">{t(`changes.alone.${comparison.cause}`)}{side && side.counted > 0 && <>{t("sep")}{name} {of(side)}</>}</span>;
@@ -103,16 +108,17 @@ function ChangeDetail({ change, zone }: { change: ChangeResult; zone: string }) 
             {edit.task && <TaskLink task={edit.task}><span>{t("changes.task")}</span></TaskLink>}
           </div>;
         })}
-        {!!otherChanges?.length && <OtherChanges heading={heading(t("changes.others"))} zone={zone} rows={otherChanges} />}
+        {change.kind === "model-rule" && <LinkButton onClick={() => setFilters({ change: undefined }, "model")}>{t("trend.compareModels")}</LinkButton>}
+        {!!otherChanges?.length && <Disclosure className="mt-3" rowClassName="min-h-9 text-sm" summary={t("changes.others")} count={format("tasks", otherChanges.length)}><OtherChanges zone={zone} rows={otherChanges} /></Disclosure>}
       </>;
     }}</ReadPart>
   </div>;
 }
 
 type Other = NonNullable<NonNullable<ReturnType<typeof useChangeResult>["data"]>["pages"][number]["otherChanges"]>[number];
-function OtherChanges({ heading, rows, zone }: { heading: ReactNode; rows: Other[]; zone: string }) {
+function OtherChanges({ rows, zone }: { rows: Other[]; zone: string }) {
   const { t } = useTranslation("analysis");
-  return <>{heading}<ul>{rows.map(row => <li key={`${row.id} ${row.at}`}>
-    <button type="button" onClick={() => setFilters({ change: row.id })} className="hang flex min-h-9 flex-wrap items-baseline gap-x-3 rounded-control py-1 text-start hover:bg-hover">
-      <span className="text-xs text-soft">{instant(row.at, zone)} {t(`changes.kind.${row.kind}`)}</span><span dir="auto" className="[overflow-wrap:anywhere]">{row.title}</span></button></li>)}</ul></>;
+  return <ul>{rows.map(row => <li key={`${row.id} ${row.at}`}>
+    <button type="button" onClick={() => setFilters({ change: row.id }, "change")} className="hang flex min-h-9 flex-wrap items-baseline gap-x-3 rounded-control py-1 text-start hover:bg-hover">
+      <span className="text-xs text-soft">{instant(row.at, zone)} {t(`changes.kind.${row.kind}`)}</span><span dir="auto" className="[overflow-wrap:anywhere]">{row.title}</span></button></li>)}</ul>;
 }

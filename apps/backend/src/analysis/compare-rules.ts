@@ -101,18 +101,20 @@ export async function readRules({ db, now, versions, figures }: RuleReading, lau
 const definitionOf = (versions: readonly ModelRuleVersion[]) => (work: string) =>
   versions.filter(version => version.key.kind === 'row' && version.key.work === work).at(-1) ?? null;
 
-function outcome(runs: readonly RuleRun[], figures: RunFigures) {
+/** Reviews are told by the whole rule: a reply taken says nothing of whether the review was right. */
+const ofReviews = (runs: readonly RuleRun[], figures: RunFigures) => runs.filter(({ run }) => figures.judges(run)).length > runs.length / 2;
+
+function outcome(runs: readonly RuleRun[], reviews: boolean, figures: RunFigures) {
   const costs = runs.flatMap(({ run }) => figures.cost(run) ?? []);
   const judged = runs.filter(({ decision }) => decision !== null && decision !== 'dropped');
-  const reviews = runs.filter(({ run }) => figures.judges(run)).length > runs.length / 2;
   return { runs: runs.length, judged: judged.length, adopted: reviews ? null : judged.filter(({ decision }) => decision === 'adopted').length,
     cost: median(costs), totalCost: costs.reduce((total, cost) => total + cost, 0) };
 }
 
-/** A rule can name a model by an alias, whose meaning moves with releases: what the latest Run given that name used. */
+/** A rule can name a model by an alias, whose meaning moves with releases: what the latest Run given that name reported it used. */
 function modelNames(rules: readonly Rule[], figures: RunFigures) {
   const latest = new Map<string, FactLaunch>(), keyOf = (agent: string, model: string) => JSON.stringify([agent, model]);
-  for (const { runs } of rules) for (const { run, selected } of runs) if (selected !== null) {
+  for (const { runs } of rules) for (const { run, selected } of runs) if (selected !== null && figures.reading.models.has(run.id)) {
     const key = keyOf(run.agent, selected), known = latest.get(key);
     if (!known || known.started < run.started) latest.set(key, run);
   }
@@ -134,14 +136,15 @@ export function ruleRows(rules: readonly Rule[], { versions, figures }: RuleRead
         const { model, effort } = each.values ?? {};
         return [modelKeyOf(model ? modelName(each.agent, model) : each.agent, effort ?? null).label];
       }) : [],
-      changedAt: version?.createdAt ?? null, ...outcome(later.filter(run => !run.named), figures),
+      changedAt: version?.createdAt ?? null, ...outcome(later.filter(run => !run.named), ofReviews(runs, figures), figures),
       named: later.filter(run => run.named).length, before: runs.filter(run => !run.later && !run.named).length };
   }).sort((a, b) => b.totalCost - a.totalCost || a.key.localeCompare(b.key, 'en', { numeric: true }));
 }
 
 export function ruleDetail({ runs }: Rule, figures: RunFigures, titleOf: (task: string) => string) {
+  const reviews = ofReviews(runs, figures);
   const uses = (some: readonly RuleRun[]) => [...groupBy(some, run => JSON.stringify([run.named, run.model]))].map(([, group]) => ({
-    model: group[0]!.model, named: group[0]!.named, tasks: new Set(group.map(({ run }) => run.task)).size, ...outcome(group, figures),
+    model: group[0]!.model, named: group[0]!.named, tasks: new Set(group.map(({ run }) => run.task)).size, ...outcome(group, reviews, figures),
   })).sort((a, b) => Number(a.named) - Number(b.named) || b.runs - a.runs);
   const unused: Extract<AnalysisCompareDetail, { by: 'rule' }>['unused']['rows'] = runs
     .filter(({ later, decision }) => later && decision !== null && decision !== 'adopted')

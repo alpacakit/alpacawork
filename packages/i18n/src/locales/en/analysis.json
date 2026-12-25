@@ -222,7 +222,7 @@
       "waiting": "Tasks waiting for your review or answer right now.",
       "cost": "What every AI on a task cost (owner, workers and reviewers), converted at public prices. Reviews can be told apart only from December 4; before that they count as workers.",
       "modelCost": "The total of every AI launched in the period. It includes tasks not accepted, so it is larger than the sum of the cost per task.",
-      "rules": "Launches since the current rule took effect that ran on the model the rule names. Launches whose model a request named are shown when you open the row. The cost is that of the launched AI alone. “Used as is” is the share of replies the asker used without a fix or a redo, among launches with a recorded decision. It is left out for reviews, because receiving a review does not show that it was right.",
+      "rules": "Launches since the current rule took effect that ran on the model the rule names. Launches whose model a request named are shown when you open the row. The cost is that of the launched AI alone. “Used as is by the AI” is the share of replies the asking AI used without a fix or a redo, among launches with a recorded decision. It is left out for reviews, because receiving a review does not show that it was right.",
       "models": "The maker is the model with the most output, reviews aside. The cost is the median per task and covers every AI on it. The size-adjusted cost sets the median of work of the same size to 1×. Work up to December 3, whose size is unknown, is left out of it.",
       "reviewers": "“Failed on recheck” is the share of its OKs judged again later that then failed. It includes work that failed after being remade. Most OKs are never rechecked, so reviewers get no better or worse label.",
       "modelSpend": "The cost of the AI launched in the period, added up by model. It includes tasks not accepted.",
@@ -232,8 +232,10 @@
       "costlyFixes": "What was spent from the first NG to the last verdict.",
       "reasons": "The reasons recorded when a result was fixed or redone. One result can have several.",
       "ngNotes": "What the reviewing AI wrote with each NG.",
-      "changesCompared": "Before and after are the same length, 7 days at most, and end where the same thing was changed again. Only changes with 10 or more on both sides are compared. Work not yet accepted is left out. A changed check gets no good or bad colour, because a stricter check alone lowers its OKs.",
-      "followUp": "For each interval from a failed verdict to the next verdict (pass or fail) on the same check item, sums tokens and run time of launches started on the same task during that interval and divides by the number of intervals. Because parallel work started on the same task in the interval is included, these are per-interval reference averages. Launches already running before the fail are excluded from the sum and counted under overlapping launches, alongside measured, tokens-unrecorded, running and end-time-unknown counts."
+      "changesCompared": "Before and after are the same length, 7 days at most, and end where the same thing was changed again. Only changes with 10 or more on both sides are compared. Work not yet accepted is left out. “Unclear” means the difference is too small for the number of cases to call it better or worse. For a review, “Used as is by the AI” does not mean the review was right. A changed check gets no good or bad colour, because a stricter check alone lowers its OKs.",
+      "followUp": "For each interval from a failed verdict to the next verdict (pass or fail) on the same check item, sums tokens and run time of launches started on the same task during that interval and divides by the number of intervals. Because parallel work started on the same task in the interval is included, these are per-interval reference averages. Launches already running before the fail are excluded from the sum and counted under overlapping launches, alongside measured, tokens-unrecorded, running and end-time-unknown counts.",
+      "checkTurns": "Counted separately for each of your instructions. An item checked under two instructions counts as two, so the total from “First OK” to “Ended with NG” may differ from the count above.",
+      "changesWaiting": "Before and after are compared over the same length of time, 7 days at most. As days pass the time before grows with the time after, and the comparison appears once both have 10."
     },
     "infoLabel": "Open details for {{name}}",
     "layer": {
@@ -272,7 +274,6 @@
       "identified": "Identified answers",
       "importedTimingUnknown": "Version timing unknown",
       "importedWithoutHistory": "No pre-acceptance version history",
-      "initialModels": "Initial models",
       "initialOnly": "Initial version only",
       "laterInTask": "Later run in same task",
       "laterTokens": "Later work",
@@ -360,7 +361,7 @@
       "turns": "Turn usage and launches",
       "waiting": "Tasks waiting now",
       "cost": "Cost per task",
-      "modelCost": "Cost by model",
+      "modelCost": "Cost by model (all launches)",
       "rules": "Results of the current model rules",
       "models": "Model comparison",
       "reviewers": "Reviewer model comparison",
@@ -580,7 +581,8 @@
     "matchedAll": "Answers matching the recommendation (whole period)",
     "last7": "Last 7 days",
     "before7": "7 days before",
-    "costMedian": "Cost per task (median)"
+    "costMedian": "Cost per task (median)",
+    "roleTotal": "{{role}}, total"
   },
   "compare": {
     "role": {
@@ -599,14 +601,14 @@
     "cost": "Cost",
     "costOne": "Cost per task",
     "relative": "Size-adjusted cost",
-    "good": "Without corrections",
+    "good": "No corrections from you",
     "goodFirst": "OK at first verdict",
     "bothUnclear": "No clear difference",
     "base": "Baseline",
     "baseNote": "Baseline: {{model}}. Open a row to change it.",
     "setBase": "Use as baseline",
     "tags": "the labels",
-    "tagsInfo": "How each model compares with the baseline: quality by the share without corrections (with a check chosen, OK at first verdict), cost by the cost per task among work with a similar number of checks. “Unclear” does not mean the same: the difference is small for the number of tasks and may be chance. With fewer than 10 on either side nothing is compared.",
+    "tagsInfo": "How each model compares with the baseline: quality by the share with no corrections from you (with a check chosen, OK at first verdict), cost by the cost per task among work with a similar number of checks. “Unclear” does not mean the same: the difference is small for the number of tasks and may be chance. With fewer than 10 on either side nothing is compared.",
     "afterRulesNone": "After the rules changed, {{at}}: none",
     "own": "{{share}} of the cost is this model itself",
     "makers": "Maker",
@@ -662,16 +664,16 @@
       "corrected": "Fixed",
       "ng_one": "{{count}} NG",
       "ng_other": "{{count}} NGs"
-    }
+    },
+    "baseMost": "Baseline: {{model}}, which has the most tasks. Open a row to change it."
   },
   "rules": {
     "work": "Work",
     "runs": "Launches",
-    "adopted": "Used as is",
+    "adopted": "Used as is by the AI",
     "none": "No rule",
     "order": "{{first}} (if unavailable: {{others}})",
     "join": ", ",
-    "default": "When nothing else fits",
     "onlySize": "Only the work size applies to this section.",
     "changes": "See rule changes, before and after",
     "costOne": "Cost per launch",
@@ -696,7 +698,7 @@
     "firstNg": "First fail",
     "share": "NG share",
     "rework": "Cost to fix",
-    "weeks": "NG by week",
+    "weeks": "NG, last 2 weeks",
     "reasonsWhole": "The filters above do not apply to this section.",
     "aspect": "What was fixed",
     "pass": "Pass condition",
@@ -736,8 +738,8 @@
     "waiting": "Can be compared in about {{time}} ({{before}} before, {{after}} after)",
     "measure": {
       "first-check-ok": "OK at first verdict",
-      "passed": "Without corrections",
-      "request-adopted": "Used as is",
+      "passed": "No corrections from you",
+      "request-adopted": "Used as is by the AI",
       "automation-done": "Runs completed"
     },
     "difference": {
@@ -746,7 +748,7 @@
       "unclear": "Unclear"
     },
     "few": {
-      "before-few": "Only {{before}} in the 7 days before, so waiting will not help ({{after}} after)",
+      "before-few": "Only {{before}} before the change, so waiting will not help ({{after}} after)",
       "slow": "At this pace it will not reach 10 in 7 days ({{before}} before, {{after}} after)",
       "after-few": "It did not reach 10 in 7 days ({{before}} before, {{after}} after)"
     },
@@ -755,7 +757,7 @@
       "removed": "Removed, so there is no after",
       "reverted": "Soon put back, so it cannot be compared",
       "not-in-effect": "Not in effect, so it cannot be compared",
-      "unsupported": "Nothing to compare for this kind"
+      "unsupported": "No record of which version was used, so nothing to compare"
     },
     "side": {
       "before": "Before",
@@ -766,7 +768,7 @@
       "straddled": "Ran across the change",
       "unknownVersion": "Version unknown",
       "noResult": "No recorded result",
-      "bypassed": "Ran on another model than the rule"
+      "bypassed": "Chosen another way, such as by name"
     },
     "state": {
       "few": "Changes with too few results",

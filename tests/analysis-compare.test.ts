@@ -5,7 +5,7 @@ import { costTag, qualityTag, workSize } from '@alpacawork/backend/test-dist/ana
 import { runCost, totalCost } from '@alpacawork/backend/test-dist/analysis/run-cost.js';
 import { comparedUnits, makerRuns, RunFigures, type RunReading } from '@alpacawork/backend/test-dist/analysis/compared-work.js';
 import { byCheck, byMaker, byReviewer, reviewVerdicts, selectWork } from '@alpacawork/backend/test-dist/analysis/compare-views.js';
-import { ruleRows } from '@alpacawork/backend/test-dist/analysis/compare-rules.js';
+import { ruleDetail, ruleRows } from '@alpacawork/backend/test-dist/analysis/compare-rules.js';
 import { acceptedDimensionKeys } from '@alpacawork/backend/test-dist/analysis/dimension-metrics.js';
 import { sizeMedians } from '@alpacawork/backend/test-dist/analysis/comparison.js';
 import type { FactLaunch, AnalysisFacts } from '@alpacawork/backend/test-dist/analysis/facts.js';
@@ -95,7 +95,15 @@ test('a rule is judged by the Runs it chose the AI for since it last changed, an
   const of = (id: string, started: number, model: string, fields: object) => ({ run: run(id, started, { model, effort: 'medium' }), selected: 'opus',
     model: `${model}(medium)`, named: false, later: started >= 100, decision: null, ...fields });
   const [row] = ruleRows([{ key: 'W1@P2', work: 'W1', version, runs: [of('R1', 50, 'opus-old', { decision: 'fix' }),
-    of('R2', 150, 'opus-new', { decision: 'adopted' }), of('R3', 160, 'opus-new', { decision: 'redo' }), of('R4', 170, 'other', { selected: 'other', named: true })] }],
-  { versions: [version], figures: figuresOf() } as unknown as Parameters<typeof ruleRows>[1]);
-  assert.deepEqual([row!.order, row!.runs, row!.judged, row!.adopted, row!.named, row!.before], [['opus-new(medium)'], 2, 2, 1, 1, 1]);
+    of('R2', 150, 'opus-new', { decision: 'adopted' }), of('R3', 160, 'opus-new', { decision: 'redo' }), of('R5', 180, 'opus', {}), of('R4', 170, 'other', { selected: 'other', named: true })] }],
+  // The latest Run has not reported its model yet, so what it asked for says nothing of the alias.
+  { versions: [version], figures: figuresOf({ models: new Map([['R1', 'opus-old'], ['R2', 'opus-new'], ['R3', 'opus-new']]) }) } as unknown as Parameters<typeof ruleRows>[1]);
+  assert.deepEqual([row!.order, row!.runs, row!.judged, row!.adopted, row!.named, row!.before], [['opus-new(medium)'], 3, 2, 1, 1, 1]);
+});
+
+test('a rule that asks for reviews shows no share of replies taken, not even for a model whose Runs judged nothing', () => {
+  const of = (id: string, model: string) => ({ run: run(id, 1, { model }), selected: model, model: `${model}(high)`, named: false, later: true, decision: 'adopted' });
+  const detail = ruleDetail({ key: 'W1@P2', work: 'W1', version: null, runs: [of('R1', 'judge'), of('R2', 'judge'), of('R3', 'idle')] } as unknown as Parameters<typeof ruleDetail>[0],
+    figuresOf({ verdictsBy: new Map([['R1', 2], ['R2', 2]]) }), task => task);
+  assert.deepEqual(detail.models.map(row => [row.model, row.adopted]), [['judge(high)', null], ['idle(high)', null]]);
 });

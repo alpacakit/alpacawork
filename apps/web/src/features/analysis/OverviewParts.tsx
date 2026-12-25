@@ -59,9 +59,9 @@ export function LayerTitle({ name, children }: { name: string; children?: ReactN
 }
 
 export function BlockTitle({ name, info }: { name: string; info?: ReactNode }) {
-  const { t } = useTranslation("analysis");
+  const { t, i18n } = useTranslation("analysis");
   // A section whose title says it all has no words of its own.
-  const title = t(`overview.row.${name}`), words = t(`overview.info.${name}`, { defaultValue: "" });
+  const title = t(`overview.row.${name}`), key = `overview.info.${name}`, words = i18n.exists(key, { ns: "analysis" }) && t(key);
   return <div className="mb-3 flex items-center gap-1.5">
     <h3 className="text-base font-semibold">{title}</h3>
     {(words || info) && <InfoCard name={title}>{words && <p>{words}</p>}{info}</InfoCard>}

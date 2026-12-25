@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AnalysisCompareRow } from "@alpacawork/contract/analysis-compare";
 import { ChangeLines } from "./ChangeParts";
@@ -33,14 +34,16 @@ export function SkillTab({ project, span, filters }: TabProps) {
 
 type ModelPair = { model: string; used: CompareSide; unused: CompareSide; quality: AnalysisCompareRow<"skill">["quality"] };
 
+const shareOf = ({ good, count }: CompareSide) => count ? good / count : null;
+
 function SkillUse({ row, models, unknown, byItem, oneModel }: {
   row: AnalysisCompareRow<"skill">; models: ModelPair[]; unknown: number; byItem: boolean; oneModel: boolean;
 }) {
   const { t } = useTranslation("analysis");
   const good = t(byItem ? "compare.goodFirst" : "compare.good");
   const columns: Column<ModelPair>[] = [
-    { key: "used", label: t("skills.used"), cell: pair => <Rate part={pair.used.good} whole={pair.used.count} />, sort: pair => pair.used.count },
-    { key: "unused", label: t("skills.unused"), cell: pair => <Rate part={pair.unused.good} whole={pair.unused.count} />, sort: pair => pair.unused.count },
+    { key: "used", label: t("skills.used"), cell: pair => <Rate part={pair.used.good} whole={pair.used.count} />, sort: pair => shareOf(pair.used) },
+    { key: "unused", label: t("skills.unused"), cell: pair => <Rate part={pair.unused.good} whole={pair.unused.count} />, sort: pair => shareOf(pair.unused) },
   ];
   return <>
     <Section name="skillUse" note={unknown > 0 ? t("skills.unknown", { count: unknown }) : undefined}>
@@ -68,9 +71,10 @@ function SkillUse({ row, models, unknown, byItem, oneModel }: {
 
 function SkillChanges({ project, span, skill }: Pick<TabProps, "project" | "span"> & { skill: string }) {
   const { t } = useTranslation("analysis");
+  const [opened, setOpened] = useState<string>();
   const set = useReadSet("skillChanges", [useChanges(project, span, "skill")]);
   return <Section name="skillChanges"><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
     const { head, changes } = data as AllChanges, own = changes.filter(change => change.target.title === skill);
-    return own.length ? <ChangeLines changes={own} zone={head.timeZone} /> : <p className="text-sm text-muted">{t("changes.none")}</p>;
+    return own.length ? <ChangeLines changes={own} zone={head.timeZone} opened={opened} onOpen={setOpened} /> : <p className="text-sm text-muted">{t("changes.none")}</p>;
   }}</ReadPart></Section>;
 }

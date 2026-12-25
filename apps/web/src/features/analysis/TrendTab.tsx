@@ -30,7 +30,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
   const spent = cost.counts.value;
   const roles = (["owner", "worker", "reviewer"] as const).map((role, at): ChartSeries => {
     const total = spent.roles[role], all = spent.roles.owner + spent.roles.worker + spent.roles.reviewer;
-    return { name: t(`compare.role.${role}`), color: [colors.first, colors.later, colors.good][at]!, total,
+    return { name: t("trend.roleTotal", { role: t(`compare.role.${role}`) }), color: [colors.first, colors.later, colors.good][at]!, total,
       values: cost.daily.map(point => point.roles[role]), label: `${format("money", total)} (${percent(all ? total / all : null)})` };
   });
   const hours = (name: string, color: string | undefined, read: (point: typeof daily[number]) => number | null) =>

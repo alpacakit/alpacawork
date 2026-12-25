@@ -61,13 +61,15 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
   const [open, setOpen] = useState<string | null>(null);
   const id = useId();
   const by = columns.find(column => column.key === sort.key)?.sort;
-  // A row with nothing to order by stands last whichever way the rows go.
+  // A row with too few to judge (`faint`), then one with nothing to order by, stands last whichever way the rows go.
   const ordered = by && !onSort ? [...rows].sort((a, b) => {
+    const few = Number(!!faint?.(a)) - Number(!!faint?.(b));
+    if (few) return few;
     const x = by(a), y = by(b);
     return x === null || y === null ? Number(x === null) - Number(y === null) : (y - x) * (sort.down ? 1 : -1);
   }) : rows;
   return <div role="table" aria-label={label} style={{ "--n": columns.length } as CSSProperties} className="text-sm">
-    <div role="row" className={cn(COLUMNS, "items-end border-b border-line pb-1 text-xs text-soft")}>
+    <div role="row" className={cn(COLUMNS, "items-end border-b border-line bg-surface pb-1 text-xs text-soft", open === null && "sticky top-0 z-1")}>
       <span role="columnheader" className={cn(NAME, "min-h-7 content-center pointer-coarse:min-h-9 @max-[36rem]/analysis:sr-only")}>{heading}</span>
       {columns.map(column => <span key={column.key} role="columnheader" aria-sort={sort.key !== column.key ? undefined : sort.down ? "descending" : "ascending"} className="min-h-7 content-center text-end pointer-coarse:min-h-9">
         {column.sort ? <button type="button" onClick={() => press(column.key)}
@@ -137,7 +139,7 @@ export function Scatter({ points, yName, xName }: { points: Point[]; yName: stri
   const x = (ratio: number) => left + Math.log(ratio / low) / Math.log(high / low) * (width - left - right);
   const y = (share: number) => 8 + (1 - (share * 100 - floor) / (roof - floor)) * (height - 16);
   const radius = (count: number) => Math.max(5, Math.min(16, Math.sqrt(count) * 1.6));
-  const labels = placeLabels(points.map(point => ({ key: point.key, x: x(point.ratio), y: y(point.share), r: radius(point.count), size: point.count })), { left, width, height });
+  const labels = placeLabels(points.map(point => ({ key: point.key.replace(/^claude-/, ""), x: x(point.ratio), y: y(point.share), r: radius(point.count), size: point.count })), { left, width, height });
   const unit = t("compare.times");
   return <figure className="mb-5">
     <figcaption className="flex justify-between gap-3 text-xs text-soft"><span>↑ {yName} %</span><span>{t("compare.dotSize")}</span></figcaption>
@@ -164,7 +166,8 @@ export function placeLabels(dots: { key: string; x: number; y: number; r: number
   const out: { key: string; x: number; y: number }[] = [];
   for (const dot of [...dots].sort((a, b) => b.size - a.size)) {
     const wide = dot.key.length * letter, beside = dot.r + 5;
-    const spots = [[beside, 0], [-beside - wide, 0], [-wide / 2, -beside - half], [-wide / 2, beside + half], [beside, 14], [beside, -14], [-beside - wide, 14], [-beside - wide, -14]]
+    const spots = [[beside, 0], [-beside - wide, 0], [-wide / 2, -beside - half], [-wide / 2, beside + half], [beside, 14], [beside, -14], [-beside - wide, 14], [-beside - wide, -14],
+      [Math.max(left - dot.x, dot.r - wide), beside + half], [Math.max(left - dot.x, dot.r - wide), -beside - half]]
       .map(([dx, dy]) => ({ x: dot.x + dx!, y: dot.y + dy! }));
     const free = spots.find(({ x, y }) => x >= left && x + wide <= width && y >= half && y <= height - half
       && !taken.some(box => x < box.x1 && x + wide > box.x0 && y - half < box.y1 && y + half > box.y0));

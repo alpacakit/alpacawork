@@ -233,7 +233,7 @@
       "waiting": "Tarefas que agora esperam sua revisão ou resposta.",
       "cost": "Quanto custou toda a IA de uma tarefa (responsável, encarregados e revisores), a preços públicos. As revisões só se distinguem desde 4 de dezembro; antes contam como encarregados.",
       "modelCost": "O total de toda a IA iniciada no período. Inclui tarefas não aceitas, por isso supera a soma do custo por tarefa.",
-      "rules": "Inícios desde que a regra atual vale, no modelo que ela indica. Os que nomearam o modelo no pedido aparecem ao abrir a linha. O custo é só o da IA iniciada. “Usado como veio” é a proporção de respostas usadas sem corrigir nem refazer, entre os inícios com decisão registrada. Não aparece nas revisões, pois receber uma revisão não mostra que ela estava certa.",
+      "rules": "Inícios desde que a regra atual vale, no modelo que ela indica. Os que nomearam o modelo no pedido aparecem ao abrir a linha. O custo é só o da IA iniciada. “Usado como veio pela IA” é a proporção de respostas que a IA solicitante usou sem corrigir nem refazer, entre os inícios com decisão registrada. Não aparece nas revisões, pois receber uma revisão não mostra que ela estava certa.",
       "models": "O criador é o modelo com mais saída, sem contar revisões. O custo é a mediana por tarefa e inclui toda a IA. O custo ajustado por tamanho fixa em 1× a mediana dos trabalhos do mesmo tamanho. Não inclui trabalhos até 3 de dezembro, cujo tamanho é desconhecido.",
       "reviewers": "“Falhou ao rever” é a proporção dos seus OK julgados de novo que depois falharam. Inclui trabalhos que falharam após serem refeitos. A maioria dos OK nunca é revista, por isso não há rótulo de melhor ou pior.",
       "modelSpend": "O custo da IA iniciada no período, somado por modelo. Inclui tarefas não aceitas.",
@@ -243,8 +243,10 @@
       "costlyFixes": "O gasto do primeiro NG ao último veredito.",
       "reasons": "Os motivos registrados ao corrigir ou refazer um resultado. Um resultado pode ter vários.",
       "ngNotes": "O que a IA revisora escreveu com cada NG.",
-      "changesCompared": "Antes e depois têm a mesma duração, no máximo 7 dias, e terminam onde a mesma coisa mudou de novo. Só se comparam mudanças com 10 ou mais de cada lado. Não inclui trabalho ainda não aceito. Mudanças de verificação não têm cor, pois torná-la mais rígida já reduz os OK.",
-      "followUp": "Para cada intervalo entre uma falha e a próxima verificação (aprovado ou falha) no mesmo item, soma os tokens e o tempo das execuções iniciadas na mesma tarefa durante esse intervalo e divide pelo número de intervalos. São médias de referência por intervalo porque incluem trabalho paralelo iniciado na mesma tarefa nesse período. Execuções já em andamento antes da falha ficam fora da soma e entram em inícios sobrepostos, junto com as contagens de medidos, tokens não registrados, em execução e horário de término desconhecido."
+      "changesCompared": "Antes e depois têm a mesma duração, no máximo 7 dias, e terminam onde a mesma coisa mudou de novo. Só se comparam mudanças com 10 ou mais de cada lado. Não inclui trabalho ainda não aceito. “Incerto” indica que a diferença é pequena demais para o número de casos e não permite dizer se melhorou ou piorou. Em uma revisão, “Usado como veio pela IA” não significa que ela estava certa. Mudanças de verificação não têm cor, pois torná-la mais rígida já reduz os OK.",
+      "followUp": "Para cada intervalo entre uma falha e a próxima verificação (aprovado ou falha) no mesmo item, soma os tokens e o tempo das execuções iniciadas na mesma tarefa durante esse intervalo e divide pelo número de intervalos. São médias de referência por intervalo porque incluem trabalho paralelo iniciado na mesma tarefa nesse período. Execuções já em andamento antes da falha ficam fora da soma e entram em inícios sobrepostos, junto com as contagens de medidos, tokens não registrados, em execução e horário de término desconhecido.",
+      "checkTurns": "Contado separadamente em cada uma das suas instruções. Um item verificado em duas instruções conta como dois; por isso, o total destes resultados pode não coincidir com o número acima.",
+      "changesWaiting": "Antes e depois são comparados com a mesma duração, no máximo 7 dias. Com o passar dos dias o período anterior também cresce, e a comparação aparece quando ambos chegam a 10."
     },
     "infoLabel": "Abrir explicação de {{name}}",
     "layer": {
@@ -283,7 +285,6 @@
       "identified": "Respostas identificadas",
       "importedTimingUnknown": "Momento da versão desconhecido",
       "importedWithoutHistory": "Sem histórico de versões antes de aceitar",
-      "initialModels": "Modelos iniciais",
       "initialOnly": "Apenas versão inicial",
       "laterInTask": "Execução posterior na mesma tarefa",
       "laterTokens": "Trabalho posterior",
@@ -371,7 +372,7 @@
       "turns": "Consumo e inícios por turno",
       "waiting": "Tarefas em espera agora",
       "cost": "Custo por tarefa",
-      "modelCost": "Custo por modelo",
+      "modelCost": "Custo por modelo (todos os inícios)",
       "rules": "Resultados das regras de modelos atuais",
       "models": "Comparação de modelos",
       "reviewers": "Comparação de modelos revisores",
@@ -601,7 +602,8 @@
     "matchedAll": "Respostas iguais à recomendação (todo o período)",
     "last7": "Últimos 7 dias",
     "before7": "7 dias anteriores",
-    "costMedian": "Custo por tarefa (mediana)"
+    "costMedian": "Custo por tarefa (mediana)",
+    "roleTotal": "{{role}}, total"
   },
   "compare": {
     "role": {
@@ -620,14 +622,14 @@
     "cost": "Custo",
     "costOne": "Custo por tarefa",
     "relative": "Custo ajustado por tamanho",
-    "good": "Sem correções",
+    "good": "Sem correções suas",
     "goodFirst": "OK no primeiro veredito",
     "bothUnclear": "Sem diferença clara",
     "base": "Referência",
     "baseNote": "Referência: {{model}}. Abra uma linha para trocá-la.",
     "setBase": "Usar como referência",
     "tags": "os rótulos",
-    "tagsInfo": "Resultado em relação à referência: a qualidade pela proporção sem correções (com uma verificação escolhida, OK no primeiro veredito) e o custo por tarefa entre trabalhos com número parecido de verificações. “Incerto” não quer dizer igual: a diferença é pequena para o número de tarefas e pode ser acaso. Com menos de 10 em um lado nada é comparado.",
+    "tagsInfo": "Resultado em relação à referência: a qualidade pela proporção sem correções suas (com uma verificação escolhida, OK no primeiro veredito) e o custo por tarefa entre trabalhos com número parecido de verificações. “Incerto” não quer dizer igual: a diferença é pequena para o número de tarefas e pode ser acaso. Com menos de 10 em um lado nada é comparado.",
     "afterRulesNone": "Após a mudança das regras, {{at}}: nenhuma",
     "own": "{{share}} do custo é deste modelo",
     "makers": "Criador",
@@ -690,16 +692,16 @@
       "ng_one": "{{count}} NG",
       "ng_many": "{{count}} NG",
       "ng_other": "{{count}} NG"
-    }
+    },
+    "baseMost": "Referência: {{model}}, o que tem mais tarefas. Abra uma linha para trocá-la."
   },
   "rules": {
     "work": "Trabalho",
     "runs": "Inícios",
-    "adopted": "Usado como veio",
+    "adopted": "Usado como veio pela IA",
     "none": "Sem regra",
     "order": "{{first}} (se indisponível: {{others}})",
     "join": ", ",
-    "default": "Quando nada mais se aplica",
     "onlySize": "A esta seção só se aplica o tamanho do trabalho.",
     "changes": "Ver as mudanças de regras, antes e depois",
     "costOne": "Custo por início",
@@ -726,7 +728,7 @@
     "firstNg": "Falha inicial",
     "share": "Proporção de NG",
     "rework": "Custo de corrigir",
-    "weeks": "NG por semana",
+    "weeks": "NG, últimas 2 semanas",
     "reasonsWhole": "Os filtros acima não se aplicam a esta seção.",
     "aspect": "O que foi corrigido",
     "pass": "Condição para passar",
@@ -768,8 +770,8 @@
     "waiting": "Poderá ser comparada em cerca de {{time}} ({{before}} antes, {{after}} depois)",
     "measure": {
       "first-check-ok": "OK no primeiro veredito",
-      "passed": "Sem correções",
-      "request-adopted": "Usado como veio",
+      "passed": "Sem correções suas",
+      "request-adopted": "Usado como veio pela IA",
       "automation-done": "Execuções concluídas"
     },
     "difference": {
@@ -778,7 +780,7 @@
       "unclear": "Incerto"
     },
     "few": {
-      "before-few": "Só {{before}} nos 7 dias anteriores: esperar não ajuda ({{after}} depois)",
+      "before-few": "Só {{before}} antes da mudança: esperar não ajuda ({{after}} depois)",
       "slow": "Neste ritmo não chegará a 10 em 7 dias ({{before}} antes, {{after}} depois)",
       "after-few": "Não chegou a 10 em 7 dias ({{before}} antes, {{after}} depois)"
     },
@@ -787,7 +789,7 @@
       "removed": "Foi removido: não há um depois",
       "reverted": "Foi revertido logo: não dá para comparar",
       "not-in-effect": "Não está em vigor: não dá para comparar",
-      "unsupported": "Nada a comparar para este tipo"
+      "unsupported": "Não há registro da versão usada: nada a comparar"
     },
     "side": {
       "before": "Antes",
@@ -798,7 +800,7 @@
       "straddled": "Atravessou a mudança",
       "unknownVersion": "Versão desconhecida",
       "noResult": "Sem resultado registrado",
-      "bypassed": "Usou modelo diferente da regra"
+      "bypassed": "Escolhido de outro modo, p. ex. pelo nome"
     },
     "state": {
       "few": "Mudanças com poucos resultados",

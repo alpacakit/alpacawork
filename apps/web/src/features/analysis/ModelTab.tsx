@@ -62,8 +62,8 @@ function RuleResults({ project, span, size }: Place & { size?: string }) {
     if (!rows.length) return <p className="text-sm text-muted">{t("compare.none")}</p>;
     return <>
       <CompareTable label={t("overview.row.rules")} heading={t("rules.work")} columns={columns} rows={all ? rows : rows.slice(0, SHOWN_RULES)}
-        rowKey={row => row.key} sort="total" name={row => row.label ?? t("rules.default")}
-        note={row => [order(row.order), !project && row.project && projects.get(row.project)].filter(Boolean).join(t("sep"))}
+        rowKey={row => row.key} sort="total" name={row => <>{row.label ?? t("panels:models.default")}{!project && row.project && <small className="text-xs font-normal text-soft">{projects.get(row.project)}</small>}</>}
+        note={row => order(row.order)}
         detail={row => <RuleDetail project={project} span={span} size={size} rule={row} />} />
       {rows.length > SHOWN_RULES && <MoreLine open={all} onClick={() => setAll(!all)} label={t(all ? "work.fewer" : "overview.more")}
         count={all ? undefined : format("tasks", rows.length - SHOWN_RULES)} />}
@@ -145,7 +145,7 @@ function Makers({ project, span, query }: Place & { query: CompareQuery }) {
     return <>
       <p className="mb-3 text-sm text-soft">{t(query.check ? "compare.itemsNote" : "compare.tasksNote", { count: counted.all })}</p>
       {points.length > 1 && <Scatter points={points} yName={good} xName={relative} />}
-      {base && enough.length > 1 && <p className="mb-2 flex items-center gap-1 text-sm text-soft"><span className="min-w-0 [overflow-wrap:anywhere]">{t("compare.baseNote", { model: base })}</span>
+      {base && enough.length > 1 && <p className="mb-2 flex items-center gap-1 text-sm text-soft"><span className="min-w-0 [overflow-wrap:anywhere]">{t(query.base ? "compare.baseNote" : "compare.baseMost", { model: base })}</span>
         <InfoCard name={t("compare.tags")}><p>{t("compare.tagsInfo")}</p></InfoCard></p>}
       {table(enough.length ? enough : rest)}
       {enough.length > 0 && rest.length > 0 && <><MoreLine open={few} onClick={() => setFew(!few)} label={t("compare.few", { count: rest.length })} />{few && table(rest)}</>}

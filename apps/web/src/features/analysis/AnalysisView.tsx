@@ -61,7 +61,7 @@ function AnalysisBody({ place, mode }: Props) {
     <ListScroll ref={setRoot} overlaid className={cn("overflow-x-hidden overflow-y-auto", mode === "sheet" ? "pane-side -mx-(--list-line) scroll-gutter" : "pane-read -mx-(--scroll-side) scroll-gutter [--scroll-room:var(--hang)]")}>
       <div className="@container/analysis flex flex-col gap-6 pb-8">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 @max-[36rem]/analysis:justify-between">
-          <div className="me-auto @max-[36rem]/analysis:w-full"><Seg label={t("tabs.label")} value={tab} onChange={next => showFace({ tab: next })}
+          <div className="me-auto @max-[36rem]/analysis:w-full"><Seg label={t("tabs.label")} value={tab} onChange={next => showFace({ tab: next, filters: { ...filters, change: undefined } })}
             items={ANALYSIS_TABS.map(each => [each, t(`tabs.${each}`)] as const)} /></div>
           <Seg label={t("period.label")} value={preset} onChange={period => showSpan({ period: period as Period })}
             items={PERIODS.map(each => [each, t(`period.${each}`)] as const)} />

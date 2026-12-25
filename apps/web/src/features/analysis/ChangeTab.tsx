@@ -1,17 +1,21 @@
-import { settingKindSchema, type SettingKind } from "@alpacawork/contract/change-results";
+import { settingKindSchema, type ChangeResult, type SettingKind } from "@alpacawork/contract/change-results";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Disclosure, MoreLine } from "@/components/ui/disclosure";
-import { ChangeLines, changeState, type ChangeState } from "./ChangeParts";
+import { ChangeLines, changeState, toldSides, type ChangeState } from "./ChangeParts";
 import { FilterChip } from "./CompareFilters";
 import { Section } from "./CompareParts";
 import { useChanges, type AllChanges } from "./data";
 import type { TabProps } from "./DetailFigures";
 import { format } from "./format";
+import { setFilters } from "./open";
 import { SectionSkeleton } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
 
 const SHOWN = 6;
+
+const moved = ({ measures }: ChangeResult) => measures.some(({ comparison }) => comparison.state === "compared" && comparison.difference !== "unclear");
+const hasShare = ({ measures }: ChangeResult) => measures.some(({ comparison }) => comparison.state === "too-few" && toldSides(comparison).length > 0);
 
 /** What came of each change of the settings: the results before and after it. */
 export function ChangeTab({ project, span, filters }: TabProps) {
@@ -25,7 +29,10 @@ export function ChangeTab({ project, span, filters }: TabProps) {
     const shown = changes.filter(change => !kind || change.kind === kind || change.id === filters.change);
     const groups: Record<ChangeState, typeof changes> = { waiting: [], compared: [], few: [], alone: [] };
     for (const change of shown) groups[changeState(change)].push(change);
-    const lines = (of: typeof changes) => <ChangeLines changes={of} zone={head.timeZone} opened={filters.change} />;
+    // What moved comes before what cannot be told, and what has numbers on one side before what has none.
+    groups.compared.sort((a, b) => Number(moved(b)) - Number(moved(a)));
+    groups.few.sort((a, b) => Number(hasShare(b)) - Number(hasShare(a)));
+    const lines = (of: typeof changes) => <ChangeLines changes={of} zone={head.timeZone} opened={filters.change} onOpen={change => setFilters({ change })} />;
     const compared = all ? groups.compared : groups.compared.filter((change, at) => at < SHOWN || change.id === filters.change);
     return <>
       <div className="mb-5"><FilterChip label={t("compare.filter.kind")} value={kind} none={t("compare.any")} onChange={key => setKind(key as SettingKind | undefined)}
