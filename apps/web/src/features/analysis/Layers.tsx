@@ -7,7 +7,7 @@ import { useViewStore } from "@/state/view-store";
 import { cn } from "@/lib/utils";
 import { useTasksBreakdown, useUnitList, useUsageBreakdown } from "./data";
 import { instant, spanLabel } from "./format";
-import { listHeading, listMeasure, showsDays, waitingListTime } from "./lists";
+import { listCount, listHeading, listMeasure, showsDays, waitingListTime } from "./lists";
 import { ReadPart, rowName, Square } from "./parts";
 import type { ListRow } from "./contract";
 import type { AnalysisPlace, ListPlace, Span } from "./place";
@@ -48,18 +48,23 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
   const span = first.head.period ?? days;
   const spanWords = waiting ? waitingListTime(first.head.period.to, first.head.today)
     : !headingDays && span ? spanLabel(span.from, span.to) : null;
-  const title = listHeading(list, first.total);
+  const title = listHeading(list, first.total), at = headingDays && spanLabel(headingDays.from, headingDays.to);
+  const about = [member, filter, spanWords].filter(Boolean);
   const dayOf = (row: ListRow) => row.finishedAt ? instant(row.finishedAt, zone).split(" ")[0]! : null;
   const noDays = !showsDays(list, list.days ?? span);
   const measure = listMeasure(list);
-  const columns = noDays ? "grid-cols-[44px_minmax(0,1fr)_minmax(64px,auto)]" : "grid-cols-[44px_minmax(0,1fr)_48px_minmax(64px,auto)]";
+  const columns = noDays ? "grid-cols-[44px_minmax(0,1fr)_minmax(64px,auto)]" : "grid-cols-[44px_minmax(0,1fr)_56px_minmax(64px,auto)]";
   return <div className={appearance.className}>
-    <h3 className="text-xl font-semibold">{headingDays ? `${spanLabel(headingDays.from, headingDays.to)}${t("sep")}${title}` : title}</h3>
-    <p className="mt-0.5 text-xs text-soft">{[member, filter, spanWords].filter(Boolean).map((words, at) => <span key={at}>{at > 0 && t("sep")}{words}</span>)}</p>
+    {/* A phone's sheet names the list over it: only its days and its count are left to say, on the line under the name. */}
+    <h3 className="text-xl font-semibold narrow:hidden">{[at, title].filter(Boolean).join(t("sep"))}</h3>
+    <p className="mt-0.5 text-xs text-soft">
+      <span className="hidden narrow:inline">{[at, listCount(first.total), about.length > 0 && ""].filter(words => words !== null && words !== false).join(t("sep"))}</span>
+      {about.join(t("sep"))}
+    </p>
     {rows.length ? <>
       {/* A heading that wraps (a narrow window, a long language) makes the line taller, never runs into the first row. */}
       <div className={cn("mt-4 grid min-h-7 items-end gap-x-3 border-b border-line pb-1.5 text-xs text-soft", columns)}>
-        <span>{t("list.task")}</span><span />{!noDays && <span className="text-end [word-break:auto-phrase]">{t("list.day")}{!measure && " ▼"}</span>}
+        <span>{t("list.task")}</span><span />{!noDays && <span className="text-end [word-break:auto-phrase]">{t("list.day")}{!measure && "\u00a0▼"}</span>}
         <span className="text-end whitespace-nowrap">{measure?.column ?? t("list.outcome")}{measure && " ▼"}</span>
       </div>
       <ul>{rows.map(row => <li key={row.id} className="border-b border-line">

@@ -106,7 +106,8 @@ export function AnalysisLayers({ place, project, days }: {
   const label = place.card ? t("card.make") : place.drill ? t(`overview.source.${place.drill.source}`)
     : place.check ? t("overview.checkDetail") : place.list ? listTitle(place.list) : "";
   const contents = <>
-      <div className="flex min-h-12 items-center justify-end pt-4 pe-2 pb-2">
+      <div className="flex min-h-12 items-center justify-between gap-2 ps-(--pane-inset) pe-2 pt-3 pb-1">
+        <h2 dir="auto" className="min-w-0 truncate text-base font-semibold">{label}</h2>
         <Button variant="quiet" size="icon" aria-label={t("list.close")} title={t("list.close")} data-layer-focus
           onClick={closeTopLayer}><Icon name="close" /></Button>
       </div>

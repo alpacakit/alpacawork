@@ -96,7 +96,7 @@ function RuleDetail({ project, span, size, rule }: Place & { size?: string; rule
       {rule.description && <p className="text-soft">{rule.description}</p>}
       {table(at ? t("rules.after", { at }) : t("rules.whole"), detail.after)}
       {table(t("rules.before"), detail.before)}
-      <p className="mt-2 text-xs text-soft">{t("rules.namedNote")}</p>
+      <p className="mt-2 text-xs text-pretty text-soft [word-break:auto-phrase]">{t("rules.namedNote")}</p>
       {unused.length > 0 && <><h4 className="mt-3 text-sm font-medium">{t("rules.unused")}</h4>
         <ul>{unused.map(use => <li key={use.task}><TaskLink task={use.task} title={use.title}
           note={use.runs.map(run => <span key={run.run} className="block"><span className="text-(--sent-back)">{t(`overview.decision.${run.decision}`)}</span> <ModelKey name={run.model} /></span>)} /></li>)}</ul>
@@ -143,9 +143,9 @@ function Makers({ project, span, query }: Place & { query: CompareQuery }) {
       sort="total" name={name} note={note} faint={row => row.count < FEW}
       detail={row => <MakerDetail project={project} span={span} query={{ ...query, key: row.key }} canBase={row.key !== base && row.count >= FEW} />} />;
     return <>
-      <p className="mb-3 text-sm text-soft">{t(query.check ? "compare.itemsNote" : "compare.tasksNote", { count: counted.all })}</p>
+      <p className="mb-3 text-sm text-pretty text-soft [word-break:auto-phrase]">{t(query.check ? "compare.itemsNote" : "compare.tasksNote", { count: counted.all })}</p>
       {points.length > 1 && <Scatter points={points} left={enough.filter(row => !points.some(point => point.key === row.key)).map(row => row.key)} yName={good} xName={relative} />}
-      {base && enough.length > 1 && <p className="mb-2 flex items-center gap-1 text-sm text-soft"><span className="min-w-0 [overflow-wrap:anywhere]">{t(query.base ? "compare.baseNote" : "compare.baseMost", { model: base })}</span>
+      {base && enough.length > 1 && <p className="mb-2 flex items-center gap-1 text-sm text-soft"><span className="min-w-0 text-pretty [overflow-wrap:anywhere] [word-break:auto-phrase]">{t(query.base ? "compare.baseNote" : "compare.baseMost", { model: base })}</span>
         <InfoCard name={t("compare.tags")}><p>{t("compare.tagsInfo")}</p></InfoCard></p>}
       {table(enough.length ? enough : rest)}
       {enough.length > 0 && rest.length > 0 && <><MoreLine open={few} onClick={() => setFew(!few)} label={t("compare.few", { count: rest.length })} />{few && table(rest)}</>}

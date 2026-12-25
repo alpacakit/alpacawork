@@ -2,8 +2,6 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ANALYSIS_REBUILD_WAIT_MS, analysisRebuildSchema } from "@alpacawork/contract/analysis";
 import { commandRoute } from "@alpacawork/contract/command-path";
-import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
 import { ApiError } from "@/data/client";
 import { api } from "@/data/resources";
 import { useAnalysisLive } from "./live";
@@ -11,7 +9,8 @@ import { useAnalysisLive } from "./live";
 type State = { kind: "idle" | "running" } | { kind: "done" } |
   { kind: "failed"; reason: "connection" | "permission" | "rebuild" };
 
-export function RebuildAnalysisButton() {
+/** Counting every day again from the records: the act, whether it runs, and what it came to in words. */
+export function useAnalysisRebuild() {
   const { t } = useTranslation("analysis");
   const live = useAnalysisLive();
   const [state, setState] = useState<State>({ kind: "idle" });
@@ -34,17 +33,12 @@ export function RebuildAnalysisButton() {
     }
   }
 
-  return <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-    <Button variant="outline"
-      onClick={rebuild} disabled={state.kind === "running"}>
-      <Icon name="reload" className={state.kind === "running" ? "size-3.5 motion-safe:animate-spin" : "size-3.5"} />
-      {state.kind === "failed" && state.reason !== "permission" ? t("rebuild.retry") : t("rebuild.action")}
-    </Button>
-    <span role="status" className="text-sm text-muted empty:hidden">
-      {state.kind === "running" ? t("rebuild.running")
-        : state.kind === "done" ? t("rebuild.done")
-        : state.kind === "failed" ? state.reason === "connection" ? t("rebuild.connection")
-          : state.reason === "permission" ? t("rebuild.permission") : t("rebuild.failed") : null}
-    </span>
-  </div>;
+  return {
+    rebuild, running: state.kind === "running",
+    action: state.kind === "failed" && state.reason !== "permission" ? t("rebuild.retry") : t("rebuild.action"),
+    said: state.kind === "running" ? t("rebuild.running")
+      : state.kind === "done" ? t("rebuild.done")
+      : state.kind === "failed" ? state.reason === "connection" ? t("rebuild.connection")
+        : state.reason === "permission" ? t("rebuild.permission") : t("rebuild.failed") : null,
+  };
 }

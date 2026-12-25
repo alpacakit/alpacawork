@@ -27,7 +27,7 @@ import { placeLabels } from "../src/features/analysis/CompareParts";
 import { UsageHistoryDetails } from "../src/features/analysis/UsageHistoryDetails";
 import { analysisCodecsModule } from "../src/features/analysis/codecs-lazy";
 import { AnalysisReadVisibility } from "../src/features/analysis/live";
-import { RebuildAnalysisButton } from "../src/features/analysis/RebuildAnalysisButton";
+import { useAnalysisRebuild } from "../src/features/analysis/rebuild";
 import {
   analysisSurfaces, analysisValues, belowLayer, normalizeDrill, readAnalysis, type DrilldownSelection, type Span,
 } from "../src/features/analysis/place";
@@ -187,6 +187,11 @@ const farLayer = (element: Element) => observeLayer(element, true, false);
 const showLayer = (element: Element) => observeLayer(element, false, true);
 const hideLayer = (element: Element) => observeLayer(element, false, false);
 
+function RebuildButton() {
+  const { rebuild, action } = useAnalysisRebuild();
+  return <button onClick={() => void rebuild()}>{action}</button>;
+}
+
 function LayersHarness({ span, check = null, drill = null, rebuild = false }:
   { span: Span; check?: string | null; drill?: DrilldownSelection | null; rebuild?: boolean }) {
   const [scrollRoot, setScrollRoot] = useState<HTMLElement | null>(null);
@@ -196,7 +201,7 @@ function LayersHarness({ span, check = null, drill = null, rebuild = false }:
   const checkDetail = useCheckDetail(null, span, check);
   const drilldown = useDrilldown(null, span, drill);
   return <div ref={setScrollRoot} data-scroll-root="">
-    {rebuild && <RebuildAnalysisButton />}
+    {rebuild && <RebuildButton />}
     <output data-value="core">{core.data ? "ready" : core.isError ? "error" : "empty"}</output>
     <output data-value="core-period">{core.data?.head.period.from ?? "none"}</output>
     <output data-value="core-accepted">{core.data?.counts.value.accepted}</output>

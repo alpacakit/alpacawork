@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { Icon, shareIcon } from "@/components/ui/icon";
+import { Icon, shareIcon, type IconName } from "@/components/ui/icon";
+import { menuRow } from "@/components/ui/menu-rows";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Seg } from "@/components/ui/tabs";
+import { moveMenuFocus } from "@/features/chrome/menu-move";
 import type { ReaderMode } from "@/features/reader/Reader";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { later as scheduleLater } from "@/lib/later";
@@ -13,7 +16,7 @@ import { AnalysisLayers, loadAnalysisLayers } from "./AnalysisLayers";
 import { ChangeTab } from "./ChangeTab";
 import { IssueTab } from "./IssueTab";
 import { ModelTab } from "./ModelTab";
-import { RebuildAnalysisButton } from "./RebuildAnalysisButton";
+import { useAnalysisRebuild } from "./rebuild";
 import { SkillTab } from "./SkillTab";
 import { TrendTab } from "./TrendTab";
 import type { CoreTasksView, CostTasksView, ReworkTasksView } from "./contract";
@@ -54,14 +57,19 @@ function AnalysisBody({ place, mode }: Props) {
   const earlier = head ? stepChosen(span, head, -1) : null;
   const later = head ? stepChosen(span, head, 1) : null;
   const showSpan = (next: Span) => showFace({ span: next });
+  const { rebuild, running, action, said } = useAnalysisRebuild();
+  const actions: Action[] = [
+    { key: "rebuild", icon: "reload", label: action, disabled: running, spins: running, run: () => void rebuild() },
+    { key: "share", icon: shareIcon(), label: t("card.make"), run: () => useViewStore.getState().showAnalysis({ ...place, card: cardSpanOf(span) }) },
+  ];
   const tabProps = { project, span, filters, root, ...OPEN };
   return <>
     {/* The scroll frame takes back the 8px round the face and keeps the words' line itself: a phone's detail stands on
         16px, and on a computer the column it stands in already set the line. */}
     <ListScroll ref={setRoot} overlaid className={cn("overflow-x-hidden overflow-y-auto", mode === "sheet" ? "pane-side -mx-(--list-line) scroll-gutter [--stick-top:var(--bar-h,0px)] in-data-[bar-away=hidden]:[--stick-top:var(--screen-top,0px)]" : "pane-read -mx-(--scroll-side) scroll-gutter [--scroll-room:var(--hang)]")}>
       <div className="@container/analysis flex flex-col gap-6 pb-8">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 @max-[36rem]/analysis:justify-between">
-          <div className="me-auto @max-[36rem]/analysis:w-full"><Seg label={t("tabs.label")} value={tab} onChange={next => showFace({ tab: next, filters: { ...filters, change: undefined } })}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 @max-[36rem]/analysis:gap-y-1 @max-[36rem]/analysis:justify-between">
+          <div className="me-auto @max-[36rem]/analysis:w-full"><Seg place className="@max-[36rem]/analysis:[&>button]:px-2" label={t("tabs.label")} value={tab} onChange={next => showFace({ tab: next, filters: { ...filters, change: undefined } })}
             items={ANALYSIS_TABS.map(each => [each, t(`tabs.${each}`)] as const)} /></div>
           <Seg label={t("period.label")} value={preset} onChange={period => showSpan({ period: period as Period })}
             items={PERIODS.map(each => [each, t(`period.${each}`)] as const)} />
@@ -71,12 +79,11 @@ function AnalysisBody({ place, mode }: Props) {
               {days ? `${spanLabel(days.from, days.to)}${length > 1 && !preset ? `${t("sep")}${t("period.days", { count: length })}` : ""}` : " "}
             </b>
             <StepButton direction="right" next={later} step={showSpan} />
+            <ActionMenu actions={actions} />
           </div>
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <RebuildAnalysisButton />
-            <Button variant="outline" onClick={() => useViewStore.getState().showAnalysis({ ...place, card: cardSpanOf(span) })}>
-              <Icon name={shareIcon()} className="size-3.5" />{t("card.make")}
-            </Button>
+          <span role="status" className="min-w-0 text-sm text-muted empty:hidden @max-[36rem]/analysis:order-last @max-[36rem]/analysis:w-full">{said}</span>
+          <div className="flex min-w-0 flex-wrap items-center gap-2 @max-[36rem]/analysis:hidden">
+            {actions.map(({ key, label, disabled, run, ...icon }) => <Button key={key} variant="outline" disabled={disabled} onClick={run}><ActionIcon {...icon} />{label}</Button>)}
           </div>
         </div>
         {/* The trend's own parts are read as they are scrolled to, each in room kept for it. */}
@@ -92,6 +99,27 @@ function AnalysisBody({ place, mode }: Props) {
     {mode === "sheet" && <AnalysisLayers place={place} project={project} days={days} />}
     <PointerTip root={root} />
   </>;
+}
+
+/** What can be done with the whole face: buttons where there is room, one menu where the page is narrow. */
+type Action = { key: string; icon: IconName; label: string; disabled?: boolean; spins?: boolean; run: () => void };
+const ActionIcon = ({ icon, spins }: Pick<Action, "icon" | "spins">) => <Icon name={icon} className={cn("size-3.5", spins && "motion-safe:animate-spin")} />;
+
+function ActionMenu({ actions }: { actions: Action[] }) {
+  const { t } = useTranslation("ui");
+  const [open, setOpen] = useState(false);
+  const label = t("inbox.moreActions");
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger asChild>
+      <Button type="button" variant="quiet" size="icon" aria-label={label} title={label} aria-haspopup="menu" className="hidden @max-[36rem]/analysis:inline-flex">
+        <Icon name="more" className="size-4" />
+      </Button>
+    </PopoverTrigger>
+    <PopoverContent align="end" collisionPadding={8} role="menu" aria-label={label} onKeyDown={moveMenuFocus} pad="menu" className="w-auto min-w-48 max-w-[calc(100vw-16px)]">
+      {actions.map(({ key, label, disabled, run, ...icon }) => <button key={key} type="button" role="menuitem" disabled={disabled} className={menuRow(false)}
+        onClick={() => { setOpen(false); run(); }}><ActionIcon {...icon} />{label}</button>)}
+    </PopoverContent>
+  </Popover>;
 }
 
 function StepButton({ direction, next, step }: { direction: "left" | "right"; next: Span | null; step: (span: Span) => void }) {

@@ -7,7 +7,7 @@ import { FieldDiffList } from "@/features/change-history/FieldDiffList";
 import { formatActor } from "@/features/change-history/format";
 import { useViewStore } from "@/state/view-store";
 import { useChangeTitle } from "./change-words";
-import { shareText } from "./CompareParts";
+import { Rate } from "./CompareParts";
 import { useChangeList, useChangeResult } from "./data";
 import { PageTail, TaskLink } from "./DetailRows";
 import { format, instant, waitDuration } from "./format";
@@ -51,7 +51,7 @@ function ChangeLine({ change, zone, named, initial }: { change: ChangeResult; zo
   </li>;
 }
 
-const of = (side: ChangeSide) => `${shareText(side.positive, side.counted)} (${side.positive}/${side.counted})`;
+const of = (side: ChangeSide) => <Rate part={side.positive} whole={side.counted} />;
 
 /** The sides of a change with too few cases to compare whose own share still can be told. */
 const toldSides = ({ before, after }: Extract<ChangeComparison, { state: "too-few" }>) =>
@@ -65,7 +65,8 @@ function Result({ kind, measure, comparison }: { kind: ChangeResult["kind"]; mea
     const { before, after, difference } = comparison;
     // A stricter check gets fewer OKs without the work being worse, so its direction is neither good nor bad.
     const tone = difference === "unclear" || kind === "check" ? "neutral-tint" : difference === "higher" ? "ok-tint" : "ng-tint";
-    return <span className="flex flex-wrap items-center gap-x-2 tabular-nums"><span>{name} {of(before)} → {of(after)}</span><Tag tone={tone}>{t(`changes.difference.${difference}`)}</Tag></span>;
+    // Where the page is narrow the verdict ends the name's line and the numbers take the next, whatever the length of the name.
+    return <span className="flex flex-wrap items-center gap-x-2 tabular-nums @max-[36rem]/analysis:justify-between"><span>{name}</span><span className="@max-[36rem]/analysis:order-1 @max-[36rem]/analysis:basis-full">{of(before)} → {of(after)}</span><Tag tone={tone}>{t(`changes.difference.${difference}`)}</Tag></span>;
   }
   if (comparison.state === "too-few") {
     const counts = { before: comparison.before.counted, after: comparison.after.counted };

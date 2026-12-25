@@ -47,7 +47,7 @@ export function InfoCard({ name, children }: { name: string; children: ReactNode
         <Button type="button" variant="quiet" size="icon" aria-label={t("overview.closeInfo")}
           className="-me-1 -mt-1" onClick={() => setShown(false)}><Icon name="close" className="size-3" /></Button>
       </div>
-      <div className="mt-1 space-y-2 text-sm text-soft">{children}</div>
+      <div className="mt-1 space-y-2 text-sm text-pretty text-soft [word-break:auto-phrase]">{children}</div>
     </PopoverContent>
   </Popover>;
 }
@@ -62,7 +62,7 @@ export function BlockTitle({ name, info }: { name: string; info?: ReactNode }) {
   const { t, i18n } = useTranslation("analysis");
   // A section whose title says it all has no words of its own.
   const title = t(`overview.row.${name}`), key = `overview.info.${name}`, words = i18n.exists(key, { ns: "analysis" }) && t(key);
-  return <div className="mb-3 flex items-center gap-1.5">
+  return <div className="mb-3 flex items-center gap-1.5 narrow:min-h-(--control) narrow:gap-0">
     <h3 className="text-base font-semibold">{title}</h3>
     {(words || info) && <InfoCard name={title}>{words && <p>{words}</p>}{info}</InfoCard>}
   </div>;
@@ -145,7 +145,7 @@ export function MetricTrend({ name, head, daily, series, lines = [], kind = "pla
         color: item.color, name: item.name, value: item.label ?? format(kind, item.total),
         onOpen: item.selection && item.total ? () => open(item.selection!) : undefined,
       }))} line={all.map(line => ({ name: line.name, color: line.color, value: written(line, line.values.at(-1)) }))} />
-      {children}
+      {children && <div className="@max-[36rem]/analysis:mt-2">{children}</div>}
     </>}>
       {lines.map(({ scale: unit, top: given, lines: of }, index) => {
         const top = given ?? lineTop(of.flatMap(line => line.values), () => true);
@@ -163,9 +163,9 @@ export function MetricTrend({ name, head, daily, series, lines = [], kind = "pla
 /** Amounts side by side as bars on one scale, each with its number; one with tasks opens them. */
 export function BarList({ items }: { items: { key: string; label: ReactNode; value: number; text: ReactNode; open?: () => void }[] }) {
   const most = Math.max(...items.map(item => item.value), 0) || 1;
-  return <ul className="grid grid-cols-[fit-content(45%)_minmax(3rem,1fr)_auto] text-sm">{items.map(({ key, label, value, text, open }) => {
+  return <ul className="grid grid-cols-[fit-content(45%)_minmax(3rem,1fr)_auto] text-sm @max-[36rem]/analysis:grid-cols-[minmax(0,2fr)_minmax(3rem,3fr)_auto]">{items.map(({ key, label, value, text, open }) => {
     const cells = <>
-      <span className="text-muted [overflow-wrap:anywhere]">{label}</span>
+      <span className="text-muted [overflow-wrap:anywhere] [word-break:auto-phrase]">{label}</span>
       <span className="h-2.5"><i style={{ width: `${value / most * 100}%` }} className="block h-full rounded-e-mark bg-turn" /></span>
       <span className="inline-flex items-baseline justify-end gap-0.5 text-end font-medium whitespace-nowrap tabular-nums">{text}{open ? <OpenMark /> : <MarkRoom />}</span>
     </>;

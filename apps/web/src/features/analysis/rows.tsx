@@ -79,16 +79,19 @@ export function Parts({ items = [], line }: { items?: PartItem[]; line?: Lines<L
   // Where the column is too narrow for a name beside its numbers (under 13rem: a window under about 900px), each name
   // takes a line of its own and its numbers stand under it, in the same two columns.
   const name = "flex min-w-0 items-baseline text-muted [overflow-wrap:anywhere] [word-break:auto-phrase] @max-[13rem]:col-span-3";
-  const value = "justify-self-end inline-flex items-baseline gap-0.5 ps-2 text-end whitespace-nowrap @max-[13rem]:col-start-2";
-  // A column only where a row says something in it, so the room before it is its cells' own. It ends where the values do.
-  const share = "justify-self-end ps-2 pe-4 text-end text-xs whitespace-nowrap empty:p-0";
+  const value = "justify-self-end ps-2 text-end whitespace-nowrap @max-[13rem]:col-start-2";
+  // What goes beside the number, then the mark of a part that opens, so every mark stands at the row's end. Its room
+  // before it is its words' own: a row that says nothing here keeps only the mark's.
+  const beside = (words: ReactNode, mark: ReactNode, look?: string) =>
+    <span data-part-col="share" className="inline-flex items-baseline gap-0.5 justify-self-end text-end whitespace-nowrap">
+      <span className={cn("ps-2 text-xs empty:p-0", look)}>{words}</span>{mark}</span>;
   return <div className="@container mt-3 text-base">
     <div className="grid w-full grid-cols-[minmax(0,1fr)_var(--part-value,auto)_var(--part-share,auto)] gap-y-1">
       {items.map(item => {
         const cells = <>
           <span className={name}>{item.color && <TextMark className="me-2"><i aria-hidden className={cn("inline-block size-2 flex-none rounded-mark", item.color)} /></TextMark>}{item.name}</span>
-          <span data-part-col="value" className={value}>{item.value}{item.onOpen ? <OpenMark /> : <MarkRoom />}</span>
-          <span data-part-col="share" className={cn(share, "text-soft tabular-nums")}>{item.share ?? ""}</span>
+          <span data-part-col="value" className={value}>{item.value}</span>
+          {beside(item.share, item.onOpen ? <OpenMark /> : <MarkRoom />, "text-soft tabular-nums")}
         </>;
         // A part that opens its tasks: the whole line takes the press and the keys, as one way in.
         return item.onOpen ? <button key={item.name} type="button" data-part-index={item.index} onClick={item.onOpen}
@@ -99,8 +102,8 @@ export function Parts({ items = [], line }: { items?: PartItem[]; line?: Lines<L
       {linesOf(line).map((item, index) => <Fragment key={item.name}>
         <div className={cn(row, index === 0 && items.length > 0 && "mt-2")}>
           <span className={name}><LineMark color={item.color} />{item.name}</span>
-          <span data-part-col="value" className={value}>{item.value}<MarkRoom /></span>
-          <span data-part-col="share" className={share}>{item.gap}</span>
+          <span data-part-col="value" className={value}>{item.value}</span>
+          {beside(item.gap, <MarkRoom />)}
         </div>
         {item.base && <span className="col-span-3 ps-6 text-xs text-soft">{item.base}</span>}
       </Fragment>)}

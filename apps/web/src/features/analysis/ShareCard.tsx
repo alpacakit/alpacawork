@@ -309,7 +309,7 @@ export function CardPane({ place, reads: { face, quality, tasks, usage }, waitFr
       </div>
     </div>
     {leaving ? <PostLead key={leaving.at} leaving={leaving} card={preview} done={() => setLeaving(null)} />
-      : <p id={postHint} className="mt-2 text-xs text-muted">{copying ? t("card.postHintCopy") : t("card.postHintSave")}</p>}
+      : <p id={postHint} className="mt-2 text-xs text-pretty text-muted [word-break:auto-phrase]">{copying ? t("card.postHintCopy") : t("card.postHintSave")}</p>}
     <div className="mt-8 grid gap-6">
       {row(t("period.label"), <Seg label={t("period.label")} value={card.length} className={fold}
         onChange={length => useViewStore.getState().showAnalysis({ ...place, card: { ...card, length } })}

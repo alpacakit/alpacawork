@@ -47,7 +47,8 @@ const NAME = "min-w-0 @max-[36rem]/analysis:col-span-full";
 
 /**
  * Things compared row by row: a press on a column's name puts the rows in its order, a press on a row opens what stands
- * behind it (`detail`) or goes there (`go`). Where the page is narrow a row's name takes a line of its own.
+ * behind it (`detail`) or goes there (`go`). Where the page is narrow a row's name takes a line of its own, its mark at the
+ * line's end, so the marks stand on one edge down the rows.
  */
 export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, note, detail, go, faint, sort: first, onSort }: {
   label: string; heading: string; columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string; name: (row: T) => ReactNode;
@@ -81,14 +82,14 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
       {columns.map(column => <span key={column.key} role="columnheader" aria-sort={sort.key !== column.key ? undefined : sort.down ? "descending" : "ascending"} className="min-h-7 content-center text-end pointer-coarse:min-h-9">
         {column.sort ? <button type="button" onClick={() => press(column.key)}
           className={cn("min-h-7 rounded-control text-end [word-break:auto-phrase] hover:text-ink pointer-coarse:min-h-9", sort.key === column.key && "font-semibold text-ink")}>
-          {column.label}{sort.key === column.key && <span aria-hidden> {sort.down ? "↓" : "↑"}</span>}</button> : column.label}
+          {column.label}{sort.key === column.key && <span aria-hidden>{sort.down ? "\u00a0↓" : "\u00a0↑"}</span>}</button> : column.label}
       </span>)}
     </div>
     {ordered.map(row => {
       const key = rowKey(row), opened = open.has(key), act = detail ? () => turn(key) : go && (() => go(row));
       const cells = <>
         <span role="cell" className={NAME}>
-          <span className="flex items-baseline gap-x-2 font-medium"><span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 [overflow-wrap:anywhere]">{name(row)}</span>
+          <span className="flex items-baseline gap-x-2 font-medium"><span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 [overflow-wrap:anywhere] @max-[36rem]/analysis:flex-1">{name(row)}</span>
             {detail ? <InlineDisclosureMark open={opened} /> : go && <TextMark className="text-muted"><Icon name="right" className="size-3.5" /></TextMark>}</span>
           {note && <span className="block text-xs text-soft">{note(row)}</span>}
         </span>
@@ -106,9 +107,9 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
 
 /** A part of a comparing tab: its name, what its numbers are, and the numbers. */
 export function Section({ name, aside, note, info, children }: { name: string; aside?: ReactNode; note?: ReactNode; info?: ReactNode; children: ReactNode }) {
-  return <section data-analysis-section={name} className="border-t border-line pt-4 pb-8 first:border-t-0 first:pt-0">
-    <div className="flex flex-wrap items-baseline justify-between gap-x-4"><BlockTitle name={name} info={info} />{aside && <span className="text-sm text-soft">{aside}</span>}</div>
-    {note && <p className="mb-3 text-sm text-soft">{note}</p>}
+  return <section data-analysis-section={name} className="border-t border-line pt-4 pb-8">
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4"><BlockTitle name={name} info={info} />{aside && <span className="ms-auto text-sm text-soft">{aside}</span>}</div>
+    {note && <p className="mb-3 text-sm text-pretty text-soft [word-break:auto-phrase]">{note}</p>}
     {children}
   </section>;
 }
@@ -117,7 +118,7 @@ export function Section({ name, aside, note, info, children }: { name: string; a
 export function CostGaps({ unpriced, unrecorded }: { unpriced: number; unrecorded: number }) {
   const { t } = useTranslation("analysis");
   if (!unpriced && !unrecorded) return null;
-  return <p className="my-2 text-xs text-soft">{[unpriced > 0 && t("compare.unpriced", { count: unpriced }), unrecorded > 0 && t("compare.unrecorded", { count: unrecorded })].filter(Boolean).join(" ")}</p>;
+  return <p className="my-2 text-xs text-pretty text-soft [word-break:auto-phrase]">{[unpriced > 0 && t("compare.unpriced", { count: unpriced }), unrecorded > 0 && t("compare.unrecorded", { count: unrecorded })].filter(Boolean).join(" ")}</p>;
 }
 
 /** One answer of a comparison, by what it compares. A component reads one `by` only, so a stand-in answer is of it too. */
