@@ -12,8 +12,8 @@ useViewStore.subscribe((state) => {
   if (state.changes) left = state.changes;
 });
 
-/** Opens the change history face where it was last left. */
-export const openChangeHistory = () => useViewStore.getState().showChanges(left);
+/** Opens the change history face, at `place` or where it was last left. */
+export const openChangeHistory = (place: ChangeHistoryPlace = left) => useViewStore.getState().showChanges(place);
 
 /** Opens change history narrowed to one item (check, automation, or policy). */
 export function openItemChangeHistory(options: {

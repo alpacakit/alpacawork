@@ -5,6 +5,8 @@ import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
 import { ViewerEntryId, ViewerReadingScope, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
 import { deliverableFrame, type TaskChecklistView } from "@alpacawork/contract";
+import { DetailBar, PaneBar } from "@/components/ui/detail-bar";
+import { GearButton } from "@/components/ui/gear-button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useReaderTask, useReferenceTask, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead, useTaskTurnChecks } from "@/features/reader/turns/turn-checks";
@@ -13,10 +15,10 @@ import { useComposedRefs } from "radix-ui/internal";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
-import { jumpFromInboxTurns, openInboxCheck, showInboxHistory } from "./state";
+import { addInboxTab, jumpFromInboxTurns, openInboxCheck, showInboxHistory, type AddedTab } from "./state";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
 import { ITEM_TAB, ITEM_TAB_CLOSE } from "@/components/ui/tabs";
-import { changeDeskTab, closeDeskTabById, DeskTabsContext, useDeskTabReading } from "./desk-tabs";
+import { changeDeskTab, closeDeskTabById, deskSourceSlot, DeskTabsContext, useDeskTabReading } from "./desk-tabs";
 import { changePhoneTab, closePhoneTab } from "./phone-tabs";
 import { isFixedKind, kinds, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
@@ -37,7 +39,7 @@ import type { ContextTask } from "@/features/reader/TaskAbout";
 import { TaskStats } from "@/features/reader/turns/TaskStats";
 import { TurnWordsScope } from "@/features/reader/turns/task-facts";
 import { openTaskLink } from "@/state/bootstrap";
-import { checkFolders } from "@/features/reader/turns/Checklist";
+import { CheckCatalogButton, checkFolders } from "@/features/reader/turns/Checklist";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { useCheckItemHistory, useDeliverableRead } from "@/features/reader/deliverable-data";
@@ -48,9 +50,12 @@ import { gitReference } from "@/features/reader/deliverable-git";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { COLUMN } from "@/features/reader/reading-column";
 import { useAutomation, useCachedAutomationList } from "@/features/automations/home-data";
+import { openAutomationInFace } from "@/features/automations/open";
 import { AutomationRunStage } from "@/features/automations/AutomationRunStage";
 import { LazyAutomationWindow, taskAutomationsSurface } from "@/features/automations/lazy";
-import { taskChangesSurface } from "@/features/change-history/lazy";
+import { useChangeGroups } from "@/features/change-history/data";
+import { groupTitle } from "@/features/change-history/format";
+import { taskChangesSurface, taskGroupSurface } from "@/features/change-history/lazy";
 import { CHECK_TONE, CHECK_MARK } from "@/components/ui/check-look";
 
 function orderedCheckItems(list: TaskChecklistView) {
@@ -105,6 +110,8 @@ export function useTabPresentation(
   deliverableEntities: readonly DeliverableSummary[],
 ) {
   const { t } = useTranslation(["ui", "reader", "analysis"]);
+  const { t: tc } = useTranslation("changes");
+  const changeGroups = useChangeGroups();
   // Fast map of check items by ID for tab titles & status icons.
   const checkById = useMemo(() => {
     const map = new Map<string, { text: string; status: "ok" | "ng" | "unchecked" | "excluded" }>();
@@ -144,16 +151,20 @@ export function useTabPresentation(
       case "automations":
       case "app-automations":
         name = t("inbox.view.automations");
-        icon = "reload";
+        icon = "play";
         break;
       case "changes":
       case "app-changes":
         name = t("inbox.view.changes");
         icon = "changes";
         break;
+      case "app-group":
+        name = groupTitle(tc, changeGroups?.find(({ id }) => id === shown.group));
+        icon = "sliders";
+        break;
       case "automation-preview":
         name = automationNames.get(shown.id) ?? shown.id;
-        icon = "reload";
+        icon = "play";
         break;
       case "analysis":
         name = t("inbox.view.analysis");
@@ -213,7 +224,7 @@ export function useTabPresentation(
       }
       case "automation":
         name = automationNames.get(shown.automationId) ?? shown.automationId;
-        icon = "reload";
+        icon = "play";
         break;
       case "stats":
         name = t("inbox.page.stats");
@@ -421,17 +432,19 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   }
 
   if (activeTab.kind === "automation") {
+    const bar = <AutomationTabBar task={task} automation={activeTab.automationId} run={activeTab.runNumber} />;
     if (activeTab.runNumber === undefined)
-      return <LazyAutomationWindow key={activeTab.automationId} id={activeTab.automationId} mode="embedded" inTab
-        onDeleted={() => desk && !inPanel ? closeDeskTabById(desk, tabId(activeTab)) : closePhoneTab(task, tabId(activeTab))} />;
-    return (
+      return <>{bar}<LazyAutomationWindow key={activeTab.automationId} id={activeTab.automationId} mode="embedded" inTab
+        onDeleted={() => desk && !inPanel ? closeDeskTabById(desk, tabId(activeTab)) : closePhoneTab(task, tabId(activeTab))} /></>;
+    return <>
+      {bar}
       <AutomationRunStage
         key={`${activeTab.automationId}:${activeTab.runNumber}`}
         taskId={task}
         automationId={activeTab.automationId}
         runNumber={activeTab.runNumber}
       />
-    );
+    </>;
   }
 
   if (activeTab.kind === "files") {
@@ -460,20 +473,46 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
 
   if (activeTab.kind === "turns") {
     const owner = tabOwner(task, activeTab);
-    return <OpenTaskTurnsBody key={owner} taskId={owner} focusedTurn={activeTab.turnKey} />;
+    return <>
+      {task !== ANALYSIS_DESK && <PaneBar className="pane-side"><div className="flex justify-end"><CheckCatalogButton taskId={owner} /></div></PaneBar>}
+      <OpenTaskTurnsBody key={owner} taskId={owner} focusedTurn={activeTab.turnKey} />
+    </>;
   }
 
   const id = tabId(activeTab);
   if (activeTab.kind === "app-changes" || activeTab.kind === "app-automations") {
     const { Surface } = activeTab.kind === "app-changes" ? taskChangesSurface : taskAutomationsSurface;
-    return <DeskTabReading key={`${task}:${id}`} desk={desk} tabId={id}><Surface task={task} all={!!activeTab.all} /></DeskTabReading>;
+    return <DeskTabReading key={`${task}:${id}`} desk={desk} tabId={id}><Surface task={task} /></DeskTabReading>;
+  }
+
+  if (activeTab.kind === "app-group") {
+    const { Surface } = taskGroupSurface;
+    return <DeskTabReading key={`${task}:${id}:${activeTab.group}`} desk={desk} tabId={id}><Surface task={task} group={activeTab.group} /></DeskTabReading>;
   }
 
   const owner = tabOwner(task, activeTab);
   return <DeskTabReading key={id} desk={desk} tabId={id}>
+    {task !== ANALYSIS_DESK && <CheckTabBar owner={owner} task={task} />}
     <OpenTaskChecklistBody taskId={owner} itemId={activeTab.itemId} seq={activeTab.seq} inPanel={inPanel} showTitle={!inPanel || owner !== task} />
   </DeskTabReading>;
 });
+
+/** The list one thing was opened from: where it already stands, else in the place of the button that goes back to it. */
+const backToList = (task: string, kind: AddedTab) => addInboxTab(task, kind, deskSourceSlot() ?? undefined);
+
+/** Over one automation, or one of its runs, beside a task: back to the list of them, and on to its own screen. */
+function AutomationTabBar({ task, automation, run }: { task: string; automation: string; run?: number }) {
+  const { t } = useTranslation("automations");
+  return <PaneBar className="pane-side"><DetailBar back={t("taskTab.back")} onBack={() => backToList(task, "app-automations")}>
+    <GearButton data-automations-open-screen label={t("openScreen")} onClick={() => openAutomationInFace(automation, run === undefined ? "about" : "log", run)} />
+  </DetailBar></PaneBar>;
+}
+
+/** Over one check beside a task: back to the list its checks stand in, and on to the checks to reuse. */
+function CheckTabBar({ task, owner }: { task: string; owner: string }) {
+  const { t } = useTranslation("reader");
+  return <PaneBar className="pane-side"><DetailBar back={t("turns.checklist.back")} onBack={() => backToList(task, "turns")}><CheckCatalogButton taskId={owner} /></DetailBar></PaneBar>;
+}
 
 /** Keeps a desk tab's place in its reading; a phone's panel keeps its own. */
 function DeskTabReading({ desk, tabId, children: body }: { desk: string | null; tabId: string; children: ReactNode }) {

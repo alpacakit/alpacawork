@@ -89,10 +89,15 @@ const shellTokens = [
 
 /** Yield simple commands for usage tallies. Unknown words keep their position as null. */
 export function* simpleInvocations(value: unknown): Generator<(string | null)[]> {
+  for (const { words } of redirectedInvocations(value)) if (words.length) yield words;
+}
+
+/** The same commands, each with the files its output is redirected to. */
+export function* redirectedInvocations(value: unknown): Generator<{ words: (string | null)[]; writes: string[] }> {
   if (!shellText(value)) return;
   const text = wrappedScript(literalWords(value)) ?? value;
   const token = new RegExp(shellTokens, 'y');
-  let words: (string | null)[] = [], redirect: string | undefined;
+  let words: (string | null)[] = [], writes: string[] = [], redirect: string | undefined;
   const hereDocs: { end: string; stripTabs: boolean }[] = [];
   while (token.lastIndex < text.length) {
     const match = token.exec(text);
@@ -100,8 +105,8 @@ export function* simpleInvocations(value: unknown): Generator<(string | null)[]>
     const { boundary, redirect: operator, word } = match.groups!;
     if (boundary) {
       if (redirect) return;
-      if (words.length) yield words;
-      words = [];
+      if (words.length || writes.length) yield { words, writes };
+      words = []; writes = [];
       if (boundary.endsWith('\n')) {
         for (const { end, stripTabs } of hereDocs) {
           const offset = afterHereDoc(text, token.lastIndex, end, stripTabs);
@@ -123,11 +128,11 @@ export function* simpleInvocations(value: unknown): Generator<(string | null)[]>
       else if (/^\d*<<-?$/.test(redirect)) {
         if (argument === null) return;
         hereDocs.push({ end: argument, stripTabs: redirect.endsWith('-') });
-      }
+      } else if (argument !== null && /^(?:\d*(?:>>?|>\|)|&>>?)$/.test(redirect)) writes.push(argument);
       redirect = undefined;
     }
   }
-  if (words.length && !redirect && !hereDocs.length) yield words;
+  if ((words.length || writes.length) && !redirect && !hereDocs.length) yield { words, writes };
 }
 
 export function commandOf(value: unknown): WorkCommand | null {

@@ -255,6 +255,10 @@ function failure(error: unknown, options: ToastOptions & { about: string; text?:
   return show("error", unknown ? title : options.text ?? title, { ...options, detail: options.detail ?? (detail || undefined) });
 }
 
+/** A way back from what was just done, gone once it is taken. */
+export const offerBack = (id: string, kind: "info" | "success", text: string, label: string, run: () => void) =>
+  notify[kind](text, { id, action: { label, run: () => { notify.dismiss(id); run(); } } });
+
 export const notify = {
   success: (text: ReactNode, options?: ToastOptions) => show("success", text, options),
   info: (text: ReactNode, options?: ToastOptions) => show("info", text, options),

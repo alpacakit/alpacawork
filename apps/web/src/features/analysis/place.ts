@@ -1,11 +1,12 @@
 import {
   ANALYSIS_CHECK_KEY_MAX_LENGTH,
-  ANALYSIS_CHECK_ORDERS as CHECK_ORDERS,
+  ANALYSIS_CHECK_METRICS as CHECK_METRICS,
   ANALYSIS_DIMENSION_AXES as DIMENSION_BYS,
   ANALYSIS_DRILL_SOURCES as DRILL_SOURCES,
   ANALYSIS_DRILL_TABS as DRILL_TABS,
   ANALYSIS_FAILURE_CAUSES as FAILURE_CAUSES,
   ANALYSIS_PERIODS,
+  ANALYSIS_WORK_SIZES,
   analysisDrillAllowsMissingSubject,
   analysisDrillSources,
   addAnalysisDays as addDays,
@@ -29,8 +30,8 @@ export type Group = typeof TASK_GROUPS[number] | typeof USAGE_GROUPS[number];
 export const LIST_SETS = ["passed", "reworked", "stopped", "accepted", "finished", "judged", "waitingForUser", "used"] as const;
 export type ListSet = typeof LIST_SETS[number];
 export type ListValue = AnalysisValue;
-export { CHECK_ORDERS, DIMENSION_BYS, DRILL_SOURCES, DRILL_TABS, FAILURE_CAUSES };
-export type CheckOrder = typeof CHECK_ORDERS[number];
+export { DIMENSION_BYS, DRILL_SOURCES, DRILL_TABS, FAILURE_CAUSES };
+export type CheckMetric = typeof CHECK_METRICS[number];
 export type DimensionBy = typeof DIMENSION_BYS[number];
 export type DrillSource = typeof DRILL_SOURCES[number];
 export type DrillTab = typeof DRILL_TABS[number];
@@ -47,7 +48,7 @@ export type DrilldownSelection = DrillMetric & {
   tab?: DrillTab;
   task?: string | null;
   check?: string | null;
-  metric?: CheckOrder | null;
+  metric?: CheckMetric | null;
   cause?: FailureCause | null;
   model?: string | null;
   effort?: string | null;
@@ -56,7 +57,7 @@ export type DrilldownSelection = DrillMetric & {
 };
 /** The drill-down conditions as the URL holds them: every field present, defaults filled. */
 export type DrillPlace = DrillMetric & {
-  source: DrillSource; tab: DrillTab; task: string | null; check: string | null; metric: CheckOrder | null;
+  source: DrillSource; tab: DrillTab; task: string | null; check: string | null; metric: CheckMetric | null;
   cause: FailureCause | null; model: string | null; effort: string | null; subjectMissing: boolean;
 };
 
@@ -84,10 +85,30 @@ export type CardPeriod = typeof CARD_PERIODS[number];
 export type CardSpan = { length: CardPeriod; end: string | null };
 /** `card`: the share card open over the analysis, and its days. `check`: the check whose detail panel is open. `drill`:
  * the common drill-down panel and its conditions. */
-export type AnalysisPlace = { span: Span; list: ListPlace | null; card: CardSpan | null; check?: string; drill?: DrillPlace };
+export type AnalysisPlace = AnalysisFace & { list: ListPlace | null; card: CardSpan | null; check?: string; drill?: DrillPlace };
+
+/** What the face is read for. The first is where it opens. */
+export const ANALYSIS_TABS = ["trend", "model", "skill", "issue", "change"] as const;
+export type AnalysisTab = typeof ANALYSIS_TABS[number];
+/**
+ * What is held still while one thing is compared: each names the accepted work to count (`analysis compare`). They stay
+ * across the tabs, each tab using those that mean something to it. `reviewers`: the models are compared as reviewers.
+ * `base`: the model the others are told against. `change`: the change of a setting whose results are open.
+ */
+export const COMPARE_FILTERS = ["size", "folder", "check", "model", "skill", "since", "reviewers", "base", "change"] as const;
+export type CompareFilter = typeof COMPARE_FILTERS[number];
+export type CompareFilters = Partial<Record<CompareFilter, string>>;
+/** The face itself, with nothing open over it. */
+export type AnalysisFace = { span: Span; tab?: AnalysisTab; filters?: CompareFilters };
 
 export const DEFAULT_SPAN: Span = { period: "7d" };
 export const analysisHome = (span: Span = DEFAULT_SPAN): AnalysisPlace => ({ span, list: null, card: null });
+/** The face of a place, with some of it changed and every layer closed: the one way a place is made from another. */
+export function analysisFace(place: AnalysisFace, change: Partial<AnalysisFace> = {}): AnalysisPlace {
+  const { span, tab, filters } = { ...place, ...change };
+  const set = Object.fromEntries(COMPARE_FILTERS.flatMap(name => filters?.[name] ? [[name, filters[name]]] : [])) as CompareFilters;
+  return { ...analysisHome(span), ...tab && tab !== ANALYSIS_TABS[0] ? { tab } : {}, ...Object.keys(set).length ? { filters: set } : {} };
+}
 
 /** A day the URL names, when it is one on the calendar (2026-13-18 is not). */
 const isDay = (value: string | undefined): value is string =>
@@ -123,11 +144,26 @@ export function readAnalysis(url: URLSearchParams): AnalysisPlace | null {
   const card = url.get("card");
   const check = validCheck(url.get("check"));
   const drill = readDrill(url);
-  const place: AnalysisPlace = { span: readSpan(url.get("span")), list, card: card === null ? null : readCard(card) };
+  const place: AnalysisPlace = { ...analysisFace({ span: readSpan(url.get("span")),
+    tab: oneOf(ANALYSIS_TABS, url.get("purpose")) ?? undefined, filters: readFilters(url) }),
+    list, card: card === null ? null : readCard(card) };
   if (check) place.check = check;
   if (drill) place.drill = drill;
   return place;
 }
+
+/** The comparison's URL fields (`withSize`, `withCheck`, …); a value the commands would refuse is left out. */
+function readFilters(url: URLSearchParams): CompareFilters {
+  const filters: CompareFilters = {};
+  for (const name of COMPARE_FILTERS) {
+    const value = url.get(filterKey(name));
+    if (value && value.length <= 1024) filters[name] = value;
+  }
+  if (!oneOf(ANALYSIS_WORK_SIZES, filters.size ?? null)) delete filters.size;
+  if (filters.since && !/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(filters.since)) delete filters.since;
+  return filters;
+}
+const filterKey = <T extends CompareFilter>(name: T) => `with${name[0]!.toUpperCase()}${name.slice(1)}` as `with${Capitalize<T>}`;
 
 /** The common drill-down's URL fields (`drill`, `drillTab`, `drillTask`, ...), or null unless the source is valid. */
 function readDrill(url: URLSearchParams): DrillPlace | null {
@@ -136,7 +172,7 @@ function readDrill(url: URLSearchParams): DrillPlace | null {
   const text = (suffix: string) => { const value = url.get(`drill${suffix}`); return value === null || value === "" ? null : value; };
   return normalizeDrill({
     source, tab: oneOf(DRILL_TABS, url.get("drillTab")) ?? "tasks",
-    task: text("Task"), check: text("Check"), metric: oneOf(CHECK_ORDERS, text("Metric")),
+    task: text("Task"), check: text("Check"), metric: oneOf(CHECK_METRICS, text("Metric")),
     cause: oneOf(FAILURE_CAUSES, text("Cause")), model: text("Model"), effort: text("Effort"),
     subjectMissing: url.get("drillSubjectMissing") === "1",
     facet: text("Facet") ?? undefined,
@@ -177,7 +213,9 @@ export function normalizeDrill(selection: DrilldownSelection): DrillPlace {
 
 /** The breakdowns whose whole has a list of its own (every launch that used any of them). */
 const WHOLE_GROUPS = new Set<Group>(["skill", "tool", "mcp"]);
-export const ANALYSIS_KEYS = ["face", "span", "list", "measure", "group", "member", "bin", "model", "effort", "card",
+/** The values that say which face it is; the others say what is open over it. */
+const FACE_KEYS = ["face", "span", "purpose", ...COMPARE_FILTERS.map(name => filterKey(name))] as const;
+export const ANALYSIS_KEYS = [...FACE_KEYS, "list", "measure", "group", "member", "bin", "model", "effort", "card",
   "check", "drill", "drillTab", "drillTask", "drillCheck", "drillMetric", "drillCause", "drillModel", "drillEffort", "drillSubjectMissing", "drillFacet", "drillBy", "drillKey", "drillDays",
   "drillDecisionBy", "drillDecisionCode", "drillDecisionCause", "drillDecisionAspect"] as const;
 /** The URL's values for a place, in one order, the defaults left out. */
@@ -185,6 +223,8 @@ export function analysisValues(place: AnalysisPlace | null): [typeof ANALYSIS_KE
   if (!place) return [];
   const out: [typeof ANALYSIS_KEYS[number], string][] = [["face", "analysis"]];
   if (!sameSpan(place.span, DEFAULT_SPAN)) out.push(["span", spanText(place.span)]);
+  if (place.tab) out.push(["purpose", place.tab]);
+  for (const name of COMPARE_FILTERS) if (place.filters?.[name]) out.push([filterKey(name), place.filters[name]]);
   if (place.list) {
     out.push(["list", place.list.set]);
     if (place.list.value) out.push(["measure", place.list.value]);
@@ -228,12 +268,12 @@ export function analysisSurfaces(place: AnalysisPlace | null): string[] {
   if (place.card) out.push("card");
   return out;
 }
-const surfaceParams = (pairs: [string, string][]) => pairs.filter(([key]) => key !== "face" && key !== "span")
+const surfaceParams = (pairs: [string, string][]) => pairs.filter(([key]) => !(FACE_KEYS as readonly string[]).includes(key))
   .map(pair => pair.join("=")).join("&");
 /** The place with only its `depth` bottom layers open. */
 export function belowLayer(place: AnalysisPlace, depth: number): AnalysisPlace {
   const layers = analysisSurfaces(place).slice(0, Math.max(0, depth)).map(surface => surface.split(":")[0]);
-  const next: AnalysisPlace = { span: place.span,
+  const next: AnalysisPlace = { ...analysisFace(place),
     list: layers.includes("list") ? place.list : null, card: layers.includes("card") ? place.card : null };
   if (layers.includes("drill") && place.drill) next.drill = place.drill;
   if (layers.includes("check") && place.check) next.check = place.check;

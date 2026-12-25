@@ -1,11 +1,11 @@
 ---
 name: what-just-happened
-description: Fetch for yourself what the user's screen looked like and how fast it was shortly before they sent an instruction, then find what to improve and fix it. Use when the user points at something they just saw or did ("that was slow just now", "it jumped when I scrolled", "fix what I just ran into") without attaching a screenshot or steps. It lines up the backclip recording of their Mac (any app, about the last hour) with what alpacawork recorded about its own screen, phones included, and its server. Skip it when the instruction already contains everything needed.
+description: Fetch for yourself what the user's screen looked like and how fast it was shortly before they wrote an instruction, then find what to improve and fix it. Use when the user points at something they just saw or did ("that was slow just now", "it jumped when I scrolled", "fix what I just ran into") without attaching a screenshot or steps. It lines up the backclip recording of their Mac (any app, about the last hour) with what alpacawork recorded about its own screen, phones included, and its server. Skip it when the instruction already contains everything needed.
 ---
 
 # what-just-happened
 
-The user operates, notices something, and only then types. Look at the minutes before the instruction arrived instead of asking them to describe or repeat it.
+The user operates, notices something, and only then types. Look at the minutes before they began to write instead of asking them to describe or repeat it.
 
 | Source | Shows | Kept |
 |---|---|---|
@@ -22,20 +22,24 @@ The user operates, notices something, and only then types. Look at the minutes b
 
 Both disappear while you work, so save them before reading code or planning.
 
-1. **Take the time from the request.** It says "the records as of `<time>`, when the request was accepted". That is a little after the user pressed send, and the event is before they began to type. With no such line, use the time of the request in the task's records.
+1. **Take the times the user began writing and sent it.** The request, or the answer it carries, says "The user began writing at `<time>` and sent it at `<time>`". Three cases differ:
+   - More than an hour apart: they came back to words left earlier, and may mean what they saw before either time. Do steps 3 and 4 once for each, in its own folder, with `T` and `SENT` both set to that time. Start with the earlier one, whose records disappear first.
+   - Only the time it was sent: use it for both.
+   - Neither: use for both the time in "the records as of `<time>`, when the request was accepted", or without that line the time of the request in the task's records.
 2. **Make a private folder** outside the task folder and any repository. The stills show everything that was on the screen. Repeat these lines in every shell call that uses them.
 
    ```sh
-   T=2026-11-24T09:05:00Z                # the time from the request
+   T=2026-11-24T09:05:00Z                # when they began writing
+   SENT=2026-11-24T09:06:30Z             # when they sent it
    S=<this skill's folder>/scripts
    D=~/.cache/what-just-happened/<task ID>; mkdir -p "$D" && chmod 700 "$D"
-   at() { node -p 'new Date(Date.parse(process.argv[1]) + process.argv[2] * 1000).toISOString()' "$T" "$1"; }   # seconds from T
+   at() { node -p 'new Date(Date.parse(process.argv[1]) + process.argv[2] * 1000).toISOString()' "${2:-$T}" "$1"; }   # seconds from T, or from the time given second
    ```
 
-3. **Save the performance record** of the 30 minutes before, and print it as one line per sample:
+3. **Save the performance record** from 30 minutes before until they sent it, and print it as one line per sample:
 
    ```sh
-   alpacawork host measurements --from "$(at -1800)" --to "$(at 60)" > "$D/measurements.json"
+   alpacawork host measurements --from "$(at -1800)" --to "$(at 60 "$SENT")" > "$D/measurements.json"
    node "$S/timeline.mjs" "$D/measurements.json"
    ```
 
@@ -53,7 +57,7 @@ On the user's Mac, only read: they are using it. Do not pause or resume the reco
 
 ## 2. Find the moment
 
-- Compare the stills with the words of the instruction. If they do not match, go back 5 minutes at a time, each into its own folder: a long instruction takes minutes to type, and it can wait before it is accepted.
+- Compare the stills with the words of the instruction. If they do not match, look between the time they began and the time they sent it: they may have gone back to the screen while writing. Then go back 5 minutes at a time from the beginning. Save each stretch into its own folder.
 - Match the two sources by time. `did` gives the time of each operation. The two clocks can differ a little, and stills are seconds apart, so look at the ones on both sides.
 - Several screens can be open. `page` tells them apart: choose the one whose operations match the stills. A narrow one (`width` about 400) is a phone, which has no recording.
 - Write down what the user did, what they saw and when. State what you could not see instead of filling it in.

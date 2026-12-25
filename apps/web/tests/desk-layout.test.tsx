@@ -111,7 +111,7 @@ test("switching tasks returns an item slot to its face when its source is in ano
 
 test("a shared tab is open for every task or for none, where and as it was for the task before", () => {
   const layout = defaultLayout();
-  const changes = { kind: "app-changes", all: true } as const;
+  const changes = { kind: "app-changes" } as const;
   const open = (tabs: typeof emptyTabs, ref: Parameters<typeof openTab>[2], at: "center.top" | "right.top", now: number) =>
     openTab(layout, tabs, ref, { at, rightVisible: true, now }).tabs;
   const ids = (tabs: typeof emptyTabs, at: "center.top" | "right.top") => tabsAt(layout, tabs, at).map(tab => tab.id);
@@ -133,13 +133,20 @@ test("shared tabs do not use up the places kept for opened items", () => {
   expect(tabsAt(layout, tabs, "right.top")).toHaveLength(6);
 });
 
-test("an unused split disappears while Overview kept below leaves the slot above for opened items", () => {
+test("an unused split disappears", () => {
   const layout = { ...defaultLayout(), split: { center: null, right: 0.5 } };
   expect(trimSplits(layout, {}).split.right).toBeNull();
+});
+
+test("opening never splits a column, even when Overview was left in its lower half", () => {
+  const layout = { ...defaultLayout(), split: { center: null, right: 0.5 } };
   const below = { ...layout, home: { ...layout.home, overview: "right.bottom" as const } };
-  expect(trimSplits(below, {}).split.right).toBe(0.5);
-  for (const from of ["center.top", "right.bottom"] as const) {
-    expect(placeFor(below, emptyTabs, file, { from, rightVisible: true })).toBe("right.top");
+  for (const ref of [deliverable, file, { kind: "checklist", itemId: "C1" } as const]) {
+    for (const [from, at] of [["right.bottom", "center.top"], ["center.top", "right.bottom"]] as const) {
+      const opened = openTab(below, emptyTabs, ref, { from, rightVisible: true, now: 1 });
+      expect(opened.at).toBe(at);
+      expect(visibleSlots(opened.layout, opened.tabs, true)).toEqual(["center.top", "right.bottom"]);
+    }
   }
 });
 

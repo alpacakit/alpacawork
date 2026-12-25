@@ -1,6 +1,6 @@
 import { exclusionText } from "@/domain/model-exclusion";
-import { GLOBAL_POLICY, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema } from "@alpacawork/contract";
-import type { ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryRestorePlan, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
+import { GLOBAL_POLICY, modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema } from "@alpacawork/contract";
+import type { ChangeGroup, ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryRestorePlan, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
 import { automationBundleSchema } from "@alpacawork/contract/automation-program";
 import { i18n } from "@alpacawork/i18n";
 import type { TFunction } from "i18next";
@@ -10,28 +10,21 @@ import { formatCalendarDate, formatClock } from "@/domain/time";
 import { factsSchema } from "@/features/automations/shape";
 import { limitItems, whenNotes, whenText } from "@/features/automations/words";
 import { buildFilesPatch, type FilesPatchSummary } from "@/features/reader/diff/text-diff";
-import { isPullRequest, type HistoryLine } from "./grouping";
+import { followsFiles, gitForm, type HistoryLine } from "./grouping";
 import { localDayKey } from "./place";
 
-export function kindIcon(kind: ChangeHistoryKind): IconName {
-  switch (kind) {
-    case "check":
-      return "checks";
-    case "automation":
-      return "play";
-    case "automation-approval":
-      return "settings";
-    case "policy":
-      return "settings";
-    case "model-rule":
-      return "agent";
-    case "git":
-      return "code";
-  }
-}
+export const KIND_ICON: Record<ChangeHistoryKind, IconName> = {
+  check: "checks", automation: "play", "automation-approval": "lock", policy: "compass", "model-rule": "agent",
+  skill: "book", file: "file", git: "changes",
+};
+/** The ink a kind's mark takes. Files and Git, which are not settings, keep the second ink. */
+export const KIND_INK: Record<ChangeHistoryKind, string> = {
+  check: "text-kind-check", automation: "text-auto", "automation-approval": "text-auto", policy: "text-kind-policy",
+  "model-rule": "text-kind-model", skill: "text-muted", file: "text-muted", git: "text-muted",
+};
 
 export function targetOpenIcon(kind: ChangeHistoryKind): IconName {
-  return kind === "git" ? "file" : kindIcon(kind);
+  return kind === "git" ? "file" : KIND_ICON[kind];
 }
 
 export function kindLabel(t: TFunction<"changes">, kind: ChangeHistoryKind): string {
@@ -64,7 +57,12 @@ export function historyEntryTitle(
   projects: ReadonlyMap<string, string>,
 ): string {
   if (entry.target.kind === "git") return entry.taskTitle ?? entry.title;
-  if (entry.target.kind === "policy" && entry.target.id === GLOBAL_POLICY) return t("panels:settings.policy.global");
+  if (entry.target.kind === "policy") return entry.target.id === GLOBAL_POLICY ? t("panels:settings.policy.global") : t("line.policyOf", { name: entry.title });
+  if (entry.target.kind === "model-rule") {
+    const key = modelRuleKeySchema.parse(JSON.parse(entry.target.id));
+    if (key.kind === "row") return entry.title;
+    return t("line.modelOf", { name: key.work !== null ? entry.title : t(key.coordinator ? "panels:models.coordinator" : "panels:models.default") });
+  }
   if (entry.target.kind === "automation-approval") {
     if (entry.target.id === "global" || entry.project === null) return t("scope.global");
     return projects.get(entry.project) ?? entry.title;
@@ -74,9 +72,10 @@ export function historyEntryTitle(
 
 /** What a task changed in Git: a lone pull request by its name, the rest by their number, as a bare SHA says nothing here. */
 function gitRefsLabel(t: TFunction<"changes">, refs: readonly HistoryEntry[]): string {
-  const pulls = refs.filter(isPullRequest);
-  const commits = refs.filter((ref) => !isPullRequest(ref));
+  const pulls = refs.filter((ref) => gitForm(ref) === "pull");
+  const commits = refs.filter((ref) => gitForm(ref) === "commit");
   return [
+    refs.some((ref) => gitForm(ref) === "uncommitted") && t("action.uncommitted"),
     pulls.length > 1 ? t("git.pulls", { count: pulls.length }) : pulls[0]?.title,
     commits.length > 0 && t("git.commits", { count: commits.length }),
   ].filter(Boolean).join(" · ");
@@ -87,18 +86,44 @@ export function refsBesideTitle({ entry, refs }: Pick<HistoryLine, "entry" | "re
   return entry.taskTitle ? refs : refs.slice(1);
 }
 
-/** What a Git line says beside its title. */
-export function gitLineMeta(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs">): string {
-  return gitRefsLabel(t, refsBesideTitle(line)) || kindLabel(t, "git");
+/** What stands beside a line's mark and title: what of the thing changed, and whether it came or went. */
+export type LineEffect = { text: string; tone: "added" | "removed" | "changed" };
+
+/** How many files a line is about; null where its references may repeat one. */
+function lineFiles({ entries, refs }: Pick<HistoryLine, "entries" | "refs">): number | null {
+  const said = refs.length === 1 ? refs : entries.filter(followsFiles);
+  return said.length === 0 || said.some((entry) => entry.files === null) ? null : said.reduce((sum, entry) => sum + entry.files!, 0);
 }
 
-/** A change in one line without its title: what kind of thing was changed, by its ID where people know it by one, and how. */
-export function historyEntrySummary(entry: Pick<HistoryEntry, "target" | "action">, t: TFunction<"changes">): string {
-  const values = { action: actionLabel(t, entry.action), target: kindLabel(t, entry.target.kind) };
-  return /^[KAP]\d+$/.test(entry.target.id)
-    ? t("entryLine", { ...values, target: `${values.target} ${entry.target.id}` })
-    : t("entryLineKindOnly", values);
+export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs" | "entries">): LineEffect {
+  const { entry, entries } = line, files = lineFiles(line);
+  if (entry.target.kind === "git") {
+    const text = [gitRefsLabel(t, refsBesideTitle(line)), files !== null && t("live.files", { count: files })].filter(Boolean).join(" · ");
+    return { text, tone: "changed" };
+  }
+  // What a line's day came to: gone at its end, else new if it began that day.
+  if (entry.action === "removed") return { text: t("line.removed"), tone: "removed" };
+  if (entries.some(({ action }) => action === "created")) return { text: t("line.added"), tone: "added" };
+  if (entry.action !== "updated") return { text: actionLabel(t, entry.action), tone: "changed" };
+  const fields = [...new Set(entries.flatMap(({ check }) => check?.fields ?? []))];
+  if (fields.length > 0) return { text: t("line.fieldChanged", { field: fields.length === 1 ? fieldLabel(t, fields[0]!) : t("line.conditions") }), tone: "changed" };
+  return { text: files !== null && files > 1 ? t("live.files", { count: files }) : t("line.changed"), tone: "changed" };
 }
+
+/** The word beside a line's mark: the folder a check is in, else the kind of thing it is. */
+export function lineKindName(t: TFunction<"changes">, entry: Pick<HistoryEntry, "target" | "action" | "check">): string {
+  if (entry.target.kind === "git") return t(gitForm(entry) === "pull" ? "line.pull" : "line.commit");
+  return entry.check?.folder ?? t(entry.target.kind === "model-rule" ? "line.model" : `kind.${entry.target.kind}`);
+}
+
+export const reasonText = (t: TFunction<"changes">, { source, text }: { source: "user" | "system"; text: string }): string =>
+  source === "system" ? t(`detail.systemReasons.${text}`, { defaultValue: t("detail.systemReason") }) : text;
+
+export const groupName = (t: TFunction<"changes">, group: Pick<ChangeGroup, "name"> | undefined): string =>
+  group?.name ?? t("group.builtin");
+/** What a group's tab and its Overview card are called. */
+export const groupTitle = (t: TFunction<"changes">, group: Pick<ChangeGroup, "name"> | undefined): string =>
+  t("group.title", { name: groupName(t, group) });
 
 export function actionLabel(t: TFunction<"changes">, action: HistoryEntry["action"]): string {
   return t(`action.${action}`);
@@ -253,6 +278,7 @@ export function resolveDiffValue(
 
 export function formatActor(actor: string | null, t: TFunction<"changes">): string {
   if (!actor) return t("actor.unknown");
+  if (actor === "deploy") return t("actor.deploy");
   if (actor === "user" || actor === "human") return t("actor.user");
   if (actor === "system") return t("actor.system");
   if (actor === "run" || actor === "coordinator" || actor === "automation") return t(`actor.${actor}`);

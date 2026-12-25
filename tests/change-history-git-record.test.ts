@@ -212,8 +212,8 @@ test('Run Git history records observed occurrences once from Runs, independent o
   // A way into a task's changes counts them as one line a task and day of the reader's calendar, and each commit and
   // pull request once. The commit is a day earlier in UTC than the pull request, and the same day in Tokyo.
   const summary = (timeZone: string) => store.read(db => summarizeChangeHistory(db, { taskTree: task.id, timeZone }));
-  assert.deepEqual(summary('UTC'), { lines: 2, git: 2, latest: [] });
-  assert.deepEqual(summary('Asia/Tokyo'), { lines: 1, git: 2, latest: [] });
+  assert.deepEqual(summary('UTC'), { lines: 2, settings: 0, git: 2, latest: [] });
+  assert.deepEqual(summary('Asia/Tokyo'), { lines: 1, settings: 0, git: 2, latest: [] });
   const details = entries.map(entry => store.read(db => readChangeHistory(db, entry.seq, () => true)));
   const commit = details.find(detail => detail.git?.type === 'commit')!;
   assert.equal(commit.entry.at, Date.parse('2026-12-18T23:00:00.000Z'));

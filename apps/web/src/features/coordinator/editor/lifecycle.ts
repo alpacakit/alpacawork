@@ -39,20 +39,36 @@ const written = (values: Values) => values.phase !== 'prepared';
 /** Anything of the person's in the input, files included: what a whole other draft may not take the place of. */
 export const composing = (values: Values) => written(values) || hasFiles(values);
 /** The person's words with nothing left in them: no words, label or answer. Spaces, line breaks and files are nothing. */
-export const emptied = (values: Values) => written(values)
-  && inlines(draftDocument(values)).every(node => node.type === 'hardBreak' || node.type === 'text' && !node.text.trim());
+export const emptied = (values: Values) => written(values) && blank(draftDocument(values));
+const blank = (doc: Document) => inlines(doc).every(node => node.type === 'hardBreak' || node.type === 'text' && !node.text.trim());
+/** Something of the person's is still in it, files included. `doc`: its document, when already read. */
+const held = (values: Values, doc?: Document) => hasFiles(values) || written(values) && !blank(doc ?? draftDocument(values));
+/** A pause this long ends a stretch of writing: what the person did since is what they write about next. */
+const WRITING_PAUSE_MS = 5 * 60_000;
+/**
+ * The person's change from `before` to `after`, dated. `beganAt`, when they began to write, goes with the message:
+ * whoever works on it looks at the screen from just before then. It is their first change to an input with nothing of
+ * theirs in it, or their first after a pause, so words left from earlier do not date the message. `wroteAt` is their
+ * last change. `at` is when they acted, before `after` for spoken words. Only their changes come here, never focus or
+ * what the screen puts in; the times count only while the draft is `composing`. `theirs`: whether `before` held
+ * anything of theirs, when already known.
+ */
+export function wrote(before: Values, after: Values, at = Date.now(), theirs?: boolean): Values {
+  const goesOn = before.beganAt && at - Date.parse(before.wroteAt!) < WRITING_PAUSE_MS && (theirs ?? held(before));
+  return { ...after, beganAt: goesOn ? before.beganAt! : new Date(at).toISOString(), wroteAt: new Date().toISOString() };
+}
 /** The person has changed it: written in, `composing`. A transform that changes nothing changes no phase. */
-export function edited(values: Values, transform: (current: Document) => Document): { values: Values; document: Document } | null {
+export function edited(values: Values, transform: (current: Document) => Document, at?: number): { values: Values; document: Document } | null {
   const current = draftDocument(values);
   // Capture before calling: a transform may edit the document in place.
-  const before = JSON.stringify(current);
+  const before = JSON.stringify(current), theirs = held(values, current);
   const next = transform(current);
   const doc = JSON.stringify(next);
   if (before === doc) return null;
   const { readerDraftTask, readerDraftTurn, ...rest } = values;
   // A recovered answer's binding ends when its Task leaves the edited document.
   const bound = readerDraftTask && taskReferencesIn(next, []).has(readerDraftTask) ? values : rest;
-  return { values: { ...bound, phase: 'composing', doc }, document: next };
+  return { values: wrote(values, { ...bound, phase: 'composing', doc }, at, theirs), document: next };
 }
 /**
  * What the screen shows now (`panel` over `project`; null where a layer shows nothing, and a project not known yet

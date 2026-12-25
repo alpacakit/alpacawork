@@ -82,6 +82,8 @@ export const coordinatorMessageSchema = z.object({
   answers: coordinatorAnswersSchema.optional(),
   /** The failed message this one sends again: it stands in that message's place, which the conversation no longer shows. */
   retryOf: z.string().min(1).max(256).optional(),
+  /** When the person began to write it, by their device's clock; absent when nothing was written (a press). */
+  beganAt: z.iso.datetime().optional(),
 }).strict().refine(runNeedsAutomation, RUN_NEEDS_AUTOMATION);
 export type CoordinatorMessage = z.infer<typeof coordinatorMessageSchema>;
 /**
@@ -97,18 +99,20 @@ export const coordinatorMessageInputSchema = z.object({
   answers: coordinatorAnswersInputSchema.optional(),
   replyTo: z.string().min(1).max(256).nullable().optional(),
   retryOf: coordinatorMessageSchema.shape.retryOf,
+  beganAt: coordinatorMessageSchema.shape.beganAt,
 }).strict().refine(input => input.text.trim() !== '' || input.attachments.length > 0,
   { message: 'A message needs words or a file', path: ['text'] }).refine(runNeedsAutomation, RUN_NEEDS_AUTOMATION);
 export type CoordinatorMessageInput = z.input<typeof coordinatorMessageInputSchema>;
 
 /** Admission treats invoked skills as a set; attachments and answers keep their order. */
-export function coordinatorMessageContent(input: Pick<CoordinatorMessage, 'skills' | 'attachments' | 'answers' | 'retryOf' | 'automation' | 'automationRun'>
+export function coordinatorMessageContent(input: Pick<CoordinatorMessage, 'skills' | 'attachments' | 'answers' | 'retryOf' | 'automation' | 'automationRun' | 'beganAt'>
   & { intent?: CoordinatorMessage['intent'] }): CoordinatorMessage {
   return { context: null, attachments: input.attachments,
     intent: input.intent ?? null, ...(input.skills?.length ? { skills: [...new Set(input.skills)].sort() } : {}),
     ...(input.answers === undefined ? {} : { answers: input.answers }), ...(input.retryOf === undefined ? {} : { retryOf: input.retryOf }),
     ...(input.automation === undefined ? {} : { automation: input.automation }),
-    ...(input.automationRun === undefined ? {} : { automationRun: input.automationRun }) };
+    ...(input.automationRun === undefined ? {} : { automationRun: input.automationRun }),
+    ...(input.beganAt === undefined ? {} : { beganAt: input.beganAt }) };
 }
 
 /** Both serve and the outbox hash the same admitted input, scoped to its conversation and message ID. */

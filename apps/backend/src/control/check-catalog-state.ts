@@ -53,13 +53,12 @@ export const catalogScopesOf = (db: DatabaseSync, { ids, global }: Projects): Sc
 export const catalogRevision = (db: DatabaseSync, scope: Scope) => Number(db.prepare(
   'SELECT max(seq) AS revision FROM check_catalog_events WHERE project_task_id IS ?').get(scope.uuid)?.revision ?? 0);
 
-export function catalogState(db: DatabaseSync, scopes: readonly Scope[], check?: string, throughSeq?: number) {
+export function catalogState(db: DatabaseSync, scopes: readonly Scope[], check?: string) {
   const rows = db.prepare(`SELECT e.seq,e.project_task_id,e.entry,e.kind,e.definition FROM check_catalog_events e
     WHERE (e.project_task_id IN (SELECT value FROM json_each(?)) OR (e.project_task_id IS NULL AND ?))
-    ${check === undefined ? '' : 'AND e.entry=?'}
-    ${throughSeq === undefined ? '' : 'AND e.seq<=?'} ORDER BY e.seq`).iterate(
+    ${check === undefined ? '' : 'AND e.entry=?'} ORDER BY e.seq`).iterate(
     JSON.stringify(scopes.map(scope => scope.uuid)), Number(scopes.some(scope => scope.id === null)),
-    ...(check === undefined ? [] : [check]), ...(throughSeq === undefined ? [] : [throughSeq]));
+    ...(check === undefined ? [] : [check]));
   const byScope = new Map(scopes.map(scope => [scope.uuid, scope]));
   return foldCatalogEvents(rows, byScope);
 }
@@ -111,20 +110,6 @@ function foldCatalogEvents(rows: Iterable<CatalogRow>, byScope: ReadonlyMap<stri
   return { folders, entries };
 }
 
-/** A registration keeps the same project for all of its events, including its first and restored events. */
-export function checkOwner(db: DatabaseSync, entry: string): Scope | undefined {
-  const row = db.prepare(`SELECT e.project_task_id,p.external_id,p.title FROM check_catalog_events e
-    LEFT JOIN tasks p ON p.id=e.project_task_id WHERE e.entry=? ORDER BY e.seq LIMIT 1`).get(entry);
-  if (!row) return undefined;
-  if (row.project_task_id === null) return globalScope;
-  if (row.external_id === null) return undefined;
-  return { uuid: String(row.project_task_id), id: String(row.external_id), name: String(row.title) };
-}
-
-function registrationAt(db: DatabaseSync, scope: Scope, entry: string, throughSeq: number): Entry | undefined {
-  return catalogState(db, [scope], entry, throughSeq).entries.get(entry);
-}
-
 /** Read each selected registration at its own boundary, using the catalog event named by the timeline as its owner. */
 export function checkSnapshotsAt(db: DatabaseSync, versions: readonly { entry: string; anchor: number; through: number | null }[])
   : Map<string, { scope: Scope; snapshot: CheckSnapshot }> {
@@ -158,12 +143,47 @@ export function checkSnapshotsAt(db: DatabaseSync, versions: readonly { entry: s
   return result;
 }
 
-/** A check's visible fields at an event boundary, including changes to any linked global definition. */
-export function checkFieldsAt(db: DatabaseSync, scope: Scope, entry: string, seq: number): CheckFields | null {
-  const state = registrationAt(db, scope, entry, seq);
-  if (!state) return null;
-  const global = state.link && registrationAt(db, globalScope, state.link.global, seq);
-  return registeredCheck(state, global, state.revision) ?? null;
+/**
+ * The visible fields of these checks at an event boundary, up to the last one named for each, including changes to a
+ * linked global definition. However many are asked for, their events are read once, and those of the global checks they
+ * follow once; what was changed after the boundaries is not read.
+ */
+export function checkFieldsReader(db: DatabaseSync, versions: Iterable<{ check: string; throughSeq: number }>)
+  : (check: string, throughSeq: number) => CheckFields | null {
+  const read = db.prepare(`WITH requested AS MATERIALIZED (SELECT value ->> 0 AS entry, value ->> 1 AS boundary FROM json_each(?))
+    SELECT e.seq,e.project_task_id,e.entry,e.kind,e.definition,t.external_id,t.title
+    FROM requested CROSS JOIN check_catalog_events e INDEXED BY check_catalog_entry ON e.entry=requested.entry AND e.seq<=requested.boundary
+    LEFT JOIN tasks t ON t.id=e.project_task_id WHERE e.kind<>'folder' ORDER BY e.seq`);
+  const events = new Map<string, { seq: number; scope: Scope; event: CatalogEvent }[]>(), boundaries = new Map<string, number>();
+  const load = (asked: Iterable<{ check: string; throughSeq: number }>) => {
+    const further = new Map<string, number>();
+    for (const { check, throughSeq } of asked) if (throughSeq > (further.get(check) ?? boundaries.get(check) ?? -1)) further.set(check, throughSeq);
+    for (const [check, throughSeq] of further) { events.set(check, []); boundaries.set(check, throughSeq); }
+    for (const row of read.all(JSON.stringify([...further]))) events.get(String(row.entry))!.push({
+      seq: Number(row.seq),
+      scope: row.project_task_id === null ? globalScope : { uuid: String(row.project_task_id), id: String(row.external_id), name: String(row.title) },
+      event: { kind: row.kind, detail: row.definition === null ? null : JSON.parse(String(row.definition)) } as CatalogEvent,
+    });
+  };
+  load(versions);
+  load([...events].flatMap(([check, own]) => own.flatMap(({ event }) => {
+    const link = event.kind === 'followed' ? event.detail : event.kind === 'restored' ? event.detail.link : undefined;
+    return link ? [{ check: link.global, throughSeq: boundaries.get(check)! }] : [];
+  })));
+  const stateAt = (id: string, throughSeq: number): Entry | undefined => {
+    let entry: Entry | undefined;
+    for (const { seq, scope, event } of events.get(id)!) {
+      if (seq > throughSeq) break;
+      entry ??= { id, scope, revision: seq };
+      applyCatalogEvent(entry, seq, event);
+    }
+    return entry;
+  };
+  return (check, throughSeq) => {
+    const state = stateAt(check, throughSeq);
+    if (!state) return null;
+    return registeredCheck(state, state.link && stateAt(state.link.global, throughSeq), state.revision) ?? null;
+  };
 }
 
 export function visibleFolders(scopes: readonly Scope[], folders: ReturnType<typeof catalogState>['folders']) {

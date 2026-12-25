@@ -112,7 +112,7 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
       <Compare kind="hours" value={totalTime} previous={acceptedBefore ? analysisTimeMs(acceptedBefore.time) : null} length={length} />
       <DetailTrend {...chart} title={t("details.timeBreakdown")} series={timeSeries} kind="hours" list={listCondition("accepted", "lead")}
         lines={[{ name: t("details.leadMedian"), base, values: points.map(point => point.accepted.leadMedianMs),
-          summary: accepted.leadMedianMs === null ? "—" : format("hours", accepted.leadMedianMs) }]} />
+          summary: accepted.leadMedianMs === null ? "—" : format("hours", accepted.leadMedianMs), format: value => format("hours", value) }]} />
       <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
         <Figure label={t("time.review")} value={format("hours", time.review)} />
         <Figure label={t("time.answer")} value={format("hours", time.answer)} />

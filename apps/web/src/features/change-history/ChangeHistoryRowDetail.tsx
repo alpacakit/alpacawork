@@ -11,31 +11,84 @@ import { useProjects } from "@/data/queries";
 import { automationRunAddress, checkCatalogAddress, deliverableAddress } from "@/domain/viewer-target";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
-import { useChangeHistoryDetail, useProjectNames } from "./data";
+import { useChangeHistoryDetails, useProjectNames, useReadWhileShown } from "./data";
+import { ChangeTimes, EntryFiles } from "./EntryFiles";
 import { FieldDiffList } from "./FieldDiffList";
 import {
   actionLabel,
   formatActor,
   formatEntryClock,
   formatVersionNumber,
+  reasonText,
   gitStatusLabel,
   modelRuleTargetLabel,
   targetOpenIcon,
 } from "./format";
-import { gitRefKey, linesAcrossDays, type HistoryLine } from "./grouping";
-import { GitRefName, LineTimelineRow } from "./TimelineRow";
+import { changesTogether, gitRefKey, linesAcrossDays, type HistoryLine } from "./grouping";
+import { GitRefName, LineRow } from "./LineRow";
 
-/** The open row's content starts where the row's title does (on a phone, where the row's words do). */
-const BODY = "pt-1 pb-4 ps-6 narrow:ps-0";
-
-/** One line of the open row's name and value table. */
+/** One line of the opened change's name and value table. */
 type Fact = { name: string; value: ReactNode } & Record<`data-${string}`, string | boolean | undefined>;
 
 const GITHUB_URL = /^https?:\/\/(www\.)?github\.com\//i;
 
+/** Whether the day's changes show as one, and how to choose so. */
+type DayView = { on: boolean; choose: (on: boolean) => void };
+
+/** The entries one line stands for, the shown one pressed. */
+function LineMembers({ entry, members, day, onSelectEntry }: {
+  entry: HistoryEntry;
+  members: readonly HistoryEntry[];
+  day?: DayView;
+  onSelectEntry: (seq: number) => void;
+}) {
+  const { t } = useTranslation("changes");
+  const git = entry.target.kind === "git";
+  const options = day ? [...members].reverse() : members;
+  return (
+    <span data-change-git-refs={git || undefined} role="group" aria-label={t(git ? "detail.gitRefs" : "detail.updates")} className="flex flex-wrap gap-1.5 narrow:gap-y-3">
+      {day && <Button type="button" variant="outline" size="note" aria-pressed={day.on} data-change-day-option onClick={() => day.choose(true)}>
+        {t("detail.day")}
+      </Button>}
+      {options.map((member) => (
+        <Button
+          key={member.seq}
+          type="button"
+          variant="outline"
+          size="note"
+          aria-pressed={!day?.on && member.seq === entry.seq || git && gitRefKey(member) === gitRefKey(entry)}
+          data-change-git-ref-option={member.seq}
+          onClick={() => { day?.choose(false); onSelectEntry(member.seq); }}
+        >
+          {git ? <GitRefName entry={member} /> : `${formatEntryClock(member.at)} ${actionLabel(t, member.action)}`}
+        </Button>
+      ))}
+    </span>
+  );
+}
+
+/** What a row that follows files opens onto: who changed them and when, and the files, rewritten as they change on. */
+export function FollowedRowDetail({ entry, members, group, onSelectEntry }: {
+  entry: HistoryEntry;
+  members: readonly HistoryEntry[];
+  group: number | undefined;
+  onSelectEntry: (seq: number) => void;
+}) {
+  const { kind, id } = entry.target;
+  return (
+    <div data-change-detail={entry.seq} className="flex flex-col gap-4 text-sm text-ink">
+      {(kind === "skill" || kind === "file") && <p data-change-place className="m-0 text-xs text-muted [overflow-wrap:anywhere]">{id}</p>}
+      {members.length > 1 && <LineMembers entry={entry} members={members} onSelectEntry={onSelectEntry} />}
+      <EntryFiles key={entry.seq} entry={entry} group={group} times />
+    </div>
+  );
+}
+
 export function ChangeHistoryRowDetail({
   entry,
-  refs,
+  members,
+  day,
+  group,
   relatedEntries,
   onSelectEntry,
   onRequestRestore,
@@ -44,8 +97,12 @@ export function ChangeHistoryRowDetail({
   shownAutomation,
 }: {
   entry: HistoryEntry;
-  /** The pull requests and commits of a Git line, the shown one among them. */
-  refs: readonly HistoryEntry[];
+  /** The entries its line stands for, the shown one among them: a Git line's references, or a day's changes to one setting. */
+  members: readonly HistoryEntry[];
+  /** Given where the line is a day's changes to one setting. */
+  day?: DayView;
+  /** The group it is seen through. */
+  group?: number;
   relatedEntries: readonly HistoryEntry[];
   onSelectEntry: (seq: number) => void;
   onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => void;
@@ -57,14 +114,17 @@ export function ChangeHistoryRowDetail({
   shownAutomation?: string;
 }) {
   const { t } = useTranslation("changes");
-  const detailQuery = useChangeHistoryDetail(entry.seq, true);
+  const whole = day?.on ?? false;
+  const shown = whole ? [...members].reverse() : [entry];
+  const detailQuery = useChangeHistoryDetails(shown.map(({ seq }) => seq));
+  useReadWhileShown(detailQuery.data?.map((each) => each.entry.unread));
   const projects = useProjects();
   const projectNames = useProjectNames();
   const activeProject = useViewStore((state) => state.project);
 
   if (detailQuery.isError) {
     return (
-      <div data-change-detail={entry.seq} className={BODY}>
+      <div data-change-detail={entry.seq}>
         <ReadFailure what={t("detail.failed")} error={detailQuery.error} retry={() => void detailQuery.refetch()} />
       </div>
     );
@@ -72,13 +132,13 @@ export function ChangeHistoryRowDetail({
 
   if (detailQuery.isPending || !detailQuery.data) {
     return (
-      <div data-change-detail-loading={entry.seq} className={BODY}>
+      <div data-change-detail-loading={entry.seq}>
         <RegionSkeleton shape="rows" />
       </div>
     );
   }
 
-  const detail = detailQuery.data;
+  const details = detailQuery.data, detail = details.at(-1)!;
   // While the next reference is read the last one still shows, and must not be opened in its place.
   const switching = detailQuery.isPlaceholderData;
   const git = detail.git;
@@ -120,7 +180,8 @@ export function ChangeHistoryRowDetail({
     }
   };
 
-  const canRestorePoint = detail.canRestorePoint && !scoped;
+  // One change is undone at a time, so the day's together offer nothing to undo.
+  const canUndo = detail.canUndo && !whole, canRestorePoint = detail.canRestorePoint && !scoped && !whole;
   const canOpenTarget =
     (entry.target.kind === "check" && Boolean(projectForCheck) && !isFolderEntry) ||
     (entry.target.kind === "automation" && entry.target.id !== shownAutomation) ||
@@ -143,57 +204,22 @@ export function ChangeHistoryRowDetail({
             : t("detail.openDeliverable");
 
   const reason = detail.reason;
+  const reasons = [...new Set(details.flatMap(({ reason }) => reason?.status === "recorded" ? [reasonText(t, reason)] : []))];
   const sameOperation = (detail.relatedEntries ?? []).filter((related) => related.seq !== entry.seq);
   const sameOperationSeqs = new Set(sameOperation.map((related) => related.seq));
   const taskRelated = linesAcrossDays(relatedEntries.filter((related) => !sameOperationSeqs.has(related.seq)));
   // A new check's wording is the title the row already shows.
-  const changes = detail.changes.filter((change) => change.before !== null || change.after !== entry.title);
+  const changes = changesTogether(details).filter((change) => change.before !== null || change.after !== entry.title);
 
-  // The reason comes first; a fact the entry does not have gets no line. Git entries carry no reason.
+  // A fact the entry does not have gets no line.
   const facts: Fact[] = [];
-  if (entry.target.kind !== "git") {
+  if (members.length > 1) {
+    // What else the line stands for that day; a press shows that one here, in place.
     facts.push({
-      name: t("detail.reason"),
-      "data-change-reason": reason?.status ?? "missing",
-      "data-change-detail-reason": true,
-      value: reason?.status === "recorded" ? (
-        <span data-change-reason-text className="whitespace-pre-wrap">
-          {reason.source === "system"
-            ? t(`detail.systemReasons.${reason.text}`, { defaultValue: t("detail.systemReason") })
-            : reason.text}
-        </span>
-      ) : reason?.status === "restricted" ? (
-        <span data-change-reason-restricted className="flex items-start gap-1.5 text-muted">
-          <Icon name="lock" className="mt-0.5 size-3.5" />
-          <span>{t("detail.reasonRestricted")}</span>
-        </span>
-      ) : (
-        <span data-change-reason-missing className="text-muted">{t("detail.reasonEmpty")}</span>
-      ),
+      name: t(entry.target.kind === "git" ? "kind.git" : "detail.updates"),
+      value: <LineMembers entry={entry} members={members} day={day} onSelectEntry={onSelectEntry} />,
     });
-  }
-  if (refs.length > 1) {
-    // What the task changed in Git that day; a press shows that one here, in place.
-    facts.push({
-      name: t("kind.git"),
-      value: (
-        <span data-change-git-refs role="group" aria-label={t("detail.gitRefs")} className="flex flex-wrap gap-1.5 narrow:gap-y-3">
-          {refs.map((ref) => (
-            <Button
-              key={ref.seq}
-              type="button"
-              variant="outline"
-              size="note"
-              aria-pressed={gitRefKey(ref) === gitRefKey(entry)}
-              data-change-git-ref-option={ref.seq}
-              onClick={() => onSelectEntry(ref.seq)}
-            >
-              <GitRefName entry={ref} />
-            </Button>
-          ))}
-        </span>
-      ),
-    }, {
+    if (!whole) facts.push({
       name: t("detail.at"),
       "data-change-git-at": true,
       value: [formatEntryClock(entry.at), entry.action !== "referenced" && actionLabel(t, entry.action)].filter(Boolean).join(" · "),
@@ -208,7 +234,7 @@ export function ChangeHistoryRowDetail({
   if (git?.branch) {
     facts.push({ name: t("field.branch"), value: <span className="font-mono">{git.branch}</span> });
   }
-  facts.push({ name: t("detail.actor"), value: formatActor(entry.actor, t) });
+  facts.push({ name: t("detail.actor"), value: whole ? <ChangeTimes entry={entry} times={shown} /> : formatActor(entry.actor, t) });
   if (entry.target.kind === "model-rule" && detail.modelKey) {
     facts.push({
       name: t("detail.appliesTo"),
@@ -224,7 +250,7 @@ export function ChangeHistoryRowDetail({
       facts.push({ name: t("detail.project"), value: projectNames.get(entry.project) ?? entry.project });
     }
   }
-  if (entry.task) {
+  if (entry.task && !whole) {
     facts.push({
       name: t("detail.task"),
       value: (
@@ -259,7 +285,28 @@ export function ChangeHistoryRowDetail({
   }
 
   return (
-    <div data-change-detail={entry.seq} className={`flex flex-col gap-3 text-sm text-ink ${BODY}`}>
+    <div data-change-detail={entry.seq} className="flex flex-col gap-4 text-sm text-ink">
+      {/* The one framed block: the field diff (Git entries have no setting fields). */}
+      {changes.length > 0 ? (
+        <FieldDiffList changes={changes} variant="detail" />
+      ) : entry.target.kind !== "git" ? (
+        <p className="m-0 text-xs text-muted">{t(whole ? "diff.sameAfterDay" : "diff.noFieldChanges")}</p>
+      ) : group !== undefined ? (
+        <EntryFiles key={entry.seq} entry={entry} group={group} />
+      ) : null}
+
+      {/* Git entries carry no reason. */}
+      {entry.target.kind !== "git" && (
+        <div data-change-reason={reasons.length > 0 ? "recorded" : reason?.status ?? "missing"}>
+          <h3 className="m-0 mb-1 text-xs font-normal text-soft">{t("detail.reason")}</h3>
+          {reasons.length > 0 ? <p data-change-reason-text className="m-0 whitespace-pre-wrap wrap-anywhere">{reasons.join("\n")}</p>
+            : reason?.status === "restricted" ? <p data-change-reason-restricted className="m-0 flex items-start gap-1.5 text-muted">
+              <Icon name="lock" className="mt-0.5 size-3.5" /><span>{t("detail.reasonRestricted")}</span>
+            </p>
+            : <p data-change-reason-missing className="m-0 text-muted">{t("detail.reasonEmpty")}</p>}
+        </div>
+      )}
+
       <SummaryGrid className="my-0 items-baseline grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 narrow:grid-cols-[max-content_minmax(0,1fr)]">
         {facts.map(({ name, value, ...marks }) => (
           <Fragment key={name}>
@@ -269,16 +316,9 @@ export function ChangeHistoryRowDetail({
         ))}
       </SummaryGrid>
 
-      {/* The one framed block: the field diff (Git entries have no setting fields). */}
-      {changes.length > 0 ? (
-        <FieldDiffList changes={changes} variant="detail" />
-      ) : entry.target.kind !== "git" ? (
-        <p className="m-0 text-xs text-muted">{t("diff.noFieldChanges")}</p>
-      ) : null}
-
-      {(detail.canUndo || canRestorePoint || git?.url || canOpenTarget) && (
+      {(canUndo || canRestorePoint || git?.url || canOpenTarget) && (
         <div className="flex flex-wrap items-center gap-2">
-          {detail.canUndo && (
+          {canUndo && (
             <Button
               type="button"
               variant="outline"
@@ -336,7 +376,7 @@ export function ChangeHistoryRowDetail({
   );
 }
 
-/** Linked changes as small timeline rows; a press opens that change in the list. */
+/** Linked changes as rows of the list; a press opens that change. */
 function LinkedEntries({
   title,
   lines,
@@ -352,9 +392,9 @@ function LinkedEntries({
       <ul className="m-0 list-none p-0">
         {lines.map((line) => (
           <li key={line.id}>
-            <LineTimelineRow
+            <LineRow
               line={line}
-              linked
+              dated
               data-change-related-entry={line.entry.seq}
               onClick={() => onSelectEntry(line.entry.seq)}
             />

@@ -125,6 +125,10 @@
       "types": "./dist/analysis.d.ts",
       "default": "./dist/analysis.js"
     },
+    "./analysis-compare": {
+      "types": "./dist/analysis-compare.d.ts",
+      "default": "./dist/analysis-compare.js"
+    },
     "./change-results": {
       "types": "./dist/change-results.d.ts",
       "default": "./dist/change-results.js"

@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationInputResultSchema } from "@alpacawork/contract/automation";
@@ -75,10 +75,6 @@ const taskAutomationRunsOptions = (root: string, taskId: string, version: string
 /** Only an automation started by a task's events has runs on a task. */
 const startsOnTasks = (list: AutomationList | undefined) =>
   !!list?.automations.some(item => triggerCategory((item.live ?? item.latest).when.event) === "task");
-
-/** The runs `useTaskAutomationRuns` will ask for, for a read ahead of the screen; null when it asks for none. */
-export const taskAutomationRunsAhead = (client: QueryClient, root: string, taskId: string, version: string) =>
-  startsOnTasks(client.getQueryData<AutomationList>(automationListKey(root, version))) ? taskAutomationRunsOptions(root, taskId, version) : null;
 
 /** Live automation runs that were triggered by events on `taskId`, newest first (skipped unless task-event automations exist). */
 export function useTaskAutomationRuns(taskId: string | null) {

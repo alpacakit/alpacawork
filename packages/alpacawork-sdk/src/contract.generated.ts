@@ -847,6 +847,8 @@ export type AutomationRunListResult = {
   runs: AutomationRunSummary[];
   /** Opaque cursor for the next page, or null when there are no more runs. */
   nextCursor: string | null;
+  /** With latest: every automation with a matching run, the one that ran last first. */
+  ranLast?: string[];
 };
 
 /** Result returned by automation/run/get. */
@@ -3855,6 +3857,12 @@ export const automationShapes = {
             "type": "null"
           }
         ]
+      },
+      "ranLast": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
       }
     }
   },

@@ -1,6 +1,6 @@
 import { draftKey, openStoredDraft, transferDraft } from '@/features/forms/draft-store';
 import { aboutAutomation, automationIn, documentSchema, draftDocument, emptyDocument, filterDocument, inlines, replyIn, replyTo, sameAnswer, toggleAnswer } from './document';
-import { badged, composing, edited } from './lifecycle';
+import { badged, composing, wrote } from './lifecycle';
 
 export const EMPTY_DOC_JSON = JSON.stringify(emptyDocument());
 export const EMPTY_INPUT_VALUES: Readonly<Record<string, string>> = Object.freeze({ doc: EMPTY_DOC_JSON, phase: 'prepared' });
@@ -32,7 +32,7 @@ export function receiveCoordinatorConversation(root: string, conversationId: str
     const badge = automationIn(incoming);
     // A badge chosen while loading, with nothing written yet, joins a draft that has none.
     if (!composing(source.values)) return !badge || automationIn(current) ? target
-      : { ...target, values: composing(target.values) ? edited(target.values, doc => aboutAutomation(doc, badge))!.values : badged(target.values, badge) ?? target.values };
+      : { ...target, values: composing(target.values) ? { ...target.values, phase: 'composing', doc: JSON.stringify(aboutAutomation(current, badge)) } : badged(target.values, badge) ?? target.values };
     const answers = inlines(incoming).filter(node => node.type === 'answerLabel');
     let merged = filterDocument(current, node => node.type !== 'answerLabel' || !answers.some(next => next.type === 'answerLabel' && sameAnswer(next.attrs, node.attrs)));
     for (const next of answers) if (next.type === 'answerLabel') {
@@ -44,6 +44,7 @@ export function receiveCoordinatorConversation(root: string, conversationId: str
     const reply = replyIn(incoming);
     if (reply && !replyIn(merged)) merged = replyTo(merged, reply);
     if (badge && !automationIn(merged)) merged = aboutAutomation(merged, badge);
-    return { ...target, values: { ...target.values, phase: 'composing', doc: JSON.stringify(documentSchema.parse(merged)) } };
+    return { ...target, values: wrote(target.values, { ...target.values, phase: 'composing', doc: JSON.stringify(documentSchema.parse(merged)) },
+      source.values.beganAt ? Date.parse(source.values.beganAt) : undefined) };
   });
 }

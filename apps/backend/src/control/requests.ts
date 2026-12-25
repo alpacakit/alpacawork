@@ -3,6 +3,7 @@ import { activeDeliverableLines } from './deliverable-summaries.js';
 import { checklistReviewWarnings, recordChecklistReview, requestReviewItems } from './checklist-commands.js';
 import { taskChecklistPreview } from './checklist-events.js';
 import { taskOutcome, userQuestions } from '../analysis/rules.js';
+import { writingTimes } from '../coordinator/messages.js';
 import { assertRunReservation } from '../release/journal.js';
 /**
  * A Request to a Task's placement (W0): its admission selects the placement, carries the returns waiting for a
@@ -429,7 +430,8 @@ export class RequestService {
             policies: readPolicies(db, admittedTree.projects(task.id).map(project => project.id)), runRecords: allRuns, errors: [],
             estimates: () => estimateExamples }, taskId: task.id,
           responsible: placement.responsible, mode,
-          author: requestAuthor(context.purpose, author.kind, placement.responsible), at: request.submittedAt.replace(/\.\d{3}Z$/, 'Z'), body,
+          author: requestAuthor(context.purpose, author.kind, placement.responsible), written: writingTimes(db, author),
+          at: request.submittedAt.replace(/\.\d{3}Z$/, 'Z'), body,
           condition: { agent: profile, values: launch.launch.values },
           voidsEstimate: startsEstimateRound(request, { role: placement.responsible ? 'owner' : 'worker' }), since,
           carried: returnLinesOf(lifecycle, carriedRows),

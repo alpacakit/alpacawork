@@ -24,6 +24,8 @@ import { startTallyJob } from '../analysis/tally-job.js';
 import { openTallyScope } from '../analysis/tally-scope.js';
 import { openRunGitScope } from '../runs/run-git-scope.js';
 import { startRunGitImport } from './run-git-import.js';
+import { startChangeWatch, type ChangeWatchJob } from '../changes/job.js';
+import { recordFileChanges } from '../control/file-changes.js';
 import { mcpRequestBytes, type McpFileReadOptions } from '@alpacawork/contract/mcp';
 import { installMcpRoute } from './mcp-route.js';
 import { readMcpFile } from './mcp-file.js';
@@ -101,7 +103,7 @@ import { hostPushEvent } from '../host/alert.js';
 import type { RunRoot } from '../host/measure.js';
 import { readUnfinishedRunRecords } from '../runs/view.js';
 import { readAgentsSettings } from '../agents-settings.js';
-import { MODEL_LISTS_CHANGED_EVENT, MODEL_LIST_UPDATES_HEADER } from '@alpacawork/contract';
+import { CHANGES_EVENT, MODEL_LISTS_CHANGED_EVENT, MODEL_LIST_UPDATES_HEADER, type ChangesEventData } from '@alpacawork/contract';
 import { initializeVercelPricing, releaseVercelPricing } from '../agents/vercel-pricing.js';
 import { initializeModelLists, releaseModelLists } from '../agents/model-lists.js';
 import { ModelRules } from '../control/model-rules.js';
@@ -129,6 +131,7 @@ import { commitMigrationOpen, isMigrationVerifying } from '../migration/state.js
 
 /** `environmentFile`: what `serve` read as it started (environment-file.ts); a receiver started without one read none. */
 export type ServerOptions = ServeOptions & { pushSender?: PushSender; prepareAutomationHttp?: PrepareHttp; verifyAutomationHttp?: VerifyHttpDestination; hostSource?: HostSource; environmentFile?: EnvironmentFile;
+  /** Watches the files the change groups name, with the skills under this home; a receiver without it records none of them. */ changeWatch?: { home: string };
   agentInspection?: import('../agents/availability.js').InspectionEnvironment; installBuiltinAutomations?: boolean; scheduleModelRefresh?: boolean;
   automationTiming?: import('../automations/bundle-ipc.js').AutomationTimingOptions };
 
@@ -435,7 +438,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const runGitSince = openRunGitScope(root);
   const analysis = new AnalysisReader(root, tallySince, changes.log);
   startupCleanup.push(() => analysis.close());
-  let stopAnalysisTally: (() => Promise<void>) | undefined, stopRunGitHistory: (() => Promise<void>) | undefined,
+  let stopAnalysisTally: (() => Promise<void>) | undefined, stopRunGitHistory: (() => Promise<void>) | undefined, changeWatch: ChangeWatchJob | undefined,
     stopAnalysisWarm: (() => void) | undefined;
   const context: Context = { root, webBuild: web.build, push, presence, analysis, agentInspection: options.agentInspection,
     verifyAutomationHttp: options.verifyAutomationHttp };
@@ -654,6 +657,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       }
       const event = full ? 'index' : 'patch', body = full ? projection.index() : frame.patch && JSON.stringify(frame.patch);
       if (body) for (const subscriber of streams) publish(subscriber, event, body, `${frame.generation}:${projection.rev}`);
+      publishChanges();
       queuePushObservation();
     } });
   startupCleanup.push(() => projection.close());
@@ -755,7 +759,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       return settings.ok ? { agents: settings.config.agents, rows: readControl(db => defaultAiStack(db, settings.config)) } : null;
     } });
   /** One SSE event. A subscriber that has stopped reading is dropped rather than buffered without bound. */
-  function publish(subscriber: Subscriber, event: 'index' | 'patch' | typeof DESKTOP_PUSH_EVENT | typeof MODEL_LISTS_CHANGED_EVENT, data: string, id?: string): boolean {
+  function publish(subscriber: Subscriber, event: 'index' | 'patch' | typeof DESKTOP_PUSH_EVENT | typeof MODEL_LISTS_CHANGED_EVENT | typeof CHANGES_EVENT, data: string, id?: string): boolean {
     try {
       if (!subscriber.destroyed() && subscriber.backlog() <= 4 * 1024 * 1024) {
         subscriber.write((id ? `id: ${id}\n` : '') + `event: ${event}\ndata: ${data}\n\n`);
@@ -765,6 +769,17 @@ export async function startServer(root: string, port: number, options: ServerOpt
     streams.delete(subscriber);
     try { subscriber.end(); } catch { /* The socket is already closed. */ }
     return false;
+  }
+  let changesTold: number | null = null;
+  /** Tells every screen that the change history gained an entry, or that rows which follow files moved (`rewritten`). */
+  function publishChanges(rewritten = false): void {
+    const latest = Number(readControl(db => db.prepare("SELECT seq FROM sqlite_sequence WHERE name='change_history'").get())?.seq ?? 0);
+    if (!rewritten && (changesTold === null || latest === changesTold)) { changesTold = latest; return; }
+    changesTold = latest;
+    tellChanges('entries');
+  }
+  function tellChanges(what: ChangesEventData): void {
+    for (const subscriber of streams) publish(subscriber, CHANGES_EVENT, what);
   }
   let modelListsChanged = false;
   const modelListProfiles = () => JSON.stringify(readControlEnvironment(root).profiles);
@@ -877,7 +892,15 @@ export async function startServer(root: string, port: number, options: ServerOpt
   installChangeHistoryRoutes(api, {
     root, read: readControl, caller: callerOf, mutate: orderedWrite,
     callerIn: (db, request) => identifyIn(root, db, scopeOf(request).claim),
-    readJson: request => body(request, 32 * 1024),
+    readJson: (request, limit = 64 * 1024) => body(request, limit),
+    home: options.changeWatch?.home ?? platform.user.home(),
+    opened: () => changeWatch?.opened(),
+    readSome: () => tellChanges('read'),
+    regrouped: () => {
+      changeWatch?.regrouped();
+      tellChanges('groups');
+      publishChanges(true);
+    },
   });
   api.get('/api/automations/:id/hook', c => {
     authorizeRead(callerOf(c.req.raw), { name: 'automation.hook.get' });
@@ -1181,6 +1204,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
               // The Owner applies the same success contract to fresh and immutable replayed receipts.
               stopDelivery.completeOperation(opId);
               for (const effect of afterCommit) effect();
+              // Not every change it records moves a task, which would tell the screens by itself.
+              if (receipt.status < 400) publishChanges();
               const body = receipt.status < 400 && isModelWrite(operation)
                 ? readControl(db => modelWriteReceipt(db, authorized!.current, receipt.body)) : receipt.body;
               return c.json(receipt.status >= 400 ? body : links(body), receipt.status as ContentfulStatusCode, jsonHeaders);
@@ -1507,11 +1532,21 @@ export async function startServer(root: string, port: number, options: ServerOpt
       });
     });
     stopRunGitHistory = startRunGitImport(root, runGitSince, changes.log, orderedWrite);
+    if (options.changeWatch) changeWatch = startChangeWatch({ root, home: options.changeWatch.home, changes: changes.log,
+      save: async batch => {
+        await retryBusy(() => orderedWrite(() => {
+          const control = new ControlStore(root);
+          try { control.write(db => recordFileChanges(db, batch)); } finally { control.close(); }
+        }), settleAbort.signal);
+        publishChanges(true);
+      } });
     stopAnalysisWarm = warmAnalysisWhenIdle(analysis, () => lifecycle.state === 'accepting' && !queuedWrites && !queuedReads);
   }
   function close(): Promise<void> {
     return (closing ??= (async () => {
       let drainFault: unknown;
+      // It records what it finds until writes stop being taken.
+      await changeWatch?.close();
       if (!starting) try { await lifecycle.quiesce(); } catch (error) { drainFault = error; }
       try {
       await stopTelemetry?.();

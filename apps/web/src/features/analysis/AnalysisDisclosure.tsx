@@ -7,14 +7,15 @@ import type { AnalysisDetailProps } from "./DetailFigures";
 import { AnalysisReadVisibility } from "./live";
 
 const tasks = () => import("./TaskHistoryDetails");
-const usage = () => import("./UsageHistoryDetails");
+const trend = () => import("./TrendDetails");
 const fallback = <RegionSkeleton shape="analysisSection" />;
 const details = {
   taskHistory: defineLazySurface(tasks, mod => mod.TaskHistoryDetails, fallback).Surface,
-  pullRequests: defineLazySurface(tasks, mod => mod.PullRequestDetails, fallback).Surface,
   waitingHistory: defineLazySurface(tasks, mod => mod.WaitingHistoryDetails, fallback).Surface,
-  usageHistory: defineLazySurface(usage, mod => mod.UsageHistoryDetails, fallback).Surface,
-  dimensions: defineLazySurface(() => import("./DimensionDetails"), mod => mod.DimensionDetails, fallback).Surface,
+  sendBacks: defineLazySurface(trend, mod => mod.SendBackDetails, fallback).Surface,
+  revisions: defineLazySurface(trend, mod => mod.RevisionDetails, fallback).Surface,
+  turns: defineLazySurface(trend, mod => mod.TurnDetails, fallback).Surface,
+  breakdown: defineLazySurface(trend, mod => mod.BreakdownDetails, fallback).Surface,
 } satisfies Record<string, ComponentType<AnalysisDetailProps>>;
 
 export function AnalysisDisclosure({ name, ...props }: AnalysisDetailProps & { name: keyof typeof details }) {

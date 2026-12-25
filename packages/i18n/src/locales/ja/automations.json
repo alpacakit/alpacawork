@@ -559,7 +559,9 @@
       "trigger": "トリガー",
       "condition": "条件",
       "action": "実行",
-      "result": "結果"
+      "result": "結果",
+      "state": "状態",
+      "period": "期間"
     },
     "trigger": {
       "schedule": "定期実行",
@@ -640,7 +642,6 @@
     "runMissing": "この実行が見つかりません",
     "otherRuns_other": "{{task}} でのこの自動化の実行（{{count}}件）",
     "tune": "{{id}} を調整",
-    "openDetails": "{{id}} の詳細を開く",
     "summary": "概要",
     "noRun": "{{task}} ではまだ実行されていません。",
     "stepEvent": "1. イベント",
@@ -704,8 +705,9 @@
   },
   "taskTab": {
     "empty": "このタスクと配下に関わる自動化はありません",
-    "showAll": "すべての自動化を表示",
-    "notRun": "未実行",
-    "older": "以前の実行を表示"
-  }
+    "back": "自動化の一覧",
+    "latestRuns": "最近の実行",
+    "noRuns": "このタスクでの実行はありません"
+  },
+  "openScreen": "自動化の画面を開く"
 }

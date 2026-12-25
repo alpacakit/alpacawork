@@ -15,7 +15,9 @@
     "policy": "方針",
     "git": "Git",
     "model-rule": "モデル表",
-    "automation-approval": "自動化の新しい版の確認設定"
+    "automation-approval": "自動化の新しい版の確認設定",
+    "skill": "スキル",
+    "file": "ファイル"
   },
   "action": {
     "created": "作成",
@@ -26,7 +28,8 @@
     "deactivated": "停止",
     "referenced": "参照",
     "committed": "コミット",
-    "merged": "マージ"
+    "merged": "マージ",
+    "uncommitted": "コミット前"
   },
   "gitStatus": {
     "merged": "マージ済み",
@@ -78,29 +81,30 @@
     "system": "システム",
     "run": "担当AI",
     "coordinator": "コーディネーター",
-    "automation": "自動化"
+    "automation": "自動化",
+    "deploy": "alpacawork の入れ替え",
+    "unknownWriter": "変えた担当は分かりません"
   },
   "day": {
     "todayWithDate": "今日（{{date}}）",
     "yesterdayWithDate": "昨日（{{date}}）",
     "count_other": "{{count}}件",
-    "countMore_other": "{{count}}件以上"
+    "countMore_other": "{{count}}件以上",
+    "earlier": "前の日",
+    "earlierUnread": "前の日（未読あり）",
+    "later": "次の日",
+    "unread_other": "未読 {{count}}",
+    "unreadMore_other": "未読 {{count}}以上"
   },
   "minor": {
     "summary_other": "細かい変更 {{count}}件"
-  },
-  "pager": {
-    "range": "{{start}}〜{{end}} / {{total}}件",
-    "rangeMore": "{{start}}〜{{end}} / {{total}}件以上",
-    "newer": "新しい{{count}}件",
-    "older": "古い{{count}}件"
   },
   "filters": {
     "searchPlaceholder": "変更履歴を検索",
     "searchLabel": "変更履歴を検索",
     "clearSearch": "検索を消す",
-    "kindLabel": "種類で絞り込む",
-    "kindAll": "すべての種類",
+    "kindLabel": "表示する変更を選ぶ",
+    "kindAll": "すべての変更",
     "dayLabel": "日付で絞り込む",
     "dayAll": "すべての日付",
     "dayPreset": {
@@ -112,12 +116,16 @@
     "clear": "絞り込みを解除",
     "clearShort": "解除",
     "scopedTarget": "対象項目で絞り込み中: {{target}}",
-    "showAllItems": "すべての項目を表示"
+    "showAllItems": "すべての項目を表示",
+    "groups": "グループ",
+    "kinds": "種類"
   },
   "list": {
     "failed": "変更履歴を読み込めませんでした",
     "loadMore": "さらに古い履歴を読み込む",
-    "loadingMore": "読み込み中..."
+    "loadingMore": "読み込み中...",
+    "back": "変更の一覧",
+    "readAll": "すべて既読"
   },
   "reason": {
     "label": "変更理由（任意）",
@@ -126,7 +134,7 @@
   },
   "empty": {
     "title": "まだ変更履歴はありません",
-    "body": "チェック、自動化、方針、モデル表、Git の変更がここに時系列で記録されます。",
+    "body": "チェック、自動化、方針、モデル表、スキル、足したファイル、Git の変更がここに時系列で記録されます。",
     "filteredTitle": "条件に合う変更が見つかりません",
     "filteredBody": "検索語や種類・日付の絞り込みを解除して確認してください。",
     "task": "このタスクと配下の変更は、まだ記録されていません"
@@ -141,7 +149,7 @@
     "affectedProjects": "影響するプロジェクト: {{projects}}",
     "affected": "影響先",
     "relatedTitle_other": "同じタスクの関連変更（{{count}}件）",
-    "reason": "変更理由",
+    "reason": "きっかけ",
     "systemReason": "システムが設定を更新しました",
     "systemReasons": {
       "seed_model_recommendations": "おすすめのモデル設定を追加しました",
@@ -170,10 +178,20 @@
     "openOnGitHub": "GitHub で開く",
     "openOnHost": "{{host}} で開く",
     "gitRefs": "このタスクの PR とコミット",
-    "at": "時刻"
+    "at": "時刻",
+    "day": "1日分",
+    "updates": "変更",
+    "filesFailed": "差分を読み込めませんでした",
+    "withheld": {
+      "size": "大きいか文字のファイルでないため、中身は表示しません",
+      "secret": "秘密の情報を含むファイルのため、中身は表示も保存もしません"
+    },
+    "moreFiles_other": "ほか {{count}}ファイル",
+    "earlierTimes_other": "これより前に {{count}}回"
   },
   "diff": {
     "empty": "（なし）",
+    "sameAfterDay": "最初と最後の中身は同じです。",
     "noFieldChanges": "この変更には項目ごとの差分がありません。",
     "codeLines_other": "{{count}}行",
     "showCodeDiff": "差分を見る",
@@ -233,6 +251,57 @@
     "pulls_other": "PR {{count}}件",
     "commits_other": "コミット {{count}}件"
   },
-  "entryLine": "{{target}} を{{action}}",
-  "entryLineKindOnly": "{{target}}を{{action}}"
+  "live": {
+    "changing": "変更中",
+    "files_other": "{{count}}ファイル"
+  },
+  "group": {
+    "builtin": "ハーネス",
+    "title": "{{name}}の変更",
+    "own_other": "あなたの指示で変わった分 {{count}}件",
+    "empty": "まだ変更はありません",
+    "emptyPaths": "足した場所のファイルが次に変わると、ここに出ます。",
+    "settings": "グループの設定",
+    "pick": "グループ",
+    "add": "グループを作る",
+    "newName": "新しいグループ",
+    "name": "名前",
+    "records": "見る物",
+    "instructions": "AGENTS.md など",
+    "paths": "ほかのファイル・フォルダ",
+    "pathLabel": "ファイルかフォルダのパス",
+    "pathPlaceholder": "パスを入力",
+    "pathInvalid": "「/」か「~/」で始まるパスを入力してください",
+    "addPath": "足す",
+    "removePath": "{{path}} を外す",
+    "pathNote": {
+      "git": "足す前の変更も読めます",
+      "files": "足した後の変更を記録します",
+      "missing": "今はありません。作られると記録が始まります",
+      "large": "フォルダが多いため、一部の変更は遅れて出ます"
+    },
+    "widget": "概要に小窓を出す",
+    "remove": "このグループを削除",
+    "removed": "「{{name}}」を削除しました",
+    "undoRemove": "元に戻す"
+  },
+  "card": {
+    "empty": "変更はありません",
+    "more_other": "ほか {{count}}件",
+    "git_other": "PR・コミット {{count}}件"
+  },
+  "line": {
+    "policyOf": "{{name}} の方針",
+    "modelOf": "{{name}}のモデル",
+    "removed": "削除",
+    "added": "追加",
+    "changed": "変更",
+    "fieldChanged": "{{field}}を変更",
+    "conditions": "条件",
+    "pull": "PR",
+    "commit": "コミット",
+    "model": "モデル",
+    "unread": "未読"
+  },
+  "openScreen": "変更履歴の画面を開く"
 }

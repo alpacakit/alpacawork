@@ -504,7 +504,7 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
 const runKey = (id: SQLOutputValue | undefined, number: SQLOutputValue | undefined) => JSON.stringify([id, number]);
 
 type RunsPage = { automation?: BundleAutomation; task?: string; taskTree?: string; scope: string | null; under?: string; ids?: string[];
-  limit: number; perAutomation?: number; before?: number; cursor?: string };
+  limit: number; latest?: number; before?: number; cursor?: string };
 
 function decodeRunCursor(cursor: string | undefined) {
   if (cursor === undefined) return null;
@@ -516,7 +516,8 @@ function decodeRunCursor(cursor: string | undefined) {
   }
 }
 
-export function bundleRunsPage(db: DatabaseSync, { automation, task, taskTree, scope, under, ids, limit, perAutomation, before, cursor }: RunsPage) {
+export function bundleRunsPage(db: DatabaseSync, { automation, task, taskTree, scope, under, ids, limit: page, latest, before, cursor }: RunsPage) {
+  const limit = latest ?? page;
   const after = decodeRunCursor(cursor);
   if (scope !== null && under !== undefined && scope !== under) return { runs: [], nextCursor: null };
   const owners: [string, ...string[]][] = [];
@@ -541,42 +542,55 @@ export function bundleRunsPage(db: DatabaseSync, { automation, task, taskTree, s
     filters.push(['r.at<=? AND (r.at,a.number,r.number)<(?,?,?)', at, at, automationNumber, runNumber]);
   }
   const read = bundleRunScope(scope);
-  const runConditions = [read.owned('r'), ...filters.map(([sql]) => sql)];
+  const matching = [read.owned('r'), ...filters.map(([sql]) => sql)];
+  // A run that was skipped did nothing to show among the latest.
+  const runConditions = latest === undefined ? matching : [...matching, "r.state<>'skipped'"];
   const runArgs = filters.flatMap(([, ...values]) => values);
   const order = automation ? 'r.at DESC,r.number DESC' : 'r.at DESC,a.number DESC,r.number DESC';
   let prefix = '';
   let from = 'automation_runs r JOIN automations a ON a.id=r.automation_id';
   let conditions = [...ownerConditions, ...runConditions];
   let args = [...ownerArgs, ...runArgs, limit + 1];
-  if (perAutomation !== undefined || !automation && !task && !taskTree && owners.length) {
-    // Take at most a page (or the runs asked of each) from each matching owner, using its time index, before merging the candidates.
+  if (!automation && !task && !taskTree && owners.length) {
+    // Take at most a page from each matching owner, using its time index, before merging the candidates.
     prefix = `WITH selected AS MATERIALIZED (SELECT a.id,a.number,a.external_id,
         (SELECT json_group_array(number) FROM (
           SELECT r.number FROM automation_runs r WHERE ${['r.automation_id=a.id', ...runConditions].join(' AND ')}
-          ORDER BY ${perAutomation === undefined ? '' : "r.state='skipped',"}r.at DESC,r.number DESC LIMIT ?
+          ORDER BY r.at DESC,r.number DESC LIMIT ?
         )) AS run_numbers
       FROM automations a ${ownerConditions.length ? 'WHERE ' + ownerConditions.join(' AND ') : ''})`;
     from = `selected a CROSS JOIN json_each(a.run_numbers) i
       CROSS JOIN automation_runs r ON r.automation_id=a.id AND r.number=i.value`;
     conditions = [];
-    // Every automation's own runs are the answer; only a page is cut again.
-    args = [...runArgs, perAutomation ?? limit + 1, ...ownerArgs, perAutomation === undefined ? limit + 1 : -1];
+    args = [...runArgs, limit + 1, ...ownerArgs, limit + 1];
   }
   const rows = db.prepare(`${prefix} SELECT r.automation_id,r.number,r.digest,r.version,r.activation_revision,r.mode,r.trigger_kind,r.trigger_ref,r.manual,
     r.state,r.phase,r.at,r.last_at,r.count,r.started_at,r.phase_started_at,r.run_started_at,r.finished_at,r.reason_kind,r.reason,
     r.condition_result,r.summary,r.notify,r.delivery,r.error,a.external_id AS automation_external_id,a.number AS automation_number
     FROM ${from} ${conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''} ORDER BY ${order} LIMIT ?`).all(read.params, ...args);
-  const page = perAutomation === undefined ? rows.slice(0, limit) : rows, last = page.at(-1);
-  const details = runListDetails(db, page.map(row => [row.automation_id!, row.number!]), 'history', read);
+  const shown = rows.slice(0, limit), last = shown.at(-1);
+  const details = runListDetails(db, shown.map(row => [row.automation_id!, row.number!]), 'history', read);
   return {
-    runs: page.map(row => {
+    runs: shown.map(row => {
       const evidence = details.get(runKey(row.automation_id, row.number));
       return { ...automationRunSummarySchema.parse({ ...runFields(row), tasks: evidence?.tasks ?? [],
         httpStatus: evidence?.httpStatus ?? null }), automationId: String(row.automation_external_id) };
     }),
-    nextCursor: rows.length > page.length && last
+    nextCursor: latest === undefined && rows.length > shown.length && last
       ? Buffer.from(JSON.stringify([last.at, last.automation_number, last.number])).toString('base64url') : null,
+    ...latest !== undefined && { ranLast: ranLast(db, { conditions: ownerConditions, args: ownerArgs }, { conditions: matching, args: runArgs, params: read.params }) },
   };
+}
+
+type Matching<T> = { conditions: readonly string[]; args: readonly T[] };
+
+/** The automations with a matching run, the one that ran last first; one that only skipped stands by its latest skip. */
+function ranLast(db: DatabaseSync, owners: Matching<string>, runs: Matching<string | number> & { params: RunScope['params'] }) {
+  const lastAt = (also = '') => `(SELECT r.at FROM automation_runs r WHERE ${['r.automation_id=a.id', ...runs.conditions].join(' AND ')}${also}
+    ORDER BY r.at DESC LIMIT 1)`;
+  return db.prepare(`SELECT id FROM (SELECT a.external_id AS id,a.number,coalesce(${lastAt(" AND r.state<>'skipped'")},${lastAt()}) AS at
+      FROM automations a ${owners.conditions.length ? 'WHERE ' + owners.conditions.join(' AND ') : ''})
+    WHERE at IS NOT NULL ORDER BY at DESC,number DESC`).all(runs.params, ...runs.args, ...runs.args, ...owners.args).map(row => String(row.id));
 }
 
 function weekRange(now: Date) {

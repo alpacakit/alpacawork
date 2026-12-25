@@ -598,7 +598,8 @@
         "openCheck": "打开 {{id}} 的详情"
       },
       "taskOnly": "专用",
-      "taskOnlyBadge": "仅用于本任务"
+      "taskOnlyBadge": "仅用于本任务",
+      "back": "检查列表"
     },
     "close": "关闭",
     "columns": {

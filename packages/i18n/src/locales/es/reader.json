@@ -647,7 +647,8 @@
         "openCheck": "Abrir detalles de {{id}}"
       },
       "taskOnly": "Solo esta tarea",
-      "taskOnlyBadge": "Solo para esta tarea"
+      "taskOnlyBadge": "Solo para esta tarea",
+      "back": "Todas las comprobaciones"
     },
     "close": "Cerrar",
     "columns": {

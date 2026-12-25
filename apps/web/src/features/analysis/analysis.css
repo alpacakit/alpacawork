@@ -1,0 +1,9 @@
+@reference "../../styles.css";
+
+@layer components {
+  /* A page read part by part shows its parts from the top. While one is still being read for the first time, those after
+     it (its sections, and what marks itself as a part) are laid out, so that they too are read, but not drawn: none of
+     them is seen to jump when the one above takes its size. What a fold holds does not hold back the page. */
+  [data-read-in-order] :is([data-first-read], :has([data-first-read]:not([data-disclosure-body] *)))
+    ~ :is([data-analysis-section], [data-read-part], [data-first-read]) { visibility: hidden; }
+}

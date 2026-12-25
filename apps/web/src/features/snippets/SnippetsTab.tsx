@@ -26,7 +26,7 @@ import { useDeleteSnippet, useSaveSnippet, useSnippetMarks, useSnippets } from '
 import { categoriesOf, inUseOrder, restoredSnippet } from '@/domain/snippets';
 import { useHoldReload } from '@/features/update/reload-holds';
 import { useSettingsDraft, useSettingsLeave } from '@/features/panels/settings-leave';
-import { notify } from '@/lib/notify';
+import { notify, offerBack } from '@/lib/notify';
 import { cn } from '@/lib/utils';
 import { SNIPPET_COLUMNS, SnippetFace, useSnippetExample } from './SnippetFace';
 
@@ -44,9 +44,6 @@ const wordsOf = (snippet: Snippet | null): Words => ({ key: snippet?.key ?? '', 
 const openPage = (before: Snippet | null, words = wordsOf(before)) => {
   useDraft.setState({ draft: { before, opened: words, now: words }, left: before?.id ?? null });
 };
-/** A way back, gone once it is taken. */
-const offerBack = (id: string, kind: 'info' | 'success', text: string, label: string, run: () => void) =>
-  notify[kind](text, { id, action: { label, run: () => { notify.dismiss(id); run(); } } });
 
 /** The snippets in Settings: a list by category, each row opening its own page, where it is written, saved or deleted. */
 export function SnippetsTab({ actions }: { actions: HTMLElement | null }) {

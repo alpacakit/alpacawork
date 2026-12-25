@@ -1,0 +1,73 @@
+import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { MoreLine } from "@/components/ui/disclosure";
+import { Icon } from "@/components/ui/icon";
+import { ReadFailure } from "@/components/ui/loadable";
+import { RegionSkeleton } from "@/components/ui/skeleton";
+import { NewDot } from "@/components/ui/new-mark";
+import { useOnlyThisTask } from "@/features/inbox/OnlyThisTask";
+import { DayWords } from "@/features/reader/DayHead";
+import { useNow } from "@/state/clock";
+import { useViewStore } from "@/state/view-store";
+import { useChangeHistoryList, useReadToEnd, useTaskChangeVersion, useUnreadBefore } from "./data";
+import { groupEntriesByDay, isChanging, isUnread, type HistoryLine } from "./grouping";
+import { LineRow } from "./LineRow";
+import { dayFilterBounds, localDayKey } from "./place";
+import { groupTabPlace, useOpenedBeside } from "./tab-places";
+
+/** How many of the day's lines a card shows until it is unfolded. */
+const ROWS = 3;
+
+/** One group's changes of one day, today's until another is gone to, each opening the group's tab on it. */
+export function GroupRows({ task, group, onOpen }: { task: string; group: number; onOpen: (seq: number) => void }) {
+  const { t } = useTranslation("changes");
+  const now = useNow();
+  const [back, setBack] = useState(0);
+  const [whole, setWhole] = useState(false), [ownOpen, setOwnOpen] = useState(false);
+  const go = (days: number) => { setBack(days); setWhole(false); setOwnOpen(false); };
+  const project = useViewStore((state) => state.project), only = useOnlyThisTask(groupTabPlace(group));
+  const version = useTaskChangeVersion(task);
+  const opened = useOpenedBeside(task, groupTabPlace(group));
+  const scope = only ? { group, taskTree: task } : { group, project };
+  const date = new Date(now), at = new Date(date.getFullYear(), date.getMonth(), date.getDate() - back, 12).getTime(), day = localDayKey(at);
+  const list = useChangeHistoryList({ ...scope, day }, only ? version : undefined);
+  const { data, entries, error, hasNextPage, isFetchNextPageError, fetchNextPage, refetch } = list;
+  useReadToEnd(list, true);
+  const before = useUnreadBefore(scope, dayFilterBounds(day).from!), earlier = !!before.data?.unread;
+  const { lines, ownLines } = useMemo(() => data ? groupEntriesByDay(entries, now, true)[0] ?? { lines: [], ownLines: [] } : { lines: undefined, ownLines: [] }, [data, entries, now]);
+  const unread = lines?.filter(isUnread).length ?? 0, count = lines?.length ?? 0;
+  const rows = (shown: readonly HistoryLine[]) => <ul className="m-0 flex list-none flex-col p-0">
+    {shown.map((line) => <li key={line.id}>
+      <LineRow line={line} changing={isChanging(line, now)} data-group-row={line.entry.seq}
+        data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => onOpen(line.entry.seq)} />
+    </li>)}
+  </ul>;
+  return <div data-group-day={day} className="@container/changes">
+    <div className="flex min-h-7 items-center gap-2 text-xs tabular-nums">
+      <span className="min-w-0 truncate"><DayWords at={at} today={now} /></span>
+      {unread > 0 ? <span data-group-unread className="font-medium text-accent">{t(hasNextPage ? "day.unreadMore" : "day.unread", { count: unread })}</span>
+        : count > 0 && <span className="text-soft">{t(hasNextPage ? "day.countMore" : "day.count", { count })}</span>}
+      <span className="-me-2 ms-auto flex flex-none">
+        <Button type="button" variant="quiet" size="icon" className="relative size-7 narrow:size-9" data-group-earlier
+          aria-label={earlier ? t("day.earlierUnread") : t("day.earlier")} title={earlier ? t("day.earlierUnread") : t("day.earlier")} onClick={() => go(back + 1)}>
+          <Icon name="left" className="size-3.5" />{earlier && <NewDot aria-hidden="true" className="absolute end-1 top-1" />}
+        </Button>
+        <Button type="button" variant="quiet" size="icon" className="size-7 narrow:size-9" data-group-later
+          aria-label={t("day.later")} title={t("day.later")} disabled={back === 0} onClick={() => go(back - 1)}>
+          <Icon name="right" className="size-3.5" />
+        </Button>
+      </span>
+    </div>
+    {error && !data ? <ReadFailure error={error} retry={() => void refetch()} /> : !lines ? <RegionSkeleton shape="rows" rows={ROWS + 2} /> : <>
+      {rows(whole ? lines : lines.slice(0, ROWS))}
+      {count > ROWS && <MoreLine label={whole ? t("inbox.widgets.collapse", { ns: "ui" }) : t("inbox.widgets.more", { ns: "ui", n: count - ROWS })} open={whole} onClick={() => setWhole(!whole)} />}
+      {isFetchNextPageError ? <ReadFailure error={error} retry={() => void fetchNextPage()} />
+        : before.isError && !before.data && <ReadFailure error={before.error} retry={() => void before.refetch()} />}
+      {/* As in the tab: what the reader asked for is counted, and listed when unfolded. */}
+      {ownLines.length > 0 && <MoreLine data-group-own label={t("group.own", { count: ownLines.length })} open={ownOpen} onClick={() => setOwnOpen(!ownOpen)} />}
+      {ownOpen && rows(ownLines)}
+      {count + ownLines.length === 0 && <p data-widget-meta className="m-0 py-1">{t("card.empty")}</p>}
+    </>}
+  </div>;
+}

@@ -48,7 +48,8 @@ type Stage = 'queued' | 'checking' | 'posted' | 'accepted' | 'refused';
 const fixedSchema = z.object({ conversationId: z.string(), text: z.string(),
   automation: automationBadgeTargetSchema.optional(), automationRun: automationBadgeRunSchema.optional(),
   skills: z.array(z.string()).optional(), attachments: z.array(z.string()), intent: coordinatorIntentSchema.optional(),
-  answers: coordinatorAnswersInputSchema.optional(), replyTo: z.string().nullable().optional() });
+  answers: coordinatorAnswersInputSchema.optional(), replyTo: z.string().nullable().optional(),
+  beganAt: z.string().optional() });
 export type Fixed = z.infer<typeof fixedSchema>;
 /** The fixed request and the reader's bindings as this owner stores them in a record's values. */
 const fixedOf = (values: Record<string, string>): Fixed => fixedSchema.parse(JSON.parse(values.submitted!));
@@ -515,6 +516,8 @@ function restore(key: string, { input: from, entry, origin }: RecoveryPlace, fre
   const words = filterDocument(shown, node => node.type !== 'automationLabel');
   const values = {
     ...restored(recoveredValues ?? draftValues(entry.values), draft.values), ...own,
+    // The words sent began before anything added since; the draft's own time may be of a later change.
+    beganAt: fixed.beganAt ?? '',
     doc: JSON.stringify(badge ? aboutAutomation(words, badge) : words),
   };
   if (!released[from]) released[from] = draft;

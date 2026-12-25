@@ -658,6 +658,13 @@
     "status": "touch"
   },
   {
+    "file": "apps/backend/src/control/change-groups.ts",
+    "sql": "INSERT INTO change_groups(name,records,paths,widget) VALUES (?,?,?,?)",
+    "table": "change_groups",
+    "line": 31,
+    "status": "unobserved"
+  },
+  {
     "file": "apps/backend/src/control/change-history-record.ts",
     "sql": "INSERT INTO change_operations (at,actor,kind) VALUES (?,?,?)",
     "table": "change_operations",
@@ -690,6 +697,20 @@
     "sql": "INSERT INTO change_history(at,kind,target_id,project,title,action,actor,task,minor, before_check_seq,after_check_seq,before_version_id,after_version_id,before_policy_version_id,after_policy_version_id,reason_id, before_model_version_id,after_model_version_id,before_approval_version_id,after_approval_version_id, deliverable_version_id,deliverable_part,run_id,git_branch) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     "table": "change_history",
     "line": 171,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/change-history.ts",
+    "sql": "DELETE FROM change_unread WHERE mark IN (SELECT value FROM json_each(?))",
+    "table": "change_unread",
+    "line": 222,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/change-history.ts",
+    "sql": "DELETE FROM change_unread WHERE mark IN (SELECT mark FROM {{}} {{}})",
+    "table": "change_unread",
+    "line": 226,
     "status": "unobserved"
   },
   {

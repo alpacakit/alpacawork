@@ -4,7 +4,7 @@ import { inlineLinks } from '@alpacawork/contract/report-media';
 import { runOutputSize, type RunStepEntry, type StepFingerprint } from '@alpacawork/contract/run';
 import { object } from '../agents/adapters/output.js';
 import { stepEventFingerprint } from './step-journal.js';
-import { evidenceDigest, rawInputDigest, isTestCommand, shellDirectory, shellInput, shellProduction, type ShellProduction } from './shell-evidence.js';
+import { evidenceDigest, rawInputDigest, isTestCommand, shellDirectory, shellInput, shellProduction, shellTargets, type ShellProduction } from './shell-evidence.js';
 import type { ActivityEvent } from './activity-events.js';
 
 import { prLinks } from '../references.js';
@@ -18,6 +18,8 @@ type Evidence = {
   test?: { digest: string; dir: string | null };
   production?: { actions: ReadonlySet<ShellProduction>; dir: string | null; prs: string[] };
   writes?: string[];
+  /** Where a command says it writes: what an edit tool names is `writes`. */
+  targets?: string[];
   chars?: number;
   produced?: Omit<RunProduced, 'files'>;
 };
@@ -52,6 +54,10 @@ export function stepEvidence(evidence: Evidence | undefined, event: ActivityEven
       if (test) known.test = { digest: evidenceDigest(script), dir };
       if (actions?.size) known.production = { actions, dir, prs: actions.has('merged') ? pullRequestUrls(script) : [] };
     }
+  }
+  if (shell && script && !known.targets) {
+    const targets = shellTargets(cwd, shell as { script: string; cwd: string | null });
+    if (targets.length) known.targets = targets;
   }
   const writes = fileWrites(event, cwd);
   if (writes) known.writes = writes;
