@@ -38,12 +38,7 @@ beforeEach(() => {
   usePersonalSettings.setState(usePersonalSettings.getInitialState(), true);
   useConnection.setState({ state: 'live', fresh: true, writable: true, offline: false });
 });
-afterEach(async () => {
-  cleanups.splice(0).reverse().forEach(stop => stop()); queryClient.clear();
-  // The client outlives a test: a sweep still waiting for its turn would be lost with the fake clock.
-  if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(1);
-  vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks();
-});
+afterEach(() => { cleanups.splice(0).reverse().forEach(stop => stop()); queryClient.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 test('a held History reads a burst of live changes once, through its final version', async () => {
   vi.useFakeTimers();

@@ -154,12 +154,7 @@ test.each(['live', 'closed', 'shelved'] as const)('a known %s document keeps its
 });
 
 test.each(['held', 'removed', 'expired', 'restored'] as const)('receipt minimum version survives %s: old GET cannot certify a new edit', async lifetime => {
-  if (lifetime === 'expired') {
-    // A sweep asked for by the clearing before this case waits for its turn: it runs before the clock is faked, or the
-    // one this case needs is never asked for.
-    await new Promise(resolve => setTimeout(resolve));
-    vi.useFakeTimers();
-  }
+  if (lifetime === 'expired') vi.useFakeTimers();
   const old = dto({ state: 'done', title: 'Old', body: 'Old body' });
   const value = tree({ tasks: [old, dto({ id: 'T2' })] });
   const index = { ...indexOf(value), tasks: indexOf(value).tasks.filter(row => row.id !== old.id) };
