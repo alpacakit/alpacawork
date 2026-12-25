@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { analysisDaySchema, analysisHeadSchema, dates, scope, validateDates } from './analysis.js';
-import { ANALYSIS_WORK_SIZES } from './analysis-place.js';
+import { ANALYSIS_CHECK_METRICS, ANALYSIS_WORK_SIZES } from './analysis-place.js';
 import { projectIdSchema, taskIdSchema, runIdSchema } from './fields.js';
 
 export const ANALYSIS_COMPARE_BY = ['model', 'reviewer', 'skill', 'check', 'rule'] as const;
@@ -17,7 +17,7 @@ export const analysisWorkSizeSchema = z.enum(ANALYSIS_WORK_SIZES);
  * What the checks are listed by, the most first: items NG at the first verdict, NG again after an OK or NG twice or more,
  * the share of the first, or what fixing them cost.
  */
-export const ANALYSIS_CHECK_ORDERS = ['firstNg', 'regressed', 'repeated', 'share', 'rework'] as const;
+export const ANALYSIS_CHECK_ORDERS = [...ANALYSIS_CHECK_METRICS, 'share', 'rework'] as const;
 export const analysisCheckOrderSchema = z.enum(ANALYSIS_CHECK_ORDERS);
 export type AnalysisCheckOrder = z.infer<typeof analysisCheckOrderSchema>;
 

@@ -15,7 +15,7 @@ import { api, receiveFullIndex, recoverReads } from "../src/data/resources";
 import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type WorkspaceData } from "../src/data/workspace-store";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import {
-  AnalysisLiveProvider, FRESH_AFTER_MS, drilldownQuery, useChanges, useCheckDetail, useCore, useDrilldown,
+  AnalysisLiveProvider, FRESH_AFTER_MS, drilldownQuery, useChangeDates, useCheckDetail, useCore, useDrilldown,
   useTasksView, useUnitList, useUsageCost, useWaiting,
 } from "../src/features/analysis/data";
 import { analysisCompareChoicesSchema } from "@alpacawork/contract/analysis-compare";
@@ -567,17 +567,14 @@ test("rebuilding while a new period is loading shows the rebuilt result for that
 test("a period with more changes than one page holds has all of them", async () => {
   const at = "2026-12-14T01:00:00Z";
   const change = (id: number) => ({ id: `policy:P1:${id + 1}`, kind: "policy", target: { id: "P1", title: "Policy", project: "P100" },
-    firstAt: at, lastAt: at, accuracy: "exact", casesDuring: 0, otherChangeCounts: { total: 0, byKind: {} },
-    edits: [{ id: `e${id}`, at, atBasis: "recorded", previousSeenAt: null, action: "updated", changedVersion: true, actor: null, task: null,
-      historySeq: null, reason: { status: "missing" } }],
-    measures: [{ id: "passed", comparison: { state: "not-comparable", cause: "reverted" } }] });
+    firstAt: at, lastAt: at });
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://fixture"), next = url.searchParams.has("cursor");
-    return Response.json({ head: { ...headOf("7d"), scope: "subtree", generatedAt: at }, total: 101, counts: null, cursor: next ? null : "page-2",
+    return Response.json({ head: { ...headOf("7d"), scope: "subtree", generatedAt: at }, total: 101, cursor: next ? null : "page-2",
       changes: next ? [change(100)] : Array.from({ length: 100 }, (_, at) => change(at)) });
   }));
   const data = screenData(), client = makeClient(), store = createWorkspaceStore(data);
-  function Count() { return <output>{useChanges(null, { period: "7d" }, "policy").data?.changes.length}</output>; }
+  function Count() { return <output>{useChangeDates(null, { period: "7d" }, ["policy"]).data?.changes.length}</output>; }
   const view = render(<Surface client={client} store={store} data={data}><Count /></Surface>);
   await view.findByText("101");
 });

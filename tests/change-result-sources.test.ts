@@ -6,7 +6,7 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { ControlStore } from '@alpacawork/db';
 import { RUN_FILES, runFolder, type RunConditions } from '@alpacawork/contract/run';
-import { CHANGE_STATES, type ChangeResultsView, type SettingKind } from '@alpacawork/contract/change-results';
+import { CHANGE_STATES, type ChangeDatesView, type ChangeResultsView, type SettingKind } from '@alpacawork/contract/change-results';
 import { AnalysisReader } from '@alpacawork/backend/test-dist/analysis/reads.js';
 import { measureChange, changeRecords } from '@alpacawork/backend/test-dist/analysis/change-results.js';
 import { settingSources, type SettingRead } from '@alpacawork/backend/test-dist/analysis/change-result-sources.js';
@@ -330,7 +330,7 @@ test('a skill change is dated by the first counted Run that read the new content
   const reader = new AnalysisReader(root, Date.now());
   t.after(() => reader.close());
   const dated = async (scope: { project?: string; scope?: 'self' }) => {
-    const view = await reader.changeResults({ ...scope, kind: 'skill', period: '28d' }, { kind: 'human' }) as ChangeResultsView;
+    const view = await reader.changeResults({ ...scope, kind: ['skill'], period: '28d' }, { kind: 'human' }) as ChangeResultsView;
     return view.changes.map(change => Date.parse(change.firstAt));
   };
   assert.deepEqual(await dated({ project, scope: 'self' }), [Date.parse(newStart)]);
@@ -393,6 +393,10 @@ test('an owner\'s Run reads the same numbers as a person reading its project alo
   // Besides the global rules every workspace starts with, only the project's own check changes are listed.
   const mine = asRun.changes.filter(change => change.kind === 'check');
   assert.deepEqual(mine.map(change => change.id), [`check:${changed}`, `check:${first}`]);
+  // The dates alone are of the same changes in the same order.
+  const dates = await reader.changeResults({ period: '28d', kind: ['check', 'model-rule'], view: 'dates' }, run) as ChangeDatesView;
+  assert.deepEqual(dates.changes, asRun.changes.filter(({ kind }) => kind === 'check' || kind === 'model-rule')
+    .map(({ id, kind, target, firstAt, lastAt }) => ({ id, kind, target, firstAt, lastAt })));
   // Read by state, the changes and the counts are the same ones: every change is under exactly one state.
   const byState = await Promise.all(CHANGE_STATES.map(async state => await reader.changeResults({ period: '28d', state: [state] }, run) as ChangeResultsView));
   assert.deepEqual(byState.flatMap(view => view.changes.map(({ id }) => id)).sort(), asRun.changes.map(({ id }) => id).sort());
@@ -400,7 +404,7 @@ test('an owner\'s Run reads the same numbers as a person reading its project alo
   assert.equal(byState[0]!.counts!.kinds.check, mine.length);
   const together = await reader.changeResults({ period: '28d', state: ['not-comparable', 'too-few'] }, run) as ChangeResultsView;
   assert.deepEqual(together.changes.map(({ id }) => id), [byState[3]!, byState[2]!].flatMap(view => view.changes.map(({ id }) => id)));
-  const ofOne = await reader.changeResults({ period: '28d', kind: 'check', target: 'K1' }, run) as ChangeResultsView;
+  const ofOne = await reader.changeResults({ period: '28d', kind: ['check'], target: 'K1' }, run) as ChangeResultsView;
   assert.deepEqual(ofOne.changes.map(({ id }) => id), mine.map(({ id }) => id));
   const change = mine[0]!;
   const { comparison } = change.measures[0]!;

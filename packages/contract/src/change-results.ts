@@ -18,14 +18,18 @@ export type ChangeState = typeof CHANGE_STATES[number];
 
 const changeId = z.string().min(1).max(1024);
 export const analysisChangeResultsInput = z.strictObject({
-  ...scope, ...dates.shape, change: changeId.optional(), kind: settingKindSchema.optional(),
+  ...scope, ...dates.shape, change: changeId.optional(), kind: z.array(settingKindSchema).min(1).optional(),
+  view: z.literal('dates').optional(),
   target: z.string().min(1).max(1024).optional(), state: z.array(z.enum(CHANGE_STATES)).min(1).optional(),
   scope: analysisChangeResultsScopeSchema.optional(), cursor: z.string().min(1).max(2048).optional(),
   limit: z.number().int().min(1).max(100).optional(),
 }).superRefine((input, ctx) => {
-  if (input.change === undefined) return validateDates(input, ctx);
-  for (const field of ['period', 'end', 'from', 'to', 'kind', 'target', 'state'] as const) if (input[field] !== undefined)
-    ctx.addIssue({ code: 'custom', path: [field], message: 'Reading one change takes no period, kind, target or state' });
+  if (input.change === undefined) {
+    if (input.view && input.state) ctx.addIssue({ code: 'custom', path: ['state'], message: 'The dates of changes are read without their results, so no state picks them' });
+    return validateDates(input, ctx);
+  }
+  for (const field of ['period', 'end', 'from', 'to', 'kind', 'target', 'state', 'view'] as const) if (input[field] !== undefined)
+    ctx.addIssue({ code: 'custom', path: [field], message: 'Reading one change takes no period, kind, target, state or view' });
 });
 
 const instant = z.iso.datetime({ offset: true });
@@ -147,6 +151,11 @@ export const changeResultsViewSchema = z.strictObject({
   counts: z.strictObject({ states: z.record(z.enum(CHANGE_STATES), count), kinds: z.partialRecord(settingKindSchema, count) }).nullable(),
 });
 
+/** `view: dates`: which settings changed when, with nothing counted. */
+export const changeDatesViewSchema = changeResultsViewSchema.omit({ counts: true }).extend({
+  changes: z.array(changeResultSchema.pick({ id: true, kind: true, target: true, firstAt: true, lastAt: true })),
+});
+
 export const changeResultDetailSchema = z.strictObject({
   head: analysisHeadSchema.pick({ timeZone: true, project: true }).extend(generated),
   change: changeResultSchema,
@@ -175,4 +184,5 @@ export type ChangeResult = z.infer<typeof changeResultSchema>;
 export type ChangeCase = z.infer<typeof caseSchema>;
 export type AnalysisChangeResultsInput = z.infer<typeof analysisChangeResultsInput>;
 export type ChangeResultsView = z.infer<typeof changeResultsViewSchema>;
+export type ChangeDatesView = z.infer<typeof changeDatesViewSchema>;
 export type ChangeResultDetail = z.infer<typeof changeResultDetailSchema>;

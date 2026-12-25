@@ -37,7 +37,7 @@ export type Work = {
 };
 export type WorkUnit = Work & { items: readonly WorkItem[]; runs: ReadonlyMap<string, FactLaunch> };
 export type WorkItem = Work & {
-  key: string; label: string; folder: string | null; review: boolean; task: string; judged: readonly Judgment[]; ng: number; regressed: number;
+  key: string; label: string; folder: string | null; review: boolean; task: string; judged: readonly Judgment[]; ng: number; regressed: number; repeated: number;
   /** What fixing it cost; 0 when it never got NG. */
   rework: number;
 };
@@ -155,9 +155,9 @@ function itemsOf({ unit, size }: Work, launches: readonly FactLaunch[], records:
     const judged = check.judged, last = judged.at(-1)!.at, first = judged[0]!, runs = byTask.get(task) ?? [];
     const until = runs.filter(run => run.started <= last), before = runs.filter(run => run.started <= first.at);
     const failed = judged.find(({ ok }) => !ok);
-    const { ng, regressed } = judgmentPattern(judged);
+    const { ng, regressed, repeated } = judgmentPattern(judged);
     return { fixing: failed ? until.filter(run => run.started >= failed.at) : [], item: {
-      unit, key: check.key, label: check.label, folder: check.category, review: check.how === 'review', task, judged, ng, regressed, rework: 0,
+      unit, key: check.key, label: check.label, folder: check.category, review: check.how === 'review', task, judged, ng, regressed, repeated, rework: 0,
       good: first.ok, cost: figures.total(until), unrecorded: figures.unrecorded(until), size, folders: foldersOf([check]), aiMs: runMs(until, last),
       maker: figures.maker(before), ...figures.skills(before) } satisfies WorkItem };
   });

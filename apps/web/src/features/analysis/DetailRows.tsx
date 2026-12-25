@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { AnalysisCheckSubject } from "@alpacawork/contract/analysis";
 import type { ChecklistVerdictVersionRef } from "@alpacawork/contract";
@@ -30,12 +30,15 @@ export function DetailHeading({ title, days, children }: {
 
 export function PageTail({ query }: { query: {
   error: Error | null; isFetchNextPageError: boolean; isFetchingNextPage: boolean;
-  hasNextPage: boolean; fetchNextPage: () => unknown;
+  hasNextPage: boolean; isPlaceholderData: boolean; fetchNextPage: () => unknown;
 } }) {
+  // While the last answer stands for the next, so does whether it had more: the button's place does not come and go.
+  const [more, setMore] = useState(query.hasNextPage);
+  if (!query.isPlaceholderData && more !== query.hasNextPage) setMore(query.hasNextPage);
   return query.isFetchNextPageError
     ? <ReadFailure error={query.error} retry={() => void query.fetchNextPage()} />
     : query.isFetchingNextPage ? <RegionSkeleton shape="analysisRows" />
-      : <More show={query.hasNextPage} pending={false} next={() => void query.fetchNextPage()} />;
+      : <More show={more} pending={query.isPlaceholderData} next={() => void query.fetchNextPage()} />;
 }
 
 /** `note` stands under the title, where a narrow row has room for its words; `children` at the row's end, for a number. */

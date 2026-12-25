@@ -194,7 +194,7 @@ class CheckCounts {
     counts.firstNg += check.firstNg;
     counts.regressed += check.regressed;
     if (check.regressed) this.regressedTasks.add(check.task);
-    counts.repeated += Number(check.ng >= 2);
+    counts.repeated += check.repeated;
     counts.ngItems += Number(check.ng > 0);
     counts.verdicts += check.verdicts;
     counts.ng += check.ng;

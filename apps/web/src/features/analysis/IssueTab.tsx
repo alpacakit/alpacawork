@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AnalysisCheckOrder, AnalysisCompareRow } from "@alpacawork/contract/analysis-compare";
+import { ANALYSIS_CHECK_METRICS } from "@alpacawork/contract/analysis-place";
 import { Seg } from "@/components/ui/tabs";
 import { FilterBar } from "./CompareFilters";
 import { CompareTable, CostGaps, pagesOf, Section, shareText, usd, type Column } from "./CompareParts";
@@ -11,17 +12,14 @@ import { PageTail } from "./DetailRows";
 import { format, percent, spanLabel } from "./format";
 import { BarList, Figure, SectionSkeleton, type OpenMetric } from "./OverviewParts";
 import { ReadPart, tip, useReadSet } from "./parts";
-import type { CompareFilters } from "./place";
+import type { CheckMetric, CompareFilters } from "./place";
 
 type CheckRow = AnalysisCompareRow<"check">;
-/** The kinds of trouble the checks are counted by. */
-const COUNTED = ["firstNg", "regressed", "repeated"] as const;
-type Counted = typeof COUNTED[number];
 
 /** What keeps going wrong: the checks that got NG, and why results were sent back. */
 export function IssueTab({ project, span, filters, open, openCheck }: TabProps & { openCheck: (check: string) => void }) {
   const { t } = useTranslation("analysis");
-  const [counted, setCounted] = useState<Counted>("firstNg");
+  const [counted, setCounted] = useState<CheckMetric>("firstNg");
   const [order, setOrder] = useState<AnalysisCheckOrder>(counted);
   const { folder, size, model }: CompareFilters = filters;
   const read = useCompare(project, span, { by: "check", folder, size, model, order, limit: "10" });
@@ -36,7 +34,7 @@ export function IssueTab({ project, span, filters, open, openCheck }: TabProps &
     <FilterBar names={["folder", "size", "model"]} project={project} span={span} filters={filters} />
     <Section name="ngChecks" info={<CheckCounts project={project} span={span} />}>
       <Seg label={t("issues.counted")} value={counted} onChange={next => { setCounted(next); setOrder(next); }}
-        items={COUNTED.map(key => [key, t(`overview.metric.${key}`)])} />
+        items={ANALYSIS_CHECK_METRICS.map(key => [key, t(`overview.metric.${key}`)])} />
       <div className="mt-3"><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
         const pages = pagesOf(data, "check"), rows = pages.flatMap(page => page.rows);
         return rows.length ? <><CompareTable label={t("overview.row.ngChecks")} heading={t("compare.filter.check")} columns={columns} rows={rows} rowKey={row => row.key}
@@ -58,7 +56,7 @@ function CheckCounts({ project, span }: Pick<TabProps, "project" | "span">) {
       <Figure label={t(`overview.metric.${name}`)} value={checks ? read(checks) : "…"} />;
     return <>
       {row("activeChecks", ({ counts }) => format("plain", counts.active))}
-      {COUNTED.map(name => <Fragment key={name}>{row(name, ({ counts }) => format("plain", counts[name]))}</Fragment>)}
+      {ANALYSIS_CHECK_METRICS.map(name => <Fragment key={name}>{row(name, ({ counts }) => format("plain", counts[name]))}</Fragment>)}
       {row("verdicts", ({ counts }) => format("times", counts.verdicts))}
       {row("ngRate", ({ counts }) => `${percent(counts.ngRate)} (${counts.ng}/${counts.verdicts})`)}
       {row("withSubject", ({ counts }) => format("times", counts.withSubject))}

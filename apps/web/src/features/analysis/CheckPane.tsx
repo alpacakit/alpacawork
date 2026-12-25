@@ -14,10 +14,10 @@ import { DetailHeading, PageTail, SubjectRow, TaskLink, detailDrill } from "./De
 import { setFilters as setFaceFilters } from "./open";
 import { Figure, InfoCard, LinkButton, SectionSkeleton } from "./OverviewParts";
 import { ReadPart, useReadSet, Value } from "./parts";
-import type { AnalysisPlace, CompareFilters } from "./place";
+import type { AnalysisPlace, CheckMetric, CompareFilters } from "./place";
 import { Lead, Leads } from "./rows";
 
-type OpenNg = (criteria: "firstNg" | "regressed" | "repeated") => void;
+type OpenNg = (criteria: CheckMetric) => void;
 const convergence = ["firstOk", "oneNgThenOk", "multipleNgThenOk", "endedNg"] as const;
 
 export function CheckPane({ place, project }: { place: AnalysisPlace; project: string | null }) {

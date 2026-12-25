@@ -150,7 +150,7 @@ export function byCheck(items: readonly WorkItem[], period: AnalysisDays, order:
     const latest = judged.reduce((a, b) => b.judged[0]!.at > a.judged[0]!.at ? b : a), rework = reworkOf(judged);
     return { key, label: latest.label, folder: latest.folder, ...firstNg(judged), ng: sum(judged.map(item => item.ng)),
       mostNg: Math.max(...judged.map(item => item.ng)), regressed: sum(judged.map(item => item.regressed)),
-      repeated: judged.filter(item => item.ng > 1).length,
+      repeated: sum(judged.map(item => item.repeated)),
       rework: { total: sum(rework), median: median(rework) },
       weeks: weeks.map(week => ({ ...week, ...firstNg(judged.filter(({ unit }) => unit.day >= week.from && unit.day <= week.to)) })) };
   });

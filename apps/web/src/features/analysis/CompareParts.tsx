@@ -70,8 +70,11 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
     const x = by(a), y = by(b);
     return x === null || y === null ? Number(x === null) - Number(y === null) : (y - x) * (sort.down ? 1 : -1);
   }) : rows;
+  // The names stay at the top while the rows pass under them. What an opened row holds passes over them instead: it has
+  // numbers and names of its own, which these would misname.
+  // `top` rather than transform: only names that are stuck move with the phone's bar, and CSS cannot tell that they are.
   return <div role="table" aria-label={label} style={{ "--n": columns.length } as CSSProperties} className="text-sm">
-    <div role="row" className={cn(COLUMNS, "items-end border-b border-line bg-surface pb-1 text-xs text-soft", "sticky top-(--stick-top,0px) z-1 transition-[top] duration-(--motion-base) in-[[role=rowgroup]]:static")}>
+    <div role="row" className={cn(COLUMNS, "sticky top-(--stick-top,0px) z-1 items-end border-b border-line bg-surface pb-1 text-xs text-soft transition-[top] duration-(--motion-base)")}>
       <span role="columnheader" className={cn(NAME, "min-h-7 content-center pointer-coarse:min-h-9 @max-[36rem]/analysis:sr-only")}>{heading}</span>
       {columns.map(column => <span key={column.key} role="columnheader" aria-sort={sort.key !== column.key ? undefined : sort.down ? "descending" : "ascending"} className="min-h-7 content-center text-end pointer-coarse:min-h-9">
         {column.sort ? <button type="button" onClick={() => press(column.key)}
@@ -93,7 +96,7 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
       return <div key={key} role="rowgroup" className="border-b border-line">
         {act ? <button type="button" role="row" data-compare-row={key} aria-expanded={detail ? opened : undefined} aria-controls={detail ? `${id}-${key}` : undefined}
           onClick={act} className={cn(look, "w-full rounded-control hover:bg-hover narrow:min-h-11")}>{cells}</button> : <div role="row" className={look}>{cells}</div>}
-        {detail && <DisclosureBody id={`${id}-${key}`} open={opened} release swap=""><div className="border-s-2 border-line ps-3 pb-3">{detail(row)}</div></DisclosureBody>}
+        {detail && <DisclosureBody id={`${id}-${key}`} open={opened} release swap="" className="relative z-2 bg-surface"><div className="border-s-2 border-line ps-3 pb-3">{detail(row)}</div></DisclosureBody>}
       </div>;
     })}
   </div>;

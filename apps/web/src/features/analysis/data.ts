@@ -1,6 +1,6 @@
 import { analysisDrillSources } from "@alpacawork/contract/analysis-place";
 import type { AnalysisCheckOrder, AnalysisCompareBy } from "@alpacawork/contract/analysis-compare";
-import type { ChangeResultsView, ChangeState, SettingKind } from "@alpacawork/contract/change-results";
+import type { ChangeDatesView, ChangeState, SettingKind } from "@alpacawork/contract/change-results";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { resources } from "@/data/resources";
@@ -185,12 +185,12 @@ export function useChangeList(project: string | null, span: Span, query: ChangeQ
 }
 
 /**
- * Every change of the settings in the days with its results (`analysis change-results`), of one kind. The pages
- * are read on to the last: a chart's marks need the whole. Until then the read has no answer.
+ * When the settings of these kinds changed in the days (`analysis change-results --view dates`). The pages are read on
+ * to the last: a chart's marks need the whole. Until then the read has no answer.
  */
-export function useChanges(project: string | null, span: Span, kind: SettingKind): PartRead<AllChanges> {
+export function useChangeDates(project: string | null, span: Span, kind: readonly SettingKind[]): PartRead<AllChanges> {
   const root = useWorkspaceInfo(info => info.root);
-  const options = resources.analysisChangeResults(root, { ...scope(project, span), kind, limit: "100" });
+  const options = resources.analysisChangeDates(root, { ...scope(project, span), kind, limit: "100" });
   const query = useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
   const { data, hasNextPage, isFetching, isError, isFetchNextPageError, isPlaceholderData, fetchNextPage, refetch, error } = query;
   useEffect(() => { if (hasNextPage && !isFetching && !isError && !isPlaceholderData) void fetchNextPage(); },
@@ -200,7 +200,7 @@ export function useChanges(project: string | null, span: Span, kind: SettingKind
   return { data: whole, isPlaceholderData, isError: isError || isFetchNextPageError, error,
     refetch: () => isFetchNextPageError ? fetchNextPage() : refetch() };
 }
-type AllChanges = Pick<ChangeResultsView, "head" | "changes">;
+type AllChanges = Pick<ChangeDatesView, "head" | "changes">;
 
 /** One change: what it changed, and the work counted before and after it. */
 export function useChangeResult(project: string | null, change: string | null) {

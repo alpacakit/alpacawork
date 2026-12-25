@@ -10,7 +10,7 @@
 import type { QueryKey } from "@tanstack/react-query";
 import type { z } from "zod";
 import { analysisCompareChoicesSchema, analysisCompareViewSchema } from "@alpacawork/contract/analysis-compare";
-import { changeResultDetailSchema, changeResultsViewSchema } from "@alpacawork/contract/change-results";
+import { changeDatesViewSchema, changeResultDetailSchema, changeResultsViewSchema } from "@alpacawork/contract/change-results";
 import {
   analysisDrilldownViewSchema,
   analysisTasksBreakdownViewSchema,
@@ -58,7 +58,7 @@ export const analysisSchemas = {
   turns: { list: analysisTurnsViewSchema, activity: analysisTurnsActivityViewSchema },
   list: { values: analysisUnitListSchema, drilldown: analysisDrilldownViewSchema },
   compare: { rows: analysisCompareViewSchema, choices: analysisCompareChoicesSchema },
-  changeResults: { list: changeResultsViewSchema, detail: changeResultDetailSchema },
+  changeResults: { list: changeResultsViewSchema, dates: changeDatesViewSchema, detail: changeResultDetailSchema },
 } as const;
 
 const viewCodecs = {
@@ -84,7 +84,7 @@ const viewCodecs = {
   turns: { list: analysisSchemas.turns.list, activity: analysisSchemas.turns.activity },
   list: { values: pageReadCodec(analysisSchemas.list.values), drilldown: pageReadCodec(analysisSchemas.list.drilldown) },
   compare: { rows: pageReadCodec(analysisSchemas.compare.rows), choices: analysisSchemas.compare.choices },
-  changeResults: { list: pageReadCodec(analysisSchemas.changeResults.list), detail: pageReadCodec(analysisSchemas.changeResults.detail) },
+  changeResults: { list: pageReadCodec(analysisSchemas.changeResults.list), dates: pageReadCodec(analysisSchemas.changeResults.dates), detail: pageReadCodec(analysisSchemas.changeResults.detail) },
 } as const;
 
 /** Pure resolver registered explicitly by `data/read-model.ts` once this module loads. */
@@ -138,7 +138,11 @@ export function resolveAnalysisViewCodec(key: QueryKey): z.ZodType | undefined {
         default: return undefined;
       }
     case "change-results":
-      return query.has("change") ? viewCodecs.changeResults.detail : viewCodecs.changeResults.list;
+      switch (view) {
+        case null: return query.has("change") ? viewCodecs.changeResults.detail : viewCodecs.changeResults.list;
+        case "dates": return viewCodecs.changeResults.dates;
+        default: return undefined;
+      }
     default:
       return undefined;
   }

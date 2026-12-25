@@ -20,7 +20,7 @@ import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTask
   analysisJudgmentValues, analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues, analysisWaitingValues } from './analysis.js';
 import { ANALYSIS_CHECK_ORDERS, ANALYSIS_COMPARE_BY, analysisCompareChoicesSchema, analysisCompareInput, analysisCompareViewSchema } from './analysis-compare.js';
 import { ANALYSIS_WORK_SIZES } from './analysis-place.js';
-import { CHANGE_STATES, analysisChangeResultsInput, changeResultDetailSchema, changeResultsViewSchema,
+import { CHANGE_STATES, analysisChangeResultsInput, changeDatesViewSchema, changeResultDetailSchema, changeResultsViewSchema,
   settingKindSchema } from './change-results.js';
 import { ANALYSIS_REBUILD_WAIT_MS, analysisRebuildSchema, analysisTurnsInput, analysisTurnsViewSchema } from './analysis.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
@@ -541,14 +541,15 @@ const definitions = {
     analysisChangeResultsInput, [
     ...analysisScope, ...analysisPeriodOptions, text('scope', 'self: the project named alone; subtree: with the projects under it. ' +
       'Default: subtree for people and the coordinator, self for a Run, which cannot read subtree'),
-    text('kind', `One kind of setting (${settingKindSchema.options.join(', ')})`),
+    list('kind', `Only settings of these kinds (${settingKindSchema.options.join(', ')})`),
+    text('view', 'dates: list instead only which setting changed when, without the results, which is much lighter'),
     text('target', 'One setting, by its target.id or target.title'),
     list('state', `Only changes whose results stand so (${CHANGE_STATES.join(', ')}): still coming in, compared before and after, ` +
       'too few to compare, or with no other side to compare with. They come state by state in the order given, those that say the most first; ' +
       'counts then gives how many there are of each state and kind'),
-    text('change', 'Read one change by its ID, or by the ID of any of its edits. Takes no period, kind, target or state'),
+    text('change', 'Read one change by its ID, or by the ID of any of its edits. Takes no period, kind, target, state or view'),
     text('cursor', 'cursor from the previous page'), number('limit', 'Most changes (default 50) or, with --change, cases (default 100) per page, up to 100'),
-  ], { output: z.union([changeResultsViewSchema, changeResultDetailSchema]), help: help(
+  ], { output: z.union([changeResultsViewSchema, changeDatesViewSchema, changeResultDetailSchema]), help: help(
     'The period lists the changes by the days their version in effect changed. It does not cut the time compared: each side is as long as ' +
     'the other, up to 7 days, and stops at the neighbouring versions, so a change reads the same numbers whatever the period. ' +
     'The same numbers need the same --project and --scope: pass head.project and head.scope with --change. ' +
