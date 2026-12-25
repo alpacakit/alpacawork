@@ -165,18 +165,29 @@ export async function describePath(path: string, home: string, large: (folder: s
 
 /** Files that agent CLIs, Git, gh, package managers and other tools keep keys in, by name. */
 const SECRET_FILE = new RegExp(`^(?:${[
-  String.raw`\.env(?:rc|\..+)?`, String.raw`.+\.env`, String.raw`[._]netrc`, String.raw`\.(?:npmrc|pypirc|pgpass|my\.cnf|htpasswd|dockercfg|dockerconfigjson|boto|s3cfg)`,
+  String.raw`\.env(?:rc|(?![a-z]).*)`, String.raw`\.envrc.*`, String.raw`\.dev\.vars.*`, String.raw`.+\.env`, String.raw`[._]netrc`, String.raw`\.(?:npmrc|pypirc|pgpass|my\.cnf|htpasswd|dockercfg|dockerconfigjson|boto|s3cfg)`,
   String.raw`\.yarnrc(?:\.yml)?`, String.raw`hosts\.ya?ml`, String.raw`auth\.(?:json|toml|ya?ml)`, String.raw`(?:\.claude|\.?mcp)\.json`,
-  String.raw`(?:service[-_]?account|oauth|gha-creds).*\.json`, 'kubeconfig', String.raw`id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?`, String.raw`.+\.(?:pem|key|p12|pfx|p8|ppk|jks|keystore|asc|gpg|kdbx)`,
+  String.raw`(?:service[-_]?account|oauth|gha-creds).*\.json`, 'kubeconfig', String.raw`id_(?:rsa|dsa|ecdsa|ed25519)(?!.*\.pub$).*`, String.raw`(?:.+[-_])(?:rsa|dsa|ecdsa|ed25519|key)`, String.raw`.+\.(?:pem|key|p12|pfx|p8|ppk|jks|keystore|asc|gpg|kdbx)`,
 ].join('|')})$`, 'i');
 /** A name that says it holds keys, on a file of values: code and prose about them are not keys. */
-const SECRET_NAME = /credential|token|secret|passw(?:or)?d|api[-_]?key|private[-_]?key/i, VALUES = /(?:^\.?[^.]+|\.(?:json[c5l]?|ya?ml|toml|ini|cfg|conf|config|env|txt|xml|properties|db|bak|old))$/i;
-const SECRET_SAMPLE = /^\.env\.(?:example|sample|template|dist)$/i;
-/** A file whose text is neither kept nor shown. */
+const SECRET_NAME = /credential|(?<!design[-_.]?)token|secret|passw(?:or)?d|api[-_]?key|private[-_]?key/i, VALUES = /(?:^\.?[^.]+|\.(?:json[c5l]?|ya?ml|toml|ini|cfg|conf|config|env|txt|xml|properties|db|bak|old))$/i;
+const SECRET_SAMPLE = /^\.(?:env(?:rc)?|dev\.vars)(?:\..+)?\.(?:example|sample|template|dist)$/i;
+/** Folders kept for keys and logins, whatever their files are called. */
+const SECRET_FOLDER = /(?:^|\/)(?:\.(?:ssh|gnupg|kube|aws|azure)\/|\.config\/gcloud\/|\.docker\/config\.json$)/i;
+/** A file whose text is neither kept nor shown, by its path alone. */
 export const holdsSecret = (path: string) => {
   const name = basename(path);
-  return !SECRET_SAMPLE.test(name) && (SECRET_FILE.test(name) || SECRET_NAME.test(name) && VALUES.test(name));
+  return SECRET_FOLDER.test(slashed(path)) || !SECRET_SAMPLE.test(name) && (SECRET_FILE.test(name) || SECRET_NAME.test(name) && VALUES.test(name));
 };
+/** A private key, or a token whose form says what it is, wherever it is written. */
+const SECRET_TEXT = new RegExp([
+  String.raw`-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----`, '^PuTTY-User-Key-File', String.raw`\b(?:${[
+    String.raw`gh[opusr]_\w{36}`, String.raw`github_pat_\w{40}`, String.raw`glpat-[\w-]{20}`, String.raw`xox[abeprs]-[\w-]{20}`, 'A(?:KI|SI)A[A-Z0-9]{16}',
+    String.raw`AIza[\w-]{35}`, String.raw`npm_[A-Za-z0-9]{36}`, String.raw`[rs]k_live_[A-Za-z0-9]{20}`, String.raw`sk-(?=[\w-]*\d)[\w-]{32}`,
+  ].join('|')})`,
+].join('|'), 'm');
+/** Whether a text is neither kept nor shown, whatever its file is called. */
+export const secretText = (text: string) => SECRET_TEXT.test(text);
 /** The largest text that is kept and shown. */
 export const SHOWN_TEXT = 256 * 1024;
 /** A file's bytes as text, or null for one too large to show or not text. */

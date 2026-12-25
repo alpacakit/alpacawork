@@ -22,6 +22,8 @@ const LOOK_UP_AGAIN = [4_000, 30_000, 5 * 60_000];
 const FOLDERS = 10_000;
 /** The most files kept for one commit or one work copy's place. */
 const FILES_KEPT = 3_000;
+/** How long a place in Git is still watched once no group names it, so one had back goes on where it was. */
+const LEAVING_MS = 5 * 60_000;
 const DEPLOYED_WITHIN = 60_000;
 const PARALLEL = 4;
 
@@ -51,6 +53,8 @@ export class ChangeWatcher {
   private readonly logs: Map<string, string | null>;
   private readonly states: Map<string, Map<string, Record<string, string>>>;
   private readonly waiting = new Map<string, { first: number; paths: Set<string> | null; timer: ReturnType<typeof setTimeout> }>();
+  /** The places in Git no group names any more, by when they stop being watched. */
+  private readonly leaving = new Map<string, number>();
   private unwritten: Unwritten[] = [];
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private tail: Promise<void> = Promise.resolve();
@@ -122,7 +126,7 @@ export class ChangeWatcher {
     const places = new Map<string, Place>();
     for (const group of groups) for (const place of groupPlaces(group, environment)) if (!places.has(place.path)) places.set(place.path, place);
     this.places = [...places.values()];
-    const roots = outermost(places.keys()), inFiles: string[] = [], inGit = new Map<string, { copy: WorkCopy; places: string[] }>();
+    const named = outermost(places.keys()), roots = [...named, ...this.stillWatched(named, now)], inFiles: string[] = [], inGit = new Map<string, { copy: WorkCopy; places: string[] }>();
     for (const root of roots) {
       const copy = workCopyOf(root), inside = copy ? slashed(relative(copy.top, root)) : '';
       if (!copy || inside && await isIgnored(copy, inside)) { inFiles.push(root); continue; }
@@ -172,7 +176,7 @@ export class ChangeWatcher {
     if (batch.started.length || batch.stopped.length || batch.gone.length) {
       if (!await this.options.save(batch)) { this.files.forget(met); throw new Error('The watched places could not be recorded'); }
       for (const { path } of batch.started) this.since.set(path, now);
-      for (const path of batch.stopped) this.since.delete(path);
+      for (const path of batch.stopped) { this.since.delete(path); this.leaving.delete(path); }
       this.files.accept(met);
       for (const done of settle) done();
     }
@@ -182,6 +186,19 @@ export class ChangeWatcher {
     }, this.budget));
     for (const root of [...this.fileRoots.keys()]) if (!inFiles.includes(root)) { this.fileRoots.get(root)!.close(); this.fileRoots.delete(root); }
     for (const repository of this.repositories.values()) this.watchCopies(repository);
+  }
+
+  /** Places in Git that no group names now but one did moments ago, apart from those named. */
+  private stillWatched(named: readonly string[], now: number): string[] {
+    const inGit = new Set([...this.repositories.values()].flatMap(repository => repository.places));
+    const left = [...this.since.keys()].filter(path => inGit.has(path) && workCopyOf(path)
+      && !named.some(root => within(path, root) || within(root, path)));
+    for (const path of this.leaving.keys()) if (!left.includes(path)) this.leaving.delete(path);
+    for (const path of left) if (!this.leaving.has(path)) {
+      this.leaving.set(path, now + LEAVING_MS);
+      this.later(LEAVING_MS + 1_000, () => this.setPlaces());
+    }
+    return left.filter(path => this.leaving.get(path)! > now);
   }
 
   /** A link added to or taken from a skills folder changes where skills are. */
@@ -376,7 +393,10 @@ export class ChangeWatcher {
     const wait = LOOK_UP_AGAIN[item.tries];
     if (wait === undefined || this.closed) return;
     this.unwritten.push({ ...item, due: Date.now() + wait });
-    const timer = setTimeout(() => { this.timers.delete(timer); void this.queue(() => this.lookUpWriters()); }, wait);
+    this.later(wait, () => this.lookUpWriters());
+  }
+  private later(wait: number, work: () => Promise<void>): void {
+    const timer = setTimeout(() => { this.timers.delete(timer); void this.queue(work); }, wait);
     this.timers.add(timer);
   }
   private async lookUpWriters(): Promise<void> {

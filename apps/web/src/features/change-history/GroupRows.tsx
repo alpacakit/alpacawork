@@ -1,4 +1,3 @@
-import type { HistoryEntry } from "@alpacawork/contract";
 import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
@@ -6,7 +5,7 @@ import { NewDot } from "@/components/ui/new-mark";
 import { useNow } from "@/state/clock";
 import { useViewStore } from "@/state/view-store";
 import { useChangeGroups, useChangeHistoryList, useProjectNames } from "./data";
-import { formatEntryClock, historyEntryTitle, kindIcon, kindLabel } from "./format";
+import { formatEntryClock, groupLineTitle, kindIcon } from "./format";
 import { groupEntriesByDay, isChanging, type HistoryLine } from "./grouping";
 import { isUnseen } from "./group-news";
 import { ChangingMark } from "./TimelineRow";
@@ -43,8 +42,6 @@ export function useGroupToday(group: number): GroupToday {
 export function GroupRows({ today, onOpen }: { today: GroupToday; onOpen: (seq: number) => void }) {
   const { t } = useTranslation("changes");
   const projectNames = useProjectNames();
-  const name = (entry: HistoryEntry) =>
-    `${entry.target.kind === "skill" ? `${kindLabel(t, "skill")} ` : ""}${historyEntryTitle(entry, t, projectNames)}`;
   if (!today.lines) return null;
   if (today.lines.length === 0) return <p data-widget-meta className="m-0 py-1">{t("card.empty")}</p>;
   return <ul className="m-0 flex list-none flex-col p-0">
@@ -53,7 +50,7 @@ export function GroupRows({ today, onOpen }: { today: GroupToday; onOpen: (seq: 
         className="flex min-w-0 cursor-pointer items-center gap-2 text-left">
         <span className="lead"><Icon name={kindIcon(entry.target.kind)} className="text-muted" /></span>
         {fresh && <><NewDot aria-hidden="true" /><span className="sr-only">{t("live.fresh")}</span></>}
-        <span data-widget-row-title dir="auto" className="min-w-0 flex-1 truncate">{name(entry)}</span>
+        <span data-widget-row-title dir="auto" className="min-w-0 flex-1 truncate">{groupLineTitle(t, entry, projectNames)}</span>
         {changing ? <span data-widget-meta className="flex-none"><ChangingMark /></span> : <span data-widget-meta className="flex-none tabular-nums">{formatEntryClock(at)}</span>}
       </button>
     </li>)}

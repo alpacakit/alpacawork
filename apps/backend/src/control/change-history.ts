@@ -44,7 +44,7 @@ const mapEntry = (row: Row): HistoryEntry => ({
   taskTitle: typeof row.task_title === 'string' ? row.task_title : null,
   minor: Number(row.minor) === 1,
   workCopy: row.work_copy === null || row.work_copy === undefined ? null : String(row.work_copy),
-  files: null, fileNames: [],
+  files: null, fileNames: [], reason: null,
 });
 
 function historyRow(db: DatabaseSync, seq: number): Row {
@@ -126,9 +126,17 @@ function withFiles(db: DatabaseSync, entries: HistoryEntry[], inside: InPlaces |
   });
 }
 
+/** How much of a reason a list gives: a line of it. */
+const REASON_START = 200;
+function reasonStart(db: DatabaseSync, reasonId: SQLOutputValue | undefined, canRead: CanReadHistory): HistoryEntry['reason'] {
+  if (typeof reasonId !== 'number') return null;
+  const reason = readStoredChangeReason(db, reasonId, canRead);
+  return reason.status === 'recorded' ? { source: reason.source, text: [...reason.text].slice(0, REASON_START).join('') } : null;
+}
+
 const whereClause = (where: readonly string[]) => where.length ? 'WHERE ' + where.join(' AND ') : '';
 
-const ENTRY_COLUMNS = 'seq,at,kind,target_id,project,title,action,actor,task,task_title,minor,work_copy';
+const ENTRY_COLUMNS = 'seq,at,kind,target_id,project,title,action,actor,task,task_title,minor,work_copy,reason_id';
 
 /** How many of the latest changes a summary names. */
 const SUMMARY_LATEST = 3;
@@ -150,7 +158,8 @@ export function summarizeChangeHistory(db: DatabaseSync, input: HistorySummaryIn
   return { lines: settings + gitLines, git, latest: latest.map(mapEntry) };
 }
 
-export function listChangeHistory(db: DatabaseSync, input: HistoryListInput, placesOf: GroupPlaces = () => []): HistoryList {
+export function listChangeHistory(db: DatabaseSync, input: HistoryListInput, placesOf: GroupPlaces = () => [],
+  canRead: CanReadHistory = () => false): HistoryList {
   const parsed = parseInput(historyListInputSchema, input);
   const { where, params, inside } = historyScope(db, parsed, placesOf);
   const query = parsed.q;
@@ -176,7 +185,8 @@ export function listChangeHistory(db: DatabaseSync, input: HistoryListInput, pla
   const sql = `SELECT ${ENTRY_COLUMNS} FROM ${ENTRIES} h ${whereClause(where)} ORDER BY at DESC,seq DESC LIMIT ?`;
   const rows = db.prepare(sql).all(...params, parsed.limit + 1);
   const hasMore = rows.length > parsed.limit;
-  const entries = (hasMore ? rows.slice(0, parsed.limit) : rows).map(mapEntry);
+  const entries = (hasMore ? rows.slice(0, parsed.limit) : rows)
+    .map(row => ({ ...mapEntry(row), reason: inside && reasonStart(db, row.reason_id, canRead) }));
   const last = entries.at(-1);
   return { entries: withFiles(db, entries, inside), nextBefore: hasMore ? `${last!.at}:${last!.seq}` : null };
 }

@@ -111,6 +111,25 @@ export function groupEntriesByDay(entries: readonly HistoryEntry[], nowMs = Date
   return groups;
 }
 
+/**
+ * The same days with the open line no higher in its day than before: what stood above it stays there, so a line that is
+ * being read keeps its place when it is the one that changes.
+ */
+export function holdOpenLine(before: readonly ChangeHistoryDayGroup[], now: ChangeHistoryDayGroup[], openSeq: number): ChangeHistoryDayGroup[] {
+  for (const { dayKey, lines } of before) {
+    const stood = lines.findIndex((line) => line.seqs.has(openSeq));
+    if (stood < 0) continue;
+    const { id } = lines[stood]!, above = new Set(lines.slice(0, stood).map((line) => line.id));
+    return now.map((day) => {
+      const at = day.dayKey === dayKey ? day.lines.findIndex((line) => line.id === id) : -1;
+      const last = Math.max(...day.lines.map((line, index) => above.has(line.id) ? index : -1));
+      if (at < 0 || last < at) return day;
+      return { ...day, lines: [...day.lines.slice(0, at), ...day.lines.slice(at + 1, last + 1), day.lines[at]!, ...day.lines.slice(last + 1)] };
+    });
+  }
+  return now;
+}
+
 /** The lines of entries listed outside the timeline's days: still one per task and day, named so that none repeat. */
 export function linesAcrossDays(entries: readonly HistoryEntry[]): HistoryLine[] {
   return groupEntriesByDay(entries).flatMap((day) => day.lines.map((line) => ({ ...line, id: `${day.dayKey}-${line.id}` })));

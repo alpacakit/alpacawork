@@ -7,7 +7,7 @@ import { NewDot } from "@/components/ui/new-mark";
 import { formatLogTime } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useProjectNames } from "./data";
-import { actionLabel, formatEntryClock, gitLineMeta, groupLineMeta, historyEntryTitle, kindIcon, kindLabel } from "./format";
+import { actionLabel, formatEntryClock, gitLineMeta, groupLineMeta, groupLineNote, groupLineTitle, historyEntryTitle, kindIcon, kindLabel } from "./format";
 import { gitForm, type HistoryLine } from "./grouping";
 
 /**
@@ -16,7 +16,7 @@ import { gitForm, type HistoryLine } from "./grouping";
  * words share a baseline, the marks sit on the title's first line and the padding alone fills the row, so a title that
  * wraps on opening moves nothing.
  */
-export function TimelineRow({ icon, title, aside, mark, meta, time, open, oneLine = false, quiet = false, fresh = false, className, ...props }: {
+export function TimelineRow({ icon, title, aside, mark, meta, note, time, open, oneLine = false, quiet = false, fresh = false, className, ...props }: {
   /** Left out: no icon column (linked changes). `null`: the column stays empty. */
   icon?: IconName | null;
   title: string;
@@ -25,6 +25,8 @@ export function TimelineRow({ icon, title, aside, mark, meta, time, open, oneLin
   /** Said at the end of the title's line. */
   mark?: ReactNode;
   meta?: ReactNode;
+  /** A line of its own under the title; a narrow list gives it the facts' place. */
+  note?: string;
   time?: string;
   /** Set on a row that opens in place: its mark is a chevron and, once open, the title is whole. A link's mark points on. */
   open?: boolean;
@@ -73,7 +75,8 @@ export function TimelineRow({ icon, title, aside, mark, meta, time, open, oneLin
           linked ? "@max-md/changes:col-start-1" : "@max-md/changes:col-start-2",
         )}
       >
-        <span className="min-w-0 whitespace-nowrap @max-md/changes:whitespace-normal">{meta}</span>
+        <span className={cn("min-w-0 whitespace-nowrap @max-md/changes:whitespace-normal", note && "@max-md/changes:hidden")}>{meta}</span>
+        {note && <span data-change-note dir="auto" className="col-start-2 -col-end-2 row-start-2 min-w-0 truncate @max-md/changes:flex-1">{note}</span>}
         <span data-change-time={time === undefined ? undefined : ""} className="flex-none tabular-nums">
           {time}
         </span>
@@ -117,7 +120,7 @@ export function LineTimelineRow({ line, linked = false, showTask = false, changi
   changing?: boolean;
   /** Seen through a group, where a day's changes to one thing make one line. */
   inGroup?: boolean;
-} & Omit<ComponentProps<typeof TimelineRow>, "title" | "aside" | "icon" | "mark" | "meta" | "time">) {
+} & Omit<ComponentProps<typeof TimelineRow>, "title" | "aside" | "icon" | "mark" | "meta" | "note" | "time">) {
   const { t, i18n } = useTranslation("changes");
   const projectNames = useProjectNames();
   const { entry } = line;
@@ -125,7 +128,8 @@ export function LineTimelineRow({ line, linked = false, showTask = false, changi
   return (
     <TimelineRow
       icon={linked ? undefined : kindIcon(entry.target.kind)}
-      title={historyEntryTitle(entry, t, projectNames)}
+      title={inGroup ? groupLineTitle(t, entry, projectNames) : historyEntryTitle(entry, t, projectNames)}
+      note={inGroup ? groupLineNote(t, line) : undefined}
       mark={changing && <ChangingMark />}
       meta={inGroup ? groupLineMeta(t, line)
         : git ? gitLineMeta(t, line)

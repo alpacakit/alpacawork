@@ -9,6 +9,7 @@ import { FieldError } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { offerBack } from "@/lib/notify";
+import { cn } from "@/lib/utils";
 import { changeGroupsKey } from "@/data/resources";
 import { useChangeGroupEdit } from "./data";
 import { groupName, kindLabel } from "./format";
@@ -41,8 +42,8 @@ export function ChangeGroupSettings({ groups, first, onClose }: {
         <DialogHeading title={t("group.settings")} />
         <DialogBody>
           <div className="flex flex-col gap-5">
-            <div role="group" aria-label={t("group.pick")} className="flex flex-wrap gap-2">
-              {groups.map((each) => <Button key={each.id} type="button" variant="outline" size="note" data-change-group-pick={each.id}
+            <div role="group" aria-label={t("group.pick")} className="flex flex-wrap gap-1 border-b border-line pb-3">
+              {groups.map((each) => <Button key={each.id} type="button" variant="quiet" size="note" data-change-group-pick={each.id}
                 aria-pressed={each === group} onClick={() => setPicked(each.id)} className="max-w-full">
                 <span className="truncate">{groupName(t, each)}</span>
               </Button>)}
@@ -107,7 +108,7 @@ function GroupFields({ group, fresh, edit, onRemoved }: {
     </label>}
     <fieldset className="m-0 min-w-0 border-0 p-0">
       <legend className={HEADING}>{t("group.records")}</legend>
-      <div className="mt-1 grid grid-cols-[repeat(3,auto)] justify-between gap-x-4 narrow:grid-cols-2 narrow:justify-stretch">
+      <div className="mt-1 grid grid-cols-[repeat(3,auto)] justify-start gap-x-6 narrow:grid-cols-2 narrow:justify-stretch">
         {changeGroupRecordSchema.options.map((record) => <label key={record} className={CHECK}>
           <input type="checkbox" name="group-record" value={record} className="size-4 flex-none accent-ink" checked={records.includes(record)}
             onChange={(event) => press({ records: event.target.checked ? [...records, record] : records.filter((each) => each !== record) })} />
@@ -136,7 +137,7 @@ function GroupFields({ group, fresh, edit, onRemoved }: {
       </div>}
       {invalid && <FieldError className="mt-0">{t("group.pathInvalid")}</FieldError>}
     </div>
-    <label className={CHECK}>
+    <label className={cn(CHECK, "border-t border-line pt-3")}>
       <input type="checkbox" name="group-widget" className="size-4 flex-none accent-ink" checked={pressed.widget ?? group.widget}
         onChange={(event) => press({ widget: event.target.checked })} />
       {t("group.widget")}

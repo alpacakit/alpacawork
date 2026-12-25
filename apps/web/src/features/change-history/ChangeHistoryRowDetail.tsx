@@ -19,6 +19,7 @@ import {
   formatActor,
   formatEntryClock,
   formatVersionNumber,
+  reasonText,
   gitStatusLabel,
   modelRuleTargetLabel,
   targetOpenIcon,
@@ -204,9 +205,7 @@ export function ChangeHistoryRowDetail({
       "data-change-detail-reason": true,
       value: reason?.status === "recorded" ? (
         <span data-change-reason-text className="whitespace-pre-wrap">
-          {reason.source === "system"
-            ? t(`detail.systemReasons.${reason.text}`, { defaultValue: t("detail.systemReason") })
-            : reason.text}
+          {reasonText(t, reason)}
         </span>
       ) : reason?.status === "restricted" ? (
         <span data-change-reason-restricted className="flex items-start gap-1.5 text-muted">

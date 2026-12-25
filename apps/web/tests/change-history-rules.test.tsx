@@ -10,11 +10,13 @@ import {
 import {
   chunkTodayLines,
   groupEntriesByDay,
+  holdOpenLine,
   historyLines,
   isDayBoundaryTruncated,
   isRestoreConflict,
   paginateDayLines,
   relatedTaskEntries,
+  type ChangeHistoryDayGroup,
 } from "../src/features/change-history/grouping";
 import { isUnseen } from "../src/features/change-history/group-news";
 import {
@@ -38,7 +40,7 @@ function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number 
     taskTitle: null,
     minor: false,
     workCopy: null,
-    files: null, fileNames: [],
+    files: null, fileNames: [], reason: null,
     ...overrides,
   };
 }
@@ -153,6 +155,17 @@ describe("change history grouping, folding, and pagination", () => {
     expect(day!.lines.map((line) => line.entries.map(({ seq }) => seq))).toEqual([[4, 1], [5, 2], [3]]);
     expect(day!.ownLines.map((line) => line.entry.seq)).toEqual([6]);
     expect(day!.lines.map((line) => isUnseen(line, now - 25 * minute, now))).toEqual([false, true, true]);
+  });
+
+  test("the open line keeps its place when it is the one that changes", () => {
+    const at = new Date(2026, 11, 19, 12, 0, 0).getTime(), later = at + 60 * 60_000;
+    const row = (seq: number, time: number, id: string) => makeEntry({ seq, at: time, target: { kind: "skill", id }, files: 1 });
+    const ids = (days: ChangeHistoryDayGroup[]) => days[0]!.lines.map((line) => line.entry.target.id);
+    const before = groupEntriesByDay([row(3, at, "/c"), row(2, at - 1000, "/b"), row(1, at - 2000, "/a")], later, true);
+    const after = groupEntriesByDay([row(1, later, "/a"), row(4, later - 1000, "/d"), row(3, at, "/c"), row(2, at - 1000, "/b")], later, true);
+    expect(ids(after)).toEqual(["/a", "/d", "/c", "/b"]);
+    expect(ids(holdOpenLine(before, after, 1))).toEqual(["/d", "/c", "/b", "/a"]);
+    expect(ids(holdOpenLine(before, after, 2)), "a line that stands lower already").toEqual(["/a", "/d", "/c", "/b"]);
   });
 
   test("folds consecutive minor entries only when foldMinor is enabled", () => {

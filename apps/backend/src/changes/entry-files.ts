@@ -5,13 +5,19 @@ import { lstat, readFile, readlink } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 import { gitTargetKey, type HistoryEntry, type HistoryFiles } from '@alpacawork/contract';
 import { blobs } from './git.js';
-import { holdsSecret, SHOWN_TEXT, shownText, slashed, within, workCopyOf } from './places.js';
+import { isSecretDigest } from './file-reader.js';
+import { holdsSecret, secretText, SHOWN_TEXT, shownText, slashed, within, workCopyOf } from './places.js';
 
 /** The most files one read gives, and the most text; the rest is counted. */
 const FILES = 100, TEXT = 4 * 1024 * 1024;
 
+/** null: no file there; undefined: too large or not text; SECRET: left out for the secret in it. */
+const SECRET = Symbol('secret');
+type Text = string | null | undefined | typeof SECRET;
+type KeptFile = { path: string; before: Text; after: Text };
+
 type Source =
-  | { kind: 'kept'; files: { path: string; before: string | null | undefined; after: string | null | undefined }[] }
+  | { kind: 'kept'; files: KeptFile[] }
   | { kind: 'uncommitted'; main: string; copy: string }
   | { kind: 'commit'; main: string; sha: string }
   | { kind: 'none' };
@@ -26,12 +32,13 @@ export function entryFiles(db: DatabaseSync, entry: HistoryEntry, places: readon
     .filter(row => shown(String(row.path)));
   if (entry.target.kind === 'skill' || entry.target.kind === 'file') {
     const content = db.prepare('SELECT body FROM change_contents WHERE digest=?');
-    const text = (digest: unknown) => {
+    const text = (digest: unknown): Text => {
       if (digest === null) return null;
+      if (isSecretDigest(digest)) return SECRET;
       const body = content.get(digest as string)?.body;
       return body === undefined ? undefined : inflateRawSync(body as Uint8Array).toString('utf8');
     };
-    const files = own.slice(0, FILES).map(row => ({ path: String(row.path), before: text(row.before_digest), after: text(row.after_digest) }));
+    const files = own.slice(0, FILES).map((row): KeptFile => ({ path: String(row.path), before: text(row.before_digest), after: text(row.after_digest) }));
     return { source: { kind: 'kept', files }, paths: files.map(file => file.path), total: own.length, times, base: entry.target.id };
   }
   if (entry.action === 'uncommitted') {
@@ -47,8 +54,7 @@ export function entryFiles(db: DatabaseSync, entry: HistoryEntry, places: readon
 }
 
 export async function readEntryFiles({ source, paths, total, times, base }: EntryFiles): Promise<HistoryFiles> {
-  // null: no file there; undefined: a file whose text is not shown.
-  let texts: (string | null | undefined)[][];
+  let texts: Text[][];
   if (source.kind === 'none') return { files: [], more: 0, times };
   if (source.kind === 'kept') texts = source.files.map(({ before, after }) => [before, after]);
   else {
@@ -65,9 +71,11 @@ export async function readEntryFiles({ source, paths, total, times, base }: Entr
   let left = TEXT;
   const files = paths.map((path, at): HistoryFiles['files'][number] => {
     const [before, after] = texts[at]!, name = path === base ? basename(path) : slashed(relative(base, path));
-    if (holdsSecret(path)) return { path, name, before: null, after: null, withheld: 'secret' };
-    left -= (before?.length ?? 0) + (after?.length ?? 0);
-    if (before === undefined || after === undefined || left < 0) return { path, name, before: null, after: null, withheld: 'size' };
+    if (holdsSecret(path) || [before, after].some(text => text === SECRET || typeof text === 'string' && secretText(text)))
+      return { path, name, before: null, after: null, withheld: 'secret' };
+    if (typeof before === 'string') left -= before.length;
+    if (typeof after === 'string') left -= after.length;
+    if (typeof before === 'symbol' || typeof after === 'symbol' || before === undefined || after === undefined || left < 0) return { path, name, before: null, after: null, withheld: 'size' };
     return { path, name, before, after };
   });
   return { files, more: total - paths.length, times };

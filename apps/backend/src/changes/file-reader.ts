@@ -3,11 +3,14 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, type BigIntStats } from 'node:fs';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
-import { entryAt, holdsSecret, isGone, PLACE_FILES, PLACE_FOLDERS, SHOWN_TEXT, shownText, skippedFolder, within } from './places.js';
+import { entryAt, holdsSecret, isGone, PLACE_FILES, PLACE_FOLDERS, secretText, SHOWN_TEXT, shownText, skippedFolder, within } from './places.js';
 import type { Span } from './writers.js';
 
 /** A stand-in for bytes that are not kept: by size and time, so nothing about them is stored. */
 const stamp = (stat: BigIntStats) => `~${stat.size}:${stat.mtimeNs}`;
+/** Marks the stand-in for a text left out for the secret in it, which its name does not tell. */
+const SECRET_MARK = '!';
+export const isSecretDigest = (digest: unknown) => typeof digest === 'string' && digest.startsWith(SECRET_MARK);
 const stands = (stat: BigIntStats) => `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
 
 /** A file's text as it is kept, compressed. */
@@ -29,7 +32,9 @@ export class FileReader {
     let bytes: Buffer;
     try { bytes = readFileSync(path); } catch { return undefined; }
     this.stats.set(path, now);
-    return { digest: createHash('sha256').update(bytes).digest('base64url'), text: shownText(bytes) };
+    const text = shownText(bytes);
+    return text !== null && secretText(text) ? { digest: SECRET_MARK + stamp(stat), text: null }
+      : { digest: createHash('sha256').update(bytes).digest('base64url'), text };
   }
 
   /** Every file at or below `path`, by its own stat; links are not followed. */

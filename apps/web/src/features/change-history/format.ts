@@ -102,11 +102,29 @@ function lineFiles({ entries, refs }: Pick<HistoryLine, "entries" | "refs">): nu
   return said.length === 0 || said.some((entry) => entry.files === null) ? null : said.reduce((sum, entry) => sum + entry.files!, 0);
 }
 
+/** A line's title where a day's changes to one thing make one line: a skill's name says little alone. */
+export function groupLineTitle(t: TFunction<"changes">, entry: HistoryEntry, projects: ReadonlyMap<string, string>): string {
+  const title = historyEntryTitle(entry, t, projects);
+  return entry.target.kind === "skill" ? `${kindLabel(t, "skill")} ${title}` : title;
+}
+
+/** Said under such a title: which files changed, or why. */
+export function groupLineNote(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs" | "entries">): string | undefined {
+  const { fileNames } = line.entry, reason = line.entries.find((entry) => entry.reason)?.reason;
+  if (fileNames.length > 0) {
+    const more = lineFiles(line)! - fileNames.length;
+    return [...fileNames, ...more > 0 ? [t("detail.moreFiles", { count: more })] : []].join(" · ");
+  }
+  return reason ? reasonText(t, reason) : undefined;
+}
+
+export const reasonText = (t: TFunction<"changes">, { source, text }: { source: "user" | "system"; text: string }): string =>
+  source === "system" ? t(`detail.systemReasons.${text}`, { defaultValue: t("detail.systemReason") }) : text;
+
 /** What a line says beside its title where a day's changes to one thing make one line. */
 export function groupLineMeta(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs" | "entries">): string {
-  const { target: { kind }, fileNames } = line.entry, files = lineFiles(line);
+  const { target: { kind } } = line.entry, files = lineFiles(line);
   if (kind === "git") return [files !== null && t("live.files", { count: files }), gitRefsLabel(t, refsBesideTitle(line))].filter(Boolean).join(" · ") || kindLabel(t, "git");
-  if (fileNames.length > 0) return [...fileNames, ...files! > fileNames.length ? [`+${files! - fileNames.length}`] : []].join(" · ");
   return [kindLabel(t, kind), line.entries.length > 1 ? t("live.updates", { count: line.entries.length }) : actionLabel(t, line.entry.action)].join(" · ");
 }
 

@@ -12,6 +12,7 @@ import { startChangeWatch } from '@alpacawork/backend/test-dist/changes/job.js';
 import { ChangeWatcher } from '@alpacawork/backend/test-dist/changes/watcher.js';
 import { createGroup, deleteGroup, readGroupDefinitions } from '@alpacawork/backend/test-dist/control/change-groups.js';
 import { listChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
+import { entryFiles, readEntryFiles } from '@alpacawork/backend/test-dist/changes/entry-files.js';
 import { describePath, holdsSecret, isUnwatchable } from '@alpacawork/backend/test-dist/changes/places.js';
 import { readWatchedState, recordFileChanges, unresolvedReferences } from '@alpacawork/backend/test-dist/control/file-changes.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
@@ -56,6 +57,7 @@ function watched(t: TestContext) {
   return { ...at, group, rows, look: () => watcher.sweep(),
     addGroup: (paths: string[]) => store.write(db => createGroup(db, { name: 'More', paths }, Date.now())),
     removeGroup: (id: number) => store.write(db => deleteGroup(db, id)),
+    files: (entry: HistoryEntry) => readEntryFiles(store.read(db => entryFiles(db, entry, null))),
     contents: () => Number(store.read(db => db.prepare('SELECT count(*) AS total FROM change_contents').get())!.total),
     writer: (entry: HistoryEntry, task: string) => store.write(db => recordFileChanges(db, { started: [], stopped: [], baseline: [], contents: [], files: [], commits: [],
       states: [], logs: [], gone: [], refs: [], named: [{ kind: 'git', target: entry.target.id, at: entry.at, writer: { actor: 'run', task } }] })),
@@ -136,12 +138,47 @@ test('no group watches a whole home folder, or what alpacawork writes itself', (
   for (const path of ['~/work', '/home/me/.claude', '/etc/hosts']) assert.equal(isUnwatchable(path, '/home/me'), false, path);
 });
 
-test('the text of files that hold keys is neither kept nor shown', () => {
+test('the text of files that hold keys is neither kept nor shown', async t => {
   for (const name of ['.env', '.env.local', 'prod.env', '.credentials.json', 'credentials', '.git-credentials', 'hosts.yml', 'token.json', 'service-account.json',
-    'oauth_creds.json', '.claude.json', '.mcp.json', 'auth.json', '.npmrc', 'id_ed25519', 'server.pem', 'app.secrets.yaml', 'api_key.txt', '.vault-token'])
+    'oauth_creds.json', '.claude.json', '.mcp.json', 'auth.json', '.npmrc', 'id_ed25519', 'server.pem', 'app.secrets.yaml', 'api_key.txt', '.vault-token',
+    'id_ed25519_github', 'id_rsa.old', 'deploy_key', 'ssh_host_ed25519_key', '.env~', '.envrc.local', '.dev.vars', '.kube/config', '.aws/config', '.ssh/config', '.docker/config.json'])
     assert.equal(holdsSecret(`/x/${name}`), true, name);
-  for (const name of ['.env.example', 'SKILL.md', 'token-usage.md', 'tokens.css', 'secret-scan.ts', 'settings.json', 'package.json', 'config.toml', 'id_rsa.pub'])
+  for (const name of ['.env.example', 'SKILL.md', 'token-usage.md', 'tokens.css', 'secret-scan.ts', 'settings.json', 'package.json', 'config.toml', 'id_rsa.pub', 'design-tokens.json', '.dev.vars.example', 'monkey', 'config'])
     assert.equal(holdsSecret(`/x/${name}`), false, name);
+  // Whatever the file is called, on either side of the change and in Git too.
+  const { look, rows, files, write, git, repo, contents, group } = watched(t), key = '-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n';
+  await look();
+  const kept = contents();
+  write('home/.claude/skills/release/SKILL.md', `one\ntoken: ghp_${'a1'.repeat(18)}\n`);
+  write('repo/tests/a.test.ts', key);
+  await look();
+  assert.equal(contents(), kept, 'nothing of it is kept');
+  const withheld = async (id?: number) => (await files(rows(id)[0]!)).files.map(({ before, after, withheld }) => ({ before, after, withheld }));
+  const secret = [{ before: null, after: null, withheld: 'secret' }];
+  assert.deepEqual([await withheld(), await withheld(group)], [secret, secret]);
+  write('home/.claude/skills/release/SKILL.md', 'one\ntwo\n');
+  git(repo, 'commit', '-qam', 'Add a key');
+  await look();
+  assert.deepEqual(await withheld(group), secret);
+});
+
+test('a place in Git that a group names again soon goes on from where it was', async t => {
+  const { look, rows, write, repo, copy, group, removeGroup, addGroup } = watched(t);
+  await look();
+  write('copy/tests/a.test.ts', 'a1\na2\n');
+  await look();
+  const before = rows(group);
+  assert.deepEqual(before.map(({ action, workCopy }) => [action, workCopy]), [['uncommitted', copy]]);
+  removeGroup(group);
+  await look();
+  const again = addGroup([join(repo, 'tests')]);
+  await look();
+  assert.deepEqual(rows(again), before);
+  removeGroup(again);
+  await look();
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 6 * 60_000 });
+  await look();
+  assert.deepEqual(rows(addGroup([join(repo, 'tests')])), [], 'it is watched no longer');
 });
 
 test('uncommitted work shows only in its group and becomes the commit, also when the server was stopped meanwhile', async t => {

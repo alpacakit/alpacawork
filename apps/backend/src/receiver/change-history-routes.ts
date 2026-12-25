@@ -62,7 +62,7 @@ export function installChangeHistoryRoutes(api: Hono, options: {
 
   api.get(prefix, c => {
     const input = parseInput(querySchema, c.req.query());
-    const result = readForScreen(c.req.raw, db => listChangeHistory(db, input, placesOf));
+    const result = readForScreen(c.req.raw, (db, caller) => listChangeHistory(db, input, placesOf, scope => canReadHistoryScope(db, caller, scope)));
     if (input.before === undefined) options.opened();
     return c.json(result, 200, headers);
   });

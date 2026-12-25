@@ -18,6 +18,7 @@ import { formatDayHeading, historyEntryTitle } from "./format";
 import {
   chunkTodayLines,
   followsFiles,
+  holdOpenLine,
   isChanging,
   isDayBoundaryTruncated,
   paginateDayLines,
@@ -49,10 +50,10 @@ function topInSight(area: HTMLElement | null, row: HTMLElement | null): number |
  * The changes of one read by day, newest first, each opening in place. It is drawn inside the surface that scrolls it
  * (`data-sheet-scroll` or `data-list-scroll`).
  */
-export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, isNew, expandedSeq, onExpand, onOpenView, shownAutomation, narrowed, scoped, showTask, oneDay = false, empty }: {
+export function ChangeHistoryList({ listQuery, dayGroups: read, group: groupId, isNew, expandedSeq, onExpand, onOpenView, shownAutomation, narrowed, scoped, showTask, oneDay = false, empty }: {
   listQuery: ReturnType<typeof useChangeHistoryList>;
   /** The read's entries by day. */
-  dayGroups: readonly ChangeHistoryDayGroup[];
+  dayGroups: ChangeHistoryDayGroup[];
   /** The group they are seen through. */
   group?: number;
   /** Whether a line changed since the reader last looked at the group. */
@@ -76,6 +77,11 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, isNew,
   const projectNames = useProjectNames();
   const today = useNow();
   const entries = listQuery.entries;
+  // The order is settled as a read arrives, so closing the row moves nothing until the next.
+  const heldRef = useRef({ read, shown: read });
+  if (heldRef.current.read !== read) heldRef.current = { read, shown: groupId === undefined || expandedSeq === null ? read
+    : holdOpenLine(heldRef.current.shown, read, expandedSeq) };
+  const dayGroups = heldRef.current.shown;
   const foldMinor = !narrowed && groupId === undefined;
 
   // The workspace keeps the timeline mounted while another tab is selected.

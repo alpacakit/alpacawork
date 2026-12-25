@@ -90,6 +90,8 @@ export const historyEntrySchema = z.object({
   files: z.number().int().nonnegative().nullable(),
   /** The first of them, as the skill or folder the row is of names them; empty for Git, and where the row is of one file. */
   fileNames: z.array(z.string()),
+  /** The start of why it was made, in a group's list; null elsewhere, and where none is recorded or may be read. */
+  reason: z.object({ source: z.enum(['user', 'system']), text: z.string() }).nullable(),
 });
 
 export const historyListSchema = z.object({
