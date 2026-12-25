@@ -73,6 +73,7 @@ const paths = {
   answer: <path d="M4.5 4.5v8.25H18M13.5 8.25 18 12.75l-4.5 4.5" />,
   right: <path d="m9 5 7 7-7 7" />,
   left: <path d="m15 5-7 7 7 7" />,
+  latest: <path d="m6.5 5 7 7-7 7M17.5 5v14" />,
   down: <path d="m5 9 7 7 7-7" />,
   up: <path d="m5 15 7-7 7 7" />,
   /** Load the page again (the gear's mark once a new version runs). */
@@ -130,6 +131,13 @@ const paths = {
   /* The folded bar's menu. */
   menu: <path d="M4 6.5h16M4 12h16M4 17.5h16" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  sliders: (
+    <>
+      <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+      <circle cx="16" cy="7" r="2" />
+      <circle cx="8" cy="17" r="2" />
+    </>
+  ),
   /* The image viewer's video row. Play and pause are filled, as `run` is, so whether it plays reads from the shape. */
   play: <path d="M8 5.5v13l10-6.5z" fill="currentColor" />,
   pause: <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" />,
@@ -153,6 +161,8 @@ const paths = {
       <circle cx="12" cy="12" r="3" />
     </>
   ),
+  /* A policy: the direction the work keeps to. */
+  compass: <><circle cx="12" cy="12" r="8.5" /><path d="m15.5 8.5-2 5-5 2 2-5z" /></>,
   close: <path d="m6 6 12 12M6 18 18 6" />,
   // Three dots in a row: the other things that can be done to what it stands beside.
   more: <path d="M5.5 12h.01M12 12h.01M18.5 12h.01" strokeWidth={3} />,

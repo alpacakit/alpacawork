@@ -245,20 +245,18 @@ test.describe("automation and change history tabs", () => {
     const timeline = page.locator("[data-change-timeline-scroll]");
     const search = page.locator("[data-change-search]");
     await search.fill("Scheduled rule");
-    const newest = timeline.getByRole("button", { name: /Scheduled rule.*Created/ }).first();
-    await expect(newest).toBeVisible();
-    if (await newest.getAttribute("aria-expanded") !== "true") await newest.click();
-    await scrollList(timeline);
+    const line = (title: string) => timeline.locator("[data-change-line]").filter({ hasText: title }).first();
+    await expect(line("Scheduled rule")).toBeVisible();
     await search.fill("review");
+    await expect(line("Scheduled rule")).toHaveCount(0);
+    const backToList = timeline.locator("..").locator("[data-detail-back]");
     const openChange = async (title: string) => {
-      const entry = timeline.locator('[data-change-kind="automation"]')
-        .filter({ has: page.getByRole("button", { name: new RegExp(title) }) }).first();
-      const toggle = entry.locator("[data-change-row-toggle]");
-      if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
-      await entry.locator("[data-change-open-target]").click();
+      await line(title).click();
+      await timeline.locator("[data-change-open-target]").click();
     };
     await openChange("Morning review");
     await expect(page.locator(`[data-desk-tab="automation:${morning.id}"]`)).toBeVisible();
+    await backToList.click();
     await openChange("Evening");
     const eveningTab = page.locator(`[data-desk-tab="automation:${evening.id}"]`);
     await expect(eveningTab.getByRole("tab")).toHaveAttribute("aria-selected", "true");
@@ -266,7 +264,7 @@ test.describe("automation and change history tabs", () => {
     await expect(page.locator(`[data-desk-tab="automation:${morning.id}"] [role="tab"]`)).toHaveAttribute("aria-selected", "true");
     await page.goForward();
     await expect(eveningTab.getByRole("tab")).toHaveAttribute("aria-selected", "true");
-    await expect(search).toHaveValue("review");
+    await expect(timeline).toContainText("Evening");
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
@@ -274,6 +272,7 @@ test.describe("automation and change history tabs", () => {
     await expect(sheet).toBeVisible();
     await sheet.getByRole("button", { name: "Back to changes" }).click();
     await expect(sheet).toHaveCount(0);
+    await backToList.click();
     await expect(search).toHaveValue("review");
     await page.locator("[data-phone-tabs-reopen]").click();
     await expect(sheet.getByRole("tab")).toContainText("Evening summary");

@@ -423,6 +423,7 @@ const implementations = {
       case 'rework': return analysis.tasksRework(input, caller);
       case 'process': return analysis.tasksProcess(input, caller);
       case 'waiting': return analysis.tasksWaiting(input, caller);
+      case 'cost': return analysis.tasksCost(input, caller);
       case 'check': {
         const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
         return answerOnFrame(context, frame => analysis.tasksCheck(frame, input, caller, readScope));
@@ -435,6 +436,7 @@ const implementations = {
     switch (input.view) {
       case 'operations': return analysis.usageOperations(input, caller);
       case 'dimensions': return analysis.usageDimensions(input, caller);
+      case 'cost': return analysis.usageCost(input, caller);
       case 'choices': return analysis.usageChoices(input, caller);
       case 'breakdown': return analysis.usageBreakdown(input, caller);
       case 'history-breakdown': return analysis.usageHistoryBreakdown(input, caller);
@@ -465,6 +467,7 @@ const implementations = {
     },
   },
   'analysis/condition-changes': { run: (_root, input, context) => context.analysis!.conditionChanges(input, requireCaller(context)) },
+  'analysis/compare': { run: (_root, input, context) => context.analysis!.compare(input, requireCaller(context)) },
   'analysis/change-results': { run: (_root, input, context) => context.analysis!.changeResults(input, requireCaller(context)) },
   'analysis/findings': { run: (root, input, context) => { authorizeRead(root, context, { name: 'task.read' }, input.task); return readFindings(root, input); } },
   'analysis/at': { run: (root, input, context) => { authorizeRead(root, context, { name: 'task.read' }, input.task); return readAt(root, input); } },

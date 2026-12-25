@@ -14,10 +14,11 @@ import { closeAnalysisLayer } from "@/state/history-step";
 import { storedReaderAddress, useViewStore } from "@/state/view-store";
 import { CardPreview, CardSkeleton } from "./CardPreview";
 import { useCardReads } from "./data";
+import { KeptIn, useKeptScroll } from "./kept";
 import { listTitle } from "./lists";
 import { AnalysisReadVisibility } from "./live";
 import { PointerTip } from "./parts";
-import { analysisSurfaces, analysisValues, type AnalysisPlace } from "./place";
+import { analysisSurfaces, layerName, type AnalysisPlace } from "./place";
 
 const closeLayers = () => closeAnalysisLayer(0);
 
@@ -40,8 +41,7 @@ export function AnalysisLayerPane({ place, project }: { place: AnalysisPlace; pr
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const content = useLazyModule(layersModule);
   const kind = layerOf(place);
-  const placeKey = JSON.stringify(analysisValues(place));
-  useLayoutEffect(() => { if (root) root.scrollTop = 0; }, [root, placeKey]);
+  useKeptScroll(root, layerName(place));
   return <div ref={useComposedRefs<HTMLDivElement>(setRoot, measureScrollGutter)} data-analysis-layer={kind}
     className="pane-side min-h-0 flex-1 overflow-auto pt-4 scroll-gutter">
     <PointerTip root={root} />
@@ -106,7 +106,8 @@ export function AnalysisLayers({ place, project, days }: {
   const label = place.card ? t("card.make") : place.drill ? t(`overview.source.${place.drill.source}`)
     : place.check ? t("overview.checkDetail") : place.list ? listTitle(place.list) : "";
   const contents = <>
-      <div className="flex min-h-12 items-center justify-end pt-4 pe-2 pb-2">
+      <div className="flex min-h-12 items-center justify-between gap-2 ps-(--pane-inset) pe-2 pt-3 pb-1">
+        <h2 dir="auto" className="min-w-0 truncate text-base font-semibold">{label}</h2>
         <Button variant="quiet" size="icon" aria-label={t("list.close")} title={t("list.close")} data-layer-focus
           onClick={closeTopLayer}><Icon name="close" /></Button>
       </div>
@@ -152,6 +153,6 @@ function LayerBody({ place, project, days, content: { mod: part, failure, retry,
   if (place.card) return <CardLayer place={place} project={project} part={part} waitFrom={waitFrom} />;
   if (!part) return <RegionSkeleton shape="analysisList" waitFrom={waitFrom} />;
   if (place.drill) return <part.DrillPane place={place} project={project} />;
-  if (place.check) return <part.CheckPane key={place.check} place={place} project={project} />;
+  if (place.check) return <KeptIn name={`check:${place.check}`}><part.CheckPane key={place.check} place={place} project={project} /></KeptIn>;
   return place.list && <part.ListPane key={JSON.stringify(place.list)} place={place} project={project} days={days} />;
 }

@@ -4,7 +4,7 @@ import { useLayoutEffect, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import {
-  analysisConditionChangesViewSchema, analysisDrilldownViewSchema, analysisListInput, analysisTasksBreakdownViewSchema,
+  analysisDrilldownViewSchema, analysisListInput, analysisTasksBreakdownViewSchema,
   analysisTasksCoreViewSchema, analysisTasksProcessViewSchema, analysisTasksReworkViewSchema, analysisTasksViewSchema,
   analysisTasksWaitingViewSchema, analysisTurnsActivityViewSchema, analysisTurnsViewSchema, analysisUnitListSchema,
   analysisUsageBreakdownViewSchema, analysisUsageChoicesViewSchema, analysisUsageDimensionsViewSchema,
@@ -12,18 +12,22 @@ import {
   type AnalysisDrilldownView, type AnalysisTasksCoreView,
 } from "@alpacawork/contract/analysis";
 import { api, receiveFullIndex, recoverReads } from "../src/data/resources";
+import { useConnection } from "../src/data/connection";
 import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type WorkspaceData } from "../src/data/workspace-store";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import {
-  AnalysisLiveProvider, FRESH_AFTER_MS, drilldownQuery, useCheckDetail, useCoreLayer, useDrilldown,
-  useOperationsLayer, useProcessLayer, useReworkLayer, useTasksView, useUnitList,
+  AnalysisLiveProvider, FRESH_AFTER_MS, drilldownQuery, useChangeDates, useCheckDetail, useCore, useDrilldown,
+  useTasksView, useUnitList, useUsageCost, useWaiting,
 } from "../src/features/analysis/data";
+import { analysisCompareChoicesSchema } from "@alpacawork/contract/analysis-compare";
 import { resolveAnalysisViewCodec } from "../src/features/analysis/codecs";
 import { AnalysisLayerPane } from "../src/features/analysis/AnalysisLayers";
+import { ChangeTab } from "../src/features/analysis/ChangeTab";
+import { placeLabels } from "../src/features/analysis/CompareParts";
 import { UsageHistoryDetails } from "../src/features/analysis/UsageHistoryDetails";
 import { analysisCodecsModule } from "../src/features/analysis/codecs-lazy";
 import { AnalysisReadVisibility } from "../src/features/analysis/live";
-import { RebuildAnalysisButton } from "../src/features/analysis/RebuildAnalysisButton";
+import { useAnalysisRebuild } from "../src/features/analysis/rebuild";
 import {
   analysisSurfaces, analysisValues, belowLayer, normalizeDrill, readAnalysis, type DrilldownSelection, type Span,
 } from "../src/features/analysis/place";
@@ -51,7 +55,6 @@ const headOf = (period = "7d") => ({ timeZone: "UTC", today: "2026-12-18", first
 const fraction = { numerator: 1, denominator: 1, value: 1 };
 const average = { total: 100, perTask: 100 };
 const decisionCounts = { taken: [], causes: [], aspects: [] };
-const sendBackCost = { tasks: 0, events: 0, tokens: average, aiMs: average, elapsedMedianMs: null };
 const checkCounts = { active: 0, judged: 0, unreached: 0, firstNg: 0, regressed: 0, regressedTasks: 0, repeated: 0,
   ngItems: 0, verdicts: 0, ng: 0, excluded: 0, excludedWithNg: 0, withSubject: 0, withoutSubject: 0, withNote: 0 };
 const checkRates = { ...checkCounts, firstNgRate: null, regressedRate: null, repeatedRate: null, ngRate: null };
@@ -62,37 +65,8 @@ const corePayload = (period: string): AnalysisTasksCoreView => ({
     sentBack: 0, withoutQuestionsOneSubmission: 1, withoutCorrectionRate: fraction, withoutChoiceOrCorrectionRate: fraction,
     tokens: { first: average, later: average, total: average },
     time: { aiMs: average, thisTaskWaitMs: average, awayWaitMs: 0, otherTasksWaitMs: 0 } }, previous: null },
-  activeWork: [], daily: [],
-});
-const reworkPayload = (period: string) => ({
-  head: headOf(period),
-  sendBacks: { accepted: 1, all: sendBackCost, multipleTokenShare: fraction, multipleAiShare: fraction,
-    afterAcceptance: 0, frequency: { zero: sendBackCost, one: sendBackCost, multiple: sendBackCost },
-    buckets: { oneSubmission: sendBackCost, multipleSubmissions: sendBackCost, once: sendBackCost,
-      twice: sendBackCost, threeOrMore: sendBackCost, noSubmission: sendBackCost, noResubmission: sendBackCost } },
-  decisions: { user: decisionCounts },
-  questions: { closed: 0, open: 0, corrected: { questions: 0, tasks: 0, direct: 0, relayed: 0, unknownSource: 0, accept: 0, choose: 0 },
-    normal: 0, replaced: { questions: 0, tasks: 0 }, withdrawn: 0,
-    response: { count: 0, medianMs: null, within30Minutes: 0, within30MinutesMedianMs: null } },
-  recommendations: { identified: fraction, all: fraction, unidentified: 0 }, daily: [],
-});
-const processPayload = (period: string) => ({
-  head: headOf(period), checks: { total: 0, cursor: null, counts: checkRates, rows: [], addedAfterAcceptance: 0, verdictsAfterAcceptance: 0 },
-  deliverables: { measured: 0, initialOnly: 0, revisedOnce: 0, revisedMultiple: 0, revisionRate: null, addedVersions: 0,
-    revisedAgainVersions: 0, revisedAgainRate: null, importedWithoutHistory: 0, importedTimingUnknown: 0, withoutVersions: 0,
-    addedAfterAcceptance: 0, versionsAfterAcceptance: 0, droppedBeforeAcceptance: 0 },
-  aiDecisions: decisionCounts,
-});
-const turnUsage = { launches: 0, runMs: 0, tokens: null, tokensUnknown: 0, live: 0 };
-const activityPayload = (period: string) => ({
-  head: headOf(period), turns: 0, noRun: 0, oneRun: 0, multipleRuns: 0,
-  attribution: { assigned: turnUsage, merged: turnUsage, unknown: turnUsage }, daily: [],
-});
-const operationsPayload = (period: string) => ({
-  head: headOf(period),
-  usage: { launches: 0, measured: 0, tokensUnknown: 0, live: 0, tokens: 0 },
-  failures: { failed: 0, failureRate: null, measured: 0, tokensUnknown: 0, tokens: 0 },
-  causes: {}, daily: [], wasted: { stopped: 0, stoppedTasks: 0, stalled: 0 },
+  activeWork: [], daily: [], weekBefore: { withoutCorrection: fraction, withoutChoiceOrCorrection: fraction, tokensPerTask: fraction,
+    aiMsPerTask: fraction, thisTaskWaitMsPerTask: fraction },
 });
 const waitingPayload = (period: string) => ({
   head: headOf(period), waitingForUser: { review: 0, answer: 0 },
@@ -106,7 +80,7 @@ const checkPayload = (period: string) => ({
   convergence: { firstOk: 0, oneNgThenOk: 0, multipleNgThenOk: 0, endedNg: 0 },
   followUp: { intervals: 0, runMs: fraction, tokens: fraction, parallelWorkIncluded: true, overlappingRuns: 0,
     measured: 0, tokensUnknown: 0, live: 0, endedTimeUnknown: 0 },
-  initialModels: [], topModelSequences: [], skills: { recordedRuns: 0, runs: 0, rows: [] },
+  topModelSequences: [], skills: { recordedRuns: 0, runs: 0, rows: [] },
   comparisons: { rows: [], total: 0, cursor: null },
 });
 const drilldownPayload = (period: string): AnalysisDrilldownView => ({
@@ -126,7 +100,7 @@ const tasksFullPayload = (period: string) => ({
   ever: null, breakdown: null, activeWork: [],
   unfinished: { tasks: 0, time: { review: 0, answer: 0 }, waits: { away: 0, otherTasks: 0, thisTask: 0 } },
 });
-const conditionChangesPayload = (period: string) => ({ head: headOf(period), runs: { launched: 0, recorded: 0 }, conditionChanges: [], total: 0, cursor: null });
+const usageCostPayload = (period: string) => ({ head: headOf(period), total: 0, unpriced: 0, unrecorded: 0, models: [], weeks: [] });
 const unitListPayload = (period: string) => ({ head: headOf(period), total: 0, rows: [], cursor: null });
 
 type Ask = { url: URL; view: string | null; path: string };
@@ -157,8 +131,6 @@ function stubAnalysisFetch(): Stub {
         payload.counts.value.accepted = accepted;
         return Response.json(payload);
       }
-      if (view === "rework") return Response.json(reworkPayload(period));
-      if (view === "process") return Response.json(processPayload(period));
       if (view === "waiting") return Response.json(waitingPayload(period));
       if (view === "check") {
         const detail = checkPayload(period);
@@ -169,10 +141,8 @@ function stubAnalysisFetch(): Stub {
       if (view === "breakdown") return Response.json({ head: headOf(period), breakdown: { by: "model", rows: [], total: 0, cursor: null } });
       return Response.json(tasksFullPayload(period));
     }
-    if (path.endsWith("/analysis/turns") && view === "activity") return Response.json(activityPayload(period));
     if (path.endsWith("/analysis/usage")) {
-      if (view === "operations") return Response.json(operationsPayload(period));
-      if (view === "dimensions") return Response.json(dimensionsPayload(period));
+      if (view === "cost") return Response.json(usageCostPayload(period));
       return Response.json({ head: headOf(period), counts: { value: { launches: 0, runMs: 0, live: 0, newConversations: 0,
         tokens: { output: 0, input: 0, cache: 0 }, tokensUnknown: 0, tasks: 0, wasted: { stopped: 0, stalled: 0 } }, previous: null },
         ever: null, breakdown: null });
@@ -181,7 +151,6 @@ function stubAnalysisFetch(): Stub {
       if (view === "drilldown") return Response.json(drilldownPayload(period));
       return Response.json(unitListPayload(period));
     }
-    if (path.endsWith("/analysis/condition-changes")) return Response.json(conditionChangesPayload(period));
     throw new Error("Unexpected HTTP " + url.pathname + url.search);
   }));
   return stub;
@@ -218,35 +187,30 @@ const farLayer = (element: Element) => observeLayer(element, true, false);
 const showLayer = (element: Element) => observeLayer(element, false, true);
 const hideLayer = (element: Element) => observeLayer(element, false, false);
 
+function RebuildButton() {
+  const { rebuild } = useAnalysisRebuild();
+  return <button onClick={() => void rebuild()}>{i18n.t("analysis:rebuild.action")}</button>;
+}
+
 function LayersHarness({ span, check = null, drill = null, rebuild = false }:
   { span: Span; check?: string | null; drill?: DrilldownSelection | null; rebuild?: boolean }) {
   const [scrollRoot, setScrollRoot] = useState<HTMLElement | null>(null);
-  const core = useCoreLayer(null, span, scrollRoot);
-  const rework = useReworkLayer(null, span, scrollRoot);
-  const process = useProcessLayer(null, span, scrollRoot);
-  const operations = useOperationsLayer(null, span, scrollRoot);
+  const core = useCore(null, span);
+  const usageCost = useUsageCost(null, span, scrollRoot);
+  const waiting = useWaiting(null, span, scrollRoot);
   const checkDetail = useCheckDetail(null, span, check);
   const drilldown = useDrilldown(null, span, drill);
   return <div ref={setScrollRoot} data-scroll-root="">
-    {rebuild && <RebuildAnalysisButton />}
-    <div ref={core.ref} data-layer="core">
-      <output data-value="core">{core.tasks.data ? "ready" : core.tasks.isError ? "error" : "empty"}</output>
-      <output data-value="core-period">{core.tasks.data?.head.period.from ?? "none"}</output>
-      <output data-value="core-accepted">{core.tasks.data?.counts.value.accepted}</output>
-      <output data-value="core-placeholder">{String(core.tasks.isPlaceholderData)}</output>
-      <output data-value="core-changes">{core.conditionChanges.data ? "ready" : "empty"}</output>
+    {rebuild && <RebuildButton />}
+    <output data-value="core">{core.data ? "ready" : core.isError ? "error" : "empty"}</output>
+    <output data-value="core-period">{core.data?.head.period.from ?? "none"}</output>
+    <output data-value="core-accepted">{core.data?.counts.value.accepted}</output>
+    <output data-value="core-placeholder">{String(core.isPlaceholderData)}</output>
+    <div ref={usageCost.ref} data-layer="cost">
+      <output data-value="cost">{usageCost.usage.data ? "ready" : usageCost.usage.isError ? "error" : "empty"}</output>
     </div>
-    <div ref={rework.ref} data-layer="rework">
-      <output data-value="rework">{rework.rework.data ? "ready" : rework.rework.isError ? "error" : "empty"}</output>
-    </div>
-    <div ref={process.ref} data-layer="process">
-      <output data-value="process">{process.process.data ? "ready" : "empty"}</output>
-      <output data-value="activity">{process.activity.data ? "ready" : "empty"}</output>
-    </div>
-    <div ref={operations.ref} data-layer="operations">
-      <output data-value="operations">{operations.operations.data ? "ready" : "empty"}</output>
-      <output data-value="waiting">{operations.waiting.data ? "ready" : "empty"}</output>
-      <output data-value="dimensions">{operations.dimensions.data ? "ready" : "empty"}</output>
+    <div ref={waiting.ref} data-layer="waiting">
+      <output data-value="waiting">{waiting.waiting.data ? "ready" : "empty"}</output>
     </div>
     <output data-value="check">{checkDetail.data ? "ready" : checkDetail.isError ? "error" : "empty"}</output>
     {checkDetail.hasNextPage && <button onClick={() => void checkDetail.fetchNextPage()}>More comparisons</button>}
@@ -293,7 +257,7 @@ test("the first analysis request starts while its response codec is loading", as
   await waitFor(() => expect(output(view, "core")).toBe("ready"));
 });
 
-test("only layer 1 is read first; layers 2-4 wait for the viewport and check/drill-down wait for selection", async () => {
+test("a section below the first screen is read when it comes near, and a check or drill-down when it is chosen", async () => {
   vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
   const stub = stubAnalysisFetch();
   const data = screenData();
@@ -301,30 +265,17 @@ test("only layer 1 is read first; layers 2-4 wait for the viewport and check/dri
   const span: Span = { period: "7d" };
   const view = render(surface(data, { span }));
   await waitFor(() => expect(output(view, "core")).toBe("ready"));
-  expect(output(view, "core-changes")).toBe("ready");
-  const views = () => stub.asks.map(ask => `${ask.path.split("/").at(-1)}:${ask.view ?? ""}`);
-  expect(views().sort()).toEqual(["condition-changes:", "tasks:core"]);
-  expect(output(view, "rework")).toBe("empty");
-  expect(output(view, "process")).toBe("empty");
-  expect(output(view, "operations")).toBe("empty");
-  expect(output(view, "check")).toBe("empty");
-  expect(output(view, "drilldown")).toBe("empty");
+  const views = (period = "7d") => stub.asks.filter(({ url }) => url.searchParams.get("period") === period)
+    .map(ask => `${ask.path.split("/").at(-1)}:${ask.view ?? ""}`).sort();
+  expect(views()).toEqual(["tasks:core"]);
 
   const layer = (name: string) => view.container.querySelector(`[data-layer="${name}"]`)!;
-  nearLayer(layer("rework")); showLayer(layer("rework"));
-  await waitFor(() => expect(output(view, "rework")).toBe("ready"));
-  expect(views().filter(name => name === "tasks:rework")).toHaveLength(1);
-
-  nearLayer(layer("process")); showLayer(layer("process"));
-  await waitFor(() => expect(output(view, "process")).toBe("ready"));
-  await waitFor(() => expect(output(view, "activity")).toBe("ready"));
-  expect(views().filter(name => name === "tasks:process" || name === "turns:activity")).toHaveLength(2);
-
-  nearLayer(layer("operations")); showLayer(layer("operations"));
-  await waitFor(() => expect(output(view, "operations")).toBe("ready"));
+  nearLayer(layer("cost")); showLayer(layer("cost"));
+  await waitFor(() => expect(output(view, "cost")).toBe("ready"));
+  expect(views()).toEqual(["tasks:core", "usage:cost"]);
+  nearLayer(layer("waiting")); showLayer(layer("waiting"));
   await waitFor(() => expect(output(view, "waiting")).toBe("ready"));
-  await waitFor(() => expect(output(view, "dimensions")).toBe("ready"));
-  expect(stub.asks.some(ask => ask.view === "check" || ask.view === "drilldown")).toBe(false);
+  expect(views()).toEqual(["tasks:core", "tasks:waiting", "usage:cost"]);
 
   view.rerender(surface(data, { span, check: "K42", drill: { source: "checkNg" } }));
   await waitFor(() => expect(output(view, "check")).toBe("ready"));
@@ -338,20 +289,15 @@ test("only layer 1 is read first; layers 2-4 wait for the viewport and check/dri
   await waitFor(() => expect(view.queryByRole("button", { name: "More comparisons" })).toBeNull());
   expect(stub.asks.filter(ask => ask.view === "check").map(ask => ask.url.searchParams.get("cursor"))).toEqual([null, "more-comparisons"]);
 
-  for (const name of ["rework", "process", "operations"]) {
-    hideLayer(layer(name));
-    farLayer(layer(name));
-  }
-  const switched = () => stub.asks.filter(({ url }) => url.searchParams.get("period") === "28d")
-    .map(ask => `${ask.path.split("/").at(-1)}:${ask.view ?? ""}`).sort();
+  for (const name of ["cost", "waiting"]) { hideLayer(layer(name)); farLayer(layer(name)); }
   view.rerender(surface(data, { span: { period: "28d" } }));
   await waitFor(() => expect(output(view, "core-period")).toBe("2026-11-21"));
-  expect(switched()).toEqual(["condition-changes:", "tasks:core"]);
-  nearLayer(layer("rework"));
-  await waitFor(() => expect(switched()).toEqual(["condition-changes:", "tasks:core", "tasks:rework"]));
+  expect(views("28d")).toEqual(["tasks:core"]);
+  nearLayer(layer("cost"));
+  await waitFor(() => expect(views("28d")).toEqual(["tasks:core", "usage:cost"]));
 });
 
-test("a revision refetches only visible layers; an off-screen loaded layer refetches when it returns to view", async () => {
+test("a revision refetches only visible sections; an off-screen one refetches when it returns to view", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
   const stub = stubAnalysisFetch();
@@ -361,36 +307,25 @@ test("a revision refetches only visible layers; an off-screen loaded layer refet
   const view = render(surface(data, { span }));
   await waitFor(() => expect(output(view, "core")).toBe("ready"));
   const layer = (name: string) => view.container.querySelector(`[data-layer="${name}"]`)!;
-  nearLayer(layer("rework")); showLayer(layer("rework"));
-  await waitFor(() => expect(output(view, "rework")).toBe("ready"));
-  nearLayer(layer("process")); showLayer(layer("process"));
-  await waitFor(() => expect(output(view, "process")).toBe("ready"));
-  await waitFor(() => expect(output(view, "activity")).toBe("ready"));
-  hideLayer(layer("core"));
-  hideLayer(layer("process"));
-  const countOf = (path: string, viewName: string | null) => stub.asks.filter(ask => ask.path.endsWith(path) && ask.view === viewName).length;
-  const before = { core: countOf("/analysis/tasks", "core"), changes: countOf("/analysis/condition-changes", null), rework: countOf("/analysis/tasks", "rework"),
-    process: countOf("/analysis/tasks", "process"), activity: countOf("/analysis/turns", "activity") };
+  for (const name of ["cost", "waiting"]) {
+    nearLayer(layer(name)); showLayer(layer(name));
+    await waitFor(() => expect(output(view, name)).toBe("ready"));
+  }
+  hideLayer(layer("waiting"));
+  const count = (name: string) => stub.asks.filter(ask => ask.view === name).length;
+  expect([count("cost"), count("waiting")]).toEqual([1, 1]);
 
   const index = client.getQueryData<ProjectedIndexDTO>(["index"])!;
   const nextData = { ...data, info: { ...data.info, rev: data.info.rev + 1 } };
   act(() => { receiveFullIndex(client, { ...index, rev: index.rev + 1 }); });
   view.rerender(surface(nextData, { span }));
   await act(async () => { await vi.advanceTimersByTimeAsync(FRESH_AFTER_MS + 30); });
-  await waitFor(() => expect(countOf("/analysis/tasks", "rework")).toBe(before.rework + 1));
-  expect(countOf("/analysis/tasks", "core")).toBe(before.core);
-  expect(countOf("/analysis/condition-changes", null)).toBe(before.changes);
-  expect(countOf("/analysis/tasks", "process")).toBe(before.process);
-  expect(countOf("/analysis/turns", "activity")).toBe(before.activity);
+  await waitFor(() => expect(count("cost")).toBe(2));
+  expect(count("waiting")).toBe(1);
 
-  // Core has been left stale; coming back into the viewport reads it once, without reading the still hidden process layer.
-  showLayer(layer("core"));
-  await waitFor(() => expect(countOf("/analysis/tasks", "core")).toBe(before.core + 1));
-  await waitFor(() => expect(countOf("/analysis/condition-changes", null)).toBe(before.changes + 1));
-  expect(countOf("/analysis/tasks", "process")).toBe(before.process);
-  showLayer(layer("process"));
-  await waitFor(() => expect(countOf("/analysis/tasks", "process")).toBe(before.process + 1));
-  await waitFor(() => expect(countOf("/analysis/turns", "activity")).toBe(before.activity + 1));
+  showLayer(layer("waiting"));
+  await waitFor(() => expect(count("waiting")).toBe(2));
+  expect(count("cost")).toBe(2);
 });
 
 test("entering a prefetched layer during a revision waits for the visible refresh", async () => {
@@ -402,25 +337,24 @@ test("entering a prefetched layer during a revision waits for the visible refres
   const span: Span = { period: "7d" };
   const view = render(surface(data, { span }));
   await waitFor(() => expect(output(view, "core")).toBe("ready"));
-  const process = view.container.querySelector('[data-layer="process"]')!;
-  nearLayer(process);
-  await waitFor(() => expect(output(view, "process")).toBe("ready"));
-  await waitFor(() => expect(output(view, "activity")).toBe("ready"));
-  const count = () => stub.asks.filter(ask => ask.view === "process" || ask.view === "activity").length;
-  expect(count()).toBe(2);
+  const waiting = view.container.querySelector('[data-layer="waiting"]')!;
+  nearLayer(waiting);
+  await waitFor(() => expect(output(view, "waiting")).toBe("ready"));
+  const count = () => stub.asks.filter(ask => ask.view === "waiting").length;
+  expect(count()).toBe(1);
 
   const index = client.getQueryData<ProjectedIndexDTO>(["index"])!;
   act(() => { receiveFullIndex(client, { ...index, rev: index.rev + 1 }); });
   view.rerender(surface({ ...data, info: { ...data.info, rev: data.info.rev + 1 } }, { span }));
 
-  farLayer(process);
-  nearLayer(process);
-  showLayer(process);
+  farLayer(waiting);
+  nearLayer(waiting);
+  showLayer(waiting);
   await act(async () => { await vi.advanceTimersByTimeAsync(50); });
-  expect(count()).toBe(2);
+  expect(count()).toBe(1);
 
   await act(async () => { await vi.advanceTimersByTimeAsync(FRESH_AFTER_MS); });
-  await waitFor(() => expect(count()).toBe(4));
+  await waitFor(() => expect(count()).toBe(2));
 });
 
 test("a revision does not refetch a panel first opened at the new revision", async () => {
@@ -510,21 +444,21 @@ test("a hidden tab does not refresh; becoming visible refreshes stale visible la
     act(() => { document.dispatchEvent(new Event("visibilitychange")); });
   };
   const stub = stubAnalysisFetch();
-  stub.failOnce.add("tasks:rework");
+  stub.failOnce.add("usage:cost");
   const data = screenData();
   const { client, surface } = setup(data);
   const span: Span = { period: "7d" };
   const view = render(surface(data, { span }));
   await waitFor(() => expect(output(view, "core")).toBe("ready"));
   const layer = (name: string) => view.container.querySelector(`[data-layer="${name}"]`)!;
-  nearLayer(layer("rework")); showLayer(layer("rework"));
-  await waitFor(() => expect(output(view, "rework")).toBe("error"));
-  nearLayer(layer("process")); showLayer(layer("process"));
-  await waitFor(() => expect(output(view, "process")).toBe("ready"));
-  hideLayer(layer("process"));
-  const processReads = () => stub.asks.filter(ask => ask.view === "process").length;
-  const countOf = (path: string, viewName: string | null) => stub.asks.filter(ask => ask.path.endsWith(path) && ask.view === viewName).length;
-  const before = { core: countOf("/analysis/tasks", "core"), changes: countOf("/analysis/condition-changes", null), rework: countOf("/analysis/tasks", "rework") };
+  nearLayer(layer("cost")); showLayer(layer("cost"));
+  await waitFor(() => expect(output(view, "cost")).toBe("error"));
+  nearLayer(layer("waiting")); showLayer(layer("waiting"));
+  await waitFor(() => expect(output(view, "waiting")).toBe("ready"));
+  hideLayer(layer("waiting"));
+  const waitingReads = () => stub.asks.filter(ask => ask.view === "waiting").length;
+  const countOf = (name: string) => stub.asks.filter(ask => ask.view === name).length;
+  const before = { core: countOf("core"), cost: countOf("cost") };
 
   setVisibility("hidden");
   const index = client.getQueryData<ProjectedIndexDTO>(["index"])!;
@@ -532,20 +466,19 @@ test("a hidden tab does not refresh; becoming visible refreshes stale visible la
   act(() => { receiveFullIndex(client, { ...index, rev: index.rev + 1 }); });
   view.rerender(surface(nextData, { span }));
   await act(async () => { await vi.advanceTimersByTimeAsync(FRESH_AFTER_MS + 100); });
-  expect(countOf("/analysis/tasks", "core")).toBe(before.core);
-  expect(countOf("/analysis/tasks", "rework")).toBe(before.rework);
+  expect(countOf("core")).toBe(before.core);
+  expect(countOf("cost")).toBe(before.cost);
 
   setVisibility("visible");
   await act(async () => { await recoverReads(client); });
-  await waitFor(() => expect(output(view, "rework")).toBe("ready"));
-  await waitFor(() => expect(countOf("/analysis/tasks", "core")).toBe(before.core + 1));
-  await waitFor(() => expect(countOf("/analysis/condition-changes", null)).toBe(before.changes + 1));
-  expect(countOf("/analysis/tasks", "rework")).toBe(before.rework + 1);
+  await waitFor(() => expect(output(view, "cost")).toBe("ready"));
+  await waitFor(() => expect(countOf("core")).toBe(before.core + 1));
+  expect(countOf("cost")).toBe(before.cost + 1);
 
-  expect(processReads()).toBe(1);
+  expect(waitingReads()).toBe(1);
   await act(async () => { await recoverReads(client); });
-  expect(countOf("/analysis/tasks", "core")).toBe(before.core + 1);
-  expect(countOf("/analysis/tasks", "rework")).toBe(before.rework + 1);
+  expect(countOf("core")).toBe(before.core + 1);
+  expect(countOf("cost")).toBe(before.cost + 1);
 });
 
 test("a reused analysis layer scrolls to the top when its place changes and keeps scroll otherwise", async () => {
@@ -567,6 +500,21 @@ test("a reused analysis layer scrolls to the top when its place changes and keep
   pane.scrollTop = 40;
   view.rerender(surface(place("2026-12-13")));
   expect(pane.scrollTop).toBe(40);
+});
+
+test("a read dropped because the connection was not up yet is made once it is, though nothing has changed since", async () => {
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  const stub = stubAnalysisFetch();
+  useConnection.setState({ offline: true });
+  cleanups.push(() => useConnection.setState({ offline: false }));
+  const data = screenData();
+  const { client, surface } = setup(data);
+  const view = render(surface(data, { span: { period: "7d" } }));
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(output(view, "core")).toBe("empty");
+  await act(async () => { useConnection.setState({ offline: false }); await recoverReads(client); });
+  await waitFor(() => expect(output(view, "core")).toBe("ready"));
+  expect(stub.asks.filter(ask => ask.view === "core")).toHaveLength(1);
 });
 
 test("a visible layer that failed recovers on the next revision", async () => {
@@ -637,6 +585,56 @@ test("rebuilding while a new period is loading shows the rebuilt result for that
   expect(output(view, "core-accepted")).toBe("30");
 });
 
+test("a period with more changes than one page holds has all of them", async () => {
+  const at = "2026-12-14T01:00:00Z";
+  const change = (id: number) => ({ id: `policy:P1:${id + 1}`, kind: "policy", target: { id: "P1", title: "Policy", project: "P100" },
+    firstAt: at, lastAt: at, editsInHistory: [at] });
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "http://fixture"), next = url.searchParams.has("cursor");
+    return Response.json({ head: { ...headOf("7d"), scope: "subtree", generatedAt: at }, total: 101, cursor: next ? null : "page-2",
+      changes: next ? [change(100)] : Array.from({ length: 100 }, (_, at) => change(at)) });
+  }));
+  const data = screenData(), client = makeClient(), store = createWorkspaceStore(data);
+  function Count() { return <output>{useChangeDates(null, { period: "7d" }, ["policy"]).data?.changes.length}</output>; }
+  const view = render(<Surface client={client} store={store} data={data}><Count /></Surface>);
+  await view.findByText("101");
+});
+
+test("a change come to from elsewhere can be left where scrolling into view answers with a promise", () => {
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+  const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => Promise.resolve() as unknown as void);
+  const data = screenData(), client = makeClient(), store = createWorkspaceStore(data);
+  const tab = (change?: string) => <Surface client={client} store={store} data={data}>
+    <ChangeTab project={null} span={{ period: "28d" }} filters={{ change }} root={null} open={() => {}} openList={() => {}} /></Surface>;
+  const view = render(tab("check:1"));
+  expect(scroll).toHaveBeenCalled();
+  view.rerender(tab());
+  expect(view.container.querySelector("[data-analysis-section]")).toBeNull();
+  // Both states are asked for in one read, each as a value of its own.
+  const asked = vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url), "http://fixture")).find(url => url.searchParams.has("state"));
+  expect(asked?.searchParams.getAll("state")).toEqual(["waiting", "compared"]);
+  scroll.mockRestore();
+});
+
+test("every model in a crowded chart keeps its name at a phone's width, told from the other dots, and no name covers another or is crossed by a line", () => {
+  const dots = [["sonnet-5-6(high)", 117, 38, 7], ["opus-5-6(medium)", 91, 64, 11], ["opus-5-5(high)", 149, 87, 16], ["opus-5-5(medium)", 133, 101, 9], ["opencode-go/deepseek-v4.1-flash(high)", 136, 95, 5],
+    ["sonnet-5-5(high)", 80, 163, 6], ["gpt-6.2-sol(high)", 110, 163, 10], ["gemini-4-neon(high)", 226, 184, 10]] as const;
+  const names = placeLabels(dots.map(([key, x, y, r]) => ({ key, x, y, r })), { left: 36, width: 288, height: 240 });
+  expect(names).toHaveLength(dots.length);
+  const over = (name: typeof names[number], x: number, y: number, half = 8) => x > name.x && x < name.x + name.key.length * 6.4 && Math.abs(y - name.y) < half;
+  for (const name of names.filter(name => !name.line)) {
+    const gap = ([, x, y, r]: typeof dots[number]) => Math.hypot(Math.max(name.x - x, 0, x - name.x - name.key.length * 6.4), Math.max(Math.abs(y - name.y) - 8, 0)) - r;
+    expect([...dots].sort((a, b) => gap(a) - gap(b))[0]![0], "the dot nearest to a name without a line").toBe(name.key);
+  }
+  for (const name of names) for (const other of names) {
+    if (other === name) continue;
+    for (let at = 0; at <= 20; at++) {
+      expect(over(name, other.x + other.key.length * 6.4 * at / 20, other.y, 16), `${name.key} / ${other.key}`).toBe(false);
+      if (other.line) expect(over(name, other.line.x1 + (other.line.x2 - other.line.x1) * at / 20, other.line.y1 + (other.line.y2 - other.line.y1) * at / 20), `${name.key} / the line of ${other.key}`).toBe(false);
+    }
+  }
+});
+
 test("codecs route every analysis view without a cross-view union", () => {
   const codec = (...parts: unknown[]) => resolveAnalysisViewCodec(["analysis-view", "P1", ...parts]);
   expect(codec("tasks", "period=7d")).toBe(analysisTasksViewSchema);
@@ -647,10 +645,8 @@ test("codecs route every analysis view without a cross-view union", () => {
   expect(codec("tasks", "period=7d&view=rework")).toBe(analysisTasksReworkViewSchema);
   expect(codec("tasks", "period=7d&view=waiting")).toBe(analysisTasksWaitingViewSchema);
   expect(codec("tasks", "period=7d&view=check&check=K42")?.safeParse({ pages: [checkPayload("7d")], pageParams: [null] }).success).toBe(true);
-  const processCodec = codec("tasks", "period=7d&view=process&order=firstNg")!;
-  expect(processCodec).not.toBe(analysisTasksProcessViewSchema);
-  expect(processCodec.safeParse({ pages: [processPayload("7d")], pageParams: [null] }).success).toBe(true);
-  expect(processCodec.safeParse(processPayload("7d")).success).toBe(false);
+  expect(codec("tasks", "period=7d&view=process")).toBe(analysisTasksProcessViewSchema);
+  expect(codec("compare", "period=7d&view=choices")).toBe(analysisCompareChoicesSchema);
   expect(codec("usage", "period=7d&view=history")).toBe(analysisUsageViewSchema);
   expect(codec("usage", "period=7d")).toBe(analysisUsageViewSchema);
   const usageBreakdownCodec = codec("usage", "period=7d&view=breakdown&by=model")!;
@@ -673,7 +669,6 @@ test("codecs route every analysis view without a cross-view union", () => {
   const drillCodec = codec("list", "period=7d&view=drilldown&set=accepted&source=checkNg&tab=tasks")!;
   expect(drillCodec).not.toBe(analysisDrilldownViewSchema);
   expect(drillCodec.safeParse({ pages: [drilldownPayload("7d")], pageParams: [null] }).success).toBe(true);
-  expect(codec("condition-changes", "period=7d&limit=100")).toBe(analysisConditionChangesViewSchema);
   expect(codec("tasks", "period=7d&view=unknown")).toBeUndefined();
   expect(codec("usage", "period=7d&view=core")).toBeUndefined();
   expect(codec("turns", "period=7d&view=drilldown")).toBeUndefined();
@@ -773,7 +768,7 @@ test("UsageHistoryDetails loads additional model and effort choices on demand wi
   }));
   const view = render(
     <Surface client={client} store={store} data={data}>
-      <UsageHistoryDetails project={null} span={{ period: "7d" }} openList={() => {}} />
+      <UsageHistoryDetails project={null} span={{ period: "7d" }} openList={() => {}} open={() => {}} />
     </Surface>,
   );
   await waitFor(() => expect(view.container.querySelector('[data-usage-choices-more="model"]')).not.toBeNull());

@@ -1,13 +1,12 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { analysisJudgmentValues, analysisWaitAges, analysisWaitKinds, analysisRecordStart, analysisTimeMs, analysisUserWaitMs, perAcceptedTask } from "@alpacawork/contract/analysis";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import type { Bucket, TasksView } from "./contract";
 import { useTasksView } from "./data";
-import { DetailBinControl, DetailTrend, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
+import { DetailBinControl, DetailTrend, useBucket, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
 import { daysBetween, decimalText, delta, duration, format, inUnit, percent, previousName, share, shareDelta } from "./format";
-import { Compare, ReadPart, gapTone, useReadSet } from "./parts";
-import { Figure } from "./OverviewParts";
+import { Before, Compare, ReadPart, gapTone, useReadSet } from "./parts";
+import { Figure, InfoCard, SubTitle } from "./OverviewParts";
 import type { ListPlace, ListSet, ListValue } from "./place";
 
 type ListCondition = Omit<ListPlace, "days">;
@@ -26,7 +25,7 @@ const fraction = (part: number, total: number, display: (value: number) => strin
  * by day, week or month, and every number opens its tasks in the list for the same span.
  */
 export function TaskHistoryDetails({ project, span, openList }: AnalysisDetailProps) {
-  const [bucket, setBucket] = useState<Bucket>("day");
+  const [bucket, setBucket] = useBucket();
   const query = useTasksView(project, span, bucket, null);
   const set = useReadSet("task-history", [query]);
   return <div className="space-y-4 pb-5" data-analysis-detail="task-history">
@@ -84,11 +83,8 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
     <div>
       <Figure label={t("tasks.passed")} value={`${format("tasks", now.passed)} · ${share(now.share)}`}
         open={now.passed ? open("passed", "lead") : undefined} />
-      {before && <div className="flex flex-wrap gap-x-2 text-xs text-soft">
-        <span className="whitespace-nowrap">{previousName(length)} {format("tasks", before.passed)}{before.share !== null && `${t("sep")}${share(before.share)}`}</span>
-        <b className="font-normal whitespace-nowrap text-muted">{passedGap}
-          {shareGap !== null && <>{t("sep")}<span className={gapTone(now.share!, before.share!, "up")}>{shareGap}</span></>}</b>
-      </div>}
+      {before && <Before gap={<>{passedGap}{shareGap !== null && <>{t("sep")}<span className={gapTone(now.share!, before.share!, "up")}>{shareGap}</span></>}</>}>
+        {previousName(length)} {format("tasks", before.passed)}{before.share !== null && `${t("sep")}${share(before.share)}`}</Before>}
       {ever && <Figure label={t("period.all")}
         value={`${format("tasks", ever.counts.passed)}${ever.counts.share !== null ? `${t("sep")}${share(ever.counts.share)}` : ""}`}
         open={ever.counts.passed ? open("passed", "lead", record) : undefined} />}
@@ -104,7 +100,7 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
         values: points.map(point => perAcceptedTask(point.counts.passed, point.counts.accepted)), format: value => format("percent", value) }]} />
     <DetailTrend {...chart} title={t("judgments.title")} series={judgmentSeries} kind="times" list={listCondition("judged", null)} />
     <section className="space-y-2">
-      <h4 className="font-medium">{t("details.timeTitle")}</h4>
+      <SubTitle>{t("details.timeTitle")}</SubTitle>
       <Figure label={t("tasks.accepted")} value={format("tasks", now.accepted)}
         open={now.accepted ? open("accepted", null) : undefined} />
       <Figure label={t("time.total")} value={format("hours", totalTime)}
@@ -112,7 +108,7 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
       <Compare kind="hours" value={totalTime} previous={acceptedBefore ? analysisTimeMs(acceptedBefore.time) : null} length={length} />
       <DetailTrend {...chart} title={t("details.timeBreakdown")} series={timeSeries} kind="hours" list={listCondition("accepted", "lead")}
         lines={[{ name: t("details.leadMedian"), base, values: points.map(point => point.accepted.leadMedianMs),
-          summary: accepted.leadMedianMs === null ? "—" : format("hours", accepted.leadMedianMs) }]} />
+          summary: accepted.leadMedianMs === null ? "—" : format("hours", accepted.leadMedianMs), format: value => format("hours", value) }]} />
       <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
         <Figure label={t("time.review")} value={format("hours", time.review)} />
         <Figure label={t("time.answer")} value={format("hours", time.answer)} />
@@ -151,7 +147,7 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
  */
 export function WaitingHistoryDetails({ project, span, openList }: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
-  const [bucket, setBucket] = useState<Bucket>("day");
+  const [bucket, setBucket] = useBucket();
   const query = useTasksView(project, span, bucket, null);
   const set = useReadSet("waiting-history", [query]);
   return <div className="space-y-4 pb-5" data-analysis-detail="waiting-history">
@@ -189,11 +185,12 @@ export function WaitingHistoryDetails({ project, span, openList }: AnalysisDetai
  */
 export function PullRequestDetails({ project, span, openList }: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
-  const [bucket, setBucket] = useState<Bucket>("day");
+  const [bucket, setBucket] = useBucket();
   const query = useTasksView(project, span, bucket, null);
   const set = useReadSet("pr-history", [query]);
   return <div className="space-y-2 pb-5" data-analysis-detail="pr-history">
-    <DetailBinControl bucket={bucket} onChange={setBucket} />
+    <div className="flex items-center gap-1.5"><DetailBinControl bucket={bucket} onChange={setBucket} />
+      <InfoCard name={t("until.deliverablePrs")}><p>{t("details.prTasksNote")}</p></InfoCard></div>
     <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisSection" />}>
       {([data]) => {
         const view = data as TasksView;
@@ -214,7 +211,6 @@ export function PullRequestDetails({ project, span, openList }: AnalysisDetailPr
             length={daysBetween(head.period.from, head.period.to)} />
           {ever !== null && <Figure label={t("details.allTimePrs")} value={format("prs", ever)}
             open={ever ? () => openList({ ...listCondition("accepted", "deliverablePrs"), days: whole }) : undefined} />}
-          <p className="text-xs text-soft">{t("details.prTasksNote")}</p>
         </>;
       }}
     </ReadPart>

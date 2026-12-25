@@ -617,7 +617,9 @@
       "trigger": "Disparador",
       "condition": "Condición",
       "action": "Acción",
-      "result": "Resultado"
+      "result": "Resultado",
+      "state": "Estado",
+      "period": "Período"
     },
     "trigger": {
       "schedule": "Programación",
@@ -704,7 +706,6 @@
     "otherRuns_one": "Ejecución de esta automatización en {{task}} ({{count}})",
     "otherRuns_other": "Ejecuciones de esta automatización en {{task}} ({{count}})",
     "tune": "Ajustar {{id}}",
-    "openDetails": "Abrir detalles de {{id}}",
     "summary": "Resumen",
     "noRun": "Esta automatización aún no se ha ejecutado en {{task}}.",
     "stepEvent": "1. Evento",
@@ -774,8 +775,9 @@
   },
   "taskTab": {
     "empty": "Ninguna automatización se relaciona con esta tarea ni con las inferiores",
-    "showAll": "Mostrar todas las automatizaciones",
-    "notRun": "Sin ejecuciones",
-    "older": "Mostrar ejecuciones anteriores"
-  }
+    "back": "Todas las automatizaciones",
+    "latestRuns": "Últimas ejecuciones",
+    "noRuns": "Sin ejecuciones en esta tarea"
+  },
+  "openScreen": "Abrir la pantalla de automatizaciones"
 }

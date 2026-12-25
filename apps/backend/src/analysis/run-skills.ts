@@ -18,6 +18,15 @@ export function saveRunSkills(db: DatabaseSync, batch: readonly RunTallyObservat
     save.run(tally.v, tally.state, JSON.stringify(Object.keys(tally.skills).sort()), observedAt, runNumber(id), since);
 }
 
+/** Reads the skills a Run read from the saved index, which is whole right after a start; null when its record does not tell. */
+export function savedSkills(db: DatabaseSync): (run: string) => readonly string[] | null {
+  const saved = db.prepare("SELECT names FROM analysis_run_skills WHERE run_id=? AND parser_version=? AND state<>'unsupported'");
+  return run => {
+    const row = saved.get(runNumber(run), TALLY_VERSION);
+    return row ? JSON.parse(String(row.names)) as string[] : null;
+  };
+}
+
 export type SkillMatch = 'match' | 'miss' | 'pending' | 'unavailable';
 
 function readSkillEvidence(db: DatabaseSync, tasks: readonly string[], latest: number, since: number | null) {

@@ -225,10 +225,10 @@ function AnalysisFace() {
   </div>;
 }
 
-function AnalysisSection() {
+function AnalysisSection({ rows = 3 }: { rows?: number }) {
   return <div>
     <div className="mb-3 pt-3"><Bar className="h-4 w-32" /></div>
-    {[0, 1, 2].map(row => <div key={row} className={cn(ANALYSIS_GRID, ANALYSIS_ROW)}>
+    {Array.from({ length: rows }, (_, row) => <div key={row} className={cn(ANALYSIS_GRID, ANALYSIS_ROW)}>
       <div className="col-start-1 min-w-0 space-y-3">
         <Bar className="h-4 w-28" />
         <Bar className="h-3 w-36 max-w-4/5" />
@@ -241,10 +241,10 @@ function AnalysisSection() {
   </div>;
 }
 
-/** A list over the analysis: its title and days, its columns' names, then its rows (ID, title, day, value). */
+/** A list over the analysis: its title and days, its columns' names, then its rows (ID, title, day, value; where the list is narrow, the title over the rest). */
 function AnalysisListRow({ row }: { row: number }) {
-  return <div className="grid h-8.75 grid-cols-[44px_minmax(0,1fr)_48px_minmax(64px,auto)] items-center gap-x-3 border-b border-line">
-    <Bar className="h-3 w-9" /><Bar className={cn("h-3.5", length(row))} /><Bar className="ms-auto h-3 w-8" /><Bar className="ms-auto h-3.5 w-14" />
+  return <div className="grid h-8.75 grid-cols-[44px_minmax(0,1fr)_48px_minmax(64px,auto)] items-center gap-x-3 border-b border-line @max-[36rem]/list:h-14 @max-[36rem]/list:grid-cols-[44px_minmax(0,1fr)_auto] @max-[36rem]/list:content-center @max-[36rem]/list:gap-y-2">
+    <Bar className="h-3 w-9" /><Bar className={cn("h-3.5 @max-[36rem]/list:order-first @max-[36rem]/list:col-span-full", length(row))} /><Bar className="ms-auto h-3 w-8 @max-[36rem]/list:ms-0" /><Bar className="ms-auto h-3.5 w-14" />
   </div>;
 }
 
@@ -252,9 +252,11 @@ function AnalysisListRow({ row }: { row: number }) {
 const SHAPES = {
   analysisOverview: () => <AnalysisFace />,
   analysisSection: () => <AnalysisSection />,
+  // One of its rows by itself.
+  analysisRow: () => <AnalysisSection rows={1} />,
   // The tasks behind a number: its days, its title, then its rows under their column names.
-  analysisList: () => <div className="mt-1">
-    <Bar className="h-6 w-48" /><Bar className="mt-2 h-3 w-32" />
+  analysisList: () => <div className="@container/list mt-1">
+    <Bar className="h-6 w-48 narrow:hidden" /><Bar className="mt-2 h-3 w-32 narrow:mt-1" />
     <div className="mt-4 flex h-7 items-center gap-3 border-b border-line"><Bar className="h-2.5 w-9" /><Bar className="ms-auto h-2.5 w-20" /></div>
     {[0, 1, 2, 3, 4, 5, 6, 7].map(row => <AnalysisListRow key={row} row={row} />)}
   </div>,

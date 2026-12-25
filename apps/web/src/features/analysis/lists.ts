@@ -60,7 +60,8 @@ export function listTitle(list: ListPlace): string {
  * always says it counts tasks, in English too (which writes no count word elsewhere): beside a name like "Output" a
  * bare number would read as the amount.
  */
-export const listHeading = (list: ListPlace, count: number) => `${listTitle(list)}${word("sep")}${word("list.count", { count, n: count.toLocaleString(i18n.resolvedLanguage ?? "en") })}`;
+export const listHeading = (list: ListPlace, count: number) => `${listTitle(list)}${word("sep")}${listCount(count)}`;
+export const listCount = (count: number) => word("list.count", { count, n: count.toLocaleString(i18n.resolvedLanguage ?? "en") });
 export const waitingListTime = (day: string, today: string) =>
   day === today ? word("list.asOfNow") : word("list.asOfDay", { day: dayWithWeekday(day) });
 

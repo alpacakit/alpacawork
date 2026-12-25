@@ -5,10 +5,15 @@ import { modelRuleKeySchema } from './model-rules.js';
 import { changeReasonInputSchema, historyReasonSchema } from './change-reason.js';
 import { validTimeZone } from './personal-settings.js';
 
-export const changeHistoryKindSchema = z.enum(['check', 'automation', 'automation-approval', 'policy', 'model-rule', 'git']);
+export const changeHistoryKindSchema = z.enum(['check', 'automation', 'automation-approval', 'policy', 'model-rule', 'skill', 'file', 'git']);
 export type ChangeHistoryKind = z.infer<typeof changeHistoryKindSchema>;
 
 const sequence = z.number().int().positive();
+
+/** The rows that follow files as they change: the same row is rewritten through the day. */
+export const FILE_CHANGE_KINDS = ['skill', 'file'] as const satisfies readonly ChangeHistoryKind[];
+/** How long after its last change a row still counts as being changed. */
+export const CHANGING_MS = 5 * 60_000;
 
 export const historyTargetSchema = z.object({
   kind: changeHistoryKindSchema,
@@ -35,19 +40,31 @@ const runNamesItsAutomation = (input: { madeBy?: string; madeByRun?: number }) =
   input.madeByRun === undefined || input.madeBy !== undefined;
 const RUN_WITHOUT_AUTOMATION = { path: ['madeByRun'], message: 'A run is named with its automation' };
 
-export const historyListInputSchema = z.strictObject({
+/** An entry's place in the timeline, `at:seq`: a row can move between two reads, so its place is named and not the row. */
+const changeCursorSchema = z.string().regex(/^\d+:\d+$/);
+export const changeCursor = ({ at, seq }: { at: number; seq: number }) => `${at}:${seq}`;
+
+const listScopeShape = {
   project: projectIdSchema.optional(),
   ...historyScopeShape,
+  /** What one group shows. */
+  group: sequence.optional(),
+};
+
+export const historyListInputSchema = z.strictObject({
+  ...listScopeShape,
   q: z.string().trim().max(200).optional(),
   from: z.number().int().optional(),
   to: z.number().int().optional(),
-  before: sequence.optional(),
+  /** Where the page before this one ended. */
+  before: changeCursorSchema.optional(),
   limit: z.number().int().min(1).max(100).default(50),
 }).refine(input => input.from === undefined || input.to === undefined || input.from < input.to,
   { path: ['to'], message: 'The end must follow the start' })
   .refine(runNamesItsAutomation, RUN_WITHOUT_AUTOMATION);
 
 export const historySummaryInputSchema = z.strictObject({
+  project: projectIdSchema.optional(),
   ...historyScopeShape,
   /** The reader's: the day a line belongs to is theirs. */
   timeZone: z.string().refine(validTimeZone, 'Expected an IANA time zone'),
@@ -58,10 +75,21 @@ export const isCommitRef = (targetId: string) => /^[a-f0-9]{7,64}$/i.test(target
 /** The same for one commit recorded once whole and once, by a Run that knew no more, in short. */
 export const gitTargetKey = (targetId: string) => isCommitRef(targetId) ? targetId.slice(0, 7) : targetId;
 /**
- * Which line of the list a Git entry belongs to within one day: its task's pull requests and commits make one, and a
- * reference recorded for no task makes its own.
+ * Which line of the list a Git entry belongs to within one day: its task's work makes one; without a task, so does what
+ * was done in one work copy; any other reference makes its own.
  */
-export const gitLineKey = (task: string | null | undefined, targetId: string) => task ?? gitTargetKey(targetId);
+export const gitLineKey = (entry: { task: string | null; workCopy: string | null; targetId: string }) =>
+  entry.task ?? entry.workCopy ?? gitTargetKey(entry.targetId);
+
+/** The values a change can hold. */
+const historyValueLabelSchema = z.enum(['text', 'path', 'when', 'pass', 'how', 'command', 'howText',
+  'name', 'trigger', 'condition', 'limits', 'ai', 'destinations', 'coordinator', 'code', 'savedVersion', 'liveVersion', 'editApproval', 'policy', 'modelOrder', 'modelRow', 'modelState', 'modelExpiry', 'modelTrial', 'modelReturnVersion']);
+
+/**
+ * Given to an entry the reader has yet to open, anew each time it changes and always above those given before: reading
+ * the mark reads the entry as it stood then. Null where there is nothing to read.
+ */
+const unreadMarkSchema = sequence;
 
 export const historyEntrySchema = z.object({
   seq: sequence,
@@ -69,32 +97,78 @@ export const historyEntrySchema = z.object({
   target: historyTargetSchema,
   project: z.string().nullable(),
   title: z.string(),
-  action: z.enum(['created', 'updated', 'removed', 'restored', 'activated', 'deactivated', 'referenced', 'committed', 'merged']),
+  action: z.enum(['created', 'updated', 'removed', 'restored', 'activated', 'deactivated', 'referenced', 'committed', 'merged', 'uncommitted']),
   actor: z.string().nullable(),
   task: z.string().nullable(),
   /** The task's present title, which names a Git reference on the screen. */
   taskTitle: z.string().nullable(),
   minor: z.boolean(),
+  unread: unreadMarkSchema.nullable(),
+  /** For a check or a folder of checks: the top folder it is in, and which of its fields changed. */
+  check: z.object({ folder: z.string().nullable(), fields: z.array(historyValueLabelSchema) }).nullable(),
+  /** The work copy a commit, or what is not committed yet, was found in. */
+  workCopy: z.string().nullable(),
+  /** How many of its files the read is about; null where the row is not about files. */
+  files: z.number().int().nonnegative().nullable(),
+  /** The names of the first of them; empty where the row is itself a file. */
+  fileNames: z.array(z.string()),
+  /** The start of why it was made, in a group's list; null elsewhere, and where none is recorded or may be read. */
+  reason: z.object({ source: z.enum(['user', 'system']), text: z.string() }).nullable(),
 });
 
 export const historyListSchema = z.object({
   entries: z.array(historyEntrySchema),
-  nextBefore: sequence.nullable(),
+  nextBefore: z.string().nullable(),
+  /** The newest unread mark there was; null where nothing was unread. */
+  through: unreadMarkSchema.nullable(),
 });
+
+/** Whether a list still holds something unread from before `to`. */
+export const historyUnreadInputSchema = z.strictObject({ ...listScopeShape, to: z.number().int() });
+export type HistoryUnreadInput = z.infer<typeof historyUnreadInputSchema>;
+export const historyUnreadSchema = z.object({ unread: z.boolean() });
+
+/** What the reader has read: the marks of what they opened, or all a list holds up to the newest there was when it was read. */
+export const historyReadInputSchema = z.union([
+  z.strictObject({ marks: z.array(unreadMarkSchema).min(1) }),
+  z.strictObject({ list: z.strictObject(listScopeShape), through: unreadMarkSchema }),
+]);
+export type HistoryReadInput = z.infer<typeof historyReadInputSchema>;
+
+/** What the files of one row held: before the change and after it. */
+export const historyFilesSchema = z.object({
+  files: z.array(z.object({
+    path: z.string(),
+    /** The path as the place it is in names it. */
+    name: z.string(),
+    before: z.string().nullable(),
+    after: z.string().nullable(),
+    /** Why the text is left out: too large or not text, or a file that holds secrets. */
+    withheld: z.enum(['size', 'secret']).optional(),
+  })),
+  /** Files past the most one read gives. */
+  more: z.number().int().nonnegative(),
+  /** Who changed them and when, oldest first; empty where the row itself says so. */
+  times: z.array(z.object({ at: z.number().int(), actor: z.string().nullable(), task: z.string().nullable() })),
+  /** The row's mark when they were read. */
+  unread: unreadMarkSchema.nullable(),
+});
+export type HistoryFiles = z.infer<typeof historyFilesSchema>;
 
 /** How much a scope holds, for a way into its list. */
 export const historySummarySchema = z.object({
   /** As many as the scope's list has lines: a task's Git work of a day is one. */
   lines: z.number().int().nonnegative(),
+  /** How many of those lines are not Git work. */
+  settings: z.number().int().nonnegative(),
   /** How many pull requests and commits it holds, each once. */
   git: z.number().int().nonnegative(),
-  /** The newest of the others. */
+  /** The newest that are not Git work. */
   latest: z.array(historyEntrySchema),
 });
 
 export const historyValueSchema = z.object({
-  label: z.enum(['text', 'path', 'when', 'pass', 'how', 'command', 'howText',
-    'name', 'trigger', 'condition', 'limits', 'ai', 'destinations', 'coordinator', 'code', 'savedVersion', 'liveVersion', 'editApproval', 'policy', 'modelOrder', 'modelRow', 'modelState', 'modelExpiry', 'modelTrial', 'modelReturnVersion']),
+  label: historyValueLabelSchema,
   before: z.string().nullable(),
   after: z.string().nullable(),
   beforeSavedAt: z.iso.datetime().optional(),

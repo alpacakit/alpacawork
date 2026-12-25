@@ -4,8 +4,8 @@ import { analysisHome } from "../src/features/analysis/place";
 import { AnalysisLayers } from "../src/features/analysis/AnalysisLayers";
 import { useState } from "react";
 import { PointerTip } from "../src/features/analysis/parts";
-import { BarChart, ChartConditionChanges, ChartGroup, conditionChangesByBin, lineDots, linePaths, Parts, Row, type ConditionChangeMarks } from "../src/features/analysis/rows";
-import { conditionChangesFor } from "../src/features/analysis/condition-changes";
+import { BarChart, ChartMarks, ChartGroup, lineDots, linePaths, Parts, Row, type SettingMarks } from "../src/features/analysis/rows";
+import { markedDays, marksFor } from "../src/features/analysis/setting-marks";
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { TodayMarks } from "../src/features/analysis/TodayMarks";
@@ -348,7 +348,7 @@ test("a list's next page stands as rows while it is read, and one that could not
     </TestWorkspace>,
   );
   await vi.waitFor(() => expect(view.container.querySelectorAll("[data-analysis-layer] li")).toHaveLength(100));
-  await act(async () => view.getByRole("button", { name: /残り/ }).click());
+  await act(async () => view.getByRole("button", { name: /ほか/ }).click());
   // Asked for: its rows' places stand where they will come, not nothing.
   await vi.waitFor(() => expect(view.container.querySelector("[data-analysis-layer] [data-skeleton]")).not.toBeNull());
   await act(async () => page(null));
@@ -398,45 +398,37 @@ test("the parts' number columns are measured again as their words or the group's
   view.unmount();
 });
 
-test("a bin says each change once, however many agents took it on its days", () => {
-  const week = [{ from: "2026-11-16", to: "2026-11-22", complete: true }, { from: "2026-11-23", to: "2026-11-29", complete: true }];
-  const marks = conditionChangesByBin(week, [
-    { day: "2026-11-24", words: ["alpacawork 0.1.6 → 0.1.7", "スキル review を更新"] },
-    { day: "2026-11-25", words: ["alpacawork 0.1.6 → 0.1.7"] },
-    { day: "2026-11-30", words: ["スキル plan を追加"] },
-  ]);
-  expect([...marks]).toEqual([[1, ["alpacawork 0.1.6 → 0.1.7", "スキル review を更新"]]]);
-});
-
-test("the changes' line stands while the changes are read, so their arrival moves no chart", () => {
+test("the marks' line stands while the days are read, so their arrival moves no chart", () => {
   const bins = [{ from: "2026-11-24", to: "2026-11-24", complete: true }, { from: "2026-11-25", to: "2026-11-25", complete: true }];
   const rows = [{ name: "終わったタスク", total: () => "1" }];
-  const group = (changes: ConditionChangeMarks) => <ChartConditionChanges value={changes}><ChartGroup bins={bins} span={{ from: "2026-11-24", to: "2026-11-25" }} today="2026-11-25" bucket="day" rows={rows} open={() => {}}>
+  const group = (changes: SettingMarks) => <ChartMarks value={changes}><ChartGroup bins={bins} span={{ from: "2026-11-24", to: "2026-11-25" }} today="2026-11-25" bucket="day" rows={rows} open={() => {}}>
     <Row row={0} left={<span>期間の数</span>}><BarChart row={0} height="h-16" scale={{ top: 4, label: "4" }} values={() => [["", 1]]} /></Row>
-  </ChartGroup></ChartConditionChanges>;
+  </ChartGroup></ChartMarks>;
   const view = render(group("reading"));
-  const strip = () => view.container.querySelector("[data-condition-change-strip]");
+  const strip = () => view.container.querySelector("[data-mark-strip]");
   expect(strip()).not.toBeNull();
-  expect(strip()!.querySelectorAll("[data-bin]")).toHaveLength(0);
-  view.rerender(group([{ day: "2026-11-25", words: ["alpacawork 0.1.6 → 0.1.7"] }]));
-  expect(strip()!.querySelectorAll("[data-bin]")).toHaveLength(1);
+  expect(strip()!.querySelectorAll("[data-mark]")).toHaveLength(0);
+  view.rerender(group(["2026-11-25"]));
+  expect(strip()!.querySelectorAll("[data-mark]")).toHaveLength(1);
   view.rerender(group([]));
   expect(strip()).not.toBeNull();
   view.unmount();
 });
 
 test("only the changes of the project and days the charts show are drawn on them", () => {
-  const head = (from: string, to: string) => ({ timeZone: "UTC", today: to, firstDay: "2026-11-01", project: null as string | null, period: { from, to }, previous: null });
+  const head = (from: string, to: string, project: string | null = null) =>
+    ({ timeZone: "UTC", today: to, firstDay: "2026-11-01", project, period: { from, to }, previous: null });
   const week = head("2026-12-02", "2026-12-08"), month = head("2026-11-11", "2026-12-08");
-  const change = { id: "c1", at: "2026-11-19T03:00:00Z", run: "R1", task: "T1", agent: "claude", changes: [{ what: "version" as const, name: null, from: "0.1.6", to: "0.1.7" }] };
-  const answer = (of: typeof week) => ({ head: of, runs: { launched: 1, recorded: 1 }, conditionChanges: [change], total: 1, cursor: null });
+  const answer = (of: typeof week) => ({ data: { head: of, changes: [] }, isError: false });
   // The next span's answer, or another project's, while the last span's charts still stand: theirs are on the way.
-  expect(conditionChangesFor({ data: answer(month), isError: false }, week, false)).toBe("reading");
-  expect(conditionChangesFor({ data: answer({ ...month, project: "P2" }), isError: false }, month, true)).toBe("reading");
-  // The next span's changes could not be read: said on its own charts, not on the last span's standing in until they come.
-  expect(conditionChangesFor({ data: undefined, isError: true }, week, false)).toBe("reading");
-  expect(conditionChangesFor({ data: undefined, isError: true }, month, true)).toBe("failed");
-  expect(conditionChangesFor({ data: answer(month), isError: false }, month, true)).toEqual([change]);
+  expect(marksFor(answer(month), week)).toBe("reading");
+  expect(marksFor(answer(head("2026-11-11", "2026-12-08", "P2")), month)).toBe("reading");
+  expect(marksFor({ data: undefined, isError: true }, month)).toBe("failed");
+  expect(marksFor(answer(month), month)).toEqual([]);
+});
+
+test("only a change the change history holds is marked, on its day in the server's zone", () => {
+  expect(markedDays([{ editsInHistory: [] }, { editsInHistory: ["2026-12-21T16:00:00Z", "2026-12-21T17:00:00Z"] }], "Asia/Tokyo")).toEqual(["2026-12-22"]);
 });
 
 test("the initial placeholder reserves space before it fades in and only the overview reads start", async () => {
@@ -450,14 +442,13 @@ test("the initial placeholder reserves space before it fades in and only the ove
   const view = render(<TestWorkspace data={screenData()}>
     <AnalysisLiveProvider><AnalysisView place={analysisHome({ period: "7d" })} mode="embedded" /></AnalysisLiveProvider>
   </TestWorkspace>);
-  const section = view.container.querySelector('[data-analysis-section="core"]')!;
+  const section = view.container.querySelector('[data-analysis-tab="trend"]')!;
   const skeleton = section.querySelector<HTMLElement>('[data-skeleton="analysisOverview"]');
   expect(skeleton).not.toBeNull();
   expect(skeleton?.style.getPropertyValue("--placeholder-at")).toBe(`${PLACEHOLDER_WAIT_MS}ms`);
   expect(skeleton?.querySelector("[data-chart-row], [data-bin]")).toBeNull();
   await act(async () => { vi.advanceTimersByTime(PLACEHOLDER_WAIT_MS); });
-  expect(asked.some(url => url.includes("view=core"))).toBe(true);
-  expect(asked.filter(url => url.includes("/analysis/") && !url.includes("view=core") && !url.includes("/analysis/condition-changes"))).toEqual([]);
+  expect(asked.filter(url => url.includes("/analysis/")).map(url => new URL(url, "http://fixture").searchParams.get("view")).sort()).toEqual(["core", "cost", "rework"]);
   view.unmount();
 });
 

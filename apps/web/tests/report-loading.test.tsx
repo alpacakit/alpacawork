@@ -322,7 +322,7 @@ test("the first deliverable list and review reads reflect a newer full index rec
   await waitFor(() => expect(calls).toHaveLength(4));
   await act(async () => {
     listCalls()[1]!.answer({ items: [{ ...row, turnVersions: [] }], heads: [] });
-    reviewCalls()[1]!.answer({ id: "D1", items: [{ task: "T1", item: "C1", text: "Updated review", verdicts: [verdict] }] });
+    reviewCalls()[1]!.answer({ id: "D1", items: [{ task: "T1", item: "C1", text: "Updated review", path: null, verdicts: [verdict] }] });
   });
   await view.findByText("Updated list entry");
   await view.findByText("Updated review");
@@ -459,7 +459,7 @@ test("a quoted whole pair overrides the base and closes to the cited version and
     });
     request("checks")!.answer({
       id: "D1", items: [{
-        task: "T1", item: "C1", text: "Map", verdicts: [2, 3, 4].map(version => ({
+        task: "T1", item: "C1", text: "Map", path: null, verdicts: [2, 3, 4].map(version => ({
           kind: "ng", seq: version, version, note: `Missing gate ${version}`, at,
           preview: null, run_id: null, evidence: [], addressedBy: [],
           final: true, inEffect: version === 4,

@@ -12,7 +12,7 @@ export async function serveUntilSignal(
   const unsubscribe = platform.service.onStop(stop);
   let drained = false;
   try {
-    const app = await startServer(root, port, { ...options, installBuiltinAutomations: true });
+    const app = await startServer(root, port, { ...options, installBuiltinAutomations: true, changeWatch: { home: platform.user.home() } });
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
     try {

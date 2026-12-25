@@ -12,15 +12,24 @@ import { projectIdSchema, runIdSchema, taskIdSchema } from './fields.js';
 export const settingKindSchema = z.enum(['policy', 'check', 'automation', 'skill', 'model-rule']);
 export const analysisChangeResultsScopeSchema = z.enum(['self', 'subtree']);
 
+/** What a change can be told by: its results are on the way, can be compared, are too few, or have nothing beside them. */
+export const CHANGE_STATES = ['waiting', 'compared', 'too-few', 'not-comparable'] as const;
+export type ChangeState = typeof CHANGE_STATES[number];
+
 const changeId = z.string().min(1).max(1024);
 export const analysisChangeResultsInput = z.strictObject({
-  ...scope, ...dates.shape, change: changeId.optional(), kind: settingKindSchema.optional(),
+  ...scope, ...dates.shape, change: changeId.optional(), kind: z.array(settingKindSchema).min(1).optional(),
+  view: z.literal('dates').optional(),
+  target: z.string().min(1).max(1024).optional(), state: z.array(z.enum(CHANGE_STATES)).min(1).optional(),
   scope: analysisChangeResultsScopeSchema.optional(), cursor: z.string().min(1).max(2048).optional(),
   limit: z.number().int().min(1).max(100).optional(),
 }).superRefine((input, ctx) => {
-  if (input.change === undefined) return validateDates(input, ctx);
-  for (const field of ['period', 'end', 'from', 'to', 'kind'] as const) if (input[field] !== undefined)
-    ctx.addIssue({ code: 'custom', path: [field], message: 'Reading one change takes no period or kind' });
+  if (input.change === undefined) {
+    if (input.view && input.state) ctx.addIssue({ code: 'custom', path: ['state'], message: 'The dates of changes are read without their results, so no state picks them' });
+    return validateDates(input, ctx);
+  }
+  for (const field of ['period', 'end', 'from', 'to', 'kind', 'target', 'state', 'view'] as const) if (input[field] !== undefined)
+    ctx.addIssue({ code: 'custom', path: [field], message: 'Reading one change takes no period, kind, target, state or view' });
 });
 
 const instant = z.iso.datetime({ offset: true });
@@ -138,6 +147,16 @@ const generated = { scope: analysisChangeResultsScopeSchema, generatedAt: instan
 export const changeResultsViewSchema = z.strictObject({
   head: analysisHeadSchema.extend(generated),
   changes: z.array(changeResultSchema), total: count, cursor: z.string().nullable(),
+  /** With a state: the changes of each state, and the period's changes of each kind whichever was chosen. */
+  counts: z.strictObject({ states: z.record(z.enum(CHANGE_STATES), count), kinds: z.partialRecord(settingKindSchema, count) }).nullable(),
+});
+
+/** `view: dates`: which settings changed when, with nothing counted. */
+export const changeDatesViewSchema = changeResultsViewSchema.omit({ counts: true }).extend({
+  changes: z.array(changeResultSchema.pick({ id: true, kind: true, target: true, firstAt: true, lastAt: true }).extend({
+    /** When each edit that the change history holds was made; empty for a change from before the history. */
+    editsInHistory: z.array(instant),
+  })),
 });
 
 export const changeResultDetailSchema = z.strictObject({
@@ -151,6 +170,12 @@ export const changeResultDetailSchema = z.strictObject({
   cases: z.array(caseSchema), total: count, cursor: z.string().nullable(),
 });
 
+export function changeState({ measures }: Pick<ChangeResult, 'measures'>): ChangeState {
+  const comparisons = measures.map(({ comparison }) => comparison);
+  if (comparisons.some(({ state }) => state === 'compared')) return 'compared';
+  if (comparisons.some(comparison => comparison.state === 'too-few' && comparison.cause === 'waiting')) return 'waiting';
+  return comparisons.some(({ state }) => state === 'too-few') ? 'too-few' : 'not-comparable';
+}
 export type SettingKind = z.infer<typeof settingKindSchema>;
 export type ChangeMeasureId = z.infer<typeof measureIdSchema>;
 export type AnalysisChangeResultsScope = z.infer<typeof analysisChangeResultsScopeSchema>;
@@ -162,4 +187,5 @@ export type ChangeResult = z.infer<typeof changeResultSchema>;
 export type ChangeCase = z.infer<typeof caseSchema>;
 export type AnalysisChangeResultsInput = z.infer<typeof analysisChangeResultsInput>;
 export type ChangeResultsView = z.infer<typeof changeResultsViewSchema>;
+export type ChangeDatesView = z.infer<typeof changeDatesViewSchema>;
 export type ChangeResultDetail = z.infer<typeof changeResultDetailSchema>;

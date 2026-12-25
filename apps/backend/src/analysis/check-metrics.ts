@@ -18,7 +18,6 @@ type FoldedCheck = { item: ChecklistItem; key: string; verdicts: JudgedVerdict[]
 type VerdictScope = { kind: 'owners' } | { kind: 'visible'; allows: (project: string) => boolean; refs: boolean };
 export type AcceptedCheck = Omit<FoldedCheck, 'verdicts'> & { unit: Unit; task: string; verdicts: SeenVerdict[] };
 type Checks = AnalysisTasksProcessView['checks'];
-export type CheckMetric = 'firstNg' | 'regressed' | 'repeated';
 
 const isVerdict = (event: ChecklistEvent): event is Verdict => event.kind === 'ng' || event.kind === 'ok';
 const noRefs = { hasSubject: false, subjects: [], evidence: [] };
@@ -136,23 +135,43 @@ export async function readAcceptedChecks(db: DatabaseSync, tasks: readonly Accep
 export const countedVerdicts = ({ verdicts }: AcceptedCheck) => verdicts.filter(verdict => verdict.counted);
 export const activeCheck = ({ item }: AcceptedCheck) => item.status !== 'excluded';
 
-export function checkPattern(verdicts: readonly SeenVerdict[]) {
-  let ng = 0, sawOk = false, regressed = false, withSubject = 0, withNote = 0;
-  for (const { event, links } of verdicts) {
-    if (event.kind === 'ok') { sawOk = true; continue; }
+/** One counted verdict on a check: when it was sent, the Run that sent it, and whether it was OK. */
+export type Judgment = { at: number; run: string | null; ok: boolean };
+
+/** What a check's counted verdicts, in order, say of it. */
+export function judgmentPattern(judged: readonly Pick<Judgment, 'ok'>[]) {
+  let ng = 0, sawOk = false, regressed = false;
+  for (const { ok } of judged) {
+    if (ok) { sawOk = true; continue; }
     ng++;
     regressed ||= sawOk;
+  }
+  return { verdicts: judged.length, ng, firstNg: Number(judged[0]?.ok === false), regressed: Number(regressed), repeated: Number(ng >= 2) };
+}
+
+export function checkPattern(verdicts: readonly SeenVerdict[]) {
+  let withSubject = 0, withNote = 0;
+  for (const { event, links } of verdicts) if (event.kind === 'ng') {
     withSubject += Number(links.hasSubject);
     withNote += Number(Boolean(event.detail.note?.trim()));
   }
-  return { ng, firstNg: Number(verdicts[0]?.event.kind === 'ng'), regressed: Number(regressed), repeated: Number(ng >= 2),
-    withSubject, withNote };
+  return { ...judgmentPattern(verdicts.map(({ event }) => ({ ok: event.kind === 'ok' }))), withSubject, withNote };
+}
+
+/** A check at acceptance with its verdicts one by one: what is stored, and what every count of it derives from. */
+export function acceptedCheckRecord(check: AcceptedCheck, verdicts = countedVerdicts(check)) {
+  return { key: check.key, label: check.item.text, category: check.item.path, how: check.item.how, excluded: !activeCheck(check),
+    judged: verdicts.map(({ event }): Judgment => ({ at: Date.parse(event.at), run: event.run ?? null, ok: event.kind === 'ok' })),
+    withNote: checkPattern(verdicts).withNote };
+}
+export type CheckRecord = ReturnType<typeof acceptedCheckRecord>;
+
+export function summarizeCheckRecord({ judged, how: _, ...check }: CheckRecord, withSubject: number) {
+  return { ...check, ...judgmentPattern(judged), withSubject };
 }
 
 export function summarizeAcceptedCheck(check: AcceptedCheck, verdicts = countedVerdicts(check)) {
-  const { ng, firstNg, regressed, withNote, withSubject } = checkPattern(verdicts);
-  return { key: check.key, label: check.item.text, category: check.item.path,
-    excluded: !activeCheck(check), verdicts: verdicts.length, ng, firstNg, regressed, withNote, withSubject };
+  return summarizeCheckRecord(acceptedCheckRecord(check, verdicts), checkPattern(verdicts).withSubject);
 }
 
 export type CheckSummary = ReturnType<typeof summarizeAcceptedCheck> & { task: string; at: number };
@@ -175,7 +194,7 @@ class CheckCounts {
     counts.firstNg += check.firstNg;
     counts.regressed += check.regressed;
     if (check.regressed) this.regressedTasks.add(check.task);
-    counts.repeated += Number(check.ng >= 2);
+    counts.repeated += check.repeated;
     counts.ngItems += Number(check.ng > 0);
     counts.verdicts += check.verdicts;
     counts.ng += check.ng;
@@ -191,25 +210,21 @@ class CheckCounts {
   }
 }
 
-export async function summarizeChecks(items: Iterable<CheckSummary>, order: CheckMetric, slices: Slices) {
+/** Every item counted together, and the one accepted last, whose words are shown for the check. */
+export async function summarizeChecks(items: Iterable<CheckSummary>, slices: Slices) {
   const total = new CheckCounts();
-  const byKey = new Map<string, { latest: CheckSummary; counts: CheckCounts }>();
+  let latest: CheckSummary | null = null;
   for (const check of items) {
     total.add(check);
-    const group = accumulatorAt(byKey, check.key, () => ({ latest: check, counts: new CheckCounts() }));
-    group.counts.add(check);
-    if (check.at > group.latest.at) group.latest = check;
+    if (!latest || check.at > latest.at) latest = check;
     if (slices.due) await slices.pause();
   }
-  const rows = [...byKey].map(([key, { latest, counts }]) => ({
-    key, label: latest.label, category: latest.category, ...counts.totals(),
-  })).sort((a, b) => b[order] - a[order] || a.key.localeCompare(b.key, 'en', { numeric: true }));
-  return { counts: total.totals(), rows };
+  return { counts: total.totals(), latest };
 }
 
 type ItemWithVerdicts = Pick<AcceptedCheck, 'task' | 'item' | 'key'>;
 export function verdictRow(item: ItemWithVerdicts, { event, links, counted }: SeenVerdict): AnalysisCheckVerdict {
-  return { task: item.task, item: item.item.id, check: item.key, text: item.item.text,
+  return { task: item.task, item: item.item.id, check: item.key, text: item.item.text, folder: item.item.path,
     event: event.seq, at: event.at, run: event.run, verdict: event.kind, note: event.detail.note ?? null,
     hasSubject: links.hasSubject, counted };
 }

@@ -1,23 +1,26 @@
 import type { Caller } from '@alpacawork/contract/command-access';
 import { createHash } from 'node:crypto';
-import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
+import { basename } from 'node:path';
+import type { DatabaseSync, SQLOutputValue, StatementSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import {
-  gitLineKey, gitTargetKey, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema,
-  type ChangeHistoryKind, type ChangeHistoryScope, type HistoryDetail, type HistoryEntry, type HistoryGit, type HistoryList, type HistoryListInput,
-  type HistorySummary, type HistorySummaryInput, type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
+  gitLineKey, gitTargetKey, changeCursor, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema, historyUnreadInputSchema,
+  type ChangeHistoryKind, type ChangeHistoryScope, type HistoryDetail, type HistoryEntry, type HistoryGit, type HistoryList, type HistoryListInput, type HistoryReadInput,
+  type HistorySummary, type HistorySummaryInput, type HistoryUnreadInput, type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
 } from '@alpacawork/contract';
 import {
   bundleLimits, configAccess, bundleVersionSummaries, bundleWhen, readBundleAutomation, restoreBundleAutomation, type SavedVersion,
 } from '../automations/bundle-store.js';
 import { calendar } from '../analysis/calendar.js';
 import { automationMadeTaskIds } from '../automations/automation-task-records.js';
+import { readGroup, RECORD_KINDS, type StoredGroup } from './change-groups.js';
 import { appendRestoredChecks, checkRestoreCatalog } from './check-catalog.js';
-import { checkFieldsAt, checkOwner, checkSnapshotsAt, registeredCheck, type CheckFields, type CheckSnapshot, type Scope } from './check-catalog-state.js';
+import { checkFieldsReader, checkSnapshotsAt, registeredCheck, type CheckFields, type CheckSnapshot, type Folder, type Scope } from './check-catalog-state.js';
 import {
   readApprovalVersion, readAutomationStateVersion, readStoredChangeReason, saveChangeReason, validateChangeReason,
   type AutomationStateVersion, type CanReadHistory,
 } from './change-history-record.js';
+import { inPlace, placeRange } from './file-changes.js';
 import { commitUrl, pullRequestReference } from '../git-references.js';
 import { policyTextOf, readPolicy, writePolicy } from './policies.js';
 import { taskTreeIds } from './task-store.js';
@@ -27,10 +30,14 @@ type Row = Record<string, SQLOutputValue>;
 type HistoryAction = HistoryEntry['action'];
 type PlanItem = HistoryRestorePlan['items'][number];
 
-/** The recorded rows, each with its task's present title. */
-const ENTRIES = '(SELECT c.*,(SELECT t.title FROM tasks t WHERE t.external_id=c.task) AS task_title FROM change_history c)';
+/** The recorded rows, each with its task's present title and its mark while the reader has yet to open it. */
+const ENTRIES = '(SELECT c.*,(SELECT t.title FROM tasks t WHERE t.external_id=c.task) AS task_title,(SELECT u.mark FROM change_unread u WHERE u.seq=c.seq) AS unread FROM change_history c)';
 
-const mapEntry = (row: Row): HistoryEntry => ({
+function mapEntries(db: DatabaseSync, rows: readonly Row[]): HistoryEntry[] {
+  const changes = checkChanges(db, rows);
+  return rows.map(row => mapEntry(row, changes.get(row)));
+}
+const mapEntry = (row: Row, check: CheckChange | undefined): HistoryEntry => ({
   seq: Number(row.seq),
   at: Number(row.at),
   target: { kind: String(row.kind) as ChangeHistoryKind, id: String(row.target_id) },
@@ -41,6 +48,10 @@ const mapEntry = (row: Row): HistoryEntry => ({
   task: row.task === null || row.task === undefined ? null : String(row.task),
   taskTitle: typeof row.task_title === 'string' ? row.task_title : null,
   minor: Number(row.minor) === 1,
+  unread: row.unread === null ? null : Number(row.unread),
+  check: check ? { folder: check.path.split('/').find(Boolean) ?? null, fields: check.changes.map(change => change.label) } : null,
+  workCopy: row.work_copy === null || row.work_copy === undefined ? null : String(row.work_copy),
+  files: null, fileNames: [], reason: null,
 });
 
 function historyRow(db: DatabaseSync, seq: number): Row {
@@ -61,13 +72,38 @@ function versionIdValue(value: SQLOutputValue | undefined): number | null {
 const NAMED_BY_TASK = "(kind='git' AND instr(lower(task_title),lower(?))>0)";
 
 /**
- * The conditions for what a read is about, shared by the list and its summary so the two count the same rows. Each scope
- * that names tasks takes their subtrees.
+ * The test of a file `f` being at one of the places, or in one. Every row asked about brings few files and looks them up
+ * by itself, so a read costs what it returns, however much the places have collected.
  */
-function historyScope(db: DatabaseSync, scope: ChangeHistoryScope & { project?: string }) {
+type InPlaces = { test: string; params: string[] };
+const inPlaces = (places: readonly string[]): InPlaces => ({
+  test: `(${places.map(() => inPlace('f.path')).join(' OR ') || '0'})`,
+  params: places.flatMap(placeRange),
+});
+/** The key the files of a Git reference are kept under (gitTargetKey). */
+const GIT_KEY = "CASE WHEN target_id GLOB 'http*' THEN target_id ELSE substr(target_id,1,7) END";
+
+/** Where the files a read is about are: the places of the group it is of. */
+export type GroupPlaces = (group: StoredGroup) => string[];
+
+/**
+ * The conditions for what a read is about, shared by the list and its summary so the two count the same rows. Each scope
+ * that names tasks takes their subtrees. What is not committed yet is no record, and shows only in a group.
+ */
+function historyScope(db: DatabaseSync, scope: ChangeHistoryScope & { project?: string; group?: number }, placesOf: GroupPlaces = () => []) {
   const where: string[] = [];
   const params: Array<string | number> = [];
-  if (scope.project !== undefined) { where.push('project=?'); params.push(scope.project); }
+  let inside: InPlaces | null = null;
+  if (scope.group === undefined) where.push("action<>'uncommitted'");
+  else {
+    const group = readGroup(db, scope.group);
+    inside = inPlaces(placesOf(group));
+    where.push(`(kind IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT 1 FROM change_files f WHERE f.seq=h.seq AND ${inside.test})
+      OR kind='git' AND action<>'uncommitted' AND EXISTS (SELECT 1 FROM git_ref_files f WHERE f.ref=${GIT_KEY} AND ${inside.test}))`);
+    params.push(JSON.stringify(group.records.flatMap(record => RECORD_KINDS[record])), ...inside.params, ...inside.params);
+  }
+  // A group is the workspace's, so what belongs to no project shows in it whichever project is chosen.
+  if (scope.project !== undefined) { where.push(scope.group === undefined ? 'project=?' : '(project=? OR project IS NULL)'); params.push(scope.project); }
   if (scope.kind !== undefined) { where.push('kind=?'); params.push(scope.kind); }
   if (scope.target !== undefined) { where.push('target_id=?'); params.push(scope.target); }
   const taskSets = [
@@ -78,12 +114,41 @@ function historyScope(db: DatabaseSync, scope: ChangeHistoryScope & { project?: 
     where.push('task IN (SELECT value FROM json_each(?))');
     params.push(JSON.stringify(taskTreeIds(db, roots)));
   }
-  return { where, params };
+  return { where, params, inside };
+}
+
+const NAMES = 3;
+/** Which files each entry is about: in a group, those the group shows. */
+function withFiles(db: DatabaseSync, entries: HistoryEntry[], inside: InPlaces | null): HistoryEntry[] {
+  const { test, params } = inside ?? { test: '1', params: [] };
+  const own = db.prepare(`SELECT count(*) AS total FROM change_files f WHERE f.seq=? AND ${test}`);
+  const names = db.prepare(`SELECT path FROM change_files f WHERE f.seq=? AND ${test} ORDER BY path LIMIT ?`);
+  const git = inside && {
+    own: db.prepare(`SELECT count(*) AS total FROM git_ref_files f WHERE f.ref=? AND ${test}`),
+    names: db.prepare(`SELECT path FROM git_ref_files f WHERE f.ref=? AND ${test} ORDER BY path LIMIT ?`),
+  };
+  const files = (from: { own: StatementSync; names: StatementSync }, key: number | string, itself?: string) => ({
+    files: Number(from.own.get(key, ...params)!.total),
+    fileNames: from.names.all(key, ...params, NAMES).map(row => String(row.path)).filter(path => path !== itself).map(path => basename(path)),
+  });
+  return entries.map(entry => {
+    if (entry.action === 'uncommitted') return { ...entry, ...files({ own, names }, entry.seq) };
+    if (entry.target.kind === 'skill' || entry.target.kind === 'file') return { ...entry, ...files({ own, names }, entry.seq, entry.target.id) };
+    return entry.target.kind === 'git' && git ? { ...entry, ...files(git, gitTargetKey(entry.target.id)) } : entry;
+  });
+}
+
+/** How much of a reason a list gives: a line of it. */
+const REASON_START = 200;
+function reasonStart(db: DatabaseSync, reasonId: SQLOutputValue | undefined, canRead: CanReadHistory): HistoryEntry['reason'] {
+  if (typeof reasonId !== 'number') return null;
+  const reason = readStoredChangeReason(db, reasonId, canRead);
+  return reason.status === 'recorded' ? { source: reason.source, text: [...reason.text].slice(0, REASON_START).join('') } : null;
 }
 
 const whereClause = (where: readonly string[]) => where.length ? 'WHERE ' + where.join(' AND ') : '';
 
-const ENTRY_COLUMNS = 'seq,at,kind,target_id,project,title,action,actor,task,task_title,minor';
+const ENTRY_COLUMNS = 'seq,at,kind,target_id,project,title,action,actor,task,task_title,minor,unread,work_copy,reason_id,before_check_seq,after_check_seq';
 
 /** How many of the latest changes a summary names. */
 const SUMMARY_LATEST = 3;
@@ -91,23 +156,24 @@ const SUMMARY_LATEST = 3;
 export function summarizeChangeHistory(db: DatabaseSync, input: HistorySummaryInput): HistorySummary {
   const { timeZone, ...scope } = parseInput(historySummaryInputSchema, input);
   const { where, params } = historyScope(db, scope);
-  const settings = Number(db.prepare(`SELECT count(*) AS total FROM change_history ${whereClause([...where, "kind<>'git'"])}`)
+  const settings = Number(db.prepare(`SELECT count(*) AS total FROM change_history h ${whereClause([...where, "kind<>'git'"])}`)
     .get(...params)!.total);
-  const refs = db.prepare(`SELECT task,target_id,at FROM change_history ${whereClause([...where, "kind='git'"])}`).all(...params);
+  const refs = db.prepare(`SELECT task,target_id,work_copy,at FROM change_history h ${whereClause([...where, "kind='git'"])}`).all(...params);
   // As many as the list has lines: each setting change, and each line the Git entries make on each day.
   const day = calendar(timeZone);
   const gitLines = new Set(refs.map(row =>
-    `${gitLineKey(row.task === null ? null : String(row.task), String(row.target_id))} ${day(Number(row.at))}`)).size;
+    `${gitLineKey({ task: row.task as string | null, workCopy: row.work_copy as string | null, targetId: String(row.target_id) })} ${day(Number(row.at))}`)).size;
   // A pull request or commit is counted once however often it was recorded, as the list names it.
   const git = new Set(refs.map(row => gitTargetKey(String(row.target_id)))).size;
-  const latest = db.prepare(`SELECT ${ENTRY_COLUMNS} FROM ${ENTRIES} ${whereClause([...where, "kind<>'git'"])}
+  const latest = db.prepare(`SELECT ${ENTRY_COLUMNS} FROM ${ENTRIES} h ${whereClause([...where, "kind<>'git'"])}
     ORDER BY at DESC,seq DESC LIMIT ?`).all(...params, SUMMARY_LATEST);
-  return { lines: settings + gitLines, git, latest: latest.map(mapEntry) };
+  return { lines: settings + gitLines, settings, git, latest: mapEntries(db, latest) };
 }
 
-export function listChangeHistory(db: DatabaseSync, input: HistoryListInput): HistoryList {
+export function listChangeHistory(db: DatabaseSync, input: HistoryListInput, placesOf: GroupPlaces = () => [],
+  canRead: CanReadHistory = () => false): HistoryList {
   const parsed = parseInput(historyListInputSchema, input);
-  const { where, params } = historyScope(db, parsed);
+  const { where, params, inside } = historyScope(db, parsed, placesOf);
   const query = parsed.q;
   if (query) {
     if ([...query].length >= 3 && !query.includes('\0')) {
@@ -124,15 +190,40 @@ export function listChangeHistory(db: DatabaseSync, input: HistoryListInput): Hi
   if (parsed.from !== undefined) { where.push('at>=?'); params.push(parsed.from); }
   if (parsed.to !== undefined) { where.push('at<?'); params.push(parsed.to); }
   if (parsed.before !== undefined) {
-    const cursor = historyRow(db, parsed.before);
+    const [at, seq] = parsed.before.split(':').map(Number);
     where.push('(at,seq)<(?,?)');
-    params.push(Number(cursor.at), parsed.before);
+    params.push(at!, seq!);
   }
   const sql = `SELECT ${ENTRY_COLUMNS} FROM ${ENTRIES} h ${whereClause(where)} ORDER BY at DESC,seq DESC LIMIT ?`;
   const rows = db.prepare(sql).all(...params, parsed.limit + 1);
   const hasMore = rows.length > parsed.limit;
-  const entries = (hasMore ? rows.slice(0, parsed.limit) : rows).map(mapEntry);
-  return { entries, nextBefore: hasMore ? entries.at(-1)!.seq : null };
+  const page = hasMore ? rows.slice(0, parsed.limit) : rows;
+  const entries = mapEntries(db, page).map((entry, index) => ({ ...entry, reason: inside && reasonStart(db, page[index]!.reason_id, canRead) }));
+  const last = entries.at(-1);
+  const newest = db.prepare('SELECT max(mark) AS mark FROM change_unread').get()!.mark;
+  return { entries: withFiles(db, entries, inside), nextBefore: hasMore ? changeCursor(last!) : null, through: newest === null ? null : Number(newest) };
+}
+
+/** What a list holds that is unread: read from the marks, which are few however long the history is. */
+function unreadOf(db: DatabaseSync, scope: Parameters<typeof historyScope>[1], placesOf: GroupPlaces) {
+  const { where, params } = historyScope(db, scope, placesOf);
+  return { from: 'change_unread u CROSS JOIN change_history h ON h.seq=u.seq', where, params };
+}
+
+export function hasUnreadBefore(db: DatabaseSync, input: HistoryUnreadInput, placesOf: GroupPlaces): boolean {
+  const { to, ...scope } = parseInput(historyUnreadInputSchema, input);
+  const { from, where, params } = unreadOf(db, scope, placesOf);
+  return db.prepare(`SELECT 1 FROM ${from} ${whereClause([...where, 'at<?'])} LIMIT 1`).get(...params, to) !== undefined;
+}
+
+/** What came or changed after the reader read it has a newer mark, and stays unread. */
+export function readChanges(db: DatabaseSync, input: HistoryReadInput, placesOf: GroupPlaces): void {
+  if ('marks' in input) {
+    db.prepare('DELETE FROM change_unread WHERE mark IN (SELECT value FROM json_each(?))').run(JSON.stringify(input.marks));
+    return;
+  }
+  const { from, where, params } = unreadOf(db, input.list, placesOf);
+  db.prepare(`DELETE FROM change_unread WHERE mark IN (SELECT mark FROM ${from} ${whereClause([...where, 'mark<=?'])})`).run(...params, input.through);
 }
 
 function checkFieldsChanges(before: CheckFields | null, after: CheckFields | null): HistoryValue[] {
@@ -226,9 +317,9 @@ function historyReasonDetails(db: DatabaseSync, row: Row, canRead: CanReadHistor
   const reasonId = versionIdValue(row.reason_id);
   const reason = readStoredChangeReason(db, reasonId, canRead);
   if (reasonId === null) return { reason };
-  const relatedEntries = db.prepare(`SELECT h.* FROM ${ENTRIES} h JOIN change_reasons r ON r.id=h.reason_id
+  const relatedEntries = mapEntries(db, db.prepare(`SELECT h.* FROM ${ENTRIES} h JOIN change_reasons r ON r.id=h.reason_id
       WHERE r.operation_id=(SELECT operation_id FROM change_reasons WHERE id=?) AND h.seq<>? ORDER BY h.seq DESC`)
-    .all(reasonId, Number(row.seq)).map(mapEntry)
+    .all(reasonId, Number(row.seq)))
     .filter(entry => canRead({ kind: entry.target.kind, targetId: entry.target.id, project: entry.project }));
   return { reason, ...(relatedEntries.length ? { relatedEntries } : {}) };
 }
@@ -261,21 +352,46 @@ function modelChanges(db: DatabaseSync, row: Row, key: ModelRuleKey): HistoryVal
   });
 }
 
-function folderChanges(db: DatabaseSync, row: Row): HistoryValue[] {
-  const get = (seq: SQLOutputValue | undefined) => {
+/** A folder of the catalog is recorded by its path; a check by its ID. */
+const isFolder = (target: string) => target.startsWith('/');
+
+type CheckChange = { /** The folder the check is in, or the folder itself. */ path: string; changes: HistoryValue[] };
+
+/** What each of the rows about checks and their folders changed. The catalog is read once for them all. */
+function checkChanges(db: DatabaseSync, rows: readonly Row[]): Map<Row, CheckChange> {
+  const about = rows.filter(row => row.kind === 'check'), changed = new Map<Row, CheckChange>();
+  if (!about.length) return changed;
+  const folders = about.filter(row => isFolder(String(row.target_id)));
+  const fieldsAt = checkFieldsReader(db, about.filter(row => !folders.includes(row))
+    .map(row => ({ check: String(row.target_id), throughSeq: versionIdValue(row.after_check_seq) ?? 0 })));
+  const folderAt = folderReader(db, folders.flatMap(row => [row.before_check_seq, row.after_check_seq]));
+  for (const row of about) {
+    const id = String(row.target_id), afterSeq = versionIdValue(row.after_check_seq);
+    if (isFolder(id)) {
+      const before = folderAt(row.before_check_seq), after = folderAt(row.after_check_seq);
+      changed.set(row, { path: id, changes: (['path', 'when'] as const).flatMap(label => {
+        const values = { before: before?.[label] ?? null, after: after?.[label] ?? null };
+        return values.before === values.after ? [] : [{ label, ...values }];
+      }) });
+      continue;
+    }
+    const before = afterSeq === null || row.before_check_seq === null ? null : fieldsAt(id, afterSeq - 1);
+    const after = afterSeq === null ? null : fieldsAt(id, afterSeq);
+    if (!before && !after) throw new Error(`Check history is missing its registration: ${Number(row.seq)}`);
+    changed.set(row, { path: (after ?? before)!.path, changes: checkFieldsChanges(before, after) });
+  }
+  return changed;
+}
+
+function folderReader(db: DatabaseSync, seqs: readonly (SQLOutputValue | undefined)[]) {
+  const events = new Map(db.prepare("SELECT seq,definition FROM check_catalog_events WHERE kind='folder' AND seq IN (SELECT value FROM json_each(?))")
+    .all(JSON.stringify(seqs.filter(seq => seq != null))).map(event => [event.seq, JSON.parse(String(event.definition)) as Folder]));
+  return (seq: SQLOutputValue | undefined): Folder | null => {
     if (seq == null) return null;
-    const event = db.prepare("SELECT definition FROM check_catalog_events WHERE seq=? AND kind='folder'").get(seq);
-    if (!event) throw new Error(`Check folder event is missing: ${seq}`);
-    return JSON.parse(String(event.definition)) as { path: string; when: string };
+    const folder = events.get(seq);
+    if (!folder) throw new Error(`Check folder event is missing: ${seq}`);
+    return folder;
   };
-  const before = get(row.before_check_seq);
-  const after = get(row.after_check_seq);
-  const fields = ['path', 'when'] as const;
-  return fields.flatMap(label => {
-    const left = before?.[label] ?? null;
-    const right = after?.[label] ?? null;
-    return left === right ? [] : [{ label, before: left, after: right }];
-  });
 }
 
 /** What a Git entry shows beyond its target, read from the deliverable part or the Run's action it came from. */
@@ -291,7 +407,7 @@ function gitDetail(db: DatabaseSync, row: Row): HistoryGit {
       deliverable: `D${Number(part.deliverable_id)}`, version: Number(part.number), part: String(part.label),
     };
   }
-  if (row.action === 'committed')
+  if (row.action === 'committed' || row.action === 'uncommitted')
     return { type: 'commit', url: null, status: 'unknown', ...(row.git_branch === null ? {} : { branch: String(row.git_branch) }) };
   return { type: 'pr', url: pullRequestUrl(), status: row.action === 'merged' ? 'merged' : 'open' };
 }
@@ -299,13 +415,10 @@ function gitDetail(db: DatabaseSync, row: Row): HistoryGit {
 const hasSelectableRestoreItem = (plan: ComputedPlan) => plan.items.some(item => item.auto.status === 'ready');
 
 export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanReadHistory): HistoryDetail {
-  const row = historyRow(db, Number(seq));
-  const entry = mapEntry(row);
+  const entry = readHistoryEntry(db, Number(seq), canRead), row = historyRow(db, entry.seq);
   const kind = entry.target.kind;
-  if (!canRead({ kind, targetId: entry.target.id, project: entry.project })) {
-    throw new Problem(PROBLEM_CODE.notFound, 'Change history entry does not exist', { seq },
-      { reason: { kind: 'change_history_entry_does_not_exist' } });
-  }
+  // A change to files is undone in the files.
+  if (kind === 'skill' || kind === 'file') return { entry: withFiles(db, [entry], null)[0]!, changes: [], canUndo: false, canRestorePoint: false };
   const capabilities = {
     canUndo: hasSelectableRestoreItem(computePlan(db, { seq: entry.seq, mode: 'undo' })),
     canRestorePoint: hasSelectableRestoreItem(computePlan(db, { seq: entry.seq, mode: 'point' })),
@@ -328,6 +441,14 @@ export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanRea
   return { entry, changes, ...capabilities, ...reasons };
 }
 
+/** One entry its reader may read. */
+export function readHistoryEntry(db: DatabaseSync, seq: number, canRead: CanReadHistory): HistoryEntry {
+  const entry = mapEntries(db, [historyRow(db, seq)])[0]!;
+  if (!canRead({ kind: entry.target.kind, targetId: entry.target.id, project: entry.project }))
+    throw new Problem(PROBLEM_CODE.notFound, 'Change history entry does not exist', { seq }, { reason: { kind: 'change_history_entry_does_not_exist' } });
+  return entry;
+}
+
 /** What one entry changed, value by value. The caller has checked that its reader may read it. */
 function entryChanges(db: DatabaseSync, row: Row, entry: HistoryEntry): HistoryValue[] {
   const kind = entry.target.kind;
@@ -348,18 +469,13 @@ function entryChanges(db: DatabaseSync, row: Row, entry: HistoryEntry): HistoryV
     const current = readBundleAutomation(db, entry.target.id);
     return automationChanges(db, current.uuid, automationVersionLabels(db, current.uuid), before, after, true);
   }
-  if (entry.target.id.startsWith('/')) return folderChanges(db, row);
-  const scope = checkOwner(db, entry.target.id);
-  const afterSeq = versionIdValue(row.after_check_seq);
-  if (!scope || afterSeq === null) throw new Error(`Check history is missing its registration: ${entry.seq}`);
-  const before = row.before_check_seq === null ? null : checkFieldsAt(db, scope, entry.target.id, afterSeq - 1);
-  return checkFieldsChanges(before, checkFieldsAt(db, scope, entry.target.id, afterSeq));
+  return checkChanges(db, [row]).get(row)!.changes;
 }
 
 /** What the entry `seq` changed, without planning how to restore it. The caller has checked that its reader may read it. */
 export function readHistoryChanges(db: DatabaseSync, seq: number): HistoryValue[] {
   const row = historyRow(db, seq);
-  return entryChanges(db, row, mapEntry(row));
+  return entryChanges(db, row, mapEntries(db, [row])[0]!);
 }
 
 // ---------------------------------------------------------------------------
@@ -472,8 +588,9 @@ function planTargets(db: DatabaseSync, mode: 'undo' | 'point', targets: readonly
     : []));
   const catalog = checkRestoreCatalog(db);
   const items: Planned[] = [];
-  for (const { row, version, side, latestSeq } of targets) {
-    const entry = mapEntry(row);
+  const entries = mapEntries(db, targets.map(({ row }) => row));
+  for (const [index, { row, version, side, latestSeq }] of targets.entries()) {
+    const entry = entries[index]!;
     let planned: Planned | null = null;
     if (entry.target.kind === 'check') {
       const check = checks.get(entry.target.id);
@@ -492,13 +609,14 @@ function planTargets(db: DatabaseSync, mode: 'undo' | 'point', targets: readonly
 
 function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'point' }): ComputedPlan {
   const boundary = historyRow(db, request.seq);
-  const boundaryEntry = mapEntry(boundary);
+  const boundaryEntry = mapEntries(db, [boundary])[0]!;
   if (request.mode === 'undo') {
     if (boundaryEntry.target.kind === 'git') {
       return { request, items: [], git: [boundaryEntry] };
     }
     if (boundaryEntry.target.kind === 'model-rule' ||
         boundaryEntry.target.kind === 'automation-approval' ||
+        boundaryEntry.target.kind === 'skill' || boundaryEntry.target.kind === 'file' ||
         boundaryEntry.target.kind === 'check' && boundaryEntry.target.id.startsWith('/')) {
       return { request, items: [], git: [] };
     }
@@ -506,8 +624,8 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
     const latestSeq = latest ? Number(latest.seq) : boundaryEntry.seq;
     const items = planTargets(db, 'undo', [{ row: boundary, version: boundary, side: 'before', latestSeq }]);
     const related = boundaryEntry.task === null ? [] : db.prepare(`SELECT * FROM ${ENTRIES}
-      WHERE kind='git' AND task=? ORDER BY seq DESC`).all(boundaryEntry.task).map(mapEntry);
-    return { request, items, git: related };
+      WHERE kind='git' AND action<>'uncommitted' AND task=? ORDER BY seq DESC`).all(boundaryEntry.task);
+    return { request, items, git: mapEntries(db, related) };
   }
 
   const position = [boundaryEntry.at, boundaryEntry.seq] as const;
@@ -544,9 +662,9 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
     return { row, version, side: row.at_or_before === null ? 'before' : 'after', latestSeq: Number(row.latest_seq) };
   });
   const items = planTargets(db, 'point', targets);
-  const gitRows = db.prepare(`SELECT * FROM ${ENTRIES} WHERE project IS ? AND kind='git' AND (at,seq)>(?,?)
+  const gitRows = db.prepare(`SELECT * FROM ${ENTRIES} WHERE project IS ? AND kind='git' AND action<>'uncommitted' AND (at,seq)>(?,?)
     ORDER BY at DESC,seq DESC`).all(boundaryEntry.project, ...position);
-  return { request, items, git: gitRows.map(mapEntry) };
+  return { request, items, git: mapEntries(db, gitRows) };
 }
 
 function stableStringify(value: unknown): string {

@@ -1,9 +1,10 @@
-import { useId, useState } from "react";
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
 import { useViewStore } from "@/state/view-store";
 import { cn } from "@/lib/utils";
 import { spanLabel } from "./format";
+import { useKept } from "./kept";
 import { analysisFindingRules, isAnalysisCause } from "@alpacawork/contract/analysis";
 import type { TasksView } from "./contract";
 
@@ -18,7 +19,7 @@ const SHOWN = 3;
  */
 export function WorkBand({ work }: { work: Work[] }) {
   const { t } = useTranslation("analysis");
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useKept("allWork", false);
   const restId = useId();
   if (!work.length) return null;
   const rows = (items: readonly Work[]) => <ul>{items.map(item => <li key={item.id}>

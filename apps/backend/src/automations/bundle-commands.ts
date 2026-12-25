@@ -285,7 +285,7 @@ export const bundleCommands = {
       const { readScope } = authorize(db, caller(context), { name: 'automation.run.list' }, { task: null, quote: null });
       const automation = input.automation === undefined ? undefined : readBundleAutomation(db, input.automation, readScope);
       return bundleRunsPage(db, { automation, task: input.task, scope: readScope, limit: input.limit ?? 50, before: input.before, cursor: input.cursor,
-        under: input.under, ids: input.ids?.split(','), taskTree: input.taskTree, perAutomation: input.perAutomation });
+        under: input.under, ids: input.ids?.split(','), taskTree: input.taskTree, latest: input.latest });
     }),
   },
   'automation/run/get': {

@@ -14,6 +14,7 @@ export const BACKEND_ENTRIES = {
   'analysis/rebuild-worker': 'analysis/rebuild-worker',
   'analysis/tally-worker': 'analysis/tally-worker',
   'runs/run-git-worker': 'runs/run-git-worker',
+  'changes/watch-worker': 'changes/watch-worker',
   'analysis/failure-diagnostics-worker': 'analysis/failure-diagnostics-worker',
   'receiver/workspace-file-worker': 'receiver/workspace-file-worker',
   'storage-format': 'storage-format',

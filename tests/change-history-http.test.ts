@@ -41,7 +41,7 @@ test('change history reads committed settings and protects a confirmed restore a
   const save = async (text: string) => ok(post('commands/policy/set', {
     project, text, expectedRevision: await revision(), reason: 'Save project policy in test',
   }));
-  const list = (limit: number, before?: number) =>
+  const list = (limit: number, before?: string) =>
     ok(get(`${rootPath}?project=${project}&kind=policy&limit=${limit}${before === undefined ? '' : `&before=${before}`}`))
       .then(body => historyListSchema.parse(body));
   const plan = (seq: number) => ok(post(`${rootPath}/restore-plan`, { mode: 'undo', seq }))
@@ -68,7 +68,7 @@ test('change history reads committed settings and protects a confirmed restore a
   assert.equal(page.entries.length, 1);
   const entry = page.entries[0]!;
   assert.equal(entry.target.id, project);
-  assert.equal(page.nextBefore, entry.seq);
+  assert.equal(page.nextBefore, `${entry.at}:${entry.seq}`);
   assert.ok((await list(1, page.nextBefore!)).entries[0]!.seq < entry.seq);
   const detail = historyDetailSchema.parse(await ok(get(`${rootPath}/${entry.seq}`)));
   assert.deepEqual(detail.reason, { status: 'missing' });
@@ -76,6 +76,9 @@ test('change history reads committed settings and protects a confirmed restore a
     && change.after === 'Ask for a sign-off before the canary and the release.'));
   assert.equal((await get(rootPath, { authorization })).status, 403);
   assert.equal((await get(`${rootPath}/${entry.seq}`, { authorization })).status, 403);
+
+  // One opened line stands for a whole day, so what it reads goes in one request however busy the day was.
+  await ok(post(`${rootPath}/read`, { marks: Array.from({ length: 20_000 }, (_, index) => 1_000_000 + index) }));
 
   const pullRequest = (number: number) => `https://github.com/example/release/pull/${number}`;
   const store = new ControlStore(fixture.root);
@@ -87,7 +90,7 @@ test('change history reads committed settings and protects a confirmed restore a
       }
     });
   } finally { store.close(); }
-  const all = (limit: number, before?: number) =>
+  const all = (limit: number, before?: string) =>
     ok(get(`${rootPath}?project=${project}&limit=${limit}${before === undefined ? '' : `&before=${before}`}`))
       .then(body => historyListSchema.parse(body));
   const currentPage = await all(2);

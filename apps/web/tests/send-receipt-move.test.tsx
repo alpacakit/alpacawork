@@ -55,7 +55,7 @@ for (const [delivery, meanwhile] of [['running','reference and back'] as const, 
       questions: ['T1','T3'].map(taskId => questionFixture({ id:'Q'+taskId,taskId,decide:asked })) });
     const data=screenData(served);
     const view=viewsOf(served).find(view => view.task.id === 'T1')!;
-    vi.spyOn(api,'request').mockImplementation(async path => path===commandRoute('snippet/get') ? { snippets: [], revision: 'unsaved' } : path.includes('automation/list')
+    vi.spyOn(api,'request').mockImplementation(async path => path.startsWith(commandRoute('policy/list')) ? { policies: [] } : path===commandRoute('snippet/get') ? { snippets: [], revision: 'unsaved' } : path.includes('automation/list')
       ? { automations: [], counts: { enabled: 0, drafts: 0, off: 0 }, today: { aiTask: 0 }, attention: [] } : view);
     const gate=new Promise<void>(resolve=>{release=resolve;});
     let requested:any=null; let receiptSnapshot:any=null;

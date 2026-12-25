@@ -1,19 +1,27 @@
 import type { HistoryEntry } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { beforeAll, describe, expect, test } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { ApiError } from "../src/data/client";
+import { createWorkspaceStore, WorkspaceContext } from "../src/data/workspace-store";
+import { ChangeHistoryList } from "../src/features/change-history/ChangeHistoryList";
+import type { useChangeHistoryList } from "../src/features/change-history/data";
 import {
   buildCodeDiff,
+  historyEntryTitle,
+  lineEffect,
+  lineKindName,
   resolveDiffValue,
   restoreItemEffect,
 } from "../src/features/change-history/format";
 import {
-  chunkTodayLines,
+  chunkLines,
   groupEntriesByDay,
+  changesTogether,
   historyLines,
   isDayBoundaryTruncated,
   isRestoreConflict,
-  paginateDayLines,
   relatedTaskEntries,
 } from "../src/features/change-history/grouping";
 import {
@@ -25,6 +33,7 @@ import {
   readChangeHistory,
 } from "../src/features/change-history/place";
 import { historyLinkFromView, historyLinkView } from "../src/features/change-history/tabs";
+import { screenData } from "./fixtures";
 
 function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number }): HistoryEntry {
   return {
@@ -36,9 +45,30 @@ function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number 
     task: null,
     taskTitle: null,
     minor: false,
+    unread: null,
+    check: null,
+    workCopy: null,
+    files: null, fileNames: [], reason: null,
     ...overrides,
   };
 }
+
+afterEach(cleanup);
+
+test("a group's list shows the user's own changes at once where it is narrowed, folded where it is not", async () => {
+  startI18n(); await i18n.changeLanguage("en");
+  const at = new Date(2026, 6, 23, 12).getTime(), own = makeEntry({ seq: 1, at, actor: "human", title: "Own change" });
+  const read = { entries: [own], isPending: false, isError: false, hasNextPage: false, isFetchingNextPage: false } as unknown as ReturnType<typeof useChangeHistoryList>;
+  const fold = (narrowed: boolean) => {
+    const shown = render(<WorkspaceContext value={createWorkspaceStore(screenData())}><QueryClientProvider client={new QueryClient()}><ChangeHistoryList listQuery={read} dayGroups={groupEntriesByDay([own], at, true)} group={1}
+      openSeq={null} onOpen={() => {}} onOpenView={() => {}} narrowed={narrowed} scoped={false} empty={{ title: "" }} /></QueryClientProvider></WorkspaceContext>);
+    const row = shown.container.querySelector("[data-change-fold] [aria-expanded]")!;
+    return row.getAttribute("aria-expanded");
+  };
+  expect(fold(true)).toBe("true");
+  cleanup();
+  expect(fold(false)).toBe("false");
+});
 
 describe("change history URL place rules", () => {
   test("reads and round-trips valid change history parameters and drops invalid values", () => {
@@ -135,6 +165,31 @@ describe("change history grouping, folding, and pagination", () => {
     expect(isDayBoundaryTruncated(groups, "2026-12-18", false)).toBe(false);
   });
 
+  test("a group shows one line for each thing changed in a day, what is changing first and the user's own apart", () => {
+    const now = new Date(2026, 11, 19, 12, 0, 0).getTime(), minute = 60_000;
+    const skill = { kind: "skill" as const, id: "/skills/a" }, git = (id: string) => ({ kind: "git" as const, id });
+    const entries = [
+      makeEntry({ seq: 6, at: now - minute, target: { kind: "policy", id: "P1" }, actor: "coordinator" }),
+      makeEntry({ seq: 5, at: now - 2 * minute, target: { kind: "check", id: "K1" }, actor: "run", task: "T1" }),
+      makeEntry({ seq: 4, at: now - 3 * minute, target: git("worktree:/copy//repo/tests"), action: "uncommitted", actor: "run", task: "T2", workCopy: "/copy", files: 1, fileNames: [] }),
+      makeEntry({ seq: 3, at: now - 20 * minute, target: skill, actor: null, files: 1, fileNames: [] }),
+      makeEntry({ seq: 2, at: now - 30 * minute, target: { kind: "check", id: "K1" }, actor: "run", task: "T1" }),
+      makeEntry({ seq: 1, at: now - 40 * minute, target: git("a".repeat(40)), action: "committed", actor: "run", task: "T2", files: 2, fileNames: [] }),
+    ];
+    const [day] = groupEntriesByDay(entries, now, true);
+    expect(day!.lines.map((line) => line.entries.map(({ seq }) => seq))).toEqual([[4, 1], [5, 2], [3]]);
+    expect(day!.ownLines.map((line) => line.entry.seq)).toEqual([6]);
+  });
+
+  test("puts a day's changes to one setting together, leaving out what came back", () => {
+    const change = (label: "when" | "pass" | "text", before: string | null, after: string | null) => ({ label, before, after });
+    expect(changesTogether([
+      { changes: [change("when", "a", "b"), change("pass", "x", "y")] },
+      { changes: [change("when", "b", "c"), change("text", null, "new")] },
+      { changes: [change("pass", "y", "x")] },
+    ])).toEqual([change("when", "a", "c"), change("text", null, "new")]);
+  });
+
   test("folds consecutive minor entries only when foldMinor is enabled", () => {
     const base = new Date(2026, 11, 19, 12, 0, 0).getTime();
     const entries = [
@@ -144,36 +199,21 @@ describe("change history grouping, folding, and pagination", () => {
       makeEntry({ seq: 2, at: base - 3000, minor: false }),
       makeEntry({ seq: 1, at: base - 4000, minor: true }),
     ];
-    const folded = chunkTodayLines(historyLines(entries), true);
+    const folded = chunkLines(historyLines(entries), true);
     expect(folded.map((chunk) => (chunk.kind === "line" ? chunk.line.entry.seq : `minor:${chunk.lines.length}`))).toEqual([
       5,
       "minor:2",
       2,
       "minor:1",
     ]);
-    const unfolded = chunkTodayLines(historyLines(entries), false);
+    const unfolded = chunkLines(historyLines(entries), false);
     expect(unfolded).toHaveLength(5);
     expect(unfolded.every((chunk) => chunk.kind === "line")).toBe(true);
   });
 
-  test("paginates past days in 20-item slices and finds related task entries", () => {
-    const base = new Date(2026, 11, 18, 10, 0, 0).getTime();
-    const entries = Array.from({ length: 42 }, (_, index) =>
-      makeEntry({ seq: 42 - index, at: base - index * 60_000, task: index < 3 ? "T99" : null }),
-    );
-    const first = paginateDayLines(historyLines(entries), 0);
-    expect(first.items).toHaveLength(20);
-    expect(first.hasNewer).toBe(false);
-    expect(first.hasOlder).toBe(true);
-    expect(first.totalPages).toBe(3);
-
-    const last = paginateDayLines(historyLines(entries), 99);
-    expect(last.page).toBe(2);
-    expect(last.items).toHaveLength(2);
-    expect(last.hasNewer).toBe(true);
-    expect(last.hasOlder).toBe(false);
-
-    expect(relatedTaskEntries(entries, first.items[0]!).map((item) => item.seq)).toEqual([41, 40]);
+  test("finds the other changes of a line's task", () => {
+    const entries = [1, 2, 3, 4].map((seq) => makeEntry({ seq, at: seq, task: seq < 4 ? "T99" : null })).reverse();
+    expect(relatedTaskEntries(entries, historyLines(entries)[1]!).map((item) => item.seq)).toEqual([2, 1]);
   });
 
   test("takes a task's pull requests and commits as one line where its newest one stands", () => {
@@ -213,6 +253,23 @@ describe("change history grouping, folding, and pagination", () => {
 
 describe("change history formatting, Git labels, code diffs, and restore effects", () => {
   beforeAll(() => startI18n());
+
+  test("a line says what kind of thing changed, what of it, and which one, without opening it", async () => {
+    await i18n.loadLanguages("ja");
+    const t = i18n.getFixedT("ja", "changes");
+    const said = (...entries: Partial<HistoryEntry>[]) => {
+      const line = historyLines(entries.map((entry, index) => makeEntry({ seq: 9 - index, at: 9 - index, target: { kind: "check", id: "K1" }, title: "文字が切れない", ...entry })), true)[0]!;
+      const { text, tone } = lineEffect(t, line);
+      return [lineKindName(t, line.entry), text, tone, historyEntryTitle(line.entry, t, new Map())];
+    };
+    const check = (...fields: NonNullable<HistoryEntry["check"]>["fields"]) => ({ folder: "画面", fields });
+    expect(said({ check: check("pass") })).toEqual(["画面", "合格条件を変更", "changed", "文字が切れない"]);
+    expect(said({ check: check("pass") }, { check: check("how") })[1], "a day's changes to one check").toBe("条件を変更");
+    expect(said({ check: check("pass") }, { action: "created", check: check("text") }).slice(1, 3), "new that day").toEqual(["追加", "added"]);
+    expect(said({ action: "removed", check: check() }).slice(1, 3)).toEqual(["削除", "removed"]);
+    expect(said({ target: { kind: "policy", id: "P1" }, title: "サンプル" })).toEqual(["方針", "変更", "changed", "サンプル の方針"]);
+    expect(said({ target: { kind: "skill", id: "/skills/a" }, title: "a", files: 3 }).slice(0, 2)).toEqual(["スキル", "3ファイル"]);
+  });
 
   test("shows the model changes in settings terms and retains the configured order", async () => {
     await i18n.loadLanguages("ja");

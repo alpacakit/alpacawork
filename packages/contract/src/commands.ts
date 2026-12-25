@@ -16,9 +16,11 @@ import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTask
   analysisSpanKinds, analysisMarkKinds, analysisFindingRules, ANALYSIS_FINDING_RULE_MEANINGS, ANALYSIS_STEPS_MISSING_MEANINGS, analysisConditionChangesInput, analysisConditionChangesViewSchema,
   analysisTasksViewSchema, analysisTasksCoreViewSchema, analysisTasksReworkViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
   analysisTasksProcessViewSchema, analysisTasksCheckViewSchema, analysisTasksWaitingViewSchema, analysisDrilldownViewSchema,
-  analysisUsageOperationsViewSchema, analysisUsageDimensionsViewSchema, analysisTurnsActivityViewSchema,
+  analysisTasksCostViewSchema, analysisUsageCostViewSchema, analysisUsageOperationsViewSchema, analysisUsageDimensionsViewSchema, analysisTurnsActivityViewSchema,
   analysisJudgmentValues, analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues, analysisWaitingValues } from './analysis.js';
-import { analysisChangeResultsInput, changeResultDetailSchema, changeResultsViewSchema,
+import { ANALYSIS_CHECK_ORDERS, ANALYSIS_COMPARE_BY, analysisCompareChoicesSchema, analysisCompareInput, analysisCompareViewSchema } from './analysis-compare.js';
+import { ANALYSIS_WORK_SIZES } from './analysis-place.js';
+import { CHANGE_STATES, analysisChangeResultsInput, changeDatesViewSchema, changeResultDetailSchema, changeResultsViewSchema,
   settingKindSchema } from './change-results.js';
 import { ANALYSIS_REBUILD_WAIT_MS, analysisRebuildSchema, analysisTurnsInput, analysisTurnsViewSchema } from './analysis.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
@@ -432,7 +434,7 @@ const analysisTimelineScope = [text('task', 'Task ID (T<number>)'), text('scope'
   text('timeZone', 'IANA zone for display (default: server zone)')];
 const analysisUsageFilters = [text('model', 'Exact model name from collected results, the launch setting or the agent name, in that order'),
   text('effort', 'Exact recorded launch effort'), boolean('effortMissing', 'Only launches without a recorded effort')];
-const analysisUsageProjection = text('view', 'What to return: period (selected days, default), history (trends of the whole record), breakdown (the --by breakdown alone), history-breakdown (whole-record stacked trends without rows), choices (paged model or effort choices with launch counts), operations (launches, failures and stopped or stalled usage), or dimensions (one unified --by axis)');
+const analysisUsageProjection = text('view', 'What to return: period (selected days, default), history (trends of the whole record), breakdown (the --by breakdown alone), history-breakdown (whole-record stacked trends without rows), choices (paged model or effort choices with launch counts), operations (launches, failures and stopped or stalled usage), dimensions (one unified --by axis), or cost (what every launch cost at public prices, by model, role and week)');
 const analysisTaskGroups = analysisTaskBySchema.options.join(', ');
 const analysisUsageGroups = analysisUsageBySchema.options.join(', ');
 
@@ -448,16 +450,16 @@ const definitions = {
     { output: analysisRebuildSchema, mcp: false, runTimeoutMs: ANALYSIS_REBUILD_WAIT_MS }),
   'analysis/tasks': command('read', 'Count finished tasks, acceptance totals and user judgments by period and trend bucket, with counts by wait kind and age at the end of each bucket and period (now for today), lifetime totals, unfinished waits and active analysis work', analysisTasksInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, text('by', `Breakdown (${analysisTaskGroups})`),
-    text('view', 'breakdown: return the --by breakdown alone; core: first acceptance and cost; rework: send-backs and questions; process: checks and revisions; check: one check in depth; waiting: current waiting and calendar'),
-    text('check', 'Check key from the process view'), text('order', 'Check sort order (firstNg, regressed, repeated)'),
-    text('cursor', 'Cursor from the preceding process, check or breakdown page'), number('limit', 'Maximum rows per page (up to 100)'),
+    text('view', 'breakdown: return the --by breakdown alone; core: first acceptance and cost; rework: send-backs and questions; process: check verdicts, revisions and decisions by owners; check: one check in depth; waiting: current waiting and calendar; cost: what the accepted tasks cost at public prices, by role'),
+    text('check', 'Check key from analysis compare --by check'),
+    text('cursor', 'Cursor from the preceding check or breakdown page'), number('limit', 'Maximum rows per page (up to 100)'),
   ], { output: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema, analysisTasksCoreViewSchema, analysisTasksReworkViewSchema,
-    analysisTasksProcessViewSchema, analysisTasksCheckViewSchema, analysisTasksWaitingViewSchema]) }),
+    analysisTasksProcessViewSchema, analysisTasksCheckViewSchema, analysisTasksWaitingViewSchema, analysisTasksCostViewSchema]) }),
   'analysis/usage': command('read', 'Count task launches and measured AI usage', analysisUsageInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, ...analysisUsageFilters, analysisUsageProjection,
     text('by', `Breakdown (${analysisUsageGroups}). Model, effort, skill, tool and MCP breakdowns with --bucket include trends: each bucket lists nonzero [group index, count] pairs. Skill, tool and MCP trends start on their collection date`),
     text('cursor', 'Cursor from the preceding dimensions, choices or breakdown page'), number('limit', 'Maximum rows in a dimensions, choices or breakdown page (up to 100)'),
-  ], { output: z.union([analysisUsageViewSchema, analysisUsageBreakdownViewSchema, analysisUsageHistoryBreakdownViewSchema, analysisUsageChoicesViewSchema, analysisUsageOperationsViewSchema, analysisUsageDimensionsViewSchema]) }),
+  ], { output: z.union([analysisUsageViewSchema, analysisUsageBreakdownViewSchema, analysisUsageHistoryBreakdownViewSchema, analysisUsageChoicesViewSchema, analysisUsageOperationsViewSchema, analysisUsageDimensionsViewSchema, analysisUsageCostViewSchema]) }),
   'analysis/list': command('read', 'List the tasks counted in a selected value', analysisListInput, [
     ...analysisScope, ...analysisPeriodOptions, ...analysisUsageFilters,
     text('set', 'Task set (passed, reworked, stopped, doneUnaccepted: done by its owner without the user accepting, accepted, finished, unfinished: not ended as of now whatever the period, judged: tasks with user judgments in the selected days, waitingForUser: awaiting your review or answer at the end of the last selected day (now for today), excluding held tasks, used)'),
@@ -472,7 +474,7 @@ const definitions = {
     text('decisionBy', 'Filter by decisions made by the user or AI'),
     text('decisionCode', 'Select a decision outcome'), text('decisionCause', 'Select a decision cause'),
     text('decisionAspect', 'Select a decision aspect'),
-    text('task', 'Restrict the drill-down to one task or analysis unit'), text('check', 'Check key from the process view'),
+    text('task', 'Restrict the drill-down to one task or analysis unit'), text('check', 'Check key from analysis compare --by check'),
     text('metric', 'Select checks by firstNg, regressed or repeated; omit for any NG'),
     text('cause', 'Run failure cause from the operations view'), boolean('subjectMissing', 'Show counted NG judgments without a visible subject'),
   ], { output: z.union([analysisUnitListSchema, analysisDrilldownViewSchema]) }),
@@ -511,15 +513,43 @@ const definitions = {
     'Runs that have them. A placement\'s agent, model or effort is its task\'s: analysis trace shows those.',
     'An item added to or gone from a set already recorded is a change; the first conditions recorded are not.',
     'For the results before and after a change of a setting, read analysis change-results.') }),
+  'analysis/compare': command('read', 'Compare the accepted tasks of a period by the model that made them, the model that reviewed them, ' +
+    'a skill, a check, or the model rule that chose the AI, with the filters holding the rest still',
+    analysisCompareInput, [
+    ...analysisScope, ...analysisPeriodOptions, text('by', `What to compare: ${ANALYSIS_COMPARE_BY.join(', ')}`),
+    text('view', 'choices: list instead what each filter can be set to in the period, and when the model rules changed'),
+    text('key', 'Read one row with its details: its key in the rows'),
+    text('size', `Only work of one size by its number of checks (${ANALYSIS_WORK_SIZES.join(', ')}: up to 5, 6 to 14, 15 or more)`),
+    text('folder', 'Only work judged by checks of one top folder'), text('check', 'Compare the items of one check instead of whole tasks (K12)'),
+    text('model', 'Only work made by one model, as model(effort)'), text('skill', 'Only work whose making Runs read one skill'),
+    text('since', 'Only tasks requested from this instant on (--view choices lists when the model rules changed)'),
+    text('base', 'The model the others are compared with (default: the one that made the most)'),
+    text('order', `What the checks are listed by (${ANALYSIS_CHECK_ORDERS.join(', ')}; default firstNg; regressed: NG again after an OK, repeated: NG twice or more)`),
+    boolean('firstOnly', 'With one check, only the notes of first verdicts'),
+    text('cursor', 'cursor from the previous page'), number('limit', 'Rows per page, 1–100 (default 20)'),
+  ], { output: z.union([analysisCompareViewSchema, analysisCompareChoicesSchema]), help: help(
+    'good counts the tasks accepted with no correction asked for or, with --check, the items OK at the first verdict. cost is the median of what ' +
+    'every Run of the task spent by its acceptance, at public prices; a task with a Run that has no price has none, and counted.unrecorded tasks cost more than shown. relativeCost is the ' +
+    'median of each cost over the usual cost of work of its size.',
+    'quality and costDifference compare with the base, or used with unused: few means fewer than 10 on a side, unclear that chance could make ' +
+    'the difference, not that they are the same. costDifference compares only work of the same size.',
+    'The model that made a task is the one that wrote the most outside reviews. counted.skillsUnknown is work of agents whose record does ' +
+    'not name the skills read: it is on neither side of a skill.',
+    'By rule, the counts are the Runs the rule in effect now chose the AI for since it last changed; named are the Runs whose request chose the AI itself.') }),
   'analysis/change-results': command('read', 'List the changes of settings (policies, checks, automations, personal skills, model rules), ' +
     'each with the results before and after it, or read one change with what it changed and the cases behind its counts',
     analysisChangeResultsInput, [
     ...analysisScope, ...analysisPeriodOptions, text('scope', 'self: the project named alone; subtree: with the projects under it. ' +
       'Default: subtree for people and the coordinator, self for a Run, which cannot read subtree'),
-    text('kind', `One kind of setting (${settingKindSchema.options.join(', ')})`),
-    text('change', 'Read one change by its ID, or by the ID of any of its edits. Takes no period or kind'),
+    list('kind', `Only settings of these kinds (${settingKindSchema.options.join(', ')})`),
+    text('view', 'dates: list instead only which setting changed when, without the results, which is much lighter'),
+    text('target', 'One setting, by its target.id or target.title'),
+    list('state', `Only changes whose results stand so (${CHANGE_STATES.join(', ')}): still coming in, compared before and after, ` +
+      'too few to compare, or with no other side to compare with. They come state by state in the order given, those that say the most first; ' +
+      'counts then gives how many there are of each state and kind'),
+    text('change', 'Read one change by its ID, or by the ID of any of its edits. Takes no period, kind, target, state or view'),
     text('cursor', 'cursor from the previous page'), number('limit', 'Most changes (default 50) or, with --change, cases (default 100) per page, up to 100'),
-  ], { output: z.union([changeResultsViewSchema, changeResultDetailSchema]), help: help(
+  ], { output: z.union([changeResultsViewSchema, changeDatesViewSchema, changeResultDetailSchema]), help: help(
     'The period lists the changes by the days their version in effect changed. It does not cut the time compared: each side is as long as ' +
     'the other, up to 7 days, and stops at the neighbouring versions, so a change reads the same numbers whatever the period. ' +
     'The same numbers need the same --project and --scope: pass head.project and head.scope with --change. ' +
@@ -637,7 +667,7 @@ const definitions = {
   'automation/run/list': command('read', 'Read runs newest first, optionally by project, automation or task', automationProgramInputs.runs,
     [automationId, taskId, automationUnder, { ...text('ids', 'Comma-separated automation IDs'), apiOnly: true },
       { ...text('taskTree', 'Runs started by, or that made or asked, this task or a task below it'), apiOnly: true },
-      { ...number('perAutomation', 'The latest runs of each automation up to this many, instead of a page; skipped runs come after the others'), apiOnly: true },
+      { ...number('latest', 'The latest runs that were not skipped, up to this many, and the order the automations last ran in, instead of a page'), apiOnly: true },
       number('limit', 'Maximum runs (default 50, maximum 200)'), number('before', 'Run numbers below this number in one automation'),
       text('cursor', 'Cursor from the previous page')],
     { output: automationProgramRunsViewSchema }),

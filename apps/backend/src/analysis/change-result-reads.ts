@@ -7,8 +7,8 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import type { Caller } from '@alpacawork/contract/command-access';
 import type { AnalysisHead } from '@alpacawork/contract/analysis';
 import { runFolder, runNumber, type RunConditions, type RunRole } from '@alpacawork/contract/run';
-import type { AnalysisChangeResultsInput, ChangeResult, ChangeResultDetail, ChangeResultsView, SettingKind,
-  AnalysisChangeResultsScope } from '@alpacawork/contract/change-results';
+import { changeState, type AnalysisChangeResultsInput, type AnalysisChangeResultsScope, type ChangeComparison, type ChangeDatesView, type ChangeResult,
+  type ChangeResultDetail, type ChangeResultsView, type ChangeState, type SettingKind } from '@alpacawork/contract/change-results';
 import { canReadHistoryScope, canReadTask } from '../control/authorize.js';
 import { readStoredChangeReason, type HistoryScope } from '../control/change-history-record.js';
 import { readHistoryChanges } from '../control/change-history.js';
@@ -57,7 +57,7 @@ export function countedProject(input: AnalysisChangeResultsInput, readScope: str
 type Source = SettingSource & OpenedSource;
 
 export async function readChangeResults(db: DatabaseSync, root: string, caller: Caller, input: AnalysisChangeResultsInput,
-  counted: CountedProjects, slices: Slices): Promise<ChangeResultsView | ChangeResultDetail> {
+  counted: CountedProjects, slices: Slices): Promise<ChangeResultsView | ChangeDatesView | ChangeResultDetail> {
   const { project, scope, now, date } = counted;
   const above = new Map<string, readonly string[]>();
   const upFrom = (id: string) => {
@@ -177,10 +177,11 @@ export async function readChangeResults(db: DatabaseSync, root: string, caller: 
       })));
     return edits;
   };
+  const datesOf = (record: ChangeRecord) =>
+    ({ id: record.id, kind: record.rules.kind, target: record.timeline.target, firstAt: iso(record.h1), lastAt: iso(record.h2) });
   /** What a change says whatever its cases. */
   const factsOf = (record: ChangeRecord) => ({
-    id: record.id, kind: record.rules.kind, target: record.timeline.target, firstAt: iso(record.h1), lastAt: iso(record.h2),
-    edits: editsOf(record), accuracy: record.rules.accuracy,
+    ...datesOf(record), edits: editsOf(record), accuracy: record.rules.accuracy,
   });
   /** A change's facts with what was counted: each measure it has, here the one of its kind, beside its comparison. */
   const resultOf = (record: ChangeRecord, { casesDuring, comparison }: Pick<Measured, 'casesDuring' | 'comparison'>) =>
@@ -218,28 +219,52 @@ export async function readChangeResults(db: DatabaseSync, root: string, caller: 
     };
   }
 
-  const listedKind = (kind: SettingKind) => input.kind === undefined || kind === input.kind;
+  const listedKind = (kind: SettingKind) => input.kind === undefined || input.kind.includes(kind);
   for (const source of settingSources) if (listedKind(source.kind)) await open(source);
   // The days pick the changes by when their version in effect changed; they do not cut the time either side covers.
-  const listed = records.filter(record => listedKind(record.rules.kind) &&
-    record.points.some(point => (record.row !== 'changed' || point.changedVersion) && inDays(date(point.at), head.period)))
-    .sort((a, b) => b.h2 - a.h2 || b.h1 - a.h1 || a.id.localeCompare(b.id));
-  // The other kinds are read only to tell what else changed in the time of a listed change.
-  if (listed.length) for (const source of settingSources) if (!listedKind(source.kind)) await open(source);
-  const selection = ['change-results', project, scope, head.timeZone, head.period, input.kind ?? null, listed.map(record => record.id)];
+  const inPeriod = () => records.filter(record =>
+    record.points.some(point => (record.row !== 'changed' || point.changedVersion) && inDays(date(point.at), head.period)));
+  const { target } = input, ofTarget = ({ timeline }: ChangeRecord) => target === undefined || timeline.target.id === target || timeline.target.title === target;
+  let listed = inPeriod().filter(ofTarget).sort((a, b) => b.h2 - a.h2 || b.h1 - a.h1 || a.id.localeCompare(b.id));
+  const asked = ['change-results', project, scope, head.timeZone, head.period, input.kind ?? null, target ?? null];
+  if (input.view === 'dates') {
+    const page = pageOf(listed.map(record => ({ ...datesOf(record),
+      editsInHistory: record.points.filter(({ historySeq }) => historySeq !== null).map(({ at }) => iso(at)) })), [...asked, input.view, listed.map(record => record.id)], input.cursor, input.limit ?? 50,
+      { fits: pageBytes(row => row) });
+    return { head, changes: page.rows, total: page.total, cursor: page.cursor };
+  }
+  // The other kinds are read only to tell what else changed in the time of a listed change, and to count the kinds.
+  if (listed.length || input.state) for (const source of settingSources) if (!listedKind(source.kind)) await open(source);
+  let measured: Awaited<ReturnType<typeof measure>> | undefined, counts: ChangeResultsView['counts'] = null;
+  if (input.state) {
+    const told = measured = await measure(listed);
+    const byState: Record<ChangeState, ChangeRecord[]> = { waiting: [], compared: [], 'too-few': [], 'not-comparable': [] };
+    for (const record of listed) byState[changeState(resultOf(record, told(record)))].push(record);
+    const kinds: Partial<Record<SettingKind, number>> = {};
+    for (const { rules } of inPeriod()) kinds[rules.kind] = (kinds[rules.kind] ?? 0) + 1;
+    counts = { states: { waiting: byState.waiting.length, compared: byState.compared.length, 'too-few': byState['too-few'].length,
+      'not-comparable': byState['not-comparable'].length }, kinds };
+    listed = [...new Set(input.state)].flatMap(state =>
+      byState[state].sort((a, b) => Number(saysMore(told(b).comparison)) - Number(saysMore(told(a).comparison))));
+  }
+  const selection = [...asked, input.state ?? null, listed.map(record => record.id)];
   const limit = input.limit ?? 50;
   // Cases are read for the page's changes alone. A change takes hardly more bytes with its cases counted than
   // with none, so the page is first sized with none.
   const sized = (record: ChangeRecord) =>
     resultOf(record, { casesDuring: 0, comparison: measureChange(record, [], now).comparison });
   const candidates = pageOf(listed, selection, input.cursor, limit, { fits: pageBytes(sized) }).rows;
-  const measured = await measure(candidates);
+  const results = measured ?? await measure(candidates);
   const made = new Map<ChangeRecord, ChangeResult>();
   const changeFor = (record: ChangeRecord) => {
     let change = made.get(record);
-    if (!change) made.set(record, change = changeOf(record, measured(record)).change);
+    if (!change) made.set(record, change = changeOf(record, results(record)).change);
     return change;
   };
   const page = pageOf(listed, selection, input.cursor, candidates.length, { fits: pageBytes(changeFor) });
-  return { head, changes: page.rows.map(changeFor), total: page.total, cursor: page.cursor };
+  return { head, changes: page.rows.map(changeFor), total: page.total, cursor: page.cursor, counts };
 }
+
+/** Among changes of one state, those whose results moved, or that have a share on one side at least. */
+const saysMore = (comparison: ChangeComparison) => comparison.state === 'compared' ? comparison.difference !== 'unclear'
+  : comparison.state === 'too-few' && (comparison.before.share !== null || comparison.after.share !== null);

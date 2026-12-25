@@ -554,14 +554,8 @@
       "count_one": "{{count}} elemento",
       "count_many": "{{count}} elementos",
       "count_other": "{{count}} elementos",
-      "taskCount_one": "Esta tarea e inferiores: {{count}}",
-      "taskCount_many": "Esta tarea e inferiores: {{count}}",
-      "taskCount_other": "Esta tarea e inferiores: {{count}}",
       "scope": {
-        "label": "Mostrar",
-        "task": "Esta tarea",
-        "tree": "Esta tarea e inferiores",
-        "all": "Todo"
+        "task": "Esta tarea"
       },
       "wholeApp": "Toda la aplicación"
     },
@@ -598,19 +592,19 @@
         "waiter": "Siguiente",
         "done": "Previa"
       },
-      "changes": {
-        "git_one": "{{count}} PR o commit",
-        "git_many": "{{count}} PR y commits",
-        "git_other": "{{count}} PR y commits"
-      },
       "moved": "{{name}} pasó a la posición {{place}}",
       "choose": "Añadir o quitar secciones",
-      "empty": "Sin contenido"
+      "empty": "Sin contenido",
+      "open": "Abrir {{name}}"
     },
     "side": "Resumen",
     "history": "Historial",
     "nothingChosen": "No hay ninguna tarea seleccionada",
     "none": "Ninguna",
-    "emptyTitle": "Selecciona una tarea para ver su historial"
+    "emptyTitle": "Selecciona una tarea para ver su historial",
+    "onlyThisTask": {
+      "label": "Esta tarea",
+      "hint": "Mostrar solo esta tarea y las inferiores"
+    }
   }
 }

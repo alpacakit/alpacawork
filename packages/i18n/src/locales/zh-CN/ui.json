@@ -520,12 +520,8 @@
       "add": "添加标签页",
       "shown": "已打开",
       "count_other": "{{count}} 项",
-      "taskCount_other": "此任务及子任务 {{count}} 项",
       "scope": {
-        "label": "显示范围",
-        "task": "此任务",
-        "tree": "此任务及子任务",
-        "all": "全部"
+        "task": "此任务"
       },
       "wholeApp": "整个应用"
     },
@@ -562,17 +558,19 @@
         "waiter": "后续",
         "done": "前置"
       },
-      "changes": {
-        "git_other": "{{count}} 个 PR 和提交"
-      },
       "moved": "{{name}}已移到第 {{place}} 位",
       "choose": "添加或移除栏目",
-      "empty": "暂无内容"
+      "empty": "暂无内容",
+      "open": "打开{{name}}"
     },
     "side": "概览",
     "history": "历史",
     "nothingChosen": "未选择任务",
     "none": "无",
-    "emptyTitle": "选择任务以查看历史记录"
+    "emptyTitle": "选择任务以查看历史记录",
+    "onlyThisTask": {
+      "label": "此任务",
+      "hint": "仅显示此任务及子任务"
+    }
   }
 }
