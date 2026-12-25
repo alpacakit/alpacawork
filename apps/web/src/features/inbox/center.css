@@ -42,10 +42,10 @@
   [data-inbox="columns"] [data-desk-tab]:not([data-desk-fixed]) {
     flex: 0 1 var(--desk-tab-width, auto);
   }
-  /* A × not showing lends its room to a shortened name; the tab's own width stays as measured with the ×. */
+  /* A × not showing takes no width, which a shortened name has instead; the tab's own width stays as measured with the ×. */
   @media (hover: hover) {
     [data-inbox="columns"] :not([data-desk-measuring]) > [data-desk-tab]:not([data-active], :hover, :focus-within) [data-inbox-tab-close] {
-      margin-inline-start: --spacing(-5);
+      width: 0;
     }
   }
 

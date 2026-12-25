@@ -162,8 +162,12 @@ const LAST_TAB = 80;
 /** `give` is how much narrower an opened item gets while it is the only one left; the desk's own tabs have none. */
 type FitTab = { id: string; width: number; give?: number; selected: boolean };
 
-/** The tabs to tuck away so the rest fit in `room` with `more` beside them: from the row's end, never the selected one. */
-export function tabsToTuck(tabs: readonly FitTab[], room: number, more: number) {
+/**
+ * The tabs to tuck away, in the order they go, so the rest fit in `room` with `more` beside them: those already tucked
+ * (`before`) in their order, then from the row's end, never the selected one. Choosing a tab in sight so tucks the same ones.
+ */
+export function tabsToTuck(tabs: readonly FitTab[], room: number, more: number, before: readonly string[] = []) {
+  const gone: string[] = [];
   let left = tabs, reserved = 0;
   const fits = () => {
     const items = left.filter(tab => tab.give !== undefined);
@@ -171,22 +175,26 @@ export function tabsToTuck(tabs: readonly FitTab[], room: number, more: number) 
   };
   if (fits()) return [];
   reserved = more;
-  for (const tab of [...tabs].reverse()) {
+  for (const id of new Set([...before, ...tabs.map(tab => tab.id).reverse()])) {
     if (fits()) break;
-    if (!tab.selected) left = left.filter(other => other !== tab);
+    const tab = left.find(other => other.id === id);
+    if (!tab || tab.selected) continue;
+    left = left.filter(other => other !== tab);
+    gone.push(id);
   }
-  return tabs.filter(tab => !left.includes(tab)).map(tab => tab.id);
+  return gone;
 }
 
 /**
- * Fits the row's tabs to its width: every name, then shortened names, then the tabs with no room tucked away. No step
- * reads which tab is selected, but for keeping that one out of the tucked ones, so choosing a tab moves none of them.
+ * Fits the row's tabs to its width: every name, then shortened names, then the tabs with no room tucked away. Choosing
+ * a tab in sight moves none of them; one chosen from the tucked ones takes the place of others. `desk` is whose tabs they are.
  */
-export function useDeskTabFit(ref: RefObject<HTMLDivElement | null>) {
+export function useDeskTabFit(ref: RefObject<HTMLDivElement | null>, desk: string) {
   const [tucked, setTucked] = useState<readonly string[]>([]);
   useLayoutEffect(() => {
     const bar = ref.current;
     if (!bar) return;
+    let before: readonly string[] = [];
     const sizedPart = ":is([data-desk-tab], [data-desk-more], [data-desk-add], [data-desk-tab-actions])";
     const fit = () => {
       // A row not laid out has nothing to fit.
@@ -216,7 +224,8 @@ export function useDeskTabFit(ref: RefObject<HTMLDivElement | null>) {
       const noRoom = tabsToTuck(sizes.map(({ tab, fixed, least }) => ({
         id: tab.dataset.deskTab!, selected: tab.dataset.active !== undefined, width: least + gap,
         ...(!fixed && { give: Math.max(0, least - LAST_TAB) }),
-      })), room - taken(rest), taken(more));
+      })), room - taken(rest), taken(more), before);
+      before = noRoom;
       const alone = sizes.filter(({ tab, fixed }) => !fixed && !noRoom.includes(tab.dataset.deskTab!)).length === 1;
       for (const { tab, full, fixed, least } of sizes) {
         tab.style.setProperty("--desk-tab-width", `${full}px`);
@@ -248,7 +257,7 @@ export function useDeskTabFit(ref: RefObject<HTMLDivElement | null>) {
       content.disconnect();
       document.fonts?.removeEventListener("loadingdone", fit);
     };
-  }, [ref]);
+  }, [ref, desk]);
   return tucked;
 }
 
@@ -264,7 +273,7 @@ const DeskSlot = memo(function DeskSlot({
   const activate = useCallback((entry: Entry) => activateDeskTab(desk, entry), [desk]);
   const close = useCallback((entry: Entry) => closeDeskTab(desk, entry), [desk]);
   const bar = useRef<HTMLDivElement>(null);
-  const tucked = useDeskTabFit(bar);
+  const tucked = useDeskTabFit(bar, desk);
   const describe = useTabPresentation(desk, words.checklist, words.deliverables, words.deliverableEntities);
   const label = t(columnOf(at) === "right" ? "inbox.tabs.rightLabel" : "inbox.tabs.label");
   const maxLabel = t(maximized ? "inbox.tabs.restore" : "inbox.tabs.maximize");

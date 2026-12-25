@@ -7,6 +7,9 @@ import { taskDeliverablesOptions } from "../src/data/deliverables";
 import { FilesTab } from "../src/features/reader/files/FilesTab";
 import { queryClient } from "../src/data/query-client";
 import { useViewStore } from "../src/state/view-store";
+import { DeskTabsContext, useDeskTabs } from "../src/features/inbox/desk-tabs";
+import { emptyTabs } from "../src/features/inbox/desk-layout";
+import type { Slot } from "../src/features/inbox/tab-kinds";
 import { TestWorkspace, dto, screenData, tree, valuesView } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
@@ -34,6 +37,34 @@ test("a deliverable opens apart from its list, and pressing its row again closes
   expect(row.getAttribute("aria-current")).toBe("true");
   fireEvent.click(row);
   expect(useViewStore.getState().view).toBeNull();
+});
+
+test("every deliverable in sight is marked in the list, and pressing a marked row closes that one", () => {
+  const data = screenData(tree({ tasks: [dto()] }));
+  const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files: [], deliverableCount: 2, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
+  queryClient.setQueryData(taskDeliverablesOptions(data.info.root, task.id).queryKey, { items: ["D1", "D2"].map(id => (
+    { id, name: `Preview ${id}`, latest: 1, thumbnail: null, primary_path: "a.md", updated_at: "2026-10-03T00:00:00.000Z", dropped_at: null, turnVersions: [] })), heads: [] } as never);
+  useViewStore.getState().openTask(task.id, { reader: true, pane: "files" });
+  const at = (id: string, slot: Slot) => ({ id: `deliverable:${id}`, ref: { kind: "deliverable" as const, deliverableId: id }, at: slot, lastUsed: 1 });
+  useDeskTabs.setState({ rightVisible: true, tasks: { [task.id]: { ...emptyTabs, open: [at("D1", "center.top"), at("D2", "right.top")], shown: { "center.top": "deliverable:D1", "right.top": "deliverable:D2" } } } });
+  render(<TestWorkspace data={data}><DeskTabsContext value={task.id}><FilesTab task={task} path="" /></DeskTabsContext></TestWorkspace>);
+  const marked = () => [...document.querySelectorAll("[data-deliverable-pick][aria-current]")].map(row => row.getAttribute("data-deliverable-pick"));
+  expect(marked()).toEqual(["D1", "D2"]);
+  fireEvent.click(screen.getByRole("button", { name: /Preview D2/ }));
+  expect(marked()).toEqual(["D1"]);
+});
+
+test("the other files stay unfolded when the tab is drawn anew", () => {
+  const data = screenData(tree({ tasks: [dto()] }));
+  const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files: [file("report.md")], deliverableCount: 1, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
+  const page = () => render(<TestWorkspace data={data}><FilesTab task={task} path="" /></TestWorkspace>);
+  const fold = () => document.querySelector("[data-files-other] [aria-expanded]")!;
+  page();
+  expect(fold().getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(fold());
+  cleanup();
+  page();
+  expect(fold().getAttribute("aria-expanded")).toBe("true");
 });
 
 test("task folder files count towards the folder chip; only work/ files are listed apart", () => {

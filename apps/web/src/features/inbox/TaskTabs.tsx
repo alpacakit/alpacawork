@@ -324,7 +324,7 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
         aria-label={accessibleName}
         aria-selected={active}
         onClick={onPick}
-        className={cn("flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-control pe-1 text-left", inStrip && "touch-target-y focus-inset", desktopId && "touch-none")}
+        className={cn("flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-control pe-1 text-left", inStrip && "touch-target-y focus-inset", desktopId && "cursor-grab touch-none active:cursor-grabbing")}
         // A tip that only repeats the name shows where the name is cut (a title does that itself).
         {...(tip === name ? { title: name } : inboxTip(tip))}
         {...tabProps}

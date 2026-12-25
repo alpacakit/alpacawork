@@ -767,7 +767,7 @@ test("choosing another tab changes neither the width a tab keeps nor which tabs 
   });
   function Row({ selected }: { selected: string }) {
     const bar = useRef<HTMLDivElement>(null);
-    useDeskTabFit(bar);
+    useDeskTabFit(bar, "T1");
     return <div ref={bar} data-bar>
       {Object.keys(widths).map(id => <span key={id} data-desk-tab={id} data-desk-fixed={id === "history" ? "" : undefined}
         data-active={id === selected || undefined} aria-selected={id === selected} />)}
@@ -792,10 +792,16 @@ test("a crowded row tucks tabs away from its end and keeps the selected one", ()
 
   expect(tabsToTuck(row("d"), 190, 30)).toEqual([]);
   // +N takes room of its own, so two tabs give theirs up.
-  expect(tabsToTuck(row("d"), 170, 30)).toEqual(["b", "c"]);
-  expect(tabsToTuck(row("a"), 170, 30)).toEqual(["c", "d"]);
+  expect(tabsToTuck(row("d"), 170, 30)).toEqual(["c", "b"]);
+  expect(tabsToTuck(row("a"), 170, 30)).toEqual(["d", "c"]);
   // Nothing but the selected tab is left when even it has no room.
-  expect(tabsToTuck(row("b"), 40, 30)).toEqual(["a", "c", "d"]);
+  expect(tabsToTuck(row("b"), 40, 30)).toEqual(["d", "c", "a"]);
+  // The tabs already tucked stay so while one in sight is chosen; one chosen from among them takes another's place.
+  const even = (selected: string) => ["a", "b", "c", "d"].map(id => ({ id, width: 60, selected: id === selected }));
+  const tucked = tabsToTuck(even("d"), 150, 30);
+  expect(tucked).toEqual(["c", "b"]);
+  expect(tabsToTuck(even("a"), 150, 30, tucked)).toEqual(tucked);
+  expect(tabsToTuck(even("c"), 150, 30, tucked)).toEqual(["b", "d"]);
   // The desk's own tab stays while the one item left beside it can give the room.
   const own = { id: "overview", width: 66, selected: false }, item = (id: string) => ({ id, width: 100, give: 20, selected: id === "b" });
   expect(tabsToTuck([own, item("a"), item("b")], 180, 30)).toEqual(["a"]);
