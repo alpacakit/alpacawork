@@ -98,9 +98,9 @@ function baseFacts(overrides: Partial<WidgetFacts> = {}): WidgetFacts {
   };
 }
 
-test("a project with only a policy still offers its context", () => {
-  const offers = (policy: string) => widgetsOf(baseFacts({ policy })).some(({ key }) => key === "context");
-  expect([offers(""), offers("Ask before publishing")]).toEqual([false, true]);
+test("a project's policy is a card of its own, not its context", () => {
+  const offers = (policy: string) => widgetsOf(baseFacts({ policy })).map(({ key }) => key).filter((key) => key === "context" || key === "policy");
+  expect([offers(""), offers("Ask before publishing")]).toEqual([[], ["policy"]]);
 });
 
 test("widgetsOf derives checklist strip brief for all OK, some NG, none checked, and caps counts above 99", () => {

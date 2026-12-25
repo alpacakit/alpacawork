@@ -27,7 +27,7 @@ import { SubmitButton } from "@/features/forms/server-form";
 import { SettingsSaveError } from "./SettingsSaveError";
 import { SchemaFields } from "./SchemaFields";
 import { TabsContent } from "@/components/ui/tabs";
-import type { ProjectTab } from "@/state/dialog-store";
+import type { ProjectDialogTarget, ProjectTab } from "@/state/dialog-store";
 import { PolicyEditor, useShowPolicyProblem } from "./PolicyEditor";
 import { ProjectBehaviorRows, ProjectNotificationRows, scopedFieldId, useScopedSettingName } from "./ScopedSettings";
 import { draftSummary, unreadableLimits, type ProjectDraft } from "./settings-draft";
@@ -44,9 +44,10 @@ const APPROVAL = "automations.edit_approval";
  * Archive project. Notifications and Behavior: what the project decides in place of the workspace's settings. The save
  * row stays below the scrolling content and names a value that keeps the draft from being saved, whichever tab holds it.
  */
-export function ProjectSettings({ project, projects, actions, tab, onTab, onArchived }: {
+export function ProjectSettings({ project, projects, actions, tab, onTab, focus, onArchived }: {
   project: Project; projects: WorkspaceInfo["projects"]; actions: HTMLDivElement | null;
   tab: ProjectTab; onTab: (tab: ProjectTab) => void;
+  focus?: ProjectDialogTarget["focus"];
   onArchived: () => void;
 }) {
   const { t } = useTranslation("panels");
@@ -73,6 +74,11 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, onArch
   useEffect(() => { if (submitCount && basicRefused) onTab("basic"); }, [submitCount]);
   useEffect(() => { if (policyProblem) onTab("basic"); }, [policyProblem]);
   useShowPolicyProblem("project-policy", policyProblem, tab === "basic");
+  // The fields stand once the draft's reads are in.
+  const ready = base !== null && !!task;
+  useEffect(() => {
+    if (ready && focus === "policy") document.getElementById("project-policy-heading")?.scrollIntoView?.({ block: "start" });
+  }, [ready, focus]);
   // The field a press on the save row's hint takes the eye to; Behavior does it once its fields are there.
   const [toFix, setToFix] = useState<string | null>(null);
   // The draft waits for all reads: any failing is said with a retry, never left as the skeleton.
