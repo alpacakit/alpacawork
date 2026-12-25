@@ -41,7 +41,8 @@ import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
 import { iconForFile } from "./side-preview";
 import { useSideTaskData, type DeliverableSummary, type SideDeliverable } from "./side-shared";
-import { PolicyCardBody, PolicyCardGear, useCardPolicies, type CardPolicy } from "./PolicyCard";
+import { ContextSettings } from "@/features/reader/TaskAbout";
+import { PolicyCardBody, PolicyCardGear } from "./PolicyCard";
 import { glanceOf } from "./glance";
 import { CheckCatalogButton, CheckFolderTag, countChecks } from "@/features/reader/turns/Checklist";
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
@@ -155,8 +156,6 @@ export type WidgetFacts = {
   deliverableEntities?: readonly DeliverableSummary[];
   hasStats: boolean;
   hasTurns?: boolean;
-  /** The policies its agents are given. */
-  policies?: readonly CardPolicy[];
 };
 
 /** How many records each card lists at rest; the rest wait behind "n more". */
@@ -246,7 +245,7 @@ function childShares(progress: { done: number; total: number }, going: readonly 
  * each stands, and whether the reader wants it, is the Overview's layout (overview-layout.ts).
  */
 export function widgetsOf(facts: WidgetFacts): Widget[] {
-  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns, policies } = facts;
+  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns } = facts;
   const list: Widget[] = [];
 
   if (checklist && (countChecks(checklist.summary) > 0 || (task.kind === "task" && !!hasTurns))) {
@@ -310,7 +309,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
   }
 
   // What is app-wide reads itself, as a group's card does: every task has it.
-  list.push(widget("changes", []), widget("automations", []));
+  list.push(widget("changes", []), widget("automations", []), widget("policy", []));
 
   // The tree shows where there is a family to show (main's rule, related-lists.ts). The children's figure is the
   // server's count (childProgress) and nothing else, so the strip, the heading and the tooltip cannot disagree.
@@ -358,7 +357,6 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
   // What the Context page shows (TaskAbout): the values.
   const context = detail?.values.context;
   if (typeof context === "string" && context.trim()) list.push(widget("context", []));
-  if (policies?.some(({ text }) => text)) list.push(widget("policy", []));
 
   return list;
 }
@@ -395,8 +393,6 @@ type OverviewContent = Pick<OpenTaskData, "task" | "detail" | "shelves" | "index
   /** Why a card's records could not be read: without them a card that is empty may not be. */
   failures: Partial<Record<InboxSectionKey, unknown>>;
   checklist: TaskChecklistView | undefined;
-  /** The policies its agents are given. */
-  policies: readonly CardPolicy[];
   turns: readonly TurnBoundary[];
   hasOlderTurns: boolean;
   loadOlderTurns: () => void;
@@ -424,12 +420,11 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
   // History says which figures are current: read before it, they would be read again.
   const { query: stats, ready: hasStats } = useTaskRunStats(id, "self", !historyLoading);
   const hasTurns = turns.length > 0 || hasOlderTurns;
-  const { policies, error: policiesError } = useCardPolicies(task);
 
   const layout = useDeviceValue(overviewLayout);
   const cards = useMemo(
-    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns, policies }),
-    [task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns, policies],
+    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns }),
+    [task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns],
   );
   const { t: tc } = useTranslation("changes");
   const groups = useChangeGroups();
@@ -444,13 +439,13 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
     return { widgets: all.filter(({ key, empty }) => layout.shown[key] ?? !empty), offered: all };
   }, [cards, groupCards, layout]);
   const failures = useMemo(
-    () => ({ artifacts: deliverablesError, checklist: failure, policy: policiesError }),
-    [deliverablesError, failure, policiesError],
+    () => ({ artifacts: deliverablesError, checklist: failure }),
+    [deliverablesError, failure],
   );
   const loadOlderTurns = useCallback(() => { void fetchOlderTurns(); }, [fetchOlderTurns]);
   const content = useMemo(
-    () => ({ task, detail, shelves, index, lists, widgets, offered, failures, checklist, policies, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns }),
-    [task, detail, shelves, index, lists, widgets, offered, failures, checklist, policies, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns],
+    () => ({ task, detail, shelves, index, lists, widgets, offered, failures, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns }),
+    [task, detail, shelves, index, lists, widgets, offered, failures, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns],
   );
   const detailLoading = !detail || detail.id !== id;
   const loading = detailLoading || checksLoading || turnsAwaited || deliverablesLoading || stats.isLoading || !groups;
@@ -769,7 +764,6 @@ export const Widgets = memo(function Widgets({
   offered,
   failures,
   checklist,
-  policies,
   turns,
   hasOlderTurns,
   loadOlderTurns,
@@ -800,9 +794,8 @@ export const Widgets = memo(function Widgets({
     if (card.key === "changes") return <AppWideCard {...appWide} action={<OnlyThisTask content="changes" />} gear={<ChangesCardGear />}><ChangesCardBody task={task.id} /></AppWideCard>;
     if (card.key === "automations") return <AppWideCard {...appWide} action={<OnlyThisTask content="automations" />} gear={<AutomationsCardGear />}><AutomationsCardBody task={task.id} /></AppWideCard>;
     if (card.key === "policy") {
-      const props = { card, label, gear: <PolicyCardGear policies={policies} /> };
-      const body = <PolicyCardBody policies={policies} error={failures.policy} />;
-      return phone ? <PhoneSection {...props} action={props.gear}>{body}</PhoneSection> : <DeskCard taskId={task.id} {...props}>{body}</DeskCard>;
+      const gear = <PolicyCardGear task={task} />, body = <PolicyCardBody task={task} />;
+      return phone ? <PhoneSection card={card} label={label} action={gear}>{body}</PhoneSection> : <DeskCard taskId={task.id} card={card} label={label} gear={gear}>{body}</DeskCard>;
     }
     if (card.empty) {
       const error = failures[card.key];
@@ -827,7 +820,7 @@ export const Widgets = memo(function Widgets({
       return <StatsCard taskId={task.id} phone={phone} />;
     }
     if (card.key === "context") {
-      return <ContextWidgetCard taskId={task.id} detail={detail} card={card} label={label} phone={phone} />;
+      return <ContextWidgetCard task={task} detail={detail} card={card} label={label} phone={phone} />;
     }
     if (!phone) {
       return <SummaryCard taskId={task.id} card={card} label={label} arrived={arrived} />;
@@ -903,14 +896,14 @@ const FamilyWidgetCard = memo(function FamilyWidgetCard({
   );
 });
 
-const ContextWidgetCard = memo(function ContextWidgetCard({ taskId, detail, card, label, phone }: { taskId: string; detail: TaskDetail | undefined; card: Widget; label: string; phone?: boolean }) {
+const ContextWidgetCard = memo(function ContextWidgetCard({ task, detail, card, label, phone }: { task: Task; detail: TaskDetail | undefined; card: Widget; label: string; phone?: boolean }) {
   if (phone) {
     return (
       <button
         type="button"
         data-inbox-widget={card.key}
         data-widget-open={card.key}
-        onClick={() => openInboxPage(taskId, "context")}
+        onClick={() => openInboxPage(task.id, "context")}
         className="flex w-full cursor-pointer items-center text-left"
       >
         <LinkLine icon={card.icon} label={label} />
@@ -919,7 +912,7 @@ const ContextWidgetCard = memo(function ContextWidgetCard({ taskId, detail, card
   }
   const about = [detail?.values.values.goal, detail?.values.context].find((text): text is string => typeof text === "string" && !!text.trim());
   return (
-    <DeskCard taskId={taskId} card={card} label={label} pressed>
+    <DeskCard taskId={task.id} card={card} label={label} pressed gear={<ContextSettings task={task} />}>
       {about && <p dir="auto" className="m-0 line-clamp-2 wrap-anywhere text-sm text-muted">{glanceOf(about)}</p>}
     </DeskCard>
   );
