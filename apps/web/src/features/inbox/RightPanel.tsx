@@ -987,7 +987,6 @@ const ContextWidgetCard = memo(function ContextWidgetCard({ taskId, detail, poli
   );
 });
 
-/** A line that only leads elsewhere: its name and the arrow. */
 /** One group of the change history: how much changed today, in every task, and the latest of it. */
 const GroupWidgetCard = memo(function GroupWidgetCard({ taskId, card, label, group, phone }: { taskId: string; card: Widget; label: string; group: number; phone?: boolean }) {
   const today = useGroupToday(group);
@@ -998,6 +997,7 @@ const GroupWidgetCard = memo(function GroupWidgetCard({ taskId, card, label, gro
     : <DeskCard taskId={taskId} card={card} label={label} count={today.words}>{body}</DeskCard>;
 });
 
+/** A line that only leads elsewhere: its name and the arrow. */
 function LinkLine({ icon, label }: { icon: IconName; label: string }) {
   return (
     <>
@@ -1673,9 +1673,12 @@ function Caption({ icon, label, count, figure, end, fold, action }: {
   const line = (
     <>
       <Icon name={icon} data-widget-caption-icon />
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{label}</span>
-      {figure}
-      {count !== undefined && <span data-widget-caption-count className="flex-none tabular-nums">{count}</span>}
+      {/* As on a computer's cards, figures that do not fit after the name stand under it whole. */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+        <span className="min-w-0 max-w-full flex-auto truncate text-sm font-semibold text-ink">{label}</span>
+        {figure}
+        {count !== undefined && <span data-widget-caption-count className="max-w-full flex-none tabular-nums">{count}</span>}
+      </span>
       {end}
     </>
   );

@@ -190,7 +190,7 @@
   }
 
   [data-inbox="sheet"] [data-widget-caption] {
-    height: calc(var(--text-sm) * var(--text-sm--line-height));
+    min-height: calc(var(--text-sm) * var(--text-sm--line-height));
   }
 
   /* An icon button on a heading's line: its face stands out of the line without making it taller. Ending the line, its
