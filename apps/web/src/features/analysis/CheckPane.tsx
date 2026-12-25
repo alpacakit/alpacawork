@@ -31,7 +31,7 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
   const pages = query.data?.pages ?? [];
   const view = pages[0];
   useEffect(() => rememberCheck(place.check!), [place.check]);
-  // The heading and its days stand while other days are read, or hold nothing of the check, so they can be stepped through.
+  // The heading and its days stand while other days are read, or hold nothing of the check, so they can be stepped through; until its name is known a heading would grow and push them down.
   const [named, setNamed] = useState({ check: place.check, label: "" });
   const label = view?.check?.label ?? (named.check === place.check ? named.label : "");
   if (named.check !== place.check || named.label !== label) setNamed({ check: place.check, label });
@@ -44,7 +44,7 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
       <span className="text-xs text-soft">{view && !query.isPlaceholderData && spanLabel(view.head.period.from, view.head.period.to)}</span>
     </div>
   </header>;
-  if (!view || query.isPlaceholderData) return <div className="pb-5" data-analysis-detail="check">{header}<ReadPart set={{ data: null, current: false, reads: [query] }}
+  if (!view || query.isPlaceholderData) return <div className="pb-5" data-analysis-detail="check">{label && header}<ReadPart set={{ data: null, current: false, reads: [query] }}
     skeleton={<RegionSkeleton shape="analysisList" />}>{() => null}</ReadPart></div>;
   if (!view.check) return <div className="pb-5" data-analysis-detail="check">{header}<p className="text-sm text-muted">{t("empty.period")}</p></div>;
   const { check, calls, followUp, head } = view, comparisons = pages.flatMap(page => page.comparisons.rows);
