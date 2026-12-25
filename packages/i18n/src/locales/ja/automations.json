@@ -413,7 +413,7 @@
     "signalCli": "外部呼び出し（CLI）",
     "state": "タスクが{{to}}になったとき",
     "stateFromTo": "タスクが{{from}}から{{to}}になったとき",
-    "used": "{{skills}}を使用したタスク",
+    "used": "{{skills}} を使用したタスク",
     "contains": "「{{text}}」を含む",
     "includeAutomated": "自動化の操作と、自動化が作成したタスクも対象",
     "by": "{{who}}による",

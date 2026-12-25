@@ -122,9 +122,9 @@ function triggerTexts(t: T, { event, where }: Trigger, timezone: string): string
 export function whenText(t: T, when: Facts["when"], timezone: string, compact = false): string {
   if (compact && when.on[0]?.event === "signal") return t("trigger.signalShort");
   return either(t, when.on.flatMap(trigger => {
-    const notes = [...narrowing(t, trigger.where), ...when.on.length > 1 ? conditionsOf(t, trigger.where) : []];
+    const notes = [...narrowing(t, trigger.where), ...when.on.length > 1 ? conditionsOf(t, trigger.where).map(inside) : []];
     const texts = triggerTexts(t, trigger, timezone);
-    return notes.length ? texts.map(text => t("trigger.narrowed", { text, notes: notes.map(inside).join(t("join")) })) : texts;
+    return notes.length ? texts.map(text => t("trigger.narrowed", { text, notes: notes.join(t("join")) })) : texts;
   }));
 }
 

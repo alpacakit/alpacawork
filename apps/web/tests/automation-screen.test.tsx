@@ -1187,7 +1187,7 @@ test("an automation's changes open what they are about, never the automation alr
   await waitFor(() => expect(lists.length).toBeGreaterThan(read));
 });
 
-test("when it runs is said from the events, actions and actors the configuration names", () => {
+test("when it runs is said from the events, actions and actors the configuration names", async () => {
   const t = i18n.getFixedT("en", "automations");
   const said = (...on: [string, Record<string, unknown>?][]) =>
     whenText(t, { on: on.map(([event, where = {}]) => ({ event, where })), filter: null } as Parameters<typeof whenText>[1], "UTC");
@@ -1207,4 +1207,8 @@ test("when it runs is said from the events, actions and actors the configuration
   // With several events, a condition belongs to its own event.
   expect(said(["question", { action: "asked" }], ["task", { action: "waiting", userRequestedOnly: true }]))
     .toBe("When an AI asks a question, or when a task becomes Awaiting review (only tasks you requested)");
+  // A skill's name keeps its letters also where it leads the words.
+  await i18n.loadLanguages("ja");
+  expect(whenText(i18n.getFixedT("ja", "automations"), { on: [{ event: "task", where: { action: "done", skills: ["Hallmark"] } }], filter: null }, "UTC"))
+    .toBe("タスクが完了になったとき（Hallmark を使用したタスク）");
 });
