@@ -521,6 +521,8 @@ const buildBusinessReasonOptions = () => [
   z.object({ kind: z.literal('automation_hook_signal_only') }).strict(),
   z.object({ kind: z.literal('automation_signing_key_invalid') }).strict(),
   z.object({ kind: z.literal('change_history_entry_does_not_exist') }).strict(),
+  z.object({ kind: z.literal('change_group_does_not_exist') }).strict(),
+  z.object({ kind: z.literal('change_group_place_not_watched') }).strict(),
   z.object({ kind: z.literal('restore_plan_changed') }).strict(),
   z.object({ kind: z.literal('check_does_not_exist') }).strict(),
   z.object({ kind: z.literal('check_folder_does_not_exist') }).strict(),

@@ -15,7 +15,9 @@
     "policy": "方針",
     "git": "Git",
     "model-rule": "モデル表",
-    "automation-approval": "自動化の新しい版の確認設定"
+    "automation-approval": "自動化の新しい版の確認設定",
+    "skill": "スキル",
+    "file": "ファイル"
   },
   "action": {
     "created": "作成",
@@ -26,7 +28,8 @@
     "deactivated": "停止",
     "referenced": "参照",
     "committed": "コミット",
-    "merged": "マージ"
+    "merged": "マージ",
+    "uncommitted": "コミット前"
   },
   "gitStatus": {
     "merged": "マージ済み",
@@ -78,7 +81,9 @@
     "system": "システム",
     "run": "担当AI",
     "coordinator": "コーディネーター",
-    "automation": "自動化"
+    "automation": "自動化",
+    "deploy": "alpacawork の入れ替え",
+    "unknownWriter": "変えた担当は分かりません"
   },
   "day": {
     "todayWithDate": "今日（{{date}}）",
@@ -99,8 +104,8 @@
     "searchPlaceholder": "変更履歴を検索",
     "searchLabel": "変更履歴を検索",
     "clearSearch": "検索を消す",
-    "kindLabel": "種類で絞り込む",
-    "kindAll": "すべての種類",
+    "kindLabel": "表示する変更を選ぶ",
+    "kindAll": "すべての変更",
     "dayLabel": "日付で絞り込む",
     "dayAll": "すべての日付",
     "dayPreset": {
@@ -112,7 +117,9 @@
     "clear": "絞り込みを解除",
     "clearShort": "解除",
     "scopedTarget": "対象項目で絞り込み中: {{target}}",
-    "showAllItems": "すべての項目を表示"
+    "showAllItems": "すべての項目を表示",
+    "groups": "グループ",
+    "kinds": "種類"
   },
   "list": {
     "failed": "変更履歴を読み込めませんでした",
@@ -126,7 +133,7 @@
   },
   "empty": {
     "title": "まだ変更履歴はありません",
-    "body": "チェック、自動化、方針、モデル表、Git の変更がここに時系列で記録されます。",
+    "body": "チェック、自動化、方針、モデル表、スキル、足したファイル、Git の変更がここに時系列で記録されます。",
     "filteredTitle": "条件に合う変更が見つかりません",
     "filteredBody": "検索語や種類・日付の絞り込みを解除して確認してください。",
     "task": "このタスクと配下の変更は、まだ記録されていません"
@@ -170,10 +177,21 @@
     "openOnGitHub": "GitHub で開く",
     "openOnHost": "{{host}} で開く",
     "gitRefs": "このタスクの PR とコミット",
-    "at": "時刻"
+    "at": "時刻",
+    "day": "1日分",
+    "updates": "変更",
+    "filesFailed": "差分を読み込めませんでした",
+    "withheld": {
+      "size": "大きいか文字のファイルでないため、中身は表示しません",
+      "secret": "秘密の情報を含むファイルのため、中身は表示も保存もしません"
+    },
+    "moreFiles_other": "ほか {{count}}ファイル",
+    "moreFilesUncounted": "ほか",
+    "earlierTimes_other": "これより前に {{count}}回"
   },
   "diff": {
     "empty": "（なし）",
+    "sameAfterDay": "最初と最後の中身は同じです。",
     "noFieldChanges": "この変更には項目ごとの差分がありません。",
     "codeLines_other": "{{count}}行",
     "showCodeDiff": "差分を見る",
@@ -234,5 +252,48 @@
     "commits_other": "コミット {{count}}件"
   },
   "entryLine": "{{target}} を{{action}}",
-  "entryLineKindOnly": "{{target}}を{{action}}"
+  "entryLineKindOnly": "{{target}}を{{action}}",
+  "live": {
+    "changing": "変更中",
+    "files_other": "{{count}}ファイル",
+    "updates_other": "更新 {{count}}回",
+    "fresh": "新着"
+  },
+  "group": {
+    "builtin": "ハーネス",
+    "title": "{{name}}の変更",
+    "own_other": "あなたの指示で変わった分 {{count}}件",
+    "empty": "まだ変更はありません",
+    "emptyPaths": "足した場所のファイルが次に変わると、ここに出ます。",
+    "settings": "グループの設定",
+    "pick": "グループ",
+    "add": "グループを作る",
+    "newName": "新しいグループ",
+    "name": "名前",
+    "records": "見る物",
+    "instructions": "AGENTS.md など",
+    "paths": "ほかのファイル・フォルダ",
+    "pathLabel": "ファイルかフォルダのパス",
+    "pathPlaceholder": "パスを入力",
+    "pathInvalid": "「/」か「~/」で始まるパスを入力してください",
+    "addPath": "足す",
+    "removePath": "{{path}} を外す",
+    "pathNote": {
+      "git": "足す前の変更も読めます",
+      "files": "足した後の変更を記録します",
+      "missing": "今はありません。作られると記録が始まります",
+      "large": "フォルダが多いため、一部の変更は遅れて出ます"
+    },
+    "widget": "概要に小窓を出す",
+    "remove": "このグループを削除",
+    "removed": "「{{name}}」を削除しました",
+    "undoRemove": "元に戻す",
+    "allTasks": "全タスク"
+  },
+  "card": {
+    "today": "全タスク 今日 {{n}}",
+    "changing": "変更中 {{n}}",
+    "fresh": "新着 {{n}}",
+    "empty": "今日の変更はありません"
+  }
 }

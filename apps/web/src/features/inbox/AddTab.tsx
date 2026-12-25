@@ -5,16 +5,18 @@ import { Icon } from "@/components/ui/icon";
 import { MENU_GROUP, menuRow } from "@/components/ui/menu-rows";
 import { Popup } from "@/components/ui/popup";
 import { useTaskAutomations } from "@/features/automations/data";
-import { useTaskChangeSummary } from "@/features/change-history/data";
+import { useChangeGroups, useTaskChangeSummary } from "@/features/change-history/data";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { useDeskTabs } from "./desk-tabs";
 import { usePhoneTabs } from "./phone-tabs";
 import { useOpenTaskCore } from "./side-shared";
-import { ADDED_TABS, addInboxTab } from "./state";
+import { ADDED_TABS, addInboxTab, openInboxGroup, type AddedTab } from "./state";
 import type { Slot } from "./tab-kinds";
 import { useTabPresentation } from "./TaskTabs";
 import { inboxTip } from "./ui/tooltip";
+
+type AddedRow = { kind: AddedTab } | { kind: "app-group"; group: number };
 
 /** The + at the end of a strip of tabs (`at`: the desk's slot): it adds what every task has to that strip. */
 export function AddTab({ task, at, className }: { task: string; at?: Slot; className?: string }) {
@@ -38,7 +40,9 @@ function AddTabRows({ task, at, onDone }: { task: string; at?: Slot; onDone: () 
   const narrow = useNarrow();
   const desk = useDeskTabs(state => state.tasks[task]?.open);
   const phone = usePhoneTabs(state => state.tasks[task]?.tabs);
-  const shown = new Set((narrow ? phone : desk)?.map(tab => tab.id));
+  const open = narrow ? phone : desk?.map(({ ref, id }) => ({ ...ref, id })), shown = new Set(open?.map(tab => tab.id));
+  const changeGroups = useChangeGroups() ?? [];
+  const isOpen = (tab: AddedRow) => tab.kind === "app-group" ? open?.some(each => each.kind === "app-group" && each.group === tab.group) : shown.has(tab.kind);
   const describe = useTabPresentation(task, undefined, [], []);
   const { detail } = useOpenTaskCore();
   const changes = useTaskChangeSummary(task).data?.lines, automations = useTaskAutomations(task).rows?.length;
@@ -48,20 +52,23 @@ function AddTabRows({ task, at, onDone }: { task: string; at?: Slot; onDone: () 
     "app-changes": ofTask(changes),
     "app-automations": ofTask(automations),
   };
-  const groups = [["task", t("inbox.tabs.scope.task")], ["app", t("inbox.tabs.wholeApp")]] as const;
+  const sections: [name: string, rows: AddedRow[]][] = [
+    [t("inbox.tabs.scope.task"), ADDED_TABS.task.map(kind => ({ kind }))],
+    [t("inbox.tabs.wholeApp"), [...ADDED_TABS.app.map(kind => ({ kind })), ...changeGroups.map(({ id }) => ({ kind: "app-group" as const, group: id }))]],
+  ];
   return <div data-add-tab-menu>
-    {groups.map(([group, groupName]) =>
-      <div key={group} role="group" aria-label={groupName}>
-        <div aria-hidden="true" className={MENU_GROUP}>{groupName}</div>
-        {ADDED_TABS[group].map(kind => {
-          const { name, icon } = describe({ kind });
-          return <button key={kind} type="button" data-add-tab={kind} className={menuRow(false)}
-            onClick={() => { onDone(); addInboxTab(task, kind, at); }}>
+    {sections.map(([heading, rows]) =>
+      <div key={heading} role="group" aria-label={heading}>
+        <div aria-hidden="true" className={MENU_GROUP}>{heading}</div>
+        {rows.map(tab => {
+          const { name, icon } = describe(tab);
+          return <button key={tab.kind === "app-group" ? tab.group : tab.kind} type="button" data-add-tab={tab.kind} className={menuRow(false)}
+            onClick={() => { onDone(); if (tab.kind === "app-group") openInboxGroup(task, tab.group, undefined, at); else addInboxTab(task, tab.kind, at); }}>
             <Icon name={icon} className="size-4 flex-none text-muted" />
             {/* The amount goes under a name it has no room beside. */}
             <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
               <span>{name}</span>
-              <span className="text-sm tabular-nums text-muted">{shown.has(kind) ? t("inbox.tabs.shown") : amounts[kind]}</span>
+              <span className="text-sm tabular-nums text-muted">{isOpen(tab) ? t("inbox.tabs.shown") : amounts[tab.kind]}</span>
             </span>
           </button>;
         })}

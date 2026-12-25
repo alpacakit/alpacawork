@@ -66,6 +66,9 @@ const analysisInfinite = <T,>(root: string, name: AnalysisViewName, query: strin
 });
 
 export const agentProfilesKey = ['agent-profiles'] as const;
+export const changeHistoryKey = ['change-history'] as const;
+/** The groups the change history is seen through. */
+export const changeGroupsKey = ['change-groups'] as const;
 export const agentProfilesFor = (root: string) => [...agentProfilesKey, root] as const;
 
 const viewPath = (id: string) => `task/view?task=${encodeURIComponent(id)}`;

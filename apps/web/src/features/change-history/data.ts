@@ -1,10 +1,14 @@
 import {
   CHANGE_HISTORY_SCOPE_KEYS,
+  changeGroupsSchema,
   historyDetailSchema,
+  historyFilesSchema,
   historyListSchema,
   historyRestorePlanSchema,
   historyRestoreResultSchema,
   historySummarySchema,
+  type ChangeGroup,
+  type ChangeGroupInput,
   type ChangeHistoryScope,
   type HistoryEntry,
   type HistoryList,
@@ -17,7 +21,7 @@ import { useMemo, useRef } from "react";
 import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
 import { useHeldHistoryMarks, useProjects, useWorkspaceInfo } from "@/data/queries";
-import { api } from "@/data/resources";
+import { api, changeGroupsKey, changeHistoryKey } from "@/data/resources";
 import { useKeptUp } from "@/data/turns";
 import { dayFilterBounds } from "./place";
 
@@ -28,6 +32,8 @@ export type { ChangeHistoryScope };
 
 export type ChangeHistoryQueryFilters = ChangeHistoryScope & {
   project?: string | null;
+  /** What one group shows. */
+  group?: number;
   q?: string;
   day?: string;
 };
@@ -46,16 +52,17 @@ export function useProjectNames(): ReadonlyMap<string, string> {
 
 export function changeHistoryListPath(
   filters: ChangeHistoryQueryFilters,
-  before?: number,
+  before?: string,
   nowMs?: number,
 ): string {
   const params = scopeParams(filters);
   if (filters.project) params.set("project", filters.project);
+  if (filters.group) params.set("group", String(filters.group));
   if (filters.q) params.set("q", filters.q);
   const { from, to } = dayFilterBounds(filters.day, nowMs);
   if (from !== undefined) params.set("from", String(from));
   if (to !== undefined) params.set("to", String(to));
-  if (before !== undefined) params.set("before", String(before));
+  if (before !== undefined) params.set("before", before);
   params.set("limit", String(CHANGE_HISTORY_PAGE_LIMIT));
   return `change-history?${params.toString()}`;
 }
@@ -69,17 +76,21 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version
   const root = useWorkspaceInfo((info) => info.root);
   const query = useInfiniteQuery({
     queryKey: [
-      "change-history",
+      ...changeHistoryKey,
       root,
       filters.project ?? null,
+      filters.group ?? null,
       ...CHANGE_HISTORY_SCOPE_KEYS.map((key) => filters[key] ?? null),
       filters.q ?? "",
       filters.day ?? null,
     ] as const,
     enabled: Boolean(root),
-    initialPageParam: undefined as number | undefined,
+    initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage: HistoryList) => lastPage.nextBefore ?? undefined,
     staleTime: 0,
+    // Being read again draws nothing by itself; a list that keeps up with a version waits for that read to end.
+    notifyOnChangeProps: ["data", "error", "isError", "isPending", "hasNextPage", "isFetchingNextPage", "isFetchNextPageError",
+      ...(version === undefined ? [] : ["isFetching" as const])],
     queryFn: async ({ pageParam, signal }): Promise<HistoryList & { of?: string }> =>
       ({ ...await api.request(changeHistoryListPath(filters, pageParam), historyListSchema, signal), of: version }),
   });
@@ -107,7 +118,7 @@ export function changeHistorySummaryRead(root: string, scope: ChangeHistoryScope
   // The lines are counted by the calendar the list is drawn with.
   params.set("timeZone", Intl.DateTimeFormat().resolvedOptions().timeZone);
   const path = `change-history/summary?${params}`;
-  return { path, queryKey: ["change-history", root, "summary", path] as const };
+  return { path, queryKey: [...changeHistoryKey, root, "summary", path] as const };
 }
 
 /**
@@ -142,18 +153,73 @@ export function useTaskChangeSummary(task: string, enabled = true) {
 }
 
 /**
- * Reads the diff, affected projects, live version, and Git reference for one expanded timeline row. A row that moves
- * on to another of its task's references keeps what it shows until that one is read.
+ * Reads the diff, affected projects, live version, and Git reference of each entry an expanded timeline row shows, in
+ * the order asked and as one read: they arrive, fail and are read again together. What is shown stands while the row
+ * moves on to other entries.
  */
-export function useChangeHistoryDetail(seq: number | null, enabled: boolean) {
+export function useChangeHistoryDetails(seqs: readonly number[]) {
   const root = useWorkspaceInfo((info) => info.root);
   return useQuery({
-    queryKey: ["change-history-detail", root, seq] as const,
-    enabled: Boolean(root) && enabled && seq !== null,
+    queryKey: ["change-history-detail", root, seqs] as const,
+    enabled: Boolean(root),
     staleTime: 0,
     gcTime: 0,
     placeholderData: keepPreviousData,
-    queryFn: ({ signal }) => api.request(`change-history/${seq}`, historyDetailSchema, signal),
+    queryFn: ({ signal }) => Promise.all(seqs.map((seq) => api.request(`change-history/${seq}`, historyDetailSchema, signal))),
+  });
+}
+
+/** The files of an opened row; in a group, those the group shows. What is shown stands while newer text is read. */
+export function useChangeFiles(seq: number, group: number | undefined) {
+  const root = useWorkspaceInfo((info) => info.root);
+  return useQuery({
+    queryKey: [...changeHistoryKey, root, "files", seq, group ?? null] as const,
+    enabled: Boolean(root),
+    staleTime: 0,
+    gcTime: 0,
+    queryFn: ({ signal }) =>
+      api.request(`change-history/${seq}/files${group === undefined ? "" : `?group=${group}`}`, historyFilesSchema, signal),
+  });
+}
+
+const groupsKey = (root: string) => [...changeGroupsKey, root] as const;
+const NO_GROUPS: ChangeGroup[] = [];
+
+/** The groups the change history can be seen through; undefined until they are read. */
+export function useChangeGroups(): ChangeGroup[] | undefined {
+  const root = useWorkspaceInfo((info) => info.root);
+  const { data, isError } = useQuery({
+    queryKey: groupsKey(root),
+    enabled: Boolean(root),
+    staleTime: Infinity,
+    queryFn: ({ signal }) => api.request("change-groups", changeGroupsSchema, signal),
+  });
+  return data?.groups ?? (isError ? NO_GROUPS : undefined);
+}
+
+type GroupChange =
+  | { create: ChangeGroupInput }
+  | { id: number; input: ChangeGroupInput }
+  | { remove: number }
+  | { seen: number; at: number };
+
+/** One change to the groups; the answer holds the groups as it left them. `quiet`: a failure is nothing the reader asked for. */
+export function useChangeGroupEdit(quiet = false) {
+  const client = useQueryClient();
+  return useMutation({
+    // One after another, as a list of paths is sent whole.
+    scope: { id: "change-groups" },
+    meta: quiet ? { errorToast: false } : undefined,
+    mutationFn: async (change: GroupChange) => {
+      const basis = workspaceWriteBasis(), opId = crypto.randomUUID();
+      const [path, body] = "create" in change ? ["change-groups", change.create] as const
+        : "input" in change ? [`change-groups/${change.id}`, change.input] as const
+        : "remove" in change ? [`change-groups/${change.remove}/delete`, {}] as const
+        : [`change-groups/${change.seen}/seen`, { at: change.at }] as const;
+      const answer = await api.request(path, changeGroupsSchema, undefined, body, opId, basis);
+      client.setQueryData(groupsKey(basis.root), answer);
+      return answer.groups;
+    },
   });
 }
 
@@ -233,7 +299,7 @@ export function useRestoreApply() {
     },
     onSuccess: () => {
       for (const prefix of [
-        "change-history",
+        ...changeHistoryKey,
         "change-history-detail",
         "automations",
         "automation",

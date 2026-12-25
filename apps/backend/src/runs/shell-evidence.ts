@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { basename, resolve } from 'node:path';
+import { basename, join, resolve, sep } from 'node:path';
 import type { StepHead } from '@alpacawork/contract/run';
 import { platform } from '@alpacawork/core';
 import { shellScript } from '../agents/adapters/activity.js';
 import { object } from '../agents/adapters/output.js';
 import type { ActivityEvent, StepCall } from './activity-events.js';
-import { simpleInvocations } from './shell-command.js';
+import { redirectedInvocations, simpleInvocations } from './shell-command.js';
 
 export const evidenceDigest = (input: string | Buffer) => createHash('sha256').update(input).digest('hex');
 
@@ -173,4 +173,49 @@ export function shellProduction(script: string): Set<ShellProduction> {
     }
   }
   return matches;
+}
+
+/** Commands that write to every file they name, and those that write only to the last one. */
+const writesOperands = new Set(['rm', 'rmdir', 'mv', 'tee', 'touch', 'truncate', 'mkdir', 'unlink', 'patch']);
+const writesLast = new Set(['cp', 'rsync', 'ln', 'install']);
+const TARGETS_KEPT = 50;
+
+/**
+ * The files and folders a script says it writes to, as absolute paths. Left out are a path only the shell can work out,
+ * and the working folder itself or one above it: a file moved or copied there does not account for all that lies in it.
+ */
+export function shellTargets(cwd: string, shell: { script: string | null; cwd: string | null }): string[] {
+  let dir = shell.cwd ? resolve(cwd, shell.cwd) : cwd;
+  const targets = new Set<string>();
+  const add = (path: string | null | undefined) => {
+    if (!path || path.startsWith('/dev/') || targets.size >= TARGETS_KEPT) return;
+    const target = path.startsWith('~/') ? join(platform.user.home(), path.slice(2)) : resolve(dir, path);
+    if (![cwd, dir].some(at => at === target || at.startsWith(target.endsWith(sep) ? target : target + sep))) targets.add(target);
+  };
+  for (const { words, writes } of redirectedInvocations(shell.script)) {
+    writes.forEach(add);
+    const [program, ...args] = invocation(words);
+    if (program === 'cd') {
+      if (!args[0] || args[0].startsWith('-')) break;
+      dir = args[0].startsWith('~/') ? join(platform.user.home(), args[0].slice(2)) : resolve(dir, args[0]);
+      continue;
+    }
+    if (program === 'git') {
+      const option = commandDirectoryOption(args);
+      if (!['mv', 'rm'].includes(option.args[0] ?? '')) continue;
+      const base = dir;
+      if (option.dir) dir = resolve(dir, option.dir);
+      option.args.slice(1).filter(arg => arg !== null && !arg.startsWith('-')).forEach(add);
+      dir = base;
+      continue;
+    }
+    const operands = args.filter(arg => arg !== null && !arg.startsWith('-'));
+    if (writesOperands.has(program) || program === 'sed' && args.some(arg => /^(?:-[a-zA-Z]*i|--in-place)/.test(arg ?? ''))) operands.forEach(add);
+    else if (writesLast.has(program)) {
+      const folder = args.findIndex(arg => arg === '-t' || arg === '--target-directory');
+      // The last word decides where it writes, so one that is not known leaves it out.
+      if (folder >= 0) add(args[folder + 1]); else if (args.at(-1) !== null) add(operands.at(-1));
+    }
+  }
+  return [...targets];
 }

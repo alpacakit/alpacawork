@@ -1,6 +1,6 @@
 import type { Caller } from '@alpacawork/contract/command-access';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
-import { changeReasonInputSchema, changeReasonSchema, policyKey, type ChangeHistoryKind, type HistoryEntry, type HistoryReason } from '@alpacawork/contract';
+import { changeReasonInputSchema, changeReasonSchema, gitTargetKey, policyKey, type ChangeHistoryKind, type HistoryEntry, type HistoryReason } from '@alpacawork/contract';
 import type { AutomationEditApproval } from '@alpacawork/contract/automation-program';
 import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { commitTitle, pullRequestReference } from '../git-references.js';
@@ -151,6 +151,8 @@ type EntryInput = {
   beforePolicyVersionId?: number | null;
   afterPolicyVersionId?: number;
   gitSource?: GitSource;
+  /** The work copy a commit, or what is not committed yet, was found in. */
+  workCopy?: string;
   reasonId?: number | null;
   beforeModelVersionId?: number | null;
   afterModelVersionId?: number;
@@ -164,15 +166,15 @@ function taskOfActor(db: DatabaseSync, actor: unknown): string | null {
   return placementId === undefined ? null : String(db.prepare('SELECT task_id FROM placements WHERE id=?').get(placementId)!.task_id);
 }
 
-function insertHistoryEntry(db: DatabaseSync, input: EntryInput): number {
+export function insertHistoryEntry(db: DatabaseSync, input: EntryInput): number {
   const git = input.gitSource;
   const [run, branch, deliverableVersion, part] = !git ? [null, null, null, null]
     : 'runId' in git ? [git.runId, git.branch, null, null] : [null, null, git.deliverableVersionId, git.part];
   const result = db.prepare(`INSERT INTO change_history(at,kind,target_id,project,title,action,actor,task,minor,
     before_check_seq,after_check_seq,before_version_id,after_version_id,before_policy_version_id,after_policy_version_id,reason_id,
     before_model_version_id,after_model_version_id,before_approval_version_id,after_approval_version_id,
-    deliverable_version_id,deliverable_part,run_id,git_branch)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    deliverable_version_id,deliverable_part,run_id,git_branch,work_copy)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
     Math.trunc(input.at), input.kind, input.targetId, input.project, input.title, input.action,
     normalizeHistoryActor(input.actor), input.task ?? taskOfActor(db, input.actor),
     input.minor ? 1 : 0, input.beforeCheckSeq ?? null, input.afterCheckSeq ?? null,
@@ -181,7 +183,7 @@ function insertHistoryEntry(db: DatabaseSync, input: EntryInput): number {
     input.reasonId ?? null,
     input.beforeModelVersionId ?? null, input.afterModelVersionId ?? null,
     input.beforeApprovalVersionId ?? null, input.afterApprovalVersionId ?? null,
-    deliverableVersion, part, run, branch);
+    deliverableVersion, part, run, branch, input.workCopy ?? null);
   return Number(result.lastInsertRowid);
 }
 
@@ -327,7 +329,8 @@ export function recordModelRuleHistory(db: DatabaseSync, input: {
 /**
  * Records a commit or pull request that a Run made or a deliverable version added. `ref` is what the source
  * recorded: the pull request's address, or the commit's SHA, which a Run may know only in short. The rest is read from
- * the source. A Run's occurrence is recorded once.
+ * the source. A Run's occurrence is recorded once, and a commit its work copy already told of (file-changes.ts) becomes
+ * the Run's; one that was amended since is not recorded again.
  */
 export function recordGitReference(db: DatabaseSync, input: {
   at: number;
@@ -340,8 +343,20 @@ export function recordGitReference(db: DatabaseSync, input: {
   source: GitSource;
 }): void {
   const { source, action, ref } = input;
-  if ('runId' in source && db.prepare('SELECT 1 FROM change_history WHERE run_id=? AND action=? AND target_id=?')
-    .get(source.runId, action, ref)) return;
+  if ('runId' in source) {
+    if (db.prepare('SELECT 1 FROM change_history WHERE run_id=? AND action=? AND target_id=?').get(source.runId, action, ref)) return;
+    if (action === 'committed') {
+      const key = gitTargetKey(ref);
+      if (db.prepare('SELECT 1 FROM git_refs WHERE ref=? AND replaced_by IS NOT NULL').get(key)) return;
+      const found = db.prepare(`SELECT seq,run_id FROM change_history WHERE kind='git' AND action='committed' AND substr(target_id,1,7)=?
+        AND (run_id=? OR run_id IS NULL)`).get(key, source.runId);
+      if (found) {
+        if (found.run_id === null) db.prepare('UPDATE change_history SET run_id=?,git_branch=?,actor=?,task=?,project=? WHERE seq=?')
+          .run(source.runId, source.branch, normalizeHistoryActor(input.actor), input.task, input.project, found.seq!);
+        return;
+      }
+    }
+  }
   insertHistoryEntry(db, {
     at: input.at, kind: 'git', targetId: ref, project: input.project,
     title: input.type === 'commit' ? commitTitle(ref) : pullRequestReference(ref).title,

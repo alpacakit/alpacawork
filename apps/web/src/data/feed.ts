@@ -3,14 +3,14 @@ import { useEffect, useState } from "react";
 import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
 import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, projectedIndexSchema, indexPatchSchema, type ProjectedIndexDTO } from "@alpacawork/contract/control";
-import { MODEL_LISTS_CHANGED_EVENT, MODEL_LIST_UPDATES_HEADER, DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, pushPayloadSchema } from "@alpacawork/contract";
+import { CHANGES_EVENT, MODEL_LISTS_CHANGED_EVENT, MODEL_LIST_UPDATES_HEADER, DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, pushPayloadSchema } from "@alpacawork/contract";
 import { desktopShell } from "@/lib/desktop-shell";
 import { recordFailure } from "@/lib/notify";
 import { i18n } from "@alpacawork/i18n";
 import { ApiError } from "./client";
 import { PROBLEM_RULE } from "@alpacawork/core/codes";
 import { problemSchema } from "@alpacawork/contract/problem";
-import { agentProfilesFor, agentProfilesKey, discardReadResources, indexKey, onReadEvent, readScopeEpoch, recoverReads, receivePatch, receiveStreamIndex, recheckShownReads, resources } from "./resources";
+import { agentProfilesFor, agentProfilesKey, changeGroupsKey, changeHistoryKey, discardReadResources, indexKey, onReadEvent, readScopeEpoch, recoverReads, receivePatch, receiveStreamIndex, recheckShownReads, resources } from "./resources";
 import { applyConnection, onBackInReach, useConnection } from "./connection";
 import { receiveServerFacts } from "../state/read-store";
 import { later } from "@/lib/later";
@@ -199,6 +199,9 @@ export function useWorkspace() {
           )
             throw new ApiError(() => i18n.t("workspace.invalidStream"), "invalid_response");
           setServerBuild(response.headers.get(WEB_BUILD_HEADER));
+          // What changed while nothing was listening was told to nobody.
+          void queryClient.invalidateQueries({ queryKey: changeGroupsKey });
+          void queryClient.invalidateQueries({ queryKey: changeHistoryKey });
         },
         onmessage(event) {
           if (controller.signal.aborted || retired || !onlineManager.isOnline()) return;
@@ -218,6 +221,10 @@ export function useWorkspace() {
               queryClient.setQueryData(agentProfilesFor(index.root), profiles);
               void queryClient.invalidateQueries({ queryKey: resources.serverSettings(index.root).queryKey, exact: true });
             }
+            return;
+          }
+          if (event.event === CHANGES_EVENT) {
+            void queryClient.invalidateQueries({ queryKey: event.data === "groups" ? changeGroupsKey : changeHistoryKey });
             return;
           }
           if (event.event !== "index" && event.event !== "patch") return;

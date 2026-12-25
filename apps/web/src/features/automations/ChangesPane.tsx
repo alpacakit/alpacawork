@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { Seg } from "@/components/ui/tabs";
 import { ChangeHistoryList } from "@/features/change-history/ChangeHistoryList";
 import { useChangeHistoryList, type ChangeHistoryScope } from "@/features/change-history/data";
+import { groupEntriesByDay } from "@/features/change-history/grouping";
 import { openChangeHistoryDetailTab } from "@/features/change-history/open";
 import { useAutomationChangeSummary, useAutomationChangeVersion } from "./data";
 
@@ -57,9 +58,11 @@ function Changes({ automation, scope, showTask, empty }: {
   automation: string; scope: ChangeHistoryScope; showTask?: boolean; empty: string;
 }) {
   const listQuery = useChangeHistoryList(scope, useAutomationChangeVersion(automation));
+  const { entries } = listQuery;
+  const dayGroups = useMemo(() => groupEntriesByDay(entries), [entries]);
   const [expanded, setExpanded] = useState<number | null>(null);
   // No task stands beside this window, so what a change points at opens in the change history.
-  return <ChangeHistoryList listQuery={listQuery} expandedSeq={expanded} onExpand={seq => setExpanded(seq ?? null)}
+  return <ChangeHistoryList listQuery={listQuery} dayGroups={dayGroups} expandedSeq={expanded} onExpand={seq => setExpanded(seq ?? null)}
     onOpenView={openChangeHistoryDetailTab} shownAutomation={automation}
     narrowed scoped showTask={showTask} empty={{ title: empty }} />;
 }
