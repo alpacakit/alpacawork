@@ -163,9 +163,9 @@ export function showingTab(layout: DeskLayout, task: TaskTabs, rightVisible: boo
 type DeskDestination = { from?: Slot; at?: Slot; rightVisible: boolean };
 
 /**
- * Where a tab opens, the same for every kind: what was pressed stays in view, at its size. Opening never splits a
- * column. A pane on screen that holds only opened items comes first, so History and Overview stay too; without one it
- * is the column beside. An open tab comes forward where it is, unless it is behind what was pressed.
+ * Where a tab opens, the same for every kind: what was pressed stays in view, and no column is split. A pane on screen
+ * that holds only opened items comes first, so History and Overview stay too; without one it is the column beside,
+ * which appears if it had nothing in it. An open tab comes forward where it is, unless it is behind what was pressed.
  */
 export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: DeskDestination): Slot {
   const { from, at, rightVisible } = options;
