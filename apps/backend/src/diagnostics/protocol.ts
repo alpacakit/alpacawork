@@ -1,5 +1,7 @@
 /** Local diagnostics contain measurements, never application data or resource URLs. */
 export const ENDPOINT = '/__dev-performance';
+/** The metric of the Server-Timing header an API answer carries. */
+export const SERVER_TIMING = 'app';
 export const INTERVAL_MS = 5_000;
 // A cold formal CLI can block its event loop ~12.4s before accepting HTTP. Keep
 // one in-flight send, but allow that measured startup wait plus a finite margin.
@@ -16,7 +18,7 @@ const SUPPORTED = ['reactCommits', 'reactRender', 'componentNames', 'longtask', 
 export const MAX_DETAIL_ENTRIES = 500;
 export const INPUT_KEYS = ['count', 'inputDelayMs', 'maxInputDelayMs', 'processingMs', 'presentationMs', 'durationMs', 'maxDurationMs', 'dropped'] as const;
 export const RENDER_KEYS = ['count', 'preRenderMs', 'renderMs', 'styleLayoutMs', 'dropped'] as const;
-export const RESOURCE_KEYS = ['count', 'durationMs', 'maxDurationMs', 'ttfbCount', 'ttfbMs', 'transferBytes', 'dropped'] as const;
+export const RESOURCE_KEYS = ['count', 'durationMs', 'maxDurationMs', 'ttfbCount', 'ttfbMs', 'serverMs', 'transferBytes', 'dropped'] as const;
 export const RESOURCE_CATEGORIES = ['api', 'asset', 'stream', 'other'] as const;
 export const DOM_KEYS = ['rows', 'reports', 'viewportWidth', 'viewportHeight'] as const;
 export const RETURN_TRIGGERS = ['visibility-visible', 'resume', 'pageshow-persisted'] as const;

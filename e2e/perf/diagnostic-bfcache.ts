@@ -32,7 +32,7 @@ try {
   const cdp = await page.context().newCDPSession(page); await cdp.send('Page.enable');
   cdp.on('Page.backForwardCacheNotUsed', event => record.cacheNotUsed.push(event));
   page.on('response', response => { if (new URL(response.url()).pathname === '/__dev-performance') record.posts.push({ status: response.status(), ms: performance.now() - began }); });
-  await page.goto(app.url + '?agent=1'); await page.getByText('Synthetic development project', { exact: true }).first().waitFor();
+  await page.goto(app.url); await page.getByText('Synthetic development project', { exact: true }).filter({ visible: true }).first().waitFor();
   await page.waitForResponse(response => new URL(response.url()).pathname === '/__dev-performance' && response.status() === 204);
   const identity = await page.evaluate(() => (window as any).__cacheIdentity);
   async function back(label: string) {
@@ -49,10 +49,8 @@ try {
   assert.notEqual(record.healthyRows[0].tab, record.healthyRows.at(-1).tab, 'restoration starts fresh observers/windows');
   rmSync(log); mkdirSync(log);
   await page.waitForResponse(response => new URL(response.url()).pathname === '/__dev-performance' && response.status() === 503);
-  await page.waitForFunction(() => !(window as any).__REACT_DEVTOOLS_GLOBAL_HOOK__?.onCommitFiberRoot);
-  const afterFault = record.posts.length;
-  await back('failed'); await page.waitForTimeout(6000);
-  assert.equal(record.posts.length, afterFault, 'real BFCache must preserve the first-failure stop');
+  await back('failed'); rmSync(log, { recursive: true });
+  await page.waitForResponse(response => new URL(response.url()).pathname === '/__dev-performance' && response.status() === 204);
   record.success = true;
 } finally {
   clearTimeout(deadline); await browser?.close(); await app.close(); away.closeAllConnections(); await new Promise<void>(done => away.close(() => done()));

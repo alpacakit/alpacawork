@@ -34,6 +34,7 @@ import { errorEntrySchema, problemReasonSchema } from './problem.js';
 import type { JsonValue } from './json-value.js';
 import { policyGetInput, policyListInput, policyListSchema, policySchema, policySetInput } from './policy.js';
 import { SCOPED_SETTING_KEYS, scopedSettingsGetInput, scopedSettingsResultSchema, scopedSettingsSetInput, settingsResultSchema } from './scoped-settings.js';
+import { hostMeasurementsInput, hostMeasurementsSchema } from './host-contract.js';
 import { SNIPPET_LIMITS, SNIPPET_MARK, SNIPPET_PLACEHOLDER, snippetDeleteInput, snippetGetInput, snippetListInput,
   snippetListResponseSchema, snippetSetInput, snippetsResponseSchema } from './snippets.js';
 import { RESOLUTION_REASONS, RETURN_OUTCOMES } from './return-outcomes.js';
@@ -133,6 +134,7 @@ const groups: Readonly<Record<string, string>> = {
   policy: 'The policy agents follow: the global one, and each project\'s own with --project',
   checklist: 'Checks to reuse in Tasks\' checklists: a project\'s own, and the global ones every project can use. A Task\'s own checklist and its OK and NG: task checklist',
   'checklist folder': 'Folders that sort the checks to reuse',
+  host: 'This machine and the performance of the open screens',
   snippet: 'Saved instructions the user calls in the input',
   settings: 'Display, notification, reply-language and run-limit settings; the ones a project can decide for itself take --project',
   'scoped-settings': 'The settings a project can decide for itself',
@@ -1121,6 +1123,13 @@ const definitions = {
   'task/checklist/test': command('write', 'Run a test locally and record its result', checklistTestInput,
     [checklistTask, checkItem, checkCause, text('note', 'What you found or what fails, then the evidence'),
       ...[...checkPin, checkExitCode, json('trial', 'Captured test execution')].map(option => ({ ...option, apiOnly: true as const }))], { output: checklistReadResultSchema, cliHelp: '\nPass the command and its arguments after --.' }),
+  'host/measurements': command('read', 'Read what this machine and the open screens recorded in a stretch of time', hostMeasurementsInput, [
+    text('from', 'Start, ISO with an offset (e.g. 2026-11-24T09:00:00Z)'), text('to', 'End, up to 2 hours after --from'),
+  ], { output: hostMeasurementsSchema, help: help(
+    'minutes: this machine\'s CPU use and free memory in percent, one row per minute, kept 7 days; the minute under way is not included.',
+    'screen.samples: about one row per 5 seconds an alpacawork screen was in use (frames, long tasks, input delay, API waits, kinds of operation), without titles or text. ' +
+      'Only a diagnostic release records them (screen.sampling), and about 2 MB are kept: screen.oldestAt is the oldest row left. ' +
+      'An hour can hold about 1 MB, so save the answer to a file.') }),
   'snippet/list': command('read', 'Read the snippet list, or search snippets with a matching excerpt', snippetListInput, [
     text('text', 'Case-insensitive substring in key, text or category; full- and half-width characters match'),
   ], { output: snippetListResponseSchema, help: help(

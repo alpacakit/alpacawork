@@ -1,10 +1,20 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { join } from 'node:path';
-import { ENDPOINT, MAX_REQUEST_BYTES, readSample } from './protocol.ts';
+import { screenSamplesDirectory } from '../host/screen-samples.ts';
+import { ENDPOINT, MAX_REQUEST_BYTES, SERVER_TIMING, readSample } from './protocol.ts';
 import { performanceWriter } from './writer.ts';
 
 export function createWorkspacePerformanceReceiver(root: string, buildId: string) {
-  return createPerformanceReceiver(join(root, '.alpacawork/diagnostics/performance'), buildId, console.warn);
+  return createPerformanceReceiver(screenSamplesDirectory(root), buildId, console.warn);
+}
+
+/** The time an API answer took here, for the page's own measurement of it; what is left of its wait is outside this handler. */
+function timeAnswer(req: IncomingMessage, res: ServerResponse) {
+  if (!req.url?.startsWith('/api/')) return;
+  const began = performance.now(), writeHead = res.writeHead;
+  res.writeHead = function (this: ServerResponse, ...head: unknown[]) {
+    res.setHeader('Server-Timing', `${SERVER_TIMING};dur=${(performance.now() - began).toFixed(1)}`);
+    return Reflect.apply(writeHead, res, head) as ServerResponse;
+  } as typeof writeHead;
 }
 
 /** Shared by the built server and Vite. The adapter supplies its validated exact origin. */
@@ -13,12 +23,13 @@ export function createPerformanceReceiver(directory: string, buildId: string, wa
   let active = 0, closed = false;
   const bodies = new Set<() => void>();
   return {
+    /** Takes a sample (true), or starts timing any other answer for the caller to give (false). */
     handle(req: IncomingMessage, res: ServerResponse, origin: string): boolean {
-      if (req.url?.split('?')[0] !== ENDPOINT) return false;
+      if (req.url?.split('?')[0] !== ENDPOINT) { timeAnswer(req, res); return false; }
       const reject = (status: number) => { res.writeHead(status, { Connection: 'close' }); res.end(); req.resume(); };
       if (req.method !== 'POST') { reject(405); return true; }
       if (!req.headers.origin || req.headers.origin !== origin) { reject(403); return true; }
-      if (closed || writer.failed) { reject(503); return true; }
+      if (closed) { reject(503); return true; }
       if (active >= 8) { reject(429); return true; }
       if (req.headers['content-type']?.split(';')[0] !== 'application/json') { reject(415); return true; }
       active++;
@@ -37,11 +48,13 @@ export function createPerformanceReceiver(directory: string, buildId: string, wa
         else chunks.push(chunk);
       };
       const end = () => {
-        let sample;
-        try { sample = readSample(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch { /* rejected below */ }
+        let input: { buildId?: unknown } | null = null;
+        try { input = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { /* rejected below */ }
         if (!release()) return;
+        // Before its shape: a page of another build may send another one, and only 409 tells it to stop.
+        if (typeof input?.buildId === 'string' && input.buildId !== buildId) { reject(409); return; }
+        const sample = readSample(input);
         if (!sample) { reject(400); return; }
-        if (sample.buildId !== buildId) { reject(409); return; }
         const saved = writer.write({ at: new Date().toISOString(), ...sample });
         if (!saved) { reject(429); return; }
         void saved.then(ok => { if (!res.destroyed) { res.writeHead(ok ? 204 : 503); res.end(); } });

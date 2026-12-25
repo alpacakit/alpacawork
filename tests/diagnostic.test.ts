@@ -2,16 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
 import { once } from 'node:events';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync, statSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createPerformanceReceiver } from '../apps/backend/src/diagnostics/receiver.ts';
+import { readScreenSamples, screenSampleFiles, screenSamplesDirectory } from '../apps/backend/src/host/screen-samples.ts';
 import { emptyLifecycle, emptyDetails, emptyMetrics, MAX_LOG_BYTES, MAX_REQUEST_BYTES, ENDPOINT, readSample, MAX_CONTEXT_EVENTS, MAX_DETAIL_ENTRIES, INPUT_KEYS, RENDER_KEYS, RESOURCE_KEYS, RESOURCE_CATEGORIES, LIFECYCLE_TIMES, RETURN_TRIGGERS, SCREENS, zeroes } from '../apps/backend/src/diagnostics/protocol.ts';
 import { releaseKind } from '@alpacawork/backend/test-dist/release/layout.js';
 
 const buildId = 'a'.repeat(40) + '-diagnostic';
 const sample = () => ({ buildId, tab: 'test', sinceMs: 5000,
-  details: { ...emptyDetails(), resources: Object.fromEntries(['api', 'asset', 'stream', 'other'].map(key => [key, { count: 0, durationMs: 0, maxDurationMs: 0, ttfbCount: 0, ttfbMs: 0, transferBytes: 0, dropped: 0 }])) }, lifecycle: emptyLifecycle(), context: { atStart: ['unknown'], atSample: ['list'], events: [], dropped: 0 }, metrics: { ...emptyMetrics(), componentRenders: null, reactRenderMs: null }, components: [],
+  details: { ...emptyDetails(), resources: Object.fromEntries(['api', 'asset', 'stream', 'other'].map(key => [key, { count: 0, durationMs: 0, maxDurationMs: 0, ttfbCount: 0, ttfbMs: 0, serverMs: 0, transferBytes: 0, dropped: 0 }])) }, lifecycle: emptyLifecycle(), context: { atStart: ['unknown'], atSample: ['list'], events: [], dropped: 0 }, metrics: { ...emptyMetrics(), componentRenders: null, reactRenderMs: null }, components: [],
   supported: { reactCommits: true, reactRender: false, componentNames: false, longtask: true, longFrame: false, resource: true, heap: false, eventTiming: false, renderPhases: false } });
 
 test('context boundary rejects unknown enums, invalid times, counts and oversized lists; strips arbitrary fields', () => {
@@ -86,6 +88,7 @@ test('receiver allowlist, identity, bounded rotation, permissions and isolated s
   const server = createServer((req, res) => {
     const origin = `http://${req.headers.host}`;
     if (receiver.handle(req, res, origin)) return;
+    if (req.url === '/api/slow') { setTimeout(() => res.writeHead(200, { 'Content-Type': 'text/plain' }).end(), 60); return; }
     res.end('normal API');
   }).listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -95,6 +98,7 @@ test('receiver allowlist, identity, bounded rotation, permissions and isolated s
   assert.equal((await send(sample(), null)).status, 403);
   assert.equal((await send(sample(), 'https://foreign.invalid')).status, 403);
   assert.equal((await send({ ...sample(), buildId: 'b'.repeat(40) + '-diagnostic' })).status, 409);
+  assert.equal((await send({ buildId: 'b'.repeat(40) + '-diagnostic', shapeOfAnotherBuild: true })).status, 409);
   assert.equal((await send({ ...sample(), extra: 'x'.repeat(MAX_REQUEST_BYTES) })).status, 413);
   assert.equal((await send({ ...sample(), metrics: { ...sample().metrics, reactRenderMs: 0 } })).status, 400);
   assert.equal((await send({ ...sample(), text: 'PRIVATE', metrics: { ...sample().metrics, secret: 'PRIVATE' } })).status, 204);
@@ -103,9 +107,56 @@ test('receiver allowlist, identity, bounded rotation, permissions and isolated s
   assert.equal(statSync(current).mode & 0o777, 0o600); assert.equal(statSync(directory).mode & 0o777, 0o700);
   writeFileSync(current, ' '.repeat(MAX_LOG_BYTES)); assert.equal((await send(sample())).status, 204);
   assert.equal(statSync(previous).size, MAX_LOG_BYTES); assert.ok(statSync(current).size < MAX_LOG_BYTES);
+  const answer = await fetch(origin + '/api/slow');
+  assert.equal(answer.headers.get('content-type'), 'text/plain');
+  assert.ok(Number(/^app;dur=([\d.]+)$/.exec(answer.headers.get('server-timing') ?? '')?.[1]) >= 50);
   rmSync(current); mkdirSync(current);
   assert.equal((await send(sample())).status, 503); assert.equal((await send(sample())).status, 503);
   assert.equal(warnings.length, 1); assert.equal(await (await fetch(origin + '/api')).text(), 'normal API');
+});
+
+test('recorded samples are read back by time across both files, with what is no longer kept or readable told', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'alpacawork-diagnostic-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const minute = (n: number) => Date.UTC(2026, 0, 1, 9, n), line = (n: number) => JSON.stringify({ at: new Date(minute(n)).toISOString(), n }) + '\n';
+  const read = async (from: number, to: number) => {
+    const { samples, ...rest } = await readScreenSamples(root, minute(from), minute(to));
+    return { ...rest, minutes: samples.map(sample => sample.n) };
+  };
+  assert.deepEqual(await read(0, 9), { oldestAt: null, unreadableLines: 0, minutes: [] });
+  const files = screenSampleFiles(screenSamplesDirectory(root));
+  mkdirSync(screenSamplesDirectory(root), { recursive: true });
+  writeFileSync(files.previous, line(1) + line(2) + line(3));
+  writeFileSync(files.current, line(4) + '{"at":"2026-01-01T09:0\n' + line(5));
+  assert.deepEqual(await read(2, 4), { oldestAt: new Date(minute(1)).toISOString(), unreadableLines: 1, minutes: [2, 3, 4] });
+});
+
+test('the skill prints a recorded sample with the time of its operation', t => {
+  const root = mkdtempSync(join(tmpdir(), 'alpacawork-diagnostic-')), file = join(root, 'measurements.json');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const recorded = readSample({ ...sample(), metrics: { ...sample().metrics, visibleMs: 5000 },
+    context: { atStart: ['list'], atSample: ['detail'], events: [{ atMs: 3000, kind: 'intent-task-open', screen: ['list'] }], dropped: 0 } });
+  assert.ok(recorded);
+  writeFileSync(file, JSON.stringify({ from: '2026-01-01T09:00:00Z', to: '2026-01-01T09:01:00Z', minutes: null,
+    screen: { sampling: true, oldestAt: null, unreadableLines: 0, samples: [{ at: '2026-01-01T09:00:10.000Z', ...recorded }] } }));
+  const { stdout, stderr } = spawnSync(process.execPath, ['skills/what-just-happened/scripts/timeline.mjs', file], { encoding: 'utf8' });
+  assert.match(stdout, /09:00:10 +test +0 +detail +task-open@08\.0 /, stderr);
+});
+
+test('stills that did not arrive are not told as saved, and none stay on the Mac', t => {
+  const root = mkdtempSync(join(tmpdir(), 'alpacawork-diagnostic-')), folder = join(root, 'stills'), calls = join(root, 'calls');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const fake = (name: string, body: string) => writeFileSync(join(root, name), `#!/bin/sh\necho "${name} $*" >> '${calls}'\n${body}\n`, { mode: 0o755 });
+  fake('ssh', `case "$*" in *mktemp*) echo /tmp/what-just-happened.abc;; *frames*) echo '{"frames":[{"path":"/tmp/what-just-happened.abc/1.jpg","at":{"ms":1,"iso":"1970-01-01T00:00:00.001Z"}}]}';; esac`);
+  const take = () => spawnSync(process.execPath, ['skills/what-just-happened/scripts/stills.mjs', folder, '--every', '5s'],
+    { encoding: 'utf8', env: { ...process.env, PATH: `${root}:${process.env.PATH}` } });
+  fake('scp', 'exit 1');
+  const lost = take();
+  assert.equal(lost.status, 1); assert.equal(lost.stdout, ''); assert.deepEqual(readdirSync(folder), []);
+  assert.match(readFileSync(calls, 'utf8').trim().split('\n').at(-1)!, /^ssh .*rm -r \/tmp\/what-just-happened\.abc/);
+  fake('scp', 'exit 0');
+  assert.equal(take().status, 0);
+  assert.equal(JSON.parse(readFileSync(join(folder, 'frames.json'), 'utf8')).frames[0].path, join(folder, '1.jpg'));
 });
 
 test('incomplete bodies have a deadline and finite admission', async t => {
@@ -132,7 +183,7 @@ test('fresh ordinary build excludes diagnostic executable modules and browser co
   for (const folder of ['apps/backend/dist/diagnostics']) assert.throws(() => statSync(new URL('../' + folder, import.meta.url)));
   const output = new URL('../apps/backend/dist/', import.meta.url);
   for (const file of readdirSync(output, { recursive: true }).map(String).filter(file => file.endsWith('.js')))
-    assert.doesNotMatch(readFileSync(new URL(file, output), 'utf8'), /\/__dev-performance|log write failed; recording stopped/, file);
+    assert.doesNotMatch(readFileSync(new URL(file, output), 'utf8'), /\/__dev-performance|log write failed; samples are lost/, file);
 });
 
 test('writer admits at most eight pending saves and preserves serial order', async t => {

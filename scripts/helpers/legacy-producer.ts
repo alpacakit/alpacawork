@@ -18,7 +18,7 @@ export async function buildHistoricalRelease(options: {
     });
   }
   try {
-    const archive = spawnSync('git', ['-C', repo, 'archive', options.producerRef], { maxBuffer: 64 * 1024 * 1024 });
+    const archive = spawnSync('git', ['-C', repo, 'archive', options.producerRef], { maxBuffer: 512 * 1024 * 1024 });
     if (archive.status !== 0 || archive.error) throw new Error(`Historical archive failed: ${archive.error?.message ?? archive.stderr}`);
     const unpack = spawnSync('tar', ['-x', '-C', work], { input: archive.stdout });
     if (unpack.status !== 0 || unpack.error) throw new Error(`Historical extract failed: ${unpack.error?.message ?? unpack.stderr}`);
