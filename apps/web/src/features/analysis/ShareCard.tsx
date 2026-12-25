@@ -36,7 +36,7 @@ const isChoice = (value: unknown): CardChoice | null => {
 const cardChoice = deviceValue("alpacawork.shareCard", jsonCodec(isChoice), CARD_DEFAULT);
 
 /** What the card's colours are read from: each theme's tokens (tokens.css) on a part of the page that takes that theme. */
-const PROBE = ["bg-bg", "text-ink", "text-muted", "bg-line", "bg-grass-0", "bg-grass-1", "bg-grass-2", "bg-grass-3", "bg-done"] as const;
+const PROBE = ["bg-bg", "text-ink", "text-muted", "bg-line", "bg-grass-0", "bg-grass-1", "bg-grass-2", "bg-grass-3", "bg-grass-4"] as const;
 function readPalette(box: HTMLElement): CardPalette {
   const read = (name: typeof PROBE[number], ground?: string) => {
     const style = getComputedStyle(box.querySelector(`[data-token="${name}"]`)!);

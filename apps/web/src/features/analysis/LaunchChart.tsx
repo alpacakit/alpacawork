@@ -20,12 +20,12 @@ export function LaunchChart({ operations, open, openList }: Pick<AnalysisDetailP
   const select = (facet?: string) => ({ source: "launches", tab: "launches", facet }) as const;
   const failed = { source: "runFailures", tab: "runs" } as const;
   const launchSeries: Record<LaunchMeasure, ChartSeries[]> = {
-    launches: ANALYSIS_LAUNCH_STATES.map((facet, at) => ({ name: metric(facet), color: [colors.good, colors.stopped, colors.first][at]!,
+    launches: ANALYSIS_LAUNCH_STATES.map((facet, at) => ({ name: metric(facet), color: [colors.total, colors.unknown, colors.part1][at]!,
       total: usage[facet], values: daily.map(point => point.usage[facet]), selection: select(facet) })),
     failed: [{ name: metric("failed"), color: colors.change, total: failures.failed, values: daily.map(point => point.failures.failed), selection: failed }],
-    tokens: [{ name: metric("tokens"), color: colors.first, total: usage.tokens, values: daily.map(point => point.usage.tokens), selection: select() }],
+    tokens: [{ name: metric("tokens"), color: colors.total, total: usage.tokens, values: daily.map(point => point.usage.tokens), selection: select() }],
   };
-  return <MetricTrend name="launches" head={head} daily={daily} series={launchSeries[measure]} kind={measure === "tokens" ? "tokens" : "plain"}
+  return <MetricTrend name="launches" head={head} daily={daily} series={launchSeries[measure]} kind={measure === "tokens" ? "tokens" : "times"}
     selection={measure === "failed" ? failed : select()} open={open}
     info={<Meanings of={["wastedStopped", ...measure === "failed" ? ["measured"] : []].map(key => ({ key, name: metric(key) }))} />}
     headline={<Seg label={t("overview.row.launches")} value={measure} onChange={setMeasure}

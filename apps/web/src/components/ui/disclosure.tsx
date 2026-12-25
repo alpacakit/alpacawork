@@ -409,13 +409,15 @@ export function Disclosure({ summary, count, open, onOpenChange, eager, swap, ro
 
 type DataAttributes = { [name: `data-${string}`]: string | number | boolean | undefined };
 
+/** How a row or a word that is pressed answers: a ground under the pointer, a deeper one while pressed. */
+export const PRESS = "transition-[background-color,color] duration-(--motion-fast) ease-out hover:bg-hover active:bg-press active:transition-none";
+
 /**
  * The look of the line that shows the rest of a list ("n more", "earlier …"), wherever it stands: a row's height (a
  * finger's on a phone), small soft words on the line of the words around it, its ground reaching --hang past them, and
  * the mark at the far end. Where rows are inset from their box, the line stands in the same inset.
  */
-export const MORE_LINE = "hang touch-target-y flex-none gap-1 min-h-8 narrow:min-h-11 py-1 text-xs text-soft "
-  + "transition-[background-color,color] duration-(--motion-fast) ease-out hover:bg-hover active:bg-press active:transition-none";
+export const MORE_LINE = "hang touch-target-y flex-none gap-1 min-h-8 narrow:min-h-11 py-1 text-xs text-soft " + PRESS;
 
 /** The line that shows the rest of a list's rows, or the rows folded under their own name (`ground`, a faint one). */
 export function MoreLine({ label, count, open, fresh, ground, ...button }: { label: string; count?: ReactNode; open: boolean; fresh?: boolean; ground?: boolean }

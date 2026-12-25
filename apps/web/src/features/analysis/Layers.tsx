@@ -9,7 +9,7 @@ import { useTasksBreakdown, useUnitList, useUsageBreakdown } from "./data";
 import { PageTail } from "./DetailRows";
 import { instant, spanLabel } from "./format";
 import { listCount, listHeading, listMeasure, showsDays, waitingListTime } from "./lists";
-import { ReadPart, rowName, Square } from "./parts";
+import { MarkRoom, OpenMark, PRESS_ROW, ReadPart, rowName, Square } from "./parts";
 import type { ListRow } from "./contract";
 import type { AnalysisPlace, ListPlace, Span } from "./place";
 
@@ -70,18 +70,18 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
         {/* A heading that wraps (a narrow window, a long language) makes the line taller, never runs into the first row. */}
         <div className={cn(line, "min-h-7 items-end border-b border-line pb-1.5 text-xs text-soft")}>
           <span>{t("list.task")}</span><span className="@max-[36rem]/list:hidden" />{!noDays && <span className="text-end [word-break:auto-phrase] @max-[36rem]/list:text-start">{t("list.day")}{!measure && "\u00a0▼"}</span>}
-          <span className="text-end whitespace-nowrap">{measure?.column ?? t("list.outcome")}{measure && " ▼"}</span>
+          <span className="text-end whitespace-nowrap">{measure?.column ?? t("list.outcome")}{measure && " ▼"}<MarkRoom /></span>
         </div>
         <ul className={line}>{rows.map(row => <li key={row.id} className={cn(line, "border-b border-line")}>
           <button type="button" data-unit-row={row.id}
             onClick={event => useViewStore.getState().openTask(row.id, { reader: true, returnTo: event.currentTarget })}
-            className={cn(line, "hang min-h-(--control) items-center rounded-control text-start text-base hover:bg-hover @max-[36rem]/list:py-1.5 @max-[36rem]/list:text-sm")}>
+            className={cn(line, PRESS_ROW, "min-h-(--control) items-center text-base @max-[36rem]/list:py-1.5 @max-[36rem]/list:text-sm")}>
             <span className="text-muted">{row.id}</span>
             <span dir="auto" className="truncate @max-[36rem]/list:order-first @max-[36rem]/list:col-span-full @max-[36rem]/list:text-base">{row.title}</span>
             {!noDays && <span className="text-end text-soft @max-[36rem]/list:text-start">{dayOf(row) ?? ""}</span>}
-            <span className="text-end font-semibold whitespace-nowrap">
+            <span className="inline-flex items-baseline justify-end gap-0.5 text-end font-semibold whitespace-nowrap">
               {measure && row.value !== null ? measure.write(row.value)
-                : <span className="inline-flex items-center font-normal text-muted">{row.outcome && <Square className={OUTCOME[row.outcome]} />}{outcomeWord(row, t)}</span>}
+                : <span className="inline-flex items-center font-normal text-muted">{row.outcome && <Square className={OUTCOME[row.outcome]} />}{outcomeWord(row, t)}</span>}<OpenMark />
             </span>
           </button>
         </li>)}</ul>

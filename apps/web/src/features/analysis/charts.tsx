@@ -39,13 +39,14 @@ export function grassLevels(counts: number[]): (count: number) => number {
   const quarters = [0.25, 0.5, 0.75].map(q => some[Math.floor(q * (some.length - 1))] ?? 0);
   return count => count ? 1 + quarters.filter(q => count > q).length : 0;
 }
-const LEVEL = ["bg-grass-0", "bg-grass-1", "bg-grass-2", "bg-grass-3", "bg-done"];
+const LEVEL = ["bg-grass-0", "bg-grass-1", "bg-grass-2", "bg-grass-3", "bg-grass-4"];
 
 /** The calendar of finished tasks: a cell a day, a column a week from Monday, deeper with more finished. */
 export const Grass = memo(function Grass({ from, counts, firstDay, today, span }: { from: string; counts: number[]; firstDay: string | null; today: string; span: Days }) {
   const { t } = useTranslation("analysis");
   const level = useMemo(() => grassLevels(counts), [counts]);
-  const one = span.from === span.to;
+  // The chosen days are ringed, unless they are all the days there are.
+  const marked = span.from > (firstDay && firstDay > from ? firstDay : from);
   const weeks = useMemo(() => {
     const list: string[][] = [];
     // Whole weeks: the days after today close the last one, drawn as the days before the record are.
@@ -75,7 +76,7 @@ export const Grass = memo(function Grass({ from, counts, firstDay, today, span }
           // A day says its count when pointed at, or pressed under a finger; the span is chosen from the period's switch.
           return <span key={day} data-tip-tap=""
             className={cn(cell, LEVEL[level(count)], "hover:outline-[1.5px] hover:outline-ink hover:outline-offset-1 hover:outline-solid",
-              one && chosen && "ring-[1.5px] ring-ink ring-offset-[1.5px] ring-offset-bg")}
+              marked && chosen && "ring-1 ring-ink")}
             {...tip(t("tasks.grassTip", { day: dayWithWeekday(day), count }))} />;
         }),
       ])}
