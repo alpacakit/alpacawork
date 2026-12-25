@@ -2062,15 +2062,16 @@ const surroundingMotion = (root: HTMLElement) => {
 };
 /**
  * Puts what was drawn before its clock was known on the clock of a disclosure still waiting for its own, once that has
- * one. A disclosure in the list (a card folding as rows leave it) or one carrying it runs on through a redraw, while a
- * move the redraw makes anew would otherwise start a frame apart from it. Other glides inside the list (a row's words
- * changing its height) are none of these.
+ * one. A disclosure in the list, one the list stands in (a card folding as rows leave it) or one carrying it runs on
+ * through a redraw, while a move the redraw makes anew would otherwise start a frame apart from it. Other glides inside
+ * the list (a row's words changing its height) are none of these.
  */
 const followDisclosure = (root: HTMLElement, animations: readonly Animation[]) => {
   const followers = animations.filter(each => each.startTime === null);
   if (!followers.length) return;
   let leader = root.getAnimations?.({ subtree: true }).find(each => each.id === FOLD_CLIP_ID && each.startTime === null);
-  for (let at = root.parentElement; at && !leader; at = at.parentElement) leader = at.getAnimations?.().find(each => flowGlides.has(each) && each.startTime === null);
+  for (let at = root.parentElement; at && !leader; at = at.parentElement)
+    leader = at.getAnimations?.().find(each => (each.id === FOLD_CLIP_ID || flowGlides.has(each)) && each.startTime === null);
   // One ended meanwhile stays ended: a clock given to it would set it going again.
   void leader?.ready.then(() => { for (const each of followers) if (each.playState !== "idle") each.startTime = leader.startTime; }, () => {});
 };

@@ -868,7 +868,7 @@ test("a row leaving at the foot of a scrolled list moves the rows above from whe
   clampedThen.unmount();
 });
 
-test("a list carried by a flow glide goes on that clock and curve, also one already on its way", async () => {
+test("a list carried by a flow glide goes on that clock and curve, also one already on its way; one in a disclosure starts with it", async () => {
   const { at } = stubMotion();
   // Animations are read back from the element they run on, as a browser does; one not yet drawn has no start time.
   const running = new Map<Element, Animation[]>(), moves: [string, string, string, unknown, unknown][] = [];
@@ -906,4 +906,14 @@ test("a list carried by a flow glide goes on that clock and curve, also one alre
   later.rerender(page(["a", "c"]));
   expect(moves).toEqual([["c", "translateY(60px)", "none", 240, "linear"]]);
   expect(made.map(({ startTime }) => startTime)).toContain(6000);
+  // A card folding around the list still waits for its clock: the rows start on it once it has one, not a frame later.
+  cleanup(); running.clear(); at(8000);
+  const card = (rows: string[]) => <div id="clip"><List rows={rows} /></div>;
+  const folding = render(card(["a", "b", "c"]));
+  at(10000);
+  const fold = Object.assign(folding.container.querySelector("#clip")!.animate([{ opacity: 1 }], {}), { id: "fold-clip" });
+  made.splice(0);
+  folding.rerender(card(["a", "c"]));
+  await act(async () => { (fold as unknown as { drawn(time: number): void }).drawn(10016); });
+  expect(made.map(({ startTime }) => startTime)).toEqual([10016]);
 });
