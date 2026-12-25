@@ -11,6 +11,7 @@ import { Rate } from "./CompareParts";
 import { useChangeList, useChangeResult } from "./data";
 import { PageTail, TaskLink } from "./DetailRows";
 import { format, instant, waitDuration } from "./format";
+import { useKept } from "./kept";
 import { setFilters } from "./open";
 import { LinkButton, SectionSkeleton } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
@@ -36,7 +37,8 @@ export function ChangeLines({ changes, zone, sameSetting = false, open = false }
 function ChangeLine({ change, zone, named, initial }: { change: ChangeResult; zone: string; named: boolean; initial: boolean }) {
   const { t } = useTranslation("analysis");
   const title = useChangeTitle();
-  const [open, setOpen] = useState(initial);
+  // One come to by its own link stands open each time; the others are found as they were left.
+  const own = useState(true), kept = useKept(`change:${change.id}`, false), [open, setOpen] = initial ? own : kept;
   const id = useId(), reason = change.edits.filter(edit => edit.reason.status === "recorded").at(-1)?.reason;
   return <li className="border-t border-line first:border-t-0">
     <button type="button" data-change={change.id} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}

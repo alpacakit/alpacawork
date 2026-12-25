@@ -2,6 +2,7 @@ import { createPortal } from "react-dom";
 import { AnalysisLayerPane } from "@/features/analysis/AnalysisLayers";
 import { LazyAnalysisView } from "@/features/analysis/lazy";
 import { AnalysisLiveProvider, AnalysisReadVisibility } from "@/features/analysis/live";
+import { layerOn } from "@/features/analysis/place";
 import { useViewStore } from "@/state/view-store";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
 import { DeskWorkspace, deskColumnClass, useSurface, type useDeskShape } from "./DeskWorkspace";
@@ -21,7 +22,7 @@ export function AnalysisDesk({ placement, ...shape }: { placement: RightPlacemen
       words={{ checklist: undefined, deliverables, deliverableEntities }}
       paint={({ id, ref }) => {
         if (ref.kind === "analysis") return { body: <div className={deskColumnClass} ref={surface.place} /> };
-        if ("place" in ref) return { body: <AnalysisLayerPane key={id} place={ref.place} project={project} /> };
+        if ("place" in ref) return { body: analysis && <AnalysisLayerPane key={id} place={layerOn(analysis, ref.place)} project={project} /> };
         return { body: <DeskReaderTab key={id} tab={ref} /> };
       }}
     />

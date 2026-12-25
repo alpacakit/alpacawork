@@ -1,7 +1,6 @@
 import { changeState, settingKindSchema, type ChangeState, type SettingKind } from "@alpacawork/contract/change-results";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Disclosure } from "@/components/ui/disclosure";
 import { ChangeLines } from "./ChangeParts";
 import { FilterChip } from "./CompareFilters";
 import { Section } from "./CompareParts";
@@ -9,6 +8,7 @@ import { useChangeList, useChangeResult } from "./data";
 import type { AnalysisDetailProps, TabProps } from "./DetailFigures";
 import { PageTail } from "./DetailRows";
 import { format } from "./format";
+import { KeptDisclosure, useKept } from "./kept";
 import { Meanings, SectionSkeleton } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
 
@@ -18,7 +18,7 @@ type ChangePages = NonNullable<ReturnType<typeof useChangeList>["data"]>;
 /** What came of each change of the settings: the results before and after it. */
 export function ChangeTab({ project, span, filters }: TabProps) {
   const { t } = useTranslation("analysis");
-  const [kind, setKind] = useState<SettingKind>();
+  const [kind, setKind] = useKept<SettingKind | undefined>("kind", undefined);
   // Both states in one read: each read counts every change of the days to tell their states.
   const read = useChangeList(project, span, { kind, state: ["waiting", "compared"], limit: "10" });
   const set = useReadSet("changes", [read]);
@@ -60,8 +60,8 @@ function Arrived({ project, change }: { project: string | null; change: string }
 /** Changes folded under why they cannot be compared, read once they are unfolded. */
 function Fold({ state, count, ...list }: Place & { state: ChangeState; count: number; kind: SettingKind | undefined }) {
   const { t } = useTranslation("analysis");
-  return <Disclosure className="border-t border-line py-2" rowClassName="[--hang:0px] min-h-9 text-sm" bodyClassName="pt-1"
-    summary={t(`changes.state.${state}`)} count={format("tasks", count)}><Folded state={state} {...list} /></Disclosure>;
+  return <KeptDisclosure name={state} className="border-t border-line py-2" rowClassName="[--hang:0px] min-h-9 text-sm" bodyClassName="pt-1"
+    summary={t(`changes.state.${state}`)} count={format("tasks", count)}><Folded state={state} {...list} /></KeptDisclosure>;
 }
 function Folded({ project, span, kind, state }: Place & { state: ChangeState; kind: SettingKind | undefined }) {
   const read = useChangeList(project, span, { kind, state: [state], limit: "10" });

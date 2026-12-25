@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { InfiniteData } from "@tanstack/react-query";
 import { analysisTokenTotal, isAnalysisTallyBy } from "@alpacawork/contract/analysis";
@@ -9,6 +8,7 @@ import type { TasksBreakdownView, UsageBreakdownView } from "./contract";
 import { useTasksBreakdown, useUsageBreakdown } from "./data";
 import { PageTail } from "./DetailRows";
 import type { AnalysisDetailProps } from "./DetailFigures";
+import { useKept } from "./kept";
 import { InfoCard } from "./OverviewParts";
 import { decimalText, duration, format, share, type Kind } from "./format";
 import { DIMENSION_BYS, TASK_GROUPS, type DimensionBy, type ListSet, type ListValue } from "./place";
@@ -18,7 +18,7 @@ type TaskAxis = typeof TASK_GROUPS[number];
 
 export function DimensionDetails(props: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
-  const [subject, setSubject] = useState<"tasks" | "usage">("tasks");
+  const [subject, setSubject] = useKept<"tasks" | "usage">("dimensions", "tasks");
   return <div className="space-y-3">
     <div className="flex items-center gap-1.5"><Seg label={t("details.dimensions")} value={subject} onChange={setSubject}
       items={[["tasks", t("details.taskDimensions")], ["usage", t("details.usageDimensions")]]} />
@@ -29,7 +29,7 @@ export function DimensionDetails(props: AnalysisDetailProps) {
 
 function TaskDimensions({ project, span, openList }: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
-  const [axis, setAxis] = useState<TaskAxis>("project");
+  const [axis, setAxis] = useKept<TaskAxis>("taskAxis", "project");
   const read = useTasksBreakdown(project, span, "day", axis);
   const set = useReadSet("task-dimensions", [read]);
   const axisName = (key: TaskAxis) => t(key === "project" ? "details.project" : `usage.by.${key}`);
@@ -68,7 +68,7 @@ const tokenColumns = ["tokens", "output", "input", "cache"] as const;
 
 function UsageDimensions({ project, span, openList }: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
-  const [axis, setAxis] = useState<DimensionBy>("model");
+  const [axis, setAxis] = useKept<DimensionBy>("usageAxis", "model");
   const read = useUsageBreakdown(project, span, null, axis);
   const set = useReadSet("usage-dimensions", [read]);
   return <>

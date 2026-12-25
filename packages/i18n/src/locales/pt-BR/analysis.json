@@ -187,7 +187,7 @@
     "allEfforts": "Todos os esforços",
     "allModels": "Todos os modelos",
     "checkDetail": "Detalhes da verificação",
-    "clearDimension": "Limpar filtro",
+    "clearDimension": "Limpar filtros",
     "closeInfo": "Fechar explicação",
     "decision": {
       "adopted": "Adotado",
@@ -478,6 +478,7 @@
     "earlier": "Período anterior",
     "label": "Período",
     "later": "Próximo período",
+    "now": "Voltar para hoje",
     "today": "Hoje"
   },
   "previous": {
