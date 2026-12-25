@@ -186,6 +186,7 @@
       "secret": "文件包含机密信息，因此不显示也不保存内容"
     },
     "moreFiles_other": "另有 {{count}} 个文件",
+    "moreFilesUncounted": "等",
     "earlierTimes_other": "此前 {{count}} 次"
   },
   "diff": {

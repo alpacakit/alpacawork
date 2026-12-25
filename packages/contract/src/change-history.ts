@@ -88,7 +88,7 @@ export const historyEntrySchema = z.object({
   workCopy: z.string().nullable(),
   /** How many of its files the read is about; null where the row is not about files. */
   files: z.number().int().nonnegative().nullable(),
-  /** The names of the first of them; empty where the row is of one file. */
+  /** The names of the first of them; empty where the row is itself a file. */
   fileNames: z.array(z.string()),
   /** The start of why it was made, in a group's list; null elsewhere, and where none is recorded or may be read. */
   reason: z.object({ source: z.enum(['user', 'system']), text: z.string() }).nullable(),

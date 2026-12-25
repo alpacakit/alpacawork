@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { ApiError } from "../src/data/client";
 import {
   buildCodeDiff,
+  groupLineNote,
   resolveDiffValue,
   restoreItemEffect,
 } from "../src/features/change-history/format";
@@ -256,6 +257,16 @@ describe("change history grouping, folding, and pagination", () => {
 
 describe("change history formatting, Git labels, code diffs, and restore effects", () => {
   beforeAll(() => startI18n());
+
+  test("a line names files of everything it stands for, and counts the rest only where none can repeat", () => {
+    const t = i18n.getFixedT("en", "changes");
+    const commit = (seq: number, files: number, ...fileNames: string[]) =>
+      makeEntry({ seq, at: seq, target: { kind: "git", id: String(seq).repeat(40) }, action: "committed", task: "T1", files, fileNames });
+    const note = (...entries: HistoryEntry[]) => groupLineNote(t, historyLines(entries, true)[0]!);
+    expect(note(commit(1, 5, "a", "b", "c"))).toBe("a · b · c · 2 more files");
+    expect(note(commit(2, 1, "z"), commit(1, 5, "a", "b", "c"))).toBe("z · a · b · and more");
+    expect(note(commit(2, 1, "a"), commit(1, 2, "a", "b"))).toBe("a · b");
+  });
 
   test("shows the model changes in settings terms and retains the configured order", async () => {
     await i18n.loadLanguages("ja");

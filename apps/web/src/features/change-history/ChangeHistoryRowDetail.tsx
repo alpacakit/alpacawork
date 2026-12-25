@@ -11,7 +11,7 @@ import { useProjects } from "@/data/queries";
 import { automationRunAddress, checkCatalogAddress, deliverableAddress } from "@/domain/viewer-target";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
-import { useChangeHistoryDetail, useChangeHistoryDetails, useProjectNames } from "./data";
+import { useChangeHistoryDetails, useProjectNames } from "./data";
 import { ChangeTimes, EntryFiles } from "./EntryFiles";
 import { FieldDiffList } from "./FieldDiffList";
 import {
@@ -47,12 +47,13 @@ function LineMembers({ entry, members, day, onSelectEntry }: {
 }) {
   const { t } = useTranslation("changes");
   const git = entry.target.kind === "git";
+  const options = day ? [...members].reverse() : members;
   return (
     <span data-change-git-refs={git || undefined} role="group" aria-label={t(git ? "detail.gitRefs" : "detail.updates")} className="flex flex-wrap gap-1.5 narrow:gap-y-3">
       {day && <Button type="button" variant="outline" size="note" aria-pressed={day.on} data-change-day-option onClick={() => day.choose(true)}>
         {t("detail.day")}
       </Button>}
-      {members.map((member) => (
+      {options.map((member) => (
         <Button
           key={member.seq}
           type="button"
@@ -116,10 +117,9 @@ export function ChangeHistoryRowDetail({
   shownAutomation?: string;
 }) {
   const { t } = useTranslation("changes");
-  const detailQuery = useChangeHistoryDetail(entry.seq, true);
   const whole = day?.on ?? false;
-  const inOrder = whole ? [...members].reverse() : [];
-  const together = useChangeHistoryDetails(inOrder.map(({ seq }) => seq));
+  const shown = whole ? [...members].reverse() : [entry];
+  const detailQuery = useChangeHistoryDetails(shown.map(({ seq }) => seq));
   const projects = useProjects();
   const projectNames = useProjectNames();
   const activeProject = useViewStore((state) => state.project);
@@ -132,7 +132,7 @@ export function ChangeHistoryRowDetail({
     );
   }
 
-  if (detailQuery.isPending || !detailQuery.data || !together) {
+  if (detailQuery.isPending || !detailQuery.data) {
     return (
       <div data-change-detail-loading={entry.seq} className={BODY}>
         <RegionSkeleton shape="rows" />
@@ -140,7 +140,7 @@ export function ChangeHistoryRowDetail({
     );
   }
 
-  const detail = detailQuery.data;
+  const details = detailQuery.data, detail = details.at(-1)!;
   // While the next reference is read the last one still shows, and must not be opened in its place.
   const switching = detailQuery.isPlaceholderData;
   const git = detail.git;
@@ -206,13 +206,12 @@ export function ChangeHistoryRowDetail({
             : t("detail.openDeliverable");
 
   const reason = detail.reason;
-  const reasons = whole ? [...new Set(together.flatMap(({ reason }) => reason?.status === "recorded" ? [reasonText(t, reason)] : []))]
-    : reason?.status === "recorded" ? [reasonText(t, reason)] : [];
+  const reasons = [...new Set(details.flatMap(({ reason }) => reason?.status === "recorded" ? [reasonText(t, reason)] : []))];
   const sameOperation = (detail.relatedEntries ?? []).filter((related) => related.seq !== entry.seq);
   const sameOperationSeqs = new Set(sameOperation.map((related) => related.seq));
   const taskRelated = linesAcrossDays(relatedEntries.filter((related) => !sameOperationSeqs.has(related.seq)));
   // A new check's wording is the title the row already shows.
-  const changes = (whole ? changesTogether(together) : detail.changes).filter((change) => change.before !== null || change.after !== entry.title);
+  const changes = changesTogether(details).filter((change) => change.before !== null || change.after !== entry.title);
 
   // The reason comes first; a fact the entry does not have gets no line. Git entries carry no reason.
   const facts: Fact[] = [];
@@ -256,7 +255,7 @@ export function ChangeHistoryRowDetail({
   if (git?.branch) {
     facts.push({ name: t("field.branch"), value: <span className="font-mono">{git.branch}</span> });
   }
-  facts.push({ name: t("detail.actor"), value: whole ? <ChangeTimes entry={entry} times={inOrder} /> : formatActor(entry.actor, t) });
+  facts.push({ name: t("detail.actor"), value: whole ? <ChangeTimes entry={entry} times={shown} /> : formatActor(entry.actor, t) });
   if (entry.target.kind === "model-rule" && detail.modelKey) {
     facts.push({
       name: t("detail.appliesTo"),

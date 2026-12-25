@@ -1204,6 +1204,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
               // The Owner applies the same success contract to fresh and immutable replayed receipts.
               stopDelivery.completeOperation(opId);
               for (const effect of afterCommit) effect();
+              // Not every change it records moves a task, which would tell the screens by itself.
+              if (receipt.status < 400) publishChanges();
               const body = receipt.status < 400 && isModelWrite(operation)
                 ? readControl(db => modelWriteReceipt(db, authorized!.current, receipt.body)) : receipt.body;
               return c.json(receipt.status >= 400 ? body : links(body), receipt.status as ContentfulStatusCode, jsonHeaders);

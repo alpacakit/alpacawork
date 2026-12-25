@@ -196,6 +196,7 @@
     "moreFiles_one": "{{count}} archivo más",
     "moreFiles_many": "{{count}} archivos más",
     "moreFiles_other": "{{count}} archivos más",
+    "moreFilesUncounted": "y más",
     "earlierTimes_one": "{{count}} vez antes",
     "earlierTimes_many": "{{count}} veces antes",
     "earlierTimes_other": "{{count}} veces antes"

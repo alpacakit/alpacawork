@@ -230,7 +230,7 @@ test('a commit is counted once through a rebase, and what others committed is no
 });
 
 test('a change reaches an open screen while it is being made, with what each file held', async t => {
-  const { base, root, home, repo, copy, write } = folders(t);
+  const { base, root, home, repo, copy, project, write } = folders(t);
   const app = await startServer(root, 0, { changeWatch: { home } });
   const listening = new AbortController();
   try {
@@ -296,6 +296,9 @@ test('a change reaches an open screen while it is being made, with what each fil
       [{ path: join(home, '.claude/skills/release/SKILL.md'), name: 'SKILL.md', before: 'one\n', after: 'one\ntwo\n' }]);
     assert.equal((await groups('POST', {}, `/${made.id}/delete`)).length, 1);
     await until(async () => (await list(builtin!.id)).length === 1 ? true : undefined, 'the uncommitted row leaving with its place');
+    const before = heard;
+    await api('commands/checklist/folder/set', 'POST', { project, path: 'Screens', when: 'A screen changes', reason: 'For screens', expectedRevision: 0 });
+    await until(async () => heard > before ? true : undefined, 'word of a change that moves no task');
   } finally { listening.abort(); await app.close(); }
 });
 

@@ -191,6 +191,7 @@
     },
     "moreFiles_one": "{{count}} more file",
     "moreFiles_other": "{{count}} more files",
+    "moreFilesUncounted": "and more",
     "earlierTimes_one": "{{count}} earlier time",
     "earlierTimes_other": "{{count}} earlier times"
   },

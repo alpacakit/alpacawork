@@ -186,6 +186,7 @@
       "secret": "秘密の情報を含むファイルのため、中身は表示も保存もしません"
     },
     "moreFiles_other": "ほか {{count}}ファイル",
+    "moreFilesUncounted": "ほか",
     "earlierTimes_other": "これより前に {{count}}回"
   },
   "diff": {

@@ -108,12 +108,19 @@ export function groupLineTitle(t: TFunction<"changes">, entry: HistoryEntry, pro
   return entry.target.kind === "skill" ? `${kindLabel(t, "skill")} ${title}` : title;
 }
 
+/** How many files a line names. */
+const NAMES = 3;
+
 /** Said under such a title: which files changed, or why. */
 export function groupLineNote(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs" | "entries">): string | undefined {
-  const { fileNames, files } = line.entry, reason = line.entries.find((entry) => entry.reason)?.reason;
-  if (fileNames.length > 0) {
-    const more = Math.max(lineFiles(line) ?? 0, files!) - fileNames.length;
-    return [...fileNames, ...more > 0 ? [t("detail.moreFiles", { count: more })] : []].join(" · ");
+  const reason = line.entries.find((entry) => entry.reason)?.reason;
+  const said = line.refs.length > 0 ? line.refs : line.entries.filter(followsFiles);
+  const names = [...new Set(said.flatMap((entry) => entry.fileNames))], shown = names.slice(0, NAMES);
+  if (shown.length > 0) {
+    // References may repeat a file, so how many more there are is known only of a single one.
+    const hidden = names.length > shown.length || said.some(({ files, fileNames }) => (files ?? 0) > fileNames.length);
+    const count = said.length === 1 ? said[0]!.files! - shown.length : undefined;
+    return [...shown, ...hidden ? [count === undefined ? t("detail.moreFilesUncounted") : t("detail.moreFiles", { count })] : []].join(" · ");
   }
   return reason ? reasonText(t, reason) : undefined;
 }
