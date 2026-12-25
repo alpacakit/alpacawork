@@ -291,9 +291,9 @@ export function PresentedItemTab({ refOfTab, describe, ...props }: Omit<Paramete
   return <ItemTab {...props} {...presentation} kind={refOfTab.kind} />;
 }
 
-/** A desk column's tab: it draws closer in a bar with no room for every name, moves to make room for a tab being
+/** A desk column's tab: its name shortens in a bar with no room for every name, it moves to make room for a tab being
  *  dragged (the only thing it animates), leaves a bar with no room for it even so, and lays no ground while it is the place a dragged tab left (center.css). */
-const DESK_TAB = "data-desk-tucked:hidden in-data-desk-compact:px-1 transition-transform duration-(--motion-base) data-active:transition-transform [&:not([data-active]):active]:duration-(--motion-base) motion-reduce:transition-none motion-reduce:data-active:transition-none data-desk-dragging:bg-transparent!";
+const DESK_TAB = "min-w-(--desk-tab-min) data-desk-tucked:hidden transition-transform duration-(--motion-base) data-active:transition-transform [&:not([data-active]):active]:duration-(--motion-base) motion-reduce:transition-none motion-reduce:data-active:transition-none data-desk-dragging:bg-transparent!";
 
 /** One opened item's tab: its face shows the item, its × closes it. */
 export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibleName, tip = name, active, onPick, onClose, desktopId, fresh, tabProps, inStrip }: {
@@ -325,12 +325,16 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
         aria-label={accessibleName}
         aria-selected={active}
         onClick={onPick}
-        className={cn("flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-control pe-1 text-left", inStrip && "touch-target-y focus-inset", desktopId && "cursor-grab touch-none active:cursor-grabbing in-data-desk-compact:pe-0")}
-        {...inboxTip(tip)}
+        className={cn("flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-control pe-1 text-left", inStrip && "touch-target-y focus-inset", desktopId && "touch-none")}
+        // A tip that only repeats the name shows where the name is cut (a title does that itself).
+        {...(tip === name ? { title: name } : inboxTip(tip))}
         {...tabProps}
       >
         {mark ?? <Icon name={icon} data-inbox-tab-icon className={tone} />}
-        <span data-inbox-tab-name className="min-w-0 truncate">{name}</span>
+        {/* As wide as its bolder self whether shown or not, as TabLabel's, so choosing a tab moves none beside it. */}
+        <span data-inbox-tab-name data-text={name} className="grid min-w-0 grid-cols-[minmax(0,auto)] after:invisible after:h-0 after:overflow-hidden after:font-medium after:whitespace-nowrap after:content-[attr(data-text)_/_'']">
+          <span className="truncate">{name}</span>
+        </span>
         {fresh && <NewDot><span className="sr-only">{t("inbox.tabs.historyUpdated")}</span></NewDot>}
       </button>
       {onClose && <button
@@ -338,9 +342,7 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
         data-inbox-tab-close
         aria-label={closeLabel}
         onClick={onClose}
-        // Over its tab's name (a desk tab not shown, center.css), its ground stays opaque under the pointer.
-        className={cn(ITEM_TAB_CLOSE, inStrip ? "size-(--control) touch-target focus-inset" : "size-5 text-soft in-data-active:text-muted",
-          desktopId && !active && "hover:bg-(--surface-hover) [@media(hover:hover)]:active:bg-(--surface-hover)")}
+        className={cn(ITEM_TAB_CLOSE, inStrip ? "size-(--control) touch-target focus-inset" : "size-5 text-soft in-data-active:text-muted")}
         {...inboxTip(closeLabel)}
       >
         <Icon name="close" className="size-3" />
@@ -520,18 +522,18 @@ function FilesPane({ task, project, savedPath, inPanel }: { task: FilesTask; pro
   const [picked, setPicked] = useState<string>();
   const [filesPreference, setFilesPreference] = useState<boolean>();
   const filesOpen = !task.deliverableCount || (filesPreference ?? !!folderOf(path));
-  // The other files unfold over the whole tab; folded, the deliverable read stands under the list.
-  const shown = filesOpen ? undefined : list.data?.find(item => item.id === picked) ?? list.data?.[0];
+  // The deliverable read stays under the list whether the other files are folded or not; they unfold within the list.
+  const shown = list.data?.find(item => item.id === picked) ?? list.data?.[0];
   // The files sheet is the reader's own, so it keeps the reader's style scope. The file viewer opened over it stands
   // outside that scope, on its own opaque surface.
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div data-inbox-center className="contents">
-        <div ref={scroller} data-sheet-scroll data-widget-page="files" data-reader-content className={cn("min-h-0 overflow-auto text-base scroll-gutter [overflow-wrap:anywhere]", shown ? "max-h-2/5 flex-none border-b border-line" : "flex-1")}
+        <div ref={scroller} data-sheet-scroll data-widget-page="files" data-reader-content className={cn("min-h-0 overflow-auto text-base scroll-gutter [overflow-wrap:anywhere]", shown ? cn("flex-none border-b border-line", filesOpen ? "max-h-3/5" : "max-h-2/5") : "flex-1")}
           onScroll={(event) => noteScroll(event.currentTarget.scrollTop)}>
           <div data-reading-column="" className={COLUMN.body}>
             <FilesTab task={task} path={path} deliverables={list} shown={shown?.id} filesOpen={filesOpen} onFilesOpenChange={setFilesPreference}
-              onPick={id => { setPicked(id); setFilesPreference(false); }} />
+              onPick={setPicked} />
           </div>
         </div>
       </div>

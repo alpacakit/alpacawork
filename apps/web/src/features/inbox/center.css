@@ -38,21 +38,15 @@
     max-inline-size: none;
   }
   [data-desk-tab] [data-inbox-tab-icon] { flex: none; }
-  [data-inbox="columns"] [data-desk-compact] > [data-desk-tab]:not([data-active]) {
-    flex: none;
+  /* A row with no room for every name shortens the names, between the two widths useDeskTabFit gives each tab. */
+  [data-inbox="columns"] [data-desk-tab]:not([data-desk-fixed]) {
+    flex: 0 1 var(--desk-tab-width, auto);
   }
-  [data-inbox="columns"] [data-desk-compact] > [data-desk-tab][data-active] {
-    flex: 0 1 auto;
-  }
-  [data-desk-compact] > [data-desk-tab]:not([data-active]) [data-inbox-tab-name] {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  [data-desk-compact] > [data-desk-tab][data-active] [data-inbox-tab-icon] {
-    display: none;
+  /* A × not showing lends its room to a shortened name; the tab's own width stays as measured with the ×. */
+  @media (hover: hover) {
+    [data-inbox="columns"] :not([data-desk-measuring]) > [data-desk-tab]:not([data-active], :hover, :focus-within) [data-inbox-tab-close] {
+      margin-inline-start: --spacing(-5);
+    }
   }
 
   @container (max-width: 360px) {
@@ -84,15 +78,8 @@
   [data-change-history-face] [data-inbox-tabbar] [data-inbox-tab="history"] {
     max-inline-size: none;
   }
-  [data-inbox="columns"] [data-desk-measuring] > [data-desk-tab],
-  [data-inbox="columns"] [data-desk-measuring] > [data-desk-tab][data-active] {
+  [data-inbox="columns"] [data-desk-measuring] > [data-desk-tab] {
     flex: none;
-  }
-  @media (hover: hover) {
-    [data-inbox="columns"] [data-desk-compact] > [data-desk-tab]:not([data-active]) [data-inbox-tab-close]:not(:focus-visible) {
-      opacity: 0;
-      pointer-events: none;
-    }
   }
 
   /* Viewer bars */
@@ -205,24 +192,6 @@
     --desk-split-min: min(140px, var(--desk-split-space) / 2);
     display: grid;
     grid-template-rows: clamp(var(--desk-split-min), calc(var(--desk-split-space) * var(--desk-split-ratio)), calc(var(--desk-split-space) - var(--desk-split-min))) minmax(0, 1fr);
-  }
-
-  /* A desk tab that is not shown keeps its × over its name's end, where the pointer is on it. */
-  @media (hover: hover) {
-    [data-inbox="columns"] [data-desk-tab]:not([data-active]) [data-inbox-tab-close] {
-      position: absolute;
-      inset-inline-end: --spacing(1);
-      pointer-events: none;
-    }
-    [data-inbox="columns"] [data-desk-tab]:not([data-active]):is(:hover, :focus-within) [data-inbox-tab-close] {
-      background: var(--surface-hover);
-      pointer-events: auto;
-    }
-  }
-
-  /* A bar with no room for every name: tabs draw closer (TaskTabs has the tabs' own). */
-  [data-inbox] [data-inbox-tabbar][data-desk-compact] {
-    padding-inline: --spacing(1);
   }
 
   [data-inbox] [data-desk-tab] {

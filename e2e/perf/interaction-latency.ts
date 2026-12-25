@@ -280,11 +280,11 @@ try {
     await measure(`input-fold-${i}`, 'input-close', () => page.keyboard.press('Escape'));
   }
   await page.screenshot({ path: join(out, 'folded.png') });
-  const next = page.locator('[data-list-next]');
+  const next = page.locator('[data-list-next]:visible');
   if (!await next.isEnabled()) throw new Error('Fixture has no next task');
   for (let i = 0; i < Number(args.rounds); i++) {
     await measure(`task-next-${i}`, 'task-switch', () => tap(next));
-    await measure(`task-previous-${i}`, 'task-switch', () => tap(page.locator('[data-list-previous]')));
+    await measure(`task-previous-${i}`, 'task-switch', () => tap(page.locator('[data-list-previous]:visible')));
   }
   }
   if (errors.length) throw new Error('Browser errors: ' + errors.join('; '));

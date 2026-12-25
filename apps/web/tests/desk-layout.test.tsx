@@ -5,7 +5,7 @@ import { closeTab, defaultAnalysisLayout, defaultLayout, emptyTabs, moveTab, ope
 import { analysisDeskLayout, deskLayout } from "@/features/inbox/desk-preferences";
 import { activateDeskTab, closeDeskTab, deskModel, moveDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
-import { tabsToTuck, useCompactDeskTabs } from "@/features/inbox/DeskWorkspace";
+import { tabsToTuck, useDeskTabFit } from "@/features/inbox/DeskWorkspace";
 import { useTabPresentation } from "@/features/inbox/TaskTabs";
 import { analysisHome, normalizeDrill } from "@/features/analysis/place";
 import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openInboxDeliverableDiff, openInboxOverview, openReaderFile } from "@/features/inbox/state";
@@ -736,39 +736,36 @@ test("separate checklist tabs of the same task have distinct visible and accessi
   expect(loaded2.accessibleName).toBe("T1 · C2 · Second check passes");
 });
 
-test("a tab row whose padding shrinks with compaction keeps one form for one width", () => {
-  // The row is 310 wide and its tab needs 290: it does not fit inside the expanded padding, but would inside the compact one.
-  const padding = (element: Element) => element.hasAttribute("data-desk-compact") ? 4 : 16;
-  let report = () => {};
+test("choosing another tab changes neither the width a tab keeps nor which tabs are tucked away", () => {
   vi.stubGlobal("ResizeObserver", class {
-    constructor(callback: ResizeObserverCallback) {
-      report = () => {
-        const bar = document.querySelector("[data-bar]")!;
-        callback([{ target: bar, contentRect: { width: 310 - 2 * padding(bar) } } as ResizeObserverEntry], this as unknown as ResizeObserver);
-      };
-    }
-    observe() {}
+    constructor(private readonly report: () => void) {}
+    observe() { this.report(); }
     disconnect() {}
   });
+  const widths: Record<string, number> = { history: 70, automations: 120, turns: 150, checks: 160 };
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    return { width: this.hasAttribute("data-bar") ? 310 : 290 } as DOMRect;
+    return { width: this.hasAttribute("data-bar") ? 400 : widths[this.dataset.deskTab!] ?? 30 } as DOMRect;
   });
-  vi.spyOn(window, "getComputedStyle").mockImplementation((element) => (
-    { paddingLeft: `${padding(element)}px`, paddingRight: `${padding(element)}px`, columnGap: "0px" } as CSSStyleDeclaration
-  ));
-  function Row() {
+  function Row({ selected }: { selected: string }) {
     const bar = useRef<HTMLDivElement>(null);
-    useCompactDeskTabs(bar);
-    return <div ref={bar} data-bar><span data-desk-tab /></div>;
+    useDeskTabFit(bar);
+    return <div ref={bar} data-bar>
+      {Object.keys(widths).map(id => <span key={id} data-desk-tab={id} data-desk-fixed={id === "history" ? "" : undefined}
+        data-active={id === selected || undefined} aria-selected={id === selected} />)}
+      <span data-desk-more /><span data-desk-add />
+    </div>;
   }
-  render(<Row />);
-  const bar = document.querySelector("[data-bar]")!;
+  const row = (selected: string) => {
+    render(<Row selected={selected} />);
+    const tabs = [...document.querySelectorAll<HTMLElement>("[data-desk-tab]")]
+      .map(tab => [tab.dataset.deskTab, tab.style.getPropertyValue("--desk-tab-min"), tab.hasAttribute("data-desk-tucked")]);
+    cleanup();
+    return tabs;
+  };
 
-  // Compacting changes the content box, which the observer reports again.
-  report();
-  expect(bar.hasAttribute("data-desk-compact")).toBe(true);
-  report();
-  expect(bar.hasAttribute("data-desk-compact")).toBe(true);
+  // All of the names need 530; shortened, the four tabs fit.
+  expect(row("history")).toEqual([["history", "70px", false], ["automations", "100px", false], ["turns", "100px", false], ["checks", "100px", false]]);
+  for (const selected of ["automations", "turns", "checks"]) expect(row(selected)).toEqual(row("history"));
 });
 
 test("a crowded row tucks tabs away from its end and keeps the selected one", () => {

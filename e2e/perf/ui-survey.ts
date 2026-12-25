@@ -151,9 +151,9 @@ try {
         } else await open();
         if (!await shown()) await open();
         let from = await shown();
-        await run(`next-task-${round}`, 1500, () => press(page.locator('[data-list-next]')), moved(from));
+        await run(`next-task-${round}`, 1500, () => press(page.locator('[data-list-next]:visible')), moved(from));
         from = await shown();
-        await run(`prev-task-${round}`, 1500, () => press(page.locator('[data-list-previous]')), moved(from));
+        await run(`prev-task-${round}`, 1500, () => press(page.locator('[data-list-previous]:visible')), moved(from));
         // History: a scroll, an entry and the work under it opened and closed.
         await reader.first().evaluate((el: HTMLElement) => { el.scrollTop = 0; }); await page.waitForTimeout(400);
         await run(`history-scroll-${round}`, 700, () => scroll(reader, 4000), () => reader.first().evaluate(el => el.scrollTop > 0));
@@ -228,7 +228,7 @@ try {
           await run(`hidden-return-${round}`, 3000, () => cdp.send('Page.setWebLifecycleState', { state: 'active' }));
           await cdp.send('Page.setWebLifecycleState', { state: 'active' });
           from = await shown();
-          await run(`after-return-next-${round}`, 1500, () => press(page.locator('[data-list-next]')), moved(from));
+          await run(`after-return-next-${round}`, 1500, () => press(page.locator('[data-list-next]:visible')), moved(from));
         }
       }
       await page.screenshot({ path: `${output}.${width}.png` });
