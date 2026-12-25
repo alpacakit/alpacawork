@@ -25,7 +25,7 @@ export function TimelineRow({ icon, title, aside, mark, meta, note, time, open, 
   /** Said at the end of the title's line. */
   mark?: ReactNode;
   meta?: ReactNode;
-  /** A line of its own under the title; a narrow list gives it the facts' place, and the facts a line below once open. */
+  /** A line of its own under a closed row's title, where a narrow list gives it the facts' place. What opens says it in full. */
   note?: string;
   time?: string;
   /** Set on a row that opens in place: its mark is a chevron and, once open, the title is whole. A link's mark points on. */
@@ -71,11 +71,11 @@ export function TimelineRow({ icon, title, aside, mark, meta, note, time, open, 
       </span>{mark && <span className="flex-none text-xs">{mark}</span>}</span>
       <span
         className={cn(
-          "contents text-xs text-muted @max-md/changes:row-start-2 @max-md/changes:flex @max-md/changes:flex-wrap @max-md/changes:items-baseline @max-md/changes:justify-between @max-md/changes:gap-x-2",
+          "contents text-xs text-muted @max-md/changes:row-start-2 @max-md/changes:flex @max-md/changes:items-baseline @max-md/changes:justify-between @max-md/changes:gap-x-2",
           linked ? "@max-md/changes:col-start-1" : "@max-md/changes:col-start-2",
         )}
       >
-        <span className={cn("min-w-0 whitespace-nowrap @max-md/changes:whitespace-normal", note && (open ? "@max-md/changes:order-last @max-md/changes:basis-full" : "@max-md/changes:hidden"))}>{meta}</span>
+        <span className={cn("min-w-0 whitespace-nowrap @max-md/changes:whitespace-normal", note && "@max-md/changes:hidden")}>{meta}</span>
         {note && <span data-change-note dir="auto" className="col-start-2 -col-end-2 row-start-2 min-w-0 truncate @max-md/changes:flex-1">{note}</span>}
         <span data-change-time={time === undefined ? undefined : ""} className="flex-none tabular-nums">
           {time}
@@ -129,7 +129,8 @@ export function LineTimelineRow({ line, linked = false, showTask = false, changi
     <TimelineRow
       icon={linked ? undefined : kindIcon(entry.target.kind)}
       title={inGroup ? groupLineTitle(t, entry, projectNames) : historyEntryTitle(entry, t, projectNames)}
-      note={inGroup ? groupLineNote(t, line) : undefined}
+      note={inGroup && !props.open ? groupLineNote(t, line) : undefined}
+      oneLine={inGroup}
       mark={changing && <ChangingMark />}
       meta={inGroup ? groupLineMeta(t, line)
         : git ? gitLineMeta(t, line)
