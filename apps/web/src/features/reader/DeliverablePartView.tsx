@@ -610,7 +610,7 @@ export function DeliverablePartCompare({
     <div ref={frame} className="@container/comparison flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {/* The one place that names both versions, and where the base is chosen. */}
-        <div data-compare-range="" className="flex items-center gap-2 text-sm tabular-nums text-ink">
+        <div data-compare-range="" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm tabular-nums text-ink narrow:text-md">
           {compareBaseOptions && onCompareBaseChange ? (
             <NativeSelect
               data-compare-base-select=""
@@ -632,8 +632,10 @@ export function DeliverablePartCompare({
           ) : (
             <span>{t("deliverable.version", { n: fromVersion })}</span>
           )}
-          <span aria-hidden="true" className="text-muted">→</span>
-          <span className="whitespace-nowrap">{t("deliverable.version", { n: toVersion })}</span>
+          <span className="whitespace-nowrap">
+            <span aria-hidden="true" className="me-2 text-muted">→</span>
+            {t("deliverable.version", { n: toVersion })}
+          </span>
         </div>
 
         {showNoFileChanges && (
