@@ -145,7 +145,7 @@ export function MetricTrend({ name, head, daily, series, lines = [], kind = "pla
         color: item.color, name: item.name, value: item.label ?? format(kind, item.total),
         onOpen: item.selection && item.total ? () => open(item.selection!) : undefined,
       }))} line={all.map(line => ({ name: line.name, color: line.color, value: written(line, line.values.at(-1)) }))} />
-      {children && <div className="@max-[36rem]/analysis:mt-2">{children}</div>}
+      {children && <div className="mt-2">{children}</div>}
     </>}>
       {lines.map(({ scale: unit, top: given, lines: of }, index) => {
         const top = given ?? lineTop(of.flatMap(line => line.values), () => true);

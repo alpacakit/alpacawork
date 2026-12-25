@@ -88,9 +88,9 @@ export function WeekShares({ weeks }: { weeks: CheckRow["weeks"] }) {
   const last = shown.slice(-2).map(week => shareText(week.firstNg, week.judged)).join(" → ");
   return <span {...tip(shown.map(week => `${spanLabel(week.from, week.to)}  ${shareText(week.firstNg, week.judged)} ${week.firstNg}/${week.judged}`).join("\n"))} className="inline-block">
     <small className="text-xs whitespace-nowrap text-soft">{last}</small>
-    <svg aria-hidden viewBox="0 0 64 18" className="ms-auto block h-4.5 w-16 text-series-1"><path d="M0 17H64" className="stroke-line" />
+    {dots.length > 1 && <svg aria-hidden viewBox="0 0 64 18" className="ms-auto block h-4.5 w-16 text-series-1"><path d="M0 17H64" className="stroke-line" />
       <polyline points={dots.map(dot => `${dot.x},${dot.y}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="1.6" />
-      {dots.map(dot => <circle key={dot.x} cx={dot.x} cy={dot.y} r="2" fill="currentColor" />)}</svg>
+      {dots.map(dot => <circle key={dot.x} cx={dot.x} cy={dot.y} r="2" fill="currentColor" />)}</svg>}
   </span>;
 }
 

@@ -42,13 +42,13 @@ export function CostTag({ value, prefix }: { value: AnalysisCostTag | null; pref
 }
 
 export type Column<T> = { key: string; label: string; cell: (row: T) => ReactNode; sort?: (row: T) => number | null };
-const COLUMNS = "grid grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))] gap-x-3 @max-[36rem]/analysis:grid-cols-[repeat(var(--n),minmax(0,1fr))] @max-[36rem]/analysis:gap-x-2";
-const NAME = "min-w-0 @max-[36rem]/analysis:col-span-full";
+const COLUMNS = "grid grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))] gap-x-3 @max-[44rem]/analysis:grid-cols-[repeat(var(--n),minmax(0,1fr))] @max-[44rem]/analysis:gap-x-2";
+const NAME = "min-w-0 @max-[44rem]/analysis:col-span-full";
 
 /**
  * Things compared row by row: a press on a column's name puts the rows in its order, a press on a row opens what stands
- * behind it (`detail`) or goes there (`go`). Where the page is narrow a row's name takes a line of its own, its mark at the
- * line's end, so the marks stand on one edge down the rows.
+ * behind it (`detail`) or goes there (`go`), its mark at the end of the name's room, so the marks stand on one edge down the
+ * rows. Where the page has no room for a name beside the numbers, the name takes a line of its own.
  */
 export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, note, detail, go, faint, sort: first, onSort }: {
   label: string; heading: string; columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string; name: (row: T) => ReactNode;
@@ -78,7 +78,7 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
   // `top` rather than transform: only names that are stuck move with the phone's bar, and CSS cannot tell that they are.
   return <div role="table" aria-label={label} style={{ "--n": columns.length } as CSSProperties} className="text-sm">
     <div role="row" className={cn(COLUMNS, "sticky top-(--stick-top,0px) z-1 items-end border-b border-line bg-surface pb-1 text-xs text-soft transition-[top] duration-(--motion-base)")}>
-      <span role="columnheader" className={cn(NAME, "min-h-7 content-center pointer-coarse:min-h-9 @max-[36rem]/analysis:sr-only")}>{heading}</span>
+      <span role="columnheader" className={cn(NAME, "min-h-7 content-center pointer-coarse:min-h-9 @max-[44rem]/analysis:sr-only")}>{heading}</span>
       {columns.map(column => <span key={column.key} role="columnheader" aria-sort={sort.key !== column.key ? undefined : sort.down ? "descending" : "ascending"} className="min-h-7 content-center text-end pointer-coarse:min-h-9">
         {column.sort ? <button type="button" onClick={() => press(column.key)}
           className={cn("min-h-7 rounded-control text-end [word-break:auto-phrase] hover:text-ink pointer-coarse:min-h-9", sort.key === column.key && "font-semibold text-ink")}>
@@ -89,7 +89,7 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
       const key = rowKey(row), opened = open.has(key), act = detail ? () => turn(key) : go && (() => go(row));
       const cells = <>
         <span role="cell" className={NAME}>
-          <span className="flex items-baseline gap-x-2 font-medium"><span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 [overflow-wrap:anywhere] @max-[36rem]/analysis:flex-1">{name(row)}</span>
+          <span className="flex items-baseline gap-x-2 font-medium"><span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1 [overflow-wrap:anywhere]">{name(row)}</span>
             {detail ? <InlineDisclosureMark open={opened} /> : go && <TextMark className="text-muted"><Icon name="right" className="size-3.5" /></TextMark>}</span>
           {note && <span className="block text-xs text-soft">{note(row)}</span>}
         </span>
@@ -182,13 +182,16 @@ export function Scatter({ points, left: missing, yName, xName }: { points: Point
 
 const AWAY = [28, 44, 60, 80, 104, 132, 164, 196];
 /**
- * Names beside their dots where they cover neither a dot nor another name; one with no such room stands off, a line from
- * its dot to it that crosses no name. In a crowd a name may lie on a dot, never on another name.
+ * Names beside their dots where they cover neither a dot nor another name and no other dot is nearer; one with no such
+ * room stands off, a line from its dot to it that crosses no name. In a crowd a name may lie on a dot, never on another name.
  */
 export function placeLabels(dots: { key: string; x: number; y: number; r: number }[], { left, width, height }: { left: number; width: number; height: number }) {
   const letter = 6.4, half = 8;
   type Box = { x0: number; x1: number; y0: number; y1: number };
   const meet = (a: Box, b: Box) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+  /** From a name to the edge of a dot. */
+  const gap = (room: Box, dot: { x: number; y: number; r: number }) =>
+    Math.hypot(Math.max(room.x0 - dot.x, 0, dot.x - room.x1), Math.max(room.y0 - dot.y, 0, dot.y - room.y1)) - dot.r;
   const marks: Box[] = dots.map(dot => ({ x0: dot.x - dot.r, x1: dot.x + dot.r, y0: dot.y - dot.r, y1: dot.y + dot.r }));
   const names: Box[] = [], lines: Box[] = [];
   const out: { key: string; x: number; y: number; line?: { x1: number; y1: number; x2: number; y2: number } }[] = [];
@@ -207,7 +210,9 @@ export function placeLabels(dots: { key: string; x: number; y: number; r: number
     })));
     const free = [...near, ...off].filter(({ x, y, room, steps }) => x >= left && x + wide <= width && y >= half && y <= height - half
       && ![...names, ...lines].some(box => meet(room, box)) && !steps.some(step => names.some(name => meet(step, name))));
-    const at = free.find(({ room }) => !marks.some(mark => meet(room, mark))) ?? free[0];
+    const clear = free.filter(({ room }) => !marks.some(mark => meet(room, mark)));
+    // Without a line a name is read as that of the dot nearest to it.
+    const at = clear.find(({ room, line }) => line || !dots.some(other => other !== dot && gap(room, other) < gap(room, dot))) ?? clear[0] ?? free[0];
     if (!at) continue;
     names.push(at.room);
     lines.push(...at.steps);

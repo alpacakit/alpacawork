@@ -131,7 +131,7 @@ function Makers({ project, span, query }: Place & { query: CompareQuery }) {
     const latest = rulesChangedAt && !query.since && instant(rulesChangedAt, head.timeZone);
     const name = (row: ModelRow) => <><ModelKey name={row.key} />{row.key === base ? <Tag tone="recommended">{t("compare.base")}</Tag>
       : row.quality === "unclear" && row.costDifference === "unclear" ? <Tag tone="neutral-tint">{t("compare.bothUnclear")}</Tag>
-        : row.count >= FEW && <><QualityTag value={row.quality} prefix /><CostTag value={row.costDifference} prefix /></>}</>;
+        : row.count >= FEW && <span className="flex flex-none gap-x-2"><QualityTag value={row.quality} prefix /><CostTag value={row.costDifference} prefix /></span>}</>;
     const note = (row: ModelRow) => {
       const after = latest ? row.sinceRuleChange : null;
       return <span className="flex flex-wrap gap-x-3">

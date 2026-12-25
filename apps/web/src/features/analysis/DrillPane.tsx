@@ -16,7 +16,7 @@ import { FAILURE_CAUSES, type AnalysisPlace, type DrilldownSelection, type Drill
 import { EFFORT_NONE } from "./series";
 
 const details = (row: { count?: number; tokens: number | null; runMs: number | null }) => [
-  row.count === undefined ? null : format("plain", row.count),
+  row.count === undefined || row.count === 1 ? null : format("times", row.count),
   row.tokens === null ? null : format("tokens", row.tokens),
   row.runMs === null ? null : duration(row.runMs),
 ].filter(Boolean).join(" · ");
