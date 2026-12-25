@@ -118,7 +118,8 @@ function eventQuestion(question: Question): AutomationEventQuestion {
 
 /**
  * What happened to the Task besides its base state and the words on it: one change a record at most, since a reference
- * names one event of a trigger. A stop, an acceptance or a restart that also lifts a hold is that state change, not a release.
+ * names one event of a trigger. `released` is a hold lifted on its own; a stop or an acceptance that also lifts one is
+ * read as its state change, which a stop of an already finished Task does not have.
  */
 function changeOf(entry: TaskLog, source: Record<string, unknown>, question: Question | undefined): TaskChange | null {
   if (source.task_kind !== 'task') return null;
