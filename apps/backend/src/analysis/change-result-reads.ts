@@ -229,7 +229,7 @@ export async function readChangeResults(db: DatabaseSync, root: string, caller: 
   const asked = ['change-results', project, scope, head.timeZone, head.period, input.kind ?? null, target ?? null];
   if (input.view === 'dates') {
     const page = pageOf(listed.map(record => ({ ...datesOf(record),
-      inHistory: record.points.filter(({ historySeq }) => historySeq !== null).map(({ at }) => iso(at)) })), [...asked, input.view, listed.map(record => record.id)], input.cursor, input.limit ?? 50,
+      editsInHistory: record.points.filter(({ historySeq }) => historySeq !== null).map(({ at }) => iso(at)) })), [...asked, input.view, listed.map(record => record.id)], input.cursor, input.limit ?? 50,
       { fits: pageBytes(row => row) });
     return { head, changes: page.rows, total: page.total, cursor: page.cursor };
   }

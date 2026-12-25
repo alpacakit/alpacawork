@@ -50,11 +50,11 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
       <div className="my-4">
         <Figure label={metric("callsPerTurn")} value={rate(calls.perTurn.value)} />
         <Figure label={metric("callsPerTask")} value={rate(calls.perTask.value)} />
-        <Figure label={<span className="inline-flex items-center gap-1">{metric("followUp")}<span className="-my-2"><InfoCard name={metric("followUp")}>
+        <Figure label={<span className="inline-flex items-center">{metric("followUp")}<InfoCard inline name={metric("followUp")}>
           <p>{t("overview.info.followUp")}</p>
           {(["measured", "tokensUnknown", "live", "overlappingRuns", "endedTimeUnknown"] as const).map(key =>
             <Figure key={key} label={metric(key)} value={count(followUp[key])} />)}
-        </InfoCard></span></span>} value={[
+        </InfoCard></span>} value={[
           followUp.tokens.value === null ? "—" : format("tokens", followUp.tokens.value),
           followUp.runMs.value === null ? "—" : duration(followUp.runMs.value),
         ].join(t("sep"))} />
@@ -103,8 +103,8 @@ function CheckProblems({ place, project, check, ng, filters, setFilters }: {
         <div className="grid gap-x-8 gap-y-3 pb-6 @min-[40rem]/analysis:grid-cols-2">
           <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
             <div>
-              <h4 className="flex items-center text-sm text-soft">{metric("firstNg")}<span className="-my-2"><InfoCard name={metric("firstNg")}>
-                <Meanings of={[...(["firstNg", "repeated", "regressed"] as const).map(key => ({ key, name: metric(key) })), { key: "rework", name: t("issues.rework") }]} /></InfoCard></span></h4>
+              <h4 className="flex items-center text-sm text-soft">{metric("firstNg")}<InfoCard inline name={metric("firstNg")}>
+                <Meanings of={[...(["firstNg", "repeated", "regressed"] as const).map(key => ({ key, name: metric(key) })), { key: "rework", name: t("issues.rework") }]} /></InfoCard></h4>
               <Value kind="percent" value={row.judged ? row.firstNg / row.judged : null} big onOpen={whole ? () => ng("firstNg") : undefined} />
               <p className="text-xs text-soft">{row.firstNg}/{format("tasks", row.judged)}</p>
             </div>

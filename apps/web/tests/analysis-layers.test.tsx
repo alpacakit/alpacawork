@@ -588,7 +588,7 @@ test("rebuilding while a new period is loading shows the rebuilt result for that
 test("a period with more changes than one page holds has all of them", async () => {
   const at = "2026-12-14T01:00:00Z";
   const change = (id: number) => ({ id: `policy:P1:${id + 1}`, kind: "policy", target: { id: "P1", title: "Policy", project: "P100" },
-    firstAt: at, lastAt: at, inHistory: [at] });
+    firstAt: at, lastAt: at, editsInHistory: [at] });
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://fixture"), next = url.searchParams.has("cursor");
     return Response.json({ head: { ...headOf("7d"), scope: "subtree", generatedAt: at }, total: 101, cursor: next ? null : "page-2",

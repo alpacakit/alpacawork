@@ -174,8 +174,7 @@ function LeadFigures({ core, cost, open }: Pick<Props, "core" | "cost" | "open">
     return now !== undefined && weeks(words(now), words(before), now === null || before === null ? null : delta(kind, now, before));
   };
   const choose = (facet?: string) => () => open({ source: "acceptance", facet });
-  /** The card's button takes no room of its own, so the four names stand on one line with or without it. */
-  const named = (key: string, name = metric(key)) => <span className="flex items-center">{name}<span className="-my-2"><InfoCard name={name}><p>{t(`overview.meaning.${key}`)}</p></InfoCard></span></span>;
+  const named = (key: string, name = metric(key)) => <span className="flex items-center">{name}<InfoCard inline name={name}><p>{t(`overview.meaning.${key}`)}</p></InfoCard></span>;
   return <Leads>
     <Lead name={named("withoutCorrection")} compare={shares("withoutCorrection")}
       value={<Value kind="percent" value={value.withoutCorrectionRate.value} big onOpen={value.withoutCorrectionRate.numerator ? choose("withoutCorrection") : undefined} />}

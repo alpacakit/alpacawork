@@ -428,7 +428,7 @@ test("only the changes of the project and days the charts show are drawn on them
 });
 
 test("only a change the change history holds is marked, on its day in the server's zone", () => {
-  expect(markedDays([{ inHistory: [] }, { inHistory: ["2026-12-21T16:00:00Z", "2026-12-21T17:00:00Z"] }], "Asia/Tokyo")).toEqual(["2026-12-22"]);
+  expect(markedDays([{ editsInHistory: [] }, { editsInHistory: ["2026-12-21T16:00:00Z", "2026-12-21T17:00:00Z"] }], "Asia/Tokyo")).toEqual(["2026-12-22"]);
 });
 
 test("the initial placeholder reserves space before it fades in and only the overview reads start", async () => {

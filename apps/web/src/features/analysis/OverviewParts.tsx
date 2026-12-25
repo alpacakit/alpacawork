@@ -19,7 +19,9 @@ import { BarChart, ChartGroup, ChartMarks, DayAxis, LineChart, Parts, Row, lineT
 export type OpenMetric = (selection: DrilldownSelection) => void;
 export type OpenList = (list: ListPlace) => void;
 
-export function InfoCard({ name, children }: { name: string; children: ReactNode }) {
+export function InfoCard({ name, inline = false, children }: { name: string; children: ReactNode;
+  /** After a name in a line of text: the button takes the mark's own size, so the line keeps its height. A press reaches past it. */
+  inline?: boolean }) {
   const { t } = useTranslation("analysis");
   const narrow = useNarrow();
   const [shown, setShown] = useState(false);
@@ -37,7 +39,7 @@ export function InfoCard({ name, children }: { name: string; children: ReactNode
       onClick={event => { if (!narrow && event.currentTarget.matches(":focus-visible")) event.preventDefault(); }}
       aria-label={t("overview.infoLabel", { name })}
     >
-      <Button variant="quiet" size="icon" className="shrink-0">
+      <Button variant="quiet" size="icon" className={cn("shrink-0", inline && "ms-1 size-4")}>
         <Icon name="info" className="size-4" />
       </Button>
     </PopoverTrigger>
