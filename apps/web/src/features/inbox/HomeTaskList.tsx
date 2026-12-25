@@ -227,6 +227,7 @@ function DoingSection({
           <div
             data-section="doing"
             data-inbox-doing-head
+            data-fold-stuck=""
             className="flex items-center"
           >
             <DisclosureButton
@@ -257,7 +258,7 @@ function DoingSection({
           <DisclosureBody open={open} swap={`${shown.length}`} release scrollBack={scrollBack}>
             <DoingRows rows={shown} restOpen={restOpen} onToggleRest={onToggleRest} />
           </DisclosureBody>
-          <div data-surface-lining aria-hidden="true"><div /></div>
+          <div data-surface-lining aria-hidden="true"><div data-fold-stuck="" /></div>
         </div>
       </section>
     </DisclosureBody>

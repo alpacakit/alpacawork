@@ -156,22 +156,43 @@ export const scrollLost = (scroller: Element, shrink: number): number =>
   scroller.scrollTop - Math.max(0, scroller.scrollHeight - shrink - scroller.clientHeight);
 
 /**
- * Carries `scroller` back along a move that leaves it less to scroll than where it stands: on each frame, by the share of
- * what is still left that the move has gone (`progress`, 0 to 1) since the frame before. What is left (`left`) is asked
- * each time, from where the scroller stands then: what it holds may be laid out or let go while the move goes, and it may
- * be scrolled by hand. Goes on while `live` says so, up to the move's end.
+ * How far ahead of its move, in ms, a scroll is carried. A scroll written in a frame is drawn a frame after what the
+ * compositor moves in it: written for where the move will be then, the two stand still against each other.
  */
-export function carryScroll(key: object, scroller: Element, { progress, left, moveTo, live }: {
-  progress: () => number; left: () => number; moveTo: (top: number) => void; live: () => boolean;
+export const SCROLL_LEAD = 1000 / 60;
+
+/** The carries under way on each scroller. */
+const carries = new WeakMap<Element, Set<{ shrink: number; done: number; live: () => boolean }>>();
+
+/**
+ * Carries `scroller` back along a move that shortens what it holds by `shrink` px, leaving it less to scroll than where
+ * it stands: on each frame, by its share of what is still left that the move has gone (`progress`, 0 to 1) since the
+ * frame before. What is left (`left`, how far back to go once all is `shorter` px shorter) is asked each time, from
+ * where the scroller stands then: what it holds may be laid out or let go while the move goes, and it may be scrolled by
+ * hand. Moves under way together on one scroller take back one sum between them, each by its own part of it: each keeps
+ * its height until it is no longer `live`, so it counts until then. Goes on while `live` says so, up to the move's end.
+ */
+export function carryScroll(key: object, scroller: Element, { shrink, progress, left, moveTo, live }: {
+  shrink: number; progress: () => number; left: (shorter: number) => number; moveTo: (top: number) => void;
+  live: () => boolean;
 }): void {
-  let done = progress();
+  const all = carries.get(scroller) ?? new Set();
+  carries.set(scroller, all);
+  const own = { shrink, done: progress(), live };
+  all.add(own);
   const follow = () => {
     if (!live()) return;
     const gone = progress();
-    if (gone > done) {
-      const rest = left();
-      if (rest >= 1) moveTo(scroller.scrollTop - rest * Math.min(1, (gone - done) / (1 - done)));
-      done = gone;
+    if (gone > own.done) {
+      let shorter = 0, owed = 0;
+      for (const each of all) {
+        if (!each.live()) { all.delete(each); continue; }
+        shorter += each.shrink;
+        owed += each.shrink * (1 - each.done);
+      }
+      const rest = left(shorter);
+      if (rest >= 1 && owed > 0) moveTo(scroller.scrollTop - rest * Math.min(1, own.shrink * (gone - own.done) / owed));
+      own.done = gone;
     }
     if (gone < 1) scheduleFrame(key, "write", follow);
   };

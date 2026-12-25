@@ -812,15 +812,21 @@ test("a row leaving at the foot of a scrolled list keeps the scroll where it was
   vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frames.push(frame));
   vi.stubGlobal("cancelAnimationFrame", () => {});
   const drawFrame = () => act(() => { for (const frame of frames.splice(0)) frame(0); });
-  // The clock the scroll goes back by is drawn as far as `carried` says.
-  let carried = 0, carriedOut = () => {};
+  // Every move is half way until the test ends them all: drawn at their end, then told as over.
+  let over = false;
+  const ends: (() => void)[] = [];
   const animate = Element.prototype.animate;
   Element.prototype.animate = function (this: HTMLElement, keyframes: Keyframe[], timing: KeyframeAnimationOptions) {
-    const animation = animate.call(this, keyframes, timing);
-    if (timing.id !== "list-carry") return animation;
-    return Object.assign(animation, { finished: new Promise<void>(resolve => { carriedOut = resolve; }),
-      effect: { getTiming: () => timing, getComputedTiming: () => ({ progress: carried }) } });
+    const finished = new Promise<void>(resolve => { ends.push(resolve); });
+    return Object.assign(animate.call(this, keyframes, timing), { finished,
+      effect: { getTiming: () => timing, getComputedTiming: () => ({ progress: over ? 1 : 0.5 }) } });
   } as Element["animate"];
+  const endMoves = async () => {
+    over = true;
+    drawFrame();
+    await act(async () => { for (const end of ends.splice(0)) end(); });
+    over = false;
+  };
   const layout = vi.mocked(Element.prototype.getBoundingClientRect);
   let scrollTop = 30;
   vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) {
@@ -860,27 +866,23 @@ test("a row leaving at the foot of a scrolled list keeps the scroll where it was
   });
   const view = render(<Scrolled rows={["a", "b", "c", "d"]} />);
   at(2000);
-  // "b" goes while scrolled to the foot: the list is kept as tall, so the scroller does not clamp; only the rows under
-  // "b" move, and "b" fades where it stood.
+  // "b" goes while scrolled to the foot: the scroller does not clamp; only the rows under "b" move, and "b" fades
+  // where it stood.
   view.rerender(<Scrolled rows={["a", "c", "d"]} />);
   const list = view.container.querySelector<HTMLElement>("[data-list]")!;
   expect(moves.map(({ key, from }) => [key, from])).toEqual([["c", "translateY(30px)"], ["d", "translateY(30px)"]]);
-  expect([scrollTop, list.style.minHeight]).toEqual([30, "120px"]);
+  expect(scrollTop).toBe(30);
   const [picture] = pictures(view.container);
   expect(picture!.style.top).toBe("30px");
   picture!.remove();
-  // Another change on the way keeps the scroller where it is and goes on to the same place.
-  carried = 0.5;
+  // Another change on the way does not jump the scroller.
   drawFrame();
-  expect(scrollTop).toBe(15);
+  const onTheWay = scrollTop;
   view.rerender(<Scrolled rows={["a", "c", "d"]} tick={1} />);
-  expect([scrollTop, list.style.minHeight]).toEqual([15, "105px"]);
-  // The scroll ends where the shorter list can stand, and its height is let go.
-  carried = 1;
-  drawFrame();
-  expect(scrollTop).toBe(0);
-  await act(async () => carriedOut());
-  expect(list.style.minHeight).toBe("");
+  expect(scrollTop).toBe(onTheWay);
+  // At the end the scroller stands where the shorter list can, and nothing keeps the list taller.
+  await endMoves();
+  expect([scrollTop, list.style.minHeight]).toEqual([0, ""]);
   view.unmount();
   // Clamped by what stands after it getting shorter, the list, itself no shorter, is not kept taller.
   under = 30;

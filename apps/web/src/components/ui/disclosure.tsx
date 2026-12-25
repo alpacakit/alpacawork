@@ -19,7 +19,7 @@ import {
   syncFoldsToPinnedRow,
 } from "./fold-motion";
 import type { HandOver } from "./hand-over";
-import { findScrollContainer, reducedMotion } from "@/lib/motion";
+import { findScrollContainer, reducedMotion, shrinkOwners } from "@/lib/motion";
 import { afterDrawn } from "@/lib/scroll-hub";
 import { cn } from "@/lib/utils";
 
@@ -88,6 +88,21 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     // starts from it.
     const stopSettled = onFoldSettled(box, record);
     return () => { sizes?.disconnect(); stopSettled(); drawn.current = null; };
+  }, [swaps, open]);
+  // Open and following what it holds, it also owns the shrink of a list in it (`shrinkOwners`).
+  useLayoutEffect(() => {
+    const box = body.current, innerClip = clip.current, inside = held.current;
+    if (!swaps || !open || !box || !innerClip || !inside) return;
+    shrinkOwners.set(box, (taken, wait) => {
+      if (!shown.current || reducedMotion()) return false;
+      // From where it is drawn: one still folding goes on from there.
+      const from = isFolding(box) ? currentFoldHeight(box) : drawn.current, to = whole();
+      if (from === null || from - to < 1) return false;
+      if (!startFold({ body: box, clip: innerClip, held: inside, from, to, wait, taken, swapped: true, finalHeight: "" })) return false;
+      target.current = steady.current = to;
+      return true;
+    });
+    return () => { shrinkOwners.delete(box); };
   }, [swaps, open]);
   useLayoutEffect(() => {
     const box = body.current, innerClip = clip.current, inside = held.current;
