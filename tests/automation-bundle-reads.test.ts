@@ -315,22 +315,28 @@ test('the runs of a task are those its events started and those that made or ask
   assert.deepEqual(of(other.id), [5, 3]);
 });
 
-test('the latest runs of each automation leave none out for a busier one, and put skipped runs last', async t => {
+test('the latest runs leave out the skipped, and the order automations last ran in names every one', async t => {
   const { root, project, write, create } = await fixture(t);
-  const [busy, quiet] = await write(db => {
-    const busy = create(db, 'Busy automation'), quiet = create(db, 'Quiet automation');
+  const [busy, quiet, skipping] = await write(db => {
+    const busy = create(db, 'Busy automation'), quiet = create(db, 'Quiet automation'), skipping = create(db, 'Skipping automation');
+    create(db, 'Automation that never ran');
     admit(db, quiet, 'quiet', '2026-01-08T01:00:00Z');
     for (let hour = 2; hour < 6; hour++) admit(db, busy, `busy ${hour}`, `2026-01-08T0${hour}:00:00Z`);
     settleBundleRun(db, busy, 4, when('2026-01-08T05:00:01Z'), { state: 'skipped', kind: 'condition_rejected', reason: 'No match' });
-    return [busy, quiet];
+    const skipped = admit(db, skipping, 'skipped', '2026-01-08T06:00:00Z');
+    settleBundleRun(db, skipping, skipped.number, when('2026-01-08T06:00:01Z'), { state: 'skipped', kind: 'condition_rejected', reason: 'No match' });
+    return [busy, quiet, skipping];
   });
-  const read = (input: { perAutomation: number; automation?: string; under?: string }) => automationProgramRunsViewSchema.parse(
-    bundleCommands['automation/run/list'].run(root, input, { actor: human, caller: () => human }));
-  const of = (input: Parameters<typeof read>[0]) => read(input).runs.map(run => [run.automationId, run.number]);
-  assert.deepEqual(of({ perAutomation: 2 }), [[busy.id, 3], [busy.id, 2], [quiet.id, 1]]);
-  assert.equal(read({ perAutomation: 2 }).nextCursor, null);
-  assert.deepEqual(of({ perAutomation: 1, under: project }), [[busy.id, 3], [quiet.id, 1]]);
-  assert.deepEqual(of({ perAutomation: 9, automation: busy.id }), [[busy.id, 4], [busy.id, 3], [busy.id, 2], [busy.id, 1]]);
+  const read = (input: { latest: number; automation?: string; under?: string }) => {
+    const { runs, ranLast, nextCursor } = automationProgramRunsViewSchema.parse(
+      bundleCommands['automation/run/list'].run(root, input, { actor: human, caller: () => human }));
+    assert.equal(nextCursor, null);
+    return { runs: runs.map(run => [run.automationId, run.number]), ranLast };
+  };
+  assert.deepEqual(read({ latest: 2 }), { runs: [[busy.id, 3], [busy.id, 2]], ranLast: [skipping.id, busy.id, quiet.id] });
+  assert.deepEqual(read({ latest: 9, under: project }),
+    { runs: [[busy.id, 3], [busy.id, 2], [busy.id, 1], [quiet.id, 1]], ranLast: [skipping.id, busy.id, quiet.id] });
+  assert.deepEqual(read({ latest: 1, automation: busy.id }), { runs: [[busy.id, 3]], ranLast: [busy.id] });
 });
 
 test('the directory checkpoint returns changed rows and deletions, with a full read after an unknown write', async t => {

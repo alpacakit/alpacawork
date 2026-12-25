@@ -2,7 +2,7 @@ import { FreshBadge, NewDot } from "@/components/ui/new-mark";
 import { createPortal } from "react-dom";
 import { Fragment, memo, useCallback, useEffect, useId, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type HistoryEntry, type HistorySummary, type TaskChecklistView } from "@alpacawork/contract";
+import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
 import { DisclosureBody, DisclosureChevron, MoreLine } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -21,11 +21,12 @@ import { WORK_FOLDER, baseName, folderOf, isMedia, type FileShelves, type TaskFi
 import { childProgress, childrenOf, type TaskIndex } from "@/domain/tasks";
 import { formatGlanceTime, formatLogTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
-import { useChangeGroupEdit, useChangeGroups, useProjectNames, useTaskChangeSummary } from "@/features/change-history/data";
-import { groupTitle, historyEntrySummary, historyEntryTitle } from "@/features/change-history/format";
-import { GroupRows, useGroupToday } from "@/features/change-history/GroupRows";
-import { useCachedAutomationList, useTaskAutomationRuns } from "@/features/automations/home-data";
-import { outcomeWord } from "@/features/automations/home-data";
+import { ChangesCardActions, ChangesCardBody } from "@/features/change-history/ChangesCard";
+import { useChangeGroupEdit, useChangeGroups } from "@/features/change-history/data";
+import { groupTitle } from "@/features/change-history/format";
+import { GroupRows } from "@/features/change-history/GroupRows";
+import { groupTabPlace } from "@/features/change-history/tab-places";
+import { AutomationsCardActions, AutomationsCardBody } from "@/features/automations/AutomationsCard";
 import { ROW_THUMB } from "@/features/reader/deliverable-look";
 import { FamilyTree } from "@/features/reader/FamilyTree";
 import { LiveWorkTime, ModelShares } from "@/features/reader/turns/TaskStats";
@@ -53,13 +54,13 @@ import { deliverableTurns, type TurnVersion } from "./deliverable-turns";
 import { DeliverableTurnList } from "./DeliverableTurnList";
 import type { Kind, TabRef } from "./tab-kinds";
 import {
-  openInboxAutomationRun,
+  addInboxTab,
+  openInboxChanges,
   openInboxCheck,
   openInboxDeliverable,
   openInboxFile,
   openInboxFiles,
   openInboxGroup,
-  openInboxOwn,
   openInboxPage,
   openInboxTurns,
   type InboxSectionKey,
@@ -73,7 +74,6 @@ import { Button } from "@/components/ui/button";
 import { CHECK_TONE, CHECK_MARK, CHECK_RANK } from "@/components/ui/check-look";
 
 type CheckItem = TaskChecklistView["groups"][number]["items"][number];
-type AutomationRun = NonNullable<ReturnType<typeof useTaskAutomationRuns>["data"]>[number];
 type RelatedTask = Pick<Task, "id" | "title" | "state" | "ball"> & { rowFacts: Task["rowFacts"] | null };
 
 /** One record a card can list. Its key is what the new-arrival marks remember it by. */
@@ -81,10 +81,6 @@ type Item =
   | { kind: "check"; key: string; item: CheckItem; path: string | null }
   | { kind: "deliverable"; key: string; item: DeliverableSummary }
   | { kind: "file"; key: string; file: TaskFile; label: string }
-  | { kind: "change"; key: string; entry: HistoryEntry }
-  | { kind: "changes-git"; key: string; count: number }
-  | { kind: "made"; key: string; automationId: string; runNumber?: number; name: string }
-  | { kind: "run"; key: string; run: AutomationRun; name: string }
   | { kind: "task"; key: string; task: RelatedTask; role: DependencyRole }
   | { kind: "relative"; key: string; task: RelatedTask; pressing: boolean };
 
@@ -111,8 +107,6 @@ type BarPart = { tone: PartTone; share: number };
 export type Gist = {
   /** Checks: how many passed out of all, and how many failed. */
   tally?: { ok: string; ng: number };
-  /** Automations: one mark for each of the latest times they ran, oldest first. */
-  marks?: { key: string; failed: boolean }[];
   bar?: BarPart[];
   lines: Line[];
 };
@@ -157,9 +151,6 @@ export type WidgetFacts = {
   checklist: TaskChecklistView | undefined;
   deliverables: readonly SideDeliverable[];
   deliverableEntities?: readonly DeliverableSummary[];
-  automationRuns: readonly AutomationRun[] | undefined;
-  automationNames: ReadonlyMap<string, string>;
-  changes?: HistorySummary;
   hasStats: boolean;
   hasTurns?: boolean;
   /** A project's own policy. */
@@ -175,7 +166,7 @@ const signatureOf = (items: readonly Item[], version: (item: Item) => string) =>
 const signedKey = (line: string) => line.slice(0, line.lastIndexOf("@"));
 
 const CARD_ICON: Record<TaskCardKey, IconName> = {
-  artifacts: "folder", checklist: "checks", automations: "reload", family: "family", context: "file", changes: "changes", stats: "activity", dependencies: "swap",
+  artifacts: "folder", checklist: "checks", automations: "play", family: "family", context: "file", changes: "changes", stats: "activity", dependencies: "swap",
 };
 
 function widget(key: InboxSectionKey, items: Item[], extra: Partial<Widget> = {}, limit = AT_REST): Widget {
@@ -188,7 +179,6 @@ function needsAttention(item: Item): boolean {
     case "check": return item.item.status === "ng";
     // A dropped deliverable's verdicts no longer ask for anything.
     case "deliverable": return !item.item.dropped_at && (item.item.verdict_summary?.ng ?? 0) > 0;
-    case "run": return item.run.state === "failed";
     case "task": return item.role === "waitsFor";
     case "relative": return item.pressing;
     default: return false;
@@ -203,8 +193,6 @@ function summaryOf(items: readonly Item[], { bar, unfolds }: { bar?: BarPart[]; 
 
 /** How many records a folded card names. */
 const GIST_NAMED = 2;
-/** How many of the latest automation runs a folded card marks. */
-const GIST_RUN_MARKS = 12;
 /** Up to this many children, the tree's bar has one part for each; past it, one part for each look they share. */
 const GIST_EACH_CHILD = 24;
 
@@ -256,7 +244,7 @@ function childShares(progress: { done: number; total: number }, going: readonly 
  * each stands, and whether the reader wants it, is the Overview's layout (overview-layout.ts).
  */
 export function widgetsOf(facts: WidgetFacts): Widget[] {
-  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, changes, hasStats, hasTurns, policy } = facts;
+  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns, policy } = facts;
   const list: Widget[] = [];
 
   if (checklist && (countChecks(checklist.summary) > 0 || (task.kind === "task" && !!hasTurns))) {
@@ -319,59 +307,8 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
     );
   }
 
-  // Settings changes are named; the commits and pull requests are only counted.
-  if (changes && changes.lines > 0) {
-    const named = changes.latest.map((entry): Item => ({ kind: "change", key: `change:${entry.seq}`, entry }));
-    const git: Item[] = changes.git > 0 ? [{ kind: "changes-git", key: "changes-git", count: changes.git }] : [];
-    const items = [...named, ...git];
-    list.push(
-      widget("changes", items, {
-        count: changes.lines,
-        brief: { value: capCount(changes.lines) },
-        gist: { lines: gistLines(items, GIST_NAMED) },
-        // The commits' count keeps its line, however many settings changes there are.
-        summary: summaryOf([...named.slice(0, AT_REST - git.length), ...git]),
-        signature: signatureOf(items, (entry) => (entry.kind === "changes-git" ? String(entry.count) : "")),
-      }, items.length),
-    );
-  }
-
-  const runs = (automationRuns ?? [])
-    .filter((run) => run.state !== "skipped")
-    .sort((a, b) => Number(b.state === "failed") - Number(a.state === "failed") || b.at.localeCompare(a.at));
-  if (task.madeBy || runs.length) {
-    const made: Item[] = task.madeBy
-      ? [{ kind: "made", key: `made:${task.madeBy.automationId}`, automationId: task.madeBy.automationId, runNumber: task.madeBy.runNumber, name: task.madeBy.name || automationNames.get(task.madeBy.automationId) || task.madeBy.automationId }]
-      : [];
-    const runItems = runs.map((run): Extract<Item, { kind: "run" }> => ({
-      kind: "run",
-      key: `${run.automationId}:${run.number}`,
-      run,
-      name: automationNames.get(run.automationId) ?? run.automationId,
-    }));
-    // Each automation by how it last went; what it did before is the tab's.
-    const latest = runItems.filter(({ run }) => !runs.some((other) => other.automationId === run.automationId && other.at > run.at));
-    list.push(
-      widget("automations", [...made, ...runItems], {
-        count: runs.length || undefined,
-        brief: runs.length > 0 ? { value: capCount(runs.length) } : undefined,
-        gist: {
-          // One run is the line under the heading already; marks say how several went.
-          ...(runs.length > 1
-            ? {
-                marks: [...runs]
-                  .sort((a, b) => a.at.localeCompare(b.at))
-                  .slice(-GIST_RUN_MARKS)
-                  .map((run) => ({ key: `${run.automationId}:${run.number}`, failed: run.state === "failed" })),
-              }
-            : {}),
-          lines: gistLines(runItems.length > 0 ? runItems : made, 1),
-        },
-        summary: summaryOf([...made, ...latest]),
-        signature: automationRuns ? signatureOf(runItems, (entry) => (entry.kind === "run" ? entry.run.state : "")) : undefined,
-      }, made.length + 2),
-    );
-  }
+  // What is app-wide reads itself, as a group's card does: every task has it.
+  list.push(widget("changes", []), widget("automations", []));
 
   // The tree shows where there is a family to show (main's rule, related-lists.ts). The children's figure is the
   // server's count (childProgress) and nothing else, so the strip, the heading and the tooltip cannot disagree.
@@ -481,24 +418,15 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
   // The checks are listed by turn: until the turns are here they have no list to stand in. Without turns to come, they are listed plainly.
   const turnsAwaited = turnsLoading && !failure && !unreachable;
   const checklist = turnsAwaited ? undefined : checks;
-  const automationQuery = useTaskAutomationRuns(id);
-  const automationRuns = automationQuery.data;
-  const { data: automationList, error: automationListError } = useCachedAutomationList();
-  const cachedAutomations = automationList?.automations;
-  const automationNames = useMemo(
-    () => new Map(cachedAutomations?.map((item) => [item.id, item.name]) ?? []),
-    [cachedAutomations],
-  );
   // History says which figures are current: read before it, they would be read again.
   const { query: stats, ready: hasStats } = useTaskRunStats(id, "self", !historyLoading);
   const hasTurns = turns.length > 0 || hasOlderTurns;
   const policy = usePolicies(id, task.kind === "project").policyOf(id)?.text;
-  const changes = useTaskChangeSummary(id, !historyLoading);
 
   const layout = useDeviceValue(overviewLayout);
   const cards = useMemo(
-    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, changes: changes.data, hasStats, hasTurns, policy }),
-    [task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, changes.data, hasStats, hasTurns, policy],
+    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns, policy }),
+    [task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns, policy],
   );
   const { t: tc } = useTranslation("changes");
   const groups = useChangeGroups();
@@ -513,8 +441,8 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
     return { widgets: all.filter(({ key, empty }) => layout.shown[key] ?? !empty), offered: all };
   }, [cards, groupCards, layout]);
   const failures = useMemo(
-    () => ({ artifacts: deliverablesError, checklist: failure, automations: automationQuery.error ?? automationListError, changes: changes.error }),
-    [deliverablesError, failure, automationQuery.error, automationListError, changes.error],
+    () => ({ artifacts: deliverablesError, checklist: failure }),
+    [deliverablesError, failure],
   );
   const loadOlderTurns = useCallback(() => { void fetchOlderTurns(); }, [fetchOlderTurns]);
   const content = useMemo(
@@ -522,7 +450,7 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
     [task, detail, shelves, index, lists, widgets, offered, failures, checklist, policy, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns],
   );
   const detailLoading = !detail || detail.id !== id;
-  const loading = detailLoading || checksLoading || turnsAwaited || deliverablesLoading || automationQuery.isLoading || changes.isLoading || stats.isLoading || !groups;
+  const loading = detailLoading || checksLoading || turnsAwaited || deliverablesLoading || stats.isLoading || !groups;
   return {
     content,
     loading,
@@ -860,7 +788,12 @@ export const Widgets = memo(function Widgets({
 
   const draw = (card: Widget, label: string) => {
     const group = groupOfCard(card.key);
-    if (group !== undefined) return <GroupWidgetCard taskId={task.id} card={card} label={label} group={group} phone={phone} />;
+    const appWide = { taskId: task.id, card, label, phone };
+    if (group !== undefined) return <AppWideCard {...appWide} action={<ChangesCardActions content={groupTabPlace(group)} group={group} />}>
+      <GroupRows task={task.id} group={group} onOpen={(seq) => openInboxGroup(task.id, group, seq)} />
+    </AppWideCard>;
+    if (card.key === "changes") return <AppWideCard {...appWide} action={<ChangesCardActions content="changes" />}><ChangesCardBody task={task.id} /></AppWideCard>;
+    if (card.key === "automations") return <AppWideCard {...appWide} action={<AutomationsCardActions />}><AutomationsCardBody task={task.id} /></AppWideCard>;
     if (card.empty) {
       const error = failures[card.key];
       return <DeskCard taskId={task.id} card={card} label={label} count={error ? undefined : t("inbox.widgets.empty")}>
@@ -917,7 +850,7 @@ export const Widgets = memo(function Widgets({
         />
       );
     }
-    return <ListWidgetCard taskId={task.id} card={card} label={label} arrived={arrived} />;
+    return <ListWidgetCard card={card} label={label} />;
   };
   const cards = widgets.map((card) => {
     const label = cardLabel(card, t);
@@ -981,21 +914,19 @@ const ContextWidgetCard = memo(function ContextWidgetCard({ taskId, detail, poli
   }
   const about = [detail?.values.values.goal, detail?.values.context, policy].find((text): text is string => typeof text === "string" && !!text.trim());
   return (
-    <DeskCard taskId={taskId} card={card} label={label}>
+    <DeskCard taskId={taskId} card={card} label={label} pressed>
       {about && <p dir="auto" className="m-0 line-clamp-2 wrap-anywhere text-sm text-muted">{glanceOf(about)}</p>}
     </DeskCard>
   );
 });
 
-/** One group of the change history: how much changed today, in every task, and the latest of it. */
-const GroupWidgetCard = memo(function GroupWidgetCard({ taskId, card, label, group, phone }: { taskId: string; card: Widget; label: string; group: number; phone?: boolean }) {
-  const today = useGroupToday(group);
-  const open = (seq?: number) => openInboxGroup(taskId, group, seq);
-  const body = today.error ? <ReadFailure error={today.error} /> : <GroupRows today={today} onOpen={open} />;
-  return phone
-    ? <PhoneSection card={card} label={label} action={<Button type="button" variant="quiet" size="icon" data-widget-open={card.key} aria-label={label} onClick={() => open()}><Icon name="right" className="size-3" /></Button>} count={today.words}>{body}</PhoneSection>
-    : <DeskCard taskId={taskId} card={card} label={label} count={today.words}>{body}</DeskCard>;
-});
+/** A card of what the whole app shares, with its marks: one group of the change history, the change history or the automations. */
+function AppWideCard({ taskId, card, label, phone, action, children }: { taskId: string; card: Widget; label: string; phone?: boolean; action: ReactNode; children: ReactNode }) {
+  if (!phone) return <DeskCard taskId={taskId} card={card} label={label} action={action}>{children}</DeskCard>;
+  return <PhoneSection card={card} label={label} action={<>{action}
+    <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} aria-label={label} onClick={() => opensOf(card.key)!.open(taskId)}><Icon name="right" className="size-3" /></Button>
+  </>}>{children}</PhoneSection>;
+}
 
 /** A line that only leads elsewhere: its name and the arrow. */
 function LinkLine({ icon, label }: { icon: IconName; label: string }) {
@@ -1255,8 +1186,7 @@ function SummaryCard({ taskId, card, label, arrived }: { taskId: string; card: W
   const lines = [...summary.lines, ...summary.rest];
   const news = [...card.rows, ...card.rest, ...card.folded].filter((item) => arrived(card.key, item.key));
   const checks = card.key === "checklist";
-  // The commits have a count of their own on their line, which the heading's would contradict.
-  const count = checks ? (summary.bar?.length ? card.brief && t("inbox.right.ok", { n: card.brief.value }) : t("inbox.widgets.empty")) : card.key === "changes" ? undefined : card.count;
+  const count = checks ? (summary.bar?.length ? card.brief && t("inbox.right.ok", { n: card.brief.value }) : t("inbox.widgets.empty")) : card.count;
   return (
     <DeskCard taskId={taskId} card={card} label={label} count={count} ng={card.brief?.ng}
       fresh={news.length > 0} unlisted={news.some(({ key }) => !lines.some(({ item }) => item.key === key))}
@@ -1291,18 +1221,10 @@ function SummaryLines({ taskId, summary: { bar, lines, rest }, arrived }: { task
 
 /** What pressing a record's line opens, and the tab that then stands for it. */
 function lineTarget(taskId: string, item: Item): { open: () => void; tab?: (ref: TabRef) => boolean } {
-  const run = (automationId: string, runNumber?: number) => ({
-    open: () => openInboxAutomationRun(taskId, automationId, runNumber),
-    tab: (ref: TabRef) => ref.kind === "automation" && ref.automationId === automationId && ref.runNumber === runNumber,
-  });
   switch (item.kind) {
     case "check": return { open: () => openInboxCheck(taskId, item.key), tab: (ref) => ref.kind === "checklist" && ref.itemId === item.key };
     case "deliverable": return { open: () => openInboxDeliverable(taskId, item.key), tab: (ref) => ref.kind === "deliverable" && ref.deliverableId === item.key };
     case "file": return { open: () => openInboxFile(taskId, item.key), tab: (ref) => ref.kind === "file" && ref.path === item.key };
-    case "made": return run(item.automationId, item.runNumber);
-    case "run": return run(item.run.automationId, item.run.number);
-    case "change":
-    case "changes-git": return { open: () => openInboxOwn(taskId, "app-changes") };
     case "task":
     case "relative": return { open: () => openTaskLink(item.task.id) };
   }
@@ -1331,31 +1253,11 @@ function SummaryLine({ taskId, item, quiet, fresh }: Line & { taskId: string; fr
   );
 }
 
-const ListWidgetCard = memo(function ListWidgetCard({ taskId, card, label, arrived }: { taskId: string; card: Widget; label: string; arrived: Arrived }) {
+const ListWidgetCard = memo(function ListWidgetCard({ card, label }: { card: Widget; label: string }) {
   const { t } = useTranslation("ui");
   const [moreOpen, setMoreOpen] = useState(false);
-  const row = (item: Item) => {
-    const isFresh = arrived(card.key, item.key);
-    switch (item.kind) {
-      case "made":
-        return <MadeRow key={item.key} taskId={taskId} name={item.name} automationId={item.automationId} runNumber={item.runNumber}
-          onOpen={() => openInboxAutomationRun(taskId, item.automationId, item.runNumber)} />;
-      case "run":
-        return <AutomationRunRow key={item.key} taskId={taskId} run={item.run} name={item.name} fresh={isFresh}
-          onOpen={() => openInboxAutomationRun(taskId, item.run.automationId, item.run.number)} />;
-      case "task":
-        return <RelatedRow key={item.key} task={item.task} role={item.role} />;
-      case "change":
-        return <ChangeRow key={item.key} entry={item.entry} fresh={isFresh} onOpen={() => openInboxOwn(taskId, "app-changes")} />;
-      case "changes-git":
-        return <ChangeGitRow key={item.key} count={item.count} fresh={isFresh} onOpen={() => openInboxOwn(taskId, "app-changes")} />;
-      default:
-        return null;
-    }
-  };
-
+  const row = (item: Item) => item.kind === "task" ? <RelatedRow key={item.key} task={item.task} role={item.role} /> : null;
   const moreCount = card.rest.length;
-  const restFresh = card.rest.some((item) => arrived(card.key, item.key));
 
   return (
     <PhoneSection card={card} label={label} count={card.count}>
@@ -1372,7 +1274,6 @@ const ListWidgetCard = memo(function ListWidgetCard({ taskId, card, label, arriv
           <MoreLine
             label={moreOpen ? t("inbox.widgets.collapse") : t("inbox.widgets.more", { n: moreCount })}
             open={moreOpen}
-            fresh={!moreOpen && restFresh}
             onClick={() => setMoreOpen((prev) => !prev)}
           />
         </>
@@ -1516,8 +1417,8 @@ type CardTab = { tab: Kind; group?: number; open: (taskId: string) => void };
 const OPENS: Partial<Record<InboxSectionKey, CardTab>> = {
   checklist: { tab: "turns", open: openInboxTurns },
   artifacts: { tab: "files", open: openInboxFiles },
-  changes: { tab: "app-changes", open: (taskId) => openInboxOwn(taskId, "app-changes") },
-  automations: { tab: "app-automations", open: (taskId) => openInboxOwn(taskId, "app-automations") },
+  changes: { tab: "app-changes", open: (taskId) => openInboxChanges(taskId) },
+  automations: { tab: "app-automations", open: (taskId) => addInboxTab(taskId, "app-automations") },
   stats: { tab: "stats", open: (taskId) => openInboxPage(taskId, "stats") },
   context: { tab: "context", open: (taskId) => openInboxPage(taskId, "context") },
 };
@@ -1540,6 +1441,8 @@ type SectionProps = {
   fresh?: boolean;
   unlisted?: boolean;
   action?: ReactNode;
+  /** What it shows leads nowhere of its own, so a press anywhere on it opens the card's tab. */
+  pressed?: boolean;
   /** Without any, the card is its heading. */
   children?: ReactNode;
 };
@@ -1549,7 +1452,7 @@ type SectionProps = {
  * card to that line and back, for every task (overview-layout.ts). The tab that has all of it opens from a mark of its
  * own beside it; a card that is only its heading has nothing to fold, so there the whole line opens the tab.
  */
-function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, action, children }: SectionProps) {
+function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, action, pressed, children }: SectionProps) {
   const { t } = useTranslation("ui");
   const id = useId();
   const kept = useCardFolded(card.key);
@@ -1568,7 +1471,8 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
           {/* Where the figures do not fit after the name (a long word, a narrow column), they stand under it whole. Beside
               a brief the name keeps its own width, so the line stands still while the brief's room opens and closes. */}
           <span className={cn("flex flex-wrap items-center gap-x-2", brief ? "max-w-full flex-none" : "min-w-0")}>
-            <span className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{label}</span>
+            {/* A long name goes on under itself: the marks after it leave a narrow card little of the line. */}
+            <span className="line-clamp-2 min-w-0 max-w-full text-sm font-semibold wrap-anywhere text-ink">{label}</span>
             {(counted !== undefined || !!ng) && (
               <span className="flex min-w-0 items-center gap-x-2 tabular-nums">
                 {counted !== undefined && <span data-widget-caption-count className="min-w-0 truncate">{counted}</span>}
@@ -1616,7 +1520,11 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
       </div>
       {children && (
         <DisclosureBody id={id} open={!folded}>
-          <div data-widget-body className="flex flex-col">{children}</div>
+          <div data-widget-body className={cn("flex flex-col", pressed && "relative isolate")}>
+            {pressed && <button type="button" data-widget-body-open aria-label={t("inbox.widgets.open", { name: label })} onClick={openTab}
+              className="focus-inset absolute -inset-x-2 -inset-y-1 -z-1 cursor-pointer rounded-control hover:bg-hover active:bg-press" />}
+            {pressed ? <div className="pointer-events-none">{children}</div> : children}
+          </div>
         </DisclosureBody>
       )}
     </section>
@@ -1718,17 +1626,12 @@ function ShareBar({ parts }: { parts: readonly BarPart[] }) {
  */
 function GistFigure({ gist, hidden }: { gist: Gist; hidden: boolean }) {
   const { t } = useTranslation("ui");
-  const { tally, marks } = gist;
-  if (!tally && !marks) return null;
+  const { tally } = gist;
+  if (!tally) return null;
   return (
     <span data-widget-gist-figure aria-hidden={hidden || undefined} className="flex flex-none items-center gap-2 tabular-nums">
-      {marks && (
-        <span aria-hidden="true" className="flex items-center gap-0.5">
-          {marks.map((mark) => <i key={mark.key} data-widget-run-mark data-failed={mark.failed || undefined} />)}
-        </span>
-      )}
-      {tally && tally.ng > 0 && <span data-widget-ng>{t("inbox.right.ng", { n: tally.ng })}</span>}
-      {tally && <span data-widget-caption-count>{t("inbox.right.ok", { n: tally.ok })}</span>}
+      {tally.ng > 0 && <span data-widget-ng>{t("inbox.right.ng", { n: tally.ng })}</span>}
+      <span data-widget-caption-count>{t("inbox.right.ok", { n: tally.ok })}</span>
     </span>
   );
 }
@@ -1746,9 +1649,6 @@ function GistBody({ gist }: { gist: Gist }) {
 /** What a line says of a record: its mark, its name, and what ends the line. */
 function useRecordLine(item: Item, quiet: boolean, timeText: (iso: string, locale: string) => string) {
   const { t, i18n } = useTranslation("ui");
-  const { t: ta } = useTranslation("automations");
-  const { t: tc } = useTranslation("changes");
-  const projectNames = useProjectNames();
   // A record that asks for attention carries the failed verdict's mark; a task says it by its own look.
   const marked = (calm: ReactNode) => (quiet ? calm : <VerdictSquare kind="ng" size="sm" />);
   const icon = (name: IconName, tone = "text-muted") => <Icon name={name} className={tone} />;
@@ -1777,30 +1677,6 @@ function useRecordLine(item: Item, quiet: boolean, timeText: (iso: string, local
       mark = marked(icon(iconForFile(item.file.name)));
       name = item.label;
       end = time(item.file.at);
-      break;
-    case "made":
-      mark = marked(icon("reload"));
-      name = item.name;
-      end = <span data-widget-meta className="flex-none">{ta("origin.chip")}</span>;
-      break;
-    case "run":
-      mark = marked(<i data-widget-run-mark />);
-      name = item.name;
-      end = (
-        <>
-          <span data-widget-meta data-widget-ng={item.run.state === "failed" || undefined} className="flex-none">{outcomeWord(ta, item.run)}</span>
-          {time(item.run.at)}
-        </>
-      );
-      break;
-    case "change":
-      mark = icon("changes");
-      name = historyEntryTitle(item.entry, tc, projectNames);
-      end = time(new Date(item.entry.at).toISOString());
-      break;
-    case "changes-git":
-      mark = icon("code");
-      name = t("inbox.widgets.changes.git", { count: item.count });
       break;
     case "task":
     case "relative":
@@ -2043,92 +1919,6 @@ function Grouped({ items, row }: { items: Item[]; row: (item: Item) => ReactNode
   );
 }
 
-function useAutomationShown(taskId: string, automationId: string, runNumber?: number) {
-  return useOverviewTab(taskId, (ref) => ref.kind === "automation" && ref.automationId === automationId && ref.runNumber === runNumber);
-}
-
-function MadeRow({ taskId, name, automationId, runNumber, onOpen }: {
-  taskId: string; name: string; automationId: string; runNumber?: number; onOpen: () => void;
-}) {
-  const { t: ta } = useTranslation("automations");
-  const active = useAutomationShown(taskId, automationId, runNumber);
-  return (
-    <li>
-      <button type="button" data-inbox-scan-row data-active={active || undefined} aria-current={active ? "true" : undefined} onClick={onOpen}
-        className="flex min-w-0 cursor-pointer items-center gap-2 text-left">
-        <span data-widget-meta className="flex-none">{ta("origin.chip")}</span>
-        <span data-widget-row-title className="min-w-0 flex-1 truncate text-ink">{name}</span>
-      </button>
-    </li>
-  );
-}
-
-function AutomationRunRow({ taskId, run, name, fresh, onOpen }: {
-  taskId: string; run: AutomationRun; name: string; fresh: boolean; onOpen: () => void;
-}) {
-  const { i18n } = useTranslation("ui");
-  const { t: ta } = useTranslation("automations");
-  const active = useAutomationShown(taskId, run.automationId, run.number);
-  const failed = run.state === "failed";
-  return (
-    <li>
-      <button
-        type="button"
-        data-inbox-scan-row
-        data-active={active || undefined}
-        aria-current={active ? "true" : undefined}
-        onClick={onOpen}
-        className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
-      >
-        <span data-widget-row-title className={cn("min-w-0 flex-1 truncate text-ink", !active && fresh && "font-medium")}>{name}</span>
-        {fresh && <FreshMark />}
-        <span data-widget-meta data-widget-ng={failed || undefined} className="flex-none">
-          {outcomeWord(ta, run)}
-        </span>
-        <span data-widget-meta className="flex-none tabular-nums">{formatLogTime(run.at, i18n.language)}</span>
-      </button>
-    </li>
-  );
-}
-
-/** One settings change: what was changed by its name, then how and when. Pressed, it opens the task's change history. */
-function ChangeRow({ entry, fresh, onOpen }: { entry: HistoryEntry; fresh: boolean; onOpen: () => void }) {
-  const { t, i18n } = useTranslation("changes");
-  const projectNames = useProjectNames();
-  return (
-    <li>
-      <button type="button" data-inbox-scan-row onClick={onOpen} className="flex min-w-0 cursor-pointer items-center gap-2 text-left">
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span data-widget-row-title className={cn("min-w-0 truncate text-ink", fresh && "font-medium")}>
-            {historyEntryTitle(entry, t, projectNames)}
-          </span>
-          <span data-widget-meta className="truncate tabular-nums">
-            {historyEntrySummary(entry, t)} · {formatLogTime(new Date(entry.at).toISOString(), i18n.language)}
-          </span>
-        </span>
-        {fresh && <FreshMark />}
-        <Icon name="right" className="size-3 flex-none text-muted" />
-      </button>
-    </li>
-  );
-}
-
-/** The commits and pull requests of the task, counted on one line. */
-function ChangeGitRow({ count, fresh, onOpen }: { count: number; fresh: boolean; onOpen: () => void }) {
-  const { t } = useTranslation("ui");
-  return (
-    <li>
-      <button type="button" data-inbox-scan-row onClick={onOpen} className="flex min-w-0 cursor-pointer items-center gap-2 text-left">
-        <span data-widget-row-title className={cn("min-w-0 flex-1 truncate text-ink", fresh && "font-medium")}>
-          {t("inbox.widgets.changes.git", { count })}
-        </span>
-        {fresh && <FreshMark />}
-        <Icon name="right" className="size-3 flex-none text-muted" />
-      </button>
-    </li>
-  );
-}
-
 /** A task this one depends on or is waited on by: the task's line as the lists write it, ending in its role. */
 function RelatedRow({ task, role }: { task: RelatedTask; role: DependencyRole }) {
   const { t } = useTranslation("ui");
@@ -2200,7 +1990,7 @@ export const StatsCard = memo(function StatsCard({
     </div>
   );
   return (
-    <DeskCard taskId={taskId} card={STATS} label={label} count={hasChildren ? t("turns.stats.self") : undefined}
+    <DeskCard taskId={taskId} card={STATS} label={label} count={hasChildren ? t("turns.stats.self") : undefined} pressed={!!stats}
       brief={<span data-widget-caption-count className="min-w-0 truncate tabular-nums">{inLine}</span>}>
       <dl className="m-0 flex flex-wrap items-baseline gap-x-4">
         {figure(t("turns.columns.time"), worked)}

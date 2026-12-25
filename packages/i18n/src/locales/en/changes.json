@@ -91,17 +91,18 @@
     "count_one": "{{count}} entry",
     "count_other": "{{count}} entries",
     "countMore_one": "{{count}}+ entry",
-    "countMore_other": "{{count}}+ entries"
+    "countMore_other": "{{count}}+ entries",
+    "earlier": "Previous day",
+    "earlierUnread": "Previous day (unread changes)",
+    "later": "Next day",
+    "unread_one": "{{count}} unread",
+    "unread_other": "{{count}} unread",
+    "unreadMore_one": "{{count}}+ unread",
+    "unreadMore_other": "{{count}}+ unread"
   },
   "minor": {
     "summary_one": "{{count}} minor change",
     "summary_other": "{{count}} minor changes"
-  },
-  "pager": {
-    "range": "{{start}}–{{end}} of {{total}}",
-    "rangeMore": "{{start}}–{{end}} of {{total}}+",
-    "newer": "Newer {{count}}",
-    "older": "Older {{count}}"
   },
   "filters": {
     "searchPlaceholder": "Search changes",
@@ -127,7 +128,9 @@
   "list": {
     "failed": "Could not load change history",
     "loadMore": "Load older changes",
-    "loadingMore": "Loading..."
+    "loadingMore": "Loading...",
+    "back": "All changes",
+    "readAll": "Mark all as read"
   },
   "reason": {
     "label": "Change reason (optional)",
@@ -152,7 +155,7 @@
     "affected": "Affects",
     "relatedTitle_one": "{{count}} related entry in the same task",
     "relatedTitle_other": "{{count}} related entries in the same task",
-    "reason": "Change reason",
+    "reason": "What prompted it",
     "systemReason": "The system updated this setting",
     "systemReasons": {
       "seed_model_recommendations": "Added the recommended model settings",
@@ -191,7 +194,6 @@
     },
     "moreFiles_one": "{{count}} more file",
     "moreFiles_other": "{{count}} more files",
-    "moreFilesUncounted": "and more",
     "earlierTimes_one": "{{count}} earlier time",
     "earlierTimes_other": "{{count}} earlier times"
   },
@@ -265,15 +267,10 @@
     "commits_one": "{{count}} commit",
     "commits_other": "{{count}} commits"
   },
-  "entryLine": "{{action}}: {{target}}",
-  "entryLineKindOnly": "{{action}}: {{target}}",
   "live": {
     "changing": "Changing",
     "files_one": "{{count}} file",
-    "files_other": "{{count}} files",
-    "updates_one": "Updated {{count}} time",
-    "updates_other": "Updated {{count}} times",
-    "fresh": "New"
+    "files_other": "{{count}} files"
   },
   "group": {
     "builtin": "Harness",
@@ -304,13 +301,27 @@
     "widget": "Show a card in the Overview",
     "remove": "Delete this group",
     "removed": "Deleted {{name}}",
-    "undoRemove": "Undo",
-    "allTasks": "All tasks"
+    "undoRemove": "Undo"
   },
   "card": {
-    "today": "All tasks · today {{n}}",
-    "changing": "Changing {{n}}",
-    "fresh": "New {{n}}",
-    "empty": "No changes today"
-  }
+    "empty": "No changes",
+    "more_one": "{{count}} more",
+    "more_other": "{{count}} more",
+    "git_one": "{{count}} PR or commit",
+    "git_other": "{{count}} PRs and commits"
+  },
+  "line": {
+    "policyOf": "Policy of {{name}}",
+    "modelOf": "Models: {{name}}",
+    "removed": "Removed",
+    "added": "Added",
+    "changed": "Changed",
+    "fieldChanged": "{{field}} changed",
+    "conditions": "Several fields",
+    "pull": "PR",
+    "commit": "Commit",
+    "model": "Models",
+    "unread": "Unread"
+  },
+  "openScreen": "Open the change history screen"
 }

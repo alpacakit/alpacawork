@@ -111,7 +111,7 @@ test("switching tasks returns an item slot to its face when its source is in ano
 
 test("a shared tab is open for every task or for none, where and as it was for the task before", () => {
   const layout = defaultLayout();
-  const changes = { kind: "app-changes", all: true } as const;
+  const changes = { kind: "app-changes" } as const;
   const open = (tabs: typeof emptyTabs, ref: Parameters<typeof openTab>[2], at: "center.top" | "right.top", now: number) =>
     openTab(layout, tabs, ref, { at, rightVisible: true, now }).tabs;
   const ids = (tabs: typeof emptyTabs, at: "center.top" | "right.top") => tabsAt(layout, tabs, at).map(tab => tab.id);

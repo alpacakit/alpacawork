@@ -537,13 +537,8 @@
       "shown": "Open",
       "count_one": "{{count}} item",
       "count_other": "{{count}} items",
-      "taskCount_one": "This task and below: {{count}}",
-      "taskCount_other": "This task and below: {{count}}",
       "scope": {
-        "label": "Show",
-        "task": "This task",
-        "tree": "This task and below",
-        "all": "All"
+        "task": "This task"
       },
       "wholeApp": "Whole app"
     },
@@ -580,18 +575,19 @@
         "waiter": "Next",
         "done": "Before"
       },
-      "changes": {
-        "git_one": "{{count}} PR or commit",
-        "git_other": "{{count}} PRs and commits"
-      },
       "moved": "{{name}} moved to place {{place}}",
       "choose": "Add or remove sections",
-      "empty": "Nothing here"
+      "empty": "Nothing here",
+      "open": "Open {{name}}"
     },
     "side": "Overview",
     "history": "History",
     "nothingChosen": "No task selected",
     "none": "None",
-    "emptyTitle": "Select a task to view its history"
+    "emptyTitle": "Select a task to view its history",
+    "onlyThisTask": {
+      "label": "This task",
+      "hint": "Show only this task and the tasks below it"
+    }
   }
 }

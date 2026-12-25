@@ -598,7 +598,8 @@
         "openCheck": "{{id}} の詳細を開く"
       },
       "taskOnly": "専用",
-      "taskOnlyBadge": "このタスク専用"
+      "taskOnlyBadge": "このタスク専用",
+      "back": "チェックの一覧"
     },
     "close": "閉じる",
     "columns": {

@@ -11,7 +11,7 @@ import { useProjects } from "@/data/queries";
 import { automationRunAddress, checkCatalogAddress, deliverableAddress } from "@/domain/viewer-target";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
-import { useChangeHistoryDetails, useProjectNames } from "./data";
+import { useChangeHistoryDetails, useProjectNames, useReadWhileShown } from "./data";
 import { ChangeTimes, EntryFiles } from "./EntryFiles";
 import { FieldDiffList } from "./FieldDiffList";
 import {
@@ -25,12 +25,9 @@ import {
   targetOpenIcon,
 } from "./format";
 import { changesTogether, gitRefKey, linesAcrossDays, type HistoryLine } from "./grouping";
-import { GitRefName, LineTimelineRow } from "./TimelineRow";
+import { GitRefName, LineRow } from "./LineRow";
 
-/** The open row's content starts where the row's title does (on a phone, where the row's words do). */
-const BODY = "pt-1 pb-4 ps-6 narrow:ps-0";
-
-/** One line of the open row's name and value table. */
+/** One line of the opened change's name and value table. */
 type Fact = { name: string; value: ReactNode } & Record<`data-${string}`, string | boolean | undefined>;
 
 const GITHUB_URL = /^https?:\/\/(www\.)?github\.com\//i;
@@ -79,7 +76,7 @@ export function FollowedRowDetail({ entry, members, group, onSelectEntry }: {
 }) {
   const { kind, id } = entry.target;
   return (
-    <div data-change-detail={entry.seq} className={`flex flex-col gap-3 text-sm text-ink ${BODY}`}>
+    <div data-change-detail={entry.seq} className="flex flex-col gap-4 text-sm text-ink">
       {(kind === "skill" || kind === "file") && <p data-change-place className="m-0 text-xs text-muted [overflow-wrap:anywhere]">{id}</p>}
       {members.length > 1 && <LineMembers entry={entry} members={members} onSelectEntry={onSelectEntry} />}
       <EntryFiles key={entry.seq} entry={entry} group={group} times />
@@ -120,13 +117,14 @@ export function ChangeHistoryRowDetail({
   const whole = day?.on ?? false;
   const shown = whole ? [...members].reverse() : [entry];
   const detailQuery = useChangeHistoryDetails(shown.map(({ seq }) => seq));
+  useReadWhileShown(detailQuery.data?.map((each) => each.entry.unread));
   const projects = useProjects();
   const projectNames = useProjectNames();
   const activeProject = useViewStore((state) => state.project);
 
   if (detailQuery.isError) {
     return (
-      <div data-change-detail={entry.seq} className={BODY}>
+      <div data-change-detail={entry.seq}>
         <ReadFailure what={t("detail.failed")} error={detailQuery.error} retry={() => void detailQuery.refetch()} />
       </div>
     );
@@ -134,7 +132,7 @@ export function ChangeHistoryRowDetail({
 
   if (detailQuery.isPending || !detailQuery.data) {
     return (
-      <div data-change-detail-loading={entry.seq} className={BODY}>
+      <div data-change-detail-loading={entry.seq}>
         <RegionSkeleton shape="rows" />
       </div>
     );
@@ -213,27 +211,8 @@ export function ChangeHistoryRowDetail({
   // A new check's wording is the title the row already shows.
   const changes = changesTogether(details).filter((change) => change.before !== null || change.after !== entry.title);
 
-  // The reason comes first; a fact the entry does not have gets no line. Git entries carry no reason.
+  // A fact the entry does not have gets no line.
   const facts: Fact[] = [];
-  if (entry.target.kind !== "git") {
-    facts.push({
-      name: t("detail.reason"),
-      "data-change-reason": reasons.length > 0 ? "recorded" : reason?.status ?? "missing",
-      "data-change-detail-reason": true,
-      value: reasons.length > 0 ? (
-        <span data-change-reason-text className="whitespace-pre-wrap">
-          {reasons.join("\n")}
-        </span>
-      ) : reason?.status === "restricted" ? (
-        <span data-change-reason-restricted className="flex items-start gap-1.5 text-muted">
-          <Icon name="lock" className="mt-0.5 size-3.5" />
-          <span>{t("detail.reasonRestricted")}</span>
-        </span>
-      ) : (
-        <span data-change-reason-missing className="text-muted">{t("detail.reasonEmpty")}</span>
-      ),
-    });
-  }
   if (members.length > 1) {
     // What else the line stands for that day; a press shows that one here, in place.
     facts.push({
@@ -306,16 +285,7 @@ export function ChangeHistoryRowDetail({
   }
 
   return (
-    <div data-change-detail={entry.seq} className={`flex flex-col gap-3 text-sm text-ink ${BODY}`}>
-      <SummaryGrid className="my-0 items-baseline grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 narrow:grid-cols-[max-content_minmax(0,1fr)]">
-        {facts.map(({ name, value, ...marks }) => (
-          <Fragment key={name}>
-            <dt>{name}</dt>
-            <dd {...marks} className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
-          </Fragment>
-        ))}
-      </SummaryGrid>
-
+    <div data-change-detail={entry.seq} className="flex flex-col gap-4 text-sm text-ink">
       {/* The one framed block: the field diff (Git entries have no setting fields). */}
       {changes.length > 0 ? (
         <FieldDiffList changes={changes} variant="detail" />
@@ -324,6 +294,27 @@ export function ChangeHistoryRowDetail({
       ) : group !== undefined ? (
         <EntryFiles key={entry.seq} entry={entry} group={group} />
       ) : null}
+
+      {/* Git entries carry no reason. */}
+      {entry.target.kind !== "git" && (
+        <div data-change-reason={reasons.length > 0 ? "recorded" : reason?.status ?? "missing"}>
+          <h3 className="m-0 mb-1 text-xs font-normal text-soft">{t("detail.reason")}</h3>
+          {reasons.length > 0 ? <p data-change-reason-text className="m-0 whitespace-pre-wrap wrap-anywhere">{reasons.join("\n")}</p>
+            : reason?.status === "restricted" ? <p data-change-reason-restricted className="m-0 flex items-start gap-1.5 text-muted">
+              <Icon name="lock" className="mt-0.5 size-3.5" /><span>{t("detail.reasonRestricted")}</span>
+            </p>
+            : <p data-change-reason-missing className="m-0 text-muted">{t("detail.reasonEmpty")}</p>}
+        </div>
+      )}
+
+      <SummaryGrid className="my-0 items-baseline grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 narrow:grid-cols-[max-content_minmax(0,1fr)]">
+        {facts.map(({ name, value, ...marks }) => (
+          <Fragment key={name}>
+            <dt>{name}</dt>
+            <dd {...marks} className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
+          </Fragment>
+        ))}
+      </SummaryGrid>
 
       {(canUndo || canRestorePoint || git?.url || canOpenTarget) && (
         <div className="flex flex-wrap items-center gap-2">
@@ -385,7 +376,7 @@ export function ChangeHistoryRowDetail({
   );
 }
 
-/** Linked changes as small timeline rows; a press opens that change in the list. */
+/** Linked changes as rows of the list; a press opens that change. */
 function LinkedEntries({
   title,
   lines,
@@ -401,9 +392,9 @@ function LinkedEntries({
       <ul className="m-0 list-none p-0">
         {lines.map((line) => (
           <li key={line.id}>
-            <LineTimelineRow
+            <LineRow
               line={line}
-              linked
+              dated
               data-change-related-entry={line.entry.seq}
               onClick={() => onSelectEntry(line.entry.seq)}
             />

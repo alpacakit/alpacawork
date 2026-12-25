@@ -89,16 +89,15 @@
     "todayWithDate": "今日（{{date}}）",
     "yesterdayWithDate": "昨日（{{date}}）",
     "count_other": "{{count}}件",
-    "countMore_other": "{{count}}件以上"
+    "countMore_other": "{{count}}件以上",
+    "earlier": "前の日",
+    "earlierUnread": "前の日（未読あり）",
+    "later": "次の日",
+    "unread_other": "未読 {{count}}",
+    "unreadMore_other": "未読 {{count}}以上"
   },
   "minor": {
     "summary_other": "細かい変更 {{count}}件"
-  },
-  "pager": {
-    "range": "{{start}}〜{{end}} / {{total}}件",
-    "rangeMore": "{{start}}〜{{end}} / {{total}}件以上",
-    "newer": "新しい{{count}}件",
-    "older": "古い{{count}}件"
   },
   "filters": {
     "searchPlaceholder": "変更履歴を検索",
@@ -124,7 +123,9 @@
   "list": {
     "failed": "変更履歴を読み込めませんでした",
     "loadMore": "さらに古い履歴を読み込む",
-    "loadingMore": "読み込み中..."
+    "loadingMore": "読み込み中...",
+    "back": "変更の一覧",
+    "readAll": "すべて既読"
   },
   "reason": {
     "label": "変更理由（任意）",
@@ -148,7 +149,7 @@
     "affectedProjects": "影響するプロジェクト: {{projects}}",
     "affected": "影響先",
     "relatedTitle_other": "同じタスクの関連変更（{{count}}件）",
-    "reason": "変更理由",
+    "reason": "きっかけ",
     "systemReason": "システムが設定を更新しました",
     "systemReasons": {
       "seed_model_recommendations": "おすすめのモデル設定を追加しました",
@@ -186,7 +187,6 @@
       "secret": "秘密の情報を含むファイルのため、中身は表示も保存もしません"
     },
     "moreFiles_other": "ほか {{count}}ファイル",
-    "moreFilesUncounted": "ほか",
     "earlierTimes_other": "これより前に {{count}}回"
   },
   "diff": {
@@ -251,13 +251,9 @@
     "pulls_other": "PR {{count}}件",
     "commits_other": "コミット {{count}}件"
   },
-  "entryLine": "{{target}} を{{action}}",
-  "entryLineKindOnly": "{{target}}を{{action}}",
   "live": {
     "changing": "変更中",
-    "files_other": "{{count}}ファイル",
-    "updates_other": "更新 {{count}}回",
-    "fresh": "新着"
+    "files_other": "{{count}}ファイル"
   },
   "group": {
     "builtin": "ハーネス",
@@ -287,13 +283,25 @@
     "widget": "概要に小窓を出す",
     "remove": "このグループを削除",
     "removed": "「{{name}}」を削除しました",
-    "undoRemove": "元に戻す",
-    "allTasks": "全タスク"
+    "undoRemove": "元に戻す"
   },
   "card": {
-    "today": "全タスク 今日 {{n}}",
-    "changing": "変更中 {{n}}",
-    "fresh": "新着 {{n}}",
-    "empty": "今日の変更はありません"
-  }
+    "empty": "変更はありません",
+    "more_other": "ほか {{count}}件",
+    "git_other": "PR・コミット {{count}}件"
+  },
+  "line": {
+    "policyOf": "{{name}} の方針",
+    "modelOf": "{{name}}のモデル",
+    "removed": "削除",
+    "added": "追加",
+    "changed": "変更",
+    "fieldChanged": "{{field}}を変更",
+    "conditions": "条件",
+    "pull": "PR",
+    "commit": "コミット",
+    "model": "モデル",
+    "unread": "未読"
+  },
+  "openScreen": "変更履歴の画面を開く"
 }

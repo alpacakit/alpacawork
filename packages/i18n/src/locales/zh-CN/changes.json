@@ -89,16 +89,15 @@
     "todayWithDate": "今天（{{date}}）",
     "yesterdayWithDate": "昨天（{{date}}）",
     "count_other": "{{count}} 项",
-    "countMore_other": "{{count}}+ 项"
+    "countMore_other": "{{count}}+ 项",
+    "earlier": "前一天",
+    "earlierUnread": "前一天（有未读变更）",
+    "later": "后一天",
+    "unread_other": "{{count}} 项未读",
+    "unreadMore_other": "{{count}}+ 项未读"
   },
   "minor": {
     "summary_other": "细微变更 {{count}} 项"
-  },
-  "pager": {
-    "range": "第 {{start}}–{{end}} / 共 {{total}} 项",
-    "rangeMore": "第 {{start}}–{{end}} / 共 {{total}}+ 项",
-    "newer": "较新 {{count}} 项",
-    "older": "较旧 {{count}} 项"
   },
   "filters": {
     "searchPlaceholder": "搜索变更历史",
@@ -124,7 +123,9 @@
   "list": {
     "failed": "无法加载变更历史",
     "loadMore": "加载更早的变更",
-    "loadingMore": "加载中..."
+    "loadingMore": "加载中...",
+    "back": "变更列表",
+    "readAll": "全部标为已读"
   },
   "reason": {
     "label": "更改原因（选填）",
@@ -148,7 +149,7 @@
     "affectedProjects": "受影响的项目：{{projects}}",
     "affected": "影响范围",
     "relatedTitle_other": "同一任务中的关联记录（{{count}} 项）",
-    "reason": "更改原因",
+    "reason": "起因",
     "systemReason": "系统已更新此设置",
     "systemReasons": {
       "seed_model_recommendations": "已添加推荐的模型设置",
@@ -186,7 +187,6 @@
       "secret": "文件包含机密信息，因此不显示也不保存内容"
     },
     "moreFiles_other": "另有 {{count}} 个文件",
-    "moreFilesUncounted": "等",
     "earlierTimes_other": "此前 {{count}} 次"
   },
   "diff": {
@@ -251,13 +251,9 @@
     "pulls_other": "{{count}} 个 PR",
     "commits_other": "{{count}} 个提交"
   },
-  "entryLine": "{{action}} {{target}}",
-  "entryLineKindOnly": "{{action}} {{target}}",
   "live": {
     "changing": "变更中",
-    "files_other": "{{count}} 个文件",
-    "updates_other": "更新 {{count}} 次",
-    "fresh": "新内容"
+    "files_other": "{{count}} 个文件"
   },
   "group": {
     "builtin": "Harness",
@@ -287,13 +283,25 @@
     "widget": "在概览中显示卡片",
     "remove": "删除此分组",
     "removed": "已删除“{{name}}”",
-    "undoRemove": "撤销",
-    "allTasks": "全部任务"
+    "undoRemove": "撤销"
   },
   "card": {
-    "today": "全部任务 今天 {{n}}",
-    "changing": "变更中 {{n}}",
-    "fresh": "新内容 {{n}}",
-    "empty": "今天没有变更"
-  }
+    "empty": "没有变更",
+    "more_other": "还有 {{count}} 项",
+    "git_other": "{{count}} 个 PR 和提交"
+  },
+  "line": {
+    "policyOf": "{{name}} 的准则",
+    "modelOf": "模型：{{name}}",
+    "removed": "删除",
+    "added": "新增",
+    "changed": "变更",
+    "fieldChanged": "变更了{{field}}",
+    "conditions": "多个条件",
+    "pull": "PR",
+    "commit": "提交",
+    "model": "模型",
+    "unread": "未读"
+  },
+  "openScreen": "打开变更历史页面"
 }

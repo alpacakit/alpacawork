@@ -61,15 +61,4 @@
   [data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) :is([data-widget-meta], [data-widget-total], [data-widget-caption-count]) {
     color: var(--muted);
   }
-
-  /* One run of an automation: a dot, alone before its name or in a row of the latest runs. */
-  [data-inbox] [data-widget-run-mark] {
-    width: --spacing(1.5);
-    height: --spacing(1.5);
-    border-radius: var(--radius-full);
-    background: var(--lit-line);
-  }
-  [data-inbox] [data-widget-run-mark][data-failed] {
-    background: var(--sent-back);
-  }
 }

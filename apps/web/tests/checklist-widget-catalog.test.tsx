@@ -42,8 +42,8 @@ test("the standard checklist section shows one catalog action near its heading o
 });
 
 test("a card added to the Overview says nothing is there only when its records were read", () => {
-  const added = { key: "changes", icon: "changes", rows: [], rest: [], folded: [], empty: true };
-  const failed = () => !!renderWidgets(false, added, { changes: new Error("no answer") }).container.querySelector("[data-read-failure]");
+  const added = { key: "artifacts", icon: "file", rows: [], rest: [], folded: [], empty: true };
+  const failed = () => !!renderWidgets(false, added, { artifacts: new Error("no answer") }).container.querySelector("[data-read-failure]");
   expect(failed()).toBe(true);
   cleanup();
   expect(renderWidgets(false, added).container.querySelector("[data-read-failure]")).toBeNull();

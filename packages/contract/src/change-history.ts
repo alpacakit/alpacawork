@@ -40,22 +40,31 @@ const runNamesItsAutomation = (input: { madeBy?: string; madeByRun?: number }) =
   input.madeByRun === undefined || input.madeBy !== undefined;
 const RUN_WITHOUT_AUTOMATION = { path: ['madeByRun'], message: 'A run is named with its automation' };
 
-export const historyListInputSchema = z.strictObject({
+/** An entry's place in the timeline, `at:seq`: a row can move between two reads, so its place is named and not the row. */
+const changeCursorSchema = z.string().regex(/^\d+:\d+$/);
+export const changeCursor = ({ at, seq }: { at: number; seq: number }) => `${at}:${seq}`;
+
+const listScopeShape = {
   project: projectIdSchema.optional(),
   ...historyScopeShape,
   /** What one group shows. */
   group: sequence.optional(),
+};
+
+export const historyListInputSchema = z.strictObject({
+  ...listScopeShape,
   q: z.string().trim().max(200).optional(),
   from: z.number().int().optional(),
   to: z.number().int().optional(),
-  /** Where the page before this one ended: a row can move between two reads, so its place is named and not the row. */
-  before: z.string().regex(/^\d+:\d+$/).optional(),
+  /** Where the page before this one ended. */
+  before: changeCursorSchema.optional(),
   limit: z.number().int().min(1).max(100).default(50),
 }).refine(input => input.from === undefined || input.to === undefined || input.from < input.to,
   { path: ['to'], message: 'The end must follow the start' })
   .refine(runNamesItsAutomation, RUN_WITHOUT_AUTOMATION);
 
 export const historySummaryInputSchema = z.strictObject({
+  project: projectIdSchema.optional(),
   ...historyScopeShape,
   /** The reader's: the day a line belongs to is theirs. */
   timeZone: z.string().refine(validTimeZone, 'Expected an IANA time zone'),
@@ -72,6 +81,16 @@ export const gitTargetKey = (targetId: string) => isCommitRef(targetId) ? target
 export const gitLineKey = (entry: { task: string | null; workCopy: string | null; targetId: string }) =>
   entry.task ?? entry.workCopy ?? gitTargetKey(entry.targetId);
 
+/** The values a change can hold. */
+const historyValueLabelSchema = z.enum(['text', 'path', 'when', 'pass', 'how', 'command', 'howText',
+  'name', 'trigger', 'condition', 'limits', 'ai', 'destinations', 'coordinator', 'code', 'savedVersion', 'liveVersion', 'editApproval', 'policy', 'modelOrder', 'modelRow', 'modelState', 'modelExpiry', 'modelTrial', 'modelReturnVersion']);
+
+/**
+ * Given to an entry the reader has yet to open, anew each time it changes and always above those given before: reading
+ * the mark reads the entry as it stood then. Null where there is nothing to read.
+ */
+const unreadMarkSchema = sequence;
+
 export const historyEntrySchema = z.object({
   seq: sequence,
   at: z.number().int(),
@@ -84,6 +103,9 @@ export const historyEntrySchema = z.object({
   /** The task's present title, which names a Git reference on the screen. */
   taskTitle: z.string().nullable(),
   minor: z.boolean(),
+  unread: unreadMarkSchema.nullable(),
+  /** For a check or a folder of checks: the top folder it is in, and which of its fields changed. */
+  check: z.object({ folder: z.string().nullable(), fields: z.array(historyValueLabelSchema) }).nullable(),
   /** The work copy a commit, or what is not committed yet, was found in. */
   workCopy: z.string().nullable(),
   /** How many of its files the read is about; null where the row is not about files. */
@@ -97,7 +119,21 @@ export const historyEntrySchema = z.object({
 export const historyListSchema = z.object({
   entries: z.array(historyEntrySchema),
   nextBefore: z.string().nullable(),
+  /** The newest unread mark there was; null where nothing was unread. */
+  through: unreadMarkSchema.nullable(),
 });
+
+/** Whether a list still holds something unread from before `to`. */
+export const historyUnreadInputSchema = z.strictObject({ ...listScopeShape, to: z.number().int() });
+export type HistoryUnreadInput = z.infer<typeof historyUnreadInputSchema>;
+export const historyUnreadSchema = z.object({ unread: z.boolean() });
+
+/** What the reader has read: the marks of what they opened, or all a list holds up to the newest there was when it was read. */
+export const historyReadInputSchema = z.union([
+  z.strictObject({ marks: z.array(unreadMarkSchema).min(1) }),
+  z.strictObject({ list: z.strictObject(listScopeShape), through: unreadMarkSchema }),
+]);
+export type HistoryReadInput = z.infer<typeof historyReadInputSchema>;
 
 /** What the files of one row held: before the change and after it. */
 export const historyFilesSchema = z.object({
@@ -114,6 +150,8 @@ export const historyFilesSchema = z.object({
   more: z.number().int().nonnegative(),
   /** Who changed them and when, oldest first; empty where the row itself says so. */
   times: z.array(z.object({ at: z.number().int(), actor: z.string().nullable(), task: z.string().nullable() })),
+  /** The row's mark when they were read. */
+  unread: unreadMarkSchema.nullable(),
 });
 export type HistoryFiles = z.infer<typeof historyFilesSchema>;
 
@@ -121,15 +159,16 @@ export type HistoryFiles = z.infer<typeof historyFilesSchema>;
 export const historySummarySchema = z.object({
   /** As many as the scope's list has lines: a task's Git work of a day is one. */
   lines: z.number().int().nonnegative(),
+  /** How many of those lines are not Git work. */
+  settings: z.number().int().nonnegative(),
   /** How many pull requests and commits it holds, each once. */
   git: z.number().int().nonnegative(),
-  /** The newest of the others. */
+  /** The newest that are not Git work. */
   latest: z.array(historyEntrySchema),
 });
 
 export const historyValueSchema = z.object({
-  label: z.enum(['text', 'path', 'when', 'pass', 'how', 'command', 'howText',
-    'name', 'trigger', 'condition', 'limits', 'ai', 'destinations', 'coordinator', 'code', 'savedVersion', 'liveVersion', 'editApproval', 'policy', 'modelOrder', 'modelRow', 'modelState', 'modelExpiry', 'modelTrial', 'modelReturnVersion']),
+  label: historyValueLabelSchema,
   before: z.string().nullable(),
   after: z.string().nullable(),
   beforeSavedAt: z.iso.datetime().optional(),

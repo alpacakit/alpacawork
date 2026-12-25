@@ -160,6 +160,8 @@ const paths = {
       <circle cx="12" cy="12" r="3" />
     </>
   ),
+  /* A policy: the direction the work keeps to. */
+  compass: <><circle cx="12" cy="12" r="8.5" /><path d="m15.5 8.5-2 5-5 2 2-5z" /></>,
   close: <path d="m6 6 12 12M6 18 18 6" />,
   // Three dots in a row: the other things that can be done to what it stands beside.
   more: <path d="M5.5 12h.01M12 12h.01M18.5 12h.01" strokeWidth={3} />,

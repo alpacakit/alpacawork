@@ -1,8 +1,7 @@
 import type { ChangeGroup, ChangeHistoryKind } from "@alpacawork/contract";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
+import { GearButton } from "@/components/ui/gear-button";
 import { toolbarField } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
@@ -11,11 +10,13 @@ import { groupName, kindLabel } from "./format";
 import { CHANGE_HISTORY_KINDS, type ChangeHistoryPlace } from "./place";
 
 /** What of the changes is shown: all of them, one group's, or one kind. A tab that is a group's offers the groups alone. */
-export function ChangeViewSelect({ place, update, groups, groupsOnly, className }: {
+export function ChangeViewSelect({ place, update, groups, groupsOnly, settings: hasSettings, className }: {
   place: ChangeHistoryPlace;
   update: (patch: Partial<ChangeHistoryPlace>) => void;
   groups: readonly ChangeGroup[];
   groupsOnly?: boolean;
+  /** Where the groups are made and changed too. */
+  settings?: boolean;
   className?: string;
 }) {
   const { t } = useTranslation("changes");
@@ -44,10 +45,7 @@ export function ChangeViewSelect({ place, update, groups, groupsOnly, className 
         </optgroup>
       </>}
     </NativeSelect>
-    <Button type="button" variant="quiet" size="icon" data-change-group-settings className="flex-none"
-      aria-label={t("group.settings")} title={t("group.settings")} onClick={() => setSettings(true)}>
-      <Icon name="settings" className="size-4" />
-    </Button>
+    {hasSettings && <GearButton data-change-group-settings className="flex-none" label={t("group.settings")} onClick={() => setSettings(true)} />}
     {settings && <ChangeGroupSettings groups={groups} first={place.group}
       onClose={(made) => { setSettings(false); if (made !== undefined) update({ group: made, seq: undefined }); }} />}
   </>;
