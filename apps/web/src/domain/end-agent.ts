@@ -57,13 +57,13 @@ export function endAgents(people: Pick<PeopleIndex, 'placements'> & { runsByPlac
         || end.profileKey && placement.profileKey !== end.profileKey) continue;
       // Keep the earliest of the preferred role; equal starts retain the index's original order.
       if (!first || preferred(placement) && !preferred(first)
-        || preferred(placement) === preferred(first) && placement.startedAt.localeCompare(first.startedAt) < 0) first = placement;
+        || preferred(placement) === preferred(first) && placement.startedAt < first.startedAt) first = placement;
     }
     return first;
   };
   const begun = (run: Ran) => run.startedAt ?? run.createdAt;
   const sorted = new Map<string, readonly Ran[]>();
-  const runsOf = (id: string) => sorted.get(id) ?? sorted.set(id, [...runsByPlacement.get(id) ?? []].sort((a, b) => begun(a).localeCompare(begun(b)))).get(id)!;
+  const runsOf = (id: string) => sorted.get(id) ?? sorted.set(id, [...runsByPlacement.get(id) ?? []].sort((a, b) => begun(a) < begun(b) ? -1 : begun(a) > begun(b) ? 1 : 0)).get(id)!;
   const before = (runs: readonly Ran[], at: string) => {
     for (let i = runs.length - 1; i >= 0; i--) {
       const run = runs[i]!;
