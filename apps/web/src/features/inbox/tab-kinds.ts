@@ -51,11 +51,9 @@ type Address = { pane: ReaderPane; view: string | null; path?: string; summary?:
 type Destination = "desk" | "phone" | "analysis" | "changes";
 
 interface TabKind<K extends Kind> {
-  defaultHome: Slot;
   scope: "task" | "item";
-  fixed?: true;
-  /** Opens beside a task only: on the app's own faces the same content is the face itself. */
-  besideTask?: true;
+  /** A tab that never closes, and the slot it starts in. */
+  fixed?: Slot;
   /** What the next task's tab takes from this one, besides being open. */
   carries?: (tab: TabRef<K>) => Partial<TabRef<K>>;
   idOf?: (tab: TabRef<K>) => string;
@@ -64,30 +62,29 @@ interface TabKind<K extends Kind> {
 }
 const historyAddress = () => ({ pane: "task", view: null } as const);
 const itemAddress = (view: string): Address => ({ pane: "task", view });
-const onRight = { defaultHome: "right.top" } as const;
 
 export const kinds: { [K in Kind]: TabKind<K> } = {
-  history: { defaultHome: "center.top", scope: "task", fixed: true, address: historyAddress },
-  overview: { ...onRight, scope: "task", fixed: true, address: historyAddress },
-  analysis: { defaultHome: "center.top", scope: "task", fixed: true, address: historyAddress },
-  automations: { defaultHome: "center.top", scope: "task", fixed: true, address: historyAddress },
-  changes: { defaultHome: "center.top", scope: "task", fixed: true, address: historyAddress },
-  "automation-preview": { ...onRight, scope: "item", address: historyAddress },
-  "analysis-check": { ...onRight, scope: "item", address: historyAddress },
-  "analysis-drill": { ...onRight, scope: "item", address: historyAddress },
-  "analysis-list": { ...onRight, scope: "item", address: historyAddress },
-  "analysis-card": { ...onRight, scope: "item", address: historyAddress },
-  task: { ...onRight, scope: "item", idOf: ({ owner }) => `task:${owner}`, address: historyAddress },
-  "task-overview": { ...onRight, scope: "item", address: () => ({ pane: "task", view: null, summary: true }) },
+  history: { scope: "task", fixed: "center.top", address: historyAddress },
+  overview: { scope: "task", fixed: "right.top", address: historyAddress },
+  analysis: { scope: "task", fixed: "center.top", address: historyAddress },
+  automations: { scope: "task", fixed: "center.top", address: historyAddress },
+  changes: { scope: "task", fixed: "center.top", address: historyAddress },
+  "automation-preview": { scope: "item", address: historyAddress },
+  "analysis-check": { scope: "item", address: historyAddress },
+  "analysis-drill": { scope: "item", address: historyAddress },
+  "analysis-list": { scope: "item", address: historyAddress },
+  "analysis-card": { scope: "item", address: historyAddress },
+  task: { scope: "item", idOf: ({ owner }) => `task:${owner}`, address: historyAddress },
+  "task-overview": { scope: "item", address: () => ({ pane: "task", view: null, summary: true }) },
   files: {
-    ...onRight, scope: "task",
+    scope: "task",
     idOf: (tab) => tab.owner ? `files:${tab.owner}` : "files",
     fromView: (task, pane, _, destination) => pane === "files"
       ? { kind: "files", ...(destination === "analysis" && { owner: task }) } : null,
     address: (_, tab) => ({ pane: "files", view: null, path: tab.path }),
   },
   file: {
-    ...onRight, scope: "item",
+    scope: "item",
     idOf: (tab) => tab.owner ? `file-of:${viewerAddress(tab.owner, tab.path)}` : `file:${tab.path}`,
     fromView: (task, _, target, destination) => {
       if (target?.kind !== "file") return null;
@@ -97,33 +94,33 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
     address: (task, tab) => itemAddress(viewerAddress(tabOwner(task, tab), tab.path)),
   },
   deliverable: {
-    ...onRight, scope: "item",
+    scope: "item",
     idOf: (tab) => `deliverable:${tab.deliverableId}`,
     fromView: (task, _, target, destination) => target?.kind === "deliverable" ? { kind: "deliverable", deliverableId: target.id, ...deliverableViewOf(target), ...(destination === "analysis" && { owner: task }) } : null,
     address: (_, tab) => itemAddress(deliverableAddress(tab.deliverableId, deliverableViewOf(tab))),
   },
   "deliverable-diff": {
-    ...onRight, scope: "item",
+    scope: "item",
     idOf: deliverableDiffAddress,
     fromView: (task, _, target, destination) => target?.kind === "deliverable-diff"
       ? { ...target, ...(destination === "analysis" && { owner: task }) } : null,
     address: (_, tab) => itemAddress(deliverableDiffAddress(tab)),
   },
   "deliverable-html": {
-    ...onRight, scope: "item",
+    scope: "item",
     idOf: deliverableHtmlAddress,
     fromView: (task, _, target, destination) => target?.kind === "deliverable-html"
       ? { ...target, ...(destination === "analysis" && { owner: task }) } : null,
     address: (_, tab) => itemAddress(deliverableHtmlAddress(tab)),
   },
   automation: {
-    ...onRight, scope: "item",
+    scope: "item",
     idOf: (tab) => `automation:${tab.automationId}`,
     fromView: (task, _, target, destination) => target?.kind === "automation" ? { kind: "automation", automationId: target.automationId, runNumber: target.runNumber, ...(destination === "analysis" && { owner: task }) } : null,
     address: (_, tab) => itemAddress(automationRunAddress(tab.automationId, tab.runNumber)),
   },
   "check-catalog": {
-    ...onRight, scope: "task",
+    scope: "task",
     idOf: (tab) => tab.owner
       ? checkCatalogAddress(tab.owner, { check: tab.specificCheck ? tab.check : undefined })
       : "check-catalog",
@@ -138,7 +135,7 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
     address: (task, tab) => itemAddress(checkCatalogAddress(tabOwner(task, tab), tab)),
   },
   checklist: {
-    ...onRight, scope: "item",
+    scope: "item",
     idOf: (tab) => tab.owner
       ? checklistAddress(tab.owner, tab.itemId || undefined)
       : (tab.itemId ? `checklist:${tab.itemId}` : "checklist"),
@@ -148,21 +145,21 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
     address: (task, tab) => itemAddress(checklistAddress(tabOwner(task, tab), tab.itemId || undefined, tab.seq)),
   },
   turns: {
-    ...onRight, scope: "task",
+    scope: "task",
     idOf: (tab) => tab.owner ? turnsAddress(tab.owner) : "turns",
     fromView: (task, _, target, destination) => target?.kind === "turns" && (target.task === task || destination === "analysis")
       ? { kind: "turns", turnKey: target.turnKey, ...(destination === "analysis" && { owner: target.task }) } : null,
     address: (task, tab) => itemAddress(turnsAddress(tabOwner(task, tab), tab.turnKey)),
   },
   stats: {
-    ...onRight, scope: "task",
+    scope: "task",
     idOf: (tab) => tab.owner ? `stats:${tab.owner}` : "stats",
     fromView: (task, pane, target, destination) => !target && pane === "stats"
       ? { kind: "stats", ...(destination === "analysis" && { owner: task }) } : null,
     address: () => ({ pane: "stats", view: null }),
   },
   context: {
-    ...onRight, scope: "task",
+    scope: "task",
     idOf: (tab) => tab.owner ? `context:${tab.owner}` : "context",
     fromView: (task, pane, target, destination) => !target && pane === "about"
       ? { kind: "context", ...(destination === "analysis" && { owner: task }) } : null,
@@ -175,7 +172,7 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
 function appContent<K extends "app-changes" | "app-automations">(content: "changes" | "automations"): TabKind<K> {
   const kind = `app-${content}` as K;
   return {
-    ...onRight, scope: "task", besideTask: true,
+    scope: "task",
     carries: ({ all }) => ({ all }) as Partial<TabRef<K>>,
     fromView: (task, _, target, destination) =>
       target?.kind === content && target.task === task && (destination === "desk" || destination === "phone")
@@ -188,7 +185,7 @@ export const kindNames = Object.keys(kinds) as Kind[];
 export const fixedKinds = kindNames.filter(isFixedKind);
 
 export function isFixedKind(kind: Kind): kind is FixedKind {
-  return kinds[kind].fixed === true;
+  return kinds[kind].fixed !== undefined;
 }
 
 /** Whether a tab shows the task in view, whichever that is: it stays open from task to task and holds that task's content. */
