@@ -163,6 +163,23 @@ export const SCROLL_LEAD = 1000 / 60;
 
 /** The carries under way on each scroller. */
 const carries = new WeakMap<Element, Set<{ shrink: number; done: number; live: () => boolean }>>();
+/** Where each watched scroller was left: where it stood as the watch began, or where a carry or a hand has it since. */
+const carriedTo = new WeakMap<Element, number>();
+
+/**
+ * Calls `moved` each time `scroller` is scrolled by other than a carry (`carryScroll`), as by hand, with how far back
+ * (up) all that has taken it since now. Returns a way to stop watching.
+ */
+export function onHandScroll(scroller: HTMLElement, moved: (back: number) => void): () => void {
+  carriedTo.set(scroller, scroller.scrollTop);
+  let back = 0;
+  return subscribeScroll(scroller, (_target, top) => {
+    const by = carriedTo.get(scroller)! - top;
+    if (Math.abs(by) < 1) return;
+    carriedTo.set(scroller, top);
+    moved(back += by);
+  });
+}
 
 /**
  * Carries `scroller` back along a move that shortens what it holds by `shrink` px, leaving it less to scroll than where
@@ -191,7 +208,10 @@ export function carryScroll(key: object, scroller: Element, { shrink, progress, 
         owed += each.shrink * (1 - each.done);
       }
       const rest = left(shorter);
-      if (rest >= 1 && owed > 0) moveTo(scroller.scrollTop - rest * Math.min(1, own.shrink * (gone - own.done) / owed));
+      if (rest >= 1 && owed > 0) {
+        moveTo(scroller.scrollTop - rest * Math.min(1, own.shrink * (gone - own.done) / owed));
+        carriedTo.set(scroller, scroller.scrollTop);
+      }
       own.done = gone;
     }
     if (gone < 1) scheduleFrame(key, "write", follow);

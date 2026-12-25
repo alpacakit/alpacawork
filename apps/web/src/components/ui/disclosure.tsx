@@ -93,12 +93,12 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
   useLayoutEffect(() => {
     const box = body.current, innerClip = clip.current, inside = held.current;
     if (!swaps || !open || !box || !innerClip || !inside) return;
-    shrinkOwners.set(box, (taken, wait) => {
+    shrinkOwners.set(box, taken => {
       if (!shown.current || reducedMotion()) return false;
       // From where it is drawn: one still folding goes on from there.
       const from = isFolding(box) ? currentFoldHeight(box) : drawn.current, to = whole();
       if (from === null || from - to < 1) return false;
-      if (!startFold({ body: box, clip: innerClip, held: inside, from, to, wait, taken, swapped: true, finalHeight: "" })) return false;
+      if (!startFold({ body: box, clip: innerClip, held: inside, from, to, taken, swapped: true, finalHeight: "" })) return false;
       target.current = steady.current = to;
       return true;
     });

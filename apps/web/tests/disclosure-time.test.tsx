@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi, onTestFinished } from "vitest";
 import { DisclosureBody, registerFoldAnchor } from "@/components/ui/disclosure";
 import { HandedLine, useHandOver } from "@/components/ui/hand-over";
 import { glideFlowAround, useListMotion } from "@/lib/motion";
-import { afterDrawn, askedFor, flushFrame, takeOver } from "@/lib/scroll-hub";
+import { afterDrawn, askedFor, carryScroll, flushFrame, takeOver } from "@/lib/scroll-hub";
 
 type RecordedAnimation = {
   target: HTMLElement;
@@ -39,7 +39,10 @@ function installWaapiHarness(now = () => 0, { starts = 0, lag = 0 } = {}) {
     const remove = () => { active.get(this)?.delete(animation); };
     const animation = {
       id: opts.id ?? "",
-      effect: { getTiming: () => opts, getComputedTiming: () => ({}) },
+      effect: {
+        getTiming: () => opts, getComputedTiming: () => ({}),
+        setKeyframes: (next: Keyframe[]) => { recorded.find(entry => entry.animation === animation)!.frames = next; },
+      },
       // The compositor starts it `starts` ms after it was asked for, unless it is told when it started.
       get startTime() { return told ?? (now() < startAt ? null : startAt); },
       set startTime(time) { told = time; },
@@ -835,6 +838,35 @@ test("a data-fold-surface's ground follows the fold's edge by transform alone, o
     expect(lining.getAnimations({ subtree: true })).toEqual([]);
     expect(surface.style.backgroundColor).toBe("rgb(240, 240, 240)");
   }
+});
+
+test("what a closing fold's edge pushes off is pushed less by as far as a hand scrolls, not by the scroll carried with it", () => {
+  const { recorded } = installWaapiHarness();
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const bottom = this.hasAttribute("data-fold-stuck") ? 60 : 100;
+    return { left: 0, top: 0, right: 300, bottom, width: 300, height: bottom } as DOMRect;
+  });
+  const view = render(<div data-scroller="" style={{ overflowY: "auto" }}>
+    <div data-fold-surface="" style={{ backgroundColor: "rgb(240, 240, 240)" }}><h2 data-fold-stuck="" /><div data-body /></div>
+  </div>);
+  const at = (name: string) => view.container.querySelector<HTMLElement>(`[${name}]`)!;
+  const scroller = at("data-scroller");
+  Object.defineProperty(scroller, "scrollTop", { value: 200, writable: true });
+  const scrolled = () => { scroller.dispatchEvent(new Event("scroll")); flushFrame(); };
+  glideFlowAround(at("data-body"), { from: 0, to: -60 }, { duration: 200, easing: "linear" });
+  const pushedTo = () => recorded.find(entry => entry.target === at("data-fold-stuck"))!.frames.at(-1)!.translate;
+  expect(pushedTo()).toBe("0px -20px");
+
+  let gone = 0;
+  carryScroll(scroller, scroller, { shrink: 6, progress: () => gone, left: () => 6, moveTo: top => { scroller.scrollTop = top; }, live: () => true });
+  gone = 1;
+  flushFrame();
+  scrolled();
+  expect([scroller.scrollTop, pushedTo()]).toEqual([194, "0px -20px"]);
+
+  scroller.scrollTop -= 15;
+  scrolled();
+  expect(pushedTo()).toBe("0px -5px");
 });
 
 test.each(["short", "tall"])("a row that only the taller of two folds draws into sight moves with both, so it keeps its place under their surface (%s first)", first => {

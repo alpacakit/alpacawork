@@ -44,7 +44,7 @@ export type FoldAnchorHost = {
 };
 
 type Ease = (x: number) => number;
-type FoldRecord = { from: number; to: number; time: number; ease: Ease; delay: number };
+type FoldRecord = { from: number; to: number; time: number; ease: Ease };
 type FoldSession = {
   body: HTMLElement;
   animations: Animation[];
@@ -198,7 +198,7 @@ export function currentFoldHeight(body: HTMLElement): number {
 }
 
 /** The height `record`'s move draws `ms` into it. */
-const heightAt = ({ from, to, time, ease, delay }: FoldRecord, ms: number) => Math.max(0, from + (to - from) * ease((ms - delay) / time));
+const heightAt = ({ from, to, time, ease }: FoldRecord, ms: number) => Math.max(0, from + (to - from) * ease(ms / time));
 
 /** Cancels any active fold session on `body` and removes its in-flight compositor animations. */
 export function cancelFold(body: HTMLElement): void {
@@ -292,7 +292,6 @@ export function startFold({
   carries = false,
   since = performance.now(),
   swapped = false,
-  wait = 0,
   taken = 0,
   finalHeight,
 }: {
@@ -313,8 +312,6 @@ export function startFold({
   over?: number;
   /** Whether something fades along with it, so it runs its time even where the height stays the same. */
   carries?: boolean;
-  /** How long, in ms, it stays as drawn before it moves, for what it holds to be read first. */
-  wait?: number;
   /** How far in px layout has already taken the scroller back for this close: given back before the frame is drawn. */
   taken?: number;
   /** Inline `style.height` to apply once the fold completes (`""` for open/auto, `"0px"` or `"<least>px"` for closed). */
@@ -324,8 +321,7 @@ export function startFold({
   const prevRecord = lastRecord.get(body);
   const moving = prevSession && !prevSession.finished ? prevSession : null;
   const now = performance.now();
-  // Held still first, it does not go on along the move under way: it stays where that one is drawn.
-  const last = moving && prevRecord && !wait ? drawOn(prevRecord, elapsed(moving.clipAnimation), drawn, to, lead) : null;
+  const last = moving && prevRecord ? drawOn(prevRecord, elapsed(moving.clipAnimation), drawn, to, lead) : null;
   // The height it has furthest from `to`: turned back, the move it takes over from still goes a little further.
   const from = last ? last.start : drawn;
 
@@ -384,7 +380,7 @@ export function startFold({
   const heldFrames: Keyframe[] = [edge.from, edge.to].map(y => ({ transform: `translate3d(0px, ${-y - contentShift}px, 0px)` }));
 
   const fill: FillMode = grows ? "backwards" : "both";
-  const options: KeyframeAnimationOptions = { duration: time, easing: curve, fill, ...wait ? { delay: wait } : {} };
+  const options: KeyframeAnimationOptions = { duration: time, easing: curve, fill };
 
   const clipAnimation = clip.animate(clipFrames, { ...options, id: FOLD_CLIP_ID });
   const heldAnimation = held.animate(heldFrames, { ...options, id: FOLD_HELD_ID });
@@ -395,7 +391,6 @@ export function startFold({
     duration: time,
     easing: curve,
     fill,
-    delay: wait,
     pinned,
     pinnedBelow,
     scope: anchor?.scope,
@@ -412,7 +407,7 @@ export function startFold({
     askedFor(animations, since);
   }
 
-  const record = { from: laidOut + edge.from, to: laidOut + edge.to, time, ease, delay: wait };
+  const record = { from: laidOut + edge.from, to: laidOut + edge.to, time, ease };
   lastRecord.set(body, record);
 
   const session: FoldSession = {
@@ -452,7 +447,7 @@ export function startFold({
       // The animation's own time: nothing has moved on screen while it waits to start.
       progress: () => {
         const at = Number(session.clipAnimation.currentTime ?? 0);
-        return at > 0 ? ease((at + SCROLL_LEAD - wait) / time) : 0;
+        return at > 0 ? ease((at + SCROLL_LEAD) / time) : 0;
       },
       left: back,
       moveTo,
@@ -528,7 +523,7 @@ function drawOn(last: FoldRecord, ms: number, drawn: number, to: number, lead: n
     const height = heightAt(last, ms + later) + shift;
     return side * height > side * to ? to : height;
   };
-  const steps = ms < last.delay + last.time ? Math.round(lead / STEP) : 0;
+  const steps = ms < last.time ? Math.round(lead / STEP) : 0;
   const path = Array.from({ length: steps }, (_, n) => at(n * STEP)), turn = at(steps * STEP);
   const way = side || Math.sign(drawn - turn);
   return { path, turn, speed: at(steps * STEP + 1) - turn, start: way * Math.min(way * drawn, way * turn, ...path.map(height => way * height)) };

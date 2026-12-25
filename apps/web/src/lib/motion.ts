@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type DependencyList, type
 import { STYLE_ATTRIBUTES_META, extractStyleAttributes } from "./style-attributes";
 import { drawnNow, pickVisibleCandidates } from "./visible-rows";
 import { layoutTop } from "./reading-scroll";
-import { SCROLL_LEAD, afterDrawn, carryScroll, scrollLost } from "./scroll-hub";
+import { SCROLL_LEAD, afterDrawn, carryScroll, onHandScroll, scrollLost } from "./scroll-hub";
 
 /**
  * The motion rules for what script moves: the same steps and curves styles.css names, read from it, so a Web
@@ -358,7 +358,6 @@ export function glideFlowAround(
     duration: number;
     easing: string;
     fill?: FillMode;
-    delay?: number;
     pinned?: HTMLElement | null;
     pinnedBelow?: boolean;
     scope?: HTMLElement | null;
@@ -421,8 +420,7 @@ export function glideFlowAround(
     current = parent;
   }
 
-  const baseTiming: KeyframeAnimationOptions = { duration: options.duration, easing: options.easing, fill: options.fill,
-    ...options.delay ? { delay: options.delay } : {} };
+  const baseTiming: KeyframeAnimationOptions = { duration: options.duration, easing: options.easing, fill: options.fill };
   const animations: Animation[] = [];
   const siblingGlides: FlowSiblingGlide[] = [];
   const surfaceCleanups: (() => void)[] = [];
@@ -498,6 +496,7 @@ export function glideFlowAround(
  * passes over is at z -1, one that covers the content passing under it is above.
  * What sticks inside the surface (`data-fold-stuck`, a heading over its rows) is pushed off by the edge coming up to it,
  * as it is by hand scrolling. `scrolls` is how far the scroller goes back along the move, which brings the edge down.
+ * A hand scrolling on the way moves the edge too: the push is worked out again for where it leaves things.
  * A move that takes over a running one starts where that one draws the edge now. The ground is drawn as a flat fill and
  * per-side borders without shadow, inside the surface's border box (a surface that clips its overflow would cut a
  * border drawn there): what every fold surface has. An outline drawn inside that box is drawn the same way by a second
@@ -613,18 +612,28 @@ function glideSurfaceEdge(
     if (lining.closest("[data-fold-surface]") !== surface) continue;
     animations.push(glide(lining, 1), glide(lining.firstElementChild as HTMLElement, -1));
   }
-  for (const { part, from, to } of stuck) {
-    if (Math.min(from, to) > -0.5) continue;
+  const pushFrames = (from: number, to: number) => {
     const at = (room: number, offset: number) => ({ translate: `0px ${Math.min(0, room)}px`, offset });
     // Pushed from where the edge reaches it (or until the edge lets it go), not over the whole way.
     const meets = from * to < 0 ? [at(0, from / (from - to))] : [];
-    animations.push(part.animate([at(from, 0), ...meets, at(to, 1)], timing));
-  }
+    return [at(from, 0), ...meets, at(to, 1)];
+  };
+  const pushes = stuck.filter(({ from, to }) => Math.min(from, to) <= -0.5)
+    .map(each => ({ ...each, push: each.part.animate(pushFrames(each.from, each.to), timing) }));
+  animations.push(...pushes.map(({ push }) => push));
+  const scroller = pushes.length ? findScrollContainer(surface) : null;
+  const unwatch = scroller && onHandScroll(scroller, back => {
+    // What a hand has scrolled back brings the edge down as far; the move's own scroll back (`scrolls`) then goes only
+    // as far as is still left of it.
+    const end = scrolls ? Math.max(0, back - scrolls) : back;
+    for (const { push, from, to } of pushes) (push.effect as KeyframeEffect).setKeyframes(pushFrames(from + back, to + end));
+  });
   let stopped = false;
   const stop = () => {
     if (stopped) return;
     stopped = true;
     if (activeSurfaceEdges.get(surface)?.stop === stop) activeSurfaceEdges.delete(surface);
+    unwatch?.();
     for (const animation of animations) animation.cancel();
     behind.frame.remove();
     lines?.frame.remove();
@@ -2102,9 +2111,9 @@ type Going = { to: number; started: Animation["startTime"]; timing: KeyframeAnim
 /**
  * An open disclosure that follows the height of what it holds (`DisclosureBody` with `swap`) is the one owner of a
  * shrink of a list in it: it keeps the height, gives the scroller back the `taken` px layout has taken off it, and
- * closes up after `wait` ms, all on one clock. False: it does not this time, and the list sees to its own scroll.
+ * closes up, all on one clock. False: it does not this time, and the list sees to its own scroll.
  */
-export const shrinkOwners = new WeakMap<Element, (taken: number, wait: number) => boolean>();
+export const shrinkOwners = new WeakMap<Element, (taken: number) => boolean>();
 /**
  * A list grown shorter than its scroller can stand at, where layout has just clamped it `lost` px for that: the list is
  * kept that much taller, so the scroller stands where the list was seen, and the scroll goes back on the clock of its
@@ -3118,9 +3127,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const follow = () => {
       if (Math.abs(scrollPosition(root) - hold.scrolled) < 1) return;
       hold.until = 0;
-      // All that waits for the hold, the disclosure closing up around the list and what moves with it included.
-      const host = scrollHostOf(root);
-      for (const each of host instanceof Element ? host.getAnimations({ subtree: true }) : document.getAnimations()) {
+      for (const each of root.getAnimations({ subtree: true })) {
         // A scroll's clock runs a frame ahead of the moves it goes with.
         const delay = Number(each.effect?.getTiming().delay) + (each.id === CARRY_ID ? SCROLL_LEAD : 0);
         if (hold.waits.has(delay) && Number(each.currentTime) < delay) each.currentTime = delay;
@@ -3379,13 +3386,13 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       const to = now.get(keysOf(item)[0]!)!;
       return to.stuck ? [] : [{ item, holder: holdersOf(root, item)[0], from: drawnFrom(item), to: to.top }];
     }));
-    // Shorter, a list in a disclosure that follows its height leaves the shrink to it; asked before what is cut short
-    // is looked for, as that disclosure then clips by its fold.
+    // Shorter, a list in a disclosure that follows its height leaves the shrink to it, unless its moves wait, which
+    // that fold does not; asked before what is cut short is looked for, as that disclosure then clips by its fold.
     let owned = false;
-    if (tall - root.offsetHeight >= 1) {
+    if (!wait && tall - root.offsetHeight >= 1) {
       const host = scrollHostOf(root);
       for (let at = root.parentElement; at && at !== host && !owned; at = at.parentElement)
-        owned = shrinkOwners.get(at)?.(lost, wait) ?? false;
+        owned = shrinkOwners.get(at)?.(lost) ?? false;
     }
     if (owned) seenScroll.current = scrollPosition(root);
     const cut = cutShort(root, glides.map(([item, by]) => {
@@ -3394,7 +3401,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     }));
     clipAgain();
     const flows = flowsIn(root);
-    // Read before any move starts, as each read after one lays the page out again.
+    // Read once the disclosure that owns a shrink has started its fold (above), which the list's moves are to run with,
+    // and before any of those starts, as each read after one lays the page out again.
     const leader = disclosureLeader(root);
     const feet = new Map(grows.map(([item, grown]) => {
       const ground = groundOf(item);
