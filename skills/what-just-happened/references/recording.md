@@ -7,10 +7,10 @@ mac() { ssh -o BatchMode=yes -o ConnectTimeout=5 user-screen "zsh -lc '$1'"; }
 mac 'backclip recording get'
 ```
 
-`recorded` lists the stretches you can still ask for. Take one still per 5 seconds for the 5 minutes before the request, then copy them here and delete them there:
+`recorded` lists the stretches you can still ask for. Take one still per 5 seconds for the 5 minutes before the request, then copy them here and delete them there at once:
 
 ```sh
-R=/tmp/what-just-happened-$ALPACAWORK_RUN
+R=/tmp/what-just-happened-<task ID>
 mac "mkdir -m 700 $R && backclip clip frames --from $(at '-5 min') --to $T --every 5s --out-dir $R" > "$D/frames.json"
 scp -q -o BatchMode=yes "user-screen:$R/*" "$D/" && mac "rm -r $R"
 ```

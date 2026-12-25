@@ -12,16 +12,22 @@ The user operates, notices something, and only then types. Look at the minutes b
 | backclip on the user's Mac, over ssh | The whole screen of that Mac, any app | 1 hour unless its settings say otherwise |
 | `alpacawork host history` | How smooth an alpacawork screen was, the kinds of operation, how long its server answers took; CPU and free memory of the server's PC | Screen: the last 2 MB, about 2 to 4 hours of use. PC: 7 days |
 
+| When | Read |
+|---|---|
+| Fetching the stills, or a closer look at a moment | [references/recording.md](references/recording.md) |
+| The instruction is about speed or smoothness, or a number in the record needs explaining | [references/performance.md](references/performance.md) |
+| The Mac cannot be reached, or the release does not record its screens | [references/setup.md](references/setup.md) |
+
 ## 1. Save both before anything else
 
 Both disappear while you work, so save them before reading code or planning.
 
 1. **Take the time from the request.** It says "the records as of `<time>`, when the request was accepted". That is a little after the user pressed send, and the event is before they began to type. With no such line, use the time of the request in the task's records.
-2. **Make a private folder** outside the task folder and any repository. The stills show everything that was on the screen.
+2. **Make a private folder** outside the task folder and any repository. The stills show everything that was on the screen. Repeat these lines in every shell call that uses them.
 
    ```sh
    T=2026-11-24T09:05:00Z                       # the time from the request
-   D=~/.cache/what-just-happened/$ALPACAWORK_RUN; mkdir -p "$D" && chmod 700 "$D"
+   D=~/.cache/what-just-happened/<task ID>; mkdir -p "$D" && chmod 700 "$D"
    at() { date -u -d "$T $1" +%Y-%m-%dT%H:%M:%SZ; }   # GNU date
    ```
 
@@ -32,9 +38,9 @@ Both disappear while you work, so save them before reading code or planning.
    node <this skill's folder>/scripts/timeline.mjs "$D/history.json"
    ```
 
-4. **Save the recording** of the 5 minutes before, as [references/recording.md](references/recording.md) says.
+4. **Save the recording** of the 5 minutes before, as `references/recording.md` says.
 
-If one source is missing, go on with the other and say in your report which one was missing and why. `ssh` refused or an unknown host: the Mac is not set up; tell the user what [references/setup.md](references/setup.md) asks of them. `recording: false`: the running release does not record its screens, and whether to switch is the user's decision.
+If one source is missing, go on with the other and say in your report which one was missing and why. When the Mac was never set up, or the release does not record its screens (`recording false`), `references/setup.md` says what to ask the user.
 
 ## 2. Find the moment
 
@@ -45,7 +51,6 @@ If one source is missing, go on with the other and say in your report which one 
 
 ## 3. Find the cause and fix it
 
-- Read [references/performance.md](references/performance.md) when the instruction is about speed or smoothness: it says which numbers separate the page, the server and the PC.
 - List every fault you can see in that stretch that belongs to the instruction, not only the first.
 - **Reproduce it before fixing**: the same steps, width and amount of data, on test data. The record tells what was slow, seldom why. When nothing was recorded, reproduce from the instruction and the stills and measure there; in alpacawork's repository `e2e/perf/README.md` lists the tools.
 - Measure the fix the same way as the reproduction. The user's record from the past is not a baseline to compare a test run with.
@@ -53,4 +58,4 @@ If one source is missing, go on with the other and say in your report which one 
 ## 4. Report and clean up
 
 - Say what you saw, at what time, and what you changed. Show a still only when the user needs it to judge, cropped to the place in question, and never send one to an outside service unless the user asks.
-- Delete `$D` when the task no longer needs it, and the copy on the Mac as soon as you have fetched it.
+- Keep `$D` until the fix is checked, note its place in the task's values, then delete it.
