@@ -525,6 +525,10 @@ export function DeliverablePartCompare({
   const hasWhole = !!(fromPart || toPart);
   const usingFocus = hasFocus && !showWhole;
   const showUnifiedDiff = pair.status === "changed" && !!diff && textComparable;
+  // Two columns name their versions themselves, so the row above them only offers the base.
+  const versionsOnColumns = !showNoFileChanges && !showUnifiedDiff && !look.single;
+  const showRange = !versionsOnColumns || (!!compareBaseOptions && !!onCompareBaseChange);
+  const canToggleWhole = hasFocus && hasWhole;
   const frame = useRef<HTMLDivElement>(null);
   const localSplitAvailable = !splitControlled && !narrow && showUnifiedDiff;
   const splitFits = useWidthBucket(frame, fitsDeliverableSplit, { active: localSplitAvailable });
@@ -608,9 +612,8 @@ export function DeliverablePartCompare({
 
   return (
     <div ref={frame} className="@container/comparison flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        {/* The one place that names both versions, and where the base is chosen. */}
-        <div data-compare-range="" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm tabular-nums text-ink narrow:text-md">
+      {(showRange || canToggleWhole) && <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {showRange && <div data-compare-range="" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm tabular-nums text-ink narrow:text-md">
           {compareBaseOptions && onCompareBaseChange ? (
             <NativeSelect
               data-compare-base-select=""
@@ -632,11 +635,13 @@ export function DeliverablePartCompare({
           ) : (
             <span>{t("deliverable.version", { n: fromVersion })}</span>
           )}
-          <span className="whitespace-nowrap">
-            <span aria-hidden="true" className="me-2 text-muted">→</span>
-            {t("deliverable.version", { n: toVersion })}
-          </span>
-        </div>
+          {!versionsOnColumns && (
+            <span className="whitespace-nowrap">
+              <span aria-hidden="true" className="me-2 text-muted">→</span>
+              {t("deliverable.version", { n: toVersion })}
+            </span>
+          )}
+        </div>}
 
         {showNoFileChanges && (
           <span data-no-file-changes="" className="inline-flex h-[22px] items-center rounded-full bg-well px-2 text-xs text-muted">
@@ -652,7 +657,7 @@ export function DeliverablePartCompare({
               dataTestAttr="data-compare-split-toggle"
             />
           )}
-          {hasFocus && hasWhole && (
+          {canToggleWhole && (
             <Button size="small"
               type="button"
               variant="quiet"
@@ -665,7 +670,7 @@ export function DeliverablePartCompare({
             </Button>
           )}
         </div>
-      </div>
+      </div>}
 
       {showNoFileChanges ? (
         <SamePartGrid

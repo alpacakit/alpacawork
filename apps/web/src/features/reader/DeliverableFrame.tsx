@@ -174,7 +174,7 @@ export function DeliverableFrame(props: Props) {
     );
   }
 
-  const compareBaseOptions = resolveCompareBaseOptions(current);
+  const compareBaseOptions = resolveCompareBaseOptions(current, chosen.base);
   const reasons = [...previous.ngVerdicts, ...review.ngVerdicts];
   const heading = lead ?? name;
   const showModes = !!current && availableModes.length >= 2;

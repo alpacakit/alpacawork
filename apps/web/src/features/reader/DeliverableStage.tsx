@@ -311,7 +311,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
   const partPath = part?.kind === "file" ? part.path ?? part.label : null;
   const showsLineRows = !!activeFilePart && rendersAsLineRows(activeFilePart, showSource, !!effectiveTextHighlight);
   const wide = isComparing || showsLineRows || looksWide(partPath);
-  const compareBaseOptions = resolveCompareBaseOptions(current);
+  const compareBaseOptions = resolveCompareBaseOptions(current, chosen.base);
   // Hide the part strip when change mode already displays every change part (gallery or vertical stack).
   const stripItems = options.length + (unchangedOptions.length > 0 ? 1 : 0);
   const showPartStrip = !noFileChanges && (mode === "compare"
