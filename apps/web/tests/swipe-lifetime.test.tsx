@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 import { useRef } from 'react';
-import { useSwipeAnswer } from '../src/features/reader/swipe-answer';
+import { SwipeStamp, useSwipeAnswer } from '../src/features/reader/swipe-answer';
 import { CardBehind } from '../src/features/reader/next-card';
 import { flyAway } from '../src/features/reader/departure';
 import { settle, settleTime } from '../src/lib/motion';
@@ -10,7 +10,7 @@ const run = vi.fn(() => 'retired' as 'retained' | 'retired' | 'rejected');
 function Swipe({ on = true, identity = 'one', more = true }: { on?: boolean; identity?: string; more?: boolean }) {
   const card = useRef<HTMLElement>(null), content = useRef<HTMLDivElement>(null), stamp = useRef<HTMLDivElement>(null);
   useSwipeAnswer(card, content, stamp, on, { more: () => more, answer: { kind: 'send', verb: 'Send', run }, hold: null }, identity);
-  return <aside ref={card}><div ref={content} data-area><button>Question</button></div><div ref={stamp} /></aside>;
+  return <aside ref={card}><div ref={content} data-area><button>Question</button></div><SwipeStamp stamp={stamp} box="" right={{ kind: 'send', verb: 'Send' }} left={null} /></aside>;
 }
 let pointerClock = 0;
 const pointer = (type: string, x: number) => {
@@ -255,4 +255,13 @@ test('a card let go springs back from where it is, at the speed it was let go, a
   expect(Math.min(...still)).toBeGreaterThan(-150 * 0.05);
   expect(settleTime(still)).toBeLessThan(450);
   expect(settle(0)).toEqual([0]);
+});
+
+test('the veil is handed back to its style once a pull is over', () => {
+  const view = render(<Swipe />);
+  const veil = document.querySelector<HTMLElement>('[data-swipe-veil]')!;
+  pointer('pointerdown', 50); pointer('pointermove', 210);
+  expect(Number(veil.style.opacity)).toBeGreaterThan(0);
+  view.rerender(<Swipe identity="two" />);
+  expect(veil.style.opacity).toBe('');
 });

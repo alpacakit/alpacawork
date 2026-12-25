@@ -10,7 +10,7 @@ import { duration, easing, reducedMotion } from "@/lib/motion";
 import { afterFirstFrame, untilShown } from "./departure";
 import { useViewStore } from "@/state/view-store";
 import { closeReaderStep } from "@/state/history-step";
-import { leaveAnsweredCard, moveOn, movingOn, submittedAnswers, takeCompletionAnimation, turnToCard, useSitting, type Answer, type Departure } from "./next-question";
+import { leaveAnsweredCard, moveOn, movingOn, submittedAnswers, takeCompletionAnimation, turnToCard, upNext, useSitting, type Answer, type Departure, type ReaderCard } from "./next-question";
 
 /**
  * Kept once, by the reader: when an operation is admitted here, its copy leaves and the reader moves to the next
@@ -33,6 +33,15 @@ export function useMoveOn(waiting: readonly Task[]) {
   useEffect(() => {
     if (useSitting.getState().emptied?.taskId !== selected) leaveAnsweredCard();
   }, [selected]);
+}
+
+/** While a card that waits on the user stands, the one an answer would move on to (useMoveOn's rule) is read ahead. */
+export function useReadNext(card: ReaderCard | null, waiting: readonly Task[]) {
+  const client = useQueryClient();
+  const order = useSitting(state => state.order);
+  const ids = waiting.map(task => task.id);
+  const next = card && ids.includes(card.taskId) ? upNext(order, ids, card.taskId)[0] : undefined;
+  useEffect(() => { if (next) readScheduler(client)?.next(next); }, [client, card, next]);
 }
 
 /** What a press here opens: a Task's row, or a control that names the Task it goes to. */

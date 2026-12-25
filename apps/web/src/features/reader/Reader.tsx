@@ -38,7 +38,7 @@ import { problemText } from "@/features/forms/problem-text";
 import { Loadable, ReadFailure, ReadNote, ReadRetryContext, useKeptWhileWaiting } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
 import { useOfflineShown } from "@/data/reach";
-import { useFramesAwaited } from "@/data/read-scheduler";
+import { useOpeningWait } from "@/data/read-scheduler";
 import { turnResources } from "@/data/turns";
 import { cn } from "@/lib/utils";
 import { hidesHeldContent } from "./ReaderReadState";
@@ -53,7 +53,7 @@ import { useReaderRestoration } from "./reading-restoration";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskReadingLine } from "./TaskReadingLine";
 import { TaskSetupNotice, TaskSetupQuestionContext, TurnReason } from "./TurnReason";
-import { EmptyDeck, ReaderOperationStatus, useDeckEmptied, useMoveOn, useReaderReads } from "./NextQuestion";
+import { EmptyDeck, ReaderOperationStatus, useDeckEmptied, useMoveOn, useReadNext, useReaderReads } from "./NextQuestion";
 import { ReaderCardContext, useReaderShelf, useShowCard, useSitting, type ReaderCard, type Shelf } from "./next-question";
 import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { PreservedSurface } from "@/components/ui/preserved-surface";
@@ -133,7 +133,10 @@ function TaskReader({ mode, chrome, inline, deskHistory, taskTab }: {
   const sitting = !taskTab && <ReaderSitting key="sitting" card={card} taskId={task?.id} byHand={!turnSequence} />;
   // The row shows the header at once; the body waits for the opened view (body, log, files, requests).
   const detailRead = useTaskDetail(open ? task : undefined, true);
-  const { detail, assessment } = detailRead;
+  const { assessment } = detailRead;
+  // A view held from before the user's turn says nothing about the Task now: no question of it, and nothing read.
+  const stale = useOpeningWait(state => state.stale && state.task === task?.id);
+  const detail = stale ? undefined : detailRead.detail;
   const sizedCard = useRef<ReaderCard | null>(null);
   // History can have a pending question even while the task's status reports a placement problem.
   const projectedQuestion = !!task?.userQuestionId || userTurn(task?.ball ?? null)?.reason === "question";
@@ -256,9 +259,9 @@ function ReaderSurface({
   const unavailable = useOfflineShown();
   // A cached History can open from the task row. A new History waits for its view and known checklist in the same region.
   // Retrying after the first result keeps the History that already appeared.
-  const framesAwaited = useFramesAwaited((state) => state.task === task.id);
+  const readAwaited = useOpeningWait((state) => state.task === task.id);
   const initialPending = !unavailable && (
-    framesAwaited
+    readAwaited
     || (!history.display && !history.error && !detailRead.query.isError)
     || (first && detailRead.query.isPending)
     || (history.checklist !== undefined && !checklist.data && !checklist.error && !checklist.isFetchedAfterMount)
@@ -432,6 +435,10 @@ function ReadingColumn({
     return subscribeScroll(area, (_target, top) => noteScroll(top), "read");
   }, [content, noteScroll]);
   const column = useRef<HTMLDivElement>(null);
+  // What was held of this Task is withheld until it is read again (useOpeningWait), so the placeholder takes its place
+  // at once: fading in from nothing, it would leave the column empty.
+  const withheld = useOpeningWait(state => state.stale && state.task === task.id);
+  const standing = waitOver || withheld;
   // History holds a row pressed in it where it was pressed; the reports are its only rows held besides.
   // Pass our own `column` ref (attached before child layout effects run) so `useReaderReportPosition` finds
   // `[data-reader-content]` on the very first layout pass before paint.
@@ -447,7 +454,7 @@ function ReadingColumn({
           <WrittenContext fields={presentation.earlier?.values.fields ?? DEFAULT_SCHEMA} values={presentation.document.values as TaskValues} onFollow={follow} />
           {offline ? <ReadNote kind="absent" /> : view.isError ? <ReadFailure error={view.error} retry={retryRead} /> : <RegionSkeleton shape="reports" />}
         </> : unavailable && !reports && !view.isFetching ? <ReadNote kind="absent" />
-        : <Loadable readKey={opening} initialPending={initialPending} waitOver={waitOver} query={{ ...view, ...(reports && { isPending: false, isError: false }), data: reports, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" waitFrom={waitFrom} standing={waitOver} />} empty={null}>{(ready) => <>
+        : <Loadable readKey={opening} initialPending={initialPending} waitOver={standing} query={{ ...view, ...(reports && { isPending: false, isError: false }), data: reports, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" waitFrom={waitFrom} standing={standing} />} empty={null}>{(ready) => <>
         <MeasureRead taskId={!hidden && detail?.id === task.id ? task.id : null} />
         {/* One rule for every pane drawn: what is shown stays (a held view, or History before its view), and above it the
             view's state is said in one place: offline with no view held, or its last read failed, with a way to read it again. */}
@@ -475,6 +482,7 @@ function ReaderSitting({ card, taskId, byHand }: { card: ReaderCard | null; task
   useMoveOn(order.waiting);
   useReaderReads();
   useShowCard(card, shelf, byHand, order);
+  useReadNext(card, order.waiting);
   return null;
 }
 

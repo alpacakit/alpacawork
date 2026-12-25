@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { swallowDragClick } from '@/lib/drag-click';
 import { duration, easing, reducedMotion } from '@/lib/motion';
 
 /** `room`: what the rows it passes give way by, its height and the gap between rows. */
@@ -22,13 +23,6 @@ function scrollerOf(element: HTMLElement): HTMLElement | null {
   for (let at = element.parentElement; at; at = at.parentElement)
     if (at.scrollHeight > at.clientHeight && /auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
   return null;
-}
-
-/** The click this press ends in, now or once the pointer is let go after Escape, presses nothing. */
-function swallowClick() {
-  const swallow = (event: MouseEvent) => { if (event.detail > 0) { event.preventDefault(); event.stopPropagation(); } };
-  window.addEventListener('click', swallow, true);
-  window.addEventListener('pointerdown', () => window.removeEventListener('click', swallow, true), { capture: true, once: true });
 }
 
 /**
@@ -117,7 +111,8 @@ export function useRowDrag(list: RefObject<HTMLElement | null>, drop: (id: strin
       // Measured before a row came or went, its new place says nothing.
       if (root.children.length !== boxes.length) keep = false;
       if (handle.hasPointerCapture(pointer)) handle.releasePointerCapture(pointer);
-      swallowClick();
+      // The click this press ends in, now or once the pointer is let go after Escape.
+      swallowDragClick();
       landed.current = { index: keep ? now.to : from, top: box.top + now.dy };
       setHeld(null);
       requestAnimationFrame(() => requestAnimationFrame(() => { root.style.overflowAnchor = ''; }));
