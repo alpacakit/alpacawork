@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import type { TaskDetail } from "../src/data/types";
 import { ImageSlider, type SliderImage } from "../src/features/reader/ImageSlider";
@@ -7,6 +7,8 @@ import { taskDeliverablesOptions } from "../src/data/deliverables";
 import { FilesTab } from "../src/features/reader/files/FilesTab";
 import { queryClient } from "../src/data/query-client";
 import { useViewStore } from "../src/state/view-store";
+import { openScreenLink } from "../src/state/bootstrap";
+import { taskFilesLink } from "../src/data/task-file-url";
 import { DeskTabsContext, useDeskTabs } from "../src/features/inbox/desk-tabs";
 import { emptyTabs } from "../src/features/inbox/desk-layout";
 import type { Slot } from "../src/features/inbox/tab-kinds";
@@ -54,16 +56,27 @@ test("every deliverable in sight is marked in the list, and pressing a marked ro
   expect(marked()).toEqual(["D1"]);
 });
 
-test("the other files stay unfolded when the tab is drawn anew", () => {
+test("the other files stay as they were turned while the tab is drawn anew or its folder moves, and a link to a folder unfolds them", () => {
   const data = screenData(tree({ tasks: [dto()] }));
-  const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files: [file("report.md")], deliverableCount: 1, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
-  const page = () => render(<TestWorkspace data={data}><FilesTab task={task} path="" /></TestWorkspace>);
+  const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files: [file("report.md"), file("work/log.txt")], deliverableCount: 1, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
+  const page = (path = "") => render(<TestWorkspace data={data}><FilesTab task={task} path={path} /></TestWorkspace>);
   const fold = () => document.querySelector("[data-files-other] [aria-expanded]")!;
   page();
   expect(fold().getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(fold());
   cleanup();
   page();
+  expect(fold().getAttribute("aria-expanded")).toBe("true");
+  // Into a folder, and Back out of it.
+  fireEvent.click(screen.getByRole("button", { name: /^Work files/ }));
+  cleanup();
+  page();
+  expect(fold().getAttribute("aria-expanded")).toBe("true");
+  cleanup();
+  page("work/");
+  fireEvent.click(fold());
+  expect(fold().getAttribute("aria-expanded")).toBe("false");
+  act(() => openScreenLink(taskFilesLink(task.id, "work/")));
   expect(fold().getAttribute("aria-expanded")).toBe("true");
 });
 

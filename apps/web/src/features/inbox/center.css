@@ -42,12 +42,6 @@
   [data-inbox="columns"] [data-desk-tab]:not([data-desk-fixed]) {
     flex: 0 1 var(--desk-tab-width, auto);
   }
-  /* A × not showing takes no width, which a shortened name has instead; the tab's own width stays as measured with the ×. */
-  @media (hover: hover) {
-    [data-inbox="columns"] :not([data-desk-measuring]) > [data-desk-tab]:not([data-active], :hover, :focus-within) [data-inbox-tab-close] {
-      width: 0;
-    }
-  }
 
   @container (max-width: 360px) {
     :is([data-inbox-file-bar], [data-deliverable-stage] > [data-inbox-subbar]) [data-viewer-take-word] {

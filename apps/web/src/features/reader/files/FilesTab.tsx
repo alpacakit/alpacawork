@@ -6,7 +6,6 @@ import { openInboxDeliverable, openReaderFile } from "../../inbox/state";
 import { closeDeskTab, useVisibleTaskTab } from "../../inbox/desk-tabs";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { create } from "zustand";
 import { Button } from "@/components/ui/button";
 import { OtherFiles } from "./OtherFiles";
 import { Icon } from "@/components/ui/icon";
@@ -22,6 +21,7 @@ import {
 import { formatLogTime } from "@/domain/time";
 import { textClip, writeClip } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
+import { foldFiles, useFilesFold } from "@/state/files-fold";
 import { closeView } from "@/state/history-step";
 import { fileOpeningInReader, useViewStore } from "@/state/view-store";
 import { SummaryCounts, useDiffNaming } from "../diff/DiffPages";
@@ -51,14 +51,11 @@ const copyLink = (taskId: string, path: string) => void writeClip(textClip(new U
 /** The media heading: one kind's own name, or the general one for a mix. */
 const HEADINGS: Record<string, "files.images" | "files.videos"> = { image: "files.images", video: "files.videos" };
 
-/** Each Task's other files as last folded or unfolded by hand, in the folder it was done in: the tab is drawn anew each time it comes forward. */
-const useFilesFold = create<Record<string, { folder: string; open: boolean }>>(() => ({}));
-
 function Sheet({ task, folder, onOpen }: { task: FilesTask; folder: string; onOpen: (path: string) => void }) {
   const { t } = useTranslation("reader");
   const hasDeliverables = task.deliverableCount > 0;
   const deliverables = useTaskDeliverables(hasDeliverables ? task.id : undefined);
-  const fold = useFilesFold(state => state[task.id]);
+  const unfolded = useFilesFold(state => state[task.id]) ?? !!folder;
   const [shown, setShown] = useState(100);
   const openImage = useOpenUrlImage();
   const shelves = useFileShelves(task)!;
@@ -75,7 +72,7 @@ function Sheet({ task, folder, onOpen }: { task: FilesTask; folder: string; onOp
       : [set.label, versionOf(item, set, t)].filter(Boolean).join(" ")))).filter(item => item !== null);
   }, [sets, t, task.id]);
   const showFolder = (next: string) => {
-    useFilesFold.setState({ [task.id]: { folder: folderOf(next), open: true } });
+    foldFiles(task.id, true);
     onOpen(next);
   };
   const relative = (name: string) => name.startsWith(activeFolder) ? name.slice(activeFolder.length) : name;
@@ -150,8 +147,8 @@ function Sheet({ task, folder, onOpen }: { task: FilesTask; folder: string; onOp
     {deliverables.error && <ReadFailure error={deliverables.error} retry={() => deliverables.refetch()} />}
     <UrlImageSlider images={slides} />
     {hasDeliverables
-      ? task.files.length > 0 && <OtherFiles count={task.files.length} open={fold?.folder === folder ? fold.open : !!folder}
-        onOpenChange={open => useFilesFold.setState({ [task.id]: { folder, open } })} bodyClassName="pt-2">{others}</OtherFiles>
+      ? task.files.length > 0 && <OtherFiles count={task.files.length} open={unfolded}
+        onOpenChange={open => foldFiles(task.id, open)} bodyClassName="pt-2">{others}</OtherFiles>
       : <>
         <Message tone="empty" {...(task.files.length ? { size: "line" } : { icon: "file" })} title={t("deliverable.none")} />
         {task.files.length > 0 && others}

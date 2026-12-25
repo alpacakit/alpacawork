@@ -17,6 +17,7 @@ import { fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFil
 import { faceOf, fileOpeningInReader, isNarrow, keptSummary, openingPane, readerOn, storedReaderAddress, screenNavigation, subscribeNarrow, TASK_LISTS, useViewStore, type Navigation, type ReaderPane } from "./view-store";
 import { currentEntry, isStep, isTurnSequenceNavigation, stepEntry, writeStep } from "./history-step";
 import { carryReaderPosition, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
+import { unfoldLinkedFolder } from "./files-fold";
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
 import { addressesIn, setUrlValue, urlValue } from "./screen-settings";
 import { useHistoryEvent } from "./history-event";
@@ -47,6 +48,7 @@ export function openScreenLink(href: string, { whole, fromSlot }: LinkOpening = 
     for (const [key, value] of face) url.searchParams.set(key, value);
   }
   if (visit.searchParams.has("agent")) url.searchParams.set("agent", visit.searchParams.get("agent")!);
+  unfoldLinkedFolder(url.searchParams.get("task"), url.searchParams.get("path"));
   navigate(() => showAt?.(url, whole), { write: "step", fromSlot });
 }
 
