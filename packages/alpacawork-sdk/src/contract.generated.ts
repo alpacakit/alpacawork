@@ -155,6 +155,68 @@ export type TaskReport = {
   description: string;
 };
 
+/** One choice of a question item. */
+export type QuestionChoice = {
+  /** Choice name. */
+  name: string;
+  /** What the choice means, or null if none. */
+  description: string | null;
+  /** Why the asker recommends this choice, or null if it is not recommended. */
+  recommended: string | null;
+};
+
+/** One item of a question. */
+export type QuestionItem = {
+  /** "accept" asks whether to take a result as it is; "choose" asks for any other decision. */
+  kind: "accept" | "choose";
+  /** What the item asks. */
+  text: string;
+  /** Supplementary note, or null if none. */
+  note: string | null;
+  /** Choices in the order asked (empty for a free-form item). */
+  choices: QuestionChoice[];
+  /** What stopping the task means here when stopping is offered, or null. */
+  stop: string | null;
+};
+
+/** How one question item was answered. */
+export type QuestionAnswer = {
+  /** "choice" picked a choice, "other" none of them, "stop" stops the task, "unmatched" when the words of the answer name no choice (read event.description). */
+  kind: "choice" | "other" | "stop" | "unmatched";
+  /** Name of the picked choice when kind is "choice", or null otherwise. */
+  choice: string | null;
+};
+
+/** One item of the question and its answer. */
+export type EventQuestionItem = {
+  /** "accept" asks whether to take a result as it is; "choose" asks for any other decision. */
+  kind: "accept" | "choose";
+  /** What the item asks. */
+  text: string;
+  /** Supplementary note, or null if none. */
+  note: string | null;
+  /** Choices in the order asked (empty for a free-form item). */
+  choices: QuestionChoice[];
+  /** What stopping the task means here when stopping is offered, or null. */
+  stop: string | null;
+  /** How this item was answered, or null unless state is "answered". */
+  answer: QuestionAnswer | null;
+};
+
+/** Question an event is about. */
+export type EventQuestion = {
+  /** Question ID, the same on every event about the question. */
+  id: string;
+  /** Question title. */
+  title: string;
+  /** ID of the task whose owner AI must answer, or null when the user must answer. */
+  askedTo: string | null;
+  /** State of the question once this event was recorded. */
+  state: "open" | "answered" | "withdrawn" | "expired";
+  /** Question items in the order asked. */
+  items: EventQuestionItem[];
+};
+
 /** Open question addressed to the user. */
 export type TaskQuestion = {
   /** Question ID. */
@@ -163,6 +225,8 @@ export type TaskQuestion = {
   title: string;
   /** Question body and options. */
   description: string;
+  /** Question items in the order asked. */
+  items: QuestionItem[];
 };
 
 /** One history record on a task. */
@@ -275,7 +339,7 @@ export type Ai = {
 export type TaskRunState = "running" | "succeeded" | "failed" | "stopped";
 
 /** Trigger event kind identifier. */
-export type AutomationEventKind = "schedule" | "task.state_changed" | "task.message" | "run.state_changed" | "signal";
+export type AutomationEventKind = "schedule" | "task.state_changed" | "task.message" | "task.changed" | "run.state_changed" | "signal";
 
 /** Task metadata for the event (title is read at event-read time; state falls back to current state if absent from history). */
 export type EventTask = {
@@ -291,11 +355,14 @@ export type EventTask = {
   origin: AutomationOrigin | null;
 };
 
+/** Task changes other than a base state transition or a message. */
+export type TaskChange = "created" | "held" | "released" | "archived" | "restored" | "question_closed";
+
 /** Message kinds sent by a person or the coordinator. */
 export type HumanMessageType = "answer" | "send_back" | "accept" | "instruction";
 
 /** Message kinds sent by an AI agent. */
-export type AiMessageType = "report" | "question" | "instruction";
+export type AiMessageType = "report" | "question" | "answer" | "instruction";
 
 /** Human-side sender roles for task messages. */
 export type HumanMessageRole = "user" | "coordinator";
@@ -586,6 +653,8 @@ export type TaskMessageEvent =
       description: string;
       /** Whether description was truncated at 65,536 UTF-8 bytes. */
       descriptionTruncated: boolean;
+      /** Question asked or answered; present when type is "question" or "answer". */
+      question?: EventQuestion;
       /** Indicates the message was sent by a person or the coordinator. */
       by: "human";
       /** Human message kind (answer, send_back, accept, or instruction). */
@@ -610,13 +679,39 @@ export type TaskMessageEvent =
       description: string;
       /** Whether description was truncated at 65,536 UTF-8 bytes. */
       descriptionTruncated: boolean;
+      /** Question asked or answered; present when type is "question" or "answer". */
+      question?: EventQuestion;
       /** Indicates the message was sent by an AI agent. */
       by: "ai";
-      /** AI message kind (report, question, or instruction). */
+      /** AI message kind (report, question, answer, or instruction). */
       type: AiMessageType;
       /** AI placement role (owner or member). */
       role: AiRole;
     };
+
+/** Occurs when a task is created, held, released, archived or restored, or its question closes without an answer. */
+export type TaskChangedEvent = {
+  /** Task log entry ID that recorded the change. */
+  ref: string;
+  /** ISO 8601 UTC timestamp when the change was recorded. */
+  at: string;
+  /** False for automatic live triggers; true for all other runs (previews, trials, and manual runs). */
+  manual: boolean;
+  /** Trigger event kind identifier. */
+  kind: "task.changed";
+  /** Task metadata for the change event. */
+  task: EventTask;
+  /** Log entry title, falling back to the task title when absent. */
+  title: string;
+  /** Event description text, truncated to 65,536 UTF-8 bytes. */
+  description: string;
+  /** Whether description was truncated at 65,536 UTF-8 bytes. */
+  descriptionTruncated: boolean;
+  /** Change that occurred. */
+  type: TaskChange;
+  /** Question that closed; present when type is "question_closed". */
+  question?: EventQuestion;
+};
 
 /** Occurs when an AI run on a task initially starts running (not fallback retries) or ends in succeeded, unsuperseded failed, or stopped (needs_review does not fire this event). */
 export type RunStateChangedEvent = {
@@ -663,7 +758,7 @@ export type SignalEvent = {
 };
 
 /** Trigger event delivered to an automation. */
-export type AutomationEvent = ScheduleEvent | TaskStateChangedEvent | TaskMessageEvent | RunStateChangedEvent | SignalEvent;
+export type AutomationEvent = ScheduleEvent | TaskStateChangedEvent | TaskMessageEvent | TaskChangedEvent | RunStateChangedEvent | SignalEvent;
 
 /** Operation failure or rejection code recorded in operation records. */
 export type AutomationOperationCode = "limit" | "forbidden" | "invalid" | "not_found" | "conflict" | "temporary" | "unknown_result" | "timeout" | "aborted" | "ai_unavailable" | "destination_missing";
@@ -1856,12 +1951,233 @@ export const automationShapes = {
       }
     }
   },
+  "QuestionChoice": {
+    "type": "object",
+    "required": [
+      "name",
+      "description",
+      "recommended"
+    ],
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "description": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "recommended": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    }
+  },
+  "QuestionItem": {
+    "type": "object",
+    "required": [
+      "kind",
+      "text",
+      "note",
+      "choices",
+      "stop"
+    ],
+    "properties": {
+      "kind": {
+        "type": "enum",
+        "values": [
+          "accept",
+          "choose"
+        ]
+      },
+      "text": {
+        "type": "string"
+      },
+      "note": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "choices": {
+        "type": "array",
+        "items": {
+          "ref": "QuestionChoice"
+        }
+      },
+      "stop": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    }
+  },
+  "QuestionAnswer": {
+    "type": "object",
+    "required": [
+      "kind",
+      "choice"
+    ],
+    "properties": {
+      "kind": {
+        "type": "enum",
+        "values": [
+          "choice",
+          "other",
+          "stop",
+          "unmatched"
+        ]
+      },
+      "choice": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    }
+  },
+  "EventQuestionItem": {
+    "type": "object",
+    "required": [
+      "kind",
+      "text",
+      "note",
+      "choices",
+      "stop",
+      "answer"
+    ],
+    "properties": {
+      "kind": {
+        "type": "enum",
+        "values": [
+          "accept",
+          "choose"
+        ]
+      },
+      "text": {
+        "type": "string"
+      },
+      "note": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "choices": {
+        "type": "array",
+        "items": {
+          "ref": "QuestionChoice"
+        }
+      },
+      "stop": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "answer": {
+        "type": "union",
+        "options": [
+          {
+            "ref": "QuestionAnswer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    }
+  },
+  "EventQuestion": {
+    "type": "object",
+    "required": [
+      "id",
+      "title",
+      "askedTo",
+      "state",
+      "items"
+    ],
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "askedTo": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "state": {
+        "type": "enum",
+        "values": [
+          "open",
+          "answered",
+          "withdrawn",
+          "expired"
+        ]
+      },
+      "items": {
+        "type": "array",
+        "items": {
+          "ref": "EventQuestionItem"
+        }
+      }
+    }
+  },
   "TaskQuestion": {
     "type": "object",
     "required": [
       "id",
       "title",
-      "description"
+      "description",
+      "items"
     ],
     "properties": {
       "id": {
@@ -1872,6 +2188,12 @@ export const automationShapes = {
       },
       "description": {
         "type": "string"
+      },
+      "items": {
+        "type": "array",
+        "items": {
+          "ref": "QuestionItem"
+        }
       }
     }
   },
@@ -2171,6 +2493,7 @@ export const automationShapes = {
       "schedule",
       "task.state_changed",
       "task.message",
+      "task.changed",
       "run.state_changed",
       "signal"
     ]
@@ -2210,6 +2533,17 @@ export const automationShapes = {
       }
     }
   },
+  "TaskChange": {
+    "type": "enum",
+    "values": [
+      "created",
+      "held",
+      "released",
+      "archived",
+      "restored",
+      "question_closed"
+    ]
+  },
   "HumanMessageType": {
     "type": "enum",
     "values": [
@@ -2224,6 +2558,7 @@ export const automationShapes = {
     "values": [
       "report",
       "question",
+      "answer",
       "instruction"
     ]
   },
@@ -2963,6 +3298,9 @@ export const automationShapes = {
           "descriptionTruncated": {
             "type": "boolean"
           },
+          "question": {
+            "ref": "EventQuestion"
+          },
           "by": {
             "type": "const",
             "value": "human"
@@ -3016,6 +3354,9 @@ export const automationShapes = {
           "descriptionTruncated": {
             "type": "boolean"
           },
+          "question": {
+            "ref": "EventQuestion"
+          },
           "by": {
             "type": "const",
             "value": "ai"
@@ -3029,6 +3370,53 @@ export const automationShapes = {
         }
       }
     ]
+  },
+  "TaskChangedEvent": {
+    "type": "object",
+    "required": [
+      "ref",
+      "at",
+      "manual",
+      "kind",
+      "task",
+      "title",
+      "description",
+      "descriptionTruncated",
+      "type"
+    ],
+    "properties": {
+      "ref": {
+        "type": "string"
+      },
+      "at": {
+        "type": "string"
+      },
+      "manual": {
+        "type": "boolean"
+      },
+      "kind": {
+        "type": "const",
+        "value": "task.changed"
+      },
+      "task": {
+        "ref": "EventTask"
+      },
+      "title": {
+        "type": "string"
+      },
+      "description": {
+        "type": "string"
+      },
+      "descriptionTruncated": {
+        "type": "boolean"
+      },
+      "type": {
+        "ref": "TaskChange"
+      },
+      "question": {
+        "ref": "EventQuestion"
+      }
+    }
   },
   "RunStateChangedEvent": {
     "type": "object",
@@ -3132,6 +3520,9 @@ export const automationShapes = {
       },
       {
         "ref": "TaskMessageEvent"
+      },
+      {
+        "ref": "TaskChangedEvent"
       },
       {
         "ref": "RunStateChangedEvent"

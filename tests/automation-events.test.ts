@@ -45,8 +45,9 @@ test('one review acceptance supplies its words and immutable base-state transiti
     assert.equal(matches(db, { event: 'task.message',
       where: { by: 'human', type: 'accept' } }, words), true);
     assert.deepEqual(readTaskEventReference(db, 'P999', approval.id), []);
-    for (const hold of history.filter(entry => entry.stage?.action === 'hold' || entry.stage?.action === 'unhold'))
-      assert.deepEqual(readTaskEventReference(db, flow.project, hold.id), []);
+    const holds = history.filter(entry => entry.stage?.action === 'hold' || entry.stage?.action === 'unhold');
+    assert.deepEqual(holds.flatMap(hold => readTaskEventReference(db, flow.project, hold.id))
+      .map(event => event.event === 'task_changed' ? event.type : event.event).sort(), ['held', 'released']);
   });
 });
 
@@ -187,5 +188,46 @@ test('recentTaskEvents without words validates asked entries and omits their tex
       flow.project, null as unknown as Parameters<typeof bundleTrialCandidates>[4], now);
     assert.equal(trial.candidates.length, 1);
     assert.equal(trial.example && 'description' in trial.example ? trial.example.description : '', 'This way');
+  });
+});
+
+test('every task milestone reaches its trigger, with the question and the picked choice', async t => {
+  const flow = await taskFlow(t);
+  const values = { decide: [{ decide_kind: 'choose', decide_question: 'Which color?', decide_choices: [
+    { decide_choice: 'Red', decide_choice_detail: 'Warm' }, { decide_choice: 'Blue', decide_choice_recommended: 'Calm' }] }] };
+  const items = (answer: object | null) => [{ kind: 'choose', text: 'Which color?', note: null, stop: null, choices: [
+    { name: 'Red', description: 'Warm', recommended: null }, { name: 'Blue', description: null, recommended: 'Calm' }], answer }];
+  const parent = await flow.work(await flow.task('Parent', { values }));
+  const child = await flow.work(await flow.task('Child', { parentId: parent.id, values }), parent);
+  const toUser = await flow.ask(child, 'user');
+  await new TaskRequestService(flow.root).answer({ task: child.id, body: '1-Blue', question: toUser, opId: randomUUID() }, human, human);
+  const toParent = await flow.ask(child);
+  await flow.answer(child.id, toParent, parent);
+  const withdrawn = await flow.ask(child);
+  await flow.withdraw(child, withdrawn);
+  const stopped = await flow.ask(child);
+  await flow.person(child.id, 'stopped');
+  flow.end(child, 'cancelled');
+  for (const action of ['archive', 'restore'] as const)
+    await flow.commands.lifecycle({ id: child.id, action, expectedTaskHash: (await flow.get(child.id)).hash });
+
+  flow.store(({ connection: db }) => {
+    const events = [...recentTaskEvents(db, flow.project, '1970-01-01T00:00:00Z', '2099-01-01T00:00:00Z')].reverse();
+    const received = (on: AutomationConfig['on']) => events.filter(event => event.fields['task.id'] === child.id && matches(db, on, event))
+      .map(event => programTaskEvent(on, event)!);
+    const changed = received({ event: 'task.changed',
+      where: { type: ['created', 'held', 'released', 'archived', 'restored', 'question_closed'] } });
+    assert.deepEqual(changed.map(event => event.kind === 'task.changed' && [event.type, event.question?.id, event.question?.state]), [
+      ['created', undefined, undefined], ['question_closed', withdrawn, 'withdrawn'], ['question_closed', stopped, 'expired'],
+      ['archived', undefined, undefined], ['restored', undefined, undefined]]);
+    const messages = (where: Extract<AutomationConfig['on'], { event: 'task.message' }>['where']) =>
+      received({ event: 'task.message', where }).map(event => event.kind === 'task.message' && event.question);
+    const question = { title: 'Which way?', askedTo: null };
+    assert.deepEqual(messages({ by: 'ai', type: 'question', askedTo: 'user' }),
+      [{ ...question, id: toUser, state: 'open', items: items(null) }]);
+    assert.deepEqual(messages({ by: 'human', type: 'answer' }),
+      [{ ...question, id: toUser, state: 'answered', items: items({ kind: 'choice', choice: 'Blue' }) }]);
+    assert.deepEqual(messages({ by: 'ai', type: 'answer', askedTo: 'task' }),
+      [{ ...question, id: toParent, askedTo: parent.id, state: 'answered', items: items({ kind: 'unmatched', choice: null }) }]);
   });
 });

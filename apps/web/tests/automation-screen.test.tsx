@@ -14,7 +14,7 @@ import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { AutomationAttentionRows } from "../src/features/automations/AttentionRows";
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
 import { approvalChoices, shortenProjectName } from "../src/features/automations/approval-data";
-import { dayCounts } from "../src/features/automations/words";
+import { dayCounts, whenText } from "../src/features/automations/words";
 import { automation, listOf, run, seedAllRuns, seedAutomations, seedOne, serverPreview, serverRun, serverCandidate, version } from "./automation-fixture";
 import { screenData, TestWorkspace, tree } from "./fixtures";
 
@@ -1217,4 +1217,12 @@ test("an automation's changes open what they are about, never the automation alr
   const read = lists.length;
   view.rerender(shown({ ...data, info: { ...data.info, automationsVersion: "1" } }));
   await waitFor(() => expect(lists.length).toBeGreaterThan(read));
+});
+
+test("a task change trigger says which change starts it", () => {
+  const t = i18n.getFixedT("en", "automations");
+  const when = (where: Record<string, unknown>) => ({ event: "task.changed", where, textKey: "trigger.changed", filter: null }) as Parameters<typeof whenText>[1];
+  expect(whenText(t, when({ type: "archived" }), "UTC")).toBe(t("trigger.changed.archived"));
+  const several = whenText(t, when({ type: ["held", "question_closed"] }), "UTC");
+  for (const change of ["held", "question_closed"] as const) expect(several).toContain(t(`trigger.change.${change}`));
 });

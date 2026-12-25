@@ -174,7 +174,8 @@
     "to": "Después",
     "type": "Tipo",
     "role": "Rol",
-    "runState": "Estado de la ejecución"
+    "runState": "Estado de la ejecución",
+    "change": "Cambio"
   },
   "group": {
     "attention": "Requiere atención",
@@ -519,7 +520,26 @@
     },
     "signalHttp": "Externa (HTTP)",
     "signalCli": "Externa (CLI)",
-    "anyState": "Cualquier estado"
+    "anyState": "Cualquier estado",
+    "change": {
+      "created": "creación",
+      "held": "puesta en espera",
+      "released": "reanudación",
+      "archived": "archivado",
+      "restored": "restauración",
+      "question_closed": "pregunta cerrada sin respuesta"
+    },
+    "changed": {
+      "created": "Cuando se crea una tarea",
+      "held": "Cuando una tarea se pone en espera",
+      "released": "Cuando una tarea deja de estar en espera",
+      "archived": "Cuando se archiva una tarea",
+      "restored": "Cuando se restaura una tarea",
+      "question_closed": "Cuando una pregunta se cierra sin respuesta",
+      "many": "Cuando ocurre uno de estos cambios en una tarea: {{changes}}"
+    },
+    "askedToUser": "Solo preguntas dirigidas a ti",
+    "askedToTask": "Solo preguntas dirigidas a la IA de la tarea principal"
   },
   "try": {
     "badData": "Comprueba el formato JSON y los campos que has introducido.",
@@ -626,14 +646,16 @@
       "state": "Cambio de estado",
       "message": "Instrucciones y preguntas",
       "run": "Actividad de IA",
-      "signal": "Llamada externa"
+      "signal": "Llamada externa",
+      "changed": "Cambio en la tarea"
     },
     "triggerHint": {
       "schedule": "A una hora programada",
       "state": "Cuando una tarea cambia de estado",
       "message": "Al recibir una instrucción, devolución o pregunta",
       "run": "Al empezar o terminar una ejecución de IA",
-      "signal": "Por URL o comando"
+      "signal": "Por URL o comando",
+      "changed": "Cuando una tarea se crea, se pone en espera, se archiva, etc."
     },
     "from": "Desde",
     "to": "Hasta",

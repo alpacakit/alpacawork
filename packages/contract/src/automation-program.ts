@@ -8,6 +8,7 @@ import { changeReasonInputSchema } from './change-reason.js';
 import { mayChangeTaskBaseState } from './task-policy.js';
 import { runUsageNameSchema } from './usage-name.js';
 import { automationSdkRunKindSchema, RUN_STATE_REASONS, runResultStateSchema } from './run-contract.js';
+import { QUESTION_KINDS } from './task-schema.js';
 import { digestSchema, projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
 import { JSON_INPUT_DEPTH, JSON_VALUE_DEPTH, jsonInput, jsonRecord, jsonValue } from './json-value.js';
 
@@ -125,10 +126,27 @@ const taskReport = namedSchema('TaskReport', z.strictObject({
   title: z.string().describe('Completion report title.'),
   description: z.string().describe('Untruncated completion report description written by the owner.'),
 }).describe('Latest completion report recorded by the task owner.'), 'output');
+const questionItem = namedSchema('QuestionItem', z.strictObject({
+  kind: z.enum(QUESTION_KINDS).describe('"accept" asks whether to take a result as it is; "choose" asks for any other decision.'),
+  text: z.string().describe('What the item asks.'),
+  note: z.string().nullable().describe('Supplementary note, or null if none.'),
+  choices: z.array(namedSchema('QuestionChoice', z.strictObject({
+    name: z.string().describe('Choice name.'),
+    description: z.string().nullable().describe('What the choice means, or null if none.'),
+    recommended: z.string().nullable().describe('Why the asker recommends this choice, or null if it is not recommended.'),
+  }).describe('One choice of a question item.'), 'output')).describe('Choices in the order asked (empty for a free-form item).'),
+  stop: z.string().nullable().describe('What stopping the task means here when stopping is offered, or null.'),
+}).describe('One item of a question.'), 'output');
+const questionAnswer = namedSchema('QuestionAnswer', z.strictObject({
+  kind: z.enum(['choice', 'other', 'stop', 'unmatched'])
+    .describe('"choice" picked a choice, "other" none of them, "stop" stops the task, "unmatched" when the words of the answer name no choice (read event.description).'),
+  choice: z.string().nullable().describe('Name of the picked choice when kind is "choice", or null otherwise.'),
+}).describe('How one question item was answered.'), 'output');
 const taskQuestion = namedSchema('TaskQuestion', z.strictObject({
   id: z.string().describe('Question ID.'),
   title: z.string().describe('Question title.'),
   description: z.string().describe('Question body and options.'),
+  items: z.array(questionItem).describe('Question items in the order asked.'),
 }).describe('Open question addressed to the user.'), 'output');
 const sdkTaskSummary = namedSchema('Task', z.strictObject({
   id: z.string().describe('Task ID (for example, T12), or a simulated preview ID (preview-1 through preview-5) during preview.'),
@@ -170,16 +188,21 @@ const stateWhere = z.strictObject({
 }).refine(({ from, to, userRequestedOnly }) => (from === undefined ? TASK_BASE_STATES : [from].flat())
   .some(before => [to].flat().some(after => mayChangeTaskBaseState(before, after, userRequestedOnly))),
   { path: ['to'], error: 'Choose at least one state change the task can make' });
-export const automationMessages = { human: ['answer', 'send_back', 'accept', 'instruction'], ai: ['report', 'question', 'instruction'] } as const;
+export const automationMessages = { human: ['answer', 'send_back', 'accept', 'instruction'], ai: ['report', 'question', 'answer', 'instruction'] } as const;
+export const automationTaskChanges = ['created', 'held', 'released', 'archived', 'restored', 'question_closed'] as const;
 export const automationMessageRoles = { human: ['user', 'coordinator'], ai: ['owner', 'member'] } as const;
 const humanMessageType = namedSchema('HumanMessageType', z.enum(automationMessages.human)
   .describe('Message kinds sent by a person or the coordinator.'), 'output');
 const aiMessageType = namedSchema('AiMessageType', z.enum(automationMessages.ai)
   .describe('Message kinds sent by an AI agent.'), 'output');
+const taskChange = namedSchema('TaskChange', z.enum(automationTaskChanges)
+  .describe('Task changes other than a base state transition or a message.'), 'output');
 const humanMessageRole = namedSchema('HumanMessageRole', z.enum(automationMessageRoles.human)
   .describe('Human-side sender roles for task messages.'), 'output');
 const aiRole = namedSchema('AiRole', z.enum(automationMessageRoles.ai)
   .describe('AI placement roles on a task.'), 'output');
+const askedToFilter = z.enum(['user', 'task']).optional()
+  .describe('Match only questions, and answers to them, addressed to the user ("user") or to the owner AI of a parent task ("task") (defaults to no filter).');
 const messageWhere = z.discriminatedUnion('by', [
   z.strictObject({
     by: z.literal('human').describe('Match messages sent by a person or the coordinator.'),
@@ -187,6 +210,7 @@ const messageWhere = z.discriminatedUnion('by', [
     role: oneOrMoreSchema(humanMessageRole).optional().describe('Human-side role(s) to match (defaults to user or coordinator).'),
     contains: nonblank(500).optional()
       .describe('Case-sensitive substring that must appear in the title or untruncated description (defaults to no text filter).'),
+    askedTo: askedToFilter,
     ...taskFilter,
   }),
   z.strictObject({
@@ -195,6 +219,7 @@ const messageWhere = z.discriminatedUnion('by', [
     role: oneOrMoreSchema(aiRole).optional().describe('AI placement role(s) to match (defaults to owner or member).'),
     contains: nonblank(500).optional()
       .describe('Case-sensitive substring that must appear in the title or untruncated description (defaults to no text filter).'),
+    askedTo: askedToFilter,
     ...taskFilter,
   }),
 ]);
@@ -246,9 +271,9 @@ const taskExample = {
 function eventDefinition<const K extends string, const Source extends string, W extends z.ZodType,
   E extends z.core.$ZodTypeDiscriminable>(kind: K, where: W, event: E,
   definition: {
-    textKey: string; textFormat?: 'schedule' | 'state' | 'message' | 'run';
+    textKey: string; textFormat?: 'schedule' | 'state' | 'message' | 'changed' | 'run';
     source: Source; coalesce?: boolean; candidates: 'next' | 'task' | 'retained';
-    taskRecord?: { event: 'state_changed' | 'message_received' | 'run_state_changed'; fields: readonly string[] };
+    taskRecord?: { event: 'state_changed' | 'message_received' | 'task_changed' | 'run_state_changed'; fields: readonly string[] };
     onDescription?: string;
     whereDescription?: string;
     matches: (where: z.output<W>, event: z.output<E>, evidence?: MatchEvidence) => boolean;
@@ -288,6 +313,17 @@ const signalEventSchema = <Item extends z.ZodType>(item: Item) => eventBase.exte
   items: z.array(item).max(20).describe('Up to the 20 newest signal deliveries in this batch, ordered newest first.'),
 }).describe('Occurs when one or more external signals arrive via CLI or webhook (pending signals coalesce into one batch).');
 
+const eventQuestion = namedSchema('EventQuestion', z.strictObject({
+  id: z.string().describe('Question ID, the same on every event about the question.'),
+  title: z.string().describe('Question title.'),
+  askedTo: taskIdSchema.nullable().describe('ID of the task whose owner AI must answer, or null when the user must answer.'),
+  state: z.enum(['open', 'answered', 'withdrawn', 'expired']).describe('State of the question once this event was recorded.'),
+  items: z.array(namedSchema('EventQuestionItem', questionItem.extend({
+    answer: questionAnswer.nullable().describe('How this item was answered, or null unless state is "answered".'),
+  }).describe('One item of the question and its answer.'), 'output')).describe('Question items in the order asked.'),
+}).describe('Question an event is about.'), 'output');
+const eventQuestionField = eventQuestion.optional();
+
 const taskMessageCommon = eventBase.extend({
   ref: text(256).describe('Task log entry ID that recorded the message.'),
   at: date.describe('ISO 8601 UTC timestamp when the message was recorded.'),
@@ -296,6 +332,7 @@ const taskMessageCommon = eventBase.extend({
   task: task.describe('Task metadata for the message event.'),
   description: bytes(AUTOMATION_MAX_BYTES)
     .describe('Message body (answer, request, question with options, or report), truncated to 65,536 UTF-8 bytes.'),
+  question: eventQuestionField.describe('Question asked or answered; present when type is "question" or "answer".'),
 });
 
 export const automationEvents = {
@@ -354,20 +391,46 @@ export const automationEvents = {
       }),
       taskMessageCommon.extend({
         by: z.literal('ai').describe('Indicates the message was sent by an AI agent.'),
-        type: aiMessageType.describe('AI message kind (report, question, or instruction).'),
+        type: aiMessageType.describe('AI message kind (report, question, answer, or instruction).'),
         role: aiRole.describe('AI placement role (owner or member).'),
       }),
     ]).describe('Occurs when a person, coordinator, or AI sends a message on a task (ordinary comments do not fire this event).'),
     {
       textKey: 'trigger.message', textFormat: 'message', source: 'task_event', candidates: 'task',
-      taskRecord: { event: 'message_received', fields: ['by', 'type', 'role'] },
+      taskRecord: { event: 'message_received', fields: ['by', 'type', 'role', 'question'] },
       onDescription: 'Run when a person or AI sends a message on a task.',
       whereDescription: 'Filters for task messages, narrowed by sender.',
       matches: (where, event, evidence) => taskMatches(where, event, evidence) && where.by === event.by && anyOf<string>(where.type, event.type)
         && anyOf<string>(where.role, event.role)
+        && (!where.askedTo || !!event.question && where.askedTo === (event.question.askedTo === null ? 'user' : 'task'))
         && (!where.contains || event.title.includes(where.contains) || (evidence?.description ?? event.description).includes(where.contains)),
       example: () => ({ ...taskExample, by: 'human', type: 'instruction', role: 'user' }),
       display: event => taskDisplay(event, [['by', event.by], ['type', event.type]]),
+    },
+  ),
+  'task.changed': eventDefinition(
+    'task.changed',
+    z.strictObject({
+      type: oneOrMoreSchema(taskChange).describe('Change(s) to match.'),
+      ...taskFilter,
+    }),
+    eventBase.extend({
+      ref: text(256).describe('Task log entry ID that recorded the change.'),
+      at: date.describe('ISO 8601 UTC timestamp when the change was recorded.'),
+      kind: z.literal('task.changed').describe('Trigger event kind identifier.'),
+      ...words,
+      task: task.describe('Task metadata for the change event.'),
+      type: taskChange.describe('Change that occurred.'),
+      question: eventQuestionField.describe('Question that closed; present when type is "question_closed".'),
+    }).describe('Occurs when a task is created, held, released, archived or restored, or its question closes without an answer.'),
+    {
+      textKey: 'trigger.changed', textFormat: 'changed', source: 'task_event', candidates: 'task',
+      taskRecord: { event: 'task_changed', fields: ['type', 'question'] },
+      onDescription: 'Run when a task changes in a way that is neither a base state transition nor a message.',
+      whereDescription: 'Filters for task changes.',
+      matches: (where, event, evidence) => taskMatches(where, event, evidence) && anyOf(where.type, event.type),
+      example: () => ({ ...taskExample, type: 'archived' }),
+      display: event => taskDisplay(event, [['change', event.type]]),
     },
   ),
   'run.state_changed': eventDefinition(
@@ -537,6 +600,8 @@ const sdkTaskDetail = namedSchema('TaskDetail', sdkTaskSummary.extend({
 export type SdkRun = z.infer<typeof sdkRun>;
 export type SdkRunDetail = z.infer<typeof sdkRunDetail>;
 export type SdkTask = z.infer<typeof sdkTaskSummary>;
+export type SdkQuestionItem = z.infer<typeof questionItem>;
+export type AutomationEventQuestion = z.infer<typeof eventQuestion>;
 export type SdkTaskDetail = z.infer<typeof sdkTaskDetail>;
 export const coordinatorContextSchema = namedSchema('CoordinatorContext', z.strictObject({
   memo: z.strictObject({

@@ -7,6 +7,7 @@ const eventTriggers = {
   schedule: "schedule",
   "task.state_changed": "state",
   "task.message": "message",
+  "task.changed": "changed",
   "run.state_changed": "run",
   signal: "signal",
 } as const;

@@ -84,6 +84,11 @@ export function whenText(t: T, when: Facts["when"], timezone: string, compact = 
       const who = say(t, `trigger.runWho.${role.length === 1 ? role[0] : "ai"}`);
       return say(t, textKey, { who, to });
     }
+    case "changed": {
+      const types = listOf(where.type);
+      return types.length === 1 ? say(t, `${textKey}.${types[0]}`)
+        : say(t, `${textKey}.many`, { changes: types.map(type => say(t, `trigger.change.${type}`)).join(join) });
+    }
     case "message": {
       const by = where.by === "ai" ? "ai" : "human";
       const types = listOf(where.type);
@@ -108,6 +113,7 @@ export function whenText(t: T, when: Facts["when"], timezone: string, compact = 
 export function whenNotes(t: T, when: Facts["when"]): string[] {
   const where = when.where;
   return [where.userRequestedOnly === true ? t("trigger.mine") : null,
+    where.askedTo === "user" ? t("trigger.askedToUser") : where.askedTo === "task" ? t("trigger.askedToTask") : null,
     typeof where.contains === "string" ? t("trigger.contains", { text: where.contains }) : null,
     where.includeAutomated === true ? t("trigger.includeAutomated") : null].filter(line => line !== null);
 }

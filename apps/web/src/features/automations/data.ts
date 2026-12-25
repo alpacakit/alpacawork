@@ -407,6 +407,7 @@ export function eventTemplate(when: Automation["latest"]["facts"]["when"], sampl
   }
   if (kind === "task.state_changed")
     return JSON.stringify({ ...example, ...when.where.from ? { from: first(when.where.from) } : {}, to: first(when.where.to) }, null, 2);
+  if (kind === "task.changed") return JSON.stringify({ ...example, type: first(when.where.type) }, null, 2);
   return JSON.stringify(example, null, 2);
 }
 

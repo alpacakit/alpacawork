@@ -164,7 +164,8 @@
     "to": "変更後",
     "type": "種類",
     "role": "役割",
-    "runState": "実行の状態"
+    "runState": "実行の状態",
+    "change": "変化"
   },
   "group": {
     "attention": "対応待ち",
@@ -471,7 +472,26 @@
     },
     "signalHttp": "外部呼び出し（HTTP）",
     "signalCli": "外部呼び出し（CLI）",
-    "anyState": "任意の状態"
+    "anyState": "任意の状態",
+    "change": {
+      "created": "作成",
+      "held": "保留",
+      "released": "保留の解除",
+      "archived": "アーカイブ",
+      "restored": "復元",
+      "question_closed": "回答なしで終わった質問"
+    },
+    "changed": {
+      "created": "タスクが作成されたとき",
+      "held": "タスクが保留になったとき",
+      "released": "タスクの保留が解除されたとき",
+      "archived": "タスクがアーカイブされたとき",
+      "restored": "タスクが復元されたとき",
+      "question_closed": "質問が回答なしで終わったとき",
+      "many": "タスクで{{changes}}があったとき"
+    },
+    "askedToUser": "あなたあての質問のみ",
+    "askedToTask": "親タスクの AI あての質問のみ"
   },
   "try": {
     "badData": "JSON の形式と入力した項目を確認してください。",
@@ -568,14 +588,16 @@
       "state": "状態変更",
       "message": "指示・質問",
       "run": "AI の実行",
-      "signal": "外部呼び出し"
+      "signal": "外部呼び出し",
+      "changed": "タスクの変化"
     },
     "triggerHint": {
       "schedule": "指定した時刻・間隔で実行",
       "state": "タスクの状態が変更されたとき",
       "message": "指示・差し戻し・質問が届いたとき",
       "run": "AI の実行が開始・終了したとき",
-      "signal": "HTTP / CLI から呼び出されたとき"
+      "signal": "HTTP / CLI から呼び出されたとき",
+      "changed": "作成・保留・アーカイブなどがあったとき"
     },
     "from": "変更前",
     "to": "変更後",

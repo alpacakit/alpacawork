@@ -169,7 +169,8 @@
     "to": "After",
     "type": "Kind",
     "role": "Role",
-    "runState": "Run status"
+    "runState": "Run status",
+    "change": "Change"
   },
   "group": {
     "attention": "Needs attention",
@@ -495,7 +496,26 @@
     },
     "signalHttp": "External (HTTP)",
     "signalCli": "External (CLI)",
-    "anyState": "Any state"
+    "anyState": "Any state",
+    "change": {
+      "created": "creation",
+      "held": "hold",
+      "released": "release from hold",
+      "archived": "archiving",
+      "restored": "restoration",
+      "question_closed": "question closed without an answer"
+    },
+    "changed": {
+      "created": "When a task is created",
+      "held": "When a task is put on hold",
+      "released": "When a task is taken off hold",
+      "archived": "When a task is archived",
+      "restored": "When a task is restored",
+      "question_closed": "When a question closes without an answer",
+      "many": "When a task has one of these changes: {{changes}}"
+    },
+    "askedToUser": "Only questions addressed to you",
+    "askedToTask": "Only questions addressed to the parent task’s AI"
   },
   "try": {
     "badData": "Check the JSON format and the fields you entered.",
@@ -597,14 +617,16 @@
       "state": "State change",
       "message": "Instructions and questions",
       "run": "AI runs",
-      "signal": "External call"
+      "signal": "External call",
+      "changed": "Task change"
     },
     "triggerHint": {
       "schedule": "At a set time",
       "state": "When a task changes state",
       "message": "On an instruction, send-back, or question",
       "run": "When an AI run starts or ends",
-      "signal": "On a URL or command call"
+      "signal": "On a URL or command call",
+      "changed": "When a task is created, held, archived, and so on"
     },
     "from": "From",
     "to": "To",

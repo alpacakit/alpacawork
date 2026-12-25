@@ -25,12 +25,13 @@
 
 ## トリガーの種類
 
-自動化を実行するきっかけは 5 種類あります。各トリガーの絞り込み条件（`where`）と `event` の詳細は [トリガーと event](reference/triggers.md) にあります。
+自動化を実行するきっかけは 6 種類あります。各トリガーの絞り込み条件（`where`）と `event` の詳細は [トリガーと event](reference/triggers.md)、「最初に始まったとき」「質問に答えたとき」などの場面からの選び方は [動かしたい場面から選ぶ](reference/triggers.md#動かしたい場面から選ぶ) にあります。
 
 | トリガー | `config.on.event` | 実行のきっかけ | 利用例 |
 | --- | --- | --- | --- |
 | [定期実行](reference/triggers.md#定期実行schedule) | `schedule` | 指定した曜日・時刻になったとき | 毎週金曜の夕方に完了タスクをまとめる |
 | [状態変更](reference/triggers.md#状態変更taskstate_changed) | `task.state_changed` | タスクの状態が変わったとき | 完了したら Slack に通知する |
 | [指示・質問](reference/triggers.md#指示質問taskmessage) | `task.message` | タスクに指示・質問・AI の作業報告・回答・受け入れ・差し戻しが届いたとき | AI から質問が来たら外部へ通知する |
+| [タスクの変化](reference/triggers.md#タスクの変化taskchanged) | `task.changed` | タスクが作成・保留・保留の解除・アーカイブ・復元されたとき、質問が回答なしで終わったとき | アーカイブしたタスクの記録を外部に残す |
 | [AI の実行](reference/triggers.md#ai-の実行runstate_changed) | `run.state_changed` | タスクに紐づく AI の実行が開始または終了したとき | 実行が失敗したらコメントを残す |
 | [外部呼び出し](reference/triggers.md#外部呼び出しsignal) | `signal` | SDK・CLI・HTTP（受信 URL）・MCP から呼ばれたとき | CI の失敗から調査タスクを作成する |

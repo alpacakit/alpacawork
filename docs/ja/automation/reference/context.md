@@ -375,7 +375,7 @@ type TaskDetail = Task & {
   lastRun: Run | null;        // 責任者の最新 Run（作業者の Run は含まない）
   canRequest: boolean;        // この呼び手が今 tasks.request を送れるか
   report: { at: string; title: string; description: string } | null;
-  question: { id: string; title: string; description: string } | null;
+  question: { id: string; title: string; description: string; items: QuestionItem[] } | null; // QuestionItem は「トリガーと event」を参照
   values: Record<string, Json>;
   records: TaskRecord[];      // 新しい順に 50 件まで（1 件 16 KiB で切り詰め）
   skills: { names: string[]; complete: boolean } | null;

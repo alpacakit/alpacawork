@@ -32,6 +32,7 @@ import type { BundleOperationContext } from './bundle-operation-ledger.js';
 import { readPreviewRun, readPreviewTask, readPreviewTaskOverlay } from './bundle-preview.js';
 import { authorizePreviewRead, findBundleProject, publicOrigin, type BundleProjectRef } from './bundle-run-scope.js';
 import { automationLocalDay } from './bundle-store.js';
+import { questionItems } from './question-items.js';
 
 function isoDate(value: unknown): string {
   return new Date(String(value)).toISOString();
@@ -216,6 +217,7 @@ function assembleSdkTaskDetail(
       id: openUserAsked.id,
       title: openUserAsked.title ?? '',
       description: [openUserAsked.description, questionText(openUserAsked.decide as FieldItem[])].filter(Boolean).join('\n\n'),
+      items: questionItems(openUserAsked.decide),
     }
     : null;
 

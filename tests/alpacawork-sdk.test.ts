@@ -471,6 +471,7 @@ test('tasks.*, runs.get, opId deduplication, external data input, and Run creden
 
       const gotQuestion = await client.tasks.get({ taskId: parentForQuestions.id });
       assert.equal(gotQuestion.task.question?.id, userQuestionId);
+      assert.deepEqual(gotQuestion.task.question?.items, [{ kind: 'choose', text: 'Which way?', note: null, choices: [], stop: null }]);
 
       const answerOpId = `ans-${randomUUID()}`;
       const answered = await client.tasks.answer({ questionId: userQuestionId, answer: 'Pick A' }, { opId: answerOpId });

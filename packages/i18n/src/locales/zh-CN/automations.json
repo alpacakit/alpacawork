@@ -164,7 +164,8 @@
     "to": "变更后",
     "type": "类型",
     "role": "角色",
-    "runState": "运行状态"
+    "runState": "运行状态",
+    "change": "变化"
   },
   "group": {
     "attention": "需要处理",
@@ -471,7 +472,26 @@
     },
     "signalHttp": "外部调用（HTTP）",
     "signalCli": "外部调用（CLI）",
-    "anyState": "任意状态"
+    "anyState": "任意状态",
+    "change": {
+      "created": "创建",
+      "held": "搁置",
+      "released": "解除搁置",
+      "archived": "归档",
+      "restored": "恢复",
+      "question_closed": "提问未获回答即关闭"
+    },
+    "changed": {
+      "created": "任务创建时",
+      "held": "任务被搁置时",
+      "released": "任务解除搁置时",
+      "archived": "任务归档时",
+      "restored": "任务恢复时",
+      "question_closed": "提问未获回答即关闭时",
+      "many": "任务发生以下变化之一时：{{changes}}"
+    },
+    "askedToUser": "仅向你提出的问题",
+    "askedToTask": "仅向父任务的 AI 提出的问题"
   },
   "try": {
     "badData": "请检查 JSON 格式和填写的字段。",
@@ -568,14 +588,16 @@
       "state": "状态变化",
       "message": "指示和提问",
       "run": "AI 活动",
-      "signal": "外部调用"
+      "signal": "外部调用",
+      "changed": "任务变化"
     },
     "triggerHint": {
       "schedule": "在指定时间",
       "state": "任务状态变化时",
       "message": "收到指示、退回或提问时",
       "run": "AI 运行开始或结束时",
-      "signal": "通过 URL 或命令调用时"
+      "signal": "通过 URL 或命令调用时",
+      "changed": "任务创建、搁置、归档等时"
     },
     "from": "原状态",
     "to": "新状态",

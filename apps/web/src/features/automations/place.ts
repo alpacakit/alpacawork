@@ -5,7 +5,7 @@ import { automationIdSchema } from "@alpacawork/contract/automation";
  * over whatever face is shown (`OpenAutomation`), as a task does.
  */
 export type AutomationsPane = "list" | "calendar" | "runs";
-export const triggers = ["schedule", "state", "message", "run", "signal"] as const;
+export const triggers = ["schedule", "state", "message", "changed", "run", "signal"] as const;
 export const states = ["todo", "doing", "waiting", "held", "done", "stopped"] as const;
 export const conditions = ["with", "without"] as const;
 export const actions = ["tasks", "ai", "send", "local", "report"] as const;

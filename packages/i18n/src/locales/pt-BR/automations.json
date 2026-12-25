@@ -174,7 +174,8 @@
     "to": "Depois",
     "type": "Tipo",
     "role": "Função",
-    "runState": "Estado da execução"
+    "runState": "Estado da execução",
+    "change": "Mudança"
   },
   "group": {
     "attention": "Requer atenção",
@@ -519,7 +520,26 @@
     },
     "signalHttp": "Externa (HTTP)",
     "signalCli": "Externa (CLI)",
-    "anyState": "Qualquer estado"
+    "anyState": "Qualquer estado",
+    "change": {
+      "created": "criação",
+      "held": "suspensão",
+      "released": "retomada",
+      "archived": "arquivamento",
+      "restored": "restauração",
+      "question_closed": "pergunta encerrada sem resposta"
+    },
+    "changed": {
+      "created": "Quando uma tarefa é criada",
+      "held": "Quando uma tarefa é colocada em espera",
+      "released": "Quando uma tarefa sai da espera",
+      "archived": "Quando uma tarefa é arquivada",
+      "restored": "Quando uma tarefa é restaurada",
+      "question_closed": "Quando uma pergunta é encerrada sem resposta",
+      "many": "Quando ocorre uma destas mudanças em uma tarefa: {{changes}}"
+    },
+    "askedToUser": "Somente perguntas dirigidas a você",
+    "askedToTask": "Somente perguntas dirigidas à IA da tarefa principal"
   },
   "try": {
     "badData": "Confira o formato JSON e os campos preenchidos.",
@@ -626,14 +646,16 @@
       "state": "Mudança de estado",
       "message": "Instruções e perguntas",
       "run": "Atividade de IA",
-      "signal": "Chamada externa"
+      "signal": "Chamada externa",
+      "changed": "Mudança na tarefa"
     },
     "triggerHint": {
       "schedule": "Em um horário programado",
       "state": "Quando uma tarefa muda de estado",
       "message": "Ao receber uma instrução, devolução ou pergunta",
       "run": "Quando uma execução de IA começa ou termina",
-      "signal": "Por URL ou comando"
+      "signal": "Por URL ou comando",
+      "changed": "Quando uma tarefa é criada, colocada em espera, arquivada etc."
     },
     "from": "De",
     "to": "Para",
