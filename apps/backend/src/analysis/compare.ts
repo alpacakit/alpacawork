@@ -20,6 +20,7 @@ import { byCheck, byMaker, byReviewer, bySkill, checkDetailOf, choicesOf, rechec
 import type { AnalysisFacts, FactLaunch } from './facts.js';
 import { pageBytes, pageOf } from './paging.js';
 import { usageUnrecorded } from './run-cost.js';
+import { savedSkills } from './run-skills.js';
 import type { Slices } from './slices.js';
 
 export type ComparedScope = {
@@ -28,14 +29,14 @@ export type ComparedScope = {
   /** The Runs started in the period, with the top task each belongs to. */
   launches: readonly { run: FactLaunch; root: string }[];
   allows: (project: string) => boolean; date: (time: number) => string;
-} & Pick<RunReading, 'models' | 'tallyOf'>;
+} & Pick<RunReading, 'models'>;
 
 const RULE_CHANGES_SHOWN = 5;
 
-export async function runFigures(db: DatabaseSync, root: string, facts: AnalysisFacts, reading: Pick<RunReading, 'models' | 'tallyOf'>) {
+export async function runFigures(db: DatabaseSync, root: string, facts: AnalysisFacts, models: RunReading['models']) {
   const settings = readAgentsSettings(root);
   if (!settings.ok) throw settings.error;
-  return new RunFigures({ ...reading, verdictsBy: readVerdictsBy(db, facts), ratesOf: await recordedModelRates(root, settings.config.agents) });
+  return new RunFigures({ models, skillsOf: savedSkills(db), verdictsBy: readVerdictsBy(db, facts), ratesOf: await recordedModelRates(root, settings.config.agents) });
 }
 
 /** The rules of the projects counted, and those above them that apply there too, as far as the reader may read them. */
@@ -46,7 +47,7 @@ function readableRules(db: DatabaseSync, caller: Caller, { head, facts, allows }
 }
 
 export async function readCompareChoices(db: DatabaseSync, root: string, caller: Caller, scope: ComparedScope, slices: Slices): Promise<AnalysisCompareChoices> {
-  const units = await comparedUnits(scope.accepted, scope.facts, await runFigures(db, root, scope.facts, scope), slices);
+  const units = await comparedUnits(scope.accepted, scope.facts, await runFigures(db, root, scope.facts, scope.models), slices);
   return { head: scope.head, ...choicesOf(units, ANALYSIS_WORK_SIZES),
     ruleChanges: ruleChangesOf(readableRules(db, caller, scope), scope.date).slice(0, RULE_CHANGES_SHOWN) };
 }
@@ -54,7 +55,7 @@ export async function readCompareChoices(db: DatabaseSync, root: string, caller:
 export async function readComparison(db: DatabaseSync, root: string, caller: Caller, by: AnalysisCompareBy, input: AnalysisCompareInput,
   scope: ComparedScope, slices: Slices): Promise<AnalysisCompareView> {
   const { head, facts, allows } = scope;
-  const figures = await runFigures(db, root, facts, scope);
+  const figures = await runFigures(db, root, facts, scope.models);
   if (slices.due) await slices.pause();
 
   const { cursor, key, limit = 20, ...selection } = input;

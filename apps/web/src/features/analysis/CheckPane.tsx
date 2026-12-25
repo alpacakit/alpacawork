@@ -76,6 +76,9 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
   </div>;
 }
 
+/** NG notes read at a time: enough to see what repeats, few enough that the sections under them stay near. */
+const NOTES = 5;
+
 /**
  * What the check catches and what it costs to fix: its own words, how often it got NG, the notes, and by which model,
  * reviewer and skill. The page's own filters hold the work still.
@@ -84,7 +87,7 @@ function CheckProblems({ place, project, check }: { place: AnalysisPlace; projec
   const { t } = useTranslation("analysis");
   const [filters, setFilters] = useState<CompareFilters>({ size: place.filters?.size, model: place.filters?.model });
   const [notes, setNotes] = useState<"all" | "first">("all");
-  const read = useCompare(project, place.span, { by: "check", key: check, ...filters, firstOnly: notes === "first" ? "true" : undefined });
+  const read = useCompare(project, place.span, { by: "check", key: check, ...filters, firstOnly: notes === "first" ? "true" : undefined, limit: String(NOTES) });
   const set = useReadSet("checkProblems", [read]);
   const owner = useViewStore(state => state.project);
   return <>

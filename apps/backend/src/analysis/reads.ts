@@ -708,21 +708,18 @@ class ScopedAnalysis {
   async compare(db: DatabaseSync, root: string, caller: Caller, input: AnalysisCompareInput, slices: Slices) {
     const head = this.head(input);
     const scope = { head, now: this.now, facts: this.facts, accepted: await this.acceptedIn(head, slices),
-      launches: [...this.launchesIn(head.period, {})], allows: this.allows, date: this.date, ...this.reading() };
+      launches: [...this.launchesIn(head.period, {})], allows: this.allows, date: this.date, models: this.models };
     return input.by ? readComparison(db, root, caller, input.by, input, scope, slices) : readCompareChoices(db, root, caller, scope, slices);
   }
 
-  /** The Runs' models and tools as this read has them, for what prices them. */
-  private readonly reading = () => ({ models: this.models, tallyOf: (run: FactLaunch) => this.tallyOf(run) });
-
   async acceptedCost(db: DatabaseSync, root: string, input: AnalysisTasksInput, slices: Slices) {
     const head = this.head(input), accepted = await this.acceptedIn({ period: { from: metricsStart(head), to: head.period.to } }, slices);
-    return acceptedCosts(head, accepted, await runFigures(db, root, this.facts, this.reading()), slices);
+    return acceptedCosts(head, accepted, await runFigures(db, root, this.facts, this.models), slices);
   }
 
   async modelCost(db: DatabaseSync, root: string, input: AnalysisUsageInput, slices: Slices) {
     const head = this.head(input);
-    return modelCosts(head, this.launchesIn(head.period, input), await runFigures(db, root, this.facts, this.reading()),
+    return modelCosts(head, this.launchesIn(head.period, input), await runFigures(db, root, this.facts, this.models),
       task => this.facts.nodes.get(task)?.title ?? task, slices);
   }
 

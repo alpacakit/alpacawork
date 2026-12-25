@@ -24,26 +24,26 @@ export function ChangesOf({ project, span, kind, target }: { project: string | n
   const set = useReadSet("changesOf", [read]);
   return <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
     const pages = (data as NonNullable<typeof read.data>).pages;
-    return pages[0]!.total ? <><ChangeLines changes={pages.flatMap(page => page.changes)} zone={pages[0]!.head.timeZone} opened={opened} onOpen={setOpened} /><PageTail query={read} /></>
+    return pages[0]!.total ? <><ChangeLines sameSetting changes={pages.flatMap(page => page.changes)} zone={pages[0]!.head.timeZone} opened={opened} onOpen={setOpened} /><PageTail query={read} /></>
       : <p className="text-sm text-muted">{t("changes.none")}</p>;
   }}</ReadPart>;
 }
 
-/** Changes of settings, each with its result; a press opens it in its place (`opened`: the one open). */
-export function ChangeLines({ changes, zone, opened, onOpen }: { changes: ChangeResult[]; zone: string; opened: string | undefined; onOpen: (change: string | undefined) => void }) {
-  return <ul>{changes.map(change => <ChangeLine key={change.id} change={change} zone={zone} open={change.id === opened} onOpen={onOpen} />)}</ul>;
+/** Changes of settings, each with its result; a press opens it in its place (`opened`: the one open). Changes of the `sameSetting` leave its name to the heading. */
+export function ChangeLines({ changes, zone, sameSetting = false, opened, onOpen }: { changes: ChangeResult[]; zone: string; sameSetting?: boolean; opened: string | undefined; onOpen: (change: string | undefined) => void }) {
+  return <ul>{changes.map(change => <ChangeLine key={change.id} change={change} zone={zone} named={!sameSetting} open={change.id === opened} onOpen={onOpen} />)}</ul>;
 }
 
-function ChangeLine({ change, zone, open, onOpen }: { change: ChangeResult; zone: string; open: boolean; onOpen: (change: string | undefined) => void }) {
+function ChangeLine({ change, zone, named, open, onOpen }: { change: ChangeResult; zone: string; named: boolean; open: boolean; onOpen: (change: string | undefined) => void }) {
   const { t } = useTranslation("analysis");
   const title = useChangeTitle();
   const id = `change-${change.id}`, reason = change.edits.filter(edit => edit.reason.status === "recorded").at(-1)?.reason;
   return <li className="border-t border-line first:border-t-0">
     <button type="button" data-change={change.id} aria-expanded={open} aria-controls={id} onClick={() => onOpen(open ? undefined : change.id)}
       className="hang block rounded-control py-2 text-start hover:bg-hover">
-      <span className="flex justify-between gap-2 text-xs text-soft"><span>{instant(change.lastAt, zone)}<span className="ms-3">{t(`changes.kind.${change.kind}`)}</span>
+      <span className="flex justify-between gap-2 text-xs text-soft"><span>{instant(change.lastAt, zone)}{named && <span className="ms-3">{t(`changes.kind.${change.kind}`)}</span>}
         {change.edits.length > 1 && <span className="ms-3">{t("changes.edits", { count: change.edits.length })}</span>}</span><InlineDisclosureMark open={open} /></span>
-      <span dir="auto" className="block font-medium [overflow-wrap:anywhere]">{title(change)}</span>
+      {named && <span dir="auto" className="block font-medium [overflow-wrap:anywhere]">{title(change)}</span>}
       {reason?.status === "recorded" && <span dir="auto" className="line-clamp-2 text-sm text-soft">{reason.text}</span>}
       {change.measures.map(({ id: measure, comparison }) => <span key={measure} className="mt-0.5 block text-sm"><Result kind={change.kind} measure={measure} comparison={comparison} /></span>)}
     </button>

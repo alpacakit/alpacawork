@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { AnalysisWorkSize } from '@alpacawork/contract/analysis-place';
 import { runUsageTokens } from '@alpacawork/contract';
 import { runIdOf } from '@alpacawork/contract/run';
-import { talliesSkillReads, type Tally } from '../agents/adapters/tally.js';
+import { talliesSkillReads } from '../agents/adapters/tally.js';
 import { acceptedLaunches, type AcceptedUnit } from './accepted-selection.js';
 import { judgmentPattern, type CheckRecord, type Judgment } from './check-metrics.js';
 import { workSize } from './comparison.js';
@@ -12,12 +12,13 @@ import { accumulatorAt } from './daily-metrics.js';
 import type { AnalysisFacts, FactLaunch } from './facts.js';
 import { runCost, totalCost, usageUnrecorded, type RatesOf } from './run-cost.js';
 import type { Slices } from './slices.js';
-import { tallyGroups, usageIdentity, modelKeyOf } from './usage-axes.js';
+import { usageIdentity, modelKeyOf } from './usage-axes.js';
 
 export type RunReading = {
   models: ReadonlyMap<string, string>;
   ratesOf: RatesOf;
-  tallyOf: (run: FactLaunch) => Tally | undefined;
+  /** The skills a Run read; null when its record does not tell. */
+  skillsOf: (run: string) => readonly string[] | null;
   /** The Runs that judged a review item, with how many verdicts each sent. */
   verdictsBy: ReadonlyMap<string, number>;
 };
@@ -73,6 +74,7 @@ function madeWith(run: FactLaunch, models: ReadonlyMap<string, string>) {
 
 export class RunFigures {
   private readonly costs = new Map<string, number | null>();
+  private readonly skillsRead = new Map<string, readonly string[] | null>();
   readonly judges: (run: FactLaunch) => boolean;
   constructor(readonly reading: RunReading) { this.judges = judgedBy(reading.verdictsBy); }
   roleOf(run: FactLaunch) { return run.role === 'owner' ? 'owner' : this.judges(run) ? 'reviewer' : 'worker'; }
@@ -91,13 +93,18 @@ export class RunFigures {
     const [run] = makerRuns(runs, this.judges, this.reading.models);
     return run ? this.modelOf(run) : null;
   }
+  private skillsOf(run: FactLaunch) {
+    let read = this.skillsRead.get(run.id);
+    if (read === undefined) this.skillsRead.set(run.id, read = talliesSkillReads(run.provider) ? this.reading.skillsOf(run.id) : null);
+    return read;
+  }
   skills(runs: readonly FactLaunch[]) {
     const names = new Set<string>();
     let known = true;
     for (const run of runs) if (!this.judges(run)) {
-      const tally = this.reading.tallyOf(run);
-      if (!tally || !talliesSkillReads(tally.provider)) known = false;
-      else for (const { name } of tallyGroups(tally, 'skill')) names.add(name);
+      const read = this.skillsOf(run);
+      if (!read) known = false;
+      else for (const name of read) names.add(name);
     }
     return { skills: names, skillsKnown: known };
   }

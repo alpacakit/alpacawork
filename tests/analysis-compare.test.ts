@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import type { ModelRuleVersion } from '@alpacawork/contract';
 import { costTag, qualityTag, workSize } from '@alpacawork/backend/test-dist/analysis/comparison.js';
@@ -10,6 +11,8 @@ import { acceptedDimensionKeys } from '@alpacawork/backend/test-dist/analysis/di
 import { sizeMedians } from '@alpacawork/backend/test-dist/analysis/comparison.js';
 import type { FactLaunch, AnalysisFacts } from '@alpacawork/backend/test-dist/analysis/facts.js';
 import type { AcceptedUnit } from '@alpacawork/backend/test-dist/analysis/accepted-selection.js';
+import { savedSkills } from '@alpacawork/backend/test-dist/analysis/run-skills.js';
+import { TALLY_VERSION } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
 import { Slices } from '@alpacawork/backend/test-dist/analysis/slices.js';
 
 const rates = { input: 10, output: 100, cacheRead: 1, cacheWrite: 20 };
@@ -19,7 +22,7 @@ const run = (id: string, started: number, fields: Record<string, unknown> = {}, 
   live: false, tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: dollars * 10_000 }, ...fields,
 }) as unknown as FactLaunch;
 const figuresOf = (over: Partial<RunReading> = {}) =>
-  new RunFigures({ models: new Map(), ratesOf: () => rates, tallyOf: () => undefined, verdictsBy: new Map(), ...over });
+  new RunFigures({ models: new Map(), ratesOf: () => rates, skillsOf: () => [], verdictsBy: new Map(), ...over });
 
 const verdict = (at: number, ok: boolean, by: string | null = null) => ({ at, ok, run: by });
 const check = (key: string, judged: ReturnType<typeof verdict>[], how = 'review') =>
@@ -106,4 +109,16 @@ test('a rule that asks for reviews shows no share of replies taken, not even for
   const detail = ruleDetail({ key: 'W1@P2', work: 'W1', version: null, runs: [of('R1', 'judge'), of('R2', 'judge'), of('R3', 'idle')] } as unknown as Parameters<typeof ruleDetail>[0],
     figuresOf({ verdictsBy: new Map([['R1', 2], ['R2', 2]]) }), task => task);
   assert.deepEqual(detail.after.map(row => [row.model, row.adopted]), [['judge(high)', null], ['idle(high)', null]]);
+});
+
+test('the skills a Run read come from the saved index, so they are whole before the tallies are collected again', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE analysis_run_skills(run_id INTEGER PRIMARY KEY,parser_version INTEGER,state TEXT,names TEXT)');
+  const save = db.prepare('INSERT INTO analysis_run_skills VALUES(?,?,?,?)');
+  save.run(1, TALLY_VERSION, 'complete', '["review"]');
+  save.run(2, TALLY_VERSION, 'complete', '[]');
+  save.run(3, TALLY_VERSION, 'unsupported', '[]');
+  const figures = figuresOf({ skillsOf: savedSkills(db) });
+  assert.deepEqual(figures.skills([run('R1', 0), run('R2', 1)]), { skills: new Set(['review']), skillsKnown: true });
+  for (const untold of ['R3', 'R4']) assert.equal(figures.skills([run('R1', 0), run(untold, 1)]).skillsKnown, false);
 });

@@ -46,7 +46,9 @@ function SkillUse({ row, models, counted, byItem, oneModel }: {
   ];
   return <>
     <Section name="skillUse" note={counted.skillsUnknown > 0 ? t("skills.unknown", { count: counted.skillsUnknown }) : undefined}>
-      <p className="mb-3 flex flex-wrap items-center gap-2 text-sm"><span>{good}</span><QualityTag value={row.quality} /><span className="ms-2">{t("compare.costOne")}</span><CostTag value={row.costDifference} /></p>
+      <p className="mb-3 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+        <span className="flex items-center gap-2">{good}<QualityTag value={row.quality} /></span>
+        <span className="flex items-center gap-2">{t("compare.costOne")}<CostTag value={row.costDifference} /></span></p>
       <div className="grid grid-cols-2 gap-x-8 narrow:gap-x-4">
         {(["used", "unused"] as const).map(name => {
           const side = row[name];
