@@ -1,6 +1,6 @@
 import { NewDot } from "@/components/ui/new-mark";
 import { listTitle } from "@/features/analysis/lists";
-import { memo, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
 import { ViewerEntryId, ViewerReadingScope, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
@@ -24,7 +24,6 @@ import { inboxTip } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ReadFailure } from "@/components/ui/loadable";
-import { folderOf } from "@/domain/task-files";
 import { formatLogTime } from "@/domain/time";
 import { deliverableViewOf, type DeliverableView, viewerTarget } from "@/domain/viewer-target";
 import { DockedFileViewer, HeadTakes, SourceViewToggle, UrlViewer } from "@/features/reader/viewer/Viewer";
@@ -41,7 +40,7 @@ import { openTaskLink } from "@/state/bootstrap";
 import { checkFolders } from "@/features/reader/turns/Checklist";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
-import { useCheckItemHistory, useDeliverableRead, useTaskDeliverables } from "@/features/reader/deliverable-data";
+import { useCheckItemHistory, useDeliverableRead } from "@/features/reader/deliverable-data";
 import { CheckStage, type CheckStageChecklist } from "@/features/reader/CheckStage";
 import { DeliverableHtml } from "@/features/reader/DeliverableHtml";
 import { DeliverableGitDiff } from "@/features/reader/DeliverableGitDiff";
@@ -509,7 +508,7 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
   );
 }
 
-/** The deliverables, the one read under them, and the file the URL opens over both. */
+/** The list of the deliverables and the other files, and the file the URL opens over it. */
 function FilesPane({ task, project, savedPath, inPanel }: { task: FilesTask; project: string; savedPath?: string; inPanel: boolean }) {
   const filePath = useViewStore((state) => state.filePath);
   const ownsView = useViewStore((state) => state.reader.pane === "files");
@@ -518,26 +517,18 @@ function FilesPane({ task, project, savedPath, inPanel }: { task: FilesTask; pro
   const placing = useRef<string | null>(null);
   const { noteScroll } = useReaderRestoration(content, true, task.id, "files", path, task.id, true, fixedHeader, fixedHeader, placing);
   const scroller = useComposedRefs<HTMLDivElement>(content, measureScrollGutter);
-  const list = useTaskDeliverables(task.deliverableCount ? task.id : undefined);
-  const [picked, setPicked] = useState<string>();
-  const [filesPreference, setFilesPreference] = useState<boolean>();
-  const filesOpen = !task.deliverableCount || (filesPreference ?? !!folderOf(path));
-  // The deliverable read stays under the list whether the other files are folded or not; they unfold within the list.
-  const shown = list.data?.find(item => item.id === picked) ?? list.data?.[0];
   // The files sheet is the reader's own, so it keeps the reader's style scope. The file viewer opened over it stands
   // outside that scope, on its own opaque surface.
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div data-inbox-center className="contents">
-        <div ref={scroller} data-sheet-scroll data-widget-page="files" data-reader-content className={cn("min-h-0 overflow-auto text-base scroll-gutter [overflow-wrap:anywhere]", shown ? cn("flex-none border-b border-line", filesOpen ? "max-h-3/5" : "max-h-2/5") : "flex-1")}
+        <div ref={scroller} data-sheet-scroll data-widget-page="files" data-reader-content className="min-h-0 flex-1 overflow-auto text-base scroll-gutter [overflow-wrap:anywhere]"
           onScroll={(event) => noteScroll(event.currentTarget.scrollTop)}>
           <div data-reading-column="" className={COLUMN.body}>
-            <FilesTab task={task} path={path} deliverables={list} shown={shown?.id} filesOpen={filesOpen} onFilesOpenChange={setFilesPreference}
-              onPick={setPicked} />
+            <FilesTab task={task} path={path} />
           </div>
         </div>
       </div>
-      {shown && <DeliverableStage key={shown.id} target={{ kind: "deliverable", id: shown.id }} onFollow={openTaskLink} presentation={inPanel ? "panel" : "pane"} />}
       {ownsView && !inPanel && <UrlViewer task={{ id: task.id, projectId: project }} renderProse={renderFileProse} onFollow={openTaskLink} />}
     </div>
   );

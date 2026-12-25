@@ -777,4 +777,9 @@ test("a crowded row tucks tabs away from its end and keeps the selected one", ()
   expect(tabsToTuck(row("a"), 170, 30)).toEqual(["c", "d"]);
   // Nothing but the selected tab is left when even it has no room.
   expect(tabsToTuck(row("b"), 40, 30)).toEqual(["a", "c", "d"]);
+  // The desk's own tab stays while the one item left beside it can give the room.
+  const own = { id: "overview", width: 66, selected: false }, item = (id: string) => ({ id, width: 100, give: 20, selected: id === "b" });
+  expect(tabsToTuck([own, item("a"), item("b")], 180, 30)).toEqual(["a"]);
+  expect(tabsToTuck([own, item("b")], 146, 30)).toEqual([]);
+  expect(tabsToTuck([own, item("b")], 145, 30)).toEqual(["overview"]);
 });

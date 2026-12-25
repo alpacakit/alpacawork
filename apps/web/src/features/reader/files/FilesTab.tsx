@@ -1,8 +1,8 @@
 import { deliverablePartPath } from "@alpacawork/contract";
-import type { useTaskDeliverables } from "../deliverable-data";
+import { useTaskDeliverables } from "../deliverable-data";
 import { deliverableTypeBadge } from "../DeliverablePartView";
 import { VerdictSquare } from "../VerdictSquare";
-import { openReaderFile } from "../../inbox/state";
+import { openInboxDeliverable, openReaderFile } from "../../inbox/state";
 import { closeDeskTab, useVisibleTaskTab } from "../../inbox/desk-tabs";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -32,26 +32,16 @@ import { useFileShelves, useShelfSheet } from "./file-shelves";
 
 export type FilesTask = Pick<TaskDetail, "id" | "title" | "files" | "deliverableCount">;
 
-type FilesTabProps = {
-  task: FilesTask;
-  deliverables: ReturnType<typeof useTaskDeliverables>;
-  /** The deliverable read beside this list. */
-  shown?: string;
-  onPick: (id: string) => void;
-  filesOpen: boolean;
-  onFilesOpenChange: (open: boolean) => void;
-};
-
 /**
  * The Deliverables tab's list, with the task's other files folded under it as a review sheet. The task folder files
  * (fileShelves) are on one page in the order a reviewer reads them: documents, then images grouped into comparable sets
  * with every version visible; each part newest first. Folders
  * holding task folder files are filters above the sheet, the work files the one filter set apart. The URL's `path`
- * is the folder. Files stay beside the list on the desk and use tabs in the phone resource panel.
+ * is the folder. A row of either list opens in a tab of its own.
  */
-export function FilesTab({ task, path, ...props }: FilesTabProps & { path: string }) {
+export function FilesTab({ task, path }: { task: FilesTask; path: string }) {
   const setFilePath = useViewStore(state => state.setFilePath);
-  return <Sheet key={task.id} {...props} task={task} folder={folderOf(path)} onOpen={next => setFilePath(task.id, next)} />;
+  return <Sheet key={task.id} task={task} folder={folderOf(path)} onOpen={next => setFilePath(task.id, next)} />;
 }
 
 /** The link to what is open, for pasting into a report or a chat. */
@@ -60,10 +50,13 @@ const copyLink = (taskId: string, path: string) => void writeClip(textClip(new U
 /** The media heading: one kind's own name, or the general one for a mix. */
 const HEADINGS: Record<string, "files.images" | "files.videos"> = { image: "files.images", video: "files.videos" };
 
-function Sheet({ task, folder, onOpen, deliverables, shown: read, onPick, filesOpen, onFilesOpenChange }: FilesTabProps & { folder: string; onOpen: (path: string) => void }) {
+function Sheet({ task, folder, onOpen }: { task: FilesTask; folder: string; onOpen: (path: string) => void }) {
   const { t } = useTranslation("reader");
   const hasDeliverables = task.deliverableCount > 0;
+  const deliverables = useTaskDeliverables(hasDeliverables ? task.id : undefined);
+  const [filesPreference, setFilesPreference] = useState<boolean>();
   const [shown, setShown] = useState(100);
+  const read = useTabRow(task.id, ref => ref.kind === "deliverable" ? ref.deliverableId : undefined);
   const openImage = useOpenUrlImage();
   const shelves = useFileShelves(task)!;
   const { top, chip, inView, activeFolder } = useShelfSheet(shelves, folder);
@@ -147,8 +140,8 @@ function Sheet({ task, folder, onOpen, deliverables, shown: read, onPick, filesO
         const ng = item.verdict_summary?.ng ?? 0;
         const hasThumb = item.latest !== null && !!item.thumbnail;
         return <li key={item.id} className="border-b border-line">
-          <button type="button" aria-current={item.id === read || undefined} data-deliverable-pick={item.id} className="hang group grid cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-control py-3 text-left transition-colors duration-(--motion-fast) ease-out hover:bg-hover aria-[current=true]:bg-tint"
-            onClick={() => onPick(item.id)}>
+          <button type="button" aria-current={item.id === read.value || undefined} data-deliverable-pick={item.id} className="hang group grid cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-control py-3 text-left transition-colors duration-(--motion-fast) ease-out hover:bg-hover aria-[current=true]:bg-tint"
+            onClick={() => item.id === read.value ? read.close() : openInboxDeliverable(task.id, item.id)}>
             <span className="grid aspect-[4/3] w-[4.5rem] flex-none place-items-center overflow-hidden rounded-control border border-line bg-well text-xs font-semibold text-muted">
               {hasThumb ? <img className="size-full object-cover" alt="" loading="lazy"
                 src={deliverablePartPath(item.id, item.latest!, item.thumbnail!)} />
@@ -171,7 +164,7 @@ function Sheet({ task, folder, onOpen, deliverables, shown: read, onPick, filesO
     {deliverables.error && <ReadFailure error={deliverables.error} retry={() => deliverables.refetch()} />}
     <UrlImageSlider images={slides} />
     {hasDeliverables
-      ? task.files.length > 0 && <OtherFiles count={task.files.length} open={filesOpen} onOpenChange={onFilesOpenChange} bodyClassName="pt-2">{others}</OtherFiles>
+      ? task.files.length > 0 && <OtherFiles count={task.files.length} open={filesPreference ?? !!folder} onOpenChange={setFilesPreference} bodyClassName="pt-2">{others}</OtherFiles>
       : <>
         <Message tone="empty" {...(task.files.length ? { size: "line" } : { icon: "file" })} title={t("deliverable.none")} />
         {task.files.length > 0 && others}
@@ -189,6 +182,12 @@ const versionOf = (item: MediaSet["items"][number], set: MediaSet, t: (key: stri
   return version || (item.file.name.split(".").at(-1)?.toUpperCase() ?? "");
 };
 
+/** What a list's rows have open in a tab of its own now, and the way to close it, for a row pressed again. */
+function useTabRow<T>(taskId: string, select: Parameters<typeof useVisibleTaskTab<T>>[1]) {
+  const { value, entry, desk } = useVisibleTaskTab(taskId, select);
+  return { value, close: () => entry && desk ? closeDeskTab(desk, entry) : closeView() };
+}
+
 /**
  * A document's row; it opens the document in the viewer. A report diff's leads with its commits' title, by which it is
  * told from the others (its file is named by a hash), or how much it changes where its file names no commit; its file's
@@ -197,13 +196,8 @@ const versionOf = (item: MediaSet["items"][number], set: MediaSet, t: (key: stri
 function DocumentRow({ taskId, file, name }: { taskId: string; file: TaskFile; name: ReactNode }) {
   const naming = useDiffNaming(taskId, file);
   const heading = naming && (naming.title ? <DiffTitle title={naming.title} className="min-w-0 truncate" /> : <SummaryCounts summary={naming.summary} className="min-w-0" />);
-  const { value: shown, entry, desk } = useVisibleTaskTab(taskId,
-    (ref) => ref.kind === "file" && ref.path === file.name ? true : undefined);
-  const toggle = () => {
-    if (entry && desk) closeDeskTab(desk, entry);
-    else if (shown) closeView();
-    else openReaderFile(taskId, file.name, { sourcePane: "files" });
-  };
+  const { value: shown, close } = useTabRow(taskId, ref => ref.kind === "file" && ref.path === file.name ? true : undefined);
+  const toggle = () => shown ? close() : openReaderFile(taskId, file.name, { sourcePane: "files" });
   return <Button variant="quiet" size="touch" aria-current={shown || undefined} data-file-row={file.name}
     className={cn("flex w-full min-w-0 items-center justify-start gap-2 px-1 text-left text-base text-ink active:bg-press", shown && "bg-tint hover:bg-tint")}
     onClick={toggle}>

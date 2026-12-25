@@ -1,25 +1,40 @@
-import type { ComponentProps } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import type { TaskDetail } from "../src/data/types";
 import { ImageSlider, type SliderImage } from "../src/features/reader/ImageSlider";
-import { useTaskDeliverables } from "../src/features/reader/deliverable-data";
+import { taskDeliverablesOptions } from "../src/data/deliverables";
 import { FilesTab } from "../src/features/reader/files/FilesTab";
+import { queryClient } from "../src/data/query-client";
+import { useViewStore } from "../src/state/view-store";
 import { TestWorkspace, dto, screenData, tree, valuesView } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const file = (name: string) => ({ name, size: 8, revision: "r", at: "2026-10-03T00:00:00.000Z" });
-const Files = (props: Pick<ComponentProps<typeof FilesTab>, "task" | "path">) =>
-  <FilesTab {...props} deliverables={useTaskDeliverables(undefined)} filesOpen onFilesOpenChange={() => {}} onPick={() => {}} />;
 const sheet = (names: string[], path = "") => {
   const data = screenData(tree({ tasks: [dto()] }));
   const files = names.map(file);
   const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files, deliverableCount: 0, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
-  render(<TestWorkspace data={data}><Files task={task} path={path} /></TestWorkspace>);
+  render(<TestWorkspace data={data}><FilesTab task={task} path={path} /></TestWorkspace>);
 };
+
+test("a deliverable opens apart from its list, and pressing its row again closes it", () => {
+  const data = screenData(tree({ tasks: [dto()] }));
+  const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files: [], deliverableCount: 2, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
+  queryClient.setQueryData(taskDeliverablesOptions(data.info.root, task.id).queryKey, { items: ["D1", "D2"].map(id => (
+    { id, name: `Preview ${id}`, latest: 1, thumbnail: null, primary_path: "a.md", updated_at: "2026-10-03T00:00:00.000Z", dropped_at: null, turnVersions: [] })), heads: [] } as never);
+  useViewStore.getState().openTask(task.id, { reader: true, pane: "files" });
+  render(<TestWorkspace data={data}><FilesTab task={task} path="" /></TestWorkspace>);
+  const row = screen.getByRole("button", { name: /Preview D2/ });
+  expect(document.querySelector("[data-deliverable-pick][aria-current]")).toBeNull();
+  fireEvent.click(row);
+  expect(useViewStore.getState().view).toBe("deliverable:D2");
+  expect(row.getAttribute("aria-current")).toBe("true");
+  fireEvent.click(row);
+  expect(useViewStore.getState().view).toBeNull();
+});
 
 test("task folder files count towards the folder chip; only work/ files are listed apart", () => {
   sheet(["shots/demo.webm", "work/log.txt", "report.md", "memo.txt"]);
@@ -60,7 +75,7 @@ test("every picture shows the time it was written, a set's versions too", () => 
   const at = (name: string, minute: number) => ({ ...file(name), at: `2026-10-03T00:${String(minute).padStart(2, "0")}:00.000Z` });
   const files = [at("shots/card-light.png", 1), at("shots/card-dark.png", 2), at("shots/a.png", 3)];
   const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files, deliverableCount: 0, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
-  render(<TestWorkspace data={data}><Files task={task} path="" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><FilesTab task={task} path="" /></TestWorkspace>);
   expect(new Set([...document.querySelectorAll("section li time")].map(time => time.getAttribute("datetime"))))
     .toEqual(new Set(files.map(each => each.at)));
 });
@@ -80,7 +95,7 @@ test("an image over the attachment limit opens like any other, and a sound plays
   const data = screenData(tree({ tasks: [dto()], attachmentBytes: 1024 * 1024 }));
   const files = [{ ...file("swipe.gif"), size: 5 * 1024 * 1024 }, { ...file("voice.m4a"), size: 5 * 1024 * 1024 }];
   const task = { ...data.tasks[0]!, body: "", logs: [], files, deliverableCount: 0, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
-  render(<TestWorkspace data={data}><Files task={task} path="" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><FilesTab task={task} path="" /></TestWorkspace>);
   expect(screen.getByText(i18n.t("reader:files.media"))).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "swipe.gif" }));
   expect((await screen.findByRole("img", { name: "swipe.gif" })).getAttribute("src")).toMatch(/path=swipe\.gif&v=r$/);

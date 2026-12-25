@@ -156,20 +156,26 @@ export function DeskWorkspace({
 
 /** The width a tab keeps while names shorten: its mark, a few letters and its ×. */
 const SHORT_TAB = 100;
+/** The width the only opened item left in a row keeps, so the desk's own tabs stay beside it. */
+const LAST_TAB = 80;
+
+/** `give` is how much narrower an opened item gets while it is the only one left; the desk's own tabs have none. */
+type FitTab = { id: string; width: number; give?: number; selected: boolean };
 
 /** The tabs to tuck away so the rest fit in `room` with `more` beside them: from the row's end, never the selected one. */
-export function tabsToTuck(tabs: readonly { id: string; width: number; selected: boolean }[], room: number, more: number) {
-  let over = tabs.reduce((total, tab) => total + tab.width, 0) - room;
-  if (over <= 0) return [];
-  over += more;
-  const tucked: string[] = [];
+export function tabsToTuck(tabs: readonly FitTab[], room: number, more: number) {
+  let left = tabs, reserved = 0;
+  const fits = () => {
+    const items = left.filter(tab => tab.give !== undefined);
+    return left.reduce((total, tab) => total + tab.width, reserved) - (items.length === 1 ? items[0]!.give! : 0) <= room;
+  };
+  if (fits()) return [];
+  reserved = more;
   for (const tab of [...tabs].reverse()) {
-    if (over <= 0) break;
-    if (tab.selected) continue;
-    tucked.unshift(tab.id);
-    over -= tab.width;
+    if (fits()) break;
+    if (!tab.selected) left = left.filter(other => other !== tab);
   }
-  return tucked;
+  return tabs.filter(tab => !left.includes(tab)).map(tab => tab.id);
 }
 
 /**
@@ -204,15 +210,17 @@ export function useDeskTabFit(ref: RefObject<HTMLDivElement | null>) {
       const widthOf = (part: HTMLElement) => part.getBoundingClientRect().width;
       const taken = (parts: HTMLElement[]) => parts.reduce((total, part) => total + widthOf(part) + gap, 0);
       const sizes = tabs.map(tab => {
-        const full = widthOf(tab);
-        return { tab, full, least: tab.dataset.deskFixed === undefined ? Math.min(full, SHORT_TAB) : full };
+        const full = widthOf(tab), fixed = tab.dataset.deskFixed !== undefined;
+        return { tab, full, fixed, least: fixed ? full : Math.min(full, SHORT_TAB) };
       });
-      const noRoom = tabsToTuck(sizes.map(({ tab, least }) => ({
+      const noRoom = tabsToTuck(sizes.map(({ tab, fixed, least }) => ({
         id: tab.dataset.deskTab!, selected: tab.dataset.active !== undefined, width: least + gap,
+        ...(!fixed && { give: Math.max(0, least - LAST_TAB) }),
       })), room - taken(rest), taken(more));
-      for (const { tab, full, least } of sizes) {
+      const alone = sizes.filter(({ tab, fixed }) => !fixed && !noRoom.includes(tab.dataset.deskTab!)).length === 1;
+      for (const { tab, full, fixed, least } of sizes) {
         tab.style.setProperty("--desk-tab-width", `${full}px`);
-        tab.style.setProperty("--desk-tab-min", `${least}px`);
+        tab.style.setProperty("--desk-tab-min", `${alone && !fixed ? Math.min(least, LAST_TAB) : least}px`);
       }
       bar.removeAttribute("data-desk-measuring");
       bar.toggleAttribute("data-desk-crowded", noRoom.length > 0);
