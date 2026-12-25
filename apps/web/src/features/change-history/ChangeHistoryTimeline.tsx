@@ -286,7 +286,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
           onOpen={openChange}
           onOpenView={onOpenView}
           narrowed={isFiltered || !!taskTree}
-          scoped={!!taskTree}
+          inTask={taskTree}
           oneDay={isOneDay(place.day)}
           empty={isFiltered
             ? { title: t("empty.filteredTitle"), description: t("empty.filteredBody"), action: { label: t("filters.clear"), run: clearAllFilters } }

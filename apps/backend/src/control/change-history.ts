@@ -4,15 +4,16 @@ import { basename } from 'node:path';
 import type { DatabaseSync, SQLOutputValue, StatementSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import {
-  gitLineKey, gitTargetKey, changeCursor, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema, historyUnreadInputSchema,
-  type ChangeHistoryKind, type ChangeHistoryScope, type HistoryDetail, type HistoryEntry, type HistoryGit, type HistoryList, type HistoryListInput, type HistoryReadInput,
+  FILE_CHANGE_KINDS, gitLineKey, gitTargetKey, changeCursor, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema, historyUnreadInputSchema,
+  type ChangeHistoryKind, type ChangeHistoryScope, type HistoryDetail, type HistoryEntry, type HistoryGit, type HistoryList, type HistoryListInput, type HistoryMaker, type HistoryReadInput,
   type HistorySummary, type HistorySummaryInput, type HistoryUnreadInput, type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
 } from '@alpacawork/contract';
 import {
   bundleLimits, configAccess, bundleVersionSummaries, bundleWhen, readBundleAutomation, restoreBundleAutomation, type SavedVersion,
 } from '../automations/bundle-store.js';
+import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { calendar } from '../analysis/calendar.js';
-import { automationMadeTaskIds } from '../automations/automation-task-records.js';
+import { automationMadeTaskIds, automationsBehind } from '../automations/automation-task-records.js';
 import { readGroup, RECORD_KINDS, type StoredGroup } from './change-groups.js';
 import { appendRestoredChecks, checkRestoreCatalog } from './check-catalog.js';
 import { checkFieldsReader, checkSnapshotsAt, registeredCheck, type CheckFields, type CheckSnapshot, type Folder, type Scope } from './check-catalog-state.js';
@@ -35,18 +36,27 @@ const ENTRIES = '(SELECT c.*,(SELECT t.title FROM tasks t WHERE t.external_id=c.
 
 function mapEntries(db: DatabaseSync, rows: readonly Row[]): HistoryEntry[] {
   const changes = checkChanges(db, rows);
-  return rows.map(row => mapEntry(row, changes.get(row)));
+  const writers = db.prepare(`SELECT w.seq,w.actor,w.task,(SELECT t.title FROM tasks t WHERE t.external_id=w.task) AS task_title
+    FROM json_each(?) j JOIN change_times w ON w.seq=j.value GROUP BY w.seq,w.actor,w.task ORDER BY min(w.started_at)`)
+    .all(JSON.stringify(rows.filter(row => FILE_KINDS.has(String(row.kind))).map(row => row.seq)));
+  const madeBy = automationsBehind(db, new Set([...rows, ...writers].flatMap(({ task }) => typeof task === 'string' ? [task] : [])));
+  return rows.map(row => ({ ...mapEntry(row, changes.get(row), madeBy), writers: writers.filter(({ seq }) => seq === row.seq).map(writer => mapMaker(writer, madeBy)) }));
 }
-const mapEntry = (row: Row, check: CheckChange | undefined): HistoryEntry => ({
+const FILE_KINDS: ReadonlySet<string> = new Set(FILE_CHANGE_KINDS);
+const mapMaker = (row: Row, madeBy: ReadonlyMap<string, AutomationOrigin>): HistoryMaker => ({
+  actor: row.actor === null || row.actor === undefined ? null : String(row.actor),
+  task: row.task === null || row.task === undefined ? null : String(row.task),
+  taskTitle: typeof row.task_title === 'string' ? row.task_title : null,
+  madeBy: madeBy.get(String(row.task)) ?? null,
+});
+const mapEntry = (row: Row, check: CheckChange | undefined, madeBy: ReadonlyMap<string, AutomationOrigin>): Omit<HistoryEntry, 'writers'> => ({
   seq: Number(row.seq),
   at: Number(row.at),
   target: { kind: String(row.kind) as ChangeHistoryKind, id: String(row.target_id) },
   project: row.project === null || row.project === undefined ? null : String(row.project),
   title: String(row.title),
   action: String(row.action) as HistoryAction,
-  actor: row.actor === null || row.actor === undefined ? null : String(row.actor),
-  task: row.task === null || row.task === undefined ? null : String(row.task),
-  taskTitle: typeof row.task_title === 'string' ? row.task_title : null,
+  ...mapMaker(row, madeBy),
   minor: Number(row.minor) === 1,
   unread: row.unread === null ? null : Number(row.unread),
   check: check ? { folder: check.path.split('/').find(Boolean) ?? null, fields: check.changes.map(change => change.label) } : null,
