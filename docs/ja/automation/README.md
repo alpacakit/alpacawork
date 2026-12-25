@@ -25,13 +25,15 @@
 
 ## トリガーの種類
 
-自動化を実行するきっかけは 6 種類あります。各トリガーの絞り込み条件（`where`）と `event` の詳細は [トリガーと event](reference/triggers.md)、「最初に始まったとき」「質問に答えたとき」などの場面からの選び方は [動かしたい場面から選ぶ](reference/triggers.md#動かしたい場面から選ぶ) にあります。
+自動化を実行するきっかけは 8 種類あります。書き方と `event` の詳細は [トリガーと event](reference/triggers.md)、「最初に始まったとき」「質問に答えたとき」などの場面からの選び方は [動かしたい場面から選ぶ](reference/triggers.md#動かしたい場面から選ぶ) にあります。
 
 | トリガー | `config.on.event` | 実行のきっかけ | 利用例 |
 | --- | --- | --- | --- |
+| [依頼](reference/triggers.md#依頼request) | `request` | タスクの AI に依頼が届いたとき | あなたの指示から決まりを拾う |
+| [質問](reference/triggers.md#質問question) | `question` | AI が質問したとき、答えが出たとき、回答なしで終わったとき | AI から質問が来たら外部へ通知する |
+| [報告](reference/triggers.md#報告report) | `report` | AI が途中や完了の報告をしたとき、成果を受け入れた・差し戻したとき | 差し戻しの理由を書き留める |
+| [コメント](reference/triggers.md#コメントcomment) | `comment` | タスクにコメントが書かれたとき | 目印を付けたコメントを外部に送る |
+| [AI の実行](reference/triggers.md#ai-の実行run) | `run` | タスクの AI のターンが始まった・終わったとき | 実行が失敗したらコメントを残す |
+| [タスク](reference/triggers.md#タスクtask) | `task` | タスクが作成・完了・中止・保留・アーカイブされたときなど | 完了したら Slack に通知する |
 | [定期実行](reference/triggers.md#定期実行schedule) | `schedule` | 指定した曜日・時刻になったとき | 毎週金曜の夕方に完了タスクをまとめる |
-| [状態変更](reference/triggers.md#状態変更taskstate_changed) | `task.state_changed` | タスクの状態が変わったとき | 完了したら Slack に通知する |
-| [指示・質問](reference/triggers.md#指示質問taskmessage) | `task.message` | タスクに指示・質問・AI の作業報告・回答・受け入れ・差し戻しが届いたとき | AI から質問が来たら外部へ通知する |
-| [タスクの変化](reference/triggers.md#タスクの変化taskchanged) | `task.changed` | タスクが作成・保留・保留の解除・アーカイブ・復元されたとき、質問が回答なしで終わったとき | アーカイブしたタスクの記録を外部に残す |
-| [AI の実行](reference/triggers.md#ai-の実行runstate_changed) | `run.state_changed` | タスクに紐づく AI の実行が開始または終了したとき | 実行が失敗したらコメントを残す |
 | [外部呼び出し](reference/triggers.md#外部呼び出しsignal) | `signal` | SDK・CLI・HTTP（受信 URL）・MCP から呼ばれたとき | CI の失敗から調査タスクを作成する |

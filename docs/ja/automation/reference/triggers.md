@@ -1,66 +1,150 @@
 # トリガーと event
 
-自動化を実行するきっかけ（トリガー）の全 6 種類について、`config.on.where` で指定できる絞り込み条件と、`condition`・`run` に渡る `event` の全項目のリファレンスです。
+自動化を動かすきっかけ（トリガー）の書き方と、`condition`・`run` に渡る `event` の全項目のリファレンスです。
+
+タスクのトリガーは、次の 3 つを決めて書きます。
+
+- 何の出来事か（`event`）: 依頼・質問・報告・コメント・AI の実行・タスク
+- どうなったか（`where.action`）: 例えば質問なら、聞いた・答えた・回答なしで終わった
+- だれが起こしたか（`where.by`）: あなた・コーディネーター・AI・自動化
+
+```ts
+export const config = {
+  // AI があなたに質問したら動かす
+  on: { event: 'question', where: { action: 'asked', askedTo: 'user' } },
+  limits: { perDay: 20 },
+} satisfies Config;
+```
 
 ## トリガー一覧
 
-| トリガー | `config.on.event` | `where` で指定できる条件 |
-| --- | --- | --- |
-| [定期実行](#定期実行schedule) | `schedule` | cron 式（`cron`） |
-| [状態変更](#状態変更taskstate_changed) | `task.state_changed` | 変更前後の状態・直接依頼か・使ったスキル・自動化起点を含めるか |
-| [指示・質問](#指示質問taskmessage) | `task.message` | 送り主・種類・役割・含む文字列・質問の宛先・自動化起点を含めるか |
-| [タスクの変化](#タスクの変化taskchanged) | `task.changed` | 変化の種類・自動化起点を含めるか |
-| [AI の実行](#ai-の実行runstate_changed) | `run.state_changed` | 変更後の状態・役割・自動化起点を含めるか |
-| [外部呼び出し](#外部呼び出しsignal) | `signal` | なし |
+「だれが」は、その出来事を起こし得る者です。起こり得ない組み合わせは、保存時に理由と使える値を添えて `invalid_input` で拒否されます。
 
-- プロジェクトの範囲: プロジェクトに属する自動化（画面でそのプロジェクトに作成、または CLI で `--under <projectId>` を指定）は、そのプロジェクトのイベントだけで動きます。`where` にプロジェクト ID を書く必要はありません。全プロジェクト向けの自動化（`--under` なし）は全プロジェクトのイベントが対象になります。
-- 子タスクの扱い: タスクに関するトリガー（`task.state_changed`・`task.message`・`task.changed`・`run.state_changed`）は、責任者が作成した子タスクでも発生します。`task.state_changed` であなたが直接依頼したタスクだけに絞る場合は `where.userRequestedOnly: true` を使います。ほかのトリガーでは `condition` で `event.task.userRequested` を確かめます。
-- 自動化起点の除外: タスクに関するトリガーでは、既定（`where.includeAutomated: false`）で自動化が作成したタスクに関するイベントが対象外になります（`task.state_changed` と `task.changed` では、自動化自身が起こした変化も対象外です）。これらを含めるには `where.includeAutomated: true` を指定します（この場合 `limits.tasksPerRun` は `0` のみ許可されます）。
-- `where` の配列指定の共通規則: 状態・役割・メッセージ種別・`skills` を配列で渡す場合、空配列と重複した値は指定できません。
+| `event` | `action` | だれが（`by`） | この行だけの絞り込み |
+| --- | --- | --- | --- |
+| [`request`](#依頼request) 依頼 | `sent` | `user` `coordinator` `ai` `automation` | `to` |
+| [`question`](#質問question) 質問 | `asked` 聞いた | `ai` | `askedTo` |
+| | `answered` 答えた | `user` `coordinator` `ai` | `askedTo` |
+| | `closed` 回答なしで終わった | `user` `coordinator` `ai` `automation` | `askedTo` |
+| [`report`](#報告report) 報告 | `progress` 途中の報告・`done` 完了の報告 | `ai` | — |
+| | `accepted` 受け入れた・`sent_back` 差し戻した | `user` `coordinator` | — |
+| [`comment`](#コメントcomment) コメント | `added` | `user` `coordinator` `ai` `automation` | `role` |
+| [`run`](#ai-の実行run) AI の実行 | `started` `succeeded` `failed` `stopped` | `ai` | `role` |
+| [`task`](#タスクtask) タスク | `created` 作成された | `user` `coordinator` `ai` `automation` | — |
+| | `doing` `stopped` | `user` `coordinator` `ai` `automation` | `from` `skills` |
+| | `waiting` `done` | `user` `coordinator` `ai` | `from` `skills` |
+| | `error` | `ai` | `from` `skills` |
+| | `held` 保留・`archived`・`restored` | `user` `coordinator` | — |
+| | `unheld` 保留の解除 | `user` `coordinator` `ai` | — |
+| [`schedule`](#定期実行schedule) 定期実行 | — | — | `cron`（必須） |
+| [`signal`](#外部呼び出しsignal) 外部呼び出し | — | — | なし |
+
+- `action` は必須です。1 つしかない `request` と `comment` だけは省略でき、`where` ごと省略できます。
+- `action`・`by`・`to`・`askedTo`・`role`・`from` は、値を 1 つでも配列でも書けます。配列は「どれか」の意味で、空の配列と重複は書けません。
+- プロジェクトに属する自動化は、そのプロジェクトの出来事だけで動きます（`where` にプロジェクト ID を書く必要はありません）。全プロジェクト向けの自動化（CLI で `--under` なし）は、全プロジェクトの出来事が対象です。
+- タスクのトリガーは、AI が作った子タスクでも発生します。
+
+### 共通の絞り込み
+
+`request`〜`task` のどのトリガーでも使えます。
+
+| 項目 | 型 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `by` | 値 \| 配列 | 自動化以外のだれでも | 出来事を起こした者。`run` だけは、人が止めたときも実行していた AI |
+| `userRequestedOnly` | `boolean` | `false` | あなたが直接依頼したタスクだけに絞る（子タスクは含まない） |
+| `includeAutomated` | `boolean` | `false` | 自動化が起こした出来事と、自動化が作ったタスクの出来事も含める。`by` を省略すると自動化も含む「だれでも」になる |
+| `contains` | `string` | 絞らない | タイトルか、切り詰める前の本文に含む文字列（大文字・小文字を区別、最大 500 文字、空白のみ不可） |
+
+- `by: 'automation'` は、`includeAutomated: true` と一緒に書きます。
+- `includeAutomated: true` の自動化は、動き続けるのを防ぐため、タスクを作れません（`limits.tasksPerRun` は `0` のみ）。`comment` に書いた場合は、コメントも書けません。
+
+### 複数のトリガー
+
+タスクのトリガーは配列で並べられ、どれかに当たれば動きます。`schedule` と `signal` は配列に入れられません。
+
+```ts
+export const config = {
+  // あなたの出番になったら動かす
+  on: [
+    { event: 'question', where: { action: 'asked', askedTo: 'user' } },
+    { event: 'task', where: { action: 'waiting' } },
+  ],
+  limits: { perDay: 20 },
+} satisfies Config;
+```
+
+- 1 つの操作で複数に当たっても、動くのは 1 回です。先に書いたトリガーの `event` が届きます（例: AI の完了の報告は、`report` の `done` と `task` の `waiting` の両方に当たる）。
+- 同じ `event` を、絞り込みを変えて複数書けます。
+- `event.kind` で分岐すると、項目の型が絞り込まれます。
 
 ## 動かしたい場面から選ぶ
 
-タスクが作られてから片付くまでの場面と、`config.on` に書く内容です。どの行も子タスクで起きた分を含みます。あなたが直接依頼したタスクだけで動かすには、`condition` で `event.task.userRequested` を確かめます。
-
 | 動かしたい場面 | `event` | `where` |
 | --- | --- | --- |
-| タスクが作成されたとき | `task.changed` | `{ type: 'created' }` |
-| 最初に作業が始まったとき（1 回だけ） | `task.state_changed` | `{ from: 'todo', to: 'doing' }` |
-| AI のターンが始まるたび | `run.state_changed` | `{ to: 'running', role: 'owner' }` |
-| AI のターンが終わるたび | `run.state_changed` | `{ to: ['succeeded', 'failed', 'stopped'], role: 'owner' }` |
-| AI があなたに質問したとき | `task.message` | `{ by: 'ai', type: 'question', askedTo: 'user' }` |
-| 子タスクの AI が親タスクの AI に質問したとき | `task.message` | `{ by: 'ai', type: 'question', askedTo: 'task' }` |
-| あなた（またはコーディネーター）が質問に回答したとき | `task.message` | `{ by: 'human', type: 'answer' }` |
-| 親タスクの AI が質問に回答したとき | `task.message` | `{ by: 'ai', type: 'answer' }` |
-| 質問が回答なしで終わったとき | `task.changed` | `{ type: 'question_closed' }` |
-| AI が作業を報告したとき | `task.message` | `{ by: 'ai', type: 'report' }` |
-| 確認待ちになったとき（質問でも成果の確認でも） | `task.state_changed` | `{ to: 'waiting' }` |
-| 確認待ちの成果を差し戻したとき・受け入れたとき | `task.message` | `{ by: 'human', type: 'send_back' }`・`{ by: 'human', type: 'accept' }` |
-| 保留にしたとき・解除したとき | `task.changed` | `{ type: 'held' }`・`{ type: 'released' }` |
-| エラーになったとき | `task.state_changed` | `{ to: 'error' }` |
-| 完了・中止になるたび | `task.state_changed` | `{ to: ['done', 'stopped'] }` |
-| タスクが片付いた最後（アーカイブされたとき） | `task.changed` | `{ type: 'archived' }` |
+| タスクが作られた | `task` | `{ action: 'created' }` |
+| 最初に作業が始まった | `task` | `{ action: 'doing', from: 'todo' }` |
+| 確認待ち・完了・中止・エラーから再開した | `task` | `{ action: 'doing', from: ['waiting', 'done', 'stopped', 'error'] }` |
+| あなたかコーディネーターが依頼した | `request` | `{ by: ['user', 'coordinator'] }` |
+| AI が別の AI に依頼した | `request` | `{ by: 'ai' }` |
+| 責任者の AI のターンが始まるたび | `run` | `{ action: 'started', role: 'owner' }` |
+| 責任者の AI のターンが終わるたび | `run` | `{ action: ['succeeded', 'failed', 'stopped'], role: 'owner' }` |
+| 作業者の AI の結果が返った | `run` | `{ action: 'succeeded', role: 'member' }` |
+| AI があなたに質問した | `question` | `{ action: 'asked', askedTo: 'user' }` |
+| あなたあての質問に答えが出た | `question` | `{ action: 'answered', askedTo: 'user' }` |
+| 質問が回答なしで終わった | `question` | `{ action: 'closed' }` |
+| AI が途中の報告をした | `report` | `{ action: 'progress' }` |
+| AI が完了を報告した | `report` | `{ action: 'done' }` |
+| 成果が確認待ちになった | `task` | `{ action: 'waiting' }` |
+| 確認待ちの成果を受け入れた・差し戻した | `report` | `{ action: 'accepted' }`・`{ action: 'sent_back' }` |
+| コメントが書かれた | `comment` | 省略できる |
+| エラーになった | `task` | `{ action: 'error' }` |
+| 完了・中止になるたび | `task` | `{ action: ['done', 'stopped'] }` |
+| 保留にした・解除した | `task` | `{ action: 'held' }`・`{ action: 'unheld' }` |
+| 片付いた最後（アーカイブされた） | `task` | `{ action: 'archived' }` |
 
-- 完了や中止は 1 回とは限りません。追加の指示を送るとタスクは作業中に戻り、終わるたびに動きます。最後の後始末は `archived` で受けます。アーカイブしないタスクでは動きません。
-- 復元したタスクを再びアーカイブすると、`archived` でもう一度動きます。1 つのタスクで必ず 1 回だけにするには、済んだタスクの ID を[記憶フォルダ](context.md#記憶フォルダfolder)に書き、次からは `run` の初めに読んで飛ばします。
-- アーカイブで動くのは、そのタスク自身をアーカイブしたときです。プロジェクトをアーカイブしても、中のタスクごとには動きません。子タスクが残っているタスクは、子タスクを削除するまでアーカイブできません。
+- コーディネーターに頼んでタスクを始めた場合、依頼を起こしたのは `coordinator` です。`by: 'user'` だけでは動きません。
+- 質問では、タスクは確認待ちになりません。質問と成果の確認の両方で動かすには、[複数のトリガー](#複数のトリガー)を並べます。
+- 質問の形で成果の受け入れを尋ねられて答えた場合は、`report` ではなく `question` の `answered` になります。判断は `event.question.decision` で読めます。
+- 作業者の AI は報告をしないため、結果は `run` で受け取ります。子や作業者の結果を受けて責任者の作業が自動で続くときは、`request` は発生せず `run` の `started` が発生します。
+- 1 つのタスクで必ず 1 回だけ起こるのは `created` です。完了や中止は、追加の指示で再開すると、終わるたびに動きます。`archived` も、復元して再びアーカイブするともう一度動きます。1 回だけにするには、済んだタスクの ID を[記憶フォルダ](context.md#記憶フォルダfolder)に書き、次からは `run` の初めに読んで飛ばします。
+- `archived` で動くのは、そのタスク自身をアーカイブしたときです。プロジェクトをアーカイブしても、中のタスクごとには動きません。子タスクが残っているタスクは、子タスクを削除するまでアーカイブできません。
 
 ## 共通の型
 
 ### 共通の event 項目
 
-すべてのトリガーの `event` に共通して含まれる項目です。時刻の項目はすべて ISO 8601（UTC）文字列です。
+すべてのトリガーの `event` に含まれる項目です。時刻の項目はすべて ISO 8601（UTC）文字列です。
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `kind` | `AutomationEventKind` | トリガーの種類（`'schedule' \| 'task.state_changed' \| 'task.message' \| 'task.changed' \| 'run.state_changed' \| 'signal'`。`config.on.event` と同じ値） |
+| `kind` | `AutomationEventKind` | トリガーの種類（`config.on` に書いた `event` と同じ値） |
 | `ref` | `string` | イベントを指す ID。プレビューでの対象指定に使う |
-| `at` | `string` | 発生時刻（ISO 8601、UTC） |
+| `at` | `string` | 発生時刻 |
 | `manual` | `boolean` | 自動発生は `false`、テスト・手動実行・候補を選ぶプレビューは `true` |
 
-### `EventTask`（`event.task`）
+`request`〜`task` には、次の項目もあります。
 
-`task.state_changed`・`task.message`・`task.changed`・`run.state_changed` の `event.task` の構造です。
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `action` | `string` | どうなったか（[トリガー一覧](#トリガー一覧)の値） |
+| `by` | [`EventActor`](#eventactoreventby) | 起こした者 |
+| `task` | [`EventTask`](#eventtaskeventtask) | 出来事があったタスク |
+| `title` | `string` | 記録のタイトル。なければタスクのタイトル（`run` は[別の決め方](#ai-の実行run)） |
+| `description` | `string` | 記録の本文。なければ空文字 |
+| `descriptionTruncated` | `boolean` | `description` を 64 KiB で切り詰めたか |
+
+### `EventActor`（`event.by`）
+
+| `by.kind` | 意味 | 追加項目 |
+| --- | --- | --- |
+| `user` | あなた（画面・通常の端末での操作） | なし |
+| `coordinator` | コーディネーター | なし |
+| `ai` | タスクの AI | `role`（`AiRole`: `'owner'` は責任者、`'member'` は作業者）、`taskId`（その AI が属するタスクの ID。出来事のあったタスクとは別のことがある） |
+| `automation` | 自動化 | `automationId`（自動化の ID） |
+
+- `role` は、出来事があった時点の、その AI 自身のタスクでの役割です。後で作業者が責任者になっても変わりません。
+
+### `EventTask`（`event.task`）
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
@@ -69,6 +153,8 @@
 | `state` | [`TaskBaseState`](#taskbasestate) | 発生時のタスクの状態（履歴から当時の状態を取れない場合は現在の状態） |
 | `userRequested` | `boolean` | あなたが直接依頼したタスクか（`awaitReview: true` で作成したタスクも `true`） |
 | `origin` | `AutomationOrigin \| null` | 作成した自動化。自動化以外なら `null` |
+| `projectId` | `string` | タスクのプロジェクトの ID（例 `'P1'`） |
+| `parentId` | `string \| null` | 親タスクの ID。プロジェクト直下なら `null` |
 
 `AutomationOrigin` の項目です。
 
@@ -88,6 +174,405 @@
 | `error` | エラー |
 | `done` | 完了 |
 | `stopped` | 中止 |
+
+---
+
+## 依頼（`request`）
+
+タスクの AI に依頼が届くと実行候補になります。最初の依頼も追加の指示も含みます。alpacawork が自動で始める続きと、成果の差し戻し（[報告](#報告report)の `sent_back`）は含みません。
+
+```ts
+export const config = {
+  on: { event: 'request', where: { by: ['user', 'coordinator'] } },
+  limits: { perDay: 40 },
+} satisfies Config;
+```
+
+| `where` の項目 | 型 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `action` | `'sent'` | `'sent'` | 省略できる |
+| `to` | `AiRole` \| 配列 | どちらも | 届いた AI の役割。責任者（`owner`）か作業者（`member`）か |
+
+`description` は依頼の本文です。[共通の event 項目](#共通の-event-項目)に加えて、次の項目があります。
+
+| `event` の項目 | 型 | 説明 |
+| --- | --- | --- |
+| `request` | `{ to: AiRole }` | 届いた AI の、その時点の役割 |
+
+```json
+{
+  "kind": "request",
+  "ref": "L9f8e7d6c-5b4a-4321-89ab-cdef01234567",
+  "at": "2026-12-13T03:00:00.000Z",
+  "manual": false,
+  "action": "sent",
+  "by": { "kind": "coordinator" },
+  "task": {
+    "id": "T12",
+    "title": "Fix the login form",
+    "state": "doing",
+    "userRequested": true,
+    "origin": null,
+    "projectId": "P1",
+    "parentId": null
+  },
+  "title": "Fix the login form",
+  "description": "Show a clear message when the password is wrong.",
+  "descriptionTruncated": false,
+  "request": { "to": "owner" }
+}
+```
+
+---
+
+## 質問（`question`）
+
+AI が質問したとき、質問に答えが出たとき、回答なしで終わったときに実行候補になります。
+
+```ts
+export const config = {
+  on: { event: 'question', where: { action: 'asked', askedTo: 'user' } },
+  limits: { perDay: 20 },
+} satisfies Config;
+```
+
+| `action` | 発生するとき | `description` |
+| --- | --- | --- |
+| `asked` | AI が質問した | 質問の本文と選択肢 |
+| `answered` | 質問に答えが出た | 回答の文章（全設問分） |
+| `closed` | 回答なしで終わった。AI による取り下げのほか、質問中のタスクに新しい指示が届いた、AI が新しい質問をした、AI が作業を再開・完了した、タスクが中止・移動された場合を含む | 終わらせた操作の本文 |
+
+| `where` の項目 | 型 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `action` | 上の値 \| 配列 | 必須 | どうなったか |
+| `askedTo` | `'user' \| 'task'` \| 配列 | どちらも | 質問の宛先。`user` はあなたあて、`task` は別のタスク（親など）の責任者の AI あて |
+
+[共通の event 項目](#共通の-event-項目)に加えて、次の項目があります。
+
+| `event` の項目 | 型 | 説明 |
+| --- | --- | --- |
+| `question` | [`EventQuestion`](#eventquestioneventquestion) | 質問の設問・選択肢と回答 |
+
+```json
+{
+  "kind": "question",
+  "ref": "7b1f0c52-3f0e-4a57-9a53-0c1d5f7e2a10",
+  "at": "2026-12-13T03:20:00.000Z",
+  "manual": false,
+  "action": "asked",
+  "by": { "kind": "ai", "role": "owner", "taskId": "T12" },
+  "task": {
+    "id": "T12",
+    "title": "Fix the login form",
+    "state": "doing",
+    "userRequested": true,
+    "origin": null,
+    "projectId": "P1",
+    "parentId": null
+  },
+  "title": "Which error message should we show?",
+  "description": "The sign-in form needs one message.\n\n### 1 Choose the copy for invalid passwords.\n#### Short\n#### Detailed\nSays how to reset it\nRecommended: Fewer support requests\n\nQuestion kind: choose",
+  "descriptionTruncated": false,
+  "question": {
+    "id": "7b1f0c52-3f0e-4a57-9a53-0c1d5f7e2a10",
+    "title": "Which error message should we show?",
+    "askedTo": { "kind": "user" },
+    "state": "open",
+    "decision": null,
+    "items": [
+      {
+        "kind": "choose",
+        "text": "Choose the copy for invalid passwords.",
+        "note": null,
+        "choices": [
+          { "name": "Short", "description": null, "recommended": null },
+          { "name": "Detailed", "description": "Says how to reset it", "recommended": "Fewer support requests" }
+        ],
+        "stop": null,
+        "answer": null
+      }
+    ]
+  }
+}
+```
+
+### `EventQuestion`（`event.question`）
+
+同じ質問なら `id` はどのイベントでも同じです。
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `id` | `string` | 質問の ID（`aw.tasks.get` の `task.question.id` と同じ） |
+| `title` | `string` | 質問のタイトル |
+| `askedTo` | `{ kind: 'user' } \| { kind: 'task'; taskId: string }` | 宛先。別のタスクの AI あてなら、そのタスクの ID が付く |
+| `state` | `'open' \| 'answered' \| 'withdrawn' \| 'expired'` | このイベントの時点の質問の状態。`withdrawn` は取り下げ、`expired` はタスクの中止や移動による失効 |
+| `decision` | `'adopted' \| 'fix' \| 'redo' \| 'dropped' \| 'later' \| null` | 成果の受け入れを尋ねた質問への判断。受け入れ・修正の依頼・やり直し・不採用・保留の順。判断が記録されていなければ `null` なので、`items[].answer` を読む |
+| `items` | `EventQuestionItem[]` | 設問（聞いた順） |
+
+`EventQuestionItem` の項目です。`answer` 以外は `aw.tasks.get` の `task.question.items`（`QuestionItem`）と同じです。
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `kind` | `'accept' \| 'choose'` | `accept` は成果をそのまま受け入れるかを尋ねる設問、`choose` はそれ以外の判断を尋ねる設問。どちらに答えても `answered` になる |
+| `text` | `string` | 設問の文 |
+| `note` | `string \| null` | 補足。なければ `null` |
+| `choices` | `QuestionChoice[]` | 選択肢（`name`、説明の `description`、おすすめの理由の `recommended`。説明がない・おすすめでない場合は `null`）。自由に答える設問では空 |
+| `stop` | `string \| null` | 「中止する」を選べる設問で、中止すると何が起きるかの説明。選べなければ `null` |
+| `answer` | `QuestionAnswer \| null` | 回答。`state` が `answered` 以外なら `null` |
+
+`QuestionAnswer` の `kind` です。`kind` が `choice` のときは、`choice` に選ばれた選択肢の名前が入ります（ほかは `null`）。
+
+| 値 | 意味 |
+| --- | --- |
+| `choice` | 選択肢から選んだ |
+| `other` | 選択肢にない答えとして「その他」を選んだ |
+| `stop` | 中止を選んだ |
+| `unmatched` | 選択肢も「その他」も選ばず、文章だけで答えたなど、どれを選んだか読み取れなかった |
+
+回答の文章は、設問ごとに分けず全体が `event.description` に入ります。画面で選択肢を選んだ回答は、行の先頭に `設問の番号-選択肢の最初の語` が付きます（選ばれた選択肢は `answer.choice` で取れるので、読み解く必要はありません）。設問 1 で `Detailed` を選び、設問 2 で「その他」を選んで文章を書いた例です。
+
+```text
+1-Detailed
+2-other Use the brand color.
+```
+
+`other` や `unmatched` のときは、この文章を読んで処理を決めます。質問に回答せず、タスクに新しい指示を送った場合は `answered` ではなく、[依頼](#依頼request)と質問の `closed` が発生します。
+
+---
+
+## 報告（`report`）
+
+責任者の AI が報告したときと、その成果を受け入れた・差し戻したときに実行候補になります。
+
+```ts
+export const config = {
+  on: { event: 'report', where: { action: 'done', userRequestedOnly: true } },
+  limits: { perDay: 20 },
+} satisfies Config;
+```
+
+| `action` | 発生するとき | `description` |
+| --- | --- | --- |
+| `progress` | AI が途中の報告をした | 報告の本文 |
+| `done` | AI が完了を報告した | 報告の本文 |
+| `accepted` | 確認待ちの成果を受け入れた | 受け入れのコメント（なければ空文字） |
+| `sent_back` | 確認待ちの成果を差し戻した | 差し戻しの指示 |
+
+`where.action` は必須です。`event` は[共通の event 項目](#共通の-event-項目)だけです。
+
+```json
+{
+  "kind": "report",
+  "ref": "L2a1b3c4d-5e6f-47a8-9b0c-1d2e3f4a5b6c",
+  "at": "2026-12-13T03:15:00.000Z",
+  "manual": false,
+  "action": "done",
+  "by": { "kind": "ai", "role": "owner", "taskId": "T12" },
+  "task": {
+    "id": "T12",
+    "title": "Fix the login form",
+    "state": "waiting",
+    "userRequested": true,
+    "origin": null,
+    "projectId": "P1",
+    "parentId": null
+  },
+  "title": "The form says why sign-in failed",
+  "description": "All checks passed.",
+  "descriptionTruncated": false
+}
+```
+
+---
+
+## コメント（`comment`）
+
+タスクにコメントが書かれると実行候補になります。
+
+```ts
+export const config = {
+  on: { event: 'comment', where: { by: 'user', contains: '#report' } },
+  limits: { perDay: 20 },
+} satisfies Config;
+```
+
+| `where` の項目 | 型 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `action` | `'added'` | `'added'` | 省略できる |
+| `role` | `AiRole` \| 配列 | 絞らない | 書いた AI の役割。書くと AI のコメントだけに当たる |
+
+`description` はコメントの本文です。`event` は[共通の event 項目](#共通の-event-項目)だけです。
+
+```json
+{
+  "kind": "comment",
+  "ref": "L1d2c3b4a-5f6e-4a7b-8c9d-0e1f2a3b4c5d",
+  "at": "2026-12-13T03:30:00.000Z",
+  "manual": false,
+  "action": "added",
+  "by": { "kind": "user" },
+  "task": {
+    "id": "T12",
+    "title": "Fix the login form",
+    "state": "doing",
+    "userRequested": true,
+    "origin": null,
+    "projectId": "P1",
+    "parentId": null
+  },
+  "title": "Copy checked",
+  "description": "#report The wording is fine.",
+  "descriptionTruncated": false
+}
+```
+
+---
+
+## AI の実行（`run`）
+
+タスクの AI のターンが始まったとき、または成功・失敗・停止で終わったときに実行候補になります。確認待ち（`needs_review`）になった時点では発生せず、その後に成功・失敗・停止のどれかに決まったときに発生します。
+
+失敗時に[予備の AI](../../projects.md#モデルを選ぶ)へ自動で引き継いだ場合、引き継ぎ前の失敗と引き継いだ実行の開始では発生せず、引き継いだ実行が成功・失敗・停止で終わったときに発生します。
+
+```ts
+export const config = {
+  on: { event: 'run', where: { action: 'failed', role: 'owner' } },
+  limits: { perDay: 10 },
+} satisfies Config;
+```
+
+| `where` の項目 | 型 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `action` | `'started' \| 'succeeded' \| 'failed' \| 'stopped'` \| 配列 | 必須 | 始まった・成功した・失敗した・停止された |
+| `role` | `AiRole` \| 配列 | どちらも | 責任者（`owner`）か作業者（`member`）か |
+
+[共通の event 項目](#共通の-event-項目)のうち、次の項目は中身の決め方が違います。
+
+| `event` の項目 | 型 | 説明 |
+| --- | --- | --- |
+| `title` | `string` | 開始時は依頼のタイトル（なければ依頼本文の 1 行目を 120 文字まで）、終了時は AI の最後の返答の 1 行目（120 文字まで）。返答がなければ空文字 |
+| `description` | `string` | 開始時は依頼本文、終了時は AI の最後の返答本文。返答がなければ空文字 |
+| `run` | `TaskRun` | 実行の詳細情報（下表） |
+
+`event.run`（`TaskRun`）の項目です。
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `id` | `string` | 実行の ID（例 `'R1'`）。予備の AI へ引き継いだ場合も最初の ID のまま |
+| `role` | `'owner' \| 'member'` | 責任者か作業者か |
+| `agent` | `string` | AI エージェント名（例 `'claude'`） |
+| `model` | `string \| null` | 起動時に決まったモデル名（例 `'opus'`）。モデル名なしで起動した場合は `null` |
+| `effort` | `string \| null` | 推論の強さ。未指定なら `null` |
+| `reason` | `RunFailureReason \| null` | 失敗理由。実際の失敗では必ず入り、失敗以外は `null`（手動入力で `null` もあり得るため型は常に `null` を含む） |
+| `startedAt` | `string \| null` | 開始時刻。開始しなかった場合は `null` |
+| `endedAt` | `string \| null` | 終了時刻。`started` では `null` |
+
+`RunFailureReason` の値です。
+
+| 値 | 意味 |
+| --- | --- |
+| `exit` | AI の処理が異常終了した |
+| `output` | AI の出力を読み取れなかった |
+| `timeout` | AI の作業が時間切れになった |
+| `launch` | AI を起動できなかった |
+| `conversation_busy` | 続けようとした AI との会話が別の実行で使用中だった |
+| `attachment_save` | 添付ファイルを保存できなかった |
+
+```json
+{
+  "kind": "run",
+  "ref": "R41.failed",
+  "at": "2026-12-13T02:10:00.000Z",
+  "manual": false,
+  "action": "failed",
+  "by": { "kind": "ai", "role": "owner", "taskId": "T12" },
+  "task": {
+    "id": "T12",
+    "title": "Fix the login form",
+    "state": "doing",
+    "userRequested": true,
+    "origin": null,
+    "projectId": "P1",
+    "parentId": null
+  },
+  "title": "",
+  "description": "",
+  "descriptionTruncated": false,
+  "run": {
+    "id": "R41",
+    "role": "owner",
+    "agent": "claude",
+    "model": "opus",
+    "effort": "medium",
+    "reason": "timeout",
+    "startedAt": "2026-12-13T01:10:00.000Z",
+    "endedAt": "2026-12-13T02:10:00.000Z"
+  }
+}
+```
+
+---
+
+## タスク（`task`）
+
+タスクが作られたとき、状態が変わったとき、保留・アーカイブなどをしたときに実行候補になります。
+
+```ts
+export const config = {
+  on: { event: 'task', where: { action: 'done', userRequestedOnly: true } },
+  limits: { perDay: 20 },
+} satisfies Config;
+```
+
+| `action` | 発生するとき |
+| --- | --- |
+| `created` | 作成された |
+| `doing` `waiting` `done` `error` `stopped` | その[状態](#taskbasestate)に変わった |
+| `held` | 保留になった |
+| `unheld` | 保留だけが解除された。保留中のまま中止・受け入れをしたときは、`unheld` ではなく `stopped`・`done` が発生する（完了・中止済みのタスクを保留のまま中止したときは、状態が変わらないためどちらも発生しない） |
+| `archived` | アーカイブされた |
+| `restored` | アーカイブや削除から復元された |
+
+| `where` の項目 | 型 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `action` | 上の値 \| 配列 | 必須 | どうなったか |
+| `from` | [`TaskBaseState`](#taskbasestate) \| 配列 | すべての状態 | 変わる前の状態。状態が変わる `action` だけで使える。起こり得ない変化は保存時に拒否される |
+| `skills` | `string[]` | 絞らない | いずれかのスキルを使ったタスクに絞る。状態が変わる `action` だけで使える（各名前は 1〜160 文字で、英数字と `_ . : / @ + -`・半角スペースのみ） |
+
+- `skills` を指定した場合は、AI が使ったスキルを発生から 60 秒以内に集計できた場合のみ実行候補になります。複数のトリガーを並べたときは、集計が終わるまで後ろのトリガーでも動きません。
+- `doing` の `by` は、作業中に変えた者です。依頼で再開したときは依頼した者、AI が始めたときはその AI です。
+
+[共通の event 項目](#共通の-event-項目)に加えて、次の項目があります。
+
+| `event` の項目 | 型 | 説明 |
+| --- | --- | --- |
+| `change` | `{ from: TaskBaseState; to: TaskBaseState } \| null` | 状態の変化。状態が変わらない `created`・`held`・`unheld`・`archived`・`restored` では `null` |
+
+`description` は変えた操作の本文です。確認待ちを受け入れて `done` にした場合は受け入れ時のコメントになります。責任者の最後の報告を読むときは、`aw.tasks.get` の `task.report` を使います。
+
+```json
+{
+  "kind": "task",
+  "ref": "L2a1b3c4d-5e6f-47a8-9b0c-1d2e3f4a5b6c",
+  "at": "2026-12-13T03:15:00.000Z",
+  "manual": false,
+  "action": "done",
+  "by": { "kind": "user" },
+  "task": {
+    "id": "T12",
+    "title": "Fix the login form",
+    "state": "done",
+    "userRequested": true,
+    "origin": null,
+    "projectId": "P1",
+    "parentId": null
+  },
+  "title": "Accepted the result",
+  "description": "Looks good.",
+  "descriptionTruncated": false,
+  "change": { "from": "waiting", "to": "done" }
+}
+```
 
 ---
 
@@ -129,374 +614,6 @@ export const config = {
 
 ---
 
-## 状態変更（`task.state_changed`）
-
-タスクの状態が変わると実行候補になります（子タスクを含む）。保留の切り替えだけでは発生しません（[タスクの変化](#タスクの変化taskchanged)で受け取れます）。
-
-```ts
-export const config = {
-  on: {
-    event: 'task.state_changed',
-    where: { to: 'done', userRequestedOnly: true },
-  },
-  limits: { perDay: 20 },
-} satisfies Config;
-```
-
-### `where`
-
-| 項目 | 型 | 既定値 | 説明 |
-| --- | --- | --- | --- |
-| `from` | [`TaskBaseState`](#taskbasestate) \| `TaskBaseState[]` | すべての状態 | 変更前の状態（`to` との組み合わせ全体に起こり得る遷移が 1 つでもあれば保存できる。例: `from: ['todo', 'doing']`・`to: 'doing'` は可。起こり得る遷移が 1 つもない組み合わせは登録・保存時に `invalid_input` で拒否される） |
-| `to` | [`TaskBaseState`](#taskbasestate) \| `TaskBaseState[]` | 必須 | 変更後の状態 |
-| `userRequestedOnly` | `boolean` | `false` | あなたが直接依頼したタスクのみに限定するか |
-| `skills` | `string[]` | 絞らない | いずれかのスキルを使ったタスクに限定する（空配列・重複不可。各名前は 1〜160 文字で、英数字と `_ . : / @ + -`・半角スペースのみ） |
-| `includeAutomated` | `boolean` | `false` | 自動化が作成したタスクや自動化による状態変更も含めるか |
-
-- `skills` を指定した場合は、AI が使ったスキルを発生から 60 秒以内に集計できた場合のみ実行候補になります。
-
-### `event`
-
-[共通の event 項目](#共通の-event-項目)に加えて、次の項目があります。
-
-| 項目 | 型 | 説明 |
-| --- | --- | --- |
-| `task` | [`EventTask`](#eventtaskeventtask) | 状態が変わったタスク |
-| `title` | `string` | 状態を変更した報告や操作のタイトル。なければタスクのタイトル |
-| `description` | `string` | 状態を変更した操作の本文（確認待ちを受け入れて `done` にした場合は受け入れ時のコメントで、未入力なら空文字 `""`。責任者の最後の報告を読むときは `aw.tasks.get` の `task.report` を使う） |
-| `descriptionTruncated` | `boolean` | `description` を 64 KiB で切り詰めたか |
-| `from` | [`TaskBaseState`](#taskbasestate) | 変更前の状態 |
-| `to` | [`TaskBaseState`](#taskbasestate) | 変更後の状態 |
-
-```json
-{
-  "kind": "task.state_changed",
-  "ref": "L2a1b3c4d-5e6f-47a8-9b0c-1d2e3f4a5b6c",
-  "at": "2026-12-13T03:15:00.000Z",
-  "manual": false,
-  "task": {
-    "id": "T12",
-    "title": "Fix the login form",
-    "state": "done",
-    "userRequested": true,
-    "origin": null
-  },
-  "title": "Accepted the result",
-  "description": "Looks good.",
-  "descriptionTruncated": false,
-  "from": "waiting",
-  "to": "done"
-}
-```
-
----
-
-## 指示・質問（`task.message`）
-
-タスクに人や AI からメッセージが届くと実行候補になります。通常のコメントや管理上の状態変更は対象外で、AI の `report` にも含まれません。
-
-```ts
-export const config = {
-  on: { event: 'task.message', where: { by: 'ai', type: 'question' } },
-  limits: { perDay: 20 },
-} satisfies Config;
-```
-
-### `where`
-
-| 項目 | 型 | 既定値 | 説明 |
-| --- | --- | --- | --- |
-| `by` | `'human' \| 'ai'` | 必須 | `human` はあなたとコーディネーター、`ai` はタスクの AI |
-| `type` | 値 \| 配列 | すべての種類 | メッセージの種類（下表） |
-| `role` | 値 \| 配列 | どちらも | 送り主の役割（下表） |
-| `contains` | `string` | 絞らない | タイトルか切り詰め前の本文に含む文字列（大文字・小文字を区別、最大 500 文字、空白のみ不可） |
-| `askedTo` | `'user' \| 'task'` | 絞らない | 質問とその回答を宛先で絞る。`user` はあなたあて、`task` は親タスクの AI あて（`event.question.askedTo` の値とは異なる）。指定すると質問と回答以外のメッセージでは動かない |
-| `includeAutomated` | `boolean` | `false` | 自動化が作成したタスク上で人や AI が起こした対象メッセージも含めるか |
-
-`by: 'human'` のときの `type`（`HumanMessageType`）と `role`（`HumanMessageRole`）です。
-
-| 項目 | 値 | 意味 |
-| --- | --- | --- |
-| `type` | `answer` | 質問への回答（成果を受け入れるかを尋ねる質問への回答も含む） |
-| `type` | `send_back` | 完了の報告を受けて確認待ちになった成果の差し戻し |
-| `type` | `accept` | 完了の報告を受けて確認待ちになった成果の受け入れ |
-| `type` | `instruction` | タスクへの指示 |
-| `role` | `user` | あなた |
-| `role` | `coordinator` | コーディネーター |
-
-`by: 'ai'` のときの `type`（`AiMessageType`）と `role`（`AiRole`）です。
-
-| 項目 | 値 | 意味 |
-| --- | --- | --- |
-| `type` | `report` | 作業の報告 |
-| `type` | `question` | 質問 |
-| `type` | `answer` | 子タスクの AI からの質問への回答 |
-| `type` | `instruction` | 別の AI への指示 |
-| `role` | `owner` | タスクの責任者 |
-| `role` | `member` | 作業者の AI |
-
-### `event`
-
-[共通の event 項目](#共通の-event-項目)に加えて、次の項目があります。
-
-| 項目 | 型 | 説明 |
-| --- | --- | --- |
-| `task` | [`EventTask`](#eventtaskeventtask) | メッセージのタスク |
-| `title` | `string` | メッセージのタイトル。なければタスクのタイトル |
-| `description` | `string` | メッセージの本文（`type: 'question'` では選択肢も含む。`type: 'answer'` の形は [`EventQuestion`](#eventquestioneventquestion) の節の最後にある） |
-| `descriptionTruncated` | `boolean` | `description` を 64 KiB で切り詰めたか |
-| `question` | [`EventQuestion`](#eventquestioneventquestion) | 質問の設問・選択肢と回答。`type` が `question` か `answer` のときだけある |
-| `by` | `'human' \| 'ai'` | `human` はあなたとコーディネーター、`ai` はタスクの AI（`by` によって `type` と `role` の型が決まる） |
-| `type` | `by: 'human'` は `HumanMessageType`、`by: 'ai'` は `AiMessageType` | メッセージの種類 |
-| `role` | `by: 'human'` は `HumanMessageRole`、`by: 'ai'` は `AiRole` | 送り主の役割 |
-
-```json
-{
-  "kind": "task.message",
-  "ref": "L9f8e7d6c-5b4a-4321-89ab-cdef01234567",
-  "at": "2026-12-13T03:20:00.000Z",
-  "manual": false,
-  "task": {
-    "id": "T12",
-    "title": "Fix the login form",
-    "state": "waiting",
-    "userRequested": true,
-    "origin": null
-  },
-  "title": "Which error message should we show?",
-  "description": "The sign-in form needs one message.\n\n### 1 Choose the copy for invalid passwords.\n#### Short\n#### Detailed\nSays how to reset it\nRecommended: Fewer support requests\n\nQuestion kind: choose",
-  "descriptionTruncated": false,
-  "by": "ai",
-  "type": "question",
-  "role": "owner",
-  "question": {
-    "id": "7b1f0c52-3f0e-4a57-9a53-0c1d5f7e2a10",
-    "title": "Which error message should we show?",
-    "askedTo": null,
-    "state": "open",
-    "items": [
-      {
-        "kind": "choose",
-        "text": "Choose the copy for invalid passwords.",
-        "note": null,
-        "choices": [
-          { "name": "Short", "description": null, "recommended": null },
-          { "name": "Detailed", "description": "Says how to reset it", "recommended": "Fewer support requests" }
-        ],
-        "stop": null,
-        "answer": null
-      }
-    ]
-  }
-}
-```
-
-### `EventQuestion`（`event.question`）
-
-質問したとき・回答したとき・回答なしで終わったときの `event.question` の構造です。同じ質問なら `id` はどのイベントでも同じです。
-
-| 項目 | 型 | 説明 |
-| --- | --- | --- |
-| `id` | `string` | 質問の ID（`aw.tasks.get` の `task.question.id` と同じ） |
-| `title` | `string` | 質問のタイトル |
-| `askedTo` | `string \| null` | あなたあてなら `null`、親タスクの AI あてならそのタスクの ID（例 `'T10'`） |
-| `state` | `'open' \| 'answered' \| 'withdrawn' \| 'expired'` | このイベントの時点の質問の状態。`withdrawn` は取り下げ、`expired` はタスクの中止や移動による失効 |
-| `items` | `EventQuestionItem[]` | 設問（聞いた順） |
-
-`EventQuestionItem` の項目です。`answer` 以外は `aw.tasks.get` の `task.question.items`（`QuestionItem`）と同じです。
-
-| 項目 | 型 | 説明 |
-| --- | --- | --- |
-| `kind` | `'accept' \| 'choose'` | `accept` は成果をそのまま受け入れるかを尋ねる設問、`choose` はそれ以外の判断を尋ねる設問。どちらに答えても `type: 'answer'` のメッセージになる |
-| `text` | `string` | 設問の文 |
-| `note` | `string \| null` | 補足。なければ `null` |
-| `choices` | `QuestionChoice[]` | 選択肢（`name`、説明の `description`、おすすめの理由の `recommended`。説明がない・おすすめでない場合は `null`）。自由に答える設問では空 |
-| `stop` | `string \| null` | 「中止する」を選べる設問で、中止すると何が起きるかの説明。選べなければ `null` |
-| `answer` | `QuestionAnswer \| null` | 回答。`state` が `answered` 以外なら `null` |
-
-`QuestionAnswer` の `kind` です。`kind` が `choice` のときは、`choice` に選ばれた選択肢の名前が入ります（ほかは `null`）。
-
-| 値 | 意味 |
-| --- | --- |
-| `choice` | 選択肢から選んだ |
-| `other` | 選択肢にない答えとして「その他」を選んだ |
-| `stop` | 中止を選んだ |
-| `unmatched` | 選択肢も「その他」も選ばず、文章だけで答えたなど、どれを選んだか読み取れなかった |
-
-回答の文章は、設問ごとに分けず全体が `event.description` に入ります。画面で選択肢を選んだ回答は、行の先頭に `設問の番号-選択肢の最初の語` が付きます（選ばれた選択肢は `answer.choice` で取れるので、読み解く必要はありません）。設問 1 で `Detailed` を選び、設問 2 で「その他」を選んで文章を書いた例です。
-
-```text
-1-Detailed
-2-other Use the brand color.
-```
-
-`other` や `unmatched` のときは、この文章を読んで処理を決めます。質問に回答せず、タスクに新しい指示を送った場合は `answer` ではなく `instruction` になり、質問は回答なしで終わります（[タスクの変化](#タスクの変化taskchanged)の `question_closed`）。
-
----
-
-## タスクの変化（`task.changed`）
-
-[状態](#taskbasestate)の変化やメッセージではない、タスクの作成・保留・アーカイブなどで実行候補になります（子タスクを含む）。
-
-```ts
-export const config = {
-  on: { event: 'task.changed', where: { type: 'archived' } },
-  limits: { perDay: 20 },
-} satisfies Config;
-```
-
-### `where`
-
-| 項目 | 型 | 既定値 | 説明 |
-| --- | --- | --- | --- |
-| `type` | `TaskChange \| TaskChange[]` | 必須 | 変化の種類（下表） |
-| `includeAutomated` | `boolean` | `false` | 自動化が作成したタスクの変化や、自動化が起こした変化も含めるか |
-
-`TaskChange` の値です。
-
-| 値 | 発生するとき |
-| --- | --- |
-| `created` | タスクが作成された |
-| `held` | 保留になった |
-| `released` | 保留だけが解除された。保留中のまま中止・受け入れをしたときは、保留も解けるが `released` は発生せず、`task.state_changed` で受け取る（完了・中止済みのタスクを保留のまま中止したときは、状態が変わらないためどちらも発生しない） |
-| `archived` | アーカイブされた |
-| `restored` | アーカイブや削除から復元された |
-| `question_closed` | 質問が回答なしで終わった。AI による取り下げのほか、質問中のタスクに新しい指示が届いた、AI が新しい質問をした、AI が作業を再開・完了した、タスクが中止・移動された場合を含む |
-
-### `event`
-
-[共通の event 項目](#共通の-event-項目)に加えて、次の項目があります。
-
-| 項目 | 型 | 説明 |
-| --- | --- | --- |
-| `task` | [`EventTask`](#eventtaskeventtask) | 変化したタスク |
-| `title` | `string` | 変化を起こした操作のタイトル。なければタスクのタイトル |
-| `description` | `string` | 変化を起こした操作の本文。なければ空文字 |
-| `descriptionTruncated` | `boolean` | `description` を 64 KiB で切り詰めたか |
-| `type` | `TaskChange` | 変化の種類 |
-| `question` | [`EventQuestion`](#eventquestioneventquestion) | 終わった質問。`type` が `question_closed` のときだけある |
-
-```json
-{
-  "kind": "task.changed",
-  "ref": "L4c3d2e1f-6a5b-4c7d-8e9f-0a1b2c3d4e5f",
-  "at": "2026-12-13T05:00:00.000Z",
-  "manual": false,
-  "task": {
-    "id": "T12",
-    "title": "Fix the login form",
-    "state": "done",
-    "userRequested": true,
-    "origin": null
-  },
-  "title": "Fix the login form",
-  "description": "",
-  "descriptionTruncated": false,
-  "type": "archived"
-}
-```
-
----
-
-## AI の実行（`run.state_changed`）
-
-タスクの AI の実行が開始されたとき、または成功・失敗・停止で終了したときに実行候補になります。確認待ち（`needs_review`）になった時点では発生せず、その後に成功・失敗・停止のどれかに決まったときに発生します。
-
-失敗時に[予備の AI](../../projects.md#モデルを選ぶ)へ自動で引き継いだ場合、引き継ぎ前の失敗と引き継いだ実行の開始では発生せず、引き継いだ実行が成功・失敗・停止で終わったときに発生します。
-
-```ts
-export const config = {
-  on: { event: 'run.state_changed', where: { to: 'failed', role: 'owner' } },
-  limits: { perDay: 10 },
-} satisfies Config;
-```
-
-### `where`
-
-| 項目 | 型 | 既定値 | 説明 |
-| --- | --- | --- | --- |
-| `to` | `TaskRunState \| TaskRunState[]` | 必須 | 変更後の実行状態（下表） |
-| `role` | `AiRole \| AiRole[]` | どちらも | 責任者（`owner`）か作業者（`member`）か |
-| `includeAutomated` | `boolean` | `false` | 自動化が作成したタスクの実行も含めるか |
-
-`TaskRunState` の値です。
-
-| 値 | 意味 |
-| --- | --- |
-| `running` | 開始した |
-| `succeeded` | 成功した |
-| `failed` | 失敗した |
-| `stopped` | 停止された |
-
-### `event`
-
-[共通の event 項目](#共通の-event-項目)に加えて、次の項目があります。
-
-| 項目 | 型 | 説明 |
-| --- | --- | --- |
-| `task` | [`EventTask`](#eventtaskeventtask) | 実行が発生したタスク |
-| `to` | `TaskRunState` | 変更後の実行状態 |
-| `title` | `string` | 開始時は依頼のタイトル（なければ空白を除いた依頼本文の 1 行目を 120 文字まで）、終了時は AI の最後の返答の 1 行目（120 文字まで）。返答がなければ空文字 |
-| `description` | `string` | 開始時は依頼本文、終了時は AI の最後の返答本文。返答がなければ空文字 |
-| `descriptionTruncated` | `boolean` | `description` を 64 KiB で切り詰めたか |
-| `run` | `TaskRun` | 実行の詳細情報（下表） |
-
-`event.run`（`TaskRun`）の項目です。
-
-| 項目 | 型 | 説明 |
-| --- | --- | --- |
-| `id` | `string` | 実行の ID（例 `'R1'`）。予備の AI へ引き継いだ場合も最初の ID のまま |
-| `role` | `'owner' \| 'member'` | 責任者か作業者か |
-| `agent` | `string` | AI エージェント名（例 `'claude'`） |
-| `model` | `string \| null` | 起動時に決まったモデル名（例 `'opus'`）。モデル名なしで起動した場合は `null` |
-| `effort` | `string \| null` | 推論の強さ。未指定なら `null` |
-| `reason` | `RunFailureReason \| null` | 失敗理由。実際の失敗では必ず入り、失敗以外は `null`（手動入力で `null` もあり得るため型は常に `null` を含む） |
-| `startedAt` | `string \| null` | 開始時刻。開始しなかった場合は `null` |
-| `endedAt` | `string \| null` | 終了時刻。開始イベントでは `null` |
-
-`RunFailureReason` の値です。
-
-| 値 | 意味 |
-| --- | --- |
-| `exit` | AI の処理が異常終了した |
-| `output` | AI の出力を読み取れなかった |
-| `timeout` | AI の作業が時間切れになった |
-| `launch` | AI を起動できなかった |
-| `conversation_busy` | 続けようとした AI との会話が別の実行で使用中だった |
-| `attachment_save` | 添付ファイルを保存できなかった |
-
-```json
-{
-  "kind": "run.state_changed",
-  "ref": "R41.failed",
-  "at": "2026-12-13T02:10:00.000Z",
-  "manual": false,
-  "task": {
-    "id": "T12",
-    "title": "Fix the login form",
-    "state": "doing",
-    "userRequested": true,
-    "origin": null
-  },
-  "to": "failed",
-  "title": "",
-  "description": "",
-  "descriptionTruncated": false,
-  "run": {
-    "id": "R41",
-    "role": "owner",
-    "agent": "claude",
-    "model": "opus",
-    "effort": "medium",
-    "reason": "timeout",
-    "startedAt": "2026-12-13T01:10:00.000Z",
-    "endedAt": "2026-12-13T02:10:00.000Z"
-  }
-}
-```
-
----
-
 ## 外部呼び出し（`signal`）
 
 SDK・CLI・HTTP 受信 URL・MCP から外部呼び出しを送信すると実行候補になります。[前の回や間隔を待つ間](program.md#configlimits)に受け付けた呼び出しは 1 回の `event` にまとまります。呼び出し方法は [外部からの実行](../guides/external-calls.md) にあります。
@@ -528,18 +645,9 @@ export const config = {
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
 | `at` | `string` | 届いた時刻 |
-| `by` | `SignalSender` | 呼び出し元（下表） |
+| `by` | `SignalSender` | 呼び出し元。[`EventActor`](#eventactoreventby) のうち `automation` を除いたものと、HTTP の受信 URL で呼ばれた `{ kind: 'webhook' }` |
 | `key` | `string \| null` | 重複防止キー。なければ `null` |
 | `data` | [`Json`](program.md#json) | 渡された JSON（外部からの受付時は 64 KiB・入れ子 8 段まで。CLI の `--event-file` や画面から手動で渡すイベントの `items[].data` は 64 KiB・入れ子 64 段まで） |
-
-`SignalSender`（`by`）の構造です。
-
-| `by.kind` | 意味 | 追加項目 |
-| --- | --- | --- |
-| `human` | 人の権限（通常の端末や CI の CLI など）で呼ばれた | なし |
-| `coordinator` | コーディネーターが呼んだ | なし |
-| `webhook` | HTTP の受信 URL で呼ばれた | なし |
-| `task` | タスクの AI が呼んだ | `taskId: string`（タスクの ID） |
 
 ```json
 {
@@ -553,15 +661,13 @@ export const config = {
   "items": [
     {
       "at": "2026-12-13T04:00:00.000Z",
-      "by": { "kind": "human" },
+      "by": { "kind": "user" },
       "key": "build-42",
       "data": { "status": "failed" }
     }
   ]
 }
 ```
-
----
 
 ## `--event-file` と画面の手動入力の形式
 

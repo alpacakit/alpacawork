@@ -14,7 +14,7 @@ import { taskEventTail } from '@alpacawork/backend/test-dist/control/task-histor
 import { comment } from '@alpacawork/backend/test-dist/control/task-questions.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
-import { automationTaskEvents, type ProgramAutomationOn } from '@alpacawork/contract/automation-program';
+import { automationTaskEvents, type ProgramAutomationOn, type ProgramTrigger } from '@alpacawork/contract/automation-program';
 import { assignResponsible } from './helpers/control-fixture.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 
@@ -271,7 +271,7 @@ test('an event whose skills may still arrive holds the ones written after it, th
   const seat = await flow.work(await flow.task('Uses a skill'));
   await flow.report(seat, 'done');
   const at = Date.now();
-  const skilled = { event: 'task', where: { action: 'done', skills: ['checks'] } } as const;
+  const skilled: ProgramTrigger = { event: 'task', where: { action: 'done', skills: ['checks'] } };
   flow.store(({ connection: db }) => {
     const record = recordsOf(db).find(events => events.some(({ event }) => event.kind === 'report'))!;
     const match = (on: ProgramAutomationOn, after: number) => bundleRecordMatch(db, on, record, 0, new Date(at + after));

@@ -382,7 +382,7 @@ const taskEventObject = <const K extends TaskEventKind, const A extends EventAct
     at: date.describe('ISO 8601 UTC timestamp when the event was recorded.'),
     kind: z.literal(kind).describe('What the event is about (the event name in config.on).'),
     action: z.enum(actions as [A, ...A[]]).describe('What happened.'),
-    ...words, ...fields,
+    ...{ ...words, ...fields } as Omit<typeof words, keyof F> & F,
   }).describe(description);
 const taskEvent = <const K extends TaskEventKind, W extends z.ZodType, E extends z.core.$ZodTypeDiscriminable>(
   kind: K, where: W, event: E, onDescription: string, details: (event: z.output<E>) => EventDisplay['fields'] = () => []) =>
