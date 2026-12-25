@@ -65,8 +65,7 @@ test.beforeEach(async ({ page }) => {
     };
   });
 });
-const disconnected = (page: Page) => expect(page.locator('[data-progress-line]'))
-  .toHaveAttribute('data-progress-line', 'offline', { timeout: 20_000 });
+const disconnected = (page: Page) => expect(page.locator('[data-offline-mark]')).toBeVisible({ timeout: 20_000 });
 /** Serve goes out of reach: the open stream falls silent past its limit, and each new try meets the loss. */
 async function lose(page: Page, how: keyof typeof losses) {
   const back = await losses[how](page, page.context());
@@ -74,11 +73,8 @@ async function lose(page: Page, how: keyof typeof losses) {
   // Establish actual silence past the existing limit, then give the existing watch its original two intervals.
   await page.clock.runFor(2 * INDEX_HEARTBEAT_MS + 1000);
   await page.clock.runFor(INDEX_HEARTBEAT_MS);
-  if (how === 'offline') {
-    // The bar's one mark and the grey line say it, whatever is on screen.
-    await expect(page.locator('[data-offline-mark]')).toBeVisible({ timeout: 20_000 });
-    await disconnected(page);
-  } else await disconnected(page);
+  // The bar's one mark says it, whatever is on screen.
+  await disconnected(page);
   return async () => {
     await page.evaluate(() => { window.__offlineStream.silent = false; });
     await back();
@@ -134,7 +130,7 @@ test('what is written while out of reach is kept over a reload; a send lost on t
   await expect(thread(page).locator('[data-coordinator-resend]')).toBeDisabled();
   cut = false;
   await backAgain();
-  await expect(page.locator('[data-progress-line]')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('[data-offline-mark]')).toHaveCount(0, { timeout: 30_000 });
   await page.waitForTimeout(500);
   expect(bodies).toHaveLength(1);
   // The person's resend sends it, as it was, under its ID; what is written meanwhile stays.

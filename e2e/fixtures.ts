@@ -146,7 +146,7 @@ export async function open(page: Page, runtime: Runtime, search = "") {
   }
   await expect(page.locator(params.get('q')?.trim() ? '[data-result-list]' : '[data-inbox-task-list]')).toBeAttached();
   await expect(page.locator("[data-workspace-notice]")).toHaveCount(0);
-  await expect(page.locator('[data-progress-line="offline"]')).toHaveCount(0);
+  await expect(page.locator('[data-offline-mark]')).toHaveCount(0);
   if (scene) await openScene(page, scene);
 }
 

@@ -16,8 +16,8 @@ test('offline pull is inactive, reconnect permits a complete pull, and going off
   context.on('request', request => requests.push(new URL(request.url()).pathname));
   await context.setOffline(true);
   await expect(page.locator('[data-offline-mark]')).toHaveCount(1);
-  // Out of reach the line stays, still and grey, beside the bar's one mark.
-  await expect(page.locator('[data-progress-line="offline"]')).toBeVisible();
+  // Out of reach the bar's one mark says it; the line is only a wait under way.
+  await expect(page.locator('[data-progress-line]')).toHaveCount(0);
   requests.splice(0);
   await gesture();
   await expect(mark).toHaveAttribute('data-phase', 'rest');
