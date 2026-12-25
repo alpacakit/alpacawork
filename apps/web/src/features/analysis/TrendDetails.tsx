@@ -1,15 +1,17 @@
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { Seg } from "@/components/ui/tabs";
 import { totalTokenCounters } from "@alpacawork/contract";
 import { ANALYSIS_REVISION_CATEGORIES, ANALYSIS_TURN_LAUNCH_CLASSES } from "@alpacawork/contract/analysis-place";
 import { AnalysisTable } from "./AnalysisTable";
 import type { AnalysisDetailProps } from "./DetailFigures";
+import { PageTail } from "./DetailRows";
 import { DimensionDetails } from "./DimensionDetails";
 import type { CoreTasksView, ProcessTasksView, ReworkTasksView, TurnsActivityView, UsageDimensionsView } from "./contract";
 import { useCore, useDimensions, useProcess, useRework, useTurnActivity } from "./data";
 import { duration, format, percent } from "./format";
-import { BlockTitle, colors, Figure, MetricTrend, More, SectionSkeleton, type OpenMetric } from "./OverviewParts";
+import { useKept } from "./kept";
+import { BlockTitle, colors, Figure, MetricTrend, SectionSkeleton, SubTitle, type OpenMetric } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
 import { DIMENSION_BYS, type DimensionBy, type DrilldownSelection } from "./place";
 import { Row } from "./rows";
@@ -30,7 +32,7 @@ export function SendBackDetails({ project, span, open }: AnalysisDetailProps) {
         series={(["zero", "one", "multiple"] as const).map(facet => ({ name: metric(facet), color: counted[facet][0], total: frequency[facet].tasks,
           values: [...counted[facet][1]], selection: { source: "multipleSendBacks", facet, tab: "tasks" } }))}>
         {(["one", "multiple"] as const).map(facet => <Fragment key={facet}>
-          <h4 className="mt-3 text-sm font-medium">{metric(facet)}</h4>
+          <SubTitle className="mt-3">{metric(facet)}</SubTitle>
           <Figure label={metric("extraTokens")} value={format("tokens", frequency[facet].tokens.total)} />
           <Figure label={metric("extraTime")} value={duration(frequency[facet].aiMs.total)} />
         </Fragment>)}
@@ -105,7 +107,7 @@ function TurnChart({ activity, open }: AnalysisDetailProps & { activity: TurnsAc
 export function BreakdownDetails(props: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
   const { project, span, open } = props;
-  const [axis, setAxis] = useState<DimensionBy>("model");
+  const [axis, setAxis] = useKept<DimensionBy>("breakdown", "model");
   const read = useDimensions(project, span, axis);
   const set = useReadSet("dimensions", [read]);
   return <>
@@ -116,7 +118,7 @@ export function BreakdownDetails(props: AnalysisDetailProps) {
       return <>
         <DimensionTable dimensions={{ by: pages[0]!.by, rows }} open={open} />
         {!rows.length && <p className="mt-2 text-sm text-muted">{t("overview.empty")}</p>}
-        <More show={read.hasNextPage} pending={read.isFetchingNextPage} next={() => void read.fetchNextPage()} />
+        <PageTail query={read} total={pages[0]!.total} shown={rows.length} />
       </>;
     }}</ReadPart>
     <div className="mt-6"><DimensionDetails {...props} /></div>

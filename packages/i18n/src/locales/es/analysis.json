@@ -169,9 +169,6 @@
     "count_other": "{{n}} tareas",
     "day": "Terminada",
     "empty": "No hay tareas",
-    "more_many": "Mostrar {{count}} más",
-    "more_one": "Mostrar {{count}} más",
-    "more_other": "Mostrar {{count}} más",
     "outcome": "Resultado",
     "task": "Tarea",
     "usedTitle": "{{name}}"
@@ -187,8 +184,7 @@
     "allEfforts": "Todos los esfuerzos",
     "allModels": "Todos los modelos",
     "checkDetail": "Detalles de comprobación",
-    "clearDimension": "Quitar filtro",
-    "closeInfo": "Cerrar explicación",
+    "clearDimension": "Quitar filtros",
     "decision": {
       "adopted": "Adoptado",
       "continue": "Continuación",
@@ -231,7 +227,12 @@
       "checkTurns": "Se cuenta por cada instrucción tuya: un elemento comprobado en dos instrucciones cuenta dos veces.",
       "changesWaiting": "Se comparan cuando hay 10 resultados antes y después.",
       "sendBacks": "Lo adicional es lo usado desde la primera devolución hasta la aceptación.",
-      "tokens": "Media de tokens que una tarea usó hasta su aceptación."
+      "tokens": "Media de tokens que una tarea usó hasta su aceptación.",
+      "waiting": "Tareas que ahora esperan tu revisión o respuesta, sea cual sea el período.",
+      "checkBy": "Proporción de elementos cuyo primer veredicto fue NG, por modelo creador, modelo revisor o skill leída. Con menos de 10 se muestra atenuada.",
+      "skillModels": "Compara, dentro del mismo modelo, las tareas que usaron la skill y las que no, sin mezclar las diferencias entre modelos.",
+      "skillChanges": "Cambios de esta skill en el período, con los resultados antes y después. Abre una fila para ver qué cambió.",
+      "checkChanges": "Cambios de esta comprobación en el período, con los resultados antes y después. Abre una fila para ver qué cambió."
     },
     "infoLabel": "Abrir la explicación de {{name}}",
     "layer": {
@@ -355,7 +356,6 @@
       "extraTokens": "Tokens adicionales",
       "extraTime": "Tiempo adicional de la IA"
     },
-    "more": "Mostrar más",
     "noFirstViewed": "No se registra cuándo abriste la pregunta, por lo que el tiempo se mide desde su creación hasta la respuesta.",
     "questionCorrection": {
       "accept": "Pregunta de aprobación o aceptación",
@@ -478,6 +478,7 @@
     "earlier": "Período anterior",
     "label": "Período",
     "later": "Período siguiente",
+    "now": "Volver a hoy",
     "today": "Hoy"
   },
   "previous": {

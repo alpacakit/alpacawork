@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { InfiniteData } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { analysisRecordStart, analysisTokenTotal, isAnalysisTallyBy } from "@alpacawork/contract/analysis";
@@ -9,9 +8,10 @@ import { Seg } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import type { Bucket, TasksView, UsageChoice, UsageChoicesView, UsageCounts, UsageHistoryBreakdownView, UsageView } from "./contract";
 import { useTasksView, useUsageBreakdownHistory, useUsageChoices, useUsageView } from "./data";
-import { DetailBinControl, DetailTrend, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
+import { DetailBinControl, DetailTrend, useBucket, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
 import { dayLabel, daysBetween, delta, format, numberText, share, shareDelta, type Kind } from "./format";
-import { Figure, InfoCard, Meanings } from "./OverviewParts";
+import { useKept } from "./kept";
+import { Figure, HEADING, InfoCard, Meanings } from "./OverviewParts";
 import { Compare, ReadPart, useReadSet, Value } from "./parts";
 import type { ListPlace, ListSet, ListValue, Span } from "./place";
 import { BarChart, ChartGroup, DayAxis, Parts, Row, lineTop, useLineLabel, useScale, type Bin, type DayList, type RowSay } from "./rows";
@@ -107,11 +107,11 @@ function colourBook(by: SeriesBy, groups: readonly ChoiceGroup[]) {
  */
 export function UsageHistoryDetails({ project, span, openList }: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
-  const [bucket, setBucket] = useState<Bucket>("day");
+  const [bucket, setBucket] = useBucket();
   const usage = useUsageView(project, span, bucket, null, true, "history");
   const tasks = useTasksView(project, span, bucket, null);
-  const [launchBy, setLaunchBy] = useState<SeriesBy>("model");
-  const [filter, setFilter] = useState<LaunchFilter>(NO_FILTER);
+  const [launchBy, setLaunchBy] = useKept<SeriesBy>("launchBy", "model");
+  const [filter, setFilter] = useKept<LaunchFilter>("launchFilter", NO_FILTER);
   const launches = useUsageBreakdownHistory(project, span, bucket, launchBy, filter);
   const modelChoices = useUsageChoices(project, "model");
   const effortChoices = useUsageChoices(project, "effort");
@@ -475,10 +475,10 @@ function LaunchControls({ launchBy, setLaunchBy, filter, setFilter, modelChoices
           </NativeSelect>
           {page.hasMore && page.remaining > 0 && <button type="button" disabled={page.pending}
             data-usage-choices-more={by}
-            aria-label={`${t(`usage.by.${by}`)} · ${t("list.more", { count: page.remaining })}`}
+            aria-label={`${t(`usage.by.${by}`)} · ${t("work.more", { count: page.remaining })}`}
             onClick={page.more}
             className="h-7 shrink-0 rounded-control border border-line px-2 text-xs text-muted hover:bg-hover hover:text-ink disabled:opacity-50">
-            {t("list.more", { count: page.remaining })}
+            {t("work.more", { count: page.remaining })}
           </button>}
         </div>;
       })}
@@ -490,12 +490,12 @@ function CallsHistory({ project, span, bucket, bins, openList }: {
   project: string | null; span: Span; bucket: Bucket; bins: Bin[]; openList: AnalysisDetailProps["openList"];
 }) {
   const { t } = useTranslation("analysis");
-  const [callsBy, setCallsBy] = useState<CallsBy>("skill");
+  const [callsBy, setCallsBy] = useKept<CallsBy>("callsBy", "skill");
   const read = useUsageBreakdownHistory(project, span, bucket, callsBy, null);
   const set = useReadSet("usage-calls", [read]);
   return <section className="border-t border-line pt-5">
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <div className="flex items-center gap-1.5"><h3 className="text-base font-semibold">{t("usage.calls")}</h3>
+      <div className="flex items-center gap-1.5"><h3 className={HEADING.small}>{t("usage.calls")}</h3>
         <InfoCard name={t("usage.calls")}><p>{t("details.callsBasis")}</p></InfoCard></div>
       <Seg label={t("usage.calls")} value={callsBy} onChange={setCallsBy}
         items={[["skill", t("usage.by.skill")], ["tool", t("usage.by.tool")], ["mcp", t("usage.by.mcp")]]} />

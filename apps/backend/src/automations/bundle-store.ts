@@ -3,7 +3,7 @@ import type { AutomationMessageChange } from '@alpacawork/contract/automation';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
-  AUTOMATION_SDK_CONTRACT_VERSION, automationAddsAccess, automationBundleSchema, automationConfigSchema, automationEvents,
+  AUTOMATION_SDK_CONTRACT_VERSION, automationAddsAccess, automationBundleSchema, automationConfigSchema, automationIncludesAutomated, automationOnEvent, automationTriggers, closestIssues,
   automationProgramDocsSchema, automationSavedPreviewSchema,
   type AutomationApprovalPolicy, type AutomationApprovalSource, type AutomationBundle,
   type AutomationConfig, type AutomationEditApproval, type AutomationEditStatus, type AutomationInheritedApproval,
@@ -65,6 +65,10 @@ export type BundleAutomation = {
   eventAfter: number | null;
 };
 
+/** A comment that starts the automation again would start it without end. */
+export const AUTOMATION_COMMENT_LOOP =
+  'An automation started by automated comments cannot write comments. Remove includeAutomated from the comment event, or do not call tasks.comment';
+
 const orderedBundle = (files: AutomationBundle) => [...files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 export const automationBundleDigest = (files: AutomationBundle, version = AUTOMATION_SDK_CONTRACT_VERSION) =>
   createHash('sha256').update(JSON.stringify([version, orderedBundle(files)])).digest('hex');
@@ -72,7 +76,7 @@ export const automationBundleDigest = (files: AutomationBundle, version = AUTOMA
 export function prepareAutomationVersion(root: string, input: AutomationBundle, now = new Date(), checkAvailability = true) {
   const files = orderedBundle(input);
   let checked: (AutomationConfig & { timezone: string }) | undefined;
-  const { docs, parts, aiUses, directFetch } = analyzeAutomationBundle(files, (config, configPath, configLine) => {
+  const { docs, parts, aiUses, directFetch } = analyzeAutomationBundle(files, (config, configPath, configLine, comments) => {
     const decoded = automationConfigSchema.safeParse(config);
     const issues: Issue[] = [];
     const issue = (keys: readonly PropertyKey[], message: string) => issues.push({
@@ -80,14 +84,16 @@ export function prepareAutomationVersion(root: string, input: AutomationBundle, 
       code: 'invalid_value', message, params: { line: configLine(keys) },
     });
     if (!decoded.success) {
-      for (const error of decoded.error.issues) issue(error.path, error.message);
+      for (const error of closestIssues(decoded.error.issues)) issue(error.path, error.message);
       return issues;
     }
     const value = decoded.data;
+    if (automationIncludesAutomated(value.on, 'comment')) for (const { path, line } of comments)
+      issues.push({ path, code: 'invalid_value', message: AUTOMATION_COMMENT_LOOP, params: { line } });
     const timezone = value.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
     try { checkAutomationTimezone(timezone); }
     catch (error) { issue(['timezone'], (error as Error).message); }
-    if (automationEvents[value.on.event].candidates === 'next' && !issues.length) {
+    if (automationOnEvent(value.on).candidates === 'next' && !issues.length) {
       try {
         if (!bundleScheduleTimes({ ...value, timezone }, now).length)
           throw new Error('The schedule has no upcoming occurrence');
@@ -199,13 +205,13 @@ export function bundleVersion(db: DatabaseSync, uuid: string, digest: string): S
 }
 
 export function bundleTrialSettings(db: DatabaseSync, uuid: string, digest: string) {
-  const row = db.prepare(`SELECT config -> '$.on' AS event,config ->> '$.timezone' AS timezone,
+  const row = db.prepare(`SELECT config -> '$.on' AS triggers,config ->> '$.timezone' AS timezone,
     config ->> '$.limits.perDay' AS per_day,parts,direct_fetch
     FROM automation_versions v WHERE automation_id=? AND digest=?`).get(uuid, digest);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist', undefined,
     { reason: { kind: 'automation_version_does_not_exist' } });
   const config = {
-    on: JSON.parse(String(row.event)) as AutomationConfig['on'],
+    on: JSON.parse(String(row.triggers)) as AutomationConfig['on'],
     timezone: String(row.timezone), limits: { perDay: Number(row.per_day) },
   };
   const directEffects = bundleOutsideEffects({
@@ -355,7 +361,7 @@ export function bundleMissingDestinations(db: DatabaseSync, root: string, projec
 }
 
 export function bundleWhen(config: AutomationConfig, filter: string | null) {
-  return { event: config.on.event, where: config.on.where ?? null, textKey: automationEvents[config.on.event].textKey, filter };
+  return { on: automationTriggers(config.on).map(({ event, where }) => ({ event, where: where ?? null })), filter };
 }
 
 const DEFAULT_TIMEOUT_MINUTES = 10;
@@ -724,7 +730,7 @@ export function bundleHookChange(db: DatabaseSync, automation: BundleAutomation,
   if (operation === 'delete') db.prepare('DELETE FROM automation_secrets WHERE automation_id=?').run(automation.uuid);
   else {
     const version = bundleVersion(db, automation.uuid, automation.latest);
-    if (automationEvents[version.config.on.event].source !== 'signal') throw new Problem(PROBLEM_CODE.conflict, 'Only a signal automation can have an HTTP hook', undefined,
+    if (automationOnEvent(version.config.on).source !== 'signal') throw new Problem(PROBLEM_CODE.conflict, 'Only a signal automation can have an HTTP hook', undefined,
       { reason: { kind: 'automation_hook_signal_only' } });
     db.prepare(`INSERT INTO automation_secrets VALUES (?,?) ON CONFLICT(automation_id) DO UPDATE SET hook_token=excluded.hook_token`)
       .run(automation.uuid, seed);

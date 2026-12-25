@@ -97,19 +97,21 @@ const sharedSchemas: Record<string, z.ZodType> = {
   RunDetail: registered('RunDetail'),
   TaskOwner: registered('TaskOwner'),
   TaskReport: registered('TaskReport'),
+  QuestionChoice: registered('QuestionChoice'),
+  QuestionItem: registered('QuestionItem'),
+  QuestionAnswer: registered('QuestionAnswer'),
+  EventQuestionItem: registered('EventQuestionItem'),
+  EventQuestion: registered('EventQuestion'),
   TaskQuestion: registered('TaskQuestion'),
   TaskRecord: registered('TaskRecord'),
   TaskSkills: registered('TaskSkills'),
   Task: registered('Task'),
   TaskDetail: registered('TaskDetail'),
   Ai: registered('Ai'),
-  TaskRunState: registered('TaskRunState'),
   AutomationEventKind: automationEventKindSchema,
   EventTask: registered('EventTask'),
-  HumanMessageType: registered('HumanMessageType'),
-  AiMessageType: registered('AiMessageType'),
-  HumanMessageRole: registered('HumanMessageRole'),
   AiRole: registered('AiRole'),
+  EventActor: registered('EventActor'),
   RunFailureReason: registered('RunFailureReason'),
   TaskRun: registered('TaskRun'),
   SignalSender: registered('SignalSender'),
@@ -623,8 +625,13 @@ emitResult('runStop', 'AutomationRunStopResult', {
 // ---- trigger summary from the saved latest version of the list entry ----
 const triggerRule: FieldRule = {
   object: {
-    event: { doc: 'Trigger kind of the version.', rule: true },
-    where: { doc: 'The `config.on.where` the version declares, or null.', rule: true },
+    on: {
+      doc: 'The triggers of the version, in the order written.',
+      rule: { array: { object: {
+        event: { doc: 'What the trigger is about.', rule: true },
+        where: { doc: 'The `where` the trigger declares, or null.', rule: true },
+      } } },
+    },
   },
 };
 const triggerSource = commandSource('list', 'output', ['automations', 'element', 'latest', 'when']);

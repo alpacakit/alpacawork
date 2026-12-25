@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
-  automationEventKindSchema, automationEvents, automationProgramRunCursorSchema, automationProgramRunSchema, automationRunSummarySchema, isAutomationAiCallOperation, type AutomationListEntry, type AutomationRunSummary, type AutomationEventKind, type AutomationProgramRun, type ProgramAutomationEvent, type AutomationConfig, type AutomationProgramView, type AutomationOperationRecordCode,
+  automationEventKindSchema, automationEventReferenceSchema, automationEvents, automationProgramRunCursorSchema, automationProgramRunSchema, automationRunSummarySchema, isAutomationAiCallOperation, type AutomationListEntry, type AutomationRunSummary, type AutomationEventKind, type AutomationProgramRun, type ProgramAutomationEvent, type AutomationConfig, type AutomationProgramView, type AutomationOperationRecordCode,
 } from '@alpacawork/contract/automation-program';
 import { problemSchema } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
@@ -191,9 +191,9 @@ export function runProject(db: DatabaseSync, automation: BundleAutomation, event
 export function enqueueBundleRun(db: DatabaseSync, automation: BundleAutomation, digest: string, event: ProgramAutomationEvent,
   mode: BundleMode, now: Date, refusal?: BundleRefusal | null, folderSnapshot: FolderSnapshot | null = null) {
   const number = nextRunNumber(db, automation), at = now.toISOString();
-  const row = db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_ref,task_id,manual,state,phase,at,last_at,project_task_id)
-    VALUES (?,?,?,?,?,?,?,?,?,?,'running','condition',?,?,?) RETURNING version`).get(automation.uuid, number, digest, automation.activationRevision, automation.activationEpoch,
-    mode, event.kind, event.ref, 'task' in event ? event.task.id : null, +event.manual, at, at, runProject(db, automation, event))!;
+  const row = db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_action,trigger_ref,task_id,manual,state,phase,at,last_at,project_task_id)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,'running','condition',?,?,?) RETURNING version`).get(automation.uuid, number, digest, automation.activationRevision, automation.activationEpoch,
+    mode, event.kind, eventReference(event).action, event.ref, 'task' in event ? event.task.id : null, +event.manual, at, at, runProject(db, automation, event))!;
   persistEvent(db, { uuid: automation.uuid, number }, event, at, folderSnapshot);
   if (refusal) {
     const settled = settleBundleRun(db, automation, number, now, { state: 'skipped', ...refusal });
@@ -431,10 +431,16 @@ export function bundleAdmissionView(db: DatabaseSync, automation: BundleAutomati
   return automationProgramRunSchema.parse({ ...runFields(row), report: null, operations: [], output: [] });
 }
 
+/** What a run, a preview and a list say started it. Only the events of tasks carry an action. */
+export const eventReference = (event: ProgramAutomationEvent) => ({
+  kind: event.kind, action: 'action' in event ? event.action : null, ref: event.ref, manual: event.manual });
+const storedReference = (row: DbRow) => automationEventReferenceSchema.parse({
+  kind: row.trigger_kind, action: row.trigger_action, ref: row.trigger_ref, manual: Boolean(row.manual) });
+
 function runFields(row: DbRow) {
   return {
     number: row.number, digest: row.digest, version: row.version, activationRevision: row.activation_revision, mode: row.mode,
-    event: { kind: row.trigger_kind, ref: row.trigger_ref, manual: Boolean(row.manual) },
+    event: storedReference(row),
     state: row.state, phase: row.phase, at: row.at, lastAt: row.last_at, count: row.count,
     startedAt: row.started_at, phaseStartedAt: row.phase_started_at, runStartedAt: row.run_started_at, finishedAt: row.finished_at,
     reasonKind: row.reason_kind, reason: row.reason, condition: json(row.condition_result, null), summary: row.summary,
@@ -564,7 +570,7 @@ export function bundleRunsPage(db: DatabaseSync, { automation, task, taskTree, s
     conditions = [];
     args = [...runArgs, limit + 1, ...ownerArgs, limit + 1];
   }
-  const rows = db.prepare(`${prefix} SELECT r.automation_id,r.number,r.digest,r.version,r.activation_revision,r.mode,r.trigger_kind,r.trigger_ref,r.manual,
+  const rows = db.prepare(`${prefix} SELECT r.automation_id,r.number,r.digest,r.version,r.activation_revision,r.mode,r.trigger_kind,r.trigger_action,r.trigger_ref,r.manual,
     r.state,r.phase,r.at,r.last_at,r.count,r.started_at,r.phase_started_at,r.run_started_at,r.finished_at,r.reason_kind,r.reason,
     r.condition_result,r.summary,r.notify,r.delivery,r.error,a.external_id AS automation_external_id,a.number AS automation_number
     FROM ${from} ${conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''} ORDER BY ${order} LIMIT ?`).all(read.params, ...args);
@@ -761,7 +767,7 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   const day = recentBundleDays(db, ids, now, read).get(a.uuid)!;
   const base = bundleBaseView(a, state, latest.savedAt, read);
   const failedNumber = base.attention.find(item => item.kind === 'failed')?.run ?? null;
-  const rows = db.prepare(`SELECT automation_id,number,state,at,last_at,trigger_kind,trigger_ref,manual,digest,error
+  const rows = db.prepare(`SELECT automation_id,number,state,at,last_at,trigger_kind,trigger_action,trigger_ref,manual,digest,error
     FROM automation_runs WHERE automation_id=? AND number IN (?,?)`).all(a.uuid, state.last_run_number ?? null, failedNumber);
   const details = runListDetails(db, rows.map(row => [a.uuid, row.number!]), 'overview', read);
   const run = rows.find(row => row.number === state.last_run_number);
@@ -778,9 +784,8 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
       missingDestinations: latest.missingDestinations,
       addsAccess: bundleAddsAccess(live ? bundleAccessFromFacts(live.facts) : null, bundleAccessFromFacts(latest.facts)),
     }),
-    day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
-    lastRun: run ? { ...lastRunSummary(run, details), event: { kind: run.trigger_kind as AutomationRunSummary['event']['kind'],
-      ref: String(run.trigger_ref), manual: Boolean(run.manual) } } : null,
+    day: { ...day, arrivals: when.on[0]!.event === 'signal' ? day.arrivals : 0 },
+    lastRun: run ? { ...lastRunSummary(run, details), event: storedReference(run) } : null,
     failureDetails: failedRun ? { digest: String(failedRun.digest), error: json(failedRun.error, null),
       httpStatus: failure?.httpStatus ?? null, destinationFailed: failure?.destinationFailed ?? false, aiAlias: failure?.aiAlias ?? null } : null,
     week: recentBundleWeek(db, a, limits.timezone, now, read),
@@ -815,7 +820,7 @@ export function bundleListEntries(db: DatabaseSync, root: string, automations: B
           ? { coordinator: liveEntry.coordinator, destinations: liveEntry.destinations }
           : null, { coordinator: latest.coordinator, destinations: latest.destinations }),
       }),
-      day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
+      day: { ...day, arrivals: when.on[0]!.event === 'signal' ? day.arrivals : 0 },
       week: { operations: weekOperations(actions.get(a.uuid), weekDay(timezone, now)) },
       lastRun: run ? lastRunSummary(run, details) : null,
     };

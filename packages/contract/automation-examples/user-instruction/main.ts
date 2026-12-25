@@ -1,7 +1,7 @@
 import type { Config, RunHandler } from 'alpacawork';
 
 export const config = {
-  on: { event: 'task.message', where: { by: 'human', type: 'instruction', role: 'user' } },
+  on: { event: 'request', where: { by: 'user' } },
   limits: { perDay: 10 },
 } satisfies Config;
 

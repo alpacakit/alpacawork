@@ -1,15 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
-import { useHoverCardInteraction, useHoverCardTarget } from "@/components/ui/hover-card";
-import { Icon } from "@/components/ui/icon";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TextMark } from "@/components/ui/text-mark";
+import { HelpTip } from "@/components/ui/tip";
 import { tokenStep } from "@/domain/tokens";
 import { cn } from "@/lib/utils";
 import { watchCut } from "@/lib/words-cut";
-import { useNarrow } from "@/state/view-store";
 import type { Head } from "./contract";
 import { format, type Kind } from "./format";
 import { MarkRoom, OPEN, OpenMark } from "./parts";
@@ -19,41 +15,12 @@ import { BarChart, ChartGroup, ChartMarks, DayAxis, LineChart, Parts, Row, lineT
 export type OpenMetric = (selection: DrilldownSelection) => void;
 export type OpenList = (list: ListPlace) => void;
 
-export function InfoCard({ name, inline = false, children }: { name: string; children: ReactNode;
-  /** After a name in a line of text: the button takes the mark's own size, so the line keeps its height. A press reaches past it. */
-  inline?: boolean }) {
+/** What a name on the screen means or counts: the app's info mark after it, opening the words under the same name. */
+export function InfoCard({ name, children }: { name: string; children: ReactNode }) {
   const { t } = useTranslation("analysis");
-  const narrow = useNarrow();
-  const [shown, setShown] = useState(false);
-  const card = useRef<HTMLDivElement | null>(null);
-  useHoverCardTarget(card, shown && !narrow);
-  const hover = useHoverCardInteraction<HTMLButtonElement>({
-    enabled: !narrow, shown, card, open: () => setShown(true), close: () => setShown(false),
-  });
-  return <Popover open={shown} onOpenChange={setShown}>
-    <PopoverTrigger
-      asChild
-      {...hover.handlers}
-      type="button"
-      onFocus={event => { if (!narrow && event.currentTarget.matches(":focus-visible")) setShown(true); }}
-      onClick={event => { if (!narrow && event.currentTarget.matches(":focus-visible")) event.preventDefault(); }}
-      aria-label={t("overview.infoLabel", { name })}
-    >
-      <Button variant="quiet" size="icon" className={cn("shrink-0", inline && "ms-1 size-4")}>
-        <Icon name="info" className="size-4" />
-      </Button>
-    </PopoverTrigger>
-    <PopoverContent ref={card} onPointerEnter={hover.cancel} onPointerLeave={narrow ? undefined : hover.leave}
-      onOpenAutoFocus={event => { if (!narrow) event.preventDefault(); }}
-      onCloseAutoFocus={event => { if (!narrow) event.preventDefault(); }}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="font-semibold">{name}</div>
-        <Button type="button" variant="quiet" size="icon" aria-label={t("overview.closeInfo")}
-          className="-me-1 -mt-1" onClick={() => setShown(false)}><Icon name="close" className="size-3" /></Button>
-      </div>
-      <div className="mt-1 space-y-2 text-sm text-pretty text-soft [word-break:auto-phrase]">{children}</div>
-    </PopoverContent>
-  </Popover>;
+  return <HelpTip label={t("overview.infoLabel", { name })} heading={name} align="start" className="w-80 text-sm">
+    <div className="mt-1 space-y-2 text-pretty text-soft [word-break:auto-phrase]">{children}</div>
+  </HelpTip>;
 }
 
 /** What the names on the screen mean, each after its colour where it has one: what an info card opens with. */
@@ -77,21 +44,31 @@ export function CutText({ lines, className, children }: { lines: string; classNa
   </>;
 }
 
+/**
+ * The two sizes a heading of the analysis has: `large` for what divides a tab, `small` for a block inside it. A name inside
+ * a block (`SubTitle`) is as large as the small one and lighter, so it never reads as another block.
+ */
+export const HEADING = { large: "text-lg font-semibold text-ink", small: "text-base font-semibold text-ink" } as const;
+
 export function LayerTitle({ name, children }: { name: string; children?: ReactNode }) {
   const { t } = useTranslation("analysis");
-  return <h2 className="mt-8 mb-3 text-lg font-semibold text-ink">{t(`overview.layer.${name}`)}
+  return <h2 className={cn(HEADING.large, "mt-8 mb-3")}>{t(`overview.layer.${name}`)}
     {children && <span className="ms-2 text-xs font-normal text-soft">{children}</span>}</h2>;
 }
 
-export function BlockTitle({ name, info }: { name: string; info?: ReactNode }) {
+export function BlockTitle({ name, info, size = "small" }: { name: string; info?: ReactNode; size?: keyof typeof HEADING }) {
   const { t, i18n } = useTranslation("analysis");
   // A section whose title says it all has no words of its own.
   const title = t(`overview.row.${name}`), key = `overview.info.${name}`, words = i18n.exists(key, { ns: "analysis" }) && t(key);
-  return <div className="mb-3 flex items-center gap-1.5 narrow:min-h-(--control) narrow:gap-0">
-    <h3 className="text-base font-semibold">{title}</h3>
+  return <div className="mb-3 flex items-center gap-1.5">
+    <h3 className={HEADING[size]}>{title}</h3>
     {(words || info) && <InfoCard name={title}>{words && <p>{words}</p>}{info}</InfoCard>}
   </div>;
 }
+
+/** The name of what stands under it inside a block: a list, a chart, a group of numbers. */
+export const SubTitle = ({ className, children }: { className?: string; children: ReactNode }) =>
+  <h4 className={cn("mb-1 text-base font-medium text-ink", className)}>{children}</h4>;
 
 /** A named number. A count that can open its tasks passes `open` even while it has none, so its row keeps one height. */
 export function Figure(props: { label: ReactNode; value: ReactNode; open?: () => void }) {
@@ -106,13 +83,6 @@ export function Figure(props: { label: ReactNode; value: ReactNode; open?: () =>
       <span id={`${id}-value`} className="min-w-0 whitespace-normal">{value}</span><OpenMark />
     </button> : <span className={cn(number, "pe-4", "open" in props && room)}>{value}</span>}
   </span>;
-}
-
-export function More({ show, pending, next }: { show: boolean; pending: boolean; next: () => void }) {
-  const { t } = useTranslation("analysis");
-  return show ? <Button type="button" variant="outline" disabled={pending} className="mt-3 self-start" onClick={next}>
-    {t("overview.more")}
-  </Button> : null;
 }
 
 export type ChartSeries = {

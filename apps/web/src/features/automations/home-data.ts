@@ -12,7 +12,7 @@ import type { Task } from "@/data/types";
 import { useClockValue } from "@/state/clock";
 import { useViewStore } from "@/state/view-store";
 import { formatNoticeTime } from "@/domain/time";
-import { inProject, triggerCategory } from "@/domain/automations";
+import { inProject, startsOnTasks } from "@/domain/automations";
 import { automationAttention } from "./attention";
 import { automationRuntimeModule } from "./runtime-lazy";
 import type { Automation, AutomationList, ListedAutomation, Run } from "./shape";
@@ -73,13 +73,13 @@ const taskAutomationRunsOptions = (root: string, taskId: string, version: string
 });
 
 /** Only an automation started by a task's events has runs on a task. */
-const startsOnTasks = (list: AutomationList | undefined) =>
-  !!list?.automations.some(item => triggerCategory((item.live ?? item.latest).when.event) === "task");
+const anyStartsOnTasks = (list: AutomationList | undefined) =>
+  !!list?.automations.some(item => startsOnTasks((item.live ?? item.latest).when));
 
 /** Live automation runs that were triggered by events on `taskId`, newest first (skipped unless task-event automations exist). */
 export function useTaskAutomationRuns(taskId: string | null) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
-  const asked = startsOnTasks(useCachedAutomationList().data);
+  const asked = anyStartsOnTasks(useCachedAutomationList().data);
   return useQuery({
     ...taskAutomationRunsOptions(root, taskId ?? "", version),
     enabled: !!root && !!taskId && asked,

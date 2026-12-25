@@ -32,7 +32,7 @@ test("automation addresses parse and round-trip", () => {
 const taskEventVersion = () => {
   const base = version();
   return { ...base, docs: { ...base.docs, run: { ...base.docs.run, summary: "Registers reusable guidance as a task" } },
-    facts: { ...base.facts, when: { event: "task.message" as const, where: {}, textKey: "trigger.message", filter: null } } };
+    facts: { ...base.facts, when: { on: [{ event: "request" as const, where: {} }], filter: null } } };
 };
 
 function seedRun(data: ReturnType<typeof screenData>) {
@@ -53,7 +53,7 @@ function seedRun(data: ReturnType<typeof screenData>) {
   ];
   const detail: RunDetail = {
     ...first, runStartedAt: "2026-12-13T00:52:04.000Z", operations, report: "Detailed report", output: { stdout: "done", stderr: "" },
-    event: { ...first.event, at: first.at, title: "T1 instruction", fields: [["task", "T1"], ["by", "human"], ["type", "instruction"]], description: "Please register the reusable check." },
+    event: { ...first.event, at: first.at, title: "T1 instruction", fields: [["task", "T1"], ["action", "sent"], ["by", "user"]], description: "Please register the reusable check." },
   };
   queryClient.setQueryData(["automation-run", data.info.root, "A1", 42, first.version], detail);
   queryClient.setQueryData(["automation", data.info.root, "A1", data.info.automationsVersion, madeTasksKey(data.tasks, "A1")], one);

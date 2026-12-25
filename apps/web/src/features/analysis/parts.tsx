@@ -74,10 +74,11 @@ export function Value({ kind, value, big, small, onOpen }: { kind: Kind; value: 
 export function Compare({ kind, value, previous, length, better }: { kind: Kind; value: number; previous: number | null; length: number; better?: "up" | "down" }) {
   const line = comparison(kind, value, previous, length);
   if (!line) return null;
-  return <div className="flex flex-wrap gap-x-2 text-xs text-soft">
-    <span className="whitespace-nowrap">{line.before}</span>{line.gap && <b className={cn("font-normal whitespace-nowrap", gapTone(value, previous!, better))}>{line.gap}</b>}
-  </div>;
+  return <Before gap={line.gap && <span className={gapTone(value, previous!, better)}>{line.gap}</span>}>{line.before}</Before>;
 }
+/** The line under a number that tells the span before it and the gap to it: apart from the number that comes next. */
+export const Before = ({ gap, children }: { gap?: ReactNode; children: ReactNode }) => <div className="mb-2 flex flex-wrap gap-x-2 text-xs text-soft">
+  <span className="whitespace-nowrap">{children}</span>{gap && <b className="font-normal whitespace-nowrap text-muted">{gap}</b>}</div>;
 /** The colour of a gap: green toward better, orange toward worse, grey when the direction says neither (or no change). */
 export const gapTone = (value: number, previous: number, better?: "up" | "down") =>
   !better || value === previous ? "text-muted" : (value > previous) === (better === "up") ? "text-done" : "text-turn";

@@ -73,6 +73,7 @@ const paths = {
   answer: <path d="M4.5 4.5v8.25H18M13.5 8.25 18 12.75l-4.5 4.5" />,
   right: <path d="m9 5 7 7-7 7" />,
   left: <path d="m15 5-7 7 7 7" />,
+  latest: <path d="m6.5 5 7 7-7 7M17.5 5v14" />,
   down: <path d="m5 9 7 7 7-7" />,
   up: <path d="m5 15 7-7 7 7" />,
   /** Load the page again (the gear's mark once a new version runs). */

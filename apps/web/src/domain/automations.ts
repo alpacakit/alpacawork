@@ -114,17 +114,12 @@ type Grouped = Pick<Automation, "enabled" | "attention">;
 export const groupOf = (automation: Grouped): AutomationGroup =>
   automation.attention.length ? "attention" : automation.enabled ? "on" : "rest";
 
-/** The three primary trigger patterns shown as list categories. */
-export type TriggerCategory = "schedule" | "task" | "signal";
-export function triggerCategory(event: string): TriggerCategory {
-  if (event === "schedule") return "schedule";
-  if (event === "signal") return "signal";
-  return "task";
-}
+/** Whether what happens on tasks starts it, not a schedule or a signal. */
+export const startsOnTasks = (when: ListedAutomation["latest"]["when"]) => when.on.some(({ event }) => event !== "schedule" && event !== "signal");
 
 /** Whether what happens on a project's tasks is what starts an automation, turned on or not (one with no project watches every project's). */
 export const startsOnTasksOf = (automation: Pick<ListedAutomation, "project" | "live" | "latest">, project: string | null) =>
-  triggerCategory((automation.live ?? automation.latest).when.event) === "task" && (automation.project === null || automation.project === project);
+  startsOnTasks((automation.live ?? automation.latest).when) && (automation.project === null || automation.project === project);
 
 /**
  * The mark beside an automation's name, when it is not simply on: never turned on (a draft), off, or on with a new

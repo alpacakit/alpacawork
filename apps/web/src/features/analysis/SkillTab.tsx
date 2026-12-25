@@ -53,7 +53,7 @@ function SkillUse({ row, models, counted, byItem, oneModel }: {
         {(["used", "unused"] as const).map(name => {
           const side = row[name];
           return <div key={name} className="border-s border-line ps-4 narrow:ps-3">
-            <h4 className="text-sm text-soft">{t(`skills.${name}`)}</h4>
+            <div className="text-base text-muted">{t(`skills.${name}`)}</div>
             <b className="block text-figure font-semibold narrow:text-figure-compact">{shareText(side.good, side.count)}</b>
             <p className="mb-2 text-xs text-soft">{t("compare.outOf", { part: side.good, count: side.count })}</p>
             <Figure label={t("compare.costOne")} value={usd(side.cost)} />

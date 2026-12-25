@@ -3,7 +3,7 @@ import type { Config, RunHandler, ConditionHandler } from 'alpacawork';
 import { words } from './words.ts';
 
 export const config = {
-  on: { event: 'task.message', where: { by: 'human', type: 'instruction' } },
+  on: { event: 'request', where: { by: ['user', 'coordinator'] } },
   // Count instructions even while an earlier proposal task is still active or failed.
   limits: { perDay: 40, aiCallsPerDay: 40, tasksPerRun: 1, waitForPrevious: false },
 } satisfies Config;

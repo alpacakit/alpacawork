@@ -3,7 +3,7 @@ import { TOKEN_STEPS, tokenText } from "../src/domain/tokens";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { comparison, delta, duration, format, parts, share, shareDelta, splitFigure } from "../src/features/analysis/format";
 import { listHeading, listMeasure, showsDays, waitingListTime } from "../src/features/analysis/lists";
-import { analysisSurfaces, analysisValues, belowLayer, readAnalysis, settleSpan, spanQuery, stepChosen, type AnalysisPlace } from "../src/features/analysis/place";
+import { analysisSurfaces, analysisValues, belowLayer, readAnalysis, settleSpan, spanNow, spanQuery, stepChosen, type AnalysisPlace } from "../src/features/analysis/place";
 import { axisLabels } from "../src/features/analysis/charts";
 import { dayIntent, legendRoom, lineDots } from "../src/features/analysis/rows";
 import { tipAround, tipBeside, tipPlace } from "../src/features/analysis/parts";
@@ -194,6 +194,9 @@ test("the arrows move from the span chosen now, not from the answer still on scr
   expect(stepChosen({ period: "today" }, head, 1)).toBeNull();
   expect(stepChosen({ from: "2026-11-11", to: "2026-11-17" }, head, 1)).toEqual({ period: "7d" });
   expect(stepChosen({ period: "all" }, head, -1)).toBeNull();
+  // The way back to today keeps the length, and is there only for days further back.
+  expect(spanNow({ from: "2026-11-11", to: "2026-11-17" }, head.today)).toEqual({ period: "7d" });
+  expect(spanNow({ period: "7d" }, head.today)).toBeNull();
 });
 
 test("a pressed bin's window stands over or under it, where there is more room, and beside it only when neither holds it", () => {
