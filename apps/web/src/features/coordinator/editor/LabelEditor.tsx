@@ -20,6 +20,7 @@ import { isComposingKey, observeComposition } from '@/components/ui/composing';
 import { taskIndex, useProjects } from '@/data/queries';
 import { useWorkspaceStore } from '@/data/workspace-store';
 import { currentReader, useCurrentReader } from '@/state/view-store';
+import { useCoarsePointer } from '@/lib/input-capabilities';
 import { useEscapeLayer, ESCAPE_LAYER } from '@/lib/escape-layer';
 import { useCloseOnPhoneBack } from '@/lib/close-on-back';
 import { useSurfaceDocument } from '@/lib/surface';
@@ -555,6 +556,12 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
     if (editor && to !== undefined && menu.called) editor.chain().deleteRange({ from: Math.max(1, to - menu.query.length - 1), to }).run();
     openSettings('snippets');
   };
+  // Written by finger, the on-screen keyboard leaves the input and its list little to share: an open list takes it, and
+  // the input keeps the lines being written.
+  const byFinger = useCoarsePointer(), yielding = byFinger && !!menu;
+  useLayoutEffect(() => {
+    if (yielding && editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.scrollIntoView());
+  }, [yielding, editor]);
   const menuName = { task: t('input.tasks'), skill: t('input.skills'), snippet: t('input.snippets') };
   const closeMenu = () => { if (editor && menuRef.current) exitSuggestion(editor.view, menuRef.current.key); show(null); return true; };
   useEscapeLayer(!!menu, ESCAPE_LAYER.input, closeMenu);
@@ -616,18 +623,19 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
     return () => { if (root) stopChipMotion(root); };
   }, [editor]);
 
+  // The gear that opens the snippets in Settings, as the gear in other heads opens theirs.
+  const manage = menu?.kind === 'snippet' && <Button variant="quiet" size="icon" data-manage-snippets aria-label={t('input.snippetsManage')} title={t('input.snippetsManage')}
+    onClick={() => manageSnippets(menu)} className={byFinger ? 'ml-auto' : '-mr-2'}><Icon name="settings" className="size-3.5" /></Button>;
+
   return <div ref={frame} className={EDITOR_FRAME_CLASS}>
-    <div data-label-editor className={EDITOR_SCROLL_CLASS} style={{ maxHeight: editorMaxHeight(tall) }}>
+    <div data-label-editor className={EDITOR_SCROLL_CLASS} style={{ maxHeight: editorMaxHeight(tall, yielding) }}>
       <SkillAvailability value={catalog}><EditorContent editor={editor} className="col-start-1 row-start-1 min-w-0" /></SkillAvailability>
       <div ref={labelLayer} data-label-layer className={LABEL_LAYER_CLASS} />
     </div>
     {menu && createPortal(<div ref={list} role="listbox" aria-label={menuName[menu.kind]} style={position} onMouseDown={e => e.preventDefault()} className={cn('fixed z-(--layer-popover) rounded-box border border-lit-line surface-raised p-1 text-sm text-ink shadow-float', menu.kind === 'snippet' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto')}>
       {/* The snippets' head holds the gear's whole 32px circle: 4px clear of the list's edge above and right and of
-          the first row below, its name centred on it. */}
-      <div className={cn('flex flex-none items-center justify-between gap-3 px-2 text-xs text-muted', menu.kind === 'snippet' ? 'pb-1' : 'py-1')}>{menuName[menu.kind]}
-        {/* The gear that opens the snippets in Settings, as the gear in other heads opens theirs. */}
-        {menu.kind === 'snippet' && <Button variant="quiet" size="icon" data-manage-snippets aria-label={t('input.snippetsManage')} title={t('input.snippetsManage')}
-          onClick={() => manageSnippets(menu)} className="-mr-2"><Icon name="settings" className="size-3.5" /></Button>}</div>
+          the first row below, its name centred on it. By finger the rows take the head's room: the gear stands at the foot. */}
+      {!byFinger && <div className={cn('flex flex-none items-center justify-between gap-3 px-2 text-xs text-muted', menu.kind === 'snippet' ? 'pb-1' : 'py-1')}>{menuName[menu.kind]}{manage}</div>}
       {!menu.items.length && (menu.kind === 'skill' && (menu.skillLimitReached || catalog.status !== 'ready')
         ? <Message tone="caution" size="line" live className="px-3 py-2" title={menu.skillLimitReached ? t('input.skillLimitReached') : skillsUnverified(t, catalog)} />
         : menu.kind === 'snippet' && !saved && !snippets.isError ? <Message tone="waiting" size="line" live className="px-3 py-2" title={t('loading')} />
@@ -641,14 +649,15 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
         </div>
       </div>}
       {/* The ; list's rows scroll between its name and its categories. These stand by the input, so narrowing the list does not move them. */}
-      <div className={menu.kind === 'snippet' ? cn('grid max-h-84 min-h-0 overflow-y-auto', SNIPPET_COLUMNS) : 'contents'}>
+      <div className={menu.kind === 'snippet' ? cn('grid max-h-84 min-h-0 overflow-y-auto pointer-coarse:max-h-none', SNIPPET_COLUMNS) : 'contents'}>
       {menu.items.map((item, index) => !item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} onClick={() => menu.pick(item)} className={cn('min-h-(--control) w-full items-center gap-2 rounded-control px-2 py-1.5 text-left aria-selected:bg-tint pointer-coarse:min-h-11', menu.kind === 'snippet' ? 'col-span-full grid grid-cols-subgrid' : 'flex')}>{item.label}{menu.kind === 'task' && item.id === viewing && <span data-viewing className="flex-none text-xs text-muted">{t('input.viewing')}</span>}</button>)}
       </div>
-      {!!menu.categories?.length && <div className="mt-1 flex-none border-t border-line pt-1">
-        <div role="group" aria-label={t('input.snippetCategories')} {...chipRowProps}>
+      {(!!menu.categories?.length || byFinger && manage && !menu.query) && <div className="mt-1 flex flex-none items-center border-t border-line pt-1">
+        {!!menu.categories?.length && <div role="group" aria-label={t('input.snippetCategories')} {...chipRowProps} className={cn(chipRowProps.className, 'min-w-0 flex-1')}>
           {[null, ...menu.categories].map(name => <button key={name ?? ''} type="button" dir="auto" aria-pressed={menu.category === name} onClick={() => narrowTo(menu, name)}
             className="max-w-[12em] flex-none truncate rounded-control border border-line px-2 py-1 aria-pressed:border-muted aria-pressed:bg-tab-shown pointer-coarse:min-h-10">{name ?? t('input.snippetsAll')}</button>)}
-        </div>
+        </div>}
+        {byFinger && manage}
       </div>}
     </div>, at.body)}
   </div>;
