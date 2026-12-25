@@ -87,7 +87,7 @@ import { ReportBody } from "./ReportBody";
 import { ReplySlip, TaskSlip } from "@/features/coordinator/HandoffLines";
 import { carriesAnswer, feedTurns, meetAbove, replyKey, sameRows, turnEnd, turnRail, waitingTurnForWork, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
-import { EVERYONE, HeldVerdicts, held, LastLiveTurn, TurnWork, useTakenAsIs, WorkingSince, type TurnWorkProps } from "./turns/TurnWork";
+import { EVERYONE, HeldVerdicts, held, LastLiveTurn, TurnWork, useTakenAsIs, WORK_TRAY, WorkingSince, type TurnWorkProps } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
 import { tokenText } from "@/domain/tokens";
 import { CARD_HOVER, CARD_PRESS, CARD_ROW, LiveFlow, LiveOutcome, MoreRow, partAim, personKey, CardEnd, WorkingSection, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
@@ -1081,66 +1081,83 @@ const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, self,
   const waitingRow = waitingCheckRecord(turn);
   const resultKey = turn.head?.result?.key;
   const checkResult = resultKey ? turn.above.find(row => row.key === resultKey) : endRow;
+  const hasWorkRow = !(carded && liveCard) && places.some(place => place.part === "work");
   // Single owner of which slot renders this turn's checks so a turn never duplicates or drops its check band.
   // A waiting question/review row can only render checks once its turn has a head; until then, an attached live
-  // WorkingCard owns the band.
-  const checkOwner: "waiting-row" | "working-card" | "live-head" | "past-row" | "resultless" | null =
+  // WorkingCard owns the band. Resultless and child-waiting turns with a WorkRow keep checks inside WorkRow's
+  // tray above TurnWork; only turns with neither WorkRow nor result row fall back to a dedicated rail item.
+  const checkOwner: "waiting-row" | "working-card" | "work-row" | "past-row" | "turn-rail" | null =
     waitingRow && turn.head ? "waiting-row"
     : (carded && liveCard) || askedLive ? "working-card"
     : !turn.head ? null
-    : turn.head.live ? "live-head"
+    : checkResult && !turn.head.live ? "past-row"
+    : hasWorkRow ? "work-row"
     : checkResult ? "past-row"
-    : turn.head.result ? null : "resultless";
+    : turn.head.result && !turn.head.live ? null
+    : "turn-rail";
   return <FeedTurnKey.Provider value={turn.key}><li data-turn={turn.key} className={`relative [&_article]:border-b-0 ${hasNextTurn ? TURN_ROOM : ""}`}>
-    {checkOwner === "live-head" && turn.head && <div className={`${HISTORY_INSET} pl-(--gutter) has-[[data-working-turn-checks]]:pb-1`}>
-      <WorkingTurnChecks turnKey={turn.key} turnNumber={turn.head.number} from={turn.head.from} to={turn.head.to}
-        onSelectItem={(id, seq) => openInboxCheck(rowTask.id, id, seq)} />
-    </div>}
-    <ol className="m-0 flex list-none flex-col p-0">{places.map(place => {
-      if (place.part === "work") {
-        if (carded && liveCard) {
-          return <WorkingCard key={`work:${turn.key}`} task={liveCard.task} liveTurn={turn}
-            liveWorkingTurn={liveCard.liveWorkingTurn} named={named} rowTask={rowTask} onFollow={onFollow}
-            inTurn ownTurn showChecks={checkOwner === "working-card"} />;
+    <ol className="m-0 flex list-none flex-col p-0">
+      {checkOwner === "turn-rail" && turn.head?.live && <TurnChecksRailRow taskId={rowTask.id} turnKey={turn.key} head={turn.head} />}
+      {places.map(place => {
+        if (place.part === "work") {
+          if (carded && liveCard) {
+            return <WorkingCard key={`work:${turn.key}`} task={liveCard.task} liveTurn={turn}
+              liveWorkingTurn={liveCard.liveWorkingTurn} named={named} rowTask={rowTask} onFollow={onFollow}
+              inTurn ownTurn showChecks={checkOwner === "working-card"} />;
+          }
+          return <WorkRow key={`work:${turn.key}`} at={place.at} agent={agentAt(self.from, place.at, "from")}
+            turnKey={turn.key} result={turn.above[0]?.key} head={turn.head!} liveWork={liveWork} records={turn.work}
+            named={named} task={rowTask} onFollow={onFollow} showChecks={checkOwner === "work-row"} />;
         }
-        return <WorkRow key={`work:${turn.key}`} at={place.at} agent={agentAt(self.from, place.at, "from")}
-          turnKey={turn.key} result={turn.above[0]?.key} head={turn.head!} liveWork={liveWork} records={turn.work}
-          named={named} task={rowTask} onFollow={onFollow} />;
-      }
-      if (place.part === "reply") {
+        if (place.part === "reply") {
+          const { row } = place;
+          return <HistoryItem key={row.key} row={row} hands={place.hands} reply passed={false} answers={false}
+            handed={place.handed} verdicts={null} endAbove={false} figures={null} turnWork={null}
+            task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={onToggle} flash={flashKey === row.key}
+            onSlip={onSlip} defaultOpen={(row.key === firstReportKey || standing === row.key) && saysMore(row)} />;
+        }
         const { row } = place;
-        return <HistoryItem key={row.key} row={row} hands={place.hands} reply passed={false} answers={false}
-          handed={place.handed} verdicts={null} endAbove={false} figures={null} turnWork={null}
-          task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={onToggle} flash={flashKey === row.key}
-          onSlip={onSlip} defaultOpen={(row.key === firstReportKey || standing === row.key) && saysMore(row)} />;
-      }
-      const { row } = place;
-      const verdicts: RowVerdicts | null = place.verdicts && turn.head ? { turn: turn.key, head: turn.head, result: turn.above[0]?.key } : null;
-      const figures: TurnSpan | null = turn.head && !turn.head.live && row.key === endRow?.key
-        ? { from: turn.head.from, tokens: turn.head.tokens } : null;
-      const rowOwnsChecks = (checkOwner === "waiting-row" && row.key === waitingRow?.key)
-        || (checkOwner === "past-row" && row.key === checkResult?.key);
-      const turnWork: EmbeddedTurnWork | null = place.work && turn.head
-        ? { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, liveWork, records: turn.work, named } : null;
-      return <HistoryItem key={row.key} row={row} hands={place.hands} reply={false} passed={place.passed} answers={place.answers}
-        handed={NO_ROWS} verdicts={verdicts} endAbove={place.endAbove} figures={figures}
-        turnHead={rowOwnsChecks ? turn.head : null}
-        turnNumber={rowOwnsChecks || row.report.turn?.part === "result" ? turn.head?.number : undefined}
-        turnWork={turnWork} task={rowTask} gallery={gallery} onFollow={onFollow}
-        onToggle={onToggle} flash={flashKey === row.key} onSlip={onSlip}
-        defaultOpen={(row.key === firstReportKey || standing === row.key) && saysMore(row)} />;
-    })}{askedLive && <WorkingRow {...askedLive} rowTask={rowTask} onFollow={onFollow} inTurn showChecks={checkOwner === "working-card"} />}</ol>
-    {checkOwner === "resultless" && turn.head && <ResultlessTurnChecks taskId={rowTask.id} head={turn.head} />}
+        const verdicts: RowVerdicts | null = place.verdicts && turn.head ? { turn: turn.key, head: turn.head, result: turn.above[0]?.key } : null;
+        const figures: TurnSpan | null = turn.head && !turn.head.live && row.key === endRow?.key
+          ? { from: turn.head.from, tokens: turn.head.tokens } : null;
+        const rowOwnsChecks = (checkOwner === "waiting-row" && row.key === waitingRow?.key)
+          || (checkOwner === "past-row" && row.key === checkResult?.key);
+        const turnWork: EmbeddedTurnWork | null = place.work && turn.head
+          ? { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, liveWork, records: turn.work, named } : null;
+        return <HistoryItem key={row.key} row={row} hands={place.hands} reply={false} passed={place.passed} answers={place.answers}
+          handed={NO_ROWS} verdicts={verdicts} endAbove={place.endAbove} figures={figures}
+          turnHead={rowOwnsChecks ? turn.head : null}
+          turnNumber={rowOwnsChecks || row.report.turn?.part === "result" ? turn.head?.number : undefined}
+          turnWork={turnWork} task={rowTask} gallery={gallery} onFollow={onFollow}
+          onToggle={onToggle} flash={flashKey === row.key} onSlip={onSlip}
+          defaultOpen={(row.key === firstReportKey || standing === row.key) && saysMore(row)} />;
+      })}
+      {askedLive && <WorkingRow {...askedLive} rowTask={rowTask} onFollow={onFollow} inTurn showChecks={checkOwner === "working-card"} />}
+      {checkOwner === "turn-rail" && turn.head && !turn.head.live && <TurnChecksRailRow taskId={rowTask.id} turnKey={turn.key} head={turn.head} />}
+    </ol>
   </li></FeedTurnKey.Provider>;
 });
 
-/** A turn without a result or working card shows its checks at its foot, including zero-check turns. */
-function ResultlessTurnChecks({ taskId, head }: { taskId: string; head: TurnHead }) {
-  const { checks } = useTurnChecks(turnHeadSpan(head));
-  if (!checks) return null;
-  return <div className={`relative ${ROW_ROOM} pl-(--gutter)`}>
-    <PastTurnCheckFooter checks={checks} turnNumber={head.number} onSelectItem={(id, seq) => openInboxCheck(taskId, id, seq)} />
-  </div>;
+/** Live, past, or loading turn checks rendered inside a WorkRow or rail-only tray. */
+function TurnBandChecks({ taskId, turnKey, head }: { taskId: string; turnKey: string; head: TurnHead }) {
+  const { checks, checksHeld } = useTurnChecks(turnHeadSpan(head));
+  if (!checks) return checksHeld ? <HeldCheckFold inTray /> : null;
+  const onSelect = (id: string, seq?: number) => openInboxCheck(taskId, id, seq);
+  return head.live
+    ? <WorkingTurnChecks turnKey={turnKey} turnNumber={head.number} from={head.from} to={head.to} onSelectItem={onSelect} inTray />
+    : <PastTurnCheckFooter checks={checks} turnNumber={head.number} onSelectItem={onSelect} inTray />;
+}
+
+/** A turn with neither a WorkRow nor a result row renders its checks as a rail item inside `<ol>`. */
+function TurnChecksRailRow({ taskId, turnKey, head }: { taskId: string; turnKey: string; head: TurnHead }) {
+  const { checks, checksHeld } = useTurnChecks(turnHeadSpan(head));
+  if (!checks && !checksHeld) return null;
+  return <li data-turn-checks-row={turnKey} className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${head.live ? TINT.live : TINT.self} ${RAIL_INK}`}>
+    <div data-turn-footer-tray="work" data-fold-surface="" className={`${WORK_TRAY} mb-(--ground-room)`}>
+      <TurnBandChecks taskId={taskId} turnKey={turnKey} head={head} />
+    </div>
+    <RailLine />
+  </li>;
 }
 
 const sameEndAgent = (a: EndAgentName | undefined, b: EndAgentName | undefined) =>
@@ -1158,16 +1175,16 @@ type WorkRowProps = {
   named: string | null;
   task: RowTask;
   onFollow: (id: string) => void;
+  showChecks?: boolean;
 };
 
 /**
- * A resultless turn's work as the owner's row on the rail, above the record it is of: its head as every row's
- * (when it started, what it is, whose), and the work under it, folded to its head line until a press opens it. Turns
- * that ended with a report or question embed their work inside that result card instead. Who it went to is the owner
- * itself, so its head names only the owner. Its line runs on through the work's own room under it (TurnWork's frame).
- * Drawn again only when one of its props or its own disclosure state changes.
+ * A resultless or child-waiting turn's work as the owner's row on the rail, above the record it is of: its head as
+ * every row's (when it started, what it is, whose), and under it the turn's checks (when owned by this row) and work
+ * details sharing one framed tray on `--well`. Hovering or clicking the head opens the work details without lighting
+ * or toggling the check band.
  */
-const WorkRow = memo(function WorkRow({ at, agent, turnKey, result, head, liveWork, records, named, task, onFollow }: WorkRowProps) {
+const WorkRow = memo(function WorkRow({ at, agent, turnKey, result, head, liveWork, records, named, task, onFollow, showChecks = false }: WorkRowProps) {
   const { reader: t } = useFeedWords();
   const label = useFeedClock(true);
   const { open, explicitClosed, rowStates, openWork: setOpen, setFlowRowOpen } = useTurnWorkChosen(turnKey);
@@ -1179,24 +1196,29 @@ const WorkRow = memo(function WorkRow({ at, agent, turnKey, result, head, liveWo
     onRowOpenChange: setFlowRowOpen, named, setOpen, task, onFollow,
   };
   return <li data-work-row={turn.turnKey} data-open-work={openWork ? "" : undefined} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${TINT.self} ${RAIL_INK}`}>
-    {/* The whole row is its record (data-record). Folded, a press anywhere on it opens it, so pointed at anywhere its
-        work's box lights its head (group/work, TurnWork), as that head does pointed at once open: the one place that answers the
-        pointer is the same open or folded, and no ground of the row's own stands half behind the box. Under it the row
-        keeps the room outside a ground (GROUND_ROOM's) and the room every row has after it (ROW_ROOM) under that. */}
-    <article data-record data-opens={!shown || undefined} onClick={shown ? undefined : event => { if (!(event.target as Element).closest("button, a")) turn.setOpen(turn.turnKey, EVERYONE); }}
-      className="group/row group/work relative mb-(--ground-room) rounded-control data-opens:cursor-pointer">
-      <div data-work-row-head className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 pt-2 narrow:gap-x-1.5 narrow:pt-3 ${HISTORY_INSET} ${GUTTER}`}>
+    <article data-record data-opens={!shown || undefined} className="group/row group/work relative mb-(--ground-room) rounded-control">
+      <div data-work-row-head
+        onClick={shown ? undefined : event => { if (!(event.target as Element).closest("button, a")) turn.setOpen(turn.turnKey, EVERYONE); }}
+        className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 pt-2 narrow:gap-x-1.5 narrow:pt-3 group-data-opens/work:cursor-pointer ${HISTORY_INSET} ${GUTTER}`}>
         <RailTime tinted mark={{ kind: "said", tone: "quiet" }}><time dateTime={at}>{label(at)}</time></RailTime>
         <RowName name={{ own: agent ? { party: "self", agent: agent.label, by: agent.agent } : { party: "self" } }}
           kindWord={t("reportFeed.row.kind.work")} after={turn.head.live && <WorkingSince from={turn.head.from} />} />
       </div>
-      <TurnWork {...turn} />
+      {showChecks ? (
+        <>
+          <HeldVerdicts task={task.id} turn={turnKey} head={head} result={result} all />
+          <div data-turn-footer-tray="work" data-fold-surface="" className={`${WORK_TRAY} mt-2`}>
+            <TurnBandChecks taskId={task.id} turnKey={turnKey} head={head} />
+            <TurnWork {...turn} inTray />
+          </div>
+        </>
+      ) : <TurnWork {...turn} />}
     </article>
     <RailLine />
   </li>;
 }, (a, b) => a.at === b.at && sameEndAgent(a.agent, b.agent) && a.turnKey === b.turnKey
   && a.result === b.result && a.head === b.head && a.liveWork === b.liveWork && a.records === b.records && a.named === b.named
-  && a.task === b.task && a.onFollow === b.onFollow);
+  && a.task === b.task && a.onFollow === b.onFollow && a.showChecks === b.showChecks);
 
 /**
  * How long a turn took from its request to the record it ended with, and the tokens its Runs used in all (its head says
@@ -1331,7 +1353,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   // The checks of this turn share the exact same server `[from, to)` span (`turnHeadSpan`) as the Overview turn index,
   // working strip, and resultless footer so History and Overview never disagree on checks added after a report or question.
   const awaitingDone = isWaitingReview(report);
-  const pastResult = !!figures && !awaitingDone && !asks;
+  const pastResult = !!turnHead && !awaitingDone && !asks;
   const checkSpan = (awaitingDone || asks || pastResult) && turnHead ? turnHeadSpan(turnHead) : null;
   const { checks, checksHeld } = useTurnChecks(checkSpan);
   // A question asked of you that closed keeps what it asked in its projection (the text and choices fixed when it was

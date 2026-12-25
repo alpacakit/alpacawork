@@ -109,6 +109,7 @@ test('notification menu opens settings and controls persist threshold and quiet 
   await waitFor(() => expect(usePersonalSettings.getState().values['push.awayAfter']).toBe('2'));
   fireEvent.click(screen.getByRole('switch', { name: 'Daily quiet hours' }));
   await waitFor(() => expect(from.disabled).toBe(false));
+  await waitFor(() => expect(usePersonalSettings.getState().values['push.quiet']).toBe(true));
   fireEvent.change(from, { target: { value: '21:30' } });
   await waitFor(() => expect(usePersonalSettings.getState().values['push.quietFrom']).toBe('21:30'));
   fireEvent.change(screen.getByLabelText('End time'), { target: { value: '07:30' } });

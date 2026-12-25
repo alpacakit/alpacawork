@@ -72,6 +72,9 @@
   [data-turn-footer-tray] .flow-head {
     background: linear-gradient(var(--history-tray-ground), var(--history-tray-ground)), var(--card-ground, var(--history-turn-ground));
   }
+  [data-turn-footer-tray="work"] .flow-head {
+    background: linear-gradient(var(--well-tone), var(--well-tone)), var(--surface);
+  }
   /* The first day starts under the column's own padding. */
   [data-day]:first-child { --day-gap: 0px; }
   /* A History record out of sight is not drawn: a disclosure moving above it moves it, and drawing every record of a long
