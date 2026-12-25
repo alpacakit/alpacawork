@@ -1,7 +1,7 @@
 import type { AnalysisCostTag, AnalysisQualityTag } from "@alpacawork/contract/analysis-compare";
 import { useId, useRef, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { DisclosureBody, InlineDisclosureMark } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { Tag } from "@/components/ui/tag";
 import { TextMark } from "@/components/ui/text-mark";
@@ -47,11 +47,13 @@ const COLUMNS = "grid grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5
 const NAME = "min-w-0 @max-[50rem]/analysis:col-span-full";
 /** Few short numbers beside a name that a narrow page has room for too: one line to a row. */
 const INLINE = "@max-[50rem]/analysis:grid-cols-[minmax(0,1fr)_repeat(var(--n),4rem)]";
+/** Rows that open or lead on end with a column for their mark; where the name has a line of its own, the mark ends that line. */
+const MARKED = "grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))_--spacing(3.5)]", MARKED_INLINE = "@max-[50rem]/analysis:grid-cols-[minmax(0,1fr)_repeat(var(--n),4rem)_--spacing(3.5)]";
+const NAME_LINE = "@max-[50rem]/analysis:col-span-full @max-[50rem]/analysis:row-start-1";
 
 /**
  * Things compared row by row: a press on a column's name puts the rows in its order, a press on a row opens what stands
- * behind it (`detail`) or goes there (`go`), its mark at the end of the name's room, so the marks stand on one edge down the
- * rows. Where the page has no room for a name beside the numbers, the name takes a line of its own.
+ * behind it (`detail`) or goes there (`go`), its mark at the end of the row, so the marks stand on one edge down the rows. Where the page has no room for a name beside the numbers, the name takes a line of its own.
  */
 export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, note, detail, go, faint, inline, sort: first, onSort }: {
   label: string; heading: string; columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string; name: (row: T) => ReactNode;
@@ -67,7 +69,8 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
   // Each row opens and closes by itself: another one closing above would carry the pressed row out of sight.
   const [open, setOpen] = useKept<readonly string[]>(`${label}:open`, []);
   const turn = (key: string) => setOpen(open.includes(key) ? open.filter(each => each !== key) : [...open, key]);
-  const id = useId(), grid = cn(COLUMNS, inline && INLINE), nameRoom = inline ? "min-w-0" : NAME;
+  const marked = !!(detail || go);
+  const id = useId(), grid = cn(COLUMNS, inline && INLINE, marked && MARKED, marked && inline && MARKED_INLINE), nameRoom = inline ? "min-w-0" : NAME;
   const by = columns.find(column => column.key === sort.key)?.sort;
   // A row with too few to judge (`faint`), then one with nothing to order by, stands last whichever way the rows go.
   const ordered = by && !onSort ? [...rows].sort((a, b) => {
@@ -93,12 +96,12 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
     {ordered.map(row => {
       const key = rowKey(row), opened = open.includes(key), act = detail ? () => turn(key) : go && (() => go(row));
       const cells = <>
-        <span role="cell" className={nameRoom}>
-          <span className="flex items-baseline gap-x-2 font-medium"><span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1 [overflow-wrap:anywhere]">{name(row)}</span>
-            {detail ? <InlineDisclosureMark open={opened} /> : go && <TextMark className="text-muted"><Icon name="right" className="size-3.5" /></TextMark>}</span>
+        <span role="cell" className={cn(nameRoom, marked && !inline && cn(NAME_LINE, "@max-[50rem]/analysis:pe-6"))}>
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 font-medium [overflow-wrap:anywhere]">{name(row)}</span>
           {note && <span className="block text-xs text-soft">{note(row)}</span>}
         </span>
         {columns.map(column => <span key={column.key} role="cell" className="text-end tabular-nums">{column.cell(row)}</span>)}
+        {marked && <span aria-hidden className={cn("text-end", !inline && NAME_LINE)}>{detail ? <TextMark><DisclosureChevron open={opened} /></TextMark> : <TextMark className="text-muted"><Icon name="right" className="size-3.5" /></TextMark>}</span>}
       </>;
       const look = cn(grid, "items-baseline gap-y-1 py-2 text-start", faint?.(row) && "text-soft");
       return <div key={key} role="rowgroup" className="border-b border-line">
@@ -117,7 +120,7 @@ export const Note = ({ className, children }: { className: string; children: Rea
 /** A part of a comparing tab: its name, what its numbers are, and the numbers. */
 export function Section({ name, aside, note, info, children }: { name: string; aside?: ReactNode; note?: ReactNode; info?: ReactNode; children: ReactNode }) {
   return <section data-analysis-section={name} className="border-t border-line pt-4 pb-8">
-    <div className="flex flex-wrap items-baseline justify-between gap-x-4"><BlockTitle name={name} info={info} />{aside && <span className="ms-auto text-sm text-soft">{aside}</span>}</div>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4"><BlockTitle name={name} info={info} size="large" />{aside && <span className="ms-auto text-sm text-soft">{aside}</span>}</div>
     {note && <Note className="mb-3 text-sm">{note}</Note>}
     {children}
   </section>;

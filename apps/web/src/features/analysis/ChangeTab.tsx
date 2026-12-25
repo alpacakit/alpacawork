@@ -31,7 +31,7 @@ export function ChangeTab({ project, span, filters }: TabProps) {
     <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
       const { pages } = data as ChangePages, { counts, head: { timeZone } } = pages[0]!, { states } = counts!;
       const changes = pages.flatMap(page => page.changes), waiting = changes.filter(change => changeState(change) === "waiting");
-      const compared = changes.slice(waiting.length), more = <PageTail query={read} />;
+      const compared = changes.slice(waiting.length), more = <PageTail query={read} total={pages[0]!.total} shown={changes.length} />;
       return <>
         {states.waiting > 0 && <Section name="changesWaiting" aside={format("tasks", states.waiting)}>
           <ChangeLines changes={waiting} zone={timeZone} />{!compared.length && more}</Section>}
@@ -60,12 +60,12 @@ function Arrived({ project, change }: { project: string | null; change: string }
 /** Changes folded under why they cannot be compared, read once they are unfolded. */
 function Fold({ state, count, ...list }: Place & { state: ChangeState; count: number; kind: SettingKind | undefined }) {
   const { t } = useTranslation("analysis");
-  return <KeptDisclosure name={state} className="border-t border-line py-2" rowClassName="[--hang:0px] min-h-9 text-sm" bodyClassName="pt-1"
-    summary={t(`changes.state.${state}`)} count={format("tasks", count)}><Folded state={state} {...list} /></KeptDisclosure>;
+  return <KeptDisclosure name={state} summary={t(`changes.state.${state}`)} count={format("tasks", count)}><Folded state={state} {...list} /></KeptDisclosure>;
 }
 function Folded({ project, span, kind, state }: Place & { state: ChangeState; kind: SettingKind | undefined }) {
   const read = useChangeList(project, span, { kind, state: [state], limit: "10" });
   const set = useReadSet("folded", [read]);
   return <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => { const { pages } = data as ChangePages;
-    return <><ChangeLines changes={pages.flatMap(page => page.changes)} zone={pages[0]!.head.timeZone} /><PageTail query={read} /></>; }}</ReadPart>;
+    const changes = pages.flatMap(page => page.changes);
+    return <><ChangeLines changes={changes} zone={pages[0]!.head.timeZone} /><PageTail query={read} total={pages[0]!.total} shown={changes.length} /></>; }}</ReadPart>;
 }

@@ -20,7 +20,7 @@ export function DimensionDetails(props: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
   const [subject, setSubject] = useKept<"tasks" | "usage">("dimensions", "tasks");
   return <div className="space-y-3">
-    <div className="flex items-center gap-1.5"><Seg label={t("details.dimensions")} value={subject} onChange={setSubject}
+    <div className="flex items-center gap-1.5"><Seg track label={t("details.dimensions")} value={subject} onChange={setSubject}
       items={[["tasks", t("details.taskDimensions")], ["usage", t("details.usageDimensions")]]} />
       <InfoCard name={t(`details.${subject}Dimensions`)}><p>{t(`details.${subject}DimensionsBasis`)}</p></InfoCard></div>
     {subject === "tasks" ? <TaskDimensions {...props} /> : <UsageDimensions {...props} />}
@@ -44,7 +44,7 @@ function TaskDimensions({ project, span, openList }: AnalysisDetailProps) {
         return <DetailTable key={by} title={t("details.taskDimensions")} heading={axisName(by)}
           columns={[t("tasks.finished"), t("tasks.accepted"), t("tasks.passed"), t("details.correctionFreeRate"),
             t("details.leadMedian"), t("details.reviewsPerAccepted")]}
-          read={read}
+          read={read} total={view.pages[0]!.breakdown.total}
           rows={rows.map(row => {
             const show = (set: ListSet, value: ListValue | null) => () => openList({ set, value, group: by, member: row.key, days: head.period });
             return { key: row.key, label: row.noOwnerRun ? t("tasks.noAgent") : row.label,
@@ -85,7 +85,7 @@ function UsageDimensions({ project, span, openList }: AnalysisDetailProps) {
           columns={[...(counted ? [t(by === "skill" ? "usage.skillUses" : "usage.calls")] : []),
             t("usage.launches"), t("usage.runMs"), ...tokenColumns.map(key => t(`usage.${key}`)),
             ...(counted ? [] : [t("usage.newConversations")]), t("usage.tasks")]}
-          read={read}
+          read={read} total={view.pages[0]!.breakdown.total}
           rows={rows.map(row => {
             const show = (value: ListValue | null) => () => openList({
               set: "used", value, group: by as DimensionBy, member: row.key, days: head.period,
@@ -110,13 +110,13 @@ function UsageDimensions({ project, span, openList }: AnalysisDetailProps) {
 
 type DetailRead = Parameters<typeof PageTail>[0]["query"];
 
-function DetailTable({ title, heading, columns, rows, read }: {
-  title: string; heading: string; columns: string[]; rows: AnalysisTableRow[]; read: DetailRead;
+function DetailTable({ title, heading, columns, rows, total, read }: {
+  title: string; heading: string; columns: string[]; rows: AnalysisTableRow[]; total: number; read: DetailRead;
 }) {
   const { t } = useTranslation("analysis");
   if (!rows.length) return <p className="text-sm text-muted">{t("overview.empty")}</p>;
   return <>
     <AnalysisTable title={title} heading={heading} columns={columns} rows={rows} />
-    <PageTail query={read} />
+    <PageTail query={read} total={total} shown={rows.length} />
   </>;
 }

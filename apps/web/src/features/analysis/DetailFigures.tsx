@@ -5,7 +5,7 @@ import { tokenStep } from "@/domain/tokens";
 import type { Bucket, Head } from "./contract";
 import { format, type Kind } from "./format";
 import { useKeptEverywhere } from "./kept";
-import type { ChartLine, OpenList, OpenMetric } from "./OverviewParts";
+import { SubTitle, type ChartLine, type OpenList, type OpenMetric } from "./OverviewParts";
 import type { CompareFilters, ListPlace, Span } from "./place";
 import { BarChart, ChartGroup, DayAxis, Parts, Row, useScale, type Bin, type RowSay } from "./rows";
 
@@ -81,7 +81,7 @@ export function DetailTrend({ title, head, bucket, bins, series, lines, list, pr
       openList({ set, value, group, member, filter, days: { from, to } });
     }}>
     <Row row={0} left={<>
-      <h4 className="mb-2 font-medium">{title}</h4>
+      <SubTitle className="mb-2">{title}</SubTitle>
       <Parts items={series.map(({ label, color, total, list }) => ({
         name: label, color, value: total === undefined ? undefined : display(total),
         onOpen: total && list ? () => openList({ ...list, days: head.period }) : undefined,

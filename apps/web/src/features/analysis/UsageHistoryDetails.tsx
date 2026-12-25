@@ -11,7 +11,7 @@ import { useTasksView, useUsageBreakdownHistory, useUsageChoices, useUsageView }
 import { DetailBinControl, DetailTrend, useBucket, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
 import { dayLabel, daysBetween, delta, format, numberText, share, shareDelta, type Kind } from "./format";
 import { useKept } from "./kept";
-import { Figure, InfoCard, Meanings } from "./OverviewParts";
+import { Figure, HEADING, InfoCard, Meanings } from "./OverviewParts";
 import { Compare, ReadPart, useReadSet, Value } from "./parts";
 import type { ListPlace, ListSet, ListValue, Span } from "./place";
 import { BarChart, ChartGroup, DayAxis, Parts, Row, lineTop, useLineLabel, useScale, type Bin, type DayList, type RowSay } from "./rows";
@@ -475,10 +475,10 @@ function LaunchControls({ launchBy, setLaunchBy, filter, setFilter, modelChoices
           </NativeSelect>
           {page.hasMore && page.remaining > 0 && <button type="button" disabled={page.pending}
             data-usage-choices-more={by}
-            aria-label={`${t(`usage.by.${by}`)} · ${t("list.more", { count: page.remaining })}`}
+            aria-label={`${t(`usage.by.${by}`)} · ${t("work.more", { count: page.remaining })}`}
             onClick={page.more}
             className="h-7 shrink-0 rounded-control border border-line px-2 text-xs text-muted hover:bg-hover hover:text-ink disabled:opacity-50">
-            {t("list.more", { count: page.remaining })}
+            {t("work.more", { count: page.remaining })}
           </button>}
         </div>;
       })}
@@ -495,7 +495,7 @@ function CallsHistory({ project, span, bucket, bins, openList }: {
   const set = useReadSet("usage-calls", [read]);
   return <section className="border-t border-line pt-5">
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <div className="flex items-center gap-1.5"><h3 className="text-base font-semibold">{t("usage.calls")}</h3>
+      <div className="flex items-center gap-1.5"><h3 className={HEADING.small}>{t("usage.calls")}</h3>
         <InfoCard name={t("usage.calls")}><p>{t("details.callsBasis")}</p></InfoCard></div>
       <Seg label={t("usage.calls")} value={callsBy} onChange={setCallsBy}
         items={[["skill", t("usage.by.skill")], ["tool", t("usage.by.tool")], ["mcp", t("usage.by.mcp")]]} />

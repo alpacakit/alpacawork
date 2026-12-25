@@ -10,7 +10,7 @@ import { useOperations, useUsageCost, useWaiting } from "./data";
 import { delta, duration, format, percent, shareDelta, spanLabel } from "./format";
 import { LaunchChart } from "./LaunchChart";
 import { showFace } from "./open";
-import { BarList, BlockTitle, colors, Figure, InfoCard, LayerTitle, LinkButton, Meanings, MetricTrend, SectionSkeleton, type ChartSeries } from "./OverviewParts";
+import { BarList, BlockTitle, colors, Figure, InfoCard, LayerTitle, LinkButton, Meanings, MetricTrend, SectionSkeleton, SubTitle, type ChartSeries } from "./OverviewParts";
 import { ReadPart, tip, useReadSet, Value } from "./parts";
 import type { ListValue } from "./place";
 import { Lead, Leads, Parts, Row } from "./rows";
@@ -61,10 +61,10 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
       info={<>
         {meanings(["withoutChoiceOrCorrection", colors.good], ["withChoiceWithoutCorrection", colors.choice], ["withCorrections", colors.change], ["sentBack", colors.stopped],
           ["withoutCorrection"], ["withoutQuestionsOneSubmission"], ["rolling7"])}
-        <h4 className="text-sm font-medium">{metric("submissionsWithoutSendBack")}</h4>
+        <SubTitle>{metric("submissionsWithoutSendBack")}</SubTitle>
         {(["oneSubmission", "multipleSubmissions", "noSubmission"] as const).map(bucket =>
           <Figure key={bucket} label={metric(bucket)} value={format("tasks", sendBacks.buckets[bucket].tasks)} />)}
-        <h4 className="text-sm font-medium">{metric("sentBack")}</h4>
+        <SubTitle>{metric("sentBack")}</SubTitle>
         <Figure label={metric("noResubmission")} value={format("tasks", sendBacks.buckets.noResubmission.tasks)} />
         <Figure label={metric("afterAcceptance")} value={format("times", sendBacks.afterAcceptance)} />
         <Figure label={metric("multipleTokenShare")} value={partOf(sendBacks.multipleTokenShare, value => format("tokens", value))} />
@@ -73,7 +73,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
       <Figure label={metric("stopped")} value={format("tasks", value.stopped)} open={value.stopped ? () => open(accepted("stopped")) : undefined} />
       <Figure label={metric("withoutQuestionsOneSubmission")} value={format("tasks", value.withoutQuestionsOneSubmission)}
         open={value.withoutQuestionsOneSubmission ? () => open(accepted("withoutQuestionsOneSubmission")) : undefined} />
-      <h4 className="mt-3 text-sm font-medium">{t("trend.sendBackCost")}</h4>
+      <SubTitle className="mt-3">{t("trend.sendBackCost")}</SubTitle>
       {(["one", "multiple"] as const).map(facet => {
         const { tasks, tokens, aiMs } = sendBacks.frequency[facet];
         return <Figure key={facet} label={`${metric(facet)} (${format("tasks", tasks)}・${percent(sendBacks.accepted ? tasks / sendBacks.accepted : null)})`}
@@ -174,7 +174,7 @@ function LeadFigures({ core, cost, open }: Pick<Props, "core" | "cost" | "open">
     return now !== undefined && weeks(words(now), words(before), now === null || before === null ? null : delta(kind, now, before));
   };
   const choose = (facet?: string) => () => open({ source: "acceptance", facet });
-  const named = (key: string, name = metric(key)) => <span className="flex items-center">{name}<InfoCard inline name={name}><p>{t(`overview.meaning.${key}`)}</p></InfoCard></span>;
+  const named = (key: string, name = metric(key)) => <span className="flex items-center gap-1.5">{name}<InfoCard name={name}><p>{t(`overview.meaning.${key}`)}</p></InfoCard></span>;
   return <Leads>
     <Lead name={named("withoutCorrection")} compare={shares("withoutCorrection")}
       value={<Value kind="percent" value={value.withoutCorrectionRate.value} big onOpen={value.withoutCorrectionRate.numerator ? choose("withoutCorrection") : undefined} />}
