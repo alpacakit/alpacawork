@@ -12,7 +12,7 @@ import { useWorkspaceInfo } from '@/data/queries';
 import { useConversation, type AnswerAt, type FocusAt } from '../coordinator';
 import { NARROW_QUERY } from '@/state/view-store';
 import { draftDocument, emptyDocument, hasReaderOperation, inlines, replyTo, taskLabel, sameAnswer, type AutomationBadge, type Document, type Inline } from './document';
-import { badged, closed, edited, observed, offered, timed, unbadged, withLine } from './lifecycle';
+import { badged, closed, edited, observed, offered, unbadged, withLine } from './lifecycle';
 import { EMPTY_DOC_JSON, EMPTY_INPUT_VALUES, openCoordinatorDraft } from './coordinator-draft';
 import { projectInput, editProjectedInput, type InputEdit } from './input-ownership';
 
@@ -44,9 +44,8 @@ export function mutateInput(key: string, transform: (visible: Record<string, str
   const existing = entries[key];
   if (existing && existing.status !== 'editing') return false;
   const visible = existing ? projectInput(entries, key)! : EMPTY_INPUT_VALUES;
-  const changed = transform(visible);
-  if (!changed) return false;
-  const values = timed(visible, changed, voice ? useVoiceLock.getState().since : undefined);
+  const values = transform(visible);
+  if (!values) return false;
   if (!existing) {
     // Open through the single draft opener if an action (e.g. answering a question) writes before the input mounts.
     return openCoordinatorDraft(key, values);
@@ -112,7 +111,7 @@ export const useDraftUnavailable = () => useDraftStore(state => state.unavailabl
 /** Every change the person makes (the editor, an answer pressed in a report) comes here, and makes it theirs. */
 export function changeInputDraft(key: string, transform: (current: Document) => Document, voice = false, edit?: InputEdit) {
   return mutateInput(key, values => {
-    const changed = edited(values, transform);
+    const changed = edited(values, transform, voice ? useVoiceLock.getState().since : undefined);
     return changed && { ...changed.values, ...(!hasReaderOperation(changed.document) ? clearedEditableIntent() : {}) };
   }, edit, voice);
 }

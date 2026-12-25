@@ -15,7 +15,7 @@ import { attachmentLocation, attachmentsOf, attachmentsValue, kindText, linkSafe
 import { isAudio, isImage, isMedia, isVideo } from "@/domain/task-files";
 import { useImageViewer, type SliderImage } from "./ImageSlider";
 import { VideoPoster } from "./TaskMedia";
-import { timed } from "@/features/coordinator/editor/lifecycle";
+import { wrote } from "@/features/coordinator/editor/lifecycle";
 import { updateDraft, useDraftStore, type DraftEntry } from "@/features/forms/draft-store";
 import { useReloadHolds } from "@/features/update/reload-holds";
 import { cn } from "@/lib/utils";
@@ -118,14 +118,14 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
    * is no draft, or the save failed.
    */
   const writeFields = (fields: (values: Record<string, string>) => Record<string, string | null>, picked = false) => {
-    const entry = useDraftStore.getState().entries[location()];
+    const { entries } = useDraftStore.getState(), entry = entries[location()];
     if (!entry) return false;
     const values = { ...entry.values };
     for (const [field, value] of Object.entries(fields(entry.values))) {
       delete values[field];
       if (value !== null) values[field] = value;
     }
-    return updateDraft(location(), { values: picked ? timed(entry.values, values) : values });
+    return updateDraft(location(), { values: picked ? wrote(owner?.project?.(entries, location()) ?? entry.values, values) : values });
   };
   const save = (change: (list: Attachment[]) => Attachment[], completed?: string) => writeFields(values => ({
     attachments: attachmentsValue(change(attachmentsOf(values))).attachments ?? null,

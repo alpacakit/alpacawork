@@ -516,6 +516,8 @@ function restore(key: string, { input: from, entry, origin }: RecoveryPlace, fre
   const words = filterDocument(shown, node => node.type !== 'automationLabel');
   const values = {
     ...restored(recoveredValues ?? draftValues(entry.values), draft.values), ...own,
+    // The words sent began before anything added since; the draft's own time may be of a later change.
+    beganAt: fixed.beganAt ?? '',
     doc: JSON.stringify(badge ? aboutAutomation(words, badge) : words),
   };
   if (!released[from]) released[from] = draft;

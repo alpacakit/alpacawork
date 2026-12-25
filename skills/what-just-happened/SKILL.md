@@ -1,6 +1,6 @@
 ---
 name: what-just-happened
-description: Fetch for yourself what the user's screen looked like and how fast it was shortly before they sent an instruction, then find what to improve and fix it. Use when the user points at something they just saw or did ("that was slow just now", "it jumped when I scrolled", "fix what I just ran into") without attaching a screenshot or steps. It lines up the backclip recording of their Mac (any app, about the last hour) with what alpacawork recorded about its own screen, phones included, and its server. Skip it when the instruction already contains everything needed.
+description: Fetch for yourself what the user's screen looked like and how fast it was shortly before they wrote an instruction, then find what to improve and fix it. Use when the user points at something they just saw or did ("that was slow just now", "it jumped when I scrolled", "fix what I just ran into") without attaching a screenshot or steps. It lines up the backclip recording of their Mac (any app, about the last hour) with what alpacawork recorded about its own screen, phones included, and its server. Skip it when the instruction already contains everything needed.
 ---
 
 # what-just-happened
@@ -22,7 +22,10 @@ The user operates, notices something, and only then types. Look at the minutes b
 
 Both disappear while you work, so save them before reading code or planning.
 
-1. **Take the times the user began writing and sent it.** The request, or the answer it carries, says "The user began writing at `<time>` and sent it at `<time>`". When it gives only one time, use that for both: the time it was sent, or else the one in "the records as of `<time>`, when the request was accepted".
+1. **Take the times the user began writing and sent it.** The request, or the answer it carries, says "The user began writing at `<time>` and sent it at `<time>`". In these cases, use one time for both:
+   - More than an hour apart: the time it was sent. They came back to words left earlier, and the recording from before those is gone.
+   - Only the time it was sent: that time.
+   - Neither: the time in "the records as of `<time>`, when the request was accepted", or without that line the time of the request in the task's records.
 2. **Make a private folder** outside the task folder and any repository. The stills show everything that was on the screen. Repeat these lines in every shell call that uses them.
 
    ```sh
