@@ -8,6 +8,7 @@ import { ReadFailure } from "@/components/ui/loadable";
 import { openInboxCheck, openInboxDeliverable } from "@/features/inbox/state";
 import { VersionChips } from "@/features/reader/turns/ChecklistDeliverableRefs";
 import { navigate } from "@/lib/history";
+import { cn } from "@/lib/utils";
 import { isNarrow, useViewStore } from "@/state/view-store";
 import { instant, spanLabel } from "./format";
 import { More } from "./OverviewParts";
@@ -18,12 +19,14 @@ export function detailDrill(place: AnalysisPlace, selection: DrilldownSelection)
   if (state.analysis) state.showAnalysis({ ...(isNarrow() ? state.analysis : place), drill: normalizeDrill(selection) });
 }
 
-export function DetailHeading({ title, days, children }: {
+export function DetailHeading({ title, days, named, children }: {
   title: ReactNode; days: { from: string; to: string }; children?: ReactNode;
+  /** A phone's sheet says this title over it already. */
+  named?: boolean;
 }) {
   return <header className="mb-4">
-    <h3 className="break-words text-xl font-semibold">{title}</h3>
-    <p className="mt-1 text-xs text-muted">{spanLabel(days.from, days.to)}</p>
+    <h3 className={cn("mb-1 break-words text-xl font-semibold", named && "narrow:hidden")}>{title}</h3>
+    <p className="text-xs text-muted">{spanLabel(days.from, days.to)}</p>
     {children}
   </header>;
 }

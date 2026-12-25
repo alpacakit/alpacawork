@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
+import { FilterButton } from "@/components/ui/filter-button";
 import { Input } from "@/components/ui/input";
 import { MenuTick, menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -39,10 +38,8 @@ export function FilterChip({ label, value, choices, none, reading, words: said, 
   const shown = needle ? choices?.filter(choice => `${choice.key} ${choice.label}`.toLowerCase().includes(needle)) : choices;
   return <Popover open={open} onOpenChange={next => { setOpen(next); if (next) onOpen?.(); else setWords(""); }}>
     <PopoverTrigger asChild>
-      <Button type="button" variant="outline" className={cn("max-w-full min-w-0 justify-start gap-1.5", value && "border-ink/40 bg-tint", steady && "w-64")}>
-        <span className="flex-none text-muted">{label}</span><b className={cn("min-w-0 truncate text-start font-semibold", steady && "flex-1")}>{chosen?.label ?? said ?? value ?? none}</b>
-        <Icon name="down" className="size-3 flex-none" />
-      </Button>
+      <FilterButton label={label} value={chosen?.label ?? said ?? value} active={!!value}
+        className={cn("justify-start", steady && "w-64")} valueClassName={cn(steady && "flex-1")} />
     </PopoverTrigger>
     <PopoverContent pad="menu" className="max-h-[min(24rem,var(--radix-popover-content-available-height))] w-[min(26rem,calc(100vw-16px))] overflow-y-auto">
       {choices && choices.length > SEARCHED && <Input value={words} onChange={event => setWords(event.target.value)} placeholder={t("compare.search")} aria-label={t("compare.search")} className="mb-1" />}

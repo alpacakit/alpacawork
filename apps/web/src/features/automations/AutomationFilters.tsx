@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { FilterButton } from "@/components/ui/filter-button";
 import { Icon } from "@/components/ui/icon";
 import { MENU_GROUP, MenuTick, menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -31,13 +32,8 @@ function FilterMenu<K extends string>({ stage, label, title = label, current, ch
   const hasHints = choices.some(choice => Boolean(choice.hint));
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
-      <Button type="button" variant="outline" aria-label={selected ? `${title}: ${selected.name}` : title} aria-haspopup="menu"
-        data-automation-filter={stage}
-        className={cn("flex-none", active ? "bg-tab-shown font-medium hover:bg-tab-shown" : "text-muted hover:text-ink")}>
-        {showLabel && <span>{label}</span>}
-        {hasValue && <span className={active ? "font-semibold text-ink" : "font-medium text-ink"}>{selected.name}</span>}
-        <Icon name="down" aria-hidden className="size-3 opacity-70" />
-      </Button>
+      <FilterButton aria-label={selected ? `${title}: ${selected.name}` : title} aria-haspopup="menu" data-automation-filter={stage} className="flex-none"
+        label={showLabel ? label : undefined} value={hasValue ? selected.name : undefined} active={active} />
     </PopoverTrigger>
     <PopoverContent align="start" collisionPadding={8} role="menu" aria-label={title} onKeyDown={moveMenuFocus} data-automation-filter-menu={stage}
       pad="menu" className={cn("max-w-[calc(100vw-16px)]", state ? "w-60" : "w-80")}>

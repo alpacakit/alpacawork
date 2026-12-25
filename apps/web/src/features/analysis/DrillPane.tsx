@@ -88,10 +88,10 @@ export function DrillPane({ place, project }: { place: AnalysisPlace; project: s
   const total = current?.total ?? null;
   const days = current?.head.period ?? selection.days ?? ("from" in place.span ? place.span : null);
   return <div className="space-y-3 pb-5" data-analysis-detail="drill">
-    {days && <DetailHeading title={title} days={days}>
+    {days && <DetailHeading title={title} days={days} named>
       {facts.length > 0 && <p className="mt-1 break-words text-xs text-muted">{facts.join(" · ")}</p>}
     </DetailHeading>}
-    {!days && <h3 className="text-xl font-semibold">{title}</h3>}
+    {!days && <h3 className="text-xl font-semibold narrow:hidden">{title}</h3>}
     {selection.by && <div className="flex items-center gap-2 text-sm text-muted">
       <span className="min-w-0 break-words">{[t(`usage.by.${selection.by}`), axisLabel].filter(Boolean).join(" · ")}</span>
       <Button type="button" variant="quiet" onClick={() => update({

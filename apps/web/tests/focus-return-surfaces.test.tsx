@@ -8,6 +8,7 @@ let narrow = false;
 vi.mock('@/state/view-store', async (actual) => ({ ...await actual<object>(), useNarrow: () => narrow }));
 import { Popup } from '@/components/ui/popup';
 import { Dialog, DialogContent, DialogHeading } from '@/components/ui/dialog';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 beforeAll(() => startI18n());
 afterEach(() => { cleanup(); narrow = false; });
 function Ordinary({ kind }: { kind: 'popup' | 'dialog' }) {
@@ -43,6 +44,22 @@ for (const strict of [false, true]) it(`two replaced surfaces preserve opener (S
   await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   fireEvent.click(finish);
   await waitFor(() => expect(document.activeElement).toBe(more));
+});
+
+// A menu (a popover by its trigger) goes as its row is pressed: what the row opens gives the focus back to the menu's button.
+function Menu() {
+  const [open, setOpen] = useState(false), [dialog, setDialog] = useState(false);
+  return <><Popover open={open} onOpenChange={setOpen}><PopoverTrigger>more</PopoverTrigger>
+    <PopoverContent><button onClick={() => { setOpen(false); setDialog(true); }}>share</button></PopoverContent></Popover>
+    {dialog && <Dialog open onOpenChange={setDialog}><DialogContent aria-describedby={undefined}><DialogHeading title="dialog" /><button onClick={() => setDialog(false)}>finish</button></DialogContent></Dialog>}
+  </>;
+}
+it("what a menu's row opens gives the focus back to the menu's button", async () => {
+  render(<Menu />);
+  fireEvent.click(screen.getByText('more'));
+  const share = await screen.findByText('share'); await frame(); share.focus(); fireEvent.click(share);
+  const finish = await screen.findByText('finish'); await frame(); fireEvent.click(finish);
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByText('more')));
 });
 
 // A popup opened again from another opener (one that stays mounted, as the reader's state form): what its heading or its
