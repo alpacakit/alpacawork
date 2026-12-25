@@ -121,7 +121,7 @@ function CheckProblems({ place, project, check, ng, filters, course }: {
         </div>
         <Section name="ngNotes">
           <Seg label={t("overview.row.ngNotes")} value={notes} onChange={setNotes} items={[["all", t("issues.allNotes")], ["first", t("issues.firstNotes")]]} />
-          <ul className="mt-1 grid gap-x-8 @min-[48rem]/analysis:grid-cols-2">{written.map(note => <li key={`${note.task} ${note.at}`} className="border-b border-line pt-3 pb-1 text-sm">
+          <ul className="mt-1 grid grid-cols-1 gap-x-8 @min-[48rem]/analysis:grid-cols-2">{written.map(note => <li key={`${note.task} ${note.at}`} className="border-b border-line pt-3 pb-1 text-sm">
             {note.note ? <CutText lines="line-clamp-3" className="font-medium text-ink">{note.note}</CutText> : <p className="text-muted">{t("issues.noNote")}</p>}
             <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-soft"><span>{instant(note.at, head.timeZone)}</span>{note.maker && <span>{t("issues.maker", { model: note.maker })}</span>}
               {note.reviewer && <span>{t("issues.reviewer", { model: note.reviewer })}</span>}</p>
