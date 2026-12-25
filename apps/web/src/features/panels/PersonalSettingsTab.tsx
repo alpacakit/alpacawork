@@ -157,7 +157,7 @@ const usePersonalLoading = () => usePersonalSettings(state => state.status === '
 function PersonalReadState() {
   const { t } = useTranslation('panels');
   const state = usePersonalSettings();
-  // Read again and not read, the last settings read stay shown and in use; out of reach that is the progress line's.
+  // Read again and not read, the last settings read stay shown and in use; out of reach that is the offline mark's.
   const read = useReadState(resources.personalSettings(state.root ?? '').queryKey);
   const offline = useConnection((connection) => connection.offline);
   const reloadFailed = state.status === 'ready' && !!read.error && !read.fetching && !offline;

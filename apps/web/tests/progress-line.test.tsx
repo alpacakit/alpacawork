@@ -50,7 +50,7 @@ const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 const fillEnds = () => fireEvent(document.querySelector("[data-progress-line] > * > *")!, new Event("webkitAnimationEnd", { bubbles: true }));
 const mount = () => render(<TestWorkspace data={screenData()}><ProgressLine /><WorkspaceNotice /></TestWorkspace>);
 
-test("opening a subscription flows; out of reach stands still in grey after the grace and says so once; back fills it", () => {
+test("opening a subscription flows; out of reach draws no line after the grace and says so once; back fills it", () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   mount();
   expect(line()).toBeNull();
@@ -64,13 +64,13 @@ test("opening a subscription flows; out of reach stands still in grey after the 
   wait(OFFLINE_SHOWN_AFTER_MS - 1);
   expect(line()).toBe("loading");
   wait(1);
-  expect(line()).toBe("offline");
+  expect(line()).toBeNull();
   expect(offlineToasts()).toHaveLength(1);
   expect(offlineToasts()[0]).toMatchObject({ kind: "info", stays: false, text: i18n.t("translation:offline.toast") });
   // More failures, a stop and a try in between do not say it again.
   set("connecting", 2); set("reconnecting", 3); set("stopped", 5);
   wait(OFFLINE_SHOWN_AFTER_MS);
-  expect(line()).toBe("offline");
+  expect(line()).toBeNull();
   expect(useToasts.getState().toasts).toHaveLength(1);
   // No band, no note: nothing on screen is written about it but the toast.
   expect(document.querySelector("[data-workspace-notice]")).toBeNull();
@@ -98,16 +98,6 @@ test("a blip shorter than the grace draws only the loading line and says nothing
   expect(said()).toBe("");
 });
 
-test("out of reach before anything was read still draws the grey line", () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  useConnection.setState({ state: "connecting", offline: true, failures: 0, lastReceivedAt: undefined });
-  mount();
-  expect(line()).toBe("loading");
-  set("reconnecting", 1);
-  wait(OFFLINE_SHOWN_AFTER_MS);
-  expect(line()).toBe("offline");
-});
-
 test("a status left from another workspace does not silence this workspace's offline notice", () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   queryClient.clear();
@@ -117,7 +107,7 @@ test("a status left from another workspace does not silence this workspace's off
   applyReadEvidence(queryClient, index);
   mount();
   set("reconnecting", 1); wait(OFFLINE_SHOWN_AFTER_MS);
-  expect(line()).toBe("offline");
+  expect(line()).toBeNull();
   expect(offlineToasts()).toHaveLength(1);
 });
 
@@ -127,7 +117,7 @@ test("a switch under way in this workspace silences the offline notice", () => {
   queryClient.setQueryData(["update-status"], { kind: "managed", automatic: true, phase: { kind: "applying", version: "0.10.0" }, checkOverdue: false, completion: null });
   mount();
   set("reconnecting", 1); wait(OFFLINE_SHOWN_AFTER_MS);
-  expect(line()).toBe("offline");
+  expect(line()).toBeNull();
   expect(offlineToasts()).toHaveLength(0);
 });
 

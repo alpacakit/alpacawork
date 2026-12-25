@@ -19,13 +19,13 @@ import { problemText } from "@/features/forms/problem-text";
 
 /**
  * The one place the page says the workspace is not as it should be; while everything is read it draws
- * nothing (there is no footer to keep a status line in). Updates that do not come are the progress line's
- * (`ProgressLine`). One notice at a time, the one that matters most to what a person can do: a file that
+ * nothing (there is no footer to keep a status line in). Updates that do not come are the bar's offline
+ * mark's (`OfflineMark`). One notice at a time, the one that matters most to what a person can do: a file that
  * cannot be read (and what that does to the screen), then cannot write for another reason, then the person's settings,
  * and last this machine being tight. A failed refresh of personal state uses the shared toast
  * while the previous values stay in use (`useReloadFailureToast`). Each says what happened in a few words and offers the one way out (no
- * explaining); the rest is in the diagnostics. Out of reach, a read again that failed is not told here: the progress
- * line says serve is out of reach, and the reads are made again once it is back.
+ * explaining); the rest is in the diagnostics. Out of reach, a read again that failed is not told here: the offline
+ * mark says serve is out of reach, and the reads are made again once it is back.
  */
 export function WorkspaceNotice() {
   const { t, i18n } = useTranslation("chrome");

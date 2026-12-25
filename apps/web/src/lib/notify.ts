@@ -9,7 +9,7 @@ import { ApiError } from "@/data/client";
  * A caller says what happened (the kind and the words) and where it was done; this module alone decides how long each
  * stands, which one gives way when too many come, what replaces what, and which window shows it. components/ui/toaster
  * only draws what is here. What lasts (the connection, a read-only workspace, a draft that cannot be stored) is said by
- * the places that show that state (ProgressLine, WorkspaceNotice, the input's own line), not here.
+ * the places that show that state (OfflineMark, WorkspaceNotice, the input's own line), not here.
  *
  * - success: a change the screen does not show by itself (saved where nothing on screen moved, copied, undoable).
  * - error: it failed, or its result is not known (said as unknown: never as failed when it may have been written).

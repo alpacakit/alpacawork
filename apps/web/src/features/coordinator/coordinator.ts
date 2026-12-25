@@ -124,7 +124,7 @@ let readFailureSaid: 'failed' | 'asked' | null = null, askedByToast = false;
 /**
  * The one rule for what the failed read's toast says: it failed, nothing more is tried, and serve is in reach. Tried
  * again, it is loading again: asked from the toast, the toast says so in its place (a second press lands on it, not on
- * what is under it); otherwise it goes down meanwhile. Hidden in either, the event stays hidden until asked again. Out of reach, the connection's line says it (ProgressLine), and
+ * what is under it); otherwise it goes down meanwhile. Hidden in either, the event stays hidden until asked again. Out of reach, the bar's offline mark says it (OfflineMark), and
  * it is read again once back (onBackInReach). Said each time it comes to be so, not on every change meanwhile.
  */
 /**

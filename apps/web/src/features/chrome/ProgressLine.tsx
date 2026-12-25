@@ -8,28 +8,26 @@ import { notify } from "@/lib/notify";
 
 /**
  * The feed's state as one thin line at the very top of the screen, above the bar whether it is shown or hidden.
- * Opening a subscription (the page opening, a pull to refresh, a return to the page) flows along a faint track; out of
- * reach (`useOfflineShown`, never a subscription still opening) the line stands still in grey for as long as it
- * lasts, so the screen says it is not kept up to date wherever one looks, with or without anything read yet; going live
- * fills the line once and lets it go, as every wait the line shows ends. What each phase draws is `LOOK`, and nowhere
- * else.
+ * The line is only ever a wait under way: opening a subscription (the page opening, a pull to refresh, a return to the
+ * page) flows along a faint track, and going live fills the line once and lets it go. Out of reach (`useOfflineShown`,
+ * never a subscription still opening) draws no line, as one standing still reads as progress that stopped; the bar's
+ * offline mark says it for as long as it lasts, explains it and reconnects. What each phase draws is `LOOK`, and
+ * nowhere else.
  *
- * No words stay on screen for it: the bar's offline mark explains it and reconnects. The moment it goes out of reach a
- * toast says so once (an info, which goes by itself: the mark and the line say it meanwhile), and going live takes that
- * toast away. Retrying goes on meanwhile.
+ * The moment it goes out of reach a toast says so once (an info, which goes by itself: the mark says it meanwhile), and
+ * going live takes that toast away. Retrying goes on meanwhile.
  */
 type Phase = "idle" | "loading" | "offline" | "done" | "back";
-const LOOK: Record<Phase, "none" | "flow" | "still" | "fill"> = {
+const LOOK: Record<Phase, "none" | "flow" | "fill"> = {
   idle: "none",
   loading: "flow",
-  offline: "still",
+  offline: "none",
   // A wait over: `back` after being out of reach, `done` after a load (a place's read again included).
   done: "fill",
   back: "fill",
 };
 const LOOK_CLASS = {
   flow: "w-2/5 animate-progress-flow bg-[linear-gradient(90deg,transparent,currentColor_35%,currentColor_65%,transparent)] motion-reduce:w-full motion-reduce:bg-none motion-reduce:bg-progress-track",
-  still: "w-full bg-current",
   fill: "w-full origin-left animate-progress-fill bg-current",
 };
 /** The toast slot of the moment the screen went out of reach. */
@@ -108,12 +106,15 @@ export function ReadingLine({ reading, className }: { reading: boolean; classNam
   return <Line phase={phase} name="reading-line" onEnded={() => setPhase("idle")} className={className} />;
 }
 
-/** The line as `phase` draws it (LOOK), marked `data-<name>` with its phase; a fill ends by calling `onEnded`. */
+/**
+ * The line as `phase` draws it (LOOK), marked `data-<name>` with its phase; a fill ends by calling `onEnded`. Its ends
+ * fade out, so neither a window's rounded corner nor a panel's edge cuts it off.
+ */
 function Line({ phase, name, onEnded, className }: { phase: Phase; name: string; onEnded: () => void; className?: string }) {
   const look = LOOK[phase];
   if (look === "none") return null;
-  return <div aria-hidden="true" {...{ [`data-${name}`]: phase }} className={cn("pointer-events-none", className)}>
-    <div className={cn("overflow-hidden", phase === "offline" ? "h-1 text-muted" : "h-0.75 text-working", look === "flow" && "bg-progress-track")}
+  return <div aria-hidden="true" {...{ [`data-${name}`]: phase }} className={cn("pointer-events-none [mask-image:linear-gradient(90deg,transparent,black_12%,black_88%,transparent)]", className)}>
+    <div className={cn("h-0.5 overflow-hidden text-working", look === "flow" && "bg-progress-track")}
       onAnimationEnd={() => { if (look === "fill") onEnded(); }}>
       <div className={cn("h-full", LOOK_CLASS[look])} />
     </div>
