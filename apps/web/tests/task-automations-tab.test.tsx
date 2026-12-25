@@ -24,9 +24,11 @@ test("the tab lists every automation in view and their runs, or this task's alon
   ]));
   const at = (minute: number) => `2026-12-13T01:${String(minute).padStart(2, "0")}:00.000Z`;
   const own = [run(9, { automationId: "A1", at: at(9) }), run(2, { automationId: "A4", at: at(2), state: "failed" })];
-  seedAllRuns(data, "limit=50", [run(1, { automationId: "A2", at: at(30) }), ...own]);
-  seedAllRuns(data, "limit=50&taskTree=T1", own);
-  seedAllRuns(data, "taskTree=T1&perAutomation=1", own);
+  const all = [run(1, { automationId: "A2", at: at(30) }), ...own];
+  for (const read of ["limit=50", "perAutomation=3"]) {
+    seedAllRuns(data, read, all);
+    seedAllRuns(data, `${read}&taskTree=T1`, own);
+  }
   render(<TestWorkspace data={data}><TaskAutomationsTab task="T1" /></TestWorkspace>);
   const listed = (attribute: string) => [...document.querySelectorAll(`[${attribute}]`)].map(row => row.getAttribute(attribute));
   const filters = () => listed("data-automation-filter");

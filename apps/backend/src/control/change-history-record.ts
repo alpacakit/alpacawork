@@ -4,7 +4,7 @@ import { changeReasonInputSchema, changeReasonSchema, gitTargetKey, policyKey, t
 import type { AutomationEditApproval } from '@alpacawork/contract/automation-program';
 import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { commitTitle, pullRequestReference } from '../git-references.js';
-import { checkFieldsAt, type Scope, type CheckFields } from './check-catalog-state.js';
+import { checkFieldsReader, type Scope, type CheckFields } from './check-catalog-state.js';
 
 /** The actor text shared by change-history writers; the screen translates human/system and shows others as recorded. */
 export function normalizeHistoryActor(actor: unknown): string | null {
@@ -297,8 +297,9 @@ export function recordCheckHistory(db: DatabaseSync, input: {
       ...common, title: input.entry.slice(1), action: input.previousSeq === null ? 'created' : 'updated',
     });
   }
-  const after = checkFieldsAt(db, input.scope, input.entry, input.eventSeq);
-  const before = input.previousSeq === null ? null : checkFieldsAt(db, input.scope, input.entry, input.eventSeq - 1);
+  const fieldsAt = checkFieldsReader(db, [input.entry]);
+  const after = fieldsAt(input.entry, input.eventSeq);
+  const before = input.previousSeq === null ? null : fieldsAt(input.entry, input.eventSeq - 1);
   const title = after?.text ?? before?.text ?? input.entry;
   // Moving a check only changes its position in the catalog.
   const minor = input.eventKind === 'changed' && before !== null && after !== null &&

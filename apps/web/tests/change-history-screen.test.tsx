@@ -1,3 +1,4 @@
+import { changeCursor } from "@alpacawork/contract";
 import type { HistoryDetail, HistoryEntry, HistoryList, HistoryRestorePlan } from "@alpacawork/contract";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
@@ -344,7 +345,7 @@ describe("ChangeHistoryFace screen behavior", () => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (url.includes("/api/change-history/read")) { read.push(JSON.parse(String(init?.body))); return jsonResponse({}); }
       if (url.includes("/api/change-history?")) return jsonResponse({ entries, nextBefore: null });
-      return jsonResponse(detailsBySeq[105]);
+      return jsonResponse({ ...detailsBySeq[105], entry: { ...detailsBySeq[105]!.entry, unread: true } });
     });
     render(<TestWorkspace data={makeWorkspace()}><MountedFace /></TestWorkspace>);
     await waitFor(() => expect([...document.querySelectorAll("[data-change-line][data-unread]")].map((row) => row.getAttribute("data-change-line"))).toEqual(["105", "104", "103"]));
@@ -354,7 +355,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     fireEvent.click(document.querySelector("[data-detail-back]")!);
     fireEvent.click(document.querySelector("[data-change-read-all]")!);
     await waitFor(() => expect(read).toHaveLength(2));
-    expect(read[1]).toEqual({ list: {}, through: entries[0]!.at });
+    expect(read[1]).toEqual({ list: {}, through: changeCursor(entries[0]!) });
   });
 
   test("opens detail tabs while the search and the opened change stay behind them", async () => {

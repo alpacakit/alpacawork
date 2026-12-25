@@ -80,6 +80,8 @@ function compareCursor({ cursor, detail }: AnalysisCompareView) {
 
 export const agentProfilesKey = ['agent-profiles'] as const;
 export const changeHistoryKey = ['change-history'] as const;
+/** The files of opened changes: apart, as reading a change moves every list but no file. */
+export const changeFilesKey = ['change-files'] as const;
 /** The groups the change history is seen through. */
 export const changeGroupsKey = ['change-groups'] as const;
 export const agentProfilesFor = (root: string) => [...agentProfilesKey, root] as const;

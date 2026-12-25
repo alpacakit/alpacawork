@@ -186,7 +186,6 @@
       "secret": "秘密の情報を含むファイルのため、中身は表示も保存もしません"
     },
     "moreFiles_other": "ほか {{count}}ファイル",
-    "moreFilesUncounted": "ほか",
     "earlierTimes_other": "これより前に {{count}}回"
   },
   "diff": {
@@ -251,8 +250,6 @@
     "pulls_other": "PR {{count}}件",
     "commits_other": "コミット {{count}}件"
   },
-  "entryLine": "{{target}} を{{action}}",
-  "entryLineKindOnly": "{{target}}を{{action}}",
   "live": {
     "changing": "変更中",
     "files_other": "{{count}}ファイル"

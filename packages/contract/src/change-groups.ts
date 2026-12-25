@@ -38,5 +38,5 @@ export const changeGroupsSchema = z.object({ groups: z.array(changeGroupSchema) 
 
 /** The event of /api/events that says the change history has something new. */
 export const CHANGES_EVENT = 'changes';
-/** What it says changed: the entries, and so whatever is read from them, or what is kept of the groups. */
-export type ChangesEventData = 'entries' | 'groups';
+/** What it says changed: the entries, and so whatever is read from them; only which of them are read; or what is kept of the groups. */
+export type ChangesEventData = 'entries' | 'read' | 'groups';

@@ -198,7 +198,6 @@
     "moreFiles_one": "Mais {{count}} arquivo",
     "moreFiles_many": "Mais {{count}} arquivos",
     "moreFiles_other": "Mais {{count}} arquivos",
-    "moreFilesUncounted": "e mais",
     "earlierTimes_one": "{{count}} vez antes",
     "earlierTimes_many": "{{count}} vezes antes",
     "earlierTimes_other": "{{count}} vezes antes"
@@ -281,8 +280,6 @@
     "commits_many": "{{count}} commits",
     "commits_other": "{{count}} commits"
   },
-  "entryLine": "{{action}}: {{target}}",
-  "entryLineKindOnly": "{{action}}: {{target}}",
   "live": {
     "changing": "Alterando",
     "files_one": "{{count}} arquivo",

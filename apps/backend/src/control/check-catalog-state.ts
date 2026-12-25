@@ -111,20 +111,6 @@ function foldCatalogEvents(rows: Iterable<CatalogRow>, byScope: ReadonlyMap<stri
   return { folders, entries };
 }
 
-/** A registration keeps the same project for all of its events, including its first and restored events. */
-export function checkOwner(db: DatabaseSync, entry: string): Scope | undefined {
-  const row = db.prepare(`SELECT e.project_task_id,p.external_id,p.title FROM check_catalog_events e
-    LEFT JOIN tasks p ON p.id=e.project_task_id WHERE e.entry=? ORDER BY e.seq LIMIT 1`).get(entry);
-  if (!row) return undefined;
-  if (row.project_task_id === null) return globalScope;
-  if (row.external_id === null) return undefined;
-  return { uuid: String(row.project_task_id), id: String(row.external_id), name: String(row.title) };
-}
-
-function registrationAt(db: DatabaseSync, scope: Scope, entry: string, throughSeq: number): Entry | undefined {
-  return catalogState(db, [scope], entry, throughSeq).entries.get(entry);
-}
-
 /** Read each selected registration at its own boundary, using the catalog event named by the timeline as its owner. */
 export function checkSnapshotsAt(db: DatabaseSync, versions: readonly { entry: string; anchor: number; through: number | null }[])
   : Map<string, { scope: Scope; snapshot: CheckSnapshot }> {
@@ -158,12 +144,40 @@ export function checkSnapshotsAt(db: DatabaseSync, versions: readonly { entry: s
   return result;
 }
 
-/** A check's visible fields at an event boundary, including changes to any linked global definition. */
-export function checkFieldsAt(db: DatabaseSync, scope: Scope, entry: string, seq: number): CheckFields | null {
-  const state = registrationAt(db, scope, entry, seq);
-  if (!state) return null;
-  const global = state.link && registrationAt(db, globalScope, state.link.global, seq);
-  return registeredCheck(state, global, state.revision) ?? null;
+/**
+ * The visible fields of these checks at any event boundary, including changes to a linked global definition. However many
+ * checks and boundaries are asked for, their events are read once, and those of the global checks they follow once.
+ */
+export function checkFieldsReader(db: DatabaseSync, checks: Iterable<string>): (check: string, throughSeq: number) => CheckFields | null {
+  const read = db.prepare(`SELECT e.seq,e.project_task_id,e.entry,e.kind,e.definition,t.external_id,t.title FROM check_catalog_events e
+    LEFT JOIN tasks t ON t.id=e.project_task_id WHERE e.entry IN (SELECT value FROM json_each(?)) AND e.kind<>'folder' ORDER BY e.seq`);
+  const events = new Map<string, { seq: number; scope: Scope; event: CatalogEvent }[]>();
+  const load = (ids: string[]) => {
+    for (const id of ids) events.set(id, []);
+    for (const row of read.all(JSON.stringify(ids))) events.get(String(row.entry))!.push({
+      seq: Number(row.seq),
+      scope: row.project_task_id === null ? globalScope : { uuid: String(row.project_task_id), id: String(row.external_id), name: String(row.title) },
+      event: { kind: row.kind, detail: row.definition === null ? null : JSON.parse(String(row.definition)) } as CatalogEvent,
+    });
+  };
+  load([...new Set(checks)]);
+  const followed = [...events.values()].flat().flatMap(({ event }) =>
+    event.kind === 'followed' ? [event.detail.global] : event.kind === 'restored' && event.detail.link ? [event.detail.link.global] : []);
+  load([...new Set(followed)].filter(id => !events.has(id)));
+  const stateAt = (id: string, throughSeq: number): Entry | undefined => {
+    let entry: Entry | undefined;
+    for (const { seq, scope, event } of events.get(id)!) {
+      if (seq > throughSeq) break;
+      entry ??= { id, scope, revision: seq };
+      applyCatalogEvent(entry, seq, event);
+    }
+    return entry;
+  };
+  return (check, throughSeq) => {
+    const state = stateAt(check, throughSeq);
+    if (!state) return null;
+    return registeredCheck(state, state.link && stateAt(state.link.global, throughSeq), state.revision) ?? null;
+  };
 }
 
 export function visibleFolders(scopes: readonly Scope[], folders: ReturnType<typeof catalogState>['folders']) {

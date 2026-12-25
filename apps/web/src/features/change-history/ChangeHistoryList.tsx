@@ -1,5 +1,5 @@
 import type { HistoryEntry, HistoryRestoreInput } from "@alpacawork/contract";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
@@ -8,7 +8,7 @@ import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { DayWords } from "@/features/reader/DayHead";
 import { useNow } from "@/state/clock";
-import { type useChangeHistoryList } from "./data";
+import { useReadToEnd, type useChangeHistoryList } from "./data";
 import { formatDayHeading } from "./format";
 import { chunkLines, isChanging, isDayBoundaryTruncated, isUnread, type ChangeHistoryDayGroup, type HistoryLine } from "./grouping";
 import { LineRow } from "./LineRow";
@@ -70,10 +70,8 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   // Today and the one day a filter asks for are read to their end, as a line stands for all its task did that day.
   const last = dayGroups.at(-1);
   const readsOn = last !== undefined && (last.isToday || oneDay);
-  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = listQuery;
-  useEffect(() => {
-    if (readsOn && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
-  }, [readsOn, last?.entries.length, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = listQuery;
+  useReadToEnd(listQuery, readsOn);
 
   const requestRestore = useCallback((request: HistoryRestoreInput, anchor: HistoryEntry) => setRestore({ request, anchor }), []);
 

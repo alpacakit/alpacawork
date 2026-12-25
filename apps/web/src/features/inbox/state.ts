@@ -291,13 +291,13 @@ export function addInboxTab(taskId: string, kind: AddedTab, at?: Slot) {
 
 /** Opens the change history beside a task: on one change where `seq` names it, else on the list, narrowed to `kind` where it is given. */
 export function openInboxChanges(taskId: string, seq?: number, kind?: ChangeHistoryKind) {
-  updateTabPlace(CHANGES_TAB, seq !== undefined ? { seq } : { seq, kind, target: undefined, day: undefined, q: undefined });
+  updateTabPlace(taskId, CHANGES_TAB, seq !== undefined ? { seq } : { seq, kind, target: undefined, day: undefined, q: undefined });
   addInboxTab(taskId, "app-changes");
 }
 
 /** Opens a group of the change history beside a task, on one of its changes where `seq` names it. */
 export function openInboxGroup(taskId: string, group: number, seq?: number, at?: Slot) {
-  if (seq !== undefined) updateTabPlace(groupTabPlace(group), { seq, day: undefined });
+  if (seq !== undefined) updateTabPlace(taskId, groupTabPlace(group), { seq, day: undefined });
   const tab = itemTab({ kind: "app-group", group });
   // A task has one such tab: where it already stands, it moves to this group.
   const stands = !isNarrow() && useDeskTabs.getState().tasks[taskId]?.open.some(entry => entry.id === tab.id);

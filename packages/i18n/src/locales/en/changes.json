@@ -192,7 +192,6 @@
     },
     "moreFiles_one": "{{count}} more file",
     "moreFiles_other": "{{count}} more files",
-    "moreFilesUncounted": "and more",
     "earlierTimes_one": "{{count}} earlier time",
     "earlierTimes_other": "{{count}} earlier times"
   },
@@ -266,8 +265,6 @@
     "commits_one": "{{count}} commit",
     "commits_other": "{{count}} commits"
   },
-  "entryLine": "{{action}}: {{target}}",
-  "entryLineKindOnly": "{{action}}: {{target}}",
   "live": {
     "changing": "Changing",
     "files_one": "{{count}} file",

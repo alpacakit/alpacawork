@@ -75,7 +75,8 @@ function recordFiles(db: DatabaseSync, found: FoundFiles, day: (at: number) => s
 
   const latest = db.prepare('SELECT seq,at FROM change_history WHERE kind=? AND target_id=? ORDER BY at DESC,seq DESC LIMIT 1').get(found.kind, found.path);
   const same = latest && day(Number(latest.at)) === day(found.at);
-  const at = same ? Math.max(Number(latest.at), found.at) : found.at;
+  // Rewritten, the row stands later than before, so that whoever read it as it was has not read this.
+  const at = same ? Math.max(Number(latest.at) + 1, found.at) : found.at;
   const seq = same ? Number(latest.seq) : insertHistoryEntry(db, { at, kind: found.kind, targetId: found.path, project: null, title: found.title,
     action: 'updated', actor: found.writer?.actor ?? null, task: found.writer?.task ?? null });
   const save = db.prepare(`INSERT INTO change_files(seq,path,before_digest,after_digest) VALUES (?,?,?,?)

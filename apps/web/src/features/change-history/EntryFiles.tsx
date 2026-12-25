@@ -10,7 +10,7 @@ import { DiffBlock } from "@/features/reader/diff/DiffBlock";
 import { DiffLineCounts } from "@/features/reader/diff/DiffParts";
 import { buildFilesPatch } from "@/features/reader/diff/text-diff";
 import { useViewStore } from "@/state/view-store";
-import { useChangeFiles } from "./data";
+import { useChangeFiles, useReadWhileShown } from "./data";
 import { formatActor, formatEntryClock } from "./format";
 
 type ChangedFile = HistoryFiles["files"][number];
@@ -27,6 +27,8 @@ export function EntryFiles({ entry, group, times = false }: {
 }) {
   const { t } = useTranslation("changes");
   const query = useChangeFiles(entry.seq, group);
+  // Read again, the files can be newer than the entry says; until then they are older.
+  useReadWhileShown(query.data && !query.isFetching ? [entry] : undefined);
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
   if (query.isError && !query.data)
     return <ReadFailure what={t("detail.filesFailed")} error={query.error} retry={() => void query.refetch()} />;

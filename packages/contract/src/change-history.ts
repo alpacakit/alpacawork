@@ -40,6 +40,10 @@ const runNamesItsAutomation = (input: { madeBy?: string; madeByRun?: number }) =
   input.madeByRun === undefined || input.madeBy !== undefined;
 const RUN_WITHOUT_AUTOMATION = { path: ['madeByRun'], message: 'A run is named with its automation' };
 
+/** An entry's place in the timeline, `at:seq`: a row can move between two reads, so its place is named and not the row. */
+const changeCursorSchema = z.string().regex(/^\d+:\d+$/);
+export const changeCursor = ({ at, seq }: { at: number; seq: number }) => `${at}:${seq}`;
+
 export const historyListInputSchema = z.strictObject({
   project: projectIdSchema.optional(),
   ...historyScopeShape,
@@ -50,8 +54,8 @@ export const historyListInputSchema = z.strictObject({
   q: z.string().trim().max(200).optional(),
   from: z.number().int().optional(),
   to: z.number().int().optional(),
-  /** Where the page before this one ended: a row can move between two reads, so its place is named and not the row. */
-  before: z.string().regex(/^\d+:\d+$/).optional(),
+  /** Where the page before this one ended. */
+  before: changeCursorSchema.optional(),
   limit: z.number().int().min(1).max(100).default(50),
 }).refine(input => input.from === undefined || input.to === undefined || input.from < input.to,
   { path: ['to'], message: 'The end must follow the start' })
@@ -93,8 +97,8 @@ export const historyEntrySchema = z.object({
   minor: z.boolean(),
   /** The reader has yet to open it since it last changed. */
   unread: z.boolean(),
-  /** For a check: the folder it is in, and which of its fields changed. */
-  check: z.object({ path: z.string(), fields: z.array(historyValueLabelSchema) }).nullable(),
+  /** For a check or a folder of checks: the top folder it is in, and which of its fields changed. */
+  check: z.object({ folder: z.string().nullable(), fields: z.array(historyValueLabelSchema) }).nullable(),
   /** The work copy a commit, or what is not committed yet, was found in. */
   workCopy: z.string().nullable(),
   /** How many of its files the read is about; null where the row is not about files. */
@@ -116,7 +120,7 @@ export const historyListSchema = z.object({
  */
 export const historyReadInputSchema = z.union([
   z.strictObject({ entries: z.array(z.strictObject({ seq: sequence, at: z.number().int() })).min(1).max(500) }),
-  z.strictObject({ list: z.strictObject({ project: projectIdSchema.optional(), ...historyScopeShape, group: sequence.optional() }), through: z.number().int() }),
+  z.strictObject({ list: z.strictObject({ project: projectIdSchema.optional(), ...historyScopeShape, group: sequence.optional() }), through: changeCursorSchema }),
 ]);
 export type HistoryReadInput = z.infer<typeof historyReadInputSchema>;
 

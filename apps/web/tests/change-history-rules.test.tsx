@@ -239,7 +239,7 @@ describe("change history formatting, Git labels, code diffs, and restore effects
       const { text, tone } = lineEffect(t, line);
       return [lineKindName(t, line.entry), text, tone, historyEntryTitle(line.entry, t, new Map())];
     };
-    const check = (...fields: NonNullable<HistoryEntry["check"]>["fields"]) => ({ path: "画面/文字", fields });
+    const check = (...fields: NonNullable<HistoryEntry["check"]>["fields"]) => ({ folder: "画面", fields });
     expect(said({ check: check("pass") })).toEqual(["画面", "合格条件を変更", "changed", "文字が切れない"]);
     expect(said({ check: check("pass") }, { check: check("how") })[1], "a day's changes to one check").toBe("条件を変更");
     expect(said({ check: check("pass") }, { action: "created", check: check("text") }).slice(1, 3), "new that day").toEqual(["追加", "added"]);

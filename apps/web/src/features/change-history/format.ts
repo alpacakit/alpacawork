@@ -113,7 +113,7 @@ export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "ent
 /** The word beside a line's mark: the folder a check is in, else the kind of thing it is. */
 export function lineKindName(t: TFunction<"changes">, entry: Pick<HistoryEntry, "target" | "action" | "check">): string {
   if (entry.target.kind === "git") return t(gitForm(entry) === "pull" ? "line.pull" : "line.commit");
-  return entry.check?.path.split("/").find(Boolean) ?? t(entry.target.kind === "model-rule" ? "line.model" : `kind.${entry.target.kind}`);
+  return entry.check?.folder ?? t(entry.target.kind === "model-rule" ? "line.model" : `kind.${entry.target.kind}`);
 }
 
 export const reasonText = (t: TFunction<"changes">, { source, text }: { source: "user" | "system"; text: string }): string =>
@@ -124,14 +124,6 @@ export const groupName = (t: TFunction<"changes">, group: Pick<ChangeGroup, "nam
 /** What a group's tab and its Overview card are called. */
 export const groupTitle = (t: TFunction<"changes">, group: Pick<ChangeGroup, "name"> | undefined): string =>
   t("group.title", { name: groupName(t, group) });
-
-/** A change in one line without its title: what kind of thing was changed, by its ID where people know it by one, and how. */
-export function historyEntrySummary(entry: Pick<HistoryEntry, "target" | "action">, t: TFunction<"changes">): string {
-  const values = { action: actionLabel(t, entry.action), target: kindLabel(t, entry.target.kind) };
-  return /^[KAP]\d+$/.test(entry.target.id)
-    ? t("entryLine", { ...values, target: `${values.target} ${entry.target.id}` })
-    : t("entryLineKindOnly", values);
-}
 
 export function actionLabel(t: TFunction<"changes">, action: HistoryEntry["action"]): string {
   return t(`action.${action}`);

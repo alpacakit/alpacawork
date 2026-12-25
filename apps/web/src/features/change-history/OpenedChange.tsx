@@ -5,7 +5,7 @@ import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { formatLogTime } from "@/domain/time";
 import { useNow } from "@/state/clock";
 import { ChangeHistoryRowDetail, FollowedRowDetail } from "./ChangeHistoryRowDetail";
-import { useChangeHistoryDetails, useProjectNames, useReadWhileOpen } from "./data";
+import { useChangeHistoryDetails, useProjectNames } from "./data";
 import { historyEntryTitle } from "./format";
 import { followsFiles, historyLines, isChanging, relatedTaskEntries, type ChangeHistoryDayGroup, type HistoryLine } from "./grouping";
 import { EffectWords, KindMark } from "./LineRow";
@@ -57,7 +57,6 @@ function OpenedLine({ seq, line, entries, group, onOpen, ...actions }: {
   const { t, i18n } = useTranslation("changes");
   const projectNames = useProjectNames();
   const now = useNow();
-  useReadWhileOpen(line.entries);
   const entry = line.entries.find((each) => each.seq === seq) ?? line.entry;
   const git = entry.target.kind === "git", members = git ? line.refs : line.entries;
   const related = useMemo(() => relatedTaskEntries(entries, line), [entries, line]);

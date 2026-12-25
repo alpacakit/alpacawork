@@ -23,7 +23,7 @@ import { z } from "zod";
 import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
 import { useHeldHistoryMarks, useProjects, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
-import { api, changeGroupsKey, changeHistoryKey } from "@/data/resources";
+import { api, changeFilesKey, changeGroupsKey, changeHistoryKey } from "@/data/resources";
 import { useKeptUp } from "@/data/turns";
 import { isAgentView } from "@/lib/agent-view";
 import { dayFilterBounds } from "./place";
@@ -117,6 +117,14 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version
   return { ...query, entries };
 }
 
+/** Reads a list on to its end while `on`: a day's lines and counts stand for all that was done that day. */
+export function useReadToEnd({ data, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage }: ReturnType<typeof useChangeHistoryList>, on: boolean) {
+  const pages = data?.pages.length;
+  useEffect(() => {
+    if (on && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
+  }, [on, pages, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+}
+
 /** Whether something the filters show from before `to` is still unread. */
 export function useUnreadBefore(filters: ChangeHistoryQueryFilters, to: number): boolean {
   const root = useWorkspaceInfo((info) => info.root);
@@ -130,21 +138,24 @@ export function useUnreadBefore(filters: ChangeHistoryQueryFilters, to: number):
 }
 
 /** Marks changes as read. The server then tells every screen, which reads its lists again. */
-export function useReadChanges() {
+export function useReadChanges({ errorToast }: { errorToast?: false } = {}) {
   return useMutation({
-    // Nothing the reader asked for fails with it: what stays unread is marked the next time it is opened.
-    meta: { errorToast: false },
+    meta: errorToast === false ? { errorToast } : undefined,
     mutationFn: (input: HistoryReadInput) =>
       api.request("change-history/read", z.unknown(), undefined, input, crypto.randomUUID(), workspaceWriteBasis()),
   });
 }
 
-/** An opened change is read, and stays so as it changes under the reader's eyes. An agent looking at the screen reads nothing. */
-export function useReadWhileOpen(entries: readonly HistoryEntry[]) {
-  const { mutate } = useReadChanges();
+/**
+ * What stands open before the reader is read, and stays so as it changes under their eyes: the entries whose contents are
+ * drawn, each as it was drawn; undefined until they are. An agent looking at the screen reads nothing.
+ */
+export function useReadWhileShown(shown: readonly HistoryEntry[] | undefined) {
+  // Nothing the reader asked for fails with it: what stays unread is marked the next time it is opened.
+  const { mutate } = useReadChanges({ errorToast: false });
   const off = useWriteDisabled() || isAgentView();
   const visible = useSyncExternalStore(subscribeVisibility, () => !document.hidden);
-  const unread = JSON.stringify(entries.filter((entry) => entry.unread).slice(0, 500).map(({ seq, at }) => ({ seq, at })));
+  const unread = JSON.stringify((shown ?? []).filter((entry) => entry.unread).slice(0, 500).map(({ seq, at }) => ({ seq, at })));
   useEffect(() => {
     if (!off && visible && unread !== "[]") mutate({ entries: JSON.parse(unread) as { seq: number; at: number }[] });
   }, [off, visible, unread, mutate]);
@@ -203,7 +214,8 @@ export function useChangeHistoryDetails(seqs: readonly number[]) {
   return useQuery({
     queryKey: ["change-history-detail", root, seqs] as const,
     enabled: Boolean(root),
-    staleTime: 0,
+    // Whoever looked an entry up to place it hands it to the detail, which asks for the same.
+    staleTime: 1000,
     gcTime: 0,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) => Promise.all(seqs.map((seq) => api.request(`change-history/${seq}`, historyDetailSchema, signal))),
@@ -214,7 +226,7 @@ export function useChangeHistoryDetails(seqs: readonly number[]) {
 export function useChangeFiles(seq: number, group: number | undefined) {
   const root = useWorkspaceInfo((info) => info.root);
   return useQuery({
-    queryKey: [...changeHistoryKey, root, "files", seq, group ?? null] as const,
+    queryKey: [...changeFilesKey, root, seq, group ?? null] as const,
     enabled: Boolean(root),
     staleTime: 0,
     gcTime: 0,
@@ -338,6 +350,7 @@ export function useRestoreApply() {
     onSuccess: () => {
       for (const prefix of [
         ...changeHistoryKey,
+        ...changeFilesKey,
         "change-history-detail",
         "automations",
         "automation",

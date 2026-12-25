@@ -1,4 +1,4 @@
-import { GLOBAL_POLICY } from "@alpacawork/contract";
+import { GLOBAL_POLICY, changeCursor } from "@alpacawork/contract";
 import { useComposedRefs } from "radix-ui/internal";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -100,7 +100,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
   const readAll = !place.q && !place.day && entries.some((entry) => entry.unread) && <Button type="button" variant="quiet" size="note" data-change-read-all
     disabled={writeDisabled || reading} onClick={() => read({
       list: { project: taskTree ? undefined : projectId ?? undefined, taskTree, group: place.group, kind: place.kind, target: place.target },
-      through: Math.max(...entries.map((entry) => entry.at)),
+      through: changeCursor(entries[0]!),
     })}>{t("list.readAll")}</Button>;
   const wholeScreen = beside && <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace({ group: place.group, kind: place.kind }))} />;
   const isFiltered = Boolean(place.q || place.kind || place.target || place.day);

@@ -8,6 +8,7 @@ const useOnly = create<Record<string, boolean>>(() => ({}));
 export type AppWideContent = "changes" | "automations" | `group-${number}`;
 
 export const useOnlyThisTask = (content: AppWideContent) => useOnly((only) => !!only[content]);
+export const onlyThisTask = (content: AppWideContent) => !!useOnly.getState()[content];
 export const showOnlyThisTask = (content: AppWideContent, on: boolean) => useOnly.setState({ [content]: on });
 
 /** Narrows an app-wide content beside a task to what this task and the tasks below it did. */

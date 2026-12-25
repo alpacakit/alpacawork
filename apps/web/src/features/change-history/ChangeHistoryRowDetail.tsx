@@ -11,7 +11,7 @@ import { useProjects } from "@/data/queries";
 import { automationRunAddress, checkCatalogAddress, deliverableAddress } from "@/domain/viewer-target";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
-import { useChangeHistoryDetails, useProjectNames } from "./data";
+import { useChangeHistoryDetails, useProjectNames, useReadWhileShown } from "./data";
 import { ChangeTimes, EntryFiles } from "./EntryFiles";
 import { FieldDiffList } from "./FieldDiffList";
 import {
@@ -117,6 +117,7 @@ export function ChangeHistoryRowDetail({
   const whole = day?.on ?? false;
   const shown = whole ? [...members].reverse() : [entry];
   const detailQuery = useChangeHistoryDetails(shown.map(({ seq }) => seq));
+  useReadWhileShown(detailQuery.isPlaceholderData ? undefined : detailQuery.data?.map((each) => each.entry));
   const projects = useProjects();
   const projectNames = useProjectNames();
   const activeProject = useViewStore((state) => state.project);

@@ -15,7 +15,7 @@ import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { useNow } from "@/state/clock";
 import { FilterMenu, ResultFilter, TriggerFilter } from "./AutomationFilters";
 import { AutomationLine, RunLine } from "./BesideRows";
-import { useAutomationsBeside } from "./data";
+import { useAutomationsBeside, useCachedAutomationList, useRunsBeside } from "./data";
 import { describeAutomation, matchesAutomation, matchesResult } from "./filters";
 import { openAutomations } from "./open";
 import type { AutomationsPlace } from "./place";
@@ -31,7 +31,6 @@ const show = (patch: Partial<Place>) => usePlace.setState(patch);
 export function TaskAutomationsTab({ task }: { task: string }) {
   const { t } = useTranslation("automations");
   const only = useOnlyThisTask("automations"), { list } = usePlace();
-  const beside = useAutomationsBeside(task, only);
   const attach = useViewerScroll(useViewerReading());
   const area = useComposedRefs<HTMLDivElement>(attach, measureScrollGutter);
   const List = list === "runs" ? Runs : Automations;
@@ -45,24 +44,28 @@ export function TaskAutomationsTab({ task }: { task: string }) {
       </div>
     </PaneBar>
     <div key={`${only ? task : "all"} ${list}`} ref={area} data-sheet-scroll className="min-h-0 flex-1 overflow-auto py-2 pb-8 scroll-gutter">
-      <div className="mx-auto max-w-4xl">
-        {beside.automations && beside.runs ? <List task={task} only={only} automations={beside.automations} runs={beside.runs} />
-          : beside.error ? <ReadFailure what={t("list.failed")} error={beside.error} retry={beside.retry} /> : <PendingRegion pending shape="rows" />}
-      </div>
+      <div className="mx-auto max-w-4xl"><List task={task} only={only} /></div>
     </div>
   </div>;
 }
 
-type ListProps = { task: string; only: boolean } & { [K in "automations" | "runs"]: NonNullable<ReturnType<typeof useAutomationsBeside>[K]> };
+type ListProps = { task: string; only: boolean };
+/** Stands where a list goes until it is read. */
+function Unread({ error, retry }: { error: Error | null; retry: () => void }) {
+  const { t } = useTranslation("automations");
+  return error ? <ReadFailure what={t("list.failed")} error={error} retry={retry} /> : <PendingRegion pending shape="rows" />;
+}
 const FILTERS = "mb-2 flex flex-wrap items-center gap-2";
 
-function Automations({ task, only, automations }: ListProps) {
+function Automations({ task, only }: ListProps) {
   const { t } = useTranslation("automations");
   const { state, trigger } = usePlace();
-  const facts = useMemo(() => automations.map(item => describeAutomation(t, item)), [automations, t]);
+  const { automations, error, retry } = useAutomationsBeside(task, only);
+  const facts = useMemo(() => (automations ?? []).map(item => describeAutomation(t, item)), [automations, t]);
   const matching = (place: Pick<Place, "state" | "trigger">) => facts.filter(item =>
     (!place.state || item.automation.enabled === (place.state === "on")) && matchesAutomation(item, { tab: "list", trigger: place.trigger }, ""));
   const shown = matching({ state, trigger });
+  if (!automations) return <Unread error={error} retry={retry} />;
   if (!automations.length) return <Message tone="empty" size="region" title={t(only ? "taskTab.empty" : "empty.title")} />;
   return <>
     <div className={FILTERS}>
@@ -77,10 +80,12 @@ function Automations({ task, only, automations }: ListProps) {
   </>;
 }
 
-function Runs({ task, only, automations, runs }: ListProps) {
+function Runs({ task, only }: ListProps) {
   const { t } = useTranslation(["automations", "changes"]);
   const { result, period } = usePlace(), now = useNow();
-  const names = useMemo(() => new Map(automations.map(({ id, name }) => [id, name])), [automations]);
+  const { data: runs, error, refetch } = useRunsBeside(task, only), automations = useCachedAutomationList().data?.automations;
+  const names = useMemo(() => new Map(automations?.map(({ id, name }) => [id, name])), [automations]);
+  if (!runs) return <Unread error={error} retry={() => void refetch()} />;
   const inPeriod = (each: Period | undefined) => {
     const { from = -Infinity, to = Infinity } = dayFilterBounds(each, now);
     return runs.filter(run => Date.parse(run.at) >= from && Date.parse(run.at) < to);

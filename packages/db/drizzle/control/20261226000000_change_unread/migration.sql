@@ -11,7 +11,7 @@ END;
 --> statement-breakpoint
 -- A row that follows files is rewritten as they change: changed again, it is new again.
 CREATE TRIGGER change_unread_update AFTER UPDATE OF at ON change_history
-WHEN NEW.kind <> 'git' AND NEW.at <> OLD.at AND coalesce(NEW.actor, '') NOT IN ('human', 'coordinator')
+WHEN NEW.kind <> 'git' AND NEW.minor = 0 AND NEW.at <> OLD.at AND coalesce(NEW.actor, '') NOT IN ('human', 'coordinator')
 BEGIN
   INSERT OR IGNORE INTO change_unread(seq) VALUES (NEW.seq);
 END;

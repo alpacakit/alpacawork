@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test';
 import { ControlStore } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { PROBLEM_CODE } from '@alpacawork/core';
-import { historyRestoreApplySchema } from '@alpacawork/contract';
+import { changeCursor, historyRestoreApplySchema } from '@alpacawork/contract';
 import {
   applyChangeRestore, listChangeHistory, planChangeRestore, readChangeHistory, readChanges, summarizeChangeHistory,
 } from '@alpacawork/backend/test-dist/control/change-history.js';
@@ -165,11 +165,11 @@ test('a change is unread until it is read, unless the reader asked for it', asyn
   assert.equal(unread().length, 3, 'it changed after what was read');
   store.write(db => readChanges(db, { entries: [{ seq, at }] }, () => []));
   assert.deepEqual(unread().map(entry => entry.seq), [third, first]);
-  const readUpTo = (through: number) => store.write(db => readChanges(db, { list: { project: flow.project }, through }, () => []));
-  const [newest, oldest] = unread().map(entry => entry.at);
-  readUpTo(oldest! - 1);
-  assert.equal(unread().length, 2);
-  readUpTo(newest!);
+  const readUpTo = (place: { at: number; seq: number }) =>
+    store.write(db => readChanges(db, { list: { project: flow.project }, through: changeCursor(place) }, () => []));
+  readUpTo({ at: unread()[0]!.at, seq: third - 1 });
+  assert.deepEqual(unread().map(entry => entry.seq), [third], 'one that came at the same moment was not in the list read');
+  readUpTo(unread()[0]!);
   assert.deepEqual(unread(), []);
 });
 
@@ -232,7 +232,7 @@ test('check definitions keep their version chain across edits, undo, and restore
   const updated = list.entries[0]!;
   assert.equal(updated.action, 'updated');
   // A list says which parts of a check changed without their texts.
-  assert.deepEqual(updated.check, { path: 'Quality', fields: ['pass', 'how'] });
+  assert.deepEqual(updated.check, { folder: 'Quality', fields: ['pass', 'how'] });
   const detail = store.read(db => readChangeHistory(db, updated.seq, () => true));
   assert.equal(detail.entry.title, 'Mobile layout stays usable');
   const pass = detail.changes.find(change => change.label === 'pass');
