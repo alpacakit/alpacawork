@@ -36,12 +36,13 @@ const resizablePage = `<!doctype html>
 <button onclick="toggleDetails()">Toggle details</button>
 <article hidden><p>Details</p></article>
 <script>
-  // The last growth lands about when the frame takes the height of the first.
+  // One growth lands as the frame takes the first height, the next while the frame is being tried.
   const toggleDetails = () => {
     const article = document.querySelector("article");
     article.hidden = !article.hidden;
     article.style.height = "900px";
-    requestAnimationFrame(() => requestAnimationFrame(() => { article.style.height = "1300px"; }));
+    requestAnimationFrame(() => requestAnimationFrame(() => { article.style.height = "1000px"; }));
+    setTimeout(() => { article.style.height = "1300px"; }, 350);
   };
 </script>`;
 

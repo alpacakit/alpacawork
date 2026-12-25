@@ -183,24 +183,31 @@ const FRAME_SCRIPT = `<script>(()=>{try{localStorage}catch(e){const m=new Map();
   };
   const assign=(height)=>parent.postMessage({alpacaworkFrame:1,height:Math.ceil(height)},"*");
   // A page sized from the viewport moves whenever we resize the frame, and following it never ends.
-  // So movement soon after a resize is held until it stops. Then a small step shows whether the content
-  // moves with the frame; if not, its height is assigned once. Only a change of its own starts this over.
-  const responseMs=200,trialStep=40;
-  let width=innerWidth,viewport=innerHeight,resizedAt=-Infinity,content,moves=0,timer,attempt="none",trialContent;
+  // So movement soon after a resize is held until it stops, and each further resize is a trial, a small step first.
+  // Content that moved in a trial and returns with the frame follows the viewport, and the frame stays there.
+  // Content that does not return changed by itself.
+  const responseMs=200,firstStep=40;
+  let width=innerWidth,viewport=innerHeight,resizedAt=-Infinity,content,moves=0,timer,trial;
+  const resize=(height)=>{
+    assign(height);
+    // The frame may already be at its limit, and then no resize arrives.
+    timer=setTimeout(settle,responseMs);
+  };
   const settle=()=>{
     timer=undefined;
     const height=contentHeight(),gap=Math.ceil(height)-innerHeight;
+    if(trial?.reverted&&height!==trial.content)trial=undefined;
     if(gap===0){
-      attempt="none";
-    }else if(attempt==="none"){
-      attempt="trial";
-      trialContent=height;
-      assign(innerHeight+Math.max(-trialStep,Math.min(trialStep,gap)));
-      // The frame may already be at its limit, and then no resize arrives.
-      timer=setTimeout(settle,responseMs);
-    }else if(attempt==="trial"&&height===trialContent){
-      attempt="assigned";
-      assign(height);
+      trial=undefined;
+    }else if(!trial){
+      trial={viewport:innerHeight,content:height,full:false,reverted:false};
+      resize(innerHeight+Math.max(-firstStep,Math.min(firstStep,gap)));
+    }else if(height!==trial.content){
+      trial.reverted=true;
+      resize(trial.viewport);
+    }else if(!trial.full&&!trial.reverted){
+      trial={viewport:innerHeight,content:height,full:true,reverted:false};
+      resize(height);
     }
   };
   const measure=()=>{
@@ -221,7 +228,7 @@ const FRAME_SCRIPT = `<script>(()=>{try{localStorage}catch(e){const m=new Map();
     timer=clearTimeout(timer);
     // Content that keeps moving while the frame stands still is changing by itself.
     if(moves>2||performance.now()-resizedAt>responseMs){
-      attempt="none";
+      trial=undefined;
       if(moved&&Math.ceil(height)!==innerHeight)assign(height);
     }else timer=setTimeout(settle,responseMs);
   };
