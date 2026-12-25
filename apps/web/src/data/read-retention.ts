@@ -1,4 +1,4 @@
-import { later } from '@/lib/later';
+import { whenIdle } from '@/lib/later';
 import { readDataSize } from './read-json';
 export { readSize, readDataSize } from './read-json';
 import { readGroup, readTaskId, readUsedAt, READ_BUNDLE_AGE, READ_MAX_BYTES, READ_MAX_TASKS, readLifetime } from './read-model';
@@ -41,8 +41,6 @@ export function protectReadRefusals(client: QueryClient, predicate: (query: Quer
 const controllers = new WeakSet<QueryClient>();
 /** Sizing what is held serializes it, so a sweep waits for an idle moment rather than run inside what the person is doing. */
 const SWEEP_IDLE_LIMIT_MS = 1000;
-const whenIdle = (work: () => void) => typeof requestIdleCallback === 'function'
-  ? void requestIdleCallback(work, { timeout: SWEEP_IDLE_LIMIT_MS }) : later(work, { priority: 'background' });
 export function startReadRetention(client: QueryClient) {
   if (controllers.has(client)) return;
   controllers.add(client);
@@ -69,7 +67,7 @@ export function startReadRetention(client: QueryClient) {
   client.getQueryCache().subscribe(event => {
     if (running) return;
     if (event.type === 'observerRemoved' || event.type === 'removed' || event.type === 'updated' && ['success', 'error', 'setState'].includes(event.action.type)) {
-      if (!scheduled) { scheduled = true; whenIdle(() => { scheduled = false; sweep(); }); }
+      if (!scheduled) { scheduled = true; whenIdle(() => { scheduled = false; sweep(); }, SWEEP_IDLE_LIMIT_MS); }
     }
   });
 }

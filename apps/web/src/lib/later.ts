@@ -14,5 +14,13 @@ export function later(work: () => void, { priority = 'user-visible' as Priority,
   else if (orNow) work();
   else setTimeout(work, 0);
 }
+/**
+ * Work nobody waits for, kept out of what is being done now: at an idle moment, within `limit` ms. A browser without
+ * `requestIdleCallback` takes it as a background task.
+ */
+export function whenIdle(work: () => void, limit: number) {
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(() => work(), { timeout: limit });
+  else later(work, { priority: 'background' });
+}
 /** Once what was just committed has been painted: what it opened can then be measured, scrolled to and focused. */
 export const afterPaint = (then: () => void) => requestAnimationFrame(() => requestAnimationFrame(then));

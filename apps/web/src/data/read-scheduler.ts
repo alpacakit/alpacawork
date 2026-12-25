@@ -1,5 +1,6 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { create } from 'zustand';
+import { whenIdle } from '@/lib/later';
 import { userTurn } from '@alpacawork/contract';
 import { turnRecord, type TaskRowDTO } from '@alpacawork/contract/control';
 import { deliverableReference } from '@alpacawork/contract/report-media';
@@ -25,6 +26,8 @@ const FRAMES_WAIT_MS = 300;
 // Tasks read before anyone opens them (a new turn of the user's, the next card): how many at once, and how many wait.
 const AHEAD_READS_MAX = 2;
 const AHEAD_QUEUE_MAX = 8;
+// How long the next card's reads wait for an idle moment.
+const NEXT_IDLE_LIMIT_MS = 2000;
 
 /**
  * The opened Task its reader does not draw yet: the frames of its newest report are still on their way (drawn now,
@@ -241,11 +244,12 @@ export function startReadScheduler(client: QueryClient): () => void {
     },
     next(id) {
       const from = shown;
-      void Promise.resolve(from?.settled).then(() => {
+      // Not on the heels of that one's arrival either: taking the next one in would share the frames that draw it.
+      void Promise.resolve(from?.settled).then(() => whenIdle(() => {
         if (shown !== from) return;
         queue(id);
         readQueued();
-      });
+      }, NEXT_IDLE_LIMIT_MS));
     },
     opened(id, history) {
       const root = readIndex(client)?.root;
