@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { Problem, PROBLEM_CODE, tryLock, unlock, hasCode } from '@alpacawork/core';
 import { DatabaseSync } from 'node:sqlite';
 import { controlDatabasePath, controlWriterPath } from './control-files.js';
-import { reuseStatements } from './statements.js';
+import { hasUnfinishedCursor, reuseStatements } from './statements.js';
 const owners = new Map<string, { fd: number; references: number; lifetime: boolean }>();
 const serverWriters = new Map<string, DatabaseSync>();
 const activeServerWriters = new WeakSet<DatabaseSync>();
@@ -181,6 +181,51 @@ export function recordSequence(db: DatabaseSync): number {
 export function prepareControlConnection(db: DatabaseSync): DatabaseSync {
   // Enable recursive triggers so REPLACE statements inside product writes also emit DELETE rows into record_changes.
   db.exec('PRAGMA recursive_triggers=ON');
+  return db;
+}
+
+/** The connections one thread of a server has closed and keeps to lend again, apart by whether they can write. */
+type Lending = { readonly reading: DatabaseSync[]; readonly writing: DatabaseSync[] };
+const lendings = new Map<string, Lending>();
+
+/**
+ * From now until the returned release, closing a connection opened through `borrowControlConnection` keeps it for the
+ * next borrower, so the file is opened and checked once rather than for every read and write. The release closes the
+ * kept ones; one still lent then closes as usual. Only a process that owns the workspace for its lifetime keeps them.
+ */
+export function lendControlConnections(root: string): () => void {
+  const key = resolve(root);
+  if (lendings.has(key)) throw new Error('Control connections are already lent in this thread');
+  const lending: Lending = { reading: [], writing: [] };
+  lendings.set(key, lending);
+  return () => {
+    if (lendings.get(key) !== lending) return;
+    lendings.delete(key);
+    for (const db of [...lending.reading.splice(0), ...lending.writing.splice(0)]) db.close();
+  };
+}
+
+/**
+ * A kept connection that is still `current`, else a new one from `open`; without lending, always a new one. A borrower
+ * gives it back by closing it. One that comes back inside a transaction or with an unfinished cursor is closed instead,
+ * so no borrower starts at another's read point.
+ */
+export function borrowControlConnection(root: string, readOnly: boolean, current: (db: DatabaseSync) => boolean,
+  open: () => DatabaseSync): DatabaseSync {
+  const key = resolve(root), lending = lendings.get(key);
+  if (!lending) return open();
+  const kept = readOnly ? lending.reading : lending.writing;
+  for (let db = kept.pop(); db; db = kept.pop()) {
+    if (current(db)) return db;
+    db.close();
+  }
+  const db = open(), close = db.close.bind(db);
+  db.close = () => {
+    // As SQLite answers a second close: keeping it twice would lend it to two borrowers at once.
+    if (kept.includes(db)) throw new Error('database is not open');
+    if (lendings.get(key) === lending && !db.isTransaction && !hasUnfinishedCursor(db) && current(db)) kept.push(db);
+    else close();
+  };
   return db;
 }
 

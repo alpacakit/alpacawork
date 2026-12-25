@@ -26,6 +26,9 @@
 @property --scroll-gutter { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --scroll-hang { syntax: "*"; inherits: false; }
 @utility scroll-gutter {
+  /* The width a thin bar takes, once one has been measured: the part's own measurement then changes nothing, and what is
+     under it is not restyled. */
+  --scroll-gutter: var(--thin-gutter, 0px);
   --scroll-side: max(var(--scroll-room, var(--pane-inset, --spacing(4))), calc(var(--scroll-gutter) + var(--scroll-hang, var(--hang, 0px))));
   --scroll-end: calc(var(--scroll-side) - var(--scroll-gutter));
   scrollbar-gutter: stable;

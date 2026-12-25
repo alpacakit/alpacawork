@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { watchNearRows } from '@/features/reader/near-rows';
 import { onReadingMove } from '@/features/reader/reading-move';
 import { isDisclosureClosing, isDisclosureMoving, onFoldSettled } from '@/components/ui/disclosure';
 import { glideReading, reducedMotion } from '@/lib/motion';
@@ -337,15 +338,25 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     for (const [type, listener] of handEvents) view.addEventListener(type, listener, { capture: true, passive: true });
     area.addEventListener('scroll', scrolled, { passive: true });
     const sizes = sizeObserver(area, settle);
+    // The rows and blocks whose size is watched, kept by what each change puts in or takes out: the thread is long, and
+    // it changes with every word that comes in.
     const watched = new Set<Element>();
-    const watch = () => {
-      const next = new Set<Element>([area, body, ...body.querySelectorAll(rows), ...body.querySelectorAll(blocks)]);
-      for (const element of watched) if (!next.has(element)) { sizes.unobserve(element); watched.delete(element); }
-      for (const element of next) if (!watched.has(element)) { sizes.observe(element); watched.add(element); }
-    };
-    const changes = new MutationObserver(() => { watch(); settle(); });
+    const measured = `${rows}, ${blocks}`;
+    const watch = (element: Element) => { if (!watched.has(element)) { watched.add(element); sizes.observe(element); } };
+    const watchIn = (node: Element) => { if (node.matches(measured)) watch(node); node.querySelectorAll(measured).forEach(watch); };
+    // By what is watched, not by the selector: out of the thread, an element no longer matches what it matched in it.
+    const unwatch = (element: Element) => { if (watched.delete(element)) sizes.unobserve(element); };
+    const changes = new MutationObserver(records => {
+      for (const { removedNodes, addedNodes } of records) {
+        // A node moved within the thread is taken out and put back: it stays watched.
+        for (const node of removedNodes) if (node instanceof Element && !node.isConnected) { unwatch(node); node.querySelectorAll('*').forEach(unwatch); }
+        for (const node of addedNodes) if (node instanceof Element && node.isConnected) watchIn(node);
+      }
+      settle();
+    });
     changes.observe(body, { childList: true, subtree: true, characterData: true });
-    watch();
+    sizes.observe(area); sizes.observe(body);
+    watchIn(body);
     const controller: Position = { update, end, retain: () => {
       // A short thread already has blank space below it. Keep that space scrollable when history is inserted above;
       // otherwise the browser clamps the requested position before the old message can stay at its original height.
@@ -384,6 +395,9 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     } };
     owner.current = controller;
     positions.set(area, controller);
+    // Messages out of sight are skipped by the browser once drawn (reader.css); started here, where what they scroll in
+    // is known.
+    const near = watchNearRows(body, area);
     update();
     return () => {
       owner.current = null; placing = false;
@@ -394,6 +408,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       view.clearTimeout(later);
       area.style.overflowAnchor = oldAnchoring; area.removeAttribute('data-thread-away');
       stopFolds();
+      near?.stop();
       releaseRoom();
     };
   }, [body, host, active, surface, openingId, scope]);

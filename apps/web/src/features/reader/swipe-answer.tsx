@@ -4,7 +4,7 @@ import { hasNext, useReaderTurnHeld, useReaderCard, type ReaderAdmission } from 
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { duration, easing, reducedMotion, settle, settleTime } from "@/lib/motion";
 import { settleDeparture } from "./departure";
-import { behindPose, cardCover, OUT_OF_FOCUS, paperOf, putAway, takeNextCard, type NextCard } from "./next-card";
+import { cardCover, carryBehind, OUT_OF_FOCUS, paperOf, putAway, takeNextCard, type NextCard } from "./next-card";
 import { Stamp, stampDrawn, stampPlace } from "./stamp";
 import { cn } from "@/lib/utils";
 import type { Task } from '@/data/types';
@@ -131,7 +131,7 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
       set("[data-stamp-line]", { strokeDashoffset: String(look.line) });
       set("[data-stamp-words]", { opacity: String(look.seen * look.words) });
       if (veil) { veil.style.transform = carried(drawn); veil.style.opacity = String(look.veil); }
-      Object.assign(next?.sheet.style ?? {}, behindPose(Math.min(1, Math.abs(drawn) / cardWidth)));
+      if (next) carryBehind(next.sheet, Math.min(1, Math.abs(drawn) / cardWidth));
     };
     // The card is carried by the finger: let go, it goes on at once (departure.ts), its words shown with the finger.
     const carry = (on: boolean) => aside.toggleAttribute("data-carried", on);

@@ -87,10 +87,15 @@ export function useWorkspace() {
       )
         throw error;
       const delay = retryDelays[failures++] ?? 30000;
-      failed();
-      setConnection({
-        state: "reconnecting",
-        message: () => i18n.t("workspace.reconnecting", { count: delay / 1000 }),
+      // Said in a task of its own, which a page being left (a reload or a closed tab cuts its stream) never runs: the
+      // page about to be thrown away is not drawn again for it.
+      later(() => {
+        if (controller.signal.aborted) return;
+        failed();
+        setConnection({
+          state: "reconnecting",
+          message: () => i18n.t("workspace.reconnecting", { count: delay / 1000 }),
+        });
       });
       return delay;
     };

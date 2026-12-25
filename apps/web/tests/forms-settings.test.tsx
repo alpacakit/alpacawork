@@ -233,6 +233,20 @@ test("a relative command serve refuses is shown under that agent's command field
   expect(saveCalls(fetcher)).toHaveLength(1);
 });
 
+test("an agent value refused on a save from General, before the AI tab was ever shown, takes the eye to it there", async () => {
+  // A value the screen itself finds wrong, already in the file: saving anything refuses it.
+  const fetcher = serverFetch([], [{ ...serverSettings(), agentsText: "agents:\n  claude:\n    adapter: codex\n" }]);
+  useDialogStore.getState().open("settings", { tab: "general" });
+  render(<TestWorkspace data={serverWorkspace()}><SettingsDialog /><Toaster /></TestWorkspace>);
+  await waitFor(() => expect(queryClient.getQueryState(configKey)?.fetchStatus).toBe("idle"));
+  await waitFor(() => expect(document.getElementById("server-limits")).toBeTruthy());
+  fireEvent.change(parallel(), { target: { value: "3" } });
+  fireEvent.click(save());
+  await waitFor(() => expect(screen.getByRole("tab", { name: "AI", selected: true })).toBeTruthy());
+  await waitFor(() => expect(document.activeElement?.closest('[data-agent-name="claude"]')).toBeTruthy());
+  expect(saveCalls(fetcher)).toHaveLength(0);
+});
+
 test("a broken YAML read and a limit below its minimum block saving without dropping the source", async () => {
   const fetcher = serverFetch([answer(serverSettings())], [{ ...serverSettings(), agentsText: 'agents:\n  codex: *missing\n' }]);
   await openServer();

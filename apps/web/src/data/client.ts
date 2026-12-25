@@ -191,6 +191,11 @@ export function continuingMutationHeaders(basis: WriteBasis, opId: string, initi
   return writeHeaders(basis, opId, initial, () => readWriteIdentity(basis.root, opId));
 }
 export function createApi() {
+  // Reads asked for before anything waits for them (the page's start), by what they read: a path without its window. The
+  // first read of that with the same schema takes the answer, or drops it when it asks another window, so none is left
+  // over for a later read. `take` resolves to nothing when that read cannot use what was answered.
+  const asked = new Map<string, { path: string; schema: unknown; take: () => Promise<unknown> }>();
+  const readOf = (path: string) => path.split("&", 1)[0]!;
   async function responseFor(url: string, deadline: AbortSignal, signal?: AbortSignal, data?: unknown, opId?: string, basis?: WriteBasis, keepalive = false, execution?: Headers): Promise<Response> {
     if (data !== undefined && !execution) {
       if (!basis) throw new ApiError('Write basis is required', 'write_unavailable', 'later');
@@ -231,6 +236,15 @@ export function createApi() {
     deadlineMs?: number,
     execution?: Headers,
   ): Promise<z.output<S>> {
+    const early = data === undefined ? asked.get(readOf(path)) : undefined;
+    if (early?.schema === schema) {
+      asked.delete(readOf(path));
+      if (early.path === path) {
+        // One that failed or cannot be used counts for nothing: the read asks for itself and meets what there is then.
+        const own = () => request(path, schema, signal, undefined, undefined, undefined, false, deadlineMs);
+        return early.take().then(answer => answer === undefined ? own() : answer as z.output<S>, own);
+      }
+    }
     return withRequestActivity(async () => {
       const deadline = deadlineMs === undefined ? deadlineOf(data) : AbortSignal.timeout(deadlineMs);
       // Accept a deferred schema promise in flight alongside the HTTP request so fetch begins immediately
@@ -300,5 +314,11 @@ export function createApi() {
     const headers = new Headers({ [RESTORE_HEADER]: restoreId, 'Content-Type': 'application/json' });
     return request(path, schema, signal, data, undefined, undefined, false, deadlineMs, headers);
   }
-  return { request, requestText, requestBytes, readWithin, runWithin };
+  /** Sends a read now for the one that will want it. `usable` is asked when that one takes the answer. */
+  function askAhead<S extends z.ZodType>(path: string, schema: S, usable: (answer: z.output<S>) => boolean) {
+    const answer = request(path, schema);
+    answer.catch(() => undefined);
+    asked.set(readOf(path), { path, schema, take: () => answer.then(value => usable(value) ? value : undefined) });
+  }
+  return { request, requestText, requestBytes, readWithin, runWithin, askAhead };
 }

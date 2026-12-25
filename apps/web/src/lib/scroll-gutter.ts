@@ -7,18 +7,25 @@ import { sizeObserver } from "@/lib/surface";
  * no width to measure yet.
  *
  * Every thin bar is as wide, so a thin one's width also goes on the page (`--thin-gutter`): what stands outside a
- * scroller but on the line its rows end on (a head, the composer) takes it from there.
+ * scroller but on the line its rows end on (a head, the composer) takes it from there, and a `scroll-gutter` part starts
+ * from it (styles/layout.css). Writing the width a part already has restyles nothing under it; a new one restyles all of
+ * it, so everything is read before anything is written.
+ *
+ * A part laid out at the time without room for a bar (one that pads itself instead) says nothing, to itself or to the
+ * page: its 0px would restyle the whole page, and the next part's measurement would restyle it back.
  */
 export function measureScrollGutter(box: HTMLElement | null): (() => void) | undefined {
   if (!box) return;
   const write = () => {
     if (!box.offsetWidth) return;
+    const style = getComputedStyle(box);
+    // Compared with `auto`, so that a browser without the property measures every part.
+    if (style.scrollbarGutter === "auto") { box.style.removeProperty("--scroll-gutter"); return; }
     const width = `${box.offsetWidth - box.clientWidth}px`;
+    const thin = style.scrollbarWidth === "thin";
     box.style.setProperty("--scroll-gutter", width);
     const page = box.ownerDocument.documentElement.style;
-    if (getComputedStyle(box).scrollbarWidth === "thin" && page.getPropertyValue("--thin-gutter") !== width) {
-      page.setProperty("--thin-gutter", width);
-    }
+    if (thin && page.getPropertyValue("--thin-gutter") !== width) page.setProperty("--thin-gutter", width);
   };
   write();
   const sizes = sizeObserver(box, write);

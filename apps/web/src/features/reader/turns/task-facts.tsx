@@ -8,8 +8,8 @@ import { FeedWords, Today } from "../feed-context";
 
 /**
  * The versions the Task's figures are read for on the Stats page: what the History held
- * says while it is current, with no read of History from the Stats page. Otherwise the version History must come from: they
- * are read again whenever any record of the Task moves. Undefined: History says the Task has none.
+ * says while it is current or being kept current, with no read of History from the Stats page. Otherwise the version History
+ * must come from: they are read again whenever any record of the Task moves. Undefined: History says the Task has none.
  */
 export function useTaskMarks(taskId: string) {
   const root = useWorkspaceInfo(info => info.root);

@@ -1,7 +1,7 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { readExecution, readPageFailed, requestOlder } from './read-demand';
 import { isPositionedHistory, type HistoryData } from './history-window';
-import { getReadProof, listedRun, readQuery, readIndex, serverReadFacts, isWrittenRead, readerPresentation, taskReadState, type TaskRead, meetsRequiredVersion, subscribeReads } from './read-model';
+import { getReadProof, listedRun, readQuery, readIndex, serverReadFacts, isWrittenRead, readerPresentation, taskReadState, type TaskRead, meetsRequiredVersion, subscribeReads, readOnce } from './read-model';
 import { fetchAcceptedResource, ensureReadAnchor, readerTaskRow, readState, recoverReads } from './resources';
 import type { ReadAssessment } from './read-model';
 import { sendDirectIntent } from "./direct-write";
@@ -185,7 +185,8 @@ export function useReferenceRow(id: string) {
   const current = useTask(id);
   const { row, view, failure } = useCacheSnapshot(() => ({
     row: readerTask(client, root, id) ?? current,
-    view: taskReadState(client, root, id, false).view,
+    // Many parts name the same task: they share one evaluation of its view.
+    view: readOnce(client, `reference-view:${root}:${id}`, () => taskReadState(client, root, id).view),
     failure: readQuery(client, ['task', root, id])?.state.error ?? null,
   }), (a, b) => a.row === b.row && a.view === b.view && a.failure === b.failure, [root, id, current]);
   // Page rows keep only a state mark and one report. The qualified document retains the owner's latest report too;
@@ -692,15 +693,17 @@ export function useReadError(key: QueryKey): unknown {
 }
 /**
  * What the History held for a Task says of its figures on its newest page: the versions they are read
- * again for (`held`: such a page is held and current). Only what is held: it starts no read of History. `history`:
- * the version History must come from to be current, which moves with every record of the Task, held or not.
+ * again for (`held`: such a page is held, and is current or its own reader is keeping it so, in which case it stands
+ * until the newer one arrives). Only what is held: it starts no read of History. `history`: the version History must
+ * come from to be current, which moves with every record of the Task, held or not.
  */
 export function useHeldHistoryMarks(root: string, id: string) {
   const client = useQueryClient();
   return useCacheSnapshot(() => {
-    const key = resources.history(root, id).queryKey, index = readIndex(client);
-    const heldData = readQuery(client, key)?.state.data as { pages?: { figures?: { self: string; subtree: string } }[] } | undefined;
-    const data = readState(client, key).assessment.state === "current" ? heldData : undefined;
+    const key = resources.history(root, id).queryKey, index = readIndex(client), query = readQuery(client, key);
+    const heldData = query?.state.data as { pages?: { figures?: { self: string; subtree: string } }[] } | undefined;
+    const followed = !!query?.isActive() && query.state.status !== "error";
+    const data = followed || readState(client, key).assessment.state === "current" ? heldData : undefined;
     const first = data?.pages?.[0];
     const lastFigures = heldData?.pages?.[0]?.figures;
     const hasChildren = lastFigures ? lastFigures.self !== lastFigures.subtree : undefined;

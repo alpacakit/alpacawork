@@ -11,7 +11,8 @@ import { SERVED, setConversationState, snapshotJson } from "./conversation-fixtu
 import { coordinatorMessageDigest } from "@alpacawork/contract/coordinator";
 import { deliveryOutcome, isolateConflicts, freeze, outgoingKey } from "../src/features/coordinator/editor/outbox";
 import { useDraftStore, draftKey } from "../src/features/forms/draft-store";
-import { focusManager } from "@tanstack/react-query";
+import { focusManager, QueryClient } from "@tanstack/react-query";
+import { coordinatorHistory, readOlderTurns } from "../src/data/coordinator-history";
 
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 1, 6, minute)).toISOString();
 const answered = (id: string, minute: number): CoordinatorTurn => ({ id, at: at(minute), ask: `ask ${id}`, attachments: [], status: "succeeded",
@@ -39,7 +40,7 @@ class Sight {
 const seeHead = async () => {
   await waitFor(() => expect(watching.size).toBeGreaterThan(0));
   act(() => { for (const watch of [...watching])
-    watch.report([{ isIntersecting: true, target: watch.target } as unknown as IntersectionObserverEntry], watch.self as IntersectionObserver); });
+    watch.report([{ isIntersecting: true, target: watch.target, boundingClientRect: watch.target.getBoundingClientRect() } as unknown as IntersectionObserverEntry], watch.self as IntersectionObserver); });
 };
 
 beforeAll(() => startI18n());
@@ -348,6 +349,24 @@ test("the history opened leaves its entrance; the conversation opened again fold
   fireEvent.click(thread().querySelector("[data-earlier] button")!);
   await waitFor(() => expect(earlierShown()).toBe(50));
   expect(history.pages()).toEqual(["t120", "t70", "t120"]);
+});
+
+test("reading further back, or checking the files again, leaves each turn that says the same as the object held", async () => {
+  const history = longHistory(200);
+  history.turns[180] = { ...history.turns[180]!, attachments: ["a.png"] };
+  vi.stubGlobal("fetch", history.fetcher);
+  const client = new QueryClient(), options = coordinatorHistory(client, "/fixture", "conversation-1", "t200", 300);
+  const held = () => client.getQueryData(options.queryKey)!;
+  await client.fetchQuery(options);
+  await readOlderTurns(client, "/fixture", "conversation-1");
+  const before = held().turns;
+  await readOlderTurns(client, "/fixture", "conversation-1");
+  const read = held();
+  expect(read.turns).toHaveLength(150);
+  expect(before.filter((turn, at) => read.turns[at + 50] === turn)).toHaveLength(100);
+  await client.refetchQueries({ queryKey: options.queryKey });
+  expect(history.pages()).toHaveLength(4);
+  expect(held()).toBe(read);
 });
 
 test("a message coming in keeps the one it pushed out of the snapshot on screen, with its reset line, while the history is read again", async () => {

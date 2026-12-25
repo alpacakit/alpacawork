@@ -69,7 +69,7 @@ function scoped(fragment: string, project: string | undefined, taskIds?: readonl
     [...parameters, JSON.stringify(taskIds)]];
 }
 /** The SQL form of `runNumber`: the row number of a column holding a Run ID. */
-const runNumberSql = (column: string) => `CAST(substr(${column},2) AS INTEGER)`;
+export const runNumberSql = (column: string) => `CAST(substr(${column},2) AS INTEGER)`;
 
 /**
  * `runId` is the latest trial of this Request; it is never written. `waitCycleId` is the wait
@@ -460,7 +460,7 @@ function decisionRecords(db: DatabaseSync): RuntimeRunRecord[] {
         JOIN runs p ON p.id = ${runNumberSql('c.resumes_id')}
       UNION SELECT next.id FROM runs c JOIN selected s ON c.id=s.id
         JOIN runs next ON next.id=${runNumberSql("json_extract(c.record,'$.supersededBy')")}
-    ) SELECT r.id, r.record FROM runs r JOIN selected s ON r.id = s.id ORDER BY r.id
+    ) SELECT r.id, r.record FROM selected s CROSS JOIN runs r ON r.id = s.id ORDER BY r.id
   `).all().map(parseRuntimeRow));
 }
 

@@ -3,13 +3,14 @@ import { agentLimitsResponseSchema } from "@alpacawork/contract/agent-limits";
 import { analysisCodecsModule } from "@/features/analysis/codecs-lazy";
 import { AGENT_CHECK_READ_MS, DESKTOP_PUSH_HEADER, foldersSchema, hostEpisodeMinutesSchema, hostStatusSchema, noticeStateResponseSchema, personalSettingsResponseSchema, applyIndexRunPatch, placeHomeRows, pushDevicesSchema, pushKeySchema, serverInspectionSchema, serverSettingsSchema } from "@alpacawork/contract";
 import { desktopShell } from "@/lib/desktop-shell";
-import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskProjectedFilesSchema, taskShelvedDetailSchema, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
+import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskProjectedFilesSchema, taskHistoryWindowSchema, taskShelvedDetailSchema, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { CancelledError, QueryObserver, infiniteQueryOptions, keepPreviousData, queryOptions, type QueryClient, type QueryKey, type Query as QueryRecord } from "@tanstack/react-query";
 import { ApiError, createApi, retryOf } from "./client";
 import { readCoordinator, type CoordinatorSnapshot } from './coordinator';
-import { historyResource, missingHistoryRange, trimClosedHistory } from './history-resource';
+import { historyPath, historyResource, missingHistoryRange, trimClosedHistory } from './history-resource';
+import { freshHistoryRequest } from './history-window';
 import { pendingReadPage, readDemandPending, readDemandReady, readExecution, readHasLaterDemand, readPageFailed, readRecoveryPending, requestRead, requestReadRecovery } from './read-demand';
-import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, ensureReadCodecs, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, requiredVersion, responseSource, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
+import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, ensureReadCodecs, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, meetsRequiredVersion, minimumTaskVersion, observeReadProofs, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readOnce, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, requiredVersion, responseSource, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
 
 import { decodeText } from "@/domain/text-bytes";
 import { isWorking } from "@/domain/working";
@@ -66,6 +67,9 @@ const analysisInfinite = <T,>(root: string, name: AnalysisViewName, query: strin
 
 export const agentProfilesKey = ['agent-profiles'] as const;
 export const agentProfilesFor = (root: string) => [...agentProfilesKey, root] as const;
+
+const viewPath = (id: string) => `task/view?task=${encodeURIComponent(id)}`;
+const filesPath = (id: string) => `task/files?task=${encodeURIComponent(id)}`;
 
 export const resources = {
   projectShelf: (root: string) => queryOptions({
@@ -285,13 +289,13 @@ export const resources = {
    */
   taskView: (root: string, id: string) => queryOptions({
     queryKey: ["task", root, id] as const,
-    queryFn: ({ client, queryKey, signal }) => readResource<TaskRead>(client, queryKey, () => api.request(`task/view?task=${encodeURIComponent(id)}`, readViewSchema, signal)),
+    queryFn: ({ client, queryKey, signal }) => readResource<TaskRead>(client, queryKey, () => api.request(viewPath(id), readViewSchema, signal)),
     staleTime: Infinity,
   }),
   /** An opened task's folder's files: read apart from its view, as only what shows files reads them. */
   taskFiles: (root: string, id: string) => queryOptions({
     queryKey: ["task-files", root, id] as const,
-    queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, () => api.request(`task/files?task=${encodeURIComponent(id)}`, taskProjectedFilesSchema, signal)),
+    queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, () => api.request(filesPath(id), taskProjectedFilesSchema, signal)),
     staleTime: Infinity,
   }),
   history: historyResource(api, readResource),
@@ -480,7 +484,9 @@ export function assessRead(client: QueryClient, query: Query) {
 }
 const writtenRows = new WeakMap<object, TaskRowDTO>();
 /** Reader-only row; never enters serverReadFacts, counts, people or the current index. */
-export function readerTaskRow(client: QueryClient, root: string, id: string) {
+export const readerTaskRow = (client: QueryClient, root: string, id: string) =>
+  readOnce(client, `reader-row:${root}:${id}`, () => makeReaderTaskRow(client, root, id));
+function makeReaderTaskRow(client: QueryClient, root: string, id: string) {
   const index = readIndex(client), query = readQuery(client, ['task', root, id]);
   if (query && readRefused(query)) return;
   const { view } = taskReadState(client, root, id);
@@ -558,7 +564,9 @@ export async function readResource<T>(client: QueryClient, key: QueryKey, fetch:
   const ticket = query && readGetTicket(query);
   const codecs = ensureReadCodecs([key]);
   let value: T;
-  try { value = await fetch(); } catch (cause) {
+  try {
+    value = await fetch();
+  } catch (cause) {
     const shelving = shelvedReadDetail(cause);
     const error = cause instanceof ApiError && cause.reason?.kind === 'task_archived'
       && (!shelving || key[0] === 'task' && shelving.task.id !== key[2])
@@ -839,6 +847,23 @@ export function discardReadResources(client: QueryClient) {
   emitReadEvent(client, { kind: 'clear' });
   client.clear();
 }
+/**
+ * A page opened on a task asks for it beside the first list delivery, not after it: the reads whose answers name the
+ * projection they were made from (view, files, newest History). The first read of each takes its answer, unless the
+ * list it reads under cannot use it: the server was restarted or replaced in between (another generation), or the list
+ * requires a later projection.
+ */
+export function askForOpenedTask(client: QueryClient, id: string) {
+  const ask = <S extends z.ZodType<{ generation: string; sourcePv: number }>>(kind: 'task' | 'task-files' | 'task-history', path: string, schema: S) =>
+    api.askAhead(path, schema, answer => {
+      const index = readIndex(client);
+      return !index || answer.generation === index.generation && meetsRequiredVersion(index, [kind, index.root, id], answer.sourcePv) !== false;
+    });
+  ask('task', viewPath(id), readViewSchema);
+  ask('task-files', filesPath(id), taskProjectedFilesSchema);
+  ask('task-history', historyPath(id, freshHistoryRequest(undefined, undefined)), taskHistoryWindowSchema);
+}
+
 /** Schema-checked shelving facts from the same task/view refusal. */
 export function shelvedReadDetail(error: unknown) {
   if (!(error instanceof ApiError) || error.reason?.kind !== 'task_archived') return;

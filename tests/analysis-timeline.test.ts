@@ -10,7 +10,7 @@ import { evidenceDigest, shellDirectory } from '@alpacawork/backend/test-dist/ru
 import { DEFAULT_THRESHOLDS, findFindings, thresholdsOf } from '@alpacawork/backend/test-dist/analysis/findings.js';
 import { taskReasons } from '@alpacawork/backend/test-dist/control/action-reasons.js';
 import { record } from './runs-fixtures.ts';
-import { changeEvents, scopeChangeEvents } from '@alpacawork/backend/test-dist/analysis/changes.js';
+import { changeEvents, scopeChanges, type ChangeRun, type ScopeChanges } from '@alpacawork/backend/test-dist/analysis/changes.js';
 
 const MIN = 60_000;
 const epoch = Date.parse('2026-03-08T00:00:00Z');
@@ -286,6 +286,14 @@ test('rework includes an instruction given in place of answering a question aski
   assert.equal(found!.durationMs, Date.parse(again.at) - found!.at);
 });
 
+/** A reading run to its end, without giving the loop back. */
+function read<R extends ChangeRun>(runs: readonly R[], last?: ScopeChanges<R>): ScopeChanges<R> {
+  const work = scopeChanges(runs, last);
+  let step = work.next();
+  while (!step.done) step = work.next();
+  return step.value;
+}
+
 test('scope-wide changes compare an agent\'s conditions across its seats and leave a seat\'s launch choices to its task', () => {
   const conditions = (skills: Record<string, string>, version = '1.0.0'): RunConditions => ({ v: 1, observedAt: stamp(0), version, release: null,
     source: null, cwd: { path: '/work', commit: null }, instructions: [],
@@ -296,10 +304,28 @@ test('scope-wide changes compare an agent\'s conditions across its seats and lea
     run('R3', { started: at(20), placement: 'member', model: 'sonnet', conditions: conditions({ review: '2222222222222222' }, '1.1.0') }),
     run('R4', { started: at(30), placement: 'owner', model: 'sonnet', conditions: conditions({ review: '2222222222222222' }, '1.1.0') }),
   ];
-  const events = scopeChangeEvents(runs);
+  const events = read(runs).events;
   assert.deepEqual(events.map(event => [event.run.id, event.changes.map(change => [change.what, change.name, change.to])]), [
     ['R3', [['version', null, '1.1.0'], ['skill', 'personal:plan', null], ['skill', 'personal:review', '2222222222222222']]],
   ]);
+});
+
+test('scope-wide changes read on from the last reading are those read from nothing', () => {
+  const under = (n: number, skill = String(Math.floor(n / 70))): RunConditions => ({ v: 1, observedAt: stamp(0), version: `1.${Math.floor(n / 400)}.0`,
+    release: null, source: null, cwd: { path: '/work', commit: null }, instructions: [],
+    skills: [{ scope: 'personal', folder: '/home/skills', items: [{ name: 'review', digest: skill }] }] });
+  const made = (n: number) => run(`R${n + 1}`, { started: at(n), agent: n % 3 ? 'claude' : 'codex', conditions: under(n) });
+  const runs = Array.from({ length: 2500 }, (_, n) => made(n));
+  const last = read(runs);
+  const changed = (index: number) => runs.map((each, n) => n === index ? { ...each, conditions: under(n, 'other') } : each);
+  for (const [what, next] of Object.entries({
+    'one more Run': [...runs, made(2500)],
+    'a Run changed in the middle': changed(1500),
+    'a Run gone near the start': runs.filter((_, n) => n !== 70),
+    'another changed after the same mark': changed(1600),
+    'every Run made again alike': runs.map(each => ({ ...each })),
+  })) assert.deepEqual(read(next, last).events, read(next).events, what);
+  assert.deepEqual(read(runs, last).events, last.events);
 });
 
 test('an item added to a recorded set is a change, as a removal is; the first conditions recorded are not', () => {

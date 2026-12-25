@@ -29,7 +29,7 @@ import { serverZone } from './calendar.js';
 import type { Activity } from './presence.js';
 import { Kept, type Slices } from './slices.js';
 import { inDays } from './calendar.js';
-import { scopeChangeEvents, type ChangeRun } from './changes.js';
+import { scopeChanges, type ChangeRun, type ScopeChanges } from './changes.js';
 import type { FactLaunch } from './facts.js';
 import { allRules, findFindings, STEP_RULES, thresholdsOf } from './findings.js';
 import { breakdown, iso, isOpen, lanes, marks, segments, situationAt, spans, timedSteps, waited, wholePeriod,
@@ -374,7 +374,7 @@ export async function readAt(root: string, input: AnalysisAtInput): Promise<Anal
 }
 
 type DatedRun = ChangeRun & { day: string };
-type ChangesMade = { runs: DatedRun[]; events: ReturnType<typeof scopeChangeEvents<DatedRun>> };
+type ChangesMade = { runs: DatedRun[]; events: ScopeChanges<DatedRun>['events'] };
 /**
  * Each launch as the changes read it, kept while the facts keep the same launch (a Run's launch is made again when its
  * record changes) and it falls on the same day. A Run still running without conditions is read again.
@@ -383,12 +383,12 @@ const dated = new WeakMap<FactLaunch, DatedRun>();
 /**
  * The change events of one scope's launches, made once per reading of the facts (the launches given are kept with
  * those facts, `ScopedAnalysis.datedLaunches`): later pages and other periods of the same facts read them again. A
- * new reading whose launches are all the ones the last reading of the scope made the events from (the facts moved
- * elsewhere: a task's history, a value) takes those events as they are. The events come from the launches alone, so
- * the scope they are kept under only decides how often they are found again, never which events are given.
+ * new reading goes on from the last reading of the scope, so it compares only from where the launches differ (none,
+ * when the facts moved elsewhere: a task's history, a value). The events come from the launches alone, so the scope
+ * the last reading is kept under only decides how much is compared again, never which events are given.
  */
 const made = new WeakMap<object, Promise<ChangesMade>>();
-const lastMade = new Kept<string, ChangesMade>(8);
+const lastMade = new Kept<string, ScopeChanges<DatedRun>>(8);
 async function makeChanges(root: string, scope: string, launches: readonly { day: string; run: FactLaunch }[], slices: Slices): Promise<ChangesMade> {
   const runs: DatedRun[] = [];
   for (const { day, run } of launches) {
@@ -400,11 +400,9 @@ async function makeChanges(root: string, scope: string, launches: readonly { day
     runs.push(each);
     if (slices.due) await slices.pause();
   }
-  const last = lastMade.get(scope);
-  const result = last && last.runs.length === runs.length && last.runs.every((run, at) => run === runs[at]) ? last
-    : { runs, events: scopeChangeEvents(runs) };
-  lastMade.set(scope, result);
-  return result;
+  const found = await slices.finish(scopeChanges(runs, lastMade.get(scope)));
+  lastMade.set(scope, found);
+  return { runs, events: found.events };
 }
 
 const CHANGES = 100;
