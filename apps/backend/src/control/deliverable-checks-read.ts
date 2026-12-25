@@ -53,6 +53,7 @@ export type DeliverableCheckItemGroup = {
   task: string;
   item: string;
   text: string;
+  path: string | null;
   verdicts: DeliverableCheckVerdict[];
 };
 
@@ -185,14 +186,15 @@ export function readDeliverableChecks(store: ControlStore, caller: Caller, id: n
       const itemKey = `${task}:C${itemNum}`;
       let group = groups.get(itemKey);
       if (!group) {
-        let text = `C${itemNum}`;
+        let text = `C${itemNum}`, path: string | null = null;
         if (typeof row.added_detail === 'string') {
           try {
-            const parsed = JSON.parse(row.added_detail) as { text?: string };
+            const parsed = JSON.parse(row.added_detail) as { text?: string; path?: string | null };
             if (typeof parsed.text === 'string' && parsed.text) text = parsed.text;
+            if (typeof parsed.path === 'string') path = parsed.path;
           } catch { /* fallback to item id */ }
         }
-        group = { task, item: 'C' + itemNum, text, verdicts: [] };
+        group = { task, item: 'C' + itemNum, text, path, verdicts: [] };
         groups.set(itemKey, group);
       }
       let note: string | null = null;

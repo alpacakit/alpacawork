@@ -4,7 +4,7 @@ import { GearButton } from "@/components/ui/gear-button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { OnlyThisTask, useOnlyThisTask, type AppWideContent } from "@/features/inbox/OnlyThisTask";
+import { useOnlyThisTask } from "@/features/inbox/OnlyThisTask";
 import { openInboxChanges } from "@/features/inbox/state";
 import { useViewStore } from "@/state/view-store";
 import { useChangeHistorySummary, useTaskChangeVersion } from "./data";
@@ -41,8 +41,8 @@ function Onward({ label, ...props }: { label: string; onClick: () => void; "data
   </button>;
 }
 
-/** The marks at the end of the heading of a card of the change history, or of one of its groups. */
-export function ChangesCardActions({ content, group }: { content: AppWideContent; group?: number }) {
+/** The gear of a card of the change history, or of one of its groups. */
+export function ChangesCardGear({ group }: { group?: number }) {
   const { t } = useTranslation("changes");
-  return <><OnlyThisTask content={content} /><GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace({ group }))} /></>;
+  return <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace({ group }))} />;
 }

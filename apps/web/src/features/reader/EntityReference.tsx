@@ -22,6 +22,7 @@ import { useTaskCardOn } from "../coordinator/TaskCard";
 import { deskSourceSlot } from "../inbox/desk-tabs";
 import type { Slot } from "../inbox/tab-kinds";
 import { openInboxCheckCatalog, openInboxDeliverable } from "../inbox/state";
+import { CheckFolderTag } from "./turns/Checklist";
 import { deliverableReadOptions } from "@/data/deliverables";
 
 type Place = {
@@ -97,10 +98,10 @@ function CheckReference({ id, place, label }: { id: string; place: Place; label?
     destination={({ check }) => openCheck(check)}
     summary={data => {
       const check = data?.check;
-      const location = check?.project === null ? t("checkCatalog.scopeGlobal") : check?.path || check?.project;
+      const scope = check?.project === null ? t("checkCatalog.scopeGlobal") : check?.path ? undefined : check?.project;
       return {
         header: <><Icon name="checks" className="size-3.5 flex-none" /><span>{id}</span>
-          {location && <span className="min-w-0 wrap-anywhere">{location}</span>}</>,
+          {scope && <span className="min-w-0 wrap-anywhere">{scope}</span>}<CheckFolderTag path={check?.path} /></>,
         body: check && <Summary title={check.text} detail={check.when} />,
       };
     }} />;

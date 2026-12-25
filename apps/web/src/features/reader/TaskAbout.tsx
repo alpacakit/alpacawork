@@ -2,14 +2,15 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { isDefaultField } from "@alpacawork/contract";
 import type { TaskDetail } from "@/data/types";
+import { GearButton } from "@/components/ui/gear-button";
 import { Message } from "@/components/ui/message";
 import { PendingRegion } from "@/components/ui/loadable";
 import { HelpTip } from "@/components/ui/tip";
 import { dayClock } from "@/domain/day-clock";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
+import { useDialogStore } from "@/state/dialog-store";
 import { useFieldCatalog } from "@/data/fields";
-import { usePolicies } from "@/data/policies";
 import { shownContextParts } from "@/domain/field-display";
 import { MarkdownBody } from "./MarkdownBody";
 
@@ -20,8 +21,7 @@ export type ContextTask = DatedTask & Pick<TaskDetail, "id" | "title" | "files" 
  * The Task's context: its values as its launches carry them (contract renderContext, the server's text, with shipped
  * field titles in the reader's language: domain/field-display), drawn as
  * Markdown on the reader's Context page, opened from the entry under the title. They stand nowhere beside the
- * reports. Its agents write the values (CLI); the page only reads them. A project's own policy, which its launches carry
- * under its summary, stands under its values.
+ * reports. Its agents write the values (CLI); the page only reads them.
  */
 export function TaskAbout({ task, onFollow }: { task: ContextTask; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader");
@@ -29,11 +29,8 @@ export function TaskAbout({ task, onFollow }: { task: ContextTask; onFollow: (id
   const needsCatalog = task.values.fields.some(id => task.values.values[id] !== undefined && !isDefaultField(id));
   const { catalog, query } = useFieldCatalog(needsCatalog);
   const isProject = task.kind === "project";
-  const { query: policies, policyOf } = usePolicies(task.id, isProject);
-  const pending = needsCatalog && query.isLoading || isProject && policies.isLoading;
-  const [goal, values] = pending ? ["", ""] : shownContextParts(task.values, catalog);
-  const policy = isProject && policyOf(task.id)?.text;
-  const rest = policy ? [values, `## ${t("panels:project.policy")}`, policy].filter(Boolean).join("\n\n") : values;
+  const pending = needsCatalog && query.isLoading;
+  const [goal, rest] = pending ? ["", ""] : shownContextParts(task.values, catalog);
   const markdownTask = useMemo(
     () => ({ id: task.id, title: task.title, files: task.files }),
     [task.id, task.title, task.files],
@@ -49,6 +46,13 @@ export function TaskAbout({ task, onFollow }: { task: ContextTask; onFollow: (id
   </div>;
 }
 
+/** A project's context is its summary, which its settings change. A task's has nothing to set. */
+export function ContextSettings({ task }: { task: Pick<TaskDetail, "id" | "kind"> }) {
+  const { t } = useTranslation("changes");
+  if (task.kind !== "project") return null;
+  return <GearButton data-context-settings label={t("detail.openProjectSettings")} onClick={() => useDialogStore.getState().openProject(task.id)} />;
+}
+
 /**
  * When the task began and when its record last moved (its first and latest log entries), as every timeline says a time.
  * Until a later time can be told from its creation there is one time to say. It stands at the end of the page's first
@@ -57,7 +61,7 @@ export function TaskAbout({ task, onFollow }: { task: ContextTask; onFollow: (id
  * when there is no time to tell. Only a fact's heading or the empty note stands beside it: a body may open with code, a table or a picture,
  * so it starts below.
  */
-function TaskDates({ task }: { task: DatedTask }) {
+function TaskDates({ task }: { task: ContextTask }) {
   const { t } = useTranslation("reader");
   const { t: people, i18n } = useTranslation("people");
   const now = useNow();
@@ -74,6 +78,7 @@ function TaskDates({ task }: { task: DatedTask }) {
     <HelpTip label={t("overview.contextHelpLabel")} trigger={{ "data-context-help": true }} className="w-80">
       <ContextHelpBody isProject={task.kind === "project"} />
     </HelpTip>
+    <ContextSettings task={task} />
   </p>;
 }
 

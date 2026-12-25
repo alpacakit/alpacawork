@@ -4,6 +4,7 @@ import { FilterButton } from "@/components/ui/filter-button";
 import { Input } from "@/components/ui/input";
 import { MenuTick, menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { CheckFolderTag } from "@/features/reader/turns/Checklist";
 import { cn } from "@/lib/utils";
 import type { CompareChoices } from "./contract";
 import { useCompareChoices } from "./data";
@@ -13,7 +14,7 @@ import { SectionSkeleton } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
 import type { CompareFilters, Span } from "./place";
 
-type Choice = { key: string; label: string; count?: number };
+type Choice = { key: string; label: string; count?: number; folder?: string | null };
 type Chosen = "size" | "since" | "folder" | "check" | "model" | "skill";
 /** A list longer than this is searched by its words. */
 const SEARCHED = 12;
@@ -46,6 +47,7 @@ export function FilterChip({ label, value, choices, none, reading, words: said, 
       {none && !needle && <button type="button" className={menuRow(!value)} aria-pressed={!value} onClick={() => pick(undefined)}><MenuTick checked={!value} />{none}</button>}
       {shown?.map(choice => <button key={choice.key} type="button" className={menuRow(choice.key === value)} aria-pressed={choice.key === value} onClick={() => pick(choice.key)}>
         <MenuTick checked={choice.key === value} /><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{choice.label}</span>
+        <CheckFolderTag path={choice.folder} />
         {choice.count !== undefined && <span className="text-xs font-normal text-soft tabular-nums">{format("tasks", choice.count)}</span>}
       </button>)}
       {!choices ? reading : !shown?.length && <p className="px-2 py-2 text-sm text-muted">{t("compare.noChoice")}</p>}

@@ -8,6 +8,7 @@ import { viewerTarget } from "@/domain/viewer-target";
 import { CheckStage } from "@/features/reader/CheckStage";
 import { DeliverableItemList } from "@/features/reader/DeliverableItemList";
 import { DeliverableMediaGallery } from "@/features/reader/DeliverableMediaGallery";
+import { DeliverablePartCompare } from "@/features/reader/DeliverablePartView";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { ReportFeed } from "@/features/reader/ReportFeed";
 import { useViewStore } from "@/state/view-store";
@@ -345,6 +346,19 @@ describe("deliverable media slider", () => {
     await waitFor(() => expect(currentSrc()).toContain("/api/deliverables/D1/versions/2/parts/clip"));
   });
 
+  test("an unchanged item names both versions once, on its column, also when it carries a verdict", () => {
+    const part = { label: "phone", role: "whole" as const, kind: "file" as const, path: "phone.png", ref: null };
+    const { container } = render(
+      <TestWorkspace>
+        <DeliverablePartCompare id="D1" fromVersion={1} toVersion={2} toVerdictBadge="ng"
+          pair={{ label: "phone", status: "unchanged", from: part, to: part, diff: null }} />
+      </TestWorkspace>,
+    );
+    expect(within(container).getAllByText("Version 2")).toHaveLength(1);
+    expect(within(container).getByText("Same as version 1")).not.toBeNull();
+    expect(container.querySelector("[data-compare-range]")).toBeNull();
+  });
+
   test("DeliverableItemList keeps unchanged options searchable without previous-turn marks when no base exists", () => {
     const onPick = vi.fn();
     const { container } = render(
@@ -359,7 +373,7 @@ describe("deliverable media slider", () => {
     const rows = () => [...container.querySelectorAll<HTMLButtonElement>("[data-deliverable-item]")];
     expect(rows()).toHaveLength(3);
     expect(rows()[1]!.getAttribute("aria-pressed")).toBe("true");
-    expect(container.querySelector('[data-deliverable-turn-mark]')).toBeNull();
+    expect(container.querySelector('[data-deliverable-item-mark]')).toBeNull();
     expect(within(container.querySelector('[data-deliverable-item-group="unchanged"]')!).getByRole("button", { name: "returned" })).not.toBeNull();
 
     fireEvent.change(container.querySelector("[data-deliverable-item-search]")!, { target: { value: "RETURNED" } });
@@ -387,7 +401,7 @@ describe("deliverable media slider", () => {
     await act(async () => frame.answer({ ...FRAME_D1_V2, itemChanges: { base: 1, turn: 3, changed: [], added: ["phone"] } }));
     const list = () => container.querySelector('[data-deliverable-items="sidebar"]');
     const row = (label: string) => list()?.querySelector(`[data-deliverable-item="${label}"]`);
-    await waitFor(() => expect(row("phone")?.querySelector('[data-deliverable-turn-mark="added"]')).toBeTruthy());
+    await waitFor(() => expect(row("phone")?.querySelector('[data-deliverable-item-mark="added"]')).toBeTruthy());
     expect(list()?.querySelector("[data-deliverable-turn-diff]")).toBeTruthy();
 
     fireEvent.click(container.querySelector('[data-deliverable-modes] [data-seg="compare"]')!);
@@ -397,10 +411,10 @@ describe("deliverable media slider", () => {
       summary: { changed: 1, added: 0, removed: 1, unchanged: 0 },
       parts: [...COMPARE_D1_1_2.parts, { label: "old", status: "removed", from: removed, to: null, diff: null }],
     }));
-    await waitFor(() => expect(row("old")?.querySelector('[data-part-mark="removed"]')).toBeTruthy());
-    expect(row("phone")?.querySelector('[data-part-mark="changed"]')).toBeTruthy();
+    // Each item says in words what happened to it, as nothing else on the screen explains the dots.
+    await waitFor(() => expect(row("old")?.textContent).toContain("Removed"));
+    expect(row("phone")?.textContent).toContain("Changed");
     expect(list()?.querySelector("[data-deliverable-turn-diff]")).toBeNull();
-    expect(list()?.querySelector("[data-deliverable-turn-mark]")).toBeNull();
 
     fireEvent.click(container.querySelector('[data-deliverable-modes] [data-seg="change"]')!);
     await waitFor(() => expect(list()).toBeNull());
@@ -624,7 +638,10 @@ describe("deliverable media slider", () => {
     if (partCall) await act(async () => partCall.answerText("# Spec\nFinal v4 line.\n"));
 
     // The desktop top bar offers both layouts when the reading column fits them.
-    await waitFor(() => expect(container.querySelector("[data-compare-range]")?.textContent).toBe("Version 3 → Version 4"));
+    const base = () => container.querySelector<HTMLSelectElement>("[data-compare-base-select]")!;
+    await screen.findByText(/Old v3 line/);
+    expect([...base().options].map(option => option.text)).toEqual(["Previous (Version 3)", "Version 2", "Initial (Version 1)"]);
+    expect(base().value).toBe("3");
     expect(container.querySelector("[data-inbox-subbar]")).not.toBeNull();
     expect(container.querySelector("[data-deliverable-source-toggle]")).not.toBeNull();
     expect(container.querySelector("[data-deliverable-split-toggle]")).not.toBeNull();
@@ -632,13 +649,12 @@ describe("deliverable media slider", () => {
     expect(container.querySelector("[data-viewer-download]")).not.toBeNull();
 
     // Switching compare base to Initial (v1) fetches from=1&to=4 and updates the rendered word diff.
-    fireEvent.click(container.querySelector<HTMLButtonElement>("[data-compare-base-initial]")!);
+    fireEvent.change(base(), { target: { value: "1" } });
     await waitFor(() => expect(calls.some(c => c.url.includes("from=1") && c.url.includes("to=4"))).toBe(true));
-    // Until that comparison is here the last one stays drawn, and the control already shows what was pressed.
-    expect(container.querySelector("[data-compare-base-initial]")!.getAttribute("aria-pressed")).toBe("true");
-    expect(container.querySelector("[data-compare-range]")?.textContent).toBe("Version 3 → Version 4");
+    // Until that comparison is here the last one stays drawn, and the control already shows what was chosen.
+    expect(base().value).toBe("1");
+    expect(screen.queryByText(/Old v3 line/)).not.toBeNull();
     await act(async () => calls.find(c => c.url.includes("from=1") && c.url.includes("to=4"))!.answer(compare1to4));
-    await waitFor(() => expect(container.querySelector("[data-compare-range]")?.textContent).toBe("Version 1 → Version 4"));
     await screen.findByText(/Original v1 draft/);
 
     // Toggling Source switches from prose word diff to source line diff.
