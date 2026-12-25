@@ -15,7 +15,9 @@
     "policy": "Política",
     "git": "Git",
     "model-rule": "Regras de modelos",
-    "automation-approval": "Revisão de automações"
+    "automation-approval": "Revisão de automações",
+    "skill": "Skill",
+    "file": "Arquivo"
   },
   "action": {
     "created": "Criado",
@@ -26,7 +28,8 @@
     "deactivated": "Desativado",
     "referenced": "Referenciado",
     "committed": "Confirmado",
-    "merged": "Mesclado"
+    "merged": "Mesclado",
+    "uncommitted": "Sem commit"
   },
   "gitStatus": {
     "merged": "Mesclado",
@@ -78,7 +81,9 @@
     "system": "Sistema",
     "run": "Agente",
     "coordinator": "Coordenador",
-    "automation": "Automação"
+    "automation": "Automação",
+    "deploy": "Atualização do alpacawork",
+    "unknownWriter": "Não se sabe quem alterou"
   },
   "day": {
     "todayWithDate": "Hoje ({{date}})",
@@ -105,8 +110,8 @@
     "searchPlaceholder": "Buscar alterações",
     "searchLabel": "Buscar no histórico de alterações",
     "clearSearch": "Limpar busca",
-    "kindLabel": "Filtrar por tipo",
-    "kindAll": "Todos os tipos",
+    "kindLabel": "Escolher quais alterações mostrar",
+    "kindAll": "Todas as alterações",
     "dayLabel": "Filtrar por data",
     "dayAll": "Todas as datas",
     "dayPreset": {
@@ -118,7 +123,9 @@
     "clear": "Limpar filtros",
     "clearShort": "Limpar",
     "scopedTarget": "Mostrando histórico de alterações de {{target}}",
-    "showAllItems": "Mostrar todos os itens"
+    "showAllItems": "Mostrar todos os itens",
+    "groups": "Grupos",
+    "kinds": "Tipos"
   },
   "list": {
     "failed": "Não foi possível carregar o histórico de alterações",
@@ -132,7 +139,7 @@
   },
   "empty": {
     "title": "Nenhuma alteração registrada ainda",
-    "body": "Alterações em verificações, automações, políticas, regras de modelos e referências do Git aparecerão aqui.",
+    "body": "Alterações em verificações, automações, políticas, regras de modelos, skills, nos arquivos que você adicionar e em referências do Git aparecerão aqui.",
     "filteredTitle": "Nenhuma alteração correspondente",
     "filteredBody": "Tente limpar ou ajustar a busca ou os filtros de tipo e data.",
     "task": "Nenhuma alteração registrada ainda nesta tarefa nem nas tarefas abaixo"
@@ -178,7 +185,19 @@
     "openOnGitHub": "Abrir no GitHub",
     "openOnHost": "Abrir em {{host}}",
     "gitRefs": "PRs e commits desta tarefa",
-    "at": "Hora"
+    "at": "Hora",
+    "updates": "Alterações",
+    "filesFailed": "Não foi possível carregar as diferenças",
+    "withheld": {
+      "size": "Muito grande ou não é texto: o conteúdo não é exibido",
+      "secret": "Contém segredos: o conteúdo não é exibido nem guardado"
+    },
+    "moreFiles_one": "Mais {{count}} arquivo",
+    "moreFiles_many": "Mais {{count}} arquivos",
+    "moreFiles_other": "Mais {{count}} arquivos",
+    "earlierTimes_one": "{{count}} vez antes",
+    "earlierTimes_many": "{{count}} vezes antes",
+    "earlierTimes_other": "{{count}} vezes antes"
   },
   "diff": {
     "empty": "(nenhum)",
@@ -258,5 +277,50 @@
     "commits_other": "{{count}} commits"
   },
   "entryLine": "{{action}}: {{target}}",
-  "entryLineKindOnly": "{{action}}: {{target}}"
+  "entryLineKindOnly": "{{action}}: {{target}}",
+  "live": {
+    "changing": "Alterando",
+    "files_one": "{{count}} arquivo",
+    "files_many": "{{count}} arquivos",
+    "files_other": "{{count}} arquivos",
+    "updates_one": "Atualizado {{count}} vez",
+    "updates_many": "Atualizado {{count}} vezes",
+    "updates_other": "Atualizado {{count}} vezes",
+    "fresh": "Novo"
+  },
+  "group": {
+    "builtin": "Harness",
+    "title": "Alterações de {{name}}",
+    "own_one": "{{count}} alteração feita por instrução sua",
+    "own_many": "{{count}} alterações feitas por instrução sua",
+    "own_other": "{{count}} alterações feitas por instrução sua",
+    "empty": "Nenhuma alteração ainda",
+    "emptyPaths": "Aparecerão aqui na próxima vez que um arquivo dos locais adicionados mudar.",
+    "settings": "Configurações de grupos",
+    "pick": "Grupo",
+    "add": "Criar um grupo",
+    "newName": "Novo grupo",
+    "name": "Nome",
+    "records": "O que mostra",
+    "instructions": "AGENTS.md e similares",
+    "paths": "Outros arquivos e pastas",
+    "pathLabel": "Caminho de um arquivo ou pasta",
+    "pathPlaceholder": "Digite um caminho",
+    "addPath": "Adicionar",
+    "removePath": "Remover {{path}}",
+    "pathNote": {
+      "git": "Commits anteriores dos agentes também aparecem",
+      "files": "As alterações são registradas a partir da adição",
+      "missing": "Não existe agora; o registro começa quando for criado",
+      "large": "Tem muitas pastas, então as alterações em algumas aparecem depois"
+    },
+    "widget": "Mostrar um cartão na visão geral",
+    "remove": "Excluir este grupo"
+  },
+  "card": {
+    "today": "Todas as tarefas · hoje {{n}}",
+    "changing": "Alterando {{n}}",
+    "fresh": "Novos {{n}}",
+    "empty": "Nenhuma alteração hoje"
+  }
 }

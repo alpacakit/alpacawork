@@ -1,13 +1,14 @@
 import type { HistoryEntry } from "@alpacawork/contract";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { NewDot } from "@/components/ui/new-mark";
 import { formatLogTime } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useProjectNames } from "./data";
-import { actionLabel, formatEntryClock, gitLineMeta, historyEntryTitle, kindIcon, kindLabel } from "./format";
-import { isPullRequest, type HistoryLine } from "./grouping";
+import { actionLabel, formatEntryClock, gitLineMeta, groupLineMeta, lineFiles, historyEntryTitle, kindIcon, kindLabel } from "./format";
+import { gitForm, type HistoryLine } from "./grouping";
 
 /**
  * One line of the history: an entry, the fold of small changes, or a change linked from an open row. Every line shares
@@ -15,13 +16,13 @@ import { isPullRequest, type HistoryLine } from "./grouping";
  * words share a baseline, the marks sit on the title's first line and the padding alone fills the row, so a title that
  * wraps on opening moves nothing.
  */
-export function TimelineRow({ icon, title, aside, meta, time, open, oneLine = false, quiet = false, className, ...props }: {
+export function TimelineRow({ icon, title, aside, meta, time, open, oneLine = false, quiet = false, fresh = false, className, ...props }: {
   /** Left out: no icon column (linked changes). `null`: the column stays empty. */
   icon?: IconName | null;
   title: string;
   /** A second title read after the first, in the muted ink. */
   aside?: string;
-  meta?: string;
+  meta?: ReactNode;
   time?: string;
   /** Set on a row that opens in place: its mark is a chevron and, once open, the title is whole. A link's mark points on. */
   open?: boolean;
@@ -29,7 +30,10 @@ export function TimelineRow({ icon, title, aside, meta, time, open, oneLine = fa
   oneLine?: boolean;
   /** Not a change to a setting to weigh: a small one, or Git. Its title reads lighter, so the others stand out. */
   quiet?: boolean;
+  /** Changed since the reader last looked. */
+  fresh?: boolean;
 } & Omit<ComponentProps<"button">, "title">) {
+  const { t } = useTranslation("changes");
   const linked = icon === undefined;
   return (
     <button
@@ -57,6 +61,7 @@ export function TimelineRow({ icon, title, aside, meta, time, open, oneLine = fa
             : ["truncate", !oneLine && "@max-md/changes:whitespace-normal @max-md/changes:[overflow-wrap:anywhere]"],
         )}
       >
+        {fresh && <><NewDot aria-hidden="true" className="me-1.5 align-middle" /><span className="sr-only">{t("live.fresh")} </span></>}
         {title}
         {aside && <span className="ms-2 font-normal text-muted">{aside}</span>}
       </span>
@@ -82,31 +87,49 @@ export function TimelineRow({ icon, title, aside, meta, time, open, oneLine = fa
 
 /** How a list of references names one: a pull request by its title, a commit by its short ID. */
 export function GitRefName({ entry }: { entry: HistoryEntry }) {
-  return isPullRequest(entry) ? entry.title : <span className="font-mono">{entry.title}</span>;
+  const { t } = useTranslation("changes");
+  switch (gitForm(entry)) {
+    case "uncommitted": return <>{t("action.uncommitted")} · {entry.title}</>;
+    case "pull": return entry.title;
+    case "commit": return <span className="font-mono">{entry.target.id.slice(0, 7)}</span>;
+  }
+}
+
+/** Says that what it stands beside was changed moments ago, and may be changing still. */
+export function ChangingMark({ children }: { children?: ReactNode }) {
+  const { t } = useTranslation("changes");
+  return <span data-change-live className="inline-flex flex-none items-center gap-1.5 font-semibold whitespace-nowrap text-turn">
+    <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-turn" />{children ?? t("live.changing")}
+  </span>;
 }
 
 /**
  * A line of the list as a `TimelineRow`. A Git line is titled by its task and says what it holds. A linked line can
  * belong to another day than the open row, so its time carries the date.
  */
-export function LineTimelineRow({ line, linked = false, showTask = false, ...props }: {
+export function LineTimelineRow({ line, linked = false, showTask = false, changing = false, inGroup = false, ...props }: {
   line: HistoryLine;
   linked?: boolean;
   /** Ends a setting change's facts with its task's ID; a Git line is already titled by its task. */
   showTask?: boolean;
+  changing?: boolean;
+  /** Seen through a group, where a day's changes to one thing make one line. */
+  inGroup?: boolean;
 } & Omit<ComponentProps<typeof TimelineRow>, "title" | "aside" | "icon" | "meta" | "time">) {
   const { t, i18n } = useTranslation("changes");
   const projectNames = useProjectNames();
   const { entry } = line;
-  const git = entry.target.kind === "git";
+  const git = entry.target.kind === "git", files = changing ? lineFiles(line) : null;
   return (
     <TimelineRow
       icon={linked ? undefined : kindIcon(entry.target.kind)}
       title={historyEntryTitle(entry, t, projectNames)}
-      meta={git ? gitLineMeta(t, line)
+      meta={changing ? <span className="inline-flex items-center gap-1.5"><ChangingMark />{files !== null && t("live.files", { count: files })}</span>
+        : inGroup ? groupLineMeta(t, line)
+        : git ? gitLineMeta(t, line)
         : [kindLabel(t, entry.target.kind), actionLabel(t, entry.action), ...showTask && entry.task ? [entry.task] : []].join(" · ")}
       time={linked ? formatLogTime(new Date(line.at).toISOString(), i18n.language) : formatEntryClock(line.at)}
-      quiet={git}
+      quiet={git && !inGroup}
       {...props}
     />
   );

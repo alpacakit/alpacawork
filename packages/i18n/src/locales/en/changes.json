@@ -15,7 +15,9 @@
     "policy": "Policy",
     "git": "Git",
     "model-rule": "Model rules",
-    "automation-approval": "Automation review policy"
+    "automation-approval": "Automation review policy",
+    "skill": "Skill",
+    "file": "File"
   },
   "action": {
     "created": "Created",
@@ -26,7 +28,8 @@
     "deactivated": "Deactivated",
     "referenced": "Referenced",
     "committed": "Committed",
-    "merged": "Merged"
+    "merged": "Merged",
+    "uncommitted": "Not committed yet"
   },
   "gitStatus": {
     "merged": "Merged",
@@ -78,7 +81,9 @@
     "system": "System",
     "run": "Agent",
     "coordinator": "Coordinator",
-    "automation": "Automation"
+    "automation": "Automation",
+    "deploy": "alpacawork update",
+    "unknownWriter": "Who changed it is unknown"
   },
   "day": {
     "todayWithDate": "Today ({{date}})",
@@ -102,8 +107,8 @@
     "searchPlaceholder": "Search changes",
     "searchLabel": "Search change history",
     "clearSearch": "Clear search",
-    "kindLabel": "Filter by kind",
-    "kindAll": "All kinds",
+    "kindLabel": "Choose which changes to show",
+    "kindAll": "All changes",
     "dayLabel": "Filter by date",
     "dayAll": "All dates",
     "dayPreset": {
@@ -115,7 +120,9 @@
     "clear": "Clear filters",
     "clearShort": "Clear",
     "scopedTarget": "Showing change history for {{target}}",
-    "showAllItems": "Show all items"
+    "showAllItems": "Show all items",
+    "groups": "Groups",
+    "kinds": "Kinds"
   },
   "list": {
     "failed": "Could not load change history",
@@ -129,7 +136,7 @@
   },
   "empty": {
     "title": "No changes recorded yet",
-    "body": "Changes to checks, automations, policies, model rules, and Git references will appear here.",
+    "body": "Changes to checks, automations, policies, model rules, skills, the files you add, and Git references will appear here.",
     "filteredTitle": "No matching changes",
     "filteredBody": "Try clearing or adjusting the search query, kind, or date filter.",
     "task": "No changes recorded yet for this task or the tasks below it"
@@ -174,7 +181,17 @@
     "openOnGitHub": "Open on GitHub",
     "openOnHost": "Open on {{host}}",
     "gitRefs": "Pull requests and commits of this task",
-    "at": "Time"
+    "at": "Time",
+    "updates": "Changes",
+    "filesFailed": "Could not load the differences",
+    "withheld": {
+      "size": "Too large or not text, so its content is not shown",
+      "secret": "It holds secrets, so its content is not shown or kept"
+    },
+    "moreFiles_one": "{{count}} more file",
+    "moreFiles_other": "{{count}} more files",
+    "earlierTimes_one": "{{count}} earlier time",
+    "earlierTimes_other": "{{count}} earlier times"
   },
   "diff": {
     "empty": "(none)",
@@ -246,5 +263,47 @@
     "commits_other": "{{count}} commits"
   },
   "entryLine": "{{action}}: {{target}}",
-  "entryLineKindOnly": "{{action}}: {{target}}"
+  "entryLineKindOnly": "{{action}}: {{target}}",
+  "live": {
+    "changing": "Changing",
+    "files_one": "{{count}} file",
+    "files_other": "{{count}} files",
+    "updates_one": "Updated {{count}} time",
+    "updates_other": "Updated {{count}} times",
+    "fresh": "New"
+  },
+  "group": {
+    "builtin": "Harness",
+    "title": "{{name}} changes",
+    "own_one": "{{count}} change made on your instructions",
+    "own_other": "{{count}} changes made on your instructions",
+    "empty": "No changes yet",
+    "emptyPaths": "They appear here the next time a file in the places you added changes.",
+    "settings": "Group settings",
+    "pick": "Group",
+    "add": "Create a group",
+    "newName": "New group",
+    "name": "Name",
+    "records": "What it shows",
+    "instructions": "AGENTS.md and similar",
+    "paths": "Other files and folders",
+    "pathLabel": "Path of a file or folder",
+    "pathPlaceholder": "Enter a path",
+    "addPath": "Add",
+    "removePath": "Remove {{path}}",
+    "pathNote": {
+      "git": "Earlier commits made by agents are shown too",
+      "files": "Changes are recorded from when you add it",
+      "missing": "Not there now; recording starts once it is created",
+      "large": "It has many folders, so changes in some of them appear later"
+    },
+    "widget": "Show a card in the Overview",
+    "remove": "Delete this group"
+  },
+  "card": {
+    "today": "All tasks · today {{n}}",
+    "changing": "Changing {{n}}",
+    "fresh": "New {{n}}",
+    "empty": "No changes today"
+  }
 }

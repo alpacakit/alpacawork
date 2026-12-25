@@ -26,6 +26,8 @@ function folders(t: TestContext) {
   const git = (dir: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
     '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   write('home/.claude/skills/release/SKILL.md', 'one\n');
+  // An instructions file is a place of its own, not a folder.
+  write('home/.claude/CLAUDE.md', 'rules\n');
   write('repo/tests/a.test.ts', 'a1\n');
   write('repo/readme.md', 'readme\n');
   git(repo, 'init', '-q', '-b', 'main');
@@ -48,7 +50,10 @@ function watched(t: TestContext) {
   t.after(() => watcher.close());
   const rows = (id?: number): HistoryEntry[] =>
     store.read(db => listChangeHistory(db, id === undefined ? {} : { group: id }, held => held.paths)).entries;
-  return { ...at, group, rows, look: () => watcher.sweep(), restart: async () => { await watcher.close(); watcher = open(); } };
+  return { ...at, group, rows, look: () => watcher.sweep(),
+    writer: (entry: HistoryEntry, task: string) => store.write(db => recordFileChanges(db, { started: [], stopped: [], baseline: [], contents: [], files: [], commits: [],
+      states: [], logs: [], gone: [], refs: [], named: [{ kind: 'git', target: entry.target.id, at: entry.at, writer: { actor: 'run', task } }] })),
+    restart: async () => { await watcher.close(); watcher = open(); } };
 }
 
 test('a file outside Git has one row a day, which goes when the file holds again what it held', async t => {
@@ -68,18 +73,20 @@ test('a file outside Git has one row a day, which goes when the file holds again
 });
 
 test('uncommitted work shows only in its group and becomes the commit, also when the server was stopped meanwhile', async t => {
-  const { look, restart, rows, write, git, copy, group } = watched(t);
+  const { look, restart, rows, writer, write, git, copy, group } = watched(t);
   await look();
   write('copy/tests/a.test.ts', 'a1\na2\n');
   write('copy/readme.md', 'outside the place\n');
   await look();
   assert.deepEqual(rows(group).map(({ action, workCopy, files }) => ({ action, workCopy, files })), [{ action: 'uncommitted', workCopy: copy, files: 1 }]);
   assert.deepEqual(rows(), []);
+  writer(rows(group)[0]!, 'T1');
   await restart();
   git(copy, 'commit', '-qam', 'Add a case');
   const first = git(copy, 'rev-parse', 'HEAD');
   await look();
-  assert.deepEqual(rows(group).map(({ action, target, files }) => ({ action, id: target.id, files })), [{ action: 'committed', id: first, files: 1 }]);
+  assert.deepEqual(rows(group).map(({ action, target, title, task, files }) => ({ action, id: target.id, title, task, files })),
+    [{ action: 'committed', id: first, title: 'Add a case', task: 'T1', files: 1 }], 'whoever wrote it is still known');
   write('copy/tests/a.test.ts', 'a1\na2\na3\n');
   git(copy, 'commit', '-qa', '--amend', '--no-edit');
   await look();
@@ -170,7 +177,7 @@ test('a change reaches an open screen while it is being made, with what each fil
     const skill = await until(async () => (await list(builtin!.id)).find(({ target }) => target.kind === 'skill'), 'the skill row');
     assert.deepEqual(historyFilesSchema.parse(await api(`change-history/${skill.seq}/files`)).files,
       [{ path: join(home, '.claude/skills/release/SKILL.md'), name: 'SKILL.md', before: 'one\n', after: 'one\ntwo\n' }]);
-    assert.equal((await groups('DELETE', undefined, `/${made.id}`)).length, 1);
+    assert.equal((await groups('POST', {}, `/${made.id}/delete`)).length, 1);
     await until(async () => (await list(builtin!.id)).length === 1 ? true : undefined, 'the uncommitted row leaving with its place');
   } finally { listening.abort(); await app.close(); }
 });

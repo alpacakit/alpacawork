@@ -6,6 +6,7 @@ import { deliverableViewOf, type CheckCatalogView, type DeliverableDiffView, typ
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
 import { openChangeHistory } from "@/features/change-history/open";
+import { groupTabPlace, updateTabPlace } from "@/features/change-history/tab-places";
 import { dismissSearch } from "@/features/chrome/search-ref";
 import { foldConversation } from "@/features/coordinator/coordinator";
 import { navigate } from "@/lib/history";
@@ -296,6 +297,17 @@ export function showAllInTab(taskId: string, kind: "app-changes" | "app-automati
 export function openInboxOwn(taskId: string, kind: "app-changes" | "app-automations") {
   addInboxTab(taskId, kind);
   showAllInTab(taskId, kind, false);
+}
+
+/** Opens a group of the change history beside a task, on one of its changes where `seq` names it. */
+export function openInboxGroup(taskId: string, group: number, seq?: number) {
+  if (seq !== undefined) updateTabPlace(groupTabPlace(group), { seq, day: undefined });
+  openItem(taskId, itemTab({ kind: "app-group", group }));
+}
+
+/** Moves the group tab beside a task to another group. */
+export function showGroupInTab(taskId: string, from: number, group: number) {
+  (isNarrow() ? changePhoneTab : changeDeskTab)(taskId, { kind: "app-group", group: from }, { group });
 }
 
 /** Opens what a change or a run points at as a tab of the task. */

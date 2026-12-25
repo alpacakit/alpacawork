@@ -6,6 +6,7 @@
 import { lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { opendir } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
+import { hasCode } from '@alpacawork/core';
 import type { ChangeGroupRecord } from '@alpacawork/contract';
 import { PERSONAL_SKILL_FOLDERS } from '../installation/agent-skill-links.js';
 import { PERSONAL_INSTRUCTIONS, PROJECT_SKILL_FOLDERS } from '../runs/conditions.js';
@@ -26,11 +27,17 @@ export function realPath(path: string): string {
 /** A work copy: its top folder, its own Git folder, and the Git folder and main work copy all copies share. */
 export type WorkCopy = { top: string; gitDir: string; common: string; main: string };
 
+/** A folder's Git entry; a file holds none. */
+function gitEntry(path: string) {
+  try { return lstatSync(path, { throwIfNoEntry: false }); }
+  catch (error) { if (hasCode(error, 'ENOTDIR')) return undefined; throw error; }
+}
+
 /** The work copy a real path lies in, read from the files Git keeps; null outside one. */
 export function workCopyOf(path: string): WorkCopy | null {
   for (let top = path; ; top = dirname(top)) {
     const entry = join(top, '.git');
-    const stat = lstatSync(entry, { throwIfNoEntry: false });
+    const stat = gitEntry(entry);
     if (stat?.isDirectory()) return { top, gitDir: entry, common: entry, main: top };
     if (stat?.isFile()) {
       const link = /^gitdir: (.+)$/m.exec(readFileSync(entry, 'utf8'))?.[1];

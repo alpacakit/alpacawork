@@ -13,7 +13,7 @@ import { insertHistoryEntry } from './change-history-record.js';
 
 export type FoundFiles = { kind: 'skill' | 'file'; path: string; title: string; at: number; writer: Writer | null;
   files: { path: string; before: string | null; after: string | null }[] };
-export type FoundCommit = { copy: string; repository: string; sha: string; at: number; files: string[]; patchId: string | null; writer: Writer | null;
+export type FoundCommit = { copy: string; repository: string; sha: string; subject: string; at: number; files: string[]; patchId: string | null; writer: Writer | null;
   /** Whether it changed a watched place; one that does not is only told so that the commit it replaces goes. */
   touched: boolean; project: string | null; replaces: { sha: string; patchId: string | null } | null };
 export type FoundState = { copy: string; place: string; target: string; title: string; project: string | null;
@@ -95,6 +95,13 @@ function saveReference(db: DatabaseSync, found: FoundRef): void {
 
 const COMMIT_ROWS = "kind='git' AND action='committed' AND substr(target_id,1,7)=?";
 
+/** Whoever is known to have written what a commit holds, for one that no output says who made. */
+function uncommittedWriter(db: DatabaseSync, { copy, files }: FoundCommit): Writer | null {
+  const row = db.prepare(`SELECT actor,task FROM change_history h WHERE work_copy=? AND action='uncommitted' AND actor IS NOT NULL
+    AND EXISTS (SELECT 1 FROM change_files f WHERE f.seq=h.seq AND f.path IN (SELECT value FROM json_each(?))) ORDER BY at DESC LIMIT 1`).get(copy, JSON.stringify(files));
+  return row ? { actor: row.actor as Writer['actor'], task: row.task as string | null } : null;
+}
+
 function recordCommit(db: DatabaseSync, found: FoundCommit): void {
   const ref = gitTargetKey(found.sha);
   if (found.replaces) {
@@ -118,8 +125,9 @@ function recordCommit(db: DatabaseSync, found: FoundCommit): void {
   }
   saveReference(db, { ref, repository: found.repository, sha: found.sha, patchId: found.patchId, files: found.files });
   if (db.prepare(`SELECT 1 FROM change_history WHERE ${COMMIT_ROWS}`).get(ref)) return;
-  insertHistoryEntry(db, { at: found.at, kind: 'git', targetId: found.sha, project: projectOf(db, found.writer, found.project), title: commitTitle(found.sha),
-    action: 'committed', actor: found.writer?.actor ?? null, task: found.writer?.task ?? null, workCopy: found.copy });
+  const writer = found.writer ?? uncommittedWriter(db, found);
+  insertHistoryEntry(db, { at: found.at, kind: 'git', targetId: found.sha, project: projectOf(db, writer, found.project), title: found.subject || commitTitle(found.sha),
+    action: 'committed', actor: writer?.actor ?? null, task: writer?.task ?? null, workCopy: found.copy });
 }
 
 function recordState(db: DatabaseSync, found: FoundState, day: (at: number) => string): void {

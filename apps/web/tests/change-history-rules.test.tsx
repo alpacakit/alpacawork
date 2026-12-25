@@ -16,6 +16,7 @@ import {
   paginateDayLines,
   relatedTaskEntries,
 } from "../src/features/change-history/grouping";
+import { isUnseen } from "../src/features/change-history/group-news";
 import {
   changeHistoryMoved,
   changeHistorySurfaces,
@@ -36,6 +37,8 @@ function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number 
     task: null,
     taskTitle: null,
     minor: false,
+    workCopy: null,
+    files: null,
     ...overrides,
   };
 }
@@ -133,6 +136,23 @@ describe("change history grouping, folding, and pagination", () => {
     expect(isDayBoundaryTruncated(groups, localDayKey(now), true)).toBe(false);
     expect(isDayBoundaryTruncated(groups, "2026-12-18", true)).toBe(true);
     expect(isDayBoundaryTruncated(groups, "2026-12-18", false)).toBe(false);
+  });
+
+  test("a group shows one line for each thing changed in a day, what is changing first and the user's own apart", () => {
+    const now = new Date(2026, 11, 19, 12, 0, 0).getTime(), minute = 60_000;
+    const skill = { kind: "skill" as const, id: "/skills/a" }, git = (id: string) => ({ kind: "git" as const, id });
+    const entries = [
+      makeEntry({ seq: 6, at: now - minute, target: { kind: "policy", id: "P1" }, actor: "coordinator" }),
+      makeEntry({ seq: 5, at: now - 2 * minute, target: { kind: "check", id: "K1" }, actor: "run", task: "T1" }),
+      makeEntry({ seq: 4, at: now - 3 * minute, target: git("worktree:/copy//repo/tests"), action: "uncommitted", actor: "run", task: "T2", workCopy: "/copy", files: 1 }),
+      makeEntry({ seq: 3, at: now - 20 * minute, target: skill, actor: null, files: 1 }),
+      makeEntry({ seq: 2, at: now - 30 * minute, target: { kind: "check", id: "K1" }, actor: "run", task: "T1" }),
+      makeEntry({ seq: 1, at: now - 40 * minute, target: git("a".repeat(40)), action: "committed", actor: "run", task: "T2", files: 2 }),
+    ];
+    const [day] = groupEntriesByDay(entries, now, true);
+    expect(day!.lines.map((line) => line.entries.map(({ seq }) => seq))).toEqual([[4, 1], [5, 2], [3]]);
+    expect(day!.ownLines.map((line) => line.entry.seq)).toEqual([6]);
+    expect(day!.lines.map((line) => isUnseen(line, now - 25 * minute, now))).toEqual([false, true, true]);
   });
 
   test("folds consecutive minor entries only when foldMinor is enabled", () => {

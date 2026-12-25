@@ -1,10 +1,14 @@
 import {
   CHANGE_HISTORY_SCOPE_KEYS,
+  changeGroupsSchema,
   historyDetailSchema,
+  historyFilesSchema,
   historyListSchema,
   historyRestorePlanSchema,
   historyRestoreResultSchema,
   historySummarySchema,
+  type ChangeGroup,
+  type ChangeGroupInput,
   type ChangeHistoryScope,
   type HistoryEntry,
   type HistoryList,
@@ -46,7 +50,7 @@ export function useProjectNames(): ReadonlyMap<string, string> {
 
 export function changeHistoryListPath(
   filters: ChangeHistoryQueryFilters,
-  before?: number,
+  before?: string,
   nowMs?: number,
 ): string {
   const params = scopeParams(filters);
@@ -55,7 +59,7 @@ export function changeHistoryListPath(
   const { from, to } = dayFilterBounds(filters.day, nowMs);
   if (from !== undefined) params.set("from", String(from));
   if (to !== undefined) params.set("to", String(to));
-  if (before !== undefined) params.set("before", String(before));
+  if (before !== undefined) params.set("before", before);
   params.set("limit", String(CHANGE_HISTORY_PAGE_LIMIT));
   return `change-history?${params.toString()}`;
 }
@@ -77,7 +81,7 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version
       filters.day ?? null,
     ] as const,
     enabled: Boolean(root),
-    initialPageParam: undefined as number | undefined,
+    initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage: HistoryList) => lastPage.nextBefore ?? undefined,
     staleTime: 0,
     queryFn: async ({ pageParam, signal }): Promise<HistoryList & { of?: string }> =>
@@ -154,6 +158,60 @@ export function useChangeHistoryDetail(seq: number | null, enabled: boolean) {
     gcTime: 0,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) => api.request(`change-history/${seq}`, historyDetailSchema, signal),
+  });
+}
+
+/** The files of an opened row; in a group, those the group shows. What is shown stands while newer text is read. */
+export function useChangeFiles(seq: number, group: number | undefined) {
+  const root = useWorkspaceInfo((info) => info.root);
+  return useQuery({
+    queryKey: ["change-history", root, "files", seq, group ?? null] as const,
+    enabled: Boolean(root),
+    staleTime: 0,
+    gcTime: 0,
+    queryFn: ({ signal }) =>
+      api.request(`change-history/${seq}/files${group === undefined ? "" : `?group=${group}`}`, historyFilesSchema, signal),
+  });
+}
+
+const groupsKey = (root: string) => ["change-history", root, "groups"] as const;
+const NO_GROUPS: ChangeGroup[] = [];
+
+/** The groups the change history can be seen through; undefined until they are read. */
+export function useChangeGroups(): ChangeGroup[] | undefined {
+  const root = useWorkspaceInfo((info) => info.root);
+  const { data, isError } = useQuery({
+    queryKey: groupsKey(root),
+    enabled: Boolean(root),
+    staleTime: Infinity,
+    queryFn: ({ signal }) => api.request("change-groups", changeGroupsSchema, signal),
+  });
+  return data?.groups ?? (isError ? NO_GROUPS : undefined);
+}
+
+type GroupChange =
+  | { create: ChangeGroupInput }
+  | { id: number; input: ChangeGroupInput }
+  | { remove: number }
+  | { seen: number; at: number };
+
+/** One change to the groups; the answer holds the groups as it left them. `quiet`: a failure is nothing the reader asked for. */
+export function useChangeGroupEdit(quiet = false) {
+  const client = useQueryClient();
+  return useMutation({
+    // One after another, as a list of paths is sent whole.
+    scope: { id: "change-groups" },
+    meta: quiet ? { errorToast: false } : undefined,
+    mutationFn: async (change: GroupChange) => {
+      const basis = workspaceWriteBasis(), opId = crypto.randomUUID();
+      const [path, body] = "create" in change ? ["change-groups", change.create] as const
+        : "input" in change ? [`change-groups/${change.id}`, change.input] as const
+        : "remove" in change ? [`change-groups/${change.remove}/delete`, {}] as const
+        : [`change-groups/${change.seen}/seen`, { at: change.at }] as const;
+      const answer = await api.request(path, changeGroupsSchema, undefined, body, opId, basis);
+      client.setQueryData(groupsKey(basis.root), answer);
+      return answer.groups;
+    },
   });
 }
 

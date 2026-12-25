@@ -50,8 +50,8 @@ export async function uncommitted(copy: WorkCopy, places: readonly string[]): Pr
   return list(output).map(entry => ({ path: entry.slice(3), removed: entry[1] === 'D' || entry[0] === 'D' && entry[1] === ' ' }));
 }
 
-export type LoggedCommit = { sha: string; previous: string; at: number; amended: boolean };
-const LOG_LINE = /^([a-f0-9]{40,64}) ([a-f0-9]{40,64}) .* (\d+) [+-]\d{4}\t(commit|revert|cherry-pick)(?: \(([a-z]+)\))?:/;
+export type LoggedCommit = { sha: string; previous: string; at: number; amended: boolean; subject: string };
+const LOG_LINE = /^([a-f0-9]{40,64}) ([a-f0-9]{40,64}) .* (\d+) [+-]\d{4}\t(commit|revert|cherry-pick)(?: \(([a-z]+)\))?: ?(.*)$/;
 
 /**
  * The commits made in a work copy since `after`, the last line read from its log. Checkouts, merges and rebases have
@@ -67,7 +67,7 @@ export function loggedCommits(copy: WorkCopy, after: string | null, since: numbe
     const match = LOG_LINE.exec(line);
     if (!match || match[5] === 'merge') return [];
     const at = Number(match[3]) * 1000;
-    return at < from ? [] : [{ previous: match[1]!, sha: match[2]!, at, amended: match[5] === 'amend' }];
+    return at < from ? [] : [{ previous: match[1]!, sha: match[2]!, at, amended: match[5] === 'amend', subject: match[6]!.trim() }];
   });
   return { commits, last: lines.at(-1) ?? after };
 }

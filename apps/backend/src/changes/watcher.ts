@@ -330,13 +330,13 @@ export class ChangeWatcher {
     if (!commits.length) return [];
     const wanted = [...new Set(commits.flatMap(({ sha, previous, amended }) => amended ? [sha, previous] : [sha]))];
     const here = [...(await knownCommits(copy.top, wanted)).values()], facts = await commitFacts(copy.top, here);
-    return commits.flatMap(({ sha, previous, at, amended }): FoundCommit[] => {
+    return commits.flatMap(({ sha, previous, at, amended, subject }): FoundCommit[] => {
       const fact = facts.get(sha);
       if (!fact) return [];
       const files = fact.files.slice(0, FILES_KEPT).map(path => `${repository.main}/${path}`);
       const touched = places.some(place => at + 1_000 > this.since.get(place)! && files.some(path => within(path, place)));
       if (!touched && !amended) return [];
-      return [{ copy: copy.top, repository: repository.main, sha, at, files, patchId: fact.patchId, touched, project: this.projectAt(repository.main),
+      return [{ copy: copy.top, repository: repository.main, sha, subject, at, files, patchId: fact.patchId, touched, project: this.projectAt(repository.main),
         writer: this.writers.committed(copy.top, sha, at),
         replaces: amended ? { sha: previous, patchId: facts.get(previous)?.patchId ?? null } : null }];
     });

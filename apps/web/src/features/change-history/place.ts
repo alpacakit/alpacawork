@@ -9,10 +9,12 @@ export const isOneDay = (day: string | undefined): boolean => day !== undefined 
 
 /**
  * Where the change history face stands, as the URL says it (`face=changes`).
- * Filtering and expanded row (`chKind`, `chTarget`, `chQ`, `chDay`, `chSeq`) replace the current entry;
+ * Filtering and expanded row (`chGroup`, `chKind`, `chTarget`, `chQ`, `chDay`, `chSeq`) replace the current entry;
  * opening or switching a detail tab (`chView`) uses the shared history step rules (`history-step.ts`).
  */
 export type ChangeHistoryPlace = {
+  /** The group it is seen through, in place of a kind or a target. */
+  group?: number;
   kind?: ChangeHistoryKind;
   target?: string;
   q?: string;
@@ -57,13 +59,15 @@ function validSeq(raw: string | null | undefined): number | undefined {
 }
 
 export function changeHistoryPlace(place: ChangeHistoryPlace): ChangeHistoryPlace {
-  const kind = place.kind && changeHistoryKindSchema.safeParse(place.kind).success ? place.kind : undefined;
-  const target = place.target?.trim() ? place.target.trim().slice(0, 300) : undefined;
+  const group = place.group && Number.isSafeInteger(place.group) && place.group > 0 ? place.group : undefined;
+  const kind = !group && place.kind && changeHistoryKindSchema.safeParse(place.kind).success ? place.kind : undefined;
+  const target = !group && place.target?.trim() ? place.target.trim().slice(0, 300) : undefined;
   const q = place.q?.trim() ? place.q.trim().slice(0, 200) : undefined;
   const day = isValidDayKey(place.day) ? place.day : undefined;
   const seq = place.seq && Number.isSafeInteger(place.seq) && place.seq > 0 ? place.seq : undefined;
   const view = validChangeHistoryView(place.view);
   return {
+    ...(group ? { group } : {}),
     ...(kind ? { kind } : {}),
     ...(target ? { target } : {}),
     ...(q ? { q } : {}),
@@ -78,6 +82,7 @@ export function readChangeHistory(url: Values): ChangeHistoryPlace | null {
   if (url.get("face") !== "changes") return null;
   const parsedKind = changeHistoryKindSchema.safeParse(url.get("chKind"));
   return changeHistoryPlace({
+    group: validSeq(url.get("chGroup")),
     kind: parsedKind.success ? parsedKind.data : undefined,
     target: url.get("chTarget") ?? undefined,
     q: url.get("chQ") ?? undefined,
@@ -87,13 +92,14 @@ export function readChangeHistory(url: Values): ChangeHistoryPlace | null {
   });
 }
 
-const CHANGE_HISTORY_FILTER_KEYS = ["chKind", "chTarget", "chQ", "chDay", "chSeq", "chView"] as const;
+const CHANGE_HISTORY_FILTER_KEYS = ["chGroup", "chKind", "chTarget", "chQ", "chDay", "chSeq", "chView"] as const;
 export const CHANGE_HISTORY_KEYS = ["face", ...CHANGE_HISTORY_FILTER_KEYS] as const;
 
 export function changeHistoryValues(place: ChangeHistoryPlace | null): [typeof CHANGE_HISTORY_KEYS[number], string][] {
   if (!place) return [];
   const clean = changeHistoryPlace(place);
   const values: [typeof CHANGE_HISTORY_KEYS[number], string][] = [["face", "changes"]];
+  if (clean.group) values.push(["chGroup", String(clean.group)]);
   if (clean.kind) values.push(["chKind", clean.kind]);
   if (clean.target) values.push(["chTarget", clean.target]);
   if (clean.q) values.push(["chQ", clean.q]);

@@ -12,6 +12,7 @@ import { automationRunAddress, checkCatalogAddress, deliverableAddress } from "@
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { useChangeHistoryDetail, useProjectNames } from "./data";
+import { EntryFiles } from "./EntryFiles";
 import { FieldDiffList } from "./FieldDiffList";
 import {
   actionLabel,
@@ -33,9 +34,52 @@ type Fact = { name: string; value: ReactNode } & Record<`data-${string}`, string
 
 const GITHUB_URL = /^https?:\/\/(www\.)?github\.com\//i;
 
+/** The entries one line stands for, the shown one pressed. */
+function LineMembers({ entry, members, onSelectEntry }: {
+  entry: HistoryEntry;
+  members: readonly HistoryEntry[];
+  onSelectEntry: (seq: number) => void;
+}) {
+  const { t } = useTranslation("changes");
+  const git = entry.target.kind === "git";
+  return (
+    <span data-change-git-refs={git || undefined} role="group" aria-label={t(git ? "detail.gitRefs" : "detail.updates")} className="flex flex-wrap gap-1.5 narrow:gap-y-3">
+      {members.map((member) => (
+        <Button
+          key={member.seq}
+          type="button"
+          variant="outline"
+          size="note"
+          aria-pressed={member.seq === entry.seq || git && gitRefKey(member) === gitRefKey(entry)}
+          data-change-git-ref-option={member.seq}
+          onClick={() => onSelectEntry(member.seq)}
+        >
+          {git ? <GitRefName entry={member} /> : `${formatEntryClock(member.at)} ${actionLabel(t, member.action)}`}
+        </Button>
+      ))}
+    </span>
+  );
+}
+
+/** What a row that follows files opens onto: who changed them and when, and the files, rewritten as they change on. */
+export function FollowedRowDetail({ entry, members, group, onSelectEntry }: {
+  entry: HistoryEntry;
+  members: readonly HistoryEntry[];
+  group: number | undefined;
+  onSelectEntry: (seq: number) => void;
+}) {
+  return (
+    <div data-change-detail={entry.seq} className={`flex flex-col gap-3 text-sm text-ink ${BODY}`}>
+      {members.length > 1 && <LineMembers entry={entry} members={members} onSelectEntry={onSelectEntry} />}
+      <EntryFiles key={entry.seq} entry={entry} group={group} times />
+    </div>
+  );
+}
+
 export function ChangeHistoryRowDetail({
   entry,
-  refs,
+  members,
+  group,
   relatedEntries,
   onSelectEntry,
   onRequestRestore,
@@ -44,8 +88,10 @@ export function ChangeHistoryRowDetail({
   shownAutomation,
 }: {
   entry: HistoryEntry;
-  /** The pull requests and commits of a Git line, the shown one among them. */
-  refs: readonly HistoryEntry[];
+  /** The entries its line stands for, the shown one among them: a Git line's references, or a day's changes to one setting. */
+  members: readonly HistoryEntry[];
+  /** The group it is seen through. */
+  group?: number;
   relatedEntries: readonly HistoryEntry[];
   onSelectEntry: (seq: number) => void;
   onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => void;
@@ -172,27 +218,11 @@ export function ChangeHistoryRowDetail({
       ),
     });
   }
-  if (refs.length > 1) {
-    // What the task changed in Git that day; a press shows that one here, in place.
+  if (members.length > 1) {
+    // What else the line stands for that day; a press shows that one here, in place.
     facts.push({
-      name: t("kind.git"),
-      value: (
-        <span data-change-git-refs role="group" aria-label={t("detail.gitRefs")} className="flex flex-wrap gap-1.5 narrow:gap-y-3">
-          {refs.map((ref) => (
-            <Button
-              key={ref.seq}
-              type="button"
-              variant="outline"
-              size="note"
-              aria-pressed={gitRefKey(ref) === gitRefKey(entry)}
-              data-change-git-ref-option={ref.seq}
-              onClick={() => onSelectEntry(ref.seq)}
-            >
-              <GitRefName entry={ref} />
-            </Button>
-          ))}
-        </span>
-      ),
+      name: t(entry.target.kind === "git" ? "kind.git" : "detail.updates"),
+      value: <LineMembers entry={entry} members={members} onSelectEntry={onSelectEntry} />,
     }, {
       name: t("detail.at"),
       "data-change-git-at": true,
@@ -274,6 +304,8 @@ export function ChangeHistoryRowDetail({
         <FieldDiffList changes={changes} variant="detail" />
       ) : entry.target.kind !== "git" ? (
         <p className="m-0 text-xs text-muted">{t("diff.noFieldChanges")}</p>
+      ) : group !== undefined ? (
+        <EntryFiles key={entry.seq} entry={entry} group={group} />
       ) : null}
 
       {(detail.canUndo || canRestorePoint || git?.url || canOpenTarget) && (

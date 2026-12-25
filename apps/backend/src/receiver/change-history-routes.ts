@@ -134,11 +134,11 @@ export function installChangeHistoryRoutes(api: Hono, options: {
     const input = parseInput(changeGroupInputSchema, await options.readJson(c.req.raw));
     return c.json(await change(c.req.raw, input, true, db => { createGroup(db, input, Date.now()); }), 200, headers);
   });
-  api.put(`${groups}/:id`, async c => {
+  api.post(`${groups}/:id`, async c => {
     const id = parseInput(sequence, c.req.param('id')), input = parseInput(changeGroupInputSchema, await options.readJson(c.req.raw));
     return c.json(await change(c.req.raw, { id, input }, true, db => updateGroup(db, id, input)), 200, headers);
   });
-  api.delete(`${groups}/:id`, async c => {
+  api.post(`${groups}/:id/delete`, async c => {
     const id = parseInput(sequence, c.req.param('id'));
     return c.json(await change(c.req.raw, { id }, true, db => deleteGroup(db, id)), 200, headers);
   });
