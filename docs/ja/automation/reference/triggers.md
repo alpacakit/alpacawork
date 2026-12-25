@@ -51,12 +51,12 @@ export const config = {
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
 | `by` | 値 \| 配列 | 自動化以外のだれでも | 出来事を起こした者。`run` だけは、人が止めたときも実行していた AI |
-| `userRequestedOnly` | `boolean` | `false` | あなたが直接依頼したタスクだけに絞る（子タスクは含まない） |
+| `userRequestedOnly` | `boolean` | `false` | あなたが依頼したタスクだけに絞る。コーディネーターに頼んで作ったタスクも含み、AI が作った子タスクは含まない |
 | `includeAutomated` | `boolean` | `false` | 自動化が起こした出来事と、自動化が作ったタスクの出来事も含める。`by` を省略すると自動化も含む「だれでも」になる |
 | `contains` | `string` | 絞らない | タイトルか、切り詰める前の本文に含む文字列（大文字・小文字を区別、最大 500 文字、空白のみ不可） |
 
 - `by: 'automation'` は、`includeAutomated: true` と一緒に書きます。
-- `includeAutomated: true` の自動化は、動き続けるのを防ぐため、タスクを作れません（`limits.tasksPerRun` は `0` のみ）。`comment` に書いた場合は、コメントも書けません。
+- `includeAutomated: true` の自動化は、動き続けるのを防ぐため、タスクを作れません（`limits.tasksPerRun` は既定の `0` のままにします）。`comment` に書いた場合は、コメントも書けません。
 
 ### 複数のトリガー
 
@@ -88,7 +88,7 @@ export const config = {
 | AI が別の AI に依頼した | `request` | `{ by: 'ai' }` |
 | 責任者の AI のターンが始まるたび | `run` | `{ action: 'started', role: 'owner' }` |
 | 責任者の AI のターンが終わるたび | `run` | `{ action: ['succeeded', 'failed', 'stopped'], role: 'owner' }` |
-| 作業者の AI の結果が返った | `run` | `{ action: 'succeeded', role: 'member' }` |
+| 作業者の AI の結果が返った（失敗でも動かすなら `action` に `'failed'` も並べる） | `run` | `{ action: 'succeeded', role: 'member' }` |
 | AI があなたに質問した | `question` | `{ action: 'asked', askedTo: 'user' }` |
 | あなたあての質問に答えが出た | `question` | `{ action: 'answered', askedTo: 'user' }` |
 | 質問が回答なしで終わった | `question` | `{ action: 'closed' }` |
@@ -102,10 +102,11 @@ export const config = {
 | 保留にした・解除した | `task` | `{ action: 'held' }`・`{ action: 'unheld' }` |
 | 片付いた最後（アーカイブされた） | `task` | `{ action: 'archived' }` |
 
-- コーディネーターに頼んでタスクを始めた場合、依頼を起こしたのは `coordinator` です。`by: 'user'` だけでは動きません。
+- コーディネーターに頼んでタスクを始めた場合、依頼を起こしたのは `coordinator` です。`by: 'user'` だけでは動きません。だれが依頼を送ったかではなく、あなたの頼んだタスクかどうかで絞るときは `userRequestedOnly` を使います。
 - 質問では、タスクは確認待ちになりません。質問と成果の確認の両方で動かすには、[複数のトリガー](#複数のトリガー)を並べます。
 - 質問の形で成果の受け入れを尋ねられて答えた場合は、`report` ではなく `question` の `answered` になります。判断は `event.question.decision` で読めます。
 - 作業者の AI は報告をしないため、結果は `run` で受け取ります。子や作業者の結果を受けて責任者の作業が自動で続くときは、`request` は発生せず `run` の `started` が発生します。
+- 最初に作業が始まったときに動かすには、`task` の `{ action: 'doing', from: 'todo' }` を使います。タスクは未着手に戻らないので、1 つのタスクで多くても 1 回です。作業中にならずに終わったタスクでは動きません。
 - 1 つのタスクで必ず 1 回だけ起こるのは `created` です。完了や中止は、追加の指示で再開すると、終わるたびに動きます。`archived` も、復元して再びアーカイブするともう一度動きます。1 回だけにするには、済んだタスクの ID を[記憶フォルダ](context.md#記憶フォルダfolder)に書き、次からは `run` の初めに読んで飛ばします。
 - `archived` で動くのは、そのタスク自身をアーカイブしたときです。プロジェクトをアーカイブしても、中のタスクごとには動きません。子タスクが残っているタスクは、子タスクを削除するまでアーカイブできません。
 
@@ -151,7 +152,7 @@ export const config = {
 | `id` | `string` | タスク ID（例 `'T12'`） |
 | `title` | `string` | タスクの現在のタイトル |
 | `state` | [`TaskBaseState`](#taskbasestate) | 発生時のタスクの状態（履歴から当時の状態を取れない場合は現在の状態） |
-| `userRequested` | `boolean` | あなたが直接依頼したタスクか（`awaitReview: true` で作成したタスクも `true`） |
+| `userRequested` | `boolean` | あなたが依頼したタスクか。コーディネーターに頼んで作ったタスクと、`awaitReview: true` で自動化が作ったタスクも `true` |
 | `origin` | `AutomationOrigin \| null` | 作成した自動化。自動化以外なら `null` |
 | `projectId` | `string` | タスクのプロジェクトの ID（例 `'P1'`） |
 | `parentId` | `string \| null` | 親タスクの ID。プロジェクト直下なら `null` |
@@ -430,7 +431,7 @@ export const config = {
 
 ## AI の実行（`run`）
 
-タスクの AI のターンが始まったとき、または成功・失敗・停止で終わったときに実行候補になります。確認待ち（`needs_review`）になった時点では発生せず、その後に成功・失敗・停止のどれかに決まったときに発生します。
+タスクの AI のターンが始まったとき、または成功・失敗・停止で終わったときに実行候補になります。終わり方をまだ確かめられない実行では発生せず、成功・失敗・停止のどれかに決まったときに発生します。
 
 失敗時に[予備の AI](../../projects.md#モデルを選ぶ)へ自動で引き継いだ場合、引き継ぎ前の失敗と引き継いだ実行の開始では発生せず、引き継いだ実行が成功・失敗・停止で終わったときに発生します。
 
@@ -548,7 +549,7 @@ export const config = {
 | --- | --- | --- |
 | `change` | `{ from: TaskBaseState; to: TaskBaseState } \| null` | 状態の変化。状態が変わらない `created`・`held`・`unheld`・`archived`・`restored` では `null` |
 
-`description` は変えた操作の本文です。確認待ちを受け入れて `done` にした場合は受け入れ時のコメントになります。責任者の最後の報告を読むときは、`aw.tasks.get` の `task.report` を使います。
+`description` は変えた操作の本文です。責任者の完了の報告で `waiting` になった場合は、その報告の本文になります。確認待ちを受け入れて `done` にした場合は受け入れ時のコメントになります。責任者の最後の報告を読むときは、`aw.tasks.get` の `task.report` を使います。
 
 ```json
 {

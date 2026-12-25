@@ -69,14 +69,16 @@ export function happeningText(t: T, event: string, action: string): string {
   return isBaseState(event, action) ? taskStateText(t, action) : say(t, `trigger.what.${event}.${action}`);
 }
 
-/** Who or what one trigger is narrowed to: its actors, the AI addressed, the skills a task used. */
+/** The choices of one filter, any of which will do: "you or the coordinator". */
+const anyOf = (t: T, items: string[]) => t("trigger.or", { items });
+
+/** Who or what one trigger is narrowed to: who caused it, whose AI it was, the AI addressed, the skills a task used. */
 function narrowing(t: T, where: Trigger["where"]): string[] {
-  const or = t("trigger.or");
-  const names = (value: unknown) => listOf(value).map(who => whoText(t, who)).join(or);
-  const actors = names(where.role ?? where.by), skills = listOf(where.skills);
-  const addressed = names(where.to ?? where.askedTo);
-  return [actors && t("trigger.by", { who: actors }), addressed && t("trigger.to", { who: addressed }),
-    skills.length === 1 ? t("trigger.usedOne", { skill: skills[0] }) : skills.length ? t("trigger.usedAny", { skills: skills.join(or) }) : ""].filter(Boolean);
+  const names = (value: unknown) => anyOf(t, listOf(value).map(who => whoText(t, who)));
+  const addressed = where.to ?? where.askedTo;
+  return [where.role ? t("trigger.role", { who: names(where.role) }) : where.by ? t("trigger.by", { who: names(where.by) }) : "",
+    addressed ? t("trigger.to", { who: names(addressed) }) : "",
+    where.skills ? t("trigger.used", { skills: anyOf(t, listOf(where.skills)) }) : ""].filter(Boolean);
 }
 
 /** What else must hold: only tasks I asked for; only words that hold a text; what automations cause as well. */
@@ -85,40 +87,44 @@ const conditionsOf = (t: T, where: Trigger["where"]): string[] => [
   typeof where.contains === "string" ? t("trigger.contains", { text: where.contains }) : "",
   where.includeAutomated === true ? t("trigger.includeAutomated") : ""].filter(Boolean);
 
+/** A sentence set inside another one; a name in capitals ("AI") keeps them. */
+const inside = (text: string) => text.replace(/^\p{Lu}(?=\p{Ll})/u, letter => letter.toLowerCase());
+
 /** Two ways to start said as one sentence: "When a task is created, or when a comment is added". */
 function either(t: T, texts: string[]): string {
-  return texts.reduce((first, second) => t("trigger.orWhen", { first, second: second.replace(/^\p{Lu}(?=\p{Ll})/u, letter => letter.toLowerCase()) }));
+  return texts.reduce((first, second) => t("trigger.orWhen", { first, second: inside(second) }));
 }
 
-function triggerText(t: T, { event, where }: Trigger, timezone: string): string {
-  if (event === "schedule") return t("trigger.schedule", { text: scheduleText(t, typeof where.cron === "string" ? where.cron : "", timezone) });
-  if (event === "signal") return t("trigger.signal");
-  if (!automationEventKindSchema.safeParse(event).success) return t("trigger.other", { event });
-  const actions = listOf(where.action), or = t("trigger.or");
+/** What one trigger starts on, a sentence for each: the state a task came to, and what else happened to it. */
+function triggerTexts(t: T, { event, where }: Trigger, timezone: string): string[] {
+  if (event === "schedule") return [t("trigger.schedule", { text: scheduleText(t, typeof where.cron === "string" ? where.cron : "", timezone) })];
+  if (event === "signal") return [t("trigger.signal")];
+  if (!automationEventKindSchema.safeParse(event).success) return [t("trigger.other", { event })];
+  const actions = listOf(where.action);
   const states = actions.filter(action => isBaseState(event, action));
   const others = actions.filter(action => !states.includes(action));
   const texts: string[] = [];
   if (states.length) {
-    const words = (values: string[]) => values.map(state => taskStateText(t, state)).join(or);
-    const from = words(listOf(where.from)), to = words(states);
-    texts.push(from ? t("trigger.stateFromTo", { from, to }) : t("trigger.state", { to }));
+    const words = (values: string[]) => anyOf(t, values.map(state => taskStateText(t, state)));
+    const to = words(states);
+    texts.push(where.from ? t("trigger.stateFromTo", { from: words(listOf(where.from)), to }) : t("trigger.state", { to }));
   }
-  if (others.length > 1) texts.push(t("trigger.many", { items: others.map(action => happeningText(t, event, action)).join(or) }));
+  if (others.length > 1) texts.push(t("trigger.many", { items: anyOf(t, others.map(action => happeningText(t, event, action))) }));
   // An event with one action may leave it out.
   else if (others.length || !states.length) texts.push(say(t, `trigger.when.${event}.${others[0] ?? (event === "request" ? "sent" : "added")}`));
-  return either(t, texts);
+  return texts;
 }
 
 /**
  * When it runs, as one sentence, from what `config` starts on: a schedule, a signal, or what happens on tasks. What
- * narrows one trigger stands with it; with several, so does what else must hold, since it holds for that one only.
+ * narrows one trigger stands with each sentence it takes; with several, so does what else must hold, since it holds for that one only.
  */
 export function whenText(t: T, when: Facts["when"], timezone: string, compact = false): string {
   if (compact && when.on[0]?.event === "signal") return t("trigger.signalShort");
-  return either(t, when.on.map(trigger => {
-    const text = triggerText(t, trigger, timezone);
+  return either(t, when.on.flatMap(trigger => {
     const notes = [...narrowing(t, trigger.where), ...when.on.length > 1 ? conditionsOf(t, trigger.where) : []];
-    return notes.length ? t("trigger.narrowed", { text, notes: notes.join(t("join")) }) : text;
+    const texts = triggerTexts(t, trigger, timezone);
+    return notes.length ? texts.map(text => t("trigger.narrowed", { text, notes: notes.map(inside).join(t("join")) })) : texts;
   }));
 }
 

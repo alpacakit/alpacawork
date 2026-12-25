@@ -150,7 +150,7 @@
     "customTitle": "カスタム自動化はまだありません"
   },
   "field": {
-    "by": "行った人",
+    "by": "発生元",
     "from": "変更前",
     "result": "結果",
     "result_failed": "失敗",
@@ -404,7 +404,7 @@
   },
   "trigger": {
     "mine": "あなたが依頼したタスクのみ",
-    "or": "・",
+    "or": "{{items, list(type: disjunction)}}",
     "other": "{{event}} が起きたとき",
     "schedule": "{{text}}",
     "signal": "外部から呼び出されたとき",
@@ -412,12 +412,12 @@
     "signalHttp": "外部呼び出し（HTTP）",
     "signalCli": "外部呼び出し（CLI）",
     "state": "タスクが{{to}}になったとき",
-    "stateFromTo": "{{from}}から{{to}}になったとき",
-    "usedAny": "{{skills}} のいずれかを使用したタスク",
-    "usedOne": "{{skill}} を使用したタスク",
+    "stateFromTo": "タスクが{{from}}から{{to}}になったとき",
+    "used": "{{skills}}を使用したタスク",
     "contains": "「{{text}}」を含む",
-    "includeAutomated": "自動化によるものも含む",
-    "by": "{{who}}のみ",
+    "includeAutomated": "自動化の操作と、自動化が作成したタスクも対象",
+    "by": "{{who}}による",
+    "role": "{{who}}のみ",
     "to": "{{who}}あて",
     "narrowed": "{{text}}（{{notes}}）",
     "orWhen": "{{first}}、または、{{second}}",
@@ -429,7 +429,7 @@
       "owner": "責任者",
       "member": "作業者",
       "automation": "自動化",
-      "task": "別のタスクの AI"
+      "task": "別のタスクの責任者"
     },
     "when": {
       "request": {

@@ -166,7 +166,7 @@
     "task": "Task",
     "to": "After",
     "action": "Event",
-    "requestTo": "Asked",
+    "requestTo": "Request to",
     "askedTo": "Question to"
   },
   "group": {
@@ -428,7 +428,7 @@
   },
   "trigger": {
     "mine": "Only tasks you requested",
-    "or": " or ",
+    "or": "{{items, list(type: disjunction)}}",
     "other": "When {{event}} occurs",
     "schedule": "{{text}}",
     "signal": "When triggered externally",
@@ -437,11 +437,11 @@
     "signalCli": "External (CLI)",
     "state": "When a task becomes {{to}}",
     "stateFromTo": "When a task moves from {{from}} to {{to}}",
-    "usedAny": "tasks using any of {{skills}}",
-    "usedOne": "tasks using {{skill}}",
+    "used": "tasks using {{skills}}",
     "contains": "Containing “{{text}}”",
-    "includeAutomated": "Includes what automations cause",
+    "includeAutomated": "Also covers what automations do and the tasks they create",
     "by": "by {{who}}",
+    "role": "{{who}} only",
     "to": "to {{who}}",
     "narrowed": "{{text}} ({{notes}})",
     "orWhen": "{{first}}, or {{second}}",
