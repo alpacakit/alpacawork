@@ -1,9 +1,9 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
-import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
+import { DisclosureBody, MoreLine, PRESS } from "@/components/ui/disclosure";
 import { useViewStore } from "@/state/view-store";
 import { cn } from "@/lib/utils";
-import { OpenMark, PRESS } from "./parts";
+import { OpenMark } from "./parts";
 import { spanLabel } from "./format";
 import { useKept } from "./kept";
 import { analysisFindingRules, isAnalysisCause } from "@alpacawork/contract/analysis";

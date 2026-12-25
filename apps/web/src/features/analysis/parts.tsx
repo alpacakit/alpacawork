@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { InlineAgentMark } from "@/components/ui/agent-mark";
+import { PRESS } from "@/components/ui/disclosure";
 import { cn } from "@/lib/utils";
 import { ReadFailure, ReadNote, useReadAppearance } from "@/components/ui/loadable";
 import { useOfflineShown } from "@/data/reach";
@@ -31,8 +32,6 @@ export const rowName = (row: { label: string; model?: { name: string } | Analysi
 export const Square = ({ className }: { className: string }) =>
   <i aria-hidden className={cn("me-1.5 inline-block size-2 flex-none rounded-mark", className)} />;
 
-/** How whatever is pressed on the analysis answers, as the app's rows do: a ground under the pointer, a deeper one while pressed. */
-export const PRESS = "transition-[background-color,color] duration-(--motion-fast) ease-out hover:bg-hover active:bg-press active:transition-none";
 /** The height of a line among names and numbers, pressed or not, so the lines of a list keep one rhythm. */
 export const LINE = "min-h-7 pointer-coarse:min-h-9";
 /**

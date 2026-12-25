@@ -11,7 +11,8 @@ import { subscribeStep } from "@/state/history-step";
 import { daysBetween, dayLabel, format, splitFigure, inUnit, monthLabel, numberText, spanLabel, ticks, unitOf, weekday } from "./format";
 import { axisLabels } from "./charts";
 import { useWidthBucket } from "@/lib/element-width";
-import { LINE, MarkRoom, OpenMark, PRESS, PRESS_ROW, tip, tipAround } from "./parts";
+import { LINE, MarkRoom, OpenMark, PRESS_ROW, tip, tipAround } from "./parts";
+import { PRESS } from "@/components/ui/disclosure";
 import { ANALYSIS_GRID, ANALYSIS_GRID_BODY, ANALYSIS_LEADS, ANALYSIS_ROW } from "@/components/ui/skeleton";
 import { Icon } from "@/components/ui/icon";
 import { TextMark } from "@/components/ui/text-mark";
@@ -721,7 +722,7 @@ function Frame({ row, scale, lines, height, follow, amounts, children }: { row: 
   };
   return <>{row === 0 && !follow && <MarkStrip />}<div data-chart-row={row} {...keys} className={cn("rounded-mark", follow && "mt-3")}>
     <div aria-hidden className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-soft">
-      <span className={cn("whitespace-nowrap", amounts && "relative top-4")}>{scale}</span>
+      <span className="whitespace-nowrap">{scale}</span>
       {(marks || lines.length > 0) && <span className="ms-auto flex flex-wrap justify-end gap-x-3">
         {marks && <span className="flex items-baseline"><TextMark className="me-1.5"><MarkDiamond className="size-2" /></TextMark>{t(marks === "failed" ? "change.failed" : "change.legend")}</span>}
         {lines.map(({ label, color }, index) => <span key={index} className="flex items-baseline"><LineMark color={color} />{label}</span>)}
@@ -796,14 +797,12 @@ function Bins({ row, uncounted, drawn }: { row: number; uncounted?: (at: number)
   </div>;
 }
 
-/** Each bin's amount over its bar where the bins have room, and that a day still going on is not whole. */
+/** Each bin's amount over its bar where the bins have room. */
 function Amounts({ row, shares }: { row: number; shares: number[] }) {
   const group = useGroup();
-  const { t } = useTranslation("analysis");
   return <div aria-hidden className="pointer-events-none absolute inset-0 grid auto-cols-[minmax(0,1fr)] grid-flow-col text-center text-xs whitespace-nowrap tabular-nums">
     {group.bins.map((bin, at) => <span key={bin.from} className="relative min-w-0">
       {shares[at]! > 0 && <span style={{ bottom: `${shares[at]! * 100}%` }} className="absolute inset-x-0 text-muted">{group.rows[row]?.total(at)}</span>}
-      {!bin.complete && shares[at]! < 0.8 && <span className="absolute inset-x-0 top-0.5 text-soft">{t("chart.partial")}</span>}
     </span>)}
   </div>;
 }
@@ -1016,9 +1015,10 @@ function sameNumberSet(a: ReadonlySet<number>, b: ReadonlySet<number>): boolean 
 const sameDayAxisLayout = (a: DayAxisLayout, b: DayAxisLayout) =>
   a.centred === b.centred && sameNumberSet(a.named, b.named) && sameNumberSet(a.atEnd, b.atEnd);
 
-/** The days under a chart: as many names as its width holds. */
+/** The days under a chart: as many names as its width holds, and, where each has its own, that a day still going on is not whole. */
 export function DayAxis() {
   const group = useGroup();
+  const { t } = useTranslation("analysis");
   const { bins, bucket } = group;
   const box = useRef<HTMLDivElement>(null);
   const { centred, named, atEnd } = useWidthBucket<DayAxisLayout>(
@@ -1040,10 +1040,11 @@ export function DayAxis() {
     { source: "client", equal: sameDayAxisLayout },
   );
   const name = (bin: Bin) => bucket === "month" ? monthLabel(bin.from) : dayLabel(bin.from);
-  return <div ref={box} aria-hidden className="mt-1.5 grid h-4.5 auto-cols-[minmax(0,1fr)] grid-flow-col">
+  return <div ref={box} aria-hidden className="mt-1.5 grid min-h-4.5 auto-cols-[minmax(0,1fr)] grid-flow-col">
     {bins.map((bin, at) => <span key={bin.from} className={cn("overflow-visible text-xs whitespace-nowrap text-soft",
       centred ? "w-full text-center" : atEnd.has(at) ? "flex w-full justify-end" : "w-0")}>
-      {named.has(at) ? name(bin) : ""}</span>)}
+      {named.has(at) ? name(bin) : ""}
+      {centred && bucket === "day" && !bin.complete && <span className="block">{t("chart.partial")}</span>}</span>)}
   </div>;
 }
 

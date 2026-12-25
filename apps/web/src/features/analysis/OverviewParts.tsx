@@ -101,6 +101,8 @@ export const colors = {
   /** One amount; the two or three fixed parts of one whole; the time that waits for you. */
   total: "bg-series-1", part1: "bg-step-1", part2: "bg-step-3", part3: "bg-step-5", you: "bg-turn", unknown: "bg-series-other",
 } as const;
+/** How long a task has waited for you: the orange of what waits for you, deeper the longer. */
+export const ageColors = { under1Day: "bg-wait-age-1", from1To3Days: "bg-wait-age-2", from3To7Days: "bg-wait-age-3", atLeast7Days: "bg-wait-age-4" } as const;
 
 const dayDrill = (drill: DrilldownSelection, from: string, to: string): DayList => ({ drill, from, to });
 

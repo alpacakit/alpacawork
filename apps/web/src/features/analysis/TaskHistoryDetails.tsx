@@ -6,14 +6,13 @@ import { useTasksView } from "./data";
 import { DetailBinControl, DetailTrend, useBucket, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
 import { daysBetween, decimalText, delta, duration, format, inUnit, percent, previousName, share, shareDelta } from "./format";
 import { Before, Compare, ReadPart, gapTone, useReadSet } from "./parts";
-import { Figure, InfoCard, SubTitle } from "./OverviewParts";
+import { ageColors, Figure, InfoCard, SubTitle } from "./OverviewParts";
 import type { ListPlace, ListSet, ListValue } from "./place";
 
 type ListCondition = Omit<ListPlace, "days">;
 
 const waitColors = { review: "bg-turn", answer: "bg-answered" } as const;
 const judgmentColors = { answers: "bg-answered", accepts: "bg-done", sendBacks: "bg-reworked", stops: "bg-stopped-part" } as const;
-const ageColors = { under1Day: "bg-wait-age-1", from1To3Days: "bg-wait-age-2", from3To7Days: "bg-wait-age-3", atLeast7Days: "bg-wait-age-4" } as const;
 
 const listCondition = (set: ListSet, value: ListValue | null): ListCondition => ({ set, value, group: null, member: null });
 const fraction = (part: number, total: number, display: (value: number) => string) => total === 0 ? "—"

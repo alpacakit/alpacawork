@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Seg } from "@/components/ui/tabs";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { checkCatalogAddress } from "@/domain/viewer-target";
 import { CheckFolderTag } from "@/features/reader/turns/Checklist";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
@@ -15,7 +14,7 @@ import { useCheckDetail, useCompare } from "./data";
 import { dayLabel, format, duration, instant, numberText, spanLabel } from "./format";
 import { DetailHeading, PageTail, SubjectRow, TaskLink, detailDrill } from "./DetailRows";
 import { KeptDisclosure, useKept } from "./kept";
-import { setFilters as setFaceFilters, setFiltersHere } from "./open";
+import { openCheckSettings, setFilters as setFaceFilters, setFiltersHere } from "./open";
 import { BarList, BlockTitle, CutText, Figure, InfoCard, LinkButton, Meanings, SectionSkeleton } from "./OverviewParts";
 import { ReadPart, tip, useReadSet, Value } from "./parts";
 import type { AnalysisPlace, CheckMetric, CompareFilters } from "./place";
@@ -50,6 +49,7 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
       <BarList items={convergence.map(key => ({ key, label: metric(key), value: view.convergence[key], text: count(view.convergence[key]) }))} />
       {!whole && <Note className="mt-1 text-xs">{t("issues.reasonsWhole")}</Note>}
     </div>} />
+    {!whole && <Note className="mt-4 mb-1 text-xs">{t("issues.belowWhole")}</Note>}
     <Folded name="verdicts" title={t("issues.verdicts")}>
       <Figure label={metric("callsPerTurn")} value={rate(calls.perTurn.value)} />
       <Figure label={metric("callsPerTask")} value={rate(calls.perTask.value)} />
@@ -108,7 +108,7 @@ function CheckProblems({ place, project, check, ng, filters, course }: {
     return <>
       {row?.folder && <p className="mb-3 flex"><CheckFolderTag path={row.folder} /></p>}
       <FilterBar names={["size", "model"]} project={project} span={place.span} filters={filters} set={setFiltersHere} />
-      {!row || !detail ? <p className="mb-5 text-sm text-muted">{t("compare.none")}</p> : <>
+      {!row || !detail ? <><p className="mb-5 text-sm text-muted">{t("compare.none")}</p><div className="pb-6">{course}</div></> : <>
         <div className="grid gap-x-8 gap-y-3 pb-6 @min-[40rem]/analysis:grid-cols-2">
           <div className="flex flex-wrap content-start items-end gap-x-6 gap-y-3">
             <div>
@@ -143,7 +143,7 @@ function CheckProblems({ place, project, check, ng, filters, course }: {
       </>}
       <Folded name="pass" title={t("issues.pass")}>
         {detail?.pass ? <p dir="auto" className="text-sm [overflow-wrap:anywhere]">{detail.pass}</p> : <p className="text-sm text-muted">{t("issues.noPass")}</p>}
-        {owner && <LinkButton onClick={() => useViewStore.getState().setView(checkCatalogAddress(owner, { check }))}>{t("issues.catalog")}</LinkButton>}
+        {owner && <LinkButton onClick={() => openCheckSettings(owner, check)}>{t("issues.catalog")}</LinkButton>}
       </Folded>
       <Folded name="checkChanges"><ChangesOf project={project} span={place.span} kind="check" target={check} /></Folded>
     </>;

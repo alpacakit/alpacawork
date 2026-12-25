@@ -10,7 +10,7 @@ import { useOperations, useUsageCost, useWaiting } from "./data";
 import { delta, duration, format, percent, shareDelta, spanLabel } from "./format";
 import { LaunchChart } from "./LaunchChart";
 import { showFace } from "./open";
-import { BarList, BlockTitle, colors, Figure, InfoCard, LayerTitle, LinkButton, Meanings, MetricTrend, SectionSkeleton, SubTitle, type ChartSeries } from "./OverviewParts";
+import { ageColors, BarList, BlockTitle, colors, Figure, InfoCard, LayerTitle, LinkButton, Meanings, MetricTrend, SectionSkeleton, SubTitle, type ChartSeries } from "./OverviewParts";
 import { ReadPart, tip, useReadSet, Value } from "./parts";
 import type { ListValue } from "./place";
 import { Lead, Leads, Parts, Row } from "./rows";
@@ -253,7 +253,7 @@ function WaitingAndActivity({ project, span, openList, root }: AnalysisDetailPro
         {analysisWaitKinds.map(kind => <Figure key={kind} label={t(`waiting.${kind}`)} value={format("tasks", waitingForUser[kind])}
           open={waitingForUser[kind] ? list(kind) : undefined} />)}
       </>}>
-        <BarList items={analysisWaitAges.map(age => ({ key: age, label: t(`waitAges.${age}`), value: waitAges[age],
+        <BarList items={analysisWaitAges.map(age => ({ key: age, label: t(`waitAges.${age}`), color: ageColors[age], value: waitAges[age],
           text: format("tasks", waitAges[age]), open: waitAges[age] ? list(age) : undefined }))} />
       </Row>
       <LayerTitle name="usage" />
