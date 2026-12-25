@@ -698,7 +698,8 @@
     "compareMakers": "このチェックで作ったモデルを比べる",
     "compareReviewers": "このチェックで点検したモデルを比べる",
     "whole": "期間全体の判定（上の絞り込みは効きません）",
-    "counted": "数えるもの"
+    "counted": "数えるもの",
+    "allNg": "期間全体の NG（絞り込みは効きません）"
   },
   "changes": {
     "kind": {

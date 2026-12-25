@@ -731,7 +731,8 @@
     "compareMakers": "Compare makers on this check",
     "compareReviewers": "Compare reviewers on this check",
     "whole": "Every verdict of the period (the filters above do not apply)",
-    "counted": "What to count"
+    "counted": "What to count",
+    "allNg": "All NGs in the period (not filtered)"
   },
   "changes": {
     "kind": {

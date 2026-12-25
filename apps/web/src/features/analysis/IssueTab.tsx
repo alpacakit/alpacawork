@@ -42,9 +42,19 @@ export function IssueTab({ project, span, filters, open, openCheck }: TabProps &
           go={row => openCheck(row.key)} sort={order} onSort={key => setOrder(key as AnalysisCheckOrder)} /><CostGaps {...pages[0]!.counted} /><PageTail query={read} /></>
           : <p className="text-sm text-muted">{t("overview.empty")}</p>;
       }}</ReadPart></div>
+      <AllNg project={project} span={span} open={open} />
     </Section>
     <Reasons project={project} span={span} open={open} narrowed={!!(folder || size || model)} />
   </>;
+}
+
+/** Every NG of the days, whichever check it was on: the way into the tasks that got them. */
+function AllNg({ project, span, open }: Pick<TabProps, "project" | "span" | "open">) {
+  const { t } = useTranslation("analysis");
+  const set = useReadSet("allNg", [useProcess(project, span)]);
+  const row = (ng: number | null) => <Figure label={t("issues.allNg")} value={ng === null ? "…" : format("times", ng)}
+    open={ng ? () => open({ source: "checkNg", tab: "tasks" }) : undefined} />;
+  return <div className="mt-3 max-w-md"><ReadPart set={set} skeleton={row(null)}>{([data]) => row((data as ProcessTasksView).checks.counts.ng)}</ReadPart></div>;
 }
 
 /** Every verdict of the days, and what the counts above leave out; read when its card is opened. */

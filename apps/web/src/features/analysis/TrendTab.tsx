@@ -97,7 +97,9 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
         <Figure label={metric("otherTasksWaitMs")} value={duration(value.time.otherTasksWaitMs)} />
       </>}
       lines={[hours("aiMsAverage", undefined, point => point.rolling7.aiMsPerTask.value),
-        hours("thisTaskWaitAverage", "var(--color-answered)", point => point.rolling7.thisTaskWaitMsPerTask.value)]} />
+        hours("thisTaskWaitAverage", "var(--color-answered)", point => point.rolling7.thisTaskWaitMsPerTask.value)]}>
+      <Figure label={metric("thisTaskWaitAverage")} value={value.time.thisTaskWaitMs.perTask === null ? "—" : duration(value.time.thisTaskWaitMs.perTask)} />
+    </MetricTrend>
     <LayerTitle name="questions" />
     <MetricTrend name="questions" head={head} daily={rework.daily} open={open} selection={{ source: "questions" }} kind="questions"
       series={([["answered", colors.good, of => of.normal + of.corrected.questions], ["replaced", colors.change, of => of.replaced.questions],

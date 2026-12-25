@@ -698,7 +698,8 @@
     "compareMakers": "按此检查比较制作模型",
     "compareReviewers": "按此检查比较检查模型",
     "whole": "整个期间的判定（上方的筛选不影响）",
-    "counted": "统计内容"
+    "counted": "统计内容",
+    "allNg": "期间内的全部 NG（不受筛选影响）"
   },
   "changes": {
     "kind": {

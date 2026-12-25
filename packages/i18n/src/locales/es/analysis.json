@@ -764,7 +764,8 @@
     "compareMakers": "Comparar creadores en esta comprobación",
     "compareReviewers": "Comparar revisores en esta comprobación",
     "whole": "Todos los veredictos del período (los filtros de arriba no se aplican)",
-    "counted": "Qué contar"
+    "counted": "Qué contar",
+    "allNg": "Todos los NG del período (sin filtrar)"
   },
   "changes": {
     "kind": {

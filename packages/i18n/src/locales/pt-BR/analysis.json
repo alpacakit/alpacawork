@@ -764,7 +764,8 @@
     "compareMakers": "Comparar criadores nesta verificação",
     "compareReviewers": "Comparar revisores nesta verificação",
     "whole": "Todos os vereditos do período (os filtros acima não se aplicam)",
-    "counted": "O que contar"
+    "counted": "O que contar",
+    "allNg": "Todos os NG do período (sem filtros)"
   },
   "changes": {
     "kind": {
