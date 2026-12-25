@@ -1,3 +1,6 @@
+/** Drawn now: it has a box, and no content-visibility skips it. A browser that cannot tell counts it drawn. */
+export const drawnNow = (element: Element) => element.checkVisibility?.({ contentVisibilityAuto: true }) ?? true;
+
 /**
  * Finds the flow-ordered slice of `candidates` strictly overlapping `(minTop, maxBottom)` with non-zero height using
  * binary search on monotonic element tops (`O(log N + V)`), plus any straddling item or enclosing `[data-motion-key]`

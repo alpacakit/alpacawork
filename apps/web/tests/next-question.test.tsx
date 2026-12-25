@@ -455,6 +455,24 @@ test("closing immediately after admission keeps the reader closed while the deco
   expect(flying()).toBeTruthy();
 });
 
+test("a reader taken apart before the answer's first frame is up has gone on all the same, and only once", async () => {
+  const { view, data } = show([waits("T1", 1), waits("T2", 2), waits("T3", 3)], "T1");
+  act(() => { answeredInReader(useSitting.getState().card, "T1", data.tasks.find(task => task.id === "T1")!.ball, "approve"); });
+  expect(shown()).toBe("T1");
+  // As turning a phone does: the desktop's layout takes the place of the whole reader.
+  view.rerender(<TestWorkspace data={shownData}><Recovery /><TaskActionSlot /><Reader key="wide" mode="embedded" /><Toaster /></TestWorkspace>);
+  expect(shown()).toBe("T2");
+  await act(() => new Promise<void>(done => requestAnimationFrame(() => setTimeout(done))));
+  expect(shown()).toBe("T2");
+});
+
+test("a shortcut pressed before the answer's first frame is up finds the next card already there", () => {
+  const { data } = show([waits("T1", 1), waits("T2", 2), waits("T3", 3)], "T1");
+  act(() => { answeredInReader(useSitting.getState().card, "T1", data.tasks.find(task => task.id === "T1")!.ball, "approve"); });
+  act(() => { fireEvent.keyDown(document.body, { key: ",", ctrlKey: true }); });
+  expect(shown()).toBe("T2");
+});
+
 test('opening a restored middle question by hand refreshes the order, including a task that was missing earlier', async () => {
   const tasks = [1, 2, 3, 4, 5].map(at => waits(`T${at}`, at));
   const { view } = show(tasks.filter(({ task }) => task.id !== 'T3'), 'T1');

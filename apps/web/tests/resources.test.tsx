@@ -7,7 +7,7 @@ import { afterEach,expect,test,vi } from "vitest";
 import { InfiniteQueryObserver,QueryObserver,type InfiniteData } from "@tanstack/react-query";
 import type { ControlTaskDTO,ProjectedIndexDTO,TaskProjectedPageDTO,TaskPageRowDTO,TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { queryClient } from "../src/data/query-client";
-import { applyIndexPatch,indexKey,receivePatch,resources,showWrittenTask } from "../src/data/resources";
+import { applyIndexPatch,askForOpenedTask,indexKey,receivePatch,resources,showWrittenTask } from "../src/data/resources";
 import { headOf,at,dto,homeFixture,indexOf,logEntry,decideItem,questionFixture,rowOf,run,searchAnswer,served0,taskFixture,tree,userBall,viewsOf,PROJECT_TASK } from "./fixtures";
 import { taskDetail } from "../src/data/queries";
 import { displayReadFacts,readerPresentation } from '../src/data/read-model';
@@ -412,4 +412,19 @@ test("an open finished page is read again when its version rises; a patch that d
     expect(observer.getCurrentResult().data!.pages[0]!.rows.map(row => row.id)).toEqual(['T8', 'T7']);
     expect(fetcher).toHaveBeenCalledTimes(2);
   } finally { stop(); observer.destroy(); }
+});
+
+test.each([
+  ["is older than it", { sourcePv: 0 }],
+  ["comes from a server since replaced", { generation: "before" }],
+])("an opened task's answer asked for before the list is read again when it %s", async (_, stale) => {
+  const tasks = tree({ tasks: [dto()] }), list = indexOf(tasks);
+  let views = 0;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async url => String(url).includes("task/view")
+    ? jsonAnswer({ ...serverView(tasks, "T1", undefined, 1), ...(views++ ? {} : stale) }) : jsonAnswer({}));
+  askForOpenedTask(queryClient, "T1");
+  fixtureReceipt(indexKey, applyIndexPatch(list, serverPatch(list, [], { view: ["T1"] })));
+  const view = await queryClient.fetchQuery(resources.taskView(tasks.root, "T1"));
+  expect(view).toMatchObject({ generation: "a", sourcePv: 1 });
+  expect(views).toBe(2);
 });

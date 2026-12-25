@@ -7,7 +7,7 @@ import { readerHasTask } from "@/data/queries";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { readScheduler } from "@/data/read-scheduler";
 import { duration, easing, reducedMotion } from "@/lib/motion";
-import { untilShown } from "./departure";
+import { afterFirstFrame, untilShown } from "./departure";
 import { useViewStore } from "@/state/view-store";
 import { closeReaderStep } from "@/state/history-step";
 import { leaveAnsweredCard, moveOn, movingOn, submittedAnswers, takeCompletionAnimation, turnToCard, useSitting, type Answer, type Departure } from "./next-question";
@@ -22,8 +22,12 @@ export function useMoveOn(waiting: readonly Task[]) {
   const selected = useViewStore(state => state.selected);
   useLayoutEffect(() => {
     if (!sent) return;
-    const next = moveOn(waiting.map(task => task.id));
-    if (next) { movingOn(next); turnToCard(next); }
+    // A reader taken apart before then (turned to the desktop's width) goes on as it goes: the one in its place has
+    // another card, and the answered one could not be told from what the person turned to.
+    return afterFirstFrame(() => {
+      const next = moveOn(waiting.map(task => task.id));
+      if (next) { movingOn(next); turnToCard(next); }
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sent]);
   useEffect(() => {

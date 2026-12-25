@@ -11,8 +11,11 @@ export type Flight = {
   /** Everything of it goes at once, and the next card is in its place: a finger or another answer has taken that one. */
   settle: () => void;
 };
-/** The one answered card still giving way to the next, with how long the next is still covered. */
-let flying: Flight & { untilShown: () => number } | null = null;
+/**
+ * The one answered card still giving way to the next, with how long the next is still covered, and what waits for its
+ * first frame.
+ */
+let flying: Flight & { untilShown: () => number; afterFirstFrame: (run: () => void) => () => void } | null = null;
 
 /** Takes away at once what is left of one settled a moment ago: the next departure uses the same places. */
 let clearSettled: (() => void) | null = null;
@@ -36,7 +39,8 @@ const AWAY_PAST = 8;
 /**
  * The answered card gives way to the next in one rhythm (motion.css, Stamp): the stamp is made whole and rests, still in
  * the middle, over a card out of focus (next-card.tsx); then it goes and the next card rises from behind. The real reader
- * already shows the next card under all of this, so nothing waits on delivery. A pressed answer's card stays under its stamp
+ * draws the next card under all of this once the first frame is up (afterFirstFrame), so nothing waits on delivery, and
+ * the card does not wait on the next one to leave. A pressed answer's card stays under its stamp
  * and fades with it; one let go by a finger (`letGo`: departureRelease) goes on off the screen the way it was carried, or
  * fades where it was let go when panes stand beside it, and it is the next card that lies under the stamp, which stays
  * where it is and finishes whatever was left to draw. With reduced motion the stamp is whole at once, held to be read, and goes,
@@ -147,8 +151,6 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
     : play(ghost, [{ opacity: 0 }], letGo ? 0 : go, reduced ? fast : letGo ? fling : base, turnCurve, false);
   play(mark, [{ opacity: 1 }, { opacity: 0 }], go, letGo || reduced ? fast : fling, "linear", false);
   if (told) play(told.copy, [{ opacity: 1 }, { opacity: 0 }], up, fast, "linear", false);
-  // The stand-in seen behind a carried card turns into the next card itself, still out of focus, before that one has gone.
-  if (standIn) play(standIn, [{ opacity: 1 }, { opacity: 0 }], 0, fast, "linear");
   for (const each of covers) play(each, [{ opacity: 1 }, { opacity: 0 }], up, reduced ? fast : rise * 0.8, reduced ? "linear" : riseCurve, false);
   if (next && sheet) {
     const start = behindPose(Math.min(1, Math.abs(carried) / width)), waits = behindPose(1);
@@ -178,6 +180,9 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   // stamp: like a press, it sends the card off. Typing in a field, moving the focus (Tab,
   // Shift+Tab) and the browser's own keys go on as they are.
   const key = (event: KeyboardEvent) => {
+    // Whatever the page does with a key, it does over the next card: a shortcut that takes the reader's place (the
+    // settings) before the card had turned would be closed again by its turning.
+    show();
     const acts = event.key.length === 1 || ["Enter", "Escape", "Backspace", "Delete"].includes(event.key);
     if (!acts || event.metaKey || event.ctrlKey || event.altKey || event.isComposing || event.target instanceof Element
       && event.target.closest("input, textarea, select, [contenteditable=true], [contenteditable='']")) return;
@@ -186,7 +191,25 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   };
   window.addEventListener("keydown", key, true);
   let timer: ReturnType<typeof setTimeout> | undefined, deadline: ReturnType<typeof setTimeout> | undefined;
-  let removed = false;
+  let removed = false, shown = false;
+  let waiting: (() => void) | null = null;
+  /** What waits for the first frame is taken before it runs, so it runs once however it is called. */
+  const runWaiting = () => {
+    const run = waiting;
+    waiting = null;
+    run?.();
+  };
+  /**
+   * The first frame is up, or this flight ends before it: the reader draws the next card, then the stand-in seen behind a
+   * carried card turns into it, still out of focus, before that one has gone. Not before: what is under it until then is
+   * the card answered.
+   */
+  const show = () => {
+    if (shown) return;
+    shown = true;
+    runWaiting();
+    if (standIn && !removed) play(standIn, [{ opacity: 1 }, { opacity: 0 }], 0, fast, "linear");
+  };
   /** The next card can be seen: it takes presses and keys again. */
   const release = () => {
     clearTimeout(timer);
@@ -196,6 +219,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   const remove = () => {
     if (removed) return;
     removed = true;
+    show();
     clearTimeout(deadline);
     release();
     if (flying === flight) flying = null;
@@ -217,12 +241,19 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   };
   const flight: NonNullable<typeof flying> = {
     untilShown: () => Math.max(0, seen - now()),
+    afterFirstFrame(run) {
+      if (shown) run();
+      else waiting = run;
+      return () => { if (waiting === run) runWaiting(); };
+    },
     leave() {
+      show();
       if (removed || now() >= go) return;
       for (const each of running) if (Number(each.currentTime ?? 0) < go) each.currentTime = go;
       follow();
     },
     settle() {
+      show();
       if (removed) return;
       const pose = sheet && getComputedStyle(card), covered = sheet && getComputedStyle(sheet).opacity;
       const at = pose && { translate: pose.translate, scale: pose.scale }, still = { translate: "0px 0px", scale: "1" };
@@ -249,10 +280,23 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   window.addEventListener('pagehide', remove);
   flying = flight;
   follow();
+  // A frame's callbacks run before it is painted; a task queued from them runs after.
+  requestAnimationFrame(() => setTimeout(show));
   void clock.ready?.then(() => { if (!removed && flying === flight) follow(); }, () => {});
   void clock.finished.then(remove, () => {});
   return flight;
 }
+/**
+ * Runs `run` once the flight's first frame is up, or at once with none in the air. Drawing the next card takes long
+ * enough on a phone that the answered one would stand still under the finger until it was done. Returns what runs it at
+ * once if it still waits, for a caller that is going away: either way it runs, and once.
+ */
+export function afterFirstFrame(run: () => void): () => void {
+  if (flying) return flying.afterFirstFrame(run);
+  run();
+  return () => {};
+}
+
 /** A finger takes the card shown: one still giving way to it is out of the way at once. */
 export const settleDeparture = () => flying?.settle();
 

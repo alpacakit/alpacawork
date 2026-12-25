@@ -224,7 +224,7 @@ test("searching while a shared task address resolves keeps the task link", async
   const input = searchBox() as HTMLInputElement;
   fireEvent.change(input, { target: { value: "New" } });
   // The search box's own wait, as for any search typed once the URL is shown.
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
   expect(new URL(location.href).searchParams.get("task")).toBe(ADDRESS);
   expect(new URL(location.href).searchParams.get("q")).toBe("New");
   const late = tree({ tasks: [dto({ id: "T999", path: "tasks/T999" })] });
@@ -279,7 +279,7 @@ test("a search typed while a Back link's task is looked up keeps that task in th
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) => addressRead(url))).toBe(true));
   fireEvent.change(searchBox(), { target: { value: "New" } });
   // The search box's own wait, then the search is written with the task still waited for.
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
   expect(new URL(location.href).searchParams.get("q")).toBe("New");
   expect(new URL(location.href).searchParams.get("task")).toBe(ADDRESS);
 });
@@ -294,7 +294,7 @@ test("Back to another search does not inherit an edit from a pending task link",
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) => addressRead(url))).toBe(true));
   const input = searchBox() as HTMLInputElement;
   fireEvent.change(input, { target: { value: "New" } });
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
   expect(useViewStore.getState().query).toBe("New");
   history.replaceState(null, "", "/?task=T1&q=Other");
   fireEvent.popState(window);
@@ -314,7 +314,7 @@ test("search input stays immediate while the list, URL and request wait for the 
   expect(document.querySelector("[data-inbox-task-list]")).toBeTruthy();
   expect(new URL(location.href).searchParams.get("q")).toBeNull();
   expect(searchCalls(fetcher)).toEqual([]);
-  await elapse(149);
+  await elapse(199);
   expect(searchCalls(fetcher)).toEqual([]);
   await elapse(1);
   expect(searchCalls(fetcher)).toEqual(["alpha"]);
@@ -331,11 +331,11 @@ test("search keeps the previous rows until the new result arrives", async () => 
   const input = searchBox() as HTMLInputElement;
   const elapse = timeoutClock();
   fireEvent.change(input, { target: { value: "Task" } });
-  await elapse(150);
+  await elapse(250);
   expect(document.querySelector(`[data-result="T1"]`)).toBeTruthy();
   fireEvent.change(input, { target: { value: "Other" } });
   expect(document.querySelector(`[data-result="T1"]`)).toBeTruthy();
-  await elapse(150);
+  await elapse(250);
   expect(searchCalls(fetcher)).toEqual(["task", "other"]);
   vi.useRealTimers();
   expect(document.querySelector(`[data-result="T1"]`)).toBeTruthy();
@@ -350,13 +350,13 @@ test("IME conversion does not search before composition ends", async () => {
   const elapse = timeoutClock();
   fireEvent.compositionStart(input);
   fireEvent.change(input, { target: { value: "けんさく" } });
-  await elapse(180);
+  await elapse(300);
   expect(input.value).toBe("けんさく");
   expect(useViewStore.getState().query).toBe("");
   expect(searchCalls(fetcher)).toEqual([]);
   fireEvent.compositionEnd(input, { data: "検索" });
   fireEvent.change(input, { target: { value: "検索" } });
-  await elapse(150);
+  await elapse(250);
   expect(searchCalls(fetcher)).toEqual(["検索"]);
 });
 /** The shapes drawn while the index is on its way: the app bar's project name and the list. */

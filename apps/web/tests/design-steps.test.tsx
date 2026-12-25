@@ -188,6 +188,12 @@ const RULES: Record<string, (source: Source) => string[]> = {
   /** A column's place written by hand: only `ColumnSlot` (features/inbox/column.tsx) is sure to paint its ground. */
   "bare-column-place": source => isCss(source.file) || source.file === "features/inbox/column.tsx" ? []
     : all(stripScript(source.text), /(?<![\[\w-])data-inbox-col(?![\w\]=-])/g),
+  /** A rule the browser cannot skip for elements it is not about, so that adding one near the top of the page restyles
+   * the whole page: a sibling rule whose subject names nothing (`* + *`), or `:first-child` inside a `:where()` that
+   * also holds the ancestor. */
+  "page-restyle": source => isCss(source.file)
+    ? parse(source.text).preludes.flatMap(prelude => all(prelude, /[+~]\s*\*(?=\s*(?:$|[,):]))|:(?:where|is)\((?=[^()]*>)(?:[^()]|\([^()]*)*?:first-child/g))
+    : inStrings(source.text, /\[[^\s"'`]*[+~]_?\*(?=[\]:])/g),
   "keyframes-outside-motion": source => source.file === "styles/motion.css" || !isCss(source.file) ? []
     : parse(source.text).preludes.filter(prelude => prelude.startsWith("@keyframes")),
 };
@@ -241,6 +247,9 @@ const VIOLATIONS: Record<string, [string, string][]> = {
   "unlayered-rule": [["features/a.css", `.a { color: inherit; }`], ["features/a.css", `@media (hover: hover) { .a { @apply underline; } }`]],
   "native-disclosure": [["features/a.tsx", "<details><summary>more</summary></details>"]],
   "bare-column-place": [["features/a.tsx", `const a = <div data-inbox-col />;`]],
+  "page-restyle": [["features/a.css", `.a { :where(& > * + *)::before { content: ""; } }`], ["features/a.css", `.a ~ *:hover { color: inherit; }`],
+    ["features/a.css", `.a { :where(& > :not(:first-child)) { position: relative; } }`], // No utility after the variant: the build reads this file for class names, and would write the rule.
+    ["features/a.tsx", `const a = "[&>*+*]";`]],
   "keyframes-outside-motion": [["features/a.css", `@keyframes a { to { opacity: 0; } }`]],
 };
 

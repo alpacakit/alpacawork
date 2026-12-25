@@ -128,7 +128,9 @@ export function ServerDraftProvider({ show, children }: {
   /** Advanced options start folded; a save their limits refuse opens them. */
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const writes = useServerSettingsWrites(root, 'server-settings');
-  const form = useServerForm<ConfigDraft>({ schema: serverConfigSchema, issueField: draftFieldOf, defaultValues: baseline && serverConfigDraft(baseline),
+  // The form takes its defaults once, and reading them checks the whole agents YAML: not again at each redraw.
+  const [firstDraft] = useState(() => baseline && serverConfigDraft(baseline));
+  const form = useServerForm<ConfigDraft>({ schema: serverConfigSchema, issueField: draftFieldOf, defaultValues: firstDraft,
     submit: async valid => {
       if (!baseline || hash === null || writeDisabled || writes.busy) return false;
       const answer = capture();
@@ -278,10 +280,15 @@ export function ServerDraftFooter() {
 /**
  * Agent profiles and their executable settings.
  */
-export function AiSettingsTab() {
+export function AiSettingsTab({ shown }: { shown: boolean }) {
   const { ready, readFailure, actions, environmentFile } = useServerDraft();
   // Read beside the form, not as part of it: it waits on each agent's own checks.
   const status = useAgentStatus();
+  // The read starts as settings open; the cards are built once the tab has been shown, so opening on another tab does
+  // not pay for them. They then stay, for a refused save to take the eye into.
+  const [seen, setSeen] = useState(shown);
+  if (shown && !seen) setSeen(true);
+  if (!seen) return null;
   if (!ready && readFailure) return <>{readFailure}<SettingList className="mt-4"><WorkspaceFolderLine /></SettingList></>;
   // The agents found on this PC and what is wrong with each take their places in the list, so it is first drawn once the
   // first check has ended; a later check shows the last answer meanwhile.

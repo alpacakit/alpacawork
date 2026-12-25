@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DependencyList, type RefObject } from "react";
 import { STYLE_ATTRIBUTES_META, extractStyleAttributes } from "./style-attributes";
-import { pickVisibleCandidates } from "./visible-rows";
+import { drawnNow, pickVisibleCandidates } from "./visible-rows";
 import { layoutTop } from "./reading-scroll";
 import { afterDrawn } from "./scroll-hub";
 
@@ -1572,8 +1572,6 @@ function differingCustomProperties(element: HTMLElement, host: HTMLElement) {
   }
   return differing;
 }
-/** Drawn now: it has a box, and no content-visibility skips it. A browser that cannot tell counts it drawn. */
-const drawnNow = (element: Element) => element.checkVisibility?.({ contentVisibilityAuto: true }) ?? true;
 /** Collect drawn container elements top-down, visiting every subtree (a display: contents box is not itself drawn, yet its children are). */
 function drawnContainers(root: HTMLElement) {
   const containers: HTMLElement[] = [];

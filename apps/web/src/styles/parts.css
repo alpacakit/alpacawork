@@ -59,12 +59,14 @@
 @utility row-inset {
   padding-inline: var(--row-inset, 0px);
 }
-/* The one line between rows: from where their words start to where they end. */
+/* The one line between rows: from where their words start to where they end. The browser must be able to skip this
+   rule outside a list, or adding anything near the top of the page, as every menu and dialog does, restyles the whole
+   page: so neither `* + *`, nor `:where()` around the list and its rows together. */
 @utility row-lines {
-  :where(& > * + *) {
+  :where(&) > :where(:not(:first-child)) {
     position: relative;
   }
-  :where(& > * + *)::before {
+  :where(&) > :where(:not(:first-child))::before {
     content: "";
     position: absolute;
     inset: 0 var(--row-inset, 0px) auto;

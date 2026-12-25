@@ -88,6 +88,14 @@
     [data-report-feed] li.history-row { content-visibility: auto; contain-intrinsic-size: auto 4rem; overflow-clip-margin: --spacing(1); }
     [data-report-feed] li.history-row[data-near] { content-visibility: visible; contain: layout style paint; }
   }
+  /* A conversation's messages are skipped the same way, but each only once drawn as it now stands (data-sized,
+   * near-rows): the thread keeps its own reading place (thread-position.ts, no scroll anchoring), so a message coming
+   * back into sight must stand at the height it had. */
+  @supports (overflow-clip-margin: 1rem) {
+    [data-coordinator-thread] > li[data-coordinator-message] { contain-intrinsic-size: auto 6rem; overflow-clip-margin: --spacing(1); }
+    [data-coordinator-thread] > li[data-coordinator-message][data-sized] { content-visibility: auto; }
+    [data-coordinator-thread] > li[data-coordinator-message][data-near] { content-visibility: visible; contain: layout style paint; }
+  }
   /* A record drawn for another reason (a read position being put back, an open work row) is drawn as it was before the
    * near mark, with no containment: the near rule has the same specificity and stands above, so contain: none wins. */
   [data-placing] [data-report-feed] li.history-row, [data-report-feed] li.history-row[data-open-work] { content-visibility: visible; contain: none; }

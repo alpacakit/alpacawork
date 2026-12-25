@@ -45,6 +45,27 @@ function changesReads(event: QueryCacheNotifyEvent) {
   }
   return known;
 }
+/**
+ * The one mark of what reads evaluate to. Cache events move it (watchReads); the changes of evidence that publish no
+ * event move it where they are made. While it stands, one answer serves every asker.
+ */
+let readMark = 0;
+const readsChanged = () => { readMark++; };
+const watched = new WeakSet<QueryClient>();
+function watchReads(client: QueryClient) {
+  if (watched.has(client)) return;
+  watched.add(client);
+  client.getQueryCache().subscribe(event => { if (changesReads(event)) readsChanged(); });
+}
+const answers = new WeakMap<QueryClient, { mark: number; held: Map<string, unknown> }>();
+/** `make` runs once for `question` at each mark, however many ask. */
+export function readOnce<T>(client: QueryClient, question: string, make: () => T): T {
+  watchReads(client);
+  let at = answers.get(client);
+  if (at?.mark !== readMark) answers.set(client, at = { mark: readMark, held: new Map() });
+  if (!at.held.has(question)) at.held.set(question, make());
+  return at.held.get(question) as T;
+}
 const indexReadKey = ['index'] as const, indexReadHash = hashKey(indexReadKey);
 const indexRead = (client: QueryClient) => client.getQueryCache().get(indexReadHash);
 export const readIndex = (client: QueryClient) => indexRead(client)?.state.data as ProjectedIndexDTO | undefined;
@@ -400,9 +421,10 @@ export function readScope(client: QueryClient): Scope | undefined {
 }
 export function restoreReadScope(client: QueryClient, cut: boolean) {
   const scope = readScope(client); if (scope) scope.restored = true;
+  readsChanged();
   if (cut) cutReadScope(client);
 }
-export function receiveReadScope(client: QueryClient) { const scope = readScope(client); if (scope) scope.restored = false; }
+export function receiveReadScope(client: QueryClient) { const scope = readScope(client); if (scope) scope.restored = false; readsChanged(); }
 export const captureReadBoundary = (client: QueryClient) => { const scope = readScope(client); return scope && { ...scope }; };
 export function sameReadSession(client: QueryClient, boundary: ReturnType<typeof captureReadBoundary>) {
   return !!boundary && readScope(client)?.session === boundary.session;
@@ -474,7 +496,7 @@ export function recordReadAcquired(query: Query, at: number) {
   const append = !!query.state.fetchMeta?.fetchMore || state.pending.execution.plan.kind !== 'full';
   state.pending.receivedAt = Math.min(state.pending.receivedAt ?? Infinity, at, append ? state.proof?.acquiredAt ?? Infinity : Infinity);
 }
-export function preserveReadProof(query: Query) { failReadDemand(query, stateFor(query).pending?.execution); }
+export function preserveReadProof(query: Query) { failReadDemand(query, stateFor(query).pending?.execution); readsChanged(); }
 export const readSerial = (query: Query) => stateFor(query).serial;
 export function beginReadReceipt(query: Query) {
   const state = stateFor(query), interrupted = !!state.pending && !state.pending.settled && readDemandPending(query);
@@ -487,6 +509,7 @@ export function refuseRead(query: Query, index?: ProjectedIndexDTO, error: unkno
   const state = stateFor(query);
   if (index) state.proof = captureReadProof(index, query.queryKey);
   state.refused = true; state.refusal = ++issuedSequence; state.serial++;
+  readsChanged();
   if (state.pending && !state.pending.settled) state.pending.cancelled = { serial: state.serial, errorRef: error };
 }
 /** The Query execution may wait for an anchor; capture the actual GET's basis at transport issue. */
@@ -599,7 +622,7 @@ function acceptGet(client: QueryClient, raw: unknown, query: Query) {
   recordReadProof(query, proof);
   // Completion is deliberately later than the reducer's synchronous success listener window.
   queueMicrotask(() => {
-    if (!acceptedGetTarget(ticket)) { failReadDemand(query, ticket.execution); return; }
+    if (!acceptedGetTarget(ticket)) { failReadDemand(query, ticket.execution); readsChanged(); return; }
     completeReadDemand(query, ticket.execution, source?.sourcePv);
     query.setState({});
   });
@@ -803,11 +826,14 @@ export function observeReadProofs(client: QueryClient) {
     if (event.action.type === 'error') receiveFailedGet(client, query, event.action.error);
     if (event.action.type === 'success' && event.action.manual) { state.serial++; if (state.target?.deref() !== query.state.data) state.uncertain = true; }
   });
+  // After the evidence above is recorded, so the mark never moves ahead of it.
+  watchReads(client);
 }
 
 export const minimumTaskVersion = (query: Query) => stateFor(query).minimumVersion ?? 0;
 export function requireTaskVersion(query: Query, version: number) {
   const state = stateFor(query); state.minimumVersion = Math.max(state.minimumVersion ?? 0, version);
+  readsChanged();
 }
 export function requiredReadKeys(index: Pick<ProjectedIndexDTO, 'root'>): QueryKey[] {
   return [['index'], ['person-settings', index.root], ['person-notices', index.root]];
@@ -987,8 +1013,8 @@ function foldReadFacts(client: QueryClient, display: boolean): ProjectedIndexDTO
     ? prior : { ...index, tasks: taskRows, placements: placementRows, runs: runRows };
   cache.set(client, { inputs, facts }); return facts;
 }
-export const serverReadFacts = (client: QueryClient) => foldReadFacts(client, false);
-export const displayReadFacts = (client: QueryClient) => foldReadFacts(client, true);
+export const serverReadFacts = (client: QueryClient) => readOnce(client, 'server-facts', () => foldReadFacts(client, false));
+export const displayReadFacts = (client: QueryClient) => readOnce(client, 'display-facts', () => foldReadFacts(client, true));
 type ReaderPresentation = { kind: 'absent' | 'refused' } | { kind: 'written'; document: ControlTaskHeadDTO; earlier?: TaskProjectedViewDTO; acquiredAt: number | null }
   | { kind: 'view'; view: TaskProjectedViewDTO; state: 'current' | 'unverified'; acquiredAt: number | null };
 export function readerPresentation(client: QueryClient, root: string, id: string): ReaderPresentation {

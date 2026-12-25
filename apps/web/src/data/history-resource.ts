@@ -17,6 +17,12 @@ export const historyResource = (api: ReturnType<typeof createApi>, readResource:
 /** Whether a History read failed because the protected range passed HISTORY_WINDOW_MAX: the held window stays as it was. */
 export const historyWindowRefused = (error: unknown) => error instanceof ApiError && error.reason?.kind === 'history_window_too_large';
 
+export function historyPath(task: string, asked: HistoryWindowRequest) {
+  const search = new URLSearchParams({ task });
+  for (const [name, value] of Object.entries(asked)) if (value !== undefined) search.set(name, String(value));
+  return `task/history?${search}`;
+}
+
 /**
  * Read the window from its upper edge, replace it at a new position, or read the page below it.
  * A failure leaves the held window as it was.
@@ -30,12 +36,8 @@ async function executeHistoryRead(api: ReturnType<typeof createApi>, client: Que
   const at = position ? position.kind === 'at' ? position.cursor : undefined : held?.at;
   const head = { mode: 'latest', at } as const;
   const request = older ?? (position ? head : freshHistoryRequest(held, historyProtection(query)));
-  const read = (asked: HistoryWindowRequest) => {
-    const search = new URLSearchParams({ task: String(key[2]) });
-    for (const [name, value] of Object.entries(asked)) if (value !== undefined) search.set(name, String(value));
-    return readWithReason(() => api.request(`task/history?${search}`, taskHistoryWindowSchema, signal),
-      { kind: older ? 'history_past_unavailable' : 'history_revalidation_unavailable' });
-  };
+  const read = (asked: HistoryWindowRequest) => readWithReason(() => api.request(historyPath(String(key[2]), asked), taskHistoryWindowSchema, signal),
+    { kind: older ? 'history_past_unavailable' : 'history_revalidation_unavailable' });
   let response = await read(request);
   // If the held range disappeared, restart at its upper edge.
   if (request.mode !== 'older' && request.mode !== 'latest' && response.events.length === 0) response = await read(head);

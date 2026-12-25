@@ -88,9 +88,10 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   </TabsList>;
 
   const panels = <>
-      {/* The two tabs showing the draft stay mounted while hidden, so a refused save can take the eye into either. */}
+      {/* The two tabs showing the draft stay mounted while hidden, so a refused save can take the eye into either; it
+          shows that tab first. */}
       <TabsContent value="ai" forceMount hidden={tab !== "ai"}>
-        <AiSettingsTab />
+        <AiSettingsTab shown={tab === "ai"} />
       </TabsContent>
       <TabsContent value="models">
         <ModelSettings actions={modelActions} saved={modelsSaved} onSaved={setModelsSaved} focus={focusStack} request={request} />

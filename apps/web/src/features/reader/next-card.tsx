@@ -29,14 +29,26 @@ const StandIn = () => <div data-next-stand-in className="absolute inset-0 overfl
   </div>
 </div>;
 export const CardBehind = () => <div aria-hidden="true" data-card-behind hidden className="pointer-events-none absolute overflow-hidden bg-behind-card">
-  <div data-next-sheet className={SHEET}><StandIn /></div></div>;
+  <div data-next-sheet className={`${SHEET} will-change-transform`}><StandIn /></div></div>;
 // Only the sheet is made smaller, not the blur under it: Chromium repeats what is at the edge of a blur drawn below its size.
 export const CardCover = () => <div aria-hidden="true" data-card-cover hidden className="pointer-events-none absolute overflow-hidden">
   <div className={`absolute inset-0 ${BLUR}`} />
   <div data-next-sheet className={`${SHEET} ${TINT}`}><StandIn /></div></div>;
 
 /** Where the next card stands while the one before it has gone `way` (0..1) of the width: a little nearer as it goes. */
-export const behindPose = (way: number) => ({ translate: `0px ${20 - 6 * way}px`, scale: String(0.91 + 0.02 * way) });
+const behindAt = (way: number) => ({ y: 20 - 6 * way, scale: 0.91 + 0.02 * way });
+export const behindPose = (way: number) => {
+  const { y, scale } = behindAt(way);
+  return { translate: `0px ${y}px`, scale: String(scale) };
+};
+/**
+ * The same, on the sheet behind a carried card, written on every move. It is `transform` on a sheet with a layer of its own
+ * (`will-change`), which only moves what is drawn: `translate` and `scale` have the sheet, and the blur on it, drawn again.
+ */
+export function carryBehind(sheet: HTMLElement, way: number) {
+  const { y, scale } = behindAt(way);
+  sheet.style.transform = `translateY(${y}px) scale(${scale})`;
+}
 
 /** The color drawn behind `element`: its own, or of what holds it (a docked reader is drawn on its pane). */
 export function paperOf(element: HTMLElement) {
