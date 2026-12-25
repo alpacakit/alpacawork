@@ -183,15 +183,6 @@ export function applyCoordinatorFocus() {
     registered.place?.(at);
   }
 }
-/**
- * Gives the input that stays open after a send its focus back, within that press: its editor already stands with the
- * committed document, so nothing is drawn first, and what the press changed is drawn once, after it. Where the editor
- * is not there yet, the surface takes the request once it is drawn (applyCoordinatorFocus).
- */
-export function keepCoordinatorFocus() {
-  useConversation.setState({ focusRequested: true });
-  applyCoordinatorFocus();
-}
 /** Brings the input up with focus: at the end of what is written, or right after an answer's chip or a task's label (`at`). */
 export function focusCoordinator(at: true | FocusAt = true) {
   // Commit the connected editor in the activating press, keeping native mobile activation.

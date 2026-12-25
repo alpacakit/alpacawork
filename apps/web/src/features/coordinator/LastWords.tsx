@@ -162,16 +162,12 @@ function useStanding(): Said {
  * other time. Short of room, its words give way and the word that takes it back stays whole; nothing that only waits
  * stands beside it (useSoon).
  * It is one line whatever it says: its mark, its words and that word each change in place, all in the one way
- * (Swap) and at one time, and the line turns to one thing before the next (useOneAtATime). One thing takes no turn:
- * the grace of a send that took no card away (useOutbox's `stayed`). Nothing else on screen answers that press, so it
- * is said in the press's own frame. A card that leaves does so on its own stamp, and the line takes its turn.
+ * (Swap) and at one time, and the line turns to one thing before the next (useOneAtATime).
  */
 export function LastWordsPill({ style }: { style: CSSProperties }) {
   const { t } = useTranslation("ui");
   const said = useSaid();
-  const turned = useOneAtATime(said, `${said.mark} ${said.words}`);
-  const stayed = useOutbox(state => state.stayed);
-  const { state, mark, drawn, words, since, children, soon } = said.soon && said.soon.id === stayed ? said : turned;
+  const { state, mark, drawn, words, since, children, soon } = useOneAtATime(said, `${said.mark} ${said.words}`);
   const pill = useRef<HTMLDivElement>(null);
   const root = useConversation(state => state.root);
   const mine = latestOutgoing(useShownConversation().local);
