@@ -43,7 +43,7 @@ class Gap extends Error {}
 class UnreadableEvent extends ApiError {
   constructor(message: () => string) { super(message, "invalid_response"); }
 }
-/** How long a refresh waits for the whole index before it says it did not come (the progress line says why). */
+/** How long a refresh waits for the whole index before it says it did not come (the offline mark says why). */
 const REFRESH_LIMIT_MS = 10_000;
 export function useWorkspace() {
   const queryClient = useQueryClient();

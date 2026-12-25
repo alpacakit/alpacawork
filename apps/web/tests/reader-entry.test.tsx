@@ -102,7 +102,7 @@ test("Context with a custom value waits for its definition without flashing Engl
 });
 
 // Sending stays blocked while offline (forms.test: "offline blocks sending…"); opening the state form does not.
-test("stopped updates write nothing in the full text: the progress line alone says it", () => {
+test("stopped updates write nothing in the full text: the bar's offline mark alone says it", () => {
   useConnection.setState({ state: "reconnecting", offline: true, failures: 1 });
   try {
     open();

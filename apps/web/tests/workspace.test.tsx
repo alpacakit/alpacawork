@@ -366,10 +366,10 @@ test.each(["pending", "stopped"])("before the first snapshot the %s state keeps 
   if (mode === "stopped") refuseOpening(403);
   mount();
   // The bars wait for nothing; the list's place is its skeleton whatever the feed meets. The line flows while it opens;
-  // out of reach it stands still in grey and the bar's one mark says so, though nothing was read yet.
-  const phase = { pending: "loading", stopped: "offline" }[mode];
-  await waitFor(() => expect(document.querySelector("[data-progress-line]")?.getAttribute("data-progress-line")).toBe(phase), { timeout: 4000 });
-  expect(document.querySelectorAll("header [data-offline-mark]")).toHaveLength(mode === "pending" ? 0 : 1);
+  // out of reach it is gone and the bar's one mark says so, though nothing was read yet.
+  const phase = { pending: "loading", stopped: null }[mode];
+  await waitFor(() => expect(document.querySelectorAll("header [data-offline-mark]")).toHaveLength(mode === "pending" ? 0 : 1), { timeout: 4000 });
+  await waitFor(() => expect(document.querySelector("[data-progress-line]")?.getAttribute("data-progress-line") ?? null).toBe(phase));
   await waitFor(() => expect(skeletons()).toEqual(["title", "inboxList", "readerEmpty"]));
   expect(screen.queryByRole("alert")).toBeNull();
   // The settings are read for the workspace the first snapshot names, so until then the name's place is its skeleton.

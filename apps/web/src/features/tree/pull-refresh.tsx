@@ -93,7 +93,7 @@ export function usePullToRefresh(box: RefObject<HTMLElement | null>, sheet: RefO
       const least = new Promise((resolve) => setTimeout(resolve, LEAST_MS));
       void Promise.all([latest.current().catch(() => false), least]).then(([ok]) => {
         if (phase !== "refreshing") return;
-        // A tick only for what came in; a refresh that failed goes back without one (the progress line says why).
+        // A tick only for what came in; a refresh that failed goes back without one (the offline mark says why).
         if (!ok) { settle(); return; }
         stopSpring();
         phase = "done";
