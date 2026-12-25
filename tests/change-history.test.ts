@@ -194,13 +194,16 @@ test('the changes behind an automation are those of the tasks it created, by run
   };
   const first = await madeIn(1), below = await flow.task('Below it', { parentId: first.id });
   const second = await madeIn(2), unrelated = await flow.task('Unrelated');
-  const [a, b, c] = [first, below, second, unrelated].map(({ id, placementId }) => store.write(db =>
+  const [a, b, c, d] = [first, below, second, unrelated].map(({ id, placementId }) => store.write(db =>
     writePolicyText(db, flow.project, `Policy of ${id}`, { actor: { kind: 'placement', placementId } })!));
 
   const of = (madeByRun?: number) => store.read(db => listChangeHistory(db, { madeBy: automation.id, madeByRun, kind: 'policy' }))
     .entries.map(entry => entry.seq);
   assert.deepEqual(of(), [c, b, a]);
   assert.deepEqual(of(1), [b, a]);
+  // Each names the automation behind its task, by way of the tasks above it too.
+  const behind = new Map(store.read(db => listChangeHistory(db, { kind: 'policy' })).entries.map(entry => [entry.seq, entry.madeBy?.runNumber]));
+  assert.deepEqual([a, b, c, d].map(seq => behind.get(seq!)), [1, 1, 2, undefined]);
   const summary = store.read(db => summarizeChangeHistory(db, { madeBy: automation.id, madeByRun: 1, timeZone: 'UTC' }));
   assert.deepEqual([summary.lines, summary.settings, summary.latest.map(entry => entry.seq)], [2, 2, [b, a]]);
   assert.equal(store.read(db => summarizeChangeHistory(db, { madeBy: automation.id, madeByRun: 3, timeZone: 'UTC' })).lines, 0);

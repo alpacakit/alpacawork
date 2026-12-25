@@ -1,5 +1,4 @@
 import { createPortal } from "react-dom";
-import { automationEventSource } from "@alpacawork/contract/automation-program";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
@@ -470,7 +469,7 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
   const { facts, docs } = version;
   const [senders, setSenders] = useState(false);
   const notes = whenNotes(t, facts.when);
-  const isSignal = automationEventSource(facts.when.event) === "signal";
+  const isSignal = facts.when.on[0]?.event === "signal";
   const busiest = automation.enabled && !automation.awaitingEnable ? automation.week.busiestDay : 0;
   const ai = aiPills(t, facts);
   const limits = limitItems(t, facts);

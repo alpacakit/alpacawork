@@ -132,7 +132,7 @@ for (const message of ctx.messages) {
 | `lastRun` | `AutomationLastRun \| null` | 最後の実行の要約（`number`・`state`・`at`・`lastAt`・`httpStatus`・`tasks`。`get` では `event` も含む）。`tasks` はその回が作成または依頼したタスク、`httpStatus` は失敗として記録された送信先操作（`destinations.get`・`destinations.send`）の HTTP ステータス（該当なしなら `null`） |
 | `latest`・`live` | `list`: `{ when, timezone }` / `get`: `{ digest, savedAt, facts: { when, limits } }`（未有効なら `live` は `null`） | 保存した最新版と稼働中の版。`list` では `timezone` が直下にあり、`get` では `facts.limits.timezone` に入る |
 
-- `when`（`AutomationTriggerSummary`）: `{ event: AutomationEventKind; where: Json | null }`（宣言されたトリガー種別と `config.on.where`）。
+- `when`（`AutomationTriggerSummary`）: `{ on: { event: AutomationEventKind; where: Json }[] }`（`config.on` に書いたトリガー。1 つだけでも配列）。
 - `limits`（`AutomationLimits`）: `{ perDay, cooldownMinutes, waitForPrevious, until, timeoutMinutes, aiCallsPerDay, tasksPerRun, timezone }`（各上限の意味は [`config.limits`](../reference/program.md#configlimits)）。
 
 ### 呼び出し（`automations.signal`）
@@ -187,7 +187,7 @@ for (const message of ctx.messages) {
 | `automationId` | `string` | 自動化 ID |
 | `number`・`version` | `number` | 実行番号と版番号（`automations.runs.stop` の `expectedRunVersion` に渡す） |
 | `digest`・`activationRevision` | `string` / `number \| null` | 実行した版のダイジェストと有効化リビジョン |
-| `event` | `{ kind: AutomationEventKind; ref: string; manual: boolean }` | きっかけになったイベントの参照 |
+| `event` | `{ kind: AutomationEventKind; action: string \| null; ref: string; manual: boolean }` | きっかけになったイベントの参照。`action` は `schedule` と `signal` では `null` |
 | `mode` | `'live' \| 'trial'` | 本番実行かテスト実行か |
 | `state`・`phase` | `AutomationRunState` / `'condition' \| 'run' \| 'stopping' \| null` | 実行の状態と現在の段階 |
 | `at`・`lastAt` | `string` | 受付または最初の発生時刻と、最新のまとめ時刻（ISO 8601、UTC） |

@@ -61,7 +61,7 @@ function watched(t: TestContext) {
     files: (entry: HistoryEntry) => readEntryFiles(store.read(db => entryFiles(db, entry, null))),
     contents: () => Number(store.read(db => db.prepare('SELECT count(*) AS total FROM change_contents').get())!.total),
     writer: (entry: HistoryEntry, task: string) => store.write(db => recordFileChanges(db, { started: [], stopped: [], baseline: [], contents: [], files: [], commits: [],
-      states: [], logs: [], gone: [], refs: [], named: [{ kind: 'git', target: entry.target.id, at: entry.at, writer: { actor: 'run', task } }] })),
+      states: [], logs: [], gone: [], refs: [], named: [{ kind: entry.target.kind as 'file' | 'git', target: entry.target.id, at: entry.at, writer: { actor: 'run', task } }] })),
     restart: async () => { await watcher.close(); watcher = open(); } };
 }
 
@@ -89,6 +89,20 @@ test('a file outside Git has one row a day, which goes when the file holds again
   write(skill, 'one\n');
   await look();
   assert.deepEqual(rows(), []);
+});
+
+test('a file several changed in a day names each of them, in the order they first did', async t => {
+  const { look, rows, write, writer, base, addGroup } = watched(t);
+  mkdirSync(join(base, 'notes'));
+  const notes = addGroup([join(base, 'notes')]);
+  await look();
+  for (const task of ['T1', 'T2', 'T1']) {
+    write('notes/a.md', `${task} ${Math.random()}\n`);
+    await look();
+    writer(rows(notes)[0]!, task);
+  }
+  const [row] = rows(notes);
+  assert.deepEqual([row!.action, row!.task, row!.writers.map(({ task }) => task)], ['created', 'T1', ['T1', 'T2']]);
 });
 
 test('a place that may not be read leaves the other places watched', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async t => {

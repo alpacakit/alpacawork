@@ -29,6 +29,17 @@ export function automationMadeTaskIds(db: DatabaseSync, automationId: string, ru
   return rows.map(row => String(row.task_id));
 }
 
+/** For each of the tasks, the automation that made it, or else the nearest task above it that one made. */
+export function automationsBehind(db: DatabaseSync, tasks: ReadonlySet<string>): Map<string, AutomationOrigin> {
+  const rows = db.prepare(`WITH RECURSIVE up(task,id,parent_id,height) AS (
+      SELECT t.external_id,t.id,t.parent_id,0 FROM json_each(?) j JOIN tasks t ON t.external_id=j.value
+      UNION ALL SELECT up.task,p.id,p.parent_id,up.height+1 FROM up JOIN tasks p ON p.id=up.parent_id
+    ) SELECT up.task,json_extract(l.entry,'$.origin') AS origin FROM up JOIN task_log l ON l.task_id=up.id
+    WHERE l.ordinal=0 AND json_extract(l.entry,'$.actor.kind')='automation' ORDER BY up.height DESC`).all(JSON.stringify([...tasks]));
+  // The nearest comes last, so it is the one kept.
+  return new Map(rows.map(row => [String(row.task), JSON.parse(String(row.origin)) as AutomationOrigin]));
+}
+
 /**
  * Predicate matching automation-authored requests for a run, aligned with partial covering index `requests_automation_run`.
  * Includes all accepted requests regardless of later `delivery_state` (matching code-SDK operation counting).

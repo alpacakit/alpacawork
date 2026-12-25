@@ -149,15 +149,13 @@
     "examplesTitle": "Examples",
     "examples": {
       "schedule": "Create an automation to summarize tasks in progress every Monday at 9:00",
-      "state": "Create an automation to post results to Slack when a task is done",
+      "task": "Create an automation to post results to Slack when a task is done",
       "signal": "Create an automation to investigate the cause when a CI failure arrives"
     },
     "customTitle": "No custom automations yet"
   },
   "field": {
-    "by": "From",
-    "by_ai": "AI",
-    "by_human": "you",
+    "by": "By",
     "from": "Before",
     "result": "Result",
     "result_failed": "Failed",
@@ -167,9 +165,9 @@
     "sha": "Commit",
     "task": "Task",
     "to": "After",
-    "type": "Kind",
-    "role": "Role",
-    "runState": "Run status"
+    "action": "Event",
+    "requestTo": "Request to",
+    "askedTo": "Question to"
   },
   "group": {
     "attention": "Needs attention",
@@ -429,73 +427,98 @@
     "howToSend": "Trigger command"
   },
   "trigger": {
-    "contains": "Containing “{{text}}”",
-    "includeAutomated": "Includes tasks created by automations",
-    "kind": {
-      "accept": "acceptance",
-      "answer": "answer",
-      "question": "question",
-      "report": "report",
-      "send_back": "send-back",
-      "instruction": "instruction"
-    },
-    "message": {
-      "ai": {
-        "accept": "When AI accepts",
-        "answer": "When AI answers",
-        "question": "When AI asks a question",
-        "report": "When AI reports",
-        "send_back": "When AI sends back",
-        "instruction": "When AI gives an instruction"
-      },
-      "any": "When a message arrives from {{who}}",
-      "human": {
-        "accept": "When you accept",
-        "answer": "When you answer",
-        "question": "When you ask a question",
-        "report": "When you report",
-        "send_back": "When you send back",
-        "instruction": "When you give an instruction"
-      },
-      "many": "When {{kinds}} arrives from {{who}}"
-    },
     "mine": "Only tasks you requested",
-    "or": " or ",
+    "or": "{{items, list(type: disjunction)}}",
     "other": "When {{event}} occurs",
     "schedule": "{{text}}",
     "signal": "When triggered externally",
     "signalShort": "External trigger",
-    "state": "When a task becomes {{to}}",
-    "stateFromTo": "When a task moves from {{from}} to {{to}}",
-    "usedAny": "tasks using any of {{skills}}",
-    "usedOne": "tasks using {{skill}}",
-    "who": {
-      "ai": "AI",
-      "human": "you"
-    },
-    "withSkills": "{{text}} ({{skills}})",
-    "coordinatorInstruction": "When the coordinator gives an instruction",
-    "run": "When {{who}} {{to}}",
-    "runWho": {
-      "ai": "an AI run",
-      "owner": "the owner’s AI run",
-      "member": "a member’s AI run"
-    },
-    "runState": {
-      "running": "starts",
-      "succeeded": "succeeds",
-      "failed": "fails",
-      "stopped": "is stopped"
-    },
-    "role": {
-      "user": "You",
-      "coordinator": "Coordinator",
-      "owner": "Owner",
-      "member": "Member"
-    },
     "signalHttp": "External (HTTP)",
     "signalCli": "External (CLI)",
-    "anyState": "Any state"
+    "state": "When a task becomes {{to}}",
+    "stateFromTo": "When a task moves from {{from}} to {{to}}",
+    "used": "tasks using {{skills}}",
+    "contains": "Containing “{{text}}”",
+    "includeAutomated": "Also covers what automations do and the tasks they create",
+    "by": "by {{who}}",
+    "role": "{{who}} only",
+    "to": "to {{who}}",
+    "narrowed": "{{text}} ({{notes}})",
+    "orWhen": "{{first}}, or {{second}}",
+    "many": "When one of these happens: {{items}}",
+    "who": {
+      "user": "you",
+      "coordinator": "the coordinator",
+      "ai": "an AI",
+      "owner": "the owner’s AI",
+      "member": "a member’s AI",
+      "automation": "an automation",
+      "task": "another task’s AI"
+    },
+    "when": {
+      "request": {
+        "sent": "When an AI is asked to work"
+      },
+      "question": {
+        "asked": "When an AI asks a question",
+        "answered": "When a question is answered",
+        "closed": "When a question closes without an answer"
+      },
+      "report": {
+        "progress": "When an AI reports progress",
+        "done": "When an AI reports completion",
+        "accepted": "When a result is accepted",
+        "sent_back": "When a result is sent back"
+      },
+      "comment": {
+        "added": "When a comment is added"
+      },
+      "run": {
+        "started": "When an AI run starts",
+        "succeeded": "When an AI run succeeds",
+        "failed": "When an AI run fails",
+        "stopped": "When an AI run is stopped"
+      },
+      "task": {
+        "created": "When a task is created",
+        "held": "When a task is put on hold",
+        "unheld": "When a task is taken off hold",
+        "archived": "When a task is archived",
+        "restored": "When a task is restored"
+      }
+    },
+    "what": {
+      "request": {
+        "sent": "request"
+      },
+      "question": {
+        "asked": "question",
+        "answered": "answer to a question",
+        "closed": "question closed without an answer"
+      },
+      "report": {
+        "progress": "progress report",
+        "done": "completion report",
+        "accepted": "result accepted",
+        "sent_back": "result sent back"
+      },
+      "comment": {
+        "added": "comment"
+      },
+      "run": {
+        "started": "run started",
+        "succeeded": "run succeeded",
+        "failed": "run failed",
+        "stopped": "run stopped"
+      },
+      "task": {
+        "created": "task created",
+        "held": "task put on hold",
+        "unheld": "task taken off hold",
+        "archived": "task archived",
+        "restored": "task restored"
+      }
+    }
   },
   "try": {
     "badData": "Check the JSON format and the fields you entered.",
@@ -594,16 +617,22 @@
     },
     "trigger": {
       "schedule": "Schedule",
-      "state": "State change",
-      "message": "Instructions and questions",
+      "request": "Requests",
+      "question": "Questions and answers",
+      "report": "Reports and verdicts",
+      "comment": "Comments",
       "run": "AI runs",
+      "task": "Task changes",
       "signal": "External call"
     },
     "triggerHint": {
       "schedule": "At a set time",
-      "state": "When a task changes state",
-      "message": "On an instruction, send-back, or question",
+      "request": "When you or an AI asks an AI to work",
+      "question": "When an AI asks a question or gets an answer",
+      "report": "On progress, completion, acceptance, or a send-back",
+      "comment": "When a comment is added to a task",
       "run": "When an AI run starts or ends",
+      "task": "When a task is created, changes state, is held, archived, and so on",
       "signal": "On a URL or command call"
     },
     "from": "From",
@@ -611,11 +640,12 @@
     "fromMenu": "Previous state",
     "toMenu": "New state",
     "anyState": "Any state",
-    "by": "Sender",
+    "by": "Requested by",
     "whose": "Run by",
     "scheduleView": "Schedule view",
     "actor": {
-      "human": "You",
+      "user": "You",
+      "coordinator": "Coordinator",
       "ai": "AI",
       "owner": "Owner",
       "member": "Member"

@@ -14,7 +14,8 @@ import { format, instant, waitDuration } from "./format";
 import { KeptDisclosure, useKept } from "./kept";
 import { setFilters } from "./open";
 import { LinkButton, SectionSkeleton, SubTitle } from "./OverviewParts";
-import { ReadPart, useReadSet } from "./parts";
+import { cn } from "@/lib/utils";
+import { OpenMark, PRESS_ROW, ReadPart, useReadSet } from "./parts";
 import type { Span } from "./place";
 
 /** The changes of one setting in the days, each opened in its place. */
@@ -43,7 +44,7 @@ function ChangeLine({ change, zone, named, initial }: { change: ChangeResult; zo
   const id = useId(), reason = change.edits.filter(edit => edit.reason.status === "recorded").at(-1)?.reason;
   return <li className="border-t border-line first:border-t-0">
     <button type="button" data-change={change.id} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
-      className="hang block rounded-control py-2 text-start hover:bg-hover">
+      className={cn("block py-2", PRESS_ROW)}>
       <span className="flex justify-between gap-2 text-xs text-soft"><span>{instant(change.lastAt, zone)}{named && <span className="ms-3">{t(`changes.kind.${change.kind}`)}</span>}
         {change.edits.length > 1 && <span className="ms-3">{t("changes.edits", { count: change.edits.length })}</span>}</span><InlineDisclosureMark open={open} /></span>
       {named && <span dir="auto" className="block font-medium [overflow-wrap:anywhere]">{title(change)}</span>}
@@ -124,6 +125,6 @@ type Other = NonNullable<NonNullable<ReturnType<typeof useChangeResult>["data"]>
 function OtherChanges({ rows, zone }: { rows: Other[]; zone: string }) {
   const { t } = useTranslation("analysis");
   return <ul>{rows.map(row => <li key={`${row.id} ${row.at}`}>
-    <button type="button" onClick={() => setFilters({ change: row.id }, "change")} className="hang flex min-h-9 flex-wrap items-baseline gap-x-3 rounded-control py-1 text-start hover:bg-hover">
-      <span className="text-xs text-soft">{instant(row.at, zone)} {t(`changes.kind.${row.kind}`)}</span><span dir="auto" className="[overflow-wrap:anywhere]">{row.title}</span></button></li>)}</ul>;
+    <button type="button" onClick={() => setFilters({ change: row.id }, "change")} className={cn("flex min-h-9 items-baseline gap-x-3 py-1", PRESS_ROW)}>
+      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3"><span className="text-xs text-soft">{instant(row.at, zone)} {t(`changes.kind.${row.kind}`)}</span><span dir="auto" className="[overflow-wrap:anywhere]">{row.title}</span></span><OpenMark /></button></li>)}</ul>;
 }

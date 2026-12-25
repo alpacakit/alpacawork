@@ -70,7 +70,7 @@ console.log('2.1.330');
   configure(true, true);
   const legacyFiles = [{ path: 'main.ts', source: `
     export const config = {
-      on: { event: 'task.message', where: { by: 'human', type: 'instruction' } },
+      on: { event: 'request', where: { by: ['user', 'coordinator'] } },
       limits: { perDay: 40, aiCallsPerDay: 40, tasksPerRun: 1, waitForPrevious: false },
       uses: { ai: { judge: { agent: 'claude', model: 'haiku', effort: 'low' }, worker: { agent: 'claude', model: 'opus', effort: 'low' } } },
     };
@@ -277,7 +277,7 @@ test('built-in installation enables on first install, while updates follow edit 
     const enabled = bundleLifecycle(db, flow.root, inherited, { kind: 'enabled' }, 'Synthetic enable', human, now);
     const addedAccess = prepareAutomationVersion(flow.root, [{ path: 'main.ts', source: `
       export const config = {
-        on: { event: 'task.message', where: { by: 'human', type: 'instruction' } },
+        on: { event: 'request', where: { by: ['user', 'coordinator'] } },
         limits: { perDay: 40, aiCallsPerDay: 40, tasksPerRun: 1, waitForPrevious: false },
         uses: { coordinator: true },
       };
@@ -332,10 +332,10 @@ async function a1Fixture(t: TestContext) {
   ) => {
     const at = new Date().toISOString();
     const runNumber = await f.runNow(a1.id, {
-      kind: 'task.message', ref, at, manual: true,
-      task: { id: taskId, title: 'Sample task', state: 'doing', userRequested: true, origin: null },
+      kind: 'request', action: 'sent', request: { to: 'owner' }, ref, at, manual: true,
+      task: { id: taskId, title: 'Sample task', state: 'doing', userRequested: true, origin: null, projectId: 'P1', parentId: null },
       title: 'Instruction', description, descriptionTruncated: options.descriptionTruncated ?? false,
-      by: 'human', type: 'instruction', role: options.role ?? 'user',
+      by: { kind: options.role ?? 'user' },
     });
     return f.finished(a1.id, runNumber);
   };
@@ -366,12 +366,12 @@ test('instruction-lessons tallies rules in rules.json, keeps preview read-only, 
     automation: a1.id,
     run: false,
     syntheticEvent: {
-      kind: 'task.message', ref: 'trunc-1', at: new Date().toISOString(), manual: true,
-      task: { id: tasks[0]!, title: 'Sample task', state: 'doing', userRequested: true, origin: null },
+      kind: 'request', action: 'sent', request: { to: 'owner' }, ref: 'trunc-1', at: new Date().toISOString(), manual: true,
+      task: { id: tasks[0]!, title: 'Sample task', state: 'doing', userRequested: true, origin: null, projectId: 'P1', parentId: null },
       title: 'Instruction',
       description: 'Always follow this detailed project rule in every future task. RULE:Write code in English',
       descriptionTruncated: true,
-      by: 'human', type: 'instruction', role: 'user',
+      by: { kind: 'user' },
     },
   }));
   assert.ok(truncatedPreview.preview);
@@ -409,10 +409,10 @@ test('instruction-lessons tallies rules in rules.json, keeps preview read-only, 
     automation: a1.id,
     run: true,
     syntheticEvent: {
-      kind: 'task.message', ref: 'preview-3', at: previewAt, manual: true,
-      task: { id: tasks[2]!, title: 'Sample task', state: 'doing', userRequested: true, origin: null },
+      kind: 'request', action: 'sent', request: { to: 'owner' }, ref: 'preview-3', at: previewAt, manual: true,
+      task: { id: tasks[2]!, title: 'Sample task', state: 'doing', userRequested: true, origin: null, projectId: 'P1', parentId: null },
       title: 'Instruction', description: ruleInstruction, descriptionTruncated: false,
-      by: 'human', type: 'instruction', role: 'user',
+      by: { kind: 'user' },
     },
   }));
   assert.ok(previewResult.preview);

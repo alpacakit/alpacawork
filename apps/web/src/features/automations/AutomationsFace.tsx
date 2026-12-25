@@ -28,7 +28,7 @@ import { AutomationToggle, canToggleInRow } from "./AutomationToggle";
 import { useAllRuns, useUpcoming } from "./data";
 import { useAiLimit, useLimitUntil } from "./home-data";
 import { AUTOMATION_DOCS_ENTRY, automationDocUrl, isJapaneseLocale } from "./docs";
-import { matchesResult, stateChangeText, type AutomationFacts } from "./filters";
+import { matchesResult, type AutomationFacts } from "./filters";
 import { toggleAutomationGroup, useAutomationListLayout } from "./list";
 import { clearAutomationFilters, openAutomation, showAutomationsTab } from "./open";
 import type { AutomationsPlace } from "./place";
@@ -125,7 +125,7 @@ function AutomationGroups({ groups, trigger, compact, onOpen }: {
     </section>);
 }
 
-const EMPTY_EXAMPLES = ["schedule", "state", "signal"] as const;
+const EMPTY_EXAMPLES = ["schedule", "task", "signal"] as const;
 
 function AutomationsEmpty({ compact = false, onStartGuide }: { compact?: boolean; onStartGuide: () => void }) {
   const { t, i18n } = useTranslation("automations");
@@ -200,7 +200,7 @@ function AutomationRow({ item, trigger, open, compact, onOpen }: { item: Automat
   const last = lastAt ? formatLogTime(lastAt, i18n.language) : null;
   const condition = item.notes.join(t("join")) || (item.withCondition ? t("filter.condition.with") : null);
   const action = item.action.map(value => t(`filter.action.${value}`)).join(t("join"));
-  const label = item.trigger === "state" ? stateChangeText(t, item) : item.label;
+  const { label } = item;
   const first = trigger === "signal" ? item.hook.toUpperCase()
     : !trigger && item.withCondition ? [label, t("filter.condition.with")].join(t("join")) : label;
   const second = trigger === "schedule" ? next

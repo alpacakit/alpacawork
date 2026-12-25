@@ -11,7 +11,8 @@ import { subscribeStep } from "@/state/history-step";
 import { daysBetween, dayLabel, format, splitFigure, inUnit, monthLabel, numberText, spanLabel, ticks, unitOf, weekday } from "./format";
 import { axisLabels } from "./charts";
 import { useWidthBucket } from "@/lib/element-width";
-import { MarkRoom, OpenMark, tip, tipAround } from "./parts";
+import { LINE, MarkRoom, OpenMark, PRESS_ROW, tip, tipAround } from "./parts";
+import { PRESS } from "@/components/ui/disclosure";
 import { ANALYSIS_GRID, ANALYSIS_GRID_BODY, ANALYSIS_LEADS, ANALYSIS_ROW } from "@/components/ui/skeleton";
 import { Icon } from "@/components/ui/icon";
 import { TextMark } from "@/components/ui/text-mark";
@@ -75,7 +76,7 @@ const linesOf = <T,>(lines: Lines<T> | undefined): T[] => Array.isArray(lines) ?
  * room), so the numbers stand in one column down the rows and do not move when a day is pointed at.
  */
 export function Parts({ items = [], line }: { items?: PartItem[]; line?: Lines<LegendLine> }) {
-  const row = "col-span-3 grid grid-cols-subgrid items-baseline";
+  const row = "col-span-3 grid grid-cols-subgrid content-center items-baseline";
   // Where the column is too narrow for a name beside its numbers (under 13rem: a window under about 900px), each name
   // takes a line of its own and its numbers stand under it, in the same two columns.
   const name = "flex min-w-0 items-baseline text-muted [overflow-wrap:anywhere] [word-break:auto-phrase] @max-[13rem]:col-span-3";
@@ -95,9 +96,9 @@ export function Parts({ items = [], line }: { items?: PartItem[]; line?: Lines<L
         </>;
         // A part that opens its tasks: the whole line takes the press and the keys, as one way in.
         return item.onOpen ? <button key={item.name} type="button" data-part-index={item.index} onClick={item.onOpen}
-          className={cn(row, "group/open -mx-2 rounded-control px-2 text-start hover:bg-hover focus-visible:bg-hover active:translate-y-px pointer-coarse:min-h-9")}>{cells}</button>
+          className={cn(row, PRESS_ROW, LINE)}>{cells}</button>
           // A part that can open keeps the pressed line's height while it counts none, so a change of span moves nothing below.
-          : <div key={item.name} className={cn(row, "onOpen" in item && "pointer-coarse:min-h-9")}>{cells}</div>;
+          : <div key={item.name} className={cn(row, "onOpen" in item && LINE)}>{cells}</div>;
       })}
       {linesOf(line).map((item, index) => <Fragment key={item.name}>
         <div className={cn(row, index === 0 && items.length > 0 && "mt-2")}>
@@ -619,11 +620,11 @@ function DayWindow({ day, date, say, room, at, box, onList, onPart, onStep, firs
       {parts.map(part => {
         const cells = <>
           <span className="flex items-baseline whitespace-nowrap text-muted">{part.color && <TextMark className="me-2"><i className={cn("inline-block size-2 rounded-mark", part.color)} /></TextMark>}{part.name}</span>
-          <span className="text-end font-semibold whitespace-nowrap text-ink tabular-nums decoration-ink underline-offset-4 group-hover/open:underline">{part.value}</span>
+          <span className="text-end font-semibold whitespace-nowrap text-ink tabular-nums">{part.value}</span>
           <span className="flex items-baseline justify-end gap-0.5 text-xs whitespace-nowrap text-soft tabular-nums">{part.share ?? ""}{part.list && <OpenMark />}</span>
         </>;
         const row = "group/open col-span-3 grid grid-cols-subgrid items-center rounded-control px-2 py-1";
-        return part.list ? <button key={part.name} type="button" data-part-index={parts.indexOf(part)} onClick={() => onPart(part.list!)} className={cn(row, "text-start hover:bg-hover")}>{cells}</button>
+        return part.list ? <button key={part.name} type="button" data-part-index={parts.indexOf(part)} onClick={() => onPart(part.list!)} className={cn(row, "text-start", PRESS)}>{cells}</button>
           : <div key={part.name} className={row}>{cells}</div>;
       })}
     </div>}
@@ -656,7 +657,7 @@ function DayLegend({ say, at, day, onList, still }: { say: RowSay; at: number; d
   /** Laid in the flow (the room a row keeps), not over the left. */
   still?: boolean }) {
   // A day's numbers as the span's are written (Parts adds the › of what opens tasks).
-  const figure = (value: string) => <b className="font-semibold tabular-nums decoration-ink underline-offset-4 group-hover/open:underline group-focus-visible/open:underline">{value}</b>;
+  const figure = (value: string) => <b className="font-semibold tabular-nums">{value}</b>;
   return <div data-day-legend={still ? undefined : ""} className={cn(!still && "absolute inset-x-0 top-0")}>
     {/* One line, so the legend keeps to the row's room at a narrow width (the row's name is read out in full). */}
     <div title={`${day} ${say.name}`} className="mb-1 truncate text-base text-muted"><b className="me-2 font-semibold text-ink">{day}</b>{say.name}</div>
@@ -703,7 +704,7 @@ const banded = (bins: Bin[], span: Days) => bins.some(bin => !lit(bin, span));
  * right. Charts of one row stand on each other, each on its own scale; those that `follow` the first leave it the
  * marks of the changes and the keys.
  */
-function Frame({ row, scale, lines, height, follow, children }: { row: number; scale: string; lines: { label: string; color?: string }[]; height: string; follow?: boolean; children: ReactNode }) {
+function Frame({ row, scale, lines, height, follow, amounts, children }: { row: number; scale: string; /** Amounts stand over the bars: room for one over the top. */ amounts?: boolean; lines: { label: string; color?: string }[]; height: string; follow?: boolean; children: ReactNode }) {
   const group = useGroup(), all = useContext(MarksContext);
   const marks = row === 0 && !follow ? all : undefined;
   const { t } = useTranslation("analysis");
@@ -727,7 +728,7 @@ function Frame({ row, scale, lines, height, follow, children }: { row: number; s
         {lines.map(({ label, color }, index) => <span key={index} className="flex items-baseline"><LineMark color={color} />{label}</span>)}
       </span>}
     </div>
-    <div className={cn("relative", height)}>
+    <div className={cn("relative", amounts && "mt-4", height)}>
       <i aria-hidden className="pointer-events-none absolute inset-x-0 top-0 border-t border-line" />
       <i aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-line" />
       {!group.narrow && group.stacked && <Columns layer="back" />}
@@ -759,7 +760,7 @@ function MarkStrip() {
       return group.narrow ? <span key={bin.from} data-mark={bin.from} className={look}>{mark}</span>
         : <button key={bin.from} type="button" data-mark={bin.from} {...tip(t("change.openDay", { day: spanLabel(bin.from, bin.to) }))}
           onMouseEnter={() => group.point(at, 0)} onMouseLeave={() => group.point(null)} onClick={() => openHarnessChanges(bin.from)}
-          className={cn(look, "relative z-2 rounded-mark hover:bg-hover")}>{mark}</button>;
+          className={cn(look, "relative z-2 rounded-control", PRESS)}>{mark}</button>;
     })}
   </div>;
 }
@@ -796,6 +797,16 @@ function Bins({ row, uncounted, drawn }: { row: number; uncounted?: (at: number)
   </div>;
 }
 
+/** Each bin's amount over its bar where the bins have room. */
+function Amounts({ row, shares }: { row: number; shares: number[] }) {
+  const group = useGroup();
+  return <div aria-hidden className="pointer-events-none absolute inset-0 grid auto-cols-[minmax(0,1fr)] grid-flow-col text-center text-xs whitespace-nowrap tabular-nums">
+    {group.bins.map((bin, at) => <span key={bin.from} className="relative min-w-0">
+      {shares[at]! > 0 && <span style={{ bottom: `${shares[at]! * 100}%` }} className="absolute inset-x-0 text-muted">{group.rows[row]?.total(at)}</span>}
+    </span>)}
+  </div>;
+}
+
 /** A line over the bars: its values (null bins break the line), scale, colour and optional faint points. */
 export type Overlay = { values: (number | null)[]; top: number; label: string; color?: string; faint?: (at: number) => boolean };
 
@@ -807,13 +818,14 @@ export type Tone = "turn" | "working" | "muted";
 function useDensity() {
   const group = useGroup();
   const box = useRef<HTMLDivElement>(null);
-  const density = useWidthBucket<"thin" | "mid" | "points">(
+  const density = useWidthBucket<"thin" | "mid" | "points" | "roomy">(
     box,
     (width) => {
       // Before clientWidth is measured, start dense records directly in "thin" to avoid mounting per-part bars only to
       // replace them on the first layout pass.
       const effective = width || (group.narrow ? 360 : 840);
       const perBin = effective / Math.max(1, group.bins.length);
+      if (width > 0 && perBin >= ROOMY_BIN_PX) return "roomy";
       if (width > 0 && perBin >= 12) return "points";
       if (perBin < 4) return "thin";
       return "mid";
@@ -845,7 +857,7 @@ export function LineChart({ row, height, scale, lines, follow }: { row: number; 
   const { box, density } = useDensity();
   return <div ref={box}><Frame row={row} scale={scale} lines={lines} height={height} follow={follow}>
     <Bins row={row} drawn={[]} />
-    {lines.map((line, index) => <Line key={index} {...line} points={density === "points"} />)}
+    {lines.map((line, index) => <Line key={index} {...line} points={density === "points" || density === "roomy"} />)}
   </Frame></div>;
 }
 
@@ -865,7 +877,7 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
   const group = useGroup();
   const { box, density } = useDensity();
   const overlays = linesOf(overlay);
-  const thin = density === "thin";
+  const thin = density === "thin", roomy = density === "roomy" && !proportional;
   // A bin over the scale's top (one outside the chosen span: the top is the span's) stands to the top, its parts in
   // their shares of it, and is cut there with a small break across it.
   const bars = (at: number) => {
@@ -904,9 +916,10 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
     return stacked ? <span style={{ height: whole, gap }}
       className={cn("flex flex-none origin-bottom flex-col-reverse overflow-hidden", grow && "animate-bar")}>{parts}</span> : parts;
   };
-  return <div ref={box}><Frame row={row} scale={scale.label} lines={overlays} height={height} follow={follow}>
+  return <div ref={box}><Frame row={row} scale={scale.label} lines={overlays} height={height} follow={follow} amounts={roomy}>
     <Bins row={row} uncounted={uncounted} drawn={group.bins.map((_, at) => bars(at))} />
-    {overlays.map((line, index) => <Line key={index} {...line} points={density === "points"} />)}
+    {roomy && <Amounts row={row} shares={group.bins.map((_, at) => uncounted?.(at) ? 0 : Math.min(1, values(at).reduce((sum, [, value]) => sum + Math.max(0, value), 0) / scale.top))} />}
+    {overlays.map((line, index) => <Line key={index} {...line} points={density === "points" || density === "roomy"} />)}
   </Frame></div>;
 }
 
@@ -989,7 +1002,9 @@ export function useLineLabel() {
       : inUnit(numberText(Math.round(top * 100) / 100), unitOf(kind));
 }
 
-type DayAxisLayout = { named: ReadonlySet<number>; atEnd: ReadonlySet<number> };
+/** From how many pixels a bin has room for its day's name under it and its amount over its bar. */
+const ROOMY_BIN_PX = 44;
+type DayAxisLayout = { centred: boolean; named: ReadonlySet<number>; atEnd: ReadonlySet<number> };
 
 function sameNumberSet(a: ReadonlySet<number>, b: ReadonlySet<number>): boolean {
   if (a.size !== b.size) return false;
@@ -998,18 +1013,20 @@ function sameNumberSet(a: ReadonlySet<number>, b: ReadonlySet<number>): boolean 
 }
 
 const sameDayAxisLayout = (a: DayAxisLayout, b: DayAxisLayout) =>
-  sameNumberSet(a.named, b.named) && sameNumberSet(a.atEnd, b.atEnd);
+  a.centred === b.centred && sameNumberSet(a.named, b.named) && sameNumberSet(a.atEnd, b.atEnd);
 
-/** The days under a chart: as many names as its width holds. */
+/** The days under a chart: as many names as its width holds, and, where each has its own, that a day still going on is not whole. */
 export function DayAxis() {
   const group = useGroup();
+  const { t } = useTranslation("analysis");
   const { bins, bucket } = group;
-  const wide = bucket !== "day";
   const box = useRef<HTMLDivElement>(null);
-  const { named, atEnd } = useWidthBucket<DayAxisLayout>(
+  const { centred, named, atEnd } = useWidthBucket<DayAxisLayout>(
     box,
     (width) => {
       const room = width || bins.length * 68;
+      // Weeks and months, and days with room for every name, are named under their middle.
+      const wide = bucket !== "day" || room / bins.length >= ROOMY_BIN_PX;
       const shown = axisLabels(bins.length, wide, at => wide || weekday(bins[at]!.from) === 0, room);
       // A day's name that would run past the axis's end is drawn ending at it.
       const nextNamed = new Set<number>();
@@ -1018,15 +1035,16 @@ export function DayAxis() {
         nextNamed.add(at);
         if (!wide && at > 0 && (at + 1) * room / bins.length > room - 34) nextAtEnd.add(at);
       }
-      return { named: nextNamed, atEnd: nextAtEnd };
+      return { centred: wide, named: nextNamed, atEnd: nextAtEnd };
     },
     { source: "client", equal: sameDayAxisLayout },
   );
   const name = (bin: Bin) => bucket === "month" ? monthLabel(bin.from) : dayLabel(bin.from);
-  return <div ref={box} aria-hidden className="mt-1.5 grid h-4.5 auto-cols-[minmax(0,1fr)] grid-flow-col">
+  return <div ref={box} aria-hidden className="mt-1.5 grid min-h-4.5 auto-cols-[minmax(0,1fr)] grid-flow-col">
     {bins.map((bin, at) => <span key={bin.from} className={cn("overflow-visible text-xs whitespace-nowrap text-soft",
-      wide ? "w-full text-center" : atEnd.has(at) ? "flex w-full justify-end" : "w-0")}>
-      {named.has(at) ? name(bin) : ""}</span>)}
+      centred ? "w-full text-center" : atEnd.has(at) ? "flex w-full justify-end" : "w-0")}>
+      {named.has(at) ? name(bin) : ""}
+      {centred && bucket === "day" && !bin.complete && <span className="block">{t("chart.partial")}</span>}</span>)}
   </div>;
 }
 

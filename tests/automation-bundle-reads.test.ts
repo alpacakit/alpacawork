@@ -133,12 +133,12 @@ test('shared automation reads show only execution evidence from the caller’s p
       const draft = createBundleAutomation(db, owner, name, version, { kind: 'system' }, at, reason).automation;
       return bundleLifecycle(db, root, draft, { kind: 'enabled' }, reason, { kind: 'system' }, start);
     }
-    const a = create(null, 'Shared task automation', "{ event: 'task.state_changed', where: { to: 'done' } }");
+    const a = create(null, 'Shared task automation', "{ event: 'task', where: { action: 'done' } }");
     const record = (taskId: string, number: number, state: 'done' | 'failed') => {
       const time = new Date(start.getTime() + number * 1000), recordedAt = time.toISOString();
       const run = enqueueBundleRun(db, a, a.latest, {
-        kind: 'task.state_changed', ref: String(number), at: recordedAt, manual: false, from: 'doing', to: 'done',
-        task: { id: taskId, title: '', state: 'done', userRequested: true, origin: null }, title: '',
+        kind: 'task', ref: String(number), at: recordedAt, manual: false, action: 'done', change: { from: 'doing', to: 'done' }, by: { kind: 'user' },
+        task: { id: taskId, title: '', state: 'done', userRequested: true, origin: null, projectId: 'P1', parentId: null }, title: '',
         description: 'Event content', descriptionTruncated: false,
       }, 'live', time);
       settleBundleRun(db, a, run.number, time, { state, report: `Report ${number}`,
@@ -286,7 +286,7 @@ test('the runs of a task are those its events started and those that made or ask
   const parent = await flow.task('Parent task'), child = await flow.plan('Child task', { parentId: parent.id });
   const other = await flow.task('Other task');
   const prepared = prepareAutomationVersion(root, [{ path: 'main.ts', source: `
-    export const config = { on: { event: 'task.state_changed', where: { to: 'done' } }, timezone: 'UTC', limits: { perDay: 9 } };
+    export const config = { on: { event: 'task', where: { action: 'done' } }, timezone: 'UTC', limits: { perDay: 9 } };
     /** Record a synthetic result. */
     export function run() { return { summary: 'Recorded' }; }
   ` }]);
@@ -294,8 +294,8 @@ test('the runs of a task are those its events started and those that made or ask
     const a = createBundleAutomation(db, project, 'Task automation', prepared, human, '2025-12-31T00:00:00Z', 'Synthetic setup').automation;
     for (const [index, task] of [parent.id, child, other.id].entries()) {
       const at = new Date(now.getTime() + index * 1000);
-      enqueueBundleRun(db, a, a.latest, { kind: 'task.state_changed', ref: task, at: at.toISOString(), manual: false,
-        from: 'doing', to: 'done', task: { id: task, title: '', state: 'done', userRequested: true, origin: null }, title: '',
+      enqueueBundleRun(db, a, a.latest, { kind: 'task', ref: task, at: at.toISOString(), manual: false,
+        action: 'done', change: { from: 'doing', to: 'done' }, by: { kind: 'user' }, task: { id: task, title: '', state: 'done', userRequested: true, origin: null, projectId: 'P1', parentId: null }, title: '',
         description: '', descriptionTruncated: false }, 'live', at);
     }
     admit(db, a, 'made a task', '2026-01-08T13:00:00Z');

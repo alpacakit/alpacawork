@@ -25,12 +25,12 @@ test('the distributed examples and built-in program pass the save checks', t => 
   const worker = fixtureAgentSetting('claude');
   worker.params = Object.fromEntries(Object.keys(worker.params).map(key => [key, []]));
   writeFileSync(join(root, 'config.yaml'), stringify({ agents: { claude: fixtureAgentSetting('claude'), worker } }));
-  const kinds = ['signal', 'task.message', 'task.message', 'task.state_changed', 'run.state_changed', 'schedule'].sort();
+  const kinds = ['signal', 'request', 'report', 'task', 'run', 'schedule'].sort();
   const prepared = automationExamples.map(({ name, files }) => {
     try { return prepareAutomationVersion(root, [...files]); }
     catch (cause) { throw new Error('The distributed example failed the save checks: ' + name, { cause }); }
   });
-  assert.deepEqual(prepared.map(({ config }) => config.on.event).sort(), kinds);
+  assert.deepEqual(prepared.map(({ config }) => [config.on].flat().map(({ event }) => event).join()).sort(), kinds);
 
   const exampleMainFiles = automationExamples.map(({ name, files }) => {
     const dir = join(root, 'example-' + name);
@@ -43,10 +43,7 @@ test('the distributed examples and built-in program pass the save checks', t => 
     ...uiLocales.map(locale => {
       const { files } = instructionLessons(locale);
       const preparedBuiltin = prepareAutomationVersion(root, files);
-      assert.deepEqual(preparedBuiltin.config.on, {
-        event: 'task.message',
-        where: { by: 'human', type: 'instruction' },
-      });
+      assert.deepEqual(preparedBuiltin.config.on, { event: 'request', where: { by: ['user', 'coordinator'] } });
       assert.equal(preparedBuiltin.config.uses?.ai, undefined);
       assert.deepEqual(preparedBuiltin.aiUses, {
         named: {},
@@ -72,7 +69,7 @@ test('the distributed examples and built-in program pass the save checks', t => 
     import type { AlpacaworkError, Config, RunHandler } from 'alpacawork';
 
     export const config = {
-      on: { event: 'task.message', where: { by: 'human', type: 'instruction', role: 'user' } },
+      on: { event: 'request', where: { by: 'user' } },
       limits: { perDay: 40, aiCallsPerDay: 40, tasksPerRun: 1, waitForPrevious: false },
       uses: { ai: { worker: { agent: 'claude', model: 'opus', effort: 'medium' } } },
     } satisfies Config;

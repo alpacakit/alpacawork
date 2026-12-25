@@ -24,7 +24,7 @@ const motionKey = encodeURIComponent;
  * back where it was left. Both are drawn inside the surface that scrolls them (`data-sheet-scroll` or `data-list-scroll`);
  * the way back stands over it, with whoever draws the list.
  */
-export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSeq, onOpen, onOpenView, shownAutomation, narrowed, scoped, showTask, oneDay = false, empty }: {
+export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSeq, onOpen, onOpenView, shownAutomation, narrowed, inTask, oneDay = false, empty }: {
   listQuery: ReturnType<typeof useChangeHistoryList>;
   /** The read's entries by day. */
   dayGroups: ChangeHistoryDayGroup[];
@@ -37,10 +37,8 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   shownAutomation?: string;
   /** What a filter or a scope leaves: every line of it is shown, the small changes and the user's own too. */
   narrowed: boolean;
-  /** Listed within a task's or an automation's changes, not the whole history. */
-  scoped: boolean;
-  /** The changes come from several tasks, so each row names its own. */
-  showTask?: boolean;
+  /** The task whose changes, and those of the tasks below it, are listed. */
+  inTask?: string;
   /** The read is narrowed to one day, which is then read to its end. */
   oneDay?: boolean;
   empty: Pick<ComponentProps<typeof Message>, "title" | "description" | "action">;
@@ -80,16 +78,16 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
 
   const requestRestore = useCallback((request: HistoryRestoreInput, anchor: HistoryEntry) => setRestore({ request, anchor }), []);
 
-  const row = (day: ChangeHistoryDayGroup, line: HistoryLine) => {
+  const row = (day: ChangeHistoryDayGroup, line: HistoryLine, own = false) => {
     const key = `${day.dayKey}-${line.id}`;
     return <li key={line.id} data-motion-key={motionKey(key)} data-motion-row="">
-      <LineRow line={line} data-change-key={key} changing={isChanging(line, today)} showTask={showTask} onClick={() => {
+      <LineRow line={line} data-change-key={key} changing={isChanging(line, today)} own={own} inTask={inTask} inAutomation={shownAutomation} onClick={() => {
         leftRef.current = { key, top: scroller()?.scrollTop ?? 0 };
         onOpen(line.entry.seq);
       }} />
     </li>;
   };
-  const rows = (day: ChangeHistoryDayGroup, lines: readonly HistoryLine[]) => lines.map((line) => row(day, line));
+  const rows = (day: ChangeHistoryDayGroup, lines: readonly HistoryLine[], own = false) => lines.map((line) => row(day, line, own));
   const fold = (key: string, label: string, children: ReactNode, row = true) => { const open = pressed[key] ?? narrowed; return <li key={key} data-change-fold={key}
     data-motion-key={motionKey(key)} data-motion-row={row ? "" : undefined}>
     <DisclosureRow open={open} onClick={() => setPressed((prev) => ({ ...prev, [key]: !open }))}
@@ -114,7 +112,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
           {chunkLines(lines, !narrowed && groupId === undefined).map((chunk) => chunk.kind === "line" ? row(day, chunk.line)
             : fold(`${dayKey}-${chunk.id}`, t("minor.summary", { count: chunk.lines.length }), rows(day, chunk.lines)))}
           {/* Under the day's lines, where older ones of the day are read in: no row a new line is told by. */}
-          {ownLines.length > 0 && fold(`${dayKey}-own`, t("group.own", { count: ownLines.length }), rows(day, ownLines), false)}
+          {ownLines.length > 0 && fold(`${dayKey}-own`, t("group.own", { count: ownLines.length }), rows(day, ownLines, true), false)}
         </ul>
       </section>;
     })}
@@ -130,7 +128,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   return (
     <div ref={rootRef} className="@container/changes">
       {openSeq !== null && !listQuery.isPending ? <OpenedChange seq={openSeq} dayGroups={dayGroups} entries={listQuery.entries} group={groupId}
-          onOpen={onOpen} onRequestRestore={requestRestore} scoped={scoped} onOpenView={onOpenView} shownAutomation={shownAutomation} />
+          onOpen={onOpen} onRequestRestore={requestRestore} scoped={inTask !== undefined || shownAutomation !== undefined} onOpenView={onOpenView} shownAutomation={shownAutomation} />
         : listQuery.isError ? <ReadFailure what={t("list.failed")} error={listQuery.error} retry={() => void listQuery.refetch()} />
         : listQuery.isPending ? <RegionSkeleton shape="rows" />
         : dayGroups.length === 0 ? <div className="py-8"><Message tone="empty" {...empty} /></div>

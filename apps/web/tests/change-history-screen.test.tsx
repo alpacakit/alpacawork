@@ -69,6 +69,7 @@ const sampleEntries: HistoryEntry[] = [
     actor: "user",
     task: "T1",
     taskTitle: null,
+    madeBy: null, writers: [],
     minor: false,
     workCopy: null,
     files: null, fileNames: [], unread: null, check: null, reason: null,
@@ -83,6 +84,7 @@ const sampleEntries: HistoryEntry[] = [
     actor: "user",
     task: "T1",
     taskTitle: null,
+    madeBy: null, writers: [],
     minor: true,
     workCopy: null,
     files: null, fileNames: [], unread: null, check: null, reason: null,
@@ -97,6 +99,7 @@ const sampleEntries: HistoryEntry[] = [
     actor: "user",
     task: null,
     taskTitle: null,
+    madeBy: null, writers: [],
     minor: true,
     workCopy: null,
     files: null, fileNames: [], unread: null, check: null, reason: null,
@@ -111,6 +114,7 @@ const sampleEntries: HistoryEntry[] = [
     actor: "user",
     task: "T1",
     taskTitle: null,
+    madeBy: null, writers: [],
     minor: false,
     workCopy: null,
     files: null, fileNames: [], unread: null, check: null, reason: null,
@@ -132,6 +136,7 @@ const sampleEntries: HistoryEntry[] = [
     actor: "user",
     task: null,
     taskTitle: null,
+    madeBy: null, writers: [],
     minor: false,
     workCopy: null,
     files: null, fileNames: [], unread: null, check: null, reason: null,
@@ -509,7 +514,7 @@ describe("ChangeHistoryFace screen behavior", () => {
         },
         {
           entry: sampleEntries[1]!,
-          changes: [{ label: "trigger", before: JSON.stringify({ when: { event: "schedule", where: { cron: "0 9 * * *" }, textKey: "trigger.schedule", filter: null }, timezone: "UTC" }), after: JSON.stringify({ when: { event: "schedule", where: { cron: "0 10 * * *" }, textKey: "trigger.schedule", filter: null }, timezone: "UTC" }) }],
+          changes: [{ label: "trigger", before: JSON.stringify({ when: { on: [{ event: "schedule", where: { cron: "0 9 * * *" } }], filter: null }, timezone: "UTC" }), after: JSON.stringify({ when: { on: [{ event: "schedule", where: { cron: "0 10 * * *" } }], filter: null }, timezone: "UTC" }) }],
           status: "changed-later",
           selected: false,
           expected: 104,
@@ -697,7 +702,7 @@ describe("ChangeHistoryFace screen behavior", () => {
         },
         {
           entry: { ...sampleEntries[1]!, minor: false },
-          changes: [{ label: "trigger", before: JSON.stringify({ when: { event: "schedule", where: { cron: "0 9 * * *" }, textKey: "trigger.schedule", filter: null }, timezone: "UTC" }), after: JSON.stringify({ when: { event: "schedule", where: { cron: "0 10 * * *" }, textKey: "trigger.schedule", filter: null }, timezone: "UTC" }) }],
+          changes: [{ label: "trigger", before: JSON.stringify({ when: { on: [{ event: "schedule", where: { cron: "0 9 * * *" } }], filter: null }, timezone: "UTC" }), after: JSON.stringify({ when: { on: [{ event: "schedule", where: { cron: "0 10 * * *" } }], filter: null }, timezone: "UTC" }) }],
           status: "ready",
           selected: true,
           expected: 104,
@@ -831,6 +836,7 @@ describe("ChangeHistoryFace screen behavior", () => {
           actor: "user",
           task: "T1",
           taskTitle: null,
+          madeBy: null, writers: [],
           minor: false,
           workCopy: null,
           files: null, fileNames: [], unread: null, check: null, reason: null,
@@ -1103,12 +1109,12 @@ describe("ChangeHistoryFace screen behavior", () => {
     const at = nowOffset(0, 0);
     const modelKey = { kind: "order" as const, project: "P1", coordinator: false, work: "W4", target: null };
     const customEntries: HistoryEntry[] = [
-      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 202, at: at - 1000, target: { kind: "policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 202, at: at - 1000, target: { kind: "policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
     ];
     const customDetails: Record<number, HistoryDetail> = {
       201: {

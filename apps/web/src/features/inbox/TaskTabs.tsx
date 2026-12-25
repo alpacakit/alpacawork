@@ -172,7 +172,8 @@ export function useTabPresentation(
         icon = "activity";
         break;
       case "analysis-check":
-        name = t("analysis:overview.checkDetail");
+        // As a task's tab: its ID, so two of them are told apart.
+        name = shown.place.check!;
         icon = "checks";
         break;
       case "analysis-drill":

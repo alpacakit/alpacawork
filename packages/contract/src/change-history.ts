@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { automationIdSchema } from '@alpacawork/raw/automation';
+import { automationIdSchema, automationOriginSchema } from '@alpacawork/raw/automation';
 import { projectIdSchema, taskIdSchema } from './fields.js';
 import { modelRuleKeySchema } from './model-rules.js';
 import { changeReasonInputSchema, historyReasonSchema } from './change-reason.js';
@@ -91,6 +91,18 @@ const historyValueLabelSchema = z.enum(['text', 'path', 'when', 'pass', 'how', '
  */
 const unreadMarkSchema = sequence;
 
+const historyMakerShape = {
+  actor: z.string().nullable(),
+  task: z.string().nullable(),
+  /** The task's present title, which names a Git reference on the screen. */
+  taskTitle: z.string().nullable(),
+  /** The automation that made the task, or else the nearest task above it that one made. */
+  madeBy: automationOriginSchema.nullable(),
+};
+/** Who or what made a change. */
+export const historyMakerSchema = z.object(historyMakerShape);
+export type HistoryMaker = z.infer<typeof historyMakerSchema>;
+
 export const historyEntrySchema = z.object({
   seq: sequence,
   at: z.number().int(),
@@ -98,10 +110,10 @@ export const historyEntrySchema = z.object({
   project: z.string().nullable(),
   title: z.string(),
   action: z.enum(['created', 'updated', 'removed', 'restored', 'activated', 'deactivated', 'referenced', 'committed', 'merged', 'uncommitted']),
-  actor: z.string().nullable(),
-  task: z.string().nullable(),
-  /** The task's present title, which names a Git reference on the screen. */
-  taskTitle: z.string().nullable(),
+  /** Who made it; for a row that follows files, who changed them last. */
+  ...historyMakerShape,
+  /** For a row that follows files: all who changed them that day, each once, by when they first did. Empty for others. */
+  writers: z.array(historyMakerSchema),
   minor: z.boolean(),
   unread: unreadMarkSchema.nullable(),
   /** For a check or a folder of checks: the top folder it is in, and which of its fields changed. */

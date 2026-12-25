@@ -31,7 +31,7 @@ const version = {
   digest, contractVersion: 3, savedAt: at, savedBy: null,
   files: [{ path: 'main.ts', bytes: 10 }],
   facts: {
-    when: { event: 'signal', where: null, textKey: 'trigger.signal', filter: null },
+    when: { on: [{ event: 'signal', where: {} }], filter: null },
     limits: { perDay: 10, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10,
       aiCallsPerDay: 20, tasksPerRun: 0, timezone: 'UTC' },
     ai: [], outside: [], directNetwork: false, coordinator: false,
@@ -56,7 +56,7 @@ const view = {
   week: { matched: 0, started: 0, done: 0, skipped: 0, failed: 0, stopped: 0, busiestDay: 0, skippedBy: [], operations: [] },
   stats: null, hook: { exists: false }, pendingSignal: null,
   lastRun: { number: 1, state: 'done', at, lastAt: at, httpStatus: 202,
-    tasks: [{ id: 'T1', title: 'Task' }], event: { ref: 'r1', manual: false, kind: 'signal' } },
+    tasks: [{ id: 'T1', title: 'Task' }], event: { ref: 'r1', manual: false, kind: 'signal', action: null } },
   attention: [], results: { choice: 'urgent', unread: 0, latest: null }, failureDetails: null,
 } as const;
 
@@ -73,7 +73,7 @@ const entry = {
 
 const run = {
   number: 1, version: 2, digest, activationRevision: 1,
-  event: { ref: 'r1', manual: false, kind: 'signal' },
+  event: { ref: 'r1', manual: false, kind: 'signal', action: null },
   mode: 'live', state: 'done', phase: null, at, lastAt: at, startedAt: at, phaseStartedAt: at, runStartedAt: at,
   finishedAt: at, count: 1, reasonKind: null, reason: null, condition: { run: true, reason: 'Accepted' },
   summary: 'Done', report: null, notify: false, delivery: null, error: null, operations: [], output: [],
@@ -110,7 +110,7 @@ const sdkTaskDetail = {
   report: { at, title: 'Finished', description: 'All checks passed.' },
   question: null,
   values: { goal: 'Verify SDK contract' },
-  records: [{ at, by: 'ai', kind: 'report', title: 'Finished', description: 'All checks passed.', truncated: false }],
+  records: [{ at, event: 'report', action: 'done', by: { kind: 'ai', role: 'owner', taskId: 'T1' }, title: 'Finished', description: 'All checks passed.', truncated: false }],
   skills: { names: ['alpacawork'], complete: true },
 } as const;
 
@@ -307,7 +307,7 @@ test('contract JSON values bound user values but not wrappers and records', () =
     const at = '2026-12-17T00:00:00.000Z';
     return {
       kind: 'signal', ref: 'synthetic-1', at, manual: true, count: 1, firstAt: at, lastAt: at,
-      items: [{ at, by: { kind: 'human' }, key: null, data }],
+      items: [{ at, by: { kind: 'user' }, key: null, data }],
     };
   };
   assert.equal(automationProgramEventInput.safeParse({ syntheticEvent: signalEvent(atLimit) }).success, true);

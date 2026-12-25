@@ -1,7 +1,7 @@
 import type { Config, RunHandler } from 'alpacawork';
 
 export const config = {
-  on: { event: 'task.state_changed', where: { to: 'done' } },
+  on: { event: 'task', where: { action: 'done' } },
   limits: { perDay: 20 },
   uses: { destinations: ['slack'] },
 } satisfies Config;

@@ -6,14 +6,13 @@ import { useTasksView } from "./data";
 import { DetailBinControl, DetailTrend, useBucket, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
 import { daysBetween, decimalText, delta, duration, format, inUnit, percent, previousName, share, shareDelta } from "./format";
 import { Before, Compare, ReadPart, gapTone, useReadSet } from "./parts";
-import { Figure, InfoCard, SubTitle } from "./OverviewParts";
+import { ageColors, Figure, InfoCard, SubTitle } from "./OverviewParts";
 import type { ListPlace, ListSet, ListValue } from "./place";
 
 type ListCondition = Omit<ListPlace, "days">;
 
 const waitColors = { review: "bg-turn", answer: "bg-answered" } as const;
 const judgmentColors = { answers: "bg-answered", accepts: "bg-done", sendBacks: "bg-reworked", stops: "bg-stopped-part" } as const;
-const ageColors = { under1Day: "bg-wait-age-1", from1To3Days: "bg-wait-age-2", from3To7Days: "bg-wait-age-3", atLeast7Days: "bg-wait-age-4" } as const;
 
 const listCondition = (set: ListSet, value: ListValue | null): ListCondition => ({ set, value, group: null, member: null });
 const fraction = (part: number, total: number, display: (value: number) => string) => total === 0 ? "—"
@@ -126,7 +125,7 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
       const perLabel = key === "submits" ? "details.reviewsPerAccepted" : "details.questionsPerAccepted";
       return <section key={key}>
         <DetailTrend {...chart} title={t(`until.${key}`)} kind={kind}
-          series={[{ label: t("details.total"), color: "bg-turn", total: accepted[key],
+          series={[{ label: t("details.total"), color: "bg-series-1", total: accepted[key],
             values: points.map(point => point.accepted[key]), list: listCondition("accepted", key) }]}
           lines={[{ name: t(perLabel), base, values: points.map(point => perAcceptedTask(point.accepted[key], point.counts.accepted)),
             summary: perTask(perAcceptedTask(accepted[key], now.accepted), kind), format: value => perTask(value, kind) }]} />

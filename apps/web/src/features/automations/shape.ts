@@ -23,8 +23,8 @@ export type Doc = z.infer<typeof docSchema>;
 
 /** The four lines of facts the server makes from `config`: when, the limits, the AI it may use, where it may send. */
 export const factsSchema = z.object({
-  /** The kind of event and how it is narrowed (`textKey` picks the words), and the first line of `condition`, if any. */
-  when: z.object({ event: automationEventKindSchema, where: z.record(z.string(), json), textKey: z.string(), filter: z.string().nullable() }),
+  /** The events it starts on, each with how it is narrowed, and the first line of `condition`, if any. */
+  when: z.object({ on: z.array(z.object({ event: automationEventKindSchema, where: z.record(z.string(), json) })), filter: z.string().nullable() }),
   limits: z.object({ perDay: z.number(), cooldownMinutes: z.number(), waitForPrevious: z.boolean(), until: z.string().nullable(),
     timeoutMinutes: z.number(), aiCallsPerDay: z.number(), tasksPerRun: z.number(), timezone: z.string() }),
   /** Each AI it may use: one row per call (with its purpose) or an unused declaration. The cost is the last 7 days' average per call. */

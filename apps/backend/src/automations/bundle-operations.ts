@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
+  automationIncludesAutomated,
   automationOperations, type AutomationOperation, type AutomationOperationInput,
 } from '@alpacawork/contract/automation-program';
 import { isTaskCommentableByAutomation } from '@alpacawork/contract/command-access';
@@ -49,7 +50,7 @@ import {
 import type { BundleCallbacks } from './bundle-process.js';
 import { publicOrigin, resolveAutomationProject } from './bundle-run-scope.js';
 import { settleFolderWrite } from './bundle-runs.js';
-import { AUTOMATION_SYSTEM_REASONS, bundleLifecycle, readBundleAutomation } from './bundle-store.js';
+import { AUTOMATION_COMMENT_LOOP, AUTOMATION_SYSTEM_REASONS, bundleLifecycle, readBundleAutomation } from './bundle-store.js';
 import {
   buildSdkTaskDetail, listSdkTasks, readSdkRun, readSdkTask, readSdkTaskWaitingFor,
 } from './bundle-task-reads.js';
@@ -77,6 +78,7 @@ function visibleTaskRow(
 }
 
 function allowedComment(root: string, db: DatabaseSync, ctx: BundleOperationContext, task: string): void {
+  if (automationIncludesAutomated(ctx.config.on, 'comment')) throw new AlpacaworkError('forbidden', 'tasks.comment', AUTOMATION_COMMENT_LOOP);
   if (hasPreview(ctx) && isPreviewTaskId(task) && readPreviewTaskOverlay(root, db, ctx, task)?.created) return;
   const row = visibleTaskRow(db, ctx, 'tasks.comment', task);
   const triggerTaskId = taskTriggerId(ctx);

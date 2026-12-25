@@ -27,7 +27,7 @@ export function ChangesCardBody({ task }: { task: string }) {
   const others = data.settings - lines.length;
   return <div className="@container/changes">
     <ul className="m-0 list-none p-0">{lines.map(line => <li key={line.id} data-motion-key={line.id}>
-      <LineRow line={line} dated data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => openInboxChanges(task, line.entry.seq)} />
+      <LineRow line={line} dated inTask={only ? task : undefined} data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => openInboxChanges(task, line.entry.seq)} />
     </li>)}</ul>
     {others > 0 && <Onward data-motion-key="more" label={t("card.more", { count: others })} onClick={() => openInboxChanges(task)} />}
     {data.git > 0 && <Onward data-motion-key="git" data-card-git label={t("card.git", { count: data.git })} onClick={() => openInboxChanges(task, undefined, "git")} />}

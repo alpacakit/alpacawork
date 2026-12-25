@@ -1,5 +1,6 @@
 import { openChangeHistory } from "@/features/change-history/open";
 import { changeHistoryPlace } from "@/features/change-history/place";
+import { checkCatalogAddress } from "@/domain/viewer-target";
 import { navigate } from "@/lib/history";
 import { useViewStore } from "@/state/view-store";
 import { analysisFace, analysisHome, belowLayer, layerOn, type AnalysisFace, type AnalysisPlace, type CompareFilters } from "./place";
@@ -31,3 +32,6 @@ export const setFiltersHere = (change: CompareFilters) => navigate(() => {
 const HARNESS_GROUP = 1;
 /** Opens what changed in the harness on a day; going back returns to the analysis. */
 export const openHarnessChanges = (day: string) => openChangeHistory(changeHistoryPlace({ group: HARNESS_GROUP, day }));
+/** Opens a check's settings beside its changes; going back returns to the analysis. */
+export const openCheckSettings = (project: string, check: string) =>
+  openChangeHistory(changeHistoryPlace({ kind: "check", target: check, view: checkCatalogAddress(project, { check }) }));

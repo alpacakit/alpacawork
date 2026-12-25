@@ -29,8 +29,9 @@ import { analysisCodecsModule } from "../src/features/analysis/codecs-lazy";
 import { AnalysisReadVisibility } from "../src/features/analysis/live";
 import { useAnalysisRebuild } from "../src/features/analysis/rebuild";
 import {
-  analysisSurfaces, analysisValues, belowLayer, normalizeDrill, readAnalysis, type DrilldownSelection, type Span,
+  analysisHome, analysisSurfaces, analysisValues, belowLayer, normalizeDrill, readAnalysis, type DrilldownSelection, type Span,
 } from "../src/features/analysis/place";
+import { useViewStore } from "../src/state/view-store";
 import { indexOf, screenData, tree } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("ja"); });
@@ -147,6 +148,8 @@ function stubAnalysisFetch(): Stub {
         tokens: { output: 0, input: 0, cache: 0 }, tokensUnknown: 0, tasks: 0, wasted: { stopped: 0, stalled: 0 } }, previous: null },
         ever: null, breakdown: null });
     }
+    if (path.endsWith("/analysis/compare") && view !== "choices") return Response.json({ by: "check", head: headOf(period),
+      counted: { all: 0, unpriced: 0, unrecorded: 0, skillsUnknown: 0 }, total: 0, cursor: null, rows: [], detail: null });
     if (path.endsWith("/analysis/list")) {
       if (view === "drilldown") return Response.json(drilldownPayload(period));
       return Response.json(unitListPayload(period));
@@ -500,6 +503,21 @@ test("a reused analysis layer scrolls to the top when its place changes and keep
   pane.scrollTop = 40;
   view.rerender(surface(place("2026-12-13")));
   expect(pane.scrollTop).toBe(40);
+});
+
+test("a check's detail keeps what its filters do not count when they leave no task, says so, and opens the check's settings", async () => {
+  stubAnalysisFetch();
+  const data = screenData();
+  const place = { ...analysisHome(), check: "K42", filters: { size: "small" } };
+  useViewStore.setState({ navigationReady: true, project: "P100", analysis: place });
+  cleanups.push(() => useViewStore.setState({ project: null, analysis: null, changes: null }));
+  const view = render(<Surface client={makeClient()} store={createWorkspaceStore(data)} data={data}><AnalysisLayerPane place={place} project="P100" /></Surface>);
+  await waitFor(() => expect(view.getByText(i18n.t("analysis:compare.none"))).toBeTruthy());
+  expect(view.getByText(i18n.t("analysis:overview.row.checkTurns"))).toBeTruthy();
+  expect(view.getByText(i18n.t("analysis:issues.belowWhole"))).toBeTruthy();
+  act(() => view.getByRole("button", { name: i18n.t("analysis:issues.pass") }).click());
+  act(() => view.getByRole("button", { name: i18n.t("analysis:issues.catalog") }).click());
+  expect(useViewStore.getState().changes).toMatchObject({ target: "K42", view: "check-catalog:P100/K42" });
 });
 
 test("a read dropped because the connection was not up yet is made once it is, though nothing has changed since", async () => {

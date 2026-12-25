@@ -1,15 +1,7 @@
 import type { TFunction } from "i18next";
 import { automationPlace, type AutomationsPlace } from "./place";
 import type { ListedAutomation, Run } from "./shape";
-import { taskStateText, whenNotes, whenText } from "./words";
-
-const eventTriggers = {
-  schedule: "schedule",
-  "task.state_changed": "state",
-  "task.message": "message",
-  "run.state_changed": "run",
-  signal: "signal",
-} as const;
+import { whenNotes, whenText } from "./words";
 
 export const valuesOf = (value: unknown): string[] =>
   (Array.isArray(value) ? value : [value]).filter((part): part is string => typeof part === "string");
@@ -17,43 +9,31 @@ export const valuesOf = (value: unknown): string[] =>
 export function describeAutomation(t: TFunction<"automations">, automation: ListedAutomation) {
   const version = automation.live ?? automation.latest;
   const { when, timezone } = version;
-  const trigger = eventTriggers[when.event as keyof typeof eventTriggers];
   const hook = automation.hook.exists ? "http" : "cli";
-  const skills = valuesOf(when.where.skills);
-  const notes = [
-    ...whenNotes(t, when),
-    ...(skills.length ? [skills.length === 1 ? t("trigger.usedOne", { skill: skills[0] })
-      : t("trigger.usedAny", { skills: skills.join(t("trigger.or")) })] : []),
-    when.filter,
-  ].filter((line): line is string => !!line);
-  const withCondition = version.hasCondition || !!when.where.userRequestedOnly || !!when.where.contains || skills.length > 0;
+  const notes = [...whenNotes(t, when), when.filter].filter((line): line is string => !!line);
+  const withCondition = version.hasCondition
+    || when.on.some(({ where }) => !!where.userRequestedOnly || !!where.contains || valuesOf(where.skills).length > 0);
   const action: NonNullable<AutomationsPlace["action"]>[] = [];
   if (version.hasTasks) action.push("tasks");
   if (version.hasAi) action.push("ai");
   if (version.hasDestinations) action.push("send");
   if (automation.week.operations.length) action.push("report");
   if (!action.length) action.push("local");
-  const label = trigger === "signal" ? t(hook === "http" ? "trigger.signalHttp" : "trigger.signalCli") : whenText(t, when, timezone);
-  return { automation, trigger, hook, action, withCondition, notes, label, where: when.where };
+  const label = when.on[0]?.event === "signal" ? t(hook === "http" ? "trigger.signalHttp" : "trigger.signalCli") : whenText(t, when, timezone);
+  return { automation, on: when.on, hook, action, withCondition, notes, label };
 }
 
 export type AutomationFacts = ReturnType<typeof describeAutomation>;
 
 export function matchesAutomation(facts: AutomationFacts, place: AutomationsPlace, query: string) {
-  const { automation, trigger, withCondition, action, notes, where } = facts;
-  const includes = (key: string, value: string | undefined) => !value || where[key] === undefined || valuesOf(where[key]).includes(value);
-  return (!place.trigger || place.trigger === trigger)
-    && includes("from", place.from) && includes("to", place.to)
-    && (!place.by || (trigger === "message" ? where.by === place.by : includes("role", place.by)))
+  const { automation, on, withCondition, action, notes } = facts;
+  const includes = (filter: unknown, value: string | undefined) => !value || filter === undefined || valuesOf(filter).includes(value);
+  return on.some(({ event, where }) => (!place.trigger || place.trigger === event)
+      && includes(where.from, place.from) && includes(where.action, place.to) && includes(event === "run" ? where.role : where.by, place.by))
     && (!place.hook || facts.hook === place.hook)
     && (!place.condition || withCondition === (place.condition === "with"))
     && (!place.action || action.includes(place.action))
     && (!query || [automation.id, automation.name, facts.label, ...notes].some(text => text.toLowerCase().includes(query)));
-}
-
-export function stateChangeText(t: TFunction<"automations">, facts: AutomationFacts) {
-  const label = (key: "from" | "to") => valuesOf(facts.where[key]).map(value => taskStateText(t, value)).join(t("trigger.or")) || t("trigger.anyState");
-  return `${label("from")} → ${label("to")}`;
 }
 
 export function filterChoice<K extends keyof AutomationsPlace>(place: AutomationsPlace, key: K, value: AutomationsPlace[K]) {
