@@ -160,7 +160,7 @@
     "madeWhen": "When",
     "madeWhenValue": "Every day at 9:00",
     "madeDoes": "Does",
-    "madeDoesValue": "Sends one notification listing the tasks waiting for review",
+    "madeDoesValue": "Lists the tasks waiting for review and tells you",
     "madeCode": "Code",
     "madeCodeValue": "For those who want to see inside"
   },

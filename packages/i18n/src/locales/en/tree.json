@@ -67,7 +67,7 @@
       "automationWait": "AI is making the automation. You can do other things meanwhile.",
       "automationOpen": "The automation is ready. Open it to see what it does.",
       "automationAbout": "This is read from the code. Check its trigger, conditions and actions.",
-      "automationOn": "If it looks right, turn it on here. You can also go on with it off.",
+      "automationOn": "If it looks right, turn it on here. You can also go on without turning it on.",
       "automationEnd": "To change it, ask in the input.",
       "checksWait": "An AI is writing it. It arrives for review when done.",
       "checksOpen": "It is ready. Press this row to open it.",

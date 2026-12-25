@@ -53,9 +53,9 @@ export const PARTS = {
   /** The row of what a tour's request made (`{made}` is its ID): an automation, or a Task. */
   madeAutomation: '[data-automation-row="{made}"]',
   madeTask: '[data-row="{made}"]',
-  /** What an open automation does, as read from its code, and its switch. */
+  /** What an open automation does, as read from its code, and what turns it on: its switch, or before the first time a button. */
   about: "[data-automation-about]",
-  toggle: "[data-automation-toggle]",
+  turnOn: '[data-automation-toggle], [data-automation-band="before-on"] [data-automation-band-act]',
   /** The open Task's checks, and what the AI wrote with its OK or NG on the open one. */
   checkList: "[data-turn-check-list]",
   evidence: "[data-verdict-note]",
@@ -234,6 +234,17 @@ const ask = (tour: GuideTour, words: (t: TFunction) => string): readonly GuideEn
     completed: f => f.sent, repeatWhen: f => f.drafting && !f.sent, when: f => f.drafting,
     say: t => t("tree:guide.tour.send") },
 ];
+/**
+ * The last words of a screen's guide: where the other features are, with the one that pays off at once (checks from past
+ * conversations), offered only where this PC has such conversations.
+ */
+const features = (id: string, phase: GuidePhase, part: GuidePart, when: (f: GuideFacts) => boolean): GuideEntry => ({
+  id, phase, part, side: "bottom", align: "end", next: true, reads: ["agents"],
+  when: f => when(f) && f.conversations !== undefined,
+  nextLabel: t => t("tree:guide.dismiss"),
+  action: { label: t => t("tree:guide.fillRequest"), run: t => exampleInDraft(conversationRequest(t)), shown: f => !!f.conversations },
+  say: (t, f) => t(f.conversations ? "tree:guide.say.features" : "tree:guide.say.featuresOnly"),
+});
 /** The requests the tours and the features' empty screens put in the input. */
 export const automationRequest = (t: TFunction) => t("tree:guide.automationRequest");
 export const checksRequest = (t: TFunction) => t("tree:guide.checksRequest");
@@ -281,18 +292,15 @@ export const GUIDE: readonly GuideEntry[] = [
     action: { label: t => t("tree:guide.openSteps"), run: () => openSettings("apps") },
     past: f => !f.apps, when: f => f.apps,
     say: t => t("tree:guide.say.phone", { settings: t("chrome:appBar.settings"), apps: t("panels:settings.tabs.apps") }) },
-  // The last words: where the other features are, with the one that pays off at once (checks from past conversations).
-  { id: "features", phase: "close", part: "settings", side: "bottom", align: "end", next: true, reads: ["agents"],
-    when: f => f.conversations !== undefined,
-    nextLabel: t => t("tree:guide.dismiss"),
-    action: { label: t => t("tree:guide.fillRequest"), run: t => exampleInDraft(conversationRequest(t)), shown: f => !!f.conversations },
-    say: (t, f) => t(f.conversations ? "tree:guide.say.features" : "tree:guide.say.featuresOnly") },
+  features("features", "close", "settings", () => true),
   { id: "phone-grip", phase: "phone", part: "grip", side: "top", next: true,
     when: f => f.open === "question" || f.open === "result",
     say: t => t("tree:guide.say.phoneGrip") },
   { id: "phone-swipe", phase: "phone", part: "taskButtons", clear: ["foot", "coordinator", "asked"], side: "top", align: "end", next: true,
     picture: f => f.open === "question" ? "send" : "done", when: f => f.open === "question" || f.open === "result",
     say: (t, f) => t(f.open === "question" ? "tree:guide.say.phoneQuestion" : "tree:guide.say.phoneResult", swipeWords(t)) },
+  // Before the notifications: that step waits for them to be off, and would hold these words back.
+  features("phone-features", "phone", "settingsOverList", f => !f.reading),
   { id: "phone-notify", phase: "phone", part: "settingsOverList", side: "bottom", align: "end", next: true, reads: ["push"],
     when: f => f.pushOff && !f.reading,
     action: { label: t => t("tree:guide.openNotifications"), run: () => openSettings("notifications") },
@@ -307,7 +315,7 @@ export const GUIDE: readonly GuideEntry[] = [
     say: t => t("tree:guide.tour.automationOpen") },
   { id: "automation-about", phase: "automation", part: "about", side: "left", align: "start", next: true, when: f => f.opened,
     say: t => t("tree:guide.tour.automationAbout") },
-  { id: "automation-on", phase: "automation", part: "toggle", side: "bottom", align: "end", next: true,
+  { id: "automation-on", phase: "automation", part: "turnOn", side: "bottom", align: "start", next: true,
     completed: f => f.enabled, when: f => f.opened,
     say: t => t("tree:guide.tour.automationOn") },
   { id: "automation-end", phase: "automation", part: "input", ...AT_INPUT, align: "end", next: true, when: () => true,
