@@ -1,5 +1,6 @@
 import type { Caller } from '@alpacawork/contract/command-access';
 import { createHash } from 'node:crypto';
+import { basename } from 'node:path';
 import type { DatabaseSync, SQLOutputValue, StatementSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import {
@@ -116,13 +117,18 @@ function withFiles(db: DatabaseSync, entries: HistoryEntry[], inside: InPlaces |
   const { test, params } = inside ?? { test: '1', params: [] };
   const own = db.prepare(`SELECT count(*) AS total FROM change_files f WHERE f.seq=? AND ${test}`);
   const names = db.prepare(`SELECT path FROM change_files f WHERE f.seq=? AND ${test} ORDER BY path LIMIT ?`);
-  const git = inside && db.prepare(`SELECT count(*) AS total FROM git_ref_files f WHERE f.ref=? AND ${test}`);
-  const count = (statement: StatementSync, key: number | string) => Number(statement.get(key, ...params)!.total);
+  const git = inside && {
+    own: db.prepare(`SELECT count(*) AS total FROM git_ref_files f WHERE f.ref=? AND ${test}`),
+    names: db.prepare(`SELECT path FROM git_ref_files f WHERE f.ref=? AND ${test} ORDER BY path LIMIT ?`),
+  };
+  const files = (from: { own: StatementSync; names: StatementSync }, key: number | string, itself?: string) => ({
+    files: Number(from.own.get(key, ...params)!.total),
+    fileNames: from.names.all(key, ...params, NAMES).map(row => String(row.path)).filter(path => path !== itself).map(path => basename(path)),
+  });
   return entries.map(entry => {
-    if (entry.action === 'uncommitted') return { ...entry, files: count(own, entry.seq) };
-    if (entry.target.kind === 'skill' || entry.target.kind === 'file') return { ...entry, files: count(own, entry.seq),
-      fileNames: names.all(entry.seq, ...params, NAMES).map(row => String(row.path)).filter(path => path !== entry.target.id).map(path => path.slice(entry.target.id.length + 1)) };
-    return entry.target.kind === 'git' && git ? { ...entry, files: count(git, gitTargetKey(entry.target.id)) } : entry;
+    if (entry.action === 'uncommitted') return { ...entry, ...files({ own, names }, entry.seq) };
+    if (entry.target.kind === 'skill' || entry.target.kind === 'file') return { ...entry, ...files({ own, names }, entry.seq, entry.target.id) };
+    return entry.target.kind === 'git' && git ? { ...entry, ...files(git, gitTargetKey(entry.target.id)) } : entry;
   });
 }
 

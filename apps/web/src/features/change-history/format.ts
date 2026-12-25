@@ -110,9 +110,9 @@ export function groupLineTitle(t: TFunction<"changes">, entry: HistoryEntry, pro
 
 /** Said under such a title: which files changed, or why. */
 export function groupLineNote(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs" | "entries">): string | undefined {
-  const { fileNames } = line.entry, reason = line.entries.find((entry) => entry.reason)?.reason;
+  const { fileNames, files } = line.entry, reason = line.entries.find((entry) => entry.reason)?.reason;
   if (fileNames.length > 0) {
-    const more = lineFiles(line)! - fileNames.length;
+    const more = Math.max(lineFiles(line) ?? 0, files!) - fileNames.length;
     return [...fileNames, ...more > 0 ? [t("detail.moreFiles", { count: more })] : []].join(" · ");
   }
   return reason ? reasonText(t, reason) : undefined;

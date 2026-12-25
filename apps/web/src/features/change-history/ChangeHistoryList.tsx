@@ -565,10 +565,13 @@ function OpenedRow({ entry, line, group, allEntries, ...actions }: {
   allEntries: readonly HistoryEntry[];
 } & Pick<ComponentProps<typeof ChangeHistoryRowDetail>, "onSelectEntry" | "onRequestRestore" | "scoped" | "onOpenView" | "shownAutomation">) {
   const related = useMemo(() => relatedTaskEntries(allEntries, line), [allEntries, line]);
-  const members = line.entry.target.kind === "git" ? line.refs : line.entries;
+  const git = line.entry.target.kind === "git", members = git ? line.refs : line.entries;
+  // A line opens onto its whole day, and onto one change where that one was asked for.
+  const [on, choose] = useState(entry.seq === line.entry.seq);
+  const day = group !== undefined && !git && members.length > 1 ? { on, choose } : undefined;
   return followsFiles(entry)
     ? <FollowedRowDetail entry={entry} members={members} group={group} onSelectEntry={actions.onSelectEntry} />
-    : <ChangeHistoryRowDetail entry={entry} members={members} group={group} relatedEntries={related} {...actions} />;
+    : <ChangeHistoryRowDetail entry={entry} members={members} day={day} group={group} relatedEntries={related} {...actions} />;
 }
 
 /** A past day: folded, its head shows the day's first change, which gives its room over to the list as it unfolds. */

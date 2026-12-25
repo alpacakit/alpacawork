@@ -178,6 +178,7 @@
     "openOnHost": "在 {{host}} 中打开",
     "gitRefs": "该任务的 PR 和提交",
     "at": "时间",
+    "day": "全天",
     "updates": "变更",
     "filesFailed": "无法加载差异",
     "withheld": {
@@ -189,6 +190,7 @@
   },
   "diff": {
     "empty": "（无）",
+    "sameAfterDay": "当天最初与最后的内容相同。",
     "noFieldChanges": "此记录没有字段级差异。",
     "codeLines_other": "{{count}} 行",
     "showCodeDiff": "查看差异",

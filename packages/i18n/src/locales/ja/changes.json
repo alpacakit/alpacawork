@@ -178,6 +178,7 @@
     "openOnHost": "{{host}} で開く",
     "gitRefs": "このタスクの PR とコミット",
     "at": "時刻",
+    "day": "1日分",
     "updates": "変更",
     "filesFailed": "差分を読み込めませんでした",
     "withheld": {
@@ -189,6 +190,7 @@
   },
   "diff": {
     "empty": "（なし）",
+    "sameAfterDay": "最初と最後の中身は同じです。",
     "noFieldChanges": "この変更には項目ごとの差分がありません。",
     "codeLines_other": "{{count}}行",
     "showCodeDiff": "差分を見る",

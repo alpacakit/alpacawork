@@ -182,6 +182,7 @@
     "openOnHost": "Open on {{host}}",
     "gitRefs": "Pull requests and commits of this task",
     "at": "Time",
+    "day": "Whole day",
     "updates": "Changes",
     "filesFailed": "Could not load the differences",
     "withheld": {
@@ -195,6 +196,7 @@
   },
   "diff": {
     "empty": "(none)",
+    "sameAfterDay": "The day began and ended with the same content.",
     "noFieldChanges": "No field-level diff recorded for this entry.",
     "codeLines_one": "{{count}} line",
     "codeLines_other": "{{count}} lines",

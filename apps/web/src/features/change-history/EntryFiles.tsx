@@ -46,12 +46,13 @@ export function EntryFiles({ entry, group, times = false }: {
   );
 }
 
-function ChangeTimes({ entry, times }: { entry: HistoryEntry; times: HistoryFiles["times"] }) {
+/** When an entry changed, oldest first, and by whom. */
+export function ChangeTimes({ entry, times }: { entry: HistoryEntry; times: HistoryFiles["times"] }) {
   const { t } = useTranslation("changes");
   const all = times.length > 0 ? times : [entry];
   return <ul data-change-times className="m-0 list-none p-0 text-xs text-muted">
     {all.length > TIMES && <li>{t("detail.earlierTimes", { count: all.length - TIMES })}</li>}
-    {all.slice(-TIMES).map(({ at, actor, task }, index, shown) => <li key={at}>
+    {all.slice(-TIMES).map(({ at, actor, task }, index, shown) => <li key={`${at}-${index}`}>
       <span className="tabular-nums">{formatEntryClock(at)}</span>{" "}
       {actor === null ? t("actor.unknownWriter") : formatActor(actor, t)}
       {task && <>{" "}<Button type="button" variant="ref" data-change-task-link={task} className="touch-target [--touch-room-y:--spacing(4)]"

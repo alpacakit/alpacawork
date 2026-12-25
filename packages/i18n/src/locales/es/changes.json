@@ -186,6 +186,7 @@
     "openOnHost": "Abrir en {{host}}",
     "gitRefs": "PR y commits de esta tarea",
     "at": "Hora",
+    "day": "Todo el día",
     "updates": "Cambios",
     "filesFailed": "No se pudieron cargar las diferencias",
     "withheld": {
@@ -201,6 +202,7 @@
   },
   "diff": {
     "empty": "(ninguno)",
+    "sameAfterDay": "El contenido es el mismo al principio y al final del día.",
     "noFieldChanges": "No hay diferencias de campos registradas para esta entrada.",
     "codeLines_one": "{{count}} línea",
     "codeLines_many": "{{count}} líneas",

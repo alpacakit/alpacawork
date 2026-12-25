@@ -192,15 +192,15 @@ test('uncommitted work shows only in its group and becomes the commit, also when
   write('copy/tests/a.test.ts', 'a1\na2\n');
   write('copy/readme.md', 'outside the place\n');
   await look();
-  assert.deepEqual(rows(group).map(({ action, workCopy, files }) => ({ action, workCopy, files })), [{ action: 'uncommitted', workCopy: copy, files: 1 }]);
+  assert.deepEqual(rows(group).map(({ action, workCopy, files, fileNames }) => ({ action, workCopy, files, fileNames })), [{ action: 'uncommitted', workCopy: copy, files: 1, fileNames: ['a.test.ts'] }]);
   assert.deepEqual(rows(), []);
   writer(rows(group)[0]!, 'T1');
   await restart();
   git(copy, 'commit', '-qam', 'Add a case');
   const first = git(copy, 'rev-parse', 'HEAD');
   await look();
-  assert.deepEqual(rows(group).map(({ action, target, title, task, files }) => ({ action, id: target.id, title, task, files })),
-    [{ action: 'committed', id: first, title: 'Add a case', task: 'T1', files: 1 }], 'whoever wrote it is still known');
+  assert.deepEqual(rows(group).map(({ action, target, title, task, files, fileNames }) => ({ action, id: target.id, title, task, files, fileNames })),
+    [{ action: 'committed', id: first, title: 'Add a case', task: 'T1', files: 1, fileNames: ['a.test.ts'] }], 'whoever wrote it is still known');
   write('copy/tests/a.test.ts', 'a1\na2\na3\n');
   git(copy, 'commit', '-qa', '--amend', '--no-edit');
   await look();

@@ -1,4 +1,4 @@
-import { CHANGING_MS, FILE_CHANGE_KINDS, gitLineKey, gitTargetKey, isCommitRef, type ChangeHistoryKind, type HistoryEntry } from "@alpacawork/contract";
+import { CHANGING_MS, FILE_CHANGE_KINDS, gitLineKey, gitTargetKey, isCommitRef, type ChangeHistoryKind, type HistoryDetail, type HistoryEntry, type HistoryValue } from "@alpacawork/contract";
 import { ApiError } from "@/data/client";
 import { localDayKey } from "./place";
 
@@ -128,6 +128,16 @@ export function holdOpenLine(before: readonly ChangeHistoryDayGroup[], now: Chan
     });
   }
   return now;
+}
+
+/** What several changes to one setting come to, oldest first: each field from before the first to after the last. */
+export function changesTogether(details: readonly Pick<HistoryDetail, "changes">[]): HistoryValue[] {
+  const fields = new Map<HistoryValue["label"], HistoryValue>();
+  for (const change of details.flatMap(({ changes }) => changes)) {
+    const first = fields.get(change.label);
+    fields.set(change.label, first ? { ...first, after: change.after, afterSavedAt: change.afterSavedAt } : change);
+  }
+  return [...fields.values()].filter(({ before, after }) => before !== after);
 }
 
 /** The lines of entries listed outside the timeline's days: still one per task and day, named so that none repeat. */

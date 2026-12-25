@@ -10,13 +10,14 @@ import {
   type ChangeGroup,
   type ChangeGroupInput,
   type ChangeHistoryScope,
+  type HistoryDetail,
   type HistoryEntry,
   type HistoryList,
   type HistoryRestoreApply,
   type HistoryRestoreInput,
   type HistorySummary,
 } from "@alpacawork/contract";
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef } from "react";
 import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
@@ -156,15 +157,24 @@ export function useTaskChangeSummary(task: string, enabled = true) {
  * Reads the diff, affected projects, live version, and Git reference for one expanded timeline row. A row that moves
  * on to another of its task's references keeps what it shows until that one is read.
  */
+const detailQuery = (root: string | undefined, seq: number | null) => ({
+  queryKey: ["change-history-detail", root, seq] as const,
+  staleTime: 0,
+  gcTime: 0,
+  queryFn: ({ signal }: { signal: AbortSignal }) => api.request(`change-history/${seq}`, historyDetailSchema, signal),
+});
+
 export function useChangeHistoryDetail(seq: number | null, enabled: boolean) {
   const root = useWorkspaceInfo((info) => info.root);
-  return useQuery({
-    queryKey: ["change-history-detail", root, seq] as const,
-    enabled: Boolean(root) && enabled && seq !== null,
-    staleTime: 0,
-    gcTime: 0,
-    placeholderData: keepPreviousData,
-    queryFn: ({ signal }) => api.request(`change-history/${seq}`, historyDetailSchema, signal),
+  return useQuery({ ...detailQuery(root, seq), enabled: Boolean(root) && enabled && seq !== null, placeholderData: keepPreviousData });
+}
+
+/** Several entries' details, in the order asked, once all are read. */
+export function useChangeHistoryDetails(seqs: readonly number[]): readonly HistoryDetail[] | null {
+  const root = useWorkspaceInfo((info) => info.root);
+  return useQueries({
+    queries: seqs.map((seq) => ({ ...detailQuery(root, seq), enabled: Boolean(root) })),
+    combine: (reads) => reads.every((read) => read.data) ? reads.map((read) => read.data!) : null,
   });
 }
 

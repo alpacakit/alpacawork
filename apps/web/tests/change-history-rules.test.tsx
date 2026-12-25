@@ -10,6 +10,7 @@ import {
 import {
   chunkTodayLines,
   groupEntriesByDay,
+  changesTogether,
   holdOpenLine,
   historyLines,
   isDayBoundaryTruncated,
@@ -166,6 +167,15 @@ describe("change history grouping, folding, and pagination", () => {
     expect(ids(after)).toEqual(["/a", "/d", "/c", "/b"]);
     expect(ids(holdOpenLine(before, after, 1))).toEqual(["/d", "/c", "/b", "/a"]);
     expect(ids(holdOpenLine(before, after, 2)), "a line that stands lower already").toEqual(["/a", "/d", "/c", "/b"]);
+  });
+
+  test("puts a day's changes to one setting together, leaving out what came back", () => {
+    const change = (label: "when" | "pass" | "text", before: string | null, after: string | null) => ({ label, before, after });
+    expect(changesTogether([
+      { changes: [change("when", "a", "b"), change("pass", "x", "y")] },
+      { changes: [change("when", "b", "c"), change("text", null, "new")] },
+      { changes: [change("pass", "y", "x")] },
+    ])).toEqual([change("when", "a", "c"), change("text", null, "new")]);
   });
 
   test("folds consecutive minor entries only when foldMinor is enabled", () => {
