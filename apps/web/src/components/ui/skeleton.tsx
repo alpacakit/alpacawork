@@ -241,10 +241,10 @@ function AnalysisSection({ rows = 3 }: { rows?: number }) {
   </div>;
 }
 
-/** A list over the analysis: its title and days, its columns' names, then its rows (ID, title, day, value; on a phone the title over the rest). */
+/** A list over the analysis: its title and days, its columns' names, then its rows (ID, title, day, value; where the list is narrow, the title over the rest). */
 function AnalysisListRow({ row }: { row: number }) {
-  return <div className="grid h-8.75 grid-cols-[44px_minmax(0,1fr)_48px_minmax(64px,auto)] items-center gap-x-3 border-b border-line narrow:h-14 narrow:grid-cols-[44px_minmax(0,1fr)_auto] narrow:content-center narrow:gap-y-2">
-    <Bar className="h-3 w-9" /><Bar className={cn("h-3.5 narrow:order-first narrow:col-span-full", length(row))} /><Bar className="ms-auto h-3 w-8 narrow:ms-0" /><Bar className="ms-auto h-3.5 w-14" />
+  return <div className="grid h-8.75 grid-cols-[44px_minmax(0,1fr)_48px_minmax(64px,auto)] items-center gap-x-3 border-b border-line @max-[36rem]/list:h-14 @max-[36rem]/list:grid-cols-[44px_minmax(0,1fr)_auto] @max-[36rem]/list:content-center @max-[36rem]/list:gap-y-2">
+    <Bar className="h-3 w-9" /><Bar className={cn("h-3.5 @max-[36rem]/list:order-first @max-[36rem]/list:col-span-full", length(row))} /><Bar className="ms-auto h-3 w-8 @max-[36rem]/list:ms-0" /><Bar className="ms-auto h-3.5 w-14" />
   </div>;
 }
 
@@ -255,8 +255,8 @@ const SHAPES = {
   // One of its rows by itself.
   analysisRow: () => <AnalysisSection rows={1} />,
   // The tasks behind a number: its days, its title, then its rows under their column names.
-  analysisList: () => <div className="mt-1">
-    <Bar className="h-6 w-48" /><Bar className="mt-2 h-3 w-32" />
+  analysisList: () => <div className="@container/list mt-1">
+    <Bar className="h-6 w-48 narrow:hidden" /><Bar className="mt-2 h-3 w-32 narrow:mt-1" />
     <div className="mt-4 flex h-7 items-center gap-3 border-b border-line"><Bar className="h-2.5 w-9" /><Bar className="ms-auto h-2.5 w-20" /></div>
     {[0, 1, 2, 3, 4, 5, 6, 7].map(row => <AnalysisListRow key={row} row={row} />)}
   </div>,
