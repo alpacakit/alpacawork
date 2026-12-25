@@ -8,14 +8,14 @@ import { useViewStore } from "@/state/view-store";
 import type { AnalysisCompareRow } from "@alpacawork/contract/analysis-compare";
 import { ChangesOf } from "./ChangeParts";
 import { FilterBar } from "./CompareFilters";
-import { CompareTable, FEW, ModelKey, Note, pagesOf, QualityTag, Rate, Section, shareText, usd, type Column } from "./CompareParts";
+import { CompareTable, FEW, ModelKey, Note, pagesOf, QualityTag, Section, usd, type Column } from "./CompareParts";
 import type { CompareView } from "./contract";
 import { useCheckDetail, useCompare } from "./data";
-import { dayLabel, format, duration, instant, numberText, spanLabel } from "./format";
+import { dayLabel, format, instant, numberText, partOf, shareOf, spanLabel } from "./format";
 import { DetailHeading, PageTail, SubjectRow, TaskLink, detailDrill } from "./DetailRows";
 import { KeptDisclosure, useKept } from "./kept";
 import { openCheckSettings, setFilters as setFaceFilters, setFiltersHere } from "./open";
-import { BarList, BlockTitle, CutText, Figure, InfoCard, LinkButton, Meanings, SectionSkeleton } from "./OverviewParts";
+import { amounts, Aside, BarList, BlockTitle, CutText, Figure, InfoCard, LinkButton, Meanings, Rate, SectionSkeleton, Uncounted } from "./OverviewParts";
 import { ReadPart, tip, useReadSet, Value } from "./parts";
 import type { AnalysisPlace, CheckMetric, CompareFilters } from "./place";
 
@@ -32,9 +32,9 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
   if (!view || query.isPlaceholderData) return <ReadPart set={{ data: null, current: false, reads: [query] }}
     skeleton={<RegionSkeleton shape="analysisList" />}>{() => null}</ReadPart>;
   const { check, calls, followUp, head } = view, comparisons = pages.flatMap(page => page.comparisons.rows);
-  const count = (value: number) => format("plain", value);
+  const count = (value: number) => format("tasks", value);
   const metric = (name: string) => t(`overview.metric.${name}`);
-  const rate = (value: number | null) => value === null ? "—" : numberText(value);
+  const rate = (value: number | null) => value === null ? <Uncounted kind="times" /> : numberText(value);
   const model = (row: typeof view.topModelSequences[number]["sequence"][number]["identity"]) =>
     row ? [row.model, row.effort].filter(Boolean).join(" · ") : metric("modelUnrecorded");
   const ng: OpenNg = criteria =>
@@ -57,15 +57,12 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
         <p>{t("overview.info.followUp")}</p>
         {(["measured", "tokensUnknown", "live", "overlappingRuns", "endedTimeUnknown"] as const).map(key =>
           <Figure key={key} label={metric(key)} value={count(followUp[key])} />)}
-      </InfoCard></span>} value={[
-        followUp.tokens.value === null ? "—" : format("tokens", followUp.tokens.value),
-        followUp.runMs.value === null ? "—" : duration(followUp.runMs.value),
-      ].join(t("sep"))} />
+      </InfoCard></span>} value={amounts({ tokens: followUp.tokens.value, ms: followUp.runMs.value }) || <Uncounted />} />
     </Folded>
-    <Folded name="modelSequences" title={metric("modelSequences")} count={format("tasks", view.topModelSequences.length)}>{view.topModelSequences.map((row, at) => <Figure key={at}
+    <Folded name="modelSequences" title={metric("modelSequences")}>{view.topModelSequences.map((row, at) => <Figure key={at}
       label={row.sequence.map(part => `${model(part.identity)} ${part.verdict.toUpperCase()}`).join(" → ")} value={count(row.items)} />)}</Folded>
     <Folded name="skills" title={metric("skills")} count={format("tasks", view.skills.rows.length)}>
-      <Figure label={metric("recorded")} value={`${view.skills.recordedRuns}/${view.skills.runs}`} />
+      <Figure label={metric("recorded")} value={partOf(view.skills.recordedRuns, view.skills.runs, "times")} />
       {view.skills.rows.map(row => <Figure key={row.name} label={row.name} value={format("times", row.runs)} />)}</Folded>
     <Folded name="comparisons" title={metric("comparisons")} count={format("tasks", view.comparisons.total)}>
       <ul>{comparisons.map(row => <SubjectRow key={row.event} row={row} zone={head.timeZone} />)}</ul>
@@ -108,14 +105,15 @@ function CheckProblems({ place, project, check, ng, filters, course }: {
     return <>
       {row?.folder && <p className="mb-3 flex"><CheckFolderTag path={row.folder} /></p>}
       <FilterBar names={["size", "model"]} project={project} span={place.span} filters={filters} set={setFiltersHere} />
-      {!row || !detail ? <><p className="mb-5 text-sm text-muted">{t("compare.none")}</p><div className="pb-6">{course}</div></> : <>
+      {!whole && row && <Note className="-mt-3 mb-4 text-xs">{t("issues.noLists")}</Note>}
+      {!row || !detail ? <><p className="mb-5 text-sm text-muted">{t(whole ? "empty.period" : "empty.filtered")}</p><div className="pb-6">{course}</div></> : <>
         <div className="grid gap-x-8 gap-y-3 pb-6 @min-[40rem]/analysis:grid-cols-2">
           <div className="flex flex-wrap content-start items-end gap-x-6 gap-y-3">
             <div>
               <div className="flex items-center gap-1.5 text-base text-muted">{metric("firstNg")}<InfoCard name={metric("firstNg")}>
                 <Meanings of={[...(["firstNg", "repeated", "regressed"] as const).map(key => ({ key, name: metric(key) })), { key: "rework", name: t("issues.rework") }]} /></InfoCard></div>
               <Value kind="percent" value={row.judged ? row.firstNg / row.judged : null} big onOpen={whole ? () => ng("firstNg") : undefined} />
-              <p className="text-xs text-soft">{row.firstNg}/{format("tasks", row.judged)}</p>
+              <p className="text-xs text-soft">{partOf(row.firstNg, row.judged)}</p>
             </div>
             <Weeks weeks={row.weeks} />
           </div>
@@ -149,9 +147,6 @@ function CheckProblems({ place, project, check, ng, filters, course }: {
     </>;
   }}</ReadPart>;
 }
-
-/** What goes with a figure's number, quieter than it. */
-const Aside = ({ children }: { children: ReactNode }) => <small className="ms-2 text-xs font-normal text-soft">{children}</small>;
 
 type CheckDetail = Extract<NonNullable<Extract<CompareView, { by: "check" }>["detail"]>, { by: "check" }>;
 type By = "makers" | "reviewers" | "skills";
@@ -190,8 +185,8 @@ function Weeks({ weeks }: { weeks: AnalysisCompareRow<"check">["weeks"] }) {
   const shown = weeks.slice(-8);
   if (shown.length < 2) return null;
   return <ol aria-label={t("issues.weeks")} className={cn("grid min-w-0 flex-1 auto-cols-[minmax(0,3.5rem)] grid-flow-col justify-end gap-x-1.5 text-center text-xs", shown.length > 5 && "basis-full")}>{shown.map(week => <li key={week.from}
-    data-tip-tap="" {...tip(`${spanLabel(week.from, week.to)}  ${shareText(week.firstNg, week.judged)} ${week.firstNg}/${week.judged}`)}>
-    <b className="block font-medium">{shareText(week.firstNg, week.judged)}</b>
+    data-tip-tap="" {...tip(`${spanLabel(week.from, week.to)}  ${shareOf(week.firstNg, week.judged)} ${partOf(week.firstNg, week.judged)}`)}>
+    <b className="block font-medium">{shareOf(week.firstNg, week.judged)}</b>
     <span className="flex h-12 items-end border-b border-line"><i style={{ height: `${week.judged ? week.firstNg / week.judged * 100 : 0}%` }} className="block w-full rounded-t-mark bg-series-1" /></span>
     <span className="block truncate pt-0.5 text-soft">{dayLabel(week.from)}</span></li>)}</ol>;
 }

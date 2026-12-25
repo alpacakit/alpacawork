@@ -7,13 +7,14 @@ import { MenuTick, menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CheckFolderTag } from "@/features/reader/turns/Checklist";
 import { cn } from "@/lib/utils";
+import { analysisPeriodDays } from "@alpacawork/contract/analysis-place";
 import type { CompareChoices } from "./contract";
 import { useCompareChoices } from "./data";
-import { format, instant } from "./format";
-import { setFilters } from "./open";
+import { daysBetween, format, instant } from "./format";
+import { setFilters, showFace } from "./open";
 import { SectionSkeleton } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
-import type { CompareFilters, Span } from "./place";
+import { PERIODS, type CompareFilters, type Span } from "./place";
 
 type Choice = { key: string; label: string; count?: number; folder?: string | null };
 type Chosen = "size" | "since" | "folder" | "check" | "model" | "skill";
@@ -88,11 +89,28 @@ export function FilterBar({ names, project, span, filters, required, set = setFi
     if (name === "since" && choices) return since(key, choices.head.timeZone);
     return !choices && (name === "check" || name === "since") ? "…" : undefined;
   };
-  const held = names.filter(name => name !== required && filters[name]);
+  const held = names.filter(name => name !== required);
   return <div role="group" aria-label={t("overview.filters")} className="mb-5 flex flex-wrap gap-2">
     {ORDER.filter(name => names.includes(name)).map(name => <FilterChip key={name} label={t(`compare.filter.${name}`)} choices={choices && choicesOf(name, choices)} words={wordsOf(name, filters[name])} steady={name === required || !!filters[name] && (name === "check" || name === "since")}
       onOpen={() => setAsked(true)} reading={<ReadPart set={reading} skeleton={<SectionSkeleton shape="analysisRows" />}>{() => null}</ReadPart>}
       value={filters[name]} none={name === required ? undefined : t("compare.any")} onChange={key => set({ [name]: key })} />)}
-    {held.length > 0 && <Button type="button" variant="quiet" onClick={() => set(Object.fromEntries(held.map(name => [name, undefined])))}>{t("overview.clearDimension")}</Button>}
+    {isNarrowed(held, filters) && <Button type="button" variant="quiet" onClick={() => set(Object.fromEntries(held.map(name => [name, undefined])))}>{t("overview.clearDimension")}</Button>}
+  </div>;
+}
+
+/** Whether any of these conditions is set. */
+export const isNarrowed = (names: readonly Chosen[], filters: CompareFilters) => names.some(name => filters[name]);
+
+/** Where a tab has nothing to show: why, and longer days to press. Under conditions (`filtered`) it is those that leave nothing, and what clears them stands beside them. */
+export function NoRecord({ filtered, span, children }: { filtered?: boolean; span: Span;
+  /** What there is none of, where it is not every record. */
+  children?: ReactNode;
+}) {
+  const { t } = useTranslation("analysis");
+  const days = "period" in span ? analysisPeriodDays[span.period] : daysBetween(span.from, span.to);
+  const longer = filtered || days === null ? [] : PERIODS.filter(period => (analysisPeriodDays[period] ?? Infinity) > days);
+  return <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1">
+    <p className="me-1 text-sm text-muted">{filtered ? t("empty.filtered") : children ?? t("empty.period")}</p>
+    {longer.map(period => <Button key={period} type="button" variant="outline" size="small" onClick={() => showFace({ span: { period } })}>{t("empty.see", { period: t(`period.${period}`) })}</Button>)}
   </div>;
 }

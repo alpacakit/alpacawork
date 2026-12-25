@@ -512,7 +512,7 @@ test("a check's detail keeps what its filters do not count when they leave no ta
   useViewStore.setState({ navigationReady: true, project: "P100", analysis: place });
   cleanups.push(() => useViewStore.setState({ project: null, analysis: null, changes: null }));
   const view = render(<Surface client={makeClient()} store={createWorkspaceStore(data)} data={data}><AnalysisLayerPane place={place} project="P100" /></Surface>);
-  await waitFor(() => expect(view.getByText(i18n.t("analysis:compare.none"))).toBeTruthy());
+  await waitFor(() => expect(view.getByText(i18n.t("analysis:empty.filtered"))).toBeTruthy());
   expect(view.getByText(i18n.t("analysis:overview.row.checkTurns"))).toBeTruthy();
   expect(view.getByText(i18n.t("analysis:issues.belowWhole"))).toBeTruthy();
   act(() => view.getByRole("button", { name: i18n.t("analysis:issues.pass") }).click());
@@ -630,7 +630,7 @@ test("a change come to from elsewhere can be left where scrolling into view answ
   expect(view.container.querySelector("[data-analysis-section]")).toBeNull();
   // Both states are asked for in one read, each as a value of its own.
   const asked = vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url), "http://fixture")).find(url => url.searchParams.has("state"));
-  expect(asked?.searchParams.getAll("state")).toEqual(["waiting", "compared"]);
+  expect(asked?.searchParams.getAll("state")).toEqual(["waiting", "different"]);
   scroll.mockRestore();
 });
 

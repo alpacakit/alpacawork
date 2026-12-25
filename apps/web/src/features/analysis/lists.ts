@@ -10,7 +10,8 @@ import type { ListPlace } from "./place";
  */
 const word = (key: string, options?: Record<string, unknown>) => i18n.t(`analysis:${key}`, options);
 
-type Measure = { name: string; format: Kind | ((amount: number) => string) };
+/** `column`: the name of its amounts, where the list's own name says which tasks they went to instead. */
+type Measure = { name: string; column?: string; format: Kind | ((amount: number) => string) };
 const judgmentMeasure = { name: "judgments.count", format: "times" } as const;
 const waitMeasure = { name: "waitAges.title", format: waitDuration };
 const MEASURES: Record<ListValue, Measure> = {
@@ -28,9 +29,9 @@ const MEASURES: Record<ListValue, Measure> = {
   output: { name: "usage.output", format: "tokens" },
   input: { name: "usage.input", format: "tokens" },
   cache: { name: "usage.cache", format: "tokens" },
-  wasted: { name: "usage.wasted", format: "tokens" },
-  wastedStopped: { name: "outcome.stopped", format: "tokens" },
-  wastedStalled: { name: "usage.wastedStalled", format: "tokens" },
+  wasted: { name: "usage.wasted", column: "usage.tokens", format: "tokens" },
+  wastedStopped: { name: "outcome.stopped", column: "usage.tokens", format: "tokens" },
+  wastedStalled: { name: "usage.wastedStalled", column: "usage.tokens", format: "tokens" },
   calls: { name: "usage.calls", format: "times" },
   answers: judgmentMeasure, accepts: judgmentMeasure, sendBacks: judgmentMeasure, stops: judgmentMeasure,
   review: waitMeasure, answer: waitMeasure,
@@ -69,7 +70,7 @@ export function listMeasure(list: ListPlace) {
   const measure = measureOf(list);
   if (!measure) return null;
   const kind = measure.format;
-  return { column: word(measure.name), write: typeof kind === "function" ? kind : (amount: number) => format(kind, amount) };
+  return { column: word(measure.column ?? measure.name), write: typeof kind === "function" ? kind : (amount: number) => format(kind, amount) };
 }
 
 /**

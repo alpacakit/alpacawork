@@ -3,9 +3,9 @@ import { Seg } from "@/components/ui/tabs";
 import { ANALYSIS_LAUNCH_STATES } from "@alpacawork/contract/analysis-place";
 import type { AnalysisDetailProps } from "./DetailFigures";
 import type { UsageOperationsView } from "./contract";
-import { format, percent } from "./format";
+import { format } from "./format";
 import { useKept } from "./kept";
-import { colors, Figure, Meanings, MetricTrend, type ChartSeries } from "./OverviewParts";
+import { Aside, colors, Figure, Meanings, MetricTrend, Rate, type ChartSeries } from "./OverviewParts";
 import { FAILURE_CAUSES, type ListValue } from "./place";
 
 const used = (value: ListValue) => ({ set: "used", value, group: null, member: null }) as const;
@@ -30,19 +30,19 @@ export function LaunchChart({ operations, open, openList }: Pick<AnalysisDetailP
     info={<Meanings of={["wastedStopped", ...measure === "failed" ? ["measured"] : []].map(key => ({ key, name: metric(key) }))} />}
     headline={<Seg label={t("overview.row.launches")} value={measure} onChange={setMeasure}
       items={(["launches", "tokens", "failed"] as const).map(key => [key, metric(key)])} />}>
-    <Figure label={metric("failureRate")} value={percent(failures.failureRate)}
+    <Figure label={metric("failureRate")} value={<Rate part={failures.failed} whole={usage.launches} kind="times" />}
       open={measure !== "failed" && failures.failed ? () => open(failed) : undefined} />
     {measure === "failed" && <>
-      <Figure label={metric("measured")} value={`${format("plain", failures.measured)}${t("sep")}${format("tokens", failures.tokens)}`}
+      <Figure label={metric("measured")} value={<>{format("times", failures.measured)}<Aside>{t("usage.tokens")} {format("tokens", failures.tokens)}</Aside></>}
         open={failures.measured ? () => open({ ...failed, facet: "measured" }) : undefined} />
-      <Figure label={metric("tokensUnknown")} value={format("plain", failures.tokensUnknown)}
+      <Figure label={metric("tokensUnknown")} value={format("times", failures.tokensUnknown)}
         open={failures.tokensUnknown ? () => open({ ...failed, facet: "tokensUnknown" }) : undefined} />
       {FAILURE_CAUSES.flatMap(cause => {
         const count = operations.causes[cause];
-        return count ? [<Figure key={cause} label={t(`overview.failure.${cause}`)} value={format("plain", count)} open={() => open({ ...failed, cause })} />] : [];
+        return count ? [<Figure key={cause} label={t(`overview.failure.${cause}`)} value={format("times", count)} open={() => open({ ...failed, cause })} />] : [];
       })}
     </>}
-    <Figure label={metric("wastedStopped")} value={`${format("tokens", wasted.stopped)}${t("sep")}${format("tasks", wasted.stoppedTasks)}`}
+    <Figure label={metric("wastedStopped")} value={<>{format("tokens", wasted.stopped)}<Aside>{format("tasks", wasted.stoppedTasks)}</Aside></>}
       open={wasted.stopped ? () => openList(used("wastedStopped")) : undefined} />
     <Figure label={metric("wastedStalled")} value={format("tokens", wasted.stalled)}
       open={wasted.stalled ? () => openList(used("wastedStalled")) : undefined} />

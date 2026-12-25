@@ -104,6 +104,8 @@ test("every count is written with what it counts, and a language whose names say
 test("a share the server withholds (under ten accepted) is never written, nor is its gap", () => {
   expect(share(0.734)).toBe("73%");
   expect(share(null)).toBe("—");
+  // Rounding never turns one case into none, nor all but one into all.
+  expect([share(0), share(0.004), share(0.996), share(1)]).toEqual(["0%", "<1%", ">99%", "100%"]);
   expect(shareDelta(0.73, 0.67)).toMatch(/^\+6\D/);
   expect(same(shareDelta(0.731, 0.729)!)).toBe(true);
   expect(shareDelta(0.73, null)).toBeNull();

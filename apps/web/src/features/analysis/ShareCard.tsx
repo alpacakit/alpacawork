@@ -13,10 +13,11 @@ import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { appliedTheme } from "@/state/theme";
 import { useViewStore } from "@/state/view-store";
-import { CARD_DEFAULT, CARD_LIMIT, HEROES, NUMBERS, canPick, cardFacts, cardFileName, cardInput, cardLabel, cardPicks, cardPostText, cardWords, pick, type CardChoice, type Hero } from "./card";
+import { CARD_DEFAULT, CARD_LIMIT, HEROES, NUMBERS, canPick, cardFacts, cardFileName, cardInput, cardLabel, cardPicks, cardPostText, cardWords, pick, shown, type CardChoice, type Hero } from "./card";
 import { drawCard, type CardLook, type CardPalette } from "./card-draw";
 import { CardPreview, CardSkeleton } from "./CardPreview";
 import { CARD_H, CARD_W } from "./card-size";
+import { Note } from "./CompareParts";
 import { answerOf, type useCardReads } from "./data";
 import { Seg } from "@/components/ui/tabs";
 import { CARD_PERIODS, type AnalysisPlace } from "./place";
@@ -225,6 +226,7 @@ export function CardPane({ place, reads: { face, quality, tasks, usage }, waitFr
   const svg = useMemo(() => input && looks ? drawCard(input, looks[theme]) : null, [input, looks, theme]);
   const current = !!svg;
   const picks = facts ? cardPicks(choice, facts) : null;
+  const missing = facts ? NUMBERS.filter(key => !shown(facts, key)) : [];
   const [sharing] = useState(canShareFiles);
   const [copying] = useState(canCopyPictures);
   const postHint = useId();
@@ -316,13 +318,16 @@ export function CardPane({ place, reads: { face, quality, tasks, usage }, waitFr
         items={CARD_PERIODS.map(each => [each, t(`period.${each}`)] as const)} />)}
       {row(t("card.hero"), <Seg label={t("card.hero")} value={picks?.hero ?? choice.hero} onChange={hero => choose({ hero })} className={fold}
         disabled={facts && facts.share === null ? ["share"] : []} items={HEROES.map(key => [key, cardLabel(key)] as const)} />)}
-      {row(t("card.numbers", { limit: CARD_LIMIT }), <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {row(t("card.numbers", { limit: CARD_LIMIT }), <><div className="flex min-w-0 flex-wrap items-center gap-2">
         {/* The calendar is not one of the numbers counted against the limit: it stands twice as far off, the room kept
             after the last number, so where it begins a line it starts on the same edge as the others. */}
-        {NUMBERS.filter(key => key !== picks?.hero).map((key, at, shown) => chip(key, cardLabel(key), !!picks?.rest.includes(key), !!facts && canPick(choice, facts, key),
-          () => facts && cardChoice.set(pick(choice, facts, key)), at === shown.length - 1 ? "me-2" : undefined))}
+        {NUMBERS.filter(key => key !== picks?.hero).map((key, at, all) => chip(key, cardLabel(key), !!picks?.rest.includes(key), !!facts && canPick(choice, facts, key),
+          () => facts && cardChoice.set(pick(choice, facts, key)), at === all.length - 1 ? "me-2" : undefined))}
         {chip("grass", t("card.grass"), choice.grass, true, () => choose({ grass: !choice.grass }))}
-      </div>)}
+      </div>
+      {/* One line whether there is room or not, so that a press moves nothing under it. */}
+      {facts && picks && <Note className="mt-2 text-xs">{picks.rest.length < CARD_LIMIT ? t("card.room", { count: CARD_LIMIT - picks.rest.length }) : t("card.full")}</Note>}
+      {missing.length > 0 && <Note className="text-xs">{t("card.noValue", { names: missing.map(cardLabel).join(t("rules.join")) })}</Note>}</>)}
       {row(t("card.theme"), <Seg label={t("card.theme")} value={theme} onChange={next => choose({ theme: next })} className={fold}
         items={[["dark", t("card.dark")], ["light", t("card.light")]] as const} />)}
     </div>

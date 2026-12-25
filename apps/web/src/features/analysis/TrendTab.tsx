@@ -1,16 +1,17 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { analysisWaitAges, analysisWaitKinds } from "@alpacawork/contract/analysis-place";
 import { AnalysisDisclosure } from "./AnalysisDisclosure";
 import { Grass } from "./charts";
-import { CostGaps } from "./CompareParts";
+import { NoRecord } from "./CompareFilters";
+import { CostGaps, usd } from "./CompareParts";
 import type { AnalysisDetailProps } from "./DetailFigures";
 import type { CoreTasksView, CostTasksView, CostUsageView, ReworkTasksView, UsageOperationsView, WaitingTasksView } from "./contract";
 import { useOperations, useUsageCost, useWaiting } from "./data";
-import { delta, duration, format, percent, shareDelta, spanLabel } from "./format";
+import { dayLabel, daysBetween, delta, duration, format, partOf, previousName, share, shareDelta, shareOf, spanLabel } from "./format";
 import { LaunchChart } from "./LaunchChart";
 import { showFace } from "./open";
-import { ageColors, BarList, BlockTitle, colors, Figure, InfoCard, LayerTitle, LinkButton, Meanings, MetricTrend, SectionSkeleton, SubTitle, type ChartSeries } from "./OverviewParts";
+import { ageColors, amounts, Aside, BarList, BlockTitle, colors, Figure, InfoCard, LayerTitle, LinkButton, Meanings, MetricTrend, Rate, SectionSkeleton, SubTitle, Uncounted, type ChartSeries } from "./OverviewParts";
 import { ReadPart, tip, useReadSet, Value } from "./parts";
 import type { ListValue } from "./place";
 import { Lead, Leads, Parts, Row } from "./rows";
@@ -26,6 +27,8 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
   const { counts: { value }, daily, head } = core;
   const marks = useSettingMarks(project, span, head);
   const metric = (name: string) => t(`overview.metric.${name}`);
+  // The seven days the moving numbers end on are the days shown: their last value is the number of the days itself.
+  const week = daysBetween(head.period.from, head.period.to) === 7;
   /** Names on the chart with what each means; `rolling7` ends the ones whose lines are of seven days. */
   const meanings = (...of: [key: string, color?: string][]) => <Meanings of={of.map(([key, color]) => ({ key, color, name: metric(key) }))} />;
   const accepted = (facet?: string) => ({ source: "acceptance" as const, facet });
@@ -37,13 +40,14 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
   const roles = roleNames.map((role, at): ChartSeries => {
     const total = spent.roles[role], all = spent.roles.owner + spent.roles.worker + spent.roles.reviewer;
     return { name: t(`compare.role.${role}`), color: roleColors[at]!, total,
-      values: cost.daily.map(point => point.roles[role]), label: `${format("money", total)} (${percent(all ? total / all : null)})` };
+      values: cost.daily.map(point => point.roles[role]), share: shareOf(total, all) };
   });
-  const hours = (name: string, color: string | undefined, read: (point: typeof daily[number]) => number | null) =>
-    ({ scale: "hours" as const, lines: [{ name: metric(name), color, values: daily.map(read), format: duration }] });
+  const hours = (name: string, color: string | undefined, told: boolean, read: (point: typeof daily[number]) => number | null) =>
+    ({ scale: "hours" as const, lines: [{ name: metric(name), color, told, values: daily.map(read), format: duration }] });
+  const perTask = (value: number | null, write: (value: number) => string) => value === null ? <Uncounted /> : write(value);
   return <>
     <WorkBand work={core.activeWork} />
-    {head.firstDay === null && <p className="mb-5 text-soft">{t("face.empty")}</p>}
+    {head.firstDay === null ? <p className="mb-5 text-soft">{t("face.empty")}</p> : !value.accepted && <NoRecord span={span}>{t("empty.accepted")}</NoRecord>}
     <LeadFigures core={core} cost={cost} open={open} />
     <LayerTitle name="quality" />
     <MetricTrend name="quality" head={head} daily={daily} open={open} selection={accepted()} kind="tasks" marks={marks}
@@ -54,9 +58,9 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
         series("sentBack", colors.stopped, value.sentBack, point => point.sentBack),
       ]}
       lines={[{ scale: "percent", top: 1, lines: [
-        { name: `${metric("withoutCorrection")}${t("sep")}${metric("rolling7")}`, values: daily.map(point => point.rolling7.withoutCorrection.value), format: percent },
-        { name: `${metric("withoutChoiceOrCorrection")}${t("sep")}${metric("rolling7")}`, color: "var(--color-done)",
-          values: daily.map(point => point.rolling7.withoutChoiceOrCorrection.value), format: percent },
+        { name: `${metric("withoutCorrection")}${t("sep")}${metric("rolling7")}`, told: true, values: daily.map(point => point.rolling7.withoutCorrection.value), format: share },
+        { name: `${metric("withoutChoiceOrCorrection")}${t("sep")}${metric("rolling7")}`, color: "var(--color-done)", told: true,
+          values: daily.map(point => point.rolling7.withoutChoiceOrCorrection.value), format: share },
       ] }]}
       info={<>
         {meanings(["withoutChoiceOrCorrection", colors.good], ["withChoiceWithoutCorrection", colors.choice], ["withCorrections", colors.change], ["sentBack", colors.stopped],
@@ -67,8 +71,8 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
         <SubTitle>{metric("sentBack")}</SubTitle>
         <Figure label={metric("noResubmission")} value={format("tasks", sendBacks.buckets.noResubmission.tasks)} />
         <Figure label={metric("afterAcceptance")} value={format("times", sendBacks.afterAcceptance)} />
-        <Figure label={metric("multipleTokenShare")} value={partOf(sendBacks.multipleTokenShare, value => format("tokens", value))} />
-        <Figure label={metric("multipleAiShare")} value={partOf(sendBacks.multipleAiShare, duration)} />
+        <Figure label={metric("multipleTokenShare")} value={amountOf(sendBacks.multipleTokenShare, value => format("tokens", value))} />
+        <Figure label={metric("multipleAiShare")} value={amountOf(sendBacks.multipleAiShare, duration)} />
       </>}>
       <Figure label={metric("stopped")} value={format("tasks", value.stopped)} open={value.stopped ? () => open(accepted("stopped")) : undefined} />
       <Figure label={metric("withoutQuestionsOneSubmission")} value={format("tasks", value.withoutQuestionsOneSubmission)}
@@ -76,20 +80,20 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
       <SubTitle className="mt-3">{t("trend.sendBackCost")}</SubTitle>
       {(["one", "multiple"] as const).map(facet => {
         const { tasks, tokens, aiMs } = sendBacks.frequency[facet];
-        return <Figure key={facet} label={`${metric(facet)} (${format("tasks", tasks)}・${percent(sendBacks.accepted ? tasks / sendBacks.accepted : null)})`}
-          value={tasks ? `${format("tokens", tokens.perTask ?? 0)}${t("sep")}${duration(aiMs.perTask ?? 0)}` : "—"}
+        return <Figure key={facet} label={<>{metric(facet)}<Aside>{shareOf(tasks, sendBacks.accepted)} {partOf(tasks, sendBacks.accepted)}</Aside></>}
+          value={tasks ? amounts({ tokens: tokens.perTask, ms: aiMs.perTask, time: "time.ai" }) : <Uncounted />}
           open={tasks ? () => open({ source: "multipleSendBacks", facet, tab: "tasks" }) : undefined} />;
       })}
     </MetricTrend>
     <LayerTitle name="cost">{t("trend.costNote")}</LayerTitle>
     <MetricTrend name="cost" head={head} daily={cost.daily} open={open} kind="money" marks={marks} series={roles}
-      lines={[{ scale: "money", lines: [{ name: metric("rollingMedian"), values: cost.daily.map(point => point.rolling7), format: usd }] }]}
+      lines={[{ scale: "money", lines: [{ name: metric("rollingMedian"), told: true, values: cost.daily.map(point => point.rolling7), format: usd }] }]}
       info={<><Meanings of={[...roleNames.map((role, at) => ({ key: role, color: roleColors[at]!, name: t(`compare.role.${role}`) })), { key: "costMedian", name: metric("rollingMedian") }]} />
+        <CostGaps unpriced={spent.unpriced} unrecorded={spent.unrecorded} />
         {(["first", "later"] as const).map(part => { const { perTask } = value.tokens[part];
-        return <Figure key={part} label={`${metric(`${part}Tokens`)}${t("sep")}${t("trend.tokensPerTask")}`} value={perTask === null ? "—" : format("tokens", perTask)} />; })}</>}>
-      <Figure label={t("trend.tokensPerTask")} value={value.tokens.total.perTask === null ? "—" : format("tokens", value.tokens.total.perTask)}
+        return <Figure key={part} label={`${metric(`${part}Tokens`)}${t("sep")}${t("trend.tokensPerTask")}`} value={perTask === null ? <Uncounted /> : format("tokens", perTask)} />; })}</>}>
+      <Figure label={t("trend.tokensPerTask")} value={perTask(value.tokens.total.perTask, tokens => format("tokens", tokens))}
         open={value.accepted ? () => open(accepted("tokens")) : undefined} />
-      <CostGaps unpriced={spent.unpriced} unrecorded={spent.unrecorded} />
     </MetricTrend>
     <ModelCost {...details} root={root} />
     <LayerTitle name="time" />
@@ -103,9 +107,9 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
         <Figure label={metric("awayWaitMs")} value={duration(value.time.awayWaitMs)} />
         <Figure label={metric("otherTasksWaitMs")} value={duration(value.time.otherTasksWaitMs)} />
       </>}
-      lines={[hours("rollingAiMs", undefined, point => point.rolling7.aiMsPerTask.value),
-        hours("rollingWait", "var(--color-turn)", point => point.rolling7.thisTaskWaitMsPerTask.value)]}>
-      <Figure label={metric("thisTaskWaitAverage")} value={value.time.thisTaskWaitMs.perTask === null ? "—" : duration(value.time.thisTaskWaitMs.perTask)} />
+      lines={[hours("rollingAiMs", undefined, true, point => point.rolling7.aiMsPerTask.value),
+        hours("rollingWait", "var(--color-turn)", week, point => point.rolling7.thisTaskWaitMsPerTask.value)]}>
+      <Figure label={metric("thisTaskWaitAverage")} value={perTask(value.time.thisTaskWaitMs.perTask, duration)} />
     </MetricTrend>
     <LayerTitle name="questions" />
     <MetricTrend name="questions" head={head} daily={rework.daily} open={open} selection={{ source: "questions" }} kind="questions"
@@ -113,26 +117,26 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
         ["withdrawn", colors.stopped, of => of.withdrawn], ["open", colors.choice, of => of.open]] satisfies [string, string, (of: typeof questions | typeof rework.daily[number]["questions"]) => number][])
         .map(([facet, color, count]): ChartSeries => ({ name: metric(facet), color, total: count(questions), values: rework.daily.map(point => count(point.questions)), selection: { source: "questions", facet } }))}
       lines={[{ scale: "percent", top: 1, lines: [
-        { name: `${metric("matched")}${t("sep")}${metric("rolling7")}`, values: rework.daily.map(point => point.rolling7.identified.value), format: percent },
-        { name: `${metric("all")}${t("sep")}${metric("rolling7")}`, color: "var(--color-done)", values: rework.daily.map(point => point.rolling7.all.value), format: percent },
+        { name: `${metric("matched")}${t("sep")}${metric("rolling7")}`, told: week, values: rework.daily.map(point => point.rolling7.identified.value), format: share },
+        { name: `${metric("all")}${t("sep")}${metric("rolling7")}`, color: "var(--color-done)", told: week, values: rework.daily.map(point => point.rolling7.all.value), format: share },
       ] }]}
       info={<>
         {meanings(["replaced", colors.change], ["withdrawn", colors.stopped], ["corrected"], ["matched"], ["unidentified"], ["rolling7"])}
         <p>{t("overview.noFirstViewed")}</p>
         {(["direct", "relayed", "unknownSource", "accept", "choose"] as const).map(key =>
           <Figure key={key} label={t(`overview.questionCorrection.${key}`)} value={format("questions", questions.corrected[key])} />)}
-        <Figure label={metric("quickResponseMedian")} value={questions.response.within30MinutesMedianMs === null ? "—"
-          : `${duration(questions.response.within30MinutesMedianMs)} (${format("questions", questions.response.within30Minutes)})`} />
+        <Figure label={metric("quickResponseMedian")} value={questions.response.within30MinutesMedianMs === null ? <Uncounted kind="questions" />
+          : <>{duration(questions.response.within30MinutesMedianMs)}<Aside>{format("questions", questions.response.within30Minutes)}</Aside></>} />
       </>}>
       <Figure label={metric("corrected")} value={format("questions", questions.corrected.questions)}
         open={questions.corrected.questions ? () => open({ source: "questions", facet: "corrected" }) : undefined} />
-      <Figure label={metric("matched")} value={ratio(recommendations.identified)}
+      <Figure label={metric("matched")} value={<Rate part={recommendations.identified.numerator} whole={recommendations.identified.denominator} kind="questions" />}
         open={recommendations.identified.numerator ? () => open({ source: "recommendations", facet: "matched" }) : undefined} />
-      <Figure label={metric("all")} value={ratio(recommendations.all)}
+      <Figure label={metric("all")} value={<Rate part={recommendations.all.numerator} whole={recommendations.all.denominator} kind="questions" />}
         open={recommendations.all.denominator ? () => open({ source: "recommendations", facet: "all" }) : undefined} />
       <Figure label={metric("unidentified")} value={format("questions", recommendations.unidentified)}
         open={recommendations.unidentified ? () => open({ source: "recommendations", facet: "unidentified" }) : undefined} />
-      <Figure label={metric("responseMedian")} value={questions.response.medianMs === null ? "—" : duration(questions.response.medianMs)} />
+      <Figure label={metric("responseMedian")} value={questions.response.medianMs === null ? <Uncounted kind="questions" /> : duration(questions.response.medianMs)} />
     </MetricTrend>
     <WaitingAndActivity {...details} root={root} />
     <Launches {...details} root={root} />
@@ -147,29 +151,30 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
   </>;
 });
 
-const usd = (value: number) => format("money", value);
-const ratio = ({ value, numerator, denominator }: { value: number | null; numerator: number; denominator: number }) =>
-  `${percent(value)} (${numerator}/${denominator})`;
+const amountOf = ({ numerator, denominator }: ReworkTasksView["sendBacks"]["multipleAiShare"], amount: (value: number) => string) =>
+  <Rate part={numerator} whole={denominator} of={`${amount(numerator)}/${amount(denominator)}`} />;
 
-const partOf = ({ value, numerator, denominator }: ReworkTasksView["sendBacks"]["multipleAiShare"], amount: (value: number) => string) =>
-  value === null ? "—" : `${percent(value)} (${amount(numerator)}/${amount(denominator)})`;
-
-/** The four numbers the tab opens with, each with its last seven days beside the seven before. */
+/** The four numbers the tab opens with, each with the seven days it ends on beside the seven before. */
 function LeadFigures({ core, cost, open }: Pick<Props, "core" | "cost" | "open">) {
   const { t } = useTranslation("analysis");
-  const value = core.counts.value, spent = cost.counts.value;
+  const value = core.counts.value, spent = cost.counts.value, { period, today } = core.head;
   const metric = (name: string) => t(`overview.metric.${name}`);
+  const isWeek = daysBetween(period.from, period.to) === 7;
   const week = core.daily.at(-1)?.rolling7;
-  /** A moving value ends on its day, so the last day's is that of the last seven days. */
-  const weeks = (now: string, before: string, gap: string | null) => <div className="text-soft">
-    <div>{t("trend.last7")} {now}{gap && <span className="ms-1 whitespace-nowrap">{gap}</span>}</div>
-    <div>{t("trend.before7")} {before}</div>
-  </div>;
+  /** A moving value ends on its day, so the last day's is that of the seven days to it: said unless they are the days shown. */
+  const weeks = (now: ReactNode, before: ReactNode, gap: string | null) => {
+    const told = gap && <span className="ms-1 whitespace-nowrap">{gap}</span>;
+    return <div className="text-soft">
+      {!isWeek && <div>{period.to === today ? t("trend.last7") : t("trend.until7", { day: dayLabel(period.to) })} {now}{told}</div>}
+      <div>{previousName(7)} {before}{isWeek && told}</div>
+    </div>;
+  };
   const shares = (name: "withoutCorrection" | "withoutChoiceOrCorrection") => {
     const now = week?.[name], before = core.weekBefore[name];
-    return now && weeks(ratio(now), ratio(before), shareDelta(now.value, before.value));
+    const written = (rate: typeof before) => rate.denominator ? `${share(rate.value)} ${partOf(rate.numerator, rate.denominator)}` : `— ${format("tasks", 0)}`;
+    return now && weeks(written(now), written(before), shareDelta(now.value, before.value));
   };
-  const amounts = (kind: "money" | "hours", now: number | null | undefined, before: number | null) => {
+  const compared = (kind: "money" | "hours", now: number | null | undefined, before: number | null) => {
     const words = (value: number | null) => value === null ? "—" : kind === "hours" ? duration(value) : usd(value);
     return now !== undefined && weeks(words(now), words(before), now === null || before === null ? null : delta(kind, now, before));
   };
@@ -178,13 +183,13 @@ function LeadFigures({ core, cost, open }: Pick<Props, "core" | "cost" | "open">
   return <Leads>
     <Lead name={named("withoutCorrection")} compare={shares("withoutCorrection")}
       value={<Value kind="percent" value={value.withoutCorrectionRate.value} big onOpen={value.withoutCorrectionRate.numerator ? choose("withoutCorrection") : undefined} />}
-      note={`${value.withoutCorrectionRate.numerator}/${format("tasks", value.accepted)}`} />
+      note={partOf(value.withoutCorrectionRate.numerator, value.accepted)} />
     <Lead name={named("withoutChoiceOrCorrection")} compare={shares("withoutChoiceOrCorrection")}
       value={<Value kind="percent" value={value.withoutChoiceOrCorrectionRate.value} big onOpen={value.withoutChoiceOrCorrectionRate.numerator ? choose("withoutChoiceOrCorrection") : undefined} />}
-      note={`${value.withoutChoiceOrCorrectionRate.numerator}/${format("tasks", value.accepted)}`} />
-    <Lead name={named("costMedian", t("trend.costMedian"))} compare={amounts("money", cost.daily.at(-1)?.rolling7, cost.weekBefore)}
+      note={partOf(value.withoutChoiceOrCorrectionRate.numerator, value.accepted)} />
+    <Lead name={named("costMedian", t("trend.costMedian"))} compare={compared("money", cost.daily.at(-1)?.rolling7, cost.weekBefore)}
       value={<Value kind="money" value={spent.median} big />} note={format("tasks", spent.accepted - spent.unpriced)} />
-    <Lead name={named("aiMsAverage")} compare={amounts("hours", week?.aiMsPerTask.value, core.weekBefore.aiMsPerTask.value)}
+    <Lead name={named("aiMsAverage")} compare={compared("hours", week?.aiMsPerTask.value, core.weekBefore.aiMsPerTask.value)}
       value={<Value kind="hours" value={value.time.aiMs.perTask} big />} note={format("tasks", value.accepted)} />
   </Leads>;
 }
@@ -206,29 +211,29 @@ function ModelCostRow({ view }: { view: CostUsageView }) {
     total: rest.reduce((sum, model) => sum + model.total, 0), weeks: view.weeks.map((_, week) => rest.reduce((sum, model) => sum + model.weeks[week]!, 0)) }] : []]
     .map((item, at) => ({ ...item, color: SERIES[at < shown.length ? at : SHOWN_MODELS]! }));
   const from = Math.max(0, view.weeks.length - SHOWN_WEEKS);
+  if (!items.length) return <Row left={<BlockTitle name="modelCost" />}><p className="text-sm text-muted">{t("empty.period")}</p></Row>;
   return <Row left={<>
-    <BlockTitle name="modelCost" />
+    <BlockTitle name="modelCost" info={<CostGaps unpriced={view.unpriced} unrecorded={view.unrecorded} />} />
     <Figure label={t("compare.total")} value={usd(view.total)} />
-    {view.weeks.length > 1 && <Parts items={items.map(item => ({ color: item.color, name: item.name, value: usd(item.total), share: percent(view.total ? item.total / view.total : null),
+    {view.weeks.length > 1 && <Parts items={items.map(item => ({ color: item.color, name: item.name, value: usd(item.total), share: shareOf(item.total, view.total),
       }))} />}
-    <CostGaps unpriced={view.unpriced} unrecorded={view.unrecorded} />
     <LinkButton onClick={() => showFace({ tab: "model" })}>{t("trend.compareModels")}</LinkButton>
   </>}>
     {/* One week's shares are read as lengths from one line; weeks side by side as stacks. */}
     {view.weeks.length === 1 && <BarList items={items.map(item => ({ key: item.name, label: item.name, value: item.total, color: item.color,
-      text: <>{usd(item.total)}<small className="ms-1.5 min-w-[5ch] text-xs font-normal text-soft">{percent(view.total ? item.total / view.total : null)}</small></> }))} />}
+      text: <>{usd(item.total)}<small className="ms-1.5 min-w-[4ch] text-xs font-normal text-soft">{shareOf(item.total, view.total)}</small></> }))} />}
     {view.weeks.length > 1 && <div className="grid auto-cols-[minmax(0,1fr)] grid-flow-col gap-x-2 narrow:gap-x-1">
       {view.weeks.slice(from).map((week, index) => {
         const at = from + index, total = items.reduce((sum, item) => sum + item.weeks[at]!, 0);
         const words = [`${spanLabel(week.from, week.to)}  ${usd(total)}`, ...items.filter(item => item.weeks[at]! > 0)
-          .map(item => `${item.name}  ${usd(item.weeks[at]!)} (${percent(item.weeks[at]! / total)})`),
+          .map(item => `${item.name}  ${usd(item.weeks[at]!)}  ${shareOf(item.weeks[at]!, total)}`),
         ...rest.filter(({ weeks }) => weeks[at]! / total >= 0.01).sort((a, b) => b.weeks[at]! - a.weeks[at]!).map(({ model, weeks }) => `– ${model}  ${usd(weeks[at]!)}`)].join("\n");
         return <button key={week.from} type="button" {...tip(words)} data-tip-tap="" className="min-w-0 rounded-mark text-center text-xs">
           <b className="block truncate font-semibold">{usd(total)}</b>
           <span className="my-1 flex h-44 flex-col-reverse gap-0.5 overflow-hidden rounded-t-mark narrow:h-36">
             {total > 0 && items.map(item => item.weeks[at]! > 0 && <i key={item.name} style={{ flex: `${item.weeks[at]!} 1 0px` }}
               className={`flex min-h-0 items-center justify-center overflow-hidden not-italic ${item.color}`}>
-              {item.weeks[at]! / total >= 0.09 && <span className="rounded-mark bg-surface px-1 text-ink">{Math.round(item.weeks[at]! / total * 100)}%</span>}
+              {item.weeks[at]! / total >= 0.09 && <span className="rounded-mark bg-surface px-1 text-ink">{shareOf(item.weeks[at]!, total)}</span>}
             </i>)}
           </span>
           <span className="block text-soft">{shortDay(week.from)}–<wbr />{week.to.slice(5, 7) === week.from.slice(5, 7) ? Number(week.to.slice(8)) : shortDay(week.to)}</span>

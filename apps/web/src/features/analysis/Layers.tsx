@@ -6,6 +6,7 @@ import { useReadAppearance } from "@/components/ui/loadable";
 import { useViewStore } from "@/state/view-store";
 import { cn } from "@/lib/utils";
 import { useTasksBreakdown, useUnitList, useUsageBreakdown } from "./data";
+import { Note } from "./CompareParts";
 import { PageTail } from "./DetailRows";
 import { instant, spanLabel } from "./format";
 import { listCount, listHeading, listMeasure, showsDays, waitingListTime } from "./lists";
@@ -65,6 +66,8 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
       <span className="hidden narrow:inline">{[at, listCount(first.total), ...about].filter(Boolean).join(t("sep"))}</span>
       <span className="narrow:hidden">{about.join(t("sep"))}</span>
     </p>
+    {/* An AI's use is counted on the day it ran, whenever its task ends. */}
+    {list.set === "used" && <Note className="mt-1 text-xs">{t("list.usedNote")}</Note>}
     {rows.length ? <>
       <div className={cn("mt-4 grid gap-x-3", columns)}>
         {/* A heading that wraps (a narrow window, a long language) makes the line taller, never runs into the first row. */}

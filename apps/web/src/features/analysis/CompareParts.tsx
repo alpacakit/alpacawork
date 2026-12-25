@@ -6,7 +6,7 @@ import { Tag } from "@/components/ui/tag";
 import { TextMark } from "@/components/ui/text-mark";
 import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
-import { decimalText, format } from "./format";
+import { decimalText, format, share } from "./format";
 import { KeptIn, useKept } from "./kept";
 import { ModelName, OpenMark, PRESS_ROW, tip } from "./parts";
 import { PRESS } from "@/components/ui/disclosure";
@@ -17,11 +17,6 @@ import { BlockTitle } from "./OverviewParts";
 /** Under this many a share or a median is shown but never judged (the server marks it `few`). */
 export const FEW = 10;
 export const usd = (value: number | null) => value === null ? "—" : format("money", value);
-export const shareText = (part: number, whole: number) => whole ? `${Math.round(part / whole * 100)}%` : "—";
-
-/** A share with what it is of: 66% 12/18. */
-export const Rate = ({ part, whole }: { part: number; whole: number }) => whole
-  ? <span className="whitespace-nowrap"><b className="font-semibold">{shareText(part, whole)}</b> <small className="text-xs text-soft">{part}/{whole}</small></span> : <>—</>;
 
 /** A model as the comparison keys it (`claude-opus-5-6(high)`), written as the analysis names every model. */
 export function ModelKey({ name }: { name: string }) {
@@ -126,11 +121,11 @@ export function Section({ name, aside, note, info, children }: { name: string; a
   </section>;
 }
 
-/** What the money beside it does not hold: work with no known price is left out, work with no usage on record is told for less. */
-export function CostGaps({ unpriced, unrecorded }: { unpriced: number; unrecorded: number }) {
+/** What an amount of money does not hold, told where the amount is explained: work with no known price is left out, work with no usage on record is told for less. */
+export function CostGaps({ unpriced = 0, unrecorded = 0 }: { unpriced?: number; unrecorded?: number }) {
   const { t } = useTranslation("analysis");
   if (!unpriced && !unrecorded) return null;
-  return <Note className="my-2 text-xs">{[unpriced > 0 && t("compare.unpriced", { count: unpriced }), unrecorded > 0 && t("compare.unrecorded", { count: unrecorded })].filter(Boolean).join(" ")}</Note>;
+  return <>{unpriced > 0 && <p>{t("compare.unpriced", { count: unpriced })}</p>}{unrecorded > 0 && <p>{t("compare.unrecorded", { count: unrecorded })}</p>}</>;
 }
 
 /** One answer of a comparison, by what it compares. A component reads one `by` only, so a stand-in answer is of it too. */
@@ -175,7 +170,7 @@ export function Scatter({ points, left: missing, yName, xName }: { points: Point
         <span className="absolute end-full -translate-y-1/2 pe-1.5">{mark}</span></span>)}
       {RATIOS.filter(mark => mark >= low && mark <= high).map(mark => <span key={mark} aria-hidden className="absolute -translate-x-1/2 text-xs whitespace-nowrap text-soft"
         style={{ left: x(mark), top: height }}>{mark}{unit}</span>)}
-      {points.map(point => <i key={point.key} data-tip-tap="" {...tip([point.key, `${yName} ${Math.round(point.share * 100)}%`, `${xName} ${times(point.ratio, unit)}`, format("tasks", point.count)].join("\n"))}
+      {points.map(point => <i key={point.key} data-tip-tap="" {...tip([point.key, `${yName} ${share(point.share)}`, `${xName} ${times(point.ratio, unit)}`, format("tasks", point.count)].join("\n"))}
         role="img" className="absolute -translate-1/2 rounded-full bg-series-1/80 ring-2 ring-surface"
         style={{ left: x(point.ratio), top: y(point.share), width: radius(point.count) * 2, height: radius(point.count) * 2 }} />)}
       <svg aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-60 w-full overflow-visible stroke-muted">
