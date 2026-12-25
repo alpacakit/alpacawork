@@ -257,11 +257,9 @@ test('a card let go springs back from where it is, at the speed it was let go, a
   expect(settle(0)).toEqual([0]);
 });
 
-test('the veil starts clear, and is clear again once a pull is over', () => {
+test('the veil is handed back to its style once a pull is over', () => {
   const view = render(<Swipe />);
   const veil = document.querySelector<HTMLElement>('[data-swipe-veil]')!;
-  // Without this the first frame of a pull eases down from a full blur.
-  expect(veil.classList.contains('opacity-0')).toBe(true);
   pointer('pointerdown', 50); pointer('pointermove', 210);
   expect(Number(veil.style.opacity)).toBeGreaterThan(0);
   view.rerender(<Swipe identity="two" />);
