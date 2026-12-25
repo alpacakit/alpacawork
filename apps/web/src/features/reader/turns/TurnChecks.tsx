@@ -12,7 +12,7 @@ import { FeedTurnKey, useFeedChosenStore } from "../feed-chosen";
 import { keepPressedRow } from "../reading-position";
 import { lightRow } from "../scroll-report";
 import { VerdictSquare } from "../VerdictSquare";
-import { CheckOrigin } from "./Checklist";
+import { CheckFolderTag, CheckOrigin } from "./Checklist";
 import { CARD_DISCLOSURE_ROW, CARD_PRESS, CardEnd } from "./LiveWork";
 import { TURN_HEADER_END, TurnHeaderLine } from "./TurnHeaderLine";
 import { TURN_SUMMARY_ROW, TurnRowHead } from "./TurnRowHead";
@@ -167,6 +167,7 @@ function CheckItemRow({
   text,
   status,
   source,
+  path,
   tag,
   sender,
   tookMs,
@@ -177,6 +178,7 @@ function CheckItemRow({
   text: string;
   status: CheckStatus;
   source: Item["source"];
+  path: Item["path"];
   tag?: ReturnType<typeof useTransitionTag>;
   sender?: CheckSender | null;
   /** How long its results took; null says none was recorded, undefined shows nothing. */
@@ -216,6 +218,7 @@ function CheckItemRow({
             <span className="font-mono text-soft tabular-nums">{id}</span>
             <span aria-hidden="true" className="text-soft">·</span>
             <CheckOrigin source={source} />
+            <CheckFolderTag path={path} />
             {tag && (
               <Tag data-turn-check-tag={tag.tone} tone={TAG_TONE[tag.tone]} className="text-micro">
                 {tag.label}
@@ -258,6 +261,7 @@ function TurnEntryRow({
       text={entry.item.text}
       status={entry.status}
       source={entry.item.source}
+      path={entry.item.path}
       tag={tag ?? undefined}
       sender={entry.sender}
       tookMs={showTook ? entry.tookMs : undefined}
@@ -728,6 +732,7 @@ function EarlierChecks({
               text={item.text}
               status={item.status}
               source={item.source}
+              path={item.path}
               sender={senderForEvent(standingAt(item), senders)}
               onSelect={() => onSelectItem(item.id)}
             />

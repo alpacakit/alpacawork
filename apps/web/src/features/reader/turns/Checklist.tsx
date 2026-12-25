@@ -91,6 +91,7 @@ export function CheckSourceMeta({ item, scope, t }: {
                   className="touch-target cursor-pointer rounded-control font-mono text-working tabular-nums underline underline-offset-2 hover:bg-hover [--touch-room-x:--spacing(4)] [--touch-room-y:--spacing(4)]">{source.check}</button>
               : <span className="font-mono text-working tabular-nums">{source.check}</span>}
           </span>
+          <CheckFolderTag path={item.path} />
           {(scope || source.project === null) && <CheckRegistration owner={source.project} current={scope?.project} />}
         </> : <>
           <span>{t({
@@ -99,6 +100,7 @@ export function CheckSourceMeta({ item, scope, t }: {
             none: "turns.checklist.source.none",
             migration: "turns.checklist.source.migration",
           }[source.kind])}</span>
+          <CheckFolderTag path={item.path} />
           {source.kind !== "none" && <Tag>{t("turns.checklist.taskOnlyBadge")}</Tag>}
         </>}
       </span>
@@ -119,6 +121,11 @@ export function CheckOrigin({ source }: { source: Item["source"] }) {
     <span aria-hidden>{catalog ? source.check : t("turns.checklist.taskOnly")}</span>
     <span className="sr-only">{catalog ? t("turns.checklist.source.catalog", { check: source.check }) : t("turns.checklist.made")}</span>
   </span>;
+}
+
+/** The folder a check belongs to, said the same way beside a check wherever its folder is not already the heading over it. */
+export function CheckFolderTag({ path, className }: { path: string | null; className?: string }) {
+  return path && <Tag data-check-folder-tag className={cn("max-w-32 min-w-0", className)}><span className="min-w-0 truncate">{path}</span></Tag>;
 }
 
 /** One part of an unfolded line: its name, then what it says. */

@@ -15,7 +15,7 @@ import { TaskId } from "@/components/ui/task-id";
 import { useTypingPause } from "@/components/ui/typing-pause";
 import { useCatalogCheck, useCheckFolder, type CheckScopeFilter } from "@/data/checks";
 import { ApiError } from "@/data/client";
-import { Part } from "@/features/reader/turns/Checklist";
+import { CheckFolderTag, Part } from "@/features/reader/turns/Checklist";
 import { followingGlobal } from "./check-registration";
 import { CheckRegistration } from "./CheckRegistration";
 import { CheckVerification } from "./CheckVerification";
@@ -224,7 +224,7 @@ function CheckRow({ project, check, state, flat, when, shown }: {
         <span className={cn("break-words text-ink", !line.shown && "line-clamp-2")}>{check.text}</span>
         <span className="flex min-w-0 flex-col gap-0.5 text-xs">
           <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
-            {flat && check.path && <span className="min-w-0 wrap-anywhere">{check.path}</span>}
+            {flat && <CheckFolderTag path={check.path} />}
             <CheckRegistration owner={check.project} current={project} />
           </span>
           {follows && <span data-check-follows className="min-w-0 wrap-anywhere">

@@ -2,12 +2,14 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { isDefaultField } from "@alpacawork/contract";
 import type { TaskDetail } from "@/data/types";
+import { GearButton } from "@/components/ui/gear-button";
 import { Message } from "@/components/ui/message";
 import { PendingRegion } from "@/components/ui/loadable";
 import { HelpTip } from "@/components/ui/tip";
 import { dayClock } from "@/domain/day-clock";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
+import { useDialogStore } from "@/state/dialog-store";
 import { useFieldCatalog } from "@/data/fields";
 import { usePolicies } from "@/data/policies";
 import { shownContextParts } from "@/domain/field-display";
@@ -49,6 +51,13 @@ export function TaskAbout({ task, onFollow }: { task: ContextTask; onFollow: (id
   </div>;
 }
 
+/** A project's context holds its policy, which its settings change. A task's has nothing to set. */
+export function ContextSettings({ task, className }: { task: Pick<TaskDetail, "id" | "kind">; className?: string }) {
+  const { t } = useTranslation("changes");
+  if (task.kind !== "project") return null;
+  return <GearButton data-context-settings className={className} label={t("detail.openProjectSettings")} onClick={() => useDialogStore.getState().openProject(task.id)} />;
+}
+
 /**
  * When the task began and when its record last moved (its first and latest log entries), as every timeline says a time.
  * Until a later time can be told from its creation there is one time to say. It stands at the end of the page's first
@@ -57,7 +66,7 @@ export function TaskAbout({ task, onFollow }: { task: ContextTask; onFollow: (id
  * when there is no time to tell. Only a fact's heading or the empty note stands beside it: a body may open with code, a table or a picture,
  * so it starts below.
  */
-function TaskDates({ task }: { task: DatedTask }) {
+function TaskDates({ task }: { task: ContextTask }) {
   const { t } = useTranslation("reader");
   const { t: people, i18n } = useTranslation("people");
   const now = useNow();
@@ -74,6 +83,7 @@ function TaskDates({ task }: { task: DatedTask }) {
     <HelpTip label={t("overview.contextHelpLabel")} trigger={{ "data-context-help": true }} className="w-80">
       <ContextHelpBody isProject={task.kind === "project"} />
     </HelpTip>
+    <ContextSettings task={task} />
   </p>;
 }
 

@@ -42,7 +42,8 @@ import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
 import { iconForFile } from "./side-preview";
 import { useSideTaskData, type DeliverableSummary, type SideDeliverable } from "./side-shared";
-import { CheckCatalogButton, countChecks } from "@/features/reader/turns/Checklist";
+import { ContextSettings } from "@/features/reader/TaskAbout";
+import { CheckCatalogButton, CheckFolderTag, countChecks } from "@/features/reader/turns/Checklist";
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import type { RightPlacement } from "./column-width";
@@ -78,7 +79,7 @@ type RelatedTask = Pick<Task, "id" | "title" | "state" | "ball"> & { rowFacts: T
 
 /** One record a card can list. Its key is what the new-arrival marks remember it by. */
 type Item =
-  | { kind: "check"; key: string; item: CheckItem; path: string | null }
+  | { kind: "check"; key: string; item: CheckItem }
   | { kind: "deliverable"; key: string; item: DeliverableSummary }
   | { kind: "file"; key: string; file: TaskFile; label: string }
   | { kind: "task"; key: string; task: RelatedTask; role: DependencyRole }
@@ -253,7 +254,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
     const tone: WidgetBrief["tone"] = ng > 0 ? "ng" : total > 0 && ok === total ? "done" : undefined;
     type CheckEntry = Extract<Item, { kind: "check" }>;
     const all: CheckEntry[] = checklist.groups
-      .flatMap((group) => group.items.map((item): CheckEntry => ({ kind: "check", key: item.id, item, path: group.path ?? null })))
+      .flatMap((group) => group.items.map((item): CheckEntry => ({ kind: "check", key: item.id, item })))
       .filter((entry) => entry.item.status !== "excluded")
       .sort((a, b) => CHECK_RANK[a.item.status] - CHECK_RANK[b.item.status]);
     const pending = all.filter((entry) => entry.item.status !== "ok");
@@ -817,7 +818,7 @@ export const Widgets = memo(function Widgets({
       return <StatsCard taskId={task.id} phone={phone} />;
     }
     if (card.key === "context") {
-      return <ContextWidgetCard taskId={task.id} detail={detail} policy={policy} card={card} label={label} phone={phone} />;
+      return <ContextWidgetCard task={task} detail={detail} policy={policy} card={card} label={label} phone={phone} />;
     }
     if (!phone) {
       return <SummaryCard taskId={task.id} card={card} label={label} arrived={arrived} />;
@@ -898,14 +899,14 @@ const HEADING_LINE = /^\s*#+\s.*$/gm;
 const BLOCK_MARK = /^\s*(?:#+|[-*>])\s+/gm;
 const glanceOf = (text: string) => (text.replace(HEADING_LINE, "").trim() || text).replace(BLOCK_MARK, "");
 
-const ContextWidgetCard = memo(function ContextWidgetCard({ taskId, detail, policy, card, label, phone }: { taskId: string; detail: TaskDetail | undefined; policy?: string; card: Widget; label: string; phone?: boolean }) {
+const ContextWidgetCard = memo(function ContextWidgetCard({ task, detail, policy, card, label, phone }: { task: Task; detail: TaskDetail | undefined; policy?: string; card: Widget; label: string; phone?: boolean }) {
   if (phone) {
     return (
       <button
         type="button"
         data-inbox-widget={card.key}
         data-widget-open={card.key}
-        onClick={() => openInboxPage(taskId, "context")}
+        onClick={() => openInboxPage(task.id, "context")}
         className="flex w-full cursor-pointer items-center text-left"
       >
         <LinkLine icon={card.icon} label={label} />
@@ -914,7 +915,7 @@ const ContextWidgetCard = memo(function ContextWidgetCard({ taskId, detail, poli
   }
   const about = [detail?.values.values.goal, detail?.values.context, policy].find((text): text is string => typeof text === "string" && !!text.trim());
   return (
-    <DeskCard taskId={taskId} card={card} label={label} pressed>
+    <DeskCard taskId={task.id} card={card} label={label} pressed action={task.kind === "project" && <ContextSettings task={task} />}>
       {about && <p dir="auto" className="m-0 line-clamp-2 wrap-anywhere text-sm text-muted">{glanceOf(about)}</p>}
     </DeskCard>
   );
@@ -1019,7 +1020,7 @@ const ChecklistWidgetCard = memo(function ChecklistWidgetCard({
         <>
           <DisclosureBody open={moreOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
-              <Grouped items={card.rest} row={row} />
+              {card.rest.map(row)}
             </ul>
           </DisclosureBody>
           <MoreLine
@@ -1034,7 +1035,7 @@ const ChecklistWidgetCard = memo(function ChecklistWidgetCard({
         <>
           <DisclosureBody open={okOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
-              <Grouped items={card.folded} row={row} />
+              {card.folded.map(row)}
             </ul>
           </DisclosureBody>
           <MoreLine
@@ -1151,7 +1152,7 @@ const ArtifactsWidgetCard = memo(function ArtifactsWidgetCard({
           {moreCount > 0 && (
             <DisclosureBody open={moreOpen}>
               <ul className="m-0 flex list-none flex-col p-0">
-                <Grouped items={card.rest} row={row} />
+                {card.rest.map(row)}
               </ul>
             </DisclosureBody>
           )}
@@ -1268,7 +1269,7 @@ const ListWidgetCard = memo(function ListWidgetCard({ card, label }: { card: Wid
         <>
           <DisclosureBody open={moreOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
-              <Grouped items={card.rest} row={row} />
+              {card.rest.map(row)}
             </ul>
           </DisclosureBody>
           <MoreLine
@@ -1660,6 +1661,7 @@ function useRecordLine(item: Item, quiet: boolean, timeText: (iso: string, local
     case "check":
       mark = marked(icon(CHECK_MARK[item.item.status], CHECK_TONE[item.item.status]));
       name = item.item.text;
+      end = <CheckFolderTag path={item.item.path} className="max-w-24" />;
       break;
     case "deliverable": {
       const ng = needsAttention(item) ? item.item.verdict_summary?.ng : 0;
@@ -1882,8 +1884,9 @@ function CheckRow({
           <span className="flex min-w-0 items-start gap-1">
             <span data-widget-row-title className={cn("min-w-0 flex-1 line-clamp-2 wrap-anywhere text-ink", !active && fresh && "font-medium")}>{item.text}</span>
           </span>
-          {(trail || subjectLabel || fresh) && (
+          {(item.path || trail || subjectLabel || fresh) && (
             <span data-widget-meta className="flex min-w-0 items-center gap-1 tabular-nums">
+              <CheckFolderTag path={item.path} />
               {trail && <span className={cn("flex-none", item.status === "ng" && "text-(--sent-back)")}>{trail}</span>}
               {trail && subjectLabel && <span aria-hidden className="flex-none">·</span>}
               {subjectLabel && <span className="min-w-0 truncate text-soft">{subjectLabel}</span>}
@@ -1893,29 +1896,6 @@ function CheckRow({
         </span>
       </button>
     </li>
-  );
-}
-
-/** Records shown after an expand, under the name of the group they belong to when they have one. */
-function Grouped({ items, row }: { items: Item[]; row: (item: Item) => ReactNode }) {
-  const groups = new Map<string, Item[]>();
-  for (const item of items) {
-    const path = item.kind === "check" ? (item.path ?? "") : "";
-    groups.set(path, [...(groups.get(path) ?? []), item]);
-  }
-  return (
-    <>
-      {[...groups].map(([path, list]) => (
-        <li key={path || "-"} className="flex flex-col">
-          {path && (
-            <span data-widget-group className="truncate pt-2 pb-1 font-medium">
-              {path}
-            </span>
-          )}
-          <ul className="m-0 flex list-none flex-col p-0">{list.map(row)}</ul>
-        </li>
-      ))}
-    </>
   );
 }
 
