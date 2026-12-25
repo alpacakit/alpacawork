@@ -22,10 +22,10 @@ The user operates, notices something, and only then types. Look at the minutes b
 
 Both disappear while you work, so save them before reading code or planning.
 
-1. **Take the times the user began writing and sent it.** The request, or the answer it carries, says "The user began writing at `<time>` and sent it at `<time>`". In these cases, use one time for both:
-   - More than an hour apart: the time it was sent. They came back to words left earlier, and the recording from before those is gone.
-   - Only the time it was sent: that time.
-   - Neither: the time in "the records as of `<time>`, when the request was accepted", or without that line the time of the request in the task's records.
+1. **Take the times the user began writing and sent it.** The request, or the answer it carries, says "The user began writing at `<time>` and sent it at `<time>`". Three cases differ:
+   - More than an hour apart: they came back to words left earlier, and may mean what they saw before either time. Do steps 3 and 4 once for each, in its own folder, with `T` and `SENT` both set to that time. Start with the earlier one, whose records disappear first.
+   - Only the time it was sent: use it for both.
+   - Neither: use for both the time in "the records as of `<time>`, when the request was accepted", or without that line the time of the request in the task's records.
 2. **Make a private folder** outside the task folder and any repository. The stills show everything that was on the screen. Repeat these lines in every shell call that uses them.
 
    ```sh
