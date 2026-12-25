@@ -4,8 +4,8 @@ import { analysisHome } from "../src/features/analysis/place";
 import { AnalysisLayers } from "../src/features/analysis/AnalysisLayers";
 import { useState } from "react";
 import { PointerTip } from "../src/features/analysis/parts";
-import { BarChart, ChartMarks, ChartGroup, lineDots, linePaths, marksByBin, Parts, Row, type SettingMarks } from "../src/features/analysis/rows";
-import { marksFor } from "../src/features/analysis/setting-marks";
+import { BarChart, ChartMarks, ChartGroup, lineDots, linePaths, Parts, Row, type SettingMarks } from "../src/features/analysis/rows";
+import { markedDays, marksFor } from "../src/features/analysis/setting-marks";
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { TodayMarks } from "../src/features/analysis/TodayMarks";
@@ -398,16 +398,7 @@ test("the parts' number columns are measured again as their words or the group's
   view.unmount();
 });
 
-test("a bin says each change once, however often it was made on its days", () => {
-  const week = [{ from: "2026-11-16", to: "2026-11-22", complete: true }, { from: "2026-11-23", to: "2026-11-29", complete: true }];
-  const marks = marksByBin(week, [
-    { day: "2026-11-24", words: "モデル選び 実装" }, { day: "2026-11-25", words: "方針 alpacawork" },
-    { day: "2026-11-25", words: "モデル選び 実装" }, { day: "2026-11-30", words: "方針 別の方針" },
-  ]);
-  expect([...marks]).toEqual([[1, ["モデル選び 実装", "方針 alpacawork"]]]);
-});
-
-test("the changes' line stands while the changes are read, so their arrival moves no chart", () => {
+test("the marks' line stands while the days are read, so their arrival moves no chart", () => {
   const bins = [{ from: "2026-11-24", to: "2026-11-24", complete: true }, { from: "2026-11-25", to: "2026-11-25", complete: true }];
   const rows = [{ name: "終わったタスク", total: () => "1" }];
   const group = (changes: SettingMarks) => <ChartMarks value={changes}><ChartGroup bins={bins} span={{ from: "2026-11-24", to: "2026-11-25" }} today="2026-11-25" bucket="day" rows={rows} open={() => {}}>
@@ -416,9 +407,9 @@ test("the changes' line stands while the changes are read, so their arrival move
   const view = render(group("reading"));
   const strip = () => view.container.querySelector("[data-mark-strip]");
   expect(strip()).not.toBeNull();
-  expect(strip()!.querySelectorAll("[data-bin]")).toHaveLength(0);
-  view.rerender(group([{ day: "2026-11-25", words: "モデル選び 実装" }]));
-  expect(strip()!.querySelectorAll("[data-bin]")).toHaveLength(1);
+  expect(strip()!.querySelectorAll("[data-mark]")).toHaveLength(0);
+  view.rerender(group(["2026-11-25"]));
+  expect(strip()!.querySelectorAll("[data-mark]")).toHaveLength(1);
   view.rerender(group([]));
   expect(strip()).not.toBeNull();
   view.unmount();
@@ -434,6 +425,10 @@ test("only the changes of the project and days the charts show are drawn on them
   expect(marksFor(answer(head("2026-11-11", "2026-12-08", "P2")), month)).toBe("reading");
   expect(marksFor({ data: undefined, isError: true }, month)).toBe("failed");
   expect(marksFor(answer(month), month)).toEqual([]);
+});
+
+test("only a change the change history holds is marked, on its day in the server's zone", () => {
+  expect(markedDays([{ editsInHistory: [] }, { editsInHistory: ["2026-12-21T16:00:00Z", "2026-12-21T17:00:00Z"] }], "Asia/Tokyo")).toEqual(["2026-12-22"]);
 });
 
 test("the initial placeholder reserves space before it fades in and only the overview reads start", async () => {

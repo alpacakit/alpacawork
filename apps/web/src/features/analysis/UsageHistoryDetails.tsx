@@ -11,7 +11,7 @@ import type { Bucket, TasksView, UsageChoice, UsageChoicesView, UsageCounts, Usa
 import { useTasksView, useUsageBreakdownHistory, useUsageChoices, useUsageView } from "./data";
 import { DetailBinControl, DetailTrend, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
 import { dayLabel, daysBetween, delta, format, numberText, share, shareDelta, type Kind } from "./format";
-import { Figure } from "./OverviewParts";
+import { Figure, InfoCard, Meanings } from "./OverviewParts";
 import { Compare, ReadPart, useReadSet, Value } from "./parts";
 import type { ListPlace, ListSet, ListValue, Span } from "./place";
 import { BarChart, ChartGroup, DayAxis, Parts, Row, lineTop, useLineLabel, useScale, type Bin, type DayList, type RowSay } from "./rows";
@@ -106,6 +106,7 @@ function colourBook(by: SeriesBy, groups: readonly ChoiceGroup[]) {
  * tools and MCP have their own section, read only for the selected kind.
  */
 export function UsageHistoryDetails({ project, span, openList }: AnalysisDetailProps) {
+  const { t } = useTranslation("analysis");
   const [bucket, setBucket] = useState<Bucket>("day");
   const usage = useUsageView(project, span, bucket, null, true, "history");
   const tasks = useTasksView(project, span, bucket, null);
@@ -116,7 +117,9 @@ export function UsageHistoryDetails({ project, span, openList }: AnalysisDetailP
   const effortChoices = useUsageChoices(project, "effort");
   const set = useReadSet("usage-history", [usage, tasks, launches, modelChoices, effortChoices]);
   return <div className="space-y-4 pb-5" data-analysis-detail="usage-history">
-    <DetailBinControl bucket={bucket} onChange={setBucket} />
+    <div className="flex items-center gap-1.5"><DetailBinControl bucket={bucket} onChange={setBucket} />
+      <InfoCard name={t("overview.row.launches")}><p>{t("details.usageBasis")}</p>
+        <Meanings of={["perFinished", "wastedShare"].map(key => ({ key, name: t(`details.${key}`) }))} /></InfoCard></div>
     <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisOverview" />}>
       {([usageData, taskData, launchData, models, efforts]) => <UsageHistory
         view={usageData as UsageView} tasks={taskData as TasksView} launchView={launchData as UsageHistoryBreakdownView}
@@ -140,7 +143,6 @@ function UsageHistory({ view, tasks, launchView, modelChoices, effortChoices, bu
   if (head.firstDay === null || !points.length) return <p className="text-sm text-muted">{t("overview.empty")}</p>;
   const bins: Bin[] = points.map(({ from, to, complete }) => ({ from, to, complete }));
   return <div className="space-y-5">
-    <p className="text-xs text-soft">{t("details.usageBasis")}</p>
     <UsageCharts view={view} tasks={tasks} launchView={launchView} modelChoices={modelChoices} effortChoices={effortChoices}
       bins={bins} bucket={bucket} launchBy={launchBy} setLaunchBy={setLaunchBy} filter={filter} setFilter={setFilter}
       openList={openList} />
@@ -431,10 +433,6 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
         </Row>
       </div>
     </ChartGroup>
-    <div className="space-y-1 pt-2 text-xs text-soft">
-      <p>{t("details.perFinishedBasis")}</p>
-      <p>{t("details.wastedShareBasis")}</p>
-    </div>
   </div>;
 }
 
@@ -497,7 +495,8 @@ function CallsHistory({ project, span, bucket, bins, openList }: {
   const set = useReadSet("usage-calls", [read]);
   return <section className="border-t border-line pt-5">
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <h3 className="text-base font-semibold">{t("usage.calls")}</h3>
+      <div className="flex items-center gap-1.5"><h3 className="text-base font-semibold">{t("usage.calls")}</h3>
+        <InfoCard name={t("usage.calls")}><p>{t("details.callsBasis")}</p></InfoCard></div>
       <Seg label={t("usage.calls")} value={callsBy} onChange={setCallsBy}
         items={[["skill", t("usage.by.skill")], ["tool", t("usage.by.tool")], ["mcp", t("usage.by.mcp")]]} />
     </div>
@@ -558,7 +557,6 @@ function CallsContent({ view, bucket, bins, openList }: {
       </div>
       <p className="text-xs text-soft">{t("details.callsSince", { date: dayLabel(since) })}</p>
     </div>
-    <p className="text-xs text-soft">{t("details.callsBasis")}</p>
     {series && detailSeries.length > 0 && <DetailTrend title={t("details.callsTrend")} head={head} bucket={bucket}
       bins={bins} series={detailSeries} kind="times" openList={openList} />}
   </div>;

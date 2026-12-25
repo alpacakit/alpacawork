@@ -7,7 +7,7 @@ import { useTasksView } from "./data";
 import { DetailBinControl, DetailTrend, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
 import { daysBetween, decimalText, delta, duration, format, inUnit, percent, previousName, share, shareDelta } from "./format";
 import { Compare, ReadPart, gapTone, useReadSet } from "./parts";
-import { Figure } from "./OverviewParts";
+import { Figure, InfoCard } from "./OverviewParts";
 import type { ListPlace, ListSet, ListValue } from "./place";
 
 type ListCondition = Omit<ListPlace, "days">;
@@ -193,7 +193,8 @@ export function PullRequestDetails({ project, span, openList }: AnalysisDetailPr
   const query = useTasksView(project, span, bucket, null);
   const set = useReadSet("pr-history", [query]);
   return <div className="space-y-2 pb-5" data-analysis-detail="pr-history">
-    <DetailBinControl bucket={bucket} onChange={setBucket} />
+    <div className="flex items-center gap-1.5"><DetailBinControl bucket={bucket} onChange={setBucket} />
+      <InfoCard name={t("until.deliverablePrs")}><p>{t("details.prTasksNote")}</p></InfoCard></div>
     <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisSection" />}>
       {([data]) => {
         const view = data as TasksView;
@@ -214,7 +215,6 @@ export function PullRequestDetails({ project, span, openList }: AnalysisDetailPr
             length={daysBetween(head.period.from, head.period.to)} />
           {ever !== null && <Figure label={t("details.allTimePrs")} value={format("prs", ever)}
             open={ever ? () => openList({ ...listCondition("accepted", "deliverablePrs"), days: whole }) : undefined} />}
-          <p className="text-xs text-soft">{t("details.prTasksNote")}</p>
         </>;
       }}
     </ReadPart>

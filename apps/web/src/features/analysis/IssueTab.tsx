@@ -11,7 +11,7 @@ import { useCompare, useProcess, useRework } from "./data";
 import type { TabProps } from "./DetailFigures";
 import { PageTail } from "./DetailRows";
 import { format, percent, spanLabel } from "./format";
-import { BarList, Figure, SectionSkeleton, type OpenMetric } from "./OverviewParts";
+import { BarList, Figure, Meanings, SectionSkeleton, type OpenMetric } from "./OverviewParts";
 import { ReadPart, tip, useReadSet } from "./parts";
 import type { CheckMetric, CompareFilters } from "./place";
 
@@ -33,7 +33,8 @@ export function IssueTab({ project, span, filters, open, openCheck }: TabProps &
   ];
   return <>
     <FilterBar names={["folder", "size", "model"]} project={project} span={span} filters={filters} />
-    <Section name="ngChecks" info={<CheckCounts project={project} span={span} />}>
+    <Section name="ngChecks" info={<><Meanings of={[...ANALYSIS_CHECK_METRICS.map(key => ({ key, name: t(`overview.metric.${key}`) })), { key: "rework", name: t("issues.rework") }]} />
+      <CheckCounts project={project} span={span} /></>}>
       <Seg label={t("issues.counted")} value={counted} onChange={next => { setCounted(next); setOrder(next); }}
         items={ANALYSIS_CHECK_METRICS.map(key => [key, t(`overview.metric.${key}`)])} />
       <div className="mt-3"><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
@@ -89,9 +90,9 @@ export function WeekShares({ weeks }: { weeks: CheckRow["weeks"] }) {
   const last = shown.slice(-2).map(week => shareText(week.firstNg, week.judged)).join(" → ");
   return <span {...tip(shown.map(week => `${spanLabel(week.from, week.to)}  ${shareText(week.firstNg, week.judged)} ${week.firstNg}/${week.judged}`).join("\n"))} className="inline-block">
     <small className="text-xs whitespace-nowrap text-soft">{last}</small>
-    <svg aria-hidden viewBox="0 0 64 18" className="ms-auto block h-4.5 w-16 text-series-1"><path d="M0 17H64" className="stroke-line" />
+    {dots.length > 1 && <svg aria-hidden viewBox="0 0 64 18" className="ms-auto block h-4.5 w-16 text-series-1"><path d="M0 17H64" className="stroke-line" />
       <polyline points={dots.map(dot => `${dot.x},${dot.y}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="1.6" />
-      {dots.map(dot => <circle key={dot.x} cx={dot.x} cy={dot.y} r="2" fill="currentColor" />)}</svg>
+      {dots.map(dot => <circle key={dot.x} cx={dot.x} cy={dot.y} r="2" fill="currentColor" />)}</svg>}
   </span>;
 }
 

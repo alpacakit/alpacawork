@@ -9,6 +9,7 @@ import type { TasksBreakdownView, UsageBreakdownView } from "./contract";
 import { useTasksBreakdown, useUsageBreakdown } from "./data";
 import { PageTail } from "./DetailRows";
 import type { AnalysisDetailProps } from "./DetailFigures";
+import { InfoCard } from "./OverviewParts";
 import { decimalText, duration, format, share, type Kind } from "./format";
 import { DIMENSION_BYS, TASK_GROUPS, type DimensionBy, type ListSet, type ListValue } from "./place";
 import { ReadPart, rowName, useReadSet } from "./parts";
@@ -19,8 +20,9 @@ export function DimensionDetails(props: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
   const [subject, setSubject] = useState<"tasks" | "usage">("tasks");
   return <div className="space-y-3">
-    <Seg label={t("details.dimensions")} value={subject} onChange={setSubject}
+    <div className="flex items-center gap-1.5"><Seg label={t("details.dimensions")} value={subject} onChange={setSubject}
       items={[["tasks", t("details.taskDimensions")], ["usage", t("details.usageDimensions")]]} />
+      <InfoCard name={t(`details.${subject}Dimensions`)}><p>{t(`details.${subject}DimensionsBasis`)}</p></InfoCard></div>
     {subject === "tasks" ? <TaskDimensions {...props} /> : <UsageDimensions {...props} />}
   </div>;
 }
@@ -34,7 +36,6 @@ function TaskDimensions({ project, span, openList }: AnalysisDetailProps) {
   return <>
     <Seg label={t("overview.row.dimensions")} value={axis} onChange={setAxis}
       items={TASK_GROUPS.map(key => [key, axisName(key)])} />
-    <p className="text-sm text-muted">{t("details.taskDimensionsBasis")}</p>
     <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisRows" />}>
       {([data]) => {
         const view = data as InfiniteData<TasksBreakdownView>;
@@ -73,7 +74,6 @@ function UsageDimensions({ project, span, openList }: AnalysisDetailProps) {
   return <>
     <Seg label={t("overview.row.dimensions")} value={axis} onChange={setAxis}
       items={DIMENSION_BYS.map(key => [key, t(`usage.by.${key}`)])} />
-    <p className="text-sm text-muted">{t("details.usageDimensionsBasis")}</p>
     <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisRows" />}>
       {([data]) => {
         const view = data as InfiniteData<UsageBreakdownView>;

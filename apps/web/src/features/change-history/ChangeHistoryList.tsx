@@ -31,7 +31,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   onOpenView: (view: string) => void;
   /** The automation whose window holds the list: nothing in it offers to open that one. */
   shownAutomation?: string;
-  /** What a filter or a scope leaves: every line of it is shown, the small changes too. */
+  /** What a filter or a scope leaves: every line of it is shown, the small changes and the user's own too. */
   narrowed: boolean;
   /** Listed within a task's or an automation's changes, not the whole history. */
   scoped: boolean;
@@ -44,7 +44,8 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   const { t, i18n } = useTranslation("changes");
   const today = useNow();
   const [restore, setRestore] = useState<{ request: HistoryRestoreInput; anchor: HistoryEntry } | null>(null);
-  const [unfolded, setUnfolded] = useState<Record<string, boolean>>({});
+  /** The folds the reader pressed; the rest stand open where the list is narrowed. */
+  const [pressed, setPressed] = useState<Record<string, boolean>>({});
   const rootRef = useRef<HTMLDivElement>(null);
 
   /** Where the list was left for the change now open. */
@@ -84,13 +85,13 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
       }} />
     </li>;
   });
-  const fold = (key: string, label: string, children: ReactNode) => <li key={key} data-change-fold={key}>
-    <DisclosureRow open={!!unfolded[key]} onClick={() => setUnfolded((prev) => ({ ...prev, [key]: !prev[key] }))}
+  const fold = (key: string, label: string, children: ReactNode) => { const open = pressed[key] ?? narrowed; return <li key={key} data-change-fold={key}>
+    <DisclosureRow open={open} onClick={() => setPressed((prev) => ({ ...prev, [key]: !open }))}
       className="hang min-h-9 text-xs text-muted hover:bg-hover active:bg-press narrow:min-h-11">
       <span className="min-w-0 flex-1 truncate">{label}</span>
     </DisclosureRow>
-    <DisclosureBody open={!!unfolded[key]} release><ul className="m-0 list-none p-0">{children}</ul></DisclosureBody>
-  </li>;
+    <DisclosureBody open={open} release><ul className="m-0 list-none p-0">{children}</ul></DisclosureBody>
+  </li>; };
 
   const days = () => <div className="mx-auto flex max-w-4xl flex-col gap-5">
     {dayGroups.map((day) => {
