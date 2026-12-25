@@ -99,7 +99,7 @@ function baseFacts(overrides: Partial<WidgetFacts> = {}): WidgetFacts {
 }
 
 test("a project's policy is a card of its own, not its context", () => {
-  const offers = (policy: string) => widgetsOf(baseFacts({ policies: { project: policy } })).map(({ key }) => key).filter((key) => key === "context" || key === "policy");
+  const offers = (policy: string) => widgetsOf(baseFacts({ policies: [{ project: null, text: "" }, { project: { id: "P1", title: "P" }, text: policy }] })).map(({ key }) => key).filter((key) => key === "context" || key === "policy");
   expect([offers(""), offers("Ask before publishing")]).toEqual([[], ["policy"]]);
 });
 

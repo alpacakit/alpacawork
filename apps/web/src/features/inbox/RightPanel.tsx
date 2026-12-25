@@ -41,7 +41,7 @@ import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
 import { iconForFile } from "./side-preview";
 import { useSideTaskData, type DeliverableSummary, type SideDeliverable } from "./side-shared";
-import { PolicyCardBody, PolicyCardGear, useCardPolicies, type CardPolicies } from "./PolicyCard";
+import { PolicyCardBody, PolicyCardGear, useCardPolicies, type CardPolicy } from "./PolicyCard";
 import { glanceOf } from "./glance";
 import { CheckCatalogButton, CheckFolderTag, countChecks } from "@/features/reader/turns/Checklist";
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
@@ -156,7 +156,7 @@ export type WidgetFacts = {
   hasStats: boolean;
   hasTurns?: boolean;
   /** The policies its agents are given. */
-  policies?: CardPolicies;
+  policies?: readonly CardPolicy[];
 };
 
 /** How many records each card lists at rest; the rest wait behind "n more". */
@@ -358,7 +358,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
   // What the Context page shows (TaskAbout): the values.
   const context = detail?.values.context;
   if (typeof context === "string" && context.trim()) list.push(widget("context", []));
-  if (policies?.project || policies?.global) list.push(widget("policy", []));
+  if (policies?.some(({ text }) => text)) list.push(widget("policy", []));
 
   return list;
 }
@@ -396,7 +396,7 @@ type OverviewContent = Pick<OpenTaskData, "task" | "detail" | "shelves" | "index
   failures: Partial<Record<InboxSectionKey, unknown>>;
   checklist: TaskChecklistView | undefined;
   /** The policies its agents are given. */
-  policies: CardPolicies;
+  policies: readonly CardPolicy[];
   turns: readonly TurnBoundary[];
   hasOlderTurns: boolean;
   loadOlderTurns: () => void;
@@ -800,7 +800,7 @@ export const Widgets = memo(function Widgets({
     if (card.key === "changes") return <AppWideCard {...appWide} action={<OnlyThisTask content="changes" />} gear={<ChangesCardGear />}><ChangesCardBody task={task.id} /></AppWideCard>;
     if (card.key === "automations") return <AppWideCard {...appWide} action={<OnlyThisTask content="automations" />} gear={<AutomationsCardGear />}><AutomationsCardBody task={task.id} /></AppWideCard>;
     if (card.key === "policy") {
-      const props = { card, label, gear: <PolicyCardGear task={task} policies={policies} /> };
+      const props = { card, label, gear: <PolicyCardGear policies={policies} /> };
       const body = <PolicyCardBody policies={policies} error={failures.policy} />;
       return phone ? <PhoneSection {...props} action={props.gear}>{body}</PhoneSection> : <DeskCard taskId={task.id} {...props}>{body}</DeskCard>;
     }

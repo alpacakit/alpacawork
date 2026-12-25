@@ -25,6 +25,7 @@ import { FolderInput } from "@/features/forms/FolderInput";
 import { ProjectColorField } from "@/features/forms/ProjectColorField";
 import { SubmitButton } from "@/features/forms/server-form";
 import { SettingsSaveError } from "./SettingsSaveError";
+import { ancestorsOf } from "@/domain/tasks";
 import { SchemaFields } from "./SchemaFields";
 import { TabsContent } from "@/components/ui/tabs";
 import type { ProjectDialogTarget, ProjectTab } from "@/state/dialog-store";
@@ -233,13 +234,6 @@ export function ProjectPolicySection({ project, projects, note, unread, problem,
       {...(unread === undefined ? register("policy") : { value: "", readOnly: true })} />
     <InheritedLines project={project} projects={projects} />
   </SettingSection>;
-}
-
-/** The projects above this one, nearest first. */
-function ancestorsOf(projects: WorkspaceInfo["projects"], project: Project): Project[] {
-  const above: Project[] = [];
-  for (let at = projects.find(({ id }) => id === project.parentId); at; at = projects.find(({ id }) => id === at!.parentId)) above.push(at);
-  return above;
 }
 
 /** Where a project's agents start when it names no folder: the nearest project above it that does. */
