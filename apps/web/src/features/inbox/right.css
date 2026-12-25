@@ -173,6 +173,8 @@
     flex-direction: column;
     min-height: 0;
     overflow-y: auto;
+    /* Its list moves its rows itself (lib/motion.ts). */
+    overflow-anchor: none;
     overscroll-behavior: contain;
   }
 

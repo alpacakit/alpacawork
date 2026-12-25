@@ -26,16 +26,16 @@ export function ChangesCardBody({ task }: { task: string }) {
   if (data.lines === 0) return <p data-widget-meta className="m-0 py-1">{t("card.empty")}</p>;
   const others = data.settings - lines.length;
   return <div className="@container/changes">
-    <ul className="m-0 list-none p-0">{lines.map(line => <li key={line.id}>
+    <ul className="m-0 list-none p-0">{lines.map(line => <li key={line.id} data-motion-key={line.id}>
       <LineRow line={line} dated data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => openInboxChanges(task, line.entry.seq)} />
     </li>)}</ul>
-    {others > 0 && <Onward label={t("card.more", { count: others })} onClick={() => openInboxChanges(task)} />}
-    {data.git > 0 && <Onward data-card-git label={t("card.git", { count: data.git })} onClick={() => openInboxChanges(task, undefined, "git")} />}
+    {others > 0 && <Onward data-motion-key="more" label={t("card.more", { count: others })} onClick={() => openInboxChanges(task)} />}
+    {data.git > 0 && <Onward data-motion-key="git" data-card-git label={t("card.git", { count: data.git })} onClick={() => openInboxChanges(task, undefined, "git")} />}
   </div>;
 }
 
 /** A line of a card that leads to its tab. */
-function Onward({ label, ...props }: { label: string; onClick: () => void; "data-card-git"?: boolean }) {
+function Onward({ label, ...props }: { label: string; onClick: () => void; "data-motion-key": string; "data-card-git"?: boolean }) {
   return <button type="button" {...props} className="focus-inset hang flex min-h-7 cursor-pointer items-center justify-between gap-2 rounded-control text-left text-xs text-muted tabular-nums hover:bg-hover narrow:min-h-11">
     {label}<Icon name="right" className="size-3 flex-none text-soft" />
   </button>;

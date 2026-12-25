@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
-import { glideFlowAround, useListMotion, useRowsMove } from "../src/lib/motion";
+import { glideFlowAround, letGo, useListMotion, useRowsMove } from "../src/lib/motion";
 
 /** A gone row's picture is left behind when the stubbed fade never ends: take it away with the test. */
 afterEach(() => {
@@ -980,4 +980,103 @@ test("a list carried by a flow glide of the same frame goes on its clock and cur
   folding.rerender(card(["a", "c"]));
   await act(async () => { (fold as unknown as { drawn(time: number): void }).drawn(10016); });
   expect(made.map(({ startTime }) => startTime)).toEqual([10016]);
+});
+
+/** Cards of rows: a card is a 30px heading over its rows, 30px each, and both cards and rows are the list's items. */
+function Cards({ cards }: { cards: Record<string, string[]> }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [JSON.stringify(cards)]);
+  return <div ref={box}>{Object.entries(cards).map(([card, rows]) => <div key={card} data-motion-key={card}>
+    {rows.map(row => <div key={row} data-motion-key={row} />)}
+  </div>)}</div>;
+}
+
+function stubCards() {
+  const stubbed = stubMotion();
+  const height = (at: Element): number => at.parentElement?.closest("[data-motion-key]") ? 30 : 30 + at.children.length * 30;
+  const top = (at: Element): number => {
+    const holder = at.parentElement;
+    if (!holder || !at.hasAttribute("data-motion-key")) return 0;
+    const before = [...holder.children].slice(0, [...holder.children].indexOf(at)).reduce((sum, each) => sum + height(each), 0);
+    return top(holder) + before + (holder.hasAttribute("data-motion-key") ? 30 : 0);
+  };
+  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+    const at = top(this), tall = height(this);
+    return { top: at, bottom: at + tall, height: tall, left: 0, right: 0, width: 0, x: 0, y: at, toJSON() {} } as DOMRect;
+  });
+  const fades: string[] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    if (frames[0]!.opacity === 0) fades.push(this.dataset.motionKey!);
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  return { ...stubbed, fades };
+}
+
+test("a row in a card that moves goes only the way its card does not take it", () => {
+  const { moves, at } = stubCards();
+  const { rerender } = render(<Cards cards={{ A: ["a"], B: ["b", "c"] }} />);
+  at(2000);
+  // A row arrives in the first card, so the second goes down a row; another arrives in that one, over its rows.
+  rerender(<Cards cards={{ A: ["a", "new"], B: ["over", "b", "c"] }} />);
+  expect(moves.filter(({ from }) => from !== "translateY(-6px)").map(({ key, from }) => [key, from]))
+    .toEqual([["B", "translateY(-30px)"], ["b", "translateY(-30px)"], ["c", "translateY(-30px)"]]);
+});
+
+test("a card comes in and goes as one: its rows neither fade nor move by themselves", () => {
+  const { moves, fades, at } = stubCards();
+  const { rerender } = render(<Cards cards={{ A: ["a"] }} />);
+  at(2000);
+  rerender(<Cards cards={{ new: ["x", "y"], A: ["a"] }} />);
+  expect(fades).toEqual(["new"]);
+  expect(moves.map(({ key }) => key).sort()).toEqual(["A", "new"]);
+  at(4000);
+  rerender(<Cards cards={{ A: ["a"] }} />);
+  expect(pictures()).toHaveLength(1);
+  expect(pictures()[0]!.children).toHaveLength(2);
+});
+
+test("cards a hand lets go of move from where it left them, and none moves under one it holds", () => {
+  const { moves, at } = stubCards();
+  const { container, rerender } = render(<Cards cards={{ A: ["a"], B: ["b"] }} />);
+  const card = (key: string) => container.querySelector<HTMLElement>(`[data-motion-key="${key}"]`)!;
+  at(2000);
+  card("A").setAttribute("data-dragged", "");
+  rerender(<Cards cards={{ A: ["a"], B: ["b0", "b"] }} />);
+  expect(moves).toEqual([]);
+  at(2500);
+  // Let go below the other, which had made room: the two trade places in the same change.
+  card("A").removeAttribute("data-dragged");
+  const tops = new Map([[card("A"), 95], [card("B"), 0]]);
+  rerender(<Cards cards={{ B: ["b0", "b"], A: ["a"] }} />);
+  moves.splice(0);
+  letGo(tops);
+  expect(moves.map(({ key, from }) => [key, from])).toEqual([["A", "translateY(5px)"]]);
+});
+
+test("a row arriving above a fold under way moves what the fold moves by its own way only, and adds to the fold", () => {
+  const { at } = stubCards();
+  const { container, rerender } = render(<Cards cards={{ A: ["a", "b"], B: [], C: [] }} />);
+  at(2000);
+  const made: { key: string; by: string; frames: Keyframe[] }[] = [], running: Animation[] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    made.push({ key: this.dataset.motionKey!, by: "translate" in frames[0]! ? "translate" : "transform", frames });
+    const animation = animate.call(this, frames, timing);
+    Object.assign(animation.effect!, { target: this, getKeyframes: () => frames });
+    running.push(animation);
+    return animation;
+  } as Element["animate"];
+  container.firstElementChild!.getAnimations = () => running;
+  // The second card closes, half way: the one after it is drawn 30px up on its way 60px up.
+  const placed = vi.mocked(Element.prototype.getBoundingClientRect).getMockImplementation()!;
+  glideFlowAround(container.querySelector<HTMLElement>('[data-motion-key="B"]')!, { from: 0, to: -60 }, { duration: 240, easing: "linear" });
+  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+    const box = placed.call(this), up = this.matches('[data-motion-key="C"]') ? 30 : 0;
+    return { ...box, top: box.top - up, bottom: box.bottom - up, y: box.y - up } as DOMRect;
+  });
+  at(2120);
+  made.splice(0);
+  rerender(<Cards cards={{ A: ["new", "a", "b"], B: [], C: [] }} />);
+  expect(made.filter(({ key }) => key === "C").map(({ by, frames }) => [by, frames[0]![by]])).toEqual([["translate", "0px -30px"]]);
 });

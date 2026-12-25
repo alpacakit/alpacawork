@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { defaultAgentOrder } from '@alpacawork/contract/agent-adapters';
 import type { AgentDraft } from './agent-settings-draft';
 import { coordinatorStart, startValues, moveRow, newStackRow, repeatedRow, rowChoices, rowValues, stackIssues, withRowAgent, withRowValue, type StackIssue, type StackRowDraft } from './ai-stack-draft';
+import { useListMotion } from '@/lib/motion';
 import { useRowDrag } from '@/lib/row-drag';
 
 /** Which of the two workspace model orders a list edits: the one tasks run on, or the input's. */
@@ -87,6 +88,7 @@ export function AiStack({ title, lead, single, kind, rows, agents, excluded, onC
     setFocus({ row: id, part: 'move' });
   };
   const drag = useRowDrag(list, move);
+  useListMotion(list, [rows.map(row => row.id).join()]);
   return <StackCard title={title} lead={lead} data-ai-stack={kind}>
     <div className={COLUMNS}>
       {rows.length > 0 && <div aria-hidden className={cn(COLUMN_ROW, 'px-3 pb-1 text-xs text-muted @max-[36.5rem]/ai-stack:hidden')}>
@@ -94,7 +96,7 @@ export function AiStack({ title, lead, single, kind, rows, agents, excluded, onC
         <ChoiceName name="model" className="col-start-3 ps-3" />
         <ChoiceName name="effort" className="col-start-4 ps-3" />
       </div>}
-      <ol ref={list} aria-label={title} className={cn('m-0 list-none p-0', COLUMN_ROW)}>
+      <ol ref={list} aria-label={title} className={cn('relative m-0 list-none p-0 [overflow-anchor:none]', COLUMN_ROW)}>
         {rows.map((row, index) => <StackRow key={row.id} row={row} place={drag.place(index)} movable={rows.length > 1}
           agents={agents} enabled={enabled} start={start}
           issues={issues.filter(issue => issue.rowId === row.id)} repeats={repeatedRow(rows, index, agents)} excluded={!!excluded?.(row)}
@@ -162,7 +164,7 @@ function StackRow({ row, place, movable, agents, enabled, start, issues, repeats
     </StackSelect>;
   };
   const placeStyle = cn('flex h-(--control) items-center gap-2 whitespace-nowrap', place === 0 ? 'font-semibold' : 'text-muted');
-  return <li {...drag} data-ai-stack-row={row.agent} data-ai-stack-row-id={row.id} data-invalid={issues.length ? '' : undefined} data-repeats={repeats === null ? undefined : repeats + 1}
+  return <li {...drag} data-motion-key={row.id} data-ai-stack-row={row.agent} data-ai-stack-row-id={row.id} data-invalid={issues.length ? '' : undefined} data-repeats={repeats === null ? undefined : repeats + 1}
     className={cn('relative flex flex-wrap items-start gap-2 border-t border-line bg-raised px-3 py-2', COLUMN_ROW,
       'data-dragged:z-10 data-dragged:rounded-control data-dragged:border-transparent data-dragged:shadow-float data-dragged:outline data-dragged:outline-lit-line', dragging && 'select-none')}>
     <div className="col-start-1 @max-[36.5rem]/ai-stack:grow @max-[36.5rem]/ai-stack:basis-[calc(100%-4rem)]">

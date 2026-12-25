@@ -718,7 +718,7 @@ function EarlierChecks({
   const { t } = useTurnWords();
   if (!items.length) return null;
   return (
-    <div data-turn-check-earlier>
+    <div data-turn-check-earlier data-motion-key="earlier">
       <WidgetDisclosure label={t("turns.checklist.turnView.earlier")} count={items.length}>
         <ul className={`my-0 flex list-none flex-col divide-y divide-line ${TURN_INDEX_DETAILS}`}>
           {items.map(item => (
@@ -857,7 +857,7 @@ export function TurnCheckIndexList({
   const renderRows = (rows: readonly IndexedTurn[]) => rows.length > 0 && (
     <ul data-turn-index-list className="my-0 list-none p-0">
       {rows.map(row => (
-        <li key={row.key} data-turn-index-row={mode === "accordion" ? row.key : undefined} className="py-1">
+        <li key={row.key} data-turn-index-row={mode === "accordion" ? row.key : undefined} data-motion-key={row.key} className="py-1">
           {mode === "index" ? (
             <TurnSummaryRow row={row} says="began" focused={focusedTurn === row.key} onClick={() => onJumpTurn?.(row.key)} />
           ) : (
@@ -894,15 +894,17 @@ export function TurnCheckIndexList({
     <div data-turn-check-index={mode} data-turn-check-task={taskId} className="@container/turns">
       {renderRows(foldOlder ? visible.slice(0, initialVisibleTurns) : visible)}
       {foldOlder ? (
-        <WidgetDisclosure
-          key={taskId}
-          data-turn-older-toggle
-          label={t("turns.checklist.turnView.olderTurns")}
-          count={hasOlderTurns ? `${rest.length}+` : rest.length}
-        >
-          {renderRows(rest)}
-          {footer}
-        </WidgetDisclosure>
+        <div data-motion-key="older">
+          <WidgetDisclosure
+            key={taskId}
+            data-turn-older-toggle
+            label={t("turns.checklist.turnView.olderTurns")}
+            count={hasOlderTurns ? `${rest.length}+` : rest.length}
+          >
+            {renderRows(rest)}
+            {footer}
+          </WidgetDisclosure>
+        </div>
       ) : footer}
     </div>
   );

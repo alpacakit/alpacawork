@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import { duration, easing, reducedMotion } from '@/lib/motion';
+import { letGo } from '@/lib/motion';
 
 /** `room`: what the rows it passes give way by, its height and the gap between rows. */
 type Held = { id: string; from: number; to: number; dy: number; room: number };
@@ -35,25 +35,22 @@ function swallowClick() {
  * Rows moved by dragging their handle, with a mouse, a finger or a pen. The held row follows the pointer while the rows
  * it passes make room; letting go calls `drop` with its new place, and Escape puts it back. Near the edge of what
  * scrolls the list, it scrolls on. The list's own children are its rows, and a handle may be a button of its own: a press
- * that moves the row does not click it.
+ * that moves the row does not click it. The list moves by `useListMotion`, which takes the rows to their places once
+ * they are let go.
  */
 export function useRowDrag(list: RefObject<HTMLElement | null>, drop: (id: string, to: number) => void) {
   const [held, setHeld] = useState<Held | null>(null);
   const end = useRef<((keep: boolean) => void) | null>(null);
   const latest = useRef(drop);
   latest.current = drop;
-  const landed = useRef<{ index: number; top: number } | null>(null);
+  const dropped = useRef<Map<HTMLElement, number> | null>(null);
   useEffect(() => () => end.current?.(false), []);
-  // Let go, the row glides from under the pointer to its place.
+  // Let go, the rows are drawn at their places again: the list moves each there from where it was seen.
   useLayoutEffect(() => {
-    const from = landed.current, root = list.current;
-    if (held || !from || !root) return;
-    landed.current = null;
-    const row = root.children[from.index];
-    if (!row || reducedMotion()) return;
-    const off = from.top - (row.getBoundingClientRect().top - root.getBoundingClientRect().top);
-    if (Math.abs(off) >= 1) row.animate([{ transform: `translateY(${off}px)` }, { transform: 'none' }], { duration: duration('base'), easing: easing('out') });
-  }, [held, list]);
+    if (held || !dropped.current) return;
+    letGo(dropped.current);
+    dropped.current = null;
+  }, [held]);
   const hold = (id: string, from: number, handle: HTMLElement, pointer: number, startY: number) => {
     const root = list.current;
     if (!root || end.current) return;
@@ -88,8 +85,6 @@ export function useRowDrag(list: RefObject<HTMLElement | null>, drop: (id: strin
       if (!lifted) {
         if (Math.abs(y - startY) < SLOP) return;
         lifted = true;
-        // Rows trading places would have the browser scroll after the one it holds in view.
-        root.style.overflowAnchor = 'none';
         handle.setPointerCapture(pointer);
         frame = requestAnimationFrame(scroll);
       }
@@ -118,9 +113,8 @@ export function useRowDrag(list: RefObject<HTMLElement | null>, drop: (id: strin
       if (root.children.length !== boxes.length) keep = false;
       if (handle.hasPointerCapture(pointer)) handle.releasePointerCapture(pointer);
       swallowClick();
-      landed.current = { index: keep ? now.to : from, top: box.top + now.dy };
+      dropped.current = new Map(Array.from(root.children, row => [row as HTMLElement, row.getBoundingClientRect().top]));
       setHeld(null);
-      requestAnimationFrame(() => requestAnimationFrame(() => { root.style.overflowAnchor = ''; }));
       if (keep && now.to !== from) latest.current(id, now.to);
     };
     window.addEventListener('pointermove', onMove);
