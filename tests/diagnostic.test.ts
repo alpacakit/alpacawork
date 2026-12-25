@@ -143,6 +143,22 @@ test('the skill prints a recorded sample with the time of its operation', t => {
   assert.match(stdout, /09:00:10 +test +0 +detail +task-open@08\.0 /, stderr);
 });
 
+test('stills that did not arrive are not told as saved, and none stay on the Mac', t => {
+  const root = mkdtempSync(join(tmpdir(), 'alpacawork-diagnostic-')), folder = join(root, 'stills'), calls = join(root, 'calls');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const fake = (name: string, body: string) => writeFileSync(join(root, name), `#!/bin/sh\necho "${name} $*" >> '${calls}'\n${body}\n`, { mode: 0o755 });
+  fake('ssh', `case "$*" in *mktemp*) echo /tmp/what-just-happened.abc;; *frames*) echo '{"frames":[{"path":"/tmp/what-just-happened.abc/1.jpg","at":{"ms":1,"iso":"1970-01-01T00:00:00.001Z"}}]}';; esac`);
+  const take = () => spawnSync(process.execPath, ['skills/what-just-happened/scripts/stills.mjs', folder, '--every', '5s'],
+    { encoding: 'utf8', env: { ...process.env, PATH: `${root}:${process.env.PATH}` } });
+  fake('scp', 'exit 1');
+  const lost = take();
+  assert.equal(lost.status, 1); assert.equal(lost.stdout, ''); assert.deepEqual(readdirSync(folder), []);
+  assert.match(readFileSync(calls, 'utf8').trim().split('\n').at(-1)!, /^ssh .*rm -r \/tmp\/what-just-happened\.abc/);
+  fake('scp', 'exit 0');
+  assert.equal(take().status, 0);
+  assert.equal(JSON.parse(readFileSync(join(folder, 'frames.json'), 'utf8')).frames[0].path, join(folder, '1.jpg'));
+});
+
 test('incomplete bodies have a deadline and finite admission', async t => {
   const root = mkdtempSync(join(tmpdir(), 'alpacawork-diagnostic-')), warnings: string[] = [];
   const receiver = createPerformanceReceiver(join(root, 'performance'), buildId, message => warnings.push(message));

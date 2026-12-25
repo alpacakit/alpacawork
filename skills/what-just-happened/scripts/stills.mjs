@@ -34,8 +34,11 @@ try {
   status = taken.status;
   let answer;
   try { answer = JSON.parse(taken.stdout); } catch { /* shown as it is */ }
-  if (answer?.frames?.length) {
-    if (!here) status = run('scp', ['-q', ...quiet, `user-screen:${source}/*`, folder]).status || status;
+  const copied = here || !answer?.frames?.length ? 0 : run('scp', ['-q', ...quiet, `user-screen:${source}/*`, folder]).status;
+  if (copied !== 0) {
+    status = copied;
+    console.error('The stills could not be copied here. Take them again while the recording is kept.');
+  } else if (answer?.frames?.length) {
     answer.frames = answer.frames.map(frame => ({ ...frame, path: join(folder, basename(frame.path)) }));
     writeFileSync(join(folder, 'frames.json'), JSON.stringify(answer, null, 1));
     const { frames, ...about } = answer;

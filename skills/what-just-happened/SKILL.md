@@ -45,6 +45,8 @@ Both disappear while you work, so save them before reading code or planning.
    node "$S/stills.mjs" "$D/before" --from "$(at -300)" --to "$T" --every 5s
    ```
 
+   `frames.json` in that folder gives the file (`path`) and the time (`at.iso`) of each still. Look at a few spread over the stretch first, then the ones around the moment.
+
 If one source is missing, go on with the other and say in your report which one was missing and why.
 
 On the user's Mac, only read: they are using it. Do not pause or resume the recording, change settings, use `--copy` or `--open`, or stop a range they started.

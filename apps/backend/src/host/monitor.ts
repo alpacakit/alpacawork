@@ -148,8 +148,7 @@ export class HostMonitor {
     return { from, to, minutes: this.read(store => store.minutes(from, to)) ?? [] };
   }
 
-  /** The minute values of [from, to]; null without a record. The minute under way is not in it yet. */
-  /** The minutes that [from, to] touches; a row's time is the start of its minute. */
+  /** The minutes that [from, to] touches, by the start of each; null without a record. The minute under way is not in it yet. */
   minutesBetween(from: number, to: number): MinuteRow[] | null {
     return this.source.supported ? this.read(store => store.minutes(from - from % 60_000, to)) : null;
   }
