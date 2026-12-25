@@ -163,9 +163,9 @@ export function showingTab(layout: DeskLayout, task: TaskTabs, rightVisible: boo
 type DeskDestination = { from?: Slot; at?: Slot; rightVisible: boolean };
 
 /**
- * Where a tab opens, the same for every kind: what was pressed stays in view. A slot kept for opened items comes first,
- * so History and Overview stay too; without one it is the column beside. An open tab comes forward where it is, unless
- * it is behind what was pressed.
+ * Where a tab opens, the same for every kind: what was pressed stays in view, and no column is split. A pane on screen
+ * that holds only opened items comes first, so History and Overview stay too; without one it is the column beside,
+ * which appears if it had nothing in it. An open tab comes forward where it is, unless it is behind what was pressed.
  */
 export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: DeskDestination): Slot {
   const { from, at, rightVisible } = options;
@@ -177,8 +177,10 @@ export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, option
   if (at) return at;
   const source = from ?? fixedSlot(layout, layout.fixedOrder[0]!);
   const visible = visibleSlots(layout, task, rightVisible);
-  const reachable = slots.filter((slot) => rightVisible || visible.some((other) => columnOf(other) === columnOf(slot)))
-    .filter((slot) => slot === topOf(columnOf(slot)) || layout.split[columnOf(slot)] !== null);
+  const reachable = columns.flatMap((column) => {
+    const panes = visible.filter((slot) => columnOf(slot) === column);
+    return panes.length || !rightVisible ? panes : [topOf(column)];
+  });
   const held = new Set(layout.fixedOrder.map((kind) => fixedSlot(layout, kind)));
   const lastItem = (slot: Slot) => maxLastUsed(task.open.filter((tab) => tab.at === slot && !isFixedKind(tab.ref.kind)));
   const [best] = reachable.filter((slot) => slot !== source).sort((a, b) =>
