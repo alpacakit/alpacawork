@@ -159,16 +159,8 @@ export function htmlFrameResponse(text: string): Response {
 
 const FRAME_SCRIPT = `<script>(()=>{try{localStorage}catch(e){const m=new Map();Object.defineProperty(window,"localStorage",{configurable:true,` +
   `value:{getItem:(k)=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(k,String(v))},removeItem:(k)=>{m.delete(k)},clear:()=>m.clear()}});}` +
-  `let viewportWidth,viewportHeight,contentChanged=true;
-  const measure=()=>{
+  `const contentHeight=()=>{
     const body=document.body;
-    if(!body)return;
-    const heightEcho=!contentChanged&&viewportWidth===innerWidth&&viewportHeight!==innerHeight;
-    viewportWidth=innerWidth;
-    viewportHeight=innerHeight;
-    contentChanged=false;
-    // A height we just assigned is a viewport change, not a new content measurement.
-    if(heightEcho)return;
     const root=document.documentElement;
     const bodyBox=body.getBoundingClientRect();
     const bodyStyle=getComputedStyle(body);
@@ -187,21 +179,71 @@ const FRAME_SCRIPT = `<script>(()=>{try{localStorage}catch(e){const m=new Map();
         }
       }
     }
-    parent.postMessage({alpacaworkFrame:1,height:Math.ceil(height)},"*");
+    return height;
+  };
+  const assign=(height)=>parent.postMessage({alpacaworkFrame:1,height:Math.ceil(height)},"*");
+  // A page sized from the viewport moves whenever we resize the frame, and following it never ends.
+  // So movement soon after a resize is held until it stops, and each further resize is a trial, a small step first.
+  // Content that moved in a trial and returns with the frame follows the viewport, and the frame stays there.
+  // Content that does not return changed by itself.
+  const responseMs=200,firstStep=40;
+  let width=innerWidth,viewport=innerHeight,resizedAt=-Infinity,content,moves=0,timer,trial;
+  const resize=(height)=>{
+    assign(height);
+    // The frame may already be at its limit, and then no resize arrives.
+    timer=setTimeout(settle,responseMs);
+  };
+  const settle=()=>{
+    timer=undefined;
+    const height=contentHeight(),gap=Math.ceil(height)-innerHeight;
+    if(trial?.reverted&&height!==trial.content)trial=undefined;
+    if(gap===0){
+      trial=undefined;
+    }else if(!trial){
+      trial={viewport:innerHeight,content:height,full:false,reverted:false};
+      resize(innerHeight+Math.max(-firstStep,Math.min(firstStep,gap)));
+    }else if(height!==trial.content){
+      trial.reverted=true;
+      resize(trial.viewport);
+    }else if(!trial.full&&!trial.reverted){
+      trial={viewport:innerHeight,content:height,full:true,reverted:false};
+      resize(height);
+    }
+  };
+  const measure=()=>{
+    // A page still being parsed is shorter than it will be, and one sized with vh never grows back.
+    if(!document.body||document.readyState==="loading")return;
+    const height=contentHeight(),moved=height!==content,resized=innerHeight!==viewport;
+    if(innerWidth!==width){
+      resizedAt=-Infinity;
+    }else if(resized){
+      resizedAt=performance.now();
+      moves=0;
+    }
+    if(moved)moves++;
+    width=innerWidth;
+    viewport=innerHeight;
+    content=height;
+    if(!moved&&!resized)return;
+    timer=clearTimeout(timer);
+    // Content that keeps moving while the frame stands still is changing by itself.
+    if(moves>2||performance.now()-resizedAt>responseMs){
+      trial=undefined;
+      if(moved&&Math.ceil(height)!==innerHeight)assign(height);
+    }else timer=setTimeout(settle,responseMs);
   };
   let queued=false;
   const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;measure()});};
-  const changed=()=>{contentChanged=true;schedule();};
   addEventListener("resize",schedule);
   // Interactive CSS can move content without mutating the DOM or resizing the body.
   for(const event of ["load","input","change","focusin","focusout","pointerover","pointerout","pointerdown","pointerup","transitionend","animationend"]){
-    addEventListener(event,changed,true);
+    addEventListener(event,schedule,true);
   }
   addEventListener("DOMContentLoaded",()=>{
     const body=document.body;
     if(!body)return;
     new ResizeObserver(schedule).observe(body,{box:"border-box"});
-    new MutationObserver(changed).observe(document.documentElement,{attributes:true,childList:true,characterData:true,subtree:true});
+    new MutationObserver(schedule).observe(document.documentElement,{attributes:true,childList:true,characterData:true,subtree:true});
     schedule();
   });
 })();</script>`;

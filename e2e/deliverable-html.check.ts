@@ -14,10 +14,14 @@ const report = "Review the interactive mockups";
 const viewportPage = `<!doctype html>
 <style>
   body { margin: 0; }
-  main { height: 100dvh; display: flex; flex-direction: column; }
+  main { height: calc(100dvh - 1px); display: flex; flex-direction: column; }
   section { min-height: 0; flex: 1; overflow: auto; }
 </style>
-<main><h1>Settings</h1><section><p style="min-height:800px">Options</p><button onclick="this.textContent = 'Option selected'">Last option</button></section></main>`;
+<main><h1>Settings</h1><section><p style="min-height:800px">Options</p><button onclick="this.textContent = 'Option selected'">Last option</button></section></main>
+<script>
+  const fit = () => { document.querySelector("main").style.height = innerHeight - 10 + "px"; };
+  addEventListener("resize", () => requestAnimationFrame(fit));
+</script>`;
 const resizablePage = `<!doctype html>
 <style>
   .menu > aside { display: none; position: absolute; top: 1100px; height: 60px; }
@@ -29,8 +33,18 @@ const resizablePage = `<!doctype html>
   <button onclick="this.focus()">Focus menu</button>
   <aside><button onclick="this.textContent='Menu option selected'">Last menu option</button></aside>
 </div>
-<button onclick="document.querySelector('article').hidden = !document.querySelector('article').hidden">Toggle details</button>
-<article hidden style="height:900px"><p>Details</p></article>`;
+<button onclick="toggleDetails()">Toggle details</button>
+<article hidden><p>Details</p></article>
+<script>
+  // One growth lands as the frame takes the first height, the next while the frame is being tried.
+  const toggleDetails = () => {
+    const article = document.querySelector("article");
+    article.hidden = !article.hidden;
+    article.style.height = "900px";
+    requestAnimationFrame(() => requestAnimationFrame(() => { article.style.height = "1000px"; }));
+    setTimeout(() => { article.style.height = "1300px"; }, 350);
+  };
+</script>`;
 
 test.use({ isolated: true, locale: "ja-JP" });
 
@@ -87,8 +101,13 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     await lastOption.click({ timeout: 5000 });
     await expect(document.getByRole("button", { name: "Option selected" })).toBeVisible();
     await expect.poll(() => document.locator("section").evaluate(section => section.clientHeight)).toBeGreaterThan(300);
+    // The page redraws itself shorter than its frame on every resize: the frame must not follow it down.
     const viewportHeight = phone ? 633 : 750;
-    await expect.poll(() => document.locator("html").evaluate(html => html.clientHeight)).toBe(viewportHeight);
+    const frameHeight = () => document.locator("html").evaluate(html => html.clientHeight);
+    await document.locator("html").evaluate(async () => {
+      for (let frame = 0; frame < 40; frame++) await new Promise(requestAnimationFrame);
+    });
+    expect(await frameHeight()).toBeGreaterThan(viewportHeight - 40);
     // The frame's growing with its page and the tab of its own are the same code at both widths.
     if (phone) return;
 
@@ -117,9 +136,19 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     await floating.click();
     await expect.poll(height).toBeLessThan(200);
     await toggle.click();
-    await expect.poll(height).toBeGreaterThan(900);
+    await expect.poll(height).toBeGreaterThan(1300);
     await toggle.click();
     await expect.poll(height).toBeLessThan(200);
+    // Content below the minimum height must not keep the frame moving.
+    const heights = await preview.evaluate(async frame => {
+      const seen = new Set<number>();
+      for (let count = 0; count < 90; count++) {
+        await new Promise(requestAnimationFrame);
+        if (count >= 45) seen.add(frame.getBoundingClientRect().height);
+      }
+      return [...seen];
+    });
+    expect(heights).toEqual([120]);
 
     await stage.getByRole("button", { name: "HTMLを別タブで最大化" }).click();
     const htmlTab = page.locator('[data-inbox-tab="deliverable-html"]:visible');
