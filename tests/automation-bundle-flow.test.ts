@@ -25,7 +25,7 @@ const schedule: AutomationConfig = {
   on: { event: 'schedule', where: { cron: '0 0 1 1 *' } }, timezone: 'UTC', limits: { perDay: 5 },
 };
 const completed: AutomationConfig = {
-  on: { event: 'task.state_changed', where: { to: 'done' } }, timezone: 'UTC', limits: { perDay: 5 },
+  on: { event: 'task', where: { action: 'done' } }, timezone: 'UTC', limits: { perDay: 5 },
 };
 const bundle = (config: AutomationConfig, source: string): AutomationBundle => [{
   path: 'main.ts', source: `export const config = ${JSON.stringify(config)};\n${source}`,

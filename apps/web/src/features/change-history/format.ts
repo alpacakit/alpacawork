@@ -158,7 +158,8 @@ export function formatVersionNumber(version: string, t: TFunction<"changes">): s
 
 const triggerSchema = z.object({
   // A signal has nothing to narrow it by.
-  when: factsSchema.shape.when.extend({ where: factsSchema.shape.when.shape.where.nullable().transform((where) => where ?? {}) }),
+  when: factsSchema.shape.when.extend({ on: z.array(factsSchema.shape.when.shape.on.element
+    .extend({ where: z.record(z.string(), z.unknown()).nullable().transform((where) => where ?? {}) })) }),
   timezone: z.string(),
 });
 const aiListSchema = z.array(factsSchema.shape.ai.element.pick({ agent: true, model: true, effort: true }));

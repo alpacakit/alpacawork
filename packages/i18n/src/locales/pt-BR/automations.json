@@ -154,15 +154,13 @@
     "examplesTitle": "Exemplos",
     "examples": {
       "schedule": "Crie uma automação para resumir as tarefas em andamento toda segunda às 9h",
-      "state": "Crie uma automação para enviar o resultado ao Slack quando uma tarefa for concluída",
+      "task": "Crie uma automação para enviar o resultado ao Slack quando uma tarefa for concluída",
       "signal": "Crie uma automação para investigar a causa quando chegar uma falha de CI"
     },
     "customTitle": "Ainda não há automações personalizadas"
   },
   "field": {
-    "by": "De",
-    "by_ai": "IA",
-    "by_human": "você",
+    "by": "Por",
     "from": "Antes",
     "result": "Resultado",
     "result_failed": "Falhou",
@@ -172,10 +170,9 @@
     "sha": "Commit",
     "task": "Tarefa",
     "to": "Depois",
-    "type": "Tipo",
-    "role": "Função",
-    "runState": "Estado da execução",
-    "change": "Mudança"
+    "action": "Evento",
+    "requestTo": "Pedido para",
+    "askedTo": "Pergunta para"
   },
   "group": {
     "attention": "Requer atenção",
@@ -454,92 +451,98 @@
     "howToSend": "Comando de chamada"
   },
   "trigger": {
-    "contains": "Contém “{{text}}”",
-    "includeAutomated": "Inclui tarefas criadas por automações",
-    "kind": {
-      "accept": "aceite",
-      "answer": "resposta",
-      "question": "pergunta",
-      "report": "relatório",
-      "send_back": "devolução",
-      "instruction": "instrução"
-    },
-    "message": {
-      "ai": {
-        "accept": "Quando a IA aceita",
-        "answer": "Quando a IA responde",
-        "question": "Quando a IA pergunta",
-        "report": "Quando a IA informa",
-        "send_back": "Quando a IA devolve",
-        "instruction": "Quando a IA dá uma instrução"
-      },
-      "any": "Quando chega uma mensagem de {{who}}",
-      "human": {
-        "accept": "Quando você aceita",
-        "answer": "Quando você responde",
-        "question": "Quando você pergunta",
-        "report": "Quando você informa",
-        "send_back": "Quando você devolve",
-        "instruction": "Quando você dá uma instrução"
-      },
-      "many": "Quando chega {{kinds}} de {{who}}"
-    },
     "mine": "Somente tarefas que você pediu",
     "or": " ou ",
     "other": "Quando ocorre {{event}}",
     "schedule": "{{text}}",
     "signal": "Quando recebe uma chamada externa",
     "signalShort": "Chamada externa",
+    "signalHttp": "Externa (HTTP)",
+    "signalCli": "Externa (CLI)",
     "state": "Quando uma tarefa passa para {{to}}",
     "stateFromTo": "Quando uma tarefa passa de {{from}} para {{to}}",
     "usedAny": "tarefas que usaram alguma de {{skills}}",
     "usedOne": "tarefas que usaram {{skill}}",
+    "contains": "Contém “{{text}}”",
+    "includeAutomated": "Inclui o que as automações causam",
+    "by": "por {{who}}",
+    "to": "para {{who}}",
+    "narrowed": "{{text}} ({{notes}})",
+    "orWhen": "{{first}}, ou {{second}}",
+    "many": "Quando ocorre algo disto: {{items}}",
     "who": {
-      "ai": "IA",
-      "human": "você"
+      "user": "você",
+      "coordinator": "o coordenador",
+      "ai": "uma IA",
+      "owner": "a IA responsável",
+      "member": "a IA de um membro",
+      "automation": "uma automação",
+      "task": "a IA de outra tarefa"
     },
-    "withSkills": "{{text}} ({{skills}})",
-    "coordinatorInstruction": "Quando o coordenador dá uma instrução",
-    "run": "Quando {{who}} {{to}}",
-    "runWho": {
-      "ai": "uma execução de IA",
-      "owner": "a execução de IA do responsável",
-      "member": "a execução de IA de um membro"
+    "when": {
+      "request": {
+        "sent": "Quando se pede trabalho a uma IA"
+      },
+      "question": {
+        "asked": "Quando uma IA faz uma pergunta",
+        "answered": "Quando uma pergunta é respondida",
+        "closed": "Quando uma pergunta é encerrada sem resposta"
+      },
+      "report": {
+        "progress": "Quando uma IA informa o andamento",
+        "done": "Quando uma IA informa que concluiu",
+        "accepted": "Quando um resultado é aceito",
+        "sent_back": "Quando um resultado é devolvido"
+      },
+      "comment": {
+        "added": "Quando um comentário é adicionado"
+      },
+      "run": {
+        "started": "Quando uma execução de IA começa",
+        "succeeded": "Quando uma execução de IA termina com sucesso",
+        "failed": "Quando uma execução de IA falha",
+        "stopped": "Quando uma execução de IA é interrompida"
+      },
+      "task": {
+        "created": "Quando uma tarefa é criada",
+        "held": "Quando uma tarefa é adiada",
+        "unheld": "Quando o adiamento de uma tarefa é retirado",
+        "archived": "Quando uma tarefa é arquivada",
+        "restored": "Quando uma tarefa é restaurada"
+      }
     },
-    "runState": {
-      "running": "começa",
-      "succeeded": "termina com sucesso",
-      "failed": "falha",
-      "stopped": "é interrompida"
-    },
-    "role": {
-      "user": "Você",
-      "coordinator": "Coordenador",
-      "owner": "Responsável",
-      "member": "Membro"
-    },
-    "signalHttp": "Externa (HTTP)",
-    "signalCli": "Externa (CLI)",
-    "anyState": "Qualquer estado",
-    "change": {
-      "created": "criação",
-      "held": "adiamento",
-      "released": "fim do adiamento",
-      "archived": "arquivamento",
-      "restored": "restauração",
-      "question_closed": "pergunta encerrada sem resposta"
-    },
-    "changed": {
-      "created": "Quando uma tarefa é criada",
-      "held": "Quando uma tarefa é adiada",
-      "released": "Quando o adiamento de uma tarefa é retirado",
-      "archived": "Quando uma tarefa é arquivada",
-      "restored": "Quando uma tarefa é restaurada",
-      "question_closed": "Quando uma pergunta é encerrada sem resposta",
-      "many": "Quando ocorre uma destas mudanças em uma tarefa: {{changes}}"
-    },
-    "askedToUser": "Somente perguntas dirigidas a você e suas respostas",
-    "askedToTask": "Somente perguntas dirigidas à IA da tarefa pai e suas respostas"
+    "what": {
+      "request": {
+        "sent": "pedido"
+      },
+      "question": {
+        "asked": "pergunta",
+        "answered": "resposta a uma pergunta",
+        "closed": "pergunta encerrada sem resposta"
+      },
+      "report": {
+        "progress": "relatório de andamento",
+        "done": "relatório de conclusão",
+        "accepted": "resultado aceito",
+        "sent_back": "resultado devolvido"
+      },
+      "comment": {
+        "added": "comentário"
+      },
+      "run": {
+        "started": "execução iniciada",
+        "succeeded": "execução com sucesso",
+        "failed": "execução com falha",
+        "stopped": "execução interrompida"
+      },
+      "task": {
+        "created": "tarefa criada",
+        "held": "tarefa adiada",
+        "unheld": "fim do adiamento",
+        "archived": "tarefa arquivada",
+        "restored": "tarefa restaurada"
+      }
+    }
   },
   "try": {
     "badData": "Confira o formato JSON e os campos preenchidos.",
@@ -643,30 +646,35 @@
     },
     "trigger": {
       "schedule": "Agendamento",
-      "state": "Mudança de estado",
-      "message": "Instruções e perguntas",
+      "request": "Pedidos",
+      "question": "Perguntas e respostas",
+      "report": "Relatórios e decisões",
+      "comment": "Comentários",
       "run": "Atividade de IA",
-      "signal": "Chamada externa",
-      "changed": "Mudança na tarefa"
+      "task": "Mudanças na tarefa",
+      "signal": "Chamada externa"
     },
     "triggerHint": {
       "schedule": "Em um horário programado",
-      "state": "Quando uma tarefa muda de estado",
-      "message": "Ao receber uma instrução, devolução ou pergunta",
+      "request": "Quando você ou uma IA pede trabalho a uma IA",
+      "question": "Quando uma IA pergunta ou recebe resposta",
+      "report": "Ao informar andamento ou conclusão, aceitar ou devolver",
+      "comment": "Quando um comentário é adicionado a uma tarefa",
       "run": "Quando uma execução de IA começa ou termina",
-      "signal": "Por URL ou comando",
-      "changed": "Quando uma tarefa é criada, adiada, arquivada etc."
+      "task": "Quando uma tarefa é criada, muda de estado, é adiada, arquivada etc.",
+      "signal": "Por URL ou comando"
     },
     "from": "De",
     "to": "Para",
     "fromMenu": "Estado anterior",
     "toMenu": "Novo estado",
     "anyState": "Qualquer estado",
-    "by": "Remetente",
+    "by": "Pedido por",
     "whose": "Executado por",
     "scheduleView": "Visualização do agendamento",
     "actor": {
-      "human": "Você",
+      "user": "Você",
+      "coordinator": "Coordenador",
       "ai": "IA",
       "owner": "Responsável",
       "member": "Membro"

@@ -13,7 +13,7 @@ import { useNarrow, useViewStore } from "@/state/view-store";
 import { AUTOMATION_DOCS_ENTRY, AUTOMATION_DOCS_TUTORIAL, automationDocUrl, isJapaneseLocale } from "./docs";
 import { filterChoice, matchesAutomation, matchesResult, type AutomationFacts } from "./filters";
 import { clearAutomationFilters, showAutomationsTab } from "./open";
-import { actions, conditions, hooks, results, states, triggers, type AutomationsPlace } from "./place";
+import { actions, actors, conditions, hooks, results, states, triggers, type AutomationsPlace } from "./place";
 import type { Run } from "./shape";
 import { runWeight, taskStateText } from "./words";
 
@@ -156,21 +156,19 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
       value, name: taskStateText(t, value), count: countFor(key, value),
     }))]} />;
   let refinement: ReactNode = null;
-  if (place.trigger === "state") refinement = <div className="flex flex-none items-center gap-0.5">
+  if (place.trigger === "task") refinement = <div className="flex flex-none items-center gap-0.5">
     {stateMenu("from")}<span aria-hidden className="text-sm text-muted">→</span>{stateMenu("to")}
   </div>;
   if (place.trigger === "signal") refinement = <Seg label={t("list.col.hook")} value={place.hook ?? ""}
     items={[["", all], ...hooks.map(value => [value, `${value.toUpperCase()} ${countFor("hook", value)}`] as const)]}
     disabled={hooks.filter(value => value !== place.hook && !countFor("hook", value))}
     onChange={value => choose("hook", value || undefined)} />;
-  if (place.trigger === "message" || place.trigger === "run") {
-    const isMessage = place.trigger === "message";
-    const by = isMessage ? (["human", "ai"] as const) : (["owner", "member"] as const);
-    const actors = by.map(value => ({ value, count: countFor("by", value) }));
-    refinement = <Seg label={t(isMessage ? "filter.by" : "filter.whose")} value={place.by ?? ""}
+  if (place.trigger === "request" || place.trigger === "run") {
+    const choices = actors[place.trigger].map(value => ({ value, count: countFor("by", value) }));
+    refinement = <Seg label={t(place.trigger === "request" ? "filter.by" : "filter.whose")} value={place.by ?? ""}
       items={[["", `${all} ${countFor("by", undefined)}`],
-        ...actors.map(({ value, count }) => [value, `${t(`filter.actor.${value}`)} ${count}`] as const)]}
-      disabled={actors.filter(({ value, count }) => value !== place.by && !count).map(({ value }) => value)}
+        ...choices.map(({ value, count }) => [value, `${t(`filter.actor.${value}`)} ${count}`] as const)]}
+      disabled={choices.filter(({ value, count }) => value !== place.by && !count).map(({ value }) => value)}
       onChange={value => choose("by", value || undefined)} />;
   }
   const schedule = !isRuns && place.trigger === "schedule" && <Seg label={t("filter.scheduleView")}

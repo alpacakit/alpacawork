@@ -18,7 +18,7 @@ import { useAutomationChangeSummary, useMadeTaskLook, useRunDetail, useRunStop }
 import { noteOpenedRun } from "./open";
 import { presentRunDetail } from "./run-presentation";
 import type { Automation, Facts, Operation, Run, RunDetail } from "./shape";
-import { operationText, outcomeWord, reasonText, runLine, taskStateText, usd } from "./words";
+import { happeningText, operationText, outcomeWord, reasonText, runLine, taskStateText, usd, whoText } from "./words";
 
 /**
  * The tasks a run made, right after its line: each by its ID (pointed at, its card; pressed, opened over the screen)
@@ -228,10 +228,9 @@ export function fieldWords(t: ReturnType<typeof useTranslation<"automations">>["
   }
   const say = (key: string) => (t as unknown as (key: string, options?: object) => string)(key, { defaultValue: "" });
   const label = say(`field.${name}`) || name;
-  const words = name === "from" || name === "to" ? taskStateText(t, value) : name === "by" ? say(`field.by_${value}`) : name === "type" ? say(`trigger.kind.${value}`)
-    : name === "change" ? say(`trigger.change.${value}`)
-    : name === "scheduledAt" ? formatClock(value)
-    : name === "runState" ? say(`trigger.runState.${value}`) : name === "role" ? say(`trigger.role.${value}`) : "";
+  const words = name === "from" || name === "to" ? taskStateText(t, value) : name === "action" ? happeningText(t, kind, value)
+    : name === "by" || name === "requestTo" || name === "askedTo" ? whoText(t, value)
+    : name === "scheduledAt" ? formatClock(value) : "";
   return [label, words || value];
 }
 export const fieldsText = (t: ReturnType<typeof useTranslation<"automations">>["t"], kind: string, fields: readonly (readonly [string, string])[]) =>

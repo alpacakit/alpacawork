@@ -1,4 +1,4 @@
-import { automationEventKindSchema, automationEventSource, automationEvents, automationMessageRoles } from "@alpacawork/contract/automation-program";
+import { automationEventKindSchema } from "@alpacawork/contract/automation-program";
 import { stateWord } from "@/components/ui/tone";
 import { taskStateSchema } from "@alpacawork/contract/fields";
 import type { TFunction } from "i18next";
@@ -56,67 +56,74 @@ export function scheduleText(t: T, cron: string, timezone: string): string {
 
 const listOf = (value: unknown): string[] => typeof value === "string" ? [value] : Array.isArray(value) ? value.filter(item => typeof item === "string") : [];
 
-/**
- * When it runs, as one sentence, from the kind of event and how `config` narrows it (`hook`: it has a receiving point):
- * its schedule, a task's state changing, words arriving on a task, or a signal.
- */
-export function whenText(t: T, when: Facts["when"], timezone: string, compact = false): string {
-  const { where, textKey } = when;
-  const kind = automationEventKindSchema.safeParse(when.event);
-  if (!kind.success) return t("trigger.other", { event: when.event });
-  const format = automationEvents[kind.data].textFormat;
-  if (compact && automationEventSource(when.event) === "signal") return t("trigger.signalShort");
-  const join = t("trigger.or");
-  switch (format) {
-    case "schedule":
-      return say(t, textKey, { text: scheduleText(t, typeof where.cron === "string" ? where.cron : "", timezone) });
-    case "state": {
-      const to = listOf(where.to).map(state => taskStateText(t, state)).join(join);
-      const from = listOf(where.from).map(state => taskStateText(t, state)).join(join);
-      const text = from ? say(t, `${textKey}FromTo`, { from, to }) : say(t, textKey, { to });
-      const skills = listOf(where.skills);
-      return skills.length ? t("trigger.withSkills", { text, skills: skills.length === 1
-        ? t("trigger.usedOne", { skill: skills[0] }) : t("trigger.usedAny", { skills: skills.join(join) }) }) : text;
-    }
-    case "run": {
-      const to = listOf(where.to).map(value => say(t, `trigger.runState.${value}`)).join(join);
-      const role = listOf(where.role);
-      const who = say(t, `trigger.runWho.${role.length === 1 ? role[0] : "ai"}`);
-      return say(t, textKey, { who, to });
-    }
-    case "changed": {
-      const types = listOf(where.type);
-      return types.length === 1 ? say(t, `${textKey}.${types[0]}`)
-        : say(t, `${textKey}.many`, { changes: types.map(type => say(t, `trigger.change.${type}`)).join(join) });
-    }
-    case "message": {
-      const by = where.by === "ai" ? "ai" : "human";
-      const types = listOf(where.type);
-      // No role means every sender the contract allows for this side, not only the person: the person's own words
-      // ("you …") are right only when the configuration really names that one sender.
-      const roles = listOf(where.role);
-      const senders = roles.length ? roles : [...automationMessageRoles[by]];
-      const only = senders.length === 1 ? senders[0] : null;
-      if (types.length === 1 && (only === "user" || by === "ai" && !roles.length))
-        return say(t, `${textKey}.${by}.${types[0]}`);
-      if (types.length === 1 && only === "coordinator" && types[0] === "instruction")
-        return t("trigger.coordinatorInstruction");
-      const who = senders.map(role => say(t, `trigger.role.${role}`)).join(join);
-      return types.length ? say(t, `${textKey}.many`, { who, kinds: types.map(type => say(t, `trigger.kind.${type}`)).join(join) })
-        : say(t, `${textKey}.any`, { who });
-    }
-    default: return say(t, textKey);
-  }
+type Trigger = Facts["when"]["on"][number];
+
+/** Who acted or was addressed, inside a sentence: "you", "the owner's AI". */
+export const whoText = (t: T, who: string) => say(t, `trigger.who.${who}`);
+
+/** Whether an action is a state the task came to; a hold is laid over one. */
+const isBaseState = (event: string, action: string) => event === "task" && action !== "held" && taskStateSchema.safeParse(action).success;
+
+/** One kind of happening named on its own: "completion report", or the state a task came to. */
+export function happeningText(t: T, event: string, action: string): string {
+  return isBaseState(event, action) ? taskStateText(t, action) : say(t, `trigger.what.${event}.${action}`);
 }
 
-/** What narrows it further, a line under it: only tasks I asked for; only words that hold a text; how a signal comes. */
-export function whenNotes(t: T, when: Facts["when"]): string[] {
-  const where = when.where;
-  return [where.userRequestedOnly === true ? t("trigger.mine") : null,
-    where.askedTo === "user" ? t("trigger.askedToUser") : where.askedTo === "task" ? t("trigger.askedToTask") : null,
-    typeof where.contains === "string" ? t("trigger.contains", { text: where.contains }) : null,
-    where.includeAutomated === true ? t("trigger.includeAutomated") : null].filter(line => line !== null);
+/** Who or what one trigger is narrowed to: its actors, the AI addressed, the skills a task used. */
+function narrowing(t: T, where: Trigger["where"]): string[] {
+  const or = t("trigger.or");
+  const names = (value: unknown) => listOf(value).map(who => whoText(t, who)).join(or);
+  const actors = names(where.role ?? where.by), skills = listOf(where.skills);
+  const addressed = names(where.to ?? where.askedTo);
+  return [actors && t("trigger.by", { who: actors }), addressed && t("trigger.to", { who: addressed }),
+    skills.length === 1 ? t("trigger.usedOne", { skill: skills[0] }) : skills.length ? t("trigger.usedAny", { skills: skills.join(or) }) : ""].filter(Boolean);
 }
+
+/** What else must hold: only tasks I asked for; only words that hold a text; what automations cause as well. */
+const conditionsOf = (t: T, where: Trigger["where"]): string[] => [
+  where.userRequestedOnly === true ? t("trigger.mine") : "",
+  typeof where.contains === "string" ? t("trigger.contains", { text: where.contains }) : "",
+  where.includeAutomated === true ? t("trigger.includeAutomated") : ""].filter(Boolean);
+
+/** Two ways to start said as one sentence: "When a task is created, or when a comment is added". */
+function either(t: T, texts: string[]): string {
+  return texts.reduce((first, second) => t("trigger.orWhen", { first, second: second.replace(/^\p{Lu}(?=\p{Ll})/u, letter => letter.toLowerCase()) }));
+}
+
+function triggerText(t: T, { event, where }: Trigger, timezone: string): string {
+  if (event === "schedule") return t("trigger.schedule", { text: scheduleText(t, typeof where.cron === "string" ? where.cron : "", timezone) });
+  if (event === "signal") return t("trigger.signal");
+  if (!automationEventKindSchema.safeParse(event).success) return t("trigger.other", { event });
+  const actions = listOf(where.action), or = t("trigger.or");
+  const states = actions.filter(action => isBaseState(event, action));
+  const others = actions.filter(action => !states.includes(action));
+  const texts: string[] = [];
+  if (states.length) {
+    const words = (values: string[]) => values.map(state => taskStateText(t, state)).join(or);
+    const from = words(listOf(where.from)), to = words(states);
+    texts.push(from ? t("trigger.stateFromTo", { from, to }) : t("trigger.state", { to }));
+  }
+  if (others.length > 1) texts.push(t("trigger.many", { items: others.map(action => happeningText(t, event, action)).join(or) }));
+  // An event with one action may leave it out.
+  else if (others.length || !states.length) texts.push(say(t, `trigger.when.${event}.${others[0] ?? (event === "request" ? "sent" : "added")}`));
+  return either(t, texts);
+}
+
+/**
+ * When it runs, as one sentence, from what `config` starts on: a schedule, a signal, or what happens on tasks. What
+ * narrows one trigger stands with it; with several, so does what else must hold, since it holds for that one only.
+ */
+export function whenText(t: T, when: Facts["when"], timezone: string, compact = false): string {
+  if (compact && when.on[0]?.event === "signal") return t("trigger.signalShort");
+  return either(t, when.on.map(trigger => {
+    const text = triggerText(t, trigger, timezone);
+    const notes = [...narrowing(t, trigger.where), ...when.on.length > 1 ? conditionsOf(t, trigger.where) : []];
+    return notes.length ? t("trigger.narrowed", { text, notes: notes.join(t("join")) }) : text;
+  }));
+}
+
+/** What else must hold for its one trigger, a line under the sentence. */
+export const whenNotes = (t: T, when: Facts["when"]): string[] => when.on.length === 1 ? conditionsOf(t, when.on[0]!.where) : [];
 
 /** When the next run starts, in the screen's own time: "tomorrow 9:00". */
 export function nextText(t: T, next: string, now: Date, locale: string): string {

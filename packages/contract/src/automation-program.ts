@@ -2,8 +2,9 @@ import { scopedEditApprovalSchema } from './scoped-settings.js';
 import { z } from 'zod';
 import { automationIdSchema } from '@alpacawork/raw/automation';
 import { MAX_INSTRUCTION_BYTES, MAX_TITLE_LENGTH } from '@alpacawork/raw/values';
-import { TASK_BASE_STATES } from '@alpacawork/raw/task-enums';
-import { AUTOMATION_SIGNAL_DATA_BYTES, signalSenderSchema } from './automation.js';
+import { ANSWER_DECISIONS } from '@alpacawork/raw/reasons';
+import { TASK_BASE_STATES, type TaskBaseState } from '@alpacawork/raw/task-enums';
+import { AUTOMATION_SIGNAL_DATA_BYTES, automationAiRoleSchema, signalSenderSchema } from './automation.js';
 import { changeReasonInputSchema } from './change-reason.js';
 import { mayChangeTaskBaseState } from './task-policy.js';
 import { runUsageNameSchema } from './usage-name.js';
@@ -25,7 +26,7 @@ export const automationFolderFilePathSchema = z.string().min(1).max(1024).regex(
   'Use a relative text file path up to three segments deep',
 );
 
-export const AUTOMATION_SDK_CONTRACT_VERSION = 4;
+export const AUTOMATION_SDK_CONTRACT_VERSION = 5;
 export const AUTOMATION_DESTINATION_MAX_CHARS = 8192;
 
 const declarationTypeRegistry = z.registry<{ typeName: string }>();
@@ -74,6 +75,8 @@ const task = namedSchema('EventTask', z.strictObject({
   state: state.describe('Base state of the task when the event occurred, or its current base state if absent from history.'),
   userRequested: z.boolean().describe('Whether the task was requested directly by the user.'),
   origin: origin.nullable().describe('Automation that created the task, or null for non-automated tasks.'),
+  projectId: taskIdSchema.describe('ID of the project the task is in when the event is read (for example, P1).'),
+  parentId: taskIdSchema.nullable().describe('ID of the parent task when the event is read, or null when directly under the project.'),
 }).describe('Task metadata for the event (title is read at event-read time; state falls back to current state if absent from history).'), 'output');
 const waitingFor = namedSchema('WaitingFor', z.enum(['ai', 'answer', 'review']).nullable()
   .describe('Whose turn the task is waiting on, or null when finished, stopped, failed, held, idle, or needing human attention.'), 'output');
@@ -167,86 +170,169 @@ const eventBase = z.strictObject({
   at: date.describe('ISO 8601 UTC timestamp of the event.'),
   manual: z.boolean().describe('False for automatic live triggers; true for all other runs (previews, trials, and manual runs).'),
 });
+type EventRow = { by: readonly ProgramEventActor['kind'][]; filters?: readonly ('to' | 'askedTo' | 'role' | 'from' | 'skills')[] };
+const anyone = ['user', 'coordinator', 'ai', 'automation'] as const;
+const people = ['user', 'coordinator'] as const;
+const speakers = [...people, 'ai'] as const;
+const stateFilters = ['from', 'skills'] as const;
+/**
+ * Everything that can happen to a task: what (event), what became of it (action), who can cause it, and the filters
+ * that apply. The declared types, the save-time checks, the matching and the screen all read these rows.
+ */
+export const automationTaskEvents = {
+  request: { sent: { by: anyone, filters: ['to'] } },
+  question: {
+    asked: { by: ['ai'], filters: ['askedTo'] },
+    answered: { by: speakers, filters: ['askedTo'] },
+    closed: { by: anyone, filters: ['askedTo'] },
+  },
+  report: { progress: { by: ['ai'] }, done: { by: ['ai'] }, accepted: { by: people }, sent_back: { by: people } },
+  comment: { added: { by: anyone, filters: ['role'] } },
+  run: {
+    started: { by: ['ai'], filters: ['role'] },
+    succeeded: { by: ['ai'], filters: ['role'] },
+    failed: { by: ['ai'], filters: ['role'] },
+    stopped: { by: ['ai'], filters: ['role'] },
+  },
+  task: {
+    created: { by: anyone },
+    doing: { by: anyone, filters: stateFilters },
+    waiting: { by: speakers, filters: stateFilters },
+    done: { by: speakers, filters: stateFilters },
+    error: { by: ['ai'], filters: stateFilters },
+    stopped: { by: anyone, filters: stateFilters },
+    held: { by: people },
+    unheld: { by: speakers },
+    archived: { by: people },
+    restored: { by: people },
+  },
+} as const satisfies Record<string, Record<string, EventRow>>;
+export type TaskEventKind = keyof typeof automationTaskEvents;
+type EventAction<K extends TaskEventKind> = Extract<keyof (typeof automationTaskEvents)[K], string>;
+const eventRow = (kind: TaskEventKind, action: string) => (automationTaskEvents[kind] as Record<string, EventRow>)[action]!;
+const actionsOf = <K extends TaskEventKind>(kind: K) => Object.keys(automationTaskEvents[kind]) as [EventAction<K>, ...EventAction<K>[]];
+
+const aiRole = namedSchema('AiRole', automationAiRoleSchema
+  .describe('Role of an AI on its own task when the event happened: its owner, or a member the owner placed.'), 'output');
+const aiActor = z.strictObject({
+  kind: z.literal('ai').describe('An AI working on a task.'),
+  role: aiRole.describe('Role the AI had on its own task when the event happened.'),
+  taskId: taskIdSchema.describe('ID of the task the AI belongs to, which can differ from the task the event is about.'),
+}).describe('AI that caused an event.');
+const eventActor = namedSchema('EventActor', z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('user').describe('The user, on the screen or in a terminal.') }),
+  z.strictObject({ kind: z.literal('coordinator').describe('The coordinator AI, acting for the user.') }),
+  aiActor,
+  z.strictObject({
+    kind: z.literal('automation').describe('An automation.'),
+    automationId: automationIdSchema.describe('ID of the automation.'),
+  }),
+]).describe('Who caused an event.'), 'output');
+export type ProgramEventActor = z.infer<typeof eventActor>;
 const words = {
+  by: eventActor.describe('Who caused the event.'),
   task: task.describe('Task metadata for the event.'),
   title: z.string().describe('Log entry title, falling back to the task title when absent.'),
   description: bytes(AUTOMATION_MAX_BYTES).describe('Event description text, truncated to 65,536 UTF-8 bytes.'),
   descriptionTruncated: z.boolean().describe('Whether description was truncated at 65,536 UTF-8 bytes.'),
 };
-const taskFilter = {
-  includeAutomated: z.boolean().optional()
-    .describe('Include tasks created by automations and events caused by automations (defaults to false).'),
-};
-const states = oneOrMoreSchema(state);
-const stateWhere = z.strictObject({
-  from: states.optional().describe('Previous base state(s) to match (defaults to any base state).'),
-  to: states.describe('Target base state(s) to match; must allow at least one reachable transition.'),
-  userRequestedOnly: z.boolean().optional().describe('Match only tasks requested directly by the user (defaults to false).'),
-  skills: z.array(runUsageNameSchema).min(1).refine(values => new Set(values).size === values.length, 'Choose each skill once')
-    .optional().describe('Match only tasks that used at least one of these skill names (defaults to no skill filter).'),
-  ...taskFilter,
-}).refine(({ from, to, userRequestedOnly }) => (from === undefined ? TASK_BASE_STATES : [from].flat())
-  .some(before => [to].flat().some(after => mayChangeTaskBaseState(before, after, userRequestedOnly))),
-  { path: ['to'], error: 'Choose at least one state change the task can make' });
-export const automationMessages = { human: ['answer', 'send_back', 'accept', 'instruction'], ai: ['report', 'question', 'answer', 'instruction'] } as const;
-export const automationTaskChanges = ['created', 'held', 'released', 'archived', 'restored', 'question_closed'] as const;
-export const automationMessageRoles = { human: ['user', 'coordinator'], ai: ['owner', 'member'] } as const;
-const humanMessageType = namedSchema('HumanMessageType', z.enum(automationMessages.human)
-  .describe('Message kinds sent by a person or the coordinator.'), 'output');
-const aiMessageType = namedSchema('AiMessageType', z.enum(automationMessages.ai)
-  .describe('Message kinds sent by an AI agent.'), 'output');
-const taskChange = namedSchema('TaskChange', z.enum(automationTaskChanges)
-  .describe('Task changes other than a base state transition or a message.'), 'output');
-const humanMessageRole = namedSchema('HumanMessageRole', z.enum(automationMessageRoles.human)
-  .describe('Human-side sender roles for task messages.'), 'output');
-const aiRole = namedSchema('AiRole', z.enum(automationMessageRoles.ai)
-  .describe('AI placement roles on a task.'), 'output');
-const askedToFilter = z.enum(['user', 'task']).optional()
-  .describe('Match only questions, and answers to them, addressed to the user ("user") or to the owner AI of a parent task ("task") (defaults to no filter).');
-const messageWhere = z.discriminatedUnion('by', [
-  z.strictObject({
-    by: z.literal('human').describe('Match messages sent by a person or the coordinator.'),
-    type: oneOrMoreSchema(humanMessageType).optional().describe('Human message kind(s) to match (defaults to any human message kind).'),
-    role: oneOrMoreSchema(humanMessageRole).optional().describe('Human-side role(s) to match (defaults to user or coordinator).'),
-    contains: nonblank(500).optional()
-      .describe('Case-sensitive substring that must appear in the title or untruncated description (defaults to no text filter).'),
-    askedTo: askedToFilter,
-    ...taskFilter,
-  }),
-  z.strictObject({
-    by: z.literal('ai').describe('Match messages sent by an AI agent.'),
-    type: oneOrMoreSchema(aiMessageType).optional().describe('AI message kind(s) to match (defaults to any AI message kind).'),
-    role: oneOrMoreSchema(aiRole).optional().describe('AI placement role(s) to match (defaults to owner or member).'),
-    contains: nonblank(500).optional()
-      .describe('Case-sensitive substring that must appear in the title or untruncated description (defaults to no text filter).'),
-    askedTo: askedToFilter,
-    ...taskFilter,
-  }),
-]);
-export const automationRunStates = ['running', 'succeeded', 'failed', 'stopped'] as const;
-const runState = namedSchema('TaskRunState', z.enum(automationRunStates)
-  .describe('Lifecycle state reported by a run.state_changed event.'), 'output');
 const runFailureReason = namedSchema('RunFailureReason', z.enum(RUN_STATE_REASONS.failed)
   .describe('Failure cause recorded when a run fails.'), 'output');
 const run = namedSchema('TaskRun', z.strictObject({
   id: runIdSchema.describe('Run ID of the first attempt for the request (for example, R1).'),
-  role: aiRole.describe('Placement role of the run attempt (owner or member).'),
+  role: aiRole.describe('Role of the AI that ran (owner or member).'),
   agent: name.describe('Configured agent name used for the attempt.'),
   model: name.nullable().describe('Model name selected for the attempt, or null if not set.'),
   effort: name.nullable().describe('Effort level selected for the attempt, or null if not set.'),
-  reason: runFailureReason.nullable().describe('Failure reason when to is "failed", or null otherwise.'),
+  reason: runFailureReason.nullable().describe('Failure reason when action is "failed", or null otherwise.'),
   startedAt: date.nullable().describe('ISO 8601 UTC start time of the attempt, or null if it never started.'),
   endedAt: date.nullable().describe('ISO 8601 UTC end time of the attempt, or null while running or if unrecorded.'),
-}).describe('Details of the AI run attempt that produced a run.state_changed event (id is the first attempt ID for the request).'), 'output');
+}).describe('Details of the AI run attempt a run event is about (id is the first attempt ID for the request).'), 'output');
 
 function oneOrMoreSchema<const T extends z.ZodEnum>(item: T, error?: string) {
   return z.union([item, z.array(item).min(1).max(item.options.length)
     .refine(values => new Set(values).size === values.length, 'Choose each value once')], { error });
 }
-const anyOf = <T>(expected: T | readonly T[] | undefined, actual: T) => expected === undefined || [expected].flat().includes(actual);
-type MatchEvidence = { automated?: boolean; description?: string };
-const taskMatches = (where: { includeAutomated?: boolean }, event: { task: z.infer<typeof task> }, evidence?: MatchEvidence) =>
-  !!where.includeAutomated || !evidence?.automated && event.task.origin === null;
+const anyOf = <T>(expected: OneOrMore<T> | undefined, actual: T) => expected === undefined || list(expected).includes(actual);
+/** What the event itself leaves out: its description before the cut at 65,536 bytes. */
+type MatchEvidence = { description?: string };
+
+type EventFilters = {
+  action?: OneOrMore<string>; by?: OneOrMore<ProgramEventActor['kind']>;
+  to?: OneOrMore<AiRole>; askedTo?: OneOrMore<'user' | 'task'>; role?: OneOrMore<AiRole>;
+  from?: OneOrMore<TaskBaseState>; skills?: readonly string[];
+  userRequestedOnly?: boolean; includeAutomated?: boolean; contains?: string;
+};
+type OneOrMore<T> = T | readonly T[];
+type AiRole = z.infer<typeof aiRole>;
+type EventFacts = {
+  kind: string; action: string; by: ProgramEventActor; task: z.infer<typeof task>; title: string; description: string;
+  request?: { to: AiRole }; question?: { askedTo: { kind: 'user' | 'task' } }; change?: { from: TaskBaseState } | null;
+};
+const list = <T>(value: OneOrMore<T> | undefined): readonly T[] => value === undefined ? [] : [value].flat() as T[];
+const sharedFilters = {
+  userRequestedOnly: z.boolean().optional().describe('Match only tasks requested directly by the user (defaults to false).'),
+  includeAutomated: z.boolean().optional()
+    .describe('Also match events caused by automations and events on tasks created by automations (defaults to false).'),
+  contains: nonblank(500).optional()
+    .describe('Case-sensitive substring that must appear in the title or untruncated description (defaults to no text filter).'),
+};
+const roleFilter = oneOrMoreSchema(aiRole).optional()
+  .describe('Role(s) the AI had on its own task when the event happened; matches AIs only (defaults to no role filter).');
+const actionFilter = <K extends TaskEventKind>(kind: K) =>
+  oneOrMoreSchema(z.enum(actionsOf(kind)), `Use one or more of: ${actionsOf(kind).join(', ')}`);
+/** Filters of one event. The table decides which of them fit the chosen actions, so a filter that can never match is refused. */
+function taskWhere<const S extends z.ZodRawShape>(kind: TaskEventKind, shape: S) {
+  const actions = actionsOf(kind);
+  const senders = anyone.filter(actor => actions.some(action => eventRow(kind, action).by.includes(actor)));
+  const fields = {
+    by: oneOrMoreSchema(z.enum(senders as ['ai', ...typeof senders]), `Use one or more of: ${senders.join(', ')}`).optional()
+      .describe('Who caused the event (defaults to anyone but an automation, or to anyone with includeAutomated).'),
+    ...sharedFilters,
+  };
+  const names = [...Object.keys(shape), ...Object.keys(fields)];
+  return z.strictObject({ ...shape, ...fields }, {
+    error: issue => issue.code === 'unrecognized_keys' ? `Use only these filters for "${kind}": ${names.join(', ')}`
+      : issue.input === undefined ? `Choose where.action: ${actions.join(', ')}` : undefined,
+  }).superRefine((value, context) => {
+    const where = value as EventFilters;
+    const chosen = where.action === undefined ? actions : list(where.action) as typeof actions;
+    const refuse = (path: string, message: string) => context.addIssue({ code: 'custom', path: [path], message });
+    for (const filter of ['to', 'askedTo', 'role', 'from', 'skills'] as const) {
+      const unfit = where[filter] === undefined ? [] : chosen.filter(action => !eventRow(kind, action).filters?.includes(filter));
+      if (!unfit.length) continue;
+      const usable = Object.keys(shape).filter(name => name === 'action' || chosen.every(action =>
+        eventRow(kind, action).filters?.includes(name as typeof filter)));
+      refuse(filter, `"${filter}" does not apply to ${unfit.join(', ')}. Filters for this choice: ${[...usable, ...Object.keys(fields)].join(', ')}`);
+    }
+    const by = list(where.by);
+    if (where.role !== undefined && by.some(actor => actor !== 'ai')) refuse('role', '"role" matches AIs only. Write by: "ai", or leave out by');
+    if (by.includes('automation') && !where.includeAutomated) refuse('by', 'by: "automation" needs includeAutomated: true');
+    const possible = new Set(chosen.flatMap(action => eventRow(kind, action).by));
+    const idle = by.length ? chosen.filter(action => !by.some(actor => eventRow(kind, action).by.includes(actor))) : [];
+    if (by.some(actor => !possible.has(actor)) || idle.length)
+      refuse('by', `Nothing would match. Who can cause it: ${chosen.map(action => `${action} (${eventRow(kind, action).by.join(', ')})`).join(', ')}`);
+    if (where.from !== undefined && chosen.every(action => eventRow(kind, action).filters?.includes('from'))) {
+      const before = (action: string) => TASK_BASE_STATES.filter(state =>
+        (TASK_BASE_STATES as readonly string[]).includes(action) && mayChangeTaskBaseState(state, action as TaskBaseState, where.userRequestedOnly));
+      const from = list(where.from), reachable = new Set(chosen.flatMap(before));
+      if (from.some(state => !reachable.has(state)) || chosen.some(action => !before(action).some(state => from.includes(state))))
+        refuse('from', `A task cannot make this change. Possible "from": ${chosen.map(action => `${action} (${before(action).join(', ')})`).join(', ')}`);
+    }
+  });
+}
+
+function taskEventMatches(where: EventFilters | undefined, event: EventFacts, evidence?: MatchEvidence): boolean {
+  const { action, by, to, askedTo, role, from, userRequestedOnly, includeAutomated, contains } = where ?? {};
+  return (includeAutomated || event.by.kind !== 'automation' && event.task.origin === null)
+    && anyOf(action, event.action) && anyOf(by, event.by.kind)
+    && (role === undefined || event.by.kind === 'ai' && anyOf(role, event.by.role))
+    && (to === undefined || !!event.request && anyOf(to, event.request.to))
+    && (askedTo === undefined || !!event.question && anyOf(askedTo, event.question.askedTo.kind))
+    && (from === undefined || !!event.change && anyOf(from, event.change.from))
+    && (!userRequestedOnly || event.task.userRequested)
+    && (contains === undefined || event.title.includes(contains) || (evidence?.description ?? event.description).includes(contains));
+}
 
 type EventDisplay = { title: string | null; fields: [string, string][] };
 export const automationSignalTitleKeys = ['text', 'message', 'title', 'summary', 'name'] as const;
@@ -261,31 +347,72 @@ export function automationSignalDataDisplay(data: unknown): EventDisplay {
   return automationSignalDisplay(Object.entries(object).map(([name, value]) => typeof value === 'string'
     ? [name, value, 'text'] : [name, JSON.stringify(value), 'json']));
 }
-const taskDisplay = (event: { task: { id: string; title?: string }; title: string }, fields: EventDisplay['fields']): EventDisplay =>
-  ({ title: `${event.task.id} ${event.title || event.task.title || ""}`, fields: [['task', event.task.id], ...fields] });
-const taskExample = {
-  task: { id: 'T1', title: '', state: 'waiting', userRequested: true, origin: null },
-  title: '', description: '', descriptionTruncated: false,
-};
-
-function eventDefinition<const K extends string, const Source extends string, W extends z.ZodType,
-  E extends z.core.$ZodTypeDiscriminable>(kind: K, where: W, event: E,
-  definition: {
-    textKey: string; textFormat?: 'schedule' | 'state' | 'message' | 'changed' | 'run';
-    source: Source; coalesce?: boolean; candidates: 'next' | 'task' | 'retained';
-    taskRecord?: { event: 'state_changed' | 'message_received' | 'task_changed' | 'run_state_changed'; fields: readonly string[] };
-    onDescription?: string;
-    whereDescription?: string;
-    matches: (where: z.output<W>, event: z.output<E>, evidence?: MatchEvidence) => boolean;
-    example: (at: string) => object;
-    written?: (at: string, input: unknown) => object;
-    manual?: (at: string) => z.output<E>;
-    display: (event: z.output<E>) => EventDisplay;
-  }) {
-  const onEvent = definition.onDescription ? z.literal(kind).describe(definition.onDescription) : z.literal(kind);
-  const onWhere = definition.whereDescription ? where.describe(definition.whereDescription) : where;
-  return { ...definition, kind, on: z.strictObject({ event: onEvent, where: onWhere }), where, event };
+/** One sample event of a trigger, for writing a test event by hand. */
+function taskExample(kind: TaskEventKind, where: EventFilters | undefined) {
+  const action = list(where?.action)[0] ?? actionsOf(kind)[0]!;
+  const actor = where?.role !== undefined ? 'ai' : list(where?.by).find(actor => eventRow(kind, action).by.includes(actor)) ?? eventRow(kind, action).by[0]!;
+  return {
+    action,
+    by: actor === 'ai' ? { kind: actor, role: list(where?.role)[0] ?? 'owner', taskId: 'T1' }
+      : actor === 'automation' ? { kind: actor, automationId: 'A1' } : { kind: actor },
+    task: { id: 'T1', title: '', state: 'waiting', userRequested: true, origin: null, projectId: 'P1', parentId: null },
+    title: '', description: '', descriptionTruncated: false,
+  };
 }
+
+type EventDefinition<W extends z.ZodType, E extends z.core.$ZodTypeDiscriminable> = {
+  source: 'schedule' | 'task_event' | 'signal'; coalesce?: boolean; candidates: 'next' | 'task' | 'retained';
+  onDescription: string;
+  whereDescription: string;
+  matches: (where: z.output<W>, event: z.output<E>, evidence?: MatchEvidence) => boolean;
+  example: (at: string, where?: z.output<W>) => object;
+  written?: (at: string, input: unknown) => object;
+  manual?: (at: string) => z.output<E>;
+  display: (event: z.output<E>) => EventDisplay;
+};
+function eventDefinition<const K extends string, W extends z.ZodType, E extends z.core.$ZodTypeDiscriminable,
+  const D extends EventDefinition<W, E>>(kind: K, where: W, event: E, definition: D & EventDefinition<W, E>) {
+  return { ...definition as EventDefinition<W, E> & Pick<D, 'source'>, kind, where, event,
+    on: z.strictObject({ event: z.literal(kind).describe(definition.onDescription), where: where.describe(definition.whereDescription) }) };
+}
+/** The parts every event about a task shares; `fields` are its own. */
+const taskEventObject = <const K extends TaskEventKind, const A extends EventAction<K>, F extends z.ZodRawShape>(
+  kind: K, actions: readonly A[], description: string, fields: F) => eventBase.extend({
+    ref: text(256).describe('Task log entry ID that recorded the event.'),
+    at: date.describe('ISO 8601 UTC timestamp when the event was recorded.'),
+    kind: z.literal(kind).describe('What the event is about (the event name in config.on).'),
+    action: z.enum(actions as [A, ...A[]]).describe('What happened.'),
+    ...words, ...fields,
+  }).describe(description);
+const taskEvent = <const K extends TaskEventKind, W extends z.ZodType, E extends z.core.$ZodTypeDiscriminable>(
+  kind: K, where: W, event: E, onDescription: string, details: (event: z.output<E>) => EventDisplay['fields'] = () => []) =>
+  eventDefinition(kind, where, event, {
+    source: 'task_event', candidates: 'task', onDescription, whereDescription: `Filters for "${kind}" events.`,
+    matches: (where, event, evidence) => taskEventMatches(where as EventFilters | undefined, event as EventFacts, evidence),
+    example: (_at, where) => ({ ...taskExample(kind, where as EventFilters | undefined), ...eventExamples[kind](where as EventFilters | undefined) }),
+    display: event => {
+      const { task, title, action, by } = event as EventFacts;
+      return { title: `${task.id} ${title || task.title}`, fields: [['task', task.id], ['action', action],
+        ['by', by.kind === 'ai' ? by.role : by.kind], ...details(event)] };
+    },
+  });
+const eventExamples: Record<TaskEventKind, (where: EventFilters | undefined) => object> = {
+  request: where => ({ request: { to: list(where?.to)[0] ?? 'owner' } }),
+  question: where => ({ question: { id: 'L1', title: '', askedTo: list(where?.askedTo)[0] === 'task' ? { kind: 'task', taskId: 'T2' } : { kind: 'user' },
+    state: ({ asked: 'open', answered: 'answered' } as Record<string, string>)[list(where?.action)[0] ?? 'asked'] ?? 'withdrawn', decision: null, items: [] } }),
+  report: () => ({}),
+  comment: () => ({}),
+  run: where => {
+    const action = list(where?.action)[0] ?? 'started';
+    return { run: { id: 'R1', role: list(where?.role)[0] ?? 'owner', agent: 'claude', model: 'haiku', effort: 'low',
+      reason: action === 'failed' ? 'exit' : null, startedAt: null, endedAt: null } };
+  },
+  task: where => {
+    const action = list(where?.action)[0] ?? 'created';
+    const from = list(where?.from)[0] ?? TASK_BASE_STATES.find(state => mayChangeTaskBaseState(state, action as TaskBaseState, where?.userRequestedOnly));
+    return { change: (TASK_BASE_STATES as readonly string[]).includes(action) ? { from, to: action } : null };
+  },
+};
 
 const signalSender = namedSchema('SignalSender', signalSenderSchema, 'output');
 const signalItemShape = {
@@ -313,29 +440,100 @@ const signalEventSchema = <Item extends z.ZodType>(item: Item) => eventBase.exte
   items: z.array(item).max(20).describe('Up to the 20 newest signal deliveries in this batch, ordered newest first.'),
 }).describe('Occurs when one or more external signals arrive via CLI or webhook (pending signals coalesce into one batch).');
 
+const askedTo = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('user').describe('The user must answer.') }),
+  z.strictObject({
+    kind: z.literal('task').describe('The owner AI of another task must answer.'),
+    taskId: taskIdSchema.describe('ID of the task whose owner must answer.'),
+  }),
+]).describe('Who must answer a question.');
 const eventQuestion = namedSchema('EventQuestion', z.strictObject({
   id: z.string().describe('Question ID, the same on every event about the question.'),
   title: z.string().describe('Question title.'),
-  askedTo: taskIdSchema.nullable().describe('ID of the task whose owner AI must answer, or null when the user must answer.'),
+  askedTo: askedTo.describe('Who must answer.'),
   state: z.enum(['open', 'answered', 'withdrawn', 'expired']).describe('State of the question once this event was recorded.'),
+  decision: z.enum(ANSWER_DECISIONS).nullable()
+    .describe('Verdict on the result when the answer to a question asking to accept a result recorded one, or null otherwise (read items[].answer then).'),
   items: z.array(namedSchema('EventQuestionItem', questionItem.extend({
     answer: questionAnswer.nullable().describe('How this item was answered, or null unless state is "answered".'),
   }).describe('One item of the question and its answer.'), 'output')).describe('Question items in the order asked.'),
 }).describe('Question an event is about.'), 'output');
-const eventQuestionField = eventQuestion.optional();
-
-const taskMessageCommon = eventBase.extend({
-  ref: text(256).describe('Task log entry ID that recorded the message.'),
-  at: date.describe('ISO 8601 UTC timestamp when the message was recorded.'),
-  kind: z.literal('task.message').describe('Trigger event kind identifier.'),
-  ...words,
-  task: task.describe('Task metadata for the message event.'),
-  description: bytes(AUTOMATION_MAX_BYTES)
-    .describe('Message body (answer, request, question with options, or report), truncated to 65,536 UTF-8 bytes.'),
-  question: eventQuestionField.describe('Question asked or answered; present when type is "question" or "answer".'),
-});
+const stateActions = ['doing', 'waiting', 'done', 'error', 'stopped'] as const;
+const otherTaskActions = ['created', 'held', 'unheld', 'archived', 'restored'] as const;
 
 export const automationEvents = {
+  request: taskEvent(
+    'request',
+    taskWhere('request', {
+      action: actionFilter('request').optional().describe('Always "sent"; may be left out.'),
+      to: oneOrMoreSchema(aiRole).optional().describe('Role(s) of the AI the request goes to (defaults to any role).'),
+    }).optional(),
+    taskEventObject('request', actionsOf('request'),
+      'Occurs when an AI is asked to work (continuations alpacawork starts by itself, and sending a result back for review, do not fire this event).', {
+        description: bytes(AUTOMATION_MAX_BYTES).describe('Text of the request, truncated to 65,536 UTF-8 bytes.'),
+        request: z.strictObject({ to: aiRole.describe('Role the receiving AI had when the request was sent.') }).describe('Where the request goes.'),
+      }),
+    'Run when an AI is asked to work.', event => [['requestTo', event.request.to]],
+  ),
+  question: taskEvent(
+    'question',
+    taskWhere('question', {
+      action: actionFilter('question').describe('What happened to the question: asked, answered, or closed without an answer.'),
+      askedTo: oneOrMoreSchema(z.enum(['user', 'task'])).optional()
+        .describe('Who must answer: the user ("user") or the owner AI of another task ("task") (defaults to either).'),
+    }),
+    taskEventObject('question', actionsOf('question'), 'Occurs when an AI asks a question, and when it is answered or closed without an answer.', {
+      by: eventActor.describe('Who asked, answered or closed the question.'),
+      description: bytes(AUTOMATION_MAX_BYTES).describe('The question with its choices, or the text of the answer, truncated to 65,536 UTF-8 bytes.'),
+      question: eventQuestion.describe('The question.'),
+    }),
+    'Run when an AI asks a question, or its question is answered or closed.', event => [['askedTo', event.question.askedTo.kind]],
+  ),
+  report: taskEvent(
+    'report',
+    taskWhere('report', { action: actionFilter('report').describe('Progress report, completion report, or the verdict on a result: accepted or sent back.') }),
+    taskEventObject('report', actionsOf('report'), 'Occurs when an owner AI reports progress or completion, and when the reported result is accepted or sent back.', {}),
+    'Run when an AI reports, or its result is accepted or sent back.',
+  ),
+  comment: taskEvent(
+    'comment',
+    taskWhere('comment', { action: actionFilter('comment').optional().describe('Always "added"; may be left out.'), role: roleFilter }).optional(),
+    taskEventObject('comment', actionsOf('comment'), 'Occurs when a comment is added to a task.', {}),
+    'Run when a comment is added to a task.',
+  ),
+  run: taskEvent(
+    'run',
+    taskWhere('run', { action: actionFilter('run').describe('How the AI run changed.'), role: roleFilter }),
+    taskEventObject('run', actionsOf('run'),
+      'Occurs when an AI run on a task first starts (not on a fallback retry) or ends (needs_review does not fire this event).', {
+        ref: text(256).describe('Run event ID in "<runId>.<state>" form (for example, R1.failed).'),
+        by: aiActor.describe('AI that ran, also when someone else stopped the run.'),
+        title: z.string().describe('Instruction title (or first line of the request body up to 120 characters) when started, or the first line of the final reply (up to 120 characters, empty if absent) when ended.'),
+        description: bytes(AUTOMATION_MAX_BYTES)
+          .describe('Request body when started, or the final reply text when ended (empty if unavailable), truncated to 65,536 UTF-8 bytes.'),
+        run: run.describe('Details of the run attempt.'),
+      }),
+    'Run when an AI run starts or ends.', event => [['run', event.run.id]],
+  ),
+  task: taskEvent(
+    'task',
+    taskWhere('task', {
+      action: actionFilter('task').describe('What the task became.'),
+      from: oneOrMoreSchema(state).optional().describe('Base state(s) before the change (defaults to any; only for doing, waiting, done, error and stopped).'),
+      skills: z.array(runUsageNameSchema).min(1).refine(values => new Set(values).size === values.length, 'Choose each skill once').optional()
+        .describe('Match only tasks that used at least one of these skill names (defaults to no skill filter; only for doing, waiting, done, error and stopped).'),
+    }),
+    z.discriminatedUnion('action', [
+      taskEventObject('task', stateActions, 'A change of the base state.', {
+        change: z.strictObject({ from: state.describe('Base state before.'), to: state.describe('Base state after.') }).describe('The change of the base state.'),
+      }),
+      taskEventObject('task', otherTaskActions, 'A change that keeps the base state.', {
+        change: z.null().describe('Always null: the base state did not change.'),
+      }),
+    ]).describe('Occurs when a task is created, changes its base state, is put on hold or taken off it, or is archived or restored.'),
+    'Run when a task is created, changes state, is held, archived or restored.',
+    event => event.change ? [['from', event.change.from], ['to', event.change.to]] : [],
+  ),
   schedule: eventDefinition(
     'schedule',
     z.strictObject({
@@ -348,7 +546,7 @@ export const automationEvents = {
       scheduledAt: date.describe('ISO 8601 UTC timestamp for which this run was scheduled.'),
     }).describe('Occurs when a scheduled cron time is reached.'),
     {
-      textKey: 'trigger.schedule', textFormat: 'schedule', source: 'schedule', candidates: 'next',
+      source: 'schedule', candidates: 'next',
       onDescription: 'Run on a recurring cron schedule.',
       whereDescription: 'Schedule expression settings.',
       matches: () => true, example: at => ({ scheduledAt: at }),
@@ -356,164 +554,76 @@ export const automationEvents = {
       display: event => ({ title: null, fields: [['scheduledAt', event.scheduledAt]] }),
     },
   ),
-  'task.state_changed': eventDefinition(
-    'task.state_changed',
-    stateWhere,
-    eventBase.extend({
-      ref: text(256).describe('Task log entry ID that recorded the state change.'),
-      at: date.describe('ISO 8601 UTC timestamp when the state change was recorded.'),
-      kind: z.literal('task.state_changed').describe('Trigger event kind identifier.'),
-      ...words,
-      task: task.describe('Task metadata for the state-change event.'),
-      description: bytes(AUTOMATION_MAX_BYTES).describe('Log entry description text, truncated to 65,536 UTF-8 bytes.'),
-      from: state.describe('Base state before the transition.'),
-      to: state.describe('Base state after the transition.'),
-    }).describe('Occurs when a task changes its base workflow state (hold changes do not fire this event).'),
-    {
-      textKey: 'trigger.state', textFormat: 'state', source: 'task_event', candidates: 'task',
-      taskRecord: { event: 'state_changed', fields: ['from', 'to'] },
-      onDescription: 'Run when a task changes its base workflow state.',
-      whereDescription: 'Filters for task state transitions.',
-      matches: (where, event, evidence) => taskMatches(where, event, evidence) && anyOf(where.from, event.from) && anyOf(where.to, event.to)
-        && (!where.userRequestedOnly || event.task.userRequested),
-      example: () => ({ ...taskExample, from: 'doing', to: 'waiting' }),
-      display: event => taskDisplay(event, [['from', event.from], ['to', event.to]]),
-    },
-  ),
-  'task.message': eventDefinition(
-    'task.message',
-    messageWhere,
-    z.discriminatedUnion('by', [
-      taskMessageCommon.extend({
-        by: z.literal('human').describe('Indicates the message was sent by a person or the coordinator.'),
-        type: humanMessageType.describe('Human message kind (answer, send_back, accept, or instruction).'),
-        role: humanMessageRole.describe('Human-side sender role (user or coordinator).'),
-      }),
-      taskMessageCommon.extend({
-        by: z.literal('ai').describe('Indicates the message was sent by an AI agent.'),
-        type: aiMessageType.describe('AI message kind (report, question, answer, or instruction).'),
-        role: aiRole.describe('AI placement role (owner or member).'),
-      }),
-    ]).describe('Occurs when a person, coordinator, or AI sends a message on a task (ordinary comments do not fire this event).'),
-    {
-      textKey: 'trigger.message', textFormat: 'message', source: 'task_event', candidates: 'task',
-      taskRecord: { event: 'message_received', fields: ['by', 'type', 'role', 'question'] },
-      onDescription: 'Run when a person or AI sends a message on a task.',
-      whereDescription: 'Filters for task messages, narrowed by sender.',
-      matches: (where, event, evidence) => taskMatches(where, event, evidence) && where.by === event.by && anyOf<string>(where.type, event.type)
-        && anyOf<string>(where.role, event.role)
-        && (!where.askedTo || !!event.question && where.askedTo === (event.question.askedTo === null ? 'user' : 'task'))
-        && (!where.contains || event.title.includes(where.contains) || (evidence?.description ?? event.description).includes(where.contains)),
-      example: () => ({ ...taskExample, by: 'human', type: 'instruction', role: 'user' }),
-      display: event => taskDisplay(event, [['by', event.by], ['type', event.type]]),
-    },
-  ),
-  'task.changed': eventDefinition(
-    'task.changed',
-    z.strictObject({
-      type: oneOrMoreSchema(taskChange).describe('Change(s) to match.'),
-      ...taskFilter,
-    }),
-    eventBase.extend({
-      ref: text(256).describe('Task log entry ID that recorded the change.'),
-      at: date.describe('ISO 8601 UTC timestamp when the change was recorded.'),
-      kind: z.literal('task.changed').describe('Trigger event kind identifier.'),
-      ...words,
-      task: task.describe('Task metadata for the change event.'),
-      type: taskChange.describe('Change that occurred.'),
-      question: eventQuestionField.describe('Question that closed; present when type is "question_closed".'),
-    }).describe('Occurs when a task is created, held, released, archived or restored, or its question closes without an answer.'),
-    {
-      textKey: 'trigger.changed', textFormat: 'changed', source: 'task_event', candidates: 'task',
-      taskRecord: { event: 'task_changed', fields: ['type', 'question'] },
-      onDescription: 'Run when a task changes in a way that is neither a base state transition nor a message.',
-      whereDescription: 'Filters for task changes.',
-      matches: (where, event, evidence) => taskMatches(where, event, evidence) && anyOf(where.type, event.type),
-      example: () => ({ ...taskExample, type: 'archived' }),
-      display: event => taskDisplay(event, [['change', event.type]]),
-    },
-  ),
-  'run.state_changed': eventDefinition(
-    'run.state_changed',
-    z.strictObject({
-      to: oneOrMoreSchema(runState).describe('Target run state(s) to match.'),
-      role: oneOrMoreSchema(aiRole).optional().describe('AI placement role(s) to match (defaults to owner or member).'),
-      includeAutomated: z.boolean().optional().describe('Include runs on tasks created by automations (defaults to false).'),
-    }),
-    eventBase.extend({
-      ref: text(256).describe('Run event ID in "<runId>.<to>" form (for example, R1.failed).'),
-      at: date.describe('ISO 8601 UTC timestamp when the run state changed.'),
-      kind: z.literal('run.state_changed').describe('Trigger event kind identifier.'),
-      ...words,
-      task: task.describe('Task metadata for the run state-change event.'),
-      title: z.string().describe('Instruction title (or first line of the request body up to 120 characters) when running, or the first line of the final reply (up to 120 characters, empty if absent) when ended.'),
-      description: bytes(AUTOMATION_MAX_BYTES)
-        .describe('Request body when running, or the final reply text when ended (empty if unavailable), truncated to 65,536 UTF-8 bytes.'),
-      to: runState.describe('New run state that triggered this event.'),
-      run: run.describe('Details of the run attempt.'),
-    }).describe('Occurs when an AI run on a task initially starts running (not fallback retries) or ends in succeeded, unsuperseded failed, or stopped (needs_review does not fire this event).'),
-    {
-      textKey: 'trigger.run', textFormat: 'run', source: 'task_event', candidates: 'task',
-      taskRecord: { event: 'run_state_changed', fields: ['to', 'run'] },
-      onDescription: 'Run when an AI run starts or ends.',
-      whereDescription: 'Filters for AI run state transitions.',
-      matches: (where, event, evidence) => taskMatches(where, event, evidence)
-        && anyOf(where.to, event.to) && anyOf(where.role, event.run.role),
-      example: () => ({ ...taskExample, to: 'failed', run: { id: 'R1', role: 'owner', agent: 'claude',
-        model: 'haiku', effort: 'low', reason: 'exit', startedAt: null, endedAt: null } }),
-      display: event => taskDisplay(event, [['run', event.run.id], ['runState', event.to], ['role', event.run.role]]),
-    },
-  ),
   signal: eventDefinition(
     'signal',
     z.undefined().optional(),
     signalEventSchema(signalItem),
     {
-      textKey: 'trigger.signal', source: 'signal', coalesce: true, candidates: 'retained',
+      source: 'signal', coalesce: true, candidates: 'retained',
       onDescription: 'Run when an external signal arrives via CLI or webhook.',
       whereDescription: 'Omit for signal triggers; signal accepts no filter.',
       matches: () => true, example: () => ({}),
-      written: (at, data) => ({ count: 1, firstAt: at, lastAt: at, items: [{ at, by: { kind: 'human' }, key: null, data }] }),
+      written: (at, data) => ({ count: 1, firstAt: at, lastAt: at, items: [{ at, by: { kind: 'user' }, key: null, data }] }),
       display: event => automationSignalDataDisplay(event.items[0]?.data),
     },
   ),
 } as const;
 
-export function automationEventSchemas<const Row extends { on: z.ZodObject; event: z.core.$ZodTypeDiscriminable }>(
-  rows: readonly [Row, ...Row[]],
-) {
-  return {
-    on: z.discriminatedUnion('event', rows.map(row => row.on) as [Row['on'], ...Row['on'][]]),
-    event: z.discriminatedUnion('kind', rows.map(row => row.event) as [Row['event'], ...Row['event'][]]),
-  };
-}
-type AutomationEventRow = (typeof automationEvents)[keyof typeof automationEvents];
-const eventSchemas = automationEventSchemas(Object.values(automationEvents) as [AutomationEventRow, ...AutomationEventRow[]]);
-const inputEventRows = Object.entries(automationEvents).map(([kind, row]) => kind === 'signal'
-  ? { ...row, event: signalEventSchema(signalItemInput) }
-  : row);
-const inputEventSchemas = automationEventSchemas(inputEventRows as unknown as [AutomationEventRow, ...AutomationEventRow[]]);
-export const automationOnSchema = namedSchema('AutomationTrigger',
-  eventSchemas.on.describe('Trigger event and filter configuration in config.on.'), 'input');
-export const automationEventSchema = eventSchemas.event.describe('Trigger event delivered to an automation.');
+const eventRows = Object.values(automationEvents);
+const taskEventRows = eventRows.filter(row => row.source === 'task_event') as (typeof automationEvents)[TaskEventKind][];
+const eventUnion = <const R extends { event: z.core.$ZodTypeDiscriminable }>(rows: readonly R[]) =>
+  z.discriminatedUnion('kind', rows.map(row => row.event) as [R['event'], ...R['event'][]]);
+/** Names the two parts when they were written as one word, such as "report.done". */
+const wrongEvent = (names: readonly string[], note = '') => (issue: { input?: unknown }) => {
+  const input = issue.input && typeof issue.input === 'object' ? (issue.input as { event?: unknown }).event : undefined;
+  const [kind, action] = typeof input === 'string' ? input.split('.', 2) as [string, string?] : [''];
+  if (Object.hasOwn(automationTaskEvents, kind) && action && eventRow(kind as TaskEventKind, action))
+    return `Write the event and its action separately: { event: '${kind}', where: { action: '${action}' } }`;
+  return `${note}Use one of: ${names.join(', ')}`;
+};
+const triggerUnion = <const R extends { kind: string; on: z.ZodObject }>(rows: readonly R[], note?: string) =>
+  z.discriminatedUnion('event', rows.map(row => row.on) as [R['on'], ...R['on'][]], { error: wrongEvent(rows.map(row => row.kind), note) });
+const trigger = triggerUnion(eventRows).describe('One event and the filters that narrow it.');
+const taskTrigger = triggerUnion(taskEventRows, 'A list takes task events only. ').describe('One task event and the filters that narrow it.');
+export const automationOnSchema = namedSchema('AutomationTrigger', z.union([
+  trigger,
+  z.array(taskTrigger).min(1).describe('Several task events: any of them starts a run. One record starts at most one run, for the first event listed that matches.'),
+]).describe('What starts the automation: one event, or a list of task events.'), 'input');
+export const automationEventSchema = eventUnion(eventRows).describe('Trigger event delivered to an automation.');
 export const automationEventInputSchema = z.preprocess(
   value => value && typeof value === 'object' && !Array.isArray(value) ? { ...value, manual: true } : value,
-  inputEventSchemas.event.describe('Hand-supplied trigger event input.'),
+  eventUnion([...taskEventRows, automationEvents.schedule, { event: signalEventSchema(signalItemInput) }]).describe('Hand-supplied trigger event input.'),
 );
 export type ProgramAutomationEvent = z.infer<typeof automationEventSchema>;
 export type ProgramAutomationOn = z.infer<typeof automationOnSchema>;
+export type ProgramTrigger = z.infer<typeof trigger>;
 export const automationEventKindSchema = z.enum(Object.keys(automationEvents) as (keyof typeof automationEvents)[]).describe('Trigger event kind identifier.');
 export type AutomationEventKind = z.infer<typeof automationEventKindSchema>;
-export function automationEventSource(kind: unknown) {
-  const result = automationEventKindSchema.safeParse(kind);
-  return result.success ? automationEvents[result.data].source : undefined;
-}
-export const automationEventReferenceSchema = eventBase.pick({ ref: true, manual: true }).extend({ kind: automationEventKindSchema }).describe('Compact reference to the trigger event that started a run; retained full event data is returned separately as the outer event field of the run view.');
+/** The events of `config.on` in the order written, whether it holds one or a list. */
+export const automationTriggers = (on: ProgramAutomationOn): readonly ProgramTrigger[] => [on].flat() as ProgramTrigger[];
+/** Issues with the paths and messages of the union branch the input came closest to, for unions without a message of their own. */
+export const closestIssues = (issues: readonly z.core.$ZodIssue[]): z.core.$ZodIssue[] => issues.flatMap(issue => {
+  if (issue.code !== 'invalid_union' || !issue.errors.length || issue.message !== 'Invalid input') return [issue];
+  const depth = (branch: readonly z.core.$ZodIssue[]) => Math.max(...branch.map(({ path }) => path.length));
+  const closest = issue.errors.reduce((best, branch) => depth(branch) > depth(best) ? branch : best);
+  return closestIssues(closest).map(inner => ({ ...inner, path: [...issue.path, ...inner.path] }));
+});
+/** How the events of `config.on` arrive. A list holds task events only, so its first entry speaks for all. */
+export const automationOnEvent = (on: ProgramAutomationOn) => automationEvents[automationTriggers(on)[0]!.event];
+export const automationEventReferenceSchema = eventBase.pick({ ref: true, manual: true }).extend({
+  kind: automationEventKindSchema,
+  action: z.string().nullable().describe('What happened (for example, "asked" for a question), or null for a schedule or signal.'),
+}).describe('Compact reference to the trigger event that started a run; retained full event data is returned separately as the outer event field of the run view.');
 
-export function automationEventMatches(on: ProgramAutomationOn, event: ProgramAutomationEvent, evidence?: MatchEvidence): boolean {
+/** Whether this one event and its filters take the event. Skills are read from run records, so the server checks them. */
+export function automationTriggerMatches(trigger: ProgramTrigger, event: ProgramAutomationEvent, evidence?: MatchEvidence): boolean {
   // The shared discriminator ties each event's shape to that row's where filter.
-  return on.event === event.kind && automationEvents[on.event].matches(on.where as never, event as never, evidence);
+  return trigger.event === event.kind && automationEvents[trigger.event].matches(trigger.where as never, event as never, evidence);
 }
+
+/** Whether `config.on` names this event, so that a program receives only what its event type declares. */
+export const automationOnDeclares = (on: ProgramAutomationOn, event: ProgramAutomationEvent): boolean => automationTriggers(on).some(trigger =>
+  trigger.event === event.kind && (!('action' in event) || anyOf((trigger.where as EventFilters | undefined)?.action, event.action)));
 
 export function automationEventDisplay(event: ProgramAutomationEvent): EventDisplay {
   return automationEvents[event.kind].display(event as never);
@@ -555,6 +665,9 @@ const automationUsesSchema = namedSchema('AutomationUses', z.strictObject({
   coordinator: z.boolean().optional()
     .describe('Allow reading coordinator context (memo and subsequent user messages) and running as the coordinator (defaults to false).'),
 }).describe('External AI models, HTTP destinations, and coordinator access declared for the automation.'), 'input');
+/** Whether automated events start the automation, for any event or for one. Such an automation could keep starting itself. */
+export const automationIncludesAutomated = (on: ProgramAutomationOn, event?: AutomationEventKind): boolean =>
+  automationTriggers(on).some(trigger => (event === undefined || trigger.event === event) && !!(trigger.where as EventFilters | undefined)?.includeAutomated);
 export const automationConfigSchema = z.strictObject({
   on: automationOnSchema.describe('Trigger event and filter conditions.'),
   timezone: text(128).optional()
@@ -563,7 +676,7 @@ export const automationConfigSchema = z.strictObject({
   uses: automationUsesSchema.optional()
     .describe('AI models, HTTP destinations, and coordinator access declared for this automation (defaults to none).'),
 }).describe('Top-level configuration exported as config from main.ts.')
-  .refine(({ on, limits }) => !(on.where && 'includeAutomated' in on.where && on.where.includeAutomated && (limits.tasksPerRun ?? 0) > 0),
+  .refine(({ on, limits }) => !(automationIncludesAutomated(on) && (limits.tasksPerRun ?? 0) > 0),
     { path: ['limits', 'tasksPerRun'], message: 'Automations triggered by automated tasks cannot create tasks' });
 export type AutomationConfig = z.infer<typeof automationConfigSchema>;
 export type AutomationAccess = { coordinator?: boolean; destinations?: readonly string[] };
@@ -576,9 +689,9 @@ export function automationAddsAccess(live: AutomationAccess | null, latest: Auto
 
 export const automationTaskRecordSchema = namedSchema('TaskRecord', z.strictObject({
   at: date.describe('ISO 8601 UTC timestamp when the record was written.'),
-  by: z.enum(['human', 'ai', 'automation']).describe('Actor category that wrote the record.'),
-  kind: z.enum(['report', 'question', 'answer', 'send_back', 'accept', 'instruction', 'comment'])
-    .describe('Kind of task history record.'),
+  by: eventActor.describe('Who wrote the record.'),
+  event: z.enum(['request', 'question', 'report', 'comment', 'task']).describe('What the record is about, in the words of config.on.'),
+  action: z.string().describe('What happened (for example, "asked" for a question).'),
   title: z.string().describe('Record title, or an empty string if none.'),
   description: bytes(16_384).describe('Record body text, truncated to 16,384 UTF-8 bytes.'),
   truncated: z.boolean().describe('Whether description was truncated at 16,384 UTF-8 bytes.'),
@@ -1146,7 +1259,7 @@ export const automationDeclarationDocs = {
       abortSignal: 'Optional AbortSignal to cancel waiting with AlpacaworkError code "aborted" without stopping the task.',
     },
   },
-  EventFor: 'Trigger event type narrowed to the event declared in config.on.event.',
+  EventFor: 'Trigger event type narrowed to the events and actions declared in config.on.',
   context: {
     z: 'Build a Zod schema for a structured AI answer; a schema passed to agent.run must be convertible to JSON Schema.',
     groups: {
@@ -1207,7 +1320,13 @@ export const automationProgramLimitsSchema = z.strictObject({
   timezone: z.string().describe('IANA timezone used for schedules and daily counts.'),
 }).describe('Execution limits of a saved automation version.');
 export const automationProgramFactsSchema = z.strictObject({
-  when: z.strictObject({ event: automationEventKindSchema, where: jsonRecord.nullable(), textKey: z.string(), filter: z.string().nullable() }),
+  when: z.strictObject({
+    on: z.array(z.strictObject({
+      event: automationEventKindSchema,
+      where: jsonRecord.nullable().describe('Filters the version declares for the event, or null.'),
+    }).describe('One event that starts the automation.')).min(1).describe('Events that start the automation, in the order written.'),
+    filter: z.string().nullable().describe('First line of the description of condition(), or null.'),
+  }),
   limits: automationProgramLimitsSchema,
   ai: z.array(ai.extend({
     name: name.nullable(),

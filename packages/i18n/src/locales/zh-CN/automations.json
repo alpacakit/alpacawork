@@ -144,15 +144,13 @@
     "examplesTitle": "指令示例",
     "examples": {
       "schedule": "创建一个每周一早上 9 点汇总进行中任务并报告的自动化",
-      "state": "创建一个任务完成后将结果通知到 Slack 的自动化",
+      "task": "创建一个任务完成后将结果通知到 Slack 的自动化",
       "signal": "创建一个收到 CI 失败通知时建立原因排查任务的自动化"
     },
     "customTitle": "暂无自定义自动化"
   },
   "field": {
-    "by": "来自",
-    "by_ai": "AI",
-    "by_human": "你",
+    "by": "操作者",
     "from": "变更前",
     "result": "结果",
     "result_failed": "失败",
@@ -162,10 +160,9 @@
     "sha": "提交",
     "task": "任务",
     "to": "变更后",
-    "type": "类型",
-    "role": "角色",
-    "runState": "运行状态",
-    "change": "变化"
+    "action": "事件",
+    "requestTo": "委托给",
+    "askedTo": "提问给"
   },
   "group": {
     "attention": "需要处理",
@@ -406,92 +403,98 @@
     "howToSend": "调用命令"
   },
   "trigger": {
-    "contains": "包含“{{text}}”",
-    "includeAutomated": "包含自动化创建的任务",
-    "kind": {
-      "accept": "验收",
-      "answer": "回答",
-      "question": "提问",
-      "report": "报告",
-      "send_back": "退回",
-      "instruction": "指示"
-    },
-    "message": {
-      "ai": {
-        "accept": "AI 验收时",
-        "answer": "AI 回答时",
-        "question": "AI 提问时",
-        "report": "AI 报告时",
-        "send_back": "AI 退回时",
-        "instruction": "AI 发出指示时"
-      },
-      "any": "收到来自{{who}}的消息时",
-      "human": {
-        "accept": "你验收时",
-        "answer": "你回答时",
-        "question": "你提问时",
-        "report": "你报告时",
-        "send_back": "你退回时",
-        "instruction": "你发出指示时"
-      },
-      "many": "收到来自{{who}}的{{kinds}}时"
-    },
     "mine": "仅你委托的任务",
     "or": "、",
     "other": "发生 {{event}} 时",
     "schedule": "{{text}}",
     "signal": "收到外部调用时",
     "signalShort": "外部调用",
+    "signalHttp": "外部调用（HTTP）",
+    "signalCli": "外部调用（CLI）",
     "state": "任务变为{{to}}时",
     "stateFromTo": "任务从{{from}}变为{{to}}时",
     "usedAny": "使用了 {{skills}} 中任一技能的任务",
     "usedOne": "使用了 {{skill}} 的任务",
+    "contains": "包含“{{text}}”",
+    "includeAutomated": "包含由自动化引起的",
+    "by": "仅{{who}}",
+    "to": "发给{{who}}",
+    "narrowed": "{{text}}（{{notes}}）",
+    "orWhen": "{{first}}，或{{second}}",
+    "many": "发生以下任一情况时：{{items}}",
     "who": {
-      "ai": "AI",
-      "human": "你"
-    },
-    "withSkills": "{{text}}（{{skills}}）",
-    "coordinatorInstruction": "协调员发出指示时",
-    "run": "{{who}}{{to}}时",
-    "runWho": {
-      "ai": "AI 运行",
-      "owner": "负责人 AI 的运行",
-      "member": "成员 AI 的运行"
-    },
-    "runState": {
-      "running": "开始",
-      "succeeded": "成功",
-      "failed": "失败",
-      "stopped": "被停止"
-    },
-    "role": {
       "user": "你",
       "coordinator": "协调员",
-      "owner": "负责人",
-      "member": "成员"
+      "ai": "AI",
+      "owner": "负责人 AI",
+      "member": "成员 AI",
+      "automation": "自动化",
+      "task": "其他任务的 AI"
     },
-    "signalHttp": "外部调用（HTTP）",
-    "signalCli": "外部调用（CLI）",
-    "anyState": "任意状态",
-    "change": {
-      "created": "创建",
-      "held": "搁置",
-      "released": "取消搁置",
-      "archived": "归档",
-      "restored": "恢复",
-      "question_closed": "提问未获回答即关闭"
+    "when": {
+      "request": {
+        "sent": "AI 收到委托时"
+      },
+      "question": {
+        "asked": "AI 提问时",
+        "answered": "提问得到回答时",
+        "closed": "提问未获回答即关闭时"
+      },
+      "report": {
+        "progress": "AI 报告进度时",
+        "done": "AI 报告完成时",
+        "accepted": "成果通过验收时",
+        "sent_back": "成果被退回时"
+      },
+      "comment": {
+        "added": "添加评论时"
+      },
+      "run": {
+        "started": "AI 运行开始时",
+        "succeeded": "AI 运行成功时",
+        "failed": "AI 运行失败时",
+        "stopped": "AI 运行被停止时"
+      },
+      "task": {
+        "created": "任务创建时",
+        "held": "任务被搁置时",
+        "unheld": "任务取消搁置时",
+        "archived": "任务归档时",
+        "restored": "任务恢复时"
+      }
     },
-    "changed": {
-      "created": "任务创建时",
-      "held": "任务被搁置时",
-      "released": "任务取消搁置时",
-      "archived": "任务归档时",
-      "restored": "任务恢复时",
-      "question_closed": "提问未获回答即关闭时",
-      "many": "任务发生以下变化之一时：{{changes}}"
-    },
-    "askedToUser": "仅向你提出的问题及其回答",
-    "askedToTask": "仅向父任务的 AI 提出的问题及其回答"
+    "what": {
+      "request": {
+        "sent": "委托"
+      },
+      "question": {
+        "asked": "提问",
+        "answered": "对提问的回答",
+        "closed": "未获回答即关闭的提问"
+      },
+      "report": {
+        "progress": "进度报告",
+        "done": "完成报告",
+        "accepted": "成果验收",
+        "sent_back": "成果退回"
+      },
+      "comment": {
+        "added": "评论"
+      },
+      "run": {
+        "started": "运行开始",
+        "succeeded": "运行成功",
+        "failed": "运行失败",
+        "stopped": "运行停止"
+      },
+      "task": {
+        "created": "任务创建",
+        "held": "任务搁置",
+        "unheld": "取消搁置",
+        "archived": "任务归档",
+        "restored": "任务恢复"
+      }
+    }
   },
   "try": {
     "badData": "请检查 JSON 格式和填写的字段。",
@@ -585,30 +588,35 @@
     },
     "trigger": {
       "schedule": "定时",
-      "state": "状态变化",
-      "message": "指示和提问",
+      "request": "委托",
+      "question": "提问和回答",
+      "report": "报告和验收",
+      "comment": "评论",
       "run": "AI 活动",
-      "signal": "外部调用",
-      "changed": "任务变化"
+      "task": "任务变化",
+      "signal": "外部调用"
     },
     "triggerHint": {
       "schedule": "在指定时间",
-      "state": "任务状态变化时",
-      "message": "收到指示、退回或提问时",
+      "request": "你或 AI 委托 AI 工作时",
+      "question": "AI 提问或得到回答时",
+      "report": "报告进度或完成、验收或退回时",
+      "comment": "任务中添加评论时",
       "run": "AI 运行开始或结束时",
-      "signal": "通过 URL 或命令调用时",
-      "changed": "任务创建、搁置、归档等时"
+      "task": "任务创建、状态变化、搁置、归档等时",
+      "signal": "通过 URL 或命令调用时"
     },
     "from": "原状态",
     "to": "新状态",
     "fromMenu": "变化前的状态",
     "toMenu": "变化后的状态",
     "anyState": "任意状态",
-    "by": "发送者",
+    "by": "委托者",
     "whose": "运行者",
     "scheduleView": "定时视图",
     "actor": {
-      "human": "你",
+      "user": "你",
+      "coordinator": "协调员",
       "ai": "AI",
       "owner": "负责人",
       "member": "成员"

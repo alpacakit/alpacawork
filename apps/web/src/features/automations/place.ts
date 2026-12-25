@@ -1,11 +1,15 @@
 import { automationIdSchema } from "@alpacawork/contract/automation";
+import type { AutomationEventKind } from "@alpacawork/contract/automation-program";
 
 /**
  * Where the automations face stands, as the URL says it (`face=automations`): the table, calendar, or run history. One automation is not a place of the face: it opens in the reader's window
  * over whatever face is shown (`OpenAutomation`), as a task does.
  */
 export type AutomationsPane = "list" | "calendar" | "runs";
-export const triggers = ["schedule", "state", "message", "changed", "run", "signal"] as const;
+export const triggers = ["schedule", "request", "question", "report", "comment", "run", "task", "signal"] as const satisfies readonly AutomationEventKind[];
+/** Who the two triggers narrowed by an actor can be narrowed to. */
+export const actors = { request: ["user", "coordinator", "ai"], run: ["owner", "member"] } as const;
+const allActors = [...actors.request, ...actors.run] as const;
 export const states = ["todo", "doing", "waiting", "held", "done", "stopped"] as const;
 export const conditions = ["with", "without"] as const;
 export const actions = ["tasks", "ai", "send", "local", "report"] as const;
@@ -16,7 +20,7 @@ export type AutomationsPlace = {
   trigger?: typeof triggers[number];
   from?: typeof states[number];
   to?: typeof states[number];
-  by?: "human" | "ai" | "owner" | "member";
+  by?: typeof allActors[number];
   hook?: typeof hooks[number];
   condition?: typeof conditions[number];
   action?: typeof actions[number];
@@ -33,9 +37,8 @@ export function automationPlace(place: AutomationsPlace): AutomationsPlace {
   const trigger = place.tab === "calendar" ? "schedule" : place.trigger;
   return { tab: place.tab, trigger, condition: place.condition, action: place.action,
     result: place.result === "ran" ? undefined : place.result,
-    from: trigger === "state" ? place.from : undefined, to: trigger === "state" ? place.to : undefined,
-    by: trigger === "message" ? choice(["human", "ai"] as const, place.by ?? null)
-      : trigger === "run" ? choice(["owner", "member"] as const, place.by ?? null) : undefined,
+    from: trigger === "task" ? place.from : undefined, to: trigger === "task" ? place.to : undefined,
+    by: trigger === "request" || trigger === "run" ? choice<typeof allActors[number]>(actors[trigger], place.by ?? null) : undefined,
     hook: trigger === "signal" ? place.hook : undefined };
 }
 
@@ -45,7 +48,7 @@ export function readAutomations(url: Values): AutomationsPlace | null {
   const tab = url.get("automations");
   return automationPlace({ tab: tab === "calendar" || tab === "runs" ? tab : "list",
     trigger: choice(triggers, url.get("trigger")), from: choice(states, url.get("from")), to: choice(states, url.get("to")),
-    by: choice(["human", "ai", "owner", "member"] as const, url.get("by")), hook: choice(hooks, url.get("hook")),
+    by: choice(allActors, url.get("by")), hook: choice(hooks, url.get("hook")),
     condition: choice(conditions, url.get("condition")), action: choice(actions, url.get("action")),
     result: tab === "runs" ? choice(results, url.get("result")) : undefined });
 }

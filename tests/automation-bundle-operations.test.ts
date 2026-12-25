@@ -150,7 +150,7 @@ export function run(event) {
       store.write(db => {
         const target = readBundleAutomation(db, automation);
         for (let number = 1; number <= 21; number++) {
-          acceptSignal(db, target, { number }, { kind: 'human' }, randomUUID(), new Date(now - 21 + number), null);
+          acceptSignal(db, target, { number }, { kind: 'user' }, randomUUID(), new Date(now - 21 + number), null);
         }
       });
     } finally { store.close(); }
@@ -561,7 +561,7 @@ export function run() {}
 
     // 2. Global automation on task event: omitted projectId uses task's project; explicit projectId accesses another project.
     const globalTask = await f.enable('Global task folder check', {
-      on: { event: 'task.state_changed', where: { to: 'done' } }, limits: { perDay: 10 },
+      on: { event: 'task', where: { action: 'done' } }, limits: { perDay: 10 },
     }, `
 /** Read and write both the event task’s project and an explicit project. */
 export async function condition(_event, { folder }) {
@@ -577,9 +577,9 @@ export async function condition(_event, { folder }) {
 export function run() {}
 `, null);
     const taskEvent = {
-      kind: 'task.state_changed', ref: randomUUID(), at: new Date().toISOString(), manual: true,
-      title: 'Finished', description: '', descriptionTruncated: false, from: 'doing', to: 'done',
-      task: { id: taskInFirst, title: 'Task in first project', origin: null, state: 'done', userRequested: false },
+      kind: 'task', ref: randomUUID(), at: new Date().toISOString(), manual: true,
+      title: 'Finished', description: '', descriptionTruncated: false, action: 'done', change: { from: 'doing', to: 'done' }, by: { kind: 'user' },
+      task: { id: taskInFirst, title: 'Task in first project', projectId: 'P1', parentId: null, origin: null, state: 'done', userRequested: false },
     };
     const globalTaskNumber = automationProgramRunReceiptSchema.parse(
       await f.json(f.post('run/now', { automation: globalTask, syntheticEvent: taskEvent })),
