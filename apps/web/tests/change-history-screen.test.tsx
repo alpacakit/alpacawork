@@ -9,6 +9,7 @@ import { WorkspaceContext, createWorkspaceStore } from "../src/data/workspace-st
 import { formatClock } from "../src/domain/time";
 import { TaskChangesTab } from "@/features/change-history/TaskChangesTab";
 import { ChangeHistoryFace } from "../src/features/change-history/ChangeHistoryFace";
+import { GroupRows } from "../src/features/change-history/GroupRows";
 import { ChangeHistoryRowDetail } from "../src/features/change-history/ChangeHistoryRowDetail";
 import { restoreAttemptKey } from "../src/features/change-history/data";
 import { openItemChangeHistory } from "../src/features/change-history/open";
@@ -356,6 +357,16 @@ describe("ChangeHistoryFace screen behavior", () => {
     fireEvent.click(document.querySelector("[data-change-read-all]")!);
     await waitFor(() => expect(read).toHaveLength(2));
     expect(read[1]).toEqual({ list: {}, through: changeCursor(entries[0]!) });
+  });
+
+  test("a group's card counts what the reader asked for on a day that holds nothing else", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => jsonResponse({
+      entries: String(input).includes("unread=") ? [] : [{ ...sampleEntries[0]!, actor: "human", at: Date.now() }], nextBefore: null }));
+    render(<TestWorkspace data={makeWorkspace()}><GroupRows task="T1" group={1} onOpen={() => {}} /></TestWorkspace>);
+    await waitFor(() => expect(document.querySelector("[data-group-own]")?.textContent).toMatch(/1/));
+    expect(document.querySelector("[data-group-row]")).toBeNull();
+    fireEvent.click(document.querySelector("[data-group-own]")!);
+    expect(document.querySelectorAll("[data-group-row]")).toHaveLength(1);
   });
 
   test("opens detail tabs while the search and the opened change stay behind them", async () => {

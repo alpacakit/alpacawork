@@ -320,7 +320,6 @@
   },
   "card": {
     "empty": "Sin cambios",
-    "less": "Mostrar menos",
     "more_one": "{{count}} más",
     "more_many": "{{count}} más",
     "more_other": "{{count}} más",

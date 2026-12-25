@@ -11,7 +11,7 @@ import { DayWords } from "@/features/reader/DayHead";
 import { useNow } from "@/state/clock";
 import { useViewStore } from "@/state/view-store";
 import { useChangeHistoryList, useReadToEnd, useTaskChangeVersion, useUnreadBefore } from "./data";
-import { groupEntriesByDay, isChanging, isUnread } from "./grouping";
+import { groupEntriesByDay, isChanging, isUnread, type HistoryLine } from "./grouping";
 import { LineRow } from "./LineRow";
 import { dayFilterBounds, localDayKey } from "./place";
 import { groupTabPlace, useOpenedBeside } from "./tab-places";
@@ -24,8 +24,8 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
   const { t } = useTranslation("changes");
   const now = useNow();
   const [back, setBack] = useState(0);
-  const [whole, setWhole] = useState(false);
-  const go = (days: number) => { setBack(days); setWhole(false); };
+  const [whole, setWhole] = useState(false), [ownOpen, setOwnOpen] = useState(false);
+  const go = (days: number) => { setBack(days); setWhole(false); setOwnOpen(false); };
   const project = useViewStore((state) => state.project), only = useOnlyThisTask(groupTabPlace(group));
   const version = useTaskChangeVersion(task);
   const opened = useOpenedBeside(task, groupTabPlace(group));
@@ -35,8 +35,14 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
   const { data, entries, error, hasNextPage } = list;
   useReadToEnd(list, true);
   const earlier = useUnreadBefore(scope, dayFilterBounds(day).from!);
-  const lines = useMemo(() => data && (groupEntriesByDay(entries, now, true)[0]?.lines ?? []), [data, entries, now]);
+  const { lines, ownLines } = useMemo(() => data ? groupEntriesByDay(entries, now, true)[0] ?? { lines: [], ownLines: [] } : { lines: undefined, ownLines: [] }, [data, entries, now]);
   const unread = lines?.filter(isUnread).length ?? 0, count = lines?.length ?? 0;
+  const rows = (shown: readonly HistoryLine[]) => <ul className="m-0 flex list-none flex-col p-0">
+    {shown.map((line) => <li key={line.id}>
+      <LineRow line={line} changing={isChanging(line, now)} data-group-row={line.entry.seq}
+        data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => onOpen(line.entry.seq)} />
+    </li>)}
+  </ul>;
   return <div data-group-day={day} className="@container/changes">
     <div className="flex min-h-7 items-center gap-2 text-xs tabular-nums">
       <span className="min-w-0 truncate"><DayWords at={at} today={now} /></span>
@@ -53,14 +59,13 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
         </Button>
       </span>
     </div>
-    {error && !data ? <ReadFailure error={error} /> : !lines ? <RegionSkeleton shape="rows" rows={ROWS + 2} /> : (count === 0 ? <p data-widget-meta className="m-0 py-1">{t("card.empty")}</p> : <>
-      <ul className="m-0 flex list-none flex-col p-0">
-        {(whole ? lines : lines.slice(0, ROWS)).map((line) => <li key={line.id}>
-          <LineRow line={line} changing={isChanging(line, now)} data-group-row={line.entry.seq}
-            data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => onOpen(line.entry.seq)} />
-        </li>)}
-      </ul>
-      {count > ROWS && <MoreLine label={whole ? t("card.less") : t("card.more", { count: count - ROWS })} open={whole} onClick={() => setWhole(!whole)} />}
-    </>)}
+    {error && !data ? <ReadFailure error={error} /> : !lines ? <RegionSkeleton shape="rows" rows={ROWS + 2} /> : <>
+      {rows(whole ? lines : lines.slice(0, ROWS))}
+      {count > ROWS && <MoreLine label={whole ? t("inbox.widgets.collapse", { ns: "ui" }) : t("inbox.widgets.more", { ns: "ui", n: count - ROWS })} open={whole} onClick={() => setWhole(!whole)} />}
+      {/* As in the tab: what the reader asked for is counted, and listed when unfolded. */}
+      {ownLines.length > 0 && <MoreLine data-group-own label={t("group.own", { count: ownLines.length })} open={ownOpen} onClick={() => setOwnOpen(!ownOpen)} />}
+      {ownOpen && rows(ownLines)}
+      {count + ownLines.length === 0 && <p data-widget-meta className="m-0 py-1">{t("card.empty")}</p>}
+    </>}
   </div>;
 }

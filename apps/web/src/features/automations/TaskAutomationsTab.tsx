@@ -15,7 +15,7 @@ import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { useNow } from "@/state/clock";
 import { FilterMenu, ResultFilter, TriggerFilter } from "./AutomationFilters";
 import { AutomationLine, RunLine } from "./BesideRows";
-import { useAutomationsBeside, useCachedAutomationList, useRunsBeside } from "./data";
+import { useAutomationNames, useAutomationsBeside, useRunsBeside } from "./data";
 import { describeAutomation, matchesAutomation, matchesResult } from "./filters";
 import { openAutomations } from "./open";
 import type { AutomationsPlace } from "./place";
@@ -83,8 +83,7 @@ function Automations({ task, only }: ListProps) {
 function Runs({ task, only }: ListProps) {
   const { t } = useTranslation(["automations", "changes"]);
   const { result, period } = usePlace(), now = useNow();
-  const { data: runs, error, refetch } = useRunsBeside(task, only), automations = useCachedAutomationList().data?.automations;
-  const names = useMemo(() => new Map(automations?.map(({ id, name }) => [id, name])), [automations]);
+  const { data: runs, error, refetch } = useRunsBeside(task, only), names = useAutomationNames();
   if (!runs) return <Unread error={error} retry={() => void refetch()} />;
   const inPeriod = (each: Period | undefined) => {
     const { from = -Infinity, to = Infinity } = dayFilterBounds(each, now);

@@ -136,6 +136,12 @@ export function useAllRuns(project: string | null, ids: readonly string[] | null
 const besideTask = (task: string, only: boolean, project: string | null): Record<string, string> =>
   only ? { taskTree: task } : project ? { under: project } : {};
 
+/** The names of the automations by ID, for saying whose run stands in a list of several automations' runs. */
+export function useAutomationNames(): ReadonlyMap<string, string> {
+  const automations = useCachedAutomationList().data?.automations;
+  return useMemo(() => new Map(automations?.map(({ id, name }) => [id, name])), [automations]);
+}
+
 /** The latest runs beside a task, newest first. */
 export function useRunsBeside(task: string, only: boolean) {
   const project = useViewStore(state => state.project);

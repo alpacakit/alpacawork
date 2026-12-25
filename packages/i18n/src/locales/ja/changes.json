@@ -286,7 +286,6 @@
   },
   "card": {
     "empty": "変更はありません",
-    "less": "閉じる",
     "more_other": "ほか {{count}}件",
     "git_other": "PR・コミット {{count}}件"
   },

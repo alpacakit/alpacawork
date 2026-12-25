@@ -1,6 +1,6 @@
 import { createRef, Profiler } from "react";
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { startI18n } from "@alpacawork/i18n";
 import type { LiveRunDTO, ProjectedIndexDTO } from "@alpacawork/contract/control";
@@ -130,7 +130,7 @@ test("right column skips full redraws on Run activity ticks and center tab switc
     </QueryClientProvider>,
   );
 
-  expect(screen.getByText("Nightly sync")).toBeTruthy();
+  expect(container.querySelector("[data-automation-row]")?.textContent).toContain("Nightly sync");
   expect(familyTreeRenders).toBe(1);
 
   // Activity ticks on a running agent do not redraw the right column.

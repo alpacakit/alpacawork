@@ -286,7 +286,6 @@
   },
   "card": {
     "empty": "没有变更",
-    "less": "收起",
     "more_other": "还有 {{count}} 项",
     "git_other": "{{count}} 个 PR 和提交"
   },

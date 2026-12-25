@@ -1471,7 +1471,8 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
           {/* Where the figures do not fit after the name (a long word, a narrow column), they stand under it whole. Beside
               a brief the name keeps its own width, so the line stands still while the brief's room opens and closes. */}
           <span className={cn("flex flex-wrap items-center gap-x-2", brief ? "max-w-full flex-none" : "min-w-0")}>
-            <span className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{label}</span>
+            {/* A long name goes on under itself: the marks after it leave a narrow card little of the line. */}
+            <span className="line-clamp-2 min-w-0 max-w-full text-sm font-semibold wrap-anywhere text-ink">{label}</span>
             {(counted !== undefined || !!ng) && (
               <span className="flex min-w-0 items-center gap-x-2 tabular-nums">
                 {counted !== undefined && <span data-widget-caption-count className="min-w-0 truncate">{counted}</span>}

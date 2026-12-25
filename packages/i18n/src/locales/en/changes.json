@@ -303,7 +303,6 @@
   },
   "card": {
     "empty": "No changes",
-    "less": "Show less",
     "more_one": "{{count}} more",
     "more_other": "{{count}} more",
     "git_one": "{{count}} PR or commit",
