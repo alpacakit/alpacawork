@@ -13,7 +13,7 @@ import { ChangeWatcher } from '@alpacawork/backend/test-dist/changes/watcher.js'
 import { createGroup, deleteGroup, readGroupDefinitions } from '@alpacawork/backend/test-dist/control/change-groups.js';
 import { listChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { entryFiles, readEntryFiles } from '@alpacawork/backend/test-dist/changes/entry-files.js';
-import { describePath, holdsSecret, isUnwatchable } from '@alpacawork/backend/test-dist/changes/places.js';
+import { describePath, holdsSecret, secretText, isUnwatchable } from '@alpacawork/backend/test-dist/changes/places.js';
 import { readWatchedState, recordFileChanges, unresolvedReferences } from '@alpacawork/backend/test-dist/control/file-changes.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { NO_AGENT_CONFIG } from './coordinator-caller.fixture.ts';
@@ -145,6 +145,11 @@ test('the text of files that hold keys is neither kept nor shown', async t => {
     assert.equal(holdsSecret(`/x/${name}`), true, name);
   for (const name of ['.env.example', 'SKILL.md', 'token-usage.md', 'tokens.css', 'secret-scan.ts', 'settings.json', 'package.json', 'config.toml', 'id_rsa.pub', 'design-tokens.json', '.dev.vars.example', 'monkey', 'config'])
     assert.equal(holdsSecret(`/x/${name}`), false, name);
+  assert.equal(secretText(`key: sk-ant-${'a1'.repeat(16)}`), true);
+  // The largest text that is read holds up no other change, whatever stands in it.
+  const started = performance.now();
+  assert.equal(secretText('sk-loading-'.repeat(23_000)), false);
+  assert.ok(performance.now() - started < 2_000);
   // Whatever the file is called, on either side of the change and in Git too.
   const { look, rows, files, write, git, repo, contents, group } = watched(t), key = '-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n';
   await look();

@@ -183,7 +183,7 @@ export const holdsSecret = (path: string) => {
 const SECRET_TEXT = new RegExp([
   String.raw`-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----`, '^PuTTY-User-Key-File', String.raw`\b(?:${[
     String.raw`gh[opusr]_\w{36}`, String.raw`github_pat_\w{40}`, String.raw`glpat-[\w-]{20}`, String.raw`xox[abeprs]-[\w-]{20}`, 'A(?:KI|SI)A[A-Z0-9]{16}',
-    String.raw`AIza[\w-]{35}`, String.raw`npm_[A-Za-z0-9]{36}`, String.raw`[rs]k_live_[A-Za-z0-9]{20}`, String.raw`sk-(?=[\w-]*\d)[\w-]{32}`,
+    String.raw`AIza[\w-]{35}`, String.raw`npm_[A-Za-z0-9]{36}`, String.raw`[rs]k_live_[A-Za-z0-9]{20}`, String.raw`sk-(?=[\w-]{0,31}\d)[\w-]{32}`,
   ].join('|')})`,
 ].join('|'), 'm');
 /** Whether a text is neither kept nor shown, whatever its file is called. */

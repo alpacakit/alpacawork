@@ -77,10 +77,12 @@ export function ChangeHistoryList({ listQuery, dayGroups: read, group: groupId, 
   const projectNames = useProjectNames();
   const today = useNow();
   const entries = listQuery.entries;
-  // The order is settled as a read arrives, so closing the row moves nothing until the next.
-  const heldRef = useRef({ read, shown: read });
-  if (heldRef.current.read !== read) heldRef.current = { read, shown: groupId === undefined || expandedSeq === null ? read
-    : holdOpenLine(heldRef.current.shown, read, expandedSeq) };
+  // The order is settled as changes arrive, so closing the row moves nothing until the next: the clock alone lets go of no row.
+  const heldRef = useRef({ read, entries, seq: expandedSeq, shown: read });
+  if (heldRef.current.read !== read) {
+    const held = heldRef.current, seq = expandedSeq ?? (held.entries === entries ? held.seq : null);
+    heldRef.current = { read, entries, seq, shown: groupId === undefined || seq === null ? read : holdOpenLine(held.shown, read, seq) };
+  }
   const dayGroups = heldRef.current.shown;
   const foldMinor = !narrowed && groupId === undefined;
 
