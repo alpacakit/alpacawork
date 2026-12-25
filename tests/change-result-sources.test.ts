@@ -394,10 +394,12 @@ test('an owner\'s Run reads the same numbers as a person reading its project alo
   const mine = asRun.changes.filter(change => change.kind === 'check');
   assert.deepEqual(mine.map(change => change.id), [`check:${changed}`, `check:${first}`]);
   // Read by state, the changes and the counts are the same ones: every change is under exactly one state.
-  const byState = await Promise.all(CHANGE_STATES.map(async state => await reader.changeResults({ period: '28d', state }, run) as ChangeResultsView));
+  const byState = await Promise.all(CHANGE_STATES.map(async state => await reader.changeResults({ period: '28d', state: [state] }, run) as ChangeResultsView));
   assert.deepEqual(byState.flatMap(view => view.changes.map(({ id }) => id)).sort(), asRun.changes.map(({ id }) => id).sort());
   assert.deepEqual(byState.map(view => view.total), CHANGE_STATES.map(state => byState[0]!.counts!.states[state]));
   assert.equal(byState[0]!.counts!.kinds.check, mine.length);
+  const together = await reader.changeResults({ period: '28d', state: ['not-comparable', 'too-few'] }, run) as ChangeResultsView;
+  assert.deepEqual(together.changes.map(({ id }) => id), [byState[3]!, byState[2]!].flatMap(view => view.changes.map(({ id }) => id)));
   const ofOne = await reader.changeResults({ period: '28d', kind: 'check', target: 'K1' }, run) as ChangeResultsView;
   assert.deepEqual(ofOne.changes.map(({ id }) => id), mine.map(({ id }) => id));
   const change = mine[0]!;

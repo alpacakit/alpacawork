@@ -36,6 +36,7 @@ import "@/features/inbox/rows.css";
 import "@/features/reader/reading-surfaces.css";
 import "@/features/inbox/center.css";
 import "@/features/inbox/right.css";
+import "@/features/analysis/analysis.css";
 
 export type WorkbenchParts = {
   ready: boolean;

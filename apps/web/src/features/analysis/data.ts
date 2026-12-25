@@ -169,14 +169,14 @@ export function useCompare(project: string | null, span: Span, query: CompareQue
   return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, !!query) });
 }
 
-/** What each filter can be set to in these days (`analysis compare --view choices`), read once for every tab. */
-export function useCompareChoices(project: string | null, span: Span) {
+/** What each filter can be set to in these days (`analysis compare --view choices`), read once for every tab when first `needed`. */
+export function useCompareChoices(project: string | null, span: Span, needed: boolean) {
   const root = useWorkspaceInfo(info => info.root);
   const options = resources.analysisView<CompareChoices>(root, "compare", { ...scope(project, span), view: "choices" });
-  return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
+  return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, needed) });
 }
 
-export type ChangeQuery = { kind?: SettingKind; target?: string; state?: ChangeState; limit: string };
+export type ChangeQuery = { kind?: SettingKind; target?: string; state?: readonly ChangeState[]; limit: string };
 /** The changes of the settings in the days, a page at a time: those of one kind, of one setting or in one state. */
 export function useChangeList(project: string | null, span: Span, query: ChangeQuery) {
   const root = useWorkspaceInfo(info => info.root);

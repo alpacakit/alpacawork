@@ -117,7 +117,7 @@ The screen and these read commands use the same counts. A person or the coordina
 | `alpacawork analysis compare --view choices --period 28d` | What each of those conditions can be set to in the period, with the accepted tasks each holds |
 | `alpacawork analysis tasks --view cost --period 28d` | What the accepted tasks cost at public prices, by day and by owner, member and review |
 | `alpacawork analysis usage --view cost --period 28d` | What every launch cost at public prices, by model, role and week |
-| `alpacawork analysis change-results --period 7d` | Each change of a policy, check, automation, skill or model rule, with the results before and after it. `--kind` and `--target` narrow it to one setting, and `--state waiting`, `compared`, `few` or `alone` to the changes whose results are on the way, can be compared, are too few, or have nothing beside them |
+| `alpacawork analysis change-results --period 7d` | Each change of a policy, check, automation, skill or model rule, with the results before and after it. `--kind` and `--target` narrow it to one setting, and `--state` to those whose results are still coming in (`waiting`), are compared (`compared`), are too few (`too-few`) or have no other side (`not-comparable`) |
 | `alpacawork analysis change-results --change <id>` | One of those changes: what was edited and the cases behind its counts |
 
 Periods are `today`, `7d`, `28d` and `all`. Use `--end YYYY-MM-DD` to move the first three periods.

@@ -702,6 +702,8 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.equal(core.daily[0]!.rolling7.thisTaskWaitMsPerTask.value, full.counts.value.time.thisTaskWaitMs.perTask);
         assert.deepEqual(core.activeWork, daily.activeWork);
         assert.equal(core.daily[6]!.rolling7.withoutChoiceOrCorrection.value, 1);
+        // The one accepted the day before the period.
+        assert.equal(core.weekBefore.withoutChoiceOrCorrection.denominator, 1);
         const rework = analysisTasksReworkViewSchema.parse(await read('tasks', { ...selection, view: 'rework' }));
         assert.equal(rework.sendBacks.accepted, core.counts.value.accepted);
         assert.equal(rework.questions.closed, 0);

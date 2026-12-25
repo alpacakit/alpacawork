@@ -3,7 +3,7 @@ import { addAnalysisDays, type AnalysisHead, type AnalysisTasksCostView, type An
 import { acceptedLaunches, type AcceptedUnit } from './accepted-selection.js';
 import { inDays } from './calendar.js';
 import type { RunFigures } from './compared-work.js';
-import { accumulatorAt, metricDays } from './daily-metrics.js';
+import { accumulatorAt, metricDays, weekBefore } from './daily-metrics.js';
 import type { FactLaunch } from './facts.js';
 import { median } from './rules.js';
 import { usageUnrecorded } from './run-cost.js';
@@ -43,7 +43,8 @@ export async function acceptedCosts(head: AnalysisHead, accepted: readonly (Acce
   }
   const within = (range: AnalysisHead['previous']) => range && summed([...days].flatMap(([day, counted]) => inDays(day, range) ? [counted] : []));
   return { head, counts: { value: within(head.period)!, previous: within(head.previous) },
-    daily: [...metricDays(head.period, days)].map(({ day, value, window }) => ({ day, ...summed(value ? [value] : []), rolling7: summed(window).median })) };
+    daily: [...metricDays(head.period, days)].map(({ day, value, window }) => ({ day, ...summed(value ? [value] : []), rolling7: summed(window).median })),
+    weekBefore: within(weekBefore(head.period))!.median };
 }
 
 const TASKS_SHOWN = 6, WEEKS_SHOWN = 8;

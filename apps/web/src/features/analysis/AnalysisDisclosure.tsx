@@ -12,6 +12,7 @@ const fallback = <RegionSkeleton shape="analysisSection" />;
 const details = {
   taskHistory: defineLazySurface(tasks, mod => mod.TaskHistoryDetails, fallback).Surface,
   waitingHistory: defineLazySurface(tasks, mod => mod.WaitingHistoryDetails, fallback).Surface,
+  sendBacks: defineLazySurface(trend, mod => mod.SendBackDetails, fallback).Surface,
   revisions: defineLazySurface(trend, mod => mod.RevisionDetails, fallback).Surface,
   turns: defineLazySurface(trend, mod => mod.TurnDetails, fallback).Surface,
   breakdown: defineLazySurface(trend, mod => mod.BreakdownDetails, fallback).Surface,

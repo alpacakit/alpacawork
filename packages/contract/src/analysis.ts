@@ -396,6 +396,8 @@ const coreTotals = z.strictObject({
 export const analysisTasksCoreViewSchema = z.strictObject({
   head: analysisHeadSchema, counts: pair(coreTotals), activeWork: z.array(analysisWorkSchema),
   daily: z.array(coreTotals.extend({ day: analysisDaySchema, rolling7: coreTrend })),
+  /** What `rolling7` was seven days before the last day, also when the period starts after it. */
+  weekBefore: coreTrend,
 });
 export type AnalysisTasksCoreView = z.infer<typeof analysisTasksCoreViewSchema>;
 
@@ -410,6 +412,8 @@ const acceptedCost = z.strictObject({ accepted: count, unpriced: count, unrecord
 export const analysisTasksCostViewSchema = z.strictObject({
   head: analysisHeadSchema, counts: pair(acceptedCost),
   daily: z.array(acceptedCost.extend({ day: analysisDaySchema, rolling7: dollars.nullable() })),
+  /** What `rolling7` was seven days before the last day, also when the period starts after it. */
+  weekBefore: dollars.nullable(),
 });
 export type AnalysisTasksCostView = z.infer<typeof analysisTasksCostViewSchema>;
 
@@ -884,7 +888,6 @@ export const analysisTasksCheckViewSchema = z.strictObject({
     intervals: count, runMs: fraction, tokens: fraction, parallelWorkIncluded: z.literal(true), overlappingRuns: count,
     measured: count, tokensUnknown: count, live: count, endedTimeUnknown: count,
   }),
-  initialModels: z.array(z.strictObject({ identity: checkModel.nullable(), judged: count, ok: count, okRate: share })),
   topModelSequences: z.array(z.strictObject({
     sequence: z.array(z.strictObject({ identity: checkModel.nullable(), verdict: z.enum(['ng', 'ok']) })), items: count,
   })),

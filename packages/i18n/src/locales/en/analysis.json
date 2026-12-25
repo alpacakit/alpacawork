@@ -135,7 +135,8 @@
     "wastedStopped": "Of which stopped tasks",
     "revisions": "Deliverable revisions",
     "turns": "Turns and launches",
-    "breakdown": "Breakdown by model, skill and tool"
+    "breakdown": "Breakdown by model, skill and tool",
+    "sendBacks": "Send-backs and tokens by day"
   },
   "face": {
     "empty": "Nothing recorded yet. Once you ask for a task, finished tasks and AI usage show here from that day on."
@@ -222,17 +223,18 @@
       "rules": "Launches since the current rule took effect that ran on the model the rule names. Launches whose model a request named are shown when you open the row. The cost is that of the launched AI alone. “Used as is by the AI” is the share of replies the asking AI used without a fix or a redo, among launches with a recorded decision. It is left out for reviews, because receiving a review does not show that it was right.",
       "models": "The maker is the model with the most output, reviews aside. The cost is the median per task and covers every AI on it. The size-adjusted cost sets the median of work of the same size to 1×. Work up to December 3, whose size is unknown, is left out of it.",
       "reviewers": "“Failed on recheck” is the share of its OKs judged again later that then failed. It includes work that failed after being remade. Most OKs are never rechecked, so reviewers get no better or worse label.",
-      "modelSpend": "The cost of the AI launched in the period, added up by model. It includes tasks not accepted.",
       "skillUse": "“Used” are tasks where an AI making the work is recorded as having read the skill. With a check chosen, only reads before its first verdict count.",
       "checkSkills": "Split by whether an AI making the work read the skill before the first verdict.",
-      "ngChecks": "“First fail” counts items whose first verdict was NG. The cost to fix is what was spent from the first NG to the last verdict, split evenly when one piece of work fixed several checks.",
+      "ngChecks": "“NG at first verdict” counts items whose first verdict was NG, and “Repeated fail” those that got NG twice or more. The cost to fix is what was spent from the first NG to the last verdict, split evenly when one piece of work fixed several checks.",
       "costlyFixes": "What was spent from the first NG to the last verdict.",
       "reasons": "The reasons recorded when a result was fixed or redone. One result can have several.",
       "ngNotes": "What the reviewing AI wrote with each NG.",
       "changesCompared": "Before and after are the same length, 7 days at most, and end where the same thing was changed again. Only changes with 10 or more on both sides are compared. Work not yet accepted is left out. “Unclear” means the difference is too small for the number of cases to call it better or worse. For a review, “Used as is by the AI” does not mean the review was right. A changed check gets no good or bad colour, because a stricter check alone lowers its OKs.",
       "followUp": "For each interval from a failed verdict to the next verdict (pass or fail) on the same check item, sums tokens and run time of launches started on the same task during that interval and divides by the number of intervals. Because parallel work started on the same task in the interval is included, these are per-interval reference averages. Launches already running before the fail are excluded from the sum and counted under overlapping launches, alongside measured, tokens-unrecorded, running and end-time-unknown counts.",
       "checkTurns": "Counted separately for each of your instructions. An item checked under two instructions counts as two, so the total from “First OK” to “Ended with NG” may differ from the count above.",
-      "changesWaiting": "Before and after are compared over the same length of time, 7 days at most. As days pass the time before grows with the time after, and the comparison appears once both have 10."
+      "changesWaiting": "Before and after are compared over the same length of time, 7 days at most. As days pass the time before grows with the time after, and the comparison appears once both have 10.",
+      "sendBacks": "Accepted tasks by how often their report was sent back. The extra is what was used from the first send-back to acceptance.",
+      "tokens": "Average tokens an accepted task used before it was first accepted."
     },
     "infoLabel": "Open details for {{name}}",
     "layer": {
@@ -263,8 +265,8 @@
       "excluded": "Excluded",
       "failed": "Failed",
       "failureRate": "Failure rate",
-      "firstNg": "First-check fail",
-      "firstOk": "Passed first check",
+      "firstNg": "NG at first verdict",
+      "firstOk": "OK at first verdict",
       "firstTokens": "Up to first review",
       "followUp": "Follow-up cost after fail",
       "history": "History",
@@ -346,7 +348,11 @@
       "checkAddedAfterAcceptance": "Items added after acceptance",
       "checkAfterAcceptance": "Verdicts after acceptance",
       "submissionsWithoutSendBack": "Submissions with 0 send-backs",
-      "afterAcceptance": "Sent back after acceptance"
+      "afterAcceptance": "Sent back after acceptance",
+      "activeChecks": "Active checks",
+      "withSubject": "Target version recorded",
+      "extraTokens": "Extra tokens",
+      "extraTime": "Extra AI time"
     },
     "more": "Show more",
     "noFirstViewed": "First-viewed time is not recorded, so response time is measured from when the question was created.",
@@ -371,7 +377,6 @@
       "rules": "Results of the current model rules",
       "models": "Model comparison",
       "reviewers": "Reviewer model comparison",
-      "modelSpend": "Where the money went",
       "skillUse": "With and without the skill",
       "skillModels": "By the model that made the work",
       "skillChanges": "Changes to this skill, before and after",
@@ -386,7 +391,9 @@
       "checkTurns": "How verdicts went, and usage until the next one",
       "changesWaiting": "Changes still gathering results",
       "changesCompared": "Changes compared before and after",
-      "changeArrived": "Selected change"
+      "changeArrived": "Selected change",
+      "sendBacks": "Report send-backs",
+      "tokens": "Tokens per task"
     },
     "runState": {
       "cancelled": "Cancelled",
@@ -582,8 +589,6 @@
     "costNote": "Converted at public prices",
     "tokensPerTask": "Tokens (avg. per task)",
     "compareModels": "Compare the models",
-    "matched": "Answers matching the recommendation",
-    "matchedAll": "Answers matching the recommendation (whole period)",
     "last7": "Last 7 days",
     "before7": "7 days before",
     "costMedian": "Cost per task (median)",
@@ -606,21 +611,17 @@
     "cost": "Cost",
     "costOne": "Cost per task",
     "relative": "Size-adjusted cost",
-    "good": "No corrections from you",
-    "goodFirst": "OK at first verdict",
     "bothUnclear": "No clear difference",
     "base": "Baseline",
     "baseNote": "Baseline: {{model}}. Open a row to change it.",
     "setBase": "Use as baseline",
     "tags": "the labels",
-    "tagsInfo": "How each model compares with the baseline: quality by the share with no corrections from you (with a check chosen, OK at first verdict), cost by the cost per task among work with a similar number of checks. “Unclear” does not mean the same: the difference is small for the number of tasks and may be chance. With fewer than 10 on either side nothing is compared.",
-    "afterRulesNone": "After the rules changed, {{at}}: none",
+    "tagsInfo": "How each model compares with the baseline: quality by the share without corrections (with a check chosen, OK at first verdict), cost by the cost per task among work with a similar number of checks. “Unclear” does not mean the same: the difference is small for the number of tasks and may be chance. With fewer than 10 on either side nothing is compared.",
     "own": "{{share}} of the cost is this model itself",
     "makers": "Maker",
     "reviewers": "Reviewer",
     "none": "No tasks match these conditions.",
     "verdicts": "Verdicts",
-    "firstNg": "NG at first",
     "recheckedNg": "Failed on recheck",
     "verdictCost": "Cost per verdict",
     "recheckNote": "{{rechecked}} of {{ok}} OKs rechecked ({{another}} by another model)",
@@ -665,8 +666,7 @@
       "lower": "lower"
     },
     "work": {
-      "good": "No fixes",
-      "corrected": "Fixed",
+      "corrected": "With corrections",
       "ng_one": "{{count}} NG",
       "ng_other": "{{count}} NGs"
     },
@@ -674,7 +674,8 @@
     "unpriced_one": "{{count}} with an unknown price is left out of the cost.",
     "unpriced_other": "{{count}} with an unknown price are left out of the cost.",
     "unrecorded_one": "{{count}} lacks part of its usage record, so its cost shows lower than it was.",
-    "unrecorded_other": "{{count}} lack part of their usage record, so their cost shows lower than it was."
+    "unrecorded_other": "{{count}} lack part of their usage record, so their cost shows lower than it was.",
+    "notPlaced": "Not in the chart, with fewer than 10 of known size: {{models}}"
   },
   "rules": {
     "work": "Work",
@@ -704,8 +705,7 @@
     "noPairs": "No model has both."
   },
   "issues": {
-    "firstNg": "First fail",
-    "share": "NG share",
+    "share": "Share",
     "rework": "Cost to fix",
     "weeks": "NG, last 2 weeks",
     "reasonsWhole": "The filters above do not apply to this section.",
@@ -713,7 +713,6 @@
     "pass": "Pass condition",
     "noPass": "No pass condition is recorded.",
     "catalog": "Open the check",
-    "firstVerdictNg": "NG at first verdict",
     "ngCount": "NG verdicts",
     "most_one": "up to {{count}} in one task",
     "most_other": "up to {{count}} in one task",
@@ -727,7 +726,8 @@
     "noNg": "No NG.",
     "compareMakers": "Compare makers on this check",
     "compareReviewers": "Compare reviewers on this check",
-    "whole": "Every verdict of the period (the filters above do not apply)"
+    "whole": "Every verdict of the period (the filters above do not apply)",
+    "counted": "What to count"
   },
   "changes": {
     "kind": {
@@ -781,8 +781,8 @@
       "bypassed": "Chosen another way, such as by name"
     },
     "state": {
-      "few": "Changes with too few results",
-      "alone": "Changes with nothing to compare against"
+      "too-few": "Changes with too few results",
+      "not-comparable": "Changes with nothing to compare against"
     }
   }
 }

@@ -146,10 +146,10 @@ export function ruleDetail({ runs }: Rule, figures: RunFigures, titleOf: (task: 
   const uses = (some: readonly RuleRun[]) => [...groupBy(some, run => JSON.stringify([run.named, run.model]))].map(([, group]) => ({
     model: group[0]!.model, named: group[0]!.named, tasks: new Set(group.map(({ run }) => run.task)).size, ...outcome(group, reviews, figures),
   })).sort((a, b) => Number(a.named) - Number(b.named) || b.runs - a.runs);
-  const unused: Extract<AnalysisCompareDetail, { by: 'rule' }>['unused']['rows'] = runs
+  const unused: Extract<AnalysisCompareDetail, { by: 'rule' }>['unused']['rows'] = [...groupBy(runs
     .filter(({ later, decision }) => later && decision !== null && decision !== 'adopted')
-    .sort((a, b) => b.run.started - a.run.started)
-    .map(({ run, model, decision }) => ({ task: run.task as `T${number}`, title: titleOf(run.task), run: run.id as `R${number}`, model,
-      decision: decision as Exclude<Decision, 'adopted'> }));
+    .sort((a, b) => b.run.started - a.run.started), ({ run }) => run.task)]
+    .map(([task, made]) => ({ task: task as `T${number}`, title: titleOf(task), runs: made.map(({ run, model, decision }) =>
+      ({ run: run.id as `R${number}`, model, decision: decision as Exclude<Decision, 'adopted'> })) }));
   return { after: uses(runs.filter(run => run.later)), before: uses(runs.filter(run => !run.later)), unused };
 }

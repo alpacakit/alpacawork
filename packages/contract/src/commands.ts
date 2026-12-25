@@ -524,7 +524,7 @@ const definitions = {
     text('model', 'Only work made by one model, as model(effort)'), text('skill', 'Only work whose making Runs read one skill'),
     text('since', 'Only tasks requested from this instant on (--view choices lists when the model rules changed)'),
     text('base', 'The model the others are compared with (default: the one that made the most)'),
-    text('order', `What the checks are listed by (${ANALYSIS_CHECK_ORDERS.join(', ')}; default firstNg)`),
+    text('order', `What the checks are listed by (${ANALYSIS_CHECK_ORDERS.join(', ')}; default firstNg; regressed: NG again after an OK, repeated: NG twice or more)`),
     boolean('firstOnly', 'With one check, only the notes of first verdicts'),
     text('cursor', 'cursor from the previous page'), number('limit', 'Rows per page, 1–100 (default 20)'),
   ], { output: z.union([analysisCompareViewSchema, analysisCompareChoicesSchema]), help: help(
@@ -543,7 +543,8 @@ const definitions = {
       'Default: subtree for people and the coordinator, self for a Run, which cannot read subtree'),
     text('kind', `One kind of setting (${settingKindSchema.options.join(', ')})`),
     text('target', 'One setting, by its target.id or target.title'),
-    text('state', `Only changes that can be told by one thing (${CHANGE_STATES.join(', ')}), those that say the most first; ` +
+    list('state', `Only changes whose results stand so (${CHANGE_STATES.join(', ')}): still coming in, compared before and after, ` +
+      'too few to compare, or with no other side to compare with. They come state by state in the order given, those that say the most first; ' +
       'counts then gives how many there are of each state and kind'),
     text('change', 'Read one change by its ID, or by the ID of any of its edits. Takes no period, kind, target or state'),
     text('cursor', 'cursor from the previous page'), number('limit', 'Most changes (default 50) or, with --change, cases (default 100) per page, up to 100'),

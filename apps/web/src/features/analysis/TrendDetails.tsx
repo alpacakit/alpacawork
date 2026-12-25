@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Seg } from "@/components/ui/tabs";
 import { totalTokenCounters } from "@alpacawork/contract";
@@ -6,15 +6,42 @@ import { ANALYSIS_LAUNCH_STATES, ANALYSIS_REVISION_CATEGORIES, ANALYSIS_TURN_LAU
 import { AnalysisTable } from "./AnalysisTable";
 import type { AnalysisDetailProps } from "./DetailFigures";
 import { DimensionDetails } from "./DimensionDetails";
-import type { ProcessTasksView, TurnsActivityView, UsageDimensionsView, UsageOperationsView } from "./contract";
-import { useDimensions, useOperations, useProcess } from "./data";
-import { format, percent } from "./format";
+import type { CoreTasksView, ProcessTasksView, ReworkTasksView, TurnsActivityView, UsageDimensionsView, UsageOperationsView } from "./contract";
+import { useCore, useDimensions, useOperations, useProcess, useRework } from "./data";
+import { duration, format, percent } from "./format";
 import { BlockTitle, colors, Figure, MetricTrend, More, SectionSkeleton, type ChartSeries, type OpenMetric } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
 import { DIMENSION_BYS, FAILURE_CAUSES, type DimensionBy, type DrilldownSelection, type ListValue } from "./place";
 import { Row } from "./rows";
 import { PullRequestDetails } from "./TaskHistoryDetails";
 import { UsageHistoryDetails } from "./UsageHistoryDetails";
+
+/** The accepted tasks by day: how often their reports were sent back and what that added, and the tokens each used. */
+export function SendBackDetails({ project, span, open }: AnalysisDetailProps) {
+  const { t } = useTranslation("analysis");
+  const set = useReadSet("sendBacks", [useCore(project, span), useRework(project, span)]);
+  const metric = (name: string) => t(`overview.metric.${name}`);
+  return <ReadPart set={set} skeleton={<SectionSkeleton />}>{([core, rework]) => {
+    const { head, daily, counts: { value: { tokens } } } = core as CoreTasksView, { sendBacks: { frequency }, daily: days } = rework as ReworkTasksView;
+    const counted = { zero: [colors.good, days.map(day => day.accepted - day.sentBackOnce - day.sentBackMultiple)],
+      one: [colors.choice, days.map(day => day.sentBackOnce)], multiple: [colors.change, days.map(day => day.sentBackMultiple)] } as const;
+    return <>
+      <MetricTrend name="sendBacks" head={head} daily={days} open={open} selection={{ source: "acceptance" }}
+        series={(["zero", "one", "multiple"] as const).map(facet => ({ name: metric(facet), color: counted[facet][0], total: frequency[facet].tasks,
+          values: [...counted[facet][1]], selection: { source: "multipleSendBacks", facet, tab: "tasks" } }))}>
+        {(["one", "multiple"] as const).map(facet => <Fragment key={facet}>
+          <h4 className="mt-3 text-sm font-medium">{metric(facet)}</h4>
+          <Figure label={metric("extraTokens")} value={format("tokens", frequency[facet].tokens.total)} />
+          <Figure label={metric("extraTime")} value={duration(frequency[facet].aiMs.total)} />
+        </Fragment>)}
+      </MetricTrend>
+      <MetricTrend name="tokens" head={head} daily={daily} open={open} selection={{ source: "acceptance", facet: "tokens" }} kind="tokens"
+        series={(["first", "later"] as const).map(part => ({ name: metric(`${part}Tokens`), color: colors[part], total: tokens[part].total,
+          values: daily.map(day => day.tokens[part].perTask ?? 0), label: tokens[part].perTask === null ? "—" : format("tokens", tokens[part].perTask) }))}
+        lines={[{ scale: "tokens", lines: [{ name: metric("rolling7"), values: daily.map(day => day.rolling7.tokensPerTask.value), format: value => format("tokens", value) }] }]} />
+    </>;
+  }}</ReadPart>;
+}
 
 /** How often the accepted tasks' deliverables were revised, and their pull requests. */
 export function RevisionDetails(props: AnalysisDetailProps) {

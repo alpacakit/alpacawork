@@ -39,7 +39,7 @@ function SkillUse({ row, models, counted, byItem, oneModel }: {
   row: AnalysisCompareRow<"skill">; models: ModelPair[]; counted: CompareView["counted"]; byItem: boolean; oneModel: boolean;
 }) {
   const { t } = useTranslation("analysis");
-  const good = t(byItem ? "compare.goodFirst" : "compare.good");
+  const good = t(byItem ? "overview.metric.firstOk" : "overview.metric.withoutCorrection");
   const columns: Column<ModelPair>[] = [
     { key: "used", label: t("skills.used"), cell: pair => <Rate part={pair.used.good} whole={pair.used.count} />, sort: pair => shareOf(pair.used) },
     { key: "unused", label: t("skills.unused"), cell: pair => <Rate part={pair.unused.good} whole={pair.unused.count} />, sort: pair => shareOf(pair.unused) },

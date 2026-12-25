@@ -20,9 +20,10 @@ type Chosen = "size" | "since" | "folder" | "check" | "model" | "skill";
 const SEARCHED = 12;
 
 /** One condition held still: what it is set to, and on a press what it can be set to with the tasks each holds. */
-export function FilterChip({ label, value, choices, none, reading, words: said, steady, onChange }: {
+export function FilterChip({ label, value, choices, none, reading, words: said, steady, onOpen, onChange }: {
   label: string; value: string | undefined; none?: string; onChange: (key: string | undefined) => void;
-  /** Undefined while they are read; `reading` stands in the list until then. */
+  onOpen?: () => void;
+  /** Undefined until they are read; `reading` stands in the list until then. */
   choices: Choice[] | undefined; reading?: ReactNode;
   /** What is chosen in words, where the choices do not tell it. */
   words?: string;
@@ -36,7 +37,7 @@ export function FilterChip({ label, value, choices, none, reading, words: said, 
   const pick = (key: string | undefined) => { setOpen(false); if (key !== value) onChange(key); };
   const needle = words.trim().toLowerCase();
   const shown = needle ? choices?.filter(choice => `${choice.key} ${choice.label}`.toLowerCase().includes(needle)) : choices;
-  return <Popover open={open} onOpenChange={next => { setOpen(next); if (!next) setWords(""); }}>
+  return <Popover open={open} onOpenChange={next => { setOpen(next); if (next) onOpen?.(); else setWords(""); }}>
     <PopoverTrigger asChild>
       <Button type="button" variant="outline" className={cn("max-w-full min-w-0 justify-start gap-1.5", value && "border-ink/40 bg-tint", steady && "w-64")}>
         <span className="flex-none text-muted">{label}</span><b className={cn("min-w-0 truncate text-start font-semibold", steady && "flex-1")}>{chosen?.label ?? said ?? value ?? none}</b>
@@ -62,7 +63,9 @@ export function FilterBar({ names, project, span, filters, required, set = setFi
   required?: Chosen; set?: (change: CompareFilters) => void;
 }) {
   const { t } = useTranslation("analysis");
-  const read = useCompareChoices(project, span), choices = read.data;
+  // They are read when a list is first opened, or at once where what is chosen is named by them alone.
+  const [asked, setAsked] = useState(false);
+  const read = useCompareChoices(project, span, asked || !!filters.check || !!filters.since), choices = read.data;
   const reading = useReadSet("choices", [read]);
   const size = (key: string) => t(`compare.size.${key}`);
   const since = (at: string, zone: string) => t("compare.sinceRule", { at: instant(at, zone) });
@@ -76,15 +79,16 @@ export function FilterBar({ names, project, span, filters, required, set = setFi
       case "skill": return of.skills;
     }
   };
-  /** Said until the choices come, and for one of other days that these do not offer. */
+  /** Said without the choices, and for one of other days that these do not offer; a model, a skill and a folder go by their key. */
   const wordsOf = (name: Chosen, key: string | undefined) => {
-    if (key && name === "size") return size(key);
-    if (!choices) return key || name === required ? "…" : undefined;
-    return key && name === "since" ? since(key, choices.head.timeZone) : undefined;
+    if (!key) return name === required ? "…" : undefined;
+    if (name === "size") return size(key);
+    if (name === "since" && choices) return since(key, choices.head.timeZone);
+    return !choices && (name === "check" || name === "since") ? "…" : undefined;
   };
   return <div role="group" aria-label={t("overview.filters")} className="mb-5 flex flex-wrap gap-2">
     {names.map(name => <FilterChip key={name} label={t(`compare.filter.${name}`)} choices={choices && choicesOf(name, choices)} words={wordsOf(name, filters[name])} steady={name === required || !!filters[name] && (name === "check" || name === "since")}
-      reading={<ReadPart set={reading} skeleton={<SectionSkeleton shape="analysisList" />}>{() => null}</ReadPart>}
+      onOpen={() => setAsked(true)} reading={<ReadPart set={reading} skeleton={<SectionSkeleton shape="analysisRows" />}>{() => null}</ReadPart>}
       value={filters[name]} none={name === required ? undefined : t("compare.any")} onChange={key => set({ [name]: key })} />)}
   </div>;
 }

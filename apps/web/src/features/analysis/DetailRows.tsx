@@ -38,12 +38,13 @@ export function PageTail({ query }: { query: {
       : <More show={query.hasNextPage} pending={false} next={() => void query.fetchNextPage()} />;
 }
 
-export function TaskLink({ task, title, event, children }: { task: string; title?: string; event?: string; children?: ReactNode }) {
+/** `note` stands under the title, where a narrow row has room for its words; `children` at the row's end, for a number. */
+export function TaskLink({ task, title, note, event, children }: { task: string; title?: string; note?: ReactNode; event?: string; children?: ReactNode }) {
   return <button type="button" data-unit-row={task}
     className="flex min-h-10 w-full items-baseline gap-x-2 rounded-control py-2 text-start hover:bg-hover"
     onClick={e => useViewStore.getState().openTask(task, { reader: true, event, returnTo: e.currentTarget })}>
     <span className="shrink-0 font-mono text-xs text-muted">{task}</span>
-    {title && <span dir="auto" className="min-w-0 flex-1 break-words">{title}</span>}{children}
+    {title && <span className="min-w-0 flex-1 break-words"><span dir="auto" className="block">{title}</span>{note && <span className="block text-xs text-soft">{note}</span>}</span>}{children}
   </button>;
 }
 

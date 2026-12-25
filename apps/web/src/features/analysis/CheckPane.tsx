@@ -17,6 +17,7 @@ import { ReadPart, useReadSet, Value } from "./parts";
 import type { AnalysisPlace, CompareFilters } from "./place";
 import { Lead, Leads } from "./rows";
 
+type OpenNg = (criteria: "firstNg" | "regressed" | "repeated") => void;
 const convergence = ["firstOk", "oneNgThenOk", "multipleNgThenOk", "endedNg"] as const;
 
 export function CheckPane({ place, project }: { place: AnalysisPlace; project: string | null }) {
@@ -32,15 +33,13 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
   const rate = (value: number | null) => value === null ? "—" : numberText(value);
   const model = (row: typeof view.topModelSequences[number]["sequence"][number]["identity"]) =>
     row ? [row.model, row.effort].filter(Boolean).join(" · ") : metric("modelUnrecorded");
-  const ng = (criteria: "firstNg" | "regressed" | "repeated") =>
+  const ng: OpenNg = criteria =>
     detailDrill(place, { source: "checkNg", check: check.key, metric: criteria, tab: "tasks" });
-  return <div className="@container/analysis pb-5" data-analysis-detail="check">
+  return <div className="@container/analysis pb-5" data-analysis-detail="check" data-read-in-order>
     <DetailHeading title={<><span className="me-2 font-mono text-base font-normal text-soft">{check.key}</span>{check.label}</>} days={head.period} />
-    <CheckProblems place={place} project={project} check={check.key} />
+    <CheckProblems place={place} project={project} check={check.key} ng={ng} />
     <Section name="checkTurns"><div className="@container space-y-4">
     <div className="grid gap-x-4 rounded-box border border-line p-3 @min-[32rem]:grid-cols-2">
-      <Figure label={metric("firstNg")} value={count(check.firstNg)} open={check.firstNg ? () => ng("firstNg") : undefined} />
-      <Figure label={metric("regressed")} value={count(check.regressed)} open={check.regressed ? () => ng("regressed") : undefined} />
       <Figure label={metric("callsPerTurn")} value={rate(calls.perTurn.value)} />
       <Figure label={metric("callsPerTask")} value={rate(calls.perTask.value)} />
       <Figure label={<span className="inline-flex items-center gap-1">{metric("followUp")}<InfoCard name={metric("followUp")}>
@@ -83,13 +82,15 @@ const NOTES = 5;
  * What the check catches and what it costs to fix: its own words, how often it got NG, the notes, and by which model,
  * reviewer and skill. The page's own filters hold the work still.
  */
-function CheckProblems({ place, project, check }: { place: AnalysisPlace; project: string | null; check: string }) {
+function CheckProblems({ place, project, check, ng }: { place: AnalysisPlace; project: string | null; check: string; ng: OpenNg }) {
   const { t } = useTranslation("analysis");
   const [filters, setFilters] = useState<CompareFilters>({ size: place.filters?.size, model: place.filters?.model });
   const [notes, setNotes] = useState<"all" | "first">("all");
   const read = useCompare(project, place.span, { by: "check", key: check, ...filters, firstOnly: notes === "first" ? "true" : undefined, limit: String(NOTES) });
   const set = useReadSet("checkProblems", [read]);
   const owner = useViewStore(state => state.project);
+  // The lists of tasks behind the numbers are of the whole period: a filtered number does not open them.
+  const whole = !filters.size && !filters.model || undefined;
   return <>
     <FilterBar names={["size", "model"]} project={project} span={place.span} filters={filters} set={change => setFilters({ ...filters, ...change })} />
     <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisOverview" />}>{([data]) => {
@@ -97,7 +98,7 @@ function CheckProblems({ place, project, check }: { place: AnalysisPlace; projec
       if (!row || detail?.by !== "check") return <p className="mb-5 text-sm text-muted">{t("compare.none")}</p>;
       const written = pages.flatMap(page => page.detail?.by === "check" ? page.detail.notes.rows : []);
       type Maker = typeof detail.makers[number]; type Reviewer = typeof detail.reviewers[number]; type Skill = typeof detail.skills[number];
-      const ngShare = <T extends { judged: number; firstNg: number }>(): Column<T> => ({ key: "ng", label: t("issues.firstVerdictNg"),
+      const ngShare = <T extends { judged: number; firstNg: number }>(): Column<T> => ({ key: "ng", label: t("overview.metric.firstNg"),
         cell: each => <Rate part={each.firstNg} whole={each.judged} />, sort: each => each.firstNg / each.judged });
       const toModels = (reviewers?: string) => () => setFaceFilters({ check, reviewers }, "model");
       return <>
@@ -105,9 +106,9 @@ function CheckProblems({ place, project, check }: { place: AnalysisPlace; projec
         <p dir="auto" className="[overflow-wrap:anywhere]">{detail.pass ?? t("issues.noPass")}</p>
         {owner && <LinkButton onClick={() => useViewStore.getState().setView(checkCatalogAddress(owner, { check }))}>{t("issues.catalog")}</LinkButton>}
         <div className="my-5"><Leads>
-          <Lead name={t("issues.firstVerdictNg")} value={<Value kind="percent" value={row.judged ? row.firstNg / row.judged : null} big />} note={`${row.firstNg}/${format("tasks", row.judged)}`} />
+          <Lead name={t("overview.metric.firstNg")} value={<Value kind="percent" value={row.judged ? row.firstNg / row.judged : null} big onOpen={whole && (() => ng("firstNg"))} />} note={`${row.firstNg}/${format("tasks", row.judged)}`} />
           <Lead name={t("issues.ngCount")} value={<Value kind="times" value={row.ng} big />} note={t("issues.most", { count: row.mostNg })} />
-          <Lead name={t("overview.metric.regressed")} value={<Value kind="tasks" value={row.regressed} big />} note={t("compare.outOf", { part: row.regressed, count: row.judged })} />
+          <Lead name={t("overview.metric.regressed")} value={<Value kind="tasks" value={row.regressed} big onOpen={whole && (() => ng("regressed"))} />} note={t("compare.outOf", { part: row.regressed, count: row.judged })} />
           <Lead name={t("issues.rework")} value={<Value kind="money" value={row.rework.total} big />} note={t("issues.reworkMedian", { cost: usd(row.rework.median) })} />
         </Leads></div>
         <Weeks weeks={row.weeks} />
@@ -122,8 +123,8 @@ function CheckProblems({ place, project, check }: { place: AnalysisPlace; projec
           {!written.length && <p className="text-sm text-muted">{t("issues.noNg")}</p>}
           <PageTail query={read} />
         </Section>
-        {detail.costly.length > 0 && <Section name="costlyFixes"><ul>{detail.costly.map(task => <li key={task.task}><TaskLink task={task.task} title={task.title}>
-          <span className="shrink-0 text-xs"><span className="text-(--sent-back)">{t("compare.work.ng", { count: task.ng })}</span><b className="ms-3 font-medium tabular-nums">{usd(task.cost)}</b></span></TaskLink></li>)}</ul></Section>}
+        {detail.costly.length > 0 && <Section name="costlyFixes"><ul>{detail.costly.map(task => <li key={task.task}><TaskLink task={task.task} title={task.title}
+          note={<span className="text-(--sent-back)">{t("compare.work.ng", { count: task.ng })}</span>}><b className="shrink-0 text-xs font-medium tabular-nums">{usd(task.cost)}</b></TaskLink></li>)}</ul></Section>}
         <Section name="checkMakers">
           <CompareTable<Maker> label={t("overview.row.checkMakers")} heading={t("overview.metric.model")} rows={detail.makers} rowKey={maker => maker.model} sort="ng" faint={maker => maker.judged < FEW}
             name={maker => <ModelKey name={maker.model} />} columns={[ngShare(), { key: "rework", label: t("issues.reworkOne"), cell: maker => usd(maker.rework), sort: maker => maker.rework }]} />

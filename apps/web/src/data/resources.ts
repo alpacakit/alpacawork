@@ -50,9 +50,9 @@ export const readAgentLimits = (fresh: boolean, signal?: AbortSignal) =>
 
 /** Query text and paged reads shared by every analysis projection: one key shape, one cursor encoding. */
 type AnalysisViewName = "tasks" | "usage" | "turns" | "list" | "compare" | "change-results";
-const analysisQuery = (input: Record<string, string | null | undefined>) => {
+const analysisQuery = (input: Record<string, string | readonly string[] | null | undefined>) => {
   const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(input)) if (value !== null && value !== undefined && value !== "") query.set(key, value);
+  for (const [key, value] of Object.entries(input)) for (const each of typeof value === "string" ? [value] : value ?? []) if (each) query.append(key, each);
   return query.toString();
 };
 const analysisInfinite = <T,>(root: string, name: AnalysisViewName, query: string,
@@ -225,7 +225,7 @@ export const resources = {
     analysisInfinite(root, "compare", analysisQuery(input),
       () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.compare.rows), compareCursor),
   /** The results before and after each change of a setting (`analysis change-results`), cursor-paged. */
-  analysisChangeResults: (root: string, input: Record<string, string | null | undefined>) =>
+  analysisChangeResults: (root: string, input: Record<string, string | readonly string[] | null | undefined>) =>
     analysisInfinite(root, "change-results", analysisQuery(input),
       () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.changeResults.list), page => page.cursor ?? undefined),
   /** One change of a setting, what it changed and the work counted on each side of it. */

@@ -230,12 +230,14 @@ export async function readChangeResults(db: DatabaseSync, root: string, caller: 
   let measured: Awaited<ReturnType<typeof measure>> | undefined, counts: ChangeResultsView['counts'] = null;
   if (input.state) {
     const told = measured = await measure(listed);
-    const byState: Record<ChangeState, ChangeRecord[]> = { waiting: [], compared: [], few: [], alone: [] };
+    const byState: Record<ChangeState, ChangeRecord[]> = { waiting: [], compared: [], 'too-few': [], 'not-comparable': [] };
     for (const record of listed) byState[changeState(resultOf(record, told(record)))].push(record);
     const kinds: Partial<Record<SettingKind, number>> = {};
     for (const { rules } of inPeriod()) kinds[rules.kind] = (kinds[rules.kind] ?? 0) + 1;
-    counts = { states: { waiting: byState.waiting.length, compared: byState.compared.length, few: byState.few.length, alone: byState.alone.length }, kinds };
-    listed = byState[input.state].sort((a, b) => Number(saysMore(told(b).comparison)) - Number(saysMore(told(a).comparison)));
+    counts = { states: { waiting: byState.waiting.length, compared: byState.compared.length, 'too-few': byState['too-few'].length,
+      'not-comparable': byState['not-comparable'].length }, kinds };
+    listed = [...new Set(input.state)].flatMap(state =>
+      byState[state].sort((a, b) => Number(saysMore(told(b).comparison)) - Number(saysMore(told(a).comparison))));
   }
   const selection = ['change-results', project, scope, head.timeZone, head.period, input.kind ?? null, target ?? null, input.state ?? null,
     listed.map(record => record.id)];

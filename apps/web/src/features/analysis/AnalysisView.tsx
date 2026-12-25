@@ -58,7 +58,7 @@ function AnalysisBody({ place, mode }: Props) {
   return <>
     {/* The scroll frame takes back the 8px round the face and keeps the words' line itself: a phone's detail stands on
         16px, and on a computer the column it stands in already set the line. */}
-    <ListScroll ref={setRoot} overlaid className={cn("overflow-x-hidden overflow-y-auto", mode === "sheet" ? "pane-side -mx-(--list-line) scroll-gutter" : "pane-read -mx-(--scroll-side) scroll-gutter [--scroll-room:var(--hang)]")}>
+    <ListScroll ref={setRoot} overlaid className={cn("overflow-x-hidden overflow-y-auto", mode === "sheet" ? "pane-side -mx-(--list-line) scroll-gutter [--stick-top:var(--bar-h,0px)] in-data-[bar-away=hidden]:[--stick-top:var(--screen-top,0px)]" : "pane-read -mx-(--scroll-side) scroll-gutter [--scroll-room:var(--hang)]")}>
       <div className="@container/analysis flex flex-col gap-6 pb-8">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 @max-[36rem]/analysis:justify-between">
           <div className="me-auto @max-[36rem]/analysis:w-full"><Seg label={t("tabs.label")} value={tab} onChange={next => showFace({ tab: next, filters: { ...filters, change: undefined } })}
@@ -79,7 +79,8 @@ function AnalysisBody({ place, mode }: Props) {
             </Button>
           </div>
         </div>
-        <div key={tab} data-analysis-tab={tab}>
+        {/* The trend's own parts are read as they are scrolled to, each in room kept for it. */}
+        <div key={tab} data-analysis-tab={tab} data-read-in-order={tab === "trend" ? undefined : ""}>
           {tab === "trend" ? <Trend project={project} span={span} root={root} {...OPEN} />
             : tab === "model" ? <ModelTab {...tabProps} />
               : tab === "skill" ? <SkillTab {...tabProps} />

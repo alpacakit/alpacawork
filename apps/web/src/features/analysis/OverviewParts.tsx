@@ -182,7 +182,7 @@ export function LinkButton({ onClick, children }: { onClick: () => void; childre
     <span className="text-start">{children}</span><OpenMark /></button>;
 }
 
-export function SectionSkeleton({ shape = "analysisSection" }: { shape?: "analysisSection" | "analysisOverview" | "analysisList" }) {
+export function SectionSkeleton({ shape = "analysisSection" }: { shape?: "analysisSection" | "analysisRow" | "analysisOverview" | "analysisList" | "analysisRows" }) {
   const [began] = useState(() => performance.now());
   return <RegionSkeleton shape={shape} waitFrom={began} />;
 }

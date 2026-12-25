@@ -13,13 +13,13 @@ export const settingKindSchema = z.enum(['policy', 'check', 'automation', 'skill
 export const analysisChangeResultsScopeSchema = z.enum(['self', 'subtree']);
 
 /** What a change can be told by: its results are on the way, can be compared, are too few, or have nothing beside them. */
-export const CHANGE_STATES = ['waiting', 'compared', 'few', 'alone'] as const;
+export const CHANGE_STATES = ['waiting', 'compared', 'too-few', 'not-comparable'] as const;
 export type ChangeState = typeof CHANGE_STATES[number];
 
 const changeId = z.string().min(1).max(1024);
 export const analysisChangeResultsInput = z.strictObject({
   ...scope, ...dates.shape, change: changeId.optional(), kind: settingKindSchema.optional(),
-  target: z.string().min(1).max(1024).optional(), state: z.enum(CHANGE_STATES).optional(),
+  target: z.string().min(1).max(1024).optional(), state: z.array(z.enum(CHANGE_STATES)).min(1).optional(),
   scope: analysisChangeResultsScopeSchema.optional(), cursor: z.string().min(1).max(2048).optional(),
   limit: z.number().int().min(1).max(100).optional(),
 }).superRefine((input, ctx) => {
@@ -162,7 +162,7 @@ export function changeState({ measures }: Pick<ChangeResult, 'measures'>): Chang
   const comparisons = measures.map(({ comparison }) => comparison);
   if (comparisons.some(({ state }) => state === 'compared')) return 'compared';
   if (comparisons.some(comparison => comparison.state === 'too-few' && comparison.cause === 'waiting')) return 'waiting';
-  return comparisons.some(({ state }) => state === 'too-few') ? 'few' : 'alone';
+  return comparisons.some(({ state }) => state === 'too-few') ? 'too-few' : 'not-comparable';
 }
 export type SettingKind = z.infer<typeof settingKindSchema>;
 export type ChangeMeasureId = z.infer<typeof measureIdSchema>;

@@ -2,7 +2,7 @@ import type { AnalysisHead, AnalysisTasksCoreView } from '@alpacawork/contract/a
 import { acceptedReview } from './accepted-work.js';
 import { inDays } from './calendar.js';
 import { waitsOf, type WaitsOf } from './clues.js';
-import { accumulatorAt, average, fraction, metricDays, metricsStart } from './daily-metrics.js';
+import { accumulatorAt, average, fraction, metricDays, metricsStart, weekBefore } from './daily-metrics.js';
 import { finishedClock, summedRoundsOf, type AnalysisFacts, type Unit } from './facts.js';
 import { addSplit, emptySplit } from './presence.js';
 import { withoutCorrection, type Acceptance } from './rules.js';
@@ -130,5 +130,6 @@ export async function coreMetrics(head: AnalysisHead, units: readonly DatedUnit[
     points.push({ day, ...(one ?? empty).totals(), rolling7: CoreCounts.rolling(window) });
     if (slices.due) await slices.pause();
   }
-  return { head, counts: { value: value.totals(), previous: previous?.totals() ?? null }, daily: points };
+  return { head, counts: { value: value.totals(), previous: previous?.totals() ?? null }, daily: points,
+    weekBefore: CoreCounts.rolling([...daily].flatMap(([day, counts]) => inDays(day, weekBefore(head.period)) ? [counts] : [])) };
 }

@@ -1,5 +1,5 @@
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { perAcceptedTask, type AnalysisTasksCheckView, type AnalysisTasksInput, type AnalysisHead } from '@alpacawork/contract/analysis';
+import { type AnalysisTasksCheckView, type AnalysisTasksInput, type AnalysisHead } from '@alpacawork/contract/analysis';
 import type { Tally } from '../agents/adapters/tally.js';
 import { activeCheck, countedVerdicts, subjectComparisons, summarizeAcceptedCheck, summarizeChecks, type AcceptedCheck } from './check-metrics.js';
 import { accumulatorAt, fraction } from './daily-metrics.js';
@@ -12,7 +12,7 @@ import { launchTotals } from './operation-metrics.js';
 
 type Detail = AnalysisTasksCheckView;
 type Verdict = ReturnType<typeof countedVerdicts>[number];
-type Model = Detail['initialModels'][number]['identity'];
+type Model = Detail['topModelSequences'][number]['sequence'][number]['identity'];
 type Step = Detail['topModelSequences'][number]['sequence'][number];
 type Comparison = Detail['comparisons']['rows'][number];
 
@@ -45,7 +45,6 @@ export async function checkDetail(head: AnalysisHead, input: AnalysisTasksInput,
     const { name: model, effort } = usageIdentity(run, models);
     return { model, effort };
   };
-  const initial = new Map<string, { identity: Model; judged: number; ok: number }>();
   const sequences = new Map<string, { sequence: Step[]; items: number }>();
   const skills = new Map<string, number>();
   const runIds = new Set<string>(), tasks = new Set<string>(), comparisons: Comparison[] = [];
@@ -61,10 +60,6 @@ export async function checkDetail(head: AnalysisHead, input: AnalysisTasksInput,
     if (!verdicts.length) continue;
     tasks.add(item.task);
     calls += verdicts.length;
-    const identity = modelOf(verdicts[0]!);
-    const first = accumulatorAt(initial, JSON.stringify(identity), () => ({ identity, judged: 0, ok: 0 }));
-    first.judged++;
-    first.ok += Number(verdicts[0]!.event.kind === 'ok');
     const sequence = verdicts.map((verdict): Step => ({ identity: modelOf(verdict), verdict: verdict.event.kind }));
     accumulatorAt(sequences, JSON.stringify(sequence), () => ({ sequence, items: 0 })).items++;
     const turns = new Map<string, Verdict[]>();
@@ -103,8 +98,6 @@ export async function checkDetail(head: AnalysisHead, input: AnalysisTasksInput,
     comparisons.push(...subjectComparisons(item));
   }
   const usage = launchTotals(costRuns.values(), null);
-  const initialModels = [...initial.values()].map(row => ({ ...row, okRate: perAcceptedTask(row.ok, row.judged) }))
-    .sort((a, b) => b.judged - a.judged || JSON.stringify(a.identity).localeCompare(JSON.stringify(b.identity)));
   const topModelSequences = [...sequences].sort(([keyA, a], [keyB, b]) => b.items - a.items || keyA.localeCompare(keyB))
     .slice(0, 10).map(([, value]) => value);
   const skillRows = [...skills].map(([name, runs]) => ({ name, runs }))
@@ -119,7 +112,7 @@ export async function checkDetail(head: AnalysisHead, input: AnalysisTasksInput,
       overlappingRuns: overlapping.size,
       parallelWorkIncluded: true, measured: usage.measured, tokensUnknown: usage.tokensUnknown, live: usage.live,
       endedTimeUnknown: [...costRuns.values()].filter(run => !run.live && run.ended === null).length },
-    initialModels, topModelSequences, skills: { runs: runIds.size, recordedRuns, rows: skillRows },
+    topModelSequences, skills: { runs: runIds.size, recordedRuns, rows: skillRows },
     comparisons: page,
   };
 }

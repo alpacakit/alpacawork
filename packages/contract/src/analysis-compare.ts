@@ -13,8 +13,11 @@ export const analysisCompareBySchema = z.enum(ANALYSIS_COMPARE_BY);
 export type AnalysisCompareBy = z.infer<typeof analysisCompareBySchema>;
 export const analysisWorkSizeSchema = z.enum(ANALYSIS_WORK_SIZES);
 
-/** What the checks are listed by, the most first: items NG at the first verdict, their share, or what fixing them cost. */
-export const ANALYSIS_CHECK_ORDERS = ['firstNg', 'share', 'rework'] as const;
+/**
+ * What the checks are listed by, the most first: items NG at the first verdict, NG again after an OK or NG twice or more,
+ * the share of the first, or what fixing them cost.
+ */
+export const ANALYSIS_CHECK_ORDERS = ['firstNg', 'regressed', 'repeated', 'share', 'rework'] as const;
 export const analysisCheckOrderSchema = z.enum(ANALYSIS_CHECK_ORDERS);
 export type AnalysisCheckOrder = z.infer<typeof analysisCheckOrderSchema>;
 
@@ -95,8 +98,8 @@ const skillRow = z.strictObject({
 });
 const checkRow = z.strictObject({
   key: name, label: z.string(), folder: z.string().nullable(), judged: count, firstNg: count, ng: count, mostNg: count,
-  /** Items that got NG again after an OK. */
-  regressed: count,
+  /** Items that got NG again after an OK, and those that got NG twice or more. */
+  regressed: count, repeated: count,
   /** What the task's Runs cost from the first NG to the last verdict, shared by the checks being fixed at that time. */
   rework: z.strictObject({ total: money, median: money.nullable() }),
   weeks: z.array(z.strictObject({ from: analysisDaySchema, to: analysisDaySchema, judged: count, firstNg: count })),
@@ -116,7 +119,10 @@ const ruleRow = ruleSide.extend({
 const ruleUse = ruleSide.extend({ model: name, named: z.boolean(), tasks: count });
 const detail = z.discriminatedUnion('by', [
   z.strictObject({ by: z.literal('model'), work: pageOf(workRow) }),
-  z.strictObject({ by: z.literal('reviewer'), recheckedNg: pageOf(workRow.extend({ check: name })) }),
+  z.strictObject({ by: z.literal('reviewer'),
+    /** The tasks whose items got NG after its OK, each with those checks and how often. */
+    recheckedNg: pageOf(z.strictObject({ task: taskIdSchema, title: z.string(),
+      checks: z.array(z.strictObject({ key: name, label: z.string(), count })) })) }),
   z.strictObject({ by: z.literal('skill'),
     models: z.array(z.strictObject({ model: name, used: side, unused: side, quality: analysisQualityTagSchema })) }),
   z.strictObject({ by: z.literal('check'), pass: z.string().nullable(),
@@ -128,8 +134,9 @@ const detail = z.discriminatedUnion('by', [
     notes: pageOf(z.strictObject({ task: taskIdSchema, title: z.string(), at: instant, run: runIdSchema.nullable(), note: z.string().nullable(),
       maker: name.nullable(), reviewer: name.nullable(), first: z.boolean() })) }),
   z.strictObject({ by: z.literal('rule'), after: z.array(ruleUse), before: z.array(ruleUse),
-    unused: pageOf(z.strictObject({ task: taskIdSchema, title: z.string(), run: runIdSchema, model: name,
-      decision: z.enum(['fix', 'redo', 'dropped']) })) }),
+    /** The tasks whose results were not used as returned, each with the Runs that made them. */
+    unused: pageOf(z.strictObject({ task: taskIdSchema, title: z.string(),
+      runs: z.array(z.strictObject({ run: runIdSchema, model: name, decision: z.enum(['fix', 'redo', 'dropped']) })) })) }),
 ]);
 export type AnalysisCompareDetail = z.infer<typeof detail>;
 
@@ -152,7 +159,7 @@ export const analysisCompareViewSchema = z.discriminatedUnion('by', [
   z.strictObject({ by: z.literal('check'), ...common, rows: z.array(checkRow), detail: detail.nullable() }),
   z.strictObject({ by: z.literal('rule'), ...common, rows: z.array(ruleRow), detail: detail.nullable() }),
 ]);
-/** What each filter can be set to in these days, with the accepted tasks each holds. */
+/** What each filter can be set to in these days, with the accepted tasks each holds; a check, with its items. */
 export const analysisCompareChoicesSchema = z.strictObject({
   head: analysisHeadSchema,
   sizes: z.array(choice), folders: z.array(choice), checks: z.array(choice), models: z.array(choice), skills: z.array(choice),

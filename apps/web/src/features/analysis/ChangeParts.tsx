@@ -1,5 +1,5 @@
 import type { ChangeComparison, ChangeResult, ChangeSide, SettingKind } from "@alpacawork/contract/change-results";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Disclosure, DisclosureBody, InlineDisclosureMark } from "@/components/ui/disclosure";
 import { Tag } from "@/components/ui/tag";
@@ -19,27 +19,27 @@ import type { Span } from "./place";
 /** The changes of one setting in the days, each opened in its place. */
 export function ChangesOf({ project, span, kind, target }: { project: string | null; span: Span; kind: SettingKind; target: string }) {
   const { t } = useTranslation("analysis");
-  const [opened, setOpened] = useState<string>();
   const read = useChangeList(project, span, { kind, target, limit: "10" });
   const set = useReadSet("changesOf", [read]);
-  return <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
+  return <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisRows" />}>{([data]) => {
     const pages = (data as NonNullable<typeof read.data>).pages;
-    return pages[0]!.total ? <><ChangeLines sameSetting changes={pages.flatMap(page => page.changes)} zone={pages[0]!.head.timeZone} opened={opened} onOpen={setOpened} /><PageTail query={read} /></>
+    return pages[0]!.total ? <><ChangeLines sameSetting changes={pages.flatMap(page => page.changes)} zone={pages[0]!.head.timeZone} /><PageTail query={read} /></>
       : <p className="text-sm text-muted">{t("changes.none")}</p>;
   }}</ReadPart>;
 }
 
-/** Changes of settings, each with its result; a press opens it in its place (`opened`: the one open). Changes of the `sameSetting` leave its name to the heading. */
-export function ChangeLines({ changes, zone, sameSetting = false, opened, onOpen }: { changes: ChangeResult[]; zone: string; sameSetting?: boolean; opened: string | undefined; onOpen: (change: string | undefined) => void }) {
-  return <ul>{changes.map(change => <ChangeLine key={change.id} change={change} zone={zone} named={!sameSetting} open={change.id === opened} onOpen={onOpen} />)}</ul>;
+/** Changes of settings, each with its result; a press opens it in its place, whatever others are open (`open`: from the start). Changes of the `sameSetting` leave its name to the heading. */
+export function ChangeLines({ changes, zone, sameSetting = false, open = false }: { changes: ChangeResult[]; zone: string; sameSetting?: boolean; open?: boolean }) {
+  return <ul>{changes.map(change => <ChangeLine key={change.id} change={change} zone={zone} named={!sameSetting} initial={open} />)}</ul>;
 }
 
-function ChangeLine({ change, zone, named, open, onOpen }: { change: ChangeResult; zone: string; named: boolean; open: boolean; onOpen: (change: string | undefined) => void }) {
+function ChangeLine({ change, zone, named, initial }: { change: ChangeResult; zone: string; named: boolean; initial: boolean }) {
   const { t } = useTranslation("analysis");
   const title = useChangeTitle();
-  const id = `change-${change.id}`, reason = change.edits.filter(edit => edit.reason.status === "recorded").at(-1)?.reason;
+  const [open, setOpen] = useState(initial);
+  const id = useId(), reason = change.edits.filter(edit => edit.reason.status === "recorded").at(-1)?.reason;
   return <li className="border-t border-line first:border-t-0">
-    <button type="button" data-change={change.id} aria-expanded={open} aria-controls={id} onClick={() => onOpen(open ? undefined : change.id)}
+    <button type="button" data-change={change.id} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
       className="hang block rounded-control py-2 text-start hover:bg-hover">
       <span className="flex justify-between gap-2 text-xs text-soft"><span>{instant(change.lastAt, zone)}{named && <span className="ms-3">{t(`changes.kind.${change.kind}`)}</span>}
         {change.edits.length > 1 && <span className="ms-3">{t("changes.edits", { count: change.edits.length })}</span>}</span><InlineDisclosureMark open={open} /></span>
@@ -47,7 +47,7 @@ function ChangeLine({ change, zone, named, open, onOpen }: { change: ChangeResul
       {reason?.status === "recorded" && <span dir="auto" className="line-clamp-2 text-sm text-soft">{reason.text}</span>}
       {change.measures.map(({ id: measure, comparison }) => <span key={measure} className="mt-0.5 block text-sm"><Result kind={change.kind} measure={measure} comparison={comparison} /></span>)}
     </button>
-    <DisclosureBody id={id} open={open} release swap=""><div className="border-s-2 border-line ps-3 pb-4">{open && <ChangeDetail change={change} zone={zone} />}</div></DisclosureBody>
+    <DisclosureBody id={id} open={open} release swap=""><div className="border-s-2 border-line ps-3 pb-4"><ChangeDetail change={change} zone={zone} /></div></DisclosureBody>
   </li>;
 }
 
@@ -97,7 +97,7 @@ function ChangeDetail({ change, zone }: { change: ChangeResult; zone: string }) 
           {NOT_COUNTED.map(key => sides.some(([, side]) => side && side[key] > 0) && line(key, t(`changes.notCounted.${key}`), side => side[key]))}</tbody>
       </table>;
     })}
-    <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
+    <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisRows" />}>{([data]) => {
       const { editChanges, otherChanges } = (data as NonNullable<typeof read.data>).pages[0]!;
       return <>
         {heading(t("changes.what"))}

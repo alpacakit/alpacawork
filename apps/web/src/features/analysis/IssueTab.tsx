@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AnalysisCheckOrder, AnalysisCompareRow } from "@alpacawork/contract/analysis-compare";
 import { Seg } from "@/components/ui/tabs";
@@ -14,30 +14,36 @@ import { ReadPart, tip, useReadSet } from "./parts";
 import type { CompareFilters } from "./place";
 
 type CheckRow = AnalysisCompareRow<"check">;
+/** The kinds of trouble the checks are counted by. */
+const COUNTED = ["firstNg", "regressed", "repeated"] as const;
+type Counted = typeof COUNTED[number];
 
 /** What keeps going wrong: the checks that got NG, and why results were sent back. */
 export function IssueTab({ project, span, filters, open, openCheck }: TabProps & { openCheck: (check: string) => void }) {
   const { t } = useTranslation("analysis");
-  const [order, setOrder] = useState<AnalysisCheckOrder>("firstNg");
+  const [counted, setCounted] = useState<Counted>("firstNg");
+  const [order, setOrder] = useState<AnalysisCheckOrder>(counted);
   const { folder, size, model }: CompareFilters = filters;
   const read = useCompare(project, span, { by: "check", folder, size, model, order, limit: "10" });
   const set = useReadSet("checks", [read]);
   const columns: Column<CheckRow>[] = [
-    { key: "firstNg", label: t("issues.firstNg"), cell: row => <>{row.firstNg}<small className="text-xs text-soft">/{row.judged}</small></>, sort: row => row.firstNg },
-    { key: "share", label: t("issues.share"), cell: row => shareText(row.firstNg, row.judged), sort: row => row.firstNg / row.judged },
+    { key: counted, label: t(`overview.metric.${counted}`), cell: row => <>{row[counted]}<small className="text-xs text-soft">/{row.judged}</small></>, sort: row => row[counted] },
+    { key: "share", label: t("issues.share"), cell: row => shareText(row[counted], row.judged), sort: counted === "firstNg" ? row => row.firstNg / row.judged : undefined },
     { key: "rework", label: t("issues.rework"), cell: row => usd(row.rework.total), sort: row => row.rework.total },
     { key: "weeks", label: t("issues.weeks"), cell: row => <WeekShares weeks={row.weeks} /> },
   ];
   return <>
     <FilterBar names={["folder", "size", "model"]} project={project} span={span} filters={filters} />
     <Section name="ngChecks" info={<CheckCounts project={project} span={span} />}>
-      <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
+      <Seg label={t("issues.counted")} value={counted} onChange={next => { setCounted(next); setOrder(next); }}
+        items={COUNTED.map(key => [key, t(`overview.metric.${key}`)])} />
+      <div className="mt-3"><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
         const pages = pagesOf(data, "check"), rows = pages.flatMap(page => page.rows);
         return rows.length ? <><CompareTable label={t("overview.row.ngChecks")} heading={t("compare.filter.check")} columns={columns} rows={rows} rowKey={row => row.key}
           name={row => <span><small className="me-1 font-mono text-xs font-normal text-soft">{row.key}</small>{row.label}</span>}
           go={row => openCheck(row.key)} sort={order} onSort={key => setOrder(key as AnalysisCheckOrder)} /><CostGaps {...pages[0]!.counted} /><PageTail query={read} /></>
           : <p className="text-sm text-muted">{t("overview.empty")}</p>;
-      }}</ReadPart>
+      }}</ReadPart></div>
     </Section>
     <Reasons project={project} span={span} open={open} narrowed={!!(folder || size || model)} />
   </>;
@@ -51,8 +57,12 @@ function CheckCounts({ project, span }: Pick<TabProps, "project" | "span">) {
     const row = (name: string, read: (checks: ProcessTasksView["checks"]) => string) =>
       <Figure label={t(`overview.metric.${name}`)} value={checks ? read(checks) : "…"} />;
     return <>
+      {row("activeChecks", ({ counts }) => format("plain", counts.active))}
+      {COUNTED.map(name => <Fragment key={name}>{row(name, ({ counts }) => format("plain", counts[name]))}</Fragment>)}
       {row("verdicts", ({ counts }) => format("times", counts.verdicts))}
       {row("ngRate", ({ counts }) => `${percent(counts.ngRate)} (${counts.ng}/${counts.verdicts})`)}
+      {row("withSubject", ({ counts }) => format("times", counts.withSubject))}
+      {row("subjectMissing", ({ counts }) => format("times", counts.withoutSubject))}
       {row("excluded", ({ counts }) => format("plain", counts.excluded))}
       {row("excludedWithNg", ({ counts }) => format("plain", counts.excludedWithNg))}
       {row("checkAddedAfterAcceptance", ({ addedAfterAcceptance }) => format("plain", addedAfterAcceptance))}

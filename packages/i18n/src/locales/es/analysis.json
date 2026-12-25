@@ -143,7 +143,8 @@
     "wastedStopped": "Incl. tareas detenidas",
     "revisions": "Revisiones de entregables",
     "turns": "Turnos y arranques",
-    "breakdown": "Desglose por modelo, skill y herramienta"
+    "breakdown": "Desglose por modelo, skill y herramienta",
+    "sendBacks": "Devoluciones y tokens por día"
   },
   "face": {
     "empty": "Aún no hay registros. Cuando pidas una tarea, aquí aparecerán desde ese día las tareas terminadas y el uso de la IA."
@@ -233,17 +234,18 @@
       "rules": "Arranques desde que rige la regla actual con el modelo que esta indica. Los que nombraron el modelo en la solicitud aparecen al abrir la fila. El coste es solo el de la IA iniciada. «Usado tal cual por la IA» es la proporción de respuestas que la IA solicitante usó sin corregir ni rehacer, entre los arranques con decisión registrada. No se muestra en las revisiones, porque recibir una revisión no indica que fuera correcta.",
       "models": "El creador es el modelo con más salida, sin contar revisiones. El coste es la mediana por tarea e incluye toda la IA. El coste ajustado por tamaño fija en 1× la mediana de los trabajos del mismo tamaño. No incluye trabajos hasta el 3 de diciembre, cuyo tamaño se desconoce.",
       "reviewers": "«Falló al volver a revisar» es la proporción de sus OK juzgados de nuevo que después fallaron. Incluye trabajos que fallaron tras rehacerse. La mayoría de los OK nunca se vuelven a revisar, así que no se etiquetan como mejor o peor.",
-      "modelSpend": "El coste de la IA iniciada en el período, sumado por modelo. Incluye tareas no aceptadas.",
       "skillUse": "«Usada» son las tareas en las que consta que una IA creadora leyó la skill. Con una comprobación elegida, solo cuentan las lecturas anteriores a su primer veredicto.",
       "checkSkills": "Según si una IA creadora leyó la skill antes del primer veredicto.",
-      "ngChecks": "«Fallo inicial» cuenta los elementos cuyo primer veredicto fue NG. El coste de corregir es lo gastado desde el primer NG hasta el último veredicto, repartido por igual si un mismo trabajo corrigió varias comprobaciones.",
+      "ngChecks": "«NG al primer veredicto» cuenta los elementos cuyo primer veredicto fue NG, y «Fallo repetido» los que recibieron NG dos veces o más. El coste de corregir es lo gastado desde el primer NG hasta el último veredicto, repartido por igual si un mismo trabajo corrigió varias comprobaciones.",
       "costlyFixes": "Lo gastado desde el primer NG hasta el último veredicto.",
       "reasons": "Las razones registradas al corregir o rehacer un resultado. Un resultado puede tener varias.",
       "ngNotes": "Lo que escribió la IA revisora con cada NG.",
       "changesCompared": "Antes y después duran lo mismo, 7 días como máximo, y terminan donde se volvió a cambiar lo mismo. Solo se comparan los cambios con 10 o más a cada lado. No incluye trabajo aún sin aceptar. «No claro» indica que la diferencia es demasiado pequeña para el número de casos y no permite decir si mejoró o empeoró. En una revisión, «Usado tal cual por la IA» no significa que fuera correcta. Un cambio de comprobación no lleva color, porque hacerla más estricta ya reduce los OK.",
       "followUp": "Por cada intervalo desde un fallo hasta el siguiente resultado (aprobado o fallo) en el mismo elemento de comprobación, suma los tokens y el tiempo de los arranques iniciados en la misma tarea durante ese intervalo y divide entre el número de intervalos. Son promedios de referencia porque incluyen trabajo en paralelo iniciado en la misma tarea dentro del intervalo. Los arranques ya en ejecución antes del fallo quedan fuera de la suma y se cuentan aparte como superpuestos, junto con los recuentos de medidos, sin registro de tokens, en ejecución y sin hora de fin.",
       "checkTurns": "Se cuenta por separado en cada una de tus instrucciones. Un elemento comprobado en dos instrucciones cuenta como dos, así que el total de estos resultados puede no coincidir con el número de arriba.",
-      "changesWaiting": "Antes y después se comparan con la misma duración, 7 días como máximo. Con los días crece también el periodo anterior, y la comparación aparece cuando ambos llegan a 10."
+      "changesWaiting": "Antes y después se comparan con la misma duración, 7 días como máximo. Con los días crece también el período anterior, y la comparación aparece cuando ambos llegan a 10.",
+      "sendBacks": "Tareas aceptadas según cuántas veces se devolvió su informe. Lo adicional es lo usado desde la primera devolución hasta la aceptación.",
+      "tokens": "Media de tokens que una tarea aceptada usó hasta su primera aceptación."
     },
     "infoLabel": "Abrir la explicación de {{name}}",
     "layer": {
@@ -274,8 +276,8 @@
       "excluded": "Excluidos",
       "failed": "Fallos",
       "failureRate": "Tasa de fallo",
-      "firstNg": "Fallo inicial",
-      "firstOk": "Aprobado a la primera",
+      "firstNg": "NG al primer veredicto",
+      "firstOk": "OK al primer veredicto",
       "firstTokens": "Hasta la primera revisión",
       "followUp": "Consumo tras fallo",
       "history": "Historial",
@@ -357,7 +359,11 @@
       "checkAddedAfterAcceptance": "Elementos añadidos tras la aceptación",
       "checkAfterAcceptance": "Resultados tras la aceptación",
       "submissionsWithoutSendBack": "Entregas con 0 devoluciones",
-      "afterAcceptance": "Devueltas tras la aceptación"
+      "afterAcceptance": "Devueltas tras la aceptación",
+      "activeChecks": "Comprobaciones activas",
+      "withSubject": "Con versión registrada",
+      "extraTokens": "Tokens adicionales",
+      "extraTime": "Tiempo extra de IA"
     },
     "more": "Mostrar más",
     "noFirstViewed": "No se registra cuándo abriste la pregunta, por lo que el tiempo se mide desde su creación hasta la respuesta.",
@@ -382,7 +388,6 @@
       "rules": "Resultados de las reglas de modelos actuales",
       "models": "Comparación de modelos",
       "reviewers": "Comparación de modelos revisores",
-      "modelSpend": "En qué se gastó",
       "skillUse": "Con y sin la skill",
       "skillModels": "Por el modelo que hizo el trabajo",
       "skillChanges": "Cambios en esta skill, antes y después",
@@ -397,7 +402,9 @@
       "checkTurns": "Secuencia de veredictos y consumo hasta el siguiente",
       "changesWaiting": "Cambios que aún reúnen resultados",
       "changesCompared": "Cambios comparados antes y después",
-      "changeArrived": "Cambio seleccionado"
+      "changeArrived": "Cambio seleccionado",
+      "sendBacks": "Devoluciones de informes",
+      "tokens": "Tokens por tarea"
     },
     "runState": {
       "cancelled": "Cancelada",
@@ -603,8 +610,6 @@
     "costNote": "Calculado con precios públicos",
     "tokensPerTask": "Tokens (promedio por tarea)",
     "compareModels": "Comparar los modelos",
-    "matched": "Respuestas iguales a la recomendación",
-    "matchedAll": "Respuestas iguales a la recomendación (todo el período)",
     "last7": "Últimos 7 días",
     "before7": "7 días anteriores",
     "costMedian": "Coste por tarea (mediana)",
@@ -627,21 +632,17 @@
     "cost": "Coste",
     "costOne": "Coste por tarea",
     "relative": "Coste ajustado por tamaño",
-    "good": "Sin correcciones tuyas",
-    "goodFirst": "OK al primer veredicto",
     "bothUnclear": "Sin diferencia clara",
     "base": "Referencia",
     "baseNote": "Referencia: {{model}}. Abre una fila para cambiarla.",
     "setBase": "Usar como referencia",
     "tags": "las etiquetas",
-    "tagsInfo": "Resultado frente a la referencia: la calidad por la proporción sin correcciones tuyas (con una comprobación elegida, OK al primer veredicto) y el coste por tarea entre trabajos con un número similar de comprobaciones. «No claro» no significa igual: la diferencia es pequeña para el número de tareas y puede ser casualidad. Con menos de 10 en un lado no se compara.",
-    "afterRulesNone": "Tras el cambio de reglas, {{at}}: ninguna",
+    "tagsInfo": "Resultado frente a la referencia: la calidad por la proporción sin correcciones (con una comprobación elegida, OK al primer veredicto) y el coste por tarea entre trabajos con un número similar de comprobaciones. «No claro» no significa igual: la diferencia es pequeña para el número de tareas y puede ser casualidad. Con menos de 10 en un lado no se compara.",
     "own": "El {{share}} del coste es de este modelo",
     "makers": "Creador",
     "reviewers": "Revisor",
     "none": "Ninguna tarea cumple estas condiciones.",
     "verdicts": "Veredictos",
-    "firstNg": "NG a la primera",
     "recheckedNg": "Falló al volver a revisar",
     "verdictCost": "Coste por veredicto",
     "recheckNote": "{{rechecked}} de {{ok}} OK revisados de nuevo ({{another}} por otro modelo)",
@@ -692,7 +693,6 @@
       "lower": "menor"
     },
     "work": {
-      "good": "Sin correcciones",
       "corrected": "Con correcciones",
       "ng_one": "{{count}} NG",
       "ng_many": "{{count}} NG",
@@ -704,7 +704,8 @@
     "unpriced_other": "{{count}} sin precio conocido quedan fuera del coste.",
     "unrecorded_one": "A {{count}} le falta parte del registro de uso, así que su coste aparece por debajo del real.",
     "unrecorded_many": "A {{count}} les falta parte del registro de uso, así que su coste aparece por debajo del real.",
-    "unrecorded_other": "A {{count}} les falta parte del registro de uso, así que su coste aparece por debajo del real."
+    "unrecorded_other": "A {{count}} les falta parte del registro de uso, así que su coste aparece por debajo del real.",
+    "notPlaced": "Fuera del gráfico, con menos de 10 de tamaño conocido: {{models}}"
   },
   "rules": {
     "work": "Trabajo",
@@ -736,8 +737,7 @@
     "noPairs": "Ningún modelo tiene ambos."
   },
   "issues": {
-    "firstNg": "Fallo inicial",
-    "share": "Proporción de NG",
+    "share": "Proporción",
     "rework": "Coste de corregir",
     "weeks": "NG, últimas 2 semanas",
     "reasonsWhole": "Los filtros de arriba no se aplican a esta sección.",
@@ -745,7 +745,6 @@
     "pass": "Condición para aprobar",
     "noPass": "No consta la condición para aprobar.",
     "catalog": "Abrir la comprobación",
-    "firstVerdictNg": "NG al primer veredicto",
     "ngCount": "Veredictos NG",
     "most_one": "hasta {{count}} en una tarea",
     "most_many": "hasta {{count}} en una tarea",
@@ -760,7 +759,8 @@
     "noNg": "Ningún NG.",
     "compareMakers": "Comparar creadores en esta comprobación",
     "compareReviewers": "Comparar revisores en esta comprobación",
-    "whole": "Todos los veredictos del periodo (los filtros de arriba no se aplican)"
+    "whole": "Todos los veredictos del período (los filtros de arriba no se aplican)",
+    "counted": "Qué contar"
   },
   "changes": {
     "kind": {
@@ -815,8 +815,8 @@
       "bypassed": "Elegido de otro modo, p. ej. por nombre"
     },
     "state": {
-      "few": "Cambios con muy pocos resultados",
-      "alone": "Cambios sin nada con qué compararse"
+      "too-few": "Cambios con muy pocos resultados",
+      "not-comparable": "Cambios sin nada con qué compararse"
     }
   }
 }

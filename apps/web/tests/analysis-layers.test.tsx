@@ -21,6 +21,8 @@ import {
 import { analysisCompareChoicesSchema } from "@alpacawork/contract/analysis-compare";
 import { resolveAnalysisViewCodec } from "../src/features/analysis/codecs";
 import { AnalysisLayerPane } from "../src/features/analysis/AnalysisLayers";
+import { ChangeTab } from "../src/features/analysis/ChangeTab";
+import { placeLabels } from "../src/features/analysis/CompareParts";
 import { UsageHistoryDetails } from "../src/features/analysis/UsageHistoryDetails";
 import { analysisCodecsModule } from "../src/features/analysis/codecs-lazy";
 import { AnalysisReadVisibility } from "../src/features/analysis/live";
@@ -62,7 +64,8 @@ const corePayload = (period: string): AnalysisTasksCoreView => ({
     sentBack: 0, withoutQuestionsOneSubmission: 1, withoutCorrectionRate: fraction, withoutChoiceOrCorrectionRate: fraction,
     tokens: { first: average, later: average, total: average },
     time: { aiMs: average, thisTaskWaitMs: average, awayWaitMs: 0, otherTasksWaitMs: 0 } }, previous: null },
-  activeWork: [], daily: [],
+  activeWork: [], daily: [], weekBefore: { withoutCorrection: fraction, withoutChoiceOrCorrection: fraction, tokensPerTask: fraction,
+    aiMsPerTask: fraction, thisTaskWaitMsPerTask: fraction },
 });
 const waitingPayload = (period: string) => ({
   head: headOf(period), waitingForUser: { review: 0, answer: 0 },
@@ -76,7 +79,7 @@ const checkPayload = (period: string) => ({
   convergence: { firstOk: 0, oneNgThenOk: 0, multipleNgThenOk: 0, endedNg: 0 },
   followUp: { intervals: 0, runMs: fraction, tokens: fraction, parallelWorkIncluded: true, overlappingRuns: 0,
     measured: 0, tokensUnknown: 0, live: 0, endedTimeUnknown: 0 },
-  initialModels: [], topModelSequences: [], skills: { recordedRuns: 0, runs: 0, rows: [] },
+  topModelSequences: [], skills: { recordedRuns: 0, runs: 0, rows: [] },
   comparisons: { rows: [], total: 0, cursor: null },
 });
 const drilldownPayload = (period: string): AnalysisDrilldownView => ({
@@ -577,6 +580,37 @@ test("a period with more changes than one page holds has all of them", async () 
   function Count() { return <output>{useChanges(null, { period: "7d" }, "policy").data?.changes.length}</output>; }
   const view = render(<Surface client={client} store={store} data={data}><Count /></Surface>);
   await view.findByText("101");
+});
+
+test("a change come to from elsewhere can be left where scrolling into view answers with a promise", () => {
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+  const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => Promise.resolve() as unknown as void);
+  const data = screenData(), client = makeClient(), store = createWorkspaceStore(data);
+  const tab = (change?: string) => <Surface client={client} store={store} data={data}>
+    <ChangeTab project={null} span={{ period: "28d" }} filters={{ change }} root={null} open={() => {}} openList={() => {}} /></Surface>;
+  const view = render(tab("check:1"));
+  expect(scroll).toHaveBeenCalled();
+  view.rerender(tab());
+  expect(view.container.querySelector("[data-analysis-section]")).toBeNull();
+  // Both states are asked for in one read, each as a value of its own.
+  const asked = vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url), "http://fixture")).find(url => url.searchParams.has("state"));
+  expect(asked?.searchParams.getAll("state")).toEqual(["waiting", "compared"]);
+  scroll.mockRestore();
+});
+
+test("every model in a crowded chart keeps its name at a phone's width, and no name covers another or is crossed by a line", () => {
+  const dots = [["sonnet-5-6(high)", 117, 38, 7], ["opus-5-6(medium)", 91, 64, 11], ["opus-5-5(high)", 149, 87, 16], ["opus-5-5(medium)", 133, 101, 9], ["opencode-go/deepseek-v4.1-flash(high)", 136, 95, 5],
+    ["sonnet-5-5(high)", 80, 163, 6], ["gpt-6.2-sol(high)", 110, 163, 10], ["gemini-4-neon(high)", 226, 184, 10]] as const;
+  const names = placeLabels(dots.map(([key, x, y, r]) => ({ key, x, y, r })), { left: 36, width: 288, height: 240 });
+  expect(names).toHaveLength(dots.length);
+  const over = (name: typeof names[number], x: number, y: number, half = 8) => x > name.x && x < name.x + name.key.length * 6.4 && Math.abs(y - name.y) < half;
+  for (const name of names) for (const other of names) {
+    if (other === name) continue;
+    for (let at = 0; at <= 20; at++) {
+      expect(over(name, other.x + other.key.length * 6.4 * at / 20, other.y, 16), `${name.key} / ${other.key}`).toBe(false);
+      if (other.line) expect(over(name, other.line.x1 + (other.line.x2 - other.line.x1) * at / 20, other.line.y1 + (other.line.y2 - other.line.y1) * at / 20), `${name.key} / the line of ${other.key}`).toBe(false);
+    }
+  }
 });
 
 test("codecs route every analysis view without a cross-view union", () => {

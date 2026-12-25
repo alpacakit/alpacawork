@@ -96,8 +96,9 @@ export function byReviewer(verdicts: readonly Verdict[], figures: RunFigures) {
 }
 
 export const recheckedNgRows = (verdicts: readonly Verdict[], figures: RunFigures, model: string) =>
-  verdicts.filter(({ run, ok, next }) => ok && next && !next.ok && figures.modelOf(run) === model)
-    .map(({ item }) => ({ ...workRow(item), check: item.key }));
+  [...groupBy(verdicts.filter(({ run, ok, next }) => ok && next && !next.ok && figures.modelOf(run) === model), ({ item }) => item.unit.task)]
+    .map(([, found]) => ({ task: found[0]!.item.unit.task, title: found[0]!.item.unit.title,
+      checks: [...groupBy(found, ({ item }) => item.key)].map(([key, of]) => ({ key, label: of[0]!.item.label, count: of.length })) }));
 
 /** Work whose record does not tell which skills were read is on neither side. */
 function bySkillUse<T extends Work>(work: readonly T[], skill: string) {
@@ -149,10 +150,12 @@ export function byCheck(items: readonly WorkItem[], period: AnalysisDays, order:
     const latest = judged.reduce((a, b) => b.judged[0]!.at > a.judged[0]!.at ? b : a), rework = reworkOf(judged);
     return { key, label: latest.label, folder: latest.folder, ...firstNg(judged), ng: sum(judged.map(item => item.ng)),
       mostNg: Math.max(...judged.map(item => item.ng)), regressed: sum(judged.map(item => item.regressed)),
+      repeated: judged.filter(item => item.ng > 1).length,
       rework: { total: sum(rework), median: median(rework) },
       weeks: weeks.map(week => ({ ...week, ...firstNg(judged.filter(({ unit }) => unit.day >= week.from && unit.day <= week.to)) })) };
   });
-  const value = { firstNg: (row: AnalysisCompareRow<'check'>) => row.firstNg, rework: (row: AnalysisCompareRow<'check'>) => row.rework.total,
+  const value = { firstNg: (row: AnalysisCompareRow<'check'>) => row.firstNg, regressed: (row: AnalysisCompareRow<'check'>) => row.regressed,
+    repeated: (row: AnalysisCompareRow<'check'>) => row.repeated, rework: (row: AnalysisCompareRow<'check'>) => row.rework.total,
     // A share of a few is mostly chance: those come after the others.
     share: (row: AnalysisCompareRow<'check'>) => row.firstNg / row.judged - Number(row.judged < SHARE_MINIMUM) }[order];
   return rows.sort((a, b) => value(b) - value(a) || b.firstNg - a.firstNg || byName(a, b));
@@ -191,22 +194,22 @@ export function checkDetailOf(items: readonly WorkItem[], units: ReadonlyMap<str
 }
 
 const makerOf = (unit: WorkUnit) => unit.maker === null ? [] : [unit.maker];
-function tasksBy(units: readonly WorkUnit[], keys: (unit: WorkUnit) => Iterable<string>, labels?: ReadonlyMap<string, string>) {
+function countBy(units: readonly WorkUnit[], keys: (unit: WorkUnit) => Iterable<string>) {
   const counts = new Map<string, number>();
-  for (const unit of units) for (const key of new Set(keys(unit))) counts.set(key, (counts.get(key) ?? 0) + 1);
-  return [...counts].map(([key, count]) => ({ key, label: labels?.get(key) ?? key, count })).sort((a, b) => b.count - a.count || byName(a, b));
+  for (const unit of units) for (const key of keys(unit)) counts.set(key, (counts.get(key) ?? 0) + 1);
+  return [...counts].map(([key, count]) => ({ key, label: key, count })).sort((a, b) => b.count - a.count || byName(a, b));
 }
 /** The model that made the most of the period's tasks. */
-export const usualMaker = (units: readonly WorkUnit[]) => tasksBy(units, makerOf)[0]?.key ?? null;
+export const usualMaker = (units: readonly WorkUnit[]) => countBy(units, makerOf)[0]?.key ?? null;
 
-/** What each filter can be set to, with how many of the period's tasks it holds. */
+/** What each filter can be set to, with how many of the period's tasks it holds; a check, with its items, as every count of one is. */
 export function choicesOf(units: readonly WorkUnit[], sizes: readonly string[]) {
   const labels = new Map(units.flatMap(unit => unit.items.map(item => [item.key, item.label] as const)));
   return {
     sizes: sizes.map(size => ({ key: size, label: size, count: units.filter(unit => unit.size === size).length })),
-    folders: tasksBy(units, unit => unit.folders),
-    checks: tasksBy(units, unit => unit.items.flatMap(item => item.key.includes(':') ? [] : [item.key]), labels),
-    models: tasksBy(units, makerOf),
-    skills: tasksBy(units, unit => unit.skillsKnown ? unit.skills : []),
+    folders: countBy(units, unit => unit.folders),
+    checks: countBy(units, unit => unit.items.flatMap(item => item.key.includes(':') ? [] : [item.key])).map(row => ({ ...row, label: labels.get(row.key)! })),
+    models: countBy(units, makerOf),
+    skills: countBy(units, unit => unit.skillsKnown ? unit.skills : []),
   };
 }
