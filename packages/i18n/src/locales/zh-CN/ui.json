@@ -565,9 +565,6 @@
       "changes": {
         "git_other": "{{count}} 个 PR 和提交"
       },
-      "fold": "收起{{name}}",
-      "unfold": "展开{{name}}",
-      "wholeTree": "显示整个任务树",
       "moved": "{{name}}已移到第 {{place}} 位",
       "choose": "添加或移除栏目",
       "empty": "暂无内容"

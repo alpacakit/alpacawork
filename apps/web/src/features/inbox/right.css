@@ -23,22 +23,34 @@
     min-height: --spacing(9);
   }
   [data-inbox="columns"] [data-widget-caption] {
-    --caption-h: --spacing(7);
-    height: var(--caption-h);
+    min-height: var(--control);
   }
-  [data-overview-card] [data-widget-caption] {
-    container: card-heading / inline-size;
-    height: auto;
+  /* A heading is one press over the whole line, whose ground keeps the same room to the card's edges on every side, as
+     the rows' under it do. The line has three columns: the name, the actions, and the mark of what a press does. The
+     heading lies under all three, and the actions stand over it in theirs. */
+  [data-inbox="columns"] [data-overview-card] [data-widget-caption] {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: --spacing(1);
+    margin-inline: calc(-1 * var(--hang));
   }
-  /* On one line the controls hang out of the heading's height, so a second line of figures is all that adds to it. */
-  [data-overview-card] [data-widget-caption] > * {
-    margin-block: calc((var(--caption-h) - var(--control)) / 2);
+  [data-overview-card] [data-widget-heading] {
+    min-height: var(--control);
+    grid-area: 1 / 1 / auto / -1;
+    padding: --spacing(1) var(--hang);
+    border-radius: var(--radius-control);
+    transition: background-color var(--motion-fast) var(--ease-out);
   }
-  /* In the narrowest column its words come before the mark that it opens. */
-  @container card-heading (max-width: 15.75rem) {
-    [data-widget-open] > [data-widget-caption-icon]:last-child {
-      display: none;
+  [data-inbox="columns"] [data-overview-card] [data-widget-caption] > [data-widget-caption-action] {
+    grid-area: 1 / 2;
+    margin: 0;
+  }
+  @media (hover: hover) {
+    [data-overview-stack]:not([data-dragging]) button[data-widget-heading]:hover {
+      background: var(--hover);
     }
+  }
+  [data-overview-card] [data-widget-heading][data-active] {
+    background: var(--tint);
   }
   [data-inbox="columns"] [data-widget-body] {
     padding-block: --spacing(1);
@@ -47,17 +59,12 @@
     margin-block: --spacing(1);
   }
 
-  [data-inbox="columns"] [data-widget-fold-toggle] {
-    /* Its mark ends where the other folding marks in the card do. */
-    margin-inline-end: calc((--spacing(3) - var(--control)) / 2);
-  }
-
   /* What a folded card's heading says besides: its room opens and closes as the card folds, its words standing only
      while the body, which says the same, is out of sight. */
   [data-widget-brief] {
     display: grid;
     grid-template-columns: 0fr;
-    min-width: 0;
+    min-width: --spacing(2);
     margin-inline-start: calc(-1 * --spacing(4));
     opacity: 0;
     transition: margin var(--motion-base) var(--ease-out), grid-template-columns var(--motion-base) var(--ease-out), opacity var(--motion-fast) var(--ease-out) var(--brief-wait,);
@@ -95,27 +102,6 @@
   [data-overview-card][data-dragged] [data-inbox-widget] {
     outline: 1px solid var(--lit-line);
     @apply shadow-float;
-  }
-
-  [data-inbox="columns"] :is([data-widget-open], [data-widget-name]) {
-    min-height: var(--control);
-    padding-block: --spacing(1.5);
-    gap: --spacing(2);
-  }
-  /* The name's ground hangs out of the words' line, as a row's does. */
-  [data-inbox="columns"] [data-widget-caption] [data-widget-open] {
-    margin-inline: calc(-1 * var(--hang));
-    padding-inline: var(--hang);
-    border-radius: var(--radius-control);
-    transition: background-color var(--motion-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    [data-inbox="columns"] [data-overview-stack]:not([data-dragging]) [data-widget-open]:hover {
-      background: var(--hover);
-    }
-  }
-  [data-inbox="columns"] [data-inbox-widget][data-active] [data-widget-open] {
-    background: var(--tint);
   }
 
   [data-overview-choose] {

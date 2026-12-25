@@ -71,7 +71,7 @@ test("a work file can be opened from the right column with just one deliverable"
   fireEvent.click(strip);
   expect(strip.getAttribute("aria-expanded")).toBe("true");
   const artifacts = within(await screen.findByRole("region", { name: "Deliverables" }));
-  fireEvent.click(artifacts.getByRole("button", { name: /^Deliverables/ }));
+  fireEvent.click(artifacts.getByRole("button", { name: "Deliverables Open in a tab" }));
   fireEvent.click(screen.getByRole("button", { name: /^Work files\s*1$/ }));
   fireEvent.click(document.querySelector('[data-file-row="work/log.txt"]')!);
 

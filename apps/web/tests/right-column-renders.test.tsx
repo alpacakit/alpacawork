@@ -134,7 +134,6 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   );
 
   expect(screen.getByText("Nightly sync")).toBeTruthy();
-  fireEvent.click(container.querySelector('[data-inbox-widget="family"] [data-widget-more]')!);
   expect(familyTreeRenders).toBe(1);
 
   // Activity ticks on a running agent do not redraw the right column.
@@ -159,7 +158,7 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   expect(familyTreeRenders).toBe(1);
 
   // Switching center tabs updates the Context card's active mark without redrawing unrelated widgets.
-  const contextCard = () => container.querySelector('[data-inbox-widget="context"]');
+  const contextCard = () => container.querySelector('[data-widget-open="context"]');
   expect(contextCard()?.hasAttribute("data-active")).toBe(false);
 
   act(() => {
@@ -175,7 +174,7 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   expect(familyTreeRenders).toBe(1);
 
   // Folding a card and opening it again draws no other.
-  const fold = container.querySelector<HTMLButtonElement>('[data-inbox-widget="automations"] [data-widget-fold-toggle]')!;
+  const fold = container.querySelector<HTMLButtonElement>('[data-inbox-widget="automations"] [data-widget-heading]')!;
   for (const expanded of ["false", "true"]) {
     fireEvent.click(fold);
     expect(fold.getAttribute("aria-expanded")).toBe(expanded);

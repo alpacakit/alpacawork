@@ -76,10 +76,13 @@ test("a level shows its first rows and the rest as more, the branch toward the t
 
 test("from a grandchild, the tree shows the whole family from the root, the task being read boxed, and no counts on rows", () => {
   renderTree(treeData(), "T1", "T3");
-  const here = row(/^T3 Grandchild, Not started, current$/);
+  // Pressing the task being read would do nothing, so its row is not a button.
+  const here = within(panel()).getByRole("group", { name: /^T3 Grandchild, Not started, current$/ });
   expect(here.getAttribute("aria-current")).toBe("page");
   expect(row(/^T1 Root work, Waiting$/)).toBeTruthy();
   expect(row(/^T4 Second child, Done/)).toBeTruthy();
+  // The card's heading folds the whole tree, so its root has no fold of its own.
+  expect(within(panel()).queryByRole("button", { name: /under Root work$/ })).toBeNull();
   expect(within(panel()).queryByText(/^\d+$/)).toBeNull();
 });
 
@@ -98,7 +101,7 @@ test("picking a task reports its id and leaves the tree's folds as they were", (
   renderTree(treeData(), "T1", "T3", picked);
   fireEvent.click(row(/^T4 Second child/));
   expect(picked).toHaveBeenCalledWith("T4");
-  expect(row(/^T3 Grandchild/)).toBeTruthy();
+  expect(within(panel()).getByRole("group", { name: /^T3 Grandchild/ })).toBeTruthy();
 });
 
 test("the fold mark opens and folds a branch without picking a task", () => {

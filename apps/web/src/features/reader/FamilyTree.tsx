@@ -1,9 +1,9 @@
 import { countUse } from '@/features/telemetry/count';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ElementType, type ReactNode } from "react";
 import { isFinished } from "@alpacawork/contract/branch";
 import { useTranslation } from "react-i18next";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { TreeDisclosureChevron } from "@/components/ui/disclosure";
+import { DisclosureBody, TreeDisclosureChevron } from "@/components/ui/disclosure";
 import { TaskIcon } from "@/components/ui/state-label";
 import { TaskId } from "@/components/ui/task-id";
 import { useTaskLook } from "@/components/ui/tone";
@@ -42,9 +42,10 @@ function toSight(box: HTMLElement, here: HTMLElement) {
  * is open and the row is brought into view. Its root row stays at the top with a line under it only while rows have
  * gone under it.
  *
- * Its rows are the side column's rows, reaching --hang past the words of the pane it stands in. Where it stands changes
- * only the density (`phone`): in the phone's task details a row is a finger's, and the tree scrolls with the sheet
- * instead of keeping a scroll of its own, so its root row moves with it.
+ * Its rows are the side column's rows, reaching --hang past the words of the pane it stands in. In the phone's task
+ * details (`phone`) a row is a finger's, and the tree scrolls with the sheet instead of keeping a scroll of its own, so
+ * its root row moves with it. The card folds the tree, so its root has no fold of its own and stands on the line of the
+ * other cards' rows.
  */
 export function FamilyTree({ root, current, index, onPick, phone }: {
   root: Task; current: string; index: TaskIndex; onPick: (id: string) => void; phone?: boolean;
@@ -152,30 +153,38 @@ export function FamilyTree({ root, current, index, onPick, phone }: {
     redraw((n) => n + 1);
   };
 
+  /** How many levels a row stands in from the line its tree starts on. */
+  const levelsIn = (depth: number) => Math.max(0, Math.min(depth, FAMILY_INDENT_CAP) - 1);
+
+  /** The children of `parent`, at `depth`. */
+  const level = (parent: Task, depth: number) => {
+    const { shown, rest } = shownChildren(shape, parent.id, index, way);
+    const finished = finishedChildren(parent.id, index), indent = levelsIn(depth) * STEP;
+    return <ul>
+      {shown.map((child) => branch(child, depth))}
+      {finished.count > 0 && <FinishedOf parent={parent.id} joined={finished.coming === 0}
+        rows={finishedRows(finished.coming, shown.length, rest, shape.more.has(parent.id))} indent={indent} />}
+      {rest > 0 && <li>
+        <button type="button" onClick={() => { countUse('tree.more'); showRest(parent.id); }}
+          style={{ paddingLeft: `calc(${indent}px + var(--lead) + 2px)` }}
+          className="focus-inset flex h-(--family-row) w-full items-center rounded-control text-left text-base text-muted hover:bg-hover active:bg-press">
+          {t("family.more", { count: rest })}
+        </button>
+      </li>}
+    </ul>;
+  };
+
   const branch = (task: Task, depth: number): ReactNode => {
-    const indent = Math.min(depth, FAMILY_INDENT_CAP);
-    const kids = hasChildren(task.id, index), open = kids && branchOpen(shape, task.id, way);
-    const { shown, rest } = open ? shownChildren(shape, task.id, index, way) : { shown: [], rest: 0 };
-    const foldState: FoldState = !kids ? "none" : open ? "open" : "closed";
+    const indent = levelsIn(depth), top = task.id === root.id;
+    const kids = hasChildren(task.id, index), open = kids && (top || branchOpen(shape, task.id, way));
+    const foldState: FoldState = top ? "top" : !kids ? "none" : open ? "open" : "closed";
     const row = <FamilyRow task={task} depth={depth} here={task.id === current} indent={indent * STEP}
       foldState={foldState} onToggle={handleToggle} onPick={handlePick} />;
-    const finished = open ? finishedChildren(task.id, index) : null;
     return <li key={task.id} className="relative">
       {Array.from({ length: indent }, (_, level) =>
         <span key={level} aria-hidden="true" className="pointer-events-none absolute inset-y-0 z-1 w-px bg-line" style={{ left: `calc(${level * STEP}px + var(--lead) / 2)` }} />)}
       {task.id !== root.id ? row : <FamilyHead phone={phone}>{row}</FamilyHead>}
-      {open && <ul>
-        {shown.map((child) => branch(child, depth + 1))}
-        {finished && finished.count > 0 && <FinishedOf parent={task.id} joined={finished.coming === 0}
-          rows={finishedRows(finished.coming, shown.length, rest, shape.more.has(task.id))} indent={Math.min(depth + 1, FAMILY_INDENT_CAP) * STEP} />}
-        {rest > 0 && <li>
-          <button type="button" onClick={() => { countUse('tree.more'); showRest(task.id); }}
-            style={{ paddingLeft: `calc(${Math.min(depth + 1, FAMILY_INDENT_CAP) * STEP}px + var(--lead) + 2px)` }}
-            className="focus-inset flex h-(--family-row) w-full items-center rounded-control text-left text-base text-muted hover:bg-hover active:bg-press">
-            {t("family.more", { count: rest })}
-          </button>
-        </li>}
-      </ul>}
+      {kids && <DisclosureBody open={open} release><Level draw={() => level(task, depth + 1)} /></DisclosureBody>}
     </li>;
   };
 
@@ -191,13 +200,17 @@ export function FamilyTree({ root, current, index, onPick, phone }: {
   </div>;
 }
 
+/** A branch's rows, made only while the branch is drawn. */
+const Level = ({ draw }: { draw: () => ReactNode }) => draw();
+
 /** The root row stays at the top of the scrolling tree, ruled off from rows that pass under it. */
 function FamilyHead({ phone, children }: { phone?: boolean; children: ReactNode }) {
   const divider = useScrollEdgeDivider();
   return <div data-family-head className={cn("z-3 flex items-center bg-surface", phone ? "relative" : "sticky top-0", divider)}>{children}</div>;
 }
 
-type FoldState = "none" | "open" | "closed";
+/** `top`: the tree's first row, which the tree's own fold stands for. */
+type FoldState = "none" | "open" | "closed" | "top";
 
 /** One task's row: the fold mark, then the state icon, the task's ID and its title, which open the task. The ID is never cut: a long title gives way. */
 const FamilyRow = memo(function FamilyRow({ task, depth, here, indent, foldState, onToggle, onPick }: {
@@ -210,6 +223,7 @@ const FamilyRow = memo(function FamilyRow({ task, depth, here, indent, foldState
   const finished = isFinished(task.state);
   const deep = depth > FAMILY_INDENT_CAP;
   const open = foldState === "open";
+  const Go: ElementType = here ? "div" : "button";
   const name = t("family.rowName", { id: task.id, title: task.title, state: word }) + (here ? t("family.rowHere") : "")
     + (deep ? t("family.rowDeep", { count: depth }) : "");
   // The row's layers, bottom up: the pointer's tint (drawn by [data-family-go]::before at -z-1 inside the row's z-0
@@ -219,15 +233,17 @@ const FamilyRow = memo(function FamilyRow({ task, depth, here, indent, foldState
   // with "here": no ring to draw the eye from the rest.
   return <div data-family-row={task.id} data-family-here={here || undefined} style={{ paddingLeft: indent }}
     className={cn("relative flex min-w-0 flex-1 items-center rounded-control", here ? "z-2 bg-tint" : "z-0")}>
-    {foldState !== "none"
+    {foldState === "open" || foldState === "closed"
       ? <button type="button" data-family-fold aria-expanded={open} onClick={() => onToggle(task.id)}
           aria-label={t(open ? "family.fold" : "family.unfold", { title: task.title })}
           className="lead focus-inset h-(--family-row) rounded-control text-muted hover:text-ink">
           <TreeDisclosureChevron open={open} />
         </button>
-      : <span aria-hidden="true" className="lead" />}
-    <button type="button" data-family-go onClick={() => onPick(task.id)} aria-current={here ? "page" : undefined} aria-label={name} title={task.title}
-      className={cn("focus-inset flex h-(--family-row) min-w-0 flex-1 items-center gap-(--family-gap) rounded-control pr-3 pl-0.5 text-left text-base",
+      : foldState === "none" && <span aria-hidden="true" className="lead" />}
+    {/* The task shown is already open, so its row is not a press. */}
+    <Go {...here ? { role: "group", "aria-current": "page" } : { type: "button", onClick: () => onPick(task.id) }} data-family-go aria-label={name} title={task.title}
+      className={cn("focus-inset flex h-(--family-row) min-w-0 flex-1 items-center gap-(--family-gap) rounded-control pr-3 text-left text-base",
+        foldState === "top" ? "pl-(--hang)" : "pl-0.5",
         !here && "before:pointer-events-none before:absolute before:inset-0 before:-z-1 before:rounded-control before:content-[''] hover:before:bg-hover active:before:bg-press")}>
       <TaskIcon task={task} className="size-4 flex-none" />
       <TaskId id={task.id} className="min-w-(--layout-id-min) flex-none text-xs tabular-nums text-soft" />
@@ -236,7 +252,7 @@ const FamilyRow = memo(function FamilyRow({ task, depth, here, indent, foldState
       {deep && <span aria-hidden="true" className="flex-none text-xs text-muted tabular-nums">{t("family.deep", { count: depth })}</span>}
       {/* A narrow column or screen: the word leaves, so that the title keeps its room; the row's tint still says which. */}
       {here && <span aria-hidden="true" className="flex-none text-xs text-muted max-[359px]:hidden @max-[240px]/tree:hidden">{t("family.here")}</span>}
-    </button>
+    </Go>
   </div>;
 });
 
