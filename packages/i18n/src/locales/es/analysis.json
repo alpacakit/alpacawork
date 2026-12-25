@@ -181,7 +181,7 @@
     "periodCost": "Coste en el período",
     "task": "Tarea",
     "usedTitle": "{{name}}",
-    "usedNote": "Tareas en las que trabajó una IA en este período, incluidas las que siguen en curso o terminaron después.",
+    "usedNote": "Tareas en las que trabajó una IA en este período, incluidas las que siguen en curso o terminaron después, y el trabajo posterior a la aceptación.",
     "search": "Buscar por ID o título",
     "versions_one": "{{count}} versión",
     "versions_other": "{{count}} versiones",

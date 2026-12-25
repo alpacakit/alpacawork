@@ -171,7 +171,7 @@
     "periodCost": "Cost in period",
     "task": "Task",
     "usedTitle": "{{name}}",
-    "usedNote": "Tasks an AI worked on in this period, those still in progress or finished later included.",
+    "usedNote": "Tasks an AI worked on in this period, including those still in progress or finished later, and work after acceptance.",
     "search": "Search by ID or title",
     "versions_one": "{{count}} version",
     "versions_other": "{{count}} versions"

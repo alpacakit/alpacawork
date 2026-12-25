@@ -89,7 +89,7 @@ export function drillMeasure({ source, facet }: DrillPlace): { column: string; w
     : { column: word(`overview.source.${source}`), amount: false, write: ({ count }) => format(TIMES.has(source) ? "times" : "tasks", count) };
 }
 
-/** The name of the cost column: a list that counts Runs says what those of its days cost, any other what each task cost in all. */
+/** The name of the cost column: a list that counts Runs says what those of its days cost, any other what each task cost up to its acceptance, or so far. */
 export const costColumn = (countsRuns: boolean) => word(countsRuns ? "list.periodCost" : "compare.costOne");
 
 /**

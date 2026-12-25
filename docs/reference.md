@@ -327,7 +327,7 @@ that contribution. `--limit` accepts up to
 last first, and `--order cost` those that cost the most; Tasks with equal values come in the order they ended, the last
 first. `--text` keeps the Tasks whose ID or title contains it. Each row returns its end and its `cost` at public prices
 (`null` when a Run has no known price): with `--set used`, of the Runs counted in the period, so the rows add up to the
-period's cost; otherwise from the request to the acceptance or so far, with the Tasks under it. Related PR counts use distinct GitHub
+period's cost (not in the drilldowns `runFailures` and `turnActivity`); otherwise from the request to the acceptance or so far, with the Tasks under it. Related PR counts use distinct GitHub
 links from task values and reports. `analysis list --value prs` shows the Tasks credited with PRs during the selected
 period. Each link is credited to the earliest accepted Task in the project scope, with the lowest Task ID breaking a tie
 at the same acceptance time. The accepted list's row values add up to the corresponding period total or trend bucket.
