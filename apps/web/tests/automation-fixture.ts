@@ -52,8 +52,8 @@ export function seedAutomations(data: ReturnType<typeof screenData>, list: Retur
 }
 
 /** Puts the runs of several automations where the reads that ask the server for `ask` find them, such as `limit=50`. */
-export function seedAllRuns(data: ReturnType<typeof screenData>, ask: string, runs: Run[]) {
-  queryClient.setQueryData(["automation-runs", data.info.root, "all", ask, data.info.automationsVersion, madeTasksKey(data.tasks, null)], runs);
+export function seedAllRuns(data: ReturnType<typeof screenData>, ask: string, runs: Run[], ranLast = [...new Set(runs.map(run => run.automationId))]) {
+  queryClient.setQueryData(["automation-runs", data.info.root, "all", ask, data.info.automationsVersion, madeTasksKey(data.tasks, null)], { runs, ranLast });
 }
 
 /** Puts one automation, read whole, where its window reads it. */

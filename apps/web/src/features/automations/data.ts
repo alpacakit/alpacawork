@@ -112,23 +112,28 @@ const readRuns = (id: string, limit: number, signal: AbortSignal) =>
   api.request(`${commandRoute("automation/run/list")}?automation=${encodeURIComponent(id)}&limit=${limit}`, automationProgramRunsViewSchema, signal)
     .then(answer => answer.runs.map(run => toRunSummary(id, run)));
 
-/** Runs by what the server is asked for, newest first; what was read for the same ask stays shown while it is read again. */
-function useRuns(ask: Record<string, string>, enabled: boolean) {
+/** What the server answers for several automations: their runs, newest first, and with `latest` the automations by when they last ran. */
+export type RunsAnswer = { runs: Run[]; ranLast?: string[] };
+const runsOf = (answer: RunsAnswer) => answer.runs, wholeAnswer = (answer: RunsAnswer) => answer;
+
+/** Runs by what the server is asked for; what was read for the same ask stays shown while it is read again. */
+function useRuns<T>(ask: Record<string, string>, enabled: boolean, select: (answer: RunsAnswer) => T) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
   const made = useMadeTasks(null);
   const params = new URLSearchParams(ask).toString();
-  return useQuery<Run[]>({
+  return useQuery({
     queryKey: ["automation-runs", root, "all", params, version, made], enabled: !!root && enabled, staleTime: Infinity,
-    placeholderData: (previous, query) => query?.queryKey[3] === params ? previous : undefined,
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/list")}?${params}`, automationProgramRunsViewSchema, signal)
-      .then(answer => answer.runs.map(run => toRunSummary(run.automationId, run))),
+    placeholderData: (previous: RunsAnswer | undefined, query) => query?.queryKey[3] === params ? previous : undefined,
+    queryFn: ({ signal }): Promise<RunsAnswer> => api.request(`${commandRoute("automation/run/list")}?${params}`, automationProgramRunsViewSchema, signal)
+      .then(({ runs, ranLast }) => ({ runs: runs.map(run => toRunSummary(run.automationId, run)), ranLast })),
+    select,
   });
 }
 
 /** The latest runs of the automations named, or of every one of the project. The server merges them into one ordered page. */
 export function useAllRuns(project: string | null, ids: readonly string[] | null, ready: boolean) {
   const none = ids?.length === 0;
-  const { data, error, refetch } = useRuns({ limit: String(RUNS_SHOWN), ...project && { under: project }, ...ids?.length && { ids: ids.join(",") } }, ready && !none);
+  const { data, error, refetch } = useRuns({ limit: String(RUNS_SHOWN), ...project && { under: project }, ...ids?.length && { ids: ids.join(",") } }, ready && !none, runsOf);
   return { data: none ? [] : data, error, refetch };
 }
 
@@ -145,32 +150,29 @@ export function useAutomationNames(): ReadonlyMap<string, string> {
 /** The latest runs beside a task, newest first. */
 export function useRunsBeside(task: string, only: boolean) {
   const project = useViewStore(state => state.project);
-  return useRuns({ limit: String(RUNS_SHOWN), ...besideTask(task, only, project) }, true);
+  return useRuns({ limit: String(RUNS_SHOWN), ...besideTask(task, only, project) }, true, runsOf);
 }
 
-/** How many of their latest runs a card lists. */
+/** How many of the latest runs a card lists. */
 const RUNS_ON_CARD = 3;
 
 /**
  * The automations beside a task and the last things they did: those of the project in view; or, with `only`, those that
  * what happens on the task's project starts or that ran on it or a task below it. The one that ran last comes first.
- * Each automation is asked for its own latest runs, as a page of them all can end before one that ran long ago, or hold
- * nothing but runs that were skipped.
+ * The server says the order they last ran in, as a page of their runs can end before one that ran long ago.
  */
 export function useAutomationsBeside(task: string, only: boolean) {
   const project = useViewStore(state => state.project), taskProject = useTask(task)?.projectId ?? null;
   const list = useAutomationList(), inView = useAutomationsInView().automations;
-  const runs = useRuns({ perAutomation: String(RUNS_ON_CARD), ...besideTask(task, only, project) }, true);
+  const runs = useRuns({ latest: String(RUNS_ON_CARD), ...besideTask(task, only, project) }, true, wholeAnswer);
   const reads = [list, runs];
   const automations = useMemo(() => {
     if (!runs.data || !list.data || !inView) return undefined;
-    const last = new Map<string, number>();
-    for (const run of runs.data) last.set(run.automationId, Math.max(Date.parse(run.at), last.get(run.automationId) ?? 0));
-    const shown = only ? list.data.automations.filter(item => last.has(item.id) || startsOnTasksOf(item, taskProject)) : [...inView];
-    return shown.sort((a, b) => (last.get(b.id) ?? 0) - (last.get(a.id) ?? 0) || Number(b.enabled) - Number(a.enabled));
+    const order = new Map(runs.data.ranLast?.map((id, index) => [id, index]));
+    const shown = only ? list.data.automations.filter(item => order.has(item.id) || startsOnTasksOf(item, taskProject)) : [...inView];
+    return shown.sort((a, b) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size) || Number(b.enabled) - Number(a.enabled));
   }, [list.data, inView, runs.data, only, taskProject]);
-  const latestRuns = useMemo(() => runs.data?.filter(run => run.state !== "skipped").slice(0, RUNS_ON_CARD), [runs.data]);
-  return { automations, latestRuns, error: reads.find(read => read.error)?.error ?? null,
+  return { automations, latestRuns: runs.data?.runs, error: reads.find(read => read.error)?.error ?? null,
     retry: () => Promise.all(reads.filter(read => read.error).map(read => read.refetch())) };
 }
 

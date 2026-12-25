@@ -107,7 +107,7 @@ test("right column skips full redraws on Run activity ticks and center tab switc
     dataForSeed,
     listOf([automation({ id: "auto-1", name: "Nightly sync" })]),
   );
-  seedAllRuns(dataForSeed, "perAutomation=3", [automationRun(1, { automationId: "auto-1", state: "done" })]);
+  seedAllRuns(dataForSeed, "latest=3", [automationRun(1, { automationId: "auto-1", state: "done" })]);
 
   useViewStore.setState((state) => ({
     selected: "T1",

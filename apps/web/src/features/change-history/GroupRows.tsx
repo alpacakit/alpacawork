@@ -34,7 +34,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
   const list = useChangeHistoryList({ ...scope, day }, only ? version : undefined);
   const { data, entries, error, hasNextPage, isFetchNextPageError, fetchNextPage, refetch } = list;
   useReadToEnd(list, true);
-  const earlier = useUnreadBefore(scope, dayFilterBounds(day).from!);
+  const before = useUnreadBefore(scope, dayFilterBounds(day).from!), earlier = !!before.data?.unread;
   const { lines, ownLines } = useMemo(() => data ? groupEntriesByDay(entries, now, true)[0] ?? { lines: [], ownLines: [] } : { lines: undefined, ownLines: [] }, [data, entries, now]);
   const unread = lines?.filter(isUnread).length ?? 0, count = lines?.length ?? 0;
   const rows = (shown: readonly HistoryLine[]) => <ul className="m-0 flex list-none flex-col p-0">
@@ -62,7 +62,8 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
     {error && !data ? <ReadFailure error={error} retry={() => void refetch()} /> : !lines ? <RegionSkeleton shape="rows" rows={ROWS + 2} /> : <>
       {rows(whole ? lines : lines.slice(0, ROWS))}
       {count > ROWS && <MoreLine label={whole ? t("inbox.widgets.collapse", { ns: "ui" }) : t("inbox.widgets.more", { ns: "ui", n: count - ROWS })} open={whole} onClick={() => setWhole(!whole)} />}
-      {isFetchNextPageError && <ReadFailure error={error} retry={() => void fetchNextPage()} />}
+      {isFetchNextPageError ? <ReadFailure error={error} retry={() => void fetchNextPage()} />
+        : before.isError && !before.data && <ReadFailure error={before.error} retry={() => void before.refetch()} />}
       {/* As in the tab: what the reader asked for is counted, and listed when unfolded. */}
       {ownLines.length > 0 && <MoreLine data-group-own label={t("group.own", { count: ownLines.length })} open={ownOpen} onClick={() => setOwnOpen(!ownOpen)} />}
       {ownOpen && rows(ownLines)}

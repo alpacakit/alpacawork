@@ -128,9 +128,12 @@ export const historyUnreadInputSchema = z.strictObject({ ...listScopeShape, to: 
 export type HistoryUnreadInput = z.infer<typeof historyUnreadInputSchema>;
 export const historyUnreadSchema = z.object({ unread: z.boolean() });
 
+/** The most marks one request names, so that it stays within what the server takes at once. */
+export const READ_MARKS_LIMIT = 3000;
+
 /** What the reader has read: the marks of what they opened, or all a list holds up to the newest there was when it was read. */
 export const historyReadInputSchema = z.union([
-  z.strictObject({ marks: z.array(unreadMarkSchema).min(1) }),
+  z.strictObject({ marks: z.array(unreadMarkSchema).min(1).max(READ_MARKS_LIMIT) }),
   z.strictObject({ list: z.strictObject(listScopeShape), through: unreadMarkSchema }),
 ]);
 export type HistoryReadInput = z.infer<typeof historyReadInputSchema>;

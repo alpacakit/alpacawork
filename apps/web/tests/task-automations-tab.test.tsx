@@ -25,7 +25,7 @@ test("the tab lists every automation in view and their runs, or this task's alon
   const at = (minute: number) => `2026-12-13T01:${String(minute).padStart(2, "0")}:00.000Z`;
   const own = [run(9, { automationId: "A1", at: at(9) }), run(2, { automationId: "A4", at: at(2), state: "failed" })];
   const all = [run(1, { automationId: "A2", at: at(30) }), ...own];
-  for (const read of ["limit=50", "perAutomation=3"]) {
+  for (const read of ["limit=50", "latest=3"]) {
     seedAllRuns(data, read, all);
     seedAllRuns(data, `${read}&taskTree=T1`, own);
   }

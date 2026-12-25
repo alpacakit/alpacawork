@@ -1,4 +1,4 @@
-import type { HistoryDetail, HistoryEntry, HistoryList, HistoryRestorePlan } from "@alpacawork/contract";
+import { READ_MARKS_LIMIT, type HistoryDetail, type HistoryEntry, type HistoryList, type HistoryRestorePlan } from "@alpacawork/contract";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -11,7 +11,7 @@ import { ChangeHistoryFace } from "../src/features/change-history/ChangeHistoryF
 import { EntryFiles } from "../src/features/change-history/EntryFiles";
 import { GroupRows } from "../src/features/change-history/GroupRows";
 import { ChangeHistoryRowDetail } from "../src/features/change-history/ChangeHistoryRowDetail";
-import { restoreAttemptKey } from "../src/features/change-history/data";
+import { restoreAttemptKey, useReadWhileShown } from "../src/features/change-history/data";
 import { openItemChangeHistory } from "../src/features/change-history/open";
 import { deskModel } from "../src/features/inbox/desk-tabs";
 import { usePhoneTabs } from "../src/features/inbox/phone-tabs";
@@ -369,6 +369,30 @@ describe("ChangeHistoryFace screen behavior", () => {
     });
     render(<TestWorkspace data={makeWorkspace()}><EntryFiles entry={{ ...sampleEntries[0]!, unread: 9 }} group={undefined} /></TestWorkspace>);
     await waitFor(() => expect(read).toEqual([{ marks: [7] }]));
+  });
+
+  test("a day with more marks than one request takes is read in several", async () => {
+    const marks = Array.from({ length: READ_MARKS_LIMIT + 1 }, (_, index) => Number.MAX_SAFE_INTEGER - index), read: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => { read.push(String(init?.body)); return jsonResponse({}); });
+    const Shown = () => { useReadWhileShown(marks); return null; };
+    render(<TestWorkspace data={makeWorkspace()}><Shown /></TestWorkspace>);
+    await waitFor(() => expect(read).toHaveLength(2));
+    expect(read.flatMap((body) => JSON.parse(body).marks)).toEqual(marks);
+    // What the server takes at once.
+    expect(Math.max(...read.map((body) => body.length))).toBeLessThan(64 * 1024);
+  });
+
+  test("a card that cannot tell whether an earlier day is unread says so and asks again", async () => {
+    let fails = true;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => !String(input).includes("/unread?")
+      ? jsonResponse({ entries: [{ ...sampleEntries[0]!, at: Date.now() }], nextBefore: null, through: null })
+      : fails ? jsonResponse({ error: { code: "internal", message: "no" } }, 500) : jsonResponse({ unread: true }));
+    render(<TestWorkspace data={makeWorkspace()}><GroupRows task="T1" group={1} onOpen={() => {}} /></TestWorkspace>);
+    const retry = await waitFor(() => { const button = document.querySelector<HTMLElement>("[data-read-failure] button"); expect(button).toBeTruthy(); return button!; });
+    fails = false;
+    fireEvent.click(retry);
+    await waitFor(() => expect(document.querySelector("[data-group-earlier]")?.getAttribute("aria-label")).toMatch(/unread/i));
+    expect(document.querySelector("[data-read-failure]")).toBeNull();
   });
 
   test("a card whose later page fails says so and reads it again", async () => {
