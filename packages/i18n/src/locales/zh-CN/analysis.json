@@ -128,7 +128,7 @@
     "revisions": "交付物修订",
     "turns": "回合与启动",
     "breakdown": "按模型、技能与工具的明细",
-    "sendBacks": "每日退回与 token"
+    "sendBacks": "每日退回与令牌"
   },
   "face": {
     "empty": "还没有记录。委托任务后，从当天起，完成的任务和 AI 使用量会显示在这里。"
@@ -223,7 +223,7 @@
       "checkTurns": "按你的每条指示分别计数。同一项目在两条指示中都检查过时计为两件，因此这些结果的合计可能与上面的件数不一致。",
       "changesWaiting": "变更前后以相同长度的期间（最长7天）比较。随着天数增加，之前的期间也会变长，双方各满10件后即可比较。",
       "sendBacks": "按完成报告被退回的次数统计的已验收任务。追加部分是从首次退回到验收为止使用的量。",
-      "tokens": "已验收任务在首次验收前平均使用的 token。"
+      "tokens": "已验收任务在首次验收前平均使用的令牌。"
     },
     "infoLabel": "打开{{name}}的说明",
     "layer": {
@@ -263,6 +263,7 @@
       "importedTimingUnknown": "版本记录时间不明",
       "importedWithoutHistory": "验收前无版本历史",
       "initialOnly": "仅初版",
+      "instructionResults": "按指示统计的结果",
       "laterInTask": "同任务后续运行",
       "laterTokens": "后续工作",
       "launches": "启动",
@@ -320,7 +321,7 @@
       "versionsAfterAcceptance": "验收后新增的版本",
       "wastedStalled": "待验收或搁置",
       "wastedStopped": "已中止任务",
-      "withChoiceWithoutCorrection": "有选择提问但无修改",
+      "withChoiceWithoutCorrection": "有选择提问但无修改指示",
       "withCorrections": "有修改（不含退回）",
       "withdrawn": "其他撤回",
       "withoutChoiceOrCorrection": "无选择提问且无修改指示",

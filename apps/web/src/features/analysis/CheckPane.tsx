@@ -50,11 +50,14 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
         followUp.tokens.value === null ? "—" : format("tokens", followUp.tokens.value),
         followUp.runMs.value === null ? "—" : duration(followUp.runMs.value),
       ].join(" · ")} />
-    </div>
-    <div className="grid gap-x-4 @min-[32rem]:grid-cols-2">
       <Figure label={metric("repeated")} value={count(check.repeated)} open={check.repeated ? () => ng("repeated") : undefined} />
-      {convergence.map(key => <Figure key={key} label={metric(key)} value={count(view.convergence[key])} />)}
     </div>
+    <section>
+      <h4 className="mb-1 font-semibold">{metric("instructionResults")} · {count(convergence.reduce((sum, key) => sum + view.convergence[key], 0))}</h4>
+      <div className="grid gap-x-4 @min-[32rem]:grid-cols-2">
+        {convergence.map(key => <Figure key={key} label={metric(key)} value={count(view.convergence[key])} />)}
+      </div>
+    </section>
     <section>
       <h4 className="mb-1 font-semibold">{metric("modelSequences")}</h4>
       {view.topModelSequences.map((row, at) => <Figure key={at}
