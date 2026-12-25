@@ -100,8 +100,9 @@ export const isOutgoingIn = (key: string, root: string) => draftIdentity(key)[0]
 /**
  * The attempts under way in this page (an attempt is live from its press, or resend, until its answer is taken), and
  * the input's way of resending one as it was (the input owns sending; the thread's rows ask it).
+ * `stayed`: the latest send that took no card away with it, so nothing else on screen answers its press.
  */
-export const useOutbox = create<{ live: ReadonlySet<string>; resend: ((requestId: string, keepalive?: boolean, leaving?: boolean) => Promise<unknown>) | null; cancelled?: (requestId: string) => void }>(() => ({ live: new Set(), resend: null }));
+export const useOutbox = create<{ live: ReadonlySet<string>; resend: ((requestId: string, keepalive?: boolean, leaving?: boolean) => Promise<unknown>) | null; cancelled?: (requestId: string) => void; stayed?: string }>(() => ({ live: new Set(), resend: null }));
 const liveKey = (key: string, intent: 'ask' | 'withdraw') => `${intent}:${key}`;
 export const isLive = (key: string, intent?: 'ask' | 'withdraw', live = useOutbox.getState().live): boolean =>
   intent ? live.has(liveKey(key, intent)) : isLive(key, 'ask', live) || isLive(key, 'withdraw', live);

@@ -1,5 +1,5 @@
 /** Exercise the real input/fetch and outbox projection. */
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { conversationSnapshot, served, setConversationState, snapshotJson, SERVED, messageJson, messageStatus, statusJson } from './conversation-fixture';
@@ -466,6 +466,29 @@ test(`folded, a ${stage} local row yields only to work the open conversation sho
   expect(pill.textContent).toContain(i18n.t('ui:coordinatorCard.thinking'));
   act(() => { setConversationState({ conversation: conv() }); });
   expect(pill.getAttribute('data-coordinator-pill-state')).toBe('unread');
+});
+
+test('a send from the open input has the focus back in the input by the time its press ends', () => {
+  const grace = window.__ALPACAWORK_WRITE_GRACE_MS__; window.__ALPACAWORK_WRITE_GRACE_MS__ = 5000;
+  onTestFinished(() => { window.__ALPACAWORK_WRITE_GRACE_MS__ = grace; });
+  setup(); fetcher(() => new Promise<Response>(() => {})); mount();
+  const send = document.querySelector<HTMLButtonElement>('[data-ask-send]')!;
+  act(() => { send.focus(); });
+  expect(document.activeElement).toBe(send);
+  fireEvent.click(send);
+  expect(document.activeElement).toBe(document.querySelector('[data-one-input]'));
+});
+
+test('folded, a send that keeps its card says so in that press, without waiting for the line to turn', () => {
+  // A screen that moves: elsewhere in jsdom nothing animates, and the line never waits.
+  const animate = Element.prototype.animate, grace = window.__ALPACAWORK_WRITE_GRACE_MS__;
+  Element.prototype.animate = () => ({ finished: new Promise(() => {}), cancel() {} }) as unknown as Animation;
+  vi.useFakeTimers(); window.__ALPACAWORK_WRITE_GRACE_MS__ = 5000;
+  onTestFinished(() => { Element.prototype.animate = animate; window.__ALPACAWORK_WRITE_GRACE_MS__ = grace; vi.useRealTimers(); });
+  setup(); fetcher(() => new Promise<Response>(() => {}));
+  render(<TestWorkspace data={screenData(tree())}><ShownConversationProvider><LastWordsPill style={{}} /><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /></ShownConversationProvider></TestWorkspace>);
+  fireEvent.click(document.querySelector('[data-ask-send]')!);
+  expect(document.querySelector('[data-coordinator-pill]')!.textContent).toContain(i18n.t('ui:coordinatorCard.soon'));
 });
 
 test('outbox uses the supplied input destination instead of reading coordinator presentation', () => {

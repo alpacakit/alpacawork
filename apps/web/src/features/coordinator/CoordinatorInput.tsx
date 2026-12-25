@@ -29,7 +29,7 @@ import { useComposerFiles } from '@/features/reader/Attachments';
 import { useConversation } from './coordinator';
 import { useShared, acknowledgeShared } from './shared';
 import { composing, edited } from './editor/lifecycle';
-import { currentInputDraftDocument, currentInputDraftValues, focusCoordinator, lockInputVoice, mutateInput, useDraftUnavailable, useInputDraftLocked, useInputDraftSelector, useOpenInputDraft } from './editor/draft';
+import { currentInputDraftDocument, currentInputDraftValues, lockInputVoice, mutateInput, useDraftUnavailable, useInputDraftLocked, useInputDraftSelector, useOpenInputDraft, keepCoordinatorFocus } from './editor/draft';
 import { writtenIn } from './editor/document';
 import { inlines, answeredQuestions, replyIn, sentBadge, hasContent, serialize, draftDocument, textDocument, type Document } from './editor/document';
 import { DeferredLabelEditor } from './editor/DeferredLabelEditor';
@@ -263,6 +263,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     const local = fix(conversation.id, doc, attached.map(file => file.name), { ...answeredQuestions(doc), ...retryIntent ? { intent: retryIntent } : {} }, current.values, {
       from: draftKey }, stays ? null : card);
     if (!local) return 'rejected';
+    if (local === 'retained') useOutbox.setState({ stayed: current.values.requestId });
     const view = useViewStore.getState();
     expectWorkAfterSend(stays && !own && card && onScreen(card, card.taskId) && view.reader.pane === 'task'
       && !view.image && !view.view ? card.taskId : undefined, current.values.requestId);
@@ -272,7 +273,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     // Sent is handed over: where it goes down by itself, the input goes down to its one line (shown, or staying, it stays).
     if (!shownNow.current && !stays && goesDownByItself()) useConversation.getState().setOpen(false);
     // Staying, the open input keeps the focus for the next words, whichever of its ways sent (its button takes it).
-    else if (stays && useConversation.getState().open) focusCoordinator();
+    else if (stays && useConversation.getState().open) keepCoordinatorFocus();
     return local;
   };
   /**
