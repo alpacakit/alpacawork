@@ -13,12 +13,13 @@ import { analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
 import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTaskInput, analysisTasksBreakdownViewSchema, analysisUsageBreakdownViewSchema,
   analysisUsageHistoryBreakdownViewSchema, analysisUsageChoicesViewSchema,
   analysisTraceInput, analysisTraceViewSchema, analysisFindingsInput, analysisFindingsViewSchema, analysisAtInput, analysisAtViewSchema,
-  analysisSpanKinds, analysisMarkKinds, analysisFindingRules, ANALYSIS_FINDING_RULE_MEANINGS, ANALYSIS_STEPS_MISSING_MEANINGS, analysisChangesInput, analysisChangesViewSchema,
+  analysisSpanKinds, analysisMarkKinds, analysisFindingRules, ANALYSIS_FINDING_RULE_MEANINGS, ANALYSIS_STEPS_MISSING_MEANINGS, analysisConditionChangesInput, analysisConditionChangesViewSchema,
   analysisTasksViewSchema, analysisTasksCoreViewSchema, analysisTasksReworkViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
   analysisTasksProcessViewSchema, analysisTasksCheckViewSchema, analysisTasksWaitingViewSchema, analysisDrilldownViewSchema,
   analysisUsageOperationsViewSchema, analysisUsageDimensionsViewSchema, analysisTurnsActivityViewSchema,
   analysisJudgmentValues, analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues, analysisWaitingValues } from './analysis.js';
-import { analysisSettingChangesInput, settingChangeDetailSchema, settingChangesViewSchema, settingKindSchema } from './setting-changes.js';
+import { analysisChangeResultsInput, changeResultDetailSchema, changeResultsViewSchema,
+  settingKindSchema } from './change-results.js';
 import { ANALYSIS_REBUILD_WAIT_MS, analysisRebuildSchema, analysisTurnsInput, analysisTurnsViewSchema } from './analysis.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { AGENT_CHECK_MS, agentInspectionInput } from './server-settings.js';
@@ -500,35 +501,47 @@ const definitions = {
       'Measurements that include earlier Runs are excluded from tokens. Decisions on shared or incompletely linked work are marked unknown.',
       'Model, effort and agent groups use the first assigned owner Run of a directly instructed task. Role, decision, skill and MCP groups can share turns.',
       'The default project period is 28 days. Use --turn with a listed key to read its work, then run get, run summary, run steps, or run conditions for Run evidence.') }),
-  'analysis/changes': command('read', 'List when what Runs ran under changed (alpacawork\'s version, a skill, an instruction file), ' +
-    'each with the first Run under the new condition, over the days analysis tasks reads', analysisChangesInput, [
+  'analysis/condition-changes': command('read', 'List when what Runs ran under changed (alpacawork\'s version, a skill, an instruction file), ' +
+    'each with the first Run under the new condition, over the days analysis tasks reads', analysisConditionChangesInput, [
     ...analysisScope, ...analysisPeriodOptions, text('cursor', 'cursor from the previous page'), number('limit', 'Most changes per page (up to 100, default 100)'),
-  ], { output: analysisChangesViewSchema, help: help(
+  ], { output: analysisConditionChangesViewSchema, help: help(
     'Changes need the Runs\' condition records and compare each agent\'s Runs in the order they started; runs.recorded counts the period\'s ' +
     'Runs that have them. A placement\'s agent, model or effort is its task\'s: analysis trace shows those.',
     'An item added to or gone from a set already recorded is a change; the first conditions recorded are not.',
-    'For the results before and after a change of a setting, read analysis setting-changes.') }),
-  'analysis/setting-changes': command('read', 'List the changes of settings (policies, checks, automations, personal skills, model rules), ' +
-    'each with the results before and after it, or read one change with what it changed and the subjects behind its counts',
-    analysisSettingChangesInput, [
+    'For the results before and after a change of a setting, read analysis change-results.') }),
+  'analysis/change-results': command('read', 'List the changes of settings (policies, checks, automations, personal skills, model rules), ' +
+    'each with the results before and after it, or read one change with what it changed and the cases behind its counts',
+    analysisChangeResultsInput, [
     ...analysisScope, ...analysisPeriodOptions, text('scope', 'self: the project named alone; subtree: with the projects under it. ' +
       'Default: subtree for people and the coordinator, self for a Run, which cannot read subtree'),
     text('kind', `One kind of setting (${settingKindSchema.options.join(', ')})`),
     text('change', 'Read one change by its ID, or by the ID of any of its edits. Takes no period or kind'),
-    text('cursor', 'cursor from the previous page'), number('limit', 'Most changes (default 50) or, with --change, subjects (default 100) per page, up to 100'),
-  ], { output: z.union([settingChangesViewSchema, settingChangeDetailSchema]), help: help(
+    text('cursor', 'cursor from the previous page'), number('limit', 'Most changes (default 50) or, with --change, cases (default 100) per page, up to 100'),
+  ], { output: z.union([changeResultsViewSchema, changeResultDetailSchema]), help: help(
     'The period lists the changes by the days their version in effect changed. It does not cut the time compared: each side is as long as ' +
     'the other, up to 7 days, and stops at the neighbouring versions, so a change reads the same numbers whatever the period. ' +
     'The same numbers need the same --project and --scope: pass head.project and head.scope with --change. ' +
-    'values and others come with the first page of --change and are null on later ones.',
+    'otherChangeCounts counts the changes of other settings in the time compared that could reach the same cases. --change also gives ' +
+    'otherChanges, those changes one by one with the side each falls on, and editChanges; both come with its first page and are null ' +
+    'on later ones.',
     'Results: check, the first verdict of a new checklist item is OK; model-rule, the request was judged adopted (a review request adopted ' +
-    'means the review was accepted as work); automation, the run ended done; policy and skill (approximate), the requested task was ' +
-    'accepted with no correction. Many subjects get no verdict: always read a share with noResult beside it.',
-    'compared: both sides have 10 counted; difference is unclear unless Fisher\'s exact test gives p < 0.05. few: waiting, about readyInMs ' +
-    'more, estimated from the pace before the change while nothing is counted after it; before-short, after-short and slow will not ' +
-    'reach 10. none: new or removed (no version on one side: the counts of the side there is are still given), reverted, not-live ' +
-    '(saved, not in effect) or unsupported (no record says which version was used).',
-    'Skills are listed per personal folder, so one edit can show a row for each. Project skills are not listed.') }),
+    'means the review was accepted as work); automation, the run ended done; policy and skill, the requested task was accepted with ' +
+    'no correction (their accuracy is approximate, the others\' exact). Many cases get no verdict: always read a share with noResult ' +
+    'beside it.',
+    'measures lists what is measured, each with its comparison, and a case\'s measures give its bin and result under each; a change ' +
+    'has one measure now, named by its kind. casesDuring counts the cases that began between the edits of one change: their bin is null.',
+    'A case that began in a side falls in one bin there. counted: it ran under that side\'s version and got a result by the side\'s ' +
+    'end. Not counted: bypassed (a more specific choice took precedence), straddled (it ran under two contents of a skill, or its ' +
+    'result came after the side\'s end), unknownVersion (no single version it ran under can be told, or it is not the side\'s), noResult (ended with no ' +
+    'verdict) and open (still running). positive is how many of counted had a good result, share is positive / counted from 10 ' +
+    'counted, and a counted case\'s result is positive or negative (null for any other). countedWithoutConditions is a part of ' +
+    'counted, those resting on a Run with no conditions record: do not add it to the cases left out.',
+    'compared: both sides have 10 counted; difference is unclear unless Fisher\'s exact test gives p < 0.05. too-few: waiting, about ' +
+    'readyInMs more, estimated from the pace before the change while nothing is counted after it; before-few, after-few and slow ' +
+    'will not reach 10. not-comparable: new or removed (no version on one side: the counts of the side there is are still given), ' +
+    'reverted, not-in-effect (saved, not in effect) or unsupported (no record says which version was used).',
+    'Skills are listed per personal folder, so one edit can show a row for each. Project skills are not listed.',
+    'For when what Runs ran under changed (alpacawork\'s version, a skill, an instruction file), read analysis condition-changes.') }),
   'analysis/trace': command('read', 'Read one task\'s timeline: lanes (the task, the tasks under it and each placement that ran), spans and ' +
     'marks in time order, the wall time split into parts that do not overlap, the time the user was waited on, and which Runs have step times',
     analysisTraceInput, [

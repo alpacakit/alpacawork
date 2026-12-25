@@ -164,7 +164,7 @@ test('a read that fails after a new choice is said in its place with a way to as
 });
 
 test('analysis queries reuse cache at the same revision, refetch immediately on remount after an away revision bump, and defer active bursts', async () => {
-  const changesPayload = { head, runs: { launched: 0, recorded: 0 }, changes: [], total: 0, cursor: null };
+  const conditionChangesPayload = { head, runs: { launched: 0, recorded: 0 }, conditionChanges: [], total: 0, cursor: null };
   let taskVersion = 0;
   const asked = vi.fn(async (url: string) => {
     const path = new URL(url, 'http://fixture').pathname;
@@ -173,13 +173,13 @@ test('analysis queries reuse cache at the same revision, refetch immediately on 
       return Response.json({ ...view, counts: { value: { ...finished, finished: finished.finished + taskVersion - 1 }, previous: null } });
     }
     if (path === '/api/commands/analysis/list') return Response.json(listed_);
-    if (path === '/api/commands/analysis/changes') return Response.json(changesPayload);
+    if (path === '/api/commands/analysis/condition-changes') return Response.json(conditionChangesPayload);
     throw new Error('Unexpected HTTP ' + url);
   });
   vi.stubGlobal('fetch', (url: string) => asked(String(url)));
   const qc = client();
   receiveFullIndex(qc, index);
-  const changesOpts = resources.analysisChanges(index.root, { project: null, period: 'today' });
+  const changesOpts = resources.analysisConditionChanges(index.root, { project: null, period: 'today' });
 
   await qc.fetchQuery(options());
   await qc.fetchInfiniteQuery(listOptions());
@@ -193,7 +193,7 @@ test('analysis queries reuse cache at the same revision, refetch immediately on 
   const stopChanges1 = obsChanges1.subscribe(() => {});
   await new Promise(resolve => setTimeout(resolve, 30));
   expect(obsView1.getCurrentResult().data?.counts.value.finished).toBe(4);
-  expect(obsChanges1.getCurrentResult().data).toEqual(changesPayload);
+  expect(obsChanges1.getCurrentResult().data).toEqual(conditionChangesPayload);
   expect(asked).toHaveBeenCalledTimes(3);
 
   // 2. While away (unmounted), workspace index.rev advances (e.g., task approved on another screen).

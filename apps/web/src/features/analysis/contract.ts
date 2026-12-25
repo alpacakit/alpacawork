@@ -1,5 +1,5 @@
 import type {
-  AnalysisBucket, AnalysisChangesView, AnalysisDrilldownView, AnalysisHead, AnalysisListRow,
+  AnalysisBucket, AnalysisConditionChangesView, AnalysisDrilldownView, AnalysisHead, AnalysisListRow,
   AnalysisTasksBreakdownView, AnalysisTasksCoreView, AnalysisTasksProcessView,
   AnalysisTasksReworkView, AnalysisTasksView, AnalysisTasksWaitingView, AnalysisTurnsActivityView,
   AnalysisUnitList, AnalysisUsageBreakdownView, AnalysisUsageChoice, AnalysisUsageChoicesView,
@@ -10,10 +10,10 @@ export type { CheckOrder, DimensionBy, DrilldownSelection, Group, ListSet, ListV
 
 /*
  * What the analysis commands answer (`analysis tasks`, `analysis usage`, `analysis turns`, `analysis list`,
- * `analysis changes`), as the screen reads them. The screen writes these numbers as they come and never counts them again.
+ * `analysis condition-changes`), as the screen reads them. The screen writes these numbers as they come and never counts them again.
  */
 export type TasksView = AnalysisTasksView;
-export type ChangesView = AnalysisChangesView;
+export type ConditionChangesView = AnalysisConditionChangesView;
 export type UsageView = AnalysisUsageView;
 export type UsageBreakdownView = AnalysisUsageBreakdownView;
 export type UsageHistoryBreakdownView = AnalysisUsageHistoryBreakdownView;

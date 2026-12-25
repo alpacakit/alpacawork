@@ -1,5 +1,5 @@
-import type { AnalysisSettingChangesInput } from '@alpacawork/contract/setting-changes';
-import { countedProject, readSettingChanges } from './setting-reads.js';
+import type { AnalysisChangeResultsInput } from '@alpacawork/contract/change-results';
+import { countedProject, readChangeResults } from './change-result-reads.js';
 import { acceptanceOf, coreMetrics, withoutCorrection } from './core-metrics.js';
 import { reworkMetrics } from './rework-metrics.js';
 import { performance } from 'node:perf_hooks';
@@ -23,8 +23,8 @@ import { clocks, emptyClock, iso, lastEndedAt, median, shareOf, unitMarks, type 
 import { waitAge, waitAt, waitingSnapshots } from './waiting.js';
 import { CluesSum, DecisionSum, waitsOf, waitsOfResult } from './clues.js';
 import { addSplit, emptySplit, splitWaits, type WaitSplit } from './presence.js';
-import { readChanges } from './timeline-reads.js';
-import { analysisChartStart, type AnalysisChangesInput } from '@alpacawork/contract/analysis';
+import { readConditionChanges } from './timeline-reads.js';
+import { analysisChartStart, type AnalysisConditionChangesInput } from '@alpacawork/contract/analysis';
 import { matchesUsage, modelKeyOf, recordedModelName, tallyCalls, tallyGroups, usageGroup, usageIdentity, type UsageIdentity } from './usage-axes.js';
 import { analysisProject, matchingProject } from './scope.js';
 import { pageBytes, pageOf } from './paging.js';
@@ -1431,15 +1431,15 @@ export class AnalysisReader {
   }
   /** The user's actions on every task, read from the same facts as the counts, for a reader that splits waits as they do. */
   activity(caller: Caller) { return this.scoped({}, caller, 'facts', view => view.activity()); }
-  settingChanges(input: AnalysisSettingChangesInput, caller: Caller) {
+  changeResults(input: AnalysisChangeResultsInput, caller: Caller) {
     let narrowed: string | null = null;
-    return this.scoped(input, caller, 'scope', (view, slices) => this.withDb(db => readSettingChanges(db, this.root, caller, input, {
+    return this.scoped(input, caller, 'scope', (view, slices) => this.withDb(db => readChangeResults(db, this.root, caller, input, {
       head: view.head(input), project: view.project, scope: narrowed === null ? 'subtree' : 'self', now: view.now,
       allows: view.allows, date: view.date, ...view.counted(),
     }, slices)), this.detailSlices(), readScope => narrowed = countedProject(input, readScope));
   }
-  changes(input: AnalysisChangesInput, caller: Caller) {
-    return this.scoped(input, caller, 'scope', (view, slices) => readChanges(this.root, view.head(input), view.datedLaunches, input, slices));
+  conditionChanges(input: AnalysisConditionChangesInput, caller: Caller) {
+    return this.scoped(input, caller, 'scope', (view, slices) => readConditionChanges(this.root, view.head(input), view.datedLaunches, input, slices));
   }
 }
 

@@ -10,7 +10,7 @@
 import type { QueryKey } from "@tanstack/react-query";
 import type { z } from "zod";
 import {
-  analysisChangesViewSchema,
+  analysisConditionChangesViewSchema,
   analysisDrilldownViewSchema,
   analysisTasksBreakdownViewSchema,
   analysisTasksCheckViewSchema,
@@ -52,7 +52,7 @@ export const analysisSchemas = {
   },
   turns: { list: analysisTurnsViewSchema, activity: analysisTurnsActivityViewSchema },
   list: { values: analysisUnitListSchema, drilldown: analysisDrilldownViewSchema },
-  changes: analysisChangesViewSchema,
+  conditionChanges: analysisConditionChangesViewSchema,
 } as const;
 
 const viewCodecs = {
@@ -75,7 +75,7 @@ const viewCodecs = {
   },
   turns: { list: analysisSchemas.turns.list, activity: analysisSchemas.turns.activity },
   list: { values: pageReadCodec(analysisSchemas.list.values), drilldown: pageReadCodec(analysisSchemas.list.drilldown) },
-  changes: analysisSchemas.changes,
+  conditionChanges: analysisSchemas.conditionChanges,
 } as const;
 
 /** Pure resolver registered explicitly by `data/read-model.ts` once this module loads. */
@@ -121,11 +121,11 @@ export function resolveAnalysisViewCodec(key: QueryKey): z.ZodType | undefined {
         case "drilldown": return viewCodecs.list.drilldown;
         default: return undefined;
       }
-    case "changes":
-      return view === null ? viewCodecs.changes : undefined;
+    case "condition-changes":
+      return view === null ? viewCodecs.conditionChanges : undefined;
     default:
       return undefined;
   }
 }
 
-export { analysisChangesViewSchema, analysisUnitListSchema };
+export { analysisConditionChangesViewSchema, analysisUnitListSchema };

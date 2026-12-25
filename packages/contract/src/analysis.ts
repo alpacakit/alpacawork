@@ -550,7 +550,7 @@ const taskOnly = taskIdSchema.refine(id => /^T[1-9]\d*$/.test(id), 'Expected a t
 export const analysisTraceScopeSchema = z.enum(['self', 'subtree']);
 export const analysisSpanKinds = ['task-state', 'question', 'queued', 'run', 'thinking', 'step'] as const;
 export const analysisMarkKinds = ['instruction', 'answer', 'question-withdrawn', 'report', 'assigned', 'moved', 'values-changed',
-  'compacted', 'command-stopped', 'change', 'test', 'produced'] as const;
+  'compacted', 'command-stopped', 'condition-change', 'test', 'produced'] as const;
 /** Non-overlapping parts of the wall time, in the order an instant is given to the first that holds (they sum to `wall`). */
 export const analysisBreakdownKeys = ['owner-working', 'member-working', 'child-working', 'held', 'waiting-answer', 'waiting-review',
   'queued', 'idle'] as const;
@@ -668,7 +668,7 @@ export const analysisMarkSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...markBase, kind: z.literal('produced'), run: runId, step: count.nullable(), ref: z.string(),
     what: z.enum(['commit', 'deliverable', 'pr-created', 'pr-merged']), atSource: z.enum(['step', 'run-start', 'recorded']) }),
   z.strictObject({ ...markBase, kind: z.literal('command-stopped'), run: runId, seconds: count, signal: z.string() }),
-  z.strictObject({ ...markBase, kind: z.literal('change'), run: runId, previous: runId, changes: z.array(changeSchema).min(1) }),
+  z.strictObject({ ...markBase, kind: z.literal('condition-change'), run: runId, previous: runId, changes: z.array(changeSchema).min(1) }),
 ]);
 export const analysisDeliverableVersionSchema = z.strictObject({
   version: versionRef, number: z.number().int().positive(), at: instant,
@@ -743,20 +743,20 @@ export const analysisAtViewSchema = z.strictObject({
   values: z.record(z.string(), z.unknown()).nullable(), valuesReason: z.enum(['not-created', 'not-recorded']).nullable(),
 });
 
-/** `analysis changes`: when what Runs ran under changed, over the same scope and days as `analysis tasks`. */
-export const analysisChangesInput = z.strictObject({
+/** `analysis condition-changes`: when what Runs ran under changed, over the same scope and days as `analysis tasks`. */
+export const analysisConditionChangesInput = z.strictObject({
   ...scope, ...dates.shape, cursor: z.string().min(1).max(2048).optional(), limit: z.number().int().min(1).max(100).optional(),
 }).superRefine(validateDates);
-export const analysisChangesViewSchema = z.strictObject({
+export const analysisConditionChangesViewSchema = z.strictObject({
   head: analysisHeadSchema,
   /** The Runs of the period's days, and how many of them kept their conditions (a Run from before they were kept has none). */
   runs: z.strictObject({ launched: count, recorded: count }),
-  changes: z.array(z.strictObject({ id: z.string(), at: instant, run: runId, task: taskIdSchema, agent: z.string(),
+  conditionChanges: z.array(z.strictObject({ id: z.string(), at: instant, run: runId, task: taskIdSchema, agent: z.string(),
     changes: z.array(changeSchema).min(1) })),
   total: count, cursor: z.string().nullable(),
 });
-export type AnalysisChangesInput = z.infer<typeof analysisChangesInput>;
-export type AnalysisChangesView = z.infer<typeof analysisChangesViewSchema>;
+export type AnalysisConditionChangesInput = z.infer<typeof analysisConditionChangesInput>;
+export type AnalysisConditionChangesView = z.infer<typeof analysisConditionChangesViewSchema>;
 export type AnalysisTraceInput = z.infer<typeof analysisTraceInput>;
 export type AnalysisFindingsInput = z.infer<typeof analysisFindingsInput>;
 export type AnalysisAtInput = z.infer<typeof analysisAtInput>;

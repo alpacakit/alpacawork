@@ -4,8 +4,8 @@ import { analysisHome } from "../src/features/analysis/place";
 import { AnalysisLayers } from "../src/features/analysis/AnalysisLayers";
 import { useState } from "react";
 import { PointerTip } from "../src/features/analysis/parts";
-import { BarChart, ChartChanges, ChartGroup, changesByBin, lineDots, linePaths, Parts, Row, type Changes } from "../src/features/analysis/rows";
-import { changesFor } from "../src/features/analysis/changes";
+import { BarChart, ChartConditionChanges, ChartGroup, conditionChangesByBin, lineDots, linePaths, Parts, Row, type ConditionChangeMarks } from "../src/features/analysis/rows";
+import { conditionChangesFor } from "../src/features/analysis/condition-changes";
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { TodayMarks } from "../src/features/analysis/TodayMarks";
@@ -400,7 +400,7 @@ test("the parts' number columns are measured again as their words or the group's
 
 test("a bin says each change once, however many agents took it on its days", () => {
   const week = [{ from: "2026-11-16", to: "2026-11-22", complete: true }, { from: "2026-11-23", to: "2026-11-29", complete: true }];
-  const marks = changesByBin(week, [
+  const marks = conditionChangesByBin(week, [
     { day: "2026-11-24", words: ["alpacawork 0.1.6 → 0.1.7", "スキル review を更新"] },
     { day: "2026-11-25", words: ["alpacawork 0.1.6 → 0.1.7"] },
     { day: "2026-11-30", words: ["スキル plan を追加"] },
@@ -411,11 +411,11 @@ test("a bin says each change once, however many agents took it on its days", () 
 test("the changes' line stands while the changes are read, so their arrival moves no chart", () => {
   const bins = [{ from: "2026-11-24", to: "2026-11-24", complete: true }, { from: "2026-11-25", to: "2026-11-25", complete: true }];
   const rows = [{ name: "終わったタスク", total: () => "1" }];
-  const group = (changes: Changes) => <ChartChanges value={changes}><ChartGroup bins={bins} span={{ from: "2026-11-24", to: "2026-11-25" }} today="2026-11-25" bucket="day" rows={rows} open={() => {}}>
+  const group = (changes: ConditionChangeMarks) => <ChartConditionChanges value={changes}><ChartGroup bins={bins} span={{ from: "2026-11-24", to: "2026-11-25" }} today="2026-11-25" bucket="day" rows={rows} open={() => {}}>
     <Row row={0} left={<span>期間の数</span>}><BarChart row={0} height="h-16" scale={{ top: 4, label: "4" }} values={() => [["", 1]]} /></Row>
-  </ChartGroup></ChartChanges>;
+  </ChartGroup></ChartConditionChanges>;
   const view = render(group("reading"));
-  const strip = () => view.container.querySelector("[data-change-strip]");
+  const strip = () => view.container.querySelector("[data-condition-change-strip]");
   expect(strip()).not.toBeNull();
   expect(strip()!.querySelectorAll("[data-bin]")).toHaveLength(0);
   view.rerender(group([{ day: "2026-11-25", words: ["alpacawork 0.1.6 → 0.1.7"] }]));
@@ -429,14 +429,14 @@ test("only the changes of the project and days the charts show are drawn on them
   const head = (from: string, to: string) => ({ timeZone: "UTC", today: to, firstDay: "2026-11-01", project: null as string | null, period: { from, to }, previous: null });
   const week = head("2026-12-02", "2026-12-08"), month = head("2026-11-11", "2026-12-08");
   const change = { id: "c1", at: "2026-11-19T03:00:00Z", run: "R1", task: "T1", agent: "claude", changes: [{ what: "version" as const, name: null, from: "0.1.6", to: "0.1.7" }] };
-  const answer = (of: typeof week) => ({ head: of, runs: { launched: 1, recorded: 1 }, changes: [change], total: 1, cursor: null });
+  const answer = (of: typeof week) => ({ head: of, runs: { launched: 1, recorded: 1 }, conditionChanges: [change], total: 1, cursor: null });
   // The next span's answer, or another project's, while the last span's charts still stand: theirs are on the way.
-  expect(changesFor({ data: answer(month), isError: false }, week, false)).toBe("reading");
-  expect(changesFor({ data: answer({ ...month, project: "P2" }), isError: false }, month, true)).toBe("reading");
+  expect(conditionChangesFor({ data: answer(month), isError: false }, week, false)).toBe("reading");
+  expect(conditionChangesFor({ data: answer({ ...month, project: "P2" }), isError: false }, month, true)).toBe("reading");
   // The next span's changes could not be read: said on its own charts, not on the last span's standing in until they come.
-  expect(changesFor({ data: undefined, isError: true }, week, false)).toBe("reading");
-  expect(changesFor({ data: undefined, isError: true }, month, true)).toBe("failed");
-  expect(changesFor({ data: answer(month), isError: false }, month, true)).toEqual([change]);
+  expect(conditionChangesFor({ data: undefined, isError: true }, week, false)).toBe("reading");
+  expect(conditionChangesFor({ data: undefined, isError: true }, month, true)).toBe("failed");
+  expect(conditionChangesFor({ data: answer(month), isError: false }, month, true)).toEqual([change]);
 });
 
 test("the initial placeholder reserves space before it fades in and only the overview reads start", async () => {
@@ -457,7 +457,7 @@ test("the initial placeholder reserves space before it fades in and only the ove
   expect(skeleton?.querySelector("[data-chart-row], [data-bin]")).toBeNull();
   await act(async () => { vi.advanceTimersByTime(PLACEHOLDER_WAIT_MS); });
   expect(asked.some(url => url.includes("view=core"))).toBe(true);
-  expect(asked.filter(url => url.includes("/analysis/") && !url.includes("view=core") && !url.includes("/analysis/changes"))).toEqual([]);
+  expect(asked.filter(url => url.includes("/analysis/") && !url.includes("view=core") && !url.includes("/analysis/condition-changes"))).toEqual([]);
   view.unmount();
 });
 
