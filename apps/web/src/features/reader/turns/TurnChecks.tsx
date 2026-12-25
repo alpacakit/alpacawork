@@ -12,7 +12,7 @@ import { FeedTurnKey, useFeedChosenStore } from "../feed-chosen";
 import { keepPressedRow } from "../reading-position";
 import { lightRow } from "../scroll-report";
 import { VerdictSquare } from "../VerdictSquare";
-import { CheckOrigin } from "./Checklist";
+import { CheckFolderTag, CheckOrigin } from "./Checklist";
 import { CARD_DISCLOSURE_ROW, CARD_PRESS, CardEnd } from "./LiveWork";
 import { TURN_HEADER_END, TurnHeaderLine } from "./TurnHeaderLine";
 import { TURN_SUMMARY_ROW, TurnRowHead } from "./TurnRowHead";
@@ -167,6 +167,7 @@ function CheckItemRow({
   text,
   status,
   source,
+  path,
   tag,
   sender,
   tookMs,
@@ -177,6 +178,7 @@ function CheckItemRow({
   text: string;
   status: CheckStatus;
   source: Item["source"];
+  path: Item["path"];
   tag?: ReturnType<typeof useTransitionTag>;
   sender?: CheckSender | null;
   /** How long its results took; null says none was recorded, undefined shows nothing. */
@@ -211,17 +213,19 @@ function CheckItemRow({
           </CapCentred>
           <span className="sr-only">{t(`turns.checklist.status.${status}`)}</span>
         </span>
-        <span className="col-start-2 flex min-w-0 flex-nowrap items-center gap-x-2">
-          <span className="inline-flex flex-none items-center gap-x-1.5 whitespace-nowrap text-xs">
+        <span className="col-start-2 flex min-w-0 flex-nowrap items-center gap-x-1.5 text-xs">
+          <span className="inline-flex flex-none items-center gap-x-1.5 whitespace-nowrap">
             <span className="font-mono text-soft tabular-nums">{id}</span>
             <span aria-hidden="true" className="text-soft">·</span>
             <CheckOrigin source={source} />
-            {tag && (
-              <Tag data-turn-check-tag={tag.tone} tone={TAG_TONE[tag.tone]} className="text-micro">
-                {tag.label}
-              </Tag>
-            )}
           </span>
+          {/* Short of room, the folder gives way before the name of the AI does. */}
+          <CheckFolderTag path={path} className="min-w-8 shrink-[9999]" />
+          {tag && (
+            <Tag data-turn-check-tag={tag.tone} tone={TAG_TONE[tag.tone]} className="text-micro">
+              {tag.label}
+            </Tag>
+          )}
           {sender && (
             <AgentLabel
               data-turn-check-sender
@@ -258,6 +262,7 @@ function TurnEntryRow({
       text={entry.item.text}
       status={entry.status}
       source={entry.item.source}
+      path={entry.item.path}
       tag={tag ?? undefined}
       sender={entry.sender}
       tookMs={showTook ? entry.tookMs : undefined}
@@ -728,6 +733,7 @@ function EarlierChecks({
               text={item.text}
               status={item.status}
               source={item.source}
+              path={item.path}
               sender={senderForEvent(standingAt(item), senders)}
               onSelect={() => onSelectItem(item.id)}
             />

@@ -4,6 +4,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { Seg } from "@/components/ui/tabs";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { checkCatalogAddress } from "@/domain/viewer-target";
+import { CheckFolderTag } from "@/features/reader/turns/Checklist";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import type { AnalysisCompareRow } from "@alpacawork/contract/analysis-compare";
@@ -93,6 +94,7 @@ function CheckProblems({ place, project, check, ng, filters, setFilters }: {
     const detail = found?.by === "check" ? found : null;
     const written = pages.flatMap(page => page.detail?.by === "check" ? page.detail.notes.rows : []);
     return <>
+      {row?.folder && <p className="mb-3 flex"><CheckFolderTag path={row.folder} /></p>}
       <div className="mb-4 text-sm text-soft">
         <h4 className="font-medium">{t("issues.pass")}</h4>
         {detail?.pass ? <CutText lines="line-clamp-3">{detail.pass}</CutText> : <p>{t("issues.noPass")}</p>}

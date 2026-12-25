@@ -12,7 +12,6 @@ import { Bar, OverviewWidgetFace, RegionSkeleton } from "@/components/ui/skeleto
 import { TaskId } from "@/components/ui/task-id";
 import { TaskIcon } from "@/components/ui/state-label";
 import { taskLook, useTaskLook, type LookTask, type Tone } from "@/components/ui/tone";
-import { usePolicies } from "@/data/policies";
 import { useOutOfReach } from "@/data/reach";
 import { useTaskIndexFor } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
@@ -21,12 +20,12 @@ import { WORK_FOLDER, baseName, folderOf, isMedia, type FileShelves, type TaskFi
 import { childProgress, childrenOf, type TaskIndex } from "@/domain/tasks";
 import { formatGlanceTime, formatLogTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
-import { ChangesCardActions, ChangesCardBody } from "@/features/change-history/ChangesCard";
+import { ChangesCardGear, ChangesCardBody } from "@/features/change-history/ChangesCard";
 import { useChangeGroupEdit, useChangeGroups } from "@/features/change-history/data";
 import { groupTitle } from "@/features/change-history/format";
 import { GroupRows } from "@/features/change-history/GroupRows";
 import { groupTabPlace } from "@/features/change-history/tab-places";
-import { AutomationsCardActions, AutomationsCardBody } from "@/features/automations/AutomationsCard";
+import { AutomationsCardGear, AutomationsCardBody } from "@/features/automations/AutomationsCard";
 import { ROW_THUMB } from "@/features/reader/deliverable-look";
 import { FamilyTree } from "@/features/reader/FamilyTree";
 import { LiveWorkTime, ModelShares } from "@/features/reader/turns/TaskStats";
@@ -42,12 +41,16 @@ import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
 import { iconForFile } from "./side-preview";
 import { useSideTaskData, type DeliverableSummary, type SideDeliverable } from "./side-shared";
-import { CheckCatalogButton, countChecks } from "@/features/reader/turns/Checklist";
+import { ContextSettings } from "@/features/reader/TaskAbout";
+import { PolicyCardBody, PolicyCardGear } from "./PolicyCard";
+import { glanceOf } from "./glance";
+import { CheckCatalogButton, CheckFolderTag, countChecks } from "@/features/reader/turns/Checklist";
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import type { RightPlacement } from "./column-width";
 import { FILTER_TAB } from "@/components/ui/tabs";
 import { useVisibleTaskTab } from "./desk-tabs";
+import { OnlyThisTask } from "./OnlyThisTask";
 import { RightDock, type DockContent } from "./RightDock";
 import { OtherFiles } from "@/features/reader/files/OtherFiles";
 import { deliverableTurns, type TurnVersion } from "./deliverable-turns";
@@ -78,7 +81,7 @@ type RelatedTask = Pick<Task, "id" | "title" | "state" | "ball"> & { rowFacts: T
 
 /** One record a card can list. Its key is what the new-arrival marks remember it by. */
 type Item =
-  | { kind: "check"; key: string; item: CheckItem; path: string | null }
+  | { kind: "check"; key: string; item: CheckItem }
   | { kind: "deliverable"; key: string; item: DeliverableSummary }
   | { kind: "file"; key: string; file: TaskFile; label: string }
   | { kind: "task"; key: string; task: RelatedTask; role: DependencyRole }
@@ -153,8 +156,6 @@ export type WidgetFacts = {
   deliverableEntities?: readonly DeliverableSummary[];
   hasStats: boolean;
   hasTurns?: boolean;
-  /** A project's own policy. */
-  policy?: string;
 };
 
 /** How many records each card lists at rest; the rest wait behind "n more". */
@@ -166,7 +167,7 @@ const signatureOf = (items: readonly Item[], version: (item: Item) => string) =>
 const signedKey = (line: string) => line.slice(0, line.lastIndexOf("@"));
 
 const CARD_ICON: Record<TaskCardKey, IconName> = {
-  artifacts: "folder", checklist: "checks", automations: "play", family: "family", context: "file", changes: "changes", stats: "activity", dependencies: "swap",
+  artifacts: "folder", checklist: "checks", automations: "play", family: "family", context: "file", changes: "changes", stats: "activity", dependencies: "swap", policy: "compass",
 };
 
 function widget(key: InboxSectionKey, items: Item[], extra: Partial<Widget> = {}, limit = AT_REST): Widget {
@@ -244,7 +245,7 @@ function childShares(progress: { done: number; total: number }, going: readonly 
  * each stands, and whether the reader wants it, is the Overview's layout (overview-layout.ts).
  */
 export function widgetsOf(facts: WidgetFacts): Widget[] {
-  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns, policy } = facts;
+  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns } = facts;
   const list: Widget[] = [];
 
   if (checklist && (countChecks(checklist.summary) > 0 || (task.kind === "task" && !!hasTurns))) {
@@ -253,7 +254,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
     const tone: WidgetBrief["tone"] = ng > 0 ? "ng" : total > 0 && ok === total ? "done" : undefined;
     type CheckEntry = Extract<Item, { kind: "check" }>;
     const all: CheckEntry[] = checklist.groups
-      .flatMap((group) => group.items.map((item): CheckEntry => ({ kind: "check", key: item.id, item, path: group.path ?? null })))
+      .flatMap((group) => group.items.map((item): CheckEntry => ({ kind: "check", key: item.id, item })))
       .filter((entry) => entry.item.status !== "excluded")
       .sort((a, b) => CHECK_RANK[a.item.status] - CHECK_RANK[b.item.status]);
     const pending = all.filter((entry) => entry.item.status !== "ok");
@@ -308,7 +309,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
   }
 
   // What is app-wide reads itself, as a group's card does: every task has it.
-  list.push(widget("changes", []), widget("automations", []));
+  list.push(widget("changes", []), widget("automations", []), widget("policy", []));
 
   // The tree shows where there is a family to show (main's rule, related-lists.ts). The children's figure is the
   // server's count (childProgress) and nothing else, so the strip, the heading and the tooltip cannot disagree.
@@ -353,9 +354,9 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
 
   if (hasStats) list.push(widget("stats", []));
 
-  // What the Context page shows (TaskAbout): the values, and a project's own policy.
+  // What the Context page shows (TaskAbout): the values.
   const context = detail?.values.context;
-  if (typeof context === "string" && context.trim() || policy) list.push(widget("context", []));
+  if (typeof context === "string" && context.trim()) list.push(widget("context", []));
 
   return list;
 }
@@ -392,8 +393,6 @@ type OverviewContent = Pick<OpenTaskData, "task" | "detail" | "shelves" | "index
   /** Why a card's records could not be read: without them a card that is empty may not be. */
   failures: Partial<Record<InboxSectionKey, unknown>>;
   checklist: TaskChecklistView | undefined;
-  /** A project's own policy. */
-  policy?: string;
   turns: readonly TurnBoundary[];
   hasOlderTurns: boolean;
   loadOlderTurns: () => void;
@@ -421,12 +420,11 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
   // History says which figures are current: read before it, they would be read again.
   const { query: stats, ready: hasStats } = useTaskRunStats(id, "self", !historyLoading);
   const hasTurns = turns.length > 0 || hasOlderTurns;
-  const policy = usePolicies(id, task.kind === "project").policyOf(id)?.text;
 
   const layout = useDeviceValue(overviewLayout);
   const cards = useMemo(
-    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns, policy }),
-    [task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns, policy],
+    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns }),
+    [task, detail, index, lists, checklist, deliverables, deliverableEntities, hasStats, hasTurns],
   );
   const { t: tc } = useTranslation("changes");
   const groups = useChangeGroups();
@@ -446,8 +444,8 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
   );
   const loadOlderTurns = useCallback(() => { void fetchOlderTurns(); }, [fetchOlderTurns]);
   const content = useMemo(
-    () => ({ task, detail, shelves, index, lists, widgets, offered, failures, checklist, policy, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns }),
-    [task, detail, shelves, index, lists, widgets, offered, failures, checklist, policy, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns],
+    () => ({ task, detail, shelves, index, lists, widgets, offered, failures, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns }),
+    [task, detail, shelves, index, lists, widgets, offered, failures, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns],
   );
   const detailLoading = !detail || detail.id !== id;
   const loading = detailLoading || checksLoading || turnsAwaited || deliverablesLoading || stats.isLoading || !groups;
@@ -666,6 +664,8 @@ export function cardLabel({ key, name }: Pick<Widget, "key" | "name">, t: Words)
       return t("inbox.widgets.card.stats");
     case "context":
       return t("inbox.widgets.card.context");
+    case "policy":
+      return t("settings.tabs.policy", { ns: "panels" });
     case "changes":
       return t("inbox.view.changes");
     default:
@@ -764,7 +764,6 @@ export const Widgets = memo(function Widgets({
   offered,
   failures,
   checklist,
-  policy,
   turns,
   hasOlderTurns,
   loadOlderTurns,
@@ -789,11 +788,15 @@ export const Widgets = memo(function Widgets({
   const draw = (card: Widget, label: string) => {
     const group = groupOfCard(card.key);
     const appWide = { taskId: task.id, card, label, phone };
-    if (group !== undefined) return <AppWideCard {...appWide} action={<ChangesCardActions content={groupTabPlace(group)} group={group} />}>
+    if (group !== undefined) return <AppWideCard {...appWide} action={<OnlyThisTask content={groupTabPlace(group)} />} gear={<ChangesCardGear group={group} />}>
       <GroupRows task={task.id} group={group} onOpen={(seq) => openInboxGroup(task.id, group, seq)} />
     </AppWideCard>;
-    if (card.key === "changes") return <AppWideCard {...appWide} action={<ChangesCardActions content="changes" />}><ChangesCardBody task={task.id} /></AppWideCard>;
-    if (card.key === "automations") return <AppWideCard {...appWide} action={<AutomationsCardActions />}><AutomationsCardBody task={task.id} /></AppWideCard>;
+    if (card.key === "changes") return <AppWideCard {...appWide} action={<OnlyThisTask content="changes" />} gear={<ChangesCardGear />}><ChangesCardBody task={task.id} /></AppWideCard>;
+    if (card.key === "automations") return <AppWideCard {...appWide} action={<OnlyThisTask content="automations" />} gear={<AutomationsCardGear />}><AutomationsCardBody task={task.id} /></AppWideCard>;
+    if (card.key === "policy") {
+      const gear = <PolicyCardGear task={task} />, body = <PolicyCardBody task={task} />;
+      return phone ? <PhoneSection card={card} label={label} action={gear}>{body}</PhoneSection> : <DeskCard taskId={task.id} card={card} label={label} gear={gear}>{body}</DeskCard>;
+    }
     if (card.empty) {
       const error = failures[card.key];
       return <DeskCard taskId={task.id} card={card} label={label} count={error ? undefined : t("inbox.widgets.empty")}>
@@ -817,7 +820,7 @@ export const Widgets = memo(function Widgets({
       return <StatsCard taskId={task.id} phone={phone} />;
     }
     if (card.key === "context") {
-      return <ContextWidgetCard taskId={task.id} detail={detail} policy={policy} card={card} label={label} phone={phone} />;
+      return <ContextWidgetCard task={task} detail={detail} card={card} label={label} phone={phone} />;
     }
     if (!phone) {
       return <SummaryCard taskId={task.id} card={card} label={label} arrived={arrived} />;
@@ -893,37 +896,32 @@ const FamilyWidgetCard = memo(function FamilyWidgetCard({
   );
 });
 
-/** A text at a glance runs its lines together: headings would read as stray words there, and the marks that open a line as stray signs. */
-const HEADING_LINE = /^\s*#+\s.*$/gm;
-const BLOCK_MARK = /^\s*(?:#+|[-*>])\s+/gm;
-const glanceOf = (text: string) => (text.replace(HEADING_LINE, "").trim() || text).replace(BLOCK_MARK, "");
-
-const ContextWidgetCard = memo(function ContextWidgetCard({ taskId, detail, policy, card, label, phone }: { taskId: string; detail: TaskDetail | undefined; policy?: string; card: Widget; label: string; phone?: boolean }) {
+const ContextWidgetCard = memo(function ContextWidgetCard({ task, detail, card, label, phone }: { task: Task; detail: TaskDetail | undefined; card: Widget; label: string; phone?: boolean }) {
   if (phone) {
     return (
       <button
         type="button"
         data-inbox-widget={card.key}
         data-widget-open={card.key}
-        onClick={() => openInboxPage(taskId, "context")}
+        onClick={() => openInboxPage(task.id, "context")}
         className="flex w-full cursor-pointer items-center text-left"
       >
         <LinkLine icon={card.icon} label={label} />
       </button>
     );
   }
-  const about = [detail?.values.values.goal, detail?.values.context, policy].find((text): text is string => typeof text === "string" && !!text.trim());
+  const about = [detail?.values.values.goal, detail?.values.context].find((text): text is string => typeof text === "string" && !!text.trim());
   return (
-    <DeskCard taskId={taskId} card={card} label={label} pressed>
+    <DeskCard taskId={task.id} card={card} label={label} pressed gear={<ContextSettings task={task} />}>
       {about && <p dir="auto" className="m-0 line-clamp-2 wrap-anywhere text-sm text-muted">{glanceOf(about)}</p>}
     </DeskCard>
   );
 });
 
 /** A card of what the whole app shares, with its marks: one group of the change history, the change history or the automations. */
-function AppWideCard({ taskId, card, label, phone, action, children }: { taskId: string; card: Widget; label: string; phone?: boolean; action: ReactNode; children: ReactNode }) {
-  if (!phone) return <DeskCard taskId={taskId} card={card} label={label} action={action}>{children}</DeskCard>;
-  return <PhoneSection card={card} label={label} action={<>{action}
+function AppWideCard({ taskId, card, label, phone, action, gear, children }: { taskId: string; card: Widget; label: string; phone?: boolean; action: ReactNode; gear: ReactNode; children: ReactNode }) {
+  if (!phone) return <DeskCard taskId={taskId} card={card} label={label} action={action} gear={gear}>{children}</DeskCard>;
+  return <PhoneSection card={card} label={label} action={<>{action}{gear}
     <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} aria-label={label} onClick={() => opensOf(card.key)!.open(taskId)}><Icon name="right" className="size-3" /></Button>
   </>}>{children}</PhoneSection>;
 }
@@ -1019,7 +1017,7 @@ const ChecklistWidgetCard = memo(function ChecklistWidgetCard({
         <>
           <DisclosureBody open={moreOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
-              <Grouped items={card.rest} row={row} />
+              {card.rest.map(row)}
             </ul>
           </DisclosureBody>
           <MoreLine
@@ -1034,7 +1032,7 @@ const ChecklistWidgetCard = memo(function ChecklistWidgetCard({
         <>
           <DisclosureBody open={okOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
-              <Grouped items={card.folded} row={row} />
+              {card.folded.map(row)}
             </ul>
           </DisclosureBody>
           <MoreLine
@@ -1151,7 +1149,7 @@ const ArtifactsWidgetCard = memo(function ArtifactsWidgetCard({
           {moreCount > 0 && (
             <DisclosureBody open={moreOpen}>
               <ul className="m-0 flex list-none flex-col p-0">
-                <Grouped items={card.rest} row={row} />
+                {card.rest.map(row)}
               </ul>
             </DisclosureBody>
           )}
@@ -1190,7 +1188,7 @@ function SummaryCard({ taskId, card, label, arrived }: { taskId: string; card: W
   return (
     <DeskCard taskId={taskId} card={card} label={label} count={count} ng={card.brief?.ng}
       fresh={news.length > 0} unlisted={news.some(({ key }) => !lines.some(({ item }) => item.key === key))}
-      action={checks && <CheckCatalogButton taskId={taskId} />}>
+      gear={checks && <CheckCatalogButton taskId={taskId} />}>
       {(!!summary.bar?.length || lines.length > 0) && <SummaryLines taskId={taskId} summary={summary} arrived={(key) => arrived(card.key, key)} />}
     </DeskCard>
   );
@@ -1268,7 +1266,7 @@ const ListWidgetCard = memo(function ListWidgetCard({ card, label }: { card: Wid
         <>
           <DisclosureBody open={moreOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
-              <Grouped items={card.rest} row={row} />
+              {card.rest.map(row)}
             </ul>
           </DisclosureBody>
           <MoreLine
@@ -1411,11 +1409,11 @@ function ScanFileRow({
   );
 }
 
-type CardTab = { tab: Kind; group?: number; open: (taskId: string) => void };
+type CardTab = { tab: Kind; /** The tab of one of its things, which has the card's gear too. */ detail?: Kind; group?: number; open: (taskId: string) => void };
 
 /** Where a card's heading leads: the tab that has all of it, and the tab that then stands open. A card without one is all there is. */
 const OPENS: Partial<Record<InboxSectionKey, CardTab>> = {
-  checklist: { tab: "turns", open: openInboxTurns },
+  checklist: { tab: "turns", detail: "checklist", open: openInboxTurns },
   artifacts: { tab: "files", open: openInboxFiles },
   changes: { tab: "app-changes", open: (taskId) => openInboxChanges(taskId) },
   automations: { tab: "app-automations", open: (taskId) => addInboxTab(taskId, "app-automations") },
@@ -1441,6 +1439,8 @@ type SectionProps = {
   fresh?: boolean;
   unlisted?: boolean;
   action?: ReactNode;
+  /** The gear to the settings of what it shows. While a tab with that gear stands beside, the card's own gives way. */
+  gear?: ReactNode;
   /** What it shows leads nowhere of its own, so a press anywhere on it opens the card's tab. */
   pressed?: boolean;
   /** Without any, the card is its heading. */
@@ -1452,13 +1452,14 @@ type SectionProps = {
  * card to that line and back, for every task (overview-layout.ts). The tab that has all of it opens from a mark of its
  * own beside it; a card that is only its heading has nothing to fold, so there the whole line opens the tab.
  */
-function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, action, pressed, children }: SectionProps) {
+function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, action, gear, pressed, children }: SectionProps) {
   const { t } = useTranslation("ui");
   const id = useId();
   const kept = useCardFolded(card.key);
   const folded = !children || kept;
   const opens = opensOf(card.key);
   const active = useOverviewTab(taskId, (ref) => ref.kind === opens?.tab && (ref.kind !== "app-group" || ref.group === opens.group));
+  const detailShown = useOverviewTab(taskId, (ref) => ref.kind === opens?.detail);
   const openTab = opens && (() => opens.open(taskId));
   const counted = brief && folded ? undefined : count;
   const tabMark = children && openTab;
@@ -1506,9 +1507,10 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
             {line}
           </button>
         ) : <span data-widget-heading className="grid grid-cols-subgrid items-center">{line}</span>}
-        {(action || tabMark) && (
+        {(action || gear || tabMark) && (
           <span data-widget-caption-action className="flex flex-none items-center">
             {action}
+            {gear && <span className={cn("flex", (active || detailShown) && "invisible")}>{gear}</span>}
             {tabMark && (
               <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} data-active={active || undefined} className="data-active:bg-tint"
                 aria-label={`${label} ${openLabel}`} onClick={openTab} {...inboxTip(openLabel)}>
@@ -1660,6 +1662,7 @@ function useRecordLine(item: Item, quiet: boolean, timeText: (iso: string, local
     case "check":
       mark = marked(icon(CHECK_MARK[item.item.status], CHECK_TONE[item.item.status]));
       name = item.item.text;
+      end = <CheckFolderTag path={item.item.path} className="max-w-24" />;
       break;
     case "deliverable": {
       const ng = needsAttention(item) ? item.item.verdict_summary?.ng : 0;
@@ -1882,8 +1885,9 @@ function CheckRow({
           <span className="flex min-w-0 items-start gap-1">
             <span data-widget-row-title className={cn("min-w-0 flex-1 line-clamp-2 wrap-anywhere text-ink", !active && fresh && "font-medium")}>{item.text}</span>
           </span>
-          {(trail || subjectLabel || fresh) && (
+          {(item.path || trail || subjectLabel || fresh) && (
             <span data-widget-meta className="flex min-w-0 items-center gap-1 tabular-nums">
+              <CheckFolderTag path={item.path} />
               {trail && <span className={cn("flex-none", item.status === "ng" && "text-(--sent-back)")}>{trail}</span>}
               {trail && subjectLabel && <span aria-hidden className="flex-none">·</span>}
               {subjectLabel && <span className="min-w-0 truncate text-soft">{subjectLabel}</span>}
@@ -1893,29 +1897,6 @@ function CheckRow({
         </span>
       </button>
     </li>
-  );
-}
-
-/** Records shown after an expand, under the name of the group they belong to when they have one. */
-function Grouped({ items, row }: { items: Item[]; row: (item: Item) => ReactNode }) {
-  const groups = new Map<string, Item[]>();
-  for (const item of items) {
-    const path = item.kind === "check" ? (item.path ?? "") : "";
-    groups.set(path, [...(groups.get(path) ?? []), item]);
-  }
-  return (
-    <>
-      {[...groups].map(([path, list]) => (
-        <li key={path || "-"} className="flex flex-col">
-          {path && (
-            <span data-widget-group className="truncate pt-2 pb-1 font-medium">
-              {path}
-            </span>
-          )}
-          <ul className="m-0 flex list-none flex-col p-0">{list.map(row)}</ul>
-        </li>
-      ))}
-    </>
   );
 }
 

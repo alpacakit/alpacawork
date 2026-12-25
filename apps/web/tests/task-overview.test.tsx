@@ -159,7 +159,7 @@ test("a task with a checklist keeps History free of the old checklist bar when a
   const checklist = {
     summary: { unchecked: 0, ok: 1, ng: 0, excluded: 0 }, senders: {},
     groups: [{ path: null, summary: { unchecked: 0, ok: 1, ng: 0, excluded: 0 }, items: [{
-      id: "C1", text: "Check from Overview", pass: "The check is readable", how: "self" as const, path: null,
+      id: "C1", text: "Check from Overview", pass: "The check is readable", how: "self" as const, path: "Screens",
       source: { kind: "none" as const }, version: 1, generation: 1, status: "ok" as const, ngs: 0, events: [],
     }] }],
   };
@@ -191,6 +191,7 @@ test("a task with a checklist keeps History free of the old checklist bar when a
     expect(found).toBeTruthy();
     return found!;
   });
+  expect(check.querySelector("[data-check-folder-tag]")?.textContent).toBe("Screens");
   fireEvent.click(check);
   await waitFor(() => expect(selected("checklist:T1/C1")).toBe("true"));
   await waitFor(() => expect(view.container.querySelector('[data-desk-slot="center.bottom"] [data-report-feed]')).toBeTruthy());

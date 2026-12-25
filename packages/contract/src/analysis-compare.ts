@@ -116,13 +116,16 @@ const ruleRow = ruleSide.extend({
   order: z.array(z.string()), changedAt: instant.nullable(), named: count, before: count,
 });
 
+const choice = z.strictObject({ key: name, label: z.string(), count });
+const checkChoice = choice.extend({ folder: z.string().nullable() });
+
 const ruleUse = ruleSide.extend({ model: name, named: z.boolean(), tasks: count });
 const detail = z.discriminatedUnion('by', [
   z.strictObject({ by: z.literal('model'), work: pageOf(workRow) }),
   z.strictObject({ by: z.literal('reviewer'),
     /** The tasks whose items got NG after its OK, each with those checks and how often. */
     recheckedNg: pageOf(z.strictObject({ task: taskIdSchema, title: z.string(),
-      checks: z.array(z.strictObject({ key: name, label: z.string(), count })) })) }),
+      checks: z.array(checkChoice) })) }),
   z.strictObject({ by: z.literal('skill'),
     models: z.array(z.strictObject({ model: name, used: side, unused: side, quality: analysisQualityTagSchema })) }),
   z.strictObject({ by: z.literal('check'), pass: z.string().nullable(),
@@ -140,7 +143,6 @@ const detail = z.discriminatedUnion('by', [
 ]);
 export type AnalysisCompareDetail = z.infer<typeof detail>;
 
-const choice = z.strictObject({ key: name, label: z.string(), count });
 const common = {
   head: analysisHeadSchema,
   /**
@@ -162,7 +164,7 @@ export const analysisCompareViewSchema = z.discriminatedUnion('by', [
 /** What each filter can be set to in these days, with the accepted tasks each holds; a check, with its items. */
 export const analysisCompareChoicesSchema = z.strictObject({
   head: analysisHeadSchema,
-  sizes: z.array(choice), folders: z.array(choice), checks: z.array(choice), models: z.array(choice), skills: z.array(choice),
+  sizes: z.array(choice), folders: z.array(choice), checks: z.array(checkChoice), models: z.array(choice), skills: z.array(choice),
   /** The last instant of each day the model rules changed, newest first. */
   ruleChanges: z.array(instant),
 });

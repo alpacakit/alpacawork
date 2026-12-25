@@ -19,6 +19,7 @@ import { Seg } from "@/components/ui/tabs";
 import { useTaskRunStats } from "./task-facts";
 import { UseMark } from "@/components/ui/use-mark";
 import { useTurnWords } from "./turn-words";
+import { CheckFolderTag } from "./Checklist";
 import { checkTimes, useTaskTurnChecks, type CheckTime } from "./turn-checks";
 import { TurnTag } from "./TurnTag";
 
@@ -179,7 +180,7 @@ function CheckTimes({ taskId }: { taskId: string }) {
         <MoreLine open={whole} onClick={event => { if (whole) keepPressedRow(event.currentTarget); setWhole(!whole); }}
           label={whole ? t("turns.stats.fewer") : t("turns.stats.more", { count: rest })} /></>}</div>
     {unrecorded.length > 0 && <p className="m-0 break-words text-xs text-soft">{t("turns.stats.checksUnrecorded")}
-      {unrecorded.slice(0, NAMED).map(item => <span key={item.id} className="me-2"><span className="font-mono">{item.id}</span> {item.text}</span>)}
+      {unrecorded.slice(0, NAMED).map(item => <span key={item.id} className="me-2"><span className="font-mono">{item.id}</span> {item.text} <CheckFolderTag path={item.path} className="align-middle" /></span>)}
       {unrecorded.length > NAMED && t("turns.stats.more", { count: unrecorded.length - NAMED })}</p>}
   </section>;
 }
@@ -189,7 +190,7 @@ function CheckTimeLine({ check: { item, ms, turns, earlierMs }, most }: { check:
   const [open, setOpen] = useState(false);
   const parts = turns.length + (earlierMs > 0 ? 1 : 0) > 1;
   const inside = <span className="flex w-full flex-col gap-2"><span className="flex items-baseline gap-3">
-    <span className="min-w-0 flex-1 break-words text-sm font-medium text-ink"><span className="font-mono text-xs font-normal text-soft">{item.id}</span> {item.text}</span>
+    <span className="min-w-0 flex-1 break-words text-sm font-medium text-ink"><span className="font-mono text-xs font-normal text-soft">{item.id}</span> {item.text} <CheckFolderTag path={item.path} className="align-middle" /></span>
     <span className={`${NUMBER} font-semibold text-ink`}>{length(ms)}</span>
     <span className="flex h-lh w-3 flex-none items-center justify-end">{parts && <DisclosureChevron open={open} />}</span></span>
     <span className="pr-6"><Share of={ms} most={most} className="h-0.5" /></span></span>;

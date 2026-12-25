@@ -831,7 +831,7 @@ export const analysisTasksWaitingViewSchema = z.strictObject({
 export type AnalysisTasksWaitingView = z.infer<typeof analysisTasksWaitingViewSchema>;
 
 const checkItem = z.strictObject({
-  task: taskIdSchema, item: z.string(), check: checkKey, text: z.string(),
+  task: taskIdSchema, item: z.string(), check: checkKey, text: z.string(), folder: z.string().nullable(),
 });
 const checkVerdict = checkItem.extend({
   event: count, at: turnInstant, run: runIdSchema.nullable(), verdict: z.enum(['ok', 'ng']),

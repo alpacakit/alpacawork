@@ -7,6 +7,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ReadFailure } from "@/components/ui/loadable";
 import { openInboxCheck, openInboxDeliverable } from "@/features/inbox/state";
 import { VersionChips } from "@/features/reader/turns/ChecklistDeliverableRefs";
+import { CheckFolderTag } from "@/features/reader/turns/Checklist";
 import { navigate } from "@/lib/history";
 import { cn } from "@/lib/utils";
 import { isNarrow, useViewStore } from "@/state/view-store";
@@ -75,7 +76,7 @@ export function SubjectRow({ row, zone }: { row: AnalysisCheckSubject; zone: str
   const refs = [...new Set(row.subject.map(pair => pair.before))].map(ref => chip(ref, "subject"))
     .concat(row.evidence.map(ref => chip(ref, "evidence")));
   return <li className="border-b border-line py-2">
-    <TaskLink task={row.task} event={String(row.event)} title={row.text}>
+    <TaskLink task={row.task} event={String(row.event)} title={row.text} note={row.folder && <CheckFolderTag path={row.folder} />}>
       <span className="shrink-0 text-xs text-muted">{row.item}</span>
     </TaskLink>
     <div className="mb-1 text-xs text-muted">{instant(row.at, zone)}{row.run && ` · ${row.run}`}</div>

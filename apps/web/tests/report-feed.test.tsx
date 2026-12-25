@@ -1183,6 +1183,19 @@ test("Context opens with when the task was created and last changed, not who ask
   expect(document.querySelector("[data-task-updated]")).toBeNull();
 });
 
+test("only a project's Context leads to settings, its own", async () => {
+  await inEnglish();
+  const data = screenData(tree({ tasks: [dto({})] }));
+  const task = data.tasks[0]!;
+  const { unmount } = render(<TestWorkspace data={data}><TaskAbout task={task} onFollow={() => {}} /></TestWorkspace>);
+  expect(screen.queryByRole("button", { name: "Open project settings" })).toBeNull();
+  unmount();
+  render(<TestWorkspace data={data}><TaskAbout task={{ ...task, kind: "project" }} onFollow={() => {}} /></TestWorkspace>);
+  fireEvent.click(screen.getByRole("button", { name: "Open project settings" }));
+  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: task.id });
+  useDialogStore.setState({ dialog: null });
+});
+
 test("the column draws only History's records: the user's turn on the task or on a child below adds no row of its own", () => {
   // T1 stopped at its automatic limit; its child T2 asks the user a question. Neither has a record in T1's History yet.
   const data = screenData(tree({ tasks: [

@@ -98,11 +98,6 @@ function baseFacts(overrides: Partial<WidgetFacts> = {}): WidgetFacts {
   };
 }
 
-test("a project with only a policy still offers its context", () => {
-  const offers = (policy: string) => widgetsOf(baseFacts({ policy })).some(({ key }) => key === "context");
-  expect([offers(""), offers("Ask before publishing")]).toEqual([false, true]);
-});
-
 test("widgetsOf derives checklist strip brief for all OK, some NG, none checked, and caps counts above 99", () => {
   const allOk = widgetsOf(baseFacts({ checklist: checklistView(["ok", "ok", "ok", "excluded"]) }));
   expect(allOk.find((w) => w.key === "checklist")?.brief).toEqual({ value: "3/3", tone: "done" });
@@ -407,7 +402,11 @@ test("Overview offers a jump to History while the URL still names a file on the 
     const overview = view.container.querySelector('[data-desk-tab="overview"] [role="tab"]')!;
     fireEvent.click(overview);
     expect(useViewStore.getState().view).toBe("T1/notes.md");
+    const gears = () => [...view.container.querySelectorAll("[data-check-catalog-open]")].filter(gear => !gear.closest(".invisible"));
+    expect(gears()).toHaveLength(1);
     fireEvent.click(view.container.querySelector('[data-widget-right] [data-widget-open="checklist"]')!);
+    // The tab has the gear now, so the card's gives way.
+    expect(gears().map(gear => !!gear.closest("[data-inbox-widget]"))).toEqual([false]);
     const jump = view.container.querySelector<HTMLButtonElement>('[data-widget-page="turns"] button[data-turn-index-row]');
     expect(jump).not.toBeNull();
     expect(jump?.textContent).toContain("The notes are ready");
