@@ -12,6 +12,7 @@ import { AppGuideTab } from "./AppGuideTab";
 import { PolicySettingsTab } from "./PolicySettingsTab";
 import { ProjectsSettingsTab } from "./ProjectsSettingsTab";
 import { SnippetsTab, useSnippetEditing } from "@/features/snippets/SnippetsTab";
+import { ChecksSettingsTab } from "@/features/checks/ChecksSettingsTab";
 import { SettingsDraftNavigation, useSettingsLeave } from "./settings-leave";
 import { SkillsSettingsTab } from "./SkillsSettingsTab";
 import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
@@ -54,6 +55,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
     ai: t("settings.server.aiNote"),
     models: t("models.lead"),
     snippets: t("settings.snippets.lead", { mark: SNIPPET_MARK }),
+    checks: t("settings.checks.lead"),
     skills: setup("skills.lead"),
     notifications: t("settings.personal.pushScope"),
     general: t("settings.scope.server"),
@@ -98,6 +100,9 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
       </TabsContent>
       <TabsContent value="snippets">
         <SnippetsTab actions={snippetActions} />
+      </TabsContent>
+      <TabsContent value="checks">
+        <ChecksSettingsTab />
       </TabsContent>
       <TabsContent value="skills">
         <SkillsSettingsTab />

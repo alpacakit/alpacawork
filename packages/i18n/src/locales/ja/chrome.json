@@ -27,14 +27,27 @@
     "markAllRead": "すべて既読に"
   },
   "howItWorks": {
-    "button": "役割の説明",
+    "button": "使い方",
     "child": "子タスクの責任者は、結果をあなたではなく親のタスクの責任者に返します。",
     "coordinator": "入力欄で対話する AI。依頼をタスク化し、責任者へ割り当てます。",
     "hide": "メニューから隠す",
     "hideHint": "{{settings}} → {{tab}}の「{{name}}」で戻せます。",
     "member": "責任者が必要に応じて呼び出す作業者。結果は責任者へ返します。",
     "owner": "各タスクに配置される責任者。作業を進め、質問や報告を行います。大きな作業は子タスクに分割します。",
-    "title": "エージェントの役割"
+    "title": "AI の役割",
+    "request": "最初の依頼",
+    "requestLead": "依頼を1つ送り、結果を受け取るまで",
+    "automation": "自動化",
+    "automationLead": "頼んだ作業を、決まった時刻や出来事で自動で行う",
+    "checks": "チェックリスト",
+    "checksLead": "できた物が満たす条件を書き、AI に確かめさせる",
+    "snippets": "スニペット",
+    "snippetsLead": "よく使う指示を {{mark}} で呼び出す",
+    "rolesLead": "コーディネーター・責任者・メンバーの分担",
+    "open": "開く",
+    "try": "試す",
+    "done": "済み",
+    "back": "戻る"
   },
   "limits": {
     "barLabel": "AI の利用上限: {{agent}} の{{window}}は {{percent}} 使用",

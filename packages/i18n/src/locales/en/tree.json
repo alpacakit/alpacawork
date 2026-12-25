@@ -48,9 +48,34 @@
       "sendAnswer": "Press this button to <b>send your answer to the coordinator.</b>",
       "sendReady": "Send it with this button.",
       "stop": "To stop the AI, choose <b>“{{stop}}”</b> here, or ask in the input box. You can ask there to change settings, too.",
-      "working": "This is a <b>task</b>. Each task has its own AI (the owner), which calls in helper AIs (members) when it needs them. <b>When a question or report makes it your turn, the task moves to “{{section}}”.</b>"
+      "working": "This is a <b>task</b>. Each task has its own AI (the owner), which calls in helper AIs (members) when it needs them. <b>When a question or report makes it your turn, the task moves to “{{section}}”.</b>",
+      "features": "You can turn what you keep having fixed in your Claude Code and Codex conversations into checks. Try the other features from How to use.",
+      "featuresOnly": "Try the other features from How to use."
     },
-    "tryExample": "Insert a demo prompt"
+    "tryExample": "Insert a demo prompt",
+    "automationRequest": "Create an automation that tells me the tasks waiting for review every day at 9:00",
+    "checksRequest": "Write a short self-introduction within 120 characters. Be sure to check that it is within 120 characters",
+    "conversationRequest": "From the last 30 days of Claude Code and Codex conversations on this PC, find what I repeatedly have fixed and show me up to 5 candidate checks. Register only the ones I choose",
+    "fillRequest": "Put the request in",
+    "open": "Open",
+    "openChecks": "Open the list",
+    "finishTour": "Finish",
+    "dismiss": "Close",
+    "tour": {
+      "ask": "Put the request in with the button below. Nothing starts until you send it.",
+      "send": "Send it with this button.",
+      "automationWait": "AI is making the automation. You can do other things meanwhile.",
+      "automationOpen": "The automation is ready. Open it to see what it does.",
+      "automationAbout": "This is read from the code. Check its trigger, conditions and actions.",
+      "automationOn": "If it looks right, turn it on here. You can also go on with it off.",
+      "automationEnd": "To change it, ask in the input.",
+      "checksWait": "An AI is writing it. It arrives for review when done.",
+      "checksOpen": "It is ready. Press this row to open it.",
+      "checksList": "Each condition shows what the AI found. Press the OK row.",
+      "checksEvidence": "This is why the AI judged it so.",
+      "checksEnd": "Register conditions you reuse under Checks in Settings."
+    },
+    "closedTour": "Walkthrough closed. Start it again from How to use."
   },
   "home": {
     "awaited": "Waiting",

@@ -729,6 +729,7 @@ function CodePane({ automation }: { automation: Automation }) {
   const text = files.data?.find(each => each.path === path)?.text;
   const now = Date.now();
   return <div data-automation-code>
+    <p className="m-0 mb-3 text-sm text-muted [word-break:auto-phrase]">{t("code.lead")}</p>
     {versions.error ? <ReadFailure what={t("code.versionsFailed")} error={versions.error} retry={() => versions.refetch()} />
       : !versions.data ? <PendingRegion pending shape="rows" />
       : <div className="mb-3 flex flex-wrap items-center gap-2 [--touch-room-y:--spacing(1)]">

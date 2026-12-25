@@ -361,7 +361,9 @@
     "tasks": "Insert a task or project",
     "touchEnterHint": "Enter for a new line · Use the button to send (⌘/Ctrl+Enter also sends)",
     "transcribing": "Transcribing…",
-    "viewing": "Viewing"
+    "viewing": "Viewing",
+    "skillsEmpty": "Skills are procedures the AI reads.",
+    "skillsAdd": "Add recommended skills"
   },
   "loading": "Loading",
   "resume": {

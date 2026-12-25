@@ -11,7 +11,7 @@ import { PhoneSwipePicture } from "../src/features/guide/PhoneSwipePicture";
 const started = { stage: "started", at: 1, seen: [] } as const;
 const turn = { stage: "turn", seen: [] } as const;
 const facts = (over: Partial<GuideFacts>): GuideFacts =>
-  ({ screen: "computer", stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, talked: false, questions: 0, results: 0, working: 0, labelled: false, sent: false, busy: false, drafting: false,
+  ({ guide: "computer", conversations: false, made: null, opened: false, enabled: false, checkOpen: false, stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, talked: false, questions: 0, results: 0, working: 0, labelled: false, sent: false, busy: false, drafting: false,
     open: null, reading: false, pushOff: false, apps: false, ...over });
 const step = (cursor: string, over: Partial<GuideFacts> = {}) =>
   advanceGuide(facts({ stage: { ...started, cursor }, ...over }));
@@ -83,11 +83,13 @@ test("a report with no question leads to the report steps, and confirmed complet
   expect(step("more", report).next.stage).not.toBe("done");
   const done = { ...report, doneHere: true, talked: true, apps: true };
   expect(step("detail", done).entry?.id).toBe("phone");
-  expect(step("phone", { ...done, apps: false }).next).toEqual({ stage: "done", read: true });
+  // The last words come after the phone's, or in their place where Settings hold none; read, the guide is over.
+  expect(step("phone", { ...done, apps: false }).entry?.id).toBe("features");
+  expect(advanceGuide(facts({ ...done, stage: { ...started, cursor: "features", seen: ["features"] } })).next).toEqual({ stage: "done", read: true });
 });
 
 test("phone notifications wait through unloaded and closed cards until both card instructions are read", () => {
-  const list = { screen: "phone", pushOff: true } as const;
+  const list = { guide: "phone", pushOff: true } as const;
   expect(step("phone-grip", list).entry).toBeNull();
   expect(step("phone-grip", { ...list, open: "result" }).entry?.id).toBe("phone-grip");
   expect(step("phone-swipe", list).entry).toBeNull();
@@ -96,10 +98,21 @@ test("phone notifications wait through unloaded and closed cards until both card
   expect(step("phone-notify", { ...list, reading: true }).entry).toBeNull();
 });
 
+test("a tour follows what its request made, stays where it is meanwhile, and is over once read to its end", () => {
+  const tour = (cursor: string, over: Partial<GuideFacts> = {}) => step(cursor, { guide: "automation", ...over });
+  expect(tour("automation-ask").entry?.id).toBe("automation-ask");
+  expect(tour("automation-ask", { drafting: true }).entry?.id).toBe("automation-send");
+  expect(tour("automation-send", { sent: true }).entry?.id).toBe("automation-wait");
+  expect(tour("automation-wait", { sent: true, made: "A2" }).entry?.id).toBe("automation-open");
+  expect(tour("automation-open", { sent: true, made: "A2", opened: true }).entry?.id).toBe("automation-about");
+  const read = { ...started, cursor: "automation-end", seen: ["automation-about", "automation-on", "automation-end"] };
+  expect(advanceGuide(facts({ guide: "automation", stage: read, made: "A2", opened: true })).next).toEqual({ stage: "done", read: true });
+});
+
 test("the swipe's picture says what the swipe does on the open card: Send on a question, Done on a report", () => {
   if (!i18n.isInitialized) startI18n();
   const said = (open: "question" | "result") => {
-    const { entry } = step("phone-swipe", { screen: "phone", open });
+    const { entry } = step("phone-swipe", { guide: "phone", open });
     const { container, unmount } = render(<I18nextProvider i18n={i18n}><PhoneSwipePicture answer={entry!.picture!(facts({ open }))} /></I18nextProvider>);
     const words = container.textContent;
     unmount();

@@ -39,9 +39,13 @@ function useGuideOverNotice(shown: boolean) {
 export function GuideHost() {
   useGuideStart();
   const screen = useGuideScreen();
-  const stage = useGoingGuide(screen ?? "computer");
+  const own = useGoingGuide(screen ?? "computer");
+  const automation = useGoingGuide("automation"), checks = useGoingGuide("checks");
   useGuideOverNotice(screen === "computer");
-  return stage && screen && stepsLeft(screen, stage.seen).length > 0
-    ? <LazyGoingBalloon key={screen} screen={screen} stage={stage} />
-    : null;
+  // A tour the person started stands before the screen's own guide. It stays mounted to its end (where it is stored
+  // as read); a screen's guide with nothing left to say is not.
+  const tour = automation ? "automation" : checks ? "checks" : null;
+  const guide = tour ?? (screen && own && stepsLeft(screen, own.seen).length > 0 ? screen : null);
+  const stage = tour === "automation" ? automation : tour === "checks" ? checks : own;
+  return guide && stage ? <LazyGoingBalloon key={guide} guide={guide} stage={stage} /> : null;
 }

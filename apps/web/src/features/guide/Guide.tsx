@@ -24,24 +24,24 @@ import {
   type Placed,
 } from "./balloon-frame";
 import { closeGuide, going, guideStages, moveGuide, putAway, type GoingStage } from "./guide-state";
-import { PARTS, SCREENS, shownAgainAt, stepsLeft, type GuideEntry, type GuideFacts, type GuideScreen } from "./guide-definition";
+import { PARTS, GUIDES, shownAgainAt, stepsLeft, type GuideEntry, type GuideFacts, type GuideId } from "./guide-definition";
 import { RolesPicture } from "./RolesPicture";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
 import { useGuide } from "./use-guide";
 
 export { bringInAt, frontPart, placeBalloon, roomUnder, seenPart };
 
-function GuideExitDialog({ screen, dismiss, returnFocus }: { screen: GuideScreen; dismiss: () => void; returnFocus: () => void }) {
+function GuideExitDialog({ guide, dismiss, returnFocus }: { guide: GuideId; dismiss: () => void; returnFocus: () => void }) {
   const { t } = useTranslation("tree");
   const continueButton = useRef<HTMLButtonElement>(null);
-  const canRestart = screen === "computer";
+  const canRestart = guide === "computer";
   const endTutorial = () => {
-    const before = going(guideStages[screen].get());
+    const before = going(guideStages[guide].get());
     dismiss();
     if (!before) return;
-    closeGuide(screen);
-    notify.info(SCREENS[screen].closed(t as TFunction),
-      { id: "guide-closed", action: { label: t("guide.reopen"), run: () => { moveGuide(screen, { stage: "done" }, before); notify.hide("guide-closed"); } } });
+    closeGuide(guide);
+    notify.info(GUIDES[guide].closed(t as TFunction),
+      { id: "guide-closed", action: { label: t("guide.reopen"), run: () => { moveGuide(guide, { stage: "done" }, before); notify.hide("guide-closed"); } } });
   };
   return <Dialog open onOpenChange={open => { if (!open) dismiss(); }}>
     <DialogContent {...(canRestart ? {} : { "aria-describedby": undefined })}
@@ -50,7 +50,7 @@ function GuideExitDialog({ screen, dismiss, returnFocus }: { screen: GuideScreen
         continueButton.current?.focus();
       }}
       onCloseAutoFocus={event => {
-        if (!going(guideStages[screen].get())) return;
+        if (!going(guideStages[guide].get())) return;
         event.preventDefault();
         returnFocus();
       }}>
@@ -73,13 +73,13 @@ function GuideExitDialog({ screen, dismiss, returnFocus }: { screen: GuideScreen
  * scrolled or redrawn, and is not drawn while that part is not seen or another dialog is over the page. Read out as a
  * status; focus returns to it when its exit confirmation is dismissed.
  */
-export function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStage }) {
-  const reads = useMemo(() => new Set(stepsLeft(screen, stage.seen).flatMap(entry => entry.reads ?? [])), [screen, stage]);
+export function GoingBalloon({ guide, stage }: { guide: GuideId; stage: GoingStage }) {
+  const reads = useMemo(() => new Set(stepsLeft(guide, stage.seen).flatMap(entry => entry.reads ?? [])), [guide, stage]);
   const [shownStep, setShownStep] = useState<string | null>(null);
   const [restoreTick, setRestoreTick] = useState(0);
-  const { entry, again, acknowledge, facts } = useGuide(screen, stage, reads, shownStep);
+  const { entry, again, acknowledge, facts } = useGuide(guide, stage, reads, shownStep);
   const dialog = useDialogStore((state) => state.dialog);
-  const part = entry?.part && !(dialog && dialog.kind !== "input") ? PARTS[entry.part] : null;
+  const part = entry?.part && !(dialog && dialog.kind !== "input") ? PARTS[entry.part].replace("{made}", facts.made ?? "") : null;
   const balloon = useRef<HTMLDivElement>(null);
   const [confirmExit, setConfirmExit] = useState(false);
   const returnToGuide = useRef(false);
@@ -116,15 +116,15 @@ export function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: Go
       <div ref={balloon} data-guide-balloon={entry.id} data-guide-again={again || undefined} data-guide-side={placed?.side}
         className={cn("pointer-events-none fixed z-(--layer-guide) w-max max-w-[min(31rem,calc(100vw-16px))]", !placed && "invisible")}
         style={placed ? { left: placed.x, top: placed.y } : { left: 0, top: 0 }}>
-        <BalloonBody screen={screen} entry={entry} facts={facts} again={again} acknowledge={acknowledge} placed={placed}
+        <BalloonBody guide={guide} entry={entry} facts={facts} again={again} acknowledge={acknowledge} placed={placed}
           onExit={() => setConfirmExit(true)} />
       </div>
     </>}
-    {confirmExit && <GuideExitDialog screen={screen} dismiss={() => setConfirmExit(false)} returnFocus={() => { returnToGuide.current = true; }} />}
+    {confirmExit && <GuideExitDialog guide={guide} dismiss={() => setConfirmExit(false)} returnFocus={() => { returnToGuide.current = true; }} />}
   </>, document.body);
 }
 
-function BalloonBody({ screen, entry, facts, again, acknowledge, placed, onExit }: { screen: GuideScreen; entry: GuideEntry; facts: GuideFacts; again: boolean; acknowledge: boolean; placed: Placed | null; onExit: () => void }) {
+function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }: { guide: GuideId; entry: GuideEntry; facts: GuideFacts; again: boolean; acknowledge: boolean; placed: Placed | null; onExit: () => void }) {
   const { t } = useTranslation("tree");
   const say = again && entry.again ? entry.again(t as TFunction) : entry.say(t as TFunction, facts);
   const next = (!!entry.next || acknowledge) && !again;
@@ -150,8 +150,9 @@ function BalloonBody({ screen, entry, facts, again, acknowledge, placed, onExit 
     addEventListener("resize", fit);
     return () => { live = false; removeEventListener("resize", fit); };
   }, [say]);
+  const action = entry.action && (entry.action.shown?.(facts) ?? true) ? entry.action : undefined;
   // Read and put away, by "Got it" or by doing what the step offers: the guide goes on.
-  const read = () => { putAway(screen, entry.id); };
+  const read = () => { putAway(guide, entry.id); };
   return <BalloonSurface placed={placed}>
     {/* At Send, the picture stands over the buttons over the input: a press on it stops there, never reaching them. */}
     {entry.roles && !again && <div className={cn(entry.part === "send" && "pointer-events-auto")}><RolesPicture lit={entry.roles} /></div>}
@@ -166,11 +167,11 @@ function BalloonBody({ screen, entry, facts, again, acknowledge, placed, onExit 
     </div>
     {entry.picture && !again && <PhoneSwipePicture answer={entry.picture(facts)} />}
     {/* Its buttons side by side at the right; one under the other where they do not fit beside each other. */}
-    {(next || entry.action) && <div className="mt-1.5 flex flex-wrap justify-end gap-2 pr-1">
-      {entry.action && <Button variant={next ? "outline" : "primary"} data-guide-action
+    {(next || action) && <div className="mt-1.5 flex flex-wrap justify-end gap-2 pr-1">
+      {action && <Button variant={next ? "outline" : "primary"} data-guide-action
         className={next ? BALLOON_SECONDARY : BALLOON_PRIMARY}
-        onClick={() => { read(); entry.action!.run(t as TFunction); }}>{entry.action.label(t as TFunction)}</Button>}
-      {next && <Button data-guide-next className={BALLOON_PRIMARY} onClick={read}>{t("guide.next")}</Button>}
+        onClick={() => { read(); action.run(t as TFunction, facts); }}>{action.label(t as TFunction)}</Button>}
+      {next && <Button data-guide-next className={BALLOON_PRIMARY} onClick={read}>{entry.nextLabel?.(t as TFunction) ?? t("guide.next")}</Button>}
     </div>}
   </BalloonSurface>;
 }

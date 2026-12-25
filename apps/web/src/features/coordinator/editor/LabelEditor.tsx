@@ -546,14 +546,14 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
   }, [editor, initialHandoff, onHandoffConsumed]);
   // Ten lines, or most of the screen made tall; never more than the room the screen's foot gives it (placeFoot).
   useEffect(() => { if (editor && !editor.isDestroyed) { editor.view.dispatch(editor.state.tr); } }, [editor, tall, placeholder, partial?.text, partial?.at]);
-  // The list's way to the snippets themselves: the ; that called it, and what was typed after it, go with it.
-  const manageSnippets = (menu: Menu) => {
+  // The list's way to the settings it lists from: the mark that called it, and what was typed after it, go with it.
+  const manage = (menu: Menu, tab: 'snippets' | 'skills') => {
     // The new ones stay new for Settings, where they can be changed or removed.
-    marks.unsee();
+    if (tab === 'snippets') marks.unsee();
     closeMenu();
     const to = editor?.state.selection.from;
     if (editor && to !== undefined && menu.called) editor.chain().deleteRange({ from: Math.max(1, to - menu.query.length - 1), to }).run();
-    openSettings('snippets');
+    openSettings(tab);
   };
   const menuName = { task: t('input.tasks'), skill: t('input.skills'), snippet: t('input.snippets') };
   const closeMenu = () => { if (editor && menuRef.current) exitSuggestion(editor.view, menuRef.current.key); show(null); return true; };
@@ -627,8 +627,13 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       <div className={cn('flex flex-none items-center justify-between gap-3 px-2 text-xs text-muted', menu.kind === 'snippet' ? 'pb-1' : 'py-1')}>{menuName[menu.kind]}
         {/* The gear that opens the snippets in Settings, as the gear in other heads opens theirs. */}
         {menu.kind === 'snippet' && <Button variant="quiet" size="icon" data-manage-snippets aria-label={t('input.snippetsManage')} title={t('input.snippetsManage')}
-          onClick={() => manageSnippets(menu)} className="-mr-2"><Icon name="settings" className="size-3.5" /></Button>}</div>
-      {!menu.items.length && (menu.kind === 'skill' && (menu.skillLimitReached || catalog.status !== 'ready')
+          onClick={() => manage(menu, 'snippets')} className="-mr-2"><Icon name="settings" className="size-3.5" /></Button>}</div>
+      {!menu.items.length && (menu.kind === 'skill' && !menu.query && catalog.status === 'ready' && !catalog.skills.length
+        ? <div data-no-skills className="flex flex-col items-start gap-2 px-3 py-2">
+          <p className="m-0 [word-break:auto-phrase]">{t('input.skillsEmpty')}</p>
+          <Button variant="outline" onClick={() => manage(menu, 'skills')}>{t('input.skillsAdd')}</Button>
+        </div>
+        : menu.kind === 'skill' && (menu.skillLimitReached || catalog.status !== 'ready')
         ? <Message tone="caution" size="line" live className="px-3 py-2" title={menu.skillLimitReached ? t('input.skillLimitReached') : skillsUnverified(t, catalog)} />
         : menu.kind === 'snippet' && !saved && !snippets.isError ? <Message tone="waiting" size="line" live className="px-3 py-2" title={t('loading')} />
         : menu.kind === 'snippet' && !saved ? <Message tone="caution" size="line" live className="px-3 py-2" title={t('input.snippetsUnread')} />

@@ -3,9 +3,10 @@ import { userTurn } from "@alpacawork/contract";
 import type { Task } from "@/data/types";
 import { exampleInDraft } from "@/features/coordinator/editor/draft";
 import { openSettings } from "@/state/dialog-store";
+import { openAutomation } from "@/features/automations/open";
 import type { GuideStage } from "./guide-state";
 
-/** The two walkthroughs share one ordered step table and one progression rule (advanceGuide). */
+/** The walkthroughs share one ordered step table and one progression rule (advanceGuide). */
 export const PARTS = {
   /** The box at the foot where requests are written: folded to one line, or open. */
   input: "[data-coordinator-capsule], [data-composer-frame]",
@@ -49,6 +50,15 @@ export const PARTS = {
   taskButtons: "[data-coordinator-fold-row] [data-task-action-slot]",
   /** A phone's Task sheet's grip: the short bar at its top. */
   grip: '[data-guide-part="grip"]',
+  /** The row of what a tour's request made (`{made}` is its ID): an automation, or a Task. */
+  madeAutomation: '[data-automation-row="{made}"]',
+  madeTask: '[data-row="{made}"]',
+  /** What an open automation does, as read from its code, and its switch. */
+  about: "[data-automation-about]",
+  toggle: "[data-automation-toggle]",
+  /** The open Task's checks, and what the AI wrote with its OK or NG on the open one. */
+  checkList: "[data-turn-check-list]",
+  evidence: "[data-verdict-note]",
 } as const;
 export type GuidePart = keyof typeof PARTS;
 /** What a row awaiting the person awaits (its `data-row-turn`): an answer to a question, or anything else (a report). */
@@ -62,8 +72,8 @@ export type GuideAlign = "start" | "middle" | "end";
  * the list in view. A step whose part is not on the screen waits for its target.
  */
 export type GuideFacts = {
-  /** The kind of screen the guide is shown on: its guide is the one going on. */
-  screen: GuideScreen;
+  /** The guide going on: the screen's own, or a tour. */
+  guide: GuideId;
   /** This browser's stage of that guide; never "done" here (a guide that is over shows nothing). */
   stage: Exclude<GuideStage, { stage: "done" }>;
   /** The Tasks in the workspace. */
@@ -99,6 +109,12 @@ export type GuideFacts = {
   pushOff: boolean;
   /** Settings hold the guide to the phone here (not on a touch screen). */
   apps: boolean;
+  /** This PC has Claude Code or Codex, whose past conversations can be looked through; undefined until detected. */
+  conversations: boolean | undefined;
+  /** What the tour's request made, once it is there: the new automation, or the Task with its checks looked at. */
+  made: string | null;
+  /** That automation or Task is open, the automation is on, and one of the Task's checks is open. */
+  opened: boolean; enabled: boolean; checkOpen: boolean;
 };
 
 /**
@@ -108,10 +124,18 @@ export type GuideFacts = {
 export type GuideRole = "coordinator" | "owner" | "sent";
 
 /** The part of a walkthrough that a step belongs to. The table itself sets presentation order. */
-export type GuidePhase = "task" | "close" | "phone";
+export type GuidePhase = "task" | "close" | "phone" | GuideTour;
+
+/** Where settings show the computer's guide again: named as it is closed, and as it is over once read to its end. */
+export const shownAgainAt = (t: TFunction) => ({ settings: t("chrome:appBar.settings"), tab: t("panels:settings.tabs.general"), guide: t("panels:settings.personal.guide") });
 
 /** The kinds of screen with a guide of their own: a computer's (a wide screen), and a phone's (a narrow one, touched). */
 export type GuideScreen = "computer" | "phone";
+/** The walkthroughs of one feature, shown only when the person starts them, on any screen. */
+export const TOURS = ["automation", "checks"] as const;
+export type GuideTour = typeof TOURS[number];
+export type GuideId = GuideScreen | GuideTour;
+export const isTour = (guide: GuideId): guide is GuideTour => (TOURS as readonly string[]).includes(guide);
 /**
  * Which guide a screen shows: a computer's on a wide screen, a phone's on a narrow one touched; none on a narrow one with
  * a pointer (a window made small on a computer).
@@ -119,24 +143,23 @@ export type GuideScreen = "computer" | "phone";
 export const guideScreen = (narrow: boolean, coarse: boolean): GuideScreen | null => !narrow ? "computer" : coarse ? "phone" : null;
 /** What a guide starts by: the screen it is seen on, whether the welcome is on the screen, and the Tasks in the whole workspace. */
 export type GuideOpening = { screen: GuideScreen | null; welcome: boolean; tasks: number };
-/** Where settings show the computer's guide again: named as it is closed, and as it is over once read to its end. */
-export const shownAgainAt = (t: TFunction) => ({ settings: t("chrome:appBar.settings"), tab: t("panels:settings.tabs.general"), guide: t("panels:settings.personal.guide") });
 /**
- * Each screen's guide: the phases it includes; when it starts by itself on a browser that has never had it
- * (on any screen: a computer's guide begun on a phone goes on on a computer, and the welcome says so); and what is said
- * as it is closed by hand. Only a guide with a `close` phase is ever over by being read.
+ * Each guide: the phases it includes; when it starts by itself on a browser that has never had it (a tour never does;
+ * a computer's guide begun on a phone goes on on a computer, and the welcome says so); and what is said as it is closed
+ * by hand. A guide with a `close` phase, and a tour, are over by being read.
  */
-export const SCREENS: Record<GuideScreen, { phases: readonly GuidePhase[]; starts: (at: GuideOpening) => boolean; closed: (t: TFunction) => string }> = {
+export const GUIDES: Record<GuideId, { phases: readonly GuidePhase[]; starts: (at: GuideOpening) => boolean; closed: (t: TFunction) => string }> = {
   // A new person's first look: on the welcome, with no Task in the whole workspace (not someone with work elsewhere
-  // opening an empty project). Shown again from settings.
-  computer: { phases: ["task", "close"], starts: at => at.welcome && at.tasks === 0,
-    closed: t => t("tree:guide.closed", shownAgainAt(t)) },
+  // opening an empty project). Shown again from How to use.
+  computer: { phases: ["task", "close"], starts: at => at.welcome && at.tasks === 0, closed: t => t("tree:guide.closed", shownAgainAt(t)) },
   // The first look on a phone, whatever was done on a computer.
   phone: { phases: ["phone"], starts: at => at.screen === "phone", closed: t => t("tree:guide.closedPhone") },
+  automation: { phases: ["automation"], starts: () => false, closed: t => t("tree:guide.closedTour") },
+  checks: { phases: ["checks"], starts: () => false, closed: t => t("tree:guide.closedTour") },
 };
 
-/** What a step reads from outside the screen for itself alone: this browser's own notifications (pushOff). */
-export type GuideRead = "push";
+/** What a step reads from outside the screen for itself alone: this browser's own notifications, this PC's agents. */
+export type GuideRead = "push" | "agents";
 
 export type GuideEntry = {
   id: string;
@@ -157,7 +180,10 @@ export type GuideEntry = {
   /** A goal reached while this step is active. If already reached on arrival, offer Got it. */
   goal?: (facts: GuideFacts) => boolean;
   next?: boolean;
-  action?: { label: (t: TFunction) => string; run: (t: TFunction) => void };
+  /** What the button that puts the step away says, where "Next" would not fit. */
+  nextLabel?: (t: TFunction) => string;
+  /** A step's second button, left out where `shown` says it cannot work. */
+  action?: { label: (t: TFunction) => string; run: (t: TFunction, facts: GuideFacts) => void; shown?: (facts: GuideFacts) => boolean };
   say: (t: TFunction, facts: GuideFacts) => string;
   again?: (t: TFunction) => string;
   reads?: readonly GuideRead[];
@@ -190,13 +216,28 @@ const AT_INPUT = { clear: ["foot", "overInput", "panel", "detail"], side: "top" 
  */
 const OVER_INPUT = { clear: ["foot", "detail"], side: "top", align: "start" } as const;
 /** Whether a screen's guide has a close: only there are the Tasks Done is pressed on kept and read (finishedHere). */
-export const hasClose = (screen: GuideScreen) => SCREENS[screen].phases.includes("close");
+export const hasClose = (guide: GuideId) => GUIDES[guide].phases.includes("close");
 /** What a swipe of the open card does, in the screen's own words: Done, and the hold swipe's. */
 const swipeWords = (t: TFunction) => ({ finish: finish(t), hold: t("reader:swipe.hold") });
 
 const existingWork = (f: GuideFacts) => f.tasks > 0 && !f.stage.cursor && !(f.stage.stage === "started" && f.stage.intro);
 const hasRow = (f: GuideFacts) => f.working + f.questions + f.results > 0;
 const reportInstead = (f: GuideFacts) => !f.unknownReviews && f.questions === 0 && f.results > 0;
+
+/** A tour's first two steps: its request put in the input (nothing is read or made until it is sent), then sending it. */
+const ask = (tour: GuideTour, words: (t: TFunction) => string): readonly GuideEntry[] => [
+  { id: `${tour}-ask`, phase: tour, part: "input", ...AT_INPUT, align: "end",
+    completed: f => f.drafting || f.sent, repeatWhen: f => !f.drafting && !f.sent, when: f => !f.drafting && !f.sent,
+    action: { label: t => t("tree:guide.fillRequest"), run: t => exampleInDraft(words(t)) },
+    say: t => t("tree:guide.tour.ask") },
+  { id: `${tour}-send`, phase: tour, part: "send", clear: ["words", "overInput", "panel"], side: "right",
+    completed: f => f.sent, repeatWhen: f => f.drafting && !f.sent, when: f => f.drafting,
+    say: t => t("tree:guide.tour.send") },
+];
+/** The requests the tours and the features' empty screens put in the input. */
+export const automationRequest = (t: TFunction) => t("tree:guide.automationRequest");
+export const checksRequest = (t: TFunction) => t("tree:guide.checksRequest");
+export const conversationRequest = (t: TFunction) => t("tree:guide.conversationRequest");
 
 /** First-time presentation order. Only a completed action or an inapplicable branch can release a waiting step. */
 export const GUIDE: readonly GuideEntry[] = [
@@ -240,6 +281,12 @@ export const GUIDE: readonly GuideEntry[] = [
     action: { label: t => t("tree:guide.openSteps"), run: () => openSettings("apps") },
     past: f => !f.apps, when: f => f.apps,
     say: t => t("tree:guide.say.phone", { settings: t("chrome:appBar.settings"), apps: t("panels:settings.tabs.apps") }) },
+  // The last words: where the other features are, with the one that pays off at once (checks from past conversations).
+  { id: "features", phase: "close", part: "settings", side: "bottom", align: "end", next: true, reads: ["agents"],
+    when: f => f.conversations !== undefined,
+    nextLabel: t => t("tree:guide.dismiss"),
+    action: { label: t => t("tree:guide.fillRequest"), run: t => exampleInDraft(conversationRequest(t)), shown: f => !!f.conversations },
+    say: (t, f) => t(f.conversations ? "tree:guide.say.features" : "tree:guide.say.featuresOnly") },
   { id: "phone-grip", phase: "phone", part: "grip", side: "top", next: true,
     when: f => f.open === "question" || f.open === "result",
     say: t => t("tree:guide.say.phoneGrip") },
@@ -250,6 +297,38 @@ export const GUIDE: readonly GuideEntry[] = [
     when: f => f.pushOff && !f.reading,
     action: { label: t => t("tree:guide.openNotifications"), run: () => openSettings("notifications") },
     say: t => t("tree:guide.say.phoneNotify") },
+  ...ask("automation", automationRequest),
+  { id: "automation-wait", phase: "automation", part: "coordinator", clear: ["foot", "overInput"], side: "top",
+    completed: f => f.made !== null, when: f => f.sent && f.made === null,
+    say: t => t("tree:guide.tour.automationWait") },
+  { id: "automation-open", phase: "automation", part: "madeAutomation", side: "bottom", align: "start",
+    completed: f => f.opened, repeatWhen: f => f.made !== null && !f.opened, when: f => f.made !== null,
+    action: { label: t => t("tree:guide.open"), run: (_t, f) => { if (f.made) openAutomation(f.made); } },
+    say: t => t("tree:guide.tour.automationOpen") },
+  { id: "automation-about", phase: "automation", part: "about", side: "left", align: "start", next: true, when: f => f.opened,
+    say: t => t("tree:guide.tour.automationAbout") },
+  { id: "automation-on", phase: "automation", part: "toggle", side: "bottom", align: "end", next: true,
+    completed: f => f.enabled, when: f => f.opened,
+    say: t => t("tree:guide.tour.automationOn") },
+  { id: "automation-end", phase: "automation", part: "input", ...AT_INPUT, align: "end", next: true, when: () => true,
+    nextLabel: t => t("tree:guide.finishTour"),
+    say: t => t("tree:guide.tour.automationEnd") },
+  ...ask("checks", checksRequest),
+  { id: "checks-wait", phase: "checks", part: "coordinator", clear: ["foot", "overInput"], side: "top",
+    completed: f => f.made !== null, when: f => f.sent && f.made === null,
+    say: t => t("tree:guide.tour.checksWait") },
+  { id: "checks-open", phase: "checks", part: "madeTask", side: "bottom", align: "start",
+    completed: f => f.opened, repeatWhen: f => f.made !== null && !f.opened, when: f => f.made !== null,
+    say: t => t("tree:guide.tour.checksOpen") },
+  { id: "checks-list", phase: "checks", part: "checkList", clear: ["foot", "overInput"], side: "left",
+    completed: f => f.checkOpen, repeatWhen: f => f.opened && !f.checkOpen, when: f => f.opened,
+    say: t => t("tree:guide.tour.checksList") },
+  { id: "checks-evidence", phase: "checks", part: "evidence", side: "left", align: "start", next: true, when: f => f.checkOpen,
+    say: t => t("tree:guide.tour.checksEvidence") },
+  { id: "checks-end", phase: "checks", part: "settings", side: "bottom", align: "start", next: true, when: () => true,
+    nextLabel: t => t("tree:guide.finishTour"),
+    action: { label: t => t("tree:guide.openChecks"), run: () => openSettings("checks") },
+    say: t => t("tree:guide.tour.checksEnd") },
 ];
 
 /**
@@ -257,15 +336,15 @@ export const GUIDE: readonly GuideEntry[] = [
  * for coming round again. None left, the guide shows nothing and reads nothing (a phone's, once each step is read; a
  * computer's always has some until it is over).
  */
-export const stepsLeft = (screen: GuideScreen, seen: readonly string[]) =>
-  GUIDE.filter(entry => SCREENS[screen].phases.includes(entry.phase) && (!seen.includes(entry.id) || !!entry.repeatWhen));
+export const stepsLeft = (guide: GuideId, seen: readonly string[]) =>
+  GUIDE.filter(entry => GUIDES[guide].phases.includes(entry.phase) && (!seen.includes(entry.id) || !!entry.repeatWhen));
 
 /**
  * Whether a screen's guide, as `stage` stores it, still has a step left that reads `read` (stepsLeft): asked again just
  * before reading, against what is stored now, so a step put away in another tab, or the guide ended, reads nothing more.
  */
-export const stillReads = (screen: GuideScreen, stage: GuideStage | null, read: GuideRead) =>
-  !!stage && stage.stage !== "done" && stepsLeft(screen, stage.seen).some(entry => entry.reads?.includes(read));
+export const stillReads = (guide: GuideId, stage: GuideStage | null, read: GuideRead) =>
+  !!stage && stage.stage !== "done" && stepsLeft(guide, stage.seen).some(entry => entry.reads?.includes(read));
 
 export type GuideProgress = { entry: GuideEntry | null; again: boolean; acknowledge: boolean; next: GuideStage };
 
@@ -273,9 +352,9 @@ export type GuideProgress = { entry: GuideEntry | null; again: boolean; acknowle
 export function advanceGuide(f: GuideFacts, presented: string | null = null): GuideProgress {
   const { stage } = f;
   if (f.doneHere === undefined) return { entry: null, again: false, acknowledge: false, next: stage };
-  const steps = GUIDE.filter(step => SCREENS[f.screen].phases.includes(step.phase));
+  const steps = GUIDE.filter(step => GUIDES[f.guide].phases.includes(step.phase));
   const seen = new Set(stage.seen);
-  const close = hasClose(f.screen) && f.doneHere;
+  const close = hasClose(f.guide) && f.doneHere;
   const reminder = (before: number) => {
     // Prefer the more specific instruction (sending a question answer over sending a generic draft).
     return steps.slice(0, before).reverse().find(step => seen.has(step.id) && step.repeatWhen?.(f)) ?? null;
@@ -303,21 +382,22 @@ export function advanceGuide(f: GuideFacts, presented: string | null = null): Gu
     const prior = reminder(index);
     return { entry: prior, again: !!prior, acknowledge: false, next };
   }
-  if (close && index === steps.length) return { entry: null, again: false, acknowledge: false, next: { stage: "done", read: true } };
+  if ((close || isTour(f.guide)) && index === steps.length) return { entry: null, again: false, acknowledge: false, next: { stage: "done", read: true } };
   // Once the first walkthrough has reached the close, familiar hints can accompany subsequent turns.
   const next = progressAt(stage, steps[index], undefined, [...seen]);
-  const repeat = f.screen === "computer" ? reminder(index) : null;
+  const repeat = f.guide === "computer" ? reminder(index) : null;
   return { entry: repeat ?? null, again: !!repeat, acknowledge: false, next };
 }
 
 function progressAt(stage: Exclude<GuideStage, { stage: "done" }>, step: GuideEntry | undefined, active: string | undefined, seen: string[]): Exclude<GuideStage, { stage: "done" }> {
   const progress = { seen, cursor: step?.id, active, finished: stage.finished };
   if (stage.stage === "turn" || (step?.turn && active !== undefined)) return { stage: "turn", ...progress };
-  return { stage: "started", at: stage.at, ...progress, ...(stage.intro && step?.id === "send" ? { intro: true as const } : {}) };
+  return { stage: "started", at: stage.at, ...progress, ...stage.known && { known: stage.known },
+    ...(stage.intro && step?.id === "send" ? { intro: true as const } : {}) };
 }
 
-/** Whether a screen's guide starts by itself: on a browser that has never had it, by that screen's rule (SCREENS). */
-export const startsGuide = (screen: GuideScreen, stage: GuideStage | null, at: GuideOpening) => stage === null && SCREENS[screen].starts(at);
+/** Whether a screen's guide starts by itself: on a browser that has never had it, by that screen's rule (GUIDES). */
+export const startsGuide = (screen: GuideScreen, stage: GuideStage | null, at: GuideOpening) => stage === null && GUIDES[screen].starts(at);
 
 /** One confirmed completion opens the close. Otherwise every pending read must settle before task steps resume. */
 export function finishedHere(states: readonly (string | null | undefined)[]): boolean | undefined {

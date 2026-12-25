@@ -156,8 +156,7 @@
       "schedule": "Crie uma automação para resumir as tarefas em andamento toda segunda às 9h",
       "state": "Crie uma automação para enviar o resultado ao Slack quando uma tarefa for concluída",
       "signal": "Crie uma automação para investigar a causa quando chegar uma falha de CI"
-    },
-    "customTitle": "Ainda não há automações personalizadas"
+    }
   },
   "field": {
     "by": "De",
@@ -720,22 +719,6 @@
     "tutorial": "Tutorial",
     "japaneseLabel": "{{label}} (em japonês)",
     "japaneseNote": "A documentação está disponível atualmente em japonês."
-  },
-  "guide": {
-    "start": "Iniciar guia",
-    "progress": "Guia {{current}} / {{total}}",
-    "close": "Fechar guia",
-    "back": "Voltar",
-    "next": "Avançar",
-    "done": "Concluir",
-    "tryExample": "Inserir exemplo",
-    "steps": {
-      "create": "<b>Crie automações em linguagem natural pelo campo de entrada.</b> Descreva o que deve rodar por agenda, eventos de tarefas ou chamadas externas e envie.",
-      "examples": "<b>Comece rápido com um exemplo.</b> Ao escolher um exemplo, o texto entra no campo para você ajustar e enviar.",
-      "filters": "<b>Alterne entre Lista e Histórico e use os filtros.</b> Filtre por gatilho, condição ou ação e acompanhe os resultados no Histórico.",
-      "control": "<b>Ative ou desative automações pela lista.</b> Abra uma linha para ver Visão geral, Código, Histórico e testes. Rascunhos e novas versões são revisados no painel de detalhes antes de ativar.",
-      "safeStart": "<b>Revise as automações antes de ativá-las.</b> As novas começam como rascunho para você conferir o código e testar antes."
-    }
   },
   "results": {
     "choice": {

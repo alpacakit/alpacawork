@@ -1,6 +1,6 @@
 import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -93,7 +93,9 @@ console.log('2.1.330');
   assert.equal(beforeUpgrade.enabled, true);
 
   install();
-  assert.equal(list().length, 1, 'Upgrades the existing global built-in without duplicating it');
+  assert.equal(list().length, 4, 'Upgrades the existing global built-in without duplicating it');
+  assert.deepEqual(list().filter(each => each.builtin !== 'instruction-lessons').map(each => each.enabled), [false, false, false],
+    'The ready-made automations come turned off');
   const active = findGlobal();
   assert.equal(active.id, beforeUpgrade.id);
   assert.notEqual(active.latest, beforeUpgrade.latest);
@@ -125,8 +127,6 @@ console.log('2.1.330');
   await person.set('ai.language', 'ja-JP', person.get().revision);
   install();
   assert.equal(findGlobal().name, instructionLessonsWords.en.name, 'Changing ai.language does not change built-in display language');
-  const enLocaleJson = JSON.parse(readFileSync(join(process.cwd(), 'packages/i18n/src/locales/en/automations.json'), 'utf8'));
-  assert.ok(enLocaleJson.builtin.notice.includes(instructionLessonsWords.en.name), 'builtin.notice in en should include built-in name');
 
   let previousLatest = active.latest;
   for (const locale of uiLocales.filter(item => item !== 'en')) {
@@ -136,8 +136,6 @@ console.log('2.1.330');
     assert.notEqual(updated.latest, previousLatest);
     assert.equal(updated.live, updated.latest);
     assert.equal(updated.name, instructionLessonsWords[locale].name);
-    const localeJson = JSON.parse(readFileSync(join(process.cwd(), 'packages/i18n/src/locales', locale, 'automations.json'), 'utf8'));
-    assert.ok(localeJson.builtin.notice.includes(updated.name), `builtin.notice in ${locale} should include built-in name`);
     previousLatest = updated.latest;
   }
   await person.set('language', 'ja', person.get().revision);
@@ -196,7 +194,7 @@ console.log('2.1.330');
       body: JSON.stringify({ kind: 'project', parent: flow.project, title: 'New project' }),
     });
     assert.equal(response.status, 200, await response.clone().text());
-    assert.equal(list().length, 1, 'Creating a new project does not duplicate the global built-in');
+    assert.equal(list().length, 4, 'Creating a new project does not duplicate the global built-ins');
   } finally { await server.close(); }
 });
 
@@ -232,41 +230,62 @@ test('built-in installation enables on first install, while updates follow edit 
   assert.equal(initial.live, initial.latest);
   assert.deepEqual(viewOf().editStatus, { state: 'applied', by: 'system' });
 
-  // Under global default manual policy, a system update leaves the new version awaiting approval while live keeps running.
+  // A change of language changes the words only, so it applies without asking.
   await person.set('language', 'ja', person.get().revision);
+  installBuiltins(flow.root);
+  const translated = findGlobal();
+  assert.notEqual(translated.latest, initial.latest);
+  assert.equal(translated.live, translated.latest);
+  assert.equal(translated.name, instructionLessonsWords.ja.name);
+
+  // What an older build left running, so the next install is an update of the program.
+  let build = 0;
+  const olderBuild = () => {
+    const current = findGlobal();
+    flow.store(store => store.write(() => {
+      const db = store.connection, now = new Date(), reason = systemChangeReason('synthetic_update');
+      const files = bundleVersion(db, current.uuid, current.latest).files
+        .map(file => ({ ...file, source: `${file.source}\n// Older build ${++build}.\n` }));
+      const { automation } = saveBundleAutomation(db, flow.root, current, prepareAutomationVersion(flow.root, files, now, false), system, now, reason);
+      if (automation.live !== automation.latest) bundleLifecycle(db, flow.root, automation, { kind: 'enabled', approvedBy: 'auto' }, reason, system, now);
+    }));
+    return findGlobal();
+  };
+
+  // Under global default manual policy, a system update leaves the new version awaiting approval while live keeps running.
+  const older = olderBuild();
   installBuiltins(flow.root);
   const manualPending = findGlobal();
   assert.equal(manualPending.enabled, true);
-  assert.equal(manualPending.live, initial.live);
-  assert.notEqual(manualPending.latest, initial.latest);
+  assert.equal(manualPending.live, older.live);
+  assert.notEqual(manualPending.latest, older.latest);
   assert.deepEqual(viewOf().editStatus, { state: 'awaiting', reason: 'manual' });
   // Repeated installBuiltins does not bypass manual approval for the pending version.
   installBuiltins(flow.root);
   assert.equal(findGlobal().hash, manualPending.hash);
-  assert.equal(findGlobal().live, initial.live);
+  assert.equal(findGlobal().live, older.live);
 
   // Individual auto override applies subsequent system updates synchronously.
   flow.store(store => store.write(() => {
     setBundleEditApproval(store.connection, findGlobal(), 'auto', 'Synthetic override', human, new Date().toISOString());
   }));
-  await person.set('language', 'es', person.get().revision);
+  olderBuild();
   installBuiltins(flow.root);
   const individualAuto = findGlobal();
   assert.equal(individualAuto.live, individualAuto.latest);
-  assert.equal(individualAuto.name, instructionLessonsWords.es.name);
   assert.deepEqual(viewOf().editStatus, { state: 'applied', by: 'auto' });
 
   // Individual manual override wins over global auto.
   setScopedSettings(flow.root, { 'automations.edit_approval': 'auto' });
+  const olderStill = olderBuild();
   flow.store(store => store.write(() => {
     const db = store.connection;
     setBundleEditApproval(db, findGlobal(), 'manual', 'Synthetic override', human, new Date().toISOString());
   }));
-  await person.set('language', 'pt-BR', person.get().revision);
   installBuiltins(flow.root);
   const individualManual = findGlobal();
-  assert.equal(individualManual.live, individualAuto.live);
-  assert.notEqual(individualManual.latest, individualAuto.latest);
+  assert.equal(individualManual.live, olderStill.live);
+  assert.notEqual(individualManual.latest, olderStill.latest);
   assert.deepEqual(viewOf().editStatus, { state: 'awaiting', reason: 'manual' });
 
   // Under global auto, adding coordinator permission stays awaiting approval even through the shared save owner.

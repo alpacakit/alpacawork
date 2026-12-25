@@ -449,6 +449,14 @@
         "review": {
           "label": "Save review snippet",
           "words": "Create a `review` snippet for review requests with placeholders for the target and focus areas, asking for location, impact, and a suggested fix. If that key already exists, show me the diff before saving."
+        },
+        "preface": {
+          "label": "Usual preface",
+          "words": "Let me call up the preface I write every time with `pre`"
+        },
+        "past": {
+          "label": "From what I send",
+          "words": "Look at the instructions I send often and propose snippets. Register only the ones I choose"
         }
       },
       "notifications": {
@@ -501,6 +509,20 @@
         "child": {
           "label": "Add sub-project",
           "words": "Create a \"User Research\" project under \"Product Development\", inherit its working folder, and add initial tasks \"Pick participants\" and \"Draft interview guide\". Ask first if multiple parents share that name."
+        }
+      },
+      "checks": {
+        "links": {
+          "label": "Broken links",
+          "words": "Register “No broken links (every link opens and shows its page)” as a check of this project"
+        },
+        "screens": {
+          "label": "Screen check",
+          "words": "Register a check that, when a screen changes, nothing breaks at computer and phone widths"
+        },
+        "recent": {
+          "label": "From recent fixes",
+          "words": "Look at what I had fixed in recent tasks and propose checks. Register only the ones I choose"
         }
       }
     },
@@ -562,11 +584,11 @@
       "builtinNoticeSeen": "Built-in automation notice dismissed",
       "awayAfter": "Idle time before away",
       "awayAfterHelp": "Notifications are sent only while you are away.",
-      "guide": "Tutorial",
-      "guideHelp": "Shows the first-use tutorial again, from the beginning.",
-      "guideShow": "Show again",
-      "howItWorks": "Roles",
-      "howItWorksHelp": "Shows “Roles” in the menu that opens from the project name. Applies to this browser only.",
+      "guide": "How to use",
+      "guideHelp": "Start the tutorial or try each feature.",
+      "guideShow": "Open",
+      "howItWorks": "How to use in the menu",
+      "howItWorksHelp": "Shows How to use in the menu under the project name. Applies to this browser only.",
       "issue": {
         "conflict": "Changed in another view. Check the latest value.",
         "error": "Could not save. Try again.",
@@ -759,7 +781,7 @@
       "key": "Key",
       "keyHint": "What you type after {{mark}} in the input box. Without a key, type the start of the text instead",
       "keyInvalid": "Keys cannot contain spaces or ;",
-      "lead": "Type {{mark}} in the input box, followed by a key or the start of a snippet, to insert saved text.",
+      "lead": "Register instructions you often use and call them up by typing after {{mark}} in the input.",
       "noMatches": "No matching snippets",
       "search": "Search keys, text and categories",
       "searchPlaceholder": "Search keys or text",
@@ -790,7 +812,8 @@
       "skills": "Recommended skills",
       "snippets": "Snippets",
       "update": "Update",
-      "models": "Models"
+      "models": "Models",
+      "checks": "Checks"
     },
     "title": "Settings",
     "up": "Up",
@@ -830,6 +853,17 @@
         "automatic_per_placement_other": "{{count}} requests",
         "unlimited": "no limit"
       }
+    },
+    "checks": {
+      "lead": "AI verifies registered conditions before finishing later tasks too.",
+      "example": "Example",
+      "condition": "Condition",
+      "pass": "OK when",
+      "exampleText": "No broken links",
+      "examplePass": "Every link opens and shows its page",
+      "exampleNote": "Opened all 12 links; every one showed its page.",
+      "fromConversations": "Find in past conversations",
+      "try": "Try"
     }
   },
   "telemetry": {

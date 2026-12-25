@@ -29,14 +29,27 @@
     "markAllRead": "Mark all read"
   },
   "howItWorks": {
-    "button": "Roles",
+    "button": "How to use",
     "child": "A subtask's owner returns its result to the parent task's owner, not to you.",
     "coordinator": "The AI you interact with in the input box. Turns requests into tasks and assigns them to an owner.",
     "hide": "Hide from the menu",
     "hideHint": "Show it again from {{settings}} → {{tab}}, under “{{name}}”.",
     "member": "A member called by the owner as needed. Returns its results to the owner.",
     "owner": "The owner assigned to each task. Carries out the work, asks questions, reports results, and splits large work into subtasks.",
-    "title": "Agent roles"
+    "title": "AI roles",
+    "request": "First request",
+    "requestLead": "Send one request and receive its result",
+    "automation": "Automations",
+    "automationLead": "Run requested work at set times or on events",
+    "checks": "Checklists",
+    "checksLead": "Write what the result must meet and have AI verify it",
+    "snippets": "Snippets",
+    "snippetsLead": "Call up instructions you often use with {{mark}}",
+    "rolesLead": "What the coordinator, owners and members do",
+    "open": "Open",
+    "try": "Try",
+    "done": "Done",
+    "back": "Back"
   },
   "limits": {
     "barLabel": "AI plan limits: {{agent}}, {{window}}: {{percent}} used",
