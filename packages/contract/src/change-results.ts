@@ -153,7 +153,10 @@ export const changeResultsViewSchema = z.strictObject({
 
 /** `view: dates`: which settings changed when, with nothing counted. */
 export const changeDatesViewSchema = changeResultsViewSchema.omit({ counts: true }).extend({
-  changes: z.array(changeResultSchema.pick({ id: true, kind: true, target: true, firstAt: true, lastAt: true })),
+  changes: z.array(changeResultSchema.pick({ id: true, kind: true, target: true, firstAt: true, lastAt: true }).extend({
+    /** When each edit that the change history holds was made; empty for a change from before the history. */
+    inHistory: z.array(instant),
+  })),
 });
 
 export const changeResultDetailSchema = z.strictObject({

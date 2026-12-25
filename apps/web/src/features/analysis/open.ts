@@ -1,3 +1,5 @@
+import { openChangeHistory } from "@/features/change-history/open";
+import { changeHistoryPlace } from "@/features/change-history/place";
 import { useViewStore } from "@/state/view-store";
 import { analysisFace, analysisHome, belowLayer, type AnalysisFace, type AnalysisPlace, type CompareFilters } from "./place";
 
@@ -18,3 +20,8 @@ export function setFilters(change: CompareFilters, tab?: AnalysisFace["tab"]) {
   const { analysis } = useViewStore.getState();
   if (analysis) showFace({ ...tab && { tab }, filters: { ...analysis.filters, ...change } });
 }
+
+/** The group of the change history that alpacawork makes itself (the harness: how the AI is picked, told and checked). */
+const HARNESS_GROUP = 1;
+/** Opens what changed in the harness on a day; going back returns to the analysis. */
+export const openHarnessChanges = (day: string) => openChangeHistory(changeHistoryPlace({ group: HARNESS_GROUP, day }));

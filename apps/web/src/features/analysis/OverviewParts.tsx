@@ -1,12 +1,14 @@
-import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { useHoverCardInteraction, useHoverCardTarget } from "@/components/ui/hover-card";
 import { Icon } from "@/components/ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { TextMark } from "@/components/ui/text-mark";
 import { tokenStep } from "@/domain/tokens";
 import { cn } from "@/lib/utils";
+import { watchCut } from "@/lib/words-cut";
 import { useNarrow } from "@/state/view-store";
 import type { Head } from "./contract";
 import { format, type Kind } from "./format";
@@ -50,6 +52,27 @@ export function InfoCard({ name, children }: { name: string; children: ReactNode
       <div className="mt-1 space-y-2 text-sm text-pretty text-soft [word-break:auto-phrase]">{children}</div>
     </PopoverContent>
   </Popover>;
+}
+
+/** What the names on the screen mean, each after its colour where it has one: what an info card opens with. */
+export function Meanings({ of }: { of: { key: string; name: string; color?: string }[] }) {
+  const { t } = useTranslation("analysis");
+  return <dl className="space-y-2">{of.map(({ key, name, color }) => <div key={key}>
+    <dt className="flex items-baseline font-medium text-ink">{color && <TextMark className="me-1.5"><i aria-hidden className={cn("inline-block size-2 flex-none rounded-mark", color)} /></TextMark>}{name}</dt>
+    <dd>{t(`overview.meaning.${key}`)}</dd></div>)}</dl>;
+}
+
+/** Words of any length kept to some lines (`lines`, a line-clamp), the rest shown on a press. */
+export function CutText({ lines, className, children }: { lines: string; className?: string; children: string }) {
+  const { t } = useTranslation("ui");
+  const box = useRef<HTMLParagraphElement>(null);
+  const [cut, setCut] = useState(false), [whole, setWhole] = useState(false);
+  useEffect(() => whole || !box.current ? undefined : watchCut(box.current, setCut), [whole]);
+  return <>
+    <p ref={box} dir="auto" className={cn("[overflow-wrap:anywhere]", !whole && lines, className)}>{children}</p>
+    {(cut || whole) && <button type="button" aria-expanded={whole} onClick={() => setWhole(!whole)}
+      className="touch-target-y rounded-control text-xs text-muted hover:text-ink hover:underline">{t(whole ? "coordinatorCard.messageShort" : "coordinatorCard.messageWhole")}</button>}
+  </>;
 }
 
 export function LayerTitle({ name, children }: { name: string; children?: ReactNode }) {

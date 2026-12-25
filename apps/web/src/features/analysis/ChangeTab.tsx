@@ -9,7 +9,7 @@ import { useChangeList, useChangeResult } from "./data";
 import type { AnalysisDetailProps, TabProps } from "./DetailFigures";
 import { PageTail } from "./DetailRows";
 import { format } from "./format";
-import { SectionSkeleton } from "./OverviewParts";
+import { Meanings, SectionSkeleton } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
 
 type Place = Pick<AnalysisDetailProps, "project" | "span">;
@@ -35,7 +35,7 @@ export function ChangeTab({ project, span, filters }: TabProps) {
       return <>
         {states.waiting > 0 && <Section name="changesWaiting" aside={format("tasks", states.waiting)}>
           <ChangeLines changes={waiting} zone={timeZone} />{!compared.length && more}</Section>}
-        {(compared.length > 0 || !states.compared) && <Section name="changesCompared" aside={format("tasks", states.compared)}>
+        {(compared.length > 0 || !states.compared) && <Section name="changesCompared" info={<Meanings of={[{ key: "changeUnclear", name: t("changes.difference.unclear") }, { key: "checkChange", name: t("changes.kind.check") }]} />} aside={format("tasks", states.compared)}>
           {compared.length ? <><ChangeLines changes={compared} zone={timeZone} />{more}</> : <p className="text-sm text-muted">{t("changes.noneCompared")}</p>}
         </Section>}
         {(["too-few", "not-comparable"] as const).map(state => states[state] > 0 && <Fold key={state} state={state} count={states[state]} kind={kind} project={project} span={span} />)}

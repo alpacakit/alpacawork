@@ -10,7 +10,7 @@ import { useCompare, useProcess, useRework } from "./data";
 import type { TabProps } from "./DetailFigures";
 import { PageTail } from "./DetailRows";
 import { format, percent, spanLabel } from "./format";
-import { BarList, Figure, SectionSkeleton, type OpenMetric } from "./OverviewParts";
+import { BarList, Figure, Meanings, SectionSkeleton, type OpenMetric } from "./OverviewParts";
 import { ReadPart, tip, useReadSet } from "./parts";
 import type { CheckMetric, CompareFilters } from "./place";
 
@@ -32,7 +32,8 @@ export function IssueTab({ project, span, filters, open, openCheck }: TabProps &
   ];
   return <>
     <FilterBar names={["folder", "size", "model"]} project={project} span={span} filters={filters} />
-    <Section name="ngChecks" info={<CheckCounts project={project} span={span} />}>
+    <Section name="ngChecks" info={<><Meanings of={[...ANALYSIS_CHECK_METRICS.map(key => ({ key, name: t(`overview.metric.${key}`) })), { key: "rework", name: t("issues.rework") }]} />
+      <CheckCounts project={project} span={span} /></>}>
       <Seg label={t("issues.counted")} value={counted} onChange={next => { setCounted(next); setOrder(next); }}
         items={ANALYSIS_CHECK_METRICS.map(key => [key, t(`overview.metric.${key}`)])} />
       <div className="mt-3"><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
