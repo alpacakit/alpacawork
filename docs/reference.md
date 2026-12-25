@@ -212,7 +212,7 @@ An `instruction` mark's `label` is what its sender said it was (`kind`, and `fix
 `analysis condition-changes` takes the scope and days of `analysis tasks`. Its
 changes need the Runs' condition records and compare each agent's Runs in the order they started; `runs.recorded`
 counts the period's Runs that have them. A placement's agent, model and effort are its task's: they come from the
-launch records, compare the Runs of that placement, and appear as `change` marks of `analysis trace` only. An item added to or gone from a set already recorded
+launch records, compare the Runs of that placement, and appear as `condition-change` marks of `analysis trace` only. An item added to or gone from a set already recorded
 is a change; the first conditions recorded are not.
 
 `analysis change-results` counts every kind of setting by one rule. Edits of one setting within 12 hours of the first

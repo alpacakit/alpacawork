@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { AnalysisDisclosure } from "./AnalysisDisclosure";
 import type { AnalysisDetailProps } from "./DetailFigures";
 import type { ConditionChangesView, CoreTasksView } from "./contract";
-import { useChangeMarks } from "./changes";
+import { useConditionChangeMarks } from "./condition-changes";
 import { duration, format, shareDelta, percent } from "./format";
 import { lineTop, Lead, Leads } from "./rows";
 import { Compare, Value } from "./parts";
@@ -17,7 +17,7 @@ export const CoreLayer = memo(function CoreLayer({ view, conditionChanges, condi
 }) {
   const { t } = useTranslation("analysis");
   const { counts: { value, previous }, daily, head } = view;
-  const marks = useChangeMarks({ data: conditionChanges, isError: conditionChangesFailed }, head, current);
+  const marks = useConditionChangeMarks({ data: conditionChanges, isError: conditionChangesFailed }, head, current);
   const metric = (name: string) => t(`overview.metric.${name}`);
   const rollingName = metric("rolling7");
   const selection = (facet?: string) => ({ source: "acceptance" as const, facet });
@@ -71,7 +71,7 @@ export const CoreLayer = memo(function CoreLayer({ view, conditionChanges, condi
         series("laterTokens", colors.later, value.tokens.later.total, point => point.tokens.later.perTask ?? 0, amount("tokens", value.tokens.later.perTask)),
       ]}
       lines={[{ name: rollingName, values: daily.map(point => point.rolling7.tokensPerTask.value), scale: "tokens" }]} />
-    <MetricTrend name="time" head={head} daily={daily} open={open} selection={selection()} kind="hours" changes={marks}
+    <MetricTrend name="time" head={head} daily={daily} open={open} selection={selection()} kind="hours" conditionChanges={marks}
       series={[
         { ...series("aiMs", colors.first, value.time.aiMs.total, point => point.time.aiMs.total), name: metric("aiMsTotal") },
         series("thisTaskWaitMs", colors.later, value.time.thisTaskWaitMs.total, point => point.time.thisTaskWaitMs.total),

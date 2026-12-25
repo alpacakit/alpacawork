@@ -550,7 +550,7 @@ const taskOnly = taskIdSchema.refine(id => /^T[1-9]\d*$/.test(id), 'Expected a t
 export const analysisTraceScopeSchema = z.enum(['self', 'subtree']);
 export const analysisSpanKinds = ['task-state', 'question', 'queued', 'run', 'thinking', 'step'] as const;
 export const analysisMarkKinds = ['instruction', 'answer', 'question-withdrawn', 'report', 'assigned', 'moved', 'values-changed',
-  'compacted', 'command-stopped', 'change', 'test', 'produced'] as const;
+  'compacted', 'command-stopped', 'condition-change', 'test', 'produced'] as const;
 /** Non-overlapping parts of the wall time, in the order an instant is given to the first that holds (they sum to `wall`). */
 export const analysisBreakdownKeys = ['owner-working', 'member-working', 'child-working', 'held', 'waiting-answer', 'waiting-review',
   'queued', 'idle'] as const;
@@ -668,7 +668,7 @@ export const analysisMarkSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...markBase, kind: z.literal('produced'), run: runId, step: count.nullable(), ref: z.string(),
     what: z.enum(['commit', 'deliverable', 'pr-created', 'pr-merged']), atSource: z.enum(['step', 'run-start', 'recorded']) }),
   z.strictObject({ ...markBase, kind: z.literal('command-stopped'), run: runId, seconds: count, signal: z.string() }),
-  z.strictObject({ ...markBase, kind: z.literal('change'), run: runId, previous: runId, changes: z.array(changeSchema).min(1) }),
+  z.strictObject({ ...markBase, kind: z.literal('condition-change'), run: runId, previous: runId, changes: z.array(changeSchema).min(1) }),
 ]);
 export const analysisDeliverableVersionSchema = z.strictObject({
   version: versionRef, number: z.number().int().positive(), at: instant,

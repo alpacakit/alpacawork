@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import type { RunConditions } from '@alpacawork/contract/run';
-import { breakdown, changeMarks, marks, segments, situationAt, spans, thinkingIntervals, timedSteps, waited, type TraceRecords, type TraceRequest, type TraceRun,
+import { breakdown, conditionChangeMarks, marks, segments, situationAt, spans, thinkingIntervals, timedSteps, waited, type TraceRecords, type TraceRequest, type TraceRun,
   type TraceStep, type TraceTask } from '@alpacawork/backend/test-dist/analysis/timeline.js';
 import { lastEndedAt, taskOutcome, userQuestions } from '@alpacawork/backend/test-dist/analysis/rules.js';
 import { evidenceDigest, shellDirectory } from '@alpacawork/backend/test-dist/runs/shell-evidence.js';
@@ -232,8 +232,8 @@ test('change marks compare each Run with the one before it on the same seat', ()
     run('R3', { started: at(30), placement: 'member-seat', role: 'member', model: 'haiku', conditions: conditions('1111111111111111', '2.0.0') }),
     run('R4', { started: at(40), conditions: conditions('2222222222222222'), model: 'sonnet' }),
   ]);
-  const marks = changeMarks(data);
-  assert.deepEqual(marks.map(mark => mark.kind === 'change' && [mark.run, mark.previous, mark.changes.map(change => [change.what, change.name, change.to])]),
+  const marks = conditionChangeMarks(data);
+  assert.deepEqual(marks.map(mark => mark.kind === 'condition-change' && [mark.run, mark.previous, mark.changes.map(change => [change.what, change.name, change.to])]),
     [['R2', 'R1', [['model', null, 'sonnet'], ['skill', 'personal:review', '2222222222222222']]]]);
 });
 

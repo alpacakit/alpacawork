@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { ConditionChangesView, Head } from "./contract";
-import type { Changes } from "./rows";
+import type { ConditionChangeMarks } from "./rows";
 
 export function conditionChangesFor(read: { data?: ConditionChangesView; isError: boolean }, head: Head, current: boolean): ConditionChangesView["conditionChanges"] | "reading" | "failed" {
   const view = read.data;
@@ -19,20 +19,20 @@ function dayFormatter(timeZone: string) {
   return formatter;
 }
 /** The changes, by their local days and in words, as the charts' marks. */
-export function useChangeMarks(read: { data?: ConditionChangesView; isError: boolean }, head: Head, current: boolean): Changes {
+export function useConditionChangeMarks(read: { data?: ConditionChangesView; isError: boolean }, head: Head, current: boolean): ConditionChangeMarks {
   const { t } = useTranslation("analysis");
   const changes = conditionChangesFor(read, head, current);
   return useMemo(() => {
     if (!Array.isArray(changes)) return changes;
     const day = dayFormatter(head.timeZone);
-    return changes.map(change => ({ day: day.format(new Date(change.at)), words: change.changes.map(each => changeWords(each, t)) }));
+    return changes.map(change => ({ day: day.format(new Date(change.at)), words: change.changes.map(each => conditionChangeWords(each, t)) }));
   }, [changes, head.timeZone, t]);
 }
 /**
  * One change in words: a skill or an instruction file by its name (its versions are digests, which say nothing), the
  * others from what to what.
  */
-function changeWords(change: ConditionChangesView["conditionChanges"][number]["changes"][number], t: (key: string, options?: Record<string, unknown>) => string) {
+function conditionChangeWords(change: ConditionChangesView["conditionChanges"][number]["changes"][number], t: (key: string, options?: Record<string, unknown>) => string) {
   const what = t(`change.${change.what}`);
   if (change.what === "skill" || change.what === "instruction-file")
     return t(change.from === null ? "change.added" : change.to === null ? "change.removed" : "change.updated", { what, name: change.name ?? "" });

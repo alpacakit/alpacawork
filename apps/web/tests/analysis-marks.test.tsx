@@ -4,8 +4,8 @@ import { analysisHome } from "../src/features/analysis/place";
 import { AnalysisLayers } from "../src/features/analysis/AnalysisLayers";
 import { useState } from "react";
 import { PointerTip } from "../src/features/analysis/parts";
-import { BarChart, ChartChanges, ChartGroup, changesByBin, lineDots, linePaths, Parts, Row, type Changes } from "../src/features/analysis/rows";
-import { conditionChangesFor } from "../src/features/analysis/changes";
+import { BarChart, ChartConditionChanges, ChartGroup, conditionChangesByBin, lineDots, linePaths, Parts, Row, type ConditionChangeMarks } from "../src/features/analysis/rows";
+import { conditionChangesFor } from "../src/features/analysis/condition-changes";
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { TodayMarks } from "../src/features/analysis/TodayMarks";
@@ -400,7 +400,7 @@ test("the parts' number columns are measured again as their words or the group's
 
 test("a bin says each change once, however many agents took it on its days", () => {
   const week = [{ from: "2026-11-16", to: "2026-11-22", complete: true }, { from: "2026-11-23", to: "2026-11-29", complete: true }];
-  const marks = changesByBin(week, [
+  const marks = conditionChangesByBin(week, [
     { day: "2026-11-24", words: ["alpacawork 0.1.6 → 0.1.7", "スキル review を更新"] },
     { day: "2026-11-25", words: ["alpacawork 0.1.6 → 0.1.7"] },
     { day: "2026-11-30", words: ["スキル plan を追加"] },
@@ -411,11 +411,11 @@ test("a bin says each change once, however many agents took it on its days", () 
 test("the changes' line stands while the changes are read, so their arrival moves no chart", () => {
   const bins = [{ from: "2026-11-24", to: "2026-11-24", complete: true }, { from: "2026-11-25", to: "2026-11-25", complete: true }];
   const rows = [{ name: "終わったタスク", total: () => "1" }];
-  const group = (changes: Changes) => <ChartChanges value={changes}><ChartGroup bins={bins} span={{ from: "2026-11-24", to: "2026-11-25" }} today="2026-11-25" bucket="day" rows={rows} open={() => {}}>
+  const group = (changes: ConditionChangeMarks) => <ChartConditionChanges value={changes}><ChartGroup bins={bins} span={{ from: "2026-11-24", to: "2026-11-25" }} today="2026-11-25" bucket="day" rows={rows} open={() => {}}>
     <Row row={0} left={<span>期間の数</span>}><BarChart row={0} height="h-16" scale={{ top: 4, label: "4" }} values={() => [["", 1]]} /></Row>
-  </ChartGroup></ChartChanges>;
+  </ChartGroup></ChartConditionChanges>;
   const view = render(group("reading"));
-  const strip = () => view.container.querySelector("[data-change-strip]");
+  const strip = () => view.container.querySelector("[data-condition-change-strip]");
   expect(strip()).not.toBeNull();
   expect(strip()!.querySelectorAll("[data-bin]")).toHaveLength(0);
   view.rerender(group([{ day: "2026-11-25", words: ["alpacawork 0.1.6 → 0.1.7"] }]));

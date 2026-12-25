@@ -362,9 +362,9 @@ function behind(records: TraceRecords, run: TraceRun): string | null {
 }
 
 /** Each Run that ran differently from the Run before it on the same seat (changes.ts), with what changed. */
-export function changeMarks(records: TraceRecords): AnalysisMark[] {
+export function conditionChangeMarks(records: TraceRecords): AnalysisMark[] {
   return changeEvents(records.runs.filter(run => run.state !== 'joined'), run => run.placement).flatMap(({ run, previous, changes }) =>
-    previous ? [{ id: `change:${run.id}`, lane: agentLane(run.placement), kind: 'change' as const, at: iso(run.started!),
+    previous ? [{ id: `condition-change:${run.id}`, lane: agentLane(run.placement), kind: 'condition-change' as const, at: iso(run.started!),
       run: run.id, previous: previous.id, changes }] : []);
 }
 
@@ -446,7 +446,7 @@ export function marks(records: TraceRecords): AnalysisMark[] {
     run.stopped.forEach((stop, index) => result.push({ id: `command-stopped:${run.id}.${index}`, lane, kind: 'command-stopped',
       at: iso(stop.at), run: run.id, seconds: stop.seconds, signal: stop.signal }));
   }
-  return [...result, ...changeMarks(records).filter(mark => mark.kind !== 'change' || shown.has(records.runs.find(run => run.id === mark.run)!.task))];
+  return [...result, ...conditionChangeMarks(records).filter(mark => mark.kind !== 'condition-change' || shown.has(records.runs.find(run => run.id === mark.run)!.task))];
 }
 
 const HISTORY_LINES = 5;

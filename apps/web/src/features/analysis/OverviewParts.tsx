@@ -11,7 +11,7 @@ import type { Head } from "./contract";
 import { format, type Kind } from "./format";
 import { OPEN, OpenMark } from "./parts";
 import type { DrilldownSelection, ListPlace } from "./place";
-import { BarChart, ChartChanges, ChartGroup, DayAxis, Parts, Row, lineTop, useLineLabel, useScale, type Changes, type DayList, type LineScale, type RowSay } from "./rows";
+import { BarChart, ChartConditionChanges, ChartGroup, DayAxis, Parts, Row, lineTop, useLineLabel, useScale, type ConditionChangeMarks, type DayList, type LineScale, type RowSay } from "./rows";
 
 export type OpenMetric = (selection: DrilldownSelection) => void;
 export type OpenList = (list: ListPlace) => void;
@@ -105,9 +105,9 @@ export const colors = {
 
 const dayDrill = (drill: DrilldownSelection, from: string, to: string): DayList => ({ drill, from, to });
 
-export function MetricTrend({ name, head, daily, series, lines, kind = "plain", headline, info, changes, selection, open, children }: {
+export function MetricTrend({ name, head, daily, series, lines, kind = "plain", headline, info, conditionChanges, selection, open, children }: {
   name: string; head: Head; daily: readonly { day: string }[]; series: ChartSeries[]; lines?: ChartLine[];
-  kind?: Kind; headline?: ReactNode; info?: ReactNode; changes?: Changes;
+  kind?: Kind; headline?: ReactNode; info?: ReactNode; conditionChanges?: ConditionChangeMarks;
   selection?: DrilldownSelection; open: OpenMetric; children?: ReactNode;
 }) {
   const { t } = useTranslation("analysis");
@@ -159,5 +159,5 @@ export function MetricTrend({ name, head, daily, series, lines, kind = "plain", 
       {chart}
     </Row>
   </ChartGroup>;
-  return changes === undefined ? group : <ChartChanges value={changes}>{group}</ChartChanges>;
+  return conditionChanges === undefined ? group : <ChartConditionChanges value={conditionChanges}>{group}</ChartConditionChanges>;
 }
