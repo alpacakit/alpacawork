@@ -65,14 +65,17 @@ export function advanceEvents(db: DatabaseSync, through: number): void {
 // Hold is an overlay. A record that also changes the base state still carries that change.
 const baseState = (row: string) => `CASE WHEN json_extract(${row}.entry,'$.toState') IS NOT NULL
   THEN coalesce(json_extract(${row}.entry,'$.stage.baseState'),nullif(json_extract(${row}.entry,'$.toState'),'held')) END`;
+const previousState = `(SELECT ${baseState('prev')} FROM task_log prev WHERE prev.task_id=l.task_id AND prev.ordinal<l.ordinal
+    AND ${baseState('prev')} IS NOT NULL ORDER BY prev.ordinal DESC LIMIT 1)`;
+/** The states changeOf compares, for a record read as `l`. */
+export const recordStates = `${previousState} AS previous_state,${baseState('l')} AS state`;
 const taskOrigin = "(SELECT json_extract(entry,'$.origin') FROM task_log WHERE task_id=t.id AND ordinal=0)";
 const parentTask = "(SELECT external_id FROM tasks WHERE id=t.parent_id AND kind='task')";
 // Keep TASK_RECORD_COLUMNS intact so taskEvent() validates stored TaskLog invariants;
 // decodeEvent() owns omitting words from the decoded event, while SQL skips extra body columns when unneeded.
 const eventColumns = (includeWords: boolean) => `${TASK_RECORD_COLUMNS},l.event_sequence,t.external_id,t.title AS task_title,
   p.external_id AS project,${baseState('l')} AS state,${includeWords ? 'x.text' : 'NULL'} AS answer_body,${includeWords ? 'q.body' : 'NULL'} AS request_body,
-  (SELECT ${baseState('prev')} FROM task_log prev WHERE prev.task_id=l.task_id AND prev.ordinal<l.ordinal
-    AND ${baseState('prev')} IS NOT NULL ORDER BY prev.ordinal DESC LIMIT 1) AS previous_state,
+  ${previousState} AS previous_state,
   ${taskOrigin} AS task_origin,
   (SELECT json_extract(entry,'$.userRequested') FROM task_log WHERE task_id=l.task_id AND ordinal<=l.ordinal
     AND kind IN ('created','user_request_changed') ORDER BY ordinal DESC LIMIT 1) AS task_requested,
@@ -113,7 +116,8 @@ export function messageOf(entry: TaskLog): { kind: 'request' | 'question' | 'rep
 }
 
 /** What became of the Task itself: one change a record at most. A stop or an acceptance that also lifts a hold is its state change. */
-function changeOf(entry: TaskLog, from: TaskBaseState | null, to: TaskBaseState | null) {
+export function changeOf(entry: TaskLog, source: Record<string, unknown>) {
+  const from = source.previous_state as TaskBaseState | null, to = source.state as TaskBaseState | null;
   if (entry.kind === 'created' || entry.kind === 'archived' || entry.kind === 'restored') return { action: entry.kind, change: null };
   if (from !== null && to !== null && to !== from) return { action: to, change: { from, to } };
   if (entry.toState === 'held') return { action: 'held', change: null };
@@ -156,7 +160,7 @@ function decodeEvent(db: DatabaseSync, actors: EventActors, source: Record<strin
   const from = source.previous_state as TaskBaseState | null;
   const to = (source.state ?? null) as TaskBaseState | null;
   const entry = taskEvent(source, from), sequence = Number(source.event_sequence);
-  const question = questionOf(db, entry, source), change = changeOf(entry, from, to);
+  const question = questionOf(db, entry, source), change = changeOf(entry, source);
   const said = messageOf(entry) ?? (question ? { kind: 'question' as const, action: 'closed' } : null);
   if (!said && !change) return [];
   const description = includeWords ? recordDescription(entry, source) : '';

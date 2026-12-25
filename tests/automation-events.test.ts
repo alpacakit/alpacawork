@@ -6,12 +6,14 @@ import { BundleEngine } from '@alpacawork/backend/test-dist/automations/bundle-e
 import { bundleEventCandidates, bundleEventChoice, bundleRecordMatch, bundleTrialCandidates } from '@alpacawork/backend/test-dist/automations/bundle-events.js';
 import { bundleRunsPage } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { bundleNowRead, bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
+import { taskRecords } from '@alpacawork/backend/test-dist/automations/bundle-task-reads.js';
 import { bundleLifecycle, createBundleAutomation, prepareAutomationVersion } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { readTaskEventReference, readTaskEvents, recentTaskEvents, type TaskEvent } from '@alpacawork/backend/test-dist/automations/events.js';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { taskEventTail } from '@alpacawork/backend/test-dist/control/task-history.js';
 import { comment } from '@alpacawork/backend/test-dist/control/task-questions.js';
+import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { automationTaskEvents, type ProgramAutomationOn, type ProgramTrigger } from '@alpacawork/contract/automation-program';
@@ -114,6 +116,27 @@ test('what people, AIs and automations do to a task is read as every event of th
       ['answered', owner, toParent, 'task', 'answered', { kind: 'unmatched', choice: null }],
       ['closed', childOwner, withdrawn, 'task', 'withdrawn', null],
       ['closed', { kind: 'user' }, stopped, 'task', 'expired', null]]);
+  });
+});
+
+test('the records a program reads are the events they were, and a record that changed nothing is neither', async t => {
+  const flow = await taskFlow(t);
+  const parent = await flow.work(await flow.task('Parent'));
+  const child = await flow.work(await flow.task('Child', { parentId: parent.id }), parent);
+  await flow.report(child, 'doing');
+  await flow.report(child, 'done');
+  flow.end(child);
+  // Stopping a finished child leaves it done.
+  await new TaskReportService(flow.root).report({ task: child.id, state: 'stopped', title: 'No longer needed', description: 'Stop.', opId: randomUUID(),
+    expectedTaskHash: (await flow.get(child.id)).hash }, { kind: 'placement', placementId: parent.placementId },
+  { kind: 'run', runId: parent.runId as never, placementId: parent.placementId, taskId: parent.id, role: 'owner', responsible: true });
+  flow.store(({ connection: db }) => {
+    const id = String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(child.id)!.id);
+    const events = recordsOf(db).flat().map(({ event }) => event).filter(event => event.task.id === child.id);
+    const read = taskRecords(db, id).reverse();
+    assert.deepEqual(read.map(({ event, action, by }) => [event, action, by.kind]),
+      [['request', 'sent', 'ai'], ['report', 'progress', 'ai'], ['report', 'done', 'ai']]);
+    for (const { at, event, action } of read) assert.ok(events.some(each => each.at === at && each.kind === event && each.action === action));
   });
 });
 

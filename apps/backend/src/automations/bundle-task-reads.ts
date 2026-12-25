@@ -26,7 +26,7 @@ import {
   evaluateAutomationTaskWrite, externalTaskCanRequest,
   type AutomationTaskRow,
 } from './automation-task.js';
-import { eventActors, messageOf, recordDescription } from './events.js';
+import { changeOf, eventActors, messageOf, recordDescription, recordStates } from './events.js';
 import { wordsPrefix } from './words-prefix.js';
 import { AlpacaworkError, type BundleJson } from './bundle-ipc.js';
 import type { BundleOperationContext } from './bundle-operation-ledger.js';
@@ -61,22 +61,26 @@ function toSdkRun(requestedId: string, actual: ReadRunRecord | AutomationRunReco
   };
 }
 
-function taskRecords(db: DatabaseSync, taskUuid: string): SdkTaskDetail['records'] {
-  const rows = db.prepare(`SELECT ${TASK_RECORD_COLUMNS},l.event_sequence,x.text AS answer_body,q.body AS request_body FROM task_log l
+export function taskRecords(db: DatabaseSync, taskUuid: string): SdkTaskDetail['records'] {
+  const rows = db.prepare(`SELECT ${TASK_RECORD_COLUMNS},l.event_sequence,${recordStates},
+    x.text AS answer_body,q.body AS request_body FROM task_log l
     ${TASK_RECORD_JOINS} LEFT JOIN log_texts x ON x.log_id=l.id
     WHERE l.task_id=? AND (l.kind IN ('reported','asked','answered','review_approved') OR q.purpose IN ('review_send_back','instruction'))
-    ORDER BY l.ordinal DESC LIMIT 50`).all(taskUuid);
+    ORDER BY l.ordinal DESC`).iterate(taskUuid);
   const { actorAt } = eventActors(db);
-  return rows.map(row => {
-    const record = taskEvent(row, null);
-    const { kind: event, action } = messageOf(record) ?? { kind: 'task' as const, action: changedState(record) };
+  const records: SdkTaskDetail['records'] = [];
+  for (const row of rows) {
+    const record = taskEvent(row, null), said = messageOf(record), change = said ? null : changeOf(record, row);
+    // A record that neither says nor changes anything starts no automation, so it is no happening here either.
+    if (!said && !change) continue;
+    const { kind: event, action } = said ?? { kind: 'task' as const, action: change!.action };
     const { text: shortened, truncated } = wordsPrefix(recordDescription(record, row), 16_384);
-    return { at: new Date(record.at).toISOString(), event, action, by: actorAt(record.actor, Number(row.event_sequence)),
-      title: record.title ?? '', description: shortened, truncated };
-  });
+    records.push({ at: new Date(record.at).toISOString(), event, action, by: actorAt(record.actor, Number(row.event_sequence)),
+      title: record.title ?? '', description: shortened, truncated });
+    if (records.length === 50) break;
+  }
+  return records;
 }
-/** The action of a record that only changed the state, such as a person's stop. */
-const changedState = (record: TaskLog) => record.stage?.action === 'unhold' ? 'unheld' : record.toState ?? record.stage!.baseState;
 
 function taskSkills(db: DatabaseSync, taskId: string): SdkTaskDetail['skills'] {
   const rows = db.prepare(`SELECT s.names,s.state FROM runs r LEFT JOIN analysis_run_skills s ON s.run_id=r.id AND s.parser_version=?
