@@ -11,11 +11,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
-import { deliveredMessages, dialoguesOf, messageForRun, outsideDialogues, resultsOf, sourceMessage } from
+import { deliveredMessages, dialoguesOf, messageForRun, outsideDialogues, resultsOf, sourceMessage, writingTimes } from
   '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { setMessageTasks } from '@alpacawork/backend/test-dist/coordinator/message-tasks.js';
 import { askUser, call, callerWorkspace, claudeConversation, post, run } from './coordinator-caller.fixture.ts';
 import { entry, task, time } from './helpers/fake-records.ts';
+import { coordinatorRunFor } from './helpers/coordinator-run.ts';
 
 const control = <T>(root: string, work: (db: DatabaseSync) => T): T => {
   const store = new ControlStore(root, { busyTimeoutMs: 1000 });
@@ -404,4 +405,49 @@ test('answering a question via screen Run token or outside coordinator quote doe
   assert.equal(outsideAnswers.length, 1);
   assert.equal(outsideAnswers[0]!.author?.kind, 'main');
   assert.equal(outsideAnswers[0]!.quote, '1-Option B');
+});
+
+test('the owner is told when the user began writing and sent what it is given, as an answer and as a request', async t => {
+  const w = callerWorkspace(t);
+  const asked = await askUser(w.root, w.project, 'claude'), other = await askUser(w.root, w.project, 'claude');
+  const head = w.screenRun({ words: '1-Option A', session: null, submittedAt: '2026-01-01T00:09:30.250Z',
+    answers: [{ task: asked.task, question: asked.question }], about: { beganAt: '2026-01-01T00:08:10.500Z' } });
+  const url = await w.start();
+  await w.startScreenRun(url, head);
+  const read = (task: string) => call(url, ['task', 'get', '--task', task, '--runs', '1'], head.env);
+  const assertTold = (runId: string) => {
+    const runs = new RunStore(w.root, { busyTimeoutMs: 1000 });
+    try {
+      assert.equal(runs.getText(runId)!.prompt!
+        .split('The user began writing at 2026-01-01T00:08:10Z and sent it at 2026-01-01T00:09:30Z.').length, 2, 'told once');
+    } finally { runs.close(); }
+  };
+  await call(url, ['task', 'answer', '--task', asked.task, '--question', asked.question,
+    '--instruction-file', w.file('answer.txt', '1-Option A')], head.env);
+  assertTold((await read(asked.task)).runs[0].id);
+  const { task, agents } = await read(other.task);
+  const requested = await call(url, ['task', 'request', '--task', other.task, '--instruction-file', w.file('more.txt', 'More'),
+    '--expected-placement-revision', String(agents[0].revision), '--expected-task-hash', task.hash], head.env);
+  assertTold(requested.outcome.request.runId);
+});
+
+test('a message sent again keeps the times of the first one, and a beginning after the sending is not told', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-01-01T00:09:30Z') });
+  const w = callerWorkspace(t), conversation = new CoordinatorConversation(w.root), conversationId = conversation.read().id;
+  const ask = (beganAt?: string, retryOf?: string) => {
+    const id = randomUUID();
+    conversation.ask({ conversationId, id, text: 'Words', attachments: [], beganAt, retryOf });
+    return id;
+  };
+  const told = (message: string) => control(w.root, db => writingTimes(db, { kind: 'main', message }));
+  const first = ask('2026-01-01T00:08:10.500Z');
+  const runs = new RunStore(w.root, { busyTimeoutMs: 1000 });
+  try {
+    runs.write(tx => tx.update({ ...coordinatorRunFor(runs, first, tx), state: 'running', started_at: new Date().toISOString() }));
+    runs.write(tx => tx.finish({ ...coordinatorRunFor(runs, first, tx), state: 'failed', reason: 'exit',
+      ended_at: new Date().toISOString() }, { state: 'missing', text: null }));
+  } finally { runs.close(); }
+  t.mock.timers.tick(60_000);
+  assert.equal(told(ask('2026-01-01T00:08:10.500Z', first)), 'The user began writing at 2026-01-01T00:08:10Z and sent it at 2026-01-01T00:09:30Z.');
+  assert.equal(told(ask('2026-01-01T00:20:00.000Z')), 'The user sent it at 2026-01-01T00:10:30Z.');
 });

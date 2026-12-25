@@ -260,6 +260,8 @@ export type StartTextInput = {
    * agent wrote (the skill's "Policy" ranks them). RequestService sets it from the recorded author; none: not told.
    */
   author?: RequestAuthor;
+  /** When the user wrote the words this Request passes on (coordinator/messages.ts writingTimes). */
+  written?: string;
 };
 export type RequestAuthor = 'user' | 'coordinator' | 'above' | 'owner' | 'alpacawork' | 'automation';
 /**
@@ -296,7 +298,7 @@ function checklistPart(checklist: StartTextInput['checklist'], review: StartText
 
 export function startText({ source, taskId, responsible, mode, at, body, condition, voidsEstimate = false, since,
   carried, openObligations, observedChildren, childVersions, previousChildren, heldSnapshot, onSnapshotSupplied,
-  author, checklist, review, deliverables }: StartTextInput): string {
+  author, written, checklist, review, deliverables }: StartTextInput): string {
   const { tree } = source, task = taskOf(tree, taskId), continued = mode === 'continue';
   const sinceAt = since === null ? null : Date.parse(since);
   // A new conversation's system instructions carry the policy chain; a continuation repeats it when it changed.
@@ -305,7 +307,7 @@ export function startText({ source, taskId, responsible, mode, at, body, conditi
   const none = section('Policy', ['None since your previous request.']);
   const changedPolicy = changed ? policySections(source, taskId, lead) ?? { full: none, short: none } : null;
   const policy: Part | null = changedPolicy && { full: () => changedPolicy.full, short: changedPolicy.short };
-  const message = section('Request', author ? [AUTHOR_LINE[author], body] : [body]);
+  const message = section('Request', [...author ? [[AUTHOR_LINE[author], written].filter(Boolean).join(' ')] : [], body]);
   const checks = checklistPart(checklist, review);
   const artifacts = deliverables?.length ? {
     full: () => section('Deliverables', deliverables.map(line => '- ' + line)),

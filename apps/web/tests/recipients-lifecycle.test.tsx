@@ -194,7 +194,8 @@ test('replacing a recovered answer releases its Task binding before general word
 
 
 test('editing reads once, runs an in-place transform once, and returns that same document for its saved values', () => {
-  const values = { ...fresh(), seen: 'T285', readerDraftTask: 'T285' };
+  const written = new Date().toISOString();
+  const values = { ...fresh(), seen: 'T285', readerDraftTask: 'T285', beganAt: written, wroteAt: written };
   const parse = vi.spyOn(documentSchema, 'parse');
   let transformed: Document | undefined;
   const transform = vi.fn((current: Document) => {
@@ -208,8 +209,8 @@ test('editing reads once, runs an in-place transform once, and returns that same
     expect(transform).toHaveBeenCalledTimes(1);
     expect(result.document).toBe(transformed);
     const { readerDraftTask: _oldBinding, ...unbound } = values;
-    expect(result.values).toEqual({ ...unbound, phase: 'composing', doc: JSON.stringify(transformed) });
-    expect(values).toEqual({ ...fresh(), seen: 'T285', readerDraftTask: 'T285' });
+    expect(result.values).toEqual({ ...unbound, phase: 'composing', doc: JSON.stringify(transformed), beganAt: expect.any(String), wroteAt: expect.any(String) });
+    expect(values).toEqual({ ...fresh(), seen: 'T285', readerDraftTask: 'T285', beganAt: written, wroteAt: written });
   } finally { parse.mockRestore(); }
 });
 

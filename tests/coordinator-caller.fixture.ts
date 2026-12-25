@@ -247,7 +247,7 @@ export function callerWorkspace(t: TestContext) {
      * The screen's message `words` and the coordinator Run answering it, started as the scheduler starts it (its start is imported by `startScreenRun`). Before serve starts, which would launch it.
      */
     screenRun(input: { words: string; submittedAt?: string; session: string | null; agent?: 'claude' | 'codex';
-      replyTo?: string; running?: boolean; answers?: CoordinatorAnswers; about?: Pick<CoordinatorMessage, 'automation' | 'automationRun'> }) {
+      replyTo?: string; running?: boolean; answers?: CoordinatorAnswers; about?: Pick<CoordinatorMessage, 'automation' | 'automationRun' | 'beganAt'> }) {
       assert.equal(server, undefined, 'serve would launch a queued coordinator Run');
       const agent = input.agent ?? 'claude';
       const settings = readAgentsSettings(root);

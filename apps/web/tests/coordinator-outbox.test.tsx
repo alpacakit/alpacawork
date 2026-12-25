@@ -206,7 +206,7 @@ for (const questions of [["Q1"], ["Q2"], ["Q1", "Q2"]]) test(`a draft choosing $
   const data = screenData(served), task = data.tasks[0]!, asked = decideOf(decide)[0]!;
   const doc = questions.reduce((doc, question) => toggleAnswer(doc, task, choiceAnswer(answerTask(task), question, asked, asked.choices[0]!)),
     labelled(textDocument(""), task));
-  useDraftStore.setState({ entries: { [key]: { status: "editing", values: { ...values("", id), doc: JSON.stringify(doc) } } } });
+  useDraftStore.setState({ entries: { [key]: { status: "editing", values: { ...values("", id), doc: JSON.stringify(doc), beganAt: at, wroteAt: at } } } });
   const view = vi.spyOn(api, "request").mockResolvedValue(viewsOf(served)[0]!);
   const posted: { text: string; context?: unknown; intent?: unknown; answers?: unknown }[] = [];
   vi.stubGlobal("fetch", vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
@@ -218,7 +218,7 @@ for (const questions of [["Q1"], ["Q2"], ["Q1", "Q2"]]) test(`a draft choosing $
     fireEvent.click(document.querySelector("[data-ask-send]")!);
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toMatchObject({ text: `${task.id}（${task.title}） ${questions.map(() => "1-OptionA").join(" ")}`,
-      answers: questions.map(question => ({ task: task.id, question })) });
+      answers: questions.map(question => ({ task: task.id, question })), beganAt: at });
     expect(posted[0]!.intent).toBeUndefined();
     expect(posted[0]).not.toHaveProperty("context");
   } finally { view.mockRestore(); }

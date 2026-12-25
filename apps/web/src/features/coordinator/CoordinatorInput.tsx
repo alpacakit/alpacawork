@@ -28,6 +28,7 @@ import { attachmentsOf } from '@/domain/attachments';
 import { useComposerFiles } from '@/features/reader/Attachments';
 import { useConversation } from './coordinator';
 import { useShared, acknowledgeShared } from './shared';
+import { composing, edited } from './editor/lifecycle';
 import { currentInputDraftDocument, currentInputDraftValues, focusCoordinator, lockInputVoice, mutateInput, useDraftUnavailable, useInputDraftLocked, useInputDraftSelector, useOpenInputDraft } from './editor/draft';
 import { writtenIn } from './editor/document';
 import { inlines, answeredQuestions, replyIn, sentBadge, hasContent, serialize, draftDocument, textDocument, type Document } from './editor/document';
@@ -176,9 +177,8 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     if (receipt?.id !== shared.id) {
       // Shared words are the person's; shared files alone leave the labels to the screen (lifecycle.ts).
       if (!mutateInput(draftKey, visible => {
-        const before = draftDocument(visible);
-        const words: Record<string, string> = shared.text ? { phase: 'composing', doc: JSON.stringify({ ...before, content: [...before.content, ...textDocument(shared.text).content] }) } : {};
-        return { ...visible, ...words, shareReceipt: JSON.stringify({ id: shared.id, ops: shared.files.map(() => crypto.randomUUID()) }) };
+        const { values } = (shared.text && edited(visible, doc => ({ ...doc, content: [...doc.content, ...textDocument(shared.text).content] }))) || { values: visible };
+        return { ...values, shareReceipt: JSON.stringify({ id: shared.id, ops: shared.files.map(() => crypto.randomUUID()) }) };
       })) return;
       return; // The next store notification starts uploads only after the text and IDs have persisted.
     }
@@ -217,7 +217,8 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     values: Record<string, string>, input?: { from: string }, card: ReaderCard | null = useSitting.getState().card) => {
     const fixed: Fixed = { conversationId, text: serialize(doc, skillMark(catalog)),
       skills: [...new Set(inlines(doc).flatMap(node => node.type === 'skillLabel' ? [node.attrs.name] : []))].sort(),
-      attachments, ...(replyIn(doc) ? { replyTo: replyIn(doc)!.id } : {}), ...sentBadge(doc), ...meaning };
+      attachments, ...(replyIn(doc) ? { replyTo: replyIn(doc)!.id } : {}), ...sentBadge(doc), ...meaning,
+      ...(composing(values) && values.beganAt ? { beganAt: values.beganAt } : {}) };
     const requestId = values.requestId!, scope = { root, conversationId };
     const accept = captureReaderSubmission(fixed, doc, serverTasksFor(client) ?? [], requestId, scope, recheck(requestId, scope), card);
     if (accept.reader.some(reader => holdsReaderTurn(useDraftStore.getState().entries, root, reader))) return null;

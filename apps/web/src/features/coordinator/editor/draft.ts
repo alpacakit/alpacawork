@@ -28,7 +28,8 @@ function readDraftDocument(values: Record<string, string>): Document {
   return parsed;
 }
 
-const useVoiceLock = create<{ key: string | null }>(() => ({ key: null }));
+/** The input a recording holds, and when it began: its words come later than they were spoken. */
+const useVoiceLock = create<{ key: string | null; since: number }>(() => ({ key: null, since: 0 }));
 const editingEntry = (key: string) => {
   const entry = useDraftStore.getState().entries[key];
   return entry?.status === 'editing' ? entry : null;
@@ -110,7 +111,7 @@ export const useDraftUnavailable = () => useDraftStore(state => state.unavailabl
 /** Every change the person makes (the editor, an answer pressed in a report) comes here, and makes it theirs. */
 export function changeInputDraft(key: string, transform: (current: Document) => Document, voice = false, edit?: InputEdit) {
   return mutateInput(key, values => {
-    const changed = edited(values, transform);
+    const changed = edited(values, transform, voice ? useVoiceLock.getState().since : undefined);
     return changed && { ...changed.values, ...(!hasReaderOperation(changed.document) ? clearedEditableIntent() : {}) };
   }, edit, voice);
 }
@@ -132,7 +133,7 @@ export function intendInDraft(key: string, task: Task, intent: SentIntent, words
   });
 }
 export function lockInputVoice(key: string, active: boolean) {
-  if (active || useVoiceLock.getState().key === key) useVoiceLock.setState({ key: active ? key : null });
+  if (active || useVoiceLock.getState().key === key) useVoiceLock.setState({ key: active ? key : null, since: Date.now() });
 }
 
 let coordinatorField: { element: HTMLElement; commit: () => void; place?: (at: true | FocusAt) => void } | null = null;
