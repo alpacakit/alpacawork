@@ -42,8 +42,8 @@ export function CostTag({ value, prefix }: { value: AnalysisCostTag | null; pref
 }
 
 export type Column<T> = { key: string; label: string; cell: (row: T) => ReactNode; sort?: (row: T) => number | null };
-const COLUMNS = "grid grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))] gap-x-3 @max-[44rem]/analysis:grid-cols-[repeat(var(--n),minmax(0,1fr))] @max-[44rem]/analysis:gap-x-2";
-const NAME = "min-w-0 @max-[44rem]/analysis:col-span-full";
+const COLUMNS = "grid grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))] gap-x-3 @max-[50rem]/analysis:grid-cols-[repeat(var(--n),minmax(0,1fr))] @max-[50rem]/analysis:gap-x-2";
+const NAME = "min-w-0 @max-[50rem]/analysis:col-span-full";
 
 /**
  * Things compared row by row: a press on a column's name puts the rows in its order, a press on a row opens what stands
@@ -78,7 +78,7 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
   // `top` rather than transform: only names that are stuck move with the phone's bar, and CSS cannot tell that they are.
   return <div role="table" aria-label={label} style={{ "--n": columns.length } as CSSProperties} className="text-sm">
     <div role="row" className={cn(COLUMNS, "sticky top-(--stick-top,0px) z-1 items-end border-b border-line bg-surface pb-1 text-xs text-soft transition-[top] duration-(--motion-base)")}>
-      <span role="columnheader" className={cn(NAME, "min-h-7 content-center pointer-coarse:min-h-9 @max-[44rem]/analysis:sr-only")}>{heading}</span>
+      <span role="columnheader" className={cn(NAME, "min-h-7 content-center pointer-coarse:min-h-9 @max-[50rem]/analysis:sr-only")}>{heading}</span>
       {columns.map(column => <span key={column.key} role="columnheader" aria-sort={sort.key !== column.key ? undefined : sort.down ? "descending" : "ascending"} className="min-h-7 content-center text-end pointer-coarse:min-h-9">
         {column.sort ? <button type="button" onClick={() => press(column.key)}
           className={cn("min-h-7 rounded-control text-end [word-break:auto-phrase] hover:text-ink pointer-coarse:min-h-9", sort.key === column.key && "font-semibold text-ink")}>

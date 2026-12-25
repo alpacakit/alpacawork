@@ -100,7 +100,7 @@ function AnalysisBody({ place, mode }: Props) {
   </>;
 }
 
-/** What can be done with the whole face: buttons where they fit on the line of the tabs and the days, one menu otherwise. */
+/** What can be done with the whole face: buttons on a wide page, one menu on a narrower one. */
 type Action = { key: string; icon: IconName; label: string; disabled?: boolean; spins?: boolean; run: () => void };
 const ActionIcon = ({ icon, spins }: Pick<Action, "icon" | "spins">) => <Icon name={icon} className={cn("size-3.5", spins && "motion-safe:animate-spin")} />;
 
