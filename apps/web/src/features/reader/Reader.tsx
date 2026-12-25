@@ -5,7 +5,7 @@ import { useObserveRead } from "@/state/read-store";
 import { useAnswerCueLifetime } from "./answer-cue";
 import { ReaderSwipe } from './swipe-answer';
 import { CardBehind, CardCover } from './next-card';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { openTaskLink } from "@/state/bootstrap";
@@ -18,6 +18,7 @@ import { AwaitedLookup } from "./AwaitedLookup";
 import { failureCause, taskSetup, titleTurn } from "@/domain/lead";
 import { OpeningForm, focusOpeningForm, useOpeningFocus } from "@/lib/opening-focus";
 import { useDialogStore, type OpenInput } from "@/state/dialog-store";
+import { afterPaint } from "@/lib/later";
 import { readerOpenedByPress, storedReaderAddress, useViewStore } from "@/state/view-store";
 import { ResponsibleSection } from "@/features/forms/ResponsibleInputs";
 import { MoveSection } from "@/features/forms/MoveInputs";
@@ -277,6 +278,10 @@ function ReaderSurface({
   }, []);
   const headerLayer = useRef<HTMLDivElement>(null);
   const sheet = mode === "sheet";
+  // A sheet rising for a press comes up with its head first: the column, the costly part, is drawn once that is on the screen.
+  const rising = useViewStore(readerOpenedByPress);
+  const [columnDue, setColumnDue] = useState(() => !(sheet && rising));
+  useEffect(() => { if (!columnDue) afterPaint(() => setColumnDue(true)); }, [columnDue]);
   const inlinePlace = inline?.place ?? null;
   const historyShown = !inlinePlace;
   const handlesUrlView = inline?.handlesUrlView ?? false;
@@ -352,7 +357,7 @@ function ReaderSurface({
         </div>
         <TaskSetupQuestionContext value={setup === "aside" ? task.userQuestionId : undefined}>
           <PreservedSurface shown={!inlinePlace}>
-            <ReadingColumn
+            {columnDue && <ReadingColumn
               {...shownColumn}
               waitOver={before.waited}
               content={content}
@@ -360,7 +365,7 @@ function ReaderSurface({
               resetHeader={resetHeader}
               rebaseHeader={rebaseHeader}
               onStart={syncHeaderScrolled}
-            />
+            />}
           </PreservedSurface>
         </TaskSetupQuestionContext>
         <SheetScrollRoom />
