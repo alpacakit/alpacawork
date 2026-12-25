@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { GearButton } from "@/components/ui/gear-button";
 import { ReadFailure } from "@/components/ui/loadable";
+import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useVisibleTaskTab } from "@/features/inbox/desk-tabs";
 import { OnlyThisTask, useOnlyThisTask } from "@/features/inbox/OnlyThisTask";
 import { openInboxAutomationRun } from "@/features/inbox/state";
@@ -17,7 +18,7 @@ export function AutomationsCardBody({ task }: { task: string }) {
   const only = useOnlyThisTask("automations");
   const { automations, runs, error, retry } = useAutomationsBeside(task, only);
   const { value: open } = useVisibleTaskTab(task, ref => ref.kind === "automation" ? `${ref.automationId}:${ref.runNumber ?? ""}` : undefined);
-  if (!automations || !runs) return error ? <ReadFailure what={t("list.failed")} error={error} retry={retry} /> : null;
+  if (!automations || !runs) return error ? <ReadFailure what={t("list.failed")} error={error} retry={retry} /> : <RegionSkeleton shape="rows" rows={6} />;
   if (!automations.length) return <p data-widget-meta className="m-0 py-1">{t(only ? "taskTab.empty" : "empty.title")}</p>;
   const ran = runs.filter(run => run.state !== "skipped").slice(0, SHOWN);
   return <>

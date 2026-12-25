@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { GearButton } from "@/components/ui/gear-button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
+import { RegionSkeleton } from "@/components/ui/skeleton";
 import { OnlyThisTask, useOnlyThisTask, type AppWideContent } from "@/features/inbox/OnlyThisTask";
 import { openInboxChanges } from "@/features/inbox/state";
 import { useViewStore } from "@/state/view-store";
@@ -21,7 +22,7 @@ export function ChangesCardBody({ task }: { task: string }) {
   const { data, error, refetch } = useChangeHistorySummary(only ? { taskTree: task } : { project }, version);
   const lines = useMemo(() => historyLines(data?.latest ?? []), [data]);
   const opened = useOpenedBeside(task, CHANGES_TAB);
-  if (!data) return error ? <ReadFailure what={t("list.failed")} error={error} retry={() => void refetch()} /> : null;
+  if (!data) return error ? <ReadFailure what={t("list.failed")} error={error} retry={() => void refetch()} /> : <RegionSkeleton shape="rows" rows={5} />;
   if (data.lines === 0) return <p data-widget-meta className="m-0 py-1">{t("card.empty")}</p>;
   const others = data.settings - lines.length;
   return <div className="@container/changes">

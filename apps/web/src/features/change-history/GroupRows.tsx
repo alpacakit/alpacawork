@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { MoreLine } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
+import { RegionSkeleton } from "@/components/ui/skeleton";
 import { NewDot } from "@/components/ui/new-mark";
 import { useOnlyThisTask } from "@/features/inbox/OnlyThisTask";
 import { DayWords } from "@/features/reader/DayHead";
@@ -50,7 +51,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
         </Button>
       </span>
     </div>
-    {error && !data ? <ReadFailure error={error} /> : lines && (count === 0 ? <p data-widget-meta className="m-0 py-1">{t("card.empty")}</p> : <>
+    {error && !data ? <ReadFailure error={error} /> : !lines ? <RegionSkeleton shape="rows" rows={ROWS + 2} /> : (count === 0 ? <p data-widget-meta className="m-0 py-1">{t("card.empty")}</p> : <>
       <ul className="m-0 flex list-none flex-col p-0">
         {(whole ? lines : lines.slice(0, ROWS)).map((line) => <li key={line.id}>
           <LineRow line={line} changing={isChanging(line, now)} data-group-row={line.entry.seq}
