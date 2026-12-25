@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type RefObject } from "react";
 import { duration, easing, reducedMotion } from "@/lib/motion";
 import { listenSheetGrip } from "@/lib/sheet-press";
-import { leaveSheet, sheetHand, sheetMotion, SHEET_SHARE_RANGE } from "@/lib/sheet-motion";
+import { afterPaint } from "@/lib/later";
+import { fallSheet, leaveSheet, sheetHand, sheetMotion, SHEET_SHARE_RANGE } from "@/lib/sheet-motion";
 import { cn } from "@/lib/utils";
 import { useSurfaceReveal } from "./preserved-surface";
 
@@ -56,6 +57,7 @@ export function useBottomSheet(options: SheetOptions) {
   const height = restingHeight(share, whole, screen);
   const frame = useRef<HTMLDivElement>(null);
   const sent = useRef<number | undefined>(undefined);
+  const falling = useRef<Animation | null>(null);
   const latest = useRef(options);
   latest.current = options;
   const stand = useCallback(() => restingHeight(latest.current.share, latest.current.whole, innerHeight), []);
@@ -73,6 +75,8 @@ export function useBottomSheet(options: SheetOptions) {
     }
     return () => {
       if (latest.current.on !== false) leaveSheet(el, sent.current, latest.current.unname);
+      falling.current?.cancel();
+      falling.current = null;
       current.current?.stop();
     };
   }, []);
@@ -103,9 +107,15 @@ export function useBottomSheet(options: SheetOptions) {
         if (landing.to === "whole") return toWhole(speed);
         if (landing.to === "away") {
           sent.current = speed;
-          if (sheet.onAway() !== false) return;
-          sent.current = undefined;
-          motion().settle(stand() ?? from, undefined, stand);
+          const close = () => {
+            if (sheet.onAway() !== false) return;
+            sent.current = undefined;
+            motion().settle(stand() ?? from, undefined, stand);
+          };
+          const fall = falling.current = fallSheet(frame.current!, speed);
+          if (!fall) return close();
+          // Closed once the fall is on the screen, unless the sheet was taken away meanwhile.
+          afterPaint(() => { if (falling.current === fall) close(); });
           return;
         }
         // Keep a short sheet content-sized when a downward nudge settles at the same height.

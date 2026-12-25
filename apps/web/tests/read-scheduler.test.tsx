@@ -1,13 +1,13 @@
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import type { TurnHead } from '@alpacawork/contract';
-import type { IndexPatchDTO, ProjectedIndexDTO } from '@alpacawork/contract/control';
-import { readScheduler, startReadScheduler, useFramesAwaited } from '../src/data/read-scheduler';
+import type { IndexPatchDTO, ProjectedIndexDTO, TaskRowDTO } from '@alpacawork/contract/control';
+import { readScheduler, startReadScheduler, useOpeningWait } from '../src/data/read-scheduler';
 import { applyConnection, useConnection } from '../src/data/connection';
 import { observeReadProofs } from '../src/data/read-model';
 import { indexKey, receiveFullIndex, receivePatch, recheckHeldRead, recheckShownReads, resources } from '../src/data/resources';
 import { useViewStore } from '../src/state/view-store';
-import { dto, historyFixture, homeFixture, indexOf, tree, viewsOf } from './fixtures';
+import { at, dto, historyFixture, homeFixture, indexOf, taskFixture, tree, userBall, viewsOf } from './fixtures';
 
 // The real scheduler, resources and Query; fetch answers each read when the test lets it, and records the order.
 const clients: QueryClient[] = [];
@@ -52,15 +52,23 @@ function screen(value = plain, navigationReady = true, turnsByTask: Record<strin
     answerAll: () => { while (pending.length) pending.shift()!(); } };
 }
 const emptyKeyed = { upsert: {}, remove: [] };
-function raise(client: QueryClient, view: Record<string, number>) {
+function raise(client: QueryClient, view: Record<string, number>, rows: TaskRowDTO[] = []) {
   const index = client.getQueryData<ProjectedIndexDTO>(indexKey)!, pv = Math.max(index.sourcePv + 1, ...Object.values(view));
-  const patch = { rev: index.rev + 1, generation: index.generation, sourcePv: pv, tasks: { upsert: [], remove: [] },
+  const patch = { rev: index.rev + 1, generation: index.generation, sourcePv: pv, tasks: { upsert: rows, remove: [] },
     placements: { upsert: [], remove: [] }, runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] },
     liveTurnStarts: emptyKeyed,
     counts: { closed: emptyKeyed, home: emptyKeyed, tasks: emptyKeyed, children: emptyKeyed },
-    requiredPv: { view: { upsert: view, remove: [] }, files: emptyKeyed, history: emptyKeyed, page: emptyKeyed, search: emptyKeyed }, meta: {} };
+    requiredPv: { view: { upsert: view, remove: [] }, files: emptyKeyed,
+      history: rows.length ? { upsert: view, remove: [] } : emptyKeyed, page: emptyKeyed, search: emptyKeyed }, meta: {} };
   expect(receivePatch(client, patch as unknown as IndexPatchDTO)).not.toBeNull();
 }
+/** The list says the Task now waits on the user's review of the record `report`. */
+function turnToUser(client: QueryClient, id: string, report: string) {
+  const waiting = tree({ tasks: ids.map(each => each === id ? taskFixture({ id, ball: userBall('review', report, at) }) : dto({ id: each })) });
+  const pv = client.getQueryData<ProjectedIndexDTO>(indexKey)!.sourcePv + 1;
+  raise(client, { [id]: pv }, [indexOf(waiting).tasks.find(row => row.id === id)!]);
+}
+const pause = () => new Promise(resolve => setTimeout(resolve, 10));
 
 test('a held view catches up when opened after a live update', async () => {
   const s = screen();
@@ -226,7 +234,7 @@ test('a Task pointed at is read once, with what its History calls for, and openi
 
 test('the opened Task waits for the frames of its open report, no longer than the limit, and not again', async () => {
   const s = screen(plain, true, {}, {}, historyFixture([{ id: 'e1', kind: 'question', open: true, summary: '![Screen](deliverable:D1@1)' }]));
-  const waiting = () => useFramesAwaited.getState().task;
+  const waiting = () => useOpeningWait.getState().task;
   s.failing.add('get null');
   s.scheduler.opened('T1', true);
   expect(waiting()).toBe('T1');
@@ -244,4 +252,70 @@ test('the opened Task waits for the frames of its open report, no longer than th
   await vi.waitFor(() => expect(waiting()).toBeNull(), { interval: 1, timeout: 200 });
   s.scheduler.opened('T1', true);
   expect(waiting()).toBeNull();
+});
+
+test('a Task whose turn becomes the user\'s is read before it is opened, two at a time, and not while the screen is hidden', async () => {
+  const s = screen();
+  const histories = () => s.asked.filter(ask => ask.startsWith('history'));
+  await pause();
+  expect(s.asked).toEqual([]);
+
+  s.hold(true);
+  for (const id of ['T1', 'T2', 'T3']) turnToUser(s.client, id, 'e1');
+  await eventually(() => expect(histories()).toEqual(['history T1', 'history T2']));
+  await pause();
+  expect(histories()).toHaveLength(2);
+  s.hold(false);
+  s.answerAll();
+  await eventually(() => expect(histories()).toEqual(['history T1', 'history T2', 'history T3']));
+  await pause();
+
+  const read = s.asked.length;
+  s.scheduler.opened('T1', true);
+  await pause();
+  expect(s.asked).toHaveLength(read);
+  s.scheduler.closed();
+
+  setVisible(false);
+  turnToUser(s.client, 'T4', 'e1');
+  await pause();
+  expect(s.asked).toHaveLength(read);
+  setVisible(true);
+  await eventually(() => expect(histories()).toContain('history T4'));
+});
+
+test('a History held from before the user\'s turn does not stand for the Task while it is read again', async () => {
+  const s = screen(plain, true, {}, {}, historyFixture([{ id: 'e1', kind: 'report' }]));
+  s.scheduler.opened('T1', true);
+  await eventually(() => expect(s.asked).toContain('history T1'));
+  await pause();
+  s.scheduler.closed();
+
+  // The report it now waits on is not in what is held, and its read has not come back yet.
+  s.hold(true);
+  turnToUser(s.client, 'T1', 'e2');
+  s.scheduler.opened('T1', true);
+  expect(useOpeningWait.getState()).toEqual({ task: 'T1', stale: true });
+  s.answerAll();
+  await eventually(() => expect(useOpeningWait.getState()).toEqual({ task: null, stale: false }));
+  await pause();
+  s.scheduler.closed();
+
+  // Another change that leaves the awaited record held shows what is held at once.
+  turnToUser(s.client, 'T1', 'e1');
+  s.scheduler.opened('T1', true);
+  expect(useOpeningWait.getState()).toEqual({ task: null, stale: false });
+});
+
+test('the next card is read once the one open is', async () => {
+  const s = screen();
+  s.hold(true);
+  s.scheduler.opened('T1', true);
+  s.scheduler.next('T2');
+  await eventually(() => expect(s.asked).toContain('history T1'));
+  await pause();
+  expect(s.asked).not.toContain('view T2');
+  s.hold(false);
+  s.answerAll();
+  await eventually(() => expect(s.asked).toContain('history T2'));
 });

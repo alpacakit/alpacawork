@@ -134,7 +134,10 @@ test("a sheet slid away whose unsaved changes are asked about first comes back t
     window.dispatchEvent(pointer("pointerup", 900, 500));
     await Promise.resolve();
   });
-  expect(onClose).toHaveBeenCalledOnce();
+  // Closing takes long enough to hold back frames, so the fall is started first.
+  expect(vi.mocked(frame.animate).mock.lastCall![0]).toContainEqual({ transform: "translateY(calc(100% + 0px))" });
+  expect(onClose).not.toHaveBeenCalled();
+  await act(() => vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce()));
   expect(frame.style.height).toBe("610px");
   expect(frame.style.transform).toBe("");
 });

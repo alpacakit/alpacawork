@@ -85,6 +85,26 @@ export function sheetDepartureTiming(distance: number, speed?: number) {
   return speed === undefined ? { duration: duration('base'), easing: easing('in') } : letGo(distance, -speed);
 }
 
+/** A sheet's way off the screen's foot from where it is drawn now. */
+function departure(el: HTMLElement, speed?: number) {
+  const style = getComputedStyle(el), from = style.transform, opacity = style.opacity;
+  const below = Number.parseFloat(style.bottom) || 0;
+  const left = innerHeight - el.getBoundingClientRect().top;
+  const frames = reducedMotion() ? [{ opacity }, { opacity: 0 }]
+    : [{ transform: from === 'none' ? 'translateY(0)' : from }, { transform: `translateY(calc(100% + ${below}px))` }];
+  return { frames, timing: { ...sheetDepartureTiming(left, speed), fill: 'forwards' as const } };
+}
+
+/**
+ * Starts a sheet let go to be closed on its way at once, on the live sheet: closing it takes long enough to hold back
+ * the frames a picture of it (`leaveSheet`, which goes on from here) would start in. Null where nothing is moved.
+ */
+export function fallSheet(el: HTMLElement, speed?: number): Animation | null {
+  if (typeof el.animate !== 'function' || document.hidden || reducedMotion()) return null;
+  const { frames, timing } = departure(el, speed);
+  return el.animate(frames, timing);
+}
+
 /**
  * The live sheet closes immediately; an inert copy completes the same departure for both surfaces. `unname` takes from
  * the copy what makes the surfaces it carries findable.
@@ -92,11 +112,7 @@ export function sheetDepartureTiming(distance: number, speed?: number) {
 export function leaveSheet(el: HTMLElement, speed?: number, unname?: (copy: HTMLElement) => void) {
   if (!el.isConnected || typeof el.animate !== 'function' || document.hidden) return;
   // Read the original and its motion tokens before appending the picture invalidates page style.
-  const style = getComputedStyle(el), from = style.transform, opacity = style.opacity;
-  const below = Number.parseFloat(style.bottom) || 0;
-  const left = innerHeight - el.getBoundingClientRect().top;
-  const reduced = reducedMotion();
-  const timing = sheetDepartureTiming(left, speed);
+  const { frames, timing } = departure(el, speed);
   const { copy: ghost, place, remove } = stillCopy(el);
   // These identify live surfaces, including in document-wide :has selectors. The copy is only their picture.
   ghost.removeAttribute('data-sheet');
@@ -106,9 +122,7 @@ export function leaveSheet(el: HTMLElement, speed?: number, unname?: (copy: HTML
   // attach the picture afterwards, before the next paint, so that flush does not lay out both trees.
   queueMicrotask(() => {
     place();
-    const motion = ghost.animate(reduced ? [{ opacity }, { opacity: 0 }]
-      : [{ transform: from === 'none' ? 'translateY(0)' : from }, { transform: `translateY(calc(100% + ${below}px))` }],
-      { ...timing, fill: 'forwards' });
+    const motion = ghost.animate(frames, timing);
     void motion.finished.then(remove, remove);
   });
 }
