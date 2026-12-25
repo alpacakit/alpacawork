@@ -435,6 +435,10 @@ function ReadingColumn({
     return subscribeScroll(area, (_target, top) => noteScroll(top), "read");
   }, [content, noteScroll]);
   const column = useRef<HTMLDivElement>(null);
+  // What was held of this Task is withheld until it is read again (useOpeningWait), so the placeholder takes its place
+  // at once: fading in from nothing, it would leave the column empty.
+  const withheld = useOpeningWait(state => state.stale && state.task === task.id);
+  const standing = waitOver || withheld;
   // History holds a row pressed in it where it was pressed; the reports are its only rows held besides.
   // Pass our own `column` ref (attached before child layout effects run) so `useReaderReportPosition` finds
   // `[data-reader-content]` on the very first layout pass before paint.
@@ -450,7 +454,7 @@ function ReadingColumn({
           <WrittenContext fields={presentation.earlier?.values.fields ?? DEFAULT_SCHEMA} values={presentation.document.values as TaskValues} onFollow={follow} />
           {offline ? <ReadNote kind="absent" /> : view.isError ? <ReadFailure error={view.error} retry={retryRead} /> : <RegionSkeleton shape="reports" />}
         </> : unavailable && !reports && !view.isFetching ? <ReadNote kind="absent" />
-        : <Loadable readKey={opening} initialPending={initialPending} waitOver={waitOver} query={{ ...view, ...(reports && { isPending: false, isError: false }), data: reports, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" waitFrom={waitFrom} standing={waitOver} />} empty={null}>{(ready) => <>
+        : <Loadable readKey={opening} initialPending={initialPending} waitOver={standing} query={{ ...view, ...(reports && { isPending: false, isError: false }), data: reports, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" waitFrom={waitFrom} standing={standing} />} empty={null}>{(ready) => <>
         <MeasureRead taskId={!hidden && detail?.id === task.id ? task.id : null} />
         {/* One rule for every pane drawn: what is shown stays (a held view, or History before its view), and above it the
             view's state is said in one place: offline with no view held, or its last read failed, with a way to read it again. */}
