@@ -31,20 +31,24 @@ export function EffectWords({ line, changing, className }: { line: HistoryLine; 
 
 const ACTOR_ICON: Partial<Record<string, IconName>> = { system: "settings", deploy: "settings", human: "human", coordinator: "human" };
 
-/** The first of a line's makers, and how many more there are, with the automations' figure where one is among them. */
-function Makers({ makers: [first, ...others] }: { makers: readonly [LineMaker, ...LineMaker[]] }) {
+function Maker({ maker }: { maker: LineMaker }) {
   const { t } = useTranslation("changes");
-  const icon = first.by === "automation" ? "play" : first.by === "actor" ? ACTOR_ICON[first.id ?? ""] : undefined;
+  const icon = maker.by === "automation" ? "play" : maker.by === "actor" ? ACTOR_ICON[maker.id ?? ""] : undefined;
   return <span data-change-maker className="flex min-w-0 items-baseline gap-1">
     {icon && <Icon name={icon} className="size-3 flex-none self-center" />}
-    {first.by === "task" && <span className="flex-none text-muted tabular-nums">{first.id}</span>}
+    {maker.by === "task" && <span className="flex-none text-muted tabular-nums">{maker.id}</span>}
     <span dir="auto" className="truncate">
-      {first.by === "automation" ? first.name : first.by === "task" ? first.title : formatActor(first.id, t, "maker")}
+      {maker.by === "automation" ? maker.name : maker.by === "task" ? maker.title : formatActor(maker.id, t, "maker")}
     </span>
-    {others.length > 0 && <>
-      {others.some(({ by }) => by === "automation") && <Icon name="play" className="size-3 flex-none self-center" />}
-      <span className="flex-none">{t("maker.more", { others: others.length })}</span>
-    </>}
+  </span>;
+}
+
+/** How many more changed a line's thing, beside the sentence of the one who did what it says. An automation among them shows its figure. */
+function OtherMakers({ makers }: { makers: readonly LineMaker[] }) {
+  const { t } = useTranslation("changes");
+  return <span data-change-others className="ms-2 flex flex-none items-baseline gap-1">
+    {makers.some(({ by }) => by === "automation") && <Icon name="play" className="size-3 flex-none self-center" />}
+    {t("maker.more", { others: makers.length })}
   </span>;
 }
 
@@ -64,8 +68,9 @@ export function LineRow({ line, changing = false, dated = false, own = false, in
   const { t, i18n } = useTranslation("changes");
   const projectNames = useProjectNames();
   const { entry, at } = line, { kind } = entry.target, unread = isUnread(line), { did, tone, by } = lineEffect(t, line);
-  const [first, ...others] = own ? [] : lineMakers(line.entries, changing ? entry : by, { inTask, inAutomation });
-  const who = first && <Makers makers={[first, ...others]} />;
+  // The newest change is the one that may be going on.
+  const { doer, others } = lineMakers(line, changing ? entry : by, { inTask, inAutomation });
+  const who = !own && doer && <Maker maker={doer} />;
   const what = <span data-change-effect className={cn("min-w-0 truncate", kind !== "git" && "flex-none", unread && EFFECT_INK[tone])}>{did}</span>;
   return <button
     type="button"
@@ -89,6 +94,7 @@ export function LineRow({ line, changing = false, dated = false, own = false, in
       <span className="flex h-lh min-w-0 items-baseline text-xs whitespace-pre text-soft @2xl/changes:flex-2">
         {changing || kind === "git" ? <span className="flex min-w-0 items-baseline gap-2">{who}{changing ? <ChangingMark /> : what}</span>
           : who ? <Trans t={t} i18nKey="line.told" components={{ who, did: what }} /> : what}
+        {!own && others.length > 0 && <OtherMakers makers={others} />}
       </span>
     </span>
     <span data-change-time className="flex h-lh flex-none items-center text-sm">

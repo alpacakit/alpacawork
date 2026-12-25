@@ -1,6 +1,6 @@
 import { exclusionText } from "@/domain/model-exclusion";
 import { GLOBAL_POLICY, modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema } from "@alpacawork/contract";
-import type { ChangeGroup, ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryRestorePlan, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
+import type { ChangeGroup, ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryMaker, HistoryRestorePlan, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
 import { automationBundleSchema } from "@alpacawork/contract/automation-program";
 import { i18n } from "@alpacawork/i18n";
 import type { TFunction } from "i18next";
@@ -86,14 +86,26 @@ export function refsBesideTitle({ entry, refs }: Pick<HistoryLine, "entry" | "re
   return entry.taskTitle ? refs : refs.slice(1);
 }
 
-/** What a line's changes came to: what of the thing changed, whether it came or went, and by which change. */
+/** One thing done to what a line is about, and who did it. */
+type Deed = { action: HistoryEntry["action"]; maker: HistoryMaker };
+
+/**
+ * All that was done to a line's thing, newest first. A row that follows files is one entry for all who changed them that
+ * day: its action is what the day came to, which the first of them did where it is new, and the last where it is not.
+ */
+const lineDeeds = (entries: readonly HistoryEntry[]): Deed[] => entries.flatMap((entry): Deed[] => [
+  { action: entry.action, maker: entry.action === "created" ? entry.writers[0] ?? entry : entry },
+  ...entry.writers.map((maker) => ({ action: "updated" as const, maker })),
+]);
+
+/** What a line's changes came to: what of the thing changed, whether it came or went, and who did that. */
 export type LineEffect = {
   text: string;
   /** The same in one word, which reads as what `by` did. */
   did: string;
   tone: "added" | "removed" | "changed" | "plain";
-  /** The change that makes it so; of several, an automation's, as those come unasked. */
-  by: HistoryEntry;
+  /** Of several who did it, an automation, as its changes come unasked. */
+  by: HistoryMaker;
 };
 
 /** How many files a line is about; null where its references may repeat one. */
@@ -109,15 +121,16 @@ export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "ent
     return { text, did: text, tone: "plain", by: entry };
   }
   // What a line's day came to: gone at its end, else new if it began that day.
-  const changer = entries.find(({ action, madeBy }) => madeBy && action === entry.action) ?? entry;
-  const said = (text: string, tone: LineEffect["tone"], by = changer, did = text): LineEffect => ({ text, did, tone, by });
-  if (entry.action === "removed") return said(t("line.removed"), "removed", entry);
-  const created = entries.find(({ action }) => action === "created");
-  if (created) return said(t("line.added"), "added", created);
-  if (entry.action !== "updated") return said(actionLabel(t, entry.action), "changed");
+  const deeds = lineDeeds(entries);
+  const action = entry.action !== "removed" && deeds.some((deed) => deed.action === "created") ? "created" : entry.action;
+  const makers = deeds.flatMap((deed) => deed.action === action ? [deed.maker] : []), by = makers.find(({ madeBy }) => madeBy) ?? makers[0]!;
+  const said = (text: string, tone: LineEffect["tone"], did = text): LineEffect => ({ text, did, tone, by });
+  if (action === "removed") return said(t("line.removed"), "removed");
+  if (action === "created") return said(t("line.added"), "added");
+  if (action !== "updated") return said(actionLabel(t, action), "changed");
   const fields = [...new Set(entries.flatMap(({ check }) => check?.fields ?? []))];
-  if (fields.length > 0) return said(t("line.fieldChanged", { field: fields.length === 1 ? fieldLabel(t, fields[0]!) : t("line.conditions") }), "changed", changer, t("line.changed"));
-  return said(files !== null && files > 1 ? t("live.files", { count: files }) : t("line.changed"), "changed", changer, t("line.changed"));
+  if (fields.length > 0) return said(t("line.fieldChanged", { field: fields.length === 1 ? fieldLabel(t, fields[0]!) : t("line.conditions") }), "changed", t("line.changed"));
+  return said(files !== null && files > 1 ? t("live.files", { count: files }) : t("line.changed"), "changed", t("line.changed"));
 }
 
 /** The word beside a line's mark: the folder a check is in, else the kind of thing it is. */
@@ -295,24 +308,23 @@ export type LineMaker =
   | { by: "task"; id: string; title: string | null }
   | { by: "actor"; id: string | null };
 
-function makerOf({ madeBy, task, taskTitle, actor, target }: HistoryEntry, { inTask, inAutomation }: ListedFor): LineMaker | null {
+/** null where the list, or the title of a Git line, names it already. */
+function makerOf({ madeBy, task, taskTitle, actor }: HistoryMaker, git: boolean, { inTask, inAutomation }: ListedFor): LineMaker | null {
   if (task !== null && task === inTask) return null;
   if (madeBy && madeBy.automationId !== inAutomation) return { by: "automation", id: madeBy.automationId, name: madeBy.name };
   if (task === null) return { by: "actor", id: actor };
-  // A Git line is titled by its task.
-  return target.kind === "git" ? null : { by: "task", id: task, title: taskTitle };
+  return git ? null : { by: "task", id: task, title: taskTitle };
 }
 
-/**
- * Everyone behind a line, each once: the maker of `by`, the change the line tells of, then the others. Nobody where that
- * maker goes without saying in the list, as another's name would then stand for its deed.
- */
-export function lineMakers(entries: readonly HistoryEntry[], by: HistoryEntry, listedFor: ListedFor): LineMaker[] {
-  if (!makerOf(by, listedFor)) return [];
-  return [...new Map([by, ...entries].flatMap((entry) => {
-    const maker = makerOf(entry, listedFor);
-    return maker ? [[`${maker.by} ${maker.id}`, maker] as const] : [];
-  })).values()];
+/** Who did what a line says, and who else changed the thing, each once. */
+export function lineMakers({ entry, entries }: Pick<HistoryLine, "entry" | "entries">, by: HistoryMaker, listedFor: ListedFor): { doer: LineMaker | null; others: LineMaker[] } {
+  const named = (maker: HistoryMaker) => makerOf(maker, entry.target.kind === "git", listedFor), key = (maker: LineMaker | null) => maker && `${maker.by} ${maker.id}`;
+  const doer = named(by);
+  const others = new Map(lineDeeds(entries).flatMap((deed) => {
+    const maker = named(deed.maker);
+    return maker && key(maker) !== key(doer) ? [[key(maker), maker] as const] : [];
+  }));
+  return { doer, others: [...others.values()] };
 }
 
 /** A person, an AI or alpacawork itself: on its own, or as the maker in the sentence "line.told". */

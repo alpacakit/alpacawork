@@ -45,7 +45,7 @@ function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number 
     actor: "user",
     task: null,
     taskTitle: null,
-    madeBy: null,
+    madeBy: null, writers: [],
     minor: false,
     unread: null,
     check: null,
@@ -91,22 +91,27 @@ test("a line says who or what did it, and leaves out the task or automation whos
     .toEqual(["Changed by T1Tidy up", "Changed by Nightly review", "Changed by you", "Changed by an unknown source"]);
   expect(said([byTask], { inTask: "T1" })).toEqual(["Changed"]);
   expect(said([byAutomation], { shownAutomation: "A1" })).toEqual(["Changed by T1Tidy up"]);
-  // What was added that day is said of the one that added it, not of who touched it last.
-  expect(said([makeEntry({ seq: 6, at, target: check, actor: "system" }), makeEntry({ seq: 5, at, target: check, action: "created", ...tidy })], { group: 1 }))
-    .toEqual(["Added by T1Tidy upand 1 more"]);
-  // An automation among a day's makers is the one named, whoever came after it.
-  const target = { kind: "file" as const, id: "/a/AGENTS.md" };
-  expect(said([makeEntry({ seq: 9, at, target, actor: null }), makeEntry({ seq: 8, at, target, ...tidy }), makeEntry({ seq: 7, at, target, ...tidy, madeBy })], { group: 1 }))
-    .toEqual(["Changed by Nightly reviewand 2 more"]);
-  // Whoever is named did what the line says: added, removed, or changing it now.
-  const other = { actor: "run", task: "T2", taskTitle: "Sweep" };
-  const changed = makeEntry({ seq: 9, at, target: check, ...other, madeBy }), created = makeEntry({ seq: 8, at, target: check, action: "created", ...tidy });
-  expect(said([changed, created], { group: 1 })).toEqual(["Added by T1Tidy upand 1 more"]);
-  expect(said([changed, created], { group: 1, inTask: "T1" })).toEqual(["Added"]);
-  expect(said([makeEntry({ seq: 10, at, target: check, action: "removed", ...tidy }), changed], { group: 1 })).toEqual(["Removed by T1Tidy upand 1 more"]);
-  const now = Date.now();
-  expect(said([makeEntry({ seq: 12, at: now, target, ...tidy }), makeEntry({ seq: 11, at: now - 1, target, ...other, madeBy })], { group: 1 }))
-    .toEqual(["T1Tidy upand 1 moreChanging"]);
+  // Whoever is named did what the line says; the others are counted beside it, and an automation among them shows.
+  const other = { actor: "run", task: "T2", taskTitle: "Sweep" }, sweep = { ...other, madeBy }, file = { kind: "file" as const, id: "/a/AGENTS.md" };
+  const told = (made: Partial<HistoryEntry>[], props?: Parameters<typeof renderList>[1], when = at) =>
+    said(made.map((entry, index) => makeEntry({ seq: 20 - index, at: when, target: check, ...entry })), { group: 1, ...props })[0];
+  const added = { ...tidy, action: "created" as const }, writer = (made: object) => ({ task: null, taskTitle: null, actor: null, madeBy: null, ...made });
+  expect(told([{ actor: "system" }, added])).toBe("Added by T1Tidy up+1 more");
+  expect(told([sweep, added])).toBe("Added by T1Tidy up+1 more");
+  expect(told([sweep, added], { inTask: "T1" })).toBe("Added+1 more");
+  expect(told([{ ...tidy, action: "removed" }, sweep])).toBe("Removed by T1Tidy up+1 more");
+  // Of several who changed it, the automation is the one named, whoever came after it.
+  expect(told([{ actor: null }, tidy, sweep])).toBe("Changed by Nightly review+2 more");
+  // A file's one entry stands for all who changed it that day: the first of them added it, the last removed it.
+  const both = { target: file, writers: [writer(tidy), writer(sweep)] };
+  expect(told([{ ...both, ...sweep, action: "created" }])).toBe("Added by T1Tidy up+1 more");
+  expect(told([{ ...both, ...sweep, action: "removed" }])).toBe("Removed by Nightly review+1 more");
+  expect(told([{ target: file, ...tidy, writers: [writer(sweep), writer(tidy)] }])).toBe("Changed by Nightly review+1 more");
+  expect(told([{ target: file, ...tidy, writers: [writer(sweep), writer(tidy)] }], undefined, Date.now())).toBe("T1Tidy upChanging+1 more");
+  // It is the user's own only where nobody else changed it.
+  const human = { target: file, actor: "human", task: null, taskTitle: null };
+  expect(told([{ ...human, writers: [writer({ actor: "human" })] }])).toBeUndefined();
+  expect(told([{ ...human, writers: [writer(tidy), writer({ actor: "human" })] }])).toBe("Changed by you+1 more");
 });
 
 describe("change history URL place rules", () => {

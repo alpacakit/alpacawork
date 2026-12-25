@@ -82,7 +82,7 @@
     "run": "um agente",
     "automation": "uma automação",
     "deploy": "uma atualização do alpacawork",
-    "more": "e mais {{others}}"
+    "more": "mais {{others}}"
   },
   "actor": {
     "unknown": "Desconhecido",

@@ -82,7 +82,7 @@
     "run": "代理",
     "automation": "自动化",
     "deploy": "alpacawork 更新",
-    "more": "及另外 {{others}} 方"
+    "more": "另有 {{others}} 方"
   },
   "actor": {
     "unknown": "未知",
