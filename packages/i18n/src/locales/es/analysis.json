@@ -259,8 +259,7 @@
       "cost": "Coste",
       "time": "Tiempo",
       "questions": "Preguntas",
-      "usage": "Uso",
-      "perTask": "Evolución por tarea"
+      "usage": "Uso"
     },
     "metric": {
       "accepted": "Aceptadas",
@@ -676,7 +675,16 @@
     "fewerModels": "Mostrar solo los principales",
     "moreModels_one": "Mostrar {{count}} modelo más",
     "moreModels_many": "Mostrar {{count}} modelos más",
-    "moreModels_other": "Mostrar {{count}} modelos más"
+    "moreModels_other": "Mostrar {{count}} modelos más",
+    "title": "Evolución",
+    "scope": "Qué cuenta la evolución",
+    "all": "Total",
+    "perTask": "Por tarea",
+    "allNote": "Total de todas las IA iniciadas, incluidas las tareas aún no aceptadas",
+    "allNoteDay": "Total de todas las IA iniciadas. A la izquierda, la media diaria de los últimos 7 días",
+    "runMsNote": "Suma las IA que trabajaron a la vez",
+    "speed": "Velocidad de tokens",
+    "speedNote": "Salida por segundo de ejecución"
   },
   "compare": {
     "role": {

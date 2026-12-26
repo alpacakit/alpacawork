@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
 import { analysisRecordStart, analysisTokenTotal, isAnalysisTallyBy } from "@alpacawork/contract/analysis";
-import { tokenStep } from "@/domain/tokens";
 import { MoreLine } from "@/components/ui/disclosure";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg } from "@/components/ui/tabs";
@@ -17,9 +16,7 @@ import { BarChart, barPeak, ChartGroup, DayAxis, LineLanes, Parts, Row, useScale
 import { EFFORT_NONE, MODEL_COLORS, modelColors, OTHERS_COLOR, type LaunchFilter } from "./series";
 
 type CallsBy = "skill" | "tool" | "mcp";
-type Amount = "tokens" | "runMs" | "launches";
 const NO_FILTER: LaunchFilter = { model: null, effort: null };
-const HOUR = 3_600_000;
 const WASTED_TREND = "var(--wasted-trend)";
 const EFFORT_COLORS = ["bg-step-1", "bg-step-2", "bg-step-3", "bg-step-4", "bg-step-5", "bg-step-6"];
 const OTHER_EFFORT_COLORS = ["bg-series-2", "bg-series-4", "bg-series-5", "bg-series-3"];
@@ -55,10 +52,10 @@ function effortBook(groups: readonly ChoiceGroup[]) {
 }
 
 /**
- * Tokens, launches and run time for the selected span, with the span before and the whole record on the
- * same row, and their whole-record trend by day, week or month. Per-finished values show the tasks finished in each
- * interval as their denominator; the wasted share is the part of tokens spent by stopped tasks and tasks awaiting
- * review or on hold. Launches are stacked by model or effort under a filter that every opened task list keeps; the models
+ * What the tokens of the selected span went to and how many Runs were launched, with the span before and the whole record
+ * on the same row, and by day, week or month: the share of the tokens spent by stopped tasks and tasks awaiting review or
+ * on hold, and the launches, with how many there were per task finished in each interval. How the amounts themselves move
+ * is the trend's (WorkTrend). Launches are stacked by model or effort under a filter that every opened task list keeps; the models
  * that cost most in the span have a colour, and the others are one part whose models a press lists. Skills, tools and MCP have their own section, read only for the selected kind.
  */
 export function UsageHistoryDetails({ project, span, openList }: AnalysisDetailProps) {
@@ -187,77 +184,30 @@ function UsageCharts({ view, tasks, launchView, costliest, modelChoices, effortC
   const launchList = (part: LaunchPart) => part.key === null ? undefined
     : listOf("used", "launches", { group: activeBy, member: part.key, ...(isFiltered ? { filter: appliedFilter } : {}) });
 
-  const kinds: Record<Amount, Kind> = { tokens: "tokens", runMs: "hours", launches: "times" };
-  const amount: Record<Amount, (at: number) => number> = {
-    tokens: at => tokens(points[at]!.counts),
-    runMs: at => points[at]!.counts.runMs,
-    launches: launchBinTotal,
-  };
-  const countUnit = t("unit.countWords") === "no" ? "" : t("unit.times_other", { count: 2 });
-  const unitOf = (kind: Kind, top: number): [number, string, boolean] => {
-    const step = kind === "tokens" ? tokenStep(top) : null;
-    if (kind === "hours") return [HOUR, t("unit.hours"), false];
-    if (step) return [step.at, step.unit, false];
-    return [1, kind === "times" ? countUnit : "", true];
-  };
-  const scaleArgs = (key: Amount) => {
-    const most = barPeak(bins.map((_, at) => amount[key](at)));
-    const [unit, name, wholeOnly] = unitOf(kinds[key], most);
-    return [most, unit, name, wholeOnly] as const;
-  };
-  const scales = {
-    tokens: useScale(...scaleArgs("tokens")),
-    runMs: useScale(...scaleArgs("runMs")),
-    launches: useScale(...scaleArgs("launches")),
-  };
-  const perFinished = (key: Amount) => points.map((_, at) => taskPoints && finishedOn(at) ? amount[key](at) / finishedOn(at) : null);
-  const per: Record<Amount, (number | null)[]> = {
-    tokens: perFinished("tokens"), runMs: perFinished("runMs"), launches: perFinished("launches"),
-  };
-  const scaleOf = { tokens: "tokens", runMs: "hours", launches: "times" } as const;
-  const perLanes = (key: Amount): Lane[] => taskPoints
-    ? [{ scale: scaleOf[key], lines: [{ label: t("details.perFinished"), values: per[key], faint: at => finishedOn(at) < 10 }] }] : [];
+  const scale = useScale(barPeak(launchBinTotals), 1, t("unit.countWords") === "no" ? "" : t("unit.times_other", { count: 2 }), true);
+  const perFinished = points.map((_, at) => finishedOn(at) ? launchBinTotal(at) / finishedOn(at) : null);
+  const perName = t("details.perFinished"), finishedBase = (count: number) => t("details.finishedBase", { count });
+  const isPerFinished = !isFiltered && !!taskPoints;
   const shares = points.map(point => wastedShare(point.counts));
   const shareLine = { name: t("details.wastedShare"), color: WASTED_TREND };
   const shareLane: Lane = { scale: "percent", lines: [{ label: shareLine.name, color: shareLine.color, values: shares }] };
   const currentShare = wastedShare(now);
-  const finishedBase = (at: number) => t("details.finishedBase", { count: finishedOn(at) });
-  const perLine = (key: Amount) => taskPoints ? {
-    name: t("details.perFinished"),
-    base: finishedBase,
-    value: (at: number) => {
-      const value = per[key][at];
-      return value === null || value === undefined ? "—" : format(kinds[key], value);
-    },
-  } : undefined;
-  const tokenPerLine = perLine("tokens");
-  const perNow = (key: Amount) => {
-    if (!finished.finished) return null;
-    return (key === "tokens" ? tokens(now) : key === "runMs" ? now.runMs : now.launches) / finished.finished;
-  };
-  const perBefore = (key: Amount) => {
-    if (!finishedBefore?.finished || !before) return null;
-    return (key === "tokens" ? tokens(before) : key === "runMs" ? before.runMs : before.launches) / finishedBefore.finished;
-  };
-  const perEntry = (key: Amount) => {
-    if (!taskPoints) return undefined;
-    const value = perNow(key), previous = perBefore(key);
-    return {
-      name: t("details.perFinished"),
-      value: lineValue(value === null ? "—" : format(kinds[key], value)),
-      gap: value !== null && previous !== null ? <span className="text-muted">{delta(kinds[key], value, previous)}</span> : null,
-      base: t("details.finishedBase", { count: finished.finished }),
-    };
+  const perOf = (counts: UsageCounts | null, tasks: number | undefined) => counts && tasks ? counts.launches / tasks : null;
+  const perEntry = () => {
+    const value = perOf(now, finished.finished), previous = perOf(before, finishedBefore?.finished);
+    return { name: perName, value: lineValue(value === null ? "—" : format("times", value)),
+      gap: value !== null && previous !== null ? <span className="text-muted">{delta("times", value, previous)}</span> : null,
+      base: finishedBase(finished.finished) };
   };
 
   const tokenParts = [
-    { color: "", name: t("usage.output"), value: "output" as const, read: (counts: UsageCounts) => counts.tokens.output },
-    { color: "", name: t("usage.input"), value: "input" as const, read: (counts: UsageCounts) => counts.tokens.input },
-    { color: "", name: t("usage.cache"), value: "cache" as const, read: (counts: UsageCounts) => counts.tokens.cache },
+    { name: t("usage.output"), value: "output" as const, read: (counts: UsageCounts) => counts.tokens.output },
+    { name: t("usage.input"), value: "input" as const, read: (counts: UsageCounts) => counts.tokens.input },
+    { name: t("usage.cache"), value: "cache" as const, read: (counts: UsageCounts) => counts.tokens.cache },
   ];
   const wasteParts = [
-    { color: "bg-stopped-part", name: t("details.wastedStopped"), value: "wastedStopped" as const, read: (counts: UsageCounts) => counts.wasted.stopped },
-    { color: "bg-stalled-part", name: t("details.wastedStalled"), value: "wastedStalled" as const, read: (counts: UsageCounts) => counts.wasted.stalled },
+    { name: t("details.wastedStopped"), value: "wastedStopped" as const, read: (counts: UsageCounts) => counts.wasted.stopped },
+    { name: t("details.wastedStalled"), value: "wastedStalled" as const, read: (counts: UsageCounts) => counts.wasted.stalled },
   ];
   const allTokenParts = [...tokenParts, ...wasteParts];
   const partOf = (kind: Kind, value: number, set: ListSet, valueKey: ListValue | null,
@@ -267,32 +217,24 @@ function UsageCharts({ view, tasks, launchView, costliest, modelChoices, effortC
   });
   const onBin = (list: ListPlace) => (bin: Bin): DayList => dayList(bin, list);
 
-  const tokenSpanParts = tokenParts.map(({ color, name, value, read }) => {
+  const tokenSpanParts = tokenParts.map(({ name, value, read }) => {
     const amount = read(now);
-    return { color, name, value: <Value small kind="tokens" value={amount} />,
+    return { color: "", name, value: <Value small kind="tokens" value={amount} />,
       onOpen: amount ? () => openList(listOf("used", value)) : undefined };
   });
   const spanShare = { ...shareLine, value: lineValue(currentShare === null ? "—" : share(currentShare)),
     gap: <span className="text-muted">{shareDelta(currentShare, before ? wastedShare(before) : null)}</span> };
-  const spanPerTokens = perEntry("tokens");
 
   const tokenSay: RowSay = {
     name: t("usage.tokens"),
-    total: at => format("tokens", amount.tokens(at)),
+    total: at => format("tokens", tokens(points[at]!.counts)),
     list: onBin(listOf("used", "tokens")),
-    line: [{ ...shareLine, value: at => shares[at] === null ? "—" : share(shares[at]!) },
-      ...(tokenPerLine ? [tokenPerLine] : [])],
-    parts: at => allTokenParts.map(({ color, name, value, read }) => {
+    line: [{ ...shareLine, value: at => shares[at] === null ? "—" : share(shares[at]!) }],
+    parts: at => allTokenParts.map(({ name, value, read }) => {
       const total = read(points[at]!.counts);
-      return { color, name, value: format("tokens", total),
+      return { color: "", name, value: format("tokens", total),
         list: total ? onBin(listOf("used", value)) : undefined };
     }),
-  };
-  const runMsSay: RowSay = {
-    name: t("usage.runMs"),
-    total: at => format("hours", amount.runMs(at)),
-    list: onBin(listOf("used", "runMs")),
-    line: perLine("runMs"),
   };
   const spanParts = (parts: LaunchPart[]) => parts.flatMap(part => {
     const value = inSpan(part), list = launchList(part);
@@ -310,7 +252,8 @@ function UsageCharts({ view, tasks, launchView, costliest, modelChoices, effortC
     name: t("usage.launches"),
     total: at => format("times", launchBinTotal(at)),
     list: bin => dayList(bin, listOf("used", "launches", isFiltered ? { filter: appliedFilter } : undefined)),
-    line: isFiltered ? undefined : perLine("launches"),
+    line: isPerFinished ? { name: perName, base: at => finishedBase(finishedOn(at)),
+      value: at => perFinished[at] === null ? "—" : format("times", perFinished[at]!) } : undefined,
     parts: at => [
       ...binParts(launchParts, at),
       ...(!isFiltered ? [{
@@ -322,7 +265,7 @@ function UsageCharts({ view, tasks, launchView, costliest, modelChoices, effortC
     ],
   };
 
-  const rows = [tokenSay, runMsSay, launchesSay];
+  const rows = [tokenSay, launchesSay];
   const openDay = (entry: DayList) => {
     if ("drill" in entry) return;
     const { from, to, set, value, group = null, member = null, filter } = entry;
@@ -338,28 +281,11 @@ function UsageCharts({ view, tasks, launchView, costliest, modelChoices, effortC
             ever={lifetime ? tokens(lifetime) : null} length={length}
             onOpen={() => openList(listOf("used", "tokens"))} />
           {now.tokensUnknown > 0 && <p className="mt-1 text-xs text-soft">{t("details.tokensUnknown", { count: now.tokensUnknown })}</p>}
-          <Parts items={tokenSpanParts} line={[spanShare, ...(spanPerTokens ? [spanPerTokens] : [])]} />
+          <Parts items={tokenSpanParts} line={spanShare} />
         </>}>
-          <LineLanes row={0} height="h-16" lanes={[shareLane, ...perLanes("tokens")]} />
-          <BarChart row={0} follow height="h-40 narrow:h-22" scale={scales.tokens} tone="working" grow
-            values={at => {
-              const counts = points[at]!.counts;
-              const waste: [string, number, number][] = wasteParts.map(({ color, read }, index) =>
-                [color, read(counts), tokenParts.length + index]);
-              return [...waste, ["", tokens(counts) - wasted(counts)] as [string, number]];
-            }} />
+          <LineLanes row={0} height="h-16" lanes={[shareLane]} />
         </Row>
         <Row row={1} left={<>
-          <UsageValue label={t("usage.runMs")} kind="hours" value={now.runMs} previous={before?.runMs ?? null}
-            ever={lifetime?.runMs} length={length}
-            onOpen={() => openList(listOf("used", "runMs"))} />
-          <Parts line={perEntry("runMs")} />
-        </>}>
-          <LineLanes row={1} height="h-16" lanes={perLanes("runMs")} />
-          <BarChart row={1} follow={!!taskPoints} height="h-20 narrow:h-16" scale={scales.runMs} tone="working" grow
-            values={at => [["", amount.runMs(at)]]} />
-        </Row>
-        <Row row={2} left={<>
           <UsageValue label={t("usage.launches")} kind="times" value={isFiltered ? spanLaunchTotal : now.launches}
             previous={isFiltered ? null : before?.launches ?? null}
             ever={whole ? null : isFiltered ? everLaunchTotal : lifetime?.launches} length={length}
@@ -367,14 +293,14 @@ function UsageCharts({ view, tasks, launchView, costliest, modelChoices, effortC
           <LaunchControls launchBy={launchBy} setLaunchBy={setLaunchBy} filter={filter} setFilter={setFilter}
             modelChoices={modelChoices} effortChoices={effortChoices} />
           <Parts items={[...spanParts(launchParts), ...(!isFiltered ? [newConversationsPart] : [])]}
-            line={!isFiltered ? perEntry("launches") : undefined} />
+            line={isPerFinished ? perEntry() : undefined} />
           {shownOthers.length > 0 && <div className="mt-1 [--hang:0px]">
             <MoreLine open={othersOpen} label={t("work.more", { count: shownOthers.length })} onClick={() => setOthersOpen(!othersOpen)} />
             {othersOpen && <div className="-mt-2"><Parts items={spanParts(shownOthers)} /></div>}
           </div>}
         </>}>
-          <LineLanes row={2} height="h-16" lanes={isFiltered ? [] : perLanes("launches")} />
-          <BarChart row={2} follow={!isFiltered && !!taskPoints} height="h-30 narrow:h-24" scale={scales.launches} grow
+          {isPerFinished && <LineLanes row={1} height="h-16" lanes={[{ scale: "times", lines: [{ label: perName, values: perFinished, faint: at => finishedOn(at) < 10 }] }]} />}
+          <BarChart row={1} follow={isPerFinished} height="h-30 narrow:h-24" scale={scale} grow
             values={at => binParts(launchParts, at).map(({ color, count }, index) => [color, count, index])} />
           <DayAxis />
         </Row>

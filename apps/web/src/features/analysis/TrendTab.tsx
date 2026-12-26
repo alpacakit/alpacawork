@@ -14,12 +14,12 @@ import { LaunchChart } from "./LaunchChart";
 import { showFace } from "./open";
 import { ModelTokens } from "./ModelTokens";
 import { ageColors, amounts, Aside, BarList, BlockTitle, colors, Explained, Figure, LayerTitle, LinkButton, Meanings, MetricTrend, Rate, SectionSkeleton, SubTitle, Uncounted, type ChartSeries } from "./OverviewParts";
-import { PerTaskTrend } from "./PerTaskTrend";
 import { ReadPart, tipOpens, useReadSet, Value } from "./parts";
 import type { ListValue } from "./place";
 import { Lead, Leads, Parts, Row, TOLD_SHARE } from "./rows";
 import { useSettingMarks } from "./setting-marks";
 import { WorkBand } from "./WorkBand";
+import { WorkTrend } from "./WorkTrend";
 
 type Props = AnalysisDetailProps & { core: CoreTasksView; cost: CostTasksView; rework: ReworkTasksView; root: HTMLElement | null };
 
@@ -50,7 +50,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
     <WorkBand work={core.activeWork} />
     {head.firstDay === null ? <p className="mb-5 text-soft">{t("face.empty")}</p> : !value.accepted && <NoRecord span={span}>{t("empty.accepted")}</NoRecord>}
     <LeadFigures core={core} cost={cost} open={open} />
-    <PerTaskTrend project={project} span={span} cost={cost} open={open} root={root} />
+    <WorkTrend {...details} cost={cost} root={root} />
     <LayerTitle name="quality" />
     <MetricTrend name="quality" head={head} daily={daily} open={open} selection={accepted()} kind="tasks" marks={marks}
       series={[
@@ -274,7 +274,7 @@ function WaitingAndActivity({ project, span, openList, root }: AnalysisDetailPro
   }}</ReadPart></div>;
 }
 
-/** How many Runs were launched each day, and their tokens. */
+/** How many Runs were launched each day. */
 function Launches({ project, span, open, openList, root }: AnalysisDetailProps & { root: HTMLElement | null }) {
   const read = useOperations(project, span, root);
   const set = useReadSet("operations", [read.operations]);

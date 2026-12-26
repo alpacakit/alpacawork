@@ -433,6 +433,14 @@ export const analysisTasksCostViewSchema = z.strictObject({
 });
 export type AnalysisTasksCostView = z.infer<typeof analysisTasksCostViewSchema>;
 
+/**
+ * What every Run started on some days came to. `cost`: at public prices, the Runs without one left out; null when none has one. `outputMs`: the run
+ * time of the Runs whose tokens are recorded, which wrote `output`; `runMs` also has the time of the others, those still running included.
+ */
+const usageDays = z.strictObject({
+  from: analysisDaySchema, to: analysisDaySchema, /** Whether the record holds the whole of the days. */ complete: z.boolean(),
+  cost: dollars.nullable(), runMs: measurement, tokens: count, output: count, outputMs: measurement,
+});
 const costPart = z.strictObject({ roles: roleCosts, total: dollars });
 /** Every Run started in the period, whatever became of its task; `unpriced` counts those with no price, `unrecorded` those of a minute or more with no usage. */
 export const analysisUsageCostViewSchema = z.strictObject({
@@ -448,6 +456,8 @@ export const analysisUsageCostViewSchema = z.strictObject({
    */
   tokens: z.strictObject({ total: count,
     models: z.array(z.strictObject({ model: z.string(), total: count, tasks: count, daily: z.array(count) })) }),
+  /** The same Runs over time. `day`: each day of the period. `week`: whole weeks back from the last day; `month`: calendar months; at least two of each. */
+  totals: z.strictObject({ day: z.array(usageDays), week: z.array(usageDays), month: z.array(usageDays) }),
 });
 export type AnalysisUsageCostView = z.infer<typeof analysisUsageCostViewSchema>;
 

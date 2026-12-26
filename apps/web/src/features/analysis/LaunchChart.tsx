@@ -9,9 +9,9 @@ import { Aside, colors, Figure, Meanings, MetricTrend, Rate, type ChartSeries } 
 import { FAILURE_CAUSES, type ListValue } from "./place";
 
 const used = (value: ListValue) => ({ set: "used", value, group: null, member: null }) as const;
-type LaunchMeasure = "launches" | "tokens" | "failed";
+type LaunchMeasure = "launches" | "failed";
 
-/** What was launched each day: how many Runs, their tokens, what failed, and what was spent on work that was not accepted. */
+/** What was launched each day: how many Runs, what failed, and what was spent on work that was not accepted. */
 export function LaunchChart({ operations, open, openList }: Pick<AnalysisDetailProps, "open" | "openList"> & { operations: UsageOperationsView }) {
   const { t } = useTranslation("analysis");
   const [measure, setMeasure] = useKept<LaunchMeasure>("launchMeasure", "launches");
@@ -23,13 +23,12 @@ export function LaunchChart({ operations, open, openList }: Pick<AnalysisDetailP
     launches: ANALYSIS_LAUNCH_STATES.map((facet, at) => ({ name: metric(facet), color: [colors.total, colors.unknown, colors.part1][at]!,
       total: usage[facet], values: daily.map(point => point.usage[facet]), selection: select(facet) })),
     failed: [{ name: metric("failed"), color: colors.change, total: failures.failed, values: daily.map(point => point.failures.failed), selection: failed }],
-    tokens: [{ name: metric("tokens"), color: colors.total, total: usage.tokens, values: daily.map(point => point.usage.tokens), selection: select() }],
   };
-  return <MetricTrend name="launches" head={head} daily={daily} series={launchSeries[measure]} kind={measure === "tokens" ? "tokens" : "times"}
+  return <MetricTrend name="launches" head={head} daily={daily} series={launchSeries[measure]} kind="times"
     selection={measure === "failed" ? failed : select()} open={open}
     info={<Meanings of={["wastedStopped", ...measure === "failed" ? ["measured"] : []].map(key => ({ key, name: metric(key) }))} />}
     headline={<Seg label={t("overview.row.launches")} value={measure} onChange={setMeasure}
-      items={(["launches", "tokens", "failed"] as const).map(key => [key, metric(key)])} />}>
+      items={(["launches", "failed"] as const).map(key => [key, metric(key)])} />}>
     <Figure label={metric("failureRate")} value={<Rate part={failures.failed} whole={usage.launches} kind="times" />}
       open={measure !== "failed" && failures.failed ? () => open(failed) : undefined} />
     {measure === "failed" && <>

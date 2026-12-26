@@ -102,7 +102,7 @@ const tasksFullPayload = (period: string) => ({
   unfinished: { tasks: 0, time: { review: 0, answer: 0 }, waits: { away: 0, otherTasks: 0, thisTask: 0 } },
 });
 const usageCostPayload = (period: string) => ({ head: headOf(period), total: 0, unpriced: 0, unrecorded: 0, models: [], weeks: [],
-  tokens: { total: 0, models: [] } });
+  tokens: { total: 0, models: [] }, totals: { day: [], week: [], month: [] } });
 const unitListPayload = (period: string) => ({ head: headOf(period), total: 0, rows: [], cursor: null });
 
 type Ask = { url: URL; view: string | null; path: string };

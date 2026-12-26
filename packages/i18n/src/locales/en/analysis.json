@@ -248,8 +248,7 @@
       "cost": "Cost",
       "time": "Time",
       "questions": "Questions",
-      "usage": "Usage",
-      "perTask": "Trend per task"
+      "usage": "Usage"
     },
     "metric": {
       "accepted": "Accepted",
@@ -654,7 +653,16 @@
     "perTaskAverage": "Avg. per task",
     "fewerModels": "Show top models only",
     "moreModels_one": "Show {{count}} more model",
-    "moreModels_other": "Show {{count}} more models"
+    "moreModels_other": "Show {{count}} more models",
+    "title": "Trend",
+    "scope": "What the trend counts",
+    "all": "All work",
+    "perTask": "Per task",
+    "allNote": "Total of every AI started, including tasks not accepted yet",
+    "allNoteDay": "Total of every AI started. On the left, the daily average of the last 7 days",
+    "runMsNote": "Adds up AIs that ran at the same time",
+    "speed": "Token speed",
+    "speedNote": "Output per second of run time"
   },
   "compare": {
     "role": {

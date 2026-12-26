@@ -237,8 +237,7 @@
       "cost": "金额",
       "time": "时间",
       "questions": "提问",
-      "usage": "使用情况",
-      "perTask": "单任务趋势"
+      "usage": "使用情况"
     },
     "metric": {
       "accepted": "已验收",
@@ -632,7 +631,16 @@
     "gapFrom": "增减为与{{before}}的差",
     "perTaskAverage": "单任务平均",
     "fewerModels": "只显示前几名",
-    "moreModels_other": "再显示 {{count}} 个模型"
+    "moreModels_other": "再显示 {{count}} 个模型",
+    "title": "趋势",
+    "scope": "趋势的统计对象",
+    "all": "全部合计",
+    "perTask": "单个任务",
+    "allNote": "已启动的全部 AI 的合计，含尚未验收的任务",
+    "allNoteDay": "已启动的全部 AI 的合计。左侧为最近7天的日均值",
+    "runMsNote": "同时运行的时间也累加",
+    "speed": "令牌速度",
+    "speedNote": "每秒运行时间的输出"
   },
   "compare": {
     "role": {
