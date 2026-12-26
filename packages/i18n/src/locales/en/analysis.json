@@ -219,7 +219,7 @@
       "revisions": "Deliverables of accepted tasks, as they stood when first accepted. Those without version records are left out.",
       "turns": "One instruction from you, up to the AI’s reply, is one turn. A launch shared by several turns is counted once, on the day it started.",
       "activity": "Tasks accepted or stopped on each day. All recorded days are shown, whatever period is chosen.",
-      "cost": "Converted at public prices. Reviews can be told apart from December 4; before that they count as members.",
+      "cost": "Tokens at each model's price (yours from the settings, otherwise the public one). Reviews can be told apart from December 4; before that they count under “Members (other work)”.",
       "modelCost": "Every AI started in the period. It includes tasks not accepted yet.",
       "rules": "Launches since the current rule took effect, on the model it names. Open a row to also see the models a request named.",
       "models": "Each task counts for the model that produced the most output, reviews aside.",
@@ -399,7 +399,7 @@
       "sendBacks": "Send-backs",
       "tokens": "Tokens per task",
       "checkBy": "Where the NGs come from",
-      "modelSpend": "Cost breakdown by model"
+      "modelSpend": "Breakdown by model"
     },
     "runState": {
       "cancelled": "Cancelled",
@@ -442,9 +442,9 @@
       "withoutQuestionsOneSubmission": "No question of any kind, and the first report was accepted.",
       "rolling7": "The average of the 7 days up to that day.",
       "costMedian": "The middle value when tasks are put in order of cost, so one costly task hardly moves it.",
-      "owner": "The AI responsible for the task.",
-      "worker": "AIs the owner asked for work.",
-      "reviewer": "AIs that checked the result.",
+      "owner": "The AI responsible for the task, its own checks of the result included.",
+      "worker": "AIs the owner asked for work. A review answered only in writing, with no verdict on the checklist, counts here too.",
+      "reviewer": "Member AIs that gave OK or NG on a review item of the checklist, also when they are the same model as the one that made the work.",
       "aiMsAverage": "The average time AIs were running for one accepted task.",
       "aiMsTotal": "The time AIs were running.",
       "thisTaskWaitMs": "The time your review or answer was awaited. Time you were away (no action for 30 minutes or more) or on other tasks is left out.",
@@ -456,7 +456,7 @@
       "measured": "Launches that left a record of the tokens they used.",
       "wastedStopped": "Used by launches of tasks that are stopped now.",
       "relative": "The cost against work of the same size (by its number of checks), whose median is 1×. Below 1× is cheaper than usual. Work up to December 3 is left out: its size was not recorded.",
-      "costOne": "The median per task, covering every AI on it.",
+      "costOne": "What one task accepted in the period cost from request to acceptance: the tokens of every AI on it, child tasks included, at each model's price (yours from the settings, otherwise the public one). The median is shown.",
       "costRun": "The median of one launch of that AI.",
       "tags": "Compared with the baseline model; open a row to change it. No label means no clear difference, which is not the same as equal. Not compared under 10 tasks.",
       "adopted": "How often the AI that asked used the reply without a fix or a redo. Not shown for reviews, since receiving one does not show that it was right.",
@@ -473,7 +473,11 @@
       "perFinished": "Tokens, run time or launches of the interval divided by the tasks accepted or stopped in it. Pale under 10 tasks.",
       "wastedShare": "The share of tokens used on tasks that are stopped, waiting for review or on hold now.",
       "fix": "The result was kept and part of it corrected.",
-      "redo": "The work was done again and the result replaced."
+      "redo": "The work was done again and the result replaced.",
+      "costOneItem": "What one task with the chosen check cost up to that check's last verdict: the tokens of every AI that worked on it until then, child tasks left out, at each model's price (yours from the settings, otherwise the public one). The median is shown.",
+      "spentTokens": "The faint number under each cost: input, cache and output together, leaving out what has no known price.",
+      "medianTokens": "The faint number under each cost: the median of one task's input, cache and output together, leaving out what has no known price.",
+      "costTags": "Costs compared between tasks of the same work size (number of checks). Because differences in size are left out, this may not match the gap between the two costs per task."
     }
   },
   "period": {
@@ -635,7 +639,7 @@
   },
   "trend": {
     "sendBackCost": "Added by send-backs (per task)",
-    "costNote": "At public prices",
+    "costNote": "At model prices",
     "shownWeeks": "Bars: the last {{count}} weeks",
     "tokensPerTask": "Tokens (avg. per task)",
     "compareModels": "Compare in the Models tab",
@@ -646,14 +650,14 @@
   "compare": {
     "role": {
       "owner": "Owner",
-      "worker": "Member",
-      "reviewer": "Reviewer"
+      "worker": "Other work",
+      "reviewer": "Reviews"
     },
     "total": "Total",
     "any": "All",
     "search": "Search",
     "noChoice": "Nothing found",
-    "sinceRule": "Since the rule change of {{at}}",
+    "sinceRule": "After the model rules changed on {{at}}",
     "dotSize": "Dot size: tasks",
     "times": "×",
     "quality": "Quality",
@@ -663,6 +667,7 @@
     "base": "Baseline",
     "setBase": "Use as baseline",
     "tags": "Labels",
+    "costTags": "“higher” and “lower”",
     "own": "Share of the total cost used by this model: {{share}}",
     "makers": "Maker model",
     "reviewers": "Reviewer model",
@@ -674,8 +679,8 @@
     "costlyTasks": "Costliest tasks",
     "of_one": "{{count}} task",
     "of_other": "{{count}} tasks",
-    "afterRules_one": "Since the rule change ({{at}}): {{count}} task, {{share}}, {{cost}}",
-    "afterRules_other": "Since the rule change ({{at}}): {{count}} tasks, {{share}}, {{cost}}",
+    "afterRules_one": "After the model rules changed ({{at}}): {{count}} task, {{share}}, {{cost}}",
+    "afterRules_other": "After the model rules changed ({{at}}): {{count}} tasks, {{share}}, {{cost}}",
     "few_one": "{{count}} model with fewer than 10 tasks",
     "few_other": "{{count}} models with fewer than 10 tasks",
     "filter": {
@@ -717,8 +722,15 @@
     "unclear": "No clear difference",
     "baseNote_one": "{{count}} task compared · baseline: {{model}}",
     "baseNote_other": "{{count}} tasks compared · baseline: {{model}}",
-    "checkOnly": "While a check is chosen, the results of the model rules and the cost breakdown by model are not shown.",
-    "openRow": "Open its row in the table"
+    "checkOnly": "While a check is chosen, the results of the model rules and the breakdown by model are not shown.",
+    "openRow": "Open its row in the table",
+    "members": "Members",
+    "roleWhole": {
+      "owner": "Owner",
+      "worker": "Members (other work)",
+      "reviewer": "Members (reviews)"
+    },
+    "tokens": "{{tokens}} tokens"
   },
   "rules": {
     "work": "Kind of work",
@@ -784,7 +796,7 @@
       "check": "Check",
       "automation": "Automation",
       "skill": "Skill",
-      "model-rule": "Model rule"
+      "model-rule": "Model rules"
     },
     "edits_one": "{{count}} edit compared",
     "edits_other": "{{count}} edits compared together",

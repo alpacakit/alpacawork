@@ -105,7 +105,7 @@ const tasksFullPayload = (period: string) => ({
   ever: null, breakdown: null, activeWork: [],
   unfinished: { tasks: 0, time: { review: 0, answer: 0 }, waits: { away: 0, otherTasks: 0, thisTask: 0 } },
 });
-const usageCostPayload = (period: string) => ({ head: headOf(period), total: 0, unpriced: 0, unrecorded: 0, models: [], weeks: [] });
+const usageCostPayload = (period: string) => ({ head: headOf(period), total: { cost: 0, tokens: 0 }, unpriced: 0, unrecorded: 0, models: [], weeks: [] });
 const unitListPayload = (period: string) => ({ head: headOf(period), total: 0, rows: [], cursor: null });
 
 type Ask = { url: URL; view: string | null; path: string };
@@ -617,7 +617,7 @@ test("a new choice is drawn once, when the last read of it is in, a read within 
 test("while a new choice of a tab is read, the skill used most is read beside its detail, and the checks stay marked as sorted", async () => {
   const asked: string[] = [], waiting: (() => void)[] = [];
   let hold = false;
-  const side = { count: 12, good: 9, cost: 1, priced: 12, relativeCost: 1, sized: 12, aiMs: 1000 };
+  const side = { count: 12, good: 9, cost: 1, priced: 12, tokens: 1, relativeCost: 1, sized: 12, aiMs: 1000 };
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const { pathname, searchParams: ask } = new URL(String(input), "http://fixture"), period = ask.get("period")!, by = ask.get("by");
     if (hold) { asked.push(`${by} ${ask.get("key") ?? ask.get("order") ?? ""}`.trim()); await new Promise<void>(resolve => { waiting.push(resolve); }); }

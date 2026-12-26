@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { AnalysisCompareRow } from "@alpacawork/contract/analysis-compare";
 import { ChangesOf } from "./ChangeParts";
 import { isNarrowed, FilterBar, NoRecord } from "./CompareFilters";
-import { CompareTable, CostGaps, CostTag, FEW, ModelKey, pagesOf, QualityTag, Section, usd, type Column } from "./CompareParts";
+import { CompareTable, CostGaps, CostTag, FEW, ModelKey, pagesOf, QualityTag, Section, Spent, type Column } from "./CompareParts";
 import type { CompareSide, CompareView } from "./contract";
 import { useCompare } from "./data";
 import type { TabProps } from "./DetailFigures";
@@ -13,15 +13,15 @@ import { ReadPart, Value } from "./parts";
 /** Whether a skill helps: the work it was read for beside the work it was not, and what changed in it. */
 export function SkillTab({ project, span, filters }: TabProps) {
   const { t } = useTranslation("analysis");
-  const { size, since, folder, model, check } = filters;
-  const same = { by: "skill" as const, size, since, folder, model, check };
+  const { size, folder, model, check } = filters;
+  const same = { by: "skill" as const, size, folder, model, check };
   // With none chosen, the skill used most is shown.
   const first = useCompare(project, span, filters.skill ? null : { ...same, limit: "1" });
   const used = pagesOf(first.data ?? { pages: [] }, "skill")[0]?.rows[0]?.key;
   // Until that is known for these conditions, the detail of the one before is read beside it: mostly it is the same one.
   const skill = filters.skill ?? used;
   const read = useCompare(project, span, skill ? { ...same, key: skill } : null);
-  const names = ["size", "since", "folder", "model", "check"] as const, filtered = isNarrowed(names, filters);
+  const names = ["size", "folder", "model", "check"] as const, filtered = isNarrowed(names, filters);
   // With no skill on record and nothing held still, there is nothing to choose either.
   const none = !skill && !filtered && first.data && !first.isPlaceholderData;
   return <>
@@ -49,7 +49,8 @@ function SkillUse({ row, models, counted, byItem, oneModel }: {
     { key: "unused", label: t("skills.unused"), cell: pair => <Rate part={pair.unused.good} whole={pair.unused.count} />, sort: pair => goodShare(pair.unused) },
   ];
   return <>
-    <Section name="skillUse" info={<><Meanings of={[{ key: "used", name: t("skills.used") }, { key: byItem ? "firstOk" : "withoutCorrection", name: good }, { key: "costOne", name: t("compare.costOne") }]} /><CostGaps {...counted} /></>} note={counted.skillsUnknown > 0 ? t("skills.unknown", { count: counted.skillsUnknown }) : undefined}>
+    <Section name="skillUse" info={<><Meanings of={[{ key: "used", name: t("skills.used") }, { key: byItem ? "firstOk" : "withoutCorrection", name: good }, { key: byItem ? "costOneItem" : "costOne", name: t("compare.costOne") },
+      { key: "medianTokens", name: t("overview.metric.tokens") }, { key: "costTags", name: t("compare.costTags") }]} /><CostGaps {...counted} /></>} note={counted.skillsUnknown > 0 ? t("skills.unknown", { count: counted.skillsUnknown }) : undefined}>
       <p className="mb-3 flex flex-wrap gap-x-4 gap-y-2 text-sm">
         <span className="flex items-center gap-2">{good}<QualityTag value={row.quality} /></span>
         <span className="flex items-center gap-2">{t("compare.costOne")}<CostTag value={row.costDifference} /></span></p>
@@ -60,7 +61,7 @@ function SkillUse({ row, models, counted, byItem, oneModel }: {
             <div className="text-base text-muted">{t(`skills.${name}`)}</div>
             <Value kind="percent" value={goodShare(side)} big />
             <p className="mb-2 text-xs text-soft">{side.count ? partOf(side.good, side.count) : format("tasks", 0)}</p>
-            <Figure label={t("compare.costOne")} value={usd(side.cost)} />
+            <Figure label={t("compare.costOne")} value={<Spent cost={side.cost} tokens={side.tokens} />} />
             <Figure label={t("time.ai")} value={side.aiMs === null ? <Uncounted /> : duration(side.aiMs)} />
           </div>;
         })}

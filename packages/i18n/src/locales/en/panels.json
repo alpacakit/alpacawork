@@ -1,8 +1,8 @@
 {
   "agentModels": {
     "removeNote": "This AI will be unavailable after you save.",
-    "removeRules_one": "This AI will be skipped in {{count}} row in Models by work.",
-    "removeRules_other": "This AI will be skipped in {{count}} rows in Models by work.",
+    "removeRules_one": "This AI will be skipped in {{count}} row in Model rules.",
+    "removeRules_other": "This AI will be skipped in {{count}} rows in Model rules.",
     "initial": "Initial",
     "initialOption": "Initial {{option}}",
     "singleChoice": "Only one value is available.",
@@ -27,13 +27,13 @@
     "bundled": "Built-in list",
     "duplicateTitle": "Duplicate {{name}} to edit?",
     "duplicateNote": "The duplicate’s list of models, effort, and other options will no longer update automatically. {{name}} will stay as it is and continue to update automatically.",
-    "duplicateRules_one": "{{count}} row in Models by work uses {{name}} and will keep using it.",
-    "duplicateRules_other": "{{count}} rows in Models by work use {{name}} and will keep using it.",
+    "duplicateRules_one": "{{count}} row in Model rules uses {{name}} and will keep using it.",
+    "duplicateRules_other": "{{count}} rows in Model rules use {{name}} and will keep using it.",
     "nameRequired": "Enter a name.",
     "duplicateName": "Name of the duplicate",
     "duplicate": "Duplicate and edit",
     "custom": "Custom",
-    "rulesUnavailable": "Could not check usage in Models by work."
+    "rulesUnavailable": "Could not check usage in Model rules."
   },
   "agentSettings": {
     "adapter": "Adapter",
@@ -1044,7 +1044,7 @@
     "default": "Default",
     "defaultHint": "Used when work has no order of its own, or none of its candidates are available.",
     "coordinatorHint": "Takes requests from the input box, discusses progress, and assigns tasks.",
-    "works": "Models by work",
+    "works": "Model rules",
     "name": "Row name",
     "editOrder": "Edit “{{name}}”",
     "add": "Add row",
@@ -1198,6 +1198,7 @@
     "olderVersions_one": "Show {{count}} older version",
     "olderVersions_other": "Show {{count}} older versions",
     "lead": "Defaults for all projects. Each project can change them under its settings › Models.",
-    "projectLead": "Only the items you change apply to this project and its subprojects. Changes on this tab are saved separately from the other tabs."
+    "projectLead": "Only the items you change apply to this project and its subprojects. Changes on this tab are saved separately from the other tabs.",
+    "worksHint": "Choose the models each kind of work uses."
   }
 }

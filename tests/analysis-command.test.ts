@@ -1246,7 +1246,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
         // The synthetic workspace has no price list: a cost it cannot tell is counted, not shown as nothing spent.
         assert.deepEqual([cost.accepted, cost.unpriced, cost.median], [core.accepted, core.accepted, null]);
         const spent = analysisUsageCostViewSchema.parse(await read('usage', { ...base, view: 'cost' }));
-        assert.equal(spent.total, spent.models.reduce((sum, model) => sum + model.total, 0));
+        assert.equal(spent.total.cost, spent.models.reduce((sum, model) => sum + model.total.cost, 0));
         // Work no Run made has no model to stand under in the comparison.
         const unmade = analysisUsageDimensionsViewSchema.parse(await read('usage', { ...base, view: 'dimensions', by: 'model' })).rows
           .find(row => row.status === 'noRun')?.withoutCorrection ?? 0;
