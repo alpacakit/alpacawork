@@ -415,7 +415,8 @@ export function ModelSettings({ project, actions, focus, request }: {
     if (focus) visit(modelOrderKey(null, null, null, focus === 'coordinator'), 'heading');
   }, [focus, request]);
   useEffect(() => {
-    if (!jump || !editor || !shown) return;
+    // The save row takes from the height the place is centred in, so it stands first.
+    if (!jump || !editor || !shown || !actions) return;
     const block = Array.from(top.current?.querySelectorAll<HTMLElement>('[data-rule]') ?? []).find(
       (el) => el.dataset.rule === modelRuleId(jump.key),
     );
@@ -446,7 +447,7 @@ export function ModelSettings({ project, actions, focus, request }: {
     if (more && (jump.field === 'expiryError' || jump.field === 'reviewerError')) { more.click(); afterPaint(reach); }
     else reach();
     go(undefined);
-  }, [jump, editor, shown]);
+  }, [jump, editor, shown, actions]);
   useEffect(() => {
     if (!removalFocus) return;
     const button = [...top.current?.querySelectorAll<HTMLButtonElement>('[data-model-undo], [data-model-order]') ?? []]
