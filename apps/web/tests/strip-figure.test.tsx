@@ -24,6 +24,7 @@ test("the strip says what needs the reader, and only without any how far a card 
 test("a work time is short enough for the strip", () => {
   const minute = 60_000;
   expect([0, 59 * minute, 60 * minute, 119 * minute, 11.9 * 60 * minute].map((ms) => shortWorkTime(ms, "en"))).toEqual(["1m", "59m", "1h", "1.9h", "11h"]);
+  expect(["zh-CN", "pt-BR"].map((locale) => shortWorkTime(1234 * 60 * minute, locale))).toEqual(["1234h", "1234h"]);
 });
 
 test("as the window narrows a pinned Overview goes back to its strip first, then the desk to one column", () => {

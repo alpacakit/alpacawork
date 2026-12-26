@@ -42,10 +42,9 @@ export function unreadFigure(unread: number, more = false): Figure | undefined {
   return { value: n, tone: "unread", says: [{ of: "unread", n }] };
 }
 
-/** A work time in one unit, short enough for the strip: minutes up to an hour, then hours. */
+/** A work time in one unit, short enough for the strip in every language: minutes up to an hour, then hours. Its button's name says it in words. */
 export function shortWorkTime(ms: number, locale: string): string {
   const minutes = Math.max(1, Math.floor(ms / 60_000)), hours = minutes / 60;
-  const say = (n: number, unit: "minute" | "hour") =>
-    new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "narrow", maximumFractionDigits: hours < 10 ? 1 : 0, roundingMode: "floor" } as Intl.NumberFormatOptions).format(n);
-  return minutes < 60 ? say(minutes, "minute") : say(hours, "hour");
+  const format = new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: hours < 10 ? 1 : 0, roundingMode: "floor" } as Intl.NumberFormatOptions);
+  return minutes < 60 ? `${format.format(minutes)}m` : `${format.format(hours)}h`;
 }
