@@ -137,15 +137,13 @@ export const startsOnTasks = (when: ListedAutomation["latest"]["when"]) => when.
 export const startsOnTasksOf = (automation: Pick<ListedAutomation, "project" | "live" | "latest">, project: string | null) =>
   startsOnTasks((automation.live ?? automation.latest).when) && (automation.project === null || automation.project === project);
 
-/**
- * The mark beside an automation's name, when it is not simply on: never turned on (a draft), off, or on with a new
- * version waiting to be turned on.
- */
+/** The marks beside an automation's name, when it is not simply on: never turned on (a draft) or off, and a new version waiting to be turned on. */
 export type NameMark = "draft" | "off" | "awaiting";
-export function nameMark(automation: Pick<Automation, "enabled" | "everEnabled" | "awaitingEnable"> & Partial<Pick<Automation, "disabledReason">>): NameMark | null {
-  if (automation.awaitingEnable) return "awaiting";
-  if (automation.enabled) return null;
-  return automation.everEnabled || automation.disabledReason ? "off" : "draft";
+export function nameMarks(automation: Pick<Automation, "enabled" | "everEnabled" | "awaitingEnable"> & Partial<Pick<Automation, "disabledReason">>): NameMark[] {
+  const marks: NameMark[] = [];
+  if (!automation.enabled) marks.push(automation.everEnabled || automation.disabledReason ? "off" : "draft");
+  if (automation.awaitingEnable) marks.push("awaiting");
+  return marks;
 }
 
 /** Which day a time falls on, from `now`, in the screen's own time zone: today, tomorrow, or another date. */

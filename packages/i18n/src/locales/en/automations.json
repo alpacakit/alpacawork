@@ -16,7 +16,9 @@
     "madeTasks_one": "Created tasks ({{count}})",
     "madeTasks_other": "Created tasks ({{count}})",
     "ai": "AI",
-    "stats": "Runs so far"
+    "stats": "Runs so far",
+    "readOn": "Read more",
+    "specsNote": "The values the program takes and gives back."
   },
   "actions": {
     "disable": "Turn off"
@@ -57,7 +59,7 @@
     "checkAi": "Check AI settings or switch to another AI.",
     "checkDelivery": "Check whether the destination received it before trying again.",
     "checkDestination": "Check the destination settings and whether it is responding before trying again.",
-    "checkProgram": "Check the failed step in History and ask the coordinator to fix it if needed.",
+    "checkProgram": "Check what failed and ask the coordinator to fix it if needed.",
     "checkTimeout": "Ask the coordinator to shorten the work or raise the time limit.",
     "coordinator": "Coordinator",
     "coordinatorNote": "Reads the coordinator's memo and messages, and creates and requests tasks as the coordinator (choosing from enabled AI agents).",
@@ -73,7 +75,9 @@
     "switchVersion": "Use new version",
     "tried": "Trial result",
     "turnOn": "Turn on",
-    "updateProgram": "Ask the coordinator to update it, then turn on the new version."
+    "updateProgram": "Ask the coordinator to update it, then turn on the new version.",
+    "checkVersion": "Review and switch",
+    "writeReason": "Add a reason"
   },
   "cancel": "Cancel",
   "calendar": {
@@ -109,7 +113,8 @@
     "switch": "Switch",
     "switchTitle": "Switch to version {{number}}?",
     "switchTo": "Switch to this version",
-    "next": "Runs when turned on"
+    "next": "Runs when turned on",
+    "versionStatus": "{{version}} ({{status}})"
   },
   "colon": ": ",
   "delete": "Delete",
@@ -211,7 +216,6 @@
       "timezone": "Time zone",
       "until": "Active until"
     },
-    "noWaitForPrevious": "Continue without waiting",
     "perDay_one": "Up to {{count}} a day",
     "perDay_other": "Up to {{count}} a day",
     "tasksPerRun_one": "Up to {{count}} per run",
@@ -312,7 +316,7 @@
     "trialTip": "Created by a trial run of automation {{id}} \"{{name}}\""
   },
   "pane": {
-    "about": "Overview",
+    "about": "Details",
     "code": "Code",
     "log": "History",
     "changes": "Changes"
@@ -329,7 +333,7 @@
     "detailFailed": "Could not load details for this run",
     "didFor": "Actions",
     "didNothing": "None",
-    "empty": "No runs yet",
+    "empty": "Not run yet",
     "error": "Error",
     "failed": "Could not load the automation's runs",
     "folded_one": " ({{count}} time)",
@@ -418,7 +422,10 @@
     "dayStopped_other": "{{count}} stopped",
     "filterCount_one": "{{label}} {{count}}",
     "filterCount_other": "{{label}} {{count}}",
-    "details": "Run details"
+    "details": "Run details",
+    "oldGone": "Old records are removed over time. Total runs still counts them.",
+    "latestOnly_one": "Only the latest {{count}} records can be shown.",
+    "latestOnly_other": "Only the latest {{count}} records can be shown."
   },
   "schedule": {
     "betweenHours_one": "Every hour from {{from}} to {{to}}",
@@ -557,7 +564,6 @@
     "intent": "Planned actions",
     "missing": "A destination is missing.",
     "newVersion": "You are trying the new version. The current version stays active until you switch.",
-    "noCondition": "No condition (runs on this event)",
     "noEvent": "No matching events in the past 7 days.",
     "nothing": "No planned actions",
     "open": "Try",
@@ -688,13 +694,13 @@
       "report": "Had a report or a task note in the last 7 days"
     },
     "result": {
-      "ran": "Executed",
+      "ran": "Not skipped",
       "failed": "Failed",
       "all": "All",
       "tasks": "Created tasks"
     },
     "resultHint": {
-      "ran": "Excludes skipped runs",
+      "ran": "Completed, failed, stopped or running",
       "all": "Includes skipped runs"
     },
     "count_one": "{{count}} automation",
@@ -708,11 +714,13 @@
     "placeholder": "Search"
   },
   "stats": {
-    "calls": "Calls",
+    "calls": "Total runs",
     "duration": "Total time",
     "tokens": "Total tokens",
     "underSecond": "<1s",
-    "none": "Not run yet"
+    "none": "Not run yet",
+    "lastRun": "Last run",
+    "weekFailed": "Failed in 7 days"
   },
   "runTab": {
     "inTask": "Run on {{task}}",
@@ -721,11 +729,11 @@
     "otherRuns_one": "Run of this automation on {{task}} ({{count}})",
     "otherRuns_other": "Runs of this automation on {{task}} ({{count}})",
     "tune": "Adjust {{id}}",
-    "summary": "Overview",
+    "summary": "Details",
     "noRun": "This automation has not run on {{task}} yet.",
-    "stepEvent": "1. Event",
-    "stepCondition": "2. Condition",
-    "stepRun": "3. Run"
+    "stepEvent": "Event",
+    "stepCondition": "Condition",
+    "stepRun": "Run"
   },
   "help": {
     "label": "Automation help"
@@ -755,14 +763,15 @@
   "results": {
     "choice": {
       "label": "How results reach you",
-      "button": "Results: {{choice}}",
-      "urgent": "Notify urgent only",
+      "button": "Results:",
+      "urgent": "Urgent only",
       "urgentHint": "Urgent results are sent to your phone; the rest wait in the Automations tab",
       "list": "Don't notify",
       "listHint": "Urgent results wait in the Automations tab too",
-      "history": "Keep off the list",
+      "history": "Off the list",
       "historyHint": "Results stay in the run history only",
-      "always": "Failures and tasks awaiting your review notify you whichever you choose"
+      "always": "Failures and tasks awaiting your review notify you whichever you choose",
+      "saved": "Results: {{choice}}. Saved."
     },
     "unread_one": "{{count}} unread",
     "unread_other": "{{count}} unread",
@@ -775,7 +784,7 @@
     "body": "Automations cannot call AI until {{time}}. Automations that do not use AI, and AI working on tasks, keep running."
   },
   "changes": {
-    "made": "Changes made",
+    "made": "Changes by its tasks",
     "settings": "Settings changes",
     "run": "Changes from run #{{number}}",
     "allRuns": "Show all runs",
@@ -789,7 +798,9 @@
     "empty": "No automations are related to this task or the tasks below it",
     "back": "All automations",
     "latestRuns": "Latest runs",
-    "noRuns": "No runs on this task"
+    "noRuns": "Not run on this task yet",
+    "moreFailed": "{{n}} more, {{failed}} failed"
   },
-  "openScreen": "Open the automations screen"
+  "openScreen": "Open the automations screen",
+  "openInScreen": "Open this automation on the full screen"
 }

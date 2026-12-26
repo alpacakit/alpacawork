@@ -177,7 +177,7 @@ test("RowStatus TokenLines displays total row matching sum, orders output before
   expect(tip2.textContent).not.toContain("ほか 2回");
 });
 
-test("StatsCard clarifies self scope on desktop, phone, and finished parents, and resyncs when History marks change", async () => {
+test("StatsCard says its figures are the task's own on desktop and phone, and resyncs when History marks change", async () => {
   await i18n.changeLanguage("ja");
   let currentStats: TaskRunStats = {
     ms: 10 * minute,
@@ -236,7 +236,7 @@ test("StatsCard clarifies self scope on desktop, phone, and finished parents, an
   expect(cards[0]?.textContent).toContain("記録なし");
   expect(cards[1]?.textContent).toContain("記録なし");
   expect(cards[1]?.textContent).toContain("このタスクのみ: 実行3回（実行中 1）");
-  expect(cards[2]?.textContent).not.toContain("このタスクのみ");
+  expect(cards[2]?.textContent).toContain("このタスクのみ");
 
   // When a run finishes and History's figures mark advances, StatsCard refetches via useKeptUp.
   const readsBefore = statsReads;

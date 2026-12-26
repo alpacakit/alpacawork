@@ -18,7 +18,9 @@
     "madeTasks_one": "Tareas creadas ({{count}})",
     "madeTasks_other": "Tareas creadas ({{count}})",
     "ai": "IA",
-    "stats": "Ejecuciones hasta ahora"
+    "stats": "Ejecuciones hasta ahora",
+    "readOn": "Leer más",
+    "specsNote": "Los valores que el programa recibe y devuelve."
   },
   "actions": {
     "disable": "Desactivar"
@@ -59,7 +61,7 @@
     "checkAi": "Revisa la configuración de IA o cambia a otra IA.",
     "checkDelivery": "Comprueba si llegó al destino antes de volver a intentarlo.",
     "checkDestination": "Comprueba la configuración del destino y si está respondiendo antes de volver a intentarlo.",
-    "checkProgram": "Revisa el paso que falló en el Historial y pide al coordinador que lo corrija si hace falta.",
+    "checkProgram": "Revisa qué falló y pide al coordinador que lo corrija si hace falta.",
     "checkTimeout": "Pide al coordinador que acorte el proceso o amplíe el límite de tiempo.",
     "coordinator": "Coordinador",
     "coordinatorNote": "Lee las notas y mensajes del coordinador, y crea y solicita tareas como coordinador (eligiendo entre los agentes de IA habilitados).",
@@ -75,7 +77,9 @@
     "switchVersion": "Pasar a la nueva",
     "tried": "Resultado de prueba",
     "turnOn": "Activar",
-    "updateProgram": "Pide al coordinador que la actualice y luego activa la versión nueva."
+    "updateProgram": "Pide al coordinador que la actualice y luego activa la versión nueva.",
+    "checkVersion": "Revisar y cambiar",
+    "writeReason": "Añadir motivo"
   },
   "cancel": "Cancelar",
   "calendar": {
@@ -112,7 +116,8 @@
     "switch": "Cambiar",
     "switchTitle": "¿Cambiar a la versión {{number}}?",
     "switchTo": "Cambiar a esta versión",
-    "next": "Se usará al activarla"
+    "next": "Se usará al activarla",
+    "versionStatus": "{{version}} ({{status}})"
   },
   "colon": ": ",
   "delete": "Eliminar",
@@ -216,7 +221,6 @@
       "timezone": "Zona horaria",
       "until": "Activa hasta"
     },
-    "noWaitForPrevious": "Continuar sin esperar",
     "perDay_many": "Hasta {{count}} veces al día",
     "perDay_one": "Hasta {{count}} vez al día",
     "perDay_other": "Hasta {{count}} veces al día",
@@ -323,7 +327,7 @@
     "trialTip": "Creada en una ejecución de prueba de {{id}} «{{name}}»"
   },
   "pane": {
-    "about": "Info",
+    "about": "Detalles",
     "code": "Código",
     "log": "Historial",
     "changes": "Cambios"
@@ -340,7 +344,7 @@
     "detailFailed": "No se pudieron cargar los detalles de esta ejecución",
     "didFor": "Acciones",
     "didNothing": "Ninguna",
-    "empty": "Sin ejecuciones",
+    "empty": "Todavía no se ha ejecutado",
     "error": "Error",
     "failed": "No se pudieron cargar las ejecuciones de la automatización",
     "folded_many": " ({{count}} veces)",
@@ -439,7 +443,11 @@
     "filterCount_many": "{{label}} {{count}}",
     "filterCount_one": "{{label}} {{count}}",
     "filterCount_other": "{{label}} {{count}}",
-    "details": "Detalles de la ejecución"
+    "details": "Detalles de la ejecución",
+    "oldGone": "Los registros antiguos se borran con el tiempo. «Ejecuciones en total» los sigue contando.",
+    "latestOnly_one": "Solo se pueden mostrar los {{count}} registros más recientes.",
+    "latestOnly_many": "Solo se pueden mostrar los {{count}} registros más recientes.",
+    "latestOnly_other": "Solo se pueden mostrar los {{count}} registros más recientes."
   },
   "schedule": {
     "betweenHours_many": "Cada {{count}} horas de {{from}} a {{to}}",
@@ -584,7 +592,6 @@
     "intent": "Acciones previstas",
     "missing": "Falta configurar un destino.",
     "newVersion": "Probarás la versión nueva. La versión actual sigue activa hasta que cambies.",
-    "noCondition": "Sin condición (se ejecuta con este evento)",
     "noEvent": "No hay eventos coincidentes en los últimos 7 días.",
     "nothing": "No hay acciones previstas",
     "open": "Probar",
@@ -720,13 +727,13 @@
       "report": "Hubo informes o registros en tareas en los últimos 7 días"
     },
     "result": {
-      "ran": "Ejecutadas",
+      "ran": "No omitidas",
       "failed": "Fallidas",
       "all": "Todas",
       "tasks": "Crearon tareas"
     },
     "resultHint": {
-      "ran": "Excluye las omitidas",
+      "ran": "Completadas, con fallos, detenidas o en curso",
       "all": "Incluye las omitidas"
     },
     "count_one": "{{count}} automatización",
@@ -742,11 +749,13 @@
     "placeholder": "Buscar"
   },
   "stats": {
-    "calls": "Llamadas",
+    "calls": "Ejecuciones en total",
     "duration": "Tiempo total",
     "tokens": "Tokens totales",
     "underSecond": "<1 s",
-    "none": "Todavía no se ha ejecutado"
+    "none": "Todavía no se ha ejecutado",
+    "lastRun": "Última ejecución",
+    "weekFailed": "Fallos en 7 días"
   },
   "runTab": {
     "inTask": "Ejecución en {{task}}",
@@ -756,11 +765,11 @@
     "otherRuns_one": "Ejecución de esta automatización en {{task}} ({{count}})",
     "otherRuns_other": "Ejecuciones de esta automatización en {{task}} ({{count}})",
     "tune": "Ajustar {{id}}",
-    "summary": "Resumen",
+    "summary": "Detalles",
     "noRun": "Esta automatización aún no se ha ejecutado en {{task}}.",
-    "stepEvent": "1. Evento",
-    "stepCondition": "2. Condición",
-    "stepRun": "3. Ejecución"
+    "stepEvent": "Evento",
+    "stepCondition": "Condición",
+    "stepRun": "Ejecución"
   },
   "help": {
     "label": "Ayuda de automatizaciones"
@@ -790,14 +799,15 @@
   "results": {
     "choice": {
       "label": "Cómo te llegan los resultados",
-      "button": "Resultados: {{choice}}",
-      "urgent": "Avisar solo de lo urgente",
+      "button": "Avisos:",
+      "urgent": "Solo urgentes",
       "urgentHint": "Los resultados urgentes llegan al teléfono; los demás esperan en la pestaña Automatizaciones",
       "list": "No avisar",
       "listHint": "Los resultados urgentes también esperan en la pestaña Automatizaciones",
-      "history": "No mostrar en la lista",
+      "history": "Fuera de la lista",
       "historyHint": "Los resultados quedan solo en el historial de ejecuciones",
-      "always": "Los fallos y las tareas pendientes de tu revisión te avisan elijas lo que elijas"
+      "always": "Los fallos y las tareas pendientes de tu revisión te avisan elijas lo que elijas",
+      "saved": "Avisos: {{choice}}. Guardado."
     },
     "unread_one": "{{count}} sin leer",
     "unread_many": "{{count}} sin leer",
@@ -812,8 +822,8 @@
     "body": "Las automatizaciones no pueden llamar a la IA hasta {{time}}. Las automatizaciones que no usan IA y la IA que trabaja en las tareas siguen funcionando."
   },
   "changes": {
-    "made": "Realizados",
-    "settings": "De configuración",
+    "made": "De las tareas creadas",
+    "settings": "De su configuración",
     "run": "Cambios de la ejecución n.º {{number}}",
     "allRuns": "Ver todas las ejecuciones",
     "emptyMade": "No hay cambios de las tareas que creó esta automatización",
@@ -827,7 +837,9 @@
     "empty": "Ninguna automatización se relaciona con esta tarea ni con sus subtareas",
     "back": "Todas las automatizaciones",
     "latestRuns": "Últimas ejecuciones",
-    "noRuns": "Sin ejecuciones en esta tarea"
+    "noRuns": "Aún no se ha ejecutado en esta tarea",
+    "moreFailed": "{{n}} más, {{failed}} con fallos"
   },
-  "openScreen": "Abrir la pantalla de automatizaciones"
+  "openScreen": "Abrir la pantalla de automatizaciones",
+  "openInScreen": "Abrir esta automatización en pantalla completa"
 }

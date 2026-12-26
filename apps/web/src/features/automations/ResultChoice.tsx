@@ -7,12 +7,13 @@ import { MenuTick, menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useWriteDisabled } from "@/data/queries";
 import { moveMenuFocus } from "@/components/ui/menu-move";
+import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { useResultChoice } from "./data";
 import type { Automation } from "./shape";
 
 /** How this automation tells its results: the choice in effect, and what each choice does. */
-export function ResultChoice({ automation }: { automation: Pick<Automation, "id" | "results"> }) {
+export function ResultChoice({ automation, brief }: { automation: Pick<Automation, "id" | "results">; /** The choice alone, without the word before it. */ brief: boolean }) {
   const { t } = useTranslation("automations");
   const [open, setOpen] = useState(false);
   const save = useResultChoice(automation.id);
@@ -27,17 +28,17 @@ export function ResultChoice({ automation }: { automation: Pick<Automation, "id"
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
       <Button type="button" variant="quiet" size="note" aria-haspopup="menu" data-automation-result-choice={choice} disabled={writeDisabled || save.isPending}
-        // Its face hangs past its words, so they keep the row's left edge where the choice wraps under the switch.
-        className="-ml-2 flex-none">
-        {t("results.choice.button", { choice: name })}
-        <Icon name="down" aria-hidden className="size-3" />
+        aria-label={`${t("results.choice.button")} ${name}`} title={`${t("results.choice.label")}: ${name}`} className="min-w-0 pe-1">
+        {!brief && <span className="flex-none">{t("results.choice.button")}</span>}
+        <span className="truncate">{name}</span>
+        <Icon name="down" aria-hidden className="size-3 flex-none" />
       </Button>
     </PopoverTrigger>
     <PopoverContent align="start" collisionPadding={8} role="menu" aria-label={t("results.choice.label")} onKeyDown={moveMenuFocus}
       pad="menu" className="w-80 max-w-[calc(100vw-16px)]">
       {choices.map(({ value, name, hint }) => <button key={value} type="button" role="menuitemradio" aria-checked={value === choice}
         data-automation-result-pick={value} className={cn(menuRow(value === choice), "items-start text-sm narrow:py-2")}
-        onClick={() => { setOpen(false); if (value !== choice) save.mutate(value); }}>
+        onClick={() => { setOpen(false); if (value !== choice) save.mutate(value, { onSuccess: () => notify.success(t("results.choice.saved", { choice: name })) }); }}>
         <MenuTick checked={value === choice} className="mt-0.5" />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span>{name}</span>

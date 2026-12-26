@@ -595,7 +595,9 @@
         "changes": "A record of settings changes.\nChange a policy or another setting, and it is kept here.",
         "builtinGroup": "Changes to the settings that steer the AI.\nToday's are listed here.",
         "group": "Changes to what this group covers.\nToday's are listed here."
-      }
+      },
+      "orderHint": "Drag a section by its heading to change the order.",
+      "contextOf": "Goal and background"
     },
     "side": "Overview",
     "history": "History",
@@ -604,13 +606,13 @@
     "emptyTitle": "Select a task to view its history",
     "onlyThisTask": {
       "label": "This task",
-      "hint": "Show only this task and the tasks below it"
+      "automations": "Show only automations this task can start, or that ran on it or the tasks below it",
+      "changes": "Show only changes made in this task and the tasks below it"
     },
     "strip": {
       "failed": "Failed {{n}}",
       "turn": "Waiting for you {{n}}",
       "waitsFor": "Waiting for {{n}} to finish",
-      "failedRuns": "Failed runs {{n}}",
       "running": "Running {{n}}",
       "unread": "Unread {{n}}",
       "unreadBefore": "Unread from earlier days",

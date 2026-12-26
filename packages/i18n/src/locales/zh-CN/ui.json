@@ -578,7 +578,9 @@
         "changes": "设置更改的记录。\n更改准则等设置后，会保留在这里。",
         "builtinGroup": "决定 AI 行为的设置的更改。\n今天有更改时，会列在这里。",
         "group": "本组所选内容的更改。\n今天有更改时，会列在这里。"
-      }
+      },
+      "orderHint": "拖动栏目标题可调整顺序。",
+      "contextOf": "目标与背景"
     },
     "side": "概览",
     "history": "历史",
@@ -587,13 +589,13 @@
     "emptyTitle": "选择任务以查看历史记录",
     "onlyThisTask": {
       "label": "此任务",
-      "hint": "仅显示此任务及子任务"
+      "automations": "仅显示由此任务触发，或在此任务及子任务中运行过的自动化",
+      "changes": "仅显示此任务及子任务中的更改"
     },
     "strip": {
       "failed": "失败 {{n}}",
       "turn": "待你验收 {{n}}",
       "waitsFor": "等待完成 {{n}}",
-      "failedRuns": "失败的运行 {{n}}",
       "running": "运行中 {{n}}",
       "unread": "未读 {{n}}",
       "unreadBefore": "前几天有未读",

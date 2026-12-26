@@ -57,7 +57,7 @@ PREVIEW_HASH=ここにpreview.hashを入れる
 alpacawork automation try --automation "$AUTOMATION_ID" --preview-hash "$PREVIEW_HASH"
 ```
 
-出力の `run.number` を控え、実行結果を CLI または画面の「履歴」タブで確認します。
+出力の `run.number` を控え、実行結果を CLI または画面の「実行履歴」タブで確認します。
 
 ```sh
 RUN_NUMBER=1

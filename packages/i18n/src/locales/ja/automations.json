@@ -14,7 +14,9 @@
     "hookDetails": "受信 URL と呼び出し方法",
     "madeTasks_other": "作成したタスク（{{count}}件）",
     "ai": "AI",
-    "stats": "これまでの実行"
+    "stats": "これまでの実行",
+    "readOn": "続きを読む",
+    "specsNote": "プログラムが受け取る値と、返す値です。"
   },
   "actions": {
     "disable": "無効にする"
@@ -55,7 +57,7 @@
     "checkAi": "AI の設定を確認するか、別の AI に変更してください。",
     "checkDelivery": "再実行する前に、送信先に届いているか確認してください。",
     "checkDestination": "送信先の設定と接続先の状態を確認してから、再試行してください。",
-    "checkProgram": "履歴で失敗した内容を確認し、必要ならコーディネーターに修正を依頼してください。",
+    "checkProgram": "失敗した内容を確認し、必要ならコーディネーターに修正を依頼してください。",
     "checkTimeout": "処理を短くするか、時間上限を延ばすようコーディネーターに依頼してください。",
     "coordinator": "コーディネーター",
     "coordinatorNote": "コーディネーターのメモと履歴を参照し、コーディネーターとしてタスクを作成・依頼します（AI は有効なエージェントから選択します）。",
@@ -71,7 +73,9 @@
     "switchVersion": "新しい版に切り替え",
     "tried": "テスト結果",
     "turnOn": "有効にする",
-    "updateProgram": "コーディネーターに更新を依頼し、新しい版を有効にしてください。"
+    "updateProgram": "コーディネーターに更新を依頼し、新しい版を有効にしてください。",
+    "checkVersion": "確かめて切り替える",
+    "writeReason": "理由を書く"
   },
   "cancel": "キャンセル",
   "calendar": {
@@ -106,7 +110,8 @@
     "switch": "切り替える",
     "switchTitle": "第{{number}}版に切り替えますか？",
     "switchTo": "この版に切り替える",
-    "next": "有効にすると稼働"
+    "next": "有効にすると稼働",
+    "versionStatus": "{{version}}（{{status}}）"
   },
   "colon": ": ",
   "delete": "削除",
@@ -206,7 +211,6 @@
       "timezone": "タイムゾーン",
       "until": "有効期限"
     },
-    "noWaitForPrevious": "完了を待たずに実行",
     "perDay_other": "1日{{count}}回まで",
     "tasksPerRun_other": "1回{{count}}件まで",
     "tasksPerRunZero": "作成しない（0件）",
@@ -301,7 +305,7 @@
     "trialTip": "自動化 {{id}}「{{name}}」のテスト実行で作成"
   },
   "pane": {
-    "about": "概要",
+    "about": "内容",
     "code": "コード",
     "log": "実行履歴",
     "changes": "変更履歴"
@@ -318,7 +322,7 @@
     "detailFailed": "この実行の詳細を読み込めませんでした",
     "didFor": "実行内容",
     "didNothing": "なし",
-    "empty": "実行履歴はありません",
+    "empty": "まだ実行されていません",
     "error": "エラー",
     "failed": "自動化の実行履歴を読み込めませんでした",
     "folded_other": "（{{count}}回）",
@@ -397,7 +401,9 @@
     "dayRunning_other": "実行中 {{count}}",
     "dayStopped_other": "停止 {{count}}",
     "filterCount_other": "{{label}} {{count}}",
-    "details": "実行の詳細"
+    "details": "実行の詳細",
+    "oldGone": "古い記録は順に消えます。累計の実行には、消えた分も含みます。",
+    "latestOnly_other": "新しい{{count}}件まで表示できます。"
   },
   "schedule": {
     "betweenHours_other": "{{from}}〜{{to}}（{{count}}時間ごと）",
@@ -530,7 +536,6 @@
     "intent": "実行予定の処理",
     "missing": "送信先が設定されていません。",
     "newVersion": "新しい版でテストします。切り替えるまでは現在の版が稼働し続けます。",
-    "noCondition": "条件なし（このイベントで実行）",
     "noEvent": "過去7日に該当するイベントがありません。",
     "nothing": "実行予定の処理はありません",
     "open": "テスト実行",
@@ -656,13 +661,13 @@
       "report": "過去7日に報告やタスクへの記録あり"
     },
     "result": {
-      "ran": "実行済み",
+      "ran": "スキップ以外",
       "failed": "失敗",
       "all": "すべて",
       "tasks": "タスク作成あり"
     },
     "resultHint": {
-      "ran": "スキップを除く",
+      "ran": "完了・失敗・停止・実行中",
       "all": "スキップを含む"
     },
     "count_other": "{{count}}件",
@@ -674,11 +679,13 @@
     "placeholder": "検索"
   },
   "stats": {
-    "calls": "呼び出し回数",
+    "calls": "累計の実行",
     "duration": "総実行時間",
     "tokens": "総トークン数",
     "underSecond": "1秒未満",
-    "none": "まだ実行されていません"
+    "none": "まだ実行されていません",
+    "lastRun": "最後の実行",
+    "weekFailed": "過去7日の失敗"
   },
   "runTab": {
     "inTask": "{{task}} での実行",
@@ -686,11 +693,11 @@
     "runMissing": "この実行が見つかりません",
     "otherRuns_other": "{{task}} でのこの自動化の実行（{{count}}件）",
     "tune": "{{id}} を調整",
-    "summary": "概要",
+    "summary": "内容",
     "noRun": "{{task}} ではまだ実行されていません。",
-    "stepEvent": "1. イベント",
-    "stepCondition": "2. 条件判定",
-    "stepRun": "3. 実行"
+    "stepEvent": "イベント",
+    "stepCondition": "条件判定",
+    "stepRun": "実行"
   },
   "help": {
     "label": "自動化のヘルプ"
@@ -720,14 +727,15 @@
   "results": {
     "choice": {
       "label": "結果の知らせ方",
-      "button": "結果: {{choice}}",
+      "button": "結果:",
       "urgent": "急ぎだけ通知",
       "urgentHint": "急ぎの結果はスマホに通知し、ほかは「自動化」タブに出します",
       "list": "通知しない",
       "listHint": "急ぎの結果も「自動化」タブに出すだけにします",
       "history": "一覧に出さない",
       "historyHint": "実行履歴だけに残します",
-      "always": "失敗と、確認待ちになったタスクは、どれを選んでも通知します"
+      "always": "失敗と、確認待ちになったタスクは、どれを選んでも通知します",
+      "saved": "結果の知らせ方を「{{choice}}」にしました"
     },
     "unread_other": "未読 {{count}}回",
     "unreadMark": "未読あり",
@@ -738,7 +746,7 @@
     "body": "{{time}} まで、自動化は AI を呼び出せません。タスクの AI と、AI を使わない自動化は動き続けます。"
   },
   "changes": {
-    "made": "行った変更",
+    "made": "作ったタスクの変更",
     "settings": "設定の変更",
     "run": "{{number}}回目の変更",
     "allRuns": "すべての回を表示",
@@ -751,7 +759,9 @@
     "empty": "このタスクと配下に関わる自動化はありません",
     "back": "自動化の一覧",
     "latestRuns": "最近の実行",
-    "noRuns": "このタスクでの実行はありません"
+    "noRuns": "このタスクではまだ実行されていません",
+    "moreFailed": "ほか {{n}}件 · うち失敗 {{failed}}件"
   },
-  "openScreen": "自動化の画面を開く"
+  "openScreen": "自動化の画面を開く",
+  "openInScreen": "この自動化を全体の画面で開く"
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { NativeSelect } from "@/components/ui/native-select";
-import { DisclosureBody, DisclosureChevron, DisclosureRow, InlineDisclosureMark } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron, DisclosureRow, InlineDisclosureMark, MoreLine } from "@/components/ui/disclosure";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { TaskLabel } from "@/components/ui/state-label";
 import { TaskId } from "@/components/ui/task-id";
@@ -19,11 +19,13 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg, TAB, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
 import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { inlineNodes, nodeWords } from "@/domain/markdown";
-import { groupOf, nameMark } from "@/domain/automations";
+import { groupOf } from "@/domain/automations";
+import { useGivenUp } from "@/lib/line-room";
 import { cn } from "@/lib/utils";
 import { syncScrolled, watchScrollEdge } from "@/lib/scroll-edge";
 import type { Task } from "@/data/types";
 import { useProjects, useWriteDisabled } from "@/data/queries";
+import { useNow } from "@/state/clock";
 import { formatCalendarDate, formatClock, formatLogTime } from "@/domain/time";
 import { closeReaderStep } from "@/state/history-step";
 import { readerOpenedByPress, useViewStore } from "@/state/view-store";
@@ -36,7 +38,7 @@ import { automationAttention, failureRecovery } from "./attention";
 import { keepFocusInside, StandingGrip, useSheetControl } from "@/features/reader/TaskSheet";
 import { COLUMN } from "@/features/reader/reading-column";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
-import { useAutomationAct, useAutomationBusy, useAutomationRuns, useAutomationVersions, useMadeTasksByAutomation, useReadResults, useShownAutomation, useVersionFiles } from "./data";
+import { useAutomationAct, useAutomationBusy, useAutomationRuns, useAutomationVersions, useMadeTasksByAutomation, useReadResults, useShownAutomation, useUpcoming, useVersionFiles } from "./data";
 import { clearFocusBeforeOn, clearFocusedRun, useFocusBeforeOn, useFocusedRun, useOpenedResult } from "./open";
 import { followTask } from "@/features/coordinator/follow-task";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
@@ -51,7 +53,7 @@ import { TryDialog } from "./TryDialog";
 import { Fact, IntentLine, RunRow } from "./RunParts";
 import type { AutomationPane } from "./place";
 import { addsAccess, missingDestination, needsBefore, type Automation, type Doc, type Run, type Version } from "./shape";
-import { aiName, aiPills, builtinAbout, limitItems, reasonText, runWeight, statsDurationText, whenNotes, whenText } from "./words";
+import { aiName, aiPills, builtinAbout, limitItems, nextText, programFailed, reasonText, runWeight, statsDurationText, whenNotes, whenText } from "./words";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { UnifiedFileDiff } from "@/features/reader/diff/DiffPages";
 import { DiffPieces } from "@/features/reader/diff/DiffPieces";
@@ -88,7 +90,6 @@ export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }
   const { automation, read } = useShownAutomation(id);
   // Read beside it, not after it, so the history stands whole one read sooner.
   useAutomationRuns(pane === "log" ? id : null);
-  const openedResult = useOpenedResult(id);
   const sheet = useSheetControl();
   const layout = useAutomationListLayout(), listed = useListNavigation();
   // Beside a list that draws this automation, the pager follows it; the results tab does.
@@ -107,38 +108,47 @@ export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }
   }, [id, pane]);
   useStickyHeads(content);
   const group = automation ? groupOf(automation) : null;
-  const browsing = !inTab || !!preview;
+  const beside = inTab && !preview, browsing = !beside;
   useLayoutEffect(() => { if (group && browsing) revealAutomationGroup(group); }, [id, group, browsing]);
   return <aside aria-label={t("window.label", { id })} data-reader-mode={mode} data-window="" data-automation-window={id}
     onKeyDown={sheet?.whole ? event => keepFocusInside(event, event.currentTarget) : undefined}
     className={cn("pane-side", inTab ? "flex min-h-0 flex-1 flex-col bg-surface text-ink" : readerBox(mode))}>
     {!inTab && <StandingGrip />}
-    <header ref={header} {...(!inTab ? sheet?.grip : undefined)} className={`${readerHeadBox(mode)} @container/reader border-transparent data-scrolled:border-line`}>
+    {/* Beside a task, the tab's own bar stands above and the number stands with the status, so the name comes first. */}
+    {!beside && <header ref={header} {...(!inTab ? sheet?.grip : undefined)} className={`${readerHeadBox(mode)} @container/reader border-transparent data-scrolled:border-line`}>
       <div className={`-mr-3 flex min-w-0 items-center overflow-x-clip pr-3 text-xs text-muted ${HEAD_MARK_GAP}`}>
         <span data-automation-id className={`flex min-w-0 flex-1 items-center gap-1.5 font-medium text-ink tabular-nums ${HEAD_ROW}`}>
-          {known && <AutomationScopeTile project={known.project} />}
-          <div className={`flex flex-none items-center gap-0.5 narrow:gap-0 ${HEAD_ROW}`}>
-            <TaskId id={id} />
-            <InsertButton key={id} id={id} disabled={!known}
-              onInsert={() => known ? automationInDraft({ id, name: known.name, run: openedResult }, { pressed: true }) : false} />
-          </div>
+          <AutomationNumber id={id} automation={known} />
         </span>
-        {(!inTab || preview) && navigation.ids.includes(id) && <span className={`flex flex-none items-center ${HEAD_ROW}`}>
+        {navigation.ids.includes(id) && <span className={`flex flex-none items-center ${HEAD_ROW}`}>
           <ListPager id={id} navigation={navigation} labels={{ previous: t("window.previous"), next: t("window.next") }} />
         </span>}
         {!inTab && <FrameButtons />}
       </div>
-    </header>
+    </header>}
     <div ref={scroller} data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto pt-0 pb-(--foot-gap) scroll-gutter [overflow-wrap:anywhere]">
       {/* The head goes on at once, and its pager with it; what is read stays the former's until the next is whole. */}
       <OpenedPlace id={id} within="automation" waiting={<RegionSkeleton shape="reports" />} onShown={() => { if (content.current) content.current.scrollTop = 0; }}>
-        {automation ? <Opened key={automation.id} automation={automation} pane={pane} setPane={setPane} inTab={inTab && !preview} onDeleted={onDeleted} />
+        {automation ? <Opened key={automation.id} automation={automation} pane={pane} setPane={setPane} inTab={beside} onDeleted={onDeleted} />
           : read.error ? <ReadFailure what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
           : <RegionSkeleton shape="reports" />}
       </OpenedPlace>
         <SheetScrollRoom />
     </div>
   </aside>;
+}
+
+/** Whose automation it is, its number, and the way to put it in a message. */
+function AutomationNumber({ id, automation }: { id: string; automation: Pick<Automation, "name" | "project"> | null | undefined }) {
+  const openedResult = useOpenedResult(id);
+  return <>
+    {automation && <AutomationScopeTile project={automation.project} />}
+    <div className={`flex flex-none items-center gap-0.5 narrow:gap-0 ${HEAD_ROW}`}>
+      <TaskId id={id} />
+      <InsertButton key={id} id={id} disabled={!automation}
+        onInsert={() => automation ? automationInDraft({ id, name: automation.name, run: openedResult }, { pressed: true }) : false} />
+    </div>
+  </>;
 }
 
 function Opened({ automation, pane, setPane, inTab, onDeleted }: {
@@ -183,13 +193,19 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
     });
     return () => cancelAnimationFrame(frame);
   }, [focusDestination, pane]);
-  const beforeOn = (reading === automation.latest.digest && (needsBefore(automation.latest, automation.live) || automation.needsBeforeEnable)) || !automation.everEnabled && !automation.enabled && !automation.disabledReason;
+  // Never on, or off with a new version waiting: what turning on would do is said before it is asked for. With no AI to
+  // run it, turning on is not offered.
+  const draft = !automation.everEnabled && !automation.enabled && !automation.disabledReason;
+  const standing = draft || !automation.enabled && automation.awaitingEnable && automation.disabledReason !== "ai_unavailable";
+  const asked = reading === automation.latest.digest && (needsBefore(automation.latest, automation.live) || automation.needsBeforeEnable);
+  const beforeOn = standing || asked;
   const attention = automationAttention(automation);
   return <>
     <div data-head-title className={`relative mb-3 border-b border-line pb-1 ${COLUMN.title}`}>
-      <ReaderTitle id={automation.id} title={automation.name} titleRef={title} />
-      <AutomationMetaTags automation={automation} beforeOn={beforeOn} onRead={read} onTry={() => setTrying(true)}
-        banded={pane === "about" && (beforeOn || !!automation.live)} />
+      {/* On a phone, the sheet a tab opens in is headed by the name already. */}
+      <div className={inTab ? "pt-3 narrow:hidden" : undefined}><ReaderTitle id={automation.id} title={automation.name} titleRef={title} /></div>
+      <AutomationMetaTags automation={automation} numbered={inTab} draft={draft} onRead={read} onTry={() => setTrying(true)}
+        banded={beforeOn || !!automation.live} />
       <PaneTabs pane={pane} setPane={choosePane} />
     </div>
     <div ref={body} className={COLUMN.body}><OpenedPlace id={pane} within={automation.id}><div>
@@ -197,10 +213,11 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
         : pane === "code" ? <CodePane key={automation.id} automation={automation} />
         : pane === "changes" ? <ChangesPane id={automation.id} run={changesRun} onAllRuns={() => setChangesRun(null)} /> : <>
         {attention?.band && <FailedBand automation={automation} attention={attention} setPane={setPane} />}
-        {automation.disabledReason === "ai_unavailable" && <Message data-automation-builtin-off tone="info" size="band"
-          className="mb-4" title={t("reason.builtinAiUnavailable")} description={t("builtin.configureAi")}
-          action={{ label: t("ui:coordinatorCard.ai.settings"), run: () => openSettings("ai") }} />}
-        {beforeOn ? <BeforeOnBand automation={automation} onBack={reading ? () => setReading(null) : undefined} />
+        {automation.disabledReason === "ai_unavailable" && <BandFrame data-automation-builtin-off="" tone="quiet" title={t("reason.builtinAiUnavailable")}
+          action={<Button variant="outline" onClick={() => openSettings("ai")}>{t("ui:coordinatorCard.ai.settings")}</Button>}>
+          <p className="m-0 text-sm text-muted">{t("builtin.configureAi")}</p>
+        </BandFrame>}
+        {beforeOn ? <BeforeOnBand automation={automation} asked={asked} onBack={asked && !standing ? () => setReading(null) : undefined} />
           : automation.awaitingEnable && automation.live && <AwaitingBand automation={automation} live={automation.live} onRead={read} />}
         <AboutPane automation={automation} destinationsAbove={beforeOn && missingDestination(automation.latest)}
           onDeleted={onDeleted} />
@@ -212,29 +229,40 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
   </>;
 }
 
-/** `banded`: a band below already says a new version waits, so no tag says it again. */
-function AutomationMetaTags({ automation, beforeOn, banded, onRead, onTry }: {
-  automation: Automation; beforeOn: boolean; banded: boolean; onRead: () => void; onTry: () => void;
+/**
+ * How it stands. `banded`: a band of the first tab says a new version waits. No tag says it again, on any tab: one
+ * that came and went with the tabs would move them. `numbered`: no head
+ * above says its number. A draft has no switch: it is turned on from its band. One line at every width and in every
+ * language, so the tabs under it stand still from one automation to the next. Where not all of it fits, words that are
+ * said elsewhere too are given up one at a time, and only then is the choice of results cut.
+ */
+function AutomationMetaTags({ automation, numbered, draft, banded, onRead, onTry }: {
+  automation: Automation; numbered: boolean; draft: boolean; banded: boolean; onRead: () => void; onTry: () => void;
 }) {
-  const { t } = useTranslation("automations");
-  const showAwaiting = !beforeOn && !banded && automation.awaitingEnable;
-  return <div data-automation-meta className="mb-2 flex items-start gap-2">
-    <div className="flex min-h-control-xs min-w-0 flex-1 flex-wrap items-center gap-2">
-      {beforeOn
-        ? !(banded && nameMark(automation) === "awaiting") && <AutomationMark automation={automation} />
+  const { t, i18n } = useTranslation("automations");
+  const showAwaiting = !draft && !banded && automation.awaitingEnable;
+  const line = useRef<HTMLDivElement>(null);
+  const given = useGivenUp(line, 4, [i18n.language, automation.id, automation.enabled, automation.results.choice, showAwaiting, draft, numbered].join());
+  return <div ref={line} data-automation-meta className="mb-2 flex min-h-control-sm items-center gap-2 narrow:mt-2">
+    <div className="flex min-w-0 flex-1 items-center gap-1">
+      {numbered && <span data-automation-id className="flex flex-none items-center gap-1.5 text-xs font-medium text-ink tabular-nums">
+        <AutomationNumber id={automation.id} automation={automation} />
+      </span>}
+      {draft
+        ? <AutomationMark automation={automation} awaitingSaid={banded} />
         : <>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-            <AutomationToggle automation={automation} variant="detail" onNeedSetup={onRead} />
-            <ResultChoice automation={automation} />
-          </div>
-          {showAwaiting && <Tag data-automation-mark="awaiting" className="text-turn">{t("mark.awaiting")}</Tag>}
+          <AutomationToggle automation={automation} variant="detail" brief={given > 3} onNeedSetup={onRead} />
+          <ResultChoice automation={automation} brief={given > 2} />
+          {showAwaiting && <Tag data-automation-mark="awaiting" className="flex-none text-turn">{t("mark.awaiting")}</Tag>}
         </>}
-      {automation.project === null && <Tag data-automation-mark="global">{t("scope.global")}</Tag>}
-      {automation.builtin && <BuiltinMark />}
+      {/* The number's globe says it already. */}
+      {automation.project === null && !numbered && <Tag data-automation-mark="global" className="flex-none">{t("scope.global")}</Tag>}
+      {/* The first tab opens with the same words. */}
+      {automation.builtin && given < 2 && <span className="flex flex-none"><BuiltinMark /></span>}
     </div>
-    {/* A trial needs no turning on: it keeps this corner in every state, and the marks wrap beside it. */}
-    <Button variant="outline" size="small" data-automation-try className="flex-none" onClick={onTry}>
-      <Icon name="trial" className="size-4" />{t("try.open")}
+    {/* A trial needs no turning on: it keeps this corner in every state. */}
+    <Button variant="outline" size="small" data-automation-try className="touch-target flex-none" aria-label={t("try.open")} title={t("try.open")} onClick={onTry}>
+      <Icon name="trial" className="size-4" />{given < 1 && t("try.open")}
     </Button>
   </div>;
 }
@@ -262,7 +290,7 @@ function DeleteSection({ automation, onDeleted }: { automation: Automation; onDe
     else closeReaderStep();
   } });
   return <section data-automation-delete-section className={SECTION}>
-    <Button type="button" variant="outline" data-automation-delete disabled={writeDisabled}
+    <Button type="button" variant="outline" className="text-error" data-automation-delete disabled={writeDisabled}
       onClick={() => { remove.reset(); setAsking(true); }}>{t("deleteDialog.section")}</Button>
     {asking && <DeleteAutomationDialog automation={automation} onOpenChange={setAsking} onDelete={confirm} pending={remove.isPending} failure={remove.error} />}
   </section>;
@@ -278,20 +306,36 @@ function Section({ title, children, ...data }: { title: ReactNode; children: Rea
   </section>;
 }
 
-// The reason's name beside its field, so the band stays low; the field drops below where it would get too narrow
-// (sooner on a phone, whose field has larger type).
-const BAND_REASON = "mb-1 max-w-xl flex-row flex-wrap items-center gap-x-2 gap-y-1 [&>input]:min-w-36 narrow:[&>input]:min-w-48 [&>input]:flex-1 [&>label]:flex-none";
+/** What a band asks for, by its ground: the person's turn, a failure to look at, or a note that nothing went wrong. */
+const BAND_TONE = { turn: "", error: "border border-error/50 bg-error-wash", quiet: "border border-line bg-well" };
 
-function BandFrame({ title, action, children, ...data }: {
-  title: ReactNode; action?: ReactNode; children: ReactNode; [data: `data-${string}`]: unknown;
+function BandFrame({ title, action, tone = "turn", children, ...data }: {
+  title: ReactNode; action?: ReactNode; tone?: keyof typeof BAND_TONE; children: ReactNode; [data: `data-${string}`]: unknown;
 }) {
-  return <ReaderCardFrame {...data} waiting className="mb-2 px-3 py-2">
+  return <ReaderCardFrame {...data} waiting={tone === "turn"} className={cn("mb-3 px-3 py-2", BAND_TONE[tone])}>
     <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
       <h3 className="m-0 text-sm font-semibold text-ink">{title}</h3>
       {action}
     </div>
     {children}
   </ReaderCardFrame>;
+}
+
+/** A band's buttons, the one it is there for first, with the field for a reason a press away: few write one. */
+function BandActs({ reason, children }: { reason?: Omit<ComponentProps<typeof ChangeReasonField>, "className">; children: ReactNode }) {
+  const { t } = useTranslation("automations");
+  const [writing, setWriting] = useState(false);
+  const field = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (writing) field.current?.querySelector("input")?.focus({ preventScroll: true }); }, [writing]);
+  return <>
+    <div className="mt-2 flex flex-wrap items-center gap-2 [--touch-room-y:--spacing(1)]">
+      {children}
+      {reason && <Button variant="quiet" data-automation-reason aria-expanded={writing} disabled={reason.disabled}
+        onClick={() => setWriting(!writing)}>{t("band.writeReason")}<DisclosureChevron open={writing} /></Button>}
+    </div>
+    {/* The fold clips its foot: 4px of it is room for the field's focus ring, as in DialogFooter. */}
+    {reason && <DisclosureBody open={writing}><div ref={field}><ChangeReasonField {...reason} className="mt-2 max-w-xl pb-1" /></div></DisclosureBody>}
+  </>;
 }
 
 /** The way into what changed in the program, after the words that say what changed; it opens on the ordinary ground. */
@@ -324,20 +368,26 @@ function FailedBand({ automation, attention, setPane }: {
   const why = run && (ai && run.reasonKind === "ai_unavailable" ? t("band.aiUnavailable", { ai: aiName(ai) })
     : reasonText(t, run));
   const recovery = run ? failureRecovery(run) : band;
+  // What the program itself wrote is shown as it is, on its own line, under the words that say the program failed.
+  const written = run && programFailed(run) ? why : null;
   const reason = "reason" in band ? t(band.reason) : null;
-  const detailSentence = why ? failureSentence(why, t("sentenceEnd")) : null;
-  const description = reason && detailSentence ? t("reason.withDetail", { reason, detail: detailSentence }) : reason ?? detailSentence;
-  return <Message data-automation-band="failed" data-automation-attention={band.label} tone={band.tone} icon={band.icon} size="band"
-    className="mb-4 items-start"
-    title={<><strong className="font-semibold">{t(band.label)}</strong>{t("join")}
-      <time dateTime={attention.at} className="text-xs tabular-nums text-muted">{formatLogTime(attention.at, i18n.language)}</time></>}
-    description={<>
+  const said = written ? t("runs.reason.program_failed") : why;
+  const detail = said ? failureSentence(said, t("sentenceEnd")) : null;
+  const description = reason && detail ? t("reason.withDetail", { reason, detail }) : reason ?? detail;
+  return <BandFrame data-automation-band="failed" data-automation-attention={band.label} tone={band.tone === "error" ? "error" : "quiet"}
+    title={<span className="flex flex-wrap items-center gap-x-1.5">
+      <Icon name={band.icon} aria-hidden="true" className={cn("size-4 flex-none", band.color)} />
+      <span className={band.color === "text-error" ? band.color : undefined}>{t(band.label)}</span>
+      <time dateTime={attention.at} className="text-xs font-normal tabular-nums text-muted">{formatLogTime(attention.at, i18n.language)}</time></span>}
+    action={recovery.action && <Button variant="outline" data-automation-band-act=""
+      onClick={() => { if (recovery.action === "ai") openSettings("ai"); else setPane("log"); }}>
+      {recovery.action === "ai" ? t("ui:coordinatorCard.ai.settings") : t("band.readRuns")}</Button>}>
+    <div className="text-sm">
       {description && <p data-automation-failure-reason className="m-0">{description}</p>}
+      {written && <p data-automation-failure-written dir="auto" className="m-0 whitespace-pre-wrap text-muted">{written}</p>}
       <p data-automation-failure-next className="m-0 mt-1">{t(recovery.next)}</p>
-    </>}
-    action={recovery.action ? { label: recovery.action === "ai" ? t("ui:coordinatorCard.ai.settings") : t("band.readRuns"),
-      run: () => { if (recovery.action === "ai") openSettings("ai"); else setPane("log"); },
-      data: { "data-automation-band-act": "" } } : undefined} />;
+    </div>
+  </BandFrame>;
 }
 
 function failureSentence(text: string, end: string) {
@@ -374,8 +424,6 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
     <VersionDiffEntry id={automation.id} before={live.digest} after={latest.digest}>
       <DiffPieces pieces={wordChanges(live.docs.run.summary, latest.docs.run.summary)} />
     </VersionDiffEntry>
-    {!needsBand && <ChangeReasonField id={`automation-switch-reason-${automation.id}`} className={BAND_REASON}
-      value={reason} onChange={setReason} disabled={writeDisabled || busy} />}
     {addsAccess(latest, live) &&
       <p data-automation-why className="m-0 mb-1 text-sm text-muted">{t("approval.permissionRequired")}</p>}
     {approvalReason === "manual" && !needsBand && <label data-automation-always className="mb-1 flex items-center gap-2 text-sm narrow:min-h-8">
@@ -383,8 +431,8 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
         onChange={event => setAlways(event.target.checked)} />
       {t("approval.alwaysSkip")}
     </label>}
-    <div className="flex flex-wrap items-center gap-2 [--touch-room-y:--spacing(1)]">
-      <Button data-automation-band-act disabled={writeDisabled || busy} onClick={enable}>{t("band.switchVersion")}</Button>
+    <BandActs reason={needsBand ? undefined : { id: `automation-switch-reason-${automation.id}`, value: reason, onChange: setReason, disabled: writeDisabled || busy }}>
+      <Button data-automation-band-act disabled={writeDisabled || busy} onClick={enable}>{t(needsBand ? "band.checkVersion" : "band.switchVersion")}</Button>
       <Button variant="outline" data-automation-discard disabled={writeDisabled || busy}
         onClick={() => { act.reset(); setDiscardReason(""); setDiscarding(true); }}>{t("band.discard")}</Button>
       {discarding && <Dialog open onOpenChange={open => { if (!open) closeDiscard(); }}>
@@ -402,7 +450,7 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
           </DialogBody>
         </DialogContent>
       </Dialog>}
-    </div>
+    </BandActs>
   </BandFrame>;
 }
 
@@ -436,8 +484,8 @@ function VersionDiff({ id, before, after }: { id: string; before: string; after:
   </div>;
 }
 
-function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?: () => void }) {
-  const asked = !!onBack;
+/** What turning on would do, and the button that does it. `asked`: a press on the switch led here, so it comes into sight. */
+function BeforeOnBand({ automation, asked, onBack }: { automation: Automation; asked: boolean; onBack?: () => void }) {
   const { t } = useTranslation("automations");
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { if (asked) box.current?.scrollIntoView({ block: "nearest" }); }, [asked]);
@@ -455,17 +503,15 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   const enter = useCallback((open: boolean) => setEntering(count => count + (open ? 1 : -1)), []);
   const diffBase = automation.awaitingEnable ? (automation.live?.digest ?? automation.lastEnabledDigest) : null;
   const enable = <div className={entering > 0 ? "narrow:hidden" : undefined}>
-    <ChangeReasonField id={`automation-before-reason-${automation.id}`} className={BAND_REASON}
-      value={reason} onChange={setReason} disabled={writeDisabled || busy} />
     {block && <p id={`enable-block-${automation.id}`} className="m-0 mb-1 text-sm text-muted">{block}</p>}
-    <div className="flex flex-wrap items-center gap-2 [--touch-room-y:--spacing(1)]">
+    <BandActs reason={{ id: `automation-before-reason-${automation.id}`, value: reason, onChange: setReason, disabled: writeDisabled || busy }}>
       <Button data-automation-band-act disabled={held} aria-describedby={block ? `enable-block-${automation.id}` : undefined}
         onClick={() => { act.mutate({ act: "enable", automation, reason: changeReasonText(reason) }); }}>{t("band.turnOn")}</Button>
-    </div>
+    </BandActs>
   </div>;
-  return <div><BandFrame data-automation-band="before-on" title={t(automation.awaitingEnable ? "band.beforeNewTitle" : "band.beforeTitle")}
+  return <div ref={box}><BandFrame data-automation-band="before-on" title={t(automation.awaitingEnable ? "band.beforeNewTitle" : "band.beforeTitle")}
     action={onBack && <Button variant="outline" data-automation-band-back onClick={onBack}>{t("cancel")}</Button>}>
-    <SummaryGrid stackOnNarrow className="my-2 text-sm">
+    <SummaryGrid stackOnNarrow className="my-2 text-sm empty:hidden">
       {missing && latest.facts.outside.length > 0 && <Fact name={t("about.destinations")}><DestinationRows automation={automation} names={latest.facts.outside} onEnter={enter} /></Fact>}
       {latest.facts.coordinator && <Fact name={t("band.coordinator")}><span data-automation-coordinator-access>{t("band.coordinatorNote")}</span></Fact>}
       <DirectEffects version={latest} />
@@ -479,7 +525,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
 function AboutPane({ automation, destinationsAbove, onDeleted }: {
   automation: Automation; destinationsAbove: boolean; onDeleted?: () => void;
 }) {
-  const { t } = useTranslation("automations");
+  const { t, i18n } = useTranslation("automations");
   const version = automation.live ?? automation.latest;
   const { facts, docs } = version;
   const [senders, setSenders] = useState(false);
@@ -488,6 +534,7 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
   const busiest = automation.enabled && !automation.awaitingEnable ? automation.week.busiestDay : 0;
   const ai = aiPills(t, facts);
   const limits = limitItems(t, facts);
+  const next = useUpcoming(automation, automation.enabled), now = useNow();
   const direct = automation.live && outsideEffects(version).length > 0;
   const renderPills = (items: string[]) => items.length > 0 && <div className="mt-1 flex flex-wrap gap-2">
     {items.map((text, index) => <Tag key={index} className="min-w-0 max-w-full whitespace-normal wrap-break-word">{text}</Tag>)}
@@ -497,6 +544,7 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
     { key: "start", title: t("about.when"), icon: "activity",
       content: <>
         <p className="m-0 font-medium">{whenText(t, facts.when, facts.limits.timezone)}</p>
+        {automation.enabled && next && <p data-automation-next className="m-0 text-muted">{t("list.nextAt", { time: nextText(t, next, new Date(now), i18n.language) })}</p>}
         {notes.length > 0 && <p className="m-0 text-xs text-muted">{notes.join(t("join"))}</p>}
         {isSignal && <Button variant="ref" size="note" data-automation-senders aria-expanded={senders} className="touch-target items-baseline [--touch-room-y:--spacing(4)]"
           onClick={() => setSenders(!senders)}>{t(automation.hook.exists ? "about.hookDetails" : "about.cliDetails")}<InlineDisclosureMark open={senders} /></Button>}
@@ -531,7 +579,8 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
       </li>)}
     </ol>
     {ai.other.length > 0 && <Section data-automation-ai title={t("about.ai")}>{renderPills(ai.other)}</Section>}
-    <AutomationStatsSection stats={automation.stats} />
+    <AutomationStatsSection automation={automation} />
+    <MadeTasksSection automationId={automation.id} />
     <Section data-automation-limits title={t("about.limits")}>
       <SummaryGrid className="my-0 grid-cols-[minmax(--spacing(24),max-content)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm narrow:grid-cols-[minmax(--spacing(20),max-content)_minmax(0,1fr)]">
         {limits.map(item => <Fact key={item.key} name={item.label}>
@@ -542,27 +591,30 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
       </SummaryGrid>
     </Section>
     <EditApprovalSection automation={automation} />
-    <MadeTasksSection automationId={automation.id} />
     <ProgramSpecs docs={docs} />
     {!automation.builtin && <DeleteSection automation={automation} onDeleted={onDeleted} />}
   </div>;
 }
 
-function AutomationStatsSection({ stats }: { stats: Automation["stats"] }) {
-  const { t } = useTranslation("automations");
+function AutomationStatsSection({ automation }: { automation: Automation }) {
+  const { stats, lastRun, week } = automation;
+  const { t, i18n } = useTranslation("automations");
   const { t: treeT } = useTranslation("tree");
   if (!stats) return null;
   const figures = [
     ["calls", t("list.runs", { count: stats.calls })],
+    ["weekFailed", t("list.runs", { count: week.failed })],
+    ["lastRun", lastRun ? formatLogTime(lastRun.at, i18n.language) : "—"],
     ["duration", statsDurationText(stats.durationMs, t, treeT)],
-    ["tokens", stats.tokens > 0 ? tokenText(stats.tokens) : "—"],
+    // One that asks no AI has no tokens to speak of.
+    ...stats.tokens > 0 || (automation.live ?? automation.latest).facts.ai.length > 0 ? [["tokens", stats.tokens > 0 ? tokenText(stats.tokens) : "—"] as const] : [],
   ] as const;
   return <Section data-automation-stats title={t("about.stats")}>
     {stats.calls === 0 ? <p className="m-0 text-sm text-muted">{t("stats.none")}</p>
-      : <dl className="m-0 grid grid-cols-3 gap-x-4 gap-y-2">
+      : <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(--spacing(24),1fr))] gap-x-4 gap-y-3">
         {figures.map(([key, value]) => <div key={key} className="min-w-0">
           <dt className="text-xs text-muted">{t(`stats.${key}`)}</dt>
-          <dd data-automation-stat={key} className="m-0 mt-0.5 text-sm font-semibold text-ink tabular-nums">{value}</dd>
+          <dd data-automation-stat={key} className={cn("m-0 mt-0.5 text-sm font-semibold tabular-nums", key === "weekFailed" && week.failed > 0 ? "text-error" : "text-ink")}>{value}</dd>
         </div>)}
       </dl>}
   </Section>;
@@ -583,7 +635,7 @@ function EditApprovalSection({ automation }: { automation: Automation }) {
     className={cn(SECTION, "flex flex-wrap items-center justify-between gap-x-3 gap-y-1")}>
     {/* The name doesn't break inside a word, so a value that no longer fits beside it takes its own line. */}
     <label htmlFor={id} className="flex-1 text-sm wrap-normal">{t("approval.rowLabel")}</label>
-    <NativeSelect id={id} value={saved} disabled={writeDisabled || busy} className="min-w-0 max-w-full flex-none"
+    <NativeSelect id={id} value={saved} disabled={writeDisabled || busy} className="min-w-0 max-w-full flex-none text-sm"
       onChange={event => {
         const next = event.target.value as AutomationApprovalSettingInput;
         if (next === saved) return;
@@ -614,12 +666,16 @@ function EditApprovalSection({ automation }: { automation: Automation }) {
 function MadeTasksSection({ automationId }: { automationId: string }) {
   const { t } = useTranslation("automations");
   const tasks = useMadeTasksByAutomation(automationId);
+  const [open, setOpen] = useState(false);
   if (!tasks.length) return null;
-  const shown = tasks.slice(0, 5);
+  const rows = (some: Task[]) => <ul className="m-0 list-none p-0">{some.map(task => <MadeTaskItem key={task.id} task={task} />)}</ul>;
+  const rest = tasks.slice(5);
   return <Section data-automation-made-tasks title={t("about.madeTasks", { count: tasks.length })}>
-    <ul className="m-0 list-none p-0">
-      {shown.map(task => <MadeTaskItem key={task.id} task={task} />)}
-    </ul>
+    {rows(tasks.slice(0, 5))}
+    {rest.length > 0 && <>
+      <DisclosureBody open={open} release><div className="border-t border-line">{rows(rest)}</div></DisclosureBody>
+      <MoreLine open={open} onClick={() => setOpen(!open)} label={open ? t("inbox.widgets.collapse", { ns: "ui" }) : t("inbox.widgets.more", { ns: "ui", n: rest.length })} />
+    </>}
   </Section>;
 }
 
@@ -648,10 +704,17 @@ function DirectEffects({ version }: { version: Version }) {
   </Fact>;
 }
 
+/** What a function does: its first sentence, and the rest of its author's words a press away. */
 function ProgramText({ doc }: { doc: Doc }) {
+  const { t } = useTranslation("automations");
+  const [open, setOpen] = useState(false);
   return <div className="text-sm">
     <div dir="auto" className="font-medium"><MarkdownBody variant="note" text={doc.summary} task={null} onFollow={followTask} /></div>
-    {doc.body && <div className="text-muted"><MarkdownBody variant="note" text={doc.body} task={null} onFollow={followTask} /></div>}
+    {doc.body && <>
+      <Button variant="ref" size="note" data-automation-more aria-expanded={open} className="touch-target items-baseline [--touch-room-y:--spacing(4)]"
+        onClick={() => setOpen(!open)}>{t("about.readOn")}<InlineDisclosureMark open={open} /></Button>
+      <DisclosureBody open={open}><div dir="auto" className="text-muted"><MarkdownBody variant="note" text={doc.body} task={null} onFollow={followTask} /></div></DisclosureBody>
+    </>}
   </div>;
 }
 
@@ -670,6 +733,7 @@ function ProgramSpecs({ docs }: { docs: Version["docs"] }) {
         className="hang min-h-(--control) font-semibold text-ink hover:bg-hover">{t("about.specs")}</DisclosureRow>
     </h3>
     <DisclosureBody open={open} release>
+      <p className="m-0 mt-1 text-muted">{t("about.specsNote")}</p>
       {specs.map(({ doc, title }) => <section key={title} className="mt-1">
         {specs.length > 1 && <h4 className="m-0 mt-1 text-sm font-medium">{title}</h4>}
         <SummaryGrid stackOnNarrow className="my-1 text-sm">
@@ -692,7 +756,7 @@ function LogPane({ automation, onShowChanges }: { automation: Automation; onShow
   const [highlighted, setHighlighted] = useState<number | null>(focused);
   const [filter, setFilter] = useState<LogFilter>("ran");
   const facts = (automation.live ?? automation.latest).facts;
-  const all = runs.data ?? [];
+  const all = runs.data?.runs ?? [];
   const ran = all.filter(run => run.state !== "skipped");
   const failed = all.filter(run => run.state === "failed");
   const skippedCount = all.length - ran.length;
@@ -722,6 +786,8 @@ function LogPane({ automation, onShowChanges }: { automation: Automation; onShow
       : !all.length ? <Message tone="empty" size="line" title={t("runs.empty")} />
       : !shown.length ? <Message tone="empty" size="line" title={t("runs.emptyFiltered")} />
       : <RunDays runs={shown} row={run => <RunRow automation={automation.id} run={run} facts={facts} autoOpen={target === run.number} onShowChanges={onShowChanges} />} />}
+    {runs.data && (runs.data.more || shown.length === all.length && (automation.stats?.calls ?? 0) > sum(all.filter(run => run.kind === "real"))) &&
+      <p data-automation-runs-end={runs.data.more ? "more" : "gone"} className="m-0 mt-3 text-xs text-muted">{runs.data.more ? t("runs.latestOnly", { count: all.length }) : t("runs.oldGone")}</p>}
   </div>;
 }
 
@@ -748,22 +814,22 @@ function CodePane({ automation }: { automation: Automation }) {
     {versions.error ? <ReadFailure what={t("code.versionsFailed")} error={versions.error} retry={() => versions.refetch()} />
       : !versions.data ? <PendingRegion pending shape="rows" />
       : <div className="mb-3 flex flex-wrap items-center gap-2 [--touch-room-y:--spacing(1)]">
-        {/* Where the row cannot hold a version's time beside the button, the button takes the next line. */}
         <NativeSelect data-automation-versions aria-label={t("code.versions")} value={digest}
-          className="min-w-0 flex-1 basis-62"
+          className="min-w-0 text-sm"
           onChange={event => { setVersion(event.currentTarget.value); setCompare(false); }}>
           {versions.data.map(each => {
             const status = each.digest === live?.digest ? "live" : each.digest !== latest.digest ? undefined
               : !live ? "next" : automation.awaitingEnable ? "pending" : undefined;
-            const at = `${formatCalendarDate(Date.parse(each.savedAt), now, i18n.language)} ${formatClock(each.savedAt)}`;
-            const label = [t("code.versionNumber", { number: each.number })];
-            if (status) label.push(t(({ live: "code.running", next: "code.next", pending: "mark.awaiting" } as const)[status]));
-            if (automation.builtin && !each.builtin) label.push(t("builtin.edited"));
-            label.push(at);
-            if (each.builtin) label.push(t("builtin.savedBy"));
-            return <option key={each.digest} value={each.digest} data-version-status={status}>{label.join(t("join"))}</option>;
+            const number = t("code.versionNumber", { number: each.number });
+            return <option key={each.digest} value={each.digest} data-version-status={status}>
+              {status ? t("code.versionStatus", { version: number, status: t(({ live: "code.running", next: "code.next", pending: "mark.awaiting" } as const)[status]) }) : number}
+            </option>;
           })}
         </NativeSelect>
+        {shown && <span data-version-saved className="text-xs text-muted tabular-nums">{[
+          `${formatCalendarDate(Date.parse(shown.savedAt), now, i18n.language)} ${formatClock(shown.savedAt)}`,
+          ...shown.builtin ? [t("builtin.savedBy")] : automation.builtin ? [t("builtin.edited")] : [],
+        ].join(t("join"))}</span>}
         {(baseline || switchable) && <div className="ml-auto flex flex-none gap-2">
           {baseline && <Button variant="outline" data-automation-compare aria-expanded={compare} aria-label={t("code.compareLive")} title={t("code.compareLive")}
             onClick={() => setCompare(!compare)}>{t("code.compare")}<DisclosureChevron open={compare} /></Button>}
@@ -782,7 +848,7 @@ function CodePane({ automation }: { automation: Automation }) {
     {files.error ? <ReadFailure what={t("code.failed")} error={files.error} retry={() => files.refetch()} />
       : !files.data ? <PendingRegion pending shape="rows" />
       : text !== undefined && <div data-automation-source>
-        <SourceCode text={text} path={path} copyKey={digest} header={files.data.length === 1
+        <SourceCode text={text} path={path} copyKey={digest} wrap header={files.data.length === 1
           ? <span data-automation-file={path} className="px-1 font-mono text-xs">{path}</span>
           : <div data-tab-row aria-label={t("pane.code")} className={cn(TAB_ROW, "px-0")}>
             <TabMarker current='[aria-current="page"]' />
