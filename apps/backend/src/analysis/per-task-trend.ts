@@ -1,12 +1,11 @@
 /** What one accepted task took, by day, week and month: whether the work gets cheaper and faster, and by which models. */
-import { addAnalysisDays, type AnalysisBucket, type AnalysisDays, type AnalysisHead, type AnalysisTasksCostView } from '@alpacawork/contract/analysis';
-import { buckets, bucketStart } from './calendar.js';
+import { addAnalysisDays, type AnalysisBucket, type AnalysisHead, type AnalysisTasksCostView } from '@alpacawork/contract/analysis';
 import type { RunFigures } from './compared-work.js';
-import { weeksOf } from './compare-views.js';
 import { acceptanceOf, coreAiMs, coreTokens, withoutCorrection } from './core-metrics.js';
 import { accumulatorAt, metricsStart } from './daily-metrics.js';
 import type { FactLaunch, Unit } from './facts.js';
 import { median } from './rules.js';
+import { trendDays, trendStart } from './trend-days.js';
 import { usageIdentity } from './usage-axes.js';
 
 /** `shares`: the part of its cost each model took; null when it has no cost to share. */
@@ -23,25 +22,16 @@ export function taskFigures(unit: Unit, runs: readonly FactLaunch[], figures: Ru
   return { good: withoutCorrection(acceptanceOf(unit)), cost, aiMs: coreAiMs(unit), tokens: firstTokens + laterTokens, shares: cost ? shares : null };
 }
 
-/** The days each point of the trend counts. */
-export function trendDays({ period, firstDay }: Pick<AnalysisHead, 'period' | 'firstDay'>, bucket: AnalysisBucket): (AnalysisDays & { complete: boolean })[] {
-  if (bucket === 'day') return buckets(period.from, period.to, 'day')
-    .map(({ to }) => ({ from: addAnalysisDays(to, -6), to }))
-    .map(days => ({ ...days, complete: firstDay !== null && firstDay <= days.from }));
-  if (bucket === 'week') return weeksOf(period, Infinity)
-    .map(days => ({ ...days, complete: firstDay !== null && firstDay <= days.from }));
-  const last = bucketStart(period.to, 'month'), before = bucketStart(addAnalysisDays(last, -1), 'month'), first = bucketStart(period.from, 'month');
-  return buckets(first < before ? first : before, period.to, 'month')
-    .map(month => ({ ...month, complete: month.complete && firstDay !== null && firstDay <= month.from }));
-}
+/** The days whose accepted tasks each point counts: for a day, the seven days to it, since few are accepted in one. */
+const acceptedDays = (head: Pick<AnalysisHead, 'period' | 'firstDay'>, bucket: AnalysisBucket) => bucket !== 'day' ? trendDays(head, bucket)
+  : trendDays(head, 'day').map(({ to }) => { const from = addAnalysisDays(to, -6); return { from, to, complete: head.firstDay !== null && head.firstDay <= from }; });
 
 /** The first day the trend or the previous period counts. */
-export const perTaskStart = (head: AnalysisHead) =>
-  [metricsStart(head), ...(['week', 'month'] as const).map(bucket => trendDays(head, bucket)[0]!.from)].sort()[0]!;
+export const perTaskStart = (head: AnalysisHead) => [metricsStart(head), trendStart(head)].sort()[0]!;
 
 export function perTaskTrend(head: AnalysisHead, accepted: ReadonlyMap<string, readonly TaskFigures[]>): PerTask {
   const names = new Map<string, number>();
-  const counted = (bucket: AnalysisBucket) => trendDays(head, bucket).map(days => {
+  const counted = (bucket: AnalysisBucket) => acceptedDays(head, bucket).map(days => {
     const tasks: TaskFigures[] = [], models = new Map<string, number>();
     for (let day = days.from; day <= days.to; day = addAnalysisDays(day, 1)) tasks.push(...accepted.get(day) ?? []);
     const shared = tasks.flatMap(({ shares }) => shares ?? []);

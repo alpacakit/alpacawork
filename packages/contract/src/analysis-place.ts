@@ -25,7 +25,7 @@ export const ANALYSIS_SETS = ['passed', 'reworked', 'stopped', 'doneUnaccepted',
 export type AnalysisSet = typeof ANALYSIS_SETS[number];
 
 export const analysisTaskValues = ['lead', 'submits', 'questions', 'deliverablePrs', 'you', 'ai', 'other'] as const;
-export const analysisUsageValues = ['launches', 'runMs', 'newConversations', 'tokens', 'output', 'input', 'cache', 'cost', 'wasted', 'wastedStopped', 'wastedStalled', 'calls'] as const;
+export const analysisUsageValues = ['launches', 'runMs', 'newConversations', 'tokens', 'output', 'outputSpeed', 'input', 'cache', 'cost', 'wasted', 'wastedStopped', 'wastedStalled', 'calls'] as const;
 /** Values for the judged set. Stops include holds. */
 export const analysisJudgmentValues = ['answers', 'accepts', 'sendBacks', 'stops'] as const;
 export type AnalysisJudgment = typeof analysisJudgmentValues[number];

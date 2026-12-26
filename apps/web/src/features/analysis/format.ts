@@ -11,7 +11,7 @@ export type Parts = { value: string; unit: string; tight?: boolean };
  * What a number counts, and so its unit: things (tasks, PRs, conversations: 件), events (times, questions: 回), people,
  * hours, percentages, tokens, or a bare number. A language whose names already say what is counted (English) writes no count word.
  */
-export type Kind = "tasks" | "times" | "prs" | "conversations" | "people" | "questions" | "plain" | "percent" | "hours" | "tokens" | "money";
+export type Kind = "tasks" | "times" | "prs" | "conversations" | "people" | "questions" | "plain" | "percent" | "hours" | "tokens" | "money" | "speed";
 const COUNT_WORD = { tasks: "unit.tasks", times: "unit.times", prs: "unit.prs", conversations: "unit.conversations", people: "unit.people", questions: "unit.questions" } as const;
 
 const locale = () => i18n.resolvedLanguage ?? i18n.language ?? "en";
@@ -67,6 +67,9 @@ const moneyText = (value: number) => {
   return `$${fixed(value, places)}`;
 };
 
+/** Written after a space in every language, as the running agents' speed is. */
+const speedUnit = () => once("speedUnit", () => i18n.t("tree:speed.unit"));
+
 export function parts(kind: Kind, value: number): Parts {
   switch (kind) {
     case "tasks": case "times": case "prs": case "conversations": case "people": case "questions":
@@ -75,13 +78,14 @@ export function parts(kind: Kind, value: number): Parts {
     case "plain": return { value: whole(value), unit: "" };
     case "hours": return { value: hourValue(value / HOUR), unit: word("unit.hours") };
     case "money": return { value: moneyText(value), unit: "" };
+    case "speed": return { value: fixed(value, 1), unit: speedUnit() };
     case "tokens": {
       const { value: number, unit } = tokenParts(value);
       return unit ? { value: number, unit, tight: true } : { value: whole(value), unit: "" };
     }
   }
 }
-export const text = ({ value, unit, tight }: Parts) => !unit ? value : isTokenUnit(unit) ? `${value}${unit}`
+export const text = ({ value, unit, tight }: Parts) => !unit ? value : isTokenUnit(unit) ? `${value}${unit}` : unit === speedUnit() ? `${value} ${unit}`
   : word(tight ? "unit.joinTight" : "unit.join", { value, unit });
 /** A value written by hand (a per-task number, a scale's top) with a unit that may be none. */
 export const inUnit = (value: string, unit: string) => text({ value, unit });
@@ -92,8 +96,8 @@ export const inUnit = (value: string, unit: string) => text({ value, unit });
 const countWord = (kind: keyof typeof COUNT_WORD, count: number) => writesCountWords() ? word(COUNT_WORD[kind], { count }) : "";
 const writesCountWords = () => once("countWords", () => word("unit.countWords") !== "no");
 /** A kind's unit alone, as a table's heading or a chart's scale says it once ("" for a count in a language that writes none). */
-export const unitOf = (kind: "tasks" | "times" | "prs" | "conversations" | "people" | "questions" | "hours") =>
-  kind === "hours" ? word("unit.hours") : countWord(kind, 2);
+export const unitOf = (kind: "tasks" | "times" | "prs" | "conversations" | "people" | "questions" | "hours" | "speed") =>
+  kind === "hours" ? word("unit.hours") : kind === "speed" ? speedUnit() : countWord(kind, 2);
 export const format = (kind: Kind, value: number) => text(parts(kind, value));
 /**
  * A number already written with its unit ("962.0M", "1.5 h"), parted again into the number and what
@@ -125,6 +129,7 @@ function gapValue(kind: Kind, gap: number, larger: number): string {
   // the larger value (160時間, −1), not of its own size.
   if (kind === "hours") return Math.round((larger - gap) / 60_000) < 60 ? duration(gap) : Math.round(larger / HOUR * 10) / 10 >= 10 ? whole(gap / HOUR) : fixed(gap / HOUR, 1);
   if (kind === "money") return moneyText(gap);
+  if (kind === "speed") return fixed(gap, 1);
   if (kind !== "tokens") return whole(gap);
   const scale = scaleOf(larger);
   // The gap has the places its value has (9.9B, +2.0B), so the two read alike.

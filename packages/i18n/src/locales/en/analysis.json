@@ -247,8 +247,7 @@
       "cost": "Cost",
       "time": "Time",
       "questions": "Questions",
-      "usage": "Usage",
-      "perTask": "Trend per task"
+      "usage": "Usage"
     },
     "metric": {
       "accepted": "Accepted",
@@ -472,7 +471,7 @@
       "rework": "Spent from the first NG to the last verdict, split evenly when one piece of work fixed several checks.",
       "changeUnclear": "The difference is too small for the number of cases to call it better or worse.",
       "checkChange": "A stricter check lowers its own OKs, so its changes carry no good or bad colour.",
-      "perFinished": "Tokens, run time or launches of the interval divided by the tasks accepted or stopped in it. Pale under 10 tasks.",
+      "perFinished": "Launches of the interval divided by the tasks accepted or stopped in it. Pale under 10 tasks.",
       "wastedShare": "The share of tokens used on tasks that are stopped, waiting for review or on hold now.",
       "fix": "The result was kept and part of it corrected.",
       "redo": "The work was done again and the result replaced.",
@@ -657,7 +656,16 @@
     "perTaskAverage": "Avg. per task",
     "fewerModels": "Show top models only",
     "moreModels_one": "Show {{count}} more model",
-    "moreModels_other": "Show {{count}} more models"
+    "moreModels_other": "Show {{count}} more models",
+    "title": "Trend",
+    "scope": "What the trend counts",
+    "all": "All work",
+    "perTask": "Per task",
+    "allNote": "Total of every AI started, including tasks not accepted yet",
+    "allNoteDay": "Total of every AI started. The large figures are the daily average of the last 7 days",
+    "runMsNote": "Adds up AIs that ran at the same time",
+    "speed": "Token speed",
+    "speedNote": "Output tokens per second of run time"
   },
   "compare": {
     "role": {
@@ -726,8 +734,12 @@
     },
     "unpriced_one": "The cost leaves out {{count}} with no known price.",
     "unpriced_other": "The cost leaves out {{count}} with no known price.",
-    "unrecorded_one": "{{count}} with incomplete usage records cost more than shown.",
+    "unrecorded_one": "{{count}} with incomplete usage records costs more than shown.",
     "unrecorded_other": "{{count}} with incomplete usage records cost more than shown.",
+    "unpricedRuns_one": "The cost leaves out {{count}} launch with no known price.",
+    "unpricedRuns_other": "The cost leaves out {{count}} launches with no known price.",
+    "unrecordedRuns_one": "{{count}} launch with incomplete usage records costs more than shown.",
+    "unrecordedRuns_other": "{{count}} launches with incomplete usage records cost more than shown.",
     "notPlaced": "Not in the chart (fewer than 10 tasks of known size): {{models}}",
     "cheaper": "cheaper",
     "dearer": "costlier",

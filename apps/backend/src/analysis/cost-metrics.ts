@@ -61,7 +61,7 @@ const add = (part: Part, role: Role, { cost, tokens }: Spent) => {
 const byTotal = (a: Part, b: Part) => b.total.cost - a.total.cost || b.total.tokens - a.total.tokens;
 
 export async function modelCosts(head: AnalysisHead, launches: Iterable<{ day: string; root: string; run: FactLaunch }>, figures: RunFigures,
-  titleOf: (task: string) => string, slices: Slices): Promise<AnalysisUsageCostView> {
+  titleOf: (task: string) => string, slices: Slices): Promise<Omit<AnalysisUsageCostView, 'totals'>> {
   const models = new Map<string, Part & { efforts: Map<string | null, Part>; tasks: Map<string, Part>; weeks: Map<string, number> }>();
   const used = new Map<string, { total: number; tasks: Set<string>; daily: number[] }>(), length = countAnalysisDays(head.period.from, head.period.to);
   let unpriced = 0, unrecorded = 0;

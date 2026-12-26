@@ -14,12 +14,12 @@ import { LaunchChart } from "./LaunchChart";
 import { showFace } from "./open";
 import { ModelTokens } from "./ModelTokens";
 import { ageColors, amounts, Aside, BarList, BlockTitle, colors, Explained, Figure, LayerTitle, LinkButton, Meanings, MetricTrend, Rate, SectionSkeleton, SubTitle, Uncounted, type ChartSeries } from "./OverviewParts";
-import { PerTaskTrend } from "./PerTaskTrend";
 import { ReadPart, tipOpens, Value } from "./parts";
 import type { ListValue } from "./place";
 import { Lead, Leads, Parts, Row, TOLD_SHARE } from "./rows";
 import { useDayChanges, type SettingChanges } from "./day-changes";
 import { WorkBand } from "./WorkBand";
+import { WorkTrend } from "./WorkTrend";
 
 type Props = AnalysisDetailProps & { core: CoreTasksView; cost: CostTasksView; rework: ReworkTasksView; root: HTMLElement | null;
   /** The settings changed in the days, where they are read; whether they could not be. */
@@ -28,7 +28,7 @@ type Props = AnalysisDetailProps & { core: CoreTasksView; cost: CostTasksView; r
 /** How the work goes: its quality, cost, time and questions by day, the tasks waiting for the user, and how much was done each day. */
 export const TrendTab = memo(function TrendTab({ core, cost, rework, settings, settingsFailed, root, ...detail }: Props) {
   const { t } = useTranslation("analysis");
-  const { project, span, open, openList } = detail;
+  const { span, open, openList } = detail;
   const { counts: { value }, daily, head } = core;
   const changes = useDayChanges(settings, settingsFailed, head);
   const metric = (name: string) => t(`overview.metric.${name}`);
@@ -52,7 +52,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, settings, s
     <WorkBand work={core.activeWork} />
     {head.firstDay === null ? <p className="mb-5 text-soft">{t("face.empty")}</p> : !value.accepted && <NoRecord span={span}>{t("empty.accepted")}</NoRecord>}
     <LeadFigures core={core} cost={cost} open={open} />
-    <PerTaskTrend project={project} span={span} cost={cost} open={open} root={root} />
+    <WorkTrend {...detail} cost={cost} root={root} />
     <LayerTitle name="quality" />
     <MetricTrend name="quality" head={head} daily={daily} open={open} selection={accepted()} kind="tasks" changes={changes}
       series={[
@@ -219,7 +219,7 @@ function ModelCostRow({ view, trend, openList }: { view: CostUsageView; trend: C
   });
   if (!items.length) return <Row left={<BlockTitle name="modelCost" />}><p className="text-sm text-muted">{t("empty.period")}</p></Row>;
   return <Row left={<>
-    <BlockTitle name="modelCost" info={<CostGaps unpriced={view.unpriced} unrecorded={view.unrecorded} />} />
+    <BlockTitle name="modelCost" info={<CostGaps runs unpriced={view.unpriced} unrecorded={view.unrecorded} />} />
     <Figure label={t("compare.total")} value={usd(view.total.cost)} open={view.total.cost ? () => openList({ set: "used", value: "cost", group: null, member: null }) : undefined} />
     {view.weeks.length > 1 && <Parts items={items.map(item => ({ color: item.color, name: item.name, value: usd(item.total), share: shareOf(item.total, view.total.cost),
       }))} />}
@@ -277,7 +277,7 @@ function WaitingAndActivity({ project, span, openList, root }: LaterPart) {
   }}</ReadPart></div>;
 }
 
-/** How many Runs were launched each day, and their tokens. */
+/** How many Runs were launched each day. */
 function Launches({ project, span, open, openList, root }: LaterPart) {
   const read = useOperations(project, span, root);
   return <div ref={read.ref}><ReadPart reads={[read.operations]} skeleton={<SectionSkeleton shape="analysisRow" />}>{([view]) =>

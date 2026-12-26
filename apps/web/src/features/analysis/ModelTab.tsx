@@ -68,7 +68,7 @@ function RuleResults({ project, span, size, read, note }: Place & { size?: strin
       sort: row => row.adopted === null || !row.decided ? null : row.adopted / row.decided },
   ];
   return <Section name="rules" note={note} info={<><Meanings of={[{ key: "adopted", name: t("rules.adopted") }, { key: "costRun", name: t("rules.costOne") }, { key: "named", name: t("rules.named") }]} />
-    <CostGaps {...read.data?.pages[0]?.counted} /></>}><ReadPart reads={[read]} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
+    <CostGaps runs {...read.data?.pages[0]?.counted} /></>}><ReadPart reads={[read]} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
     const page = pagesOf(data, "rule")[0]!, rows = [...page.rows].sort((a, b) => b.totalCost - a.totalCost);
     if (!rows.length) return <p className="text-sm text-muted">{t(size ? "empty.filtered" : "empty.period")}</p>;
     return <>
@@ -230,7 +230,7 @@ function ModelSpend({ project, span, root }: Place & { root: HTMLElement | null 
       cell: row => <span className="-me-1 block h-full rounded-mark px-1 py-0.5" style={{ background: `color-mix(in oklab, var(--color-series-1) ${Math.round(row.roles[role].cost / most * 55)}%, transparent)` }}>
         <Spent {...row.roles[role]} /></span> })),
     { key: "total", label: t("compare.total"), sort: row => row.total.cost, cell: row => <span className="block py-0.5 font-medium"><Spent {...row.total} /></span> }];
-    return <Section name="modelSpend" info={<><Meanings of={[...ROLES.map(role => ({ key: role, name: t(`compare.roleWhole.${role}`) })), { key: "spentTokens", name: t("overview.metric.tokens") }]} /><CostGaps unpriced={unpriced} unrecorded={unrecorded} /></>}
+    return <Section name="modelSpend" info={<><Meanings of={[...ROLES.map(role => ({ key: role, name: t(`compare.roleWhole.${role}`) })), { key: "spentTokens", name: t("overview.metric.tokens") }]} /><CostGaps runs unpriced={unpriced} unrecorded={unrecorded} /></>}
       aside={rows.length ? <>{t("compare.total")} {usd(total.cost)}{" "}<small className="ms-1 text-xs whitespace-nowrap">{t("compare.tokens", { tokens: format("tokens", total.tokens) })}</small></> : undefined}>
       {rows.length ? <CompareTable label={t("overview.row.modelSpend")} heading={t("overview.metric.model")} columns={columns} rows={rows} rowKey={row => row.name}
         name={row => row.parts === rows.at(-1)?.parts && rest.length ? row.name : <ModelKey name={row.name} />} detail={row => <>

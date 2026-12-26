@@ -865,10 +865,6 @@ export type DrawnLine = { label: string; values: (number | null)[]; color?: stri
 /** Lines read against each other, on one scale: its top where it is not theirs to set (a share's whole). */
 export type Lane = { scale: LineScale; top?: number; lines: DrawnLine[] };
 
-/** A bar's colour for a one-colour row: its tone, deeper the taller it stands (45% at the foot to the full colour at the top). */
-const toneOf = (tone: Tone, share: number) => `color-mix(in oklab, var(--${tone}) ${Math.round(45 + 55 * Math.max(0, Math.min(1, share)))}%, var(--surface))`;
-export type Tone = "turn" | "working" | "muted";
-
 /** How much a bin has room for: a line's points, a bar's parts, or neither. */
 function useDensity() {
   const group = useGroup();
@@ -912,11 +908,13 @@ export const LineLanes = ({ row, height, lanes }: { row: number; height: string;
   lanes.map((lane, index) => <LineChart key={index} row={row} height={height} follow={index > 0} {...lane} />);
 
 function LineChart({ row, height, scale, top: given, lines, follow }: Lane & { row: number; height: string; follow: boolean }) {
-  const group = useGroup(), lineLabel = useLineLabel();
+  const group = useGroup();
+  // Drawn again when the language changes: the scale's unit is written outside a hook.
+  useTranslation("analysis");
   const { box, density } = useDensity();
   const inSpan = (at: number) => lit(group.bins[at]!, group.span);
   const top = given ?? Math.max(...lines.map(({ values, faint }) => lineTop(scale, values, at => !faint?.(at), inSpan)));
-  return <div ref={box}><Frame row={row} scale={lineLabel(scale, top)} lines={lines.filter(({ label }) => label)} height={height} follow={follow}>
+  return <div ref={box}><Frame row={row} scale={scaleLabel(scale, top)} lines={lines.filter(({ label }) => label)} height={height} follow={follow}>
     <Bins row={row} drawn={[]} />
     {lines.map((line, index) => <Line key={index} {...line} top={top} points={density === "points" || density === "roomy"} />)}
   </Frame></div>;
@@ -934,13 +932,13 @@ export function barPeak(amounts: readonly number[]): number {
 }
 
 /**
- * A row's chart: the bin's amount as bars (stacked parts in their colours, or one colour deeper with the amount). A bar
+ * A row's chart: the bin's amount as bars (stacked parts in their colours). A bar
  * over the scale's top (`barPeak`) is cut there, with its amount over it. `follow`: it stands under the row's lines.
  */
-export function BarChart({ row, height, scale, values, tone, uncounted, grow, proportional, follow, partLabel }: {
+export function BarChart({ row, height, scale, values, uncounted, grow, proportional, follow, partLabel }: {
   row: number; follow?: boolean; height: string; scale: Scale;
   /** A bin's bar: its parts, each its colour, amount and (stacked) the number of the row's part it draws, which a press on it opens. */
-  values: (at: number) => [string, number, number?][]; tone?: Tone;
+  values: (at: number) => [string, number, number?][];
   uncounted?: (at: number) => boolean;
   grow?: boolean; proportional?: boolean;
   /** What a part of a stacked bar says inside it, where the bins have room (null: nothing). */
@@ -962,8 +960,7 @@ export function BarChart({ row, height, scale, values, tone, uncounted, grow, pr
     // on a short bar, all of them a quarter of it at most, so its parts always keep their colours; they share the rest
     // in their amounts' shares.
     const shown = all.filter(([, value]) => value > 0), whole = `${proportional && sum ? 100 : Math.min(100, sum / scale.top * 100)}%`;
-    const paint = (color: string) => color ? `var(--${color.replace(/^bg-/, "")})`
-      : tone ? toneOf(tone, sum / scale.top) : undefined;
+    const paint = (color: string) => `var(--${color.replace(/^bg-/, "")})`;
     const gap = shown.length > 1 ? `min(2px, ${25 / (shown.length - 1)}%)` : "0px", gaps = `(${shown.length - 1} * ${gap})`;
     // Where a bin is only a few pixels wide (days over a long record), its parts are one element painted in their
     // colours with the same gaps, not one element each: the same picture at a fraction of the page to lay out.
@@ -972,7 +969,7 @@ export function BarChart({ row, height, scale, values, tone, uncounted, grow, pr
       let below = 0;
       const stops = shown.map(([color, value], part) => {
         const from = `calc((100% - ${gaps}) * ${below / sum} + ${part} * ${gap})`; below += value;
-        const to = `calc((100% - ${gaps}) * ${below / sum} + ${part} * ${gap})`, fill = paint(color) ?? "transparent";
+        const to = `calc((100% - ${gaps}) * ${below / sum} + ${part} * ${gap})`, fill = paint(color);
         return `${fill} ${from}, ${fill} ${to}${part < shown.length - 1 ? `, transparent ${to}, transparent calc(${to} + ${gap})` : ""}`;
       });
       return <i style={{ height: whole, background: `linear-gradient(to top, ${stops.join(", ")})` }}
@@ -1073,14 +1070,11 @@ function lineTop(scale: LineScale, values: (number | null)[], steady: (at: numbe
   return scale === "percent" ? Math.min(1, top) : top;
 }
 
-export type LineScale = "hours" | "times" | "tasks" | "questions" | "tokens" | "percent" | "money";
-/** A line scale's top as written over the chart's right: with as many places as it needs (0.25 stays 0.25). */
-function useLineLabel() {
-  useTranslation("analysis");
-  return (kind: LineScale, top: number) => kind === "hours" || kind === "tokens" || kind === "money" ? format(kind, top)
-    : kind === "percent" ? `${numberText(top * 100)}%`
-      : inUnit(numberText(Math.round(top * 100) / 100), unitOf(kind));
-}
+export type LineScale = "hours" | "times" | "tasks" | "questions" | "tokens" | "percent" | "money" | "speed";
+/** A scale's top as written over the chart: with as many places as it needs (0.25 stays 0.25). */
+export const scaleLabel = (kind: LineScale, top: number) => kind === "hours" || kind === "tokens" || kind === "money" ? format(kind, top)
+  : kind === "percent" ? `${numberText(top * 100)}%`
+    : inUnit(numberText(Math.round(top * 100) / 100), unitOf(kind));
 
 /** From how many pixels a bin has room for its day's name under it and its amount over its bar. */
 const ROOMY_BIN_PX = 44;
