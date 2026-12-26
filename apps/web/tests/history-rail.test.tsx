@@ -4,6 +4,7 @@ import { i18n,startI18n } from "@alpacawork/i18n";
 import { historyCursor, historyEventKey } from "@alpacawork/contract";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { jumpFromInboxTurns, openInboxTurns, shownHistoryMove, useHistoryShowing, useInboxStore } from "../src/features/inbox/state";
+import { closePhonePanel } from "../src/state/history-step";
 import { InboxDesk } from "@/features/inbox/CenterWorkspace";
 import { useDesk, useDeskShape } from "@/features/inbox/DeskWorkspace";
 import { deskLayout } from "@/features/inbox/desk-preferences";
@@ -561,12 +562,12 @@ test.each(["desk", "maximized", "center", "one-column", "phone"] as const)(
       return originalScroll(target, block, landed);
     });
     onTestFinished(() => scrollReport.mockRestore());
-    const list = () => document.querySelector('[data-widget-page="turns"] [data-turn-check-index="index"]');
+    const list = () => document.querySelector('[data-widget-page="turns"] [data-turn-check-index="tab"]');
 
     fireEvent.pointerDown(trigger);
     fireEvent.click(trigger);
     await waitFor(() => expect(list()).not.toBeNull());
-    expect(list()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D0");
+    expect(list()?.querySelector('[aria-current="location"]')?.closest("[data-turn-index-row]")?.getAttribute("data-turn-index-row")).toBe("D0");
     expect(head.getAttribute("aria-expanded")).toBe("false");
     if (mode === "maximized") {
       act(() => toggleDeskMaximize("right.top"));
@@ -582,28 +583,28 @@ test.each(["desk", "maximized", "center", "one-column", "phone"] as const)(
     if (mode === "maximized" || mode === "center" || mode === "one-column") {
       expect(report.closest("[hidden]")).not.toBeNull();
     }
-    fireEvent.click(list()!.querySelector('[data-turn-index-row="D1"]')!);
+    fireEvent.click(list()!.querySelector('[data-turn-index-row="D1"] [data-turn-jump]')!);
     await waitFor(() => expect(scrollReport).toHaveBeenCalledWith(report, "start", expect.any(Function)));
     expect(placements).toEqual([null]);
     expect(deskLayout.get().maximized).toBeNull();
     expect(head.getAttribute("aria-expanded")).toBe("true");
     expect(report.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("false");
     if (mode === "desk" || mode === "maximized") {
-      expect(list()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D1");
+      expect(list()?.querySelector('[aria-current="location"]')?.closest("[data-turn-index-row]")?.getAttribute("data-turn-index-row")).toBe("D1");
     }
   });
 
 test("reopening the phone Turns tab highlights the turn reached in History and keeps its address", async () => {
   const { row } = await twoTurns({ surface: "phone" });
   const reopen = () => document.querySelector<HTMLButtonElement>('[data-reader-header] [data-phone-opened] [role="tab"][aria-selected="false"]');
-  const current = () => document.querySelector('[data-phone-panel="turns"] [aria-current="location"]')?.getAttribute("data-turn-index-row");
+  const current = () => document.querySelector('[data-phone-panel="turns"] [aria-current="location"]')?.closest("[data-turn-index-row]")?.getAttribute("data-turn-index-row");
   const view = () => new URL(location.href).searchParams.get("view");
   act(() => jumpFromInboxTurns("T1", "D0"));
   expect(reopen()).toBeNull();
 
   fireEvent.click(row("E0").querySelector("[data-history-turn-trigger]")!);
   await waitFor(() => expect(current()).toBe("D0"));
-  fireEvent.click(document.querySelector('[data-phone-panel="turns"] [data-turn-index-row="D1"]')!);
+  fireEvent.click(document.querySelector('[data-phone-panel="turns"] [data-turn-index-row="D1"] [data-turn-jump]')!);
   await waitFor(() => expect(reopen()).not.toBeNull());
   await waitFor(() => expect(view()).toBeNull());
 
@@ -612,17 +613,45 @@ test("reopening the phone Turns tab highlights the turn reached in History and k
   await waitFor(() => expect(view()).toBe("turns:T1?turn=D1"));
 });
 
+test("on a phone a turn's tag opens its checks every time, and the turn list comes back as it was left", async () => {
+  const summary = { ok: 0, ng: 0, unchecked: 1, excluded: 0 };
+  const item = { id: "C1", text: "Check the saved file", pass: "It opens", how: "self", path: null, source: { kind: "none" }, addedBy: null,
+    version: 1, generation: 1, status: "unchecked", ngs: 0, events: [
+      { seq: 1, item: 1, at: "2026-09-24T05:05:00Z", run: null, because: null, uncounted: null, kind: "added",
+        detail: { text: "Check the saved file", pass: "It opens", how: "self", path: null, source: { kind: "none" } } },
+    ] };
+  const { row } = await twoTurns({ surface: "phone", checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } });
+  const toggle = () => document.querySelector<HTMLButtonElement>('[data-phone-panel="turns"] [data-turn-accordion-toggle]')!;
+  const reopen = () => document.querySelector<HTMLButtonElement>('[data-reader-header] [data-phone-opened] [role="tab"][aria-selected="false"]')!;
+  const leave = async () => { act(() => closePhonePanel()); await waitFor(() => expect(toggle()).toBeNull()); };
+
+  act(() => openInboxTurns("T1"));
+  await waitFor(() => expect(toggle()?.getAttribute("aria-expanded")).toBe("true"));
+  const turn = toggle().dataset.turnAccordionToggle!;
+  fireEvent.click(toggle());
+  await leave();
+  fireEvent.click(reopen());
+  await waitFor(() => expect(toggle()?.getAttribute("aria-expanded")).toBe("false"));
+  await leave();
+  for (let press = 0; press < 2; press++) {
+    fireEvent.click(row(turn === "D0" ? "E0" : "E1").querySelector("[data-history-turn-trigger]")!);
+    await waitFor(() => expect(toggle()?.getAttribute("aria-expanded")).toBe("true"));
+    fireEvent.click(toggle());
+    await leave();
+  }
+});
+
 test("the shared Turns tab opens for zero checks and reuses the same tab for another turn", async () => {
   const { row, reply } = await twoTurns({ surface: "desk", turnsUrl: "turns:T1?turn=D0", prelude: true });
   expect(row("before").textContent).toContain("What is this list for?");
   expect(reply("before").textContent).toContain("It shows the search results.");
   expect(row("before").closest("[data-turn]")?.querySelector("[data-turn-check-toggle], [data-turn-check-static]")).toBeNull();
-  const tab = () => document.querySelector('[data-widget-page="turns"] [data-turn-check-index="index"]');
-  await waitFor(() => expect(tab()?.querySelectorAll("button[data-turn-index-row]")).toHaveLength(2));
+  const tab = () => document.querySelector('[data-widget-page="turns"] [data-turn-check-index="tab"]');
+  await waitFor(() => expect(tab()?.querySelectorAll("[data-turn-index-row]")).toHaveLength(2));
   expect(tab()?.querySelector('[data-turn-index-row="D1"]')?.textContent).toContain("Empty searches show nothing");
   expect(tab()?.querySelector('[data-turn-index-row="D0"] [data-turn-tag="1"]')).not.toBeNull();
-  expect(tab()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D0");
+  expect(tab()?.querySelector('[aria-current="location"]')?.closest("[data-turn-index-row]")?.getAttribute("data-turn-index-row")).toBe("D0");
   act(() => openInboxTurns("T1", "D1"));
-  expect(tab()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D1");
+  expect(tab()?.querySelector('[aria-current="location"]')?.closest("[data-turn-index-row]")?.getAttribute("data-turn-index-row")).toBe("D1");
   expect(document.querySelectorAll('[data-desk-tab="turns"]')).toHaveLength(1);
 });

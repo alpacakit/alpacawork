@@ -634,7 +634,8 @@
         "olderTurns": "Turnos anteriores",
         "loadOlder": "Carregar turnos anteriores",
         "earlier": "Aprovadas anteriormente",
-        "openCheck": "Abrir detalhes de {{id}}"
+        "openCheck": "Abrir detalhes de {{id}}",
+        "showInHistory": "Ver este turno no histórico"
       },
       "taskOnly": "Só esta tarefa",
       "taskOnlyBadge": "Só para esta tarefa",
