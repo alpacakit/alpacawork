@@ -9,8 +9,8 @@
 1. alpacawork を動かす PC と呼び出し側を、Tailscale の同じネットワーク（tailnet）に参加させます。
 2. alpacawork を動かす PC で `alpacawork workspace url` を実行し、`status` が `'serving'` であることを確認します。
    - `localUrl` と `publicUrl` が両方 `null` のときは、`alpacawork start` でサーバーを起動してからやり直します。
-   - `publicUrl` にすでに呼び出し側から接続できる HTTPS URL が出ていれば、手順 5 へ進みます（[スマートフォンで使う](../../remote.md#スマートフォンで使う) を済ませていれば設定済みのことがあります）。
-3. `tailscale serve status` で HTTPS の入口を確認します。すでに HTTPS の入口があり、転送先が手順 2 の `localUrl` なら、そこに出ている URL を手順 4 で使います。無ければ、`localUrl` のポート番号（既定 `5499`）を `PORT` に入れて入口を作ります。Linux では `sudo` が必要なことがあります。
+   - `publicUrl` にすでに HTTPS URL が出ていれば、手順 5 へ進みます（つながるかは手順 6 で確かめます。[スマートフォンで使う](../../remote.md#スマートフォンで使う) を済ませていれば設定済みのことがあります）。
+3. `tailscale serve status` で HTTPS の入口を確認します。すでに HTTPS の入口があり、転送先が手順 2 の `localUrl` なら、そこに出ている URL を手順 4 で使います。無ければ、`localUrl` のポート番号（既定 `5499`）を `PORT` に入れて入口を作ります。HTTPS の 443 番を別の転送先が使っているときは `--https=8443` のように別のポートにし、手順 4 のホスト名にもそのポートを含めます。Linux では `sudo` が必要なことがあります。
 
    ```sh
    PORT=5499
@@ -27,10 +27,10 @@
 
    | 呼び出し方法 | 渡す値 |
    | --- | --- |
-   | HTTP（`curl`・SDK の `sendHook`） | alpacawork を動かす PC の自分の端末で `alpacawork automation hook get --automation A3` を実行して取得した受信 URL（未作成なら先に [受信 URL の作成と送信](incoming-webhook.md#受信-url-の作成と送信) で作る） |
-   | CLI・MCP・SDK の `AlpacaworkClient` | 手順 2 または 4 の HTTPS オリジン（例 `https://work.example.ts.net`） |
+   | HTTP（`curl`・SDK の `sendHook`） | alpacawork を動かす PC の自分の端末で `alpacawork automation hook get --automation A3`（`A3` は自分の自動化の ID に置き換える）を実行して取得した受信 URL（未作成なら先に [受信 URL の作成と送信](incoming-webhook.md#受信-url-の作成と送信) で作る） |
+   | CLI・MCP・SDK の `AlpacaworkClient` | 手順 2 の `publicUrl`、または手順 3 で確かめた HTTPS の URL（末尾の `/` は除く。例 `https://work.example.ts.net`）。MCP の HTTP 接続ではその後ろに `/mcp` を付ける |
 
-6. 呼び出し側からつながることを確認します。呼び出し側で `alpacawork --server https://work.example.ts.net automation list` を実行して一覧が返るか確かめます（CLI が無ければ [別の PC から CLI を使う](#別の-pc-から-cli-を使う) の手順で入れて試すか、受信 URL へ送って応答を確認します）。
+6. 呼び出し側からつながることを確認します。呼び出し側で `alpacawork --server https://work.example.ts.net automation list` を実行して一覧が返るか確かめます（CLI が無ければ [別の PC から CLI を使う](#別の-pc-から-cli-を使う) の手順で入れて試すか、受信 URL へ送って（[HTTP POST で送る](incoming-webhook.md#3-http-post-で送る)）応答を確認します）。
 
 ## 別の PC から CLI を使う
 

@@ -10,7 +10,7 @@ Node.js の外部プログラムや CI のスクリプトから alpacawork サ�
 ## 必要なもの
 
 - Node.js 22 以上、ESM（`import`）専用です。CommonJS とブラウザは対象外です。
-- 自動化に対応した版の alpacawork サーバーが動いている必要があります（`alpacawork automation -h` で使い方が表示されれば対応しています）。本体の `alpacawork` npm パッケージは不要で、型定義も SDK に含まれます。
+- 自動化に対応した版の alpacawork サーバーが動いている必要があります（`alpacawork --server <サーバーの URL> automation list` で一覧が返れば対応しています）。本体の `alpacawork` npm パッケージは不要で、型定義も SDK に含まれます。
 
 ## インストール
 
@@ -29,7 +29,7 @@ npm install @alpacakit/alpacawork-sdk@beta
    ```
 
    `server` に書くのはオリジンだけ（`http://127.0.0.1:5499` の形。パスは付けない）で、形が違うと `new AlpacaworkClient` の時点で `TypeError` になります。別の PC や CI から接続するには、先に [リモート接続の設定](../guides/remote-connection.md) を済ませてから、設定した HTTPS オリジン（例 `https://work.example.ts.net`）を指定します。
-2. タスクを作るプロジェクトの ID（例 `P1`）を確認します。
+2. タスクを作る場合だけ、プロジェクトの ID（例 `P1`）を確認します（自動化を呼ぶだけなら不要です）。
 
    ```sh
    alpacawork task list --kind project
@@ -228,7 +228,7 @@ console.log({
 
 `AlpacaworkClient` を作らず、発行済みの受信 URL（[受信 URL の作成と送信](../guides/incoming-webhook.md#受信-url-の作成と送信)）へ JSON を送る例です。別の PC や CI から呼ぶときは、先に [リモート接続の設定](../guides/remote-connection.md) を済ませます。
 
-次のコードを `send-hook.mts` として保存し、発行した受信 URL を `ALPACAWORK_HOOK_URL`、出来事ごとに変える文字列を `DELIVERY_KEY` に渡して実行します。手元では `ALPACAWORK_HOOK_URL='…' DELIVERY_KEY=local-1 node send-hook.mts` のように渡します。同じキーと同じ `data` を送り直すと新しく動かず前の結果が返ります。GitHub Actions では `DELIVERY_KEY` に `${{ github.run_id }}-${{ github.run_attempt }}` を渡します。
+次のコードを `send-hook.mts` として保存し、発行した受信 URL を `ALPACAWORK_HOOK_URL`、出来事ごとに変える文字列を `DELIVERY_KEY` に渡して実行します。手元では `ALPACAWORK_HOOK_URL='…' DELIVERY_KEY=local-1 node send-hook.mts` のように渡します。自動化が有効で、前の受付記録が残っている間（その回の終了から 7 日、[重複防止と受付記録の保持](../guides/external-calls.md#重複防止と受付記録の保持)）に同じキーと同じ `data` を送り直すと、新しく動かず前の結果が返ります。GitHub Actions では `DELIVERY_KEY` に `${{ github.run_id }}-${{ github.run_attempt }}` を渡します。
 
 ```ts
 import { sendHook } from '@alpacakit/alpacawork-sdk';

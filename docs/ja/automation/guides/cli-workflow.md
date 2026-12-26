@@ -34,7 +34,7 @@ export const run: RunHandler<typeof config> = async (_event, aw) => {
 };
 ```
 
-`limits.perDay` と `run` の直前の `/** … */` は必須で、無いと登録が断られます。書き出した `.d.ts` ファイルと変更していない `examples/` は、登録時に自動で除かれます（ファイル数やサイズの上限は [ファイル構成と制約](../reference/program.md#ファイル構成と制約)）。ほかのトリガーの書き方は [トリガーと event](../reference/triggers.md)、報告と通知の返し方は [結果の届き方](../reference/program.md#結果の届き方) にあります。タスクのトリガーは、既定では自動化が作ったタスクを含みません（含めるときは `includeAutomated: true`、[共通の絞り込み](../reference/triggers.md#共通の絞り込み)）。
+`limits.perDay` と `run` の直前の `/** … */` は必須で、無いと登録が断られます。書き出した `.d.ts` ファイルと変更していない `examples/` は、登録時に自動で除かれます（ファイル数やサイズの上限は [ファイル構成と制約](../reference/program.md#ファイル構成と制約)）。ほかのトリガーの書き方は [トリガーと event](../reference/triggers.md)、報告と通知の返し方は [結果の届き方](../reference/program.md#結果の届き方) にあります。タスクの完了などで動かすときは [タスク（`task`）](../reference/triggers.md#タスクtask) を使い、タスクの題は `event.task.title`（[`EventTask`](../reference/triggers.md#eventtaskeventtask)）で読めます。タスクのトリガーは既定では自動化が作ったタスクを含まないため、含めるときは `includeAutomated: true` を付けます（[共通の絞り込み](../reference/triggers.md#共通の絞り込み)）。
 
 ## 2. 下書きとして登録する
 
@@ -118,22 +118,23 @@ alpacawork automation disable --automation "$AUTOMATION_ID"
 空のフォルダを指定して、編集用の最新の保存版を取り出します。
 
 ```sh
+AUTOMATION_ID=ここに更新対象のautomation.idを入れる
 alpacawork automation pull --automation "$AUTOMATION_ID" --dir ./my-automation-pull
 ```
 
 ### 修正して試してから新しい版を保存する
 
-稼働中の自動化では、権限や送信先が増えず、「新しい版の確認」（[`automation approval set`](../reference/cli.md#作成更新管理)）が `manual` でない場合、`save` で保存すると同時に新しい版へ切り替わります（それ以外の版は保存時に切り替わらないため、手順 3〜5 でプレビュー・テスト・有効化を行います）。保存する前に、`--automation` と `--dir` を両方指定し、手元のフォルダの内容をプレビューで試します。出力の `preview` が `null` のときは何も試されていません。
+稼働中の自動化では、権限や送信先が増えず、その自動化に効いている「新しい版の確認」（プロジェクトや全体から引き継いだ設定を含む、[`automation approval set`](../reference/cli.md#作成更新管理)）が `manual` でない場合、`save` で保存すると同時に新しい版へ切り替わります（それ以外の版は保存時に切り替わらないため、手順 3〜5 でプレビュー・テスト・有効化を行います）。保存する前に、`--automation` と `--dir` を両方指定し、手元のフォルダの内容をプレビューで試します。出力の `preview` が `null` のときは何も試されていません。定期実行以外で過去の候補が無いときは、`--event "$EVENT_REF"` の代わりに `--event-file ./event.json` を渡します（詳しくは [定期実行以外のとき](#定期実行以外のとき)）。
 
 ```sh
 # 定期実行のとき
 alpacawork automation preview --automation "$AUTOMATION_ID" --dir ./my-automation-pull --run
 
 # 定期実行以外のとき
+alpacawork automation preview --automation "$AUTOMATION_ID"
+EVENT_REF=ここにevents[]のrefを入れる
 alpacawork automation preview --automation "$AUTOMATION_ID" --dir ./my-automation-pull --run --event "$EVENT_REF"
 ```
-
-`EVENT_REF` の調べ方と、過去の候補が無いときに代わりに渡す `--event-file` は [定期実行以外のとき](#定期実行以外のとき) にあります。
 
 `preview.outcome` の `summary` と `report` が想定どおりなら、最新の `automation.hash` を取得し、`save` で新しい版を保存します（以下のコマンド例には `jq` が要ります）。
 

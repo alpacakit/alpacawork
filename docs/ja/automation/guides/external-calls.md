@@ -73,7 +73,7 @@ Node.js SDK では `aw.automations.runs.wait({ automationId, runNumber: sent.rec
 
 - `state` の意味は [実行の状態（AutomationRunState）](../sdk/reference.md#実行の状態automationrunstate)、CLI オプションは [CLI コマンド](../reference/cli.md#テスト実行履歴) にあります。受付後にスキップされた理由は実行回の `run.reasonKind`・`run.reason` で確認します。
 - 同じ日・同じ理由でスキップされた回が先の回にまとまる場合の扱いは [実行履歴の取得と完了待ち](../sdk/reference.md#実行履歴の取得と完了待ち) にあります。
-- 呼び出しごとの結果を外部へ自動で返したいときは、呼び出し本文と `destinations.send` の両方に同じ照合用 ID を入れます（[送信コードの例](outgoing-webhook.md#送信コードの例)）。1 バッチで 20 件を超えた呼び出しは `event.items` から押し出されるため、呼び出し側にタイムアウト処理も置きます。
+- 呼び出しごとの結果を外部へ自動で返したいときは、受け取る側を [受信側での署名検証](outgoing-webhook.md#受信側での署名検証) の例のように用意し、呼び出し本文と `destinations.send` の両方に同じ照合用 ID を入れて返ってきた ID で呼び出しと対応づけます（[送信コードの例](outgoing-webhook.md#送信コードの例)）。1 バッチで 20 件を超えた呼び出しは `event.items` から押し出されるため、呼び出し側にタイムアウト処理も置きます。
 
 ## 重複防止と受付記録の保持
 

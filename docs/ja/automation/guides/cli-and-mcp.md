@@ -4,6 +4,8 @@ CLI や AI ツール（MCP クライアント）から自動化を呼び出す�
 
 ## CLI からの実行
 
+`automation signal` には有効な `signal` の自動化、`automation run now` には有効な自動化が必要です（まだ無ければ [CLI での作成と更新](cli-workflow.md) で作ります）。
+
 ### 外部呼び出し（`automation signal`）
 
 有効な `signal` 自動化へ呼び出しを送信します。
@@ -42,21 +44,23 @@ console.log(reply.receipt.status, reply.receipt.runNumber);
 
 ### 今すぐ 1 回実行する（`automation run now`）
 
-有効な自動化を、定期実行の予定時刻やイベント発生を待たずに今すぐ 1 回だけ本番実行（`mode: 'live'`）します。1 日の上限や間隔制限（`limits`）の範囲内で実行され、自分の端末（人）からのみ呼べます。
+有効な自動化を、定期実行の予定時刻やイベント発生を待たずに今すぐ 1 回だけ本番実行（`mode: 'live'`）します。1 日の上限や間隔制限（`limits`）の範囲内で実行され、自分の端末（人）からのみ呼べます。定期実行以外で渡す `ref` やイベント JSON の用意の仕方は [定期実行以外のとき](cli-workflow.md#定期実行以外のとき) にあります。
 
 ```sh
-# 定期実行の自動化を今すぐ 1 回実行する
-alpacawork automation run now --automation A2
+AUTOMATION_ID=A2
 
-# イベント系・signal の自動化に候補の ref またはイベント JSON を渡す
-alpacawork automation run now --automation A3 --event-file ./event.json
+# 定期実行のとき
+alpacawork automation run now --automation "$AUTOMATION_ID"
+
+# 定期実行以外のとき（候補の ref を使うときは --event-file の代わりに --event <ref>）
+alpacawork automation run now --automation "$AUTOMATION_ID" --event-file ./event.json
 ```
 
 出力は受け付けた回の `{ automation, run }` です。上限などにより `run.state` が `skipped` で返ることがあります。実行が始まった回の完了は、出力の `run.number` を渡して確認します。
 
 ```sh
 RUN_NUMBER=ここに出力のrun.numberを入れる
-alpacawork automation run get --automation A2 --number "$RUN_NUMBER"
+alpacawork automation run get --automation "$AUTOMATION_ID" --number "$RUN_NUMBER"
 ```
 
 - 無効または削除済みの自動化は `conflict` になります。

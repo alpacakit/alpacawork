@@ -92,7 +92,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
 - 同じ記憶ファイルが同時に書き換わると `folder.put` は `conflict` になるため、`folder.get` で読み直し、その内容から集計し直して保存します。
 - 手順 5 の保存だけが失敗したときの重複作成を防ぐには、手順 4 の前に `tasks.list({ createdByThis: true, title: TITLE })` で確認します。
-- `tasks.create` と `tasks.request` を分ける場合は、依頼が確実に拒否されたときだけ `tasks.stop` を呼びます（`unknown_result` のときは止めません）。
+- `tasks.create` と `tasks.request` を分ける場合は、依頼が確実に拒否されたときだけ `tasks.stop` を呼びます（`unknown_result` のときは止めません）。ファイルの先頭の `import type` に `AlpacaworkError` を足し、見本 1 の手順 4 の `createAndRequest` を次に置き換えます。手順 5 はそのまま続けます。
 
 ```ts
 import type { AlpacaworkError } from 'alpacawork';
@@ -220,16 +220,16 @@ export const config = {
 
 const TITLE = 'Morning patrol';
 const INSTRUCTION =
-  'The reference data lists tasks that have waited on the user for over 2 days. Say what each needs, shortest first.';
+  'The reference data lists tasks waiting on the user that have not been updated for over 2 days. Say what each needs, shortest first.';
 
-/** List tasks waiting on the user over 2 days and request a patrol summary. */
+/** List tasks waiting on the user with no update for over 2 days and request a patrol summary. */
 export const run: RunHandler<typeof config> = async (_event, aw) => {
   // 1. 新しい順 100 件から、最終更新から 2 日以上たち、いまあなたを待っているタスクを絞る（100 件超は nextCursor で続きを読む）
   const twoDaysAgo = Date.now() - 2 * 24 * 60 * 60_000;
   const { tasks } = await aw.tasks.list({ state: ['doing', 'waiting'], limit: 100 });
   const stuck = tasks.filter(t =>
     (t.waitingFor === 'answer' || t.waitingFor === 'review') && Date.parse(t.updatedAt) < twoDaysAgo);
-  if (stuck.length === 0) return { summary: 'Nothing has waited over 2 days.' };
+  if (stuck.length === 0) return { summary: 'No waiting task has gone without updates for over 2 days.' };
   const data = {
     stuck: stuck.map(({ id, title, waitingFor, updatedAt }) => ({ id, title, waitingFor, updatedAt })),
   };
