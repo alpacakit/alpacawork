@@ -37,6 +37,13 @@ export function CostTag({ value, prefix }: { value: AnalysisCostTag | null; pref
     {prefix && t("compare.cost")} {t(value === "unclear" ? "compare.unclear" : `compare.costTag.${value}`)}</Tag>;
 }
 
+/** A column's name over its numbers; one that can be pressed puts the rows in its order (`order`: they are, the most or the least first). */
+export const ColumnName = ({ label, order, onPress }: { label: string; order?: "down" | "up"; onPress?: () => void }) => onPress
+  ? <button type="button" onClick={onPress}
+    className={cn("-mx-1.5 min-h-7 w-[calc(100%+--spacing(3))] rounded-control px-1.5 text-end [word-break:auto-phrase] hover:text-ink pointer-coarse:min-h-9", PRESS, order && "font-semibold text-ink")}>
+    {label}{order && <span aria-hidden>{order === "down" ? "\u00a0↓" : "\u00a0↑"}</span>}</button>
+  : <span className="[word-break:auto-phrase]">{label}</span>;
+
 export type Column<T> = { key: string; label: string; cell: (row: T) => ReactNode; sort?: (row: T) => number | null };
 const COLUMNS = "grid grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))] gap-x-3 @max-[50rem]/analysis:grid-cols-[repeat(var(--n),minmax(0,1fr))] @max-[50rem]/analysis:gap-x-2";
 const NAME = "min-w-0 @max-[50rem]/analysis:col-span-full";
@@ -83,9 +90,7 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
     <div role="row" className={cn(grid, "sticky top-(--stick-top,0px) z-1 items-end border-b border-line bg-surface pb-1 text-xs text-soft transition-[top] duration-(--motion-base)")}>
       <span role="columnheader" className={cn(nameRoom, "min-h-7 content-center pointer-coarse:min-h-9", !inline && "@max-[50rem]/analysis:sr-only")}>{heading}</span>
       {columns.map(column => <span key={column.key} role="columnheader" aria-sort={sort.key !== column.key ? undefined : sort.down ? "descending" : "ascending"} className="min-h-7 content-center text-end pointer-coarse:min-h-9">
-        {column.sort ? <button type="button" onClick={() => press(column.key)}
-          className={cn("-mx-1.5 min-h-7 w-[calc(100%+--spacing(3))] rounded-control px-1.5 text-end [word-break:auto-phrase] hover:text-ink pointer-coarse:min-h-9", PRESS, sort.key === column.key && "font-semibold text-ink")}>
-          {column.label}{sort.key === column.key && <span aria-hidden>{sort.down ? "\u00a0↓" : "\u00a0↑"}</span>}</button> : column.label}
+        <ColumnName label={column.label} order={sort.key !== column.key ? undefined : sort.down ? "down" : "up"} onPress={column.sort && (() => press(column.key))} />
       </span>)}
     </div>
     {ordered.map(row => {

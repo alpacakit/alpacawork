@@ -1,4 +1,3 @@
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { type AnalysisTasksCheckView, type AnalysisTasksInput, type AnalysisHead } from '@alpacawork/contract/analysis';
 import type { Tally } from '../agents/adapters/tally.js';
 import { activeCheck, countedVerdicts, subjectComparisons, summarizeAcceptedCheck, summarizeChecks, type AcceptedCheck } from './check-metrics.js';
@@ -36,9 +35,7 @@ function* checkSummaries(items: readonly AcceptedCheck[]) {
 export async function checkDetail(head: AnalysisHead, input: AnalysisTasksInput, items: readonly AcceptedCheck[],
   index: TurnIndex, models: ReadonlyMap<string, string>, tallies: ReadonlyMap<string, Tally>, slices: Slices): Promise<Detail> {
   const { counts: totals, latest } = await summarizeChecks(checkSummaries(items), slices);
-  if (!latest) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the selected first-acceptance cohort', undefined,
-    { reason: { kind: 'analysis_check_does_not_exist' } });
-  const check = { key: latest.key, label: latest.label, category: latest.category, ...totals };
+  const check = latest && { key: latest.key, label: latest.label, category: latest.category, ...totals };
   const modelOf = (verdict: Verdict): Model => {
     const run = verdict.event.run && index.runsById.get(verdict.event.run)?.run;
     if (!run) return null;
@@ -103,7 +100,7 @@ export async function checkDetail(head: AnalysisHead, input: AnalysisTasksInput,
   const skillRows = [...skills].map(([name, runs]) => ({ name, runs }))
     .sort((a, b) => b.runs - a.runs || a.name.localeCompare(b.name)).slice(0, 10);
   comparisons.sort((a, b) => b.event - a.event);
-  const page = pageOf(comparisons, ['check', head.project, head.timeZone, head.period, check.key, comparisons.map(row => row.event)],
+  const page = pageOf(comparisons, ['check', head.project, head.timeZone, head.period, input.check, comparisons.map(row => row.event)],
     input.cursor, input.limit ?? 10, { fits: pageBytes(row => row) });
   return { head, check,
     calls: { perTurn: fraction(counts.assigned, involvedTurns.size), perTask: fraction(calls, tasks.size), attribution: counts },

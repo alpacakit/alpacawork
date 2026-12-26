@@ -582,7 +582,6 @@
       "automation_builtin_ai_unavailable": "É necessário ter uma IA ativada para extrair regras das instruções.",
       "request_parameters_invalid": "O servidor não conseguiu ler esta solicitação. Recarregue a página e tente novamente.",
       "analysis_day_out_of_range": "Escolha uma data final dentro do histórico registrado.",
-      "analysis_check_does_not_exist": "Esta verificação não está entre os resultados do período selecionado.",
       "period_end_before_start": "O fim do período deve ser posterior ao início.",
       "turn_record_too_large": "Este registro é grande demais para ser exibido.",
       "turn_does_not_exist": "Este turno não está no período ou projeto selecionado.",

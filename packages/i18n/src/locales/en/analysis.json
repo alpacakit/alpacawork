@@ -168,7 +168,10 @@
     "outcome": "Outcome",
     "task": "Task",
     "usedTitle": "{{name}}",
-    "usedNote": "Tasks an AI worked on in this period, those still in progress or finished later included."
+    "usedNote": "Tasks an AI worked on in this period, those still in progress or finished later included.",
+    "search": "Search by ID or title",
+    "versions_one": "{{count}} version",
+    "versions_other": "{{count}} versions"
   },
   "outcome": {
     "none": "Working",
@@ -766,7 +769,8 @@
     "whole": "All verdicts of the period (unfiltered)",
     "counted": "What to count",
     "allNg": "All NGs (unfiltered)",
-    "noLists": "While filters are on, the numbers do not open their tasks."
+    "noLists": "While filters are on, the numbers do not open their tasks.",
+    "findCheck": "Find a check"
   },
   "changes": {
     "kind": {

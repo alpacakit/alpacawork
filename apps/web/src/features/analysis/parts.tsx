@@ -71,7 +71,6 @@ export function Value({ kind, value, big, small, onOpen }: { kind: Kind; value: 
   return <button type="button" onClick={onOpen} className={cn(OPEN, "pointer-coarse:min-h-9")}>{body}<OpenMark big={big} type={type} /></button>;
 }
 
-/** The line under a number: the same span just before, and the gap. */
 /**
  * The line under a number: the same span just before, and the gap; nothing when there is no span before to compare with.
  * A gap whose direction says better or worse (`better`: which way is better) is green that way and orange the other.

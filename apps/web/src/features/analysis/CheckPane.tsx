@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Seg } from "@/components/ui/tabs";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -12,12 +12,13 @@ import { CompareTable, FEW, ModelKey, Note, pagesOf, QualityTag, Section, usd, t
 import type { CompareView } from "./contract";
 import { useCheckDetail, useCompare } from "./data";
 import { dayLabel, format, instant, numberText, partOf, shareOf, spanLabel } from "./format";
-import { DetailHeading, PageTail, SubjectRow, TaskLink, detailDrill } from "./DetailRows";
+import { PageTail, SubjectRow, TaskLink, detailDrill } from "./DetailRows";
 import { KeptDisclosure, useKept } from "./kept";
-import { openCheckSettings, setFilters as setFaceFilters, setFiltersHere } from "./open";
+import { openCheckSettings, setFilters as setFaceFilters, setFiltersHere, setSpanHere } from "./open";
 import { amounts, Aside, BarList, BlockTitle, CutText, Figure, InfoCard, LinkButton, Meanings, Rate, SectionSkeleton, Uncounted } from "./OverviewParts";
 import { ReadPart, tip, useReadSet, Value } from "./parts";
-import type { AnalysisPlace, CheckMetric, CompareFilters } from "./place";
+import { PERIODS, type AnalysisPlace, type CheckMetric, type CompareFilters, type Period } from "./place";
+import { rememberCheck } from "./seen-checks";
 
 type OpenNg = (criteria: CheckMetric) => void;
 const convergence = ["firstOk", "oneNgThenOk", "multipleNgThenOk", "endedNg"] as const;
@@ -29,8 +30,22 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
   const query = useCheckDetail(project, place.span, place.check ?? null);
   const pages = query.data?.pages ?? [];
   const view = pages[0];
-  if (!view || query.isPlaceholderData) return <ReadPart set={{ data: null, current: false, reads: [query] }}
-    skeleton={<RegionSkeleton shape="analysisList" />}>{() => null}</ReadPart>;
+  useEffect(() => rememberCheck(place.check!), [place.check]);
+  // The heading and its days stand while other days are read, or hold nothing of the check, so they can be stepped through.
+  const [named, setNamed] = useState({ check: place.check, label: "" });
+  const label = view?.check?.label ?? (named.check === place.check ? named.label : "");
+  if (named.check !== place.check || named.label !== label) setNamed({ check: place.check, label });
+  const header = <header className="mb-4">
+    <h3 className="mb-1.5 break-words text-xl font-semibold"><span className="me-2 font-mono text-base font-normal text-soft">{place.check}</span>{label}</h3>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <Seg label={t("period.label")} value={"period" in place.span ? place.span.period : ""} onChange={period => setSpanHere({ period: period as Period })}
+        items={PERIODS.map(each => [each, t(`period.${each}`)] as const)} />
+      <span className="text-xs text-soft">{view && !query.isPlaceholderData && spanLabel(view.head.period.from, view.head.period.to)}</span>
+    </div>
+  </header>;
+  if (!view || query.isPlaceholderData) return <div className="pb-5" data-analysis-detail="check">{header}<ReadPart set={{ data: null, current: false, reads: [query] }}
+    skeleton={<RegionSkeleton shape="analysisList" />}>{() => null}</ReadPart></div>;
+  if (!view.check) return <div className="pb-5" data-analysis-detail="check">{header}<p className="text-sm text-muted">{t("empty.period")}</p></div>;
   const { check, calls, followUp, head } = view, comparisons = pages.flatMap(page => page.comparisons.rows);
   const count = (value: number) => format("tasks", value);
   const metric = (name: string) => t(`overview.metric.${name}`);
@@ -41,7 +56,7 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
     detailDrill(place, { source: "checkNg", check: check.key, metric: criteria, tab: "tasks" });
   const whole = !filters.size && !filters.model;
   return <div className="@container/analysis pb-5" data-analysis-detail="check" data-read-in-order>
-    <DetailHeading title={<><span className="me-2 font-mono text-base font-normal text-soft">{check.key}</span>{check.label}</>} days={head.period} />
+    {header}
     <CheckProblems place={place} project={project} check={check.key} ng={ng} filters={filters} course={<div>
       <BlockTitle name="checkTurns" />
       {/* An item two instructions had judged is two here and one in the share beside it. */}

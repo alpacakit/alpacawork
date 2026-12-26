@@ -178,7 +178,11 @@
     "outcome": "Resultado",
     "task": "Tarea",
     "usedTitle": "{{name}}",
-    "usedNote": "Tareas en las que trabajó una IA en este período, incluidas las que siguen en curso o terminaron después."
+    "usedNote": "Tareas en las que trabajó una IA en este período, incluidas las que siguen en curso o terminaron después.",
+    "search": "Buscar por ID o título",
+    "versions_one": "{{count}} versión",
+    "versions_other": "{{count}} versiones",
+    "versions_many": "{{count}} versiones"
   },
   "outcome": {
     "none": "En curso",
@@ -796,7 +800,8 @@
     "whole": "Todos los veredictos del período (sin filtrar)",
     "counted": "Qué contar",
     "allNg": "Todos los NG (sin filtrar)",
-    "noLists": "Con filtros activos, los números no abren sus tareas."
+    "noLists": "Con filtros activos, los números no abren sus tareas.",
+    "findCheck": "Buscar una comprobación"
   },
   "changes": {
     "kind": {

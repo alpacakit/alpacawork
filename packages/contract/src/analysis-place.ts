@@ -18,6 +18,9 @@ export const countAnalysisDays = (from: string, to: string): number =>
 /** Monday is 0, Sunday is 6. */
 export const analysisWeekday = (day: string): number => (new Date(day).getUTCDay() + 6) % 7;
 
+/** The orders of a list of tasks, the most first: what it was opened for, the day each ended, what each cost. */
+export const ANALYSIS_LIST_SORTS = ['value', 'day', 'cost'] as const;
+export type AnalysisListSort = typeof ANALYSIS_LIST_SORTS[number];
 export const ANALYSIS_SETS = ['passed', 'reworked', 'stopped', 'doneUnaccepted', 'accepted', 'finished', 'unfinished', 'judged', 'waitingForUser', 'used'] as const;
 export type AnalysisSet = typeof ANALYSIS_SETS[number];
 
@@ -83,7 +86,7 @@ export const analysisDrillSources: Record<DrillSource, {
   multipleRevisions: { set: 'accepted', tabs: ['tasks', 'deliverables'], facets: ANALYSIS_REVISION_CATEGORIES },
   runFailures: { set: 'used', tabs: ['tasks', 'runs'], runFilters: true, axis: true, facets: ANALYSIS_LAUNCH_STATES },
   acceptance: { set: 'accepted', tabs: ['tasks'], facets: [
-    ...ANALYSIS_ACCEPTANCE_CATEGORIES, 'withoutCorrection', 'withoutQuestionsOneSubmission', 'stopped', 'tokens', 'firstTokens', 'laterTokens', 'aiMs', 'thisTaskWaitMs',
+    ...ANALYSIS_ACCEPTANCE_CATEGORIES, 'withoutCorrection', 'withoutQuestionsOneSubmission', 'tokens', 'firstTokens', 'laterTokens', 'aiMs', 'thisTaskWaitMs',
   ] },
   questions: { set: 'accepted', tabs: ['tasks'], facets: ['answered', 'normal', 'corrected', 'replaced', 'withdrawn', 'open'] },
   recommendations: { set: 'accepted', tabs: ['tasks'], facets: ['matched', 'identified', 'all', 'unidentified'] },

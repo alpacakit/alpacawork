@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { i18n, startI18n } from "@alpacawork/i18n";
@@ -789,23 +789,50 @@ test("UsageHistoryDetails loads additional model and effort choices on demand wi
       <UsageHistoryDetails project={null} span={{ period: "7d" }} openList={() => {}} open={() => {}} />
     </Surface>,
   );
-  await waitFor(() => expect(view.container.querySelector('[data-usage-choices-more="model"]')).not.toBeNull());
-  expect(view.container.querySelector('[data-usage-choices-more="effort"]')).not.toBeNull();
-  // Page 2 is never auto-fetched on initial render.
-  expect(asks.filter(url => url.searchParams.get("view") === "choices" && url.searchParams.has("cursor"))).toHaveLength(0);
-  const selectOptions = (index: number) => [...view.container.querySelectorAll("select")[index]!.querySelectorAll("option")].map(o => o.value);
-  expect(selectOptions(0)).toEqual(["", "model-1"]);
-  expect(selectOptions(1)).toEqual(["", "high"]);
+  const chip = async (name: string) => { fireEvent.click((await view.findAllByRole("button", { name: new RegExp(`^${name}`) })).find(each => each.getAttribute("aria-haspopup") === "dialog")!); return view.findByRole("dialog"); };
+  const more = (by: string) => document.querySelector<HTMLButtonElement>(`[data-usage-choices-more="${by}"] button`);
+  const options = () => [...document.querySelectorAll('[role="dialog"] button[aria-pressed]')].map(each => each.textContent);
+  for (const [by, name, first, second] of [["model", "モデル", "model-1", "model-105"], ["effort", "effort", "high", "custom-effort"]] as const) {
+    const asked = asks.filter(url => url.searchParams.get("by") === by && url.searchParams.has("cursor"));
+    // Page 2 is never auto-fetched on initial render.
+    expect(asked).toHaveLength(0);
+    await chip(name);
+    expect(options().slice(1)).toEqual([first]);
+    fireEvent.click(more(by)!);
+    await waitFor(() => expect(options()).toContain(second));
+    expect(more(by)).toBeNull();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+  }
+});
 
-  await act(async () => {
-    (view.container.querySelector('[data-usage-choices-more="model"]') as HTMLButtonElement).click();
-  });
-  await waitFor(() => expect(selectOptions(0)).toEqual(["", "model-1", "model-105"]));
-  expect(view.container.querySelector('[data-usage-choices-more="model"]')).toBeNull();
-
-  await act(async () => {
-    (view.container.querySelector('[data-usage-choices-more="effort"]') as HTMLButtonElement).click();
-  });
-  await waitFor(() => expect(selectOptions(1)).toEqual(["", "high", "custom-effort"]));
-  expect(view.container.querySelector('[data-usage-choices-more="effort"]')).toBeNull();
+test("a list of tasks is put in order and searched by the server, its rows standing until the answer comes", async () => {
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  const asks: URL[] = [];
+  let answer: (() => void) | null = null;
+  const row = (id: string) => ({ task: id, title: `Title of ${id}`, count: 1, tokens: null, runMs: null, finishedAt: "2026-12-12T01:00:00Z", cost: 2 });
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), location.origin);
+    asks.push(url);
+    const arranged = url.searchParams.has("sort") || url.searchParams.has("text");
+    if (arranged) await new Promise<void>(resolve => { answer = resolve; });
+    const rows = url.searchParams.has("text") ? [row("T9")] : arranged ? [row("T8")] : [row("T7")];
+    return Response.json({ head: headOf("7d"), source: "checkNg", tab: "tasks", rows, matches: 20, total: url.searchParams.has("text") ? 1 : 20, cursor: null });
+  }));
+  const data = screenData(), client = makeClient(), store = createWorkspaceStore(data);
+  const place = { ...analysisHome(), drill: normalizeDrill({ source: "checkNg" }) };
+  const view = render(<Surface client={client} store={store} data={data}><AnalysisLayerPane place={place} project={null} /></Surface>);
+  await view.findByText("Title of T7");
+  fireEvent.click(view.getByRole("button", { name: i18n.t("analysis:compare.costOne") }));
+  await waitFor(() => expect(asks.at(-1)!.searchParams.get("sort")).toBe("cost"));
+  expect(view.getByText("Title of T7").closest("[data-answer]")!.getAttribute("data-answer")).toBe("other");
+  await act(async () => answer!());
+  await view.findByText("Title of T8");
+  fireEvent.change(view.getByRole("searchbox"), { target: { value: "T9" } });
+  await waitFor(() => expect([asks.at(-1)!.searchParams.get("text"), asks.at(-1)!.searchParams.get("sort")]).toEqual(["T9", "cost"]));
+  expect(view.getByText("Title of T8")).toBeTruthy();
+  await act(async () => answer!());
+  await view.findByText("Title of T9");
+  // What found one task is still there to be changed.
+  expect((view.getByRole("searchbox") as HTMLInputElement).value).toBe("T9");
 });

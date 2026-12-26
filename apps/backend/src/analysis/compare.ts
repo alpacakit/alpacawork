@@ -5,8 +5,6 @@ import { ANALYSIS_WORK_SIZES } from '@alpacawork/contract/analysis-place';
 import type { AnalysisHead } from '@alpacawork/contract/analysis';
 import type { Caller } from '@alpacawork/contract/command-access';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { readAgentsSettings } from '../agents-settings.js';
-import { recordedModelRates } from '../agents/vercel-pricing.js';
 import { canReadModelRule } from '../control/authorize.js';
 import { readModelVersions } from '../control/model-rules.js';
 import { projectsAbove } from '../control/task-store.js';
@@ -19,7 +17,7 @@ import { byCheck, byMaker, byReviewer, bySkill, checkDetailOf, choicesOf, rechec
   selectWork, skillDetail, usualMaker, workRows } from './compare-views.js';
 import type { AnalysisFacts, FactLaunch } from './facts.js';
 import { pageBytes, pageOf } from './paging.js';
-import { usageUnrecorded } from './run-cost.js';
+import { readRates, usageUnrecorded } from './run-cost.js';
 import { savedSkills } from './run-skills.js';
 import type { Slices } from './slices.js';
 
@@ -34,9 +32,7 @@ export type ComparedScope = {
 const RULE_CHANGES_SHOWN = 5;
 
 export async function runFigures(db: DatabaseSync, root: string, facts: AnalysisFacts, models: RunReading['models']) {
-  const settings = readAgentsSettings(root);
-  if (!settings.ok) throw settings.error;
-  return new RunFigures({ models, skillsOf: savedSkills(db), verdictsBy: readVerdictsBy(db, facts), ratesOf: await recordedModelRates(root, settings.config.agents) });
+  return new RunFigures({ models, skillsOf: savedSkills(db), verdictsBy: readVerdictsBy(db, facts), ratesOf: await readRates(root) });
 }
 
 /** The rules of the projects counted, and those above them that apply there too, as far as the reader may read them. */
