@@ -70,13 +70,13 @@ test('the totals of every Run reach back past the period, and only the Runs with
   const at = (day: string, minutes: number, output: number | null, live = false) => ({ day, run: { id: `${day}/${minutes}`, started: Date.parse(day),
     ended: live ? null : Date.parse(day) + minutes * 60_000, live, tokens: output === null ? null : { input: 1, cacheRead: 2, cacheWrite: 3, output } } as unknown as FactLaunch });
   const launches = [at('2026-11-10', 5, 10), at('2026-12-18', 7, 20), at('2026-12-25', 10, 40), at('2026-12-26', 20, null), at('2026-12-26', 0, null, true)];
-  const { day, week, month } = await usageTotals(head, launches, { cost: (run: FactLaunch) => run.tokens ? run.tokens.output / 10 : 0 } as RunFigures,
+  const { day, week, month } = await usageTotals(head, launches, { cost: (run: FactLaunch) => run.id.startsWith('2026-12-18') ? null : run.tokens ? run.tokens.output / 10 : 0 } as RunFigures,
     Date.parse('2026-12-26') + 30 * 60_000, new Slices());
   const told = (points: typeof day) => points.map(({ cost, runMs, tokens, output, outputMs }) => [cost, runMs / 60_000, tokens, output, outputMs / 60_000]);
   assert.deepEqual(told(day), [[4, 10, 46, 40, 10], [null, 50, 0, 0, 0]]);
-  assert.deepEqual(told(week), [[2, 7, 26, 20, 7], [4, 60, 46, 40, 10]]);
-  assert.deepEqual(told(month), [[1, 5, 16, 10, 5], [6, 67, 72, 60, 17]]);
-  assert.deepEqual(month.map(({ unpriced, unrecorded }) => [unpriced, unrecorded]), [[0, 0], [0, 1]]);
+  assert.deepEqual(told(week), [[null, 7, 26, 20, 7], [4, 60, 46, 40, 10]]);
+  assert.deepEqual(told(month), [[1, 5, 16, 10, 5], [4, 67, 72, 60, 17]]);
+  assert.deepEqual(month.map(({ unpriced, unrecorded }) => [unpriced, unrecorded]), [[0, 0], [1, 1]]);
   assert.equal(outputSpeed(launches.slice(2).map(({ run }) => run), Date.parse('2026-12-26') + 30 * 60_000), 40 / 600);
   assert.equal(outputSpeed([launches[3]!.run], 0), null);
 });
