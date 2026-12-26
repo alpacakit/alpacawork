@@ -4,6 +4,7 @@ import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState, type Mo
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { openerChain } from "@/lib/focus-return";
 import { scrollMotion } from "@/lib/motion";
+import { scrollToward } from "@/lib/scroll-hub";
 import { type InboxSectionKey } from "./state";
 
 const PEEK_OPEN_DELAY_MS = 120;
@@ -263,8 +264,9 @@ export function useRightPeek(pinned: boolean, opened: string) {
       const section = scroll?.querySelector<HTMLElement>(`[data-inbox-widget="${key}"]`);
       if (!scroll || !section) return;
       // Scrolling the section into view can also scroll the page while the panel slides in.
-      const top = scroll.scrollTop + section.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
-      scroll.scrollTo({ top, behavior });
+      scrollToward(scroll, () => section.isConnected
+        ? scroll.scrollTop + section.getBoundingClientRect().top - scroll.getBoundingClientRect().top
+        : scroll.scrollTop, behavior);
       if (!byKeyboard) return;
       const first = section.matches(FOCUSABLE) ? section
         : [...section.querySelectorAll<HTMLElement>(FOCUSABLE)].find((element) => element.getClientRects().length);

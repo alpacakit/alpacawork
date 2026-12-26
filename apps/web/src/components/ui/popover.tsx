@@ -13,6 +13,9 @@ import { SurfaceScrim, useIsolatedSurface } from "./surface-scrim";
 /** The face of what floats over the page, also for one that places itself instead of standing against a trigger. */
 export const POPOVER_FACE = "rounded-box border border-lit-line surface-raised text-ink shadow-float";
 
+/** What a popover opens over: the page, unless the surface it is opened in stands higher (the image viewer), where it also closes first on Esc. */
+export const PopoverOver = React.createContext({ layer: "z-(--layer-popover)", escape: ESCAPE_LAYER.popup as number });
+
 /** Where the open popover's trigger or anchor tells what it stands against (`steadyAnchor`). */
 const AnchorSource = React.createContext<React.RefObject<(() => Measurable | null) | null> | null>(null);
 
@@ -36,7 +39,7 @@ function Popover({ open, onOpenChange, children, ...props }: Omit<React.Componen
     onOpenChange?.(next);
   };
   const dismiss = () => change(false);
-  useEscapeLayer(shown, ESCAPE_LAYER.popup, dismiss);
+  useEscapeLayer(shown, React.useContext(PopoverOver).escape, dismiss);
   // Open for a moment only: on a phone Back closes it along with the page's step.
   useCloseOnPhoneBack(shown, dismiss);
   const source = React.useRef<(() => Measurable | null) | null>(null);
@@ -105,6 +108,7 @@ function PopoverContent({
 }) {
   // Opened in the coordinator's own window, it opens there.
   const page = useSurfaceDocument().body;
+  const { layer } = React.useContext(PopoverOver);
   const leaving = useLeaveMotion("popover");
   // What a row of it opens gives the focus back to what opened the popover, as the popover has gone by then.
   const source = React.useContext(AnchorSource);
@@ -117,7 +121,7 @@ function PopoverContent({
     <>
       {scrim && (
         <PopoverPrimitive.Portal container={page}>
-          <SurfaceScrim slot="popover-scrim" blockScroll={false} className="z-(--layer-popover)" />
+          <SurfaceScrim slot="popover-scrim" blockScroll={false} className={layer} />
         </PopoverPrimitive.Portal>
       )}
       <PopoverPrimitive.Portal container={page}>
@@ -127,7 +131,8 @@ function PopoverContent({
           sideOffset={sideOffset}
           collisionPadding={8}
           className={cn(
-            "pane-menu z-(--layer-popover) w-80 max-w-[calc(100vw-16px)] max-h-(--radix-popover-content-available-height) overflow-auto overscroll-contain animate-drop data-[side=top]:animate-rise outline-none",
+            "pane-menu w-80 max-w-[calc(100vw-16px)] max-h-(--radix-popover-content-available-height) overflow-auto overscroll-contain animate-drop data-[side=top]:animate-rise outline-none",
+            layer,
             POPOVER_FACE,
             PAD[pad],
             className,

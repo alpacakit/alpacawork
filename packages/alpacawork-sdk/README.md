@@ -1,6 +1,6 @@
 # @alpacakit/alpacawork-sdk (beta)
 
-Node.js SDK for [alpacawork](https://github.com/alpacakit/alpacawork): create and request tasks, wait for results, answer questions, read AI runs and coordinator context, and signal or inspect automations. Use this package in programs outside alpacawork; inside an automation’s `main.ts`, use the second argument `aw` instead of importing this package. This beta package may change its public interface between releases.
+Node.js SDK for [alpacawork](https://github.com/alpacakit/alpacawork): create and request tasks, wait for results, answer questions, read AI runs and coordinator context, read and change the time zone and display language, and signal or inspect automations. Use this package in programs outside alpacawork; inside an automation’s `main.ts`, use the second argument `aw` instead of importing this package. This beta package may change its public interface between releases.
 
 ```sh
 npm install @alpacakit/alpacawork-sdk@beta
@@ -99,12 +99,26 @@ const ctx: CoordinatorContext = await aw.coordinator.getContext();
 console.log(ctx.memo?.text ?? null, ctx.messages.length, ctx.truncated);
 ```
 
+## Settings
+
+Read or change the user's time zone and display language. Omitted settings stay as they are, and both are returned as saved:
+
+```ts
+import { AlpacaworkClient } from '@alpacakit/alpacawork-sdk';
+
+const aw = new AlpacaworkClient({ server: 'http://127.0.0.1:5499' });
+const { timezone, language } = await aw.settings.get();
+console.log(timezone, language); // Asia/Tokyo ja
+await aw.settings.set({ timezone: 'America/Los_Angeles' });
+```
+
 ## Client surface and errors
 
 - `aw.server`: validated server origin (`readonly string`)
 - `aw.tasks`: `create`, `request`, `createAndRequest`, `wait`, `answer`, `comment`, `stop`, `get`, `list`
 - `aw.runs`: `get` (`RunDetail` narrows `reply: string` when `replyStatus === 'present'`)
 - `aw.coordinator`: `getContext` (type `Coordinator` → [`CoordinatorContext`](https://github.com/alpacakit/alpacawork/blob/main/docs/ja/automation/reference/context.md#coordinatorcontext))
+- `aw.settings`: `get`, `set` (type `Settings`; `timezone` is an IANA name and `language` is one of `en`, `ja`, `zh-CN`, `es`, `pt-BR`)
 - `aw.automations`: `list`, `get`, `signal`, `runs.list`, `runs.get`, `runs.wait`, `runs.stop`
 - Default call budget is `65000` ms (each HTTP attempt is capped at `30000` ms). Read methods accept `{ timeoutMs?, abortSignal? }` (`RequestOptions`); write methods also accept `opId` (`WriteOptions`, 1–256 visible ASCII characters sent in `X-Alpacawork-Op-Id`; a UUID is generated when omitted). `tasks.wait` and `automations.runs.wait` require `{ timeoutMs, abortSignal? }` (`WaitOptions`) and keep polling across `temporary` errors and single-attempt timeouts until `timeoutMs`.
 - Optional properties on both input types and option types (`AlpacaworkClientOptions`, `RequestOptions`, `WriteOptions`, `WaitOptions`, `SendHookOptions`) accept `undefined` (`?: T | undefined`), so callers using `exactOptionalPropertyTypes: true` can pass variables like `{ cursor }` or `{ timeoutMs, abortSignal }` directly.

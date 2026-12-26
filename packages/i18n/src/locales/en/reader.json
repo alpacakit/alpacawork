@@ -267,6 +267,13 @@
     "expandVideo": "Open video in viewer",
     "fullScreen": "Full screen",
     "fullScreenFailed": "Could not open full screen. Try again or open the original video.",
+    "keys": {
+      "move": "Previous / next item",
+      "play": "Play / pause",
+      "seek": "Back / forward {{seconds}} s",
+      "title": "Keyboard shortcuts",
+      "when": "They work once you have clicked the video or its controls."
+    },
     "mute": "Mute",
     "nextImage": "Next image",
     "nextMedia": "Next item",

@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { MoreLine } from "@/components/ui/disclosure";
+import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
 import { GearButton } from "@/components/ui/gear-button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -33,15 +33,15 @@ export function ChangesCardBody({ task }: { task: string }) {
   const more = (left: number) => t("card.more", { count: left }), gitLines = data.lines - data.settings;
   return <div className="@container/changes">
     {data.settings > 0 ? <CardRows task={task} lines={latest} /> : <ReadRows task={task} git from={0} count={ROWS} />}
-    {data.settings > latest.length && <Unfolding label={more(data.settings - latest.length)}><ReadRows task={task} from={latest.length} count={UNFOLDED} onward /></Unfolding>}
-    {data.settings > 0 && gitLines > 0 && <Unfolding data-card-git label={t("card.git", { count: data.git })}><ReadRows task={task} git from={0} count={UNFOLDED} onward /></Unfolding>}
-    {data.settings === 0 && gitLines > ROWS && <Unfolding data-card-git label={more(gitLines - ROWS)}><ReadRows task={task} git from={ROWS} count={UNFOLDED} onward /></Unfolding>}
+    {data.settings > latest.length && <Unfolding data-motion-key="more" label={more(data.settings - latest.length)}><ReadRows task={task} from={latest.length} count={UNFOLDED} onward /></Unfolding>}
+    {data.settings > 0 && gitLines > 0 && <Unfolding data-motion-key="git" data-card-git label={t("card.git", { count: data.git })}><ReadRows task={task} git from={0} count={UNFOLDED} onward /></Unfolding>}
+    {data.settings === 0 && gitLines > ROWS && <Unfolding data-motion-key="git" data-card-git label={more(gitLines - ROWS)}><ReadRows task={task} git from={ROWS} count={UNFOLDED} onward /></Unfolding>}
   </div>;
 }
 
 function CardRows({ task, lines }: { task: string; lines: readonly HistoryLine[] }) {
   const only = useOnlyThisTask(CHANGES_TAB), opened = useOpenedBeside(task, CHANGES_TAB);
-  return <ul className="m-0 list-none p-0">{lines.map((line, index) => <li key={line.id}>
+  return <ul className="m-0 list-none p-0">{lines.map((line, index) => <li key={line.id} data-motion-key={line.id}>
     <LineRow line={line} above={lines[index - 1]} dated inTask={only ? task : undefined} data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => openInboxChanges(task, line.entry.seq)} />
   </li>)}</ul>;
 }
@@ -68,9 +68,9 @@ function ReadRows({ task, git = false, from, count, onward = false }: { task: st
 }
 
 /** What a card keeps folded, read once it is unfolded. */
-function Unfolding({ label, children, ...marks }: { label: string; children: ReactNode; "data-card-git"?: boolean }) {
+function Unfolding({ label, children, ...marks }: { label: string; children: ReactNode; "data-motion-key": string; "data-card-git"?: boolean }) {
   const [open, setOpen] = useState(false);
-  return <><MoreLine {...marks} label={label} open={open} onClick={() => setOpen(!open)} />{open && children}</>;
+  return <><MoreLine {...marks} label={label} open={open} onClick={() => setOpen(!open)} /><DisclosureBody open={open} release>{children}</DisclosureBody></>;
 }
 
 /** The gear of a card of the change history, or of one of its groups. */

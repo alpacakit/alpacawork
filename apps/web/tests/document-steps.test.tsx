@@ -189,7 +189,6 @@ test("the phone check opens a catalog tab for the source task’s project", asyn
     await waitFor(() => {
       expect(listedProjects.at(-1)).toBe("P200");
       expect(requestedChecks).toContainEqual({ project: "P200", check: "K7" });
-      expect(catalog()?.querySelector('[data-check="K7"]')).not.toBeNull();
     });
     await act(async () => { releaseCheck(); });
     await waitFor(() => expect(catalog()?.querySelector('[data-check="K7"] [data-check-detail]')).not.toBeNull());

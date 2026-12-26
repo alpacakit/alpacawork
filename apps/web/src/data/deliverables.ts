@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 import { deliverableFrame, deliverableOverview } from "@alpacawork/contract";
 import { commandRoute } from "@alpacawork/contract/command-path";
-import { readDemandPending } from "./read-demand";
+import { OPENING_READ_MS, readDemandPending } from "./read-demand";
 import { api, readDeliverable } from "./resources";
 
 /** Single authoritative query key and fetch options for deliverable reads, shared by hooks, cache readers and the read scheduler. */
@@ -12,7 +12,7 @@ export function deliverableReadOptions<T>(root: string, schema: z.ZodType<T>, pa
   return {
     queryKey,
     // Reopen from cache unless a task update still needs a read after the last response.
-    staleTime: params.from || params.item ? 0 : (query: Parameters<typeof readDemandPending>[0]) => readDemandPending(query) ? 0 : Infinity,
+    staleTime: (query: Parameters<typeof readDemandPending>[0]) => readDemandPending(query) ? 0 : params.from || params.item ? OPENING_READ_MS : Infinity,
     queryFn: ({ client, signal }: { client: QueryClient; signal: AbortSignal }) =>
       readDeliverable(client, queryKey, signal, () => api.request(commandRoute("deliverable/get") + "?" + search, schema, signal)),
   };

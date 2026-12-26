@@ -11,6 +11,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { useReaderTask, useReferenceTask, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead, useTaskTurnChecks } from "@/features/reader/turns/turn-checks";
 import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
+import { NewsList } from "@/components/ui/news-list";
 import { useComposedRefs } from "radix-ui/internal";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
@@ -24,11 +25,12 @@ import { isFixedKind, kinds, tabAddress, tabId, tabOwner, type ItemKind, type Ta
 import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
+import { OpenedPlace } from "@/components/ui/opened-place";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ReadFailure } from "@/components/ui/loadable";
 import { formatLogTime } from "@/domain/time";
 import { deliverableViewOf, type DeliverableView, viewerTarget } from "@/domain/viewer-target";
-import { DockedFileViewer, HeadTakes, SourceViewToggle, UrlViewer } from "@/features/reader/viewer/Viewer";
+import { DockedFileViewer, HeadTakes, SourceViewToggle, ViewerAt } from "@/features/reader/viewer/Viewer";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { FilesTab, type FilesTask } from "@/features/reader/files/FilesTab";
 import { iconForFile, useTabFile } from "./side-preview";
@@ -365,17 +367,7 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
 
 const renderFileProse = (words: string) => <MarkdownBody text={words} task={null} onFollow={openTaskLink} />;
 
-export const OpenTaskTabBody = memo(function OpenTaskTabBody({
-  task,
-  project,
-  files,
-  context,
-  deliverables,
-  activeTab,
-  showSource,
-  onShowSource,
-  inPanel = false,
-}: {
+type TabBodyProps = {
   task: string;
   project: string;
   files?: FilesTask;
@@ -385,8 +377,36 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   showSource: boolean;
   onShowSource: (next: boolean) => void;
   inPanel?: boolean;
-}) {
+};
+
+export function OpenTaskTabBody(props: TabBodyProps) {
+  const { task, activeTab } = props;
   const fileEntry = useViewerEntry();
+  // The files tab stands at the URL: the folder it opens at, and what is opened over it.
+  const onFiles = useViewStore(state => activeTab.kind === "files" && state.reader.pane === "files");
+  const filesPath = useViewStore(state => onFiles && state.filePath?.taskId === task ? state.filePath.path : undefined);
+  const filesView = useViewStore(state => onFiles ? state.view : null);
+  // Another point of the same check is the check's own to go on to (CheckStage).
+  const point = activeTab.kind === "check-catalog" ? `${activeTab.check ?? ""}:${activeTab.path ?? ""}` : "";
+  return <OpenedPlace id={`${task}:${tabId(activeTab)}:${point}`} within={task}>
+    <TabBody {...props} fileEntry={fileEntry} filesPath={filesPath} filesView={filesView} />
+  </OpenedPlace>;
+}
+
+const TabBody = memo(function TabBody({
+  task,
+  project,
+  files,
+  context,
+  deliverables,
+  activeTab,
+  showSource,
+  onShowSource,
+  inPanel = false,
+  fileEntry,
+  filesPath,
+  filesView,
+}: TabBodyProps & { fileEntry: ReturnType<typeof useViewerEntry>; filesPath?: string; filesView: string | null }) {
   const desk = useContext(DeskTabsContext);
   if (activeTab.kind === "file") {
     const { view } = tabAddress(task, activeTab);
@@ -450,7 +470,7 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   }
 
   if (activeTab.kind === "files") {
-    return files ? <FilesPane key={task} task={files} project={project} savedPath={activeTab.path} inPanel={inPanel} /> : <RegionSkeleton shape="reports" />;
+    return files ? <FilesPane key={task} task={files} project={project} path={filesPath ?? activeTab.path ?? ""} view={inPanel ? null : filesView} entry={fileEntry} /> : <RegionSkeleton shape="reports" />;
   }
 
   if (activeTab.kind === "context") {
@@ -548,12 +568,12 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
     // The rows hang: their ground reaches past the line their words stand on.
     <div ref={scroll} data-sheet-scroll data-widget-page="turns" className="min-h-0 flex-1 overflow-auto scroll-gutter-ground">
       <div data-reading-column="" className={COLUMN.body}>
-        {hasTurns ? <TurnWordsScope>
+        {hasTurns ? <TurnWordsScope><NewsList deps={[turns, checklist]}>
           <TurnCheckIndexList taskId={taskId} checklist={checklist} turns={turns} mode="tab"
             focusedTurn={focusedTurn} opening={{ asked, onShown, kept: place?.unfolded, onFolds }} hasOlderTurns={hasOlderTurns} onLoadOlder={() => void loadOlderTurns()}
             loadingOlder={loadingOlderTurns} onJumpTurn={key => jumpFromInboxTurns(taskId, key)}
             onSelectItem={(id, seq) => openInboxCheck(taskId, id, seq)} />
-        </TurnWordsScope> : checksLoading || turnsLoading ? <RegionSkeleton shape="checklist" />
+        </NewsList></TurnWordsScope> : checksLoading || turnsLoading ? <RegionSkeleton shape="checklist" />
           : !failure && <Message tone="empty" title={t("turns.navigation.empty")} />}
         {failure && <ReadFailure error={failure} retry={retry} />}
       </div>
@@ -562,10 +582,9 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
 }
 
 /** The list of the deliverables and the other files, and the file the URL opens over it. */
-function FilesPane({ task, project, savedPath, inPanel }: { task: FilesTask; project: string; savedPath?: string; inPanel: boolean }) {
-  const filePath = useViewStore((state) => state.filePath);
-  const ownsView = useViewStore((state) => state.reader.pane === "files");
-  const path = ownsView && filePath?.taskId === task.id ? filePath.path : savedPath ?? "";
+function FilesPane({ task, project, path, view, entry }: {
+  task: FilesTask; project: string; path: string; view: string | null; entry: ReturnType<typeof useViewerEntry>;
+}) {
   const content = useRef<HTMLDivElement>(null);
   const placing = useRef<string | null>(null);
   const { noteScroll } = useReaderRestoration(content, true, task.id, "files", path, task.id, true, fixedHeader, fixedHeader, placing);
@@ -582,7 +601,7 @@ function FilesPane({ task, project, savedPath, inPanel }: { task: FilesTask; pro
           </div>
         </div>
       </div>
-      {ownsView && !inPanel && <UrlViewer task={{ id: task.id, projectId: project }} renderProse={renderFileProse} onFollow={openTaskLink} />}
+      <ViewerAt task={{ id: task.id, projectId: project }} address={view} entry={entry} renderProse={renderFileProse} onFollow={openTaskLink} />
     </div>
   );
 }
@@ -623,13 +642,18 @@ function useCheckTabRead(taskId: string, itemId?: string): CheckStageChecklist {
   return { state: "pending" };
 }
 
+/** The check a tab is on: the one it names, or the task's first. */
+function useOpenedCheck(taskId: string, named: string) {
+  const checklist = useCheckTabRead(taskId, named);
+  return { checklist, itemId: named || (checklist.state === "ready" ? checklist.item?.id : undefined) };
+}
+
 function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle }: { taskId: string; itemId: string; seq?: number; inPanel: boolean; showTitle: boolean }) {
   const { t } = useTranslation(["ui", "reader"]);
   const task = useReaderTask(taskId);
   const { task: readTask } = useReferenceTask(taskId, !task);
   const projectId = task?.projectId ?? readTask?.projectId;
-  const checklist = useCheckTabRead(taskId, itemId);
-  const resolvedId = itemId || (checklist.state === "ready" ? checklist.item?.id : undefined);
+  const { checklist, itemId: resolvedId } = useOpenedCheck(taskId, itemId);
 
   if (resolvedId) {
     return (

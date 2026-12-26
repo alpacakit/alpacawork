@@ -283,6 +283,13 @@
     "expandVideo": "Abrir el video en el visor",
     "fullScreen": "Pantalla completa",
     "fullScreenFailed": "No se pudo abrir la pantalla completa. Vuelve a intentarlo o abre el video original.",
+    "keys": {
+      "move": "Elemento anterior / siguiente",
+      "play": "Reproducir / pausar",
+      "seek": "Retroceder / avanzar {{seconds}} s",
+      "title": "Atajos de teclado",
+      "when": "Funcionan después de hacer clic en el video o en sus controles."
+    },
     "mute": "Silenciar",
     "nextImage": "Imagen siguiente",
     "nextMedia": "Elemento siguiente",

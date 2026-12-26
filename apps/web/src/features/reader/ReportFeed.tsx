@@ -62,7 +62,7 @@ import { sameForFeed } from "@/domain/people";
 import { reportCopy, taskCopy, textClip } from "@/lib/clipboard";
 import { finishedBy } from "@/domain/tasks";
 import { eventKey, logKey, type HistoryEvent } from "@/domain/history";
-import { duration, reducedMotion, useFadeIn, useListMotion } from "@/lib/motion";
+import { duration, reducedMotion, useFadeIn, newsAbove, useListMotion } from "@/lib/motion";
 import { pickVisibleCandidates } from "@/lib/visible-rows";
 import { useHistoryEvent } from "@/state/history-event";
 import { useDialogStore } from "@/state/dialog-store";
@@ -80,7 +80,6 @@ import {
 import { splitAutomationInputNote } from "@alpacawork/contract/automation";
 import { HandedInput } from "@/features/automations/RunInput";
 import { fenceLabel } from "./embeds";
-import { feedNews } from "./feed-news";
 import { useNearRows } from "./near-rows";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
@@ -727,7 +726,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   }, column, AHEAD);
   // Whatever changes the rows' places glides them there: a report arriving at the top, the working row appearing above
   // the reports, growing or going, a report's words growing with new facts (useListMotion).
-  // An arriving row fades in where it lands when it is news (feedNews). While reading below, the Reader keeps a row
+  // An arriving row fades in where it lands when it is news (newsAbove). While reading below, the Reader keeps a row
   // where it stands on the screen (heldReport): the rows move from where they were seen around it, so what arrives in
   // sight comes in as it does at the top, and a row under it glides down rather than jumping.
   const feedList = useRef<HTMLOListElement>(null);
@@ -777,7 +776,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   useNearRows(feedList);
   const motionKeys = useMemo(() => shown.map(report => report.key).join(" "), [shown]);
   useListMotion(feedList, [motionKeys, today],
-    (item, { stayed }) => feedNews(item, stayed),
+    newsAbove,
     list => { const area = list.closest<HTMLElement>("[data-reader-content]"); return area && heldReport(area); },
     // The rows read and draw their own facts (the working row, a report's words), past what `deps` say.
     {
@@ -1271,7 +1270,7 @@ const HistoryItem = memo(function HistoryItem({ row, hands, defaultOpen, flash, 
   const tone = reportTone(report);
   const state = (report.currentWait || flash) && !report.finish && tone !== "quiet" && tone !== "working" ? TONE[tone] : undefined;
   // A dialogue's reply is a row of the dialogue's record: its address is the dialogue's, and your words' row holds it.
-  const own = props.reply ? { "data-reply-of": report.key } : { "data-report-key": row.key };
+  const own = props.reply ? { "data-reply-of": report.key } : { "data-report-key": row.key, "data-motion-row": "" };
   // It is the row of every record it holds: the repeats folded under it, and a reply's slips (the rows that stood for what
   // was passed on before the reply came), so a row taking them in moves where they stood rather than arriving over them.
   return <li {...own} data-open-work={openWork ? "" : undefined} data-motion-key={[...slipRecords(row), ...props.handed.flatMap(slipRecords)].join(" ")}

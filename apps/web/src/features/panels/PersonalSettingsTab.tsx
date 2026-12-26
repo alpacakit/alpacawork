@@ -1,6 +1,7 @@
 import { RegionSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useOpeningState } from '@/components/ui/opened-place';
 import { useTranslation } from 'react-i18next';
 import { personalSettings, quietTimes, type SettingDefinition } from '@alpacawork/contract';
 import { Button } from '@/components/ui/button';
@@ -59,7 +60,7 @@ function ControlRow({ definition }: { definition: SettingDefinition }) {
   const label = t(definition.labelKey);
   const value = visibleSettingValue(definition.key, state) ?? definition.defaultValue;
   // A yes or no is a switch and stays beside the name; a choice can run long.
-  const layout = definition.kind === 'select' ? 'drop' : 'control';
+  const layout = definition.kind === 'select' || definition.kind === 'timeZone' ? 'drop' : 'control';
   return <SettingRow id={id} label={label} layout={layout}
     hint={definition.helpKey ? t(definition.helpKey) : undefined} error={error}>
     {/* On a phone the way to read again stands under the control. */}
@@ -205,7 +206,7 @@ export function GeneralSettingsTab({ children }: { children?: ReactNode }) {
   return <>
     <PersonalReadState />
     <SettingSection id="settings-general-display" title={t('settings.general.display')}>
-      {loading ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={2} /></SettingPlaceholder>
+      {loading ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>
         : shownIn('display').map(item => <PersonalSettingRow key={item.key} definition={item} />)}
     </SettingSection>
     <SettingSection id="settings-general-guide" title={t('settings.general.guide')}>
@@ -230,12 +231,17 @@ const TIMING_KEYS = ['push.awayAfter', 'push.quiet'];
  * Notifications, in the order they are set up: the devices that receive them (nothing arrives until one is registered),
  * what every project's tasks tell (a project can decide its own), what this PC tells, then when it is held back.
  */
-export function NotificationSettingsTab() {
+export function NotificationSettingsTab({ focus = false, request }: { focus?: boolean; request?: number }) {
   const { t } = useTranslation('panels');
+  const top = useRef<HTMLDivElement>(null);
+  const shown = useOpeningState() === 'shown';
+  useEffect(() => {
+    if (focus && shown) top.current?.querySelector<HTMLElement>('#settings-notifications')?.focus();
+  }, [focus, request, shown]);
   const notifications = shownIn('notifications');
   const hasQuietHours = personalSettings.some(item => item.key === 'push.quiet');
   const loading = usePersonalLoading();
-  return <div>
+  return <div ref={top}>
     <PersonalReadState />
     <SettingSection id="settings-notifications" title={t('settings.personal.pushDevices')}>
       <PushSection />

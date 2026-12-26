@@ -164,7 +164,7 @@ export function FamilyTree({ root, current, index, onPick, phone }: {
       {shown.map((child) => branch(child, depth))}
       {finished.count > 0 && <FinishedOf parent={parent.id} joined={finished.coming === 0}
         rows={finishedRows(finished.coming, shown.length, rest, shape.more.has(parent.id))} indent={indent} />}
-      {rest > 0 && <li>
+      {rest > 0 && <li data-motion-key={`more:${parent.id}`}>
         <button type="button" onClick={() => { countUse('tree.more'); showRest(parent.id); }}
           style={{ paddingLeft: `calc(${indent}px + var(--lead) + 2px)` }}
           className="focus-inset flex h-(--family-row) w-full items-center rounded-control text-left text-base text-muted hover:bg-hover active:bg-press">
@@ -180,7 +180,7 @@ export function FamilyTree({ root, current, index, onPick, phone }: {
     const foldState: FoldState = top ? "top" : !kids ? "none" : open ? "open" : "closed";
     const row = <FamilyRow task={task} depth={depth} here={task.id === current} indent={indent * STEP}
       foldState={foldState} onToggle={handleToggle} onPick={handlePick} />;
-    return <li key={task.id} className="relative">
+    return <li key={task.id} data-motion-key={task.id} className="relative">
       {Array.from({ length: indent }, (_, level) =>
         <span key={level} aria-hidden="true" className="pointer-events-none absolute inset-y-0 z-1 w-px bg-line" style={{ left: `calc(${level * STEP}px + var(--lead) / 2)` }} />)}
       {task.id !== root.id ? row : <FamilyHead phone={phone}>{row}</FamilyHead>}

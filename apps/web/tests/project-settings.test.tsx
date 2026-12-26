@@ -362,21 +362,32 @@ test("fields are moved and taken out in place, a system field cannot be, and the
   expect(JSON.parse(String((fieldSet[1] as RequestInit).body))).not.toHaveProperty("title");
 });
 
-test("a project opened from Settings' Projects goes back to that list with Back; × closes both; opened on its own it has no Back", async () => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async () => refusal(404));
+test("Settings' Projects stay under the opened project's head until it is read, and it can be closed meanwhile", async () => {
+  let answerView = () => {};
+  const read = new Promise<void>(resolve => { answerView = resolve; });
+  const reply = serve([refusal(404)]).getMockImplementation()!;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    if (String(url).includes("/api/task/view")) await read;
+    return reply(url, init);
+  });
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><SettingsHost /></TestWorkspace>);
-  act(() => useDialogStore.getState().open("settings", { tab: "projects" }));
-  fireEvent.click(await screen.findByRole("button", { name: /default/ }));
-  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: PROJECT_TASK }));
-  fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "projects" });
-  expect(await screen.findByRole("tab", { name: "Projects", selected: true })).toBeTruthy();
-  fireEvent.click(await screen.findByRole("button", { name: /default/ }));
-  fireEvent.click(await screen.findByRole("button", { name: "Close" }));
-  await waitFor(() => expect(screen.queryByRole("region")).toBeNull());
-  act(() => useDialogStore.getState().openProject(PROJECT_TASK));
-  await screen.findByRole("button", { name: "Close" });
-  expect(document.querySelector("[data-dialog-back]")).toBeNull();
+  const go = async () => {
+    act(() => useDialogStore.getState().open("settings", { tab: "projects" }));
+    fireEvent.click(await screen.findByRole("button", { name: /default/ }));
+    await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project" }));
+    const kept = document.querySelector<HTMLElement>("[data-settings-column] [inert]")!;
+    expect(kept.querySelector(`[data-project-row]`)).toBeTruthy();
+    const names = screen.getAllByRole("heading", { level: 1 });
+    expect(names.map(name => [name.textContent, !!name.closest("[inert]")])).toEqual([["Project settings", false]]);
+    return kept;
+  };
+  await go();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(useDialogStore.getState().dialog).toBeNull());
+  const kept = await go();
+  await act(async () => answerView());
+  await waitFor(() => expect(kept.isConnected).toBe(false));
+  expect(body().value).toBe("# Goal");
 });
 
 test("the name menu opens the settings of the project in view", async () => {

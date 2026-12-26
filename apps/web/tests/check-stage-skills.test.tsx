@@ -8,10 +8,14 @@ import { applyConnection, useConnection } from "@/data/connection";
 
 const read = vi.hoisted(() => ({ timeline: vi.fn(), history: vi.fn() }));
 vi.mock("@/data/queries", async original => ({ ...await original<object>(), useWorkspaceInfo: () => "root" }));
-vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnResources: {
-  checklist: (root: string, task: string, last: string) => ({ queryKey: ["history-checklist", root, task], queryFn: async () => ({ of: last, checklist: null }) }),
-  checklistTimeline: (_root: string, task: string, item: string, seq: number) => ({ queryKey: ["timeline", task, item, seq], queryFn: read.timeline, retry: false }),
-} }));
+vi.mock("@/data/turns", async original => {
+  const real = await original<typeof import("@/data/turns")>();
+  return { ...real, turnResources: {
+    checklist: (root: string, task: string, last: string) => ({ queryKey: ["history-checklist", root, task], queryFn: async () => ({ of: last, checklist: null }) }),
+    checklistTimeline: (...key: Parameters<typeof real.turnResources.checklistTimeline>) =>
+      ({ ...real.turnResources.checklistTimeline(...key), queryFn: read.timeline }),
+  } };
+});
 import { CheckStage } from "@/features/reader/CheckStage";
 
 beforeAll(async () => { document.documentElement.dataset.language = "ja"; await startI18n(); });
@@ -123,6 +127,20 @@ test("the check stage shows pass criteria, reason, method and the selected verdi
   expect(switchedDetails.textContent).toContain("Pass condition text");
 });
 
+test("a check's detail is drawn with the deliverable looked at, never before it", async () => {
+  read.timeline.mockResolvedValue(timeline());
+  const seen = history();
+  read.history.mockResolvedValue({ ...seen, verdicts: seen.verdicts.map(each => ({ ...each, subjects: [{ deliverable: "D1", name: "Screen", version: 1, preview: null }] })) });
+  const frames: (() => void)[] = [], answered = window.fetch;
+  vi.stubGlobal("fetch", (input: string) => new URL(input, location.href).searchParams.has("item") ? answered(input)
+    : new Promise(answer => { frames.push(() => answer(new Response(null, { status: 404 }))); }));
+  const { container } = renderStage(undefined, item(), new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  await waitFor(() => expect(frames.length).toBeGreaterThan(0));
+  expect(container.querySelector("[data-check-details]")).toBeNull();
+  await act(async () => { frames.forEach(answer => answer()); });
+  await waitFor(() => expect(container.querySelector("[data-check-details]")).not.toBeNull());
+});
+
 test("the check stage shows the full pass condition under its heading when it matches a long item text", async () => {
   read.timeline.mockResolvedValue({ task: "T1", item: "C1", runs: {}, entries: [] } as TaskChecklistTimeline);
   read.history.mockResolvedValue(history());
@@ -155,6 +173,39 @@ test("the check stage omits the skills row when no confirmed read is available b
   expect(stage.textContent).toContain("Reason text");
   expect(stage.textContent).toContain("別 AI によるレビュー");
   expect(stage.querySelector("[data-check-skills]")).toBeNull();
+});
+
+// Read again for the new result, the Run's rows and the skills left the details and came back, pulling a column read
+// at its end up as they went.
+test("a new result leaves what the details show in place until what was done for it is read", async () => {
+  read.timeline.mockResolvedValue(timeline({ R1: runContext("R1") }));
+  read.history.mockResolvedValue(history());
+  const client = new QueryClient();
+  const { container, rerender } = renderStage(undefined, item(), client);
+  await waitFor(() => expect(container.querySelector("[data-check-skills]")?.textContent).toContain("alpacawork-betterreport"));
+  const rows = () => container.querySelectorAll("[data-check-details] dt").length;
+  const shown = rows();
+
+  // The result is read first, the item naming it next, and the item's Runs last.
+  const grown = history();
+  grown.verdicts.push(verdict(4, "ok", "third note", "R2"));
+  grown.now.verdict = 4;
+  read.history.mockResolvedValue(grown);
+  await act(() => client.invalidateQueries({ predicate: query => query.queryKey[0] !== "history-checklist-timeline" }));
+  await within(container).findByText("third note");
+  expect(rows()).toBe(shown);
+
+  let answer!: (data: TaskChecklistTimeline) => void;
+  read.timeline.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+  const next = item();
+  next.events.push({ ...next.events.at(-1)!, seq: 4, run: "R2" });
+  rerender(<QueryClientProvider client={client}>
+    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1" }} checklist={{ state: "ready", item: next }} />
+  </QueryClientProvider>);
+  await waitFor(() => expect(answer).toBeTypeOf("function"));
+  expect(rows()).toBe(shown);
+  await act(async () => { answer(timeline({ R1: runContext("R1"), R2: runContext("R2") })); });
+  expect(rows()).toBe(shown);
 });
 
 test("the verdict and its check details appear together after switching history rows", async () => {

@@ -251,6 +251,13 @@
     "expandVideo": "動画を拡大表示",
     "fullScreen": "全画面",
     "fullScreenFailed": "全画面にできませんでした。もう一度試すか、元の動画を開いてください。",
+    "keys": {
+      "move": "前へ・次へ",
+      "play": "再生・一時停止",
+      "seek": "{{seconds}}秒戻る・進む",
+      "title": "ショートカットキー",
+      "when": "動画か操作の列を押した後に使えます。"
+    },
     "mute": "消音",
     "nextImage": "次の画像",
     "nextMedia": "次へ",

@@ -7,6 +7,7 @@ import { FilterMenu } from "@/components/ui/filter-menu";
 import { GearButton } from "@/components/ui/gear-button";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
+import { NewsList } from "@/components/ui/news-list";
 import { Seg } from "@/components/ui/tabs";
 import { CHANGE_HISTORY_DAY_PRESETS, dayFilterBounds } from "@/features/change-history/place";
 import { DETAIL_WIDTH } from "@/features/change-history/widths";
@@ -76,8 +77,10 @@ function Automations({ task, only }: ListProps) {
           ...(["on", "off"] as const).map(value => ({ value, name: t(`mark.${value}`), count: matching({ trigger, state: value }).length }))]} />
       <TriggerFilter current={trigger} countFor={value => matching({ state, trigger: value }).length} onChange={value => show({ trigger: value })} />
     </div>
-    {shown.length ? <ul className="m-0 list-none p-0">{shown.map(({ automation }) =>
-      <AutomationLine key={automation.id} automation={automation} switched onOpen={() => openInboxAutomationRun(task, automation.id)} />)}</ul>
+    {shown.length ? <NewsList key={`${state ?? ""} ${trigger ?? ""}`} deps={[automations]}>
+      <ul className="m-0 list-none p-0">{shown.map(({ automation }) =>
+        <AutomationLine key={automation.id} automation={automation} switched onOpen={() => openInboxAutomationRun(task, automation.id)} />)}</ul>
+    </NewsList>
       : <Message tone="empty" size="region" title={t("list.noMatches")} secondary={{ label: t("list.clearFilters"), run: () => show({ state: undefined, trigger: undefined }) }} />}
   </>;
 }

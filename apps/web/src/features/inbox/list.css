@@ -60,7 +60,7 @@
   [data-inbox-task-list] [data-disclosure-button] {
     border-radius: var(--radius-control);
     text-decoration: none;
-    transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+    @apply transition-hover;
   }
   @media (hover: hover) {
     [data-inbox-task-list] [data-disclosure-button]:hover {
@@ -129,7 +129,7 @@
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    transition: background-color var(--motion-fast) var(--ease-out);
+    @apply transition-hover;
   }
   /* The rule is its own box under the ground: as a border of it, the ground's rounded corners would be smoothed differently. */
   [data-inbox-doing-card] > [data-surface-lining] > div::after {
@@ -144,7 +144,8 @@
     position: sticky;
     /* The scroller's own top room counts in the sticky line; the 1px covers the card's border. */
     top: calc(var(--bar-h, 0px) - var(--layout-list-top) - 1px);
-    /* `top` rather than transform: only a stuck heading moves with the phone's bar, and CSS cannot tell that it is stuck. */
+    /* `top`, which lays out on the way, rather than transform: only a stuck heading moves with the phone's bar, a
+       transform would move it at rest too, and CSS cannot tell that it is stuck. */
     transition: top var(--motion-base) var(--ease-out);
   }
   [data-inbox="sheet"][data-bar-away="hidden"] [data-inbox-doing-card]:has([data-inbox-doing-body]) :is([data-inbox-doing-head], [data-surface-lining] > div) {
@@ -200,7 +201,9 @@
   }
 
   [data-inbox-view][data-view-enter="switch"] {
-    animation: motion-rise var(--motion-base) var(--ease-out) backwards;
+    animation: var(--animate-rise);
+    /* Held only before it starts: a filled translate would stay a containing block over the list. */
+    animation-fill-mode: backwards;
   }
 
   /* Day names on the waiting list, each over a hairline on the words line. */

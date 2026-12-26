@@ -215,14 +215,7 @@
   "diff": {
     "empty": "(ninguno)",
     "sameAfterDay": "El contenido es el mismo al principio y al final del día.",
-    "noFieldChanges": "No hay diferencias de campos registradas para esta entrada.",
-    "codeLines_one": "{{count}} línea",
-    "codeLines_many": "{{count}} líneas",
-    "codeLines_other": "{{count}} líneas",
-    "showCodeDiff": "Ver diferencias",
-    "hideCodeDiff": "Ocultar diferencias",
-    "showCode": "Ver código",
-    "hideCode": "Ocultar código"
+    "noFieldChanges": "No hay diferencias de campos registradas para esta entrada."
   },
   "restore": {
     "titleUndo": "Deshacer este cambio",

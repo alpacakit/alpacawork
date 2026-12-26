@@ -248,6 +248,8 @@ test('head refusal retains its words while the queued successor consumes only it
   words('First.'); fireEvent.click(send()); await waitFor(() => expect(bodies).toHaveLength(1));
   const editor = (field() as HTMLElement & { editor: import('@tiptap/react').Editor }).editor;
   act(() => { editor.commands.insertContentAt(editor.state.doc.content.size - 1, 'Second.'); }); fireEvent.click(send());
+  // A press sends once the frame after it is drawn: the refusal comes after that.
+  await waitFor(() => expect(field().textContent).toBe(''));
   await act(async () => { response.resolve(reply({ error: { code: 'conflict', message: 'refused', retry: 'reread' } }, 409)); });
   await waitFor(() => expect(bodies).toHaveLength(2));
   await waitFor(() => expect(field().textContent).toBe('First.'));
@@ -282,6 +284,7 @@ for (const labelled of [false, true]) test(`fix5 position: refused head and acce
   ] }] }); });
   fireEvent.click(send()); await waitFor(() => expect(bodies).toHaveLength(1));
   act(() => { editor.commands.insertContentAt(editor.state.doc.content.size - 1, 'Second.'); }); fireEvent.click(send());
+  await waitFor(() => expect(field().textContent).toBe(''));
   await act(async () => { gate.resolve(reply({ error: { code: 'conflict', retry: 'reread', message: 'refused' } }, 409)); });
   await waitFor(() => expect(bodies).toHaveLength(2));
   await waitFor(() => expect(field().textContent?.trim()).toBe('First.'));

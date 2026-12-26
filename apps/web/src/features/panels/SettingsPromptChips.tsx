@@ -3,11 +3,10 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { exampleInDraft } from "@/features/coordinator/editor/draft";
 import { cn } from "@/lib/utils";
-import { useSettingsGuidance } from "./settings-guidance";
+import type { useSettingsGuidance } from "./settings-guidance";
 
-export function SettingsPromptChips({ className }: { className?: string }) {
+export function SettingsPromptChips({ guidance, className }: { guidance: ReturnType<typeof useSettingsGuidance>; className?: string }) {
   const { t } = useTranslation("panels");
-  const guidance = useSettingsGuidance();
   if (!guidance || !guidance.examples.length) return null;
   return <div data-settings-prompts className={cn("mb-6 flex flex-wrap items-center gap-2", className)}>
     <span className="inline-flex h-7 flex-none items-center text-xs font-medium text-soft">{t("settings.ask.label")}</span>

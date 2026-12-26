@@ -197,12 +197,7 @@
   "diff": {
     "empty": "（なし）",
     "sameAfterDay": "最初と最後の中身は同じです。",
-    "noFieldChanges": "この変更には項目ごとの差分がありません。",
-    "codeLines_other": "{{count}}行",
-    "showCodeDiff": "差分を見る",
-    "hideCodeDiff": "差分を隠す",
-    "showCode": "コードを見る",
-    "hideCode": "コードを隠す"
+    "noFieldChanges": "この変更には項目ごとの差分がありません。"
   },
   "restore": {
     "titleUndo": "この変更を戻す",

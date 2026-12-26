@@ -293,7 +293,8 @@
       "sizeHelp": "エージェントには書き方の説明の頭に「{{note}}」と伝わります。保存できるのは約1.3倍の{{limits}}までです。",
       "title": "見出し"
     },
-    "inherit": "独自設定を解除",
+    "inheritDefault": "アプリの標準の一覧に戻す",
+    "inheritFrom": "{{project}} の一覧に戻す",
     "inheritsDefault": "アプリの標準の項目一覧を使用しています。項目を追加・除外・並べ替えると、このプロジェクト専用の一覧になります。",
     "inheritsFrom": "{{project}} の設定を使っています。変えると、このプロジェクト専用になります。",
     "kind": {
@@ -418,7 +419,12 @@
     "unsubscribe": "この端末では受け取らない",
     "unsubscribeFailed": "この端末の通知の受け取りを止められませんでした",
     "unsupported": "この環境では受け取れません。HTTPS で画面を開いてください（iPhone は先にホーム画面へ追加）。",
-    "devicesError": "登録した端末を読み込めませんでした。"
+    "devicesError": "登録した端末を読み込めませんでした。",
+    "removeConfirm": {
+      "title": "「{{device}}」を削除しますか？",
+      "description": "削除した端末には通知が届かなくなります。もう一度受け取るには、その端末で登録し直してください。",
+      "cancel": "キャンセル"
+    }
   },
   "settings": {
     "ask": {
@@ -605,7 +611,8 @@
       "saving": "保存中…",
       "theme": "テーマ",
       "themeHelp": "システムは端末の外観に合わせます",
-      "timeZone": "タイムゾーン",
+      "timezone": "タイムゾーン",
+      "timezoneHelp": "自動化の実行時刻、1日の上限、通知停止時間帯の基準です。コードでタイムゾーンを指定した自動化は、その指定に従います。",
       "pushEventsNote": "全プロジェクトの既定です。各プロジェクトの設定 → 通知 で個別に変えられます。",
       "pushThisPc": "この PC"
     },
@@ -622,7 +629,7 @@
       "unconfirmed": "保存できたか確認できませんでした。入力した内容は残っています。もう一度保存してください。"
     },
     "scope": {
-      "server": "表示言語やテーマの変更は自動で保存され、このサーバーを使う全員に反映されます。"
+      "server": "表示言語・タイムゾーン・テーマの変更は自動で保存され、このサーバーを使う全員に反映されます。"
     },
     "server": {
       "advanced": "高度なオプション",
@@ -690,32 +697,23 @@
         "updated_other": "{{count}}件のスキルを更新しました",
         "updating": "スキルを更新中（{{done}} / {{total}}件完了）"
       },
-      "install": "インストール",
-      "installing": "インストール中",
       "retry": "再試行",
-      "update": "更新する",
       "updateAll": "すべて更新",
-      "updateFailed": "更新できませんでした。{{reason}}",
       "updateFailedIncomplete": "更新が途中で止まり、そのままでは正しく動かない場合があります。{{reason}}",
-      "updateFailedRequest": "更新を始められませんでした。",
       "updateReason": {
         "npm": "ネットワーク接続を確認して、もう一度お試しください。",
         "other": "もう一度お試しください。",
         "timeout": "タイムアウトしました。もう一度お試しください。"
       },
-      "updating": "更新中",
       "upToDate": "最新",
       "versions": {
         "checking": "最新版を確認中…",
-        "day": "{{date}} 版",
         "incomplete": "更新未完了",
         "installed": "現在 {{version}}",
         "latest": "最新 {{version}}",
-        "unchecked": "最新版を確認できませんでした",
-        "unknownInstalled": "現在の版は不明"
+        "changes": "GitHub で変更の一覧を開く"
       },
       "waiting": "待機中",
-      "withApp": "alpacawork と一緒に更新",
       "loadError": "推奨スキルを読み込めませんでした。",
       "groups": {
         "update": "更新あり",
@@ -729,11 +727,66 @@
         "source": "入手元",
         "version": "版",
         "tool": "追加ツール",
-        "update": "更新"
+        "update": "更新",
+        "remove": "消し方"
       },
-      "finished": {
-        "install": "「{{name}}」をインストールしました",
-        "update": "「{{name}}」を更新しました"
+      "press": {
+        "install": {
+          "label": "インストール",
+          "running": "インストール中",
+          "finished": "「{{name}}」をインストールしました",
+          "failed": "インストールできませんでした。{{reason}}",
+          "notStarted": "インストールを始められませんでした。"
+        },
+        "connect": {
+          "label": "つなぎ直す",
+          "running": "つなぎ直し中",
+          "finished": "「{{name}}」を Claude Code につなぎ直しました",
+          "failed": "Claude Code につなぎ直せませんでした。{{reason}}",
+          "notStarted": "つなぎ直しを始められませんでした。"
+        },
+        "update": {
+          "label": "更新",
+          "running": "更新中",
+          "finished": "「{{name}}」を更新しました",
+          "failed": "更新できませんでした。{{reason}}",
+          "notStarted": "更新を始められませんでした。"
+        },
+        "takeOver": {
+          "label": "更新の対象に入れる",
+          "running": "更新の対象に入れる処理中",
+          "finished": "「{{name}}」を更新の対象に入れました",
+          "failed": "更新の対象に入れられませんでした。{{reason}}",
+          "notStarted": "更新の対象に入れる処理を始められませんでした。"
+        }
+      },
+      "standing": {
+        "conflict": "Claude Code のスキルフォルダ（~/.claude/skills）に、同じ名前の別の物があります。別の場所へ移してから、この画面を開き直してください。",
+        "unlinked": "Claude Code につながっていません",
+        "unread": "最新版を確認できませんでした",
+        "undated": "入れた時期の記録がありません",
+        "apart": "alpacawork と一緒には更新されません",
+        "withApp": "alpacawork と一緒に更新"
+      },
+      "remove": {
+        "notAlone": "入れた後は、このスキルだけを外すことはできません。",
+        "putBack": "フォルダを消しても、次の更新でまた置かれます。",
+        "folders": "消すときは、次のフォルダを消します。"
+      },
+      "replace": {
+        "cancel": "キャンセル",
+        "takeOver": {
+          "title": "「{{name}}」を更新の対象に入れますか？",
+          "body": "alpacawork を更新すると、このスキルも一緒に新しくなります。入れた後は、このスキルだけを外すことはできません。",
+          "replaces": "<folder>{{folder}}</folder> の中身を、alpacawork に付属する物に置き換えます。手で直した内容は消えます。",
+          "confirm": "置き換えて入れる"
+        },
+        "update": {
+          "title": "「{{name}}」を更新しますか？",
+          "body": "このスキルを入れた時の記録がないため、手で直した内容があるかどうかは分かりません。",
+          "replaces": "<folder>{{folder}}</folder> の中身を、GitHub の最新版に置き換えます。手で直した内容は消えます。",
+          "confirm": "置き換えて更新"
+        }
       }
     },
     "snippets": {
@@ -762,8 +815,8 @@
       "loadError": "スニペットを読み込めませんでした。"
     },
     "status": {
-      "dirty": "未保存の変更があります",
-      "dirtyIn": "未保存の変更があります（{{places}}）",
+      "dirty": "未保存: {{places}}",
+      "dirtyMore_other": "未保存: {{places}}、ほか{{count}}件",
       "offline": "オフラインです。接続が戻ると保存できます。",
       "placeSeparator": "、",
       "saved": "保存済み"
@@ -994,7 +1047,7 @@
       "appSkill": "alpacawork を使うためのスキル",
       "handEdits": "これらのスキルを手動で編集していた場合、その内容は新しいバージョンで上書きされます。",
       "targets": "アップデート対象",
-      "targetsNote": "alpacawork と付属のスキルがまとめて新しいバージョンにアップデートされます。スキルを個別に更新する必要はありません。"
+      "targetsNote": "alpacawork とここに並ぶスキルが、まとめて新しいバージョンにアップデートされます。ほかの推奨スキルは、設定の「推奨スキル」で更新します。"
     },
     "pauseInstruction": "alpacawork を {{version}} にアップデートします。実行中のエージェントがいるタスクを保留にして、切りの良いところで停止するようエージェントに伝えてください。作業中に指示を受け取れないエージェントは停止してください。",
     "reload": "再読み込み",
@@ -1131,7 +1184,6 @@
     "unavailableCandidates": "使えない候補 {{count}}件",
     "allocationConflict": "別の場所で新しい行が追加されたため保存できませんでした。設定を再読み込みしてから、もう一度保存してください。",
     "fallbackModels": "予備: {{models}}",
-    "unsaved": "未保存 {{count}}件",
     "orderLead": "上から順に使い、使えないときは次の AI に替わります。",
     "after": "すべて使えないとき",
     "afterContinue": "{{names}}の順に続ける",
