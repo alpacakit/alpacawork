@@ -1,4 +1,4 @@
-import { automationEventKindSchema } from "@alpacawork/contract/automation-program";
+import { automationEventKindSchema, automationFolderPath } from "@alpacawork/contract/automation-program";
 import { stateWord } from "@/components/ui/tone";
 import { taskStateSchema } from "@alpacawork/contract/fields";
 import type { TFunction } from "i18next";
@@ -363,6 +363,7 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
     const id = typeof result.taskId === "string" ? result.taskId : operation.target;
     return t("operation.stop", { task: id });
   }
+  if (operation.name === "coordinator.run" && operation.replaced) return t("operation.wouldRunCoordinator");
   if (operation.name === "agent.run" || operation.name === "coordinator.run") {
     const answer = typeof result.reason === "string" ? result.reason
       : typeof result.reply === "string" ? result.reply : "";
@@ -374,8 +375,33 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
   if (operation.name === "destinations.get") return t("operation.read", { host: operation.target ?? "" });
   if (operation.name === "tasks.comment") return operation.target === null ? t("operation.commentNew")
     : operation.replaced ? t("operation.wouldComment", { task: operation.target }) : t("operation.comment", { task: operation.target });
-  if (operation.name === "automation.disable") return t("operation.disable");
+  if (operation.name === "folder.put" || operation.name === "folder.edit")
+    return t(operation.replaced ? "operation.wouldWriteFolder" : "operation.wroteFolder");
+  if (operation.name === "automation.disable") return t(operation.replaced ? "operation.wouldDisable" : "operation.disable");
   return t("operation.other", { name: operation.name });
+}
+
+/** What pressing Run in a trial will carry out for real, one phrase per kind of write, for the Run button's breakdown. */
+export function plannedEffects(t: T, intents: readonly Operation[], automationId: string): string[] {
+  const planned = intents.filter(operation => !operation.failed);
+  const named = (...names: string[]) => planned.filter(operation => names.includes(operation.name));
+  const targets = (operations: readonly Operation[]) => [...new Set(operations.flatMap(operation => operation.target ? [operation.target] : []))];
+  const destinations = targets(named("destinations.send"));
+  const created = named("tasks.create", "tasks.createAndRequest");
+  const requests = named("tasks.request"), stops = named("tasks.stop");
+  const createdWithRequest = named("tasks.createAndRequest").length > 0 || requests.some(operation => operation.target === null);
+  const requested = targets(requests).length;
+  const stopped = targets(stops).length + stops.filter(operation => operation.target === null).length;
+  return [
+    destinations.length ? t("try.willSend", { names: destinations.join(t("join")) }) : "",
+    created.length ? t(createdWithRequest ? "try.willAsk" : "try.willCreate", { number: created.length }) : "",
+    requested ? t("try.willRequest", { number: requested }) : "",
+    named("coordinator.run").length ? t("try.willRunCoordinator") : "",
+    stopped ? t("try.willStop", { number: stopped }) : "",
+    named("tasks.comment").length ? t("try.willComment") : "",
+    named("folder.put", "folder.edit").length ? t("try.willWriteFolder", { path: automationFolderPath(automationId) }) : "",
+    named("automation.disable").length ? t("try.willDisable") : "",
+  ].filter(Boolean);
 }
 
 /** The one line a sender on this PC runs to send it a signal. */

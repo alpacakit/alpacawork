@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { automationFolderPath, automationSignalTitleKeys, type AutomationTrialCandidate } from "@alpacawork/contract/automation-program";
+import { automationSignalTitleKeys, type AutomationTrialCandidate } from "@alpacawork/contract/automation-program";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
@@ -16,7 +16,7 @@ import { toEvent } from "./adapt";
 import { eventTemplate, trialPreviewExpired, useTrialCandidateDetail, useTrialCandidates, useTrialPreview, useTry, writtenEvent } from "./data";
 import { Fact, Fields, IntentLine, askText, fieldsText } from "./RunParts";
 import type { Automation, Preview } from "./shape";
-import { reasonText, usd, whenText } from "./words";
+import { plannedEffects, reasonText, usd, whenText } from "./words";
 
 type Edit = { source: string; value: ReturnType<typeof writtenEvent> | null };
 
@@ -61,24 +61,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
   const agentRow = facts.ai.find(row => row.use === "agent");
   const cost = agentRow?.costHint?.perCallUsd;
   const intents = shown?.intents ?? [];
-  const succeeded = intents.filter(operation => !operation.failed);
-  const destinations = [...new Set(succeeded.filter(operation => operation.name === "destinations.send").flatMap(operation => operation.target ? [operation.target] : []))];
-  const createdTasks = succeeded.filter(operation => operation.name === "tasks.create" || operation.name === "tasks.createAndRequest");
-  const createdWithRequest = createdTasks.some(operation => operation.name === "tasks.createAndRequest")
-    || succeeded.some(operation => operation.name === "tasks.request" && operation.target === null);
-  const existingTaskRequests = [...new Set(succeeded.filter(operation => operation.name === "tasks.request" && operation.target !== null).map(operation => operation.target!))];
-  const stoppedExisting = new Set(succeeded.filter(operation => operation.name === "tasks.stop" && operation.target !== null).map(operation => operation.target!));
-  const stoppedCount = stoppedExisting.size + succeeded.filter(operation => operation.name === "tasks.stop" && operation.target === null).length;
-  const effects = [
-    destinations.length ? t("try.willSend", { names: destinations.join(t("join")) }) : "",
-    createdTasks.length ? t(createdWithRequest ? "try.willAsk" : "try.willCreate", { number: createdTasks.length }) : "",
-    existingTaskRequests.length ? t("try.willRequest", { number: existingTaskRequests.length }) : "",
-    stoppedCount ? t("try.willStop", { number: stoppedCount }) : "",
-    succeeded.some(operation => operation.name === "tasks.comment") ? t("try.willComment") : "",
-    succeeded.some(operation => operation.name === "folder.put" || operation.name === "folder.edit")
-      ? t("try.willWriteFolder", { path: automationFolderPath(automation.id) }) : "",
-    succeeded.some(operation => operation.name === "automation.disable") ? t("try.willDisable") : "",
-  ].filter(Boolean);
+  const effects = plannedEffects(t, intents, automation.id);
   const ready = shown?.ran && shown.outcome.state === "done" && !blocked;
   const candidateLoading = candidates.isPending && candidates.isFetching;
   const waiting = !!choice && read.isFetching;

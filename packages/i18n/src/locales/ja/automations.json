@@ -276,7 +276,11 @@
     "wouldRequestNewAi": "新規タスクを {{ai}} に依頼",
     "wouldSend": "{{host}} へ送信",
     "wouldStop": "タスク {{task}} を停止",
-    "wouldStopNew": "新規タスクを停止"
+    "wouldStopNew": "新規タスクを停止",
+    "wouldDisable": "この自動化を無効化",
+    "wroteFolder": "自動化フォルダへ書き込みました",
+    "wouldWriteFolder": "自動化フォルダへ書き込み",
+    "wouldRunCoordinator": "コーディネーターがタスクを作成・依頼"
   },
   "origin": {
     "chip": "自動化",
@@ -538,6 +542,7 @@
     "willCreate": "タスク作成（{{number}}件）",
     "willDisable": "自動化を無効化",
     "willRequest": "既存タスクへ依頼（{{number}}件）",
+    "willRunCoordinator": "コーディネーターを実行",
     "willStop": "タスク停止（{{number}}件）",
     "willWriteFolder": "自動化フォルダへ書き込み（{{path}}）",
     "willSend": "{{names}} へ送信",

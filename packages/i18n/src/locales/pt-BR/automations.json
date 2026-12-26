@@ -298,7 +298,11 @@
     "wouldRequestNewAi": "Atribuir a nova tarefa a {{ai}}",
     "wouldSend": "Enviar para {{host}}",
     "wouldStop": "Interromper a tarefa {{task}}",
-    "wouldStopNew": "Interromper a nova tarefa"
+    "wouldStopNew": "Interromper a nova tarefa",
+    "wouldDisable": "Desligar esta automação",
+    "wroteFolder": "Gravou na pasta da automação",
+    "wouldWriteFolder": "Gravar na pasta da automação",
+    "wouldRunCoordinator": "Executar o coordenador, que cria e solicita as tarefas necessárias"
   },
   "origin": {
     "chip": "Auto",
@@ -592,6 +596,7 @@
     "willCreate": "criar tarefas · {{number}}",
     "willDisable": "desligar a automação",
     "willRequest": "solicitar em tarefas existentes · {{number}}",
+    "willRunCoordinator": "executar o coordenador",
     "willStop": "interromper tarefas · {{number}}",
     "willWriteFolder": "gravar na pasta da automação ({{path}})",
     "willSend": "enviar para {{names}}",

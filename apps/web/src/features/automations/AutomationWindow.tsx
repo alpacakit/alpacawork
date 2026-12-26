@@ -217,7 +217,7 @@ function AutomationMetaTags({ automation, beforeOn, banded, onRead, onTry }: {
             <AutomationToggle automation={automation} variant="detail" onNeedSetup={onRead} />
             <ResultChoice automation={automation} />
           </div>
-          {hasSecondaryTags && <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-line" />}
+          {hasSecondaryTags && <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-line narrow:hidden" />}
           {showAwaiting && <Tag data-automation-mark="awaiting" className="text-turn">{t("mark.awaiting")}</Tag>}
         </>}
       {automation.project === null && <Tag data-automation-mark="global">{t("scope.global")}</Tag>}

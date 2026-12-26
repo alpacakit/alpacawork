@@ -276,7 +276,11 @@
     "wouldRequestNewAi": "将新任务委托给 {{ai}}",
     "wouldSend": "发送到 {{host}}",
     "wouldStop": "停止任务 {{task}}",
-    "wouldStopNew": "停止新任务"
+    "wouldStopNew": "停止新任务",
+    "wouldDisable": "关闭此自动化",
+    "wroteFolder": "已写入自动化文件夹",
+    "wouldWriteFolder": "写入自动化文件夹",
+    "wouldRunCoordinator": "运行协调员，按需创建并委托任务"
   },
   "origin": {
     "chip": "自动化",
@@ -529,7 +533,7 @@
     "previewAi": "检查时会使用 AI，可能产生费用。",
     "previewCost": "检查时会使用 AI，预计花费 ${{usd}}。",
     "previewFailed": "无法检查将执行的操作。",
-    "realEffects": "即使是试运行，执行后也会实际进行上述处理。",
+    "realEffects": "即使是试运行，执行后也会实际执行上述操作。",
     "scheduleNow": "现在立即试运行一次，无需等待预定时间。",
     "startFailed": "无法开始试运行。",
     "which": "测试事件",
@@ -538,6 +542,7 @@
     "willCreate": "创建 {{number}} 个任务",
     "willDisable": "关闭自动化",
     "willRequest": "向 {{number}} 个现有任务发送委托",
+    "willRunCoordinator": "运行协调员",
     "willStop": "停止 {{number}} 个任务",
     "willWriteFolder": "写入自动化文件夹（{{path}}）",
     "willSend": "发送给{{names}}",

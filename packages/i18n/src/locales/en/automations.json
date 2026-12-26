@@ -287,7 +287,11 @@
     "wouldRequestNewAi": "Assign the new task to {{ai}}",
     "wouldSend": "Send to {{host}}",
     "wouldStop": "Stop task {{task}}",
-    "wouldStopNew": "Stop the new task"
+    "wouldStopNew": "Stop the new task",
+    "wouldDisable": "Turn this automation off",
+    "wroteFolder": "Wrote to the automation folder",
+    "wouldWriteFolder": "Write to the automation folder",
+    "wouldRunCoordinator": "Run the coordinator, which creates and requests tasks as needed"
   },
   "origin": {
     "chip": "Auto",
@@ -565,6 +569,7 @@
     "willCreate": "create tasks · {{number}}",
     "willDisable": "turn off the automation",
     "willRequest": "request on existing tasks · {{number}}",
+    "willRunCoordinator": "run the coordinator",
     "willStop": "stop tasks · {{number}}",
     "willWriteFolder": "write to the automation folder ({{path}})",
     "willSend": "send to {{names}}",
