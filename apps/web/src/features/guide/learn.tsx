@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
+import { Sentences } from "@/components/ui/sentences";
 import { Tag } from "@/components/ui/tag";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
@@ -19,8 +20,7 @@ export type LearnRow = { key: string; title: string; lead: string; minutes?: num
 
 /** A guide read to its end on this browser. */
 const useDone = (guide: GuideDefinition) => {
-  const stage = useGuideStage(guide);
-  return stage?.stage === "done" && !!stage.read;
+  return !!useGuideStage(guide)?.read;
 };
 
 type Offered = GuideDefinition & { offer: GuideOffer };
@@ -48,11 +48,11 @@ export function useGuideRows(before: () => void = () => {}, guides = GUIDES): (L
 export function LearnList({ rows, primary }: { rows: readonly LearnRow[]; primary?: string }) {
   const { t } = useTranslation(["chrome", "tree"]);
   return <ul className="m-0 list-none divide-y divide-line p-0">
-    {rows.map(row => <li key={row.key} data-how-to-row={row.key} className="grid grid-cols-[minmax(0,1fr)_5.5rem] items-start gap-x-3 py-2.5 first:pt-0">
+    {rows.map(row => <li key={row.key} data-how-to-row={row.key} className="grid grid-cols-[minmax(0,1fr)_5.5rem] items-start gap-x-3 py-2 first:pt-0">
       <span className="flex min-w-0 flex-col items-start gap-0.5">
         <span className="font-semibold text-balance [word-break:auto-phrase]">{row.title}
           {row.done && <Tag data-how-to-done tone="ok-tint" className="ms-2">{t("howItWorks.done")}</Tag>}</span>
-        <span className="text-muted [word-break:auto-phrase]">{row.lead}</span>
+        <span className="text-muted"><Sentences words={row.lead} /></span>
         {row.also && <Button variant="ref" data-how-to-also className="touch-target-y" onClick={row.also.run}>{row.also.label}</Button>}
       </span>
       <span className="flex flex-col items-stretch gap-1 text-center">
@@ -89,7 +89,7 @@ export function NextSteps({ className }: { className?: string }) {
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
         <h2 className="m-0 text-base font-semibold">{t("howItWorks.next")}</h2>
-        <p className="m-0 text-muted [word-break:auto-phrase]">{t("howItWorks.nextLead")}</p>
+        <p className="m-0 text-muted"><Sentences words={t("howItWorks.nextLead")} /></p>
       </div>
       <Button variant="quiet" data-next-steps-hide className="flex-none" onClick={() => nextStepsHidden.set(true)}>{t("howItWorks.nextHide")}</Button>
     </div>

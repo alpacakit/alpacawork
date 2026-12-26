@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ExampleList, type Example } from "@/components/ui/example-list";
+import { Sentences } from "@/components/ui/sentences";
 import { Tag } from "@/components/ui/tag";
 import { cn } from "@/lib/utils";
 
@@ -18,7 +19,7 @@ export function FeatureEmpty({ lead, exampleMark, example, asks, onPick, actions
   className?: string;
 }) {
   return <div data-feature-empty className={cn("mx-auto flex w-full max-w-xl flex-col gap-4", className)}>
-    {lead && <p className="m-0 text-center text-base text-ink [word-break:auto-phrase]">{lead}</p>}
+    {lead && <p className="m-0 text-center text-base text-ink"><Sentences words={lead} /></p>}
     <figure data-feature-example className="m-0 rounded-box border border-dashed border-line p-3">
       <figcaption className="mb-2"><Tag>{exampleMark}</Tag></figcaption>
       {example}

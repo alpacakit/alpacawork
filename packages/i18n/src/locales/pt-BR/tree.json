@@ -2,7 +2,7 @@
   "awaitedCount": "{{word}} ({{count}})",
   "guide": {
     "again": {
-      "accept": "<b>Chegou um relatório.</b> Se estiver bom, encerre a tarefa com “{{finish}}”.",
+      "accept": "<b>Chegou um relatório.</b> Se estiver bom, encerre a tarefa com este botão.",
       "answer": "A IA responsável continuou o trabalho e tem outra pergunta. Envie sua resposta como antes.",
       "question": "<b>A IA responsável tem uma pergunta para você.</b> Clique nesta linha para abrir a tarefa.",
       "received": "A IA da recepção recebeu e está passando para a IA responsável.",
@@ -14,6 +14,7 @@
     "confirmExitDescription": "Você pode testá-lo de novo desde o início em “Como usar”.",
     "confirmExitTitle": "Encerrar o tutorial?",
     "continue": "Continuar",
+    "draftKept": "{{words}} Seu rascunho volta quando o guia terminar.",
     "end": "Encerrar",
     "example": "Esta é uma demonstração para experimentar o fluxo do alpacawork.\nCrie um HTML que mostre “Hello” em duas fontes, mostre-o dentro da sua pergunta e me pergunte qual é melhor.",
     "moreExample": "Faça mais uma versão e mostre no relatório para eu poder comparar.",
@@ -28,7 +29,7 @@
       "optional": "opcional"
     },
     "say": {
-      "accept": "Se estiver bom, <b>encerre a tarefa com este botão ({{finish}}).</b> Para pedir mais, envie outra instrução em vez de encerrar.",
+      "accept": "Se estiver bom, <b>encerre a tarefa com este botão.</b> Para pedir mais, envie outra instrução em vez de encerrar.",
       "answer": "A IA que cuida da tarefa (o responsável) tem uma pergunta. Clique em uma opção para colocar a resposta no campo de mensagem abaixo. <b>Envie a resposta como está.</b> Se preferir, envie uma resposta com suas próprias palavras sem escolher uma opção.",
       "detail": "Neste painel, <b>você pode conferir o andamento e os resultados de cada tarefa.</b>",
       "label": "Esta etiqueta indica à IA <b>de qual tarefa ou projeto você fala</b>. Sem ela, a IA entende pela conversa. Experimente removê-la e enviar sua solicitação.",
@@ -58,7 +59,7 @@
     "finishTour": "Encerrar",
     "tour": {
       "send": "Envie com este botão.",
-      "asked": "A IA tem uma pergunta para você. Quando você responder, o trabalho continua.",
+      "asked": "A IA tem uma pergunta para você. Envie sua resposta e o trabalho continua.",
       "policyIntro": "Você acrescenta a mesma observação em toda solicitação? <b>Escreva uma vez como política e ela é seguida sem você dizer.</b>",
       "policyAsk": "Você vai pedir à IA que registre como política “os relatórios começam pela conclusão”. Insira a solicitação com o botão abaixo.",
       "policyWait": "A IA está escrevendo a política.",
@@ -87,7 +88,7 @@
       "automationOpen": "A automação está pronta. Abra para ver o que ela faz.",
       "automationAbout": "Isto foi lido do código. Confira o gatilho, as condições e as ações.",
       "automationOn": "Se estiver bom, ative aqui. Você também pode seguir sem ativar.",
-      "automationEnd": "Você não precisa mais lembrar de pedir toda manhã. Para mudar, peça no campo de mensagem.",
+      "automationEnd": "Você não precisa mais lembrar de pedir toda manhã. <b>O resultado chega em “{{view}}”, na lista de tarefas.</b> Para mudar, peça no campo de mensagem.",
       "automationEndOff": "Se ativar, ela começa todo dia às 9h.",
       "analysisIntro": "A IA também lê os registros e as configurações que você vê na tela. <b>Você pode pedir que ela pense no que melhorar.</b>",
       "analysisAsk": "Você vai pedir à IA que leia os registros de análise e as configurações e sugira uma coisa a corrigir. Insira a solicitação com o botão abaixo.",
@@ -96,7 +97,8 @@
       "analysisProposal": "Esta é a sugestão da IA. Se gostar, envie “pode seguir” e ela muda as configurações.",
       "analysisFigures": "A IA leu os mesmos registros desta tela. Pergunte o que chamar sua atenção sem precisar decifrar os números.",
       "analysisEnd": "Quando uma correção der certo, transforme essa solicitação em automação.",
-      "nothing": "A IA já respondeu, mas nada mudou. Leia a resposta e peça de novo, ou encerre aqui."
+      "nothing": "A IA terminou de trabalhar, mas nada foi criado. Leia a resposta e peça de novo, ou encerre aqui.",
+      "cleared": "O que você criou já foi retirado, então o guia termina aqui. Você pode tentar de novo em “Como usar”."
     },
     "overDetail": "Você pode testar de novo em “Como usar”",
     "policyRequest": "Registre neste projeto uma política: os relatórios começam pela conclusão, em até três linhas",
@@ -111,12 +113,12 @@
       "now": "Hoje",
       "then": "Daqui em diante",
       "request": "Solicitação",
-      "answerFirstAsked": "“Sem rodeios”",
+      "answerFirstAsked": "“Conclusão primeiro”",
       "policy": "Política",
       "answerFirst": "Conclusão primeiro",
       "result": "Resultado",
       "shortenAsked": "“Só 120”",
-      "check": "Verificar",
+      "check": "Verificação",
       "shortEnough": "Até 120",
       "checked": "Resultado ✓",
       "research": "Pesquisa",

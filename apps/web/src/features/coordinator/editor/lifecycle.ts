@@ -23,7 +23,7 @@
  * another opened Task replaces the labels. A refused send comes back as it was sent, `composing`. The phase is the draft's
  * own record; what is written is read only to see that nothing is left.
  */
-import { attachmentsOf } from '@/domain/attachments';
+import { attachmentsOf, attachmentsValue } from '@/domain/attachments';
 import { aboutAutomation, draftDocument, emptyDocument, filterDocument, inlines, taskLabel, taskReferencesIn, type AutomationBadge, type Document, type Inline } from './document';
 
 type Values = Record<string, string>;
@@ -116,10 +116,39 @@ export function offered(values: Values, line: Document['content'][number]): Valu
   if (current.content.some(each => wordsOf(each) === said)) return null;
   if (composing(values) && !emptied(values)) return edited(values, withLine(values, line))?.values ?? null;
   if (current.content.some(wordsOf)) return { ...values, doc: JSON.stringify({ type: 'doc', content: [...current.content, line] }) };
-  const labels = !written(values) ? inlines(current).filter(node => node.type === 'taskLabel' || node.type === 'automationLabel') : [];
+  return alone(values, line);
+}
+/** `line` as all the input says, after the labels the screen put there; a prepared draft, so what opens next takes its place. */
+function alone(values: Values, line: Document['content'][number]): Values {
+  const labels = !written(values) ? inlines(draftDocument(values)).filter(node => node.type === 'taskLabel' || node.type === 'automationLabel') : [];
   const labelled = { ...line, content: [...labels.flatMap(label => [label, { type: 'text' as const, text: ' ' }]), ...line.content ?? []] };
-  const { readerDraftTask: _task, readerDraftTurn: _turn, ...rest } = values;
+  const { readerDraftTask: _task, readerDraftTurn: _turn, beganAt: _began, wroteAt: _wrote, ...rest } = values;
   return { ...rest, phase: 'prepared', doc: JSON.stringify({ type: 'doc', content: [labelled] }) };
+}
+
+/** The input holds writing, a label or files of the person's own. */
+export const holdsTheirs = (values: Values) => held(values);
+/** What of a draft is the person's, and so goes aside with it and comes back. */
+const THEIRS = ['doc', 'phase', 'attachments', 'readerDraftTask', 'readerDraftTurn', 'beganAt', 'wroteAt'] as const;
+/**
+ * A whole request in the input: it takes the place of what is there. An example is simply replaced; the person's own,
+ * files and all, is handed back to be set aside (`aside`, added after what is set aside already).
+ */
+export function replaced(values: Values, line: Document['content'][number], setAside: Values | null): { values: Values; aside: Values | null } {
+  if (!held(values)) return { values: alone(values, line), aside: setAside };
+  const own = Object.fromEntries(THEIRS.flatMap(field => values[field] === undefined ? [] : [[field, values[field]]]));
+  const { attachments: _files, ...rest } = values;
+  return { values: alone(rest, line), aside: setAside ? joined(setAside, own) : own };
+}
+function joined(earlier: Values, later: Values): Values {
+  const files = new Map([...attachmentsOf(earlier), ...attachmentsOf(later)].map(file => [file.path, file]));
+  const doc = { type: 'doc', content: [...draftDocument(earlier).content, ...draftDocument(later).content] };
+  return { ...earlier, ...later, doc: JSON.stringify(doc), ...attachmentsValue([...files.values()]) };
+}
+/** What was set aside, back in an input that holds nothing (no words, no files of theirs); null while it holds something. */
+export function givenBack(values: Values, aside: Values): Values | null {
+  if (held(values) || draftDocument(values).content.some(wordsOf)) return null;
+  return { ...values, ...aside };
 }
 /** Local submission prepares the visible next input; the outbox still retains the original body until admission. */
 export const submitted = (values: Values, requestId: string): Values => ({ ...values, phase: 'prepared', requestId });

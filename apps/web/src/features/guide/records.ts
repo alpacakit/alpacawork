@@ -8,17 +8,20 @@ import type { Task } from "@/data/types";
 import { useAutomationList } from "@/features/automations/home-data";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { useSubmittedTurns } from "@/features/reader/submitted-turns";
+import type { Made } from "./guide-state";
 
 /** The kinds of things a walkthrough's request makes or changes, or comes back with. */
 export type RecordKind = "policy" | "order" | "task" | "check" | "automation" | "reply" | "question";
 /**
  * One thing of a kind, as the screen holds it now: a `key` that is new once a request has made or changed it, the `id`
  * it is pointed at by, its project where that is needed to open it, and whether it is switched on where it has a switch.
+ * `pending`: it is there but not yet what was asked for. `gone` (of one already made, as the guide reads it): it is not
+ * there any more.
  */
-export type GuideRecord = { key: string; id: string; project?: string; enabled?: boolean };
+export type GuideRecord = { key: string; id: string; project?: string; enabled?: boolean; pending?: true; gone?: true };
 
-/** What a kind is read by: when the walkthrough began, and the Tasks. */
-type RecordAt = { since: number; tasks: ReadonlyMap<string, Task> };
+/** What a kind is read by: when the walkthrough began, the Tasks, and what of it is already made. */
+type RecordAt = { since: number; tasks: ReadonlyMap<string, Task>; made: Made };
 /** How often what nothing tells the screen about (the model settings, a Task's checks) is read again. */
 const RECORD_READ_MS = 2000;
 const madeSince = ({ since, tasks }: RecordAt) => [...tasks.values()].filter(each => !!each.createdAt && Date.parse(each.createdAt) >= since);
@@ -39,9 +42,10 @@ export const RECORDS: Record<RecordKind, (at: RecordAt) => readonly GuideRecord[
     }).data?.rows;
     return rows?.flatMap(row => row.key.kind === "order" ? [{ key: `${modelRuleId(row.key)}@${row.activeVersion}`, id: modelRuleId(row.key) }] : []);
   },
-  // A Task made since the walkthrough began, once its result has come.
+  // A Task made since the walkthrough began; what was asked for once its result has come.
   task: function useTaskRecords(at) {
-    return madeSince(at).filter(each => each.state === "waiting" || each.state === "done").map(({ id }) => ({ key: id, id }));
+    return madeSince(at).map(({ id, state, projectId }) => ({ key: id, id, project: projectId,
+      ...state !== "waiting" && state !== "done" && { pending: true as const } }));
   },
   // A Task made since the walkthrough began that asks the person, until they have answered it from here.
   question: function useQuestionRecords(at) {
@@ -51,14 +55,20 @@ export const RECORDS: Record<RecordKind, (at: RecordAt) => readonly GuideRecord[
   // A check to reuse registered on a Task made since the walkthrough began.
   check: function useCheckRecords(at) {
     const root = useWorkspaceInfo(info => info.root);
-    const tasks = madeSince(at);
-    const reads = useQueries({ queries: tasks.map(task => ({
-      queryKey: ["guide-task-checks", root, task.id], enabled: !!root, staleTime: 0, refetchInterval: RECORD_READ_MS,
-      queryFn: ({ signal }: { signal: AbortSignal }) => api.request(`task/checklist?task=${encodeURIComponent(task.id)}`, taskChecklistViewSchema, signal),
+    // The walkthrough's own Task is still asked once it is finished and gone from the list.
+    const tasks = new Map(madeSince(at).map(task => [task.id, task.projectId]));
+    const { task: own, check: kept } = at.made;
+    if (own?.project) tasks.set(own.id, own.project);
+    const asked = [...tasks];
+    const reads = useQueries({ queries: asked.map(([id]) => ({
+      queryKey: ["guide-task-checks", root, id], enabled: !!root, staleTime: 0, refetchInterval: RECORD_READ_MS,
+      queryFn: ({ signal }: { signal: AbortSignal }) => api.request(`task/checklist?task=${encodeURIComponent(id)}`, taskChecklistViewSchema, signal),
     })) });
-    if (reads.some(read => !read.data)) return undefined;
-    return reads.flatMap((read, index) => read.data!.groups.flatMap(group => group.items).flatMap(({ source }) =>
-      source?.kind === "catalog" ? [{ key: source.check, id: source.check, project: tasks[index]!.projectId }] : []));
+    if (reads.some(read => !read.data && !read.isError)) return undefined;
+    const found = reads.flatMap((read, index) => read.data?.groups.flatMap(group => group.items).flatMap(({ source }) =>
+      source?.kind === "catalog" ? [{ key: source.check, id: source.check, project: asked[index]![1] }] : []) ?? []);
+    // A check once registered stays in settings, whatever becomes of the Task it was registered on.
+    return kept && !found.some(each => each.id === kept.id) ? [...found, kept] : found;
   },
   // One of the person's own automations (the standard ones are there already).
   automation: function useAutomationRecords() {

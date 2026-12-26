@@ -24,7 +24,7 @@ import {
   useBalloonPlacement,
   type Placed,
 } from "./balloon-frame";
-import { closeGuide, going, guideStage, putAway, resumeGuide, type GoingStage } from "./guide-state";
+import { acted, closeGuide, going, guideStage, putAway, resumeGuide, type GoingStage } from "./guide-state";
 import { PARTS, partSelector, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { RolesPicture } from "./RolesPicture";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
@@ -183,7 +183,7 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
       {entry.minutes && !again && <span data-guide-minutes className="me-auto text-xs text-raised/60">{t("guide.minutes", { minutes: entry.minutes })}</span>}
       {action && <Button variant={leads ? "primary" : "outline"} data-guide-action
         className={cn(leads ? BALLOON_PRIMARY : BALLOON_SECONDARY, action.primary && "order-last")}
-        onClick={() => { read(); action.run(t as TFunction, facts); }}>{action.label(t as TFunction)}</Button>}
+        onClick={() => { read(); acted(guide); action.run(t as TFunction, facts); }}>{action.label(t as TFunction)}</Button>}
       {next && <Button variant={action?.primary ? "outline" : "primary"} data-guide-next className={action?.primary ? BALLOON_SECONDARY : BALLOON_PRIMARY}
         onClick={() => { read(); entry.leave?.(); }}>{entry.nextLabel?.(t as TFunction) ?? t("guide.next")}</Button>}
     </div>}

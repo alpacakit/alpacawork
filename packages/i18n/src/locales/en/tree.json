@@ -2,7 +2,7 @@
   "awaitedCount": "{{word}} ({{count}})",
   "guide": {
     "again": {
-      "accept": "<b>A report arrived.</b> If you are happy with it, finish the task with \"{{finish}}\".",
+      "accept": "<b>A report arrived.</b> If you are happy with it, finish the task with this button.",
       "answer": "The AI on the task kept working and sent you another question. Send your answer as before.",
       "question": "<b>The AI on the task has a question for you.</b> Press this row to open it.",
       "received": "The front-desk AI has it, and is passing it to the AI on the task.",
@@ -14,6 +14,7 @@
     "confirmExitDescription": "You can try it again from the beginning in How to use.",
     "confirmExitTitle": "End the tutorial?",
     "continue": "Continue",
+    "draftKept": "{{words}} Your draft comes back when the guide ends.",
     "end": "End",
     "example": "This is a demo to try the alpacawork flow.\nCreate an HTML page that shows \"Hello\" in two fonts, show it inside your question, and ask me which one is better.",
     "moreExample": "Make one more version and show it in your report so I can compare them.",
@@ -28,7 +29,7 @@
       "optional": "optional"
     },
     "say": {
-      "accept": "If you are happy with it, <b>finish the task with this button ({{finish}}).</b> To ask for more, send another instruction instead of finishing.",
+      "accept": "If you are happy with it, <b>finish the task with this button.</b> To ask for more, send another instruction instead of finishing.",
       "answer": "The AI on the task (the owner) has a question. Choose an option to put the answer in the input box below. <b>Send it as is to answer.</b> You can send an answer in your own words instead.",
       "detail": "In this panel, <b>you can check each task's progress and results.</b>",
       "label": "This label tells the AI <b>which task or project you mean</b>. Without it, the AI works it out from the conversation. Try removing it and sending your request.",
@@ -58,7 +59,7 @@
     "finishTour": "Finish",
     "tour": {
       "send": "Send it with this button.",
-      "asked": "The AI has a question for you. Answer it and the work goes on.",
+      "asked": "The AI has a question for you. Send your answer and the work goes on.",
       "policyIntro": "Do you add the same note to every request? <b>Write it once as a policy and it is followed without you saying it.</b>",
       "policyAsk": "You will ask the AI to register “reports start with the conclusion” as a policy. Put the request in with the button below.",
       "policyWait": "AI is writing the policy.",
@@ -87,7 +88,7 @@
       "automationOpen": "The automation is ready. Open it to see what it does.",
       "automationAbout": "This is read from the code. Check its trigger, conditions and actions.",
       "automationOn": "If it looks right, turn it on here. You can also go on without turning it on.",
-      "automationEnd": "You no longer need to remember to ask every morning. Ask in the input to change it.",
+      "automationEnd": "You no longer need to remember to ask every morning. <b>The results arrive under “{{view}}” in the task list.</b> Ask in the input to change it.",
       "automationEndOff": "Turn it on and it starts every morning at 9:00.",
       "analysisIntro": "AI can read the records and settings you see on screen. <b>You can have it work out what to improve.</b>",
       "analysisAsk": "You will ask the AI to read the analysis records and settings, and propose one thing to fix. Put the request in with the button below.",
@@ -96,7 +97,8 @@
       "analysisProposal": "This is the AI's suggestion. If you like it, send “go ahead” and it changes the settings.",
       "analysisFigures": "The AI read the same records as this screen. Ask about anything without working through the numbers yourself.",
       "analysisEnd": "Once a fix works out, turn that request into an automation.",
-      "nothing": "The AI has replied, but nothing changed. Read the reply and ask again, or finish here."
+      "nothing": "The AI has finished working, but nothing was made. Read the reply and ask again, or finish here.",
+      "cleared": "What you made has been tidied away, so the guide ends here. You can try it again from “How to use”."
     },
     "overDetail": "You can try it again from How to use",
     "policyRequest": "Register a policy for this project: reports start with the conclusion, within three lines",

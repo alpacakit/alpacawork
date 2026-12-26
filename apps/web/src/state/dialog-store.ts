@@ -19,7 +19,7 @@ export type DraftTab = SettingsTab | ProjectTab;
  * A part of the settings an opening brings into view and focuses: Notifications, the tasks' AI or the input's AI (AI),
  * or one check of a project's list (Checks).
  */
-export type SettingsFocus = "notifications" | "tasksAi" | "coordinatorAi" | { project: string; check: string };
+export type SettingsFocus = "notifications" | "tasksAi" | "coordinatorAi" | { project: string; check?: string };
 
 /** A missing project creates one. `focus` names the part of its settings the opening brings into view. */
 export type ProjectDialogTarget = { kind: "project"; project?: string; tab?: ProjectTab; focus?: "policy"; request: number };

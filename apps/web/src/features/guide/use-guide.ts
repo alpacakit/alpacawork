@@ -12,8 +12,9 @@ import { useDialogStore } from "@/state/dialog-store";
 import { useDeviceValue } from "@/lib/device-storage";
 import { useNarrow, useCurrentReader } from "@/state/view-store";
 import { useConversation } from "@/features/coordinator/coordinator";
-import { currentInputDraftValues, useInputDraftKey, useInputDraftSelector } from "@/features/coordinator/editor/draft";
+import { currentInputDraftValues, inputSetAside, returnSetAside, useInputDraftKey, useInputDraftSelector } from "@/features/coordinator/editor/draft";
 import { hasContent, inlines } from "@/features/coordinator/editor/document";
+import { givenBack, holdsTheirs } from "@/features/coordinator/editor/lifecycle";
 import { outgoing } from "@/features/coordinator/editor/outbox";
 import { graceReady } from "@/data/send-grace";
 import { useDraftStore } from "@/features/forms/draft-store";
@@ -22,7 +23,7 @@ import { readerOutcome } from "@/features/reader/submission";
 import { useSubmittedTurns } from "@/features/reader/submitted-turns";
 import type { Task } from "@/data/types";
 import { laidOut } from "./balloon-frame";
-import { going, guideStage, moveGuide, type GoingStage } from "./guide-state";
+import { going, guideStage, moveGuide, type GoingStage, type Made } from "./guide-state";
 import { advanceGuide, hasClose, stillReads, finishedHere, guideScreen, partSelector, startsGuide, turnKind, type GuideDefinition,
   type GuideFacts, type GuideRead, type GuideScreen } from "./guide-definition";
 import { GUIDES } from "./guides";
@@ -209,20 +210,33 @@ export function useGuideStart() {
 
 /**
  * What the guide's request made or changed, by kind: the first thing of it that was not there before (`known`, noted as
- * the guide begins). The balloon is mounted per guide, so the readers, and the hooks they are, stay the same ones for its
- * whole life.
+ * the guide begins), kept in the stage from then on (`made`) and `gone` once it is not there any more. A question is the
+ * person's turn only while it stands, so it is not kept. The balloon is mounted per guide, so the readers, and the hooks
+ * they are, stay the same ones for its whole life.
  */
-function useMade(makes: readonly RecordKind[], stage: GoingStage, tasks: ReadonlyMap<string, Task>) {
+export function useMade(makes: readonly RecordKind[], stage: GoingStage, tasks: ReadonlyMap<string, Task>) {
   const at = stage.stage === "started" ? stage.at : null;
   const known = stage.stage === "started" ? stage.known : undefined;
-  const read = makes.map(kind => [kind, RECORDS[kind]({ since: at ?? Infinity, tasks })] as const);
+  const kept: Made = stage.stage === "started" && stage.made || {};
+  const read = makes.map(kind => [kind, RECORDS[kind]({ since: at ?? Infinity, tasks, made: kept })] as const);
   const all = makes.length > 0 && read.every(([, records]) => records !== undefined);
   const made: GuideFacts["made"] = {};
-  for (const [kind, records] of read) made[kind] = known && records ? records.find(each => !known.includes(`${kind}:${each.key}`)) ?? null : undefined;
+  /** Made and not yet kept. */
+  const found: Made = {};
+  for (const [kind, records] of read) {
+    const own = kept[kind];
+    if (own) {
+      made[kind] = records ? records.find(each => each.id === own.id) ?? { ...own, gone: true } : own;
+      continue;
+    }
+    const first = known && records ? records.find(each => !each.pending && !known.includes(`${kind}:${each.key}`)) ?? null : undefined;
+    made[kind] = first;
+    if (first && kind !== "question") found[kind] = first;
+  }
   return {
     /** What to note as already there, once, as the guide begins. */
     noting: all && at !== null && !known ? read.flatMap(([kind, records]) => records!.map(each => `${kind}:${each.key}`)) : undefined,
-    read: all, made,
+    read: all, made, found,
   };
 }
 
@@ -241,6 +255,23 @@ function usePresent(guide: GuideDefinition, made: GuideFacts["made"], held: bool
     return !!selector && [...document.querySelectorAll(selector)].some(laidOut);
   }).join(" "));
   return part => present.split(" ").includes(part);
+}
+
+/** A send from here the person can still take back ("about to send"), into the input it left. */
+const stillHeld = (item: { stage: string; due?: number }) => item.stage === "queued" && !graceReady(item.due);
+
+/**
+ * Puts the person's set-aside writing back once the input holds nothing and nothing sent from here can still be taken
+ * back into it. Used while no walkthrough goes on.
+ */
+export function useReturnSetAside() {
+  const key = useInputDraftKey();
+  const aside = useDeviceValue(inputSetAside);
+  const ready = useConversation(state => state.conversation !== null);
+  const root = useConversation(state => state.root);
+  const room = useInputDraftSelector(key, values => !!aside && !!givenBack(values, aside));
+  const held = useDraftStore(state => outgoing(state.entries, root).some(item => !item.cancelled && !item.taken && stillHeld(item)));
+  useEffect(() => { if (ready && room && !held) returnSetAside(key); }, [key, ready, room, held]);
 }
 
 /**
@@ -288,7 +319,7 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
     return {
       sendingKey: leaving.map(item => item.requestId).join("\0"),
       // Still within the moment it can be taken back in (it leaves that stage as the moment ends, which redraws this).
-      soon: leaving.some(item => item.stage === "queued" && !graceReady(item.due)),
+      soon: leaving.some(stillHeld),
     };
   }));
   const sending = useMemo(() => sendingKey ? sendingKey.split("\0") : NO_TASKS, [sendingKey]);
@@ -299,14 +330,16 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   // unrelated progress fields on `stage` (cursor, active, seen) do not overwrite the baseline mid-typing.
   const baseline = useMemo<FoundDraft>(() => introAt === null ? null
     : foundDraft({ stage: "started", at: introAt, intro: true, seen: [] }, currentInputDraftValues(draftKey).doc ?? "", null), [introAt, draftKey]);
-  const { drafting, labelled } = useInputDraftSelector(draftKey, (values, doc) => {
+  const { drafting, labelled, theirs } = useInputDraftSelector(draftKey, (values, doc) => {
     const current = doc();
     const same = foundDraft(stage, values.doc ?? "", baseline)?.same ?? false;
     return {
       drafting: hasContent(current) && !same,
       labelled: inlines(current).some(node => node.type === "taskLabel"),
+      theirs: holdsTheirs(values),
     };
   });
+  const aside = useDeviceValue(inputSetAside) !== null;
   // Settings hold the app and phone steps wherever the pointer is not a touch (SettingsDialog).
   const apps = !useCoarsePointer();
   // Read only while a step left reads it (stepsLeft).
@@ -314,18 +347,19 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const coordinator = coordinatorFacts({ since: stage.stage === "started" ? stage.at : null, turns, sending });
   const pressed = closes ? [...new Set([...stage.finished ?? [], ...fresh])] : NO_TASKS;
   const doneHere = useFinishedHere(pressed, index.byId);
-  const { noting, read, made } = useMade(guide.makes ?? [], stage, index.byId);
+  const { noting, read, made, found } = useMade(guide.makes ?? [], stage, index.byId);
   const on = usePresent(guide, made, held);
   // Work the reply handed on (a Task made since the guide began, not yet at its result) is still to change something.
   const handedOn = stage.stage === "started" && [...index.byId.values()].some(task =>
     (task.state === "todo" || task.state === "doing") && !!task.createdAt && Date.parse(task.createdAt) >= stage.at);
   const settled = useHeldFor(read && !coordinator.busy && !handedOn, SETTLE_MS);
-  const facts: GuideFacts = { made, on, settled, stage, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, soon, labelled, drafting, reading: selected !== null, open,
+  const facts: GuideFacts = { made, on, settled, stage, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, soon, labelled, drafting, theirs, aside, reading: selected !== null, open,
     pushOff: pushOffHere, apps };
   const ready = useConversation(state => state.conversation !== null);
   const progress = ready ? advanceGuide(guide, facts, presented) : null;
   const advanced = progress?.next ?? stage;
-  const next = noting && advanced.stage === "started" ? { ...advanced, known: noting } : advanced;
+  const next = advanced.stage !== "started" ? advanced : { ...advanced, ...noting && { known: noting },
+    ...Object.keys(found).length && { made: { ...advanced.made, ...found } } };
   const adding = fresh.filter(id => !stage.finished?.includes(id));
   const saved = next.stage !== "done" && adding.length ? { ...next, finished: [...stage.finished ?? [], ...adding] } : next;
   const from = JSON.stringify(stage), to = JSON.stringify(saved);

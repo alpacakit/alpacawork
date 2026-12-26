@@ -176,7 +176,8 @@ const unfilled = (color: string) => color === "transparent" || /[,/]\s*0\)$/.tes
  * other than the one it stands on.
  */
 function framed(element: Element, style: CSSStyleDeclaration): boolean {
-  if (style.boxShadow && style.boxShadow !== "none" || SIDES.every(side => borderOf(style, side) > 0)) return true;
+  const shadow = style.getPropertyValue?.("box-shadow");
+  if (shadow && shadow !== "none" || SIDES.every(side => borderOf(style, side) > 0)) return true;
   if (style.overflowY && style.overflowY !== "visible") return true;
   if (!style.backgroundColor || unfilled(style.backgroundColor)) return false;
   for (let at = element.parentElement; at; at = at.parentElement) {

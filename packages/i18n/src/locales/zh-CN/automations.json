@@ -586,7 +586,7 @@
     "savedBy": "由 alpacawork 保存",
     "badge": "内置",
     "about": "此自动化内置于 alpacawork。",
-    "notice": "已添加内置自动化。确认内容后即可开启。",
+    "notice": "带“{{badge}}”标记的自动化是预先装好的。只开启要用的即可。",
     "dismiss": "关闭",
     "changed": "此自动化的代码已被修改。alpacawork 更新带来的新版本不包含你的修改。修改过的版本会保留在“代码”中，可随时切换回来。",
     "edited": "已修改",

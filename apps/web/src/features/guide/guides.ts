@@ -3,9 +3,9 @@ import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomationsList } from "@/features/automations/open";
 import { useConversationSources } from "@/features/checks/conversation-sources";
 import { useConversation } from "@/features/coordinator/coordinator";
-import { exampleInDraft } from "@/features/coordinator/editor/draft";
+import { exampleInDraft, requestInDraft } from "@/features/coordinator/editor/draft";
 import { openSettings } from "@/state/dialog-store";
-import { AT_INPUT, askOnHome, tour, type GuideDefinition, type GuideFacts, type StoryCard } from "./guide-definition";
+import { AT_INPUT, askOnHome, tour, withDraftKept, type GuideDefinition, type GuideFacts, type StoryCard } from "./guide-definition";
 
 /**
  * Every guide, each one object. To add one: write it here, its words in the locales, and `data-*` on what it points at
@@ -43,7 +43,6 @@ export const conversationRequest = (t: TFunction) => t("tree:guide.conversationR
  */
 export const FIRST_GUIDE: GuideDefinition = {
   id: "computer",
-  store: "alpacawork.guide",
   kind: "course",
   on: "computer",
   starts: at => at.welcome && at.tasks === 0,
@@ -52,11 +51,11 @@ export const FIRST_GUIDE: GuideDefinition = {
   { id: "send", part: "input", ...AT_INPUT, align: "end", fresh: true,
     completed: f => f.drafting || f.sent, past: existingWork,
     repeatWhen: f => f.stage.stage === "started" && !f.drafting && !f.sent, when: f => !f.drafting && !f.sent,
-    action: { label: t => t("tree:guide.tryExample"), run: t => exampleInDraft(t("tree:guide.example")) },
-    say: t => t("tree:guide.say.send") },
+    action: { label: t => t("tree:guide.tryExample"), run: t => requestInDraft(t("tree:guide.example")) },
+    say: (t, f) => withDraftKept(t, t("tree:guide.say.send"), f.theirs || f.aside) },
   { id: "send-ready", part: "send", clear: ["words", "overInput", "panel"], side: "right", completed: f => f.sent, past: f => existingWork(f) && !f.drafting, repeatWhen: f => f.drafting, when: f => f.drafting,
-    say: t => t("tree:guide.say.sendReady"), again: t => t("tree:guide.say.sendReady") },
-  { id: "received", part: "coordinator", clear: ["foot", "overInput"], side: "top", next: true, past: f => hasRow(f) && !f.sent && !f.talked && !f.busy, repeatWhen: f => f.busy && !f.soon, when: f => (f.sent || f.busy || f.talked) && !f.soon, roles: "sent",
+    say: (t, f) => withDraftKept(t, t("tree:guide.say.sendReady"), f.aside), again: t => t("tree:guide.say.sendReady") },
+  { id: "received", part: "coordinator", clear: ["foot", "overInput"], side: "top", next: true, past: f => hasRow(f) && !f.sent && !f.talked && !f.busy, repeatWhen: f => f.busy, when: f => f.sent || f.busy || f.talked, roles: "sent",
     say: t => t("tree:guide.say.received"), again: t => t("tree:guide.again.received") },
   { id: "unfold", part: "doingFolded", side: "bottom", until: "workingRow", past: f => f.reading || f.questions > 0 || f.results > 0,
     when: f => f.on("doingFolded"), say: t => t("tree:guide.say.unfold") },
@@ -73,7 +72,7 @@ export const FIRST_GUIDE: GuideDefinition = {
     say: t => t("tree:guide.say.question"), again: t => t("tree:guide.again.question") },
   { id: "answer", turn: true, part: "asked", clear: ["detail", "foot", "overInput"], side: "left", align: "start", repeatWhen: f => openTurn(f, "question") && !f.drafting, past: reportInstead, goal: f => f.drafting, when: f => openTurn(f, "question"),
     say: t => t("tree:guide.say.answer"), again: t => t("tree:guide.again.answer") },
-  { id: "send-answer", turn: true, part: "send", clear: ["input", "detail"], side: "top", align: "end",
+  { id: "send-answer", turn: true, part: "send", clear: ["words", "overInput", "panel"], side: "right",
     repeatWhen: f => openTurn(f, "question") && f.drafting, past: reportInstead, completed: f => f.busy && !f.drafting && f.open !== "question", when: f => openTurn(f, "question") && f.drafting, roles: "sent",
     say: t => t("tree:guide.say.sendAnswer"), again: t => t("tree:guide.again.sendAnswer") },
   { id: "result", turn: true, part: "resultRow", side: "bottom", repeatWhen: f => f.results > 0 && f.open !== "result", completed: f => f.open === "result", when: f => f.results > 0,
@@ -86,7 +85,7 @@ export const FIRST_GUIDE: GuideDefinition = {
     past: f => f.open === "result" && !f.labelled || f.busy && !f.drafting, when: f => f.open === "result" && f.drafting && f.labelled,
     say: t => t("tree:guide.say.label") },
   { id: "accept", turn: true, part: "finish", side: "top", align: "end", repeatWhen: f => openTurn(f, "result") && !f.drafting, when: f => openTurn(f, "result") && !f.drafting,
-    say: t => t("tree:guide.say.accept", { finish: finish(t) }), again: t => t("tree:guide.again.accept", { finish: finish(t) }) },
+    say: t => t("tree:guide.say.accept"), again: t => t("tree:guide.again.accept") },
   { id: "phone", closing: true, part: "settings", side: "bottom", align: "end", next: true, picture: () => "send",
     action: { label: t => t("tree:guide.openSteps"), run: () => openSettings("apps") },
     past: f => !f.apps, when: f => f.apps,
@@ -130,7 +129,7 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
     ask: t => t("tree:guide.tour.policyAsk"),
     wait: t => t("tree:guide.tour.policyWait"),
     makes: ["policy"],
-    open: { part: "settings", until: "madePolicy", side: "bottom", align: "start", say: t => t("tree:guide.tour.policyOpen"), run: () => openSettings("policy") },
+    open: { part: "settings", until: "madePolicy", side: "bottom", align: "start", say: t => t("tree:guide.tour.policyOpen"), run: made => openSettings("policy", { project: made.id }) },
     looks: [{ id: "policy-saved", part: "madePolicy", side: "left", align: "start", next: true, say: t => t("tree:guide.tour.policySaved") }],
     end: { say: t => t("tree:guide.tour.policyEnd") },
   }),
@@ -152,11 +151,11 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
         when: f => f.on("openTask") && f.on("checkList"), say: t => t("tree:guide.tour.checksList") },
       { id: "checks-evidence", part: "evidence", side: "left", align: "start", next: true, say: t => t("tree:guide.tour.checksEvidence") },
       // The check registered for next time, in settings; passed over where the reply registered none.
-      { id: "checks-register", part: "settings", until: "madeCheck", side: "bottom", align: "start", past: f => f.made.check === null,
+      { id: "checks-register", of: "check", part: "settings", until: "madeCheck", side: "bottom", align: "start", past: f => f.made.check === null,
         when: f => !!f.made.check,
         action: { label: t => t("tree:guide.open"), run: (_t, { made: { check } }) => { if (check?.project) openSettings("checks", { project: check.project, check: check.id }); } },
         say: t => t("tree:guide.tour.checksRegister") },
-      { id: "checks-registered", part: "madeCheck", side: "bottom", align: "start", next: true, past: f => f.made.check === null,
+      { id: "checks-registered", of: "check", part: "madeCheck", side: "bottom", align: "start", next: true, past: f => f.made.check === null,
         say: t => t("tree:guide.tour.checksRegistered") },
     ],
     end: { say: (t, f) => t(f.made.check === null ? "tree:guide.tour.checksEndNone" : "tree:guide.tour.checksEnd") },
@@ -196,7 +195,8 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
       { id: "automation-on", part: "turnOn", side: "bottom", align: "start", next: true, completed: f => !!f.made.automation?.enabled,
         say: t => t("tree:guide.tour.automationOn") },
     ],
-    end: { say: (t, f) => t(f.made.automation?.enabled ? "tree:guide.tour.automationEnd" : "tree:guide.tour.automationEndOff") },
+    end: { say: (t, f) => f.made.automation?.enabled
+      ? t("tree:guide.tour.automationEnd", { view: t("ui:inbox.view.automations") }) : t("tree:guide.tour.automationEndOff") },
   }),
   // The AI reads the same records and settings the screen shows, and proposes; what worked becomes an automation.
   tour({

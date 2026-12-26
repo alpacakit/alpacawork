@@ -1,11 +1,13 @@
 import { useEffect, useRef } from "react";
+import { inputSetAside } from "@/features/coordinator/editor/draft";
+import { useDeviceValue } from "@/lib/device-storage";
 import { useTranslation } from "react-i18next";
 import { defineLazySurface } from "@/lib/lazy-surface";
-import { going } from "./guide-state";
+import { going, guideStage } from "./guide-state";
 import type { GuideDefinition } from "./guide-definition";
 import { GUIDES } from "./guides";
 import { tutorialOver } from "./tutorial-over";
-import { useGuideScreen, useGuideStage, useGuideStart } from "./use-guide";
+import { useGuideScreen, useGuideStage, useGuideStart, useReturnSetAside } from "./use-guide";
 
 const goingBalloonSurface = defineLazySurface(
   () => import("./Guide"),
@@ -24,7 +26,7 @@ function useGuideOverNotice(guide: GuideDefinition, stage: ReturnType<typeof use
   useEffect(() => {
     const before = was.current;
     was.current = stage;
-    if (stage?.stage === "done" && stage.read && going(before) && shown && document.hasFocus()) tutorialOver(t, guide);
+    if (stage?.stage === "done" && !stage.closed && going(before) && shown && document.hasFocus()) tutorialOver(t, guide);
   }, [stage]);
 }
 
@@ -41,8 +43,23 @@ export function GuideHost() {
     useGuideOverNotice(guide, stage, here);
     return { guide, stage: here ? going(stage) : null };
   }).filter(each => each.stage);
-  // A walkthrough stands before a word said in passing. Either stays mounted while it goes on: reading its last step
-  // leaves nothing to say, and only the balloon's own pass then stores it as read.
-  const current = shown.find(each => each.guide.kind === "course") ?? shown[0];
-  return current?.stage ? <LazyGoingBalloon key={current.guide.id} guide={current.guide} stage={current.stage} /> : null;
+  // A walkthrough stands before a word said in passing, which also waits for another load of the page once a
+  // walkthrough has been on it. Either stays mounted while it goes on: reading its last step leaves nothing to say, and
+  // only the balloon's own pass then stores it as read.
+  const course = shown.find(each => each.guide.kind === "course");
+  const walked = useRef(false);
+  walked.current ||= !!course;
+  const current = course ?? (walked.current ? undefined : shown[0]);
+  const aside = useDeviceValue(inputSetAside);
+  const free = !GUIDES.some(guide => guide.kind === "course" && going(guideStage(guide).get()));
+  return <>
+    {aside && free && <ReturnSetAside />}
+    {current?.stage ? <LazyGoingBalloon key={current.guide.id} guide={current.guide} stage={current.stage} /> : null}
+  </>;
+}
+
+/** Mounted while writing of the person's is set aside and no walkthrough goes on. */
+function ReturnSetAside() {
+  useReturnSetAside();
+  return null;
 }

@@ -25,19 +25,18 @@ export function StoryPicture({ story }: { story: GuideStory }) {
     </div> : <>
       <div className="mb-1 text-raised/60">{t("guide.story.now")}</div>
       <div className="grid grid-cols-3 gap-2">{row(story.now)}</div>
-      <div className="mt-2.5 mb-1 text-raised/60">{t("guide.story.then")}</div>
+      <div className="mt-2 mb-1 text-raised/60">{t("guide.story.then")}</div>
       {story.rule && <>
-        <div className="flex flex-col items-center">
-          {card(story.rule, true)}
-          <span className={cn("h-2 border-s", c.line)} />
-        </div>
+        <div className="flex flex-col items-center">{card(story.rule, true)}</div>
         {/* From the rule down to each card: a bar between the outer cards' middles (drawn by column, to half of each
-            gap), and an upright from it to each card. */}
+            gap), and an upright from it to each card. The rule's own line is drawn in the middle column too, so it
+            stands on the same pixel as the upright under it at any width. */}
         <div className="grid grid-cols-3 gap-x-2">
-          {story.then.map((_, at) => <span key={at} className="relative h-2">
-            <span className={cn("absolute top-0 border-t", at === 0 ? "start-[calc(50%-0.5px)]" : "-start-1",
+          {story.then.map((_, at) => <span key={at} className="relative h-4">
+            {at === 1 && <span className={cn("absolute top-0 h-2 start-[calc(50%-0.5px)] border-s", c.line)} />}
+            <span className={cn("absolute top-2 border-t", at === 0 ? "start-[calc(50%-0.5px)]" : "-start-1",
               at === story.then.length - 1 ? "end-[calc(50%-0.5px)]" : "-end-1", c.line)} />
-            <span className={cn("absolute top-px bottom-0 start-[calc(50%-0.5px)] border-s", c.line)} />
+            <span className={cn("absolute top-[calc(0.5rem+1px)] bottom-0 start-[calc(50%-0.5px)] border-s", c.line)} />
           </span>)}
         </div>
       </>}

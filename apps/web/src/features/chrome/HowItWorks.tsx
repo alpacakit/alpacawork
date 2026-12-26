@@ -25,8 +25,8 @@ export const useHowItWorksShown = () => useSyncExternalStore(howItWorksShown.sub
  * The card: one row for each thing to learn, with its walkthrough or its screen. The roles' row turns the card to who
  * does what (RolesPicture). It stands by what opened it (`anchorRef`: the menu's trigger).
  */
-export function HowItWorksPopup({ anchorRef, align = "end", onClose }: {
-  anchorRef: React.RefObject<HTMLElement | null>; align?: "start" | "end"; onClose: () => void;
+export function HowItWorksPopup({ anchorRef, side, align = "end", onClose }: {
+  anchorRef: React.RefObject<HTMLElement | null>; side?: "left"; align?: "start" | "center" | "end"; onClose: () => void;
 }) {
   const { t } = useTranslation(["chrome", "reader", "panels"]);
   const [roles, setRoles] = useState(false);
@@ -45,7 +45,7 @@ export function HowItWorksPopup({ anchorRef, align = "end", onClose }: {
     [name("member"), t("howItWorks.member")]] as const;
   const title = roles ? t("howItWorks.title") : t("howItWorks.button");
   return <Popup open onOpenChange={next => { if (!next) onClose(); }} label={title} heading={title}
-    align={align} pad="card" className="w-120" anchorRef={anchorRef}>
+    side={side} align={align} pad="card" className="w-120" anchorRef={anchorRef}>
     {/* Named, so the picture can tell a narrow card (a phone's sheet) by its width. */}
     <div data-how-it-works-card className="@container/roles flex flex-col gap-3 text-sm">
       {roles ? <>

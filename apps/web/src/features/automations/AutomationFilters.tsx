@@ -83,7 +83,7 @@ export function isFiltering(place: AutomationsPlace, query: string) {
   return !!(place.trigger || place.condition || place.action || (place.tab === "runs" && place.result) || query);
 }
 
-export function AutomationFilters({ place, facts, query, runs, count, inlineSearch = false, }: {
+export function AutomationFilters({ place, facts, query, runs, count, inlineSearch = false }: {
   place: AutomationsPlace; facts: AutomationFacts[]; query: string; runs?: Run[]; count: number | undefined; inlineSearch?: boolean;
 }) {
   const { t } = useTranslation("automations");

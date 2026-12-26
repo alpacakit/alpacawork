@@ -4,7 +4,7 @@ import { startI18n } from "@alpacawork/i18n";
 import { notify } from "../src/lib/notify";
 import { GuideHost } from "../src/features/guide/GuideHost";
 import { stepsLeft } from "../src/features/guide/guide-definition";
-import { guideStage } from "../src/features/guide/guide-state";
+import { closeGuide, guideStage } from "../src/features/guide/guide-state";
 import { FIRST_GUIDE, GUIDES } from "../src/features/guide/guides";
 import { Welcome } from "../src/features/tree/Welcome";
 import { NARROW_QUERY } from "../src/state/view-store";
@@ -46,3 +46,20 @@ test("a phone's guide whose every step has been read is stored as read", { timeo
   // How to use cannot start a phone's guide again, so its end does not send the person there.
   await waitFor(() => expect(said).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: "guide-closed", detail: undefined })));
 });
+
+test("a word said in passing does not follow a walkthrough on the same load of the page", { timeout: 20_000 }, async () => {
+  const original = window.matchMedia;
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY || query.includes("coarse") }));
+  await import("../src/features/guide/Guide");
+  const policy = GUIDES.find(guide => guide.id === "policy")!;
+  guideStage(policy).set({ stage: "started", at: 1, seen: [] });
+  // Were its balloon mounted, its first pass would store it as read, as in the test above.
+  const phone = { stage: "started", at: 1, seen: stepsLeft(PHONE_GUIDE, []).map(step => step.id) } as const;
+  guideStage(PHONE_GUIDE).set(phone);
+  render(<TestWorkspace><GuideHost /></TestWorkspace>);
+  act(() => setConversationState({ conversation: { id: "c1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, turns: [] } }));
+  act(() => closeGuide(policy));
+  await act(() => new Promise(resolve => setTimeout(resolve, 500)));
+  expect(guideStage(PHONE_GUIDE).get()).toEqual(phone);
+});
+

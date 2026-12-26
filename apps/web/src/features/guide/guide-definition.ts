@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import { userTurn } from "@alpacawork/contract";
 import type { Task } from "@/data/types";
-import { exampleInDraft } from "@/features/coordinator/editor/draft";
+import { requestInDraft } from "@/features/coordinator/editor/draft";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import type { GuideStage } from "./guide-state";
@@ -120,6 +120,10 @@ export type GuideFacts = {
   soon: boolean;
   /** The input holds something to send (written since the first step was shown again, while it is). */
   drafting: boolean;
+  /** The input holds writing or files of the person's own, which a request put in takes the place of (for a while). */
+  theirs: boolean;
+  /** Writing of theirs is set aside on this device, to go back once no walkthrough goes on. */
+  aside: boolean;
   /** A Task is seen in the detail, whatever its state. */
   reading: boolean;
   /** The Task seen in the detail: the person's turn on it (a question, or anything else), or being worked on. */
@@ -131,7 +135,10 @@ export type GuideFacts = {
   pushOff: boolean | undefined;
   /** Settings hold the guide to the phone here (not on a touch screen). */
   apps: boolean;
-  /** What the guide's request made or changed, by kind (the definition's `makes`): undefined until read, null while nothing new. */
+  /**
+   * What the guide's request made or changed, by kind (the definition's `makes`): undefined until read, null while nothing
+   * new. Once made it stays, `gone` when it is not there any more; a question only while it stands.
+   */
   made: Partial<Record<RecordKind, GuideRecord | null>>;
   /** The reply has ended, with no work begun by it still under way, long enough ago for what it changed to be read. */
   settled: boolean;
@@ -223,9 +230,8 @@ export type GuideOffer = {
 };
 
 export type GuideDefinition = {
-  /** Also names its stage on this browser (`store` where its key is not made of this). */
+  /** Also names its stage on this browser. */
   id: string;
-  store?: `alpacawork.${string}`;
   /**
    * A walkthrough from a request to its end (`course`): one goes on at a time. Or a word said in passing (`hint`): it is
    * kept while a walkthrough goes on, and is not said meanwhile.
@@ -291,15 +297,19 @@ export function showHome(then?: () => void) {
   });
 }
 /** Shows the page's own screen with `request` put in its input. */
-export const askOnHome = (request: string) => showHome(() => { requestAnimationFrame(() => exampleInDraft(request)); });
+export const askOnHome = (request: string) => showHome(() => { requestAnimationFrame(() => requestInDraft(request)); });
+/** A step's words, followed by what becomes of the person's own writing while it is, or is about to be, set aside. */
+export const withDraftKept = (t: TFunction, words: string, kept: boolean) => kept ? t("tree:guide.draftKept", { words }) : words;
 
-type Look = Omit<GuideStep, "when"> & { part: GuidePart; when?: GuideStep["when"] };
+/** A step looking at what was made; `of`: which kind of it, where not the first. */
+type Look = Omit<GuideStep, "when"> & { part: GuidePart; when?: GuideStep["when"]; of?: RecordKind };
 /**
  * A feature's walkthrough, the same shape for every one: what it changes is said, with a picture (`intro`); what will be
  * asked (`ask`), which its button puts in the input (`request`); sending it; the wait; the person opens what the reply
  * made or changed (`open`) and looks at it (`looks`); and, back on the page's own screen, what has changed for them
  * (`end`). Where the reply brought nothing to open, the wait offers to finish there, and the person may ask again
- * instead.
+ * instead. Where what it made is gone since, the steps looking at it are passed over, and the end says so when that is
+ * the last of `makes` (what stays for the person).
  */
 export function tour({ id, offer, screen, request, story, intro, ask, wait, makes, open, looks, end }: {
   id: string;
@@ -318,6 +328,8 @@ export function tour({ id, offer, screen, request, story, intro, ask, wait, make
 }): GuideDefinition {
   const { run, ...pointed } = open;
   const [kind] = makes;
+  const lasting = makes[makes.length - 1]!;
+  const gone = (of: RecordKind, f: GuideFacts) => !!f.made[of]?.gone;
   const finish = (t: TFunction) => t("tree:guide.finishTour");
   /** The request was answered and nothing it was to make or change came of it. */
   const cameToNothing = (f: GuideFacts) => f.sent && f.settled && !f.made[kind];
@@ -330,10 +342,11 @@ export function tour({ id, offer, screen, request, story, intro, ask, wait, make
     // Its request put in the input (nothing is read or made until it is sent), then sending it.
     { id: `${id}-ask`, part: "input", ...AT_INPUT, align: "end", fresh: true,
       completed: f => f.drafting || f.sent, repeatWhen: f => !f.drafting && !f.sent, when: f => !f.drafting && !f.sent,
-      action: { label: t => t("tree:guide.fillRequest"), run: t => exampleInDraft(request(t)) }, say: ask },
+      action: { label: t => t("tree:guide.fillRequest"), run: t => requestInDraft(request(t)) },
+      say: (t, f) => withDraftKept(t, ask(t), f.theirs || f.aside) },
     { id: `${id}-send`, part: "send", clear: ["words", "overInput", "panel"], side: "right",
       completed: f => f.sent, repeatWhen: f => f.drafting && !f.sent, when: f => f.drafting,
-      say: t => t("tree:guide.tour.send") },
+      say: (t, f) => withDraftKept(t, t("tree:guide.tour.send"), f.aside) },
     { id: `${id}-wait`, part: "coordinator", clear: ["foot", "overInput"], side: "top",
       completed: f => !!f.made[kind], when: f => f.sent && !f.made[kind],
       next: cameToNothing, nextLabel: finish, leave: showHome, say: (t, f) => cameToNothing(f) ? t("tree:guide.tour.nothing") : wait(t) },
@@ -342,12 +355,13 @@ export function tour({ id, offer, screen, request, story, intro, ask, wait, make
       when: f => !f.busy && f.on("askingBox") },
     { id: `${id}-asking`, ...asking, part: "askingRow", side: "bottom", align: "start", when: f => !f.busy && !!f.made.question },
     // Finished at the wait, the steps about what was made are passed over.
-    { id: `${id}-open`, ...pointed, past: cameToNothing, when: f => !!f.made[kind],
+    { id: `${id}-open`, ...pointed, past: f => cameToNothing(f) || gone(kind, f), when: f => !!f.made[kind] && !gone(kind, f),
       ...run && { action: { label: (t: TFunction) => t("tree:guide.open"), run: (_t: TFunction, f: GuideFacts) => { const made = f.made[kind]; if (made) run(made); } } } },
-    ...looks.map((look, at): GuideStep => ({ when: f => f.on(look.part), ...look, past: f => cameToNothing(f) || !!look.past?.(f),
-      ...at === looks.length - 1 && { leave: showHome } })),
+    ...looks.map(({ of = kind, ...look }, at): GuideStep => ({ when: f => f.on(look.part), ...look,
+      past: f => cameToNothing(f) || gone(of, f) || !!look.past?.(f), ...at === looks.length - 1 && { leave: showHome } })),
     { id: `${id}-end`, part: "input", ...AT_INPUT, align: "end", past: cameToNothing, when: () => true,
-      next: true, nextLabel: finish, leave: showHome, ...end },
+      next: true, nextLabel: finish, leave: showHome, ...end,
+      say: (t, f) => gone(lasting, f) ? t("tree:guide.tour.cleared") : end.say(t, f) },
   ] };
 }
 
@@ -373,8 +387,14 @@ export const stillReads = (guide: GuideDefinition, stage: GuideStage | null, rea
 
 export type GuideProgress = { entry: GuideStep | null; again: boolean; acknowledge: boolean; next: GuideStage };
 
-/** Resolve the head before looking at its target. A missing element only hides its balloon. */
+/** Nothing is said while what the person sent can still be taken back; the guide goes on meanwhile all the same. */
 export function advanceGuide(guide: GuideDefinition, f: GuideFacts, presented: string | null = null): GuideProgress {
+  const progress = headOf(guide, f, presented);
+  return f.soon ? { ...progress, entry: null, again: false, acknowledge: false } : progress;
+}
+
+/** Resolve the head before looking at its target. A missing element only hides its balloon. */
+function headOf(guide: GuideDefinition, f: GuideFacts, presented: string | null): GuideProgress {
   const { stage } = f;
   if (f.doneHere === undefined) return { entry: null, again: false, acknowledge: false, next: stage };
   const { steps } = guide;
@@ -418,9 +438,9 @@ export function advanceGuide(guide: GuideDefinition, f: GuideFacts, presented: s
 }
 
 function progressAt(stage: Exclude<GuideStage, { stage: "done" }>, step: GuideStep | undefined, active: string | undefined, seen: string[]): Exclude<GuideStage, { stage: "done" }> {
-  const progress = { seen, cursor: step?.id, active, finished: stage.finished };
+  const progress = { seen, cursor: step?.id, active, finished: stage.finished, ...stage.read && { read: stage.read } };
   if (stage.stage === "turn" || (step?.turn && active !== undefined)) return { stage: "turn", ...progress };
-  return { stage: "started", at: stage.at, ...progress, ...stage.known && { known: stage.known },
+  return { stage: "started", at: stage.at, ...progress, ...stage.known && { known: stage.known }, ...stage.made && { made: stage.made },
     ...(stage.intro && step?.fresh ? { intro: true as const } : {}) };
 }
 

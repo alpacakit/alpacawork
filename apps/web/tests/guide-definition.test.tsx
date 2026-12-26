@@ -7,7 +7,10 @@ import { advanceGuide, finishedHere, guideScreen, startsGuide, stillReads, tour,
 import { closeGuide, going, guideStage, moveGuide, putAway, startGuide, type GoingStage } from "../src/features/guide/guide-state";
 import { FIRST_GUIDE, GUIDES } from "../src/features/guide/guides";
 import { LearnList, useGuideRows, useNextSteps } from "../src/features/guide/learn";
-import { awaiting, coordinatorFacts, doneSince, foundDraft, pushOff } from "../src/features/guide/use-guide";
+import { awaiting, coordinatorFacts, doneSince, foundDraft, pushOff, useMade } from "../src/features/guide/use-guide";
+import { attachmentsValue } from "../src/domain/attachments";
+import { draftDocument, emptyDocument, serialize } from "../src/features/coordinator/editor/document";
+import { givenBack, replaced } from "../src/features/coordinator/editor/lifecycle";
 import { bringInAt, frontPart, placeBalloon, roomUnder, seenPart } from "../src/features/guide/Guide";
 import { seenBoxOf, useBalloonPlacement } from "../src/features/guide/balloon-frame";
 import { PhoneSwipePicture } from "../src/features/guide/PhoneSwipePicture";
@@ -16,7 +19,7 @@ import { TestWorkspace } from "./fixtures";
 const started = { stage: "started", at: 1, seen: [] } as const;
 const turn = { stage: "turn", seen: [] } as const;
 const facts = (over: Partial<GuideFacts>): GuideFacts =>
-  ({ made: {}, on: () => false, stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, talked: false, questions: 0, results: 0, working: 0, labelled: false, sent: false, busy: false, settled: false, drafting: false,
+  ({ made: {}, on: () => false, stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, theirs: false, aside: false, talked: false, questions: 0, results: 0, working: 0, labelled: false, sent: false, busy: false, settled: false, drafting: false,
     open: null, reading: false, pushOff: false, apps: false, ...over });
 const guideOf = (id: string) => GUIDES.find(guide => guide.id === id)!;
 const PHONE_GUIDE = guideOf("phone");
@@ -419,4 +422,46 @@ test("a reload with work in progress waits for completion before resuming the wa
   expect(waiting.entry).toBeNull();
   expect(waiting.next).toEqual(stage);
   expect(advanceGuide(FIRST_GUIDE, { ...loaded, doneHere: true }).entry?.id).toBe("phone");
+});
+
+test("what a walkthrough made and is cleared away stays made: its steps pass over it, and the end says so", () => {
+  if (!i18n.isInitialized) startI18n();
+  const guide = tour({
+    id: "cleared", offer: { trouble: () => "trouble", gain: () => "gain", minutes: 1 }, request: () => "Do it",
+    story: () => ({ flow: ["one"] }), intro: () => "intro", ask: () => "ask", wait: () => "wait", makes: ["task"],
+    open: { part: "madeTask", until: "openTask", say: () => "open" },
+    looks: [{ id: "cleared-look", part: "checkList", next: true, say: () => "look" }], end: { say: () => "end" },
+  });
+  const task = { key: "T9", id: "T9" };
+  const stage = { ...started, cursor: "cleared-open", seen: ["cleared-intro"], made: { task } };
+  // The Task is no longer among the Tasks: accepted, then gone from the list.
+  const { made } = renderHook(() => useMade(["task"], stage, new Map())).result.current;
+  expect(made.task).toEqual({ ...task, gone: true });
+  const said = advanceGuide(guide, facts({ stage, sent: true, made })).entry!;
+  expect(said.id).toBe("cleared-end");
+  expect(said.say(i18n.t, facts({ made }))).toBe(i18n.t("tree:guide.tour.cleared"));
+});
+
+test("a guide finished once stays finished: started again, closed, or left for another one", () => {
+  const policy = guideStage(guideOf("policy"));
+  act(() => { policy.set({ stage: "done", read: true }); startGuide("policy"); });
+  act(() => closeGuide(guideOf("policy")));
+  expect(policy.get()).toEqual({ stage: "done", read: true, closed: true });
+  act(() => { startGuide("policy"); startGuide("checks"); });
+  expect(policy.get()).toEqual({ stage: "done", read: true, closed: true });
+});
+
+test("a guide's request stands alone in the input, and the person's own writing, files and all, comes back once it is empty", () => {
+  const paragraph = (text: string) => ({ type: "paragraph" as const, content: [{ type: "text" as const, text }] });
+  const files = attachmentsValue([{ name: "a.png", path: "attachments/r0/a.png", absolutePath: "/a.png", size: 1 }]);
+  const own = { doc: JSON.stringify({ type: "doc", content: [paragraph("Agenda for tomorrow")] }), phase: "composing", requestId: "r0", ...files };
+  const placed = replaced(own, paragraph("Register a check"), null);
+  expect(serialize(draftDocument(placed.values))).toBe("Register a check");
+  expect(placed.values.attachments).toBeUndefined();
+  // The request left as it is, then sent: nothing comes back over it, and once it is gone everything does.
+  expect(givenBack(placed.values, placed.aside!)).toBeNull();
+  const sent = { ...placed.values, doc: JSON.stringify(emptyDocument()) };
+  expect(givenBack(sent, placed.aside!)).toMatchObject({ doc: own.doc, phase: "composing", ...files });
+  // A request no one wrote into is only replaced.
+  expect(replaced(placed.values, paragraph("Register a policy"), placed.aside).aside).toEqual(placed.aside);
 });

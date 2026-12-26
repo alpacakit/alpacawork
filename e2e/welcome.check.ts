@@ -27,6 +27,7 @@ test("the tutorial stays when its exit is cancelled, and once ended it does not 
   await page.locator('[data-bar-menu-settings]').click();
   await page.getByRole("tab", { name: "General", exact: true }).click();
   await page.locator('button[aria-describedby="setting-guide-label"]').click();
+  await page.locator('[data-how-to-row="computer"]').getByRole("button", { name: "Try", exact: true }).click();
   const balloon = page.locator('[data-guide-balloon="send"]');
   const exit = page.getByRole("dialog");
   await balloon.locator("[data-guide-close]").click();
@@ -37,7 +38,7 @@ test("the tutorial stays when its exit is cancelled, and once ended it does not 
   await balloon.locator("[data-guide-close]").click();
   await exit.getByRole("button", { name: "End", exact: true }).click();
   // A balloon is also away for a moment while it is placed, so its end is read from what the browser keeps.
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("alpacawork.guide")!).stage)).toBe("done");
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("alpacawork.guide.computer")!).stage)).toBe("done");
   await expect(balloon).toHaveCount(0);
   await open(page, runtime);
   await expect(page.locator("[data-inbox-task-list]")).toBeVisible();

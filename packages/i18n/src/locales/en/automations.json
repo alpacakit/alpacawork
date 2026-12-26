@@ -614,7 +614,7 @@
     "savedBy": "Saved by alpacawork",
     "badge": "Built-in",
     "about": "This automation comes with alpacawork.",
-    "notice": "Built-in automations were added. Check each one before you turn it on.",
+    "notice": "Automations marked “{{badge}}” come with alpacawork. Turn on only the ones you use.",
     "dismiss": "Dismiss",
     "changed": "This automation's code has been edited. New versions from alpacawork updates do not include your edits. The edited version stays under Code, where you can switch back to it.",
     "edited": "Edited",

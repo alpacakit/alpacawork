@@ -39,6 +39,7 @@ import { RunMark, RunTasks } from "./RunParts";
 import type { ListedAutomation, Run } from "./shape";
 import { nextText, runWeight, runWords, statsDurationText } from "./words";
 import { SECTION_MARK } from "@/components/ui/section-mark";
+import { Sentences } from "@/components/ui/sentences";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 
 const automationCalendarSurface = defineLazySurface(
@@ -139,7 +140,7 @@ function AutomationsEmpty() {
       example={<div className="flex items-stretch gap-2 narrow:flex-col narrow:items-stretch">
         <div className={box}>
           <span className="text-xs font-medium text-muted">{t("empty.request")}</span>
-          <p className="m-0 flex-1 text-sm text-ink [word-break:auto-phrase]">{request}</p>
+          <p className="m-0 flex-1 text-sm text-ink"><Sentences words={request} /></p>
           {!writeDisabled && <Button type="button" data-automation-guide-start className="self-start"
             onClick={() => startGuide("automation")}>{t("empty.try")}</Button>}
         </div>
@@ -148,8 +149,8 @@ function AutomationsEmpty() {
           <span className="text-xs font-medium text-muted">{t("empty.made")}</span>
           <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
             <dt className="text-muted">{t("empty.madeWhen")}</dt><dd className="m-0">{t("empty.madeWhenValue")}</dd>
-            <dt className="text-muted">{t("empty.madeDoes")}</dt><dd className="m-0 [word-break:auto-phrase]">{t("empty.madeDoesValue")}</dd>
-            <dt className="text-muted">{t("empty.madeCode")}</dt><dd className="m-0 text-muted [word-break:auto-phrase]">{t("empty.madeCodeValue")}</dd>
+            <dt className="text-muted">{t("empty.madeDoes")}</dt><dd className="m-0"><Sentences words={t("empty.madeDoesValue")} /></dd>
+            <dt className="text-muted">{t("empty.madeCode")}</dt><dd className="m-0 text-muted"><Sentences words={t("empty.madeCodeValue")} /></dd>
           </dl>
         </div>
       </div>}
@@ -178,7 +179,7 @@ function BuiltinNotice() {
   const save = usePersonalSettings(state => state.save);
   return seen === false && <div data-automation-builtin-notice className="-mx-2 mb-2 flex items-center gap-2 rounded-box bg-hover px-2 py-1 text-sm">
     <Icon name="info" aria-hidden="true" className="size-4 flex-none text-muted" />
-    <p className="m-0 min-w-0 flex-1 wrap-break-word">{t("builtin.notice")}</p>
+    <p className="m-0 min-w-0 flex-1 wrap-break-word"><Sentences words={t("builtin.notice", { badge: t("builtin.badge") })} /></p>
     <Button type="button" variant="quiet" size="icon" aria-label={t("builtin.dismiss")} title={t("builtin.dismiss")} disabled={!fresh}
       data-automation-builtin-dismiss className="flex-none"
       onClick={() => { void save("automations.builtinNoticeSeen", true); }}>

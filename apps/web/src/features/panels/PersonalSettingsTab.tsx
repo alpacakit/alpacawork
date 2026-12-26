@@ -133,7 +133,8 @@ function GuideRow() {
     {/* Named by its own words, the row's name said after it: the row's label names the setting, not the press. */}
     <Button ref={button} variant="outline" aria-describedby="setting-guide-label" onClick={() => setOpen(true)}>
       {t('settings.personal.guideShow')}</Button>
-    {open && <HowItWorksPopup anchorRef={button} onClose={() => setOpen(false)} />}
+    {/* Beside the button, where the list has the whole height of the window: under or over it, its end is cut off. */}
+    {open && <HowItWorksPopup anchorRef={button} side="left" align="center" onClose={() => setOpen(false)} />}
   </SettingRow>;
 }
 
