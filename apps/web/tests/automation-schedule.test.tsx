@@ -27,6 +27,11 @@ test("a schedule is said in words, and by its expression only when there are non
     "0 9 * 1,7 *": "Every day 9:00, in January, July",
     // Days of the month and of the week together: it runs on either.
     "0 9 1 * 1": "Monthly on day 1, 9:00, or every Mon 9:00",
+    // The month holds for both: no Monday outside January.
+    "0 9 1 1 1": "Every year on January 1, 9:00, or every Mon 9:00, in January",
+    "0 9 */1 * 1": "Every day 9:00",
+    "0 9 1 * */1": "Every day 9:00",
+    "0 9 31 1,4 *": "Every year on January 31, 9:00",
     "0 9 30 2 *": "At set times (0 9 30 2 *)",
     "0 9 * * 1#1": "At set times (0 9 * * 1#1)",
   };

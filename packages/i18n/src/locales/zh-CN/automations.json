@@ -397,7 +397,7 @@
     "everyMinutes_other": "每 {{count}} 分钟",
     "hourly_other": "每小时第 {{minute}} 分",
     "inMonths": "{{months}}的{{text}}",
-    "month": "{{date, datetime(month: long; timeZone: UTC)}}",
+    "month": "{{date, datetime(month: numeric; timeZone: UTC)}}",
     "monthly_other": "每月{{day}}日 {{times}}",
     "partsJoin": "、",
     "weekdays": "工作日 {{times}}",

@@ -49,31 +49,27 @@ function timesText(t: T, times: ScheduleTimes): string {
     : t("schedule.betweenHours", { ...range, count: times.everyMinutes / 60 });
 }
 
-/** The days a schedule runs on, with its times: "Weekdays 9:00". */
-function daysText(t: T, days: ScheduleDays, times: string): string {
-  if (days.kind === "weekly") return t("schedule.weekly", { days: joined(t, days.days.map(day => say(t, `weekday.${day}`))), times });
+/** The days a schedule runs on, with its times: "Weekdays 9:00", "Every day 9:00, in January". */
+function daysText(t: T, days: ScheduleDays, scheduled: ScheduleTimes): string {
+  const ownTimes = timesText(t, scheduled), times = inside(ownTimes);
   if (days.kind === "monthly") return t("schedule.monthly", { count: days.days.length, day: joined(t, days.days), times });
   // A leap year, so that 29 February is a date.
   if (days.kind === "yearly") return t("schedule.yearly", {
     dates: joined(t, days.dates.map(({ month, day }) => t("schedule.date", { date: Date.UTC(2024, month - 1, day) }))), times,
   });
-  return say(t, `schedule.${days.kind}`, { times });
+  const goesAroundTheDay = scheduled.kind !== "at" && scheduled.kind !== "between";
+  const text = days.kind === "weekly" ? t("schedule.weekly", { days: joined(t, days.days.map(day => say(t, `weekday.${day}`))), times })
+    : days.kind === "daily" && goesAroundTheDay ? ownTimes : say(t, `schedule.${days.kind}`, { times });
+  return days.months ? t("schedule.inMonths", {
+    months: joined(t, days.months.map(month => t("schedule.month", { date: Date.UTC(2024, month - 1, 1) }))), text,
+  }) : text;
 }
 
 /** When a schedule runs: "Every day 9:00", "Weekdays 9:00", "Every 30 minutes"… */
 export function scheduleText(t: T, cron: string, timezone: string): string {
   const shape = scheduleShape(cron);
-  let text: string;
   // A schedule the screen has no words for is said by the cron it keeps, so two of them can be compared.
-  if (!shape) text = t("schedule.custom", { cron: cron.trim() });
-  else {
-    const times = timesText(t, shape.times);
-    const goesAroundTheDay = shape.times.kind !== "at" && shape.times.kind !== "between";
-    text = either(t, shape.days.map(days => days.kind === "daily" && goesAroundTheDay ? times : daysText(t, days, inside(times))));
-    if (shape.months) text = t("schedule.inMonths", {
-      months: joined(t, shape.months.map(month => t("schedule.month", { date: Date.UTC(2024, month - 1, 1) }))), text,
-    });
-  }
+  const text = shape ? either(t, shape.days.map(days => daysText(t, days, shape.times))) : t("schedule.custom", { cron: cron.trim() });
   return timezone === screenZone() ? text : t("schedule.zone", { text, zone: timezone });
 }
 

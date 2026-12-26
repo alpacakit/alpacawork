@@ -8,10 +8,10 @@ import type { Automation, ListedAutomation } from "@/features/automations/shape"
 /** A time of day, as the cron's minute and hour fields name it. */
 export type Clock = { hour: number; minute: number };
 
-/** The days a schedule runs on. */
+/** The days a schedule runs on; those of the week say the `months` they run in when some are left out. */
 export type ScheduleDays =
-  | { kind: "daily" | "weekdays" | "weekends" }
-  | { kind: "weekly"; days: number[] }
+  | { kind: "daily" | "weekdays" | "weekends"; months: number[] | null }
+  | { kind: "weekly"; days: number[]; months: number[] | null }
   | { kind: "monthly"; days: number[] }
   | { kind: "yearly"; dates: { month: number; day: number }[] };
 
@@ -25,9 +25,9 @@ export type ScheduleTimes =
 
 /**
  * When a schedule runs, as the parts the screen has words for: any of `days` (a cron that names both days of the month
- * and days of the week runs on either), at `times`, in `months` only when some are left out.
+ * and days of the week runs on either), at `times`.
  */
-export type ScheduleShape = { days: ScheduleDays[]; times: ScheduleTimes; months: number[] | null };
+export type ScheduleShape = { days: ScheduleDays[]; times: ScheduleTimes };
 
 /** The most days, dates or times said one by one: past it, reading them all tells less than the expression. */
 const MOST_LISTED = 16;
@@ -88,14 +88,14 @@ function timesOf(minuteField: string, hourField: string): ScheduleTimes | null {
   return times.length <= MOST_LISTED ? { kind: "at", times: times.map(clock) } : null;
 }
 
-function weekDaysOf(field: string): ScheduleDays | null {
+function weekDaysOf(field: string, months: number[] | null): ScheduleDays | null {
   // 7 is Sunday too.
   const named = valuesOf(field, 0, field.startsWith("*") ? 6 : 7, DAY_NAMES);
   if (!named) return null;
   const days = [...new Set(named.map(day => day % 7))].sort((a, b) => a - b);
   const key = days.join();
-  return key === "0,1,2,3,4,5,6" ? { kind: "daily" } : key === "1,2,3,4,5" ? { kind: "weekdays" } : key === "0,6" ? { kind: "weekends" }
-    : { kind: "weekly", days };
+  const kind = key === "0,1,2,3,4,5,6" ? "daily" : key === "1,2,3,4,5" ? "weekdays" : key === "0,6" ? "weekends" : null;
+  return kind ? { kind, months } : { kind: "weekly", days, months };
 }
 
 /** The parts of a five-field cron (minute, hour, day of month, month, day of week); null when the screen has no words for it. */
@@ -106,18 +106,19 @@ export function scheduleShape(cron: string): ScheduleShape | null {
   const times = timesOf(minute, hour);
   const monthDays = valuesOf(dayOfMonth, 1, 31);
   const named = valuesOf(month, 1, 12, MONTH_NAMES);
-  const weekDays = weekDaysOf(dayOfWeek);
-  if (!times || !monthDays || !named || !weekDays) return null;
+  if (!times || !monthDays || !named) return null;
   const months = named.length === 12 ? null : named;
-  if (dayOfMonth === "*") return { days: [weekDays], times, months };
-  if (monthDays.length > MOST_LISTED) return null;
-  const monthly: ScheduleDays = { kind: "monthly", days: monthDays };
-  if (dayOfWeek !== "*") return { days: [monthly, weekDays], times, months };
-  if (!months) return { days: [monthly], times, months };
-  // A date no calendar has (30 February) never runs: leave the expression to say so.
-  if (months.some(at => monthDays.some(day => day > MONTH_DAYS[at - 1]!))) return null;
-  const dates = months.flatMap(at => monthDays.map(day => ({ month: at, day })));
-  return dates.length <= MOST_LISTED ? { days: [{ kind: "yearly", dates }], times, months: null } : null;
+  const weekDays = weekDaysOf(dayOfWeek, months);
+  if (!weekDays) return null;
+  if (dayOfMonth === "*") return { days: [weekDays], times };
+  const onWeekDays = dayOfWeek === "*" ? [] : [weekDays];
+  if (monthDays.length === 31 || onWeekDays.some(({ kind }) => kind === "daily")) return { days: [{ kind: "daily", months }], times };
+  // A date no calendar has (30 February) never runs.
+  const dates = months?.flatMap(at => monthDays.filter(day => day <= MONTH_DAYS[at - 1]!).map(day => ({ month: at, day })));
+  if ((dates ?? monthDays).length > MOST_LISTED) return null;
+  const onMonthDays: ScheduleDays[] = !dates ? [{ kind: "monthly", days: monthDays }] : dates.length ? [{ kind: "yearly", dates }] : [];
+  const days = [...onMonthDays, ...onWeekDays];
+  return days.length ? { days, times } : null;
 }
 
 /** A time of day as the screen writes it: 9:00, 13:30. */
