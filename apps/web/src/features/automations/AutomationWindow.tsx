@@ -52,7 +52,7 @@ import { Sender } from "./SignalSender";
 import { TryDialog } from "./TryDialog";
 import { Fact, IntentLine, RunRow } from "./RunParts";
 import type { AutomationPane } from "./place";
-import { addsAccess, missingDestination, needsBefore, type Automation, type Doc, type Run, type Version } from "./shape";
+import { missingDestination, type Automation, type Doc, type Run, type Version } from "./shape";
 import { aiName, aiPills, builtinAbout, limitItems, nextText, programFailed, reasonText, runWeight, statsDurationText, whenNotes, whenText } from "./words";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { UnifiedFileDiff } from "@/features/reader/diff/DiffPages";
@@ -172,7 +172,7 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
   const pressed = useViewStore(readerOpenedByPress);
   const focusBeforeOn = useFocusBeforeOn(state => state === automation.id);
   const shown = useOpeningState() === "shown";
-  // Opened to turn it on, the band takes the focus instead (BeforeOnBand).
+  // Opened to turn it on, the band takes the focus instead.
   useEffect(() => { if (!inTab && pressed && shown && !focusBeforeOn && !reading) title.current?.focus({ preventScroll: true }); },
     [automation.id, pressed, inTab, shown, focusBeforeOn, reading]);
   useEffect(() => {
@@ -188,8 +188,25 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
   // run it, turning on is not offered.
   const draft = !automation.everEnabled && !automation.enabled && !automation.disabledReason;
   const standing = draft || !automation.enabled && automation.awaitingEnable && automation.disabledReason !== "ai_unavailable";
-  const asked = reading?.digest === automation.latest.digest && (needsBefore(automation.latest, automation.live) || automation.needsBeforeEnable) ? reading : null;
+  const asked = reading?.digest === automation.latest.digest && (missingDestination(automation.latest) || automation.needsBeforeEnable) ? reading : null;
   const beforeOn = standing || asked !== null;
+  // Each press that asks to turn it on brings the band into sight, ringed, with the focus on what turning on waits for:
+  // a destination to enter, else the button. It stands here, not in the band, so coming back to the tab is no press.
+  useEffect(() => {
+    if (!asked || !shown) return;
+    // After a dialog that led here has given its focus back.
+    const frame = requestAnimationFrame(() => {
+      const band = body.current?.querySelector<HTMLElement>('[data-automation-band="before-on"]');
+      if (!band) return;
+      const missing = band.querySelector("[data-automation-destination-missing]")?.closest("[data-automation-destination]");
+      const next = missing?.querySelector<HTMLElement>("[data-automation-destination-edit]") ?? band.querySelector<HTMLElement>("[data-automation-band-act]");
+      band.scrollIntoView?.({ block: "nearest" });
+      next?.focus({ preventScroll: true });
+      next?.scrollIntoView?.({ block: "nearest" });
+      ringAsked(band);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [asked, shown]);
   const attention = automationAttention(automation);
   return <>
     <div data-head-title className={`relative mb-3 border-b border-line pb-1 ${COLUMN.title}`}>
@@ -208,7 +225,7 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
           action={<Button variant="outline" onClick={() => openSettings("ai")}>{t("ui:coordinatorCard.ai.settings")}</Button>}>
           <p className="m-0 text-sm text-muted">{t("builtin.configureAi")}</p>
         </BandFrame>}
-        {beforeOn ? <BeforeOnBand automation={automation} asked={shown ? asked : null} onBack={asked && !standing ? () => setReading(null) : undefined} />
+        {beforeOn ? <BeforeOnBand automation={automation} onBack={asked && !standing ? () => setReading(null) : undefined} />
           : automation.awaitingEnable && automation.live && <AwaitingBand automation={automation} live={automation.live} onRead={read} />}
         <AboutPane automation={automation} destinationsAbove={beforeOn && missingDestination(automation.latest)}
           onDeleted={onDeleted} />
@@ -413,7 +430,7 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
   useEffect(() => { setAlways(false); }, [automation.id, latest.digest, automation.editApproval.setting, automation.editApproval.effective]);
   const status = automation.editStatus;
   const approvalReason = status.state === "awaiting" ? status.reason : null;
-  const needsBand = needsBefore(latest, live);
+  const needsBand = missingDestination(latest);
   const [reason, setReason] = useState("");
   const [discarding, setDiscarding] = useState(false);
   const [discardReason, setDiscardReason] = useState("");
@@ -429,8 +446,6 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
   };
   return <BandFrame data-automation-band="awaiting" title={<NewVersionTitle version={latest} />}>
     <NewVersion id={automation.id} latest={latest} base={live} />
-    {addsAccess(latest, live) &&
-      <p data-automation-why className="m-0 mb-1 text-sm text-muted">{t("approval.permissionRequired")}</p>}
     {approvalReason === "manual" && !needsBand && <label data-automation-always className="mb-1 flex items-center gap-2 text-sm narrow:min-h-8">
       <input type="checkbox" name="always-skip" checked={always} disabled={writeDisabled || busy}
         onChange={event => setAlways(event.target.checked)} />
@@ -489,28 +504,9 @@ function VersionDiff({ id, before, after }: { id: string; before: string; after:
   </div>;
 }
 
-/**
- * What turning on would do, and the button that does it. `asked`: the press that led here. The band comes into sight
- * ringed, and the focus goes to what turning on waits for: a destination to enter, else the button.
- */
-function BeforeOnBand({ automation, asked, onBack }: { automation: Automation; asked: object | null; onBack?: () => void }) {
+/** What turning on would do, and the button that does it. */
+function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?: () => void }) {
   const { t } = useTranslation("automations");
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!asked) return;
-    // After a dialog that led here has given its focus back.
-    const frame = requestAnimationFrame(() => {
-      const band = box.current?.querySelector<HTMLElement>("[data-automation-band]");
-      if (!band) return;
-      const missing = band.querySelector("[data-automation-destination-missing]")?.closest("[data-automation-destination]");
-      const next = missing?.querySelector<HTMLElement>("[data-automation-destination-edit]") ?? band.querySelector<HTMLElement>("[data-automation-band-act]");
-      band.scrollIntoView?.({ block: "nearest" });
-      next?.focus({ preventScroll: true });
-      next?.scrollIntoView?.({ block: "nearest" });
-      ringAsked(band);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [asked]);
   const act = useAutomationAct();
   const busy = useAutomationBusy(automation.id);
   const writeDisabled = useWriteDisabled();
@@ -531,7 +527,7 @@ function BeforeOnBand({ automation, asked, onBack }: { automation: Automation; a
         onClick={() => { act.mutate({ act: "enable", automation, reason: changeReasonText(reason) }); }}>{t("band.turnOn")}</Button>
     </BandActs>
   </div>;
-  return <div ref={box}><BandFrame data-automation-band="before-on" title={base ? <NewVersionTitle version={latest} /> : t("band.beforeTitle")}
+  return <BandFrame data-automation-band="before-on" title={base ? <NewVersionTitle version={latest} /> : t("band.beforeTitle")}
     action={onBack && <Button variant="outline" data-automation-band-back onClick={onBack}>{t("cancel")}</Button>}>
     {base && <NewVersion id={automation.id} latest={latest} base={base} />}
     <SummaryGrid stackOnNarrow className="my-2 text-sm empty:hidden">
@@ -541,7 +537,7 @@ function BeforeOnBand({ automation, asked, onBack }: { automation: Automation; a
       {intents.length > 0 && <Fact name={t("band.tried")}>{intents.map((operation, at) => <IntentLine key={at} operation={operation} automation={automation} />)}</Fact>}
     </SummaryGrid>
     {enable}
-  </BandFrame></div>;
+  </BandFrame>;
 }
 
 function AboutPane({ automation, destinationsAbove, onDeleted }: {
