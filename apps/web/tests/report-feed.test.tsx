@@ -196,6 +196,49 @@ test("a Run still working shows its latest note while History catches up with a 
   expect(secondNote()).toBe("Found the mismatch");
 });
 
+test.each(["is read", "fails"])("a Task's new state waits for the History read on its way and is drawn with it, once that read %s", async outcome => {
+  queryClient.clear();
+  onTestFinished(() => queryClient.clear());
+  const events = historyFixture([{ id: "Lreview", kind: "review", state: "waiting", title: "Done" }]);
+  const data = screenData(tree({ placements: [workingPlacement("P1")], history: { T1: events },
+    runs: [run("R1", { state: "running", endedAt: null })] }));
+  const index = indexOf(tree({ placements: [workingPlacement("P1")], runs: [run("R1", { state: "running", endedAt: null })] }));
+  let reply: ((answer: Response) => void) | undefined;
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(input => String(input).includes("/api/task/history")
+    ? new Promise(resolve => { reply = resolve; }) : new Promise(() => {}));
+  onTestFinished(() => fetch.mockRestore());
+  const card = () => document.querySelector("[data-working-row]");
+  const waiting = () => document.querySelector('[data-report-key="log:T1:Lreview"] [data-rail-line].bg-current');
+  const drawn: string[] = [];
+  const view = (task: (typeof data.tasks)[number]) => <TestWorkspace data={data}>
+    <Profiler id="history" onRender={() => drawn.push(`${!!card()} ${!!waiting()}`)}>
+      <LiveReportFeed task={task} people={data.people} onFollow={() => {}} />
+    </Profiler>
+  </TestWorkspace>;
+  const screenOf = render(view(data.tasks[0]!));
+  expect(card()).not.toBeNull();
+  expect(waiting()).toBeNull();
+
+  // The Run ends and the Task becomes the person's turn; History is told after.
+  const patch = serverPatch(index, [], { view: ["T1"], history: ["T1"] });
+  patch.runs.remove = ["R1"];
+  act(() => {
+    receivePatch(queryClient, patch);
+    screenOf.rerender(view({ ...data.tasks[0]!, state: "waiting", ball: userBall("review", "Lreview", at), hash: "b".repeat(64) }));
+  });
+  await waitFor(() => expect(reply).toBeDefined());
+  expect(card()).not.toBeNull();
+  expect(waiting()).toBeNull();
+
+  reply!(outcome === "fails" ? new Response("{}", { status: 400 }) : new Response(snapshotJson({ generation: index.generation,
+    sourcePv: patch.sourcePv, events, live: null, oldestKey: historyCursor(events[0]!), hasOlder: false })));
+  await waitFor(() => expect(waiting()).not.toBeNull());
+  expect(card()).toBeNull();
+  // Never one without the other.
+  expect(drawn).not.toContain("true true");
+  expect(drawn).not.toContain("false false");
+});
+
 /** For one test; the language goes back after it. */
 async function inEnglish() {
   const was = i18n.language;

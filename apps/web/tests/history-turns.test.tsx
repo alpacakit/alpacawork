@@ -1,6 +1,6 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
-import { cardTurn, dialogueRows, endsAbove, feedTurns, meetAbove, handedUp, replyKey, standing, turnEnd, turnHolding, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, waitingTurnForWork, workItems } from "../src/domain/history-turns";
+import { dialogueRows, endsAbove, feedTurns, meetAbove, handedUp, replyKey, standing, turnEnd, turnHolding, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, waitingTurnForWork, workItems } from "../src/domain/history-turns";
 import { namesRecipient, namesUnmetRecipient, type HistoryRow } from "../src/domain/history-rows";
 import type { FeedTurn } from "../src/domain/history-turns";
 
@@ -364,12 +364,6 @@ test("a turn's rail: work going on now is the newest of its turn, at its top, wh
   expect(rail.map(place => [place.row?.key ?? place.part, place.hands])).toEqual([["work", false], ["answer", true], ["asked", true], ["ask", true]]);
   // How a result was taken waits for the work to end.
   expect(rail.some(place => place.part === "record" && place.verdicts)).toBe(false);
-});
-
-test("a turn whose report waits for your review takes no working card; one with an open question keeps it", () => {
-  const turnWith = (kind: string, more: object) => feedTurns([row("end", 5, kind, { key: "t", part: "result" }, more)], new Map([["t", head("a")]]))[0]!;
-  expect(cardTurn(turnWith("report", { set: "done", currentWait: true }))).toBeUndefined();
-  expect(cardTurn(turnWith("question", { userQuestion: "open", currentWait: true }))).toBe("t");
 });
 
 test("a row's head names who it went to only where its kind does not say it", () => {

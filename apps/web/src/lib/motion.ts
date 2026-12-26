@@ -2613,8 +2613,10 @@ function foldAway(picture: HTMLElement, height: number, timing: KeyframeAnimatio
   // Folded by lifting it under a clip that stands still on it: what comes up under it moves on the compositor, and so
   // must its foot (`liftDrawn`).
   picture.style.clipPath = LIFT_CUT;
+  // Added to a translation of its own only: an added one is drawn off the compositor, behind the foot it is to hold against.
   for (const [box, way] of [[picture, -1], ...[...picture.children].map(child => [child, 1] as const)] as const)
-    box.animate([liftDrawn(way)(0), liftDrawn(way)(height)], { ...timing, fill: "both", composite: way > 0 ? "add" : "replace" });
+    box.animate([liftDrawn(way)(0), liftDrawn(way)(height)],
+      { ...timing, fill: "both", composite: way > 0 && moversOf(box as HTMLElement).translate ? "add" : "replace" });
   return picture.animate([{ opacity: 1 }, { opacity: 0 }], crossed
     ? { ...half(timing), easing: "linear", fill: "forwards" }
     : { ...timing, easing: easing("in"), fill: "both" });
@@ -2775,6 +2777,7 @@ export function newsAbove(item: Element, { stayed }: { stayed: readonly Element[
  * (`keepReading`), which scrolls it before a change is measured. Items are drawn from where that leaves them seen: what
  * comes in, goes or changes above what is read is not seen moving, and what does so within the view moves what is under
  * it as at the top.
+ * A change the column is about to travel for (`travels`) is not seen moving: the travel is its one motion.
  * An item may name several keys, space-separated: one standing for several rows (a group of them) is the item that was
  * there under any of them, so rows joining into a group, or a group taking in another row, move rather than arrive.
  * An item may stand in another (a row in its card): the outer one's move takes it along, and it moves only the rest of
@@ -2797,9 +2800,9 @@ export function newsAbove(item: Element, { stayed }: { stayed: readonly Element[
  */
 export function useListMotion(box: RefObject<HTMLElement | null>, deps: DependencyList,
   news: (item: HTMLElement, change: ListChange) => boolean = (_, { settled }) => settled,
-  holds: (root: HTMLElement) => Held | null = () => null, { watchesDrawing = false, keepsReading = false, onContentRestored, lights = () => null }: {
+  holds: (root: HTMLElement) => Held | null = () => null, { watchesDrawing = false, keepsReading = false, onContentRestored, lights = () => null, travels = () => false }: {
     watchesDrawing?: boolean; keepsReading?: boolean; onContentRestored?: (root: HTMLElement, restored: number) => void;
-    lights?: (key: string) => string | null;
+    lights?: (key: string) => string | null; travels?: () => boolean;
   } = {}) {
   const spots = useRef<Map<string, Spot> | null>(null);
   // Item identity tracked from DOM attributes alone (zero layout reads), separate from visible-window geometry (`spots`).
@@ -2825,6 +2828,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   contentRestored.current = onContentRestored;
   const lit = useRef(lights);
   lit.current = lights;
+  const travelling = useRef(travels);
+  travelling.current = travels;
   // The hold of lit items (`lights`): when the last has been read, the delays of what waits for it, and the scroll
   // position the list was left at.
   const hold = useRef({ until: 0, waits: new Set<number>(), scrolled: 0 }).current;
@@ -3348,7 +3353,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       return off ? new Map([...painting].map(([key, spot]) => [key, { ...spot, top: spot.top + off }])) : painting;
     };
     let was = seenFrom(now);
-    if (!sameWidth || !canAnimate(root) || reducedMotion()) return;
+    if (!sameWidth || !canAnimate(root) || reducedMotion() || travelling.current()) return;
     // Nothing is seen moving in a tab out of sight, nor under rows a hand holds: they move once it lets go.
     if (root.ownerDocument.hidden || root.querySelector("[data-dragged]")) return;
     // An item standing for several comes from where the first of them that was there was drawn (keys go top down): a
@@ -3591,12 +3596,21 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     }
     // A ground's foot put in its item is no change to plan for.
     watcher.current?.takeRecords();
+    // Where something is drawn going. What appears does so at once, except there: it waits until that has gone, so one
+    // set of words is never drawn over another.
+    let went: readonly Spot[] = [];
+    const appear = (item: HTMLElement) => {
+      const to = now.get(keysOf(item)[0]!)!;
+      const over = went.some(spot => to.top < spot.top + spot.height - 1 && to.top + to.height > spot.top + 1);
+      item.animate([{ opacity: 0 }, { opacity: 1 }], over ? { ...fade, delay: Number(half(timing).duration), fill: "backwards" } : fade);
+    };
     // What has gone stays drawn where it stood, fading as the items under it close up into its place; so does a picture
     // of what moved too far to be seen going.
     // A card goes so also with nothing under it to close up.
     if (glides.length || leaving.length || farewells.size || lost || [...gone.keys()].some(groundOf)) {
       for (const [item, spot] of leaving) gone.set(pictureOf(item), spot);
       if (gone.size) {
+        went = [...gone.values()];
         const crossed = arriving.length > 0 || unfolded.length > 0 || [...gone.values()].some(spot => glides.some(([item]) => {
           const top = drawnFrom(item);
           return top < spot.top + spot.height - 1 && top + now.get(keysOf(item)[0]!)!.height > spot.top + 1;
@@ -3607,7 +3621,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
           const { item } = holder;
           return { place: item, top: spot.top - drawnFrom(item) - item.clientTop, left: spot.left - holder.left - item.clientLeft };
         }, fade, timing, crossed);
-        for (const item of unfolded) item.animate([{ opacity: 0 }, { opacity: 1 }], fade);
+        for (const item of unfolded) appear(item);
         // Putting them back in the list is no change to plan for.
         watcher.current?.takeRecords();
         for (const [item, colour] of farewells) flash(item, colour, true);
@@ -3622,10 +3636,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       if (farewells.size) closeUpOnScroll(root);
     }
     // Arriving is two facts: it appears, which runs to its end whatever comes next, and it comes into its place, a move
-    // like the glides that a later change takes over from where it is drawn. It appears at once, also where something
-    // went (a reply where the Coordinator's work stood): the two cross, so that place is never drawn empty.
+    // like the glides that a later change takes over from where it is drawn.
     for (const item of arriving) {
-      item.animate([{ opacity: 0 }, { opacity: 1 }], fade);
+      appear(item);
       const start = shift.get(item)!;
       if (start.by) move(moves, item, start, timing, since);
     }

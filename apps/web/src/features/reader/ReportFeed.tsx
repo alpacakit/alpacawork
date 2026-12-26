@@ -22,6 +22,7 @@ import { HandedLine, useHandOver } from "@/components/ui/hand-over";
 import { useRestoringReading } from "./reading-restoration";
 import { useStagedCount } from "./staged-count";
 import { usePeopleFor, usePeopleStatusFor, useTaskHistory } from "@/data/queries";
+import { sameItems } from "@/data/workspace-store";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { compareHistoryEvents, inGallery, reportEmbed, toldByWork, type TurnHead, type TurnWork as TurnWorkDTO } from "@alpacawork/contract";
@@ -38,7 +39,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { CopyButton } from "@/components/ui/copy-button";
 import { taskFileUrl } from "@/data/task-file-url";
-import { useLiveTurnStart, useTaskNames, useWorkspaceInfo, useWriteDisabled, useReadState, useHistoryReplacingWindow } from "@/data/queries";
+import { useLiveTurnStart, useTaskNames, useWorkspaceInfo, useWriteDisabled, useReadState, useHistoryOnItsWay } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
 import type { TaskDetail } from "@/data/types";
@@ -84,7 +85,7 @@ import { useNearRows } from "./near-rows";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
 import { ReplySlip, TaskSlip } from "@/features/coordinator/HandoffLines";
-import { cardTurn, carriesAnswer, feedTurns, isWaitingReview, meetAbove, replyKey, sameRows, turnEnd, turnRail, waitingTurnForWork, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
+import { carriesAnswer, feedTurns, isWaitingReview, meetAbove, replyKey, sameRows, turnEnd, turnRail, waitingTurnForWork, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
 import { EVERYONE, HeldVerdicts, held, LastLiveTurn, TurnWork, useTakenAsIs, WORK_TRAY, WorkingSince, type TurnWorkProps } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
@@ -283,53 +284,117 @@ function useDeliverableGalleryRefresh(
  * `first`: nothing of it was held then, so what is drawn takes a placeholder's place.
  */
 type FeedProps = { task: TaskDetail; people: PeopleIndex; onFollow: (id: string) => void; waitFrom?: number; first?: boolean; ownsUrl?: boolean };
-/**
- * A long feed follows an update in a render a key can interrupt (https://react.dev/reference/react/useDeferredValue);
- * while it follows, a render of the feed alone draws no row again (RecordRow). Reached by props and not by a store, so the update can be deferred.
- */
 export const ReportFeed = memo(function ReportFeed(props: FeedProps) {
-  const reveal = useSurfaceReveal();
-  const current = useMemo(() => ({ props, reveal }), [props, reveal]);
-  const deferred = useDeferredValue(current);
-  const { task, people } = deferred.reveal === reveal && deferred.props.task.id === props.task.id ? deferred.props : props;
-  const [mounted] = useState(() => performance.now());
-  return <Feed {...props} task={task} people={people} waitFrom={props.waitFrom ?? mounted} />;
-}, (a, b) => a.task === b.task && a.onFollow === b.onFollow && a.ownsUrl === b.ownsUrl && sameForFeed(a.people, b.people, a.task.id)
-  && samePeopleAgentNames(a.people, b.people));
-const Feed = memo(function Feed(props: FeedProps) {
-  const reveal = useSurfaceReveal();
   const root = useWorkspaceInfo(info => info.root);
   const taskId = props.task.id;
   const key = resources.history(root, taskId).queryKey;
   const history = useTaskHistory(root, taskId);
   const historyRead = useReadState(key);
-  const replacingHistory = useHistoryReplacingWindow(root, taskId);
+  const onItsWay = useHistoryOnItsWay(root, taskId);
   const historyQuery = readQuery(useQueryClient(), key);
   const offline = useConnection(state => state.offline);
   const heldPages = historyRead.assessment.display ? history.data?.pages : undefined;
-  const current = useMemo(() => ({ historyQuery, pages: heldPages, reveal }), [historyQuery, heldPages, reveal]);
-  const deferred = useDeferredValue(current);
-  // Ordinary history updates can draw later. Install live-work changes and reveal catch-up synchronously.
-  const pages = heldPages && (deferred.reveal === reveal && deferred.historyQuery === historyQuery
-    && deferred.pages?.[0]?.at === heldPages[0]?.at && deferred.pages?.[0]?.live === heldPages[0]?.live
-    ? deferred.pages ?? heldPages : heldPages);
+  const [mounted] = useState(() => performance.now());
+  return <Feed {...props} waitFrom={props.waitFrom ?? mounted} history={history} historyRead={historyRead} historyQuery={historyQuery}
+    heldPages={heldPages} offline={offline} waiting={onItsWay && !offline} />;
+}, (a, b) => a.task === b.task && a.onFollow === b.onFollow && a.ownsUrl === b.ownsUrl && sameForFeed(a.people, b.people, a.task.id)
+  && samePeopleAgentNames(a.people, b.people));
+
+/** What History draws of the Task, read at different times and drawn as one. */
+type FeedFacts = {
+  task: TaskDetail; people: PeopleIndex;
+  /** The people the rows ask who is at work (TaskPeople), the Tasks under this one with them. */
+  status: PeopleIndex;
+  turnStart: ReturnType<typeof useLiveTurnStart>;
+  /** The work going on: this Task's running Runs and the Tasks under it at work. */
+  runs: LiveRunDTO[]; work: ChildWork[];
+  pages: HistoryWindow[] | undefined;
+  reveal: ReturnType<typeof useSurfaceReveal>; historyQuery: ReturnType<typeof readQuery>;
+};
+/**
+ * The longest History stands as drawn: reads of a History that keeps changing may never catch up with it, and what has
+ * arrived is shown then.
+ */
+export const HISTORY_HOLD_MS = 3000;
+const placementOf = (run: LiveRunDTO) => run.placementId;
+const childOf = (work: ChildWork) => work.id;
+/** The rows as drawn, each as it is now: none comes or goes, and its latest words and times go on. */
+function drawnRows<T>(shown: T[], now: T[], key: (row: T) => string): T[] {
+  const latest = new Map(now.map(row => [key(row), row]));
+  const rows = shown.map(row => latest.get(key(row)) ?? row);
+  return sameItems(rows, shown) ? shown : rows;
+}
+/**
+ * The record, its Runs and History arrive one after another, and one event drawn as each arrives moves the column
+ * several times. While the History the record asks for is on its way, what is drawn stays whole (but for drawnRows);
+ * it is then let go in one. A feed just opened, shown again or with no History yet waits for nothing.
+ */
+function useDrawnTogether(current: FeedFacts, waiting: boolean): FeedFacts {
+  const [overdue, setOverdue] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setOverdue(true), HISTORY_HOLD_MS);
+    return () => { clearTimeout(timer); setOverdue(false); };
+  }, [waiting]);
+  const [shown, setShown] = useState(current);
+  let next = current;
+  if (waiting && !overdue && shown.pages && shown.reveal === current.reveal && shown.historyQuery === current.historyQuery
+    && shown.task.id === current.task.id) {
+    const runs = drawnRows(shown.runs, current.runs, placementOf), work = drawnRows(shown.work, current.work, childOf);
+    next = runs === shown.runs && work === shown.work ? shown : { ...shown, runs, work };
+  }
+  if (next !== shown) setShown(next);
+  return next;
+}
+type FeedSourceProps = Omit<FeedBodyProps, "pages" | "liveTurnStart"> & { waiting: boolean };
+/**
+ * A long feed follows an update in a render a key can interrupt (https://react.dev/reference/react/useDeferredValue);
+ * while it follows, a render of the feed alone draws no row again (RecordRow). Reached by props and not by a store, so
+ * the update can be deferred. Activity redraws the card of the work going on alone (FeedBody's props stay).
+ */
+function Feed({ task, people, waiting, ...rest }: FeedSourceProps) {
+  const { history, historyRead, historyQuery, heldPages, offline } = rest;
+  const root = useWorkspaceInfo(info => info.root);
+  const taskId = task.id;
+  const reveal = useSurfaceReveal();
+  const everyone = usePeopleFor(taskId, true), status = usePeopleStatusFor(taskId), turnStart = useLiveTurnStart(taskId);
+  const current = useMemo((): FeedFacts => ({ task, people, status, turnStart, runs: working(taskId, everyone), work: childWork(taskId, everyone),
+    pages: heldPages, reveal, historyQuery }), [task, people, status, turnStart, taskId, everyone, heldPages, reveal, historyQuery]);
+  const together = useDrawnTogether(current, waiting);
+  const deferred = useDeferredValue(together);
+  // Ordinary updates can draw later. Install live-work changes and reveal catch-up synchronously.
+  const drawn = together.pages && deferred.pages && deferred.reveal === together.reveal && deferred.historyQuery === together.historyQuery
+    && deferred.task.id === together.task.id && deferred.pages[0]?.at === together.pages[0]?.at
+    && deferred.pages[0]?.live === together.pages[0]?.live ? deferred : together;
   const scope = JSON.stringify([root, taskId]);
-  const lastLive = useLastLiveTurn(scope, pages?.[0]?.live);
+  const lastLive = useLastLiveTurn(scope, drawn.pages?.[0]?.live);
+  const [unfolded, setUnfolded] = useState(() => unfoldedBelow.has(scope));
+  const [unfoldedFor, setUnfoldedFor] = useState(scope);
+  if (unfoldedFor !== scope) { setUnfoldedFor(scope); setUnfolded(unfoldedBelow.has(scope)); }
+  const unfold = useCallback((next: boolean) => {
+    if (next) unfoldedBelow.add(scope); else unfoldedBelow.delete(scope);
+    setUnfolded(next);
+  }, [scope]);
+  const view = useMemo(() => ({ runs: drawn.runs, work: drawn.work, unfolded, unfold }), [drawn.runs, drawn.work, unfolded, unfold]);
   return <LastLiveTurn.Provider value={lastLive}>
-    <FeedWorkingRows scope={scope} taskId={taskId} replacing={!!heldPages && !offline && replacingHistory}>
-      <FeedBody {...props} history={history} historyRead={historyRead} historyQuery={historyQuery} heldPages={heldPages} pages={pages} offline={offline} />
-    </FeedWorkingRows>
+    <HasWorkingRows.Provider value={drawn.runs.length > 0 || drawn.work.length > 0}>
+      <TaskPeople.Provider value={drawn.status}><WorkingView.Provider value={view}>
+        <FeedBody {...rest} history={history} historyRead={historyRead} heldPages={heldPages} offline={offline}
+          task={drawn.task} people={drawn.people} liveTurnStart={drawn.turnStart} pages={drawn.pages} />
+      </WorkingView.Provider></TaskPeople.Provider>
+    </HasWorkingRows.Provider>
   </LastLiveTurn.Provider>;
-});
+}
 type FeedBodyProps = FeedProps & {
   history: ReturnType<typeof useTaskHistory>;
   historyRead: ReturnType<typeof useReadState>;
   historyQuery: ReturnType<typeof readQuery>;
   heldPages: HistoryWindow[] | undefined;
   pages: HistoryWindow[] | undefined;
+  liveTurnStart: ReturnType<typeof useLiveTurnStart>;
   offline: boolean;
 };
-const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, first, ownsUrl = true, history, historyRead, historyQuery, heldPages, pages, offline }: FeedBodyProps) {
+const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, first, ownsUrl = true, history, historyRead, historyQuery, heldPages, pages, liveTurnStart, offline }: FeedBodyProps) {
   const { t } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
   const queryClient = useQueryClient();
@@ -476,13 +541,12 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
     ? everyTurn.find(turn => turn.key === liveWorkingTurn.key) ?? null
     : everyTurn.find(turn => turn.head?.live && (turn.work.length > 0 || turn.told.length > 0 || turn.passed.size > 0 || turn.asks.some(row => row.report.kind !== "dialogue"))) ?? null;
   const hasWorkingRows = useContext(HasWorkingRows);
-  const liveTurnStart = useLiveTurnStart(task.id);
   // Its work is in the card: with nothing else of it read yet, it has no place among the turns.
   const placed = useMemo(() => liveTurn && !liveTurn.above.length && !liveTurn.asks.length && hasWorkingRows ? null : liveTurn, [liveTurn, hasWorkingRows]);
   const turns = useMemo(() => placed === liveTurn ? everyTurn : everyTurn.filter(turn => turn !== liveTurn), [everyTurn, placed, liveTurn]);
   const days = useMemo(() => feedDays(turns), [turns]);
   const selfFlow = useMemo((): Flow => { const owner = { party: "self", taskId: task.id, role: "owner" } as const; return { from: owner, to: owner }; }, [task.id]);
-  const activePlaced = hasWorkingRows ? cardTurn(placed) : undefined;
+  const activePlaced = hasWorkingRows ? placed?.key : undefined;
   const layout = useMemo(() => buildFeedLayout(days, activePlaced, selfFlow), [days, activePlaced, selfFlow]);
   const totalPlaces = useMemo(() => countLayoutPlaces(layout), [layout]);
   // Until its turn is drawn the card stands at the top of History, but not over a question or review waiting on you that
@@ -772,6 +836,21 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   // The rows in sight or a screen of it are drawn (reader.css), so what shows in them lays out at its real height on
   // the first paint and before list motion measures them.
   useNearRows(feedList);
+  // A new turn of the person's on this Task (a report or a question its ball now waits on) is read from its start. At the
+  // column's top it arrives there in view; read below, the reading position holds the row in view (reading-position),
+  // so the new record would come in above the screen and only its end might show: the column travels to its start. That
+  // travel is the one thing seen moving: what opens or closes with the change stands as it ends, and no row glides until
+  // the column lands. The turn the feed was first drawn with is not new: opening the Task places the column by its
+  // own rules. The turn is followed as its rows are drawn, whatever else History is still reading.
+  const turnKey = rows.find(row => row.report.currentWait)?.key ?? null;
+  const drawnTurn = useRef<string | null | undefined>(undefined);
+  const rowsDrawn = !!pages && !catchingUp;
+  const newTurn = () => rowsDrawn && drawnTurn.current !== undefined && turnKey !== null && turnKey !== drawnTurn.current;
+  const travelTo = () => {
+    const row = newTurn() ? feedList.current?.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(turnKey!)}"]`) : null;
+    return row && (row.closest<HTMLElement>("[data-reader-content]")?.scrollTop ?? 0) > 0 ? row : null;
+  };
+  const travelling = useRef(false);
   const motionKeys = useMemo(() => shown.map(report => report.key).join(" "), [shown]);
   useListMotion(feedList, [motionKeys, today],
     newsAbove,
@@ -779,6 +858,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
     // The rows read and draw their own facts (the working row, a report's words), past what `deps` say.
     {
       watchesDrawing: true,
+      travels: () => travelling.current || !!travelTo(),
       onContentRestored: (list, restored) => {
         const area = list.closest<HTMLElement>("[data-reader-content]");
         if (area) restoreClampedScroll(area, restored);
@@ -793,22 +873,18 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   // on the rail is centred on it, from a row's edge or from inside its words (RailTime).
   // Placement needs the permitted pages already drawn, even if their refresh failed. A missing target is
   // exhausted only by a successful read; retained pages cannot complete that lookup on their own.
-  // A new turn of the person's on this Task (a report or a question its ball now waits on) is read from its start. At the
-  // column's top it arrives there in view; read below, the reading position holds the row in view (reading-position),
-  // so the new record would come in above the screen and only its end might show: the column goes to its start. The
-  // turn the feed was first drawn with is not new: opening the Task places the column by its own rules. The turn is
-  // followed as its rows are drawn, whatever else History is still reading.
-  const turnKey = rows.find(row => row.report.currentWait)?.key ?? null;
-  const drawnTurn = useRef<string | null | undefined>(undefined);
-  const rowsDrawn = !!pages && !catchingUp;
-  useEffect(() => {
+  // Before the paint, and after list motion and every disclosure has set out on the change.
+  useLayoutEffect(() => {
     if (!rowsDrawn) return;
-    const before = drawnTurn.current;
+    const changed = newTurn(), row = travelTo();
     drawnTurn.current = turnKey;
-    if (before === undefined || turnKey === null || turnKey === before) return;
+    if (!changed) return;
     cancelWorkAfterSend();
-    const row = feedList.current?.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(turnKey)}"]`);
-    if (row && (row.closest<HTMLElement>("[data-reader-content]")?.scrollTop ?? 0) > 0) scrollReport(row, "start");
+    if (!row) return;
+    for (const animation of feedList.current!.getAnimations?.({ subtree: true }) ?? [])
+      if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
+    scrollReport(row, "start", () => { travelling.current = false; });
+    travelling.current = true;
   }, [turnKey, rowsDrawn]);
   const newest = pages?.[0]?.events, ownRuns = people.runsByTask.get(task.id);
   useEffect(() => {
@@ -819,11 +895,11 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const liveCard = useMemo((): FeedLiveCard | null => placed ? { task, liveWorkingTurn } : null,
     [placed, task, liveWorkingTurn]);
   const unplacedNamed = namedWork && liveTurn && liveTurn.key === namedWork.turnKey ? namedWork.target : null;
-  const askedLive = useMemo((): AskedLiveCard | null => !placed && askedNow && cardTurn(turns.find(turn => turn.key === askedNow))
+  const askedLive = useMemo((): AskedLiveCard | null => !placed && askedNow
     ? { task, liveTurn, liveWorkingTurn, named: unplacedNamed } : null,
-    [placed, askedNow, turns, task, liveTurn, liveWorkingTurn, unplacedNamed]);
+    [placed, askedNow, task, liveTurn, liveWorkingTurn, unplacedNamed]);
   const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight="" data-history-ready={historyReady} data-history-exhausted={historyReady && historySearch === "end"} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
-      <FeedWords.Provider value={words}><Today.Provider value={today}><TaskChecklist taskId={task.id} last={heldPages?.[0]?.checklist} emptyReady={task.kind === "task" && (heads.size > 0 || !!liveTurn)}>
+      <FeedWords.Provider value={words}><Today.Provider value={today}><TaskChecklist taskId={task.id} last={pages?.[0]?.checklist} emptyReady={task.kind === "task" && (heads.size > 0 || !!liveTurn)}>
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       {activeGallery && <UrlImageSlider images={activeGallery} />}
@@ -1882,36 +1958,6 @@ function useLastLiveTurn(scope: string, live: LiveWorkingTurnDTO | null | undefi
 
 /** Parents whose work below was unfolded, so coming Back from a child finds the row as it was left. */
 const unfoldedBelow = new Set<string>();
-
-const placementOf = (run: LiveRunDTO) => run.placementId;
-const childOf = (work: ChildWork) => work.id;
-
-/** Keep only rows with no current replacement, where each was last shown. */
-function keepDisappearing<T>(current: T[], previous: T[], key: (row: T) => string): T[] {
-  const present = new Set(current.map(key)), rows = [...current];
-  previous.forEach((row, position) => { if (!present.has(key(row))) rows.splice(position, 0, row); });
-  if (rows.length === current.length) return current;
-  return rows.length === previous.length && rows.every((row, i) => row === previous[i]) ? previous : rows;
-}
-
-/** The rows the card draws also decide whether it has a place in History. Activity redraws the card alone. */
-function FeedWorkingRows({ scope, taskId, replacing, children }: { scope: string; taskId: string; replacing: boolean; children: ReactNode }) {
-  const people = usePeopleFor(taskId, true);
-  const status = usePeopleStatusFor(taskId);
-  const current = useMemo(() => ({ runs: working(taskId, people), work: childWork(taskId, people) }), [taskId, people]);
-  const [shown, setShown] = useState(() => ({ scope, ...current }));
-  const [unfolded, setUnfolded] = useState(() => unfoldedBelow.has(scope));
-  const sameTask = shown.scope === scope;
-  const runs = replacing && sameTask ? keepDisappearing(current.runs, shown.runs, placementOf) : current.runs;
-  const work = replacing && sameTask ? keepDisappearing(current.work, shown.work, childOf) : current.work;
-  if (!sameTask) setUnfolded(unfoldedBelow.has(scope));
-  if (!sameTask || shown.runs !== runs || shown.work !== work) setShown({ scope, runs, work });
-  const unfold = (next: boolean) => { if (next) unfoldedBelow.add(scope); else unfoldedBelow.delete(scope); setUnfolded(next); };
-  const view = { runs, work, unfolded, unfold };
-  return <HasWorkingRows.Provider value={runs.length > 0 || work.length > 0}>
-    <TaskPeople.Provider value={status}><WorkingView.Provider value={view}>{children}</WorkingView.Provider></TaskPeople.Provider>
-  </HasWorkingRows.Provider>;
-}
 
 function FeedAgentNames({ historyNames, children }: { historyNames: readonly ModelName[]; children: ReactNode }) {
   const { runs, work, unfolded } = useContext(WorkingView)!;

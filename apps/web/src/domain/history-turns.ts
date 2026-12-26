@@ -263,15 +263,6 @@ export const waitsOnYou = (row: HistoryRow) => !!row.report.currentWait || !!row
 export const isWaitingReview = ({ report }: HistoryRow) =>
   !!report.currentWait && (report.kind === "review" || (report.kind === "report" && report.set === "done"));
 /**
- * The turn the working card stands in: the one the work is for (`work`), unless its report already waits for your review.
- * A review waits only once the Run that reported has ended, but the Task's record and its Runs are read apart, so a card
- * still listed then is a stale one: placing it would draw it under the report on its way out. A question does not close
- * the work, which can go on after asking.
- */
-export const cardTurn = (work: Pick<FeedTurn, "key" | "above"> | null | undefined) =>
-  work && !work.above.some(isWaitingReview) ? work.key : undefined;
-
-/**
  * The turn that holds a record, by its key: rows are made again whenever what names them changes, while a turn whose
  * rows read the same keeps the ones it was drawn with (feedTurns).
  */
