@@ -412,6 +412,7 @@
     "month": "{{date, datetime(month: numeric; timeZone: UTC)}}",
     "monthly_other": "每月 {{day}} 日 {{times}}",
     "partsJoin": "、",
+    "settingZone": "设置中的时区",
     "weekdays": "工作日 {{times}}",
     "weekends": "周末 {{times}}",
     "weekly": "每周{{days}} {{times}}",

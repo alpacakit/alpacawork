@@ -49,8 +49,8 @@ export type OperatorDependencies = {
   timing?: AutomationTimingOptions;
   changed?: (task: string) => void | Promise<void>;
   clock?: PhaseClockHandle;
-  /** The server's save, which also applies the change; without it the settings are only written. */
-  saveSettings?: (choices: Record<string, unknown>) => Promise<PersonalSettingsResponse>;
+  /** Saves settings and applies the change to the running server. */
+  saveSettings: (choices: Record<string, unknown>) => Promise<PersonalSettingsResponse>;
 };
 
 export type AiUsage = { inputTokens: number | null; outputTokens: number | null; costUsd: number | null };

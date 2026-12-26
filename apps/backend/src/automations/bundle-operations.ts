@@ -353,9 +353,7 @@ async function setSettings(
   });
   failedBeforeReserve.value = false;
   try {
-    const settings = createPersonSettings(root);
-    const values = record.replaced ? { ...settings.values(), ...input }
-      : (await (deps.saveSettings?.(input) ?? settings.save(input, null))).values;
+    const values = record.replaced ? createPersonSettings(root).preview(input) : (await deps.saveSettings(input)).values;
     const value = automationOperations['settings.set'].output.parse({ ...sdkSettings(values), preview: record.replaced });
     withControlWrite(root, (_tx, db) => finishOperation(db, ctx, record, { value }));
     return value;
@@ -439,7 +437,7 @@ function resolveOperationTimeout(name: AutomationOperation, timeoutMs: unknown):
 }
 
 /** Both the IPC runner and a program credential use the same operation boundary and writer. */
-export function createBundleOperator(root: string, ctx: BundleOperationContext, deps: OperatorDependencies = {}): BundleCallbacks['operate'] {
+export function createBundleOperator(root: string, ctx: BundleOperationContext, deps: OperatorDependencies): BundleCallbacks['operate'] {
   const { folder } = ctx;
   const perRunGate = new RunSlotGate(AGENT_RUN_PER_RUN_PARALLEL);
   const coordinatorGate = new RunSlotGate(1);

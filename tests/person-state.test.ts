@@ -23,20 +23,20 @@ test('personal settings initialize once, save with CAS, and reject invalid or co
   assert.equal(first.values['depth.mobile'], undefined);
   assert.equal(await settings.initializeLanguage('en-US'), null);
   assert.deepEqual(settings.get(), first);
-  const changed = await settings.set('theme', 'dark', first.revision);
+  const changed = await settings.save({ theme: 'dark' }, first.revision);
   assert.equal(changed.values.theme, 'dark');
-  await assert.rejects(settings.set('push.quiet', true, first.revision), { status: 409 });
-  await assert.rejects(settings.set('theme', 'purple', changed.revision), { status: 400 });
-  await assert.rejects(settings.set('unknown', true, changed.revision), { status: 400 });
+  await assert.rejects(settings.save({ 'push.quiet': true }, first.revision), { status: 409 });
+  await assert.rejects(settings.save({ theme: 'purple' }, changed.revision), { status: 400 });
+  await assert.rejects(settings.save({ unknown: true }, changed.revision), { status: 400 });
   assert.equal((await settings.get()).revision, changed.revision);
   const concurrent = await Promise.allSettled([
-    settings.set('push.quiet', true, changed.revision), settings.set('theme', 'light', changed.revision),
+    settings.save({ 'push.quiet': true }, changed.revision), settings.save({ theme: 'light' }, changed.revision),
   ]);
   assert.equal(concurrent.filter((result) => result.status === 'fulfilled').length, 1);
   assert.equal(concurrent.filter((result) => result.status === 'rejected').length, 1);
   const current = await settings.get();
-  await assert.rejects(settings.set('depth.mobile', '4', current.revision), { status: 400 });
-  await assert.rejects(settings.set('depth.desktop', 'all', current.revision), { status: 400 });
+  await assert.rejects(settings.save({ 'depth.mobile': '4' }, current.revision), { status: 400 });
+  await assert.rejects(settings.save({ 'depth.desktop': 'all' }, current.revision), { status: 400 });
   const path = join(root, '.alpacawork', 'personal-settings.json');
   assert.equal(statSync(path).mode & 0o777, 0o600);
   writeFileSync(path, '{bad');
@@ -143,8 +143,8 @@ test('a read that names no language saves nothing, so the screen still chooses i
   assert.equal(await settings.initializeLanguage('*'), null);
   assert.equal(existsSync(path), false);
   // A save before the screen ever opened starts from that read's revision, and leaves the screen's language open.
-  await assert.rejects(settings.set('theme', 'dark', 'stale'), { status: 409 });
-  const saved = await settings.set('ai.language', 'fr-CA', (await settings.get()).revision);
+  await assert.rejects(settings.save({ theme: 'dark' }, 'stale'), { status: 409 });
+  const saved = await settings.save({ 'ai.language': 'fr-CA' }, (await settings.get()).revision);
   await settings.initializeLanguage('ja-JP,ja;q=0.9');
   const opened = settings.get();
   assert.equal(opened.values.language, 'ja');
@@ -173,7 +173,7 @@ for (const invalid of [null, [], 'invalid', { theme: 'purple' }, { 'push.mutedUn
     const settings = createPersonSettings(root);
     assert.throws(() => settings.get(), { status: 503 });
     assert.throws(() => settings.values(), { status: 503 });
-    await assert.rejects(settings.set('theme', 'light', 'fixture'), { status: 503 });
+    await assert.rejects(settings.save({ theme: 'light' }, 'fixture'), { status: 503 });
     assert.equal(readFileSync(path, 'utf8'), file, 'invalid settings must not be overwritten');
   }));
 
@@ -183,10 +183,10 @@ test('presence settings validate choices, time zones, and a nullable manual paus
   assert.equal(current.values['push.awayAfter'], '5');
   assert.equal(current.values['push.mutedUntil'], null);
   assert.equal(current.values.timezone, Intl.DateTimeFormat().resolvedOptions().timeZone, "the server computer's zone until one is chosen");
-  current = await settings.set('timezone', 'Asia/Tokyo', current.revision);
-  current = await settings.set('push.awayAfter', '2', current.revision);
+  current = await settings.save({ timezone: 'Asia/Tokyo' }, current.revision);
+  current = await settings.save({ 'push.awayAfter': '2' }, current.revision);
   assert.equal(current.values.timezone, 'Asia/Tokyo');
-  current = await settings.set('push.quietFrom', '21:30', current.revision);
+  current = await settings.save({ 'push.quietFrom': '21:30' }, current.revision);
   const hourStart = Date.now();
   current = await settings.pause('hour');
   assert.ok(Date.parse(String(current.values['push.mutedUntil'])) >= hourStart + 60 * 60_000);
@@ -202,15 +202,17 @@ test('presence settings validate choices, time zones, and a nullable manual paus
     .includes(Date.parse(String(current.values['push.mutedUntil']))));
   current = await settings.resume();
   assert.equal(current.values['push.mutedUntil'], null);
-  await assert.rejects(settings.set('push.mutedUntil', '2026-10-14T22:00:00.000Z', current.revision), { status: 400 });
-  await assert.rejects(settings.set('push.mutedUntil', 'hour', current.revision), { status: 400 });
-  await assert.rejects(settings.set('push.mutedUntil', null, current.revision), { status: 400 });
-  await assert.rejects(settings.set('push.quietResumedUntil', '2099-01-01T00:00:00.000Z', current.revision), { status: 400 });
-  await assert.rejects(settings.set('push.quietResumedUntil', null, current.revision), { status: 400 });
+  await assert.rejects(settings.save({ 'push.mutedUntil': '2026-10-14T22:00:00.000Z' }, current.revision), { status: 400 });
+  await assert.rejects(settings.save({ 'push.mutedUntil': 'hour' }, current.revision), { status: 400 });
+  await assert.rejects(settings.save({ 'push.mutedUntil': null }, current.revision), { status: 400 });
+  await assert.rejects(settings.save({ 'push.quietResumedUntil': '2099-01-01T00:00:00.000Z' }, current.revision), { status: 400 });
+  await assert.rejects(settings.save({ 'push.quietResumedUntil': null }, current.revision), { status: 400 });
   assert.equal((await settings.get()).revision, current.revision);
-  await assert.rejects(settings.set('push.awayAfter', '3', current.revision), { status: 400 });
-  await assert.rejects(settings.set('push.quietTo', '08:15', current.revision), { status: 400 });
-  await assert.rejects(settings.set('timezone', 'Nowhere/Invalid', current.revision), { status: 400 });
+  await assert.rejects(settings.save({ 'push.awayAfter': '3' }, current.revision), { status: 400 });
+  await assert.rejects(settings.save({ 'push.quietTo': '08:15' }, current.revision), { status: 400 });
+  for (const timezone of ['Nowhere/Invalid', '+09:00', '-03:30'])
+    await assert.rejects(settings.save({ timezone }, current.revision), { status: 400 });
+  assert.equal((await settings.save({ timezone: 'asia/tokyo' }, current.revision)).values.timezone, 'Asia/Tokyo');
 }));
 
 test('one extra registration enables default, validation and saving without a keyed route', synthetic(async (root) => {
@@ -221,9 +223,9 @@ test('one extra registration enables default, validation and saving without a ke
   const settings = createPersonSettings(root, definitions);
   const first = settings.get();
   assert.equal(first.values.testExtra, false);
-  const saved = await settings.set('testExtra', true, first.revision);
+  const saved = await settings.save({ testExtra: true }, first.revision);
   assert.equal((await settings.get()).values.testExtra, true);
-  await assert.rejects(settings.set('testExtra', 'yes', saved.revision), { status: 400 });
+  await assert.rejects(settings.save({ testExtra: 'yes' }, saved.revision), { status: 400 });
 }));
 
 test('notice checkpoint and reads are separate from settings and require current revision', synthetic(async (root) => {
@@ -267,8 +269,8 @@ test('existing person files can be read while the RAW write lock is held', synth
 test('morning pause persists the next quiet end', synthetic(async root => {
   const settings = createPersonSettings(root);
   let current = await settings.get();
-  current = await settings.set('push.quiet', true, current.revision, 'Asia/Tokyo');
-  current = await settings.set('push.quietTo', '11:00', current.revision);
+  current = await settings.save({ 'push.quiet': true }, current.revision);
+  current = await settings.save({ 'push.quietTo': '11:00' }, current.revision);
   const original = Date.now;
   Date.now = () => Date.parse('2026-10-16T23:30:00+09:00');
   try {

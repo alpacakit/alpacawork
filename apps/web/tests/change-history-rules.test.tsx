@@ -322,6 +322,16 @@ describe("change history formatting, Git labels, code diffs, and restore effects
     expect(said({ target: { kind: "skill", id: "/skills/a" }, title: "a", files: 3 }).slice(0, 2)).toEqual(["スキル", "変更"]);
   });
 
+  test("an automation that names no time zone reads as following the setting", async () => {
+    await i18n.loadLanguages("ja");
+    const t = i18n.getFixedT("ja", "changes");
+    const said = (label: "trigger" | "limits", value: object) => resolveDiffValue({ label, before: null, after: JSON.stringify(value) }, "after", t, "ja");
+    const when = { on: [{ event: "schedule", where: { cron: "0 9 * * *" } }], filter: null };
+    expect(said("trigger", { when, timezone: null })).toContain("毎日 9:00（設定のタイムゾーン）");
+    expect(said("limits", { perDay: 2, aiCallsPerDay: 20, tasksPerRun: 0, timeoutMinutes: 10, waitForPrevious: true, cooldownMinutes: 0, until: null, timezone: null }))
+      .toContain("タイムゾーン: 設定のタイムゾーン");
+  });
+
   test("shows the model changes in settings terms and retains the configured order", async () => {
     await i18n.loadLanguages("ja");
     const t = i18n.getFixedT("ja", "changes");

@@ -26,6 +26,7 @@ import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { fixtureAgentSetting } from './agent-stub.ts';
 import { installAutomationAiStub, type AutomationAiStubOptions } from './automation-ai-stub.ts';
+import { createPersonSettings } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { commandFetch } from './command-fetch.ts';
 import { taskFlow } from '../task-flow.fixture.ts';
 
@@ -276,6 +277,7 @@ export async function automationOperatorFixture(
   options: AutomationOperatorFixtureOptions = {},
 ) {
   const flow = await taskFlow(t);
+  const saveSettings: OperatorDependencies['saveSettings'] = choices => createPersonSettings(flow.root).save(choices, null);
   const signal = new AbortController().signal;
 
   if (options.writeConfig) {
@@ -322,7 +324,7 @@ export async function automationOperatorFixture(
       projectId?: string | null;
       trial?: boolean;
       permit?: BundleOperationContext['permit'];
-      deps?: OperatorDependencies;
+      deps?: Partial<OperatorDependencies>;
     } = {},
   ) => {
     const event = runOptions.event ?? scheduleEvent();
@@ -350,7 +352,7 @@ export async function automationOperatorFixture(
       folder: new BundleFolder(flow.root, project, scopeProject, freshAutomation, false),
       permit: runOptions.permit ?? (() => true),
     };
-    const rawOperate = createBundleOperator(flow.root, ctx, runOptions.deps);
+    const rawOperate = createBundleOperator(flow.root, ctx, { saveSettings, ...runOptions.deps });
     const operate = (
       name: Parameters<typeof rawOperate>[1],
       input: unknown,
@@ -368,7 +370,7 @@ export async function automationOperatorFixture(
       projectId?: string | null;
       scopeProjectId?: string | null;
       previewCaller?: Caller;
-      deps?: OperatorDependencies;
+      deps?: Partial<OperatorDependencies>;
     } = {},
   ) => {
     const previewId = randomUUID();
@@ -387,7 +389,7 @@ export async function automationOperatorFixture(
       folder: new BundleFolder(flow.root, project, scopeProject, automation, true),
       permit: () => true,
     };
-    const rawOperate = createBundleOperator(flow.root, ctx, previewOptions.deps);
+    const rawOperate = createBundleOperator(flow.root, ctx, { saveSettings, ...previewOptions.deps });
     const operate = (
       name: Parameters<typeof rawOperate>[1],
       input: unknown,
@@ -397,5 +399,5 @@ export async function automationOperatorFixture(
     return { previewId, ctx, operate, rawOperate };
   };
 
-  return { flow, createProject, projectUuid, createAutomation, openRun, openPreview };
+  return { flow, createProject, projectUuid, createAutomation, openRun, openPreview, saveSettings };
 }

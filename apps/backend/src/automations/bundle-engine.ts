@@ -53,7 +53,7 @@ export class BundleEngine {
     const tallySince = readTallyScope(this.root);
     this.timezone = await this.orderedWrite(() => bundleNowWrite(this.root, db => {
       const timezone = savedTimeZone(this.root), timezoneChanged = timezone !== this.timezone;
-      const active = activeBundlePrograms(db, timezone);
+      const active = activeBundlePrograms(db, this.root, timezone);
       const start = eventCursor(db), tail = Math.min(taskEventTail(db), start + EVENT_BATCH);
       const events = new Map<number, TaskEvent[]>();
       for (const { automation, version } of active) {

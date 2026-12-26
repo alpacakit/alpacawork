@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { closeSync, fstatSync, readFileSync, type BigIntStats } from 'node:fs';
 import { join } from 'node:path';
 import { PROBLEM_CODE, Problem, hasCode, originalTextIndex, platform, textExcerpt } from '@alpacawork/core';
-import { defaultSettings, noticeStateSchema, withNoticeRead, type NoticeRead, readStoredSettings, personalSettings, validSettingWrite,
+import { defaultSettings, noticeStateSchema, withNoticeRead, type NoticeRead, readStoredSettings, personalSettings, readSettingValue, validSettingWrite,
   deleteSnippet, foldSnippet, markSnippets, matchSnippet, setSnippet, snippetListSchema, snippetSearchQuery,
   type PauseChoice, type SettingDefinition, type SettingValues, type Snippet, type SnippetChange,
   type SnippetMark, type SnippetProblem, type SnippetsResponse } from '@alpacawork/contract';
@@ -107,14 +107,20 @@ export function createPersonSettings(root: string, definitions: readonly Setting
   const parse = (value: unknown) => readStoredSettings(definitions, value);
   const view = (stored: SettingValues | undefined): SettingValues => ({ ...defaultSettings(definitions), timezone: serverZone(), ...stored });
   const result = (state: { value: SettingValues; revision: string }) => ({ values: view(state.value), revision: state.revision });
-  /** Saves choices together; `expectedRevision` null changes them whatever else was saved since they were read. */
-  const save = async (choices: Record<string, unknown>, expectedRevision: string | null) => {
-    for (const [key, value] of Object.entries(choices)) if (!validSettingWrite(definitions, key, value))
+  /** Choices as they are saved, whichever way they came in. */
+  const checked = (choices: Record<string, unknown>): SettingValues => Object.fromEntries(Object.entries(choices).map(([key, raw]) => {
+    const value = readSettingValue(definitions, key, raw);
+    if (!validSettingWrite(definitions, key, value))
       throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid setting or value', undefined, { reason: { kind: 'invalid_setting_or_value' } });
+    return [key, value];
+  }));
+  /** Saves choices together; `expectedRevision` null changes them whatever else was saved since they were read. */
+  const save = async (input: Record<string, unknown>, expectedRevision: string | null) => {
+    const choices = checked(input);
     const state = await transaction(root, 'personal-settings.json', parse, (current, put) => {
       if (expectedRevision !== null && (current?.revision ?? UNSAVED_SETTINGS) !== expectedRevision)
         throw new Problem(PROBLEM_CODE.conflict, 'Settings changed in another view', undefined, { reason: { kind: 'settings_changed_another_view' } });
-      const next: SettingValues = { ...current?.value, ...choices as SettingValues };
+      const next: SettingValues = { ...current?.value, ...choices };
       // Quiet hours the person ended early start over when the hours themselves move.
       const before = view(current?.value);
       if ('push.quiet' in choices || 'push.quietFrom' in choices || 'push.quietTo' in choices ||
@@ -157,8 +163,10 @@ export function createPersonSettings(root: string, definitions: readonly Setting
         current && 'language' in current.value ? current : put({ ...current?.value, language }));
       return state!.revision;
     },
-    set: (key: string, value: unknown, expectedRevision: string) => save({ [key]: value }, expectedRevision),
     save,
+    /** The values as a save of these choices would leave them. */
+    preview: (choices: Record<string, unknown>) =>
+      ({ ...view(readPerson(root, 'personal-settings.json', parse)?.value), ...checked(choices) }),
     pause: (duration: PauseChoice) => changePause(duration),
     resume: () => changePause(null),
   };

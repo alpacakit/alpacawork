@@ -5,6 +5,7 @@ import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle
 import { BundleEngine } from '@alpacawork/backend/test-dist/automations/bundle-engine.js';
 import { bundleRunsPage, closeRehearsalBundleRuns, enqueueBundleRun, pruneBundleHistory, settleBundleRun, settleFolderWrite } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { BundleRuntime, stopBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
+import { createPersonSettings } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { acceptSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
 import { setTimeout as pause } from 'node:timers/promises';
 import { coordinatorRunFor } from './helpers/coordinator-run.ts';
@@ -116,7 +117,8 @@ export async function run(event, context) {
 }
 ` }];
   const ordered = async <T>(work: () => T | Promise<T>) => work();
-  const runtime = new BundleRuntime(root, 'http://127.0.0.1:1', ordered);
+  const runtime = new BundleRuntime(root, 'http://127.0.0.1:1', ordered,
+    { saveSettings: choices => createPersonSettings(root).save(choices, null) });
   const context = () => ({ caller: () => human, actor: human, bundleRuntime: runtime, opId: randomUUID() });
   const date = () => new Date();
   const syntheticEvent = () => ({ kind: 'signal' as const, ref: randomUUID(), at: date().toISOString(), manual: true,

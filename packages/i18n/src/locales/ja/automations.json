@@ -412,6 +412,7 @@
     "month": "{{date, datetime(month: long; timeZone: UTC)}}",
     "monthly_other": "毎月{{day}}日 {{times}}",
     "partsJoin": "・",
+    "settingZone": "設定のタイムゾーン",
     "weekdays": "平日 {{times}}",
     "weekends": "土日 {{times}}",
     "weekly": "毎週{{days}}曜 {{times}}",

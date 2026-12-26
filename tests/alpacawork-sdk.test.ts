@@ -202,7 +202,7 @@ export function run() { return { summary: 'Delivery reviewed' }; }`;
     });
     assert.equal((await client.settings.set({ timezone: 'Asia/Tokyo' })).timezone, 'Asia/Tokyo');
     assert.equal((await client.settings.get()).timezone, 'Asia/Tokyo');
-    await assert.rejects(client.settings.set({ timezone: 'Nowhere/Invalid' }),
+    await assert.rejects(client.settings.set({ timezone: '+09:00' }),
       (error: unknown) => error instanceof AlpacaworkError && error.code === 'invalid');
     // Program credential calling routes outside automation/operate is refused with forbidden.
     await withEnv({ ALPACAWORK_PROGRAM_TOKEN: 'a'.repeat(64), ALPACAWORK_PROGRAM_RESTORE_ID: 'initial' }, async () => {

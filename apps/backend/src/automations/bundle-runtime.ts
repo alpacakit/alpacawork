@@ -161,7 +161,7 @@ export class BundleRuntime {
   private closing: Promise<void> | undefined;
 
   constructor(readonly root: string, readonly server: string, private readonly orderedWrite: OrderedWrite,
-    private readonly operations: Omit<OperatorDependencies, 'clock'> = {}) {}
+    private readonly operations: Omit<OperatorDependencies, 'clock'>) {}
 
   private conditionMs(): number {
     return this.operations?.timing?.conditionMs ?? BUNDLE_CONDITION_MS;

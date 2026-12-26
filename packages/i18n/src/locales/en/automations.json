@@ -439,6 +439,7 @@
     "monthly_one": "Monthly on day {{day}}, {{times}}",
     "monthly_other": "Monthly on days {{day}}, {{times}}",
     "partsJoin": ", ",
+    "settingZone": "time zone in Settings",
     "weekdays": "Weekdays {{times}}",
     "weekends": "Weekends {{times}}",
     "weekly": "Every {{days}} {{times}}",

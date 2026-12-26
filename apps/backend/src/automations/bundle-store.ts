@@ -18,7 +18,6 @@ import {
   checkBuiltinAi, frozenBundleAi, resolveCoordinatorBundleAiStack, resolveDefaultBundleAi,
 } from './bundle-ai-selection.js';
 import { analyzeAutomationBundle, type RecordedAiUses } from './bundle-source.js';
-import { checkAutomationTimezone } from './schedule.js';
 import { bundleScheduleTimes } from './bundle-events.js';
 import { bundleEventReader, startingBundlePosition } from './bundle-readers.js';
 import { requestBundleStop, settleBundleSignalReceipts } from './bundle-runs.js';
@@ -28,6 +27,7 @@ import {
 } from '../control/change-history-record.js';
 import { resolveScopedSettings } from '../control/scoped-settings.js';
 import { savedTimeZone } from '../receiver/person-state.js';
+import { canonicalTimeZone } from '@alpacawork/contract';
 export { bundleProject } from './bundle-run-scope.js';
 
 export type BundleReviewer = TaskActor | { kind: 'system' };
@@ -74,10 +74,13 @@ const orderedBundle = (files: AutomationBundle) => [...files].sort((a, b) => a.p
 export const automationBundleDigest = (files: AutomationBundle, version = AUTOMATION_SDK_CONTRACT_VERSION) =>
   createHash('sha256').update(JSON.stringify([version, orderedBundle(files)])).digest('hex');
 
-/** A config as it runs now: in the time zone it names, or else in the workspace's. A saved version keeps only what its code names. */
+/**
+ * A config as it runs now: in the time zone it names, or else in the workspace's. A saved version keeps only what its code
+ * names. A caller with many configs reads the workspace's zone once and passes it.
+ */
 export type RunnableConfig = AutomationConfig & { timezone: string };
-export const runnableConfig = <C extends { timezone?: string }>(root: string, config: C): C & { timezone: string } =>
-  ({ ...config, timezone: config.timezone ?? savedTimeZone(root) });
+export const runnableConfig = <C extends { timezone?: string }>(root: string, config: C, workspaceTimezone?: string): C & { timezone: string } =>
+  ({ ...config, timezone: config.timezone ?? workspaceTimezone ?? savedTimeZone(root) });
 
 export function prepareAutomationVersion(root: string, input: AutomationBundle, now = new Date(), checkAvailability = true) {
   const files = orderedBundle(input);
@@ -96,8 +99,9 @@ export function prepareAutomationVersion(root: string, input: AutomationBundle, 
     const value = decoded.data;
     if (automationIncludesAutomated(value.on, 'comment')) for (const { path, line } of comments)
       issues.push({ path, code: 'invalid_value', message: AUTOMATION_COMMENT_LOOP, params: { line } });
-    if (value.timezone !== undefined) try { checkAutomationTimezone(value.timezone); }
-    catch (error) { issue(['timezone'], (error as Error).message); }
+    const timezone = value.timezone === undefined ? undefined : canonicalTimeZone(value.timezone);
+    if (timezone === null) issue(['timezone'], 'Use an IANA time zone');
+    else if (timezone) value.timezone = timezone;
     if (automationOnEvent(value.on).candidates === 'next' && !issues.length) {
       try {
         if (!bundleScheduleTimes(runnableConfig(root, value), now).length)
@@ -165,14 +169,14 @@ export function readBuiltinAutomation(db: DatabaseSync, project: string | null, 
   return row ? { ...decodeAutomation(row), renamed: row.renamed === 1, shipped: row.shipped_digest as string | null } : null;
 }
 
-export function activeBundlePrograms(db: DatabaseSync, timezone: string) {
+export function activeBundlePrograms(db: DatabaseSync, root: string, timezone: string) {
   return db.prepare(`SELECT a.*,p.external_id AS project,v.config,b.contract_version ${automationFrom}
     JOIN automation_versions v ON v.automation_id=a.id AND v.digest=a.live_digest
     JOIN automation_bundles b ON b.digest=v.digest
     WHERE a.enabled=1 AND a.deleted=0 ORDER BY a.number`).all().map(row => ({
     automation: decodeAutomation(row),
     version: { digest: String(row.live_digest), contractVersion: Number(row.contract_version),
-      config: { timezone, ...JSON.parse(String(row.config)) as AutomationConfig } as RunnableConfig },
+      config: runnableConfig(root, JSON.parse(String(row.config)) as AutomationConfig, timezone) },
   }));
 }
 
@@ -477,7 +481,7 @@ export function listedBundleVersions(db: DatabaseSync, root: string, uuids: stri
       ON v.automation_id=a.id AND v.digest IN (a.latest_digest,a.live_digest)`).all(uuids);
   for (const row of rows) {
     const uuid = String(row.id);
-    const config: RunnableConfig = { timezone, ...JSON.parse(String(row.config)) as AutomationConfig };
+    const config = runnableConfig(root, JSON.parse(String(row.config)) as AutomationConfig, timezone);
     const destinations = [...(config.uses?.destinations ?? [])];
     const byDigest = versions.get(uuid) ?? new Map();
     byDigest.set(String(row.digest), {

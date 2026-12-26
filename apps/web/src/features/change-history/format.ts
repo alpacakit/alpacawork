@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { IconName } from "@/components/ui/icon";
 import { formatCalendarDate, formatClock } from "@/domain/time";
 import { factsSchema } from "@/features/automations/shape";
-import { limitItems, screenZone, whenNotes, whenText } from "@/features/automations/words";
+import { limitItems, whenNotes, whenText } from "@/features/automations/words";
 import { buildFilesPatch, type FilesPatchSummary } from "@/features/reader/diff/text-diff";
 import { followsFiles, gitForm, type HistoryLine } from "./grouping";
 import { localDayKey } from "./place";
@@ -203,7 +203,7 @@ function automationValue(label: "trigger" | "limits" | "ai" | "coordinator", raw
   if (label === "trigger") {
     const trigger = triggerSchema.safeParse(value);
     return trigger.success
-      ? [whenText(t, trigger.data.when, trigger.data.timezone ?? screenZone()), ...whenNotes(t, trigger.data.when)].join("\n") : raw;
+      ? [whenText(t, trigger.data.when, trigger.data.timezone), ...whenNotes(t, trigger.data.when)].join("\n") : raw;
   }
   if (label === "limits") {
     const limits = factsSchema.shape.limits.extend({ timezone: z.string().nullable() }).safeParse(value);

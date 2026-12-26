@@ -22,8 +22,8 @@ const controls = {
   timeZone: ({ id, value, disabled, onChange, label }: ControlProps) =>
     <NativeSelect id={id} variant="field" className={`w-64 ${listField}`} aria-label={label}
       value={String(value)} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
-      {/* A saved name this browser does not list (UTC, an alias) still shows as itself. */}
-      {[...new Set([...Intl.supportedValuesOf('timeZone'), String(value)])].sort().map(zone =>
+      {/* Browsers leave UTC out of the list, and may not list a saved name. */}
+      {[...new Set([...Intl.supportedValuesOf('timeZone'), 'UTC', String(value)])].sort().map(zone =>
         <option key={zone} value={zone}>{zone}</option>)}
     </NativeSelect>,
 };

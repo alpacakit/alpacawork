@@ -12,7 +12,7 @@ import { automationSdkRunKindSchema, RUN_STATE_REASONS, runResultStateSchema } f
 import { QUESTION_KINDS } from './task-schema.js';
 import { digestSchema, projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
-import { validTimeZone } from './personal-settings.js';
+import { canonicalTimeZone } from './personal-settings.js';
 import { JSON_INPUT_DEPTH, JSON_VALUE_DEPTH, jsonInput, jsonRecord, jsonValue } from './json-value.js';
 
 export const AUTOMATION_MAX_BYTES = 65_536;
@@ -900,7 +900,7 @@ const sdkRunGetInput = z.strictObject({
 }).describe('Input for runs.get.');
 
 const sdkSettings = {
-  timezone: z.string().refine(validTimeZone, 'Expected an IANA timezone')
+  timezone: z.string().refine(value => canonicalTimeZone(value) !== null, 'Expected an IANA timezone')
     .describe('Workspace timezone as an IANA name (for example, Asia/Tokyo): the timezone of the server computer until one is chosen.'),
   language: z.enum(uiLocales).describe('Language of the alpacawork screens.'),
 };
@@ -1020,7 +1020,7 @@ export const automationOperations = {
       preview: z.boolean().describe('True when simulated during preview; false when the settings were saved.'),
     }).describe('Workspace settings after the change, returned by settings.set.'),
     phase: 'run', write: true, grant: 'self', record: recordInput,
-    description: 'Change the workspace timezone, the screen language, or both. A new timezone applies to every automation without config.timezone, the daily AI limit, and quiet hours; ' +
+    description: 'Change the workspace timezone, the screen language, or both. A new timezone applies to every automation without config.timezone, the workspace and preview daily AI limits, and quiet hours; ' +
       'this run keeps the timezone it started with. Throws "invalid" for an unknown timezone or language.',
   },
   'tasks.get': {

@@ -598,7 +598,7 @@ describe('serve', () => {
     assert.match(html, new RegExp(`name="theme-color" media="\\(prefers-color-scheme: dark\\)" content="${colors.dark}"`));
     // The installed app keeps the manifest's colours, so they follow the saved theme, not one visit's choice.
     const settings = createPersonSettings(root);
-    await settings.set('theme', 'dark', (await settings.get()).revision);
+    await settings.save({ theme: 'dark' }, (await settings.get()).revision);
     const dark = await (await fetch(base + '/manifest.webmanifest')).json() as Record<string, unknown>;
     assert.equal(dark.name, 'alpacawork');
     assert.equal(dark.short_name, 'alpacawork');

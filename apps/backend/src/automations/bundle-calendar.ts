@@ -3,7 +3,7 @@ import type { CommandInput } from '@alpacawork/contract/commands';
 import type { AutomationConfig, automationCalendarSchema } from '@alpacawork/contract/automation-program';
 import type { z } from 'zod';
 import { savedTimeZone } from '../receiver/person-state.js';
-import { automationLocalDay, type RunnableConfig } from './bundle-store.js';
+import { automationLocalDay, runnableConfig } from './bundle-store.js';
 import { bundleScheduleTimes } from './bundle-events.js';
 import { bundleRunScope } from './bundle-run-scope.js';
 
@@ -49,7 +49,7 @@ export function bundleCalendar(db: DatabaseSync, root: string, input: CommandInp
     const timezone = savedTimeZone(root);
     for (const row of schedules) {
       // Include the nearest times across all schedules, even when one recurs every minute.
-      const config: RunnableConfig = { timezone, ...JSON.parse(String(row.config)) as AutomationConfig };
+      const config = runnableConfig(root, JSON.parse(String(row.config)) as AutomationConfig, timezone);
       const until = config.limits.until;
       if (until && automationLocalDay(config.timezone, after) > until) continue;
       for (const at of bundleScheduleTimes(config, after, LIMIT + 1, end)) {
