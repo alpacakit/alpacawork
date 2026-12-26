@@ -36,7 +36,7 @@ export function Workspace({ children }: { children: ReactNode }) {
     if (server) receiveServerFacts(server);
   }, [index?.root, server]);
   // Only what the projection reads, so a periodic reload that finds nothing new does not redraw the workbench.
-  const baseline = useReadStore(useShallow(({ root, status, checkpoint, reads, firstSeen }) => ({ root, status, checkpoint, reads, firstSeen })));
+  const baseline = useReadStore(useShallow(({ root, status, checkpoint, reads }) => ({ root, status, checkpoint, reads })));
   const root = feed.data?.root ?? null;
   const personStatus = usePersonalSettings((state) => state.status);
   const personError = usePersonalSettings((state) => state.loadError);
@@ -59,15 +59,15 @@ export function Workspace({ children }: { children: ReactNode }) {
     if (!rows || !placements || !runs) return null;
     return previousPeople.current = indexPeople({ tasks: rows, placements, runs }, previousPeople.current ?? undefined);
   }, [rows, placements, runs]);
-  const news = useRef<Pick<WorkspaceData, 'events' | 'readIds'> | null>(null);
+  const news = useRef<Pick<WorkspaceData, 'readIds'> | null>(null);
   const staleIds = index?.staleIds, indexRoot = index?.root, serverRows = server?.tasks;
-  const { checkpoint, reads, firstSeen } = baseline;
+  const { checkpoint, reads } = baseline;
   const mapped = useMemo(() => {
     if (!rows || !staleIds || !checkpoint || baseline.root !== indexRoot || personStatus !== "ready") return null;
-    const mapped = mapWorkspace({ tasks: rows, staleIds }, { checkpoint, reads, firstSeen }, serverRows && { tasks: serverRows }, news.current ?? undefined);
-    if (serverRows || !news.current) news.current = { events: mapped.events, readIds: mapped.readIds };
+    const mapped = mapWorkspace({ tasks: rows, staleIds }, { checkpoint, reads }, serverRows && { tasks: serverRows }, news.current ?? undefined);
+    if (serverRows || !news.current) news.current = { readIds: mapped.readIds };
     return { ...mapped, ...news.current };
-  }, [rows, staleIds, indexRoot, serverRows, baseline.root, checkpoint, reads, firstSeen, personStatus]);
+  }, [rows, staleIds, indexRoot, serverRows, baseline.root, checkpoint, reads, personStatus]);
   const data = useMemo(() => {
     if (!index || !people || !mapped || !checkpoint) return null;
     return { ...mapped,

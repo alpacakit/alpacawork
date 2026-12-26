@@ -82,6 +82,3 @@ export function readTaskIds(tasks: TaskRowDTO[], checkpoint: NoticeCheckpoint | 
   const unread = new Set(taskEvents(tasks, { ...checkpoint?.tasks, ...reads }).map((event) => event.task.id));
   return new Set(tasks.filter((task) => !unread.has(task.id)).map((task) => task.id));
 }
-
-/** When a task was first seen changed on this device: what marks it new until it is read. */
-export type FirstSeen = { at: number };

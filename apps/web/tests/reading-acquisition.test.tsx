@@ -50,7 +50,7 @@ async function fixture() {
   const options = resources.taskView(index.root, 'T1');
   await client.fetchQuery(options); // The held values and their proofs came through the real resource GETs.
   const query = readQuery(client, options.queryKey)!;
-  const mapped = mapWorkspace(index, { checkpoint: { at: new Date(0).toISOString(), tasks: {} }, reads: {}, firstSeen: new Map() });
+  const mapped = mapWorkspace(index, { checkpoint: { at: new Date(0).toISOString(), tasks: {} }, reads: {} });
   const store = createWorkspaceStore({ ...mapped, people: indexPeople(index), liveTurnStarts: index.liveTurnStarts, finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`, drawing: { root: index.root, restoredAt: null }, info: {
     root: index.root, rev: index.rev, checkpointAt: new Date(0).toISOString(), automationsVersion: index.automationsVersion, scopedSettingsRevisions: index.scopedSettingsRevisions, policyRevisions: index.policyRevisions, writable: index.writable, migrationVerify: index.migrationVerify,
     errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles,
