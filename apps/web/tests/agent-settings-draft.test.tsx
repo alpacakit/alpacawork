@@ -51,6 +51,9 @@ describe('agent form YAML boundary', () => {
     expect(changed(codex, { ...claude, enabled: false })).toEqual(['claude']);
     expect(changed(codex, { ...claude, enabled: true })).toEqual([]);
     expect(changed(codex)).toEqual(['claude']);
+    const off = changeModel(claude, 'opus', { use: false });
+    expect(changed(codex, off)).toEqual(['claude']);
+    expect(changed(codex, changeModel(changeModel(off, 'opus', { use: true }), 'opus', { off: [] }))).toEqual([]);
   });
 
   it('returns a YAML issue for an unresolved alias instead of throwing', () => {

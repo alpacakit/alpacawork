@@ -430,6 +430,10 @@ test("a sibling name already in use is explained before adding, or on refusal if
 
   fireEvent.change(input, { target: { value: "Analysis" } });
   expect(add.disabled).toBe(false);
+  // Saving would drop a name not added yet: it goes to the field instead.
+  fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+  await waitFor(() => expect(document.activeElement).toBe(input));
+  expect(onSet).not.toHaveBeenCalled();
   fireEvent.click(add);
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Add an analysis workflow" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));

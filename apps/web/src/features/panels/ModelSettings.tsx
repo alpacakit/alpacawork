@@ -319,9 +319,11 @@ export function ModelSettings({ project, actions, focus, request }: {
   const pending = intent.status === 'pending';
   const uncertain = intent.status === 'unconfirmed';
   const dirty = drafts.size > 0;
-  // A row being named is a change that Discard takes back too; Save waits for Add, which makes it one it writes.
-  const naming = adding ? workName.trim() : '';
-  const discard = () => {
+  // A row being named is a change too, unless the row it goes under is to be deleted. Save goes to its field, as to any
+  // field to put right, since only Add makes it one that is written.
+  const naming = adding && (adding.parent === null || table.works.some(row => row.key.work === adding.parent && !row.definition.deleted))
+    ? workName.trim() : '';
+  const clearDrafts = () => {
     setDrafts(new Map());
     setRemovals(new Map());
     setBatch(undefined);
@@ -331,13 +333,16 @@ export function ModelSettings({ project, actions, focus, request }: {
     fail(undefined);
     attempt(false);
     setConflict(undefined);
+    if (!uncertain) intent.reset();
+  };
+  const discard = () => {
+    clearDrafts();
     add(null);
     setName('');
-    if (!uncertain) intent.reset();
   };
   useSettingsDraft({ dirty: dirty || !!naming, busy: pending || !!restoring, tabs: MODEL_DRAFT_TABS, discard });
   const updateDrafts = (next: Map<string, Draft>, draftReasons = reasons, nextWork = editor?.nextWork) => {
-    if (!next.size) return discard();
+    if (!next.size) return clearDrafts();
     if (!nextWork) return;
     const numbered = renumberNewWork(identifyNewWork(next), draftReasons, nextWork);
     if (perRow && numbered.drafts.size === 1) {
@@ -455,6 +460,15 @@ export function ModelSettings({ project, actions, focus, request }: {
   });
   const submit = async () => {
     if (!uncertain && overLimit) return;
+    if (adding && naming && !uncertain) {
+      if (adding.parent) visit({ kind: 'row', project: scope, work: adding.parent });
+      afterPaint(() => {
+        const field = top.current?.querySelector<HTMLElement>('[data-add-row] input');
+        field?.scrollIntoView?.({ block: 'center' });
+        field?.focus({ preventScroll: true });
+      });
+      return;
+    }
     attempt(true);
     const first = issues[0];
     if (first && !uncertain) {
@@ -670,7 +684,7 @@ export function ModelSettings({ project, actions, focus, request }: {
     const duplicate = !!table.siblingNamed(parent, workName);
     const invalidName = duplicate || !modelRowNameSchema.safeParse(workName).success;
     return (
-      <form className="row-inset flex min-w-0 flex-wrap items-end gap-2 py-2" onSubmit={(event) => {
+      <form data-add-row className="row-inset flex min-w-0 flex-wrap items-end gap-2 py-2" onSubmit={(event) => {
         event.preventDefault();
         if (invalidName) return;
         const localWork = crypto.randomUUID();
@@ -1032,7 +1046,7 @@ export function ModelSettings({ project, actions, focus, request }: {
               <Button variant="outline" disabled={!(dirty || naming) || pending || uncertain || !!restoring} onClick={discard}>
                 {t('settings.discard')}
               </Button>
-              <Button disabled={disabled || pending || !!restoring || (!uncertain && (!dirty || !!naming || overLimit || !!conflict || failure?.kind === 'allocation'))} onClick={submit}>
+              <Button disabled={disabled || pending || !!restoring || (!uncertain && (!(dirty || naming) || overLimit || !!conflict || failure?.kind === 'allocation'))} onClick={submit}>
                 {t(uncertain ? 'settings.server.checkSave' : 'settings.server.save')}
               </Button>
             </SettingsActions>

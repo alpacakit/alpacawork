@@ -218,11 +218,18 @@ function settingInput(agent: AgentDraft) {
     ...(agent.options === undefined ? {} : { options: agent.options }) };
   return { input, unreadable, issues };
 }
+/** A model's choices by what they mean: one in use and with nothing left out is as good as none, in whatever order it was pressed. */
+function modelChoices(models: AgentDraft['models']) {
+  return Object.entries(models ?? {}).flatMap(([model, { use, off, ...initial }]) => {
+    const choices = { ...initial, ...(use === false ? { use } : {}), ...(off?.length ? { off: [...off].sort() } : {}) };
+    return Object.keys(choices).length ? [[model, choices]] : [];
+  }).sort(([a], [b]) => String(a).localeCompare(String(b)));
+}
 /** What a save would write for one agent, or what was typed while that does not read. */
 function writtenSetting(agent: AgentDraft): unknown {
   const { input, issues } = settingInput(agent), adapter = draftAdapter(agent);
   const read = !issues.length && adapter ? agentSettingSchemaFor(agent.name).safeParse(input) : undefined;
-  return read?.success ? agentSettingOverrides(adapter!, read.data) : [input, agent.params.map(row => [row.key, row.values])];
+  return read?.success ? { ...agentSettingOverrides(adapter!, read.data), models: modelChoices(agent.models) } : [input, agent.params.map(row => [row.key, row.values])];
 }
 /** The agents a draft adds, changes or removes, by name: those a save would write differently, so an edit undone by hand counts for nothing. */
 export function changedAgents(before: DraftResult<AgentsDraft>, now: DraftResult<AgentsDraft>): string[] {
