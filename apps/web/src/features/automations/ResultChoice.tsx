@@ -7,6 +7,7 @@ import { MenuTick, menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useWriteDisabled } from "@/data/queries";
 import { moveMenuFocus } from "@/components/ui/menu-move";
+import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { useResultChoice } from "./data";
 import type { Automation } from "./shape";
@@ -37,7 +38,7 @@ export function ResultChoice({ automation }: { automation: Pick<Automation, "id"
       pad="menu" className="w-80 max-w-[calc(100vw-16px)]">
       {choices.map(({ value, name, hint }) => <button key={value} type="button" role="menuitemradio" aria-checked={value === choice}
         data-automation-result-pick={value} className={cn(menuRow(value === choice), "items-start text-sm narrow:py-2")}
-        onClick={() => { setOpen(false); if (value !== choice) save.mutate(value); }}>
+        onClick={() => { setOpen(false); if (value !== choice) save.mutate(value, { onSuccess: () => notify.success(t("results.choice.saved", { choice: name })) }); }}>
         <MenuTick checked={value === choice} className="mt-0.5" />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span>{name}</span>

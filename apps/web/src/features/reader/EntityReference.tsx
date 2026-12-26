@@ -128,7 +128,7 @@ function ListedAutomationReference({ automation, label }: { automation: ListedAu
   const { anchor, trigger, card } = useReferenceCardOn<HTMLElement>(from => () => open(from), surface => {
     const { when, timezone } = automation.live ?? automation.latest;
     return <ReferenceCard {...surface} name={id}
-      header={<><Icon name="play" className="size-3.5 flex-none" /><span>{id}</span><AutomationMark automation={automation} /></>}
+      header={<><Icon name="automation" className="size-3.5 flex-none" /><span>{id}</span><AutomationMark automation={automation} /></>}
       action={<ReferenceOpenButton kind="automation" open={() => { surface.close(); open(surface.anchor.current); }} />}>
       <Summary title={name} detail={whenText(t, when, timezone)} />
     </ReferenceCard>;

@@ -13,11 +13,11 @@ import { describeDiff } from "./diff-source";
  * A fenced patch keeps its own wrap and original-copy controls, with scrolling limited to its code. `bare`: what stands
  * over it names its one file, so it is the wrapped lines alone.
  */
-export function DiffBlock({ text, signs = "patch", bare = false, className, codeClassName }: {
-  text: string; signs?: DiffSigns; bare?: boolean; className?: string; codeClassName?: string;
+export function DiffBlock({ text, signs = "patch", bare = false, wrap = bare, className, codeClassName }: {
+  text: string; signs?: DiffSigns; bare?: boolean; wrap?: boolean; className?: string; codeClassName?: string;
 }) {
   const diff = useMemo(() => describeDiff(text), [text]);
-  const [wrapped, setWrapped] = useState(bare);
+  const [wrapped, setWrapped] = useState(wrap);
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   // One highlight request for the patch, once its frame is visible in the window that owns it.
   const colours = useDiffColours(diff.kind === "structured" ? diff : null, frame);

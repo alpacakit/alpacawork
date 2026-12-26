@@ -152,7 +152,7 @@ export function useTabPresentation(
       case "automations":
       case "app-automations":
         name = t("inbox.view.automations");
-        icon = "play";
+        icon = "automation";
         break;
       case "changes":
       case "app-changes":
@@ -169,7 +169,7 @@ export function useTabPresentation(
         break;
       case "automation-preview":
         name = automationNames.get(shown.id) ?? shown.id;
-        icon = "play";
+        icon = "automation";
         break;
       case "analysis":
         name = t("inbox.view.analysis");
@@ -226,7 +226,7 @@ export function useTabPresentation(
       }
       case "automation":
         name = automationNames.get(shown.automationId) ?? shown.automationId;
-        icon = "play";
+        icon = "automation";
         break;
       case "stats":
         name = t("inbox.page.stats");

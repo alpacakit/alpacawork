@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { i18n, startI18n } from "@alpacawork/i18n";
 import { fitColumns } from "@/features/inbox/column-fit";
 import { checkFigure, childFigure, runFigure, shortWorkTime, unreadFigure, waitFigure } from "@/features/inbox/card-figure";
 
@@ -22,10 +23,13 @@ test("the strip says what needs the reader, and only without any how far a card 
   expect(unreadFigure(0, false, true)).toMatchObject({ tone: "unread", says: [{ of: "unreadBefore" }] });
 });
 
-test("a work time is short enough for the strip", () => {
-  const minute = 60_000;
-  expect([0, 59 * minute, 60 * minute, 119 * minute, 11.9 * 60 * minute].map((ms) => shortWorkTime(ms, "en"))).toEqual(["1m", "59m", "1h", "1.9h", "11h"]);
-  expect(["zh-CN", "pt-BR"].map((locale) => shortWorkTime(1234 * 60 * minute, locale))).toEqual(["1234h", "1234h"]);
+test("a work time is short enough for the strip, in the language's own units", async () => {
+  startI18n();
+  const minute = 60_000, said = (language: string, ms: number) => shortWorkTime(ms, language, i18n.getFixedT(language, "tree"));
+  for (const language of ["en", "ja", "pt-BR"]) await i18n.changeLanguage(language);
+  expect([0, 59 * minute, 60 * minute, 119 * minute, 11.9 * 60 * minute].map((ms) => said("en", ms))).toEqual(["1m", "59m", "1h", "1.9h", "11h"]);
+  expect([37 * minute, 119 * minute].map((ms) => said("ja", ms))).toEqual(["37分", "1.9時間"]);
+  expect(said("pt-BR", 119 * minute)).toBe("1,9h");
 });
 
 test("as the window narrows a pinned Overview goes back to its strip first, then the desk to one column", () => {

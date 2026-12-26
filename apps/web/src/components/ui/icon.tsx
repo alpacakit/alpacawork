@@ -142,6 +142,8 @@ const paths = {
       <circle cx="8" cy="17" r="2" />
     </>
   ),
+  /* An automation: it starts by itself. Not the video's play, which reads as a button that runs it. */
+  automation: <path d="M13 3 5 13.5h6L10 21l9-11h-6.5z" />,
   /* The image viewer's video row. Play and pause are filled, as `run` is, so whether it plays reads from the shape. */
   play: <path d="M8 5.5v13l10-6.5z" fill="currentColor" />,
   pause: <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" />,

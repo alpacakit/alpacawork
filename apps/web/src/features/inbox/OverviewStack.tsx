@@ -73,6 +73,7 @@ export function CardChooser({ cards, shown, onShow }: {
           <MenuTick checked={on} />{card.label}
         </button>;
       })}
+      <p data-overview-order-hint className="mx-0 mt-1 mb-0 border-t border-line px-2 pt-2 pb-1 text-xs text-muted narrow:hidden">{t("inbox.widgets.orderHint")}</p>
     </Popup>}
   </>;
 }

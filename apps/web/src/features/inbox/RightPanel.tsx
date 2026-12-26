@@ -12,7 +12,6 @@ import { TaskId } from "@/components/ui/task-id";
 import { TaskIcon } from "@/components/ui/state-label";
 import { taskLook, useTaskLook, type LookTask, type Tone } from "@/components/ui/tone";
 import { useOutOfReach } from "@/data/reach";
-import { useTaskIndexFor } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
 import { startOrderOf, waitersOf } from "@/domain/start-order";
 import { WORK_FOLDER, baseName, folderOf, isMedia, type FileShelves, type TaskFile } from "@/domain/task-files";
@@ -163,7 +162,7 @@ const signatureOf = (items: readonly Item[], version: (item: Item) => string) =>
 const signedKey = (line: string) => line.slice(0, line.lastIndexOf("@"));
 
 const CARD_ICON: Record<TaskCardKey, IconName> = {
-  artifacts: "folder", checklist: "checks", automations: "play", family: "family", context: "file", changes: "changeHistory", stats: "activity", dependencies: "swap", policy: "compass",
+  artifacts: "folder", checklist: "checks", automations: "automation", family: "family", context: "file", changes: "changeHistory", stats: "activity", dependencies: "swap", policy: "compass",
 };
 
 function widget(key: InboxSectionKey, items: Item[], extra: Partial<Widget> = {}, limit = AT_REST): Widget {
@@ -807,6 +806,7 @@ const FamilyWidgetCard = memo(function FamilyWidgetCard({
 });
 
 const ContextWidgetCard = memo(function ContextWidgetCard({ task, detail, card, label, phone }: { task: Task; detail: TaskDetail | undefined; card: Widget; label: string; phone?: boolean }) {
+  const { t } = useTranslation("ui");
   if (phone) {
     return (
       <button
@@ -816,13 +816,13 @@ const ContextWidgetCard = memo(function ContextWidgetCard({ task, detail, card, 
         onClick={() => openInboxPage(task.id, "context")}
         className="flex w-full cursor-pointer items-center text-left"
       >
-        <LinkLine icon={card.icon} label={label} />
+        <LinkLine icon={card.icon} label={label} note={t("inbox.widgets.contextOf")} />
       </button>
     );
   }
   const about = [detail?.values.values.goal, detail?.values.context].find((text): text is string => typeof text === "string" && !!text.trim());
   return (
-    <DeskCard taskId={task.id} card={card} label={label} gear={<ContextSettings task={task} />}>
+    <DeskCard taskId={task.id} card={card} label={label} count={t("inbox.widgets.contextOf")} gear={<ContextSettings task={task} />}>
       {about && <p dir="auto" data-card-words className="mt-0 line-clamp-2 wrap-anywhere text-sm text-muted">{glanceOf(about)}</p>}
     </DeskCard>
   );
@@ -856,11 +856,14 @@ function AppWideCard({ taskId, card, label, phone, action, gear, children }: { t
 }
 
 /** A line that only leads elsewhere: its name and the arrow. */
-function LinkLine({ icon, label }: { icon: IconName; label: string }) {
+function LinkLine({ icon, label, note }: { icon: IconName; label: string; note?: string }) {
   return (
     <>
       <Icon name={icon} data-widget-caption-icon />
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{label}</span>
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        <span className="min-w-0 truncate text-sm font-semibold text-ink">{label}</span>
+        {note && <span data-widget-caption-count className="min-w-0 truncate">{note}</span>}
+      </span>
       <Icon name="right" className="-me-0.5 size-3 flex-none text-soft" />
     </>
   );
@@ -1857,9 +1860,7 @@ export const StatsCard = memo(function StatsCard({
 }) {
   const { t: tu } = useTranslation("ui");
   const { t } = useTurnWords();
-  const { query, hasChildren: marksHasChildren } = useTaskRunStats(taskId, "self");
-  const index = useTaskIndexFor(taskId);
-  const hasChildren = marksHasChildren ?? ((index.childCounts?.[taskId]?.below ?? 0) > 0 || childrenOf(taskId, index).length > 0);
+  const { query } = useTaskRunStats(taskId, "self");
   if (query.isPending) return <RegionSkeleton shape="rows" />;
   // Figures that could not be read are unknown, not none.
   const stats = query.data?.stats;
@@ -1869,11 +1870,11 @@ export const StatsCard = memo(function StatsCard({
   const tokens = stats && (stats.tokens !== null ? tokenText(totalTokenCounters(stats.tokens)) : stats.runs > 0 ? null : tokenText(0));
   const label = tu("inbox.widgets.card.stats");
   const inLine = stats ? <>{worked} · {tokens ?? noRecord}</> : noRecord;
+  const live = stats?.runningSince.length ?? 0;
+  const runs = stats && (live > 0
+    ? t("turns.stats.runsTimesLive", { count: stats.runs, live })
+    : t("turns.stats.runsTimes", { count: stats.runs }));
   if (phone) {
-    const live = stats?.runningSince.length ?? 0;
-    const runs = stats && (live > 0
-      ? t("turns.stats.runsTimesLive", { count: stats.runs, live })
-      : t("turns.stats.runsTimes", { count: stats.runs }));
     return (
       <button
         type="button"
@@ -1885,7 +1886,7 @@ export const StatsCard = memo(function StatsCard({
         <Caption icon="activity" label={label} count={inLine} end={<Icon name="right" className="-me-0.5 size-3 flex-none text-soft" />} />
         {runs && (
           <span data-widget-meta className="pt-1 tabular-nums">
-            {hasChildren ? t("turns.stats.runsWithScope", { runs, scope: t("turns.stats.self") }) : runs}
+            {t("turns.stats.runsWithScope", { runs, scope: t("turns.stats.self") })}
           </span>
         )}
       </button>
@@ -1898,13 +1899,14 @@ export const StatsCard = memo(function StatsCard({
     </div>
   );
   return (
-    <DeskCard taskId={taskId} card={STATS} label={label} count={hasChildren ? t("turns.stats.self") : undefined}
+    <DeskCard taskId={taskId} card={STATS} label={label} count={t("turns.stats.self")}
       brief={<span data-widget-caption-count className="min-w-0 truncate tabular-nums">{inLine}</span>}>
       <div data-card-words>
         <dl className="m-0 flex flex-wrap items-baseline gap-x-4">
           {figure(t("turns.columns.time"), worked)}
           {figure(t("turns.columns.tokens"), tokens)}
         </dl>
+        {runs && <p data-widget-meta className="m-0 tabular-nums">{runs}</p>}
         {stats && <ModelShares models={stats.models} />}
       </div>
     </DeskCard>

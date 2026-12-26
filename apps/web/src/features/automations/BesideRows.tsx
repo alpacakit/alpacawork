@@ -32,7 +32,7 @@ export function AutomationLine({ automation, switched, active, onOpen }: {
   const attention = automationAttention(automation), failure = isFailing(automation) && attention ? attention.display : null;
   return <li data-automation-row={automation.id} className="flex items-center">
     <ScanRow className="flex-1" active={active} onOpen={onOpen} title={automation.name} hint={automation.name}
-      mark={failure ? <Icon name={failure.icon} className="size-4 text-error" /> : <Icon name="play" className="size-4 text-soft" />}
+      mark={failure ? <Icon name={failure.icon} className="size-4 text-error" /> : <Icon name="automation" className="size-4 text-soft" />}
       second={<Said failure={failure && t(failure.label)}>
         {automation.enabled && next && `${t("list.nextAt", { time: nextText(t, next, new Date(now), i18n.language) })}${t("join")}`}{describeAutomation(t, automation).label}
       </Said>}

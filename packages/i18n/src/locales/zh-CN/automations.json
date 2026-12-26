@@ -14,7 +14,9 @@
     "hookDetails": "接收 URL 和调用方法",
     "madeTasks_other": "创建的任务（{{count}} 个）",
     "ai": "AI",
-    "stats": "累计运行"
+    "stats": "累计运行",
+    "readOn": "继续阅读",
+    "specsNote": "程序接收的值和返回的值。"
   },
   "actions": {
     "disable": "关闭"
@@ -55,7 +57,7 @@
     "checkAi": "请检查 AI 设置，或改用其他 AI。",
     "checkDelivery": "再次尝试前，请先确认发送目标是否已收到。",
     "checkDestination": "请检查发送目标的设置及连接状态后重试。",
-    "checkProgram": "请在历史中查看失败经过，必要时让协调员修正。",
+    "checkProgram": "请查看失败的内容，必要时让协调员修正。",
     "checkTimeout": "请让协调员缩短处理内容或提高时间上限。",
     "coordinator": "协调员",
     "coordinatorNote": "读取协调员的备忘和历史记录，并以协调员身份创建和委托任务（从已启用的智能体中选择）。",
@@ -71,7 +73,9 @@
     "switchVersion": "切换到新版本",
     "tried": "试运行结果",
     "turnOn": "开启",
-    "updateProgram": "请让协调员更新，然后开启新版本。"
+    "updateProgram": "请让协调员更新，然后开启新版本。",
+    "checkVersion": "确认后切换",
+    "writeReason": "填写理由"
   },
   "cancel": "取消",
   "calendar": {
@@ -106,7 +110,8 @@
     "switch": "切换",
     "switchTitle": "要切换到第 {{number}} 版吗？",
     "switchTo": "切换到此版本",
-    "next": "开启后运行"
+    "next": "开启后运行",
+    "versionStatus": "{{version}}（{{status}}）"
   },
   "colon": "：",
   "delete": "删除",
@@ -206,7 +211,6 @@
       "timezone": "时区",
       "until": "有效期"
     },
-    "noWaitForPrevious": "不等待，直接继续",
     "perDay_other": "每天最多 {{count}} 次",
     "tasksPerRun_other": "每次最多 {{count}} 个",
     "tasksPerRunZero": "不创建（0 个）",
@@ -298,7 +302,7 @@
     "trialTip": "试运行自动化 {{id}}“{{name}}”时创建"
   },
   "pane": {
-    "about": "概览",
+    "about": "内容",
     "code": "代码",
     "log": "运行历史",
     "changes": "变更历史"
@@ -315,7 +319,7 @@
     "detailFailed": "无法加载此次运行的详情",
     "didFor": "执行内容",
     "didNothing": "无",
-    "empty": "暂无运行记录",
+    "empty": "尚未运行",
     "error": "错误",
     "failed": "无法加载自动化的运行历史",
     "folded_other": "（{{count}} 次）",
@@ -394,7 +398,8 @@
     "dayRunning_other": "运行中 {{count}}",
     "dayStopped_other": "已停止 {{count}}",
     "filterCount_other": "{{label}} {{count}}",
-    "details": "运行详情"
+    "details": "运行详情",
+    "oldGone": "旧记录会陆续删除，累计运行仍包含已删除的记录。"
   },
   "schedule": {
     "betweenHours_other": "{{from}}–{{to}}（每 {{count}} 小时）",
@@ -527,7 +532,6 @@
     "intent": "计划执行的操作",
     "missing": "尚未设置发送目标。",
     "newVersion": "将试运行新版本。切换前，当前版本仍会继续运行。",
-    "noCondition": "无条件（收到该事件即执行）",
     "noEvent": "过去 7 天没有符合条件的事件。",
     "nothing": "没有计划执行的操作",
     "open": "试运行",
@@ -653,13 +657,13 @@
       "report": "最近 7 天发布过报告或任务记录"
     },
     "result": {
-      "ran": "已执行",
+      "ran": "未跳过",
       "failed": "失败",
       "all": "全部",
       "tasks": "创建了任务"
     },
     "resultHint": {
-      "ran": "不含跳过的记录",
+      "ran": "已完成、失败、已停止或运行中",
       "all": "含跳过的记录"
     },
     "count_other": "{{count}} 个自动化",
@@ -671,11 +675,13 @@
     "placeholder": "搜索"
   },
   "stats": {
-    "calls": "调用次数",
+    "calls": "累计运行",
     "duration": "总运行时间",
     "tokens": "总令牌数",
     "underSecond": "不足 1 秒",
-    "none": "尚未运行"
+    "none": "尚未运行",
+    "lastRun": "最近一次运行",
+    "weekFailed": "近 7 天失败"
   },
   "runTab": {
     "inTask": "在 {{task}} 上的运行",
@@ -683,11 +689,11 @@
     "runMissing": "未找到此运行",
     "otherRuns_other": "此自动化在 {{task}} 上的运行（{{count}}）",
     "tune": "调整 {{id}}",
-    "summary": "概览",
+    "summary": "内容",
     "noRun": "此自动化尚未在 {{task}} 上运行。",
-    "stepEvent": "1. 事件",
-    "stepCondition": "2. 条件判定",
-    "stepRun": "3. 执行"
+    "stepEvent": "事件",
+    "stepCondition": "条件判定",
+    "stepRun": "执行"
   },
   "help": {
     "label": "自动化帮助"
@@ -724,7 +730,8 @@
       "listHint": "紧急结果也只显示在“自动化”标签页",
       "history": "不在列表中显示",
       "historyHint": "结果只保留在运行历史中",
-      "always": "无论选哪项，失败和待你验收的任务都会通知"
+      "always": "无论选哪项，失败和待你验收的任务都会通知",
+      "saved": "结果通知方式已改为“{{choice}}”"
     },
     "unread_other": "{{count}} 次未读",
     "unreadMark": "有未读",
@@ -748,7 +755,7 @@
     "empty": "没有与此任务及子任务相关的自动化",
     "back": "自动化列表",
     "latestRuns": "最近运行",
-    "noRuns": "此任务没有运行记录",
+    "noRuns": "尚未在此任务上运行",
     "moreFailed": "另外 {{n}} 项，其中 {{failed}} 项失败"
   },
   "openScreen": "打开自动化页面"

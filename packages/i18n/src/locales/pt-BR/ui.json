@@ -611,7 +611,9 @@
         "changes": "Registro de mudanças nas configurações.\nAo mudar uma política ou outra configuração, fica aqui.",
         "builtinGroup": "Mudanças nas configurações que orientam a IA.\nAs de hoje aparecem aqui.",
         "group": "Mudanças no que este grupo abrange.\nAs de hoje aparecem aqui."
-      }
+      },
+      "orderHint": "Arraste uma seção pelo título para mudar a ordem.",
+      "contextOf": "Objetivo e histórico"
     },
     "side": "Resumo",
     "history": "Histórico",

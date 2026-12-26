@@ -594,7 +594,9 @@
         "changes": "A record of settings changes.\nChange a policy or another setting, and it is kept here.",
         "builtinGroup": "Changes to the settings that steer the AI.\nToday's are listed here.",
         "group": "Changes to what this group covers.\nToday's are listed here."
-      }
+      },
+      "orderHint": "Drag a section by its heading to change the order.",
+      "contextOf": "Goal and background"
     },
     "side": "Overview",
     "history": "History",

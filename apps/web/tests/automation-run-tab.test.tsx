@@ -77,6 +77,14 @@ test("the run tab shows the task's run in three steps", async () => {
   expect(view.container.querySelector('[data-run-other="42"]')?.getAttribute("aria-current")).toBe("true");
 });
 
+test("the run tab leads to the automation it is a run of", () => {
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  seedRun(data);
+  render(<TestWorkspace data={data}><AutomationRunStage taskId="T1" automationId="A1" runNumber={42} /></TestWorkspace>);
+  fireEvent.click(document.querySelector("[data-run-open-automation]")!);
+  expect(useViewStore.getState().view).toBe("automation:A1");
+});
+
 test("a task named in the run's report opens when pressed", async () => {
   pointerCanHover();
   const data = screenData(tree({ tasks: [dto({ id: "T1" }), dto({ id: "T2" })] }));
