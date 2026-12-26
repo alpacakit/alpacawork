@@ -56,6 +56,33 @@ test.describe('pc', () => {
     await expect(stripPin).toHaveAttribute('aria-pressed', 'false');
   });
 
+  test('the panel opened by hover is resized by its border, as the pinned one is, and both keep one width', async ({ page, runtime }) => {
+    await open(page, runtime, '?task=T1142');
+    const column = page.locator('[data-inbox-right]'), panel = column.locator('[data-inbox-right-panel]');
+    const width = async () => Math.round((await panel.boundingBox())!.width);
+    await column.locator('[data-inbox-right-strip]').hover();
+    await expect(column).toHaveAttribute('data-inbox-right', 'peek');
+    await settleMotion(page, panel, true);
+    const before = await width();
+    const edge = (await panel.locator('[data-inbox-col-edge]').boundingBox())!;
+    const x = edge.x + edge.width / 2, y = edge.y + edge.height / 2;
+    await page.mouse.move(x, y, { steps: 8 });
+    await page.mouse.down();
+    await page.mouse.move(x - 60, y, { steps: 6 });
+    // Held longer than a leave takes to close it.
+    await page.waitForTimeout(350);
+    expect(await width()).toBe(before + 60);
+    await page.mouse.up();
+    await page.waitForTimeout(350);
+    await expect(column).toHaveAttribute('data-inbox-right', 'peek');
+    // Letting go does not hold it open: it closes once the pointer leaves.
+    await page.mouse.move(300, y);
+    await expect(column).toHaveAttribute('data-inbox-right', 'closed');
+    await column.locator('[data-inbox-right-strip] [data-inbox-right-pin]').click();
+    await expect(column).toHaveAttribute('data-inbox-right', 'pinned');
+    expect(await width()).toBe(before + 60);
+  });
+
   test('shows the family from a grandchild, picks task after task with the tree staying visible, and Back returns', async ({ page, runtime }) => {
     await pinOverview(page);
     await open(page, runtime, '?task=T1142');

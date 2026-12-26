@@ -176,7 +176,7 @@
       border-inline-end: 1px solid CanvasText;
     }
   }
-  [data-inbox] main#main[data-inbox-desk] :is([data-inbox-left], [data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip], [data-inbox-right-panel]) {
+  [data-inbox] main#main[data-inbox-desk] :is([data-inbox-left], [data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip], [data-inbox-right-surface]) {
     background: var(--surface);
     border-radius: var(--radius-surface);
     outline: 1px solid var(--line);
@@ -187,7 +187,7 @@
     border-end-start-radius: 0;
   }
   @media (forced-colors: active) {
-    [data-inbox] main#main[data-inbox-desk] :is([data-inbox-left], [data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip], [data-inbox-right-panel]) {
+    [data-inbox] main#main[data-inbox-desk] :is([data-inbox-left], [data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip], [data-inbox-right-surface]) {
       outline-color: CanvasText;
     }
     [data-inbox] main#main[data-inbox-desk] [data-inbox-left] { border: 0; }
@@ -237,11 +237,13 @@
      the corners where they meet go square, and the preview's shadow falls only away from the strip. */
   [data-inbox] main#main[data-inbox-desk] [data-inbox-right-panel]:not([data-state="pinned"]) {
     z-index: 0;
+    inset-inline-end: calc(var(--layout-strip-w) - 1px);
+    clip-path: inset(calc(-1 * --spacing(8)) 0 calc(-1 * --spacing(8)) calc(-1 * --spacing(8)));
+  }
+  [data-inbox] main#main[data-inbox-desk] [data-inbox-right-panel]:not([data-state="pinned"]) > [data-inbox-right-surface] {
     border: 0;
     border-start-end-radius: 0;
     border-end-end-radius: 0;
-    inset-inline-end: calc(var(--layout-strip-w) - 1px);
-    clip-path: inset(calc(-1 * --spacing(8)) 0 calc(-1 * --spacing(8)) calc(-1 * --spacing(8)));
   }
 }
 
@@ -261,6 +263,6 @@
   overflow: visible;
 }
 /* The desk slot carries `overflow-hidden`. */
-[data-inbox] main#main[data-inbox-desk] :is([data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip], [data-inbox-right-panel]) {
+[data-inbox] main#main[data-inbox-desk] :is([data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip], [data-inbox-right-surface]) {
   overflow: clip;
 }

@@ -217,9 +217,9 @@ export function useRightPeek(pinned: boolean, opened: string) {
       if (includes(target)) {
         pointerType.current = event.pointerType;
         pressed.current.add(event.pointerId);
-        // A mouse click still activates a button without moving the focus that holds peek open.
+        // A mouse press still works a button or the border without moving the focus that holds peek open.
         if (root.dataset.inboxRight === "peek" && event.pointerType === "mouse" && event.button === 0
-          && target instanceof Element && target.closest(`${PANEL} button`)) {
+          && target instanceof Element && target.closest(`${PANEL} :is(button, [role='separator'])`)) {
           event.preventDefault();
         }
       } else onOutsidePress();
