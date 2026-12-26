@@ -86,6 +86,12 @@ alpacawork automation enable --automation "$AUTOMATION_ID" --expected-hash "$HAS
 
 有効にすると、次の予定時刻は `automation get` の `automation.nextAt`（UTC）で確認でき、予定の時刻に動いた後に報告がタスク一覧の「自動化」タブへ出ます。
 
+自動化を止めるときは無効にします。もう一度動かすときは、上の手順で有効にします。
+
+```sh
+alpacawork automation disable --automation "$AUTOMATION_ID"
+```
+
 ## 定期実行以外のトリガーや送信先を使うとき
 
 定期実行以外の自動化をプレビューするときは、まず `--event` なしで過去 7 日間の候補イベントを確認し、出力の `events[]` の `ref` を `--event` に渡します。
