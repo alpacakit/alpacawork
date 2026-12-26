@@ -219,7 +219,7 @@ test("rows below one of many parts are still told apart when the row beside them
   expect(scrollTop).toBe(10);
 });
 
-test("in a long column the first row below a head held at its top stays, as a row comes in just above it", () => {
+test("the first row below a head held at its top stays, as a row comes in just above it", () => {
   const column = document.body.appendChild(document.createElement("div"));
   column.innerHTML = `<div style="position: sticky">head</div>${"<div>row</div>".repeat(40)}`;
   const head = column.firstElementChild!;

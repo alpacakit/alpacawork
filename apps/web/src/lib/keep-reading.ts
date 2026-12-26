@@ -23,9 +23,6 @@ const REMEMBERED = 8;
 /** How often, in ms, what is read is looked at again while the column is scrolled. */
 const LOOK_AGAIN = 100;
 
-/** With more children than this, a node is taken for rows laid one under another, and is not asked about each. */
-const LONG = 16;
-
 /** Where something is laid out down its column's content, and how tall. */
 type Laid = { node: Element; top: number; height: number };
 /** Something read, and what stood above and below it or what holds it. */
@@ -65,24 +62,6 @@ function laidAt(seeing: Look, column: HTMLElement, node: Element): Laid {
 const worded = (node: Element) => !node.firstElementChild
   || [...node.childNodes].some(each => each.nodeType === Node.TEXT_NODE && each.textContent!.trim());
 
-const outOfFlow = (position: string) => position === "fixed" || position === "absolute" || position === "sticky";
-
-/**
- * Where in a long run of rows to go on from its second: the first to reach below `top`, found by asking a few of them,
- * as this is asked at every scroll. The first two are looked at whatever, since what is held at the top heads its rows.
- */
-function reaching(seeing: Look, rows: HTMLCollection, top: number): number {
-  let low = 2, high = rows.length;
-  while (low < high) {
-    let at = (low + high) >> 1;
-    const middle = at;
-    while (at < high && (!seeing.box(rows[at]!).height || outOfFlow(seeing.style(rows[at]!).position))) at++;
-    if (at < high && seeing.box(rows[at]!).bottom - seeing.shift(rows[at]!) <= top) low = at + 1;
-    else high = middle;
-  }
-  return low;
-}
-
 /**
  * What is read in `node` within `view`, as it comes: what starts in view, looked for inside what reaches over its top;
  * words reaching over it with nothing starting in view inside are read themselves (a long paragraph).
@@ -93,17 +72,10 @@ function readIn(seeing: Look, node: Element, view: { top: number; bottom: number
     const last = found.at(-1);
     if (!last || top >= seeing.box(last).bottom - 0.5) found.push(each);
   };
-  const rows = node.children, long = rows.length > LONG;
-  for (let i = 0; i < rows.length; i++) {
-    if (long && i === 2) i = reaching(seeing, rows, view.top);
-    const child = rows[i];
-    if (!child || found.length >= REMEMBERED) return;
+  for (const child of node.children) {
+    if (found.length >= REMEMBERED) return;
     const { top, bottom, height } = seeing.box(child);
-    if (height && (bottom <= view.top || top >= view.bottom)) {
-      // The rows after one laid below the view are below it too.
-      if (long && !outOfFlow(seeing.style(child).position) && top - seeing.shift(child) >= view.bottom) return;
-      continue;
-    }
+    if (height && (bottom <= view.top || top >= view.bottom)) continue;
     const { position, display } = seeing.style(child);
     if (position === "fixed" || position === "absolute" || (!height && display !== "contents")) continue;
     // Held at the top, it stays whatever moves under it, and what it covers is not read.
