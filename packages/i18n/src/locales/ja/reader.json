@@ -591,7 +591,8 @@
         "olderTurns": "以前のターン",
         "loadOlder": "さらに古いターンを読み込む",
         "earlier": "それ以前の確定項目",
-        "openCheck": "{{id}} の詳細を開く"
+        "openCheck": "{{id}} の詳細を開く",
+        "showInHistory": "履歴でこのターンを見る"
       },
       "taskOnly": "専用",
       "taskOnlyBadge": "このタスク専用",

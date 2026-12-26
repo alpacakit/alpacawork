@@ -14,11 +14,11 @@ function fixture(fetcher: typeof fetch, cached = true, failSave = false) {
   const listeners = new Map<string, (event: any) => void>();
   const stores = new Map<string, Map<string, Response>>([['alpacawork-test', new Map(cached ? [['/', versioned('installed')]] : [])]]);
   const pending: Promise<unknown>[] = [], timers = new Map<number, () => void>(), warnings: unknown[][] = [];
-  let cleared = 0, writes = 0, serial = 0;
+  let cleared = 0, writes = 0, serial = 0, takenOver = false;
   class RelativeRequest extends Request { constructor(input: string, init?: RequestInit) { super(new URL(input, 'http://localhost'), init); } }
   runInNewContext(source, {
     self: { location: new URL('http://localhost/sw.js'), addEventListener(type: string, fn: (event: any) => void) { listeners.set(type, fn); },
-      skipWaiting() { assert.fail('new builds must wait'); }, clients: { claim() { assert.fail('existing clients must not be claimed'); } } },
+      skipWaiting() { takenOver = true; }, clients: { claim() { assert.fail('existing clients must not be claimed'); } } },
     caches: { open: async (name: string) => {
       if (!stores.has(name)) stores.set(name, new Map());
       const entries = stores.get(name)!;
@@ -30,7 +30,7 @@ function fixture(fetcher: typeof fetch, cached = true, failSave = false) {
     setTimeout(fn: () => void, ms: number) { assert.equal(ms, 5000, 'production deadline'); const id = ++serial; timers.set(id, fn); return id; },
     clearTimeout(id: number) { assert(timers.delete(id)); cleared++; },
   });
-  return { stores, warnings,
+  return { stores, warnings, takenOver: () => takenOver,
     async navigate(path = '/?task=T1', mode = 'navigate') {
       let answer: Promise<Response> | undefined;
       listeners.get('fetch')!({ request: { url: 'http://localhost' + path, method: 'GET', mode },
@@ -124,15 +124,16 @@ test('install rejects mixed builds and incomplete writes without touching an old
   for (const failure of ['html', 'icon', 'write']) {
     const f = fixture(async request => versioned('file', new URL((request as Request).url).pathname === (failure === 'html' ? '/' : '/icons/a.png') && failure !== 'write' ? 'next' : 'test'), false, failure === 'write');
     f.stores.set('alpacawork-old', new Map([['/', versioned('older', 'old')]]));
-    await assert.rejects(f.lifecycle('install')); assert(!f.stores.has('alpacawork-test'));
+    await assert.rejects(f.lifecycle('install')); assert(!f.stores.has('alpacawork-test')); assert(!f.takenOver());
     assert.equal(await f.stores.get('alpacawork-old')!.get('/')!.text(), 'older');
   }
 });
 
-test('complete install waits and activation deletes only older build caches', async () => {
+test('a complete install takes over without waiting for open windows, and activation deletes only older build caches', async () => {
   const f = fixture(async () => versioned('installed file'), false);
   f.stores.set('alpacawork-old', new Map()); f.stores.set('share-inbox', new Map());
   await f.lifecycle('install'); assert(f.stores.get('alpacawork-test')!.has('/icons/a.png'));
-  assert(f.stores.has('alpacawork-old'), 'waiting must keep active resources');
+  assert(f.takenOver(), 'a window left open must not hold the offline copy at an old build');
+  assert(f.stores.has('alpacawork-old'));
   await f.lifecycle('activate'); assert(!f.stores.has('alpacawork-old')); assert(f.stores.has('share-inbox'));
 });

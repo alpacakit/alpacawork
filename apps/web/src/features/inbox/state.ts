@@ -58,12 +58,17 @@ type InboxState = {
   historyMove: { taskId: string; target: HistoryTarget; nonce: number; showing: string | null } | null;
   moveHistoryTo: (taskId: string, target: HistoryTarget) => void;
   finishHistoryMove: (nonce: number) => void;
+  /** One press that asked for a task's turn list, on a turn or on the newest with checks. It is gone once the list shows it. */
+  turnsAsked: { taskId: string; turnKey?: string; nonce: number } | null;
+  askTurns: (taskId: string, turnKey?: string) => void;
+  finishTurnsAsked: (nonce: number) => void;
   /** Per task, the History on screen now: one key per time it comes into view. */
   historyShowing: Record<string, string>;
   showHistory: (taskId: string, showing: string) => void;
   hideHistory: (taskId: string, showing: string) => void;
 };
 let historyMoves = 0;
+let turnAsks = 0;
 type HistoryTarget = { kind: 'turn'; turnKey: string } | { kind: 'latest' };
 
 export const useInboxStore = create<InboxState>((set) => ({
@@ -91,6 +96,10 @@ export const useInboxStore = create<InboxState>((set) => ({
     set((state) => ({ historyMove: { taskId, target, nonce: ++historyMoves, showing: state.historyShowing[taskId] ?? null } })),
   finishHistoryMove: (nonce) =>
     set((state) => (state.historyMove?.nonce === nonce ? { historyMove: null } : state)),
+  turnsAsked: null,
+  askTurns: (taskId, turnKey) => set({ turnsAsked: { taskId, turnKey, nonce: ++turnAsks } }),
+  finishTurnsAsked: (nonce) =>
+    set((state) => (state.turnsAsked?.nonce === nonce ? { turnsAsked: null } : state)),
   historyShowing: {},
   showHistory: (taskId, showing) =>
     set((state) => {
@@ -236,6 +245,7 @@ export function openInboxCheck(taskId: string, itemId: string, seq?: number) {
 }
 
 export function openInboxTurns(taskId: string, turnKey?: string) {
+  useInboxStore.getState().askTurns(taskId, turnKey);
   openItem(taskId, itemTab({ kind: "turns", turnKey }));
 }
 
