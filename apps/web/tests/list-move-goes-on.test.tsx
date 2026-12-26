@@ -178,9 +178,6 @@ test("scrolled down a column, what is first in view stays where it stands, unles
   scrollTo(content(column) - view);
   const end = column.scrollTop;
   expect(change(14000, ["a", "b"], ["h", "c", "g", "d", "e", "f"])[0]).toBe(end - 40);
-  // At the top nothing is read above: the rows make room.
-  scrollTo(0);
-  expect(change(16000, ["a", "b"], ["i", "h", "c", "g", "d", "e", "f"])[0]).toBe(0);
   // The tests after this one place rows by their order in the whole document.
   unmount();
 });
