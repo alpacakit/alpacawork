@@ -28,10 +28,9 @@ export function ResultChoice({ automation }: { automation: Pick<Automation, "id"
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
       <Button type="button" variant="quiet" size="note" aria-haspopup="menu" data-automation-result-choice={choice} disabled={writeDisabled || save.isPending}
-        // Its face hangs past its words, so they keep the row's left edge where the choice wraps under the switch.
-        className="-ml-2 flex-none">
-        {t("results.choice.button", { choice: name })}
-        <Icon name="down" aria-hidden className="size-3" />
+        className="min-w-0 pe-1">
+        <span className="truncate">{t("results.choice.button", { choice: name })}</span>
+        <Icon name="down" aria-hidden className="size-3 flex-none" />
       </Button>
     </PopoverTrigger>
     <PopoverContent align="start" collisionPadding={8} role="menu" aria-label={t("results.choice.label")} onKeyDown={moveMenuFocus}

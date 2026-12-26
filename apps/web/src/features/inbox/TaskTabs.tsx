@@ -516,7 +516,7 @@ const backToList = (task: string, kind: AddedTab) => addInboxTab(task, kind, des
 function AutomationTabBar({ task, automation, run }: { task: string; automation: string; run?: number }) {
   const { t } = useTranslation("automations");
   return <PaneBar className="pane-side"><DetailBar back={t("taskTab.back")} onBack={() => backToList(task, "app-automations")}>
-    <GearButton data-automations-open-screen label={t("openScreen")} onClick={() => openAutomationInFace(automation, run === undefined ? "about" : "log", run)} />
+    <GearButton data-automations-open-screen label={t("openInScreen")} onClick={() => openAutomationInFace(automation, run === undefined ? "about" : "log", run)} />
   </DetailBar></PaneBar>;
 }
 

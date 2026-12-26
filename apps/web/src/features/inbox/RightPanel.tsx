@@ -1377,8 +1377,7 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
           {/* Where the figures do not fit after the name (a long word, a narrow column), they stand under it whole. Beside
               a brief the name keeps its own width, so the line stands still while the brief's room opens and closes. */}
           <span className={cn("flex flex-wrap items-center gap-x-2", brief ? "max-w-full flex-none" : "min-w-0")}>
-            {/* A long name goes on under itself: the marks after it leave a narrow card little of the line. */}
-            <span className="line-clamp-2 min-w-0 max-w-full text-sm font-semibold wrap-anywhere text-ink">{label}</span>
+            <span title={label} className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{label}</span>
             {(counted !== undefined || !!ng) && (
               <span className="flex min-w-0 items-center gap-x-2 tabular-nums">
                 {counted !== undefined && <span data-widget-caption-count className="min-w-0 truncate">{counted}</span>}
@@ -1405,7 +1404,7 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
   const press = children ? fold : openTab;
   return (
     <section data-inbox-widget={card.key} data-fold-surface="" aria-label={label} tabIndex={-1} className={cn("flex flex-col", GEAR_GIVES_WAY)}>
-      <div data-widget-caption className="grid flex-none items-center">
+      <div data-widget-caption className="@container grid flex-none items-center">
         {press ? (
           <button type="button" data-widget-heading {...(children ? { "aria-expanded": !folded, "aria-controls": id } : { "data-widget-open": card.key })}
             data-active={active && !children || undefined} onClick={press} className="focus-inset grid cursor-pointer grid-cols-subgrid items-center text-start">
@@ -1416,12 +1415,14 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
           // What is seen of the marks stands evenly, about 12px apart (20px for a finger). An icon's face has room round
           // it, so the gap stands only beside what has none: the framed button and the chevron. A press on it is the heading's.
           <span data-widget-caption-action className="pointer-events-none flex flex-none items-center gap-1.5 pointer-coarse:me-1 pointer-coarse:gap-3 [&_button]:pointer-events-auto">
-            {action}
+            {/* Beside a toggle, a narrow card has no room for the name and every mark. Open, a press on its body opens the
+                tab; folded, the toggle has nothing to narrow. */}
+            {action && <span className={cn("flex", folded && "@max-[18rem]:hidden")}>{action}</span>}
             {(gear || tabMark) && (
               <span className="flex [&_button]:size-6 pointer-coarse:[&_button]:size-8">
                 {gear}
                 {tabMark && (
-                  <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} data-active={active || undefined} className="data-active:bg-tint"
+                  <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} data-active={active || undefined} className={cn("data-active:bg-tint", action && !folded && "@max-[18rem]:hidden")}
                     aria-label={`${label} ${openLabel}`} onClick={openTab} {...inboxTip(openLabel)}>
                     <Icon name="externalLink" className="size-4" />
                   </Button>

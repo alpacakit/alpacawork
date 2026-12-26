@@ -341,17 +341,15 @@ function RunConditionStep({ run, conditionAsks }: { run: RunDetail; conditionAsk
   const rejected = !!run.condition && !run.condition.run;
   return (
     <StepCard step="condition" title={t("runTab.stepCondition")}>
-      <p data-run-condition-result={run.condition ? (run.condition.run ? "pass" : "reject") : "none"}
+      {run.condition && <p data-run-condition-result={run.condition.run ? "pass" : "reject"}
         className="m-0 flex items-start gap-1.5 text-sm">
         <Icon name={rejected ? "close" : "check"} aria-hidden="true" className={cn("mt-0.5 size-3.5 flex-none", rejected ? "text-(--sent-back)" : "text-done")} />
         <span className="min-w-0 [overflow-wrap:anywhere]">
-          {run.condition
-            ? t(run.condition.run ? "try.pass" : "runs.rejected", { reason: run.condition.reason })
-            : null}
+          {t(run.condition.run ? "try.pass" : "runs.rejected", { reason: run.condition.reason })}
         </span>
-      </p>
+      </p>}
       {conditionAsks.length > 0 && (
-        <div className="mt-2 flex flex-col gap-2">
+        <div className="not-first:mt-2 flex flex-col gap-2">
           {conditionAsks.map((operation, index) => <AskCard key={index} operation={operation} />)}
         </div>
       )}

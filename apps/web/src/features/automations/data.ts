@@ -94,13 +94,14 @@ export function useAutomationChangeVersion(id: string) {
   return `${version} ${useMadeTasks(id)}`;
 }
 
-/** The latest runs of one automation, newest first. */
+/** The latest runs of one automation, newest first; `more`: older ones are kept than were read. */
 export function useAutomationRuns(id: string) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
   const made = useMadeTasks(id);
-  return useQuery<Run[]>({ queryKey: ["automation-runs", root, id, version, made], enabled: !!root, staleTime: Infinity,
+  return useQuery<{ runs: Run[]; more: boolean }>({ queryKey: ["automation-runs", root, id, version, made], enabled: !!root, staleTime: Infinity,
     placeholderData: (previous, query) => query?.queryKey[2] === id ? previous : undefined,
-    queryFn: ({ signal }) => readRuns(id, RUNS_SHOWN, signal) });
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/list")}?automation=${encodeURIComponent(id)}&limit=${RUNS_SHOWN}`, automationProgramRunsViewSchema, signal)
+      .then(({ runs, nextCursor }) => ({ runs: runs.map(run => toRunSummary(id, run)), more: nextCursor !== null })) });
 }
 /**
  * The changes of a scope that belongs to one automation: read again when the automation or a task it created moves.
@@ -108,10 +109,6 @@ export function useAutomationRuns(id: string) {
 export function useAutomationChangeSummary(id: string, scope: ChangeHistoryScope) {
   return useChangeHistorySummary(scope, useAutomationChangeVersion(id));
 }
-
-const readRuns = (id: string, limit: number, signal: AbortSignal) =>
-  api.request(`${commandRoute("automation/run/list")}?automation=${encodeURIComponent(id)}&limit=${limit}`, automationProgramRunsViewSchema, signal)
-    .then(answer => answer.runs.map(run => toRunSummary(id, run)));
 
 /** What the server answers for several automations: their runs, newest first, and with `latest` the automations by when they last ran. */
 export type RunsAnswer = { runs: Run[]; ranLast?: string[] };

@@ -399,7 +399,8 @@
     "dayStopped_other": "已停止 {{count}}",
     "filterCount_other": "{{label}} {{count}}",
     "details": "运行详情",
-    "oldGone": "旧记录会陆续删除，累计运行仍包含已删除的记录。"
+    "oldGone": "旧记录会陆续删除，“总运行次数”仍包含已删除的记录。",
+    "latestOnly_other": "仅显示最近 {{count}} 次运行。"
   },
   "schedule": {
     "betweenHours_other": "{{from}}–{{to}}（每 {{count}} 小时）",
@@ -742,7 +743,7 @@
     "body": "在 {{time}} 之前，自动化无法调用 AI。任务的 AI 和不使用 AI 的自动化会继续运行。"
   },
   "changes": {
-    "made": "所做的变更",
+    "made": "所建任务的变更",
     "settings": "设置变更",
     "run": "第 {{number}} 次运行的变更",
     "allRuns": "显示所有运行",
@@ -758,5 +759,6 @@
     "noRuns": "尚未在此任务上运行",
     "moreFailed": "另外 {{n}} 项，其中 {{failed}} 项失败"
   },
-  "openScreen": "打开自动化页面"
+  "openScreen": "打开自动化页面",
+  "openInScreen": "在整页中打开此自动化"
 }

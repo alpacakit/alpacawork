@@ -420,7 +420,9 @@
     "filterCount_one": "{{label}} {{count}}",
     "filterCount_other": "{{label}} {{count}}",
     "details": "Run details",
-    "oldGone": "Old records are removed over time. Runs so far still counts them."
+    "oldGone": "Old records are removed over time. Total runs still counts them.",
+    "latestOnly_one": "Only the latest {{count}} runs are shown.",
+    "latestOnly_other": "Only the latest {{count}} runs are shown."
   },
   "schedule": {
     "betweenHours_one": "Every hour from {{from}} to {{to}}",
@@ -779,7 +781,7 @@
     "body": "Automations cannot call AI until {{time}}. Automations that do not use AI, and AI working on tasks, keep running."
   },
   "changes": {
-    "made": "Changes made",
+    "made": "Changes by its tasks",
     "settings": "Settings changes",
     "run": "Changes from run #{{number}}",
     "allRuns": "Show all runs",
@@ -796,5 +798,6 @@
     "noRuns": "Not run on this task yet",
     "moreFailed": "{{n}} more, {{failed}} failed"
   },
-  "openScreen": "Open the automations screen"
+  "openScreen": "Open the automations screen",
+  "openInScreen": "Open this automation on the full screen"
 }

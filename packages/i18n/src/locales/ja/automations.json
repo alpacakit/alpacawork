@@ -399,7 +399,8 @@
     "dayStopped_other": "停止 {{count}}",
     "filterCount_other": "{{label}} {{count}}",
     "details": "実行の詳細",
-    "oldGone": "古い記録は順に消えます。累計の実行には、消えた分も含みます。"
+    "oldGone": "古い記録は順に消えます。累計の実行には、消えた分も含みます。",
+    "latestOnly_other": "新しい{{count}}件だけを表示しています。"
   },
   "schedule": {
     "betweenHours_other": "{{from}}〜{{to}}（{{count}}時間ごと）",
@@ -742,7 +743,7 @@
     "body": "{{time}} まで、自動化は AI を呼び出せません。タスクの AI と、AI を使わない自動化は動き続けます。"
   },
   "changes": {
-    "made": "行った変更",
+    "made": "作ったタスクの変更",
     "settings": "設定の変更",
     "run": "{{number}}回目の変更",
     "allRuns": "すべての回を表示",
@@ -758,5 +759,6 @@
     "noRuns": "このタスクではまだ実行されていません",
     "moreFailed": "ほか {{n}}件 · うち失敗 {{failed}}件"
   },
-  "openScreen": "自動化の画面を開く"
+  "openScreen": "自動化の画面を開く",
+  "openInScreen": "この自動化を全体の画面で開く"
 }

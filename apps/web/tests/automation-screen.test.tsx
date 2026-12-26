@@ -84,6 +84,21 @@ test("a failed run keeps its explanation in the overview and fetches its content
   expect(reads()).toHaveLength(1);
 });
 
+test("a history cut to the latest runs says so, and speaks of removed records only when none are left to read", async () => {
+  const data = screenData();
+  const one = { ...failing, stats: { calls: 9, durationMs: 0, tokens: 0 } };
+  const runs = { [one.id]: [run(9, { automationId: one.id }), run(8, { automationId: one.id, state: "skipped" })] };
+  const end = () => document.querySelector("[data-automation-runs-end]")?.getAttribute("data-automation-runs-end");
+  seedAutomations(data, listOf([one]), runs, true);
+  opened(one.id);
+  windowOn(data, one.id);
+  fireEvent.click(document.querySelector('[data-automation-pane="log"]')!);
+  fireEvent.click(document.querySelectorAll("[data-automation-runs] [role=group] button, [data-automation-runs] [role=radio]")[2]!);
+  expect(end()).toBe("more");
+  act(() => seedAutomations(data, listOf([one]), runs));
+  await waitFor(() => expect(end()).toBe("gone"));
+});
+
 test("a draft is turned on from its before-on band instead of the header toggle", async () => {
   const data = screenData();
   seedAutomations(data, listOf([draft]));

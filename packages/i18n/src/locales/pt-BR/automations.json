@@ -441,7 +441,10 @@
     "filterCount_one": "{{label}} {{count}}",
     "filterCount_other": "{{label}} {{count}}",
     "details": "Detalhes da execução",
-    "oldGone": "Os registros antigos são removidos com o tempo. O total de execuções continua contando com eles."
+    "oldGone": "Os registros antigos são removidos com o tempo. “Total de execuções” continua contando com eles.",
+    "latestOnly_one": "Só as {{count}} execuções mais recentes são exibidas.",
+    "latestOnly_many": "Só as {{count}} execuções mais recentes são exibidas.",
+    "latestOnly_other": "Só as {{count}} execuções mais recentes são exibidas."
   },
   "schedule": {
     "betweenHours_many": "A cada {{count}} horas das {{from}} às {{to}}",
@@ -816,8 +819,8 @@
     "body": "As automações não podem chamar a IA até {{time}}. As automações que não usam IA e a IA que trabalha nas tarefas continuam funcionando."
   },
   "changes": {
-    "made": "Feitas",
-    "settings": "De configurações",
+    "made": "Das suas tarefas",
+    "settings": "Das suas configurações",
     "run": "Alterações da execução #{{number}}",
     "allRuns": "Ver todas as execuções",
     "emptyMade": "Nenhuma alteração das tarefas criadas por esta automação",
@@ -834,5 +837,6 @@
     "noRuns": "Ainda não foi executada nesta tarefa",
     "moreFailed": "mais {{n}}, {{failed}} com falha"
   },
-  "openScreen": "Abrir a tela de automações"
+  "openScreen": "Abrir a tela de automações",
+  "openInScreen": "Abrir esta automação em tela cheia"
 }

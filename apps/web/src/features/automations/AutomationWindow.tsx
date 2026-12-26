@@ -220,35 +220,37 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
 /**
  * How it stands. `banded`: a band of the first tab says a new version waits. No tag says it again, on any tab: one
  * that came and went with the tabs would move them. `numbered`: no head
- * above says its number. A draft has no switch: it is turned on from its band.
+ * above says its number. A draft has no switch: it is turned on from its band. One line at every width and in every
+ * language, so the tabs under it stand still from one automation to the next: the trial gives up its word first, then
+ * the choice of results is cut.
  */
 function AutomationMetaTags({ automation, numbered, draft, banded, onRead, onTry }: {
   automation: Automation; numbered: boolean; draft: boolean; banded: boolean; onRead: () => void; onTry: () => void;
 }) {
   const { t } = useTranslation("automations");
   const showAwaiting = !draft && !banded && automation.awaitingEnable;
-  return <div data-automation-meta className="mb-2 flex items-start gap-2 narrow:pt-2">
-    <div className="flex min-h-control-sm min-w-0 flex-1 flex-wrap items-center gap-2">
-      {numbered && <span data-automation-id className="me-2 flex items-center gap-1.5 text-xs font-medium text-ink tabular-nums">
+  return <div data-automation-meta className="@container mb-2 narrow:pt-2"><div className="flex min-h-control-sm items-center gap-2">
+    <div className="flex min-w-0 flex-1 items-center gap-1">
+      {numbered && <span data-automation-id className="flex flex-none items-center gap-1.5 text-xs font-medium text-ink tabular-nums">
         <AutomationNumber id={automation.id} automation={automation} />
       </span>}
       {draft
         ? <AutomationMark automation={automation} awaitingSaid={banded} />
         : <>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-            <AutomationToggle automation={automation} variant="detail" onNeedSetup={onRead} />
-            <ResultChoice automation={automation} />
-          </div>
-          {showAwaiting && <Tag data-automation-mark="awaiting" className="text-turn">{t("mark.awaiting")}</Tag>}
+          <AutomationToggle automation={automation} variant="detail" onNeedSetup={onRead} />
+          <ResultChoice automation={automation} />
+          {showAwaiting && <Tag data-automation-mark="awaiting" className="flex-none text-turn">{t("mark.awaiting")}</Tag>}
         </>}
-      {automation.project === null && <Tag data-automation-mark="global">{t("scope.global")}</Tag>}
-      {automation.builtin && <BuiltinMark />}
+      {/* The number's globe says it already. */}
+      {automation.project === null && !numbered && <Tag data-automation-mark="global" className="flex-none">{t("scope.global")}</Tag>}
+      {/* The first tab opens with the same words, so a narrow line leaves the room to the choice. */}
+      {automation.builtin && <span className="flex flex-none @max-[24rem]:hidden"><BuiltinMark /></span>}
     </div>
-    {/* A trial needs no turning on: it keeps this corner in every state, and the marks wrap beside it. */}
-    <Button variant="outline" size="small" data-automation-try className="flex-none narrow:mt-2" onClick={onTry}>
-      <Icon name="trial" className="size-4" />{t("try.open")}
+    {/* A trial needs no turning on: it keeps this corner in every state. */}
+    <Button variant="outline" size="small" data-automation-try className="touch-target flex-none" aria-label={t("try.open")} title={t("try.open")} onClick={onTry}>
+      <Icon name="trial" className="size-4" /><span className="@max-[27rem]:hidden">{t("try.open")}</span>
     </Button>
-  </div>;
+  </div></div>;
 }
 
 const PANES = ["about", "log", "code", "changes"] as const satisfies readonly AutomationPane[];
@@ -725,7 +727,7 @@ function LogPane({ automation, onShowChanges }: { automation: Automation; onShow
   const [highlighted, setHighlighted] = useState<number | null>(focused);
   const [filter, setFilter] = useState<LogFilter>("ran");
   const facts = (automation.live ?? automation.latest).facts;
-  const all = runs.data ?? [];
+  const all = runs.data?.runs ?? [];
   const ran = all.filter(run => run.state !== "skipped");
   const failed = all.filter(run => run.state === "failed");
   const skippedCount = all.length - ran.length;
@@ -755,7 +757,8 @@ function LogPane({ automation, onShowChanges }: { automation: Automation; onShow
       : !all.length ? <Message tone="empty" size="line" title={t("runs.empty")} />
       : !shown.length ? <Message tone="empty" size="line" title={t("runs.emptyFiltered")} />
       : <RunDays runs={shown} row={run => <RunRow automation={automation.id} run={run} facts={facts} autoOpen={target === run.number} onShowChanges={onShowChanges} />} />}
-    {runs.data && effective === "all" && (automation.stats?.calls ?? 0) > sum(all.filter(run => run.kind === "real")) && <p data-automation-runs-gone className="m-0 mt-3 text-xs text-muted">{t("runs.oldGone")}</p>}
+    {runs.data && effective === "all" && (runs.data.more || (automation.stats?.calls ?? 0) > sum(all.filter(run => run.kind === "real"))) &&
+      <p data-automation-runs-end={runs.data.more ? "more" : "gone"} className="m-0 mt-3 text-xs text-muted">{runs.data.more ? t("runs.latestOnly", { count: all.length }) : t("runs.oldGone")}</p>}
   </div>;
 }
 
