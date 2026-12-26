@@ -8,7 +8,7 @@ import { useProjectNames } from "@/features/change-history/data";
 import { CheckFolderTag } from "@/features/reader/turns/Checklist";
 import { openSettings } from "@/state/dialog-store";
 import { isNarrowed, FilterBar, NoRecord } from "./CompareFilters";
-import { Note, CompareTable, CostGaps, CostTag, FEW, ModelKey, pagesOf, QualityTag, Scatter, Section, times, usd, useOpenRow, WorkLines, type Column } from "./CompareParts";
+import { Note, CompareTable, CostGaps, CostTag, FEW, ModelKey, pagesOf, QualityTag, Scatter, Section, Spent, times, usd, useOpenRow, WorkLines, type Column } from "./CompareParts";
 import type { CostUsageView } from "./contract";
 import { useCompare, useUsageCost, type CompareQuery } from "./data";
 import type { AnalysisDetailProps, TabProps } from "./DetailFigures";
@@ -34,7 +34,7 @@ export function ModelTab({ project, span, filters, root }: TabProps) {
   const names = ["size", "since", "folder", "check"] as const;
   const metric = (name: string) => t(`overview.metric.${name}`);
   const meanings = filters.reviewers ? [{ key: "firstNg", name: metric("firstNg") }, { key: "recheckedNg", name: t("compare.recheckedNg") }]
-    : [check ? { key: "firstOk", name: metric("firstOk") } : { key: "withoutCorrection", name: metric("withoutCorrection") }, { key: "costOne", name: t("compare.costOne") },
+    : [check ? { key: "firstOk", name: metric("firstOk") } : { key: "withoutCorrection", name: metric("withoutCorrection") }, { key: check ? "costOneItem" : "costOne", name: t("compare.costOne") },
       { key: "relative", name: t("compare.relative") }, { key: "tags", name: t("compare.tags") }];
   return <>
     <FilterBar names={names} {...place} filters={filters} />
@@ -214,8 +214,10 @@ function ReviewerDetail({ project, span, query }: Place & { query: CompareQuery 
 }
 
 type SpendModel = CostUsageView["models"][number];
-type SpendRow = Pick<SpendModel, "roles" | "total" | "tasks"> & { name: string; parts: { name: string; roles: SpendModel["roles"]; total: number }[] };
+type SpendPart = Pick<SpendModel, "roles" | "total">;
+type SpendRow = SpendPart & Pick<SpendModel, "tasks"> & { name: string; parts: (SpendPart & { name: string })[] };
 const SHOWN_SPEND = 7, ROLES = ["owner", "worker", "reviewer"] as const;
+const together = (amounts: SpendPart["total"][]) => amounts.reduce((sum, { cost, tokens }) => ({ cost: sum.cost + cost, tokens: sum.tokens + tokens }), { cost: 0, tokens: 0 });
 
 /** What every Run of the days cost, by its model and what it was launched as. */
 function ModelSpend({ project, span, root }: Place & { root: HTMLElement | null }) {
@@ -225,21 +227,21 @@ function ModelSpend({ project, span, root }: Place & { root: HTMLElement | null 
   return <div ref={read.ref} data-read-part><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
     const { models, total, unpriced, unrecorded } = data as CostUsageView;
     const rest = models.slice(SHOWN_SPEND);
-    const sum = (read: (model: SpendModel) => number) => rest.reduce((all, model) => all + read(model), 0);
     const rows: SpendRow[] = models.slice(0, SHOWN_SPEND).map(model => ({ ...model, name: model.model, parts: model.efforts.map(({ effort, ...part }) => ({ name: effort ?? t("usage.effortNone"), ...part })) }));
-    if (rest.length) rows.push({ name: t("details.others"), total: sum(model => model.total), tasks: [], parts: rest.map(({ model, roles, total }) => ({ name: model, roles, total })),
-      roles: { owner: sum(model => model.roles.owner), worker: sum(model => model.roles.worker), reviewer: sum(model => model.roles.reviewer) } });
-    const most = Math.max(...rows.flatMap(row => ROLES.map(role => row.roles[role])), 1);
-    const columns = [...ROLES.map((role): Column<Pick<SpendRow, "roles" | "total">> => ({ key: role, label: t(`compare.role.${role}`), sort: row => row.roles[role],
-      cell: row => <span className="-me-1 block rounded-mark px-1 py-0.5" style={{ background: `color-mix(in oklab, var(--color-series-1) ${Math.round(row.roles[role] / most * 55)}%, transparent)` }}>
-        {row.roles[role] < 0.01 ? "—" : usd(row.roles[role])}</span> })),
-    { key: "total", label: t("compare.total"), sort: (row: Pick<SpendRow, "roles" | "total">) => row.total, cell: (row: Pick<SpendRow, "roles" | "total">) => <b className="font-medium">{usd(row.total)}</b> }];
-    return <Section name="modelSpend" info={<CostGaps runs unpriced={unpriced} unrecorded={unrecorded} />} aside={rows.length ? `${t("compare.total")} ${usd(total)}` : undefined}>
+    if (rest.length) rows.push({ name: t("details.others"), total: together(rest.map(model => model.total)), tasks: [], parts: rest.map(({ model, roles, total }) => ({ name: model, roles, total })),
+      roles: { owner: together(rest.map(({ roles }) => roles.owner)), worker: together(rest.map(({ roles }) => roles.worker)), reviewer: together(rest.map(({ roles }) => roles.reviewer)) } });
+    const most = Math.max(...rows.flatMap(row => ROLES.map(role => row.roles[role].cost)), 1);
+    const columns: Column<SpendPart>[] = [...ROLES.map((role): Column<SpendPart> => ({ key: role, label: t(`compare.role.${role}`), group: role === "owner" ? undefined : t("compare.members"), sort: row => row.roles[role].cost,
+      cell: row => <span className="-me-1 block h-full rounded-mark px-1 py-0.5" style={{ background: `color-mix(in oklab, var(--color-series-1) ${Math.round(row.roles[role].cost / most * 55)}%, transparent)` }}>
+        <Spent {...row.roles[role]} /></span> })),
+    { key: "total", label: t("compare.total"), sort: row => row.total.cost, cell: row => <span className="block py-0.5 font-medium"><Spent {...row.total} /></span> }];
+    return <Section name="modelSpend" info={<><Meanings of={[...ROLES.map(role => ({ key: role, name: t(`compare.roleWhole.${role}`) })), { key: "spentTokens", name: t("overview.metric.tokens") }]} /><CostGaps runs unpriced={unpriced} unrecorded={unrecorded} /></>}
+      aside={rows.length ? <>{t("compare.total")} {usd(total.cost)}{" "}<small className="ms-1 text-xs whitespace-nowrap">{t("compare.tokens", { tokens: format("tokens", total.tokens) })}</small></> : undefined}>
       {rows.length ? <CompareTable label={t("overview.row.modelSpend")} heading={t("overview.metric.model")} columns={columns} rows={rows} rowKey={row => row.name}
         name={row => row.parts === rows.at(-1)?.parts && rest.length ? row.name : <ModelKey name={row.name} />} detail={row => <>
           <CompareTable label={row.name} heading={rest.length && row === rows.at(-1) ? t("overview.metric.model") : t("usage.by.effort")} columns={columns} rows={row.parts} rowKey={part => part.name} name={part => part.name} sort="total" />
           {row.tasks.length > 0 && <><SubTitle className="mt-3">{t("compare.costlyTasks")}</SubTitle>
-            <ul>{row.tasks.map(task => <li key={task.task}><TaskLink task={task.task} title={task.title}><b className="shrink-0 text-xs font-medium tabular-nums">{usd(task.total)}</b></TaskLink></li>)}</ul></>}
+            <ul>{row.tasks.map(task => <li key={task.task}><TaskLink task={task.task} title={task.title}><span className="shrink-0 text-end text-xs font-medium tabular-nums"><Spent {...task.total} /></span></TaskLink></li>)}</ul></>}
         </>} /> : <p className="text-sm text-muted">{t("empty.period")}</p>}
     </Section>;
   }}</ReadPart></div>;

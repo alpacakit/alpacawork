@@ -101,7 +101,7 @@ const tasksFullPayload = (period: string) => ({
   ever: null, breakdown: null, activeWork: [],
   unfinished: { tasks: 0, time: { review: 0, answer: 0 }, waits: { away: 0, otherTasks: 0, thisTask: 0 } },
 });
-const usageCostPayload = (period: string) => ({ head: headOf(period), total: 0, unpriced: 0, unrecorded: 0, models: [], weeks: [],
+const usageCostPayload = (period: string) => ({ head: headOf(period), total: { cost: 0, tokens: 0 }, unpriced: 0, unrecorded: 0, models: [], weeks: [],
   tokens: { total: 0, models: [] }, totals: { day: [], week: [], month: [] } });
 const tasksCostPayload = (period: string): AnalysisTasksCostView => ({ head: headOf(period), daily: [], aiMsMedian: null,
   counts: { value: { accepted: 0, unpriced: 0, unrecorded: 0, median: null, roles: { owner: 0, worker: 0, reviewer: 0 } }, previous: null },

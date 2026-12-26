@@ -40,8 +40,8 @@ function matches({ size, folder, model, skill, since }: AnalysisCompareInput) {
 }
 
 function sideOf(work: readonly Work[], medians: Medians): AnalysisCompareSide {
-  const priced = costs(work);
-  return { ...good(work), cost: median(priced), priced: priced.length, ...relativeCost(work, medians), aiMs: median(work.map(each => each.aiMs)) };
+  const priced = work.filter(each => each.cost !== null);
+  return { ...good(work), cost: median(costs(priced)), priced: priced.length, tokens: median(priced.map(each => each.tokens)), ...relativeCost(work, medians), aiMs: median(work.map(each => each.aiMs)) };
 }
 const workRow = (work: Work): AnalysisCompareWork =>
   ({ task: work.unit.task, title: work.unit.title, good: work.good, cost: work.cost, ng: isItem(work) ? work.ng : null });

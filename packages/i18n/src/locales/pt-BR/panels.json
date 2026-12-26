@@ -1,8 +1,8 @@
 {
   "agentModels": {
     "removeNote": "Esta IA deixará de estar disponível após salvar.",
-    "removeRules_one": "Esta IA será ignorada em {{count}} linha de Modelos por trabalho.",
-    "removeRules_other": "Esta IA será ignorada em {{count}} linhas de Modelos por trabalho.",
+    "removeRules_one": "Esta IA será ignorada em {{count}} linha de Regras de modelos.",
+    "removeRules_other": "Esta IA será ignorada em {{count}} linhas de Regras de modelos.",
     "initial": "Inicial",
     "initialOption": "{{option}} inicial",
     "singleChoice": "Há apenas um valor disponível.",
@@ -27,13 +27,13 @@
     "bundled": "Lista integrada",
     "duplicateTitle": "Duplicar {{name}} para editar?",
     "duplicateNote": "A lista de modelos, effort e outras opções da cópia deixará de ser atualizada automaticamente. {{name}} será mantido e continuará sendo atualizado automaticamente.",
-    "duplicateRules_one": "{{count}} linha em Modelos por trabalho usa {{name}} e continuará usando {{name}}.",
-    "duplicateRules_other": "{{count}} linhas em Modelos por trabalho usam {{name}} e continuarão usando {{name}}.",
+    "duplicateRules_one": "{{count}} linha em Regras de modelos usa {{name}} e continuará usando {{name}}.",
+    "duplicateRules_other": "{{count}} linhas em Regras de modelos usam {{name}} e continuarão usando {{name}}.",
     "nameRequired": "Informe um nome.",
     "duplicateName": "Nome da cópia",
     "duplicate": "Duplicar e editar",
     "custom": "Personalizado",
-    "rulesUnavailable": "Não foi possível verificar o uso em Modelos por trabalho."
+    "rulesUnavailable": "Não foi possível verificar o uso em Regras de modelos."
   },
   "agentSettings": {
     "adapter": "Adaptador",
@@ -1062,7 +1062,7 @@
     "default": "Padrão",
     "defaultHint": "Usado quando um trabalho não tem uma ordem própria ou nenhum de seus candidatos está disponível.",
     "coordinatorHint": "Recebe pedidos pelo campo de entrada, trata do andamento e distribui tarefas.",
-    "works": "Modelos por trabalho",
+    "works": "Regras de modelos",
     "name": "Nome da linha",
     "editOrder": "Editar “{{name}}”",
     "add": "Adicionar linha",
@@ -1220,6 +1220,7 @@
     "olderVersions_other": "Mostrar {{count}} versões anteriores",
     "olderVersions_many": "Mostrar {{count}} versões anteriores",
     "lead": "Padrões para todos os projetos. Cada projeto pode alterá-los em suas configurações › Modelos.",
-    "projectLead": "Apenas os itens que você alterar se aplicam a este projeto e aos subprojetos. As alterações desta aba são salvas separadamente das outras abas."
+    "projectLead": "Apenas os itens que você alterar se aplicam a este projeto e aos subprojetos. As alterações desta aba são salvas separadamente das outras abas.",
+    "worksHint": "Escolha os modelos que cada tipo de trabalho usa."
   }
 }

@@ -1,6 +1,5 @@
-/** What the period's work cost at public prices: the accepted tasks one by one, and every Run by its model. */
-import { addAnalysisDays, analysisTokenParts, analysisTokenTotal, countAnalysisDays, type AnalysisHead, type AnalysisTasksCostView, type AnalysisUsageCostView } from '@alpacawork/contract/analysis';
-import { runUsageTokens } from '@alpacawork/contract';
+/** What the period's work cost at model prices: the accepted tasks one by one, and every Run by its model. */
+import { addAnalysisDays, countAnalysisDays, type AnalysisHead, type AnalysisTasksCostView, type AnalysisUsageCostView } from '@alpacawork/contract/analysis';
 import { acceptedLaunches, type AcceptedUnit } from './accepted-selection.js';
 import { inDays } from './calendar.js';
 import type { RunFigures } from './compared-work.js';
@@ -8,7 +7,7 @@ import { accumulatorAt } from './daily-metrics.js';
 import type { FactLaunch } from './facts.js';
 import { perTaskTrend, taskFigures, type TaskFigures } from './per-task-trend.js';
 import { median } from './rules.js';
-import { usageUnrecorded } from './run-cost.js';
+import { usageUnrecorded, usedTokens } from './run-cost.js';
 import type { Slices } from './slices.js';
 import { usageIdentity } from './usage-axes.js';
 
@@ -52,10 +51,14 @@ export async function acceptedCosts(head: AnalysisHead, accepted: readonly (Acce
 }
 
 const TASKS_SHOWN = 6, WEEKS_SHOWN = 8;
-type Part = { roles: Record<Role, number>; total: number };
-const newPart = (): Part => ({ roles: noRoles(), total: 0 });
-const add = (part: Part, role: Role, cost: number) => { part.roles[role] += cost; part.total += cost; };
-const byTotal = (a: Part, b: Part) => b.total - a.total;
+type Spent = { cost: number; tokens: number };
+type Part = { roles: Record<Role, Spent>; total: Spent };
+const nothing = (): Spent => ({ cost: 0, tokens: 0 });
+const newPart = (): Part => ({ roles: { owner: nothing(), worker: nothing(), reviewer: nothing() }, total: nothing() });
+const add = (part: Part, role: Role, { cost, tokens }: Spent) => {
+  for (const sum of [part.roles[role], part.total]) { sum.cost += cost; sum.tokens += tokens; }
+};
+const byTotal = (a: Part, b: Part) => b.total.cost - a.total.cost || b.total.tokens - a.total.tokens;
 
 export async function modelCosts(head: AnalysisHead, launches: Iterable<{ day: string; root: string; run: FactLaunch }>, figures: RunFigures,
   titleOf: (task: string) => string, slices: Slices): Promise<Omit<AnalysisUsageCostView, 'totals'>> {
@@ -67,7 +70,7 @@ export async function modelCosts(head: AnalysisHead, launches: Iterable<{ day: s
     return addAnalysisDays(to, -7 * back);
   };
   for (const { day, root, run } of launches) {
-    const cost = figures.cost(run), tokens = analysisTokenTotal(analysisTokenParts(runUsageTokens(run)));
+    const cost = figures.cost(run), tokens = usedTokens(run);
     if (tokens) {
       const model = accumulatorAt(used, usageIdentity(run, figures.reading.models).name, () => ({ total: 0, tasks: new Set(), daily: Array<number>(length).fill(0) }));
       model.total += tokens;
@@ -76,19 +79,21 @@ export async function modelCosts(head: AnalysisHead, launches: Iterable<{ day: s
     }
     if (usageUnrecorded(run)) unrecorded++;
     if (cost === null) unpriced++;
-    else if (cost > 0) {
-      const role = figures.roleOf(run), { name, effort } = usageIdentity(run, figures.reading.models);
+    else if (tokens > 0) {
+      const spent = { cost, tokens }, role = figures.roleOf(run), { name, effort } = usageIdentity(run, figures.reading.models);
       const model = accumulatorAt(models, name, () => ({ ...newPart(), efforts: new Map(), tasks: new Map(), weeks: new Map() })), week = weekOf(day);
-      add(model, role, cost);
-      add(accumulatorAt(model.efforts, effort, newPart), role, cost);
-      add(accumulatorAt(model.tasks, root, newPart), role, cost);
+      add(model, role, spent);
+      add(accumulatorAt(model.efforts, effort, newPart), role, spent);
+      add(accumulatorAt(model.tasks, root, newPart), role, spent);
       model.weeks.set(week, (model.weeks.get(week) ?? 0) + cost);
     }
     if (slices.due) await slices.pause();
   }
   const ends = [...new Set([...models.values()].flatMap(model => [...model.weeks.keys()]))].sort().slice(-WEEKS_SHOWN);
   const rows = [...models].map(([model, part]) => ({ model, ...part })).sort(byTotal);
-  return { head, unpriced, unrecorded, total: rows.reduce((sum, { total }) => sum + total, 0),
+  const total = nothing();
+  for (const row of rows) { total.cost += row.total.cost; total.tokens += row.total.tokens; }
+  return { head, unpriced, unrecorded, total,
     weeks: ends.map(end => {
       const from = addAnalysisDays(end, -6);
       return { from: from < head.period.from ? head.period.from : from, to: end };

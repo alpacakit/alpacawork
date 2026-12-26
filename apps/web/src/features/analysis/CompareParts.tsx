@@ -17,6 +17,12 @@ import { BlockTitle } from "./OverviewParts";
 /** Under this many a share or a median is shown but never judged (the server marks it `few`). */
 export const FEW = 10;
 export const usd = (value: number | null) => value === null ? "—" : format("money", value);
+/** An amount of money over the tokens it was for: the money is what is compared, so the tokens stand back under it. */
+export function Spent({ cost, tokens }: { cost: number | null; tokens: number | null }) {
+  const { t } = useTranslation("analysis");
+  return !tokens ? <>{usd(cost || null)}</> : <>{usd(cost)}
+    <small className="block text-xs font-normal opacity-70"><span className="sr-only">{t("overview.metric.tokens")} </span>{format("tokens", tokens)}</small></>;
+}
 
 /** A model as the comparison keys it (`claude-opus-5-6(high)`), written as the analysis names every model. */
 export function ModelKey({ name }: { name: string }) {
@@ -44,7 +50,8 @@ export const ColumnName = ({ label, order, onPress }: { label: string; order?: "
     {label}{order && <span aria-hidden>{order === "down" ? "\u00a0↓" : "\u00a0↑"}</span>}</button>
   : <span className="[word-break:auto-phrase]">{label}</span>;
 
-export type Column<T> = { key: string; label: string; cell: (row: T) => ReactNode; sort?: (row: T) => number | null };
+/** `group`: what this column and those beside it with the same one are parts of; it stands over their names. */
+export type Column<T> = { key: string; label: string; group?: string; cell: (row: T) => ReactNode; sort?: (row: T) => number | null };
 const COLUMNS = "grid grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))] gap-x-3 @max-pane-md/analysis:grid-cols-[repeat(var(--n),minmax(0,1fr))] @max-pane-md/analysis:gap-x-2";
 const NAME = "min-w-0 @max-pane-md/analysis:col-span-full";
 /** Few short numbers beside a name that a narrow page has room for too: one line to a row. */
@@ -52,6 +59,17 @@ const INLINE = "@max-pane-md/analysis:grid-cols-[minmax(0,1fr)_repeat(var(--n),4
 /** Rows that open or lead on end with a column for their mark; where the name has a line of its own, the mark ends that line. */
 const MARKED = "grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))_--spacing(3.5)]", MARKED_INLINE = "@max-pane-md/analysis:grid-cols-[minmax(0,1fr)_repeat(var(--n),4rem)_--spacing(3.5)]";
 const NAME_LINE = "@max-pane-md/analysis:col-span-full @max-pane-md/analysis:row-start-1";
+
+/** The columns with those of one group together. */
+function grouped<T>(columns: Column<T>[]) {
+  const groups: { name?: string; columns: Column<T>[] }[] = [];
+  for (const column of columns) {
+    const last = groups.at(-1);
+    if (last && column.group && last.name === column.group) last.columns.push(column);
+    else groups.push({ name: column.group, columns: [column] });
+  }
+  return groups;
+}
 
 const useOpenRows = (table: string) => useKept<readonly string[]>(`${table}:open`, []);
 /** Opens a row of the table of this name and goes to it: the way there from a mark that stands for the row. */
@@ -87,6 +105,10 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
   const turn = (key: string) => setOpen(open.includes(key) ? open.filter(each => each !== key) : [...open, key]);
   const marked = !!(detail || go);
   const id = useId(), grid = cn(COLUMNS, inline && INLINE, marked && MARKED, marked && inline && MARKED_INLINE), nameRoom = inline ? "min-w-0" : NAME;
+  const headOf = (column: Column<T>) => <span key={column.key} role="columnheader" aria-sort={sort.key !== column.key ? undefined : sort.down ? "descending" : "ascending"} className="min-h-7 content-center text-end pointer-coarse:min-h-9">
+    {column.group && <span className="sr-only">{column.group} </span>}
+    <ColumnName label={column.label} order={sort.key !== column.key ? undefined : sort.down ? "down" : "up"} onPress={column.sort && (() => press(column.key))} />
+  </span>;
   const by = columns.find(column => column.key === sort.key)?.sort;
   // A row with too few to judge (`faint`), then one with nothing to order by, stands last whichever way the rows go.
   const ordered = by && !onSort ? [...rows].sort((a, b) => {
@@ -103,9 +125,11 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
   return <div role="table" aria-label={label} style={{ "--n": columns.length } as CSSProperties} className="text-sm">
     <div role="row" className={cn(grid, "sticky top-(--stick-top,0px) z-1 items-end border-b border-line bg-surface pb-1 text-xs text-soft transition-[top] duration-(--motion-base)")}>
       <span role="columnheader" className={cn(nameRoom, "min-h-7 content-center pointer-coarse:min-h-9", !inline && "@max-pane-md/analysis:sr-only")}>{heading}</span>
-      {columns.map(column => <span key={column.key} role="columnheader" aria-sort={sort.key !== column.key ? undefined : sort.down ? "descending" : "ascending"} className="min-h-7 content-center text-end pointer-coarse:min-h-9">
-        <ColumnName label={column.label} order={sort.key !== column.key ? undefined : sort.down ? "down" : "up"} onPress={column.sort && (() => press(column.key))} />
-      </span>)}
+      {grouped(columns).map(group => !group.name ? group.columns.map(headOf)
+        : <span key={group.columns[0]!.key} role="presentation" className="grid grid-cols-subgrid items-end" style={{ gridColumn: `span ${group.columns.length}` }}>
+          <span aria-hidden className="col-span-full border-b border-line pt-1 pb-0.5 text-center">{group.name}</span>
+          {group.columns.map(headOf)}
+        </span>)}
     </div>
     {ordered.map(row => {
       const key = rowKey(row), opened = open.includes(key), act = detail ? () => turn(key) : go && (() => go(row));

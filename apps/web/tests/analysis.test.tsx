@@ -285,13 +285,17 @@ test("an identifier too long for its line keeps the piece that tells it apart", 
 });
 
 test("the six models with the largest share anywhere have one colour each, those without a cost only where one is left", () => {
-  const spent = (names: string) => [...names].map((model, at) => ({ model, total: 100 - at, weeks: [] }));
+  const spent = (names: string) => [...names].map((model, at) => ({ model, total: { cost: 100 - at, tokens: 1 }, weeks: [] }));
   const none = { models: [], week: [], month: [] };
   expect([...modelColors(spent("abcdefg"), none, ["g", "z"]).keys()]).toEqual(["a", "b", "c", "d", "e", "f"]);
   expect([...modelColors(spent("abcde"), none, ["b", "z", "y"]).keys()]).toEqual(["a", "b", "c", "d", "e", "z"]);
-  // A model that took much of an earlier week takes the place of the least one, in every chart alike.
-  const week = [{ models: [0.7, 0.3] }] as unknown as AnalysisTasksCostView["perTask"]["week"];
-  const colours = modelColors(spent("abcdef"), { models: ["old", "a"], week, month: [] });
-  expect([...colours.keys()]).toEqual(["a", "b", "c", "d", "e", "old"]);
-  expect(new Set(colours.values()).size).toBe(6);
+  // A model that took much of an earlier week takes the place of the least one; one of an earlier month only a colour left.
+  const point = [{ models: [0.7, 0.3] }] as unknown as AnalysisTasksCostView["perTask"]["week"];
+  const inWeek = { models: ["old", "a"], week: point, month: [] }, inMonth = { models: ["old", "a"], week: [], month: point };
+  expect([...modelColors(spent("abcdef"), inWeek).keys()]).toEqual(["a", "b", "c", "d", "e", "old"]);
+  expect([...modelColors(spent("abcdef"), inMonth).keys()]).toEqual(["a", "b", "c", "d", "e", "f"]);
+  // A model with no cost, coloured in one chart only, leaves the others their colours.
+  const free = [...spent("abc"), { model: "free", total: { cost: 0, tokens: 1 }, weeks: [] }];
+  expect(modelColors(free, inWeek, ["free"]).get("old")).toBe(modelColors(free, inWeek).get("old"));
+  expect(new Set(modelColors(free, inWeek, ["free"]).values()).size).toBe(5);
 });

@@ -434,7 +434,7 @@ export const analysisTasksCostViewSchema = z.strictObject({
 export type AnalysisTasksCostView = z.infer<typeof analysisTasksCostViewSchema>;
 
 /**
- * What every Run started on some days came to. `cost`: at public prices, the Runs without one left out; null when none has one. `outputMs`: the run
+ * What every Run started on some days came to. `cost`: at model prices, the Runs without one left out; null when none has one. `outputMs`: the run
  * time of the Runs whose tokens are recorded, which wrote `output`; `runMs` also has the time of the others, those still running included.
  * `unpriced`, `unrecorded`: the Runs `cost` does not hold, as `analysisUsageCostViewSchema` counts them.
  */
@@ -443,15 +443,20 @@ const usageDays = z.strictObject({
   cost: dollars.nullable(), unpriced: count, unrecorded: count,
   runMs: measurement, tokens: count, output: count, outputMs: measurement,
 });
-const costPart = z.strictObject({ roles: roleCosts, total: dollars });
-/** Every Run started in the period, whatever became of its task; `unpriced` counts those with no price, `unrecorded` those of a minute or more with no usage. */
+/** What Runs used: their tokens, both cache counters included, and those tokens at model prices. */
+const spent = z.strictObject({ cost: dollars, tokens: count });
+const spentPart = z.strictObject({ roles: z.strictObject({ owner: spent, worker: spent, reviewer: spent }), total: spent });
+/**
+ * Every Run started in the period, whatever became of its task; `unpriced` counts those with no price, whose tokens are
+ * left out too, `unrecorded` those of a minute or more with no usage.
+ */
 export const analysisUsageCostViewSchema = z.strictObject({
-  head: analysisHeadSchema, total: dollars, unpriced: count, unrecorded: count,
+  head: analysisHeadSchema, total: spent, unpriced: count, unrecorded: count,
   /** Whole weeks back from the last day; `models[].weeks` follows them. */
   weeks: z.array(z.strictObject({ from: analysisDaySchema, to: analysisDaySchema })),
-  models: z.array(costPart.extend({ model: z.string(), weeks: z.array(dollars),
-    efforts: z.array(costPart.extend({ effort: z.string().nullable() })),
-    tasks: z.array(costPart.extend({ task: taskIdSchema, title: z.string() })) })),
+  models: z.array(spentPart.extend({ model: z.string(), weeks: z.array(dollars),
+    efforts: z.array(spentPart.extend({ effort: z.string().nullable() })),
+    tasks: z.array(spentPart.extend({ task: taskIdSchema, title: z.string() })) })),
   /**
    * The tokens of the same Runs, cache included and with or without a price, the most used model first. `daily`: each day
    * of the period. `tasks`: the top-level tasks the model worked on.
