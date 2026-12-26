@@ -11,7 +11,7 @@ import { DiffLineCounts } from "@/features/reader/diff/DiffParts";
 import { buildFilesPatch } from "@/features/reader/diff/text-diff";
 import { offerBack } from "@/lib/notify";
 import { useChangeExclusionsEdit, useChangeFiles, useReadWhileShown } from "./data";
-import { formatEntryClock, makerOf } from "./format";
+import { formatEntryClock, makerAt, makerOf, sameMaker, severalMakers } from "./format";
 import { Maker } from "./LineRow";
 
 type ChangedFile = HistoryFiles["files"][number];
@@ -65,21 +65,13 @@ export function ExcludeButton({ path, holds }: { path: string; holds: "file" | "
 }
 
 type Times = readonly HistoryFiles["times"][number][];
-type By = Pick<Times[number], "actor" | "task">;
-const sameMaker = (a: By, b: By) => a.actor === b.actor && a.task === b.task;
-
-/** Whether naming who made each change adds to the one the opened change names. */
-export const makersTell = (times: Times) => times.some((time) => !sameMaker(time, times[0]!));
 
 /** When the entries changed, oldest first, and by whom: those one maker made in a row share its name. */
 export function ChangeTimes({ entries, times }: { entries: readonly HistoryEntry[]; times: Times }) {
   const { t } = useTranslation("changes");
   const all: Times = times.length > 0 ? times : entries, [whole, setWhole] = useState(false);
-  const uncommitted = entries.at(-1)?.action === "uncommitted", named = makersTell(all);
+  const uncommitted = entries.at(-1)?.action === "uncommitted", named = severalMakers(entries);
   if (all.length === 1 && !named && !uncommitted) return null;
-  // A time names its maker by ID; the entries know all of them by title.
-  const makerAt = (time: By) => makerOf(
-    entries.flatMap((entry) => [entry, ...entry.writers]).find((maker) => sameMaker(maker, time)) ?? { ...time, taskTitle: null, madeBy: null }, false, {})!;
   const turns: Times[number][][] = [];
   for (const time of whole ? all : all.slice(-TIMES)) {
     const last = turns.at(-1);
@@ -87,14 +79,11 @@ export function ChangeTimes({ entries, times }: { entries: readonly HistoryEntry
   }
   return <ul data-change-times className="m-0 list-none p-0 text-xs text-muted">
     {all.length > TIMES && <li><MoreLine data-change-earlier-times label={t("detail.earlierTimes", { count: all.length - TIMES })} open={whole} onClick={() => setWhole(!whole)} /></li>}
-    {turns.map((turn, index) => {
-      const [{ task }] = turn as [Times[number]], maker = makerAt(turn[0]!);
-      return <li key={`${turn[0]!.at}-${index}`} className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-0.5">
-        {turn.map(({ at }, each) => <span key={`${at}-${each}`} className="flex-none tabular-nums">{formatEntryClock(at)}</span>)}
-        {named && <span className="flex min-w-2/5 flex-1 basis-0"><Maker maker={maker} task={task} form="actor" /></span>}
-        {index === turns.length - 1 && uncommitted && <span className="flex-none">{t("action.uncommitted")}</span>}
-      </li>;
-    })}
+    {turns.map((turn, index) => <li key={`${turn[0]!.at}-${index}`} className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-0.5">
+      {turn.map(({ at }, each) => <span key={`${at}-${each}`} className="flex-none tabular-nums">{formatEntryClock(at)}</span>)}
+      {named && <span className="flex min-w-2/5 flex-1 basis-0"><Maker maker={makerOf(makerAt(entries, turn[0]!), false, {})!} linked form="actor" /></span>}
+      {index === turns.length - 1 && uncommitted && <span className="flex-none">{t("action.uncommitted")}</span>}
+    </li>)}
   </ul>;
 }
 

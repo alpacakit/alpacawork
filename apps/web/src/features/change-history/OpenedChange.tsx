@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { ChangeHistoryRowDetail, FollowedRowDetail } from "./ChangeHistoryRowDetail";
 import { useChangeHistoryDetails, useProjectNames } from "./data";
-import { historyEntryTitle } from "./format";
+import { historyEntryTitle, severalMakers } from "./format";
 import { followsFiles, historyLines, isChanging, relatedTaskEntries, type ChangeHistoryDayGroup, type HistoryLine } from "./grouping";
 import { KindMark, Told } from "./LineRow";
 import { DETAIL_WIDTH } from "./widths";
@@ -68,7 +68,7 @@ function OpenedLine({ seq, line, entries, group, inTask, onOpen, ...actions }: {
   const now = useNow();
   const entry = line.entries.find((each) => each.seq === seq) ?? line.entry;
   const git = entry.target.kind === "git", members = git ? line.refs : line.entries;
-  const related = useMemo(() => inTask === undefined ? relatedTaskEntries(entries, line) : [], [entries, line, inTask]);
+  const related = useMemo(() => inTask === undefined ? relatedTaskEntries(entries, { ...line, entry }) : [], [entries, line, entry, inTask]);
   // A line opens onto its whole day, and onto one change where that one was asked for.
   const [on, choose] = useState(seq === line.entry.seq);
   const day = group !== undefined && !git && members.length > 1 ? { on, choose } : undefined;
@@ -80,7 +80,8 @@ function OpenedLine({ seq, line, entries, group, inTask, onOpen, ...actions }: {
       <span data-change-time className="ms-auto flex-none text-xs text-soft tabular-nums">{formatLogTime(new Date(shown.at).toISOString(), i18n.language)}</span>
     </div>
     <h2 dir="auto" className="mt-1.5 mb-1 text-lg font-semibold wrap-anywhere text-ink">{historyEntryTitle(entry, t, projectNames)}</h2>
-    <Told line={shown} changing={isChanging(shown, now)} linked listedFor={NOWHERE} className="mb-5" />
+    {/* Where several made it, each is named with its times below, and opens its task there. */}
+    <Told line={shown} changing={isChanging(shown, now)} linked={!severalMakers(shown.entries)} listedFor={NOWHERE} className="mb-5" />
     {followsFiles(entry)
       ? <FollowedRowDetail entry={entry} members={members} group={group} onSelectEntry={onOpen} />
       : <ChangeHistoryRowDetail entry={entry} members={members} day={day} group={group} relatedEntries={related} onSelectEntry={onOpen} {...actions} />}

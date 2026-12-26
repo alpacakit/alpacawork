@@ -123,11 +123,13 @@ export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "ent
   // What a line's day came to: gone at its end, else new if it began that day.
   const deeds = lineDeeds(entries);
   const action = entry.action !== "removed" && deeds.some((deed) => deed.action === "created") ? "created" : entry.action;
-  const makers = deeds.flatMap((deed) => deed.action === action ? [deed.maker] : []), by = makers.find(({ madeBy }) => madeBy) ?? makers[0]!;
+  // A deed of one is not said of the others: what several did to it apart comes to a change.
+  const apart = action !== "removed" && action !== "created" && deeds.some((deed) => deed.action !== action && !sameMaker(deed.maker, entry));
+  const makers = deeds.flatMap((deed) => apart || deed.action === action ? [deed.maker] : []), by = makers.find(({ madeBy }) => madeBy) ?? makers[0]!;
   const said = (did: string, tone: LineEffect["tone"]): LineEffect => ({ did, tone, by });
   if (action === "removed") return said(t("line.removed"), "removed");
   if (action === "created") return said(t("line.added"), "added");
-  return said(action === "updated" ? t("line.changed") : actionLabel(t, action), "changed");
+  return said(apart || action === "updated" ? t("line.changed") : actionLabel(t, action), "changed");
 }
 
 /** The words beside a line's mark: the kind of thing it is, and the folder a check is in. */
@@ -312,6 +314,26 @@ export function makerOf({ madeBy, task, taskTitle, actor }: HistoryMaker, git: b
   if (madeBy && madeBy.automationId !== inAutomation) return { by: "automation", id: madeBy.automationId, name: madeBy.name };
   if (task === null) return { by: "actor", id: actor };
   return git ? null : { by: "task", id: task, title: taskTitle };
+}
+
+export const sameMaker = (a: Pick<HistoryMaker, "actor" | "task">, b: Pick<HistoryMaker, "actor" | "task">) => a.actor === b.actor && a.task === b.task;
+const makersIn = (entries: readonly HistoryEntry[]): HistoryMaker[] => entries.flatMap((entry) => [entry, ...entry.writers]);
+
+/** The one of the entries' makers that a time names by ID, with its titles. */
+export const makerAt = (entries: readonly HistoryEntry[], time: Pick<HistoryMaker, "actor" | "task">): HistoryMaker =>
+  makersIn(entries).find((maker) => sameMaker(maker, time)) ?? { ...time, taskTitle: null, madeBy: null };
+
+/** Whether more than one made the entries, so that each time says by whom. */
+export const severalMakers = (entries: readonly HistoryEntry[]) => makersIn(entries).some((maker, _, [first]) => !sameMaker(maker, first!));
+
+/**
+ * The tasks behind the entries that no maker's name stands for: those of an automation, and those that title a Git line.
+ * A name that is a task's own opens it (Maker), so only these need a line of their own.
+ */
+export function tasksUnnamed(entries: readonly HistoryEntry[]): { id: string; title: string | null }[] {
+  const git = entries[0]?.target.kind === "git";
+  const behind = makersIn(entries).filter((maker) => maker.task !== null && makerOf(maker, git, {})?.by !== "task");
+  return [...new Map(behind.map(({ task, taskTitle }) => [task!, { id: task!, title: git ? null : taskTitle }])).values()];
 }
 
 /** Who did what a line says, and who else changed the thing, each once. */

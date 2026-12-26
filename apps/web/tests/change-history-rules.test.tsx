@@ -2,13 +2,14 @@ import type { HistoryEntry } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render } from "@testing-library/react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactElement } from "react";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { ApiError } from "../src/data/client";
 import { createWorkspaceStore, WorkspaceContext } from "../src/data/workspace-store";
 import { ChangeHistoryList } from "../src/features/change-history/ChangeHistoryList";
 import type { useChangeHistoryList } from "../src/features/change-history/data";
 import { ChangeTimes } from "../src/features/change-history/EntryFiles";
+import { Told } from "../src/features/change-history/LineRow";
 import {
   buildCodeDiff,
   historyEntryTitle,
@@ -16,6 +17,7 @@ import {
   lineKindName,
   resolveDiffValue,
   restoreItemEffect,
+  tasksUnnamed,
 } from "../src/features/change-history/format";
 import {
   chunkLines,
@@ -314,6 +316,8 @@ describe("change history formatting, Git labels, code diffs, and restore effects
     expect(said({ check })).toEqual(["チェック · 画面", "変更", "changed", "文字が切れない"]);
     expect(said({ check }, { action: "created", check }).slice(1, 3), "new that day").toEqual(["追加", "added"]);
     expect(said({ action: "removed", check }).slice(1, 3)).toEqual(["削除", "removed"]);
+    expect(said({ action: "restored", actor: "human" }, { actor: "human" })[1]).toBe("戻した");
+    expect(said({ action: "restored", actor: "human" }, { actor: "run", task: "T5" })[1], "one undid what another changed").toBe("変更");
     expect(said({ target: { kind: "policy", id: "P1" }, title: "サンプル" })).toEqual(["方針", "変更", "changed", "サンプル の方針"]);
     expect(said({ target: { kind: "skill", id: "/skills/a" }, title: "a", files: 3 }).slice(0, 2)).toEqual(["スキル", "変更"]);
   });
@@ -386,4 +390,19 @@ test("the times of a day's changes name each maker by its title, and none that t
   const alone = (seq: number) => makeEntry({ seq, at: at + seq * minute, actor: "system" });
   expect(named([alone(1)])).toEqual([]);
   expect(named([alone(1), alone(2)])).toEqual(["09:0109:02"]);
+});
+
+test("a task has a line of its own only where no name on the change opens it", () => {
+  const madeBy = { automationId: "A1", name: "Nightly check", runNumber: 1, revision: 1 };
+  const byTask = makeEntry({ seq: 1, at: 1, actor: "run", task: "T4", taskTitle: "Sort results" });
+  const byAutomation = makeEntry({ seq: 2, at: 2, actor: "run", task: "T6", taskTitle: "Review", madeBy });
+  const git = makeEntry({ ...byTask, target: { kind: "git", id: "abc1234" } });
+  expect(tasksUnnamed([byTask])).toEqual([]);
+  expect(tasksUnnamed([byTask, { ...byTask, writers: [byAutomation] }])).toEqual([{ id: "T6", title: "Review" }]);
+  expect(tasksUnnamed([git]), "titled by the task already").toEqual([{ id: "T4", title: null }]);
+
+  const links = (ui: ReactElement) => { cleanup(); return [...render(ui).container.querySelectorAll("[data-change-task-link]")].map((link) => link.textContent); };
+  const told = (entry: HistoryEntry) => <Told line={historyLines([entry])[0]!} changing={false} linked listedFor={{}} />;
+  expect(links(told(byTask))).toEqual(["T4Sort results"]);
+  expect(links(told(byAutomation)), "an automation's name does not lead to a task").toEqual([]);
 });

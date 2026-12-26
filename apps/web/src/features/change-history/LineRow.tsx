@@ -27,9 +27,9 @@ const ACTOR_ICON: Partial<Record<string, IconName>> = { human: "human", coordina
 
 /**
  * Names who or what made a change, by a figure where it is a person or an automation; on its own ("actor") or within a
- * sentence. Given the task it was made in, the name opens it.
+ * sentence. `linked`: a task's name opens it.
  */
-export function Maker({ maker, task, form = "maker" }: { maker: LineMaker; task?: string | null; form?: "actor" | "maker" }) {
+export function Maker({ maker, linked = false, form = "maker" }: { maker: LineMaker; linked?: boolean; form?: "actor" | "maker" }) {
   const { t } = useTranslation("changes");
   const icon = maker.by === "automation" ? "play" : maker.by === "actor" ? ACTOR_ICON[maker.id ?? ""] : undefined;
   const name = maker.by === "automation" ? maker.name : maker.by === "task" ? maker.title : formatActor(maker.id, t, form);
@@ -38,8 +38,12 @@ export function Maker({ maker, task, form = "maker" }: { maker: LineMaker; task?
     {maker.by === "task" && <span className="flex-none text-muted tabular-nums">{maker.id}</span>}
     <span dir="auto" className="truncate">{name}</span>
   </span>;
-  return task ? <Button type="button" variant="ref" data-change-task-link={task} className="touch-target max-w-full min-w-0 [--touch-room-y:--spacing(4)]"
-    onClick={() => useViewStore.getState().openTask(task, { reader: true })}>{said}</Button> : said;
+  return linked && maker.by === "task" ? <TaskLink task={maker.id}>{said}</TaskLink> : said;
+}
+
+export function TaskLink({ task, children }: { task: string; children: ReactNode }) {
+  return <Button type="button" variant="ref" data-change-task-link={task} className="touch-target max-w-full min-w-0 [--touch-room-y:--spacing(4)]"
+    onClick={() => useViewStore.getState().openTask(task, { reader: true })}>{children}</Button>;
 }
 
 /** How many more changed a line's thing, beside the name of the one who did what it says. An automation among them shows its figure. */
@@ -64,7 +68,7 @@ export function Told({ line, by, changing, own, linked = false, listedFor, class
   by?: HistoryMaker;
   changing: boolean;
   own?: boolean;
-  /** The one who did it opens the task it was done in. */
+  /** Where the one who did it is a task, its name opens it. */
   linked?: boolean;
   listedFor: ListedFor;
   className?: string;
@@ -74,7 +78,7 @@ export function Told({ line, by, changing, own, linked = false, listedFor, class
   // The newest change is the one that may be going on.
   const maker = by ?? (changing ? line.entry : effect.by), { doer, others } = lineMakers(line, maker, listedFor);
   const who = !own && (doer || others.length > 0) && <span className="flex min-w-0 items-baseline gap-2">
-    {doer && <Maker maker={doer} task={linked ? maker.task : null} />}{others.length > 0 && <OtherMakers makers={others} />}
+    {doer && <Maker maker={doer} linked={linked} />}{others.length > 0 && <OtherMakers makers={others} />}
   </span>;
   const did = changing ? <ChangingMark />
     : <span data-change-effect title={git ? effect.did : undefined} className={cn("min-w-0 truncate", !git && "flex-none", isUnread(line) && EFFECT_INK[effect.tone])}>{effect.did}</span>;
