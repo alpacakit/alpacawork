@@ -20,8 +20,8 @@ import { useNarrow, useViewStore } from "@/state/view-store";
 import { ChangeDayFilter, ChangeViewFilter } from "./ChangeFilters";
 import { ChangeHistoryList } from "./ChangeHistoryList";
 import { useChangeGroups, useChangeHistoryList, useProjectNames, useReadAllChanges } from "./data";
-import { historyEntryTitle } from "./format";
-import { groupEntriesByDay } from "./grouping";
+import { groupName, historyEntryTitle } from "./format";
+import { groupEntriesByDay, listedForTask } from "./grouping";
 import { openChangeHistory } from "./open";
 import { changeHistoryPlace, isOneDay, type ChangeHistoryPlace } from "./place";
 import { DETAIL_WIDTH, LIST_WIDTH } from "./widths";
@@ -77,7 +77,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
   const inGroup = place.group !== undefined, listedByGroup = asked.group !== undefined;
   // Only a group's lines stand by whether they are still changing.
   const now = useNow(), at = listedByGroup ? now : 0;
-  const dayGroups = useMemo(() => groupEntriesByDay(entries, at || Date.now(), listedByGroup), [entries, at, listedByGroup]);
+  const dayGroups = useMemo(() => groupEntriesByDay(listedForTask(entries, taskTree), at || Date.now(), listedByGroup), [entries, taskTree, at, listedByGroup]);
   const openChange = useCallback((seq: number) => update({ seq }), [update]);
   const { readAll, isPending: reading } = useReadAllChanges();
   const writeDisabled = useWriteDisabled() || isAgentView();
@@ -174,9 +174,9 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
           {beside ? <>
             <div className="flex flex-wrap items-center gap-2">
               {beside.choice}{viewFilter}{!task && dayFilter}
-              <span className="ms-auto flex flex-none items-center">{task && inGroup && readAllButton}{wholeScreen}</span>
+              <span className="ms-auto flex flex-none items-center">{wholeScreen}</span>
             </div>
-            {!(task && inGroup) && finding}
+            {finding}
           </> : <div className="flex flex-wrap items-center gap-2">{narrow ? <>{finding}{narrowing}</> : <>{narrowing}{finding}</>}</div>}
           </>}
         </div>
@@ -201,7 +201,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
           oneDay={isOneDay(asked.day)}
           empty={isFiltered
             ? { title: t("empty.filteredTitle"), description: asked.q && t("empty.filteredBody"), action: { label: t("filters.clear"), run: clearAllFilters } }
-            : group ? { title: t(taskTree ? "empty.task" : "group.empty"), description: !taskTree && group.paths.length > 0 ? t("group.emptyPaths") : undefined }
+            : group ? { title: taskTree ? t("empty.taskGroup", { name: groupName(t, group) }) : t("group.empty"), description: !taskTree && group.paths.length > 0 ? t("group.emptyPaths") : undefined }
             : taskTree ? { title: t("empty.task") } : { title: t("empty.title"), description: t("empty.body") }}
         />
       </div>

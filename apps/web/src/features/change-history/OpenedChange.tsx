@@ -1,6 +1,7 @@
 import type { HistoryEntry, HistoryRestoreInput } from "@alpacawork/contract";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Icon } from "@/components/ui/icon";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { formatLogTime } from "@/domain/time";
 import { navigate } from "@/lib/history";
@@ -8,9 +9,9 @@ import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { ChangeHistoryRowDetail, FollowedRowDetail } from "./ChangeHistoryRowDetail";
 import { useChangeHistoryDetails, useProjectNames } from "./data";
-import { historyEntryTitle, severalMakers } from "./format";
-import { followsFiles, historyLines, isChanging, relatedTaskEntries, type ChangeHistoryDayGroup, type HistoryLine } from "./grouping";
-import { KindMark, Told } from "./LineRow";
+import { historyEntryName, KIND_ICON, severalMakers } from "./format";
+import { followsFiles, historyLines, isChanging, listedForTask, relatedTaskEntries, type ChangeHistoryDayGroup, type HistoryLine } from "./grouping";
+import { Deed, Makers } from "./LineRow";
 import { DETAIL_WIDTH } from "./widths";
 
 type Actions = {
@@ -55,7 +56,7 @@ function UnlistedChange({ seq, ...rest }: { seq: number; entries: readonly Histo
   const { t } = useTranslation("changes");
   const { data, isError, error, refetch } = useChangeHistoryDetails([seq]);
   const entry = data?.[0]?.entry;
-  const line = useMemo(() => entry && historyLines([entry], rest.group !== undefined)[0], [entry, rest.group]);
+  const line = useMemo(() => entry && historyLines(listedForTask([entry], rest.inTask), rest.group !== undefined)[0], [entry, rest.group, rest.inTask]);
   if (line) return <OpenedLine seq={seq} line={line} {...rest} />;
   return isError ? <ReadFailure what={t("detail.failed")} error={error} retry={() => void refetch()} /> : <PendingRegion pending shape="rows" />;
 }
@@ -73,17 +74,26 @@ function OpenedLine({ seq, line, entries, group, inTask, onOpen, ...actions }: {
   const [on, choose] = useState(seq === line.entry.seq);
   const day = group !== undefined && !git && members.length > 1 ? { on, choose } : undefined;
   // One of the line's changes is said for itself.
-  const shown = git || day?.on || line.entries.length === 1 ? line : historyLines([entry], group !== undefined)[0]!;
+  const shown = day?.on || line.entries.length === 1 ? line : historyLines([entry], group !== undefined)[0]!, changing = isChanging(shown, now);
+  // The one reference that is open titles its change, not the task it is listed under, which is named as who made it.
+  const titled = git ? { ...shown, entry: { ...shown.entry, taskTitle: null } } : shown;
+  // Where several made it, each is named with its times below, and opens its task there.
+  const several = severalMakers(shown.entries);
   return <article data-change-opened={line.entry.seq} data-change-kind={entry.target.kind} className={cn("@container/changes mx-auto pt-2 pb-6", DETAIL_WIDTH.column)}>
     <div className="flex items-center gap-2">
-      <KindMark entry={entry} className="font-medium" />
+      <span className="flex min-w-0 items-baseline gap-1.5 text-xs">
+        <Icon name={KIND_ICON[entry.target.kind]} className="size-3.5 flex-none self-center text-muted" />
+        <Deed line={titled} changing={changing} className="font-medium text-muted" />
+        {entry.check?.folder && !entry.target.id.startsWith("/") && <span data-change-folder className="truncate text-soft">{entry.check.folder}</span>}
+      </span>
       <span data-change-time className="ms-auto flex-none text-xs text-soft tabular-nums">{formatLogTime(new Date(shown.at).toISOString(), i18n.language)}</span>
     </div>
-    <h2 dir="auto" className="mt-1.5 mb-1 text-lg font-semibold wrap-anywhere text-ink">{historyEntryTitle(entry, t, projectNames)}</h2>
-    {/* Where several made it, each is named with its times below, and opens its task there. */}
-    <Told line={shown} changing={isChanging(shown, now)} linked={!severalMakers(shown.entries)} listedFor={NOWHERE} className="mb-5" />
+    <h2 dir="auto" className={cn("mt-1.5 text-lg font-semibold wrap-anywhere text-ink", several ? "mb-5" : "mb-1")}>{historyEntryName(titled.entry, t, projectNames)}</h2>
+    {!several && <div data-change-made className="mb-5 flex min-w-0 items-baseline gap-2 text-xs text-soft">
+      <Makers line={shown} changing={changing} linked listedFor={NOWHERE} />
+    </div>}
     {followsFiles(entry)
-      ? <FollowedRowDetail entry={entry} members={members} group={group} onSelectEntry={onOpen} />
-      : <ChangeHistoryRowDetail entry={entry} members={members} day={day} group={group} relatedEntries={related} onSelectEntry={onOpen} {...actions} />}
+      ? <FollowedRowDetail entry={entry} members={members} group={group} inTask={inTask} onSelectEntry={onOpen} />
+      : <ChangeHistoryRowDetail entry={entry} members={members} day={day} group={group} inTask={inTask} relatedEntries={related} onSelectEntry={onOpen} {...actions} />}
   </article>;
 }

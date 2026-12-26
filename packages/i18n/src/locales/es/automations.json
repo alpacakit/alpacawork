@@ -344,7 +344,7 @@
     "detailFailed": "No se pudieron cargar los detalles de esta ejecución",
     "didFor": "Acciones",
     "didNothing": "Ninguna",
-    "empty": "Todavía no se ha ejecutado",
+    "empty": "Todavía no se ha ejecutado.",
     "error": "Error",
     "failed": "No se pudieron cargar las ejecuciones de la automatización",
     "folded_many": " ({{count}} veces)",
@@ -834,10 +834,10 @@
     "ofRun_other": "{{count}} cambios de esta ejecución"
   },
   "taskTab": {
-    "empty": "Ninguna automatización se relaciona con esta tarea ni con sus subtareas",
+    "empty": "No hay automatizaciones vinculadas a esta tarea.",
     "back": "Todas las automatizaciones",
     "latestRuns": "Últimas ejecuciones",
-    "noRuns": "Aún no se ha ejecutado en esta tarea",
+    "noRuns": "No hay ejecuciones vinculadas a esta tarea.",
     "moreFailed": "{{n}} más, {{failed}} con fallos"
   },
   "openScreen": "Abrir la pantalla de automatizaciones",

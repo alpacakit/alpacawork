@@ -32,8 +32,9 @@ type Row = Record<string, SQLOutputValue>;
 type HistoryAction = HistoryEntry['action'];
 type PlanItem = HistoryRestorePlan['items'][number];
 
-/** The recorded rows, each with its task's present title and its mark while the reader has yet to open it. */
-const ENTRIES = '(SELECT c.*,(SELECT t.title FROM tasks t WHERE t.external_id=c.task) AS task_title,(SELECT u.mark FROM change_unread u WHERE u.seq=c.seq) AS unread FROM change_history c)';
+/** The recorded rows, each with its task's present title, its mark while the reader has yet to open it, and why alpacawork made it, if it did so by itself. */
+const ENTRIES = `(SELECT c.*,(SELECT t.title FROM tasks t WHERE t.external_id=c.task) AS task_title,(SELECT u.mark FROM change_unread u WHERE u.seq=c.seq) AS unread,
+  (SELECT r.body FROM change_reasons r WHERE r.id=c.reason_id AND r.source='system') AS system_reason FROM change_history c)`;
 
 function mapEntries(db: DatabaseSync, rows: readonly Row[]): HistoryEntry[] {
   const changes = checkChanges(db, rows);
@@ -62,7 +63,7 @@ const mapEntry = (row: Row, check: CheckChange | undefined, madeBy: ReadonlyMap<
   unread: row.unread === null ? null : Number(row.unread),
   check: check ? { folder: check.path.split('/').find(Boolean) ?? null } : null,
   workCopy: row.work_copy === null || row.work_copy === undefined ? null : String(row.work_copy),
-  files: null, fileNames: [], reason: null,
+  files: null, fileNames: [], reason: typeof row.system_reason === 'string' ? { source: 'system', text: row.system_reason } : null,
 });
 
 function historyRow(db: DatabaseSync, seq: number): Row {
@@ -169,7 +170,7 @@ function reasonStart(db: DatabaseSync, reasonId: SQLOutputValue | undefined, can
 
 const whereClause = (where: readonly string[]) => where.length ? 'WHERE ' + where.join(' AND ') : '';
 
-const ENTRY_COLUMNS = 'seq,at,kind,target_id,project,title,action,actor,task,task_title,minor,unread,work_copy,reason_id,before_check_seq,after_check_seq';
+const ENTRY_COLUMNS = 'seq,at,kind,target_id,project,title,action,actor,task,task_title,minor,unread,work_copy,reason_id,system_reason,before_check_seq,after_check_seq';
 
 /** How many of the latest changes a summary names. */
 const SUMMARY_LATEST = 3;
@@ -219,7 +220,7 @@ export function listChangeHistory(db: DatabaseSync, input: HistoryListInput, pla
   const rows = db.prepare(sql).all(...params, parsed.limit + 1);
   const hasMore = rows.length > parsed.limit;
   const page = hasMore ? rows.slice(0, parsed.limit) : rows;
-  const entries = mapEntries(db, page).map((entry, index) => ({ ...entry, reason: inGroup ? reasonStart(db, page[index]!.reason_id, canRead) : null }));
+  const entries = mapEntries(db, page).map((entry, index) => inGroup ? { ...entry, reason: reasonStart(db, page[index]!.reason_id, canRead) } : entry);
   const last = entries.at(-1);
   const newest = db.prepare('SELECT max(mark) AS mark FROM change_unread').get()!.mark;
   return { entries: withFiles(db, entries, shown, inGroup), nextBefore: hasMore ? changeCursor(last!) : null, through: newest === null ? null : Number(newest) };
