@@ -9,7 +9,7 @@ import { useAutomationsAttention } from "@/features/automations/home-data";
 import { automationsFaceSurface } from "@/features/automations/lazy";
 import { changeHistoryFaceSurface } from "@/features/change-history/lazy";
 import { HEADER_CONTROL_SIZE, type HeaderLayout, type HeaderPopupHandle } from "@/features/chrome/header-layout";
-import { moveMenuFocus } from "@/features/chrome/menu-move";
+import { moveMenuFocus } from "@/components/ui/menu-move";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { COMPOSER_FRAME_CLASS, COMPOSER_TOOLS_ROW } from "@/features/coordinator/CoordinatorInput";

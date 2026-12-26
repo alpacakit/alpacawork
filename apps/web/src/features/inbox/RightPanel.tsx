@@ -167,7 +167,7 @@ const signatureOf = (items: readonly Item[], version: (item: Item) => string) =>
 const signedKey = (line: string) => line.slice(0, line.lastIndexOf("@"));
 
 const CARD_ICON: Record<TaskCardKey, IconName> = {
-  artifacts: "folder", checklist: "checks", automations: "play", family: "family", context: "file", changes: "changes", stats: "activity", dependencies: "swap", policy: "compass",
+  artifacts: "folder", checklist: "checks", automations: "play", family: "family", context: "file", changes: "history", stats: "activity", dependencies: "swap", policy: "compass",
 };
 
 function widget(key: InboxSectionKey, items: Item[], extra: Partial<Widget> = {}, limit = AT_REST): Widget {

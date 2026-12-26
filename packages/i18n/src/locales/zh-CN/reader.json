@@ -30,7 +30,6 @@
     "itemList": "交付物项目",
     "itemTotal_other": "{{count}} 项",
     "itemSearch": "按名称筛选",
-    "itemSearchClear": "清除筛选",
     "itemNoMatch": "没有匹配的项目",
     "previousItem": "上一项",
     "nextItem": "下一项",

@@ -17,7 +17,8 @@ export const KIND_ICON: Record<ChangeHistoryKind, IconName> = {
   check: "checks", automation: "play", "automation-approval": "lock", policy: "compass", "model-rule": "cube",
   skill: "book", file: "file", git: "changes",
 };
-/** The ink a kind's mark takes. Files and Git, which are not settings, keep the second ink. */
+
+/** The ink a kind takes where kinds are told apart by it. Files and Git, which are not settings, keep the second ink. */
 export const KIND_INK: Record<ChangeHistoryKind, string> = {
   check: "text-kind-check", automation: "text-auto", "automation-approval": "text-auto", policy: "text-kind-policy",
   "model-rule": "text-kind-model", skill: "text-muted", file: "text-muted", git: "text-muted",
@@ -100,9 +101,10 @@ const lineDeeds = (entries: readonly HistoryEntry[]): Deed[] => entries.flatMap(
 
 /** What a line's changes came to: what of the thing changed, whether it came or went, and who did that. */
 export type LineEffect = {
-  text: string;
-  /** The same in one word, which reads as what `by` did. */
+  /** In one word, which reads as what `by` did; for Git, its references and files. */
   did: string;
+  /** What of the thing it was done to, where that is known. */
+  of?: string;
   tone: "added" | "removed" | "changed" | "plain";
   /** Of several who did it, an automation, as its changes come unasked. */
   by: HistoryMaker;
@@ -118,25 +120,25 @@ export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "ent
   const { entry, entries } = line, files = lineFiles(line);
   if (entry.target.kind === "git") {
     const text = [gitRefsLabel(t, refsBesideTitle(line)), files !== null && t("live.files", { count: files })].filter(Boolean).join(" · ");
-    return { text, did: text, tone: "plain", by: entry };
+    return { did: text, tone: "plain", by: entry };
   }
   // What a line's day came to: gone at its end, else new if it began that day.
   const deeds = lineDeeds(entries);
   const action = entry.action !== "removed" && deeds.some((deed) => deed.action === "created") ? "created" : entry.action;
   const makers = deeds.flatMap((deed) => deed.action === action ? [deed.maker] : []), by = makers.find(({ madeBy }) => madeBy) ?? makers[0]!;
-  const said = (text: string, tone: LineEffect["tone"], did = text): LineEffect => ({ text, did, tone, by });
+  const said = (did: string, tone: LineEffect["tone"], of?: string): LineEffect => ({ did, tone, by, of });
   if (action === "removed") return said(t("line.removed"), "removed");
   if (action === "created") return said(t("line.added"), "added");
   if (action !== "updated") return said(actionLabel(t, action), "changed");
   const fields = [...new Set(entries.flatMap(({ check }) => check?.fields ?? []))];
-  if (fields.length > 0) return said(t("line.fieldChanged", { field: fields.length === 1 ? fieldLabel(t, fields[0]!) : t("line.conditions") }), "changed", t("line.changed"));
-  return said(files !== null && files > 1 ? t("live.files", { count: files }) : t("line.changed"), "changed", t("line.changed"));
+  const of = fields.length === 1 ? fieldLabel(t, fields[0]!) : fields.length > 1 ? t("line.conditions") : files !== null && files > 1 ? t("live.files", { count: files }) : undefined;
+  return said(t("line.changed"), "changed", of);
 }
 
-/** The word beside a line's mark: the folder a check is in, else the kind of thing it is. */
+/** The words beside a line's mark: the kind of thing it is, and the folder a check is in. */
 export function lineKindName(t: TFunction<"changes">, entry: Pick<HistoryEntry, "target" | "action" | "check">): string {
   if (entry.target.kind === "git") return t(gitForm(entry) === "pull" ? "line.pull" : "line.commit");
-  return entry.check?.folder ?? t(entry.target.kind === "model-rule" ? "line.model" : `kind.${entry.target.kind}`);
+  return [t(entry.target.kind === "model-rule" ? "line.model" : `kind.${entry.target.kind}`), entry.check?.folder].filter(Boolean).join(" · ");
 }
 
 export const reasonText = (t: TFunction<"changes">, { source, text }: { source: "user" | "system"; text: string }): string =>
@@ -310,7 +312,7 @@ export type LineMaker =
   | { by: "actor"; id: string | null };
 
 /** null where the list, or the title of a Git line, names it already. */
-function makerOf({ madeBy, task, taskTitle, actor }: HistoryMaker, git: boolean, { inTask, inAutomation }: ListedFor): LineMaker | null {
+export function makerOf({ madeBy, task, taskTitle, actor }: HistoryMaker, git: boolean, { inTask, inAutomation }: ListedFor): LineMaker | null {
   if (task !== null && task === inTask) return null;
   if (madeBy && madeBy.automationId !== inAutomation) return { by: "automation", id: madeBy.automationId, name: madeBy.name };
   if (task === null) return { by: "actor", id: actor };

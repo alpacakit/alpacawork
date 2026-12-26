@@ -36,24 +36,24 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
   useReadToEnd(list, true);
   const before = useUnreadBefore(scope, dayFilterBounds(day).from!), earlier = !!before.data?.unread;
   const { lines, ownLines } = useMemo(() => data ? groupEntriesByDay(entries, now, true)[0] ?? { lines: [], ownLines: [] } : { lines: undefined, ownLines: [] }, [data, entries, now]);
-  const unread = lines?.filter(isUnread).length ?? 0, count = lines?.length ?? 0;
+  const all = [...lines ?? [], ...ownLines], unread = all.filter(isUnread).length, count = lines?.length ?? 0;
   const rows = (shown: readonly HistoryLine[], own = false) => <ul className="m-0 flex list-none flex-col p-0">
     {shown.map((line) => <li key={line.id}>
-      <LineRow line={line} own={own} inTask={only ? task : undefined} changing={isChanging(line, now)} data-group-row={line.entry.seq}
+      <LineRow line={line} own={own} partial={hasNextPage} inTask={only ? task : undefined} changing={isChanging(line, now)} data-group-row={line.entry.seq}
         data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => onOpen(line.entry.seq)} />
     </li>)}
   </ul>;
   return <div data-group-day={day} className="@container/changes">
     <div className="flex min-h-7 items-center gap-2 text-xs tabular-nums">
       <span className="min-w-0 truncate"><DayWords at={at} today={now} /></span>
-      {unread > 0 ? <span data-group-unread className="font-medium text-accent">{t(hasNextPage ? "day.unreadMore" : "day.unread", { count: unread })}</span>
-        : count > 0 && <span className="text-soft">{t(hasNextPage ? "day.countMore" : "day.count", { count })}</span>}
+      {unread > 0 && <span data-group-unread className="flex-none font-medium text-accent">{t(hasNextPage ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
+      {all.length > 0 && <span className="flex-none text-soft">{t(hasNextPage ? "day.countMore" : "day.count", { count: all.length })}</span>}
       <span className="-me-2 ms-auto flex flex-none">
-        <Button type="button" variant="quiet" size="icon" className="relative size-7 narrow:size-9" data-group-earlier
+        <Button type="button" variant="quiet" size="icon" className="relative size-7 narrow:size-11" data-group-earlier
           aria-label={earlier ? t("day.earlierUnread") : t("day.earlier")} title={earlier ? t("day.earlierUnread") : t("day.earlier")} onClick={() => go(back + 1)}>
           <Icon name="left" className="size-3.5" />{earlier && <NewDot aria-hidden="true" className="absolute end-1 top-1" />}
         </Button>
-        <Button type="button" variant="quiet" size="icon" className="size-7 narrow:size-9" data-group-later
+        <Button type="button" variant="quiet" size="icon" className="size-7 narrow:size-11" data-group-later
           aria-label={t("day.later")} title={t("day.later")} disabled={back === 0} onClick={() => go(back - 1)}>
           <Icon name="right" className="size-3.5" />
         </Button>
@@ -69,7 +69,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
       {ownLines.length > 0 && <MoreLine data-group-own label={t("group.own", { count: ownLines.length })} open={ownOpen}
         fresh={!ownOpen && ownLines.some(isUnread)} onClick={() => setOwnOpen(!ownOpen)} />}
       {ownOpen && rows(ownLines, true)}
-      {count + ownLines.length === 0 && <p data-widget-meta className="m-0 py-1">{t("card.empty")}</p>}
+      {all.length === 0 && <p data-widget-meta className="m-0 py-1">{t("card.empty")}</p>}
     </>}
   </div>;
 }

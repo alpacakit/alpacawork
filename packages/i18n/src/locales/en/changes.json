@@ -19,8 +19,8 @@
     "file": "File"
   },
   "action": {
-    "created": "Created",
-    "updated": "Updated",
+    "created": "Added",
+    "updated": "Changed",
     "removed": "Removed",
     "restored": "Restored",
     "activated": "Activated",
@@ -40,7 +40,7 @@
     "title": "Title",
     "name": "Name",
     "text": "Description",
-    "when": "When",
+    "when": "Applies when",
     "pass": "Pass criteria",
     "how": "Verification",
     "path": "Folder",
@@ -84,13 +84,12 @@
     "more": "+{{others}} more"
   },
   "actor": {
-    "unknown": "Unknown",
+    "unknown": "Unknown source",
     "user": "You",
     "run": "Agent",
     "coordinator": "Coordinator",
     "automation": "Automation",
-    "deploy": "alpacawork update",
-    "unknownWriter": "Who changed it is unknown"
+    "deploy": "alpacawork update"
   },
   "day": {
     "todayWithDate": "Today ({{date}})",
@@ -112,9 +111,8 @@
     "summary_other": "{{count}} minor changes"
   },
   "filters": {
-    "searchPlaceholder": "Search changes",
+    "searchPlaceholder": "Title, ID or task name",
     "searchLabel": "Search change history",
-    "clearSearch": "Clear search",
     "kindLabel": "Choose which changes to show",
     "kindAll": "All changes",
     "dayLabel": "Filter by date",
@@ -126,7 +124,7 @@
       "30d": "Last 30 days"
     },
     "clear": "Clear filters",
-    "clearShort": "Clear",
+    "clearShort": "Clear search and date",
     "scopedTarget": "Showing change history for {{target}}",
     "showAllItems": "Show all items",
     "groups": "Groups",
@@ -134,10 +132,12 @@
   },
   "list": {
     "failed": "Could not load change history",
-    "loadMore": "Load older changes",
-    "loadingMore": "Loading...",
+    "loadMore": "Older changes",
+    "loadingMore": "Loading…",
     "back": "All changes",
-    "readAll": "Mark all as read"
+    "readAll": "Mark all as read",
+    "readAllNarrowed": "Not available while a search or a date narrows the list",
+    "readAllNone": "Nothing is unread"
   },
   "reason": {
     "label": "Change reason (optional)",
@@ -148,7 +148,7 @@
     "title": "No changes recorded yet",
     "body": "Changes to checks, automations, policies, model rules, skills, the files you add, and Git references will appear here.",
     "filteredTitle": "No matching changes",
-    "filteredBody": "Try clearing or adjusting the search query, kind, or date filter.",
+    "filteredBody": "Searched titles, IDs, task names and branch names.",
     "task": "No changes recorded yet for this task or the tasks below it"
   },
   "detail": {
@@ -162,7 +162,7 @@
     "affected": "Affects",
     "relatedTitle_one": "{{count}} related entry in the same task",
     "relatedTitle_other": "{{count}} related entries in the same task",
-    "reason": "What prompted it",
+    "reason": "Reason for the change",
     "systemReason": "The system updated this setting",
     "systemReasons": {
       "seed_model_recommendations": "Added the recommended model settings",
@@ -180,8 +180,6 @@
     "sameOperationTitle": "Changed in the same operation",
     "appliesTo": "Applies to",
     "openModelSettings": "Open model settings",
-    "restoreUndo": "Undo this change…",
-    "restorePoint": "Restore changes made after this…",
     "openCheck": "Open check",
     "openAutomation": "Open automation",
     "openPolicySettings": "Open policy settings",
@@ -204,7 +202,8 @@
     "earlierTimes_one": "{{count}} earlier time",
     "earlierTimes_other": "{{count}} earlier times",
     "excluded_one": "{{count}} file is not shown (set in “{{setting}}” under “{{place}}”)",
-    "excluded_other": "{{count}} files are not shown (set in “{{setting}}” under “{{place}}”)"
+    "excluded_other": "{{count}} files are not shown (set in “{{setting}}” under “{{place}}”)",
+    "dayHint": "To undo a change, choose one of them above."
   },
   "diff": {
     "empty": "(none)",
@@ -218,8 +217,8 @@
     "hideCode": "Hide code"
   },
   "restore": {
-    "titleUndo": "Review change to undo",
-    "titlePoint": "Review settings to restore",
+    "titleUndo": "Undo this change",
+    "titlePoint": "Undo the changes after this",
     "subtitleUndo": "Reverts {{title}} ({{time}}).",
     "subtitlePoint": "Restores settings to the state right after {{title}} ({{time}}).",
     "conflictTitle": "Settings changed while reviewing",
@@ -251,12 +250,10 @@
     "minorToggle_other": "Minor changes ({{selected}}/{{count}} selected)",
     "gitHeading": "Git changes for reference",
     "gitNote": "Listed for reference only and not counted in app restore. Revert repository files with Git.",
-    "selectedSummary_one": "{{count}} setting selected",
-    "selectedSummary_other": "{{count}} settings selected",
     "cancel": "Cancel",
     "submit_one": "Restore {{count}} setting",
     "submit_other": "Restore {{count}} settings",
-    "submitting": "Restoring...",
+    "submitting": "Restoring…",
     "done_one": "Restored {{count}} setting",
     "done_other": "Restored {{count}} settings",
     "status": {
@@ -274,7 +271,9 @@
     "pulls_one": "{{count}} PR",
     "pulls_other": "{{count}} PRs",
     "commits_one": "{{count}} commit",
-    "commits_other": "{{count}} commits"
+    "commits_other": "{{count}} commits",
+    "summary_one": "{{count}} Git change",
+    "summary_other": "{{count}} Git changes"
   },
   "live": {
     "changing": "Changing",
@@ -318,7 +317,8 @@
     "instructionsIn": {
       "home": "Shared by all projects",
       "project": "Each project's working folder"
-    }
+    },
+    "autosave": "Changes are saved as you make them."
   },
   "card": {
     "empty": "No changes",
@@ -333,13 +333,14 @@
     "removed": "Removed",
     "added": "Added",
     "changed": "Changed",
-    "fieldChanged": "{{field}} changed",
     "conditions": "Several fields",
     "pull": "PR",
     "commit": "Commit",
     "model": "Models",
     "unread": "Unread",
-    "told": "<did/> by <who/>"
+    "told": "<did/> by <who/>",
+    "times_one": "{{count}} time",
+    "times_other": "{{count}} times"
   },
   "openScreen": "Open the change history screen",
   "exclusions": {

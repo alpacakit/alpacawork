@@ -311,12 +311,16 @@ describe("ChangeHistoryFace screen behavior", () => {
     );
     const readOn = () => fetcher.mock.calls.some(([call]) => String(call).includes("before="));
     await waitFor(() => expect(document.querySelector("[data-change-load-more]")).toBeTruthy());
-    fireEvent.change(document.querySelector("[data-change-view-select]")!, { target: { value: "kind:check" } });
+    const choose = (filter: string, value: string) => {
+      fireEvent.click(document.querySelector(`[data-filter="${filter}"]`)!);
+      fireEvent.click(document.querySelector(`[data-filter-menu="${filter}"] [data-filter-choice="${value}"]`)!);
+    };
+    choose("change-view", "kind:check");
     await waitFor(() => expect(document.querySelectorAll("[data-change-line]")).toHaveLength(6));
     expect(readOn()).toBe(false);
     // The day its page ends in may hold more unread than was read of it.
     expect([...document.querySelectorAll("[data-change-day-unread]")].at(-1)?.textContent).toMatch(/以上|\+/);
-    fireEvent.change(document.querySelector("[data-change-day-filter]")!, { target: { value: "yesterday" } });
+    choose("change-day", "yesterday");
     await waitFor(() => expect(readOn()).toBe(true));
     await waitFor(() => expect(document.querySelectorAll("[data-change-line]")).toHaveLength(22));
     expect(document.querySelector("[data-change-load-more]")).toBeNull();
@@ -351,14 +355,14 @@ describe("ChangeHistoryFace screen behavior", () => {
 
   test("an opened change alone is read, and the list reads all it shows at once", async () => {
     const entries = sampleEntries.slice(0, 4).map((entry) => ({ ...entry, minor: false, unread: entry.target.kind === "git" ? null : entry.seq }));
-    const read: unknown[] = [];
+    const read: unknown[] = [], marks = [{ seq: 104, mark: 104 }, { seq: 103, mark: 103 }];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      if (url.includes("/api/change-history/read")) { read.push(JSON.parse(String(init?.body))); return jsonResponse({}); }
+      if (url.includes("/api/change-history/read")) { read.push(JSON.parse(String(init?.body))); return jsonResponse({ read: marks }); }
       if (url.includes("/api/change-history?")) return jsonResponse({ entries, nextBefore: null, through: 110 });
       return jsonResponse({ ...detailsBySeq[105], entry: { ...detailsBySeq[105]!.entry, unread: 105 } });
     });
-    render(<TestWorkspace data={makeWorkspace()}><MountedFace /></TestWorkspace>);
+    render(<TestWorkspace data={makeWorkspace()}><MountedFace /><Toaster /></TestWorkspace>);
     await waitFor(() => expect([...document.querySelectorAll("[data-change-line][data-unread]")].map((row) => row.getAttribute("data-change-line"))).toEqual(["105", "104", "103"]));
     expect(read).toEqual([]);
     openChange(105);
@@ -367,12 +371,15 @@ describe("ChangeHistoryFace screen behavior", () => {
     fireEvent.click(document.querySelector("[data-change-read-all]")!);
     await waitFor(() => expect(read).toHaveLength(2));
     expect(read[1]).toEqual({ list: {}, through: 110 });
+    // Pressed by mistake, it puts back exactly what it had read.
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(read[2]).toEqual({ unread: marks }));
   });
 
   test("followed files are read as they were drawn, not as the list knows them since", async () => {
     const read: unknown[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      if (String(input).includes("/api/change-history/read")) { read.push(JSON.parse(String(init?.body))); return jsonResponse({}); }
+      if (String(input).includes("/api/change-history/read")) { read.push(JSON.parse(String(init?.body))); return jsonResponse({ read: [{ seq: 105, mark: 7 }] }); }
       return jsonResponse({ files: [], more: 0, excluded: 0, times: [], unread: 7 });
     });
     render(<TestWorkspace data={makeWorkspace()}><EntryFiles entry={{ ...sampleEntries[0]!, unread: 9 }} group={undefined} /></TestWorkspace>);
@@ -647,12 +654,12 @@ describe("ChangeHistoryFace screen behavior", () => {
 
     expect(document.querySelector<HTMLButtonElement>("[data-change-restore-submit]")!.disabled).toBe(false);
 
-    // Ready item is checked; Git reference is separate and excluded from count (count = 1).
+    // Ready item is checked; Git reference is separate and has no checkbox.
     const readyCheckbox = document.querySelector<HTMLInputElement>('[data-restore-item="105"] input[type="checkbox"]')!;
     expect(readyCheckbox.checked).toBe(true);
     expect(readyCheckbox.disabled).toBe(false);
     expect(document.querySelector("[data-change-restore-git]")).toBeTruthy();
-    expect(document.querySelector("[data-change-restore-count]")?.textContent).toContain("1");
+    expect(document.querySelector("[data-change-restore-git] input")).toBeNull();
 
     // Expand minor items inside drawer and verify changed-later and unsupported checkboxes are disabled.
     const minorBtn = document.querySelector<HTMLButtonElement>("[data-change-restore-minor] button")!;

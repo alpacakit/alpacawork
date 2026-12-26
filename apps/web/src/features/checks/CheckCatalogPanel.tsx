@@ -7,12 +7,11 @@ import { Button } from "@/components/ui/button";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { ProjectTile } from "@/components/ui/project-tile";
 import { Seg } from "@/components/ui/tabs";
-import { toolbarField } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure, useReadFailure, useWaited } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
-import { useTypingPause } from "@/components/ui/typing-pause";
 import { useCatalogCheck, useCheckFolder, type CheckScopeFilter } from "@/data/checks";
 import { ApiError } from "@/data/client";
 import { CheckFolderTag, Part } from "@/features/reader/turns/Checklist";
@@ -51,7 +50,6 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
 }) {
   const { t } = useTranslation("reader");
   const project = useProjects().find(({ id }) => id === projectId);
-  const [words, setWords] = useState("");
   // The list searches once the typing rests; until the new matches are read, the last ones stay (useCheckFolder).
   const [text, setText] = useState("");
   const [openFolders, setOpenFolders] = useState(() => new Set(pathTree(view.path)));
@@ -69,7 +67,6 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   const missing = failure.error instanceof ApiError && failure.error.code === "not_found";
   const focusCheck = focus && focus !== "pending" ? focus.id : null;
   const scope = view.scope ?? "all";
-  const typing = useTypingPause(value => { setText(value.trim()); });
   const clearFocus = useCallback(() => setFocus(null), []);
   const toggleFolder = useCallback((path: string) => setOpenFolders(current => {
     const next = new Set(current);
@@ -92,13 +89,7 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
         {project && <ProjectTile name={project.title} color={project.color} size={16} />}
         <span className="min-w-0 wrap-anywhere">{t("checkCatalog.scope", { project: project?.title ?? projectId })}</span>
       </p>
-      <label className={cn(toolbarField, "mt-3 mb-2 flex items-center gap-2 px-3")}>
-        <Icon name="search" className="size-4 flex-none text-soft" />
-        <input type="search" name="check-search" value={words}
-          onChange={event => { clearFocus(); setWords(event.target.value); typing.changed(event); }}
-          onCompositionStart={typing.compositionStarted}
-          onCompositionEnd={event => { typing.compositionEnded(); setWords(event.currentTarget.value); typing.settle(event.currentTarget.value); }}
-          placeholder={t("checkCatalog.search")} aria-label={t("checkCatalog.search")} className="min-w-0 flex-1 bg-transparent text-base narrow:text-md" /></label>
+      <SearchInput paused name="check-search" value={text} onSearch={setText} label={t("checkCatalog.search")} className="mt-3 mb-2" />
       <Seg label={t("checkCatalog.registration")} value={scope} className="mb-2"
         items={[
           ["all", t("checkCatalog.scopeAll")],

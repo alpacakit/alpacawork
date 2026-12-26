@@ -5,6 +5,7 @@ import {
   historyDetailSchema,
   historyFilesSchema,
   historyListSchema,
+  historyReadSchema,
   historyRestorePlanSchema,
   historyRestoreResultSchema,
   historySummarySchema,
@@ -23,13 +24,14 @@ import {
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { keepPreviousData, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import { z } from "zod";
+import { useTranslation } from "react-i18next";
 import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
 import { useHeldHistoryMarks, useProjects, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { api, changeExclusionsKey, changeFilesKey, changeGroupsKey, changeHistoryKey } from "@/data/resources";
 import { useKeptUp } from "@/data/turns";
 import { isAgentView } from "@/lib/agent-view";
+import { offerBack } from "@/lib/notify";
 import { dayFilterBounds } from "./place";
 
 /** The most the server gives at once: one task can record dozens of references in a day. */
@@ -142,13 +144,23 @@ export function useUnreadBefore(scope: Parameters<typeof scopeParams>[0], to: nu
   });
 }
 
-/** Marks changes as read. The server then tells every screen, which reads its lists again. */
-export function useReadChanges({ errorToast }: { errorToast?: false } = {}) {
+/** Marks changes as read, or as unread again. The server then tells every screen, which reads its lists again. */
+function useReadChanges({ errorToast }: { errorToast?: false } = {}) {
   return useMutation({
     meta: errorToast === false ? { errorToast } : undefined,
     mutationFn: (input: HistoryReadInput) =>
-      api.request("change-history/read", z.unknown(), undefined, input, crypto.randomUUID(), workspaceWriteBasis()),
+      api.request("change-history/read", historyReadSchema, undefined, input, crypto.randomUUID(), workspaceWriteBasis()),
   });
+}
+
+/** Marks all a list shows as read, and offers to take that back. */
+export function useReadAllChanges() {
+  const { t } = useTranslation("ui");
+  const { mutate, isPending } = useReadChanges();
+  const readAll = (input: Extract<HistoryReadInput, { list: unknown }>) => mutate(input, { onSuccess: ({ read }) => {
+    if (read.length > 0) offerBack("changes-read", "success", t("allRead.done"), t("allRead.undo"), () => mutate({ unread: read }));
+  } });
+  return { readAll, isPending };
 }
 
 /**

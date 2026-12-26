@@ -32,7 +32,6 @@
     "itemTotal_many": "{{count}} itens",
     "itemTotal_other": "{{count}} itens",
     "itemSearch": "Filtrar por nome",
-    "itemSearchClear": "Limpar filtro",
     "itemNoMatch": "Nenhum item encontrado",
     "previousItem": "Item anterior",
     "nextItem": "Próximo item",

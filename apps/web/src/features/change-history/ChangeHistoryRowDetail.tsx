@@ -6,7 +6,6 @@ import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { SummaryGrid } from "@/components/ui/summary-grid";
-import { TaskId } from "@/components/ui/task-id";
 import { useProjects } from "@/data/queries";
 import { automationRunAddress, checkCatalogAddress, deliverableAddress } from "@/domain/viewer-target";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
@@ -16,7 +15,6 @@ import { ChangeTimes, EntryFiles, ExcludeButton } from "./EntryFiles";
 import { FieldDiffList } from "./FieldDiffList";
 import {
   actionLabel,
-  formatActor,
   formatEntryClock,
   formatVersionNumber,
   reasonText,
@@ -212,8 +210,8 @@ export function ChangeHistoryRowDetail({
   const sameOperation = (detail.relatedEntries ?? []).filter((related) => related.seq !== entry.seq);
   const sameOperationSeqs = new Set(sameOperation.map((related) => related.seq));
   const taskRelated = linesAcrossDays(relatedEntries.filter((related) => !sameOperationSeqs.has(related.seq)));
-  // A new check's wording is the title the row already shows.
-  const changes = changesTogether(details).filter((change) => change.before !== null || change.after !== entry.title);
+  // A new check's wording is the title already shown, and a new folder's path its name and ID.
+  const changes = changesTogether(details).filter((change) => change.before !== null || change.after !== entry.title && !(isFolderEntry && change.label === "path"));
 
   // A fact the entry does not have gets no line.
   const facts: Fact[] = [];
@@ -221,7 +219,10 @@ export function ChangeHistoryRowDetail({
     // What else the line stands for that day; a press shows that one here, in place.
     facts.push({
       name: t(entry.target.kind === "git" ? "kind.git" : "detail.updates"),
-      value: <LineMembers entry={entry} members={members} day={day} onSelectEntry={onSelectEntry} />,
+      value: <>
+        <LineMembers entry={entry} members={members} day={day} onSelectEntry={onSelectEntry} />
+        {whole && details.some((each) => each.canUndo || each.canRestorePoint && !scoped) && <p data-change-day-hint className="mt-1.5 mb-0 text-xs text-muted">{t("detail.dayHint")}</p>}
+      </>,
     });
     if (!whole) facts.push({
       name: t("detail.at"),
@@ -238,7 +239,8 @@ export function ChangeHistoryRowDetail({
   if (git?.branch) {
     facts.push({ name: t("field.branch"), value: <span className="font-mono">{git.branch}</span> });
   }
-  facts.push({ name: t("detail.actor"), value: whole ? <ChangeTimes entry={entry} times={shown} /> : formatActor(entry.actor, t) });
+  // One change says who made it under its title.
+  if (whole) facts.push({ name: t("detail.actor"), value: <ChangeTimes entry={entry} times={shown} /> });
   if (entry.target.kind === "model-rule" && detail.modelKey) {
     facts.push({
       name: t("detail.appliesTo"),
@@ -265,10 +267,7 @@ export function ChangeHistoryRowDetail({
           onClick={() => useViewStore.getState().openTask(entry.task!, { reader: true })}
           className="touch-target [--touch-room-y:--spacing(4)]"
         >
-          <span>
-            <TaskId id={entry.task} />
-            {entry.taskTitle && entry.target.kind !== "git" && <span className="ms-1.5">{entry.taskTitle}</span>}
-          </span>
+          <span className="tabular-nums">{[entry.task, entry.target.kind !== "git" && entry.taskTitle].filter(Boolean).join(" ")}</span>
         </Button>
       ),
     });
@@ -294,10 +293,9 @@ export function ChangeHistoryRowDetail({
       {changes.length > 0 ? (
         <FieldDiffList changes={changes} variant="detail" />
       ) : entry.target.kind !== "git" ? (
-        <p className="m-0 text-xs text-muted">{t(whole ? "diff.sameAfterDay" : "diff.noFieldChanges")}</p>
-      ) : group !== undefined ? (
-        <EntryFiles key={entry.seq} entry={entry} group={group} />
-      ) : null}
+        // Values the opened change already shows by its name are left out; that is not having none.
+        details.every((each) => each.changes.length === 0) || whole ? <p className="m-0 text-xs text-muted">{t(whole ? "diff.sameAfterDay" : "diff.noFieldChanges")}</p> : null
+      ) : <EntryFiles key={entry.seq} entry={entry} group={group} />}
 
       {/* Git entries carry no reason. */}
       {entry.target.kind !== "git" && (
@@ -329,7 +327,7 @@ export function ChangeHistoryRowDetail({
               data-change-restore-undo={entry.seq}
               onClick={() => onRequestRestore({ seq: entry.seq, mode: "undo" }, entry)}
             >
-              {t("detail.restoreUndo")}
+              {t("restore.titleUndo")}
             </Button>
           )}
           {canRestorePoint && (
@@ -339,7 +337,7 @@ export function ChangeHistoryRowDetail({
               data-change-restore-point={entry.seq}
               onClick={() => onRequestRestore({ seq: entry.seq, mode: "point" }, entry)}
             >
-              {t("detail.restorePoint")}
+              {t("restore.titlePoint")}
             </Button>
           )}
           {git?.url && (
@@ -352,7 +350,7 @@ export function ChangeHistoryRowDetail({
           {canOpenTarget && (
             <Button
               type="button"
-              variant="quiet"
+              variant="outline"
               data-change-open-target={entry.seq}
               onClick={switching ? undefined : openLinkedTarget}
             >

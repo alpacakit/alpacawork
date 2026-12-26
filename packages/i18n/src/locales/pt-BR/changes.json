@@ -19,8 +19,8 @@
     "file": "Arquivo"
   },
   "action": {
-    "created": "Criado",
-    "updated": "Atualizado",
+    "created": "Adicionado",
+    "updated": "Alterado",
     "removed": "Removido",
     "restored": "Restaurado",
     "activated": "Ativado",
@@ -40,7 +40,7 @@
     "title": "Título",
     "name": "Nome",
     "text": "Descrição",
-    "when": "Quando",
+    "when": "Quando se aplica",
     "pass": "Critério de aprovação",
     "how": "Verificação",
     "path": "Pasta",
@@ -84,13 +84,12 @@
     "more": "mais {{others}}"
   },
   "actor": {
-    "unknown": "Desconhecido",
+    "unknown": "Origem desconhecida",
     "user": "Você",
     "run": "Agente",
     "coordinator": "Coordenador",
     "automation": "Automação",
-    "deploy": "Atualização do alpacawork",
-    "unknownWriter": "Não se sabe quem alterou"
+    "deploy": "Atualização do alpacawork"
   },
   "day": {
     "todayWithDate": "Hoje ({{date}})",
@@ -117,9 +116,8 @@
     "summary_other": "{{count}} alterações menores"
   },
   "filters": {
-    "searchPlaceholder": "Buscar alterações",
+    "searchPlaceholder": "Título, ID ou tarefa",
     "searchLabel": "Buscar no histórico de alterações",
-    "clearSearch": "Limpar busca",
     "kindLabel": "Escolher quais alterações mostrar",
     "kindAll": "Todas as alterações",
     "dayLabel": "Filtrar por data",
@@ -131,7 +129,7 @@
       "30d": "Últimos 30 dias"
     },
     "clear": "Limpar filtros",
-    "clearShort": "Limpar",
+    "clearShort": "Limpar busca e data",
     "scopedTarget": "Mostrando histórico de alterações de {{target}}",
     "showAllItems": "Mostrar todos os itens",
     "groups": "Grupos",
@@ -139,10 +137,12 @@
   },
   "list": {
     "failed": "Não foi possível carregar o histórico de alterações",
-    "loadMore": "Carregar alterações anteriores",
-    "loadingMore": "Carregando...",
+    "loadMore": "Alterações anteriores",
+    "loadingMore": "Carregando…",
     "back": "Todas as alterações",
-    "readAll": "Marcar tudo como lido"
+    "readAll": "Marcar tudo como lido",
+    "readAllNarrowed": "Indisponível enquanto uma busca ou data filtra a lista",
+    "readAllNone": "Não há nada não lido"
   },
   "reason": {
     "label": "Motivo da alteração (opcional)",
@@ -153,7 +153,7 @@
     "title": "Nenhuma alteração registrada ainda",
     "body": "Alterações em verificações, automações, políticas, regras de modelos, skills, nos arquivos que você adicionar e em referências do Git aparecerão aqui.",
     "filteredTitle": "Nenhuma alteração correspondente",
-    "filteredBody": "Tente limpar ou ajustar a busca ou os filtros de tipo e data.",
+    "filteredBody": "A busca olhou títulos, IDs, nomes de tarefas e de branches.",
     "task": "Nenhuma alteração registrada ainda nesta tarefa nem nas tarefas abaixo"
   },
   "detail": {
@@ -168,7 +168,7 @@
     "relatedTitle_one": "{{count}} registro relacionado na mesma tarefa",
     "relatedTitle_many": "{{count}} registros relacionados na mesma tarefa",
     "relatedTitle_other": "{{count}} registros relacionados na mesma tarefa",
-    "reason": "O que motivou",
+    "reason": "Motivo da alteração",
     "systemReason": "O sistema atualizou esta configuração",
     "systemReasons": {
       "seed_model_recommendations": "As configurações de modelos recomendadas foram adicionadas",
@@ -186,8 +186,6 @@
     "sameOperationTitle": "Alterado na mesma operação",
     "appliesTo": "Aplica-se a",
     "openModelSettings": "Abrir configurações de modelos",
-    "restoreUndo": "Desfazer esta alteração…",
-    "restorePoint": "Reverter as alterações posteriores…",
     "openCheck": "Abrir verificação",
     "openAutomation": "Abrir automação",
     "openPolicySettings": "Abrir configurações de política",
@@ -213,7 +211,8 @@
     "earlierTimes_other": "{{count}} vezes antes",
     "excluded_one": "{{count}} arquivo não aparece (definido em “{{setting}}”, nas “{{place}}”)",
     "excluded_many": "{{count}} arquivos não aparecem (definido em “{{setting}}”, nas “{{place}}”)",
-    "excluded_other": "{{count}} arquivos não aparecem (definido em “{{setting}}”, nas “{{place}}”)"
+    "excluded_other": "{{count}} arquivos não aparecem (definido em “{{setting}}”, nas “{{place}}”)",
+    "dayHint": "Para desfazer uma alteração, escolha uma delas acima."
   },
   "diff": {
     "empty": "(nenhum)",
@@ -228,8 +227,8 @@
     "hideCode": "Ocultar código"
   },
   "restore": {
-    "titleUndo": "Revisar alteração a desfazer",
-    "titlePoint": "Revisar configurações a restaurar",
+    "titleUndo": "Desfazer esta alteração",
+    "titlePoint": "Desfazer as alterações posteriores",
     "subtitleUndo": "Reverte {{title}} ({{time}}).",
     "subtitlePoint": "Restaura as configurações para o estado logo após {{title}} ({{time}}).",
     "conflictTitle": "As configurações mudaram durante a revisão",
@@ -263,14 +262,11 @@
     "minorToggle_other": "Alterações menores ({{selected}}/{{count}} selecionadas)",
     "gitHeading": "Alterações do Git para referência",
     "gitNote": "Exibidas apenas como referência e não contadas na restauração do aplicativo. Reverta arquivos com Git.",
-    "selectedSummary_one": "{{count}} configuração selecionada",
-    "selectedSummary_many": "{{count}} configurações selecionadas",
-    "selectedSummary_other": "{{count}} configurações selecionadas",
     "cancel": "Cancelar",
     "submit_one": "Restaurar {{count}} configuração",
     "submit_many": "Restaurar {{count}} configurações",
     "submit_other": "Restaurar {{count}} configurações",
-    "submitting": "Restaurando...",
+    "submitting": "Restaurando…",
     "done_one": "{{count}} configuração restaurada",
     "done_many": "{{count}} configurações restauradas",
     "done_other": "{{count}} configurações restauradas",
@@ -291,7 +287,10 @@
     "pulls_other": "{{count}} PRs",
     "commits_one": "{{count}} commit",
     "commits_many": "{{count}} commits",
-    "commits_other": "{{count}} commits"
+    "commits_other": "{{count}} commits",
+    "summary_one": "{{count}} alteração no Git",
+    "summary_many": "{{count}} alterações no Git",
+    "summary_other": "{{count}} alterações no Git"
   },
   "live": {
     "changing": "Alterando",
@@ -337,7 +336,8 @@
     "instructionsIn": {
       "home": "Comuns a todos os projetos",
       "project": "Pasta de trabalho de cada projeto"
-    }
+    },
+    "autosave": "As alterações são salvas na hora."
   },
   "card": {
     "empty": "Nenhuma alteração",
@@ -354,13 +354,15 @@
     "removed": "Removido",
     "added": "Adicionado",
     "changed": "Alterado",
-    "fieldChanged": "Alteração em {{field}}",
     "conditions": "vários campos",
     "pull": "PR",
     "commit": "Commit",
     "model": "Modelos",
     "unread": "Não lido",
-    "told": "<did/> por <who/>"
+    "told": "<did/> por <who/>",
+    "times_one": "{{count}} vez",
+    "times_many": "{{count}} vezes",
+    "times_other": "{{count}} vezes"
   },
   "openScreen": "Abrir a tela do histórico de alterações",
   "exclusions": {

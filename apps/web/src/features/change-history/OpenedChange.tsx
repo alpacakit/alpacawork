@@ -3,12 +3,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { formatLogTime } from "@/domain/time";
+import { navigate } from "@/lib/history";
+import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { ChangeHistoryRowDetail, FollowedRowDetail } from "./ChangeHistoryRowDetail";
 import { useChangeHistoryDetails, useProjectNames } from "./data";
-import { historyEntryTitle } from "./format";
+import { historyEntryTitle, lineEffect } from "./format";
 import { followsFiles, historyLines, isChanging, relatedTaskEntries, type ChangeHistoryDayGroup, type HistoryLine } from "./grouping";
-import { EffectWords, KindMark } from "./LineRow";
+import { KindMark, Told } from "./LineRow";
+import { DETAIL_WIDTH } from "./widths";
 
 type Actions = {
   /** The group it is seen through. */
@@ -17,12 +20,17 @@ type Actions = {
   onOpen: (seq: number) => void;
   onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => void;
   scoped: boolean;
+  /** The task whose changes are listed: the list is what else it changed. */
+  inTask?: string;
   onOpenView: (view: string) => void;
   shownAutomation?: string;
 };
 
 const linesOf = (days: readonly ChangeHistoryDayGroup[]) =>
   days.flatMap((day) => [...day.lines, ...day.ownLines].map((line) => ({ key: `${day.dayKey}-${line.id}`, line })));
+
+/** An opened change names who made it wherever it was opened from. */
+const NOWHERE = {};
 
 /** One change opened from the list, in its place: the line it stands on, or where the list has not read that far, the change alone. */
 export function OpenedChange({ seq, dayGroups, entries, ...actions }: {
@@ -37,7 +45,8 @@ export function OpenedChange({ seq, dayGroups, entries, ...actions }: {
   if (found) stood.current = found.key;
   const next = found ? undefined : lines.find(({ key }) => key === stood.current)?.line.entry.seq;
   const { onOpen } = actions;
-  useEffect(() => { if (next !== undefined) onOpen(next); }, [next, onOpen]);
+  // The same line is still open: no step to go back over.
+  useEffect(() => { if (next !== undefined) navigate(() => onOpen(next), { write: "over" }); }, [next, onOpen]);
   if (found) return <OpenedLine key={found.key} seq={seq} line={found.line} entries={entries} {...actions} />;
   return next === undefined ? <UnlistedChange key={seq} seq={seq} entries={entries} {...actions} /> : null;
 }
@@ -51,7 +60,7 @@ function UnlistedChange({ seq, ...rest }: { seq: number; entries: readonly Histo
   return isError ? <ReadFailure what={t("detail.failed")} error={error} retry={() => void refetch()} /> : <PendingRegion pending shape="rows" />;
 }
 
-function OpenedLine({ seq, line, entries, group, onOpen, ...actions }: {
+function OpenedLine({ seq, line, entries, group, inTask, onOpen, ...actions }: {
   seq: number; line: HistoryLine; entries: readonly HistoryEntry[];
 } & Actions) {
   const { t, i18n } = useTranslation("changes");
@@ -59,17 +68,23 @@ function OpenedLine({ seq, line, entries, group, onOpen, ...actions }: {
   const now = useNow();
   const entry = line.entries.find((each) => each.seq === seq) ?? line.entry;
   const git = entry.target.kind === "git", members = git ? line.refs : line.entries;
-  const related = useMemo(() => relatedTaskEntries(entries, line), [entries, line]);
+  const related = useMemo(() => inTask === undefined ? relatedTaskEntries(entries, line) : [], [entries, line, inTask]);
   // A line opens onto its whole day, and onto one change where that one was asked for.
   const [on, choose] = useState(seq === line.entry.seq);
   const day = group !== undefined && !git && members.length > 1 ? { on, choose } : undefined;
-  return <article data-change-opened={line.entry.seq} data-change-kind={entry.target.kind} className="@container/changes mx-auto max-w-4xl pt-2 pb-6">
+  // One of the line's changes is said for itself.
+  const shown = git || day?.on || line.entries.length === 1 ? line : historyLines([entry], group !== undefined)[0]!;
+  const changing = isChanging(shown, now), { of } = lineEffect(t, shown);
+  return <article data-change-opened={line.entry.seq} data-change-kind={entry.target.kind} className={cn("@container/changes mx-auto pt-2 pb-6", DETAIL_WIDTH.column)}>
     <div className="flex items-center gap-2">
       <KindMark entry={entry} className="font-medium" />
-      <EffectWords line={line} changing={isChanging(line, now)} />
-      <span data-change-time className="ms-auto flex-none text-xs text-soft tabular-nums">{formatLogTime(new Date(line.at).toISOString(), i18n.language)}</span>
+      <span data-change-time className="ms-auto flex-none text-xs text-soft tabular-nums">{formatLogTime(new Date(shown.at).toISOString(), i18n.language)}</span>
     </div>
-    <h2 dir="auto" className="mt-1.5 mb-5 text-lg font-semibold wrap-anywhere text-ink">{historyEntryTitle(entry, t, projectNames)}</h2>
+    <h2 dir="auto" className="mt-1.5 mb-1 text-lg font-semibold wrap-anywhere text-ink">{historyEntryTitle(entry, t, projectNames)}</h2>
+    <p className="mt-0 mb-5 flex min-w-0 items-baseline text-xs text-soft">
+      <Told line={shown} changing={changing} listedFor={NOWHERE} />
+      {!changing && of && <span className="flex-none whitespace-pre"> · {of}</span>}
+    </p>
     {followsFiles(entry)
       ? <FollowedRowDetail entry={entry} members={members} group={group} onSelectEntry={onOpen} />
       : <ChangeHistoryRowDetail entry={entry} members={members} day={day} group={group} relatedEntries={related} onSelectEntry={onOpen} {...actions} />}

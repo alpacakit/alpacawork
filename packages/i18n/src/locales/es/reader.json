@@ -32,7 +32,6 @@
     "itemTotal_many": "{{count}} elementos",
     "itemTotal_other": "{{count}} elementos",
     "itemSearch": "Filtrar por nombre",
-    "itemSearchClear": "Borrar filtro",
     "itemNoMatch": "No hay elementos que coincidan",
     "previousItem": "Elemento anterior",
     "nextItem": "Elemento siguiente",

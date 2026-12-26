@@ -102,14 +102,18 @@ export function changeListAddress(place: ChangeHistoryPlace): string {
   return query ? `change-list?${query}` : "change-list";
 }
 
-/**
- * Entering or leaving change history, or switching item scope, is a history step;
- * typing search text, choosing a kind/day filter, or expanding a timeline row replaces the current entry.
- */
-export function changeHistoryMoved(before: ChangeHistoryPlace | null, after: ChangeHistoryPlace | null): boolean {
+/** Whether the change history was entered or left, or is of another item. */
+export function changeScopeMoved(before: ChangeHistoryPlace | null, after: ChangeHistoryPlace | null): boolean {
   if (!before || !after) return before !== after;
   return before.target !== after.target;
 }
+
+/**
+ * Whether a move is a step the browser goes back over: to another scope, or into a change. Searching and choosing a kind
+ * or a day narrow the list where it stands.
+ */
+export const changeHistoryMoved = (before: ChangeHistoryPlace | null, after: ChangeHistoryPlace | null): boolean =>
+  changeScopeMoved(before, after) || !!after?.seq && before?.seq !== after.seq;
 
 export function localDayKey(timestampMs: number): string {
   const date = new Date(timestampMs);

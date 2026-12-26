@@ -1,21 +1,24 @@
 import type { HistoryEntry, HistoryRestoreInput } from "@alpacawork/contract";
 import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
-import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureRow, MoreLine } from "@/components/ui/disclosure";
+import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { readInk } from "@/components/ui/new-mark";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { DayWords } from "@/features/reader/DayHead";
+import { DayHead } from "@/features/reader/DayHead";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { useReadToEnd, type useChangeHistoryList } from "./data";
-import { formatDayHeading } from "./format";
+import { formatDayHeading, KIND_ICON } from "./format";
 import { chunkLines, isChanging, isDayBoundaryTruncated, isUnread, type ChangeHistoryDayGroup, type HistoryLine } from "./grouping";
 import { LineRow } from "./LineRow";
 import { OpenedChange } from "./OpenedChange";
 import { RestoreDrawer } from "./RestoreDrawer";
+import { LIST_WIDTH } from "./widths";
+
+const ROWS = "m-0 flex list-none flex-col gap-0.5 p-0";
 
 /**
  * The changes of one read by day, newest first; one that is opened takes the list's place, and closing it gives the list
@@ -76,56 +79,57 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
 
   const requestRestore = useCallback((request: HistoryRestoreInput, anchor: HistoryEntry) => setRestore({ request, anchor }), []);
 
-  const rows = (day: ChangeHistoryDayGroup, lines: readonly HistoryLine[], own = false) => lines.map((line) => {
+  const rows = (day: ChangeHistoryDayGroup, lines: readonly HistoryLine[], partial: boolean, own = false) => lines.map((line) => {
     const key = `${day.dayKey}-${line.id}`;
     return <li key={line.id}>
-      <LineRow line={line} data-change-key={key} changing={isChanging(line, today)} own={own} inTask={inTask} inAutomation={shownAutomation} onClick={() => {
+      <LineRow line={line} data-change-key={key} changing={isChanging(line, today)} own={own} partial={partial} inTask={inTask} inAutomation={shownAutomation} onClick={() => {
         leftRef.current = { key, top: scroller()?.scrollTop ?? 0 };
         onOpen(line.entry.seq);
       }} />
     </li>;
   });
-  const fold = (key: string, label: string, lines: readonly HistoryLine[], children: ReactNode) => { const open = pressed[key] ?? narrowed, unread = !open && lines.some(isUnread); return <li key={key} data-change-fold={key}>
-    <DisclosureRow open={open} onClick={() => setPressed((prev) => ({ ...prev, [key]: !open }))}
-      className="hang min-h-9 text-xs text-muted hover:bg-hover active:bg-press narrow:min-h-11">
-      <span data-unread={unread || undefined} className={cn("min-w-0 flex-1 truncate", unread && readInk(true))}>{label}</span>
-    </DisclosureRow>
-    <DisclosureBody open={open} release><ul className="m-0 list-none p-0">{children}</ul></DisclosureBody>
-  </li>; };
+  const fold = (key: string, { icon, label, lines, children }: { icon?: IconName; label: string; lines: readonly HistoryLine[]; children: ReactNode }) => {
+    const open = pressed[key] ?? narrowed, unread = open ? 0 : lines.filter(isUnread).length;
+    return <li key={key} data-change-fold={key}>
+      <DisclosureRow open={open} onClick={() => setPressed((prev) => ({ ...prev, [key]: !open }))}
+        className="hang min-h-9 text-xs text-muted hover:bg-hover active:bg-press narrow:min-h-11">
+        {/* Its words stand on the line of the titles around it. */}
+        <span aria-hidden="true" className="flex size-3.5 flex-none text-soft">{icon && <Icon name={icon} className="size-3.5" />}</span>
+        <span data-unread={unread > 0 || undefined} className={cn("min-w-0 truncate", unread > 0 && readInk(true))}>{label}</span>
+        {unread > 0 && <span data-change-fold-unread className="flex-none font-medium text-accent tabular-nums">{t("day.unread", { count: unread })}</span>}
+      </DisclosureRow>
+      <DisclosureBody open={open} release><ul className={ROWS}>{children}</ul></DisclosureBody>
+    </li>;
+  };
 
-  const days = () => <div className="mx-auto flex max-w-4xl flex-col gap-5">
+  const days = () => <div data-change-days className={cn("mx-auto flex flex-col gap-3 [--day-head:2rem] [--gutter:0px] [--history-inset:0px] [--history-sticky-edge:0px]", LIST_WIDTH.column)}>
     {dayGroups.map((day) => {
-      const { dayKey, lines, ownLines } = day, unread = lines.filter(isUnread).length, more = isDayBoundaryTruncated(dayGroups, dayKey, !!hasNextPage);
-      return <section key={dayKey} data-change-day={dayKey} aria-label={formatDayHeading(dayKey, day.sampleAt, i18n.language, t)}>
-        <h3 data-change-day-head className="m-0 mb-1 flex min-h-8 items-center gap-2 border-b border-line text-xs font-normal tabular-nums">
-          <span><DayWords at={day.sampleAt} today={today} /></span>
+      const { dayKey, lines, ownLines } = day, all = [...lines, ...ownLines], unread = all.filter(isUnread).length, more = isDayBoundaryTruncated(dayGroups, dayKey, !!hasNextPage);
+      return <section key={dayKey} data-day={dayKey} data-change-day={dayKey} aria-label={formatDayHeading(dayKey, day.sampleAt, i18n.language, t)}>
+        <DayHead at={day.sampleAt} today={today}>
           {unread > 0 && <span data-change-day-unread className="ms-auto font-medium text-accent">{t(more ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
-          {lines.length > 0 && <span className={unread > 0 ? "text-soft" : "ms-auto text-soft"}>
-            {t(more ? "day.countMore" : "day.count", { count: lines.length })}
-          </span>}
-        </h3>
-        <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-          {chunkLines(lines, !narrowed && groupId === undefined).map((chunk) => chunk.kind === "line" ? rows(day, [chunk.line])
-            : fold(`${dayKey}-${chunk.id}`, t("minor.summary", { count: chunk.lines.length }), chunk.lines, rows(day, chunk.lines)))}
-          {ownLines.length > 0 && fold(`${dayKey}-own`, t("group.own", { count: ownLines.length }), ownLines, rows(day, ownLines, true))}
+          <span data-change-day-count className={cn("font-normal text-soft", unread > 0 ? "ms-1" : "ms-auto")}>{t(more ? "day.countMore" : "day.count", { count: all.length })}</span>
+        </DayHead>
+        <ul className={cn("isolate mt-1", ROWS)}>
+          {chunkLines(lines, !narrowed && groupId === undefined).map((chunk) => chunk.kind === "line" ? rows(day, [chunk.line], more)
+            : fold(`${dayKey}-${chunk.id}`, { icon: chunk.kind === "git" ? KIND_ICON.git : undefined,
+              label: t(`${chunk.kind}.summary`, { count: chunk.lines.length }), lines: chunk.lines, children: rows(day, chunk.lines, more) }))}
+          {ownLines.length > 0 && fold(`${dayKey}-own`, { label: t("group.own", { count: ownLines.length }), lines: ownLines, children: rows(day, ownLines, more, true) })}
         </ul>
       </section>;
     })}
     {/* An older day or a later find never stops silently. */}
-    {hasNextPage && <div className="flex justify-center">
-      <Button type="button" variant="outline" data-change-load-more disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
-        {isFetchingNextPage ? t("list.loadingMore") : t("list.loadMore")}
-      </Button>
-    </div>}
+    {hasNextPage && <MoreLine data-change-load-more open={false} disabled={isFetchingNextPage} label={t(isFetchingNextPage ? "list.loadingMore" : "list.loadMore")}
+      onClick={() => void fetchNextPage()} />}
   </div>;
 
   return (
-    <div ref={rootRef} className="@container/changes">
+    <div ref={rootRef} className="@container/changes pt-2">
       {openSeq !== null && !listQuery.isPending ? <OpenedChange seq={openSeq} dayGroups={dayGroups} entries={listQuery.entries} group={groupId}
-          onOpen={onOpen} onRequestRestore={requestRestore} scoped={inTask !== undefined || shownAutomation !== undefined} onOpenView={onOpenView} shownAutomation={shownAutomation} />
+          onOpen={onOpen} onRequestRestore={requestRestore} scoped={inTask !== undefined || shownAutomation !== undefined} inTask={inTask} onOpenView={onOpenView} shownAutomation={shownAutomation} />
         : listQuery.isError ? <ReadFailure what={t("list.failed")} error={listQuery.error} retry={() => void listQuery.refetch()} />
         : listQuery.isPending ? <RegionSkeleton shape="rows" />
-        : dayGroups.length === 0 ? <div className="py-8"><Message tone="empty" {...empty} /></div>
+        : dayGroups.length === 0 ? <div className="py-8"><Message tone="empty" icon="history" {...empty} /></div>
         : days()}
       <RestoreDrawer
         request={restore?.request ?? null}

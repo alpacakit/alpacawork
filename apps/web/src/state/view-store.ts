@@ -9,7 +9,7 @@ import { markRead } from "./read-store";
 import { useHistoryEvent } from "./history-event";
 import { automationsMoved, type AutomationPane, type AutomationsPlace, type OpenAutomation } from "@/features/automations/place";
 import { analysisMoved, analysisValues, type AnalysisPlace } from "@/features/analysis/place";
-import { changeHistoryHome, changeHistoryMoved, type ChangeHistoryPlace } from "@/features/change-history/place";
+import { changeHistoryHome, changeHistoryMoved, changeScopeMoved, type ChangeHistoryPlace } from "@/features/change-history/place";
 
 /**
  * What the reader is looking at: the list's project, the search,
@@ -339,7 +339,7 @@ const sameAnalysis = (a: AnalysisPlace | null, b: AnalysisPlace | null) => a ===
 function toFace(state: ViewState, face: Face, inPlace = false): Partial<ViewState> {
   const moved = inPlace || automationsMoved(state.automations, face.automations)
     || !sameAnalysis(state.analysis, face.analysis)
-    || changeHistoryMoved(state.changes, face.changes);
+    || changeScopeMoved(state.changes, face.changes);
   const leavesReader = (moved || !!face.analysis) && state.reader.open;
   if (leavesReader) finishReaderClose();
   return { ...face, ...moved && state.automation ? { automation: null } : {},

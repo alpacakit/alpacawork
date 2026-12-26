@@ -5,7 +5,7 @@ import { Icon, shareIcon, type IconName } from "@/components/ui/icon";
 import { menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Seg } from "@/components/ui/tabs";
-import { moveMenuFocus } from "@/features/chrome/menu-move";
+import { moveMenuFocus } from "@/components/ui/menu-move";
 import type { ReaderMode } from "@/features/reader/Reader";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { later as scheduleLater } from "@/lib/later";

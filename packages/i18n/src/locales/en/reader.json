@@ -31,7 +31,6 @@
     "itemTotal_one": "{{count}} item",
     "itemTotal_other": "{{count}} items",
     "itemSearch": "Filter items by name",
-    "itemSearchClear": "Clear filter",
     "itemNoMatch": "No matching items",
     "previousItem": "Previous item",
     "nextItem": "Next item",

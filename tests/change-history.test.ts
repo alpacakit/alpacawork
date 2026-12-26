@@ -145,6 +145,9 @@ test('the changes of a task are those its agents and those of the tasks below it
   const of = (taskTree: string) => store.read(db => listChangeHistory(db, { taskTree })).entries.map(entry => entry.seq);
   assert.deepEqual(of(parent.id), [made[1], made[0]]);
   assert.deepEqual(of(child.id), [made[1]]);
+  // A row names the task that made it, so its number and its title find it, whatever it changed.
+  const searched = (q: string) => store.read(db => listChangeHistory(db, { kind: 'policy', q })).entries.map(entry => entry.seq);
+  assert.deepEqual([searched(child.id), searched('child task')], [[made[1]], [made[1]]]);
 });
 
 test('a change is unread until it is read, unless the reader asked for it', async t => {
@@ -174,8 +177,11 @@ test('a change is unread until it is read, unless the reader asked for it', asyn
     action: 'updated', actor: null, task: null }));
   readAll(through);
   assert.deepEqual(unread().map(entry => entry.seq), [late]);
-  readAll(list().through!);
+  const { read } = readAll(list().through!);
   assert.deepEqual([unread(), list().through], [[], null]);
+  // Read by mistake, it is put back, and nothing else with it.
+  store.write(db => readChanges(db, { unread: read }, () => []));
+  assert.deepEqual(unread().map(entry => entry.seq), [late]);
 });
 
 test('the changes behind an automation are those of the tasks it created, by run', async t => {

@@ -2,18 +2,18 @@ import { exclusionRule, type HistoryEntry, type HistoryFiles } from "@alpacawork
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureRow, MoreLine } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { TaskId } from "@/components/ui/task-id";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
 import { DiffLineCounts } from "@/features/reader/diff/DiffParts";
 import { buildFilesPatch } from "@/features/reader/diff/text-diff";
 import { offerBack } from "@/lib/notify";
 import { useViewStore } from "@/state/view-store";
 import { useChangeExclusionsEdit, useChangeFiles, useReadWhileShown } from "./data";
-import { formatActor, formatEntryClock } from "./format";
+import { formatEntryClock, makerOf, type LineMaker } from "./format";
+import { Maker } from "./LineRow";
 
 type ChangedFile = HistoryFiles["files"][number];
 
@@ -35,6 +35,7 @@ export function EntryFiles({ entry, group, times = false }: {
     return <ReadFailure what={t("detail.filesFailed")} error={query.error} retry={() => void query.refetch()} />;
   if (!query.data) return <RegionSkeleton shape="rows" />;
   const { files, more, excluded } = query.data;
+  if (!times && files.length === 0 && more === 0 && excluded === 0) return null;
   return (
     <div data-change-files={entry.seq} className="flex min-w-0 flex-col gap-2">
       {times && <ChangeTimes entry={entry} times={query.data.times} />}
@@ -64,18 +65,24 @@ export function ExcludeButton({ path, holds }: { path: string; holds: "file" | "
   </Button>;
 }
 
+/** A task as one link: its number and title, or the automation behind it. */
+const TimeTask = ({ maker, task }: { maker: LineMaker; task: string }) => maker.by === "automation" ? <Maker maker={maker} />
+  : <span className="block truncate">{[task, maker.by === "task" && maker.title].filter(Boolean).join(" ")}</span>;
+
 /** When an entry changed, oldest first, and by whom. */
 export function ChangeTimes({ entry, times }: { entry: HistoryEntry; times: HistoryFiles["times"] }) {
   const { t } = useTranslation("changes");
-  const all = times.length > 0 ? times : [entry];
+  const all = times.length > 0 ? times : [entry], [whole, setWhole] = useState(false);
+  // A time names its maker by ID; the entry knows all of them by title.
+  const makerAt = ({ actor, task }: (typeof all)[number]) => makerOf(
+    [entry, ...entry.writers].find((maker) => maker.actor === actor && maker.task === task) ?? { actor, task, taskTitle: null, madeBy: null }, false, {});
   return <ul data-change-times className="m-0 list-none p-0 text-xs text-muted">
-    {all.length > TIMES && <li>{t("detail.earlierTimes", { count: all.length - TIMES })}</li>}
-    {all.slice(-TIMES).map(({ at, actor, task }, index, shown) => <li key={`${at}-${index}`}>
-      <span className="tabular-nums">{formatEntryClock(at)}</span>{" "}
-      {actor === null ? t("actor.unknownWriter") : formatActor(actor, t)}
-      {task && <>{" "}<Button type="button" variant="ref" data-change-task-link={task} className="touch-target [--touch-room-y:--spacing(4)]"
-        onClick={() => useViewStore.getState().openTask(task, { reader: true })}><TaskId id={task} /></Button></>}
-      {index === shown.length - 1 && entry.action === "uncommitted" && ` · ${t("action.uncommitted")}`}
+    {all.length > TIMES && <li><MoreLine data-change-earlier-times label={t("detail.earlierTimes", { count: all.length - TIMES })} open={whole} onClick={() => setWhole(!whole)} /></li>}
+    {(whole ? all : all.slice(-TIMES)).map((time, index, shown) => <li key={`${time.at}-${index}`} className="flex min-w-0 items-baseline gap-2 py-0.5">
+      <span className="flex-none tabular-nums">{formatEntryClock(time.at)}</span>
+      {time.task ? <Button type="button" variant="ref" data-change-task-link={time.task} className="touch-target min-w-0 [--touch-room-y:--spacing(4)]"
+        onClick={() => useViewStore.getState().openTask(time.task!, { reader: true })}><TimeTask maker={makerAt(time)!} task={time.task} /></Button> : <Maker maker={makerAt(time)!} form="actor" />}
+      {index === shown.length - 1 && entry.action === "uncommitted" && <span className="flex-none">{t("action.uncommitted")}</span>}
     </li>)}
   </ul>;
 }

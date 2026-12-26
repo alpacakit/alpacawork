@@ -1,9 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { AnalysisListOrder } from "@alpacawork/contract/analysis-place";
-import { Icon } from "@/components/ui/icon";
-import { Input } from "@/components/ui/input";
-import { useTypingPause } from "@/components/ui/typing-pause";
+import { SearchInput } from "@/components/ui/search-input";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { ColumnName, usd } from "./CompareParts";
@@ -49,7 +47,7 @@ export function TaskList<Row extends TaskRow>({ query, rows, total, zone, days, 
   // list is narrow, the title takes a line of its own over the rest, and the ID keeps its room beside the amounts.
   const line = "col-span-full grid grid-cols-subgrid";
   return <div className="@container/list" data-task-list>
-    {searched && <TaskSearch text={text} onChange={next => set({ text: next })} />}
+    {searched && <SearchInput paused maxLength={200} value={text} onSearch={next => set({ text: next })} label={t("list.search")} className="mt-3 max-w-sm" />}
     {rows.length ? <>
       <div style={{ "--n": columns.length } as CSSProperties}
         className="mt-3 grid grid-cols-[auto_minmax(0,1fr)_repeat(var(--n),fit-content(8rem))_auto] gap-x-3 @max-pane-sm/list:grid-cols-[minmax(--spacing(12),1fr)_repeat(var(--n),fit-content(8rem))_auto]">
@@ -74,18 +72,5 @@ export function TaskList<Row extends TaskRow>({ query, rows, total, zone, days, 
       </div>
       <PageTail query={query} total={total} shown={rows.length} />
     </> : <p className="mt-4 text-soft">{t(text ? "compare.noChoice" : "list.empty")}</p>}
-  </div>;
-}
-
-/** Finds a task of the list by its ID or title, over every page of it. */
-function TaskSearch({ text, onChange }: { text: string; onChange: (text: string) => void }) {
-  const { t } = useTranslation("analysis");
-  const [words, setWords] = useState(text);
-  const typing = useTypingPause(value => onChange(value.trim()));
-  return <div className="relative mt-3 flex max-w-sm items-center">
-    <Icon name="search" className="pointer-events-none absolute start-2.5 size-4 text-soft" />
-    <Input type="search" value={words} maxLength={200} placeholder={t("list.search")} aria-label={t("list.search")} className="ps-8"
-      onChange={event => { setWords(event.target.value); typing.changed(event); }} onCompositionStart={typing.compositionStarted}
-      onCompositionEnd={event => { typing.compositionEnded(); setWords(event.currentTarget.value); typing.settle(event.currentTarget.value); }} />
   </div>;
 }

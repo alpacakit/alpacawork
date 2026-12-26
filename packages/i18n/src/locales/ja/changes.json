@@ -19,8 +19,8 @@
     "file": "ファイル"
   },
   "action": {
-    "created": "作成",
-    "updated": "更新",
+    "created": "追加",
+    "updated": "変更",
     "removed": "削除",
     "restored": "復元",
     "activated": "有効化",
@@ -40,7 +40,7 @@
     "title": "タイトル",
     "name": "名前",
     "text": "内容",
-    "when": "適用条件",
+    "when": "適用場面",
     "pass": "合格条件",
     "how": "確認方法",
     "path": "フォルダ",
@@ -81,16 +81,15 @@
     "run": "担当AI",
     "automation": "自動化",
     "deploy": "alpacawork の更新",
-    "more": "ほか{{others}}"
+    "more": "ほかの担当 {{others}}"
   },
   "actor": {
-    "unknown": "不明",
+    "unknown": "不明な担当",
     "user": "あなた",
     "run": "担当AI",
     "coordinator": "コーディネーター",
     "automation": "自動化",
-    "deploy": "alpacawork の更新",
-    "unknownWriter": "変えた担当は分かりません"
+    "deploy": "alpacawork の更新"
   },
   "day": {
     "todayWithDate": "今日（{{date}}）",
@@ -107,9 +106,8 @@
     "summary_other": "細かい変更 {{count}}件"
   },
   "filters": {
-    "searchPlaceholder": "変更履歴を検索",
+    "searchPlaceholder": "題・番号・タスク名",
     "searchLabel": "変更履歴を検索",
-    "clearSearch": "検索を消す",
     "kindLabel": "表示する変更を選ぶ",
     "kindAll": "すべての変更",
     "dayLabel": "日付で絞り込む",
@@ -121,7 +119,7 @@
       "30d": "過去30日"
     },
     "clear": "絞り込みを解除",
-    "clearShort": "解除",
+    "clearShort": "検索と日付を解除",
     "scopedTarget": "対象項目で絞り込み中: {{target}}",
     "showAllItems": "すべての項目を表示",
     "groups": "グループ",
@@ -129,10 +127,12 @@
   },
   "list": {
     "failed": "変更履歴を読み込めませんでした",
-    "loadMore": "さらに古い履歴を読み込む",
-    "loadingMore": "読み込み中...",
+    "loadMore": "さらに古い変更",
+    "loadingMore": "読み込み中…",
     "back": "変更の一覧",
-    "readAll": "すべて既読"
+    "readAll": "すべて既読にする",
+    "readAllNarrowed": "検索や日付で絞り込んでいる間は使えません",
+    "readAllNone": "未読はありません"
   },
   "reason": {
     "label": "変更理由（任意）",
@@ -143,7 +143,7 @@
     "title": "まだ変更履歴はありません",
     "body": "チェック、自動化、方針、モデル表、スキル、追加したファイル、Git の変更がここに時系列で記録されます。",
     "filteredTitle": "条件に合う変更が見つかりません",
-    "filteredBody": "検索語や種類・日付の絞り込みを解除して確認してください。",
+    "filteredBody": "題・番号・タスク名・枝の名前で探しました。",
     "task": "このタスクと配下の変更は、まだ記録されていません"
   },
   "detail": {
@@ -156,7 +156,7 @@
     "affectedProjects": "影響するプロジェクト: {{projects}}",
     "affected": "影響先",
     "relatedTitle_other": "同じタスクの関連変更（{{count}}件）",
-    "reason": "きっかけ",
+    "reason": "変更理由",
     "systemReason": "システムが設定を更新しました",
     "systemReasons": {
       "seed_model_recommendations": "おすすめのモデル設定を追加しました",
@@ -174,8 +174,6 @@
     "sameOperationTitle": "同じ操作で変更した履歴",
     "appliesTo": "適用先",
     "openModelSettings": "モデル設定を開く",
-    "restoreUndo": "この変更を取り消す…",
-    "restorePoint": "これより後の変更を戻す…",
     "openCheck": "チェックを開く",
     "openAutomation": "自動化を開く",
     "openPolicySettings": "方針の設定を開く",
@@ -195,7 +193,8 @@
     },
     "moreFiles_other": "ほか {{count}}ファイル",
     "earlierTimes_other": "これより前に {{count}}回",
-    "excluded_other": "{{count}}ファイルは表示していません（「{{place}}」の「{{setting}}」で指定）"
+    "excluded_other": "{{count}}ファイルは表示していません（「{{place}}」の「{{setting}}」で指定）",
+    "dayHint": "戻すには、上で1回分を選んでください。"
   },
   "diff": {
     "empty": "（なし）",
@@ -208,8 +207,8 @@
     "hideCode": "コードを隠す"
   },
   "restore": {
-    "titleUndo": "この変更を戻す範囲の確認",
-    "titlePoint": "時点へ戻す範囲の確認",
+    "titleUndo": "この変更を戻す",
+    "titlePoint": "これより後の変更を戻す",
     "subtitleUndo": "{{title}}（{{time}}）の変更を取り消します。",
     "subtitlePoint": "{{title}}（{{time}}）の直後の状態へアプリ設定を戻します。",
     "conflictTitle": "確認中に設定が更新されました",
@@ -239,10 +238,9 @@
     "minorToggle_other": "細かい変更（{{selected}}/{{count}}件を選択）",
     "gitHeading": "Git で確認する変更（参照）",
     "gitNote": "参照情報のみ表示しています。アプリ設定の復元件数には含まれません。実ファイルは Git で戻してください。",
-    "selectedSummary_other": "{{count}}件の設定を戻します",
     "cancel": "キャンセル",
     "submit_other": "{{count}}件の設定を戻す",
-    "submitting": "復元中...",
+    "submitting": "戻しています…",
     "done_other": "{{count}}件の設定を戻しました",
     "status": {
       "changed-later": "後に更新あり",
@@ -257,7 +255,8 @@
   },
   "git": {
     "pulls_other": "PR {{count}}件",
-    "commits_other": "コミット {{count}}件"
+    "commits_other": "コミット {{count}}件",
+    "summary_other": "Git の変更 {{count}}件"
   },
   "live": {
     "changing": "変更中",
@@ -299,7 +298,8 @@
     "instructionsIn": {
       "home": "すべてのプロジェクトで共通",
       "project": "各プロジェクトの作業フォルダ"
-    }
+    },
+    "autosave": "変えるとすぐ保存されます。"
   },
   "card": {
     "empty": "変更はありません",
@@ -312,13 +312,13 @@
     "removed": "削除",
     "added": "追加",
     "changed": "変更",
-    "fieldChanged": "{{field}}を変更",
     "conditions": "条件",
     "pull": "PR",
     "commit": "コミット",
     "model": "モデル",
     "unread": "未読",
-    "told": "<who/> が<did/>"
+    "told": "<who/> が<did/>",
+    "times_other": "{{count}}回"
   },
   "openScreen": "変更履歴の画面を開く",
   "exclusions": {

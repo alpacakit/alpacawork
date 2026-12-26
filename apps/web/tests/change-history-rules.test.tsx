@@ -97,7 +97,7 @@ test("a line says who or what did it, and leaves out the task or automation whos
   const madeBy = { automationId: "A1", revision: 1, runNumber: 2, name: "Nightly review" };
   const said = (entries: HistoryEntry[], props?: Parameters<typeof renderList>[1]) => {
     const words = [...renderList(entries, props).querySelectorAll("[data-change-line]")]
-      .map((row) => row.querySelector("[data-change-title]")!.nextElementSibling!.textContent);
+      .map((row) => row.querySelector("[data-change-told]")!.textContent);
     cleanup();
     return words;
   };
@@ -122,7 +122,7 @@ test("a line says who or what did it, and leaves out the task or automation whos
   expect(told([{ ...both, ...sweep, action: "created" }])).toBe("Added by T1Tidy up+1 more");
   expect(told([{ ...both, ...sweep, action: "removed" }])).toBe("Removed by Nightly review+1 more");
   expect(told([{ target: file, ...tidy, writers: [writer(sweep), writer(tidy)] }])).toBe("Changed by Nightly review+1 more");
-  expect(told([{ target: file, ...tidy, writers: [writer(sweep), writer(tidy)] }], undefined, Date.now())).toBe("T1Tidy upChanging+1 more");
+  expect(told([{ target: file, ...tidy, writers: [writer(sweep), writer(tidy)] }], undefined, Date.now())).toBe("ChangingT1Tidy up+1 more");
   // It is the user's own only where nobody else changed it.
   const human = { target: file, actor: "human", task: null, taskTitle: null };
   expect(told([{ ...human, writers: [writer({ actor: "human" })] }])).toBeUndefined();
@@ -167,11 +167,13 @@ describe("change history URL place rules", () => {
     expect(invalid).toEqual({});
   });
 
-  test("distinguishes history steps from in-place filter and row expansion edits", () => {
+  test("opening a change is a step the browser goes back over, narrowing the list is not", () => {
     expect(changeHistoryMoved(null, {})).toBe(true);
     expect(changeHistoryMoved({}, null)).toBe(true);
-    // Filter edits and row expansion replace current history entry.
-    expect(changeHistoryMoved({}, { q: "check", kind: "check", day: "today", seq: 10 })).toBe(false);
+    expect(changeHistoryMoved({}, { q: "check", kind: "check", day: "today" })).toBe(false);
+    expect(changeHistoryMoved({ day: "today" }, { day: "today", seq: 10 })).toBe(true);
+    expect(changeHistoryMoved({ seq: 10 }, { seq: 9 })).toBe(true);
+    expect(changeHistoryMoved({ seq: 10 }, {})).toBe(false);
     // Narrowing to an item is a step.
     expect(changeHistoryMoved({}, { target: "K18" })).toBe(true);
   });
@@ -304,16 +306,16 @@ describe("change history formatting, Git labels, code diffs, and restore effects
     const t = i18n.getFixedT("ja", "changes");
     const said = (...entries: Partial<HistoryEntry>[]) => {
       const line = historyLines(entries.map((entry, index) => makeEntry({ seq: 9 - index, at: 9 - index, target: { kind: "check", id: "K1" }, title: "文字が切れない", ...entry })), true)[0]!;
-      const { text, tone } = lineEffect(t, line);
-      return [lineKindName(t, line.entry), text, tone, historyEntryTitle(line.entry, t, new Map())];
+      const { did, of, tone } = lineEffect(t, line);
+      return [lineKindName(t, line.entry), [did, of].filter(Boolean).join(" · "), tone, historyEntryTitle(line.entry, t, new Map())];
     };
     const check = (...fields: NonNullable<HistoryEntry["check"]>["fields"]) => ({ folder: "画面", fields });
-    expect(said({ check: check("pass") })).toEqual(["画面", "合格条件を変更", "changed", "文字が切れない"]);
-    expect(said({ check: check("pass") }, { check: check("how") })[1], "a day's changes to one check").toBe("条件を変更");
+    expect(said({ check: check("pass") })).toEqual(["チェック · 画面", "変更 · 合格条件", "changed", "文字が切れない"]);
+    expect(said({ check: check("pass") }, { check: check("how") })[1], "a day's changes to one check").toBe("変更 · 条件");
     expect(said({ check: check("pass") }, { action: "created", check: check("text") }).slice(1, 3), "new that day").toEqual(["追加", "added"]);
     expect(said({ action: "removed", check: check() }).slice(1, 3)).toEqual(["削除", "removed"]);
     expect(said({ target: { kind: "policy", id: "P1" }, title: "サンプル" })).toEqual(["方針", "変更", "changed", "サンプル の方針"]);
-    expect(said({ target: { kind: "skill", id: "/skills/a" }, title: "a", files: 3 }).slice(0, 2)).toEqual(["スキル", "3ファイル"]);
+    expect(said({ target: { kind: "skill", id: "/skills/a" }, title: "a", files: 3 }).slice(0, 2)).toEqual(["スキル", "変更 · 3ファイル"]);
   });
 
   test("shows the model changes in settings terms and retains the configured order", async () => {
