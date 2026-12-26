@@ -60,7 +60,7 @@ const mapEntry = (row: Row, check: CheckChange | undefined, madeBy: ReadonlyMap<
   ...mapMaker(row, madeBy),
   minor: Number(row.minor) === 1,
   unread: row.unread === null ? null : Number(row.unread),
-  check: check ? { folder: check.path.split('/').find(Boolean) ?? null, fields: check.changes.map(change => change.label) } : null,
+  check: check ? { folder: check.path.split('/').find(Boolean) ?? null } : null,
   workCopy: row.work_copy === null || row.work_copy === undefined ? null : String(row.work_copy),
   files: null, fileNames: [], reason: null,
 });

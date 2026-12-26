@@ -99,12 +99,10 @@ const lineDeeds = (entries: readonly HistoryEntry[]): Deed[] => entries.flatMap(
   ...entry.writers.map((maker) => ({ action: "updated" as const, maker })),
 ]);
 
-/** What a line's changes came to: what of the thing changed, whether it came or went, and who did that. */
+/** What a line's changes came to: whether the thing came, went or changed, and who did that. */
 export type LineEffect = {
   /** In one word, which reads as what `by` did; for Git, its references and files. */
   did: string;
-  /** What of the thing it was done to, where that is known. */
-  of?: string;
   tone: "added" | "removed" | "changed" | "plain";
   /** Of several who did it, an automation, as its changes come unasked. */
   by: HistoryMaker;
@@ -117,22 +115,19 @@ function lineFiles({ entries, refs }: Pick<HistoryLine, "entries" | "refs">): nu
 }
 
 export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs" | "entries">): LineEffect {
-  const { entry, entries } = line, files = lineFiles(line);
+  const { entry, entries } = line;
   if (entry.target.kind === "git") {
-    const text = [gitRefsLabel(t, refsBesideTitle(line)), files !== null && t("live.files", { count: files })].filter(Boolean).join(" · ");
+    const files = lineFiles(line), text = [gitRefsLabel(t, refsBesideTitle(line)), files !== null && t("live.files", { count: files })].filter(Boolean).join(" · ");
     return { did: text, tone: "plain", by: entry };
   }
   // What a line's day came to: gone at its end, else new if it began that day.
   const deeds = lineDeeds(entries);
   const action = entry.action !== "removed" && deeds.some((deed) => deed.action === "created") ? "created" : entry.action;
   const makers = deeds.flatMap((deed) => deed.action === action ? [deed.maker] : []), by = makers.find(({ madeBy }) => madeBy) ?? makers[0]!;
-  const said = (did: string, tone: LineEffect["tone"], of?: string): LineEffect => ({ did, tone, by, of });
+  const said = (did: string, tone: LineEffect["tone"]): LineEffect => ({ did, tone, by });
   if (action === "removed") return said(t("line.removed"), "removed");
   if (action === "created") return said(t("line.added"), "added");
-  if (action !== "updated") return said(actionLabel(t, action), "changed");
-  const fields = [...new Set(entries.flatMap(({ check }) => check?.fields ?? []))];
-  const of = fields.length === 1 ? fieldLabel(t, fields[0]!) : fields.length > 1 ? t("line.conditions") : files !== null && files > 1 ? t("live.files", { count: files }) : undefined;
-  return said(t("line.changed"), "changed", of);
+  return said(action === "updated" ? t("line.changed") : actionLabel(t, action), "changed");
 }
 
 /** The words beside a line's mark: the kind of thing it is, and the folder a check is in. */

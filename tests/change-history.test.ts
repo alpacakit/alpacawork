@@ -246,7 +246,7 @@ test('check definitions keep their version chain across edits, undo, and restore
   const updated = list.entries[0]!;
   assert.equal(updated.action, 'updated');
   // A list says which parts of a check changed without their texts.
-  assert.deepEqual(updated.check, { folder: 'Quality', fields: ['pass', 'how'] });
+  assert.deepEqual(updated.check, { folder: 'Quality' });
   const detail = store.read(db => readChangeHistory(db, updated.seq, () => true));
   assert.equal(detail.entry.title, 'Mobile layout stays usable');
   const pass = detail.changes.find(change => change.label === 'pass');

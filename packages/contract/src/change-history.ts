@@ -116,8 +116,8 @@ export const historyEntrySchema = z.object({
   writers: z.array(historyMakerSchema),
   minor: z.boolean(),
   unread: unreadMarkSchema.nullable(),
-  /** For a check or a folder of checks: the top folder it is in, and which of its fields changed. */
-  check: z.object({ folder: z.string().nullable(), fields: z.array(historyValueLabelSchema) }).nullable(),
+  /** For a check or a folder of checks: the top folder it is in. */
+  check: z.object({ folder: z.string().nullable() }).nullable(),
   /** The work copy a commit, or what is not committed yet, was found in. */
   workCopy: z.string().nullable(),
   /** How many of its files the read is about; null where the row is not about files. */

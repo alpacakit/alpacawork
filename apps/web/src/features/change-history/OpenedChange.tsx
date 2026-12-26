@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { ChangeHistoryRowDetail, FollowedRowDetail } from "./ChangeHistoryRowDetail";
 import { useChangeHistoryDetails, useProjectNames } from "./data";
-import { historyEntryTitle, lineEffect } from "./format";
+import { historyEntryTitle } from "./format";
 import { followsFiles, historyLines, isChanging, relatedTaskEntries, type ChangeHistoryDayGroup, type HistoryLine } from "./grouping";
 import { KindMark, Told } from "./LineRow";
 import { DETAIL_WIDTH } from "./widths";
@@ -74,17 +74,13 @@ function OpenedLine({ seq, line, entries, group, inTask, onOpen, ...actions }: {
   const day = group !== undefined && !git && members.length > 1 ? { on, choose } : undefined;
   // One of the line's changes is said for itself.
   const shown = git || day?.on || line.entries.length === 1 ? line : historyLines([entry], group !== undefined)[0]!;
-  const changing = isChanging(shown, now), { of } = lineEffect(t, shown);
   return <article data-change-opened={line.entry.seq} data-change-kind={entry.target.kind} className={cn("@container/changes mx-auto pt-2 pb-6", DETAIL_WIDTH.column)}>
     <div className="flex items-center gap-2">
       <KindMark entry={entry} className="font-medium" />
       <span data-change-time className="ms-auto flex-none text-xs text-soft tabular-nums">{formatLogTime(new Date(shown.at).toISOString(), i18n.language)}</span>
     </div>
     <h2 dir="auto" className="mt-1.5 mb-1 text-lg font-semibold wrap-anywhere text-ink">{historyEntryTitle(entry, t, projectNames)}</h2>
-    <p className="mt-0 mb-5 flex min-w-0 items-baseline text-xs text-soft">
-      <Told line={shown} changing={changing} listedFor={NOWHERE} />
-      {!changing && of && <span className="flex-none whitespace-pre"> · {of}</span>}
-    </p>
+    <Told line={shown} changing={isChanging(shown, now)} listedFor={NOWHERE} className="mb-5" />
     {followsFiles(entry)
       ? <FollowedRowDetail entry={entry} members={members} group={group} onSelectEntry={onOpen} />
       : <ChangeHistoryRowDetail entry={entry} members={members} day={day} group={group} relatedEntries={related} onSelectEntry={onOpen} {...actions} />}

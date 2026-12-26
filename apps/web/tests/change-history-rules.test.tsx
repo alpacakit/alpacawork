@@ -301,21 +301,20 @@ describe("change history grouping, folding, and pagination", () => {
 describe("change history formatting, Git labels, code diffs, and restore effects", () => {
   beforeAll(() => startI18n());
 
-  test("a line says what kind of thing changed, what of it, and which one, without opening it", async () => {
+  test("a line says what kind of thing changed, how, and which one, without opening it", async () => {
     await i18n.loadLanguages("ja");
     const t = i18n.getFixedT("ja", "changes");
     const said = (...entries: Partial<HistoryEntry>[]) => {
       const line = historyLines(entries.map((entry, index) => makeEntry({ seq: 9 - index, at: 9 - index, target: { kind: "check", id: "K1" }, title: "文字が切れない", ...entry })), true)[0]!;
-      const { did, of, tone } = lineEffect(t, line);
-      return [lineKindName(t, line.entry), [did, of].filter(Boolean).join(" · "), tone, historyEntryTitle(line.entry, t, new Map())];
+      const { did, tone } = lineEffect(t, line);
+      return [lineKindName(t, line.entry), did, tone, historyEntryTitle(line.entry, t, new Map())];
     };
-    const check = (...fields: NonNullable<HistoryEntry["check"]>["fields"]) => ({ folder: "画面", fields });
-    expect(said({ check: check("pass") })).toEqual(["チェック · 画面", "変更 · 合格条件", "changed", "文字が切れない"]);
-    expect(said({ check: check("pass") }, { check: check("how") })[1], "a day's changes to one check").toBe("変更 · 条件");
-    expect(said({ check: check("pass") }, { action: "created", check: check("text") }).slice(1, 3), "new that day").toEqual(["追加", "added"]);
-    expect(said({ action: "removed", check: check() }).slice(1, 3)).toEqual(["削除", "removed"]);
+    const check = { folder: "画面" };
+    expect(said({ check })).toEqual(["チェック · 画面", "変更", "changed", "文字が切れない"]);
+    expect(said({ check }, { action: "created", check }).slice(1, 3), "new that day").toEqual(["追加", "added"]);
+    expect(said({ action: "removed", check }).slice(1, 3)).toEqual(["削除", "removed"]);
     expect(said({ target: { kind: "policy", id: "P1" }, title: "サンプル" })).toEqual(["方針", "変更", "changed", "サンプル の方針"]);
-    expect(said({ target: { kind: "skill", id: "/skills/a" }, title: "a", files: 3 }).slice(0, 2)).toEqual(["スキル", "変更 · 3ファイル"]);
+    expect(said({ target: { kind: "skill", id: "/skills/a" }, title: "a", files: 3 }).slice(0, 2)).toEqual(["スキル", "変更"]);
   });
 
   test("shows the model changes in settings terms and retains the configured order", async () => {
