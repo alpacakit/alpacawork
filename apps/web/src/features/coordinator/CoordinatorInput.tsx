@@ -68,11 +68,11 @@ const EXPAND_ROOM = '[&[data-input-long]_[data-one-input]]:pr-11 narrow:[&[data-
   // The cards keep their width and scroll sideways, so their strip itself ends before the button: room inside it would only be scrolled to.
   + ' [&[data-input-long]_[data-attachments]]:mr-10 narrow:[&[data-input-long]_[data-attachments]]:mr-12 pointer-coarse:[&[data-input-long]_[data-attachments]]:mr-12';
 
+/** Pressed to be sent, what was written is not seen for the frame before it goes (pressSend). */
+const SENDING = 'data-sending:[&_[data-one-input]>*]:invisible data-sending:[&_[data-attachments]]:invisible';
 /** The words scroll inside their own box, so the room the box keeps over its first line is scrolled away with it and the
  * words would run up to the cards' foot. Most of the room between the cards and the words is the strip's own (12px),
  * which nothing scrolls; the box keeps the rest, so an unscrolled first line stands where it stands without cards. */
-/** Pressed to be sent, what was written is not seen for the frame before it goes (pressSend). */
-const SENDING = 'data-sending:[&_[data-one-input]>*]:invisible data-sending:[&_[data-attachments]]:invisible';
 const CARDS_ROOM = '[&>[data-attachments]]:pb-3 [&>[data-attachments]~*_[data-one-input]]:pt-0 narrow:[&>[data-attachments]~*_[data-one-input]]:pt-1 pointer-coarse:[&>[data-attachments]~*_[data-one-input]]:pt-1';
 
 /**

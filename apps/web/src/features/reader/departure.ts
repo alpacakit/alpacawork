@@ -311,7 +311,8 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
     clearTimeout(timer); clearTimeout(deadline);
     const wait = () => { const rest = seen - now(); if (rest > 0) timer = setTimeout(wait, rest); else if (!held) release(); };
     wait();
-    deadline = setTimeout(remove, Math.max(0, end - now()) + slow);
+    // A drawing that outlasted the whole leaves the rest still to go.
+    deadline = setTimeout(() => held && shown ? goAhead() : remove(), Math.max(0, end - now()) + slow);
   };
   const flight: NonNullable<typeof flying> = {
     untilShown: () => Math.max(0, seen - now()),
@@ -359,7 +360,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   // A frame's callbacks run before it is painted; a task queued from them runs after.
   requestAnimationFrame(() => setTimeout(show, Math.max(0, drawnBy - now())));
   void clock.ready?.then(() => { if (!removed && flying === flight) follow(); }, () => {});
-  void clock.finished.then(remove, () => {});
+  void clock.finished.then(() => { if (!held) remove(); }, () => {});
   return flight;
 }
 /**
