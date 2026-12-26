@@ -195,8 +195,6 @@ function LeadFigures({ core, cost, open }: Pick<Props, "core" | "cost" | "open">
   </Leads>;
 }
 
-const SHOWN_WEEKS = 8;
-
 /** What every Run cost by its model: the days' total, and each week's shares. */
 function ModelCost({ project, span, openList, root }: AnalysisDetailProps & { root: HTMLElement | null }) {
   const read = useUsageCost(project, span, root);
@@ -209,7 +207,6 @@ function ModelCostRow({ view, openList }: { view: CostUsageView; openList: Analy
   const colours = modelColors(view.models), rest = view.models.filter(({ model }) => !colours.has(model));
   const items = [...view.models.flatMap(({ model, total, weeks }) => { const color = colours.get(model); return color ? [{ name: model, total, weeks, color }] : []; }), ...rest.length ? [{ name: t("details.others"), color: OTHERS_COLOR,
     total: rest.reduce((sum, model) => sum + model.total, 0), weeks: view.weeks.map((_, week) => rest.reduce((sum, model) => sum + model.weeks[week]!, 0)) }] : []];
-  const from = Math.max(0, view.weeks.length - SHOWN_WEEKS);
   if (!items.length) return <Row left={<BlockTitle name="modelCost" />}><p className="text-sm text-muted">{t("empty.period")}</p></Row>;
   return <Row left={<>
     <BlockTitle name="modelCost" info={<CostGaps unpriced={view.unpriced} unrecorded={view.unrecorded} />} />
@@ -221,10 +218,11 @@ function ModelCostRow({ view, openList }: { view: CostUsageView; openList: Analy
     {/* One week's shares are read as lengths from one line; weeks side by side as stacks. */}
     {view.weeks.length === 1 && <BarList items={items.map(item => ({ key: item.name, label: item.name, value: item.total, color: item.color,
       text: <>{usd(item.total)}<small className="ms-1.5 min-w-[4ch] text-xs font-normal text-soft">{shareOf(item.total, view.total)}</small></> }))} />}
-    {from > 0 && <p className="mb-1 text-xs text-soft">{t("trend.shownWeeks", { count: SHOWN_WEEKS })}</p>}
+    {/* A long period is answered with its last weeks only, while the total beside them is the whole period's. */}
+    {view.weeks.length > 1 && view.weeks[0]!.from > view.head.period.from && <p className="mb-1 text-xs text-soft">{t("trend.shownWeeks", { count: view.weeks.length })}</p>}
     {view.weeks.length > 1 && <div className="grid auto-cols-[minmax(0,1fr)] grid-flow-col gap-x-2 narrow:gap-x-1">
-      {view.weeks.slice(from).map((week, index) => {
-        const at = from + index, total = items.reduce((sum, item) => sum + item.weeks[at]!, 0);
+      {view.weeks.map((week, at) => {
+        const total = items.reduce((sum, item) => sum + item.weeks[at]!, 0);
         const words = [`${spanLabel(week.from, week.to)}  ${usd(total)}`, ...items.filter(item => item.weeks[at]! > 0)
           .map(item => `${item.name}  ${usd(item.weeks[at]!)}  ${shareOf(item.weeks[at]!, total)}`),
         ...rest.filter(({ weeks }) => weeks[at]! / total >= 0.01).sort((a, b) => b.weeks[at]! - a.weeks[at]!).map(({ model, weeks }) => `– ${model}  ${usd(weeks[at]!)}`)].join("\n");
