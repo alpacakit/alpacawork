@@ -21,7 +21,9 @@ export function ChecksSettingsTab() {
   const { t } = useTranslation("panels");
   const projects = useProjects();
   const shown = useViewStore(state => state.project);
-  const [picked, setPicked] = useState<string | null>(null);
+  // Opened at one check: its project is picked and the list opens down to it.
+  const at = useDialogStore(state => state.dialog?.kind === "settings" && typeof state.dialog.focus === "object" ? state.dialog.focus : undefined);
+  const [picked, setPicked] = useState<string | null>(at?.project ?? null);
   const [scope, setScope] = useState<CheckCatalogView["scope"]>();
   const project = picked ?? (shown && projects.some(each => each.id === shown) ? shown : projects[0]?.id);
   if (!project) return null;
@@ -30,15 +32,15 @@ export function ChecksSettingsTab() {
       onChange={event => setPicked(event.currentTarget.value)}>
       {projects.map(each => <option key={each.id} value={each.id}>{each.title}</option>)}
     </NativeSelect>}
-    <ProjectChecks key={project} project={project} scope={scope} onScopeChange={setScope} />
+    <ProjectChecks key={project} project={project} check={at?.project === project ? at.check : undefined} scope={scope} onScopeChange={setScope} />
   </>;
 }
 
-function ProjectChecks({ project, scope, onScopeChange }: { project: string; scope: CheckCatalogView["scope"]; onScopeChange: (scope: CheckCatalogView["scope"]) => void }) {
+function ProjectChecks({ project, check, scope, onScopeChange }: { project: string; check?: string; scope: CheckCatalogView["scope"]; onScopeChange: (scope: CheckCatalogView["scope"]) => void }) {
   const all = useCheckFolder(project, "", "", "all");
   const none = all.data && !all.data.folders.length && !all.data.checks.length;
   if (none) return <ChecksEmpty />;
-  return <CheckCatalogPanel project={project} view={{ scope }} onScopeChange={onScopeChange} />;
+  return <CheckCatalogPanel project={project} view={{ scope, check }} onScopeChange={onScopeChange} />;
 }
 
 /** Settings close first, so what the button puts in the input, or starts, is seen. */
@@ -63,6 +65,6 @@ function ChecksEmpty() {
       {conversations && <Button type="button" data-checks-from-conversations
         onClick={() => onPage(() => exampleInDraft(conversationRequest(tree as TFunction)))}>{t("settings.checks.fromConversations")}</Button>}
       <Button type="button" variant={conversations ? "outline" : "primary"} data-checks-tour
-        onClick={() => startTour("checks", tree as TFunction)}>{t("settings.checks.try")}</Button>
+        onClick={() => startTour("checks")}>{t("settings.checks.try")}</Button>
     </>} />;
 }

@@ -20,7 +20,7 @@ import { useDraftStore } from "@/features/forms/draft-store";
 import { useAutomationList } from "@/features/automations/home-data";
 import { useQuery } from "@tanstack/react-query";
 import { commandRoute } from "@alpacawork/contract/command-path";
-import { modelRuleId, modelRulesReadResultSchema } from "@alpacawork/contract";
+import { modelRuleId, modelRulesReadResultSchema, taskChecklistViewSchema } from "@alpacawork/contract";
 import { usePolicies } from "@/data/policies";
 import { viewerTarget } from "@/domain/viewer-target";
 import { useSitting } from "@/features/reader/next-question";
@@ -100,7 +100,7 @@ function usePushOff(guide: GuideId, enabled: boolean): boolean | undefined {
   return enabled && pushSupported() && read === "reading" ? undefined : enabled && pushOff(pushSupported(), read);
 }
 
-/** Longer than the slowest read of what a tour makes (MODEL_READ_MS), so a reply that changed something is not taken for one that did not. */
+/** Longer than the slowest read of what a tour makes (TOUR_READ_MS), so a reply that changed something is not taken for one that did not. */
 const SETTLE_MS = 3000;
 /** `value`, once it has held for `ms`; false until then, and as soon as it no longer holds. */
 function useHeldFor(value: boolean, ms: number): boolean {
@@ -207,6 +207,8 @@ export function useGuideStart() {
     [starts.computer, starts.phone]);
 }
 
+/** How far the person has got with what a tour's request made. */
+type TourLook = Partial<Pick<GuideFacts, "opened" | "enabled" | "checkOpen" | "check" | "checksListed">>;
 /** What a tour's request is about, as the screen holds it now. */
 type TourSource = {
   /**
@@ -214,58 +216,81 @@ type TourSource = {
    * `id` it is pointed at by.
    */
   items: readonly { key: string; id: string }[] | undefined;
-  /** How far the person has got with the one that was made. */
-  look: (made: string) => Partial<Pick<GuideFacts, "opened" | "enabled" | "checkOpen">>;
+  /** Called every time, with the one that was made (null until then). */
+  useLook: (made: string | null) => TourLook;
 };
 /** What a source is read by: when the tour began, the Tasks, and the one seen in the detail. */
 type TourAt = { since: number; tasks: ReadonlyMap<string, Task>; selected: string | null };
 const useSettingsTab = () => useDialogStore(state => state.dialog?.kind === "settings" ? state.dialog.tab : undefined);
-/** How often the model settings are read again while their tour waits: nothing tells the screen they changed. */
-const MODEL_READ_MS = 2000;
+/** How often what nothing tells the screen about (the model settings, a Task's checks) is read again. */
+const TOUR_READ_MS = 2000;
+
+/** The check to reuse among a Task's checks (undefined until read, null when there is none). */
+function useRegisteredCheck(task: string | null, project: string | undefined): GuideFacts["check"] {
+  const root = useWorkspaceInfo(info => info.root);
+  const read = useQuery({
+    queryKey: ["guide-task-checks", root, task], enabled: !!root && !!task, staleTime: 0, refetchInterval: TOUR_READ_MS,
+    queryFn: ({ signal }) => api.request(`task/checklist?task=${encodeURIComponent(task!)}`, taskChecklistViewSchema, signal),
+  }).data;
+  if (!read || !project) return undefined;
+  const source = read.groups.flatMap(group => group.items).map(item => item.source).find(each => each?.kind === "catalog");
+  return source?.kind === "catalog" ? { id: source.check, project } : null;
+}
 
 const TOUR_SOURCES: Record<GuideTour, (at: TourAt) => TourSource> = {
   // A project's own policy, as saved at a new revision.
   policy: () => {
     const policies = usePolicies(null).query.data?.policies;
-    const tab = useSettingsTab();
     return {
       items: policies?.flatMap(each => each.project && each.text?.trim() ? [{ key: `${each.project}@${each.revision}`, id: each.project }] : []),
-      look: () => ({ opened: tab === "policy" }),
+      useLook: () => ({ opened: useSettingsTab() === "policy" }),
     };
   },
   // A model order, at a new version.
   model: () => {
     const root = useWorkspaceInfo(info => info.root);
     const rules = useQuery({
-      queryKey: ["guide-model-rules", root], enabled: !!root, staleTime: 0, refetchInterval: MODEL_READ_MS,
+      queryKey: ["guide-model-rules", root], enabled: !!root, staleTime: 0, refetchInterval: TOUR_READ_MS,
       queryFn: ({ signal }) => api.request(commandRoute("model/rules/list"), modelRulesReadResultSchema, signal),
     }).data?.rows;
-    const tab = useSettingsTab();
     return {
       items: rules?.flatMap(row => row.key.kind === "order" ? [{ key: `${modelRuleId(row.key)}@${row.activeVersion}`, id: modelRuleId(row.key) }] : []),
-      look: () => ({ opened: tab === "models" }),
+      useLook: () => ({ opened: useSettingsTab() === "models" }),
     };
   },
-  // A Task made since the tour began, once its result has come.
-  checks: ({ since, tasks, selected }) => {
-    const view = useViewStore(state => state.view);
-    const target = view ? viewerTarget(view) : null;
-    return {
-      items: [...tasks.values()].filter(each => !!each.createdAt && Date.parse(each.createdAt) >= since
-        && (each.state === "waiting" || each.state === "done")).map(({ id }) => ({ key: id, id })),
-      look: made => ({ opened: selected === made, checkOpen: target?.kind === "checklist" && !!target.item && target.task === made }),
-    };
-  },
+  // A Task made since the tour began, once its result has come; and the check it registered for next time.
+  checks: ({ since, tasks, selected }) => ({
+    items: [...tasks.values()].filter(each => !!each.createdAt && Date.parse(each.createdAt) >= since
+      && (each.state === "waiting" || each.state === "done")).map(({ id }) => ({ key: id, id })),
+    useLook: made => {
+      const view = useViewStore(state => state.view);
+      const target = view ? viewerTarget(view) : null;
+      return {
+        opened: selected === made, checkOpen: target?.kind === "checklist" && !!target.item && target.task === made,
+        check: useRegisteredCheck(made, made ? tasks.get(made)?.projectId : undefined), checksListed: useSettingsTab() === "checks",
+      };
+    },
+  }),
   automation: () => {
     const automations = useAutomationList().data?.automations;
-    const open = useViewStore(state => state.automation?.id);
     return {
       items: automations?.filter(each => !each.builtin).map(({ id }) => ({ key: id, id })),
-      look: made => ({ opened: open === made, enabled: !!automations?.find(each => each.id === made)?.enabled }),
+      useLook: made => {
+        const open = useViewStore(state => state.automation?.id);
+        return { opened: open === made, enabled: !!automations?.find(each => each.id === made)?.enabled };
+      },
+    };
+  },
+  // A reply of the coordinator to what was sent since the tour began: its proposal.
+  analysis: ({ since }) => {
+    const turns = useConversation(state => state.conversation?.turns);
+    return {
+      items: turns?.filter(each => each.status === "succeeded" && Date.parse(each.at) >= since).map(({ id }) => ({ key: id, id })),
+      useLook: () => ({ opened: useConversation(state => state.expanded) }),
     };
   },
 };
-const useNoSource = (): TourSource => ({ items: undefined, look: () => ({}) });
+const useNoSource = (): TourSource => ({ items: undefined, useLook: () => ({}) });
 
 /**
  * What a tour's request made and how far the person got with it: the first thing that was not there before (`known`,
@@ -276,13 +301,14 @@ function useTourFacts(guide: GuideId, stage: GoingStage, tasks: ReadonlyMap<stri
   const at = stage.stage === "started" ? stage.at : null;
   const known = stage.stage === "started" ? stage.known : undefined;
   const useSource = isTour(guide) ? TOUR_SOURCES[guide] : useNoSource;
-  const { items, look } = useSource({ since: at ?? 0, tasks, selected });
+  const { items, useLook } = useSource({ since: at ?? 0, tasks, selected });
   const made = known ? items?.find(each => !known.includes(each.key))?.id ?? null : null;
+  const look = useLook(made);
   return {
     /** What to note as already there, once, as the tour begins. */
     noting: isTour(guide) && at !== null && !known ? items?.map(each => each.key) : undefined,
     read: items !== undefined,
-    facts: { made, opened: false, enabled: false, checkOpen: false, ...made === null ? {} : look(made) },
+    facts: { made, opened: false, enabled: false, checkOpen: false, check: undefined, checksListed: false, ...made === null ? {} : look },
   };
 }
 

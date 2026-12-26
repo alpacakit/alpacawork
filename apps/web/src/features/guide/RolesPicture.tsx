@@ -73,13 +73,13 @@ export const TONES: Record<"balloon" | "page", Tone> = {
 };
 
 /** A role's box; with `flow`, a lit copy over it lights at that step of the way what is sent goes (RolesPicture). */
-export function Box({ c, title, under, lit = false, dashed = false, flow, owner = false }: { c: Tone; title: string; under?: string; lit?: boolean; dashed?: boolean; flow?: number; owner?: boolean }) {
+export function Box({ c, title, under, lit = false, dashed = false, flow, owner = false, className }: { c: Tone; title: string; under?: string; lit?: boolean; dashed?: boolean; flow?: number; owner?: boolean; className?: string }) {
   const shape = "flex flex-none flex-col items-center rounded-control border px-2 py-0.5 text-center";
   const words = (on: boolean) => <>
     <span className="text-sm font-semibold whitespace-nowrap">{title}</span>
     {under && <span className={cn("max-w-[7em] text-balance", on ? c.litUnder : c.under)}>{under}</span>}
   </>;
-  return <span data-roles-owner={owner || undefined} className={cn(shape, "relative", dashed && "border-dashed", lit ? c.lit : c.box)}>
+  return <span data-roles-owner={owner || undefined} className={cn(shape, "relative", dashed && "border-dashed", lit ? c.lit : c.box, className)}>
     {words(lit)}
     {flow !== undefined && <span data-roles-flow={flow} className={cn(shape, "absolute -inset-px", c.lit)}>{words(true)}</span>}
   </span>;

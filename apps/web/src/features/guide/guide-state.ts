@@ -1,13 +1,10 @@
 import { deviceValue, jsonCodec, type DeviceValue } from "@/lib/device-storage";
-import { exampleInDraft } from "@/features/coordinator/editor/draft";
-import { openAutomationsList } from "@/features/automations/open";
-import { TOURS, TOUR_REQUESTS, showHome, type GuideId, type GuideTour } from "./guide-definition";
-import type { TFunction } from "i18next";
+import { TOURS, TOUR_OFFERS, showHome, type GuideId, type GuideTour } from "./guide-definition";
 
 /**
  * How far this browser is through a screen's getting-started guide: started (at the moment it began, so a request sent
- * afterwards is known as this guide's first one; `intro` while its first step is shown again whatever the work, until
- * another step holds), got as far as the person's turn (with the steps read and put away
+ * afterwards is known as this guide's first one; `intro` while what the input already held then is not the person
+ * writing: a guide shown again, or a tour just started, until its request goes in), got as far as the person's turn (with the steps read and put away
  * since: `seen`), or over (`read` to its end, or closed by hand). `finished`: the Tasks the person pressed Done on since
  * it began. `known`: what there was before a tour's request, so what it makes or changes is known. Nothing stored is
  * a browser that has never seen it.
@@ -47,21 +44,14 @@ export const restartGuide = () => {
   // So its first step is seen beside the input.
   showHome();
 };
-/** Shows the page's own screen with `request` put in its input. */
-export function askOnHome(request: string) {
-  showHome();
-  requestAnimationFrame(() => exampleInDraft(request));
-}
-
 /**
- * Starts a feature's tour from its first step, on the screen it is about, with its request put in the input. One tour
- * goes on at a time, and stands before the screen's own guide, which keeps its place.
+ * Starts a feature's tour from its first step, on the screen it is about: nothing is put in the input until its button
+ * is pressed. One tour goes on at a time, and stands before the screen's own guide, which keeps its place.
  */
-export function startTour(tour: GuideTour, t: TFunction) {
+export function startTour(tour: GuideTour) {
   for (const other of TOURS) if (other !== tour && going(guideStages[other].get())) closeGuide(other);
-  guideStages[tour].set({ stage: "started", at: Date.now(), seen: [] });
-  askOnHome(TOUR_REQUESTS[tour](t));
-  if (tour === "automation") openAutomationsList();
+  guideStages[tour].set({ stage: "started", at: Date.now(), seen: [], intro: true });
+  showHome(TOUR_OFFERS[tour].screen);
 }
 /** A guide going on, or none (never started, or over): what decides whether anything else is read for it. */
 export type GoingStage = Exclude<GuideStage, { stage: "done" }>;

@@ -23,6 +23,9 @@ export const howItWorksShown = deviceValue<boolean>("alpacawork.howItWorks", {
 
 export const useHowItWorksShown = () => useSyncExternalStore(howItWorksShown.subscribe, howItWorksShown.get);
 
+/** About how long the first request takes, from sending it to its result. */
+const REQUEST_MINUTES = 5;
+
 /**
  * The card: one row for each thing to learn, with its walkthrough or its screen. The roles' row turns the card to who
  * does what (RolesPicture). It stands by what opened it (`anchorRef`: the menu's trigger).
@@ -37,12 +40,12 @@ export function HowItWorksPopup({ anchorRef, align = "end", onClose }: {
   const features = useFeatureRows(onClose);
   const open = t("howItWorks.open");
   const rows: LearnRow[] = [
-    ...computer ? [{ key: "request", title: t("howItWorks.request"), lead: t("howItWorks.requestLead"), done: requestDone,
+    ...computer ? [{ key: "request", title: t("howItWorks.request"), lead: t("howItWorks.requestLead"), minutes: REQUEST_MINUTES, done: requestDone,
       action: { label: t("howItWorks.try"), run: () => { onClose(); restartGuide(); } } }] : [],
     ...features,
     { key: "snippets", title: t("howItWorks.snippets"), lead: t("howItWorks.snippetsLead", { mark: SNIPPET_MARK }),
       action: { label: open, run: () => { onClose(); openSettings("snippets"); } } },
-    { key: "roles", title: t("howItWorks.title"), lead: t("howItWorks.rolesLead"),
+    { key: "roles", title: t("howItWorks.roles"), lead: t("howItWorks.rolesLead"),
       action: { label: open, run: () => setRoles(true) } },
   ];
   const name = (role: "coordinator" | "self" | "member") => t(`reader:reportFeed.row.tag.${role}`);

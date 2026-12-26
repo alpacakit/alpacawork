@@ -228,15 +228,34 @@ function roomFor(element: Element) {
 }
 
 /**
+ * The inner edges of the box bordered at both sides that `element` fills from one side to the other (none otherwise):
+ * a ring outside `element` would run along those borders.
+ */
+function filledFrame(element: Element): { left: number; right: number } | null {
+  const own = element.getBoundingClientRect();
+  for (let at = element.parentElement; at; at = at.parentElement) {
+    const style = getComputedStyle(at), box = at.getBoundingClientRect();
+    const borders = { left: borderOf(style, "left"), right: borderOf(style, "right") };
+    const inner = { left: box.left + borders.left, right: box.right - borders.right };
+    if (own.left - inner.left >= RING || inner.right - own.right >= RING) return null;
+    if (borders.left && borders.right) return inner;
+  }
+  return null;
+}
+
+/**
  * What of a part is seen (`seen`) as the ring goes round it: out to the room its element needs (roomFor) on each side
- * that is the element's own, not cut off there, and never past the screen.
+ * that is the element's own, not cut off there, and never past the screen; inside the borders of a box it fills.
  */
 function ringed(element: Element, seen: Box): Box {
-  const own = boxOf(element), room = roomFor(element);
+  const own = boxOf(element), room = roomFor(element), frame = filledFrame(element);
   const whole = (at: number, edge: number) => Math.abs(at - edge) < 1;
-  const left = Math.max(seen.left - (whole(seen.left, own.left) ? room.left : 0), RING);
+  // One pixel clear of the border, then the ring's own width.
+  const inside = RING + 1;
+  const left = Math.max(seen.left - (whole(seen.left, own.left) ? room.left : 0), RING, frame ? frame.left + inside : RING);
   const top = Math.max(seen.top - (whole(seen.top, own.top) ? room.top : 0), RING);
-  const right = Math.min(seen.left + seen.width + (whole(seen.left + seen.width, own.left + own.width) ? room.right : 0), innerWidth - RING);
+  const right = Math.min(seen.left + seen.width + (whole(seen.left + seen.width, own.left + own.width) ? room.right : 0), innerWidth - RING,
+    frame ? frame.right - inside : innerWidth);
   const bottom = Math.min(seen.top + seen.height + (whole(seen.top + seen.height, own.top + own.height) ? room.bottom : 0), innerHeight - RING);
   return { ...seen, left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
 }

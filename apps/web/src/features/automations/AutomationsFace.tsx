@@ -141,7 +141,7 @@ function AutomationsEmpty() {
           <span className="text-xs font-medium text-muted">{t("empty.request")}</span>
           <p className="m-0 flex-1 text-sm text-ink [word-break:auto-phrase]">{request}</p>
           {!writeDisabled && <Button type="button" data-automation-guide-start className="self-start"
-            onClick={() => startTour("automation", tree as TFunction)}>{t("empty.fill")}</Button>}
+            onClick={() => startTour("automation")}>{t("empty.try")}</Button>}
         </div>
         <Icon name="right" className="size-4 flex-none self-center text-soft narrow:rotate-90" />
         <div className={box}>

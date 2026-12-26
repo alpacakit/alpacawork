@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import { startTour } from "@/features/guide/guide-state";
 import { Button } from "@/components/ui/button";
 import { FilterMenu, type FilterChoice } from "@/components/ui/filter-menu";
@@ -42,7 +41,6 @@ export function ResultFilter({ current, runs, onChange }: { current: Result; run
 
 function AutomationHelpMenu() {
   const { t, i18n } = useTranslation("automations");
-  const { t: tree } = useTranslation("tree");
   const [open, setOpen] = useState(false);
   const japanese = isJapaneseLocale(i18n.language);
   return <Popover open={open} onOpenChange={setOpen}>
@@ -56,7 +54,7 @@ function AutomationHelpMenu() {
       data-automation-help-menu pad="menu" className="w-auto min-w-60 max-w-[min(20rem,calc(100vw-16px))]">
       <button type="button" role="menuitem" data-automation-guide-start
         className={cn(menuRow(false), "text-sm")}
-        onClick={() => { setOpen(false); startTour("automation", tree as TFunction); }}>
+        onClick={() => { setOpen(false); startTour("automation"); }}>
         <Icon name="play" className="size-3.5 text-muted" />
         <span className="min-w-0 flex-1 whitespace-nowrap">{t("help.tour")}</span>
       </button>

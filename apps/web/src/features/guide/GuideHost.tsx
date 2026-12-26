@@ -25,7 +25,7 @@ function useGuideOverNotice(guide: GuideId, shown: boolean) {
   useEffect(() => {
     const before = was.current;
     was.current = stage;
-    if (stage?.stage === "done" && stage.read && going(before) && shown && document.hasFocus()) tutorialOver(t);
+    if (stage?.stage === "done" && stage.read && going(before) && shown && document.hasFocus()) tutorialOver(t, guide);
   }, [stage]);
 }
 

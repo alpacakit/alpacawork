@@ -5,12 +5,16 @@ import { Tag } from "@/components/ui/tag";
 import { useConversationSources } from "@/features/checks/conversation-sources";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
-import { TOURS, conversationRequest, firstGuideRead, type GuideId, type GuideTour } from "./guide-definition";
-import { askOnHome, guideStages, startTour } from "./guide-state";
+import { TOURS, TOUR_OFFERS, askOnHome, conversationRequest, firstGuideRead, type GuideId, type GuideTour } from "./guide-definition";
+import { guideStages, startTour } from "./guide-state";
 
 type LearnAction = { label: string; run: () => void };
-/** `also` is a second way into the same thing, offered as a link under the row's line. */
-export type LearnRow = { key: string; title: string; lead: string; done?: boolean; action: LearnAction; also?: LearnAction };
+/**
+ * A thing to learn: the trouble it takes away (`title`), what the person gets (`lead`), about how long its walkthrough
+ * takes (`minutes`, none where it only opens a screen), and its button. `also` is a second way into the same thing,
+ * offered as a link under the row's line.
+ */
+export type LearnRow = { key: string; title: string; lead: string; minutes?: number; done?: boolean; action: LearnAction; also?: LearnAction };
 
 /** A walkthrough read to its end on this browser. */
 export const useDone = (guide: GuideId) => {
@@ -19,7 +23,7 @@ export const useDone = (guide: GuideId) => {
 };
 
 /**
- * One row for each feature that can be tried, in the order work goes in: How to use and the next steps show the same
+ * One row for each feature that can be tried, in the order they are offered: How to use and the next steps show the same
  * ones. `before` runs ahead of a row's action (to close what the rows stand in).
  */
 export function useFeatureRows(before: () => void = () => {}): LearnRow[] {
@@ -28,34 +32,40 @@ export function useFeatureRows(before: () => void = () => {}): LearnRow[] {
   // Each written out, so the extractor reads the keys.
   const words: Record<GuideTour, readonly [title: string, lead: string]> = {
     policy: [t("howItWorks.policy"), t("howItWorks.policyLead")],
-    model: [t("howItWorks.model"), t("howItWorks.modelLead")],
     checks: [t("howItWorks.checks"), t("howItWorks.checksLead")],
+    model: [t("howItWorks.model"), t("howItWorks.modelLead")],
     automation: [t("howItWorks.automation"), t("howItWorks.automationLead")],
+    analysis: [t("howItWorks.analysis"), t("howItWorks.analysisLead")],
   };
   // TOURS is fixed, so these are the same hooks every render.
   return TOURS.map(tour => {
     const [title, lead] = words[tour];
-    const action = { label: t("howItWorks.try"), run: () => { before(); startTour(tour, t as TFunction); } };
+    const action = { label: t("howItWorks.try"), run: () => { before(); startTour(tour); } };
     // Checks can also be found in the person's past conversations, where this PC has any.
     const also = tour === "checks" && conversations ? { label: t("panels:settings.checks.fromConversations"),
       run: () => { before(); askOnHome(conversationRequest(t as TFunction)); } } : undefined;
-    return { key: tour, title, lead, done: useDone(tour), action, also };
+    return { key: tour, title, lead, minutes: TOUR_OFFERS[tour].minutes, done: useDone(tour), action, also };
   });
 }
 
-/** Rows of things to learn: each one's name (marked once done), a line about it, and its button. */
+/**
+ * Rows of things to learn: each one's trouble (marked once done) and what takes it away, then in a column of one width,
+ * so they line up down the rows, its button and about how long it takes.
+ */
 export function LearnList({ rows, primary }: { rows: readonly LearnRow[]; primary?: string }) {
-  const { t } = useTranslation("chrome");
+  const { t } = useTranslation(["chrome", "tree"]);
   return <ul className="m-0 list-none divide-y divide-line p-0">
-    {rows.map(row => <li key={row.key} data-how-to-row={row.key} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5 first:pt-0">
-      <span className="flex min-w-48 flex-1 flex-col items-start gap-0.5">
-        <span className="flex items-center gap-2 font-semibold">{row.title}
-          {row.done && <Tag data-how-to-done tone="ok-tint">{t("howItWorks.done")}</Tag>}</span>
+    {rows.map(row => <li key={row.key} data-how-to-row={row.key} className="grid grid-cols-[minmax(0,1fr)_5.5rem] items-start gap-x-3 py-2.5 first:pt-0">
+      <span className="flex min-w-0 flex-col items-start gap-0.5">
+        <span className="font-semibold text-balance [word-break:auto-phrase]">{row.title}
+          {row.done && <Tag data-how-to-done tone="ok-tint" className="ms-2">{t("howItWorks.done")}</Tag>}</span>
         <span className="text-muted [word-break:auto-phrase]">{row.lead}</span>
         {row.also && <Button variant="ref" data-how-to-also className="touch-target-y" onClick={row.also.run}>{row.also.label}</Button>}
       </span>
-      <Button data-how-to-action className="ms-auto" variant={row.key === primary ? "primary" : "outline"}
-        onClick={row.action.run}>{row.action.label}</Button>
+      <span className="flex flex-col items-stretch gap-1 text-center">
+        <Button data-how-to-action variant={row.key === primary ? "primary" : "outline"} onClick={row.action.run}>{row.action.label}</Button>
+        {row.minutes && <span data-how-to-minutes className="text-xs text-muted">{t("tree:guide.minutes", { minutes: row.minutes })}</span>}
+      </span>
     </li>)}
   </ul>;
 }

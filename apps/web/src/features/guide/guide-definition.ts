@@ -4,7 +4,9 @@ import type { Task } from "@/data/types";
 import { exampleInDraft } from "@/features/coordinator/editor/draft";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
-import { openAutomation } from "@/features/automations/open";
+import { openAutomation, openAutomationsList } from "@/features/automations/open";
+import { openAnalysis } from "@/features/analysis/open";
+import { useConversation } from "@/features/coordinator/coordinator";
 import type { GuideStage } from "./guide-state";
 
 /** The walkthroughs share one ordered step table and one progression rule (advanceGuide). */
@@ -63,6 +65,12 @@ export const PARTS = {
   /** The open Task's checks, and what the AI wrote with its OK or NG on the open one. */
   checkList: "[data-turn-check-list]",
   evidence: "[data-verdict-note]",
+  /** An open Task's close button, at the head of a phone's sheet of it. */
+  sheetClose: "[data-reader-frame-close]",
+  /** The check a tour's request registered (`{check}` is its ID), in settings' list of checks. */
+  madeCheck: '[data-check="{check}"]',
+  /** The analysis face's figures, under its tabs. */
+  figures: "[data-analysis-tab]",
   /** In settings: the policy of the project a tour wrote (`{made}` is its ID), and the model order it changed. */
   madePolicy: '[data-policy-project="{made}"]',
   madeOrder: "[data-model-row]:has([data-model-order='{made}'])",
@@ -122,6 +130,11 @@ export type GuideFacts = {
   settled: boolean;
   /** That is open on the screen, the automation is on, and one of the Task's checks is open. */
   opened: boolean; enabled: boolean; checkOpen: boolean;
+  /**
+   * The check to reuse that what was made registered, and its project: null when it registered none, undefined until
+   * read; and whether settings list the checks.
+   */
+  check: { id: string; project: string } | null | undefined; checksListed: boolean;
 };
 
 /**
@@ -139,10 +152,12 @@ export type GuideScreen = "computer" | "phone";
  * The walkthroughs of one feature, shown only when the person starts them, on any screen, in the order they are offered:
  * the order work goes in.
  */
-export const TOURS = ["policy", "model", "checks", "automation"] as const;
+export const TOURS = ["policy", "checks", "model", "automation", "analysis"] as const;
 export type GuideTour = typeof TOURS[number];
 export type GuideId = GuideScreen | GuideTour;
 export const isTour = (guide: GuideId): guide is GuideTour => (TOURS as readonly string[]).includes(guide);
+/** Whether How to use can start a guide again: all but a phone's own, which it does not offer. */
+export const replayable = (guide: GuideId) => guide !== "phone";
 /**
  * Which guide a screen shows: a computer's on a wide screen, a phone's on a narrow one touched; none on a narrow one with
  * a pointer (a window made small on a computer).
@@ -188,8 +203,13 @@ export type GuideEntry = {
   next?: boolean | ((facts: GuideFacts) => boolean);
   /** What the button that puts the step away says, where "Next" would not fit. */
   nextLabel?: (t: TFunction) => string;
-  /** A step's second button. */
-  action?: { label: (t: TFunction) => string; run: (t: TFunction, facts: GuideFacts) => void };
+  /** A step's second button; `primary` where it, not the one that puts the step away, is what the step is for. */
+  action?: { label: (t: TFunction) => string; run: (t: TFunction, facts: GuideFacts) => void; primary?: true };
+  /** What the input held as the guide began (again) is not the person writing, while this step holds (foundDraft). */
+  fresh?: true;
+  /** A picture above the words of what changes for the person, and how long the walkthrough takes (in minutes). */
+  story?: (t: TFunction) => GuideStory;
+  minutes?: number;
   /** What the screen does as the step is put away with its own button: a tour's last step goes back to where it was offered. */
   leave?: () => void;
   say: (t: TFunction, facts: GuideFacts) => string;
@@ -205,6 +225,14 @@ export type GuideEntry = {
  */
 export type GuidePicture = "send" | "done";
 
+/**
+ * What a tour changes for the person, as a picture (StoryPicture): what they do again and again `now`, and the same work
+ * `then`, under the `rule` registered once (none where only who does it changes); or the steps of a way of working, one
+ * after another (`flow`).
+ */
+export type StoryCard = { title: string; note?: string };
+export type GuideStory = { now: readonly StoryCard[]; rule?: StoryCard; then: readonly StoryCard[] } | { flow: readonly string[] };
+
 const turnSection = (t: TFunction) => t("tree:home.turn");
 /**
  * The person's turn open in the detail, as a question or a report, while nothing they sent is still with the
@@ -218,11 +246,9 @@ const finish = (t: TFunction) => t("ui:coordinatorCard.done");
  * open, and the detail: what is read and pressed there stays seen.
  */
 const AT_INPUT = { clear: ["foot", "overInput", "panel", "detail"], side: "top" } as const;
-/**
- * A step at the input while a report is open stands right over the input, from its start: its arrow lands on the input
- * (or the label in it) with nothing between, and Done at the end of the row over the input stays seen.
- */
-const OVER_INPUT = { clear: ["foot", "detail"], side: "top", align: "start" } as const;
+/** Over the input while a Task is read beside it: the row with Done stays seen, and a balloon too wide to stay off the
+ *  detail reaches over that instead. */
+const OVER_ROW = { clear: ["foot", "overInput", "panel"], side: "top", align: "start" } as const;
 /** Whether a screen's guide has a close: only there are the Tasks Done is pressed on kept and read (finishedHere). */
 export const hasClose = (guide: GuideId) => GUIDES[guide].phases.includes("close");
 /** What a swipe of the open card does, in the screen's own words: Done, and the hold swipe's. */
@@ -235,78 +261,95 @@ const reportInstead = (f: GuideFacts) => !f.unknownReviews && f.questions === 0 
 /** A tour's request was answered and nothing it was to make or change came of it. */
 export const cameToNothing = (f: GuideFacts) => f.sent && f.settled && f.made === null;
 
-/** The requests the tours and the features' empty screens put in the input. */
+/** The requests the features' empty screens show and put in the input. */
 export const automationRequest = (t: TFunction) => t("tree:guide.automationRequest");
-export const checksRequest = (t: TFunction) => t("tree:guide.checksRequest");
 export const conversationRequest = (t: TFunction) => t("tree:guide.conversationRequest");
-/** What each tour puts in the input. */
-export const TOUR_REQUESTS: Record<GuideTour, (t: TFunction) => string> = {
-  policy: t => t("tree:guide.policyRequest"),
-  model: t => t("tree:guide.modelRequest"),
-  checks: checksRequest,
-  automation: automationRequest,
+/**
+ * What each tour is offered with: about how long it takes (in minutes), the request it puts in the input, and the screen
+ * it starts on where that is not the page's own.
+ */
+export const TOUR_OFFERS: Record<GuideTour, { minutes: number; request: (t: TFunction) => string; screen?: () => void }> = {
+  policy: { minutes: 2, request: t => t("tree:guide.policyRequest") },
+  checks: { minutes: 3, request: t => t("tree:guide.checksRequest") },
+  model: { minutes: 2, request: t => t("tree:guide.modelRequest") },
+  automation: { minutes: 3, request: automationRequest, screen: openAutomationsList },
+  analysis: { minutes: 3, request: t => t("tree:guide.analysisRequest") },
 };
 
 /** Closes what lies over the page's own screen: settings, an open Task or automation, and a face other than the list. */
-export function showHome() {
+export function showHome(then?: () => void) {
   useDialogStore.getState().close(() => {
     const view = useViewStore.getState();
     if (view.reader.open || view.automation) view.closeReader();
     useViewStore.getState().showAutomations(null);
+    then?.();
   });
 }
+/** Shows the page's own screen with `request` put in its input. */
+export const askOnHome = (request: string) => showHome(() => { requestAnimationFrame(() => exampleInDraft(request)); });
 
 type Look = Omit<GuideEntry, "phase" | "when"> & { when?: GuideEntry["when"] };
-/** What the button that ends a tour says, and where it leaves the person. */
-const ENDING = { nextLabel: (t: TFunction) => t("tree:guide.finishTour"), leave: showHome };
 /**
- * A tour, the same shape for every feature: its request is put in the input, sent, waited for, what it made or changed
- * is opened (`open`), and looked at (`looks`, the last of which finishes the tour). Where the reply brought nothing to
- * open, the wait offers to finish there, and the person may ask again instead.
+ * A tour, the same shape for every feature: what it changes is said, with a picture (`intro`); what will be asked
+ * (`ask`), which its button puts in the input; sending it; the wait; what the reply made or changed is opened (`open`)
+ * and looked at (`looks`); and, back on the page's own screen, what has changed for the person (`end`). Where the reply
+ * brought nothing to open, the wait offers to finish there, and the person may ask again instead.
  */
-function tour(name: GuideTour, { request, wait, open, looks }: {
-  request: (t: TFunction) => string;
+function tour(name: GuideTour, { story, intro, ask, wait, open, looks, end }: {
+  story: (t: TFunction) => GuideStory;
+  intro: (t: TFunction) => string;
+  ask: (t: TFunction) => string;
   wait: (t: TFunction) => string;
   open: Pick<GuideEntry, "part" | "side" | "align" | "say"> & { run?: (made: string) => void };
   looks: readonly Look[];
+  end: Pick<GuideEntry, "say" | "action">;
 }): readonly GuideEntry[] {
   const { run, ...pointed } = open;
+  const { minutes, request } = TOUR_OFFERS[name];
+  const finish = (t: TFunction) => t("tree:guide.finishTour");
   return [
+    { id: `${name}-intro`, phase: name, part: "input", ...AT_INPUT, align: "end", fresh: true, story, minutes,
+      completed: f => f.sent, when: () => true, next: true, nextLabel: t => t("tree:guide.start"), say: intro },
     // Its request put in the input (nothing is read or made until it is sent), then sending it.
-    { id: `${name}-ask`, phase: name, part: "input", ...AT_INPUT, align: "end",
+    { id: `${name}-ask`, phase: name, part: "input", ...AT_INPUT, align: "end", fresh: true,
       completed: f => f.drafting || f.sent, repeatWhen: f => !f.drafting && !f.sent, when: f => !f.drafting && !f.sent,
-      action: { label: t => t("tree:guide.fillRequest"), run: t => exampleInDraft(request(t)) },
-      say: t => t("tree:guide.tour.ask") },
+      action: { label: t => t("tree:guide.fillRequest"), run: t => exampleInDraft(request(t)) }, say: ask },
     { id: `${name}-send`, phase: name, part: "send", clear: ["words", "overInput", "panel"], side: "right",
       completed: f => f.sent, repeatWhen: f => f.drafting && !f.sent, when: f => f.drafting,
       say: t => t("tree:guide.tour.send") },
     { id: `${name}-wait`, phase: name, part: "coordinator", clear: ["foot", "overInput"], side: "top",
       completed: f => f.made !== null, when: f => f.sent && f.made === null,
-      next: cameToNothing, ...ENDING, say: (t, f) => cameToNothing(f) ? t("tree:guide.tour.nothing") : wait(t) },
+      next: cameToNothing, nextLabel: finish, leave: showHome, say: (t, f) => cameToNothing(f) ? t("tree:guide.tour.nothing") : wait(t) },
     // Finished at the wait, the steps about what was made are passed over.
     { id: `${name}-open`, phase: name, ...pointed, past: cameToNothing,
       completed: f => f.opened, repeatWhen: f => f.made !== null && !f.opened, when: f => f.made !== null,
       ...run && { action: { label: (t: TFunction) => t("tree:guide.open"), run: (_t: TFunction, f: GuideFacts) => { if (f.made) run(f.made); } } } },
-    ...looks.map((look, at): GuideEntry => ({ when: f => f.opened, ...look, phase: name, past: cameToNothing,
-      ...at === looks.length - 1 && { next: true, ...ENDING } })),
+    ...looks.map((look, at): GuideEntry => ({ when: f => f.opened, ...look, phase: name, past: f => cameToNothing(f) || !!look.past?.(f),
+      ...at === looks.length - 1 && { leave: showHome } })),
+    { id: `${name}-end`, phase: name, part: "input", ...AT_INPUT, align: "end", past: cameToNothing, when: () => true,
+      next: true, nextLabel: finish, ...end },
   ];
 }
 
+/** Words quoted and repeated on a story's three cards. */
+const thrice = (card: StoryCard): readonly StoryCard[] => [card, card, card];
+
 const TOUR_STEPS: Record<GuideTour, readonly GuideEntry[]> = {
   policy: tour("policy", {
-    request: TOUR_REQUESTS.policy,
+    story: t => ({ now: thrice({ title: t("tree:guide.story.request"), note: t("tree:guide.story.answerFirstAsked") }),
+      rule: { title: t("tree:guide.story.policy"), note: t("tree:guide.story.answerFirst") }, then: thrice({ title: t("tree:guide.story.request") }) }),
+    intro: t => t("tree:guide.tour.policyIntro"),
+    ask: t => t("tree:guide.tour.policyAsk"),
     wait: t => t("tree:guide.tour.policyWait"),
     open: { part: "settings", side: "bottom", align: "start", say: t => t("tree:guide.tour.policyOpen"), run: () => openSettings("policy") },
-    looks: [{ id: "policy-saved", part: "madePolicy", side: "left", align: "start", say: t => t("tree:guide.tour.policySaved") }],
-  }),
-  model: tour("model", {
-    request: TOUR_REQUESTS.model,
-    wait: t => t("tree:guide.tour.modelWait"),
-    open: { part: "settings", side: "bottom", align: "start", say: t => t("tree:guide.tour.modelOpen"), run: () => openSettings("models") },
-    looks: [{ id: "model-set", part: "madeOrder", side: "bottom", align: "end", say: t => t("tree:guide.tour.modelSet") }],
+    looks: [{ id: "policy-saved", part: "madePolicy", side: "left", align: "start", next: true, say: t => t("tree:guide.tour.policySaved") }],
+    end: { say: t => t("tree:guide.tour.policyEnd") },
   }),
   checks: tour("checks", {
-    request: TOUR_REQUESTS.checks,
+    story: t => ({ now: thrice({ title: t("tree:guide.story.result"), note: t("tree:guide.story.shortenAsked") }),
+      rule: { title: t("tree:guide.story.check"), note: t("tree:guide.story.shortEnough") }, then: thrice({ title: t("tree:guide.story.checked") }) }),
+    intro: t => t("tree:guide.tour.checksIntro"),
+    ask: t => t("tree:guide.tour.checksAsk"),
     wait: t => t("tree:guide.tour.checksWait"),
     open: { part: "madeTask", side: "bottom", align: "start", say: t => t("tree:guide.tour.checksOpen") },
     looks: [
@@ -314,29 +357,66 @@ const TOUR_STEPS: Record<GuideTour, readonly GuideEntry[]> = {
         completed: f => f.checkOpen, repeatWhen: f => f.opened && !f.checkOpen, say: t => t("tree:guide.tour.checksList") },
       { id: "checks-evidence", part: "evidence", side: "left", align: "start", next: true, when: f => f.checkOpen,
         say: t => t("tree:guide.tour.checksEvidence") },
-      { id: "checks-end", part: "settings", side: "bottom", align: "start", when: () => true,
-        action: { label: t => t("tree:guide.openChecks"), run: () => openSettings("checks") },
-        say: t => t("tree:guide.tour.checksEnd") },
+      // The check registered for next time, in settings; passed over where the reply registered none.
+      { id: "checks-register", part: "settings", side: "bottom", align: "start", past: f => f.check === null,
+        completed: f => f.checksListed, repeatWhen: f => !!f.check && !f.checksListed, when: f => !!f.check,
+        action: { label: t => t("tree:guide.open"), run: (_t, f) => { if (f.check) openSettings("checks", { project: f.check.project, check: f.check.id }); } },
+        say: t => t("tree:guide.tour.checksRegister") },
+      { id: "checks-registered", part: "madeCheck", side: "bottom", align: "start", next: true, past: f => f.check === null,
+        when: f => f.checksListed, say: t => t("tree:guide.tour.checksRegistered") },
     ],
+    end: { say: (t, f) => t(f.check === null ? "tree:guide.tour.checksEndNone" : "tree:guide.tour.checksEnd") },
+  }),
+  model: tour("model", {
+    story: t => {
+      const works = [t("tree:guide.story.research"), t("tree:guide.story.copy"), t("tree:guide.story.design")] as const;
+      const strong = t("tree:guide.story.strong"), fast = t("tree:guide.story.fast");
+      return { now: works.map(title => ({ title, note: strong })), then: works.map((title, at) => ({ title, note: at < 2 ? fast : strong })) };
+    },
+    intro: t => t("tree:guide.tour.modelIntro"),
+    ask: t => t("tree:guide.tour.modelAsk"),
+    wait: t => t("tree:guide.tour.modelWait"),
+    open: { part: "settings", side: "bottom", align: "start", say: t => t("tree:guide.tour.modelOpen"), run: () => openSettings("models") },
+    looks: [{ id: "model-set", part: "madeOrder", side: "bottom", align: "end", next: true, say: t => t("tree:guide.tour.modelSet") }],
+    end: { say: t => t("tree:guide.tour.modelEnd") },
   }),
   automation: tour("automation", {
-    request: TOUR_REQUESTS.automation,
+    story: t => ({ now: thrice({ title: t("tree:guide.story.morning"), note: t("tree:guide.story.sumUpAsked") }),
+      rule: { title: t("tree:guide.story.automation"), note: t("tree:guide.story.daily") }, then: thrice({ title: t("tree:guide.story.summary") }) }),
+    intro: t => t("tree:guide.tour.automationIntro"),
+    ask: t => t("tree:guide.tour.automationAsk"),
     wait: t => t("tree:guide.tour.automationWait"),
     open: { part: "madeAutomation", side: "bottom", align: "start", say: t => t("tree:guide.tour.automationOpen"), run: id => openAutomation(id) },
     looks: [
       { id: "automation-about", part: "flow", side: "left", align: "start", next: true, say: t => t("tree:guide.tour.automationAbout") },
       { id: "automation-on", part: "turnOn", side: "bottom", align: "start", next: true, completed: f => f.enabled,
         say: t => t("tree:guide.tour.automationOn") },
-      // The automation stands open, and a phone's sheet of it fills the screen: the balloon stays by the input, over it.
-      { id: "automation-end", part: "input", ...AT_INPUT, clear: ["foot", "overInput", "panel"], align: "end", when: () => true,
-        say: t => t("tree:guide.tour.automationEnd") },
     ],
+    end: { say: (t, f) => t(f.enabled ? "tree:guide.tour.automationEnd" : "tree:guide.tour.automationEndOff") },
+  }),
+  // The AI reads the same records and settings the screen shows, and proposes; what worked becomes an automation.
+  analysis: tour("analysis", {
+    story: t => ({ flow: [t("tree:guide.story.records"), t("tree:guide.story.proposal"), t("tree:guide.story.attempt"), t("tree:guide.story.automation")] }),
+    intro: t => t("tree:guide.tour.analysisIntro"),
+    ask: t => t("tree:guide.tour.analysisAsk"),
+    wait: t => t("tree:guide.tour.analysisWait"),
+    open: { part: "coordinator", side: "top", say: t => t("tree:guide.tour.analysisOpen"),
+      run: () => useConversation.getState().setExpanded(true) },
+    looks: [
+      { id: "analysis-proposal", part: "panel", side: "right", align: "start", next: true,
+        nextLabel: t => t("tree:guide.openAnalysis"), leave: () => { useConversation.getState().setExpanded(false); openAnalysis(); },
+        say: t => t("tree:guide.tour.analysisProposal") },
+      { id: "analysis-figures", part: "figures", side: "left", align: "start", next: true, when: () => true,
+        say: t => t("tree:guide.tour.analysisFigures") },
+    ],
+    end: { say: t => t("tree:guide.tour.analysisEnd"),
+      action: { label: t => t("tree:guide.askWeekly"), primary: true, run: t => askOnHome(t("tree:guide.weeklyRequest")) } },
   }),
 };
 
 /** First-time presentation order. Only a completed action or an inapplicable branch can release a waiting step. */
 export const GUIDE: readonly GuideEntry[] = [
-  { id: "send", phase: "task", part: "input", ...AT_INPUT, align: "end",
+  { id: "send", phase: "task", part: "input", ...AT_INPUT, align: "end", fresh: true,
     completed: f => f.drafting || f.sent, past: existingWork,
     repeatWhen: f => f.stage.stage === "started" && !f.drafting && !f.sent, when: f => !f.drafting && !f.sent,
     action: { label: t => t("tree:guide.tryExample"), run: t => exampleInDraft(t("tree:guide.example")) },
@@ -363,11 +443,11 @@ export const GUIDE: readonly GuideEntry[] = [
     say: t => t("tree:guide.say.sendAnswer"), again: t => t("tree:guide.again.sendAnswer") },
   { id: "result", phase: "task", turn: true, part: "resultRow", side: "bottom", repeatWhen: f => f.results > 0 && f.open !== "result", completed: f => f.open === "result", when: f => f.results > 0,
     say: t => t("tree:guide.say.result"), again: t => t("tree:guide.again.result") },
-  { id: "more", phase: "task", turn: true, part: "input", ...OVER_INPUT,
+  { id: "more", phase: "task", turn: true, part: "input", ...OVER_ROW,
     goal: f => f.drafting, when: f => openTurn(f, "result"),
     action: { label: t => t("tree:guide.tryExample"), run: t => exampleInDraft(t("tree:guide.moreExample")) },
     say: t => t("tree:guide.say.more") },
-  { id: "label", phase: "task", turn: true, part: "label", ...OVER_INPUT,
+  { id: "label", phase: "task", turn: true, part: "label", ...OVER_ROW,
     past: f => f.open === "result" && !f.labelled || f.busy && !f.drafting, when: f => f.open === "result" && f.drafting && f.labelled,
     say: t => t("tree:guide.say.label") },
   { id: "accept", phase: "task", turn: true, part: "finish", side: "top", align: "end", repeatWhen: f => openTurn(f, "result") && !f.drafting, when: f => openTurn(f, "result") && !f.drafting,
@@ -376,7 +456,8 @@ export const GUIDE: readonly GuideEntry[] = [
     action: { label: t => t("tree:guide.openSteps"), run: () => openSettings("apps") },
     past: f => !f.apps, when: f => f.apps,
     say: t => t("tree:guide.say.phone", { settings: t("chrome:appBar.settings"), apps: t("panels:settings.tabs.apps") }) },
-  { id: "phone-grip", phase: "phone", part: "grip", side: "top", next: true,
+  // Under the grip, past the sheet's head: its close button stays seen.
+  { id: "phone-grip", phase: "phone", part: "grip", side: "bottom", clear: ["sheetClose"], next: true,
     when: f => f.open === "question" || f.open === "result",
     say: t => t("tree:guide.say.phoneGrip") },
   { id: "phone-swipe", phase: "phone", part: "taskButtons", clear: ["foot", "coordinator", "asked"], side: "top", align: "end", next: true,
@@ -451,7 +532,7 @@ function progressAt(stage: Exclude<GuideStage, { stage: "done" }>, step: GuideEn
   const progress = { seen, cursor: step?.id, active, finished: stage.finished };
   if (stage.stage === "turn" || (step?.turn && active !== undefined)) return { stage: "turn", ...progress };
   return { stage: "started", at: stage.at, ...progress, ...stage.known && { known: stage.known },
-    ...(stage.intro && step?.id === "send" ? { intro: true as const } : {}) };
+    ...(stage.intro && step?.fresh ? { intro: true as const } : {}) };
 }
 
 /** Whether a screen's guide starts by itself: on a browser that has never had it, by that screen's rule (GUIDES). */

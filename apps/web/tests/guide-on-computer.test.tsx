@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
+import { notify } from "../src/lib/notify";
 import { GuideHost } from "../src/features/guide/GuideHost";
 import { stepsLeft } from "../src/features/guide/guide-definition";
 import { guideStages } from "../src/features/guide/guide-state";
@@ -30,9 +31,13 @@ test("a phone's guide whose every step has been read is stored as read", { timeo
   vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY || query.includes("coarse") }));
   // The balloon is loaded on first use.
   await import("../src/features/guide/Guide");
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const said = vi.spyOn(notify, "info");
   // As Next on the last step leaves it.
   guideStages.phone.set({ stage: "started", at: 1, seen: stepsLeft("phone", []).map(step => step.id) });
   render(<TestWorkspace><GuideHost /></TestWorkspace>);
   act(() => setConversationState({ conversation: { id: "c1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, turns: [] } }));
   await waitFor(() => expect(guideStages.phone.get()).toEqual({ stage: "done", read: true }), { timeout: 3000 });
+  // How to use cannot start a phone's guide again, so its end does not send the person there.
+  await waitFor(() => expect(said).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: "guide-closed", detail: undefined })));
 });

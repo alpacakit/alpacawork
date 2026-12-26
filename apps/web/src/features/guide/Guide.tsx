@@ -25,9 +25,10 @@ import {
   type Placed,
 } from "./balloon-frame";
 import { closeGuide, going, guideStages, moveGuide, putAway, type GoingStage } from "./guide-state";
-import { PARTS, stepsLeft, type GuideEntry, type GuideFacts, type GuideId } from "./guide-definition";
+import { PARTS, replayable, stepsLeft, type GuideEntry, type GuideFacts, type GuideId } from "./guide-definition";
 import { RolesPicture } from "./RolesPicture";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
+import { StoryPicture } from "./StoryPicture";
 import { useGuide } from "./use-guide";
 
 export { bringInAt, frontPart, placeBalloon, roomUnder, seenPart };
@@ -35,13 +36,13 @@ export { bringInAt, frontPart, placeBalloon, roomUnder, seenPart };
 function GuideExitDialog({ guide, dismiss, returnFocus }: { guide: GuideId; dismiss: () => void; returnFocus: () => void }) {
   const { t } = useTranslation("tree");
   const continueButton = useRef<HTMLButtonElement>(null);
-  const canRestart = guide === "computer";
+  const canRestart = replayable(guide);
   const endTutorial = () => {
     const before = going(guideStages[guide].get());
     dismiss();
     if (!before) return;
     closeGuide(guide);
-    tutorialOver(t, { label: t("guide.reopen"), run: () => { moveGuide(guide, { stage: "done" }, before); notify.hide("guide-closed"); } });
+    tutorialOver(t, guide, { label: t("guide.reopen"), run: () => { moveGuide(guide, { stage: "done" }, before); notify.hide("guide-closed"); } });
   };
   return <Dialog open onOpenChange={open => { if (!open) dismiss(); }}>
     <DialogContent {...(canRestart ? {} : { "aria-describedby": undefined })}
@@ -79,7 +80,7 @@ export function GoingBalloon({ guide, stage }: { guide: GuideId; stage: GoingSta
   const [restoreTick, setRestoreTick] = useState(0);
   const { entry, again, acknowledge, facts } = useGuide(guide, stage, reads, shownStep);
   const dialog = useDialogStore((state) => state.dialog);
-  const named = entry?.part ? PARTS[entry.part].replace("{made}", facts.made ?? "") : null;
+  const named = entry?.part ? PARTS[entry.part].replace("{made}", facts.made ?? "").replace("{check}", facts.check?.id ?? "") : null;
   // While settings (or another face) lie over the page, only what they hold is pointed at.
   const part = named && dialog && dialog.kind !== "input" ? `[data-settings-column] :is(${named})` : named;
   const balloon = useRef<HTMLDivElement>(null);
@@ -153,11 +154,14 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
     return () => { live = false; removeEventListener("resize", fit); };
   }, [say]);
   const action = entry.action;
+  // The action leads where there is no button to put the step away, or where it is what the step is for.
+  const leads = !!action && (!next || !!action.primary);
   // Read and put away, by "Got it" or by doing what the step offers: the guide goes on.
   const read = () => { putAway(guide, entry.id); };
   return <BalloonSurface placed={placed}>
     {/* At Send, the picture stands over the buttons over the input: a press on it stops there, never reaching them. */}
     {entry.roles && !again && <div className={cn(entry.part === "send" && "pointer-events-auto")}><RolesPicture lit={entry.roles} /></div>}
+    {entry.story && !again && <StoryPicture story={entry.story(t as TFunction)} />}
     <div className="flex items-start gap-1">
       {/* A little room between sentences, so a sentence's own second line reads as part of it; a lead bold as a whole
           stands a little further apart. */}
@@ -168,12 +172,15 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
         onClick={event => { event.currentTarget.focus({ preventScroll: true }); onExit(); }} />
     </div>
     {entry.picture && !again && <PhoneSwipePicture answer={entry.picture(facts)} />}
-    {/* Its buttons side by side at the right; one under the other where they do not fit beside each other. */}
-    {(next || action) && <div className="mt-1.5 flex flex-wrap justify-end gap-2 pr-1">
-      {action && <Button variant={next ? "outline" : "primary"} data-guide-action
-        className={next ? BALLOON_SECONDARY : BALLOON_PRIMARY}
+    {/* Its buttons side by side at the right, the leading one last; one under the other where they do not fit beside each
+        other. */}
+    {(next || action) && <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2 pr-1">
+      {entry.minutes && !again && <span data-guide-minutes className="me-auto text-xs text-raised/60">{t("guide.minutes", { minutes: entry.minutes })}</span>}
+      {action && <Button variant={leads ? "primary" : "outline"} data-guide-action
+        className={cn(leads ? BALLOON_PRIMARY : BALLOON_SECONDARY, action.primary && "order-last")}
         onClick={() => { read(); action.run(t as TFunction, facts); }}>{action.label(t as TFunction)}</Button>}
-      {next && <Button data-guide-next className={BALLOON_PRIMARY} onClick={() => { read(); entry.leave?.(); }}>{entry.nextLabel?.(t as TFunction) ?? t("guide.next")}</Button>}
+      {next && <Button variant={action?.primary ? "outline" : "primary"} data-guide-next className={action?.primary ? BALLOON_SECONDARY : BALLOON_PRIMARY}
+        onClick={() => { read(); entry.leave?.(); }}>{entry.nextLabel?.(t as TFunction) ?? t("guide.next")}</Button>}
     </div>}
   </BalloonSurface>;
 }

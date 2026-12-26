@@ -6,13 +6,14 @@ import type { Task } from "../src/data/types";
 import { advanceGuide, finishedHere, firstGuideRead, guideScreen, startsGuide, stillReads, type GuideFacts } from "../src/features/guide/guide-definition";
 import { awaiting, coordinatorFacts, doneSince, foundDraft, pushOff } from "../src/features/guide/use-guide";
 import { bringInAt, frontPart, placeBalloon, roomUnder, seenPart } from "../src/features/guide/Guide";
+import { seenBoxOf } from "../src/features/guide/balloon-frame";
 import { PhoneSwipePicture } from "../src/features/guide/PhoneSwipePicture";
 
 const started = { stage: "started", at: 1, seen: [] } as const;
 const turn = { stage: "turn", seen: [] } as const;
 const facts = (over: Partial<GuideFacts>): GuideFacts =>
   ({ guide: "computer", made: null, opened: false, enabled: false, checkOpen: false, stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, talked: false, questions: 0, results: 0, working: 0, labelled: false, sent: false, busy: false, settled: false, drafting: false,
-    open: null, reading: false, pushOff: false, apps: false, ...over });
+    open: null, reading: false, pushOff: false, apps: false, check: undefined, checksListed: false, ...over });
 const step = (cursor: string, over: Partial<GuideFacts> = {}) =>
   advanceGuide(facts({ stage: { ...started, cursor }, ...over }));
 
@@ -100,11 +101,14 @@ test("phone notifications wait through unloaded and closed cards until both card
 
 test("a tour follows what its request made, stays where it is meanwhile, and is over once read to its end", () => {
   const tour = (cursor: string, over: Partial<GuideFacts> = {}) => step(cursor, { guide: "automation", ...over });
+  expect(tour("automation-intro").entry?.id).toBe("automation-intro");
   expect(tour("automation-ask").entry?.id).toBe("automation-ask");
   expect(tour("automation-ask", { drafting: true }).entry?.id).toBe("automation-send");
   expect(tour("automation-send", { sent: true }).entry?.id).toBe("automation-wait");
   expect(tour("automation-wait", { sent: true, made: "A2" }).entry?.id).toBe("automation-open");
   expect(tour("automation-open", { sent: true, made: "A2", opened: true }).entry?.id).toBe("automation-about");
+  // Back on the page's own screen, what has changed is said before it is over.
+  expect(advanceGuide(facts({ guide: "automation", stage: { ...started, cursor: "automation-on", seen: ["automation-about", "automation-on"] }, made: "A2" })).entry?.id).toBe("automation-end");
   const read = { ...started, cursor: "automation-end", seen: ["automation-about", "automation-on", "automation-end"] };
   expect(advanceGuide(facts({ guide: "automation", stage: read, made: "A2", opened: true })).next).toEqual({ stage: "done", read: true });
 });
@@ -118,13 +122,36 @@ test("the features are offered once a first guide is read to its end, not after 
 });
 
 test("a tour whose reply changed nothing offers to finish instead of waiting on, and finishing ends it", () => {
-  const sent = { guide: "policy", sent: true, stage: { ...started, cursor: "policy-wait", seen: ["policy-ask", "policy-send"] } } as const;
+  const sent = { guide: "policy", sent: true, stage: { ...started, cursor: "policy-wait", seen: ["policy-intro", "policy-ask", "policy-send"] } } as const;
   const waiting = advanceGuide(facts(sent)).entry!;
   expect([waiting.id, (waiting.next as (f: GuideFacts) => boolean)(facts(sent))]).toEqual(["policy-wait", false]);
   const nothing = facts({ ...sent, settled: true });
   expect((advanceGuide(nothing).entry!.next as (f: GuideFacts) => boolean)(nothing)).toBe(true);
   const finished = facts({ ...sent, settled: true, stage: { ...sent.stage, seen: [...sent.stage.seen, "policy-wait"] } });
   expect(advanceGuide(finished).next).toEqual({ stage: "done", read: true });
+});
+
+test("a tour says what it changes before its request goes in, holding what the input already held as not written", () => {
+  const begun = { ...started, intro: true } as const;
+  const on = (stage: Extract<GuideFacts["stage"], { stage: "started" }>, over: Partial<GuideFacts> = {}) => {
+    const { entry, next } = advanceGuide(facts({ guide: "checks", stage, ...over }));
+    return { id: entry?.id, next: next as typeof stage & { intro?: true } };
+  };
+  expect([on(begun).id, on(begun).next.intro]).toEqual(["checks-intro", true]);
+  const asked = on({ ...begun, cursor: "checks-intro", seen: ["checks-intro"] });
+  expect([asked.id, asked.next.intro]).toEqual(["checks-ask", true]);
+  const sending = on(asked.next, { drafting: true });
+  expect([sending.id, sending.next.intro]).toEqual(["checks-send", undefined]);
+});
+
+test("the checks tour shows the check registered for next time, and passes it over where none was", () => {
+  const seen = ["checks-intro", "checks-ask", "checks-send", "checks-wait", "checks-open", "checks-list", "checks-evidence"];
+  const after = (over: Partial<GuideFacts>) => advanceGuide(facts({ guide: "checks", made: "T3",
+    stage: { ...started, cursor: "checks-evidence", seen }, ...over })).entry?.id;
+  const check = { id: "K1", project: "P1" };
+  expect(after({ check })).toBe("checks-register");
+  expect(after({ check, checksListed: true })).toBe("checks-registered");
+  expect(after({ check: null })).toBe("checks-end");
 });
 
 test("the swipe's picture says what the swipe does on the open card: Send on a question, Done on a report", () => {
@@ -201,6 +228,20 @@ test("a balloon stands right by its part, clear of the boxes it is told to, on t
   expect(by.x + small.width <= sendAtEnd.left || by.x >= sendAtEnd.left + sendAtEnd.width).toBe(true);
 });
 
+test("a wide balloon at the input of an open Task reaches over the detail, never over the row with Done", () => {
+  const { entry } = advanceGuide(facts({ stage: { ...turn, cursor: "label", seen: ["more"] }, open: "result", reading: true, drafting: true, labelled: true, results: 1, tasks: 1 }));
+  expect(entry?.id).toBe("label");
+  // The parts at 1440px: the chip in the input, the row over it, and the detail beside the list.
+  const boxes: Record<string, { left: number; top: number; width: number; height: number }> = {
+    foot: { left: 22, top: 778, width: 354, height: 102 }, overInput: { left: 22, top: 738, width: 354, height: 32 },
+    detail: { left: 394, top: 12, width: 982, height: 876 },
+  };
+  const size = { width: 468, height: 76 };
+  const at = placeBalloon({ left: 42, top: 792, width: 158, height: 20 }, size, { width: 1440, height: 900 }, entry!.side ?? "top", entry!.align,
+    (entry!.clear ?? []).flatMap(name => boxes[name] ?? []));
+  expect(at.y + size.height).toBeLessThanOrEqual(boxes.overInput!.top);
+});
+
 test("replaying the guide starts at the input even in a workspace with existing tasks", () => {
   expect(advanceGuide(facts({ stage: { ...started, intro: true }, tasks: 4, questions: 1 })).entry?.id).toBe("send");
 });
@@ -231,6 +272,17 @@ test("a row partly under a detail widened over the list is ringed only where it 
   // Nothing over it, or only the next row's edge touching its last pixel: the whole row.
   expect(frontPart(row, middle, () => true)).toEqual(row);
   expect(frontPart(row, middle, (_, y) => y < 217.4)).toEqual(row);
+});
+
+test("a part filling a card from side to side is ringed inside its borders, not along them", () => {
+  const boxes = { card: { left: 100, top: 100, width: 300, height: 200 }, list: { left: 101, top: 150, width: 298, height: 60 } };
+  document.body.innerHTML = '<div id="card" style="border: 1px solid"><div id="list" style="box-shadow: 0 0 1px black"></div></div>';
+  for (const [id, box] of Object.entries(boxes)) document.getElementById(id)!.getBoundingClientRect = () =>
+    ({ ...box, right: box.left + box.width, bottom: box.top + box.height }) as DOMRect;
+  const ringed = seenBoxOf(document.getElementById("list")!);
+  // The ring is drawn 4px outside this box: a pixel clear of the card's borders at 101 and 399.
+  expect([ringed.left, ringed.left + ringed.width]).toEqual([106, 394]);
+  document.body.innerHTML = "";
 });
 
 test("a part reaching under the input at a detail's foot is pointed at where it is seen, above the input", () => {

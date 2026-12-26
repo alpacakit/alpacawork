@@ -12,8 +12,11 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number];
 export type ProjectTab = "basic" | "models" | "notifications" | "behavior";
 /** A tab of the dialog that is open, as a draft names the tabs it spans. */
 export type DraftTab = SettingsTab | ProjectTab;
-/** A part of the settings an opening brings into view and focuses: Notifications, the tasks' AI or the input's AI (AI). */
-export type SettingsFocus = "notifications" | "tasksAi" | "coordinatorAi";
+/**
+ * A part of the settings an opening brings into view and focuses: Notifications, the tasks' AI or the input's AI (AI),
+ * or one check of a project's list (Checks).
+ */
+export type SettingsFocus = "notifications" | "tasksAi" | "coordinatorAi" | { project: string; check: string };
 
 /** A missing project creates one. `focus` names the part of its settings the opening brings into view. */
 export type ProjectDialogTarget = { kind: "project"; project?: string; focus?: "policy"; request: number };
