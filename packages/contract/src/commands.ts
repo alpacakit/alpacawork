@@ -34,6 +34,7 @@ import { parseInput } from '@alpacawork/core';
 import { commandPath, commandPrefix } from './command-path.js';
 import { errorEntrySchema, problemReasonSchema } from './problem.js';
 import type { JsonValue } from './json-value.js';
+import { CHANGE_EXCLUSIONS_LIMIT, changeExclusionsAddInput, changeExclusionsGetInput, changeExclusionsSchema, changeExclusionsSetInput } from './change-exclusions.js';
 import { policyGetInput, policyListInput, policyListSchema, policySchema, policySetInput } from './policy.js';
 import { SCOPED_SETTING_KEYS, scopedSettingsGetInput, scopedSettingsResultSchema, scopedSettingsSetInput, settingsResultSchema } from './scoped-settings.js';
 import { hostMeasurementsInput, hostMeasurementsSchema } from './host-contract.js';
@@ -134,6 +135,8 @@ const groups: Readonly<Record<string, string>> = {
   model: 'Model and effort settings',
   'model rules': 'Versioned orders and defaults for model selection',
   policy: 'The policy agents follow: the global one, and each project\'s own with --project',
+  'change-history': 'The change history of the workspace',
+  'change-history exclusions': 'The files hidden from the change history, as rules written like a .gitignore',
   checklist: 'Checks to reuse in Tasks\' checklists: a project\'s own, and the global ones every project can use. A Task\'s own checklist and its OK and NG: task checklist',
   'checklist folder': 'Folders that sort the checks to reuse',
   host: 'This machine and the performance of the open screens',
@@ -209,6 +212,10 @@ const agentsHelp = 'agents: enabled profiles fill both AI stacks after their con
 const policyHelp = 'Agents get the global policy and those of the projects above their Task in their system instructions. ' +
   'Where two conflict, the project\'s wins over the global one, and a project\'s over those of the projects above it. ' +
   'A saved change reaches each Run from its next launch.';
+
+const exclusionsHelp = 'One rule per line, written as in a .gitignore: *.tsv for every such file, cache/ for every folder of that name, ' +
+  '~/.claude/skills/synced/ or a full path for one place, ! to bring files back (not those in a folder that is itself left out), # for a comment. The last rule that matches a file wins. ' +
+  'The rules hold in every view of the change history. What changes in those files is still recorded, so it shows again once the rule is gone.';
 
 /** The settings a person or the coordinator changes from the command line (settings get, settings set). */
 const settingsHelp = `language: the screen's language (${uiLocales.join(', ')}). ai.language: the language the AI replies to the user in, ` +
@@ -1002,6 +1009,15 @@ const definitions = {
       output: fieldDeleteResultSchema, help: help('A default field, or one a project or another field still uses, is refused.') }),
   'workspace/returns': command('write', 'Retry returns and wakes now', emptyInput, [], { output: workspaceReturnsSchema }),
   'workspace/url': command('read', 'Read the running workspace UI URL', emptyInput, [], { output: workspaceUrlSchema }),
+  'change-history/exclusions/get': command('read', 'Read the rules for the files hidden from the change history', changeExclusionsGetInput, [],
+    { output: changeExclusionsSchema, help: help(exclusionsHelp) }),
+  'change-history/exclusions/set': command('write', 'Replace the rules for the files hidden from the change history', changeExclusionsSetInput,
+    [file('rules', CHANGE_EXCLUSIONS_LIMIT * 4, 'All the rules as they should now read; an empty text hides nothing'),
+      number('expectedRevision', 'Latest revision from change-history exclusions get')],
+    { output: changeExclusionsSchema, help: help(exclusionsHelp) }),
+  'change-history/exclusions/add': command('write', 'Add one rule for the files hidden from the change history', changeExclusionsAddInput,
+    [text('rule', 'The rule, added after the others; one that already holds changes nothing')],
+    { output: changeExclusionsSchema, help: help(exclusionsHelp) }),
   'model/rules/list': command('read', 'List and search model rules', modelRulesListInput,
     [text('editor', 'Include settings previews and visible check targets (settings)'), ruleProject, ruleWork, boolean('deleted', 'Show deleted rows with their IDs'), text('text', 'Find work, targets, agents or models'),
       boolean('available', 'Only orders with a candidate that can start now')], { output: modelRulesReadResultSchema }),

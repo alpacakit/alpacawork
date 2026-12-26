@@ -202,7 +202,9 @@
     "moreFiles_one": "{{count}} more file",
     "moreFiles_other": "{{count}} more files",
     "earlierTimes_one": "{{count}} earlier time",
-    "earlierTimes_other": "{{count}} earlier times"
+    "earlierTimes_other": "{{count}} earlier times",
+    "excluded_one": "{{count}} file is not shown (set in “{{setting}}” under “{{place}}”)",
+    "excluded_other": "{{count}} files are not shown (set in “{{setting}}” under “{{place}}”)"
   },
   "diff": {
     "empty": "(none)",
@@ -291,24 +293,32 @@
     "add": "Create a group",
     "newName": "New group",
     "name": "Name",
-    "records": "What it shows",
+    "records": "Changes this group shows",
     "instructions": "AGENTS.md and similar",
-    "paths": "Other files and folders",
+    "paths": "More files and folders to show",
     "pathLabel": "Path of a file or folder",
-    "pathPlaceholder": "Enter a path",
+    "pathPlaceholder": "Example: ~/project/docs",
     "pathInvalid": "Enter a path that starts with / or ~/",
     "addPath": "Add",
-    "removePath": "Remove {{path}}",
+    "removePath": "Take {{path}} out of this group",
     "pathNote": {
       "git": "Earlier commits made by agents are shown too",
       "files": "Changes are recorded from when you add it",
       "missing": "Not there now; recording starts once it is created",
       "large": "It has many folders, so changes in some of them appear later"
     },
-    "widget": "Show a card in the Overview",
+    "widget": "Show this group's changes as a card in a task's Overview",
     "remove": "Delete this group",
     "removed": "Deleted {{name}}",
-    "undoRemove": "Undo"
+    "undoRemove": "Undo",
+    "use": "A group is a list of only the changes you want to see together. Open it from the menu at the top of the change history.",
+    "useBuiltin": "{{name}} is the group that is there from the start: changes to what decides how agents work, such as policies and skills.",
+    "about": "What groups are for",
+    "instructionsAbout": "Files covered",
+    "instructionsIn": {
+      "home": "Shared by all projects",
+      "project": "Each project's working folder"
+    }
   },
   "card": {
     "empty": "No changes",
@@ -331,5 +341,33 @@
     "unread": "Unread",
     "told": "<did/> by <who/>"
   },
-  "openScreen": "Open the change history screen"
+  "openScreen": "Open the change history screen",
+  "exclusions": {
+    "title": "Files hidden from the change history",
+    "note": "One per line, written as in a .gitignore. They are hidden from All changes and from every group. They are still recorded, so deleting a line shows them again.",
+    "examples": "Examples",
+    "example": {
+      "name": "Hides every file whose name ends in .tsv",
+      "keep": "Shows keep.tsv although a line above hides it. It has no effect inside a folder hidden as a whole",
+      "folder": "Hides everything in folders named cache",
+      "within": "Hides the .md files directly in any folder named docs, wherever it is",
+      "place": "Hides everything in the folder at this place. ~/ is your home folder, and a leading / is the top of the disk"
+    },
+    "exclude": {
+      "file": "Hide changes to this file",
+      "folder": "Hide changes to this skill"
+    },
+    "done": "Changes to {{name}} are now hidden",
+    "undo": "Undo",
+    "unsaved": {
+      "changed": "The rules were changed elsewhere first, so what you typed is not saved yet.",
+      "failed": "What you typed is not saved yet."
+    },
+    "kept": "What you typed is still in “{{place}}”.",
+    "replace": "Replace them with what I typed",
+    "again": "Save again",
+    "savedNow": "The rules as saved now",
+    "savedEmpty": "Nothing is written",
+    "takeSaved": "Discard what I typed and use the saved rules"
+  }
 }

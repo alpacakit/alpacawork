@@ -90,6 +90,8 @@ export const changeHistoryKey = ['change-history'] as const;
 export const changeFilesKey = ['change-files'] as const;
 /** The groups the change history is seen through. */
 export const changeGroupsKey = ['change-groups'] as const;
+/** The rules for what the change history leaves out. */
+export const changeExclusionsKey = ['change-exclusions'] as const;
 export const agentProfilesFor = (root: string) => [...agentProfilesKey, root] as const;
 
 const viewPath = (id: string) => `task/view?task=${encodeURIComponent(id)}`;

@@ -1,4 +1,4 @@
-import { CHANGE_GROUP_NAME_LIMIT, CHANGE_GROUP_PATHS_LIMIT, changeGroupPathSchema, changeGroupRecordSchema, type ChangeGroup, type ChangeGroupInput } from "@alpacawork/contract";
+import { CHANGE_EXCLUSIONS_LIMIT, CHANGE_GROUP_NAME_LIMIT, CHANGE_GROUP_PATHS_LIMIT, changeGroupPathSchema, changeGroupRecordSchema, PERSONAL_INSTRUCTIONS, PROJECT_INSTRUCTIONS, type ChangeGroup, type ChangeGroupInput } from "@alpacawork/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,10 +8,15 @@ import { Dialog, DialogBody, DialogContent, DialogHeading } from "@/components/u
 import { FieldError } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { HelpTip } from "@/components/ui/tip";
+import { SavedElsewhere } from "@/features/forms/SavedElsewhere";
+import { useHoldReload } from "@/features/update/reload-holds";
 import { offerBack } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { changeGroupsKey } from "@/data/resources";
 import { useChangeGroupEdit } from "./data";
+import { useExclusionDraft } from "./exclusion-draft";
 import { groupName, kindLabel } from "./format";
 
 const HEADING = "m-0 text-sm font-medium text-muted";
@@ -39,7 +44,10 @@ export function ChangeGroupSettings({ groups, first, onClose }: {
   return (
     <Dialog open onOpenChange={() => onClose(groups.some(({ id }) => id === made) ? made : undefined)}>
       <DialogContent aria-describedby={undefined} data-change-group-dialog>
-        <DialogHeading title={t("group.settings")} />
+        <DialogHeading title={t("group.settings")} help={<HelpTip label={t("group.about")} trigger={{ "data-change-group-about": true }} className="w-72">
+          <p className="m-0">{t("group.use")}</p>
+          <p className="mt-2 mb-0">{t("group.useBuiltin", { name: t("group.builtin") })}</p>
+        </HelpTip>} />
         <DialogBody>
           <div className="flex flex-col gap-5">
             <div role="group" aria-label={t("group.pick")} className="flex flex-wrap gap-1 border-b border-line pb-3">
@@ -52,12 +60,49 @@ export function ChangeGroupSettings({ groups, first, onClose }: {
               </Button>
             </div>
             {group && <GroupFields key={group.id} group={group} fresh={group.id === made} edit={edit} onRemoved={() => onClose()} />}
+            <ExcludedFiles />
           </div>
         </DialogBody>
       </DialogContent>
     </Dialog>
   );
 }
+
+/** What every view of the history leaves out, saved as the field is left. */
+function ExcludedFiles() {
+  const { t } = useTranslation("changes");
+  const { saved, draft, type, save, replace, discard } = useExclusionDraft();
+  useHoldReload(!!draft);
+  // Closing takes the field away before it is left.
+  const leaving = useRef(save);
+  leaving.current = save;
+  useEffect(() => () => leaving.current(), []);
+  return <section className="flex flex-col gap-2 border-t border-line pt-5">
+    <div className="flex items-center gap-1.5">
+      <h3 id="change-exclusions" className={HEADING}>{t("exclusions.title")}</h3>
+      <HelpTip label={t("exclusions.examples")} heading={t("exclusions.examples")} trigger={{ "data-change-exclusions-examples": true }} className="w-72">
+        <dl className="m-0 mt-1 flex flex-col gap-2">
+          {EXAMPLES.map(([rule, means]) => <div key={rule}>
+            <dt className="font-mono">{rule}</dt><dd className="m-0 text-muted">{t(`exclusions.example.${means}`)}</dd>
+          </div>)}
+        </dl>
+      </HelpTip>
+    </div>
+    <p id="change-exclusions-note" className="m-0 text-xs text-muted">{t("exclusions.note")}</p>
+    <Textarea variant="editor" name="change-exclusions" aria-labelledby="change-exclusions" aria-describedby="change-exclusions-note"
+      maxLength={CHANGE_EXCLUSIONS_LIMIT} className="min-h-24 narrow:min-h-24" spellCheck={false} autoCapitalize="off" autoCorrect="off" disabled={!saved} aria-invalid={!!draft?.unsaved} value={draft?.rules ?? saved?.rules ?? ""}
+      onChange={(event) => type(event.target.value)} onBlur={save} />
+    {draft?.unsaved && <div data-change-exclusions-unsaved={draft.unsaved} className="flex min-w-0 flex-col items-start gap-2">
+      <FieldError className="mt-0">{t(`exclusions.unsaved.${draft.unsaved}`)}</FieldError>
+      <Button type="button" variant="outline" data-change-exclusions-save onClick={draft.unsaved === "changed" ? replace : save}>
+        {t(draft.unsaved === "changed" ? "exclusions.replace" : "exclusions.again")}
+      </Button>
+      {draft.unsaved === "changed" && saved && <SavedElsewhere id="change-exclusions" text={saved.rules} label={t("exclusions.savedNow")}
+        empty={t("exclusions.savedEmpty")} take={t("exclusions.takeSaved")} onTake={discard} />}
+    </div>}
+  </section>;
+}
+const EXAMPLES = [["*.tsv", "name"], ["!keep.tsv", "keep"], ["cache/", "folder"], ["docs/*.md", "within"], ["~/.claude/skills/synced/", "place"]] as const;
 
 function GroupFields({ group, fresh, edit, onRemoved }: {
   group: ChangeGroup; fresh: boolean; edit: ReturnType<typeof useChangeGroupEdit>; onRemoved: () => void;
@@ -108,12 +153,20 @@ function GroupFields({ group, fresh, edit, onRemoved }: {
     </label>}
     <fieldset className="m-0 min-w-0 border-0 p-0">
       <legend className={HEADING}>{t("group.records")}</legend>
-      <div className="mt-1 grid grid-cols-[repeat(3,auto)] justify-start gap-x-6 narrow:grid-cols-2 narrow:justify-stretch">
-        {changeGroupRecordSchema.options.map((record) => <label key={record} className={CHECK}>
+      <div className="mt-1 grid grid-cols-[repeat(3,auto)] justify-start gap-x-6 narrow:grid-cols-[repeat(2,auto)] narrow:justify-stretch">
+        {changeGroupRecordSchema.options.map((record) => <span key={record} className="flex items-center gap-1.5"><label className={CHECK}>
           <input type="checkbox" name="group-record" value={record} className="size-4 flex-none accent-ink" checked={records.includes(record)}
             onChange={(event) => press({ records: event.target.checked ? [...records, record] : records.filter((each) => each !== record) })} />
           {record === "instructions" ? t("group.instructions") : kindLabel(t, record)}
-        </label>)}
+        </label>
+        {record === "instructions" && <HelpTip label={t("group.instructionsAbout")} heading={t("group.instructionsAbout")} trigger={{ "data-change-instructions-about": true }}>
+          <dl className="m-0 mt-2 flex flex-col gap-3">
+            {([["home", PERSONAL_INSTRUCTIONS.map((path) => `~/${path}`)], ["project", PROJECT_INSTRUCTIONS]] as const).map(([where, paths]) => <div key={where}>
+              <dt className="font-medium">{t(`group.instructionsIn.${where}`)}</dt>
+              {paths.map((path) => <dd key={path} className="m-0 mt-1 font-mono text-muted">{path}</dd>)}
+            </div>)}
+          </dl>
+        </HelpTip>}</span>)}
       </div>
     </fieldset>
     <div className="flex flex-col gap-2">

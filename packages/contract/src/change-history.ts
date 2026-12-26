@@ -160,6 +160,8 @@ export const historyFilesSchema = z.object({
   })),
   /** Files past the most one read gives. */
   more: z.number().int().nonnegative(),
+  /** Files the rules of the history leave out (change-exclusions). */
+  excluded: z.number().int().nonnegative(),
   /** Who changed them and when, oldest first; empty where the row itself says so. */
   times: z.array(z.object({ at: z.number().int(), actor: z.string().nullable(), task: z.string().nullable() })),
   /** The row's mark when they were read. */
