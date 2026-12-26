@@ -8,7 +8,7 @@
 
 `SIGTERM` の `stopping.signal` は、作成再送の待機（`sleep`）・`tasks.wait`・`askAppUser` を中断します。すでに送った作成要求や回答要求の通信自体は途中で止めず、AI の作業もサーバー側で続きます。
 
-次回起動時は未完了ジョブを `db.jobs.unfinished()` で読み出し、`taskId` が未保存なら同じ `opId` で `send` をやり直し、保存済みなら `watch` で待ち直します。
+次回起動時は未完了ジョブ（`result` も `error` も `null` のジョブ）を `db.jobs.unfinished()` で読み出し、`taskId` が未保存なら同じ `opId` で `send` をやり直し、保存済みなら `watch` で待ち直します。
 
 ```ts
 import { randomUUID } from 'node:crypto';

@@ -10,7 +10,7 @@ HTTP の受信 URL（受信 Webhook）で外部呼び出し（`signal`）の自�
 
 画面から作るときは、「概要」タブで「CLI の呼び出し方法」を開き、「受信 URL を作成」を押します。作成後は「受信 URL と呼び出し方法」からコピーや再発行ができます。
 
-CLI から作るときは、自分の端末で 1 回実行します。`A3` は対象の自動化 ID に置き換えます。
+CLI から作るときは、自分の端末で 1 回実行します（このページの CLI 例には `jq` が要ります）。`A3` は対象の自動化 ID に置き換えます。
 
 ```sh
 AUTOMATION_ID=A3
@@ -29,7 +29,7 @@ alpacawork automation hook get --automation "$AUTOMATION_ID" | jq -er '.url'
 
 ### 3. HTTP POST で送る
 
-有効な版のトリガーが `signal` の自動化へ `curl` で送る例です。`ALPACAWORK_WEBHOOK_URL` に受信 URL、`DELIVERY_ID` に出来事ごとの照合用 ID を渡します。再送時も同じ `DELIVERY_ID` を使います。
+有効な版のトリガーが `signal` の自動化へ `curl` で送る例です。次のコードを `send.sh` として保存し、`ALPACAWORK_WEBHOOK_URL='…' DELIVERY_ID=build-42 sh send.sh` で実行します。`ALPACAWORK_WEBHOOK_URL` に受信 URL、`DELIVERY_ID` に出来事ごとの照合用 ID を渡し、再送時も同じ `DELIVERY_ID` を使います。
 
 ```sh
 set -eu

@@ -4,7 +4,7 @@
 
 コマンドの出力は JSON です。
 
-AI に打たせるとき（Claude Code や Codex の会話から実行するとき）は AI の操作として扱われます。`new`・`save`・`restore` には `--reason "変更の理由"` が必須になり、`try`・`enable`・送信先の登録（`destination set`）は断られます。これらは自分の端末から実行するか、テストと有効化は画面の「テスト実行」「有効にする」（[テスト実行する](../tutorial.md#3-テスト実行する)・[有効にする](../tutorial.md#4-有効にする)）で行います。
+AI にコマンドを実行させると、AI の操作として扱われます（Claude Code や Codex の会話からの実行など）。`new`・`save`・`restore` には `--reason "変更の理由"` が必須になり、`try`・`enable`・送信先の登録（`destination set`）は断られます。これらは自分の端末から実行するか、画面の [テスト実行](../tutorial.md#3-テスト実行する)・[有効にする](../tutorial.md#4-有効にする) で行います（署名鍵の無い送信先も [画面から登録](outgoing-webhook.md#画面から登録する署名鍵なし) できます）。
 
 ## 1. 型定義を書き出し、`main.ts` を保存する
 
@@ -94,7 +94,8 @@ alpacawork automation enable --automation "$AUTOMATION_ID" --expected-hash "$HAS
 
 ```sh
 alpacawork automation preview --automation "$AUTOMATION_ID"
-alpacawork automation preview --automation "$AUTOMATION_ID" --run --event L123
+EVENT_REF=ここにevents[]のrefを入れる
+alpacawork automation preview --automation "$AUTOMATION_ID" --run --event "$EVENT_REF"
 ```
 
 過去 7 日間に候補が無いときや未保存の `signal` 自動化のときは、イベント JSON をファイルに書いて `--event` の代わりに `--event-file ./event.json` を渡します（書き方は [--event-file と画面の手動入力の形式](../reference/triggers.md#--event-file-と画面の手動入力の形式)）。
@@ -119,14 +120,14 @@ alpacawork automation pull --automation "$AUTOMATION_ID" --dir ./my-automation-p
 alpacawork automation preview --dir ./my-automation-pull --under P1 --run
 ```
 
-問題が無ければ最新の `automation.hash` を取得し、`save` で新しい版を保存します。
+問題が無ければ最新の `automation.hash` を取得し、`save` で新しい版を保存します（以下のコマンド例には `jq` が要ります）。
 
 ```sh
 HASH=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '.automation.hash')
 alpacawork automation save --automation "$AUTOMATION_ID" --expected-hash "$HASH" --dir ./my-automation-pull
 ```
 
-権限や送信先が増える版と、「新しい版の確認」を `manual` にした自動化の版は保存時に切り替わらないため、手順 3〜5（プレビュー → テスト → 有効化）で切り替えます。
+権限や送信先が増える版と、「新しい版の確認」を `manual` にした自動化（[`automation approval set`](../reference/cli.md#作成更新管理)）の版は保存時に切り替わらないため、手順 3〜5（プレビュー → テスト → 有効化）で切り替えます。
 
 ### 稼働中の版・過去の版を取り出して戻す
 

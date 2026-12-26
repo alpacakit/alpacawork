@@ -28,6 +28,8 @@ alpacawork setup --yes --public-host work.example.ts.net
 | HTTP（`curl`・SDK の `sendHook`） | alpacawork を動かす PC の自分の端末で `alpacawork automation hook get --automation A3` を実行して取得した受信 URL |
 | CLI・MCP・SDK の `AlpacaworkClient` | 手順 2 または 4 の HTTPS オリジン（例 `https://work.example.ts.net`） |
 
+設定できたら、呼び出し側で `alpacawork --server https://work.example.ts.net automation list` を実行して一覧が返るか確認します（CLI が無ければ下の節で入れて試すか、受信 URL へ送って応答を確認します）。
+
 ## 別の PC から CLI を使う
 
 Node.js 24.16 以降を用意して CLI を入れます（[はじめかた](../../getting-started.md)）。接続するだけなら、その PC で `alpacawork setup` は不要です。

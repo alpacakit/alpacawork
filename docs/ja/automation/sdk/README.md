@@ -65,13 +65,18 @@ if (task.waitingFor === 'answer') {
 
 実行すると、まず `T12 に依頼しました` のようにタスク ID が出ます。AI の作業が終わると報告のタイトルと本文が出力され、AI から質問が来たときは質問のタイトルが出力されます。
 
+TypeScript で型検査するときは `npm install -D typescript @types/node` を入れ、`npx tsc --noEmit --strict --module nodenext --target esnext --types node example.mts` を実行します。
+
 ### つながらないとき・時間切れのとき
 
-最小の例の `import` に `AlpacaworkError` を足し（`import { AlpacaworkClient, AlpacaworkError } from '@alpacakit/alpacawork-sdk';`）、`const aw = …` より後ろを次のコードに置き換えます。
+`example.mts` を次のコードに置き換えます。
 
 ```ts
+import { AlpacaworkClient, AlpacaworkError } from '@alpacakit/alpacawork-sdk';
+
 let taskId = '';
 try {
+  const aw = new AlpacaworkClient({ server: 'http://127.0.0.1:5499' });
   ({ taskId } = await aw.tasks.createAndRequest({
     projectId: 'P1',
     title: 'README の誤字を探す',
@@ -89,8 +94,11 @@ try {
     console.log('終わりませんでした:', task.state, task.lastRun?.reason);
   }
 } catch (error) {
-  if (!(error instanceof AlpacaworkError)) throw error;
-  if (error.code === 'timeout' && taskId !== '') {
+  if (error instanceof TypeError) {
+    console.error('URL の形が違います:', error.message);
+  } else if (!(error instanceof AlpacaworkError)) {
+    throw error;
+  } else if (error.code === 'timeout' && taskId !== '') {
     console.error(`まだ終わっていません。${taskId} の作業は続いています`);
   } else if (error.code === 'temporary') {
     console.error('サーバーにつながらないか、一時的に使えません:', error.message);
@@ -101,7 +109,7 @@ try {
 }
 ```
 
-時間切れになっても AI の作業は続くため、同じ `taskId` で `tasks.wait` をもう一度呼びます（最初から実行すると別のタスクがもう 1 件できます）。すべてのエラーコードは [エラー（`AlpacaworkError`）](reference.md#エラーalpacaworkerror) にあります。
+時間切れになっても AI の作業は続くため、同じ `taskId` で `tasks.wait` をもう一度呼びます（最初から実行すると別のタスクがもう 1 件できます）。`unknown_result`（送った結果が分からない）のときは、同じ `opId` で送り直せば二重に作られません（[呼び出し側が送り直すときの重複防止](reference.md#呼び出し側が送り直すときの重複防止)）。すべてのエラーコードは [エラー（`AlpacaworkError`）](reference.md#エラーalpacaworkerror) にあります。
 
 ### 質問への回答・追加の依頼・`ai` の指定
 
@@ -242,12 +250,12 @@ if (!delivered.automationEnabled) {
 
 ## 入口の選び方と権限
 
-| 入口 | 選ぶ基準 | 必要な情報 | できること |
-| --- | --- | --- | --- |
-| `new AlpacaworkClient({ server })` | 結果まで読む、またはタスク操作も行う | サーバーの URL | タスク操作・Run 参照・コーディネーターのメモ参照・自動化の一覧/詳細/呼び出し/実行履歴取得/完了待ち/実行中止 |
-| `sendHook({ url, key, data })` | 発行済みの受信 URL へ送るだけ | 発行済みの受信 URL | 発行先の 1 つの自動化を呼び出すだけ |
+| 入口 | 必要な情報 | できること |
+| --- | --- | --- |
+| `new AlpacaworkClient({ server })` | サーバーの URL | タスク操作・Run 参照・コーディネーターのメモ参照・自動化の一覧/詳細/呼び出し/実行履歴取得/完了待ち/実行中止 |
+| `sendHook({ url, key, data })` | 発行済みの受信 URL | 発行先の 1 つの自動化を呼び出すだけ |
 
-- alpacawork サーバーには認証機能が無く、ネットワーク上で到達できる環境からの権限を絞る仕組みはありません（詳しくは [`sendHook(input, options?)`](reference.md#sendhookinput-options)）。
+- alpacawork サーバーには認証機能が無いため、サーバーに接続できる環境からは、受信 URL への送信以外の操作もできます。
 - 自動化プログラム（`main.ts`）の中ではこのパッケージを `import` せず、第 2 引数の [context の操作](../reference/context.md) を使います（差分は [自動化の中（context）との違い](reference.md#自動化の中contextとの違い)）。
 
 ## 用語

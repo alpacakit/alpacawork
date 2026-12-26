@@ -24,7 +24,7 @@ CI やスクリプト、ほかのサービスから自動化を実行し、結�
 2. HTTP（`curl`）または SDK の `sendHook` で呼ぶ場合は、受信 URL を作成して控えます（[受信 URL の作成と送信](incoming-webhook.md#受信-url-の作成と送信)）。CLI や `AlpacaworkClient` では受信 URL は不要です。
 3. alpacawork へ接続できるランナーを用意します（[リモート接続の設定](remote-connection.md)）。
 4. 受信 URL への POST、SDK（`sendHook`・`aw.automations.signal`）、CLI（`automation signal`）、または MCP（`alpacawork_write`）で呼び出します。
-   - 受信 URL は知っているだけで実行できるため、CI にはシークレットとして渡します。
+   - 受信 URL は CI のシークレットとして渡します。
    - 重複防止キー（`Idempotency-Key`・`--key`・`key`）には、出来事ごとに一意で再送時に変わらない値を渡します。GitHub Actions でジョブの再実行を別呼び出しにしたいときは `${{ github.run_id }}-${{ github.run_attempt }}` を使います。
 5. 応答の受付結果を確認し、実行回を追跡します（[受付結果と対応する回の追跡](#受付結果と対応する回の追跡)）。
 
@@ -58,7 +58,7 @@ CI やスクリプト、ほかのサービスから自動化を実行し、結�
 
 ### 実行回の追跡
 
-CLI では、新しく呼び出しを送って応答の `receipt.runNumber` を取り出し、`automation run get` に渡します。`--key` は出来事ごとに変えます。
+CLI では、新しく呼び出しを送って応答の `receipt.runNumber` を取り出し、`automation run get` に渡します（`jq` が要ります）。`--key` は出来事ごとに変えます。
 
 ```sh
 AUTOMATION_ID=A3

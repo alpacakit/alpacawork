@@ -26,7 +26,7 @@ export const config = {
 /** Ignore short or truncated instructions before running AI. */
 export const condition: ConditionHandler<typeof config> = async event => ({
   run: event.description.length >= 40 && !event.descriptionTruncated,
-  reason: 'Long enough to hold a rule',
+  reason: 'Only complete instructions of 40 characters or more',
 });
 
 type Rule = { rule: string; count: number; tasks: string[]; askedIn: string | null };

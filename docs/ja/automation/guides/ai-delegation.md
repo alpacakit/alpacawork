@@ -6,7 +6,7 @@
 
 AI に答えさせるだけなら `agent.run`、タスクを作って作業を任せるなら `tasks.createAndRequest` / `tasks.request`、方針と文脈から判断ごと任せるなら `coordinator.run` を使います。
 
-| 点 | `agent.run` | `tasks.createAndRequest` / `tasks.request` | `coordinator.run` |
+| 比べる項目 | `agent.run` | `tasks.createAndRequest` / `tasks.request` | `coordinator.run` |
 | --- | --- | --- | --- |
 | 目的 | 抽出・分類・判定・要約など、AI に答えさせるだけ | タスクを作ってコード編集・調査・報告などの作業を任せる | プロジェクト方針と会話の文脈から判断させ、要ればタスク作成・依頼までさせる |
 | AI が読むもの | `prompt` と `data` のみ | 依頼文・`data`・タスクの記録・プロジェクト方針 | 画面のコーディネーターと同じ指示（`coordinator.md`・メモと発言）・プロジェクト方針・`prompt`・`data` |
