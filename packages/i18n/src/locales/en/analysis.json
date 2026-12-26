@@ -238,7 +238,9 @@
       "skillModels": "Tasks that used the skill beside tasks that did not, within the same model, so differences between models do not mix in.",
       "skillChanges": "Changes to this skill in the period, with the results before and after. Open a row to see what changed.",
       "checkChanges": "Changes to this check in the period, with the results before and after. Open a row to see what changed.",
-      "modelSpend": "Every AI started in the period, tasks not accepted yet included. A darker blue is a larger amount."
+      "modelSpend": "Every AI started in the period, tasks not accepted yet included. A darker blue is a larger amount.",
+      "perTaskModels": "Each task's cost split by model, then averaged over the tasks, so a large task weighs no more than a small one.",
+      "modelTokens": "Every AI started in the period. It includes tasks not accepted yet and tokens read from the cache. The average is what the model used in one task it worked on."
     },
     "infoLabel": "Open details for {{name}}",
     "layer": {
@@ -246,13 +248,13 @@
       "cost": "Cost",
       "time": "Time",
       "questions": "Questions",
-      "usage": "Usage"
+      "usage": "Usage",
+      "perTask": "Trend per task"
     },
     "metric": {
       "accepted": "Accepted",
       "ai": "AI decisions",
       "aiMs": "AI working time",
-      "aiMsAverage": "AI working time (avg.)",
       "aiMsTotal": "AI working time",
       "all": "Recommendation match (incl. unknown)",
       "answered": "Answered",
@@ -344,9 +346,7 @@
       "withoutQuestionsOneSubmission": "No question at all, accepted at once",
       "withoutVersions": "No recorded versions",
       "zero": "0 times",
-      "rollingAiMs": "AI working time per task (7-day avg.)",
       "rollingWait": "Waiting for you per task (7-day avg.)",
-      "rollingMedian": "Cost per task (7-day median)",
       "quickResponseMedian": "Median response (within 30 min)",
       "multipleTokenShare": "2+ send-backs, share of extra tokens",
       "multipleAiShare": "2+ send-backs, share of extra AI time",
@@ -360,7 +360,8 @@
       "withSubject": "Target version recorded",
       "extraTokens": "Extra tokens in total",
       "extraTime": "Extra AI working time in total",
-      "withoutHistory": "Not counted: no version record"
+      "withoutHistory": "Not counted: no version record",
+      "aiMsMedian": "AI working time (median)"
     },
     "noFirstViewed": "First-viewed time is not recorded, so response time is measured from when the question was created.",
     "questionCorrection": {
@@ -400,7 +401,9 @@
       "sendBacks": "Send-backs",
       "tokens": "Tokens per task",
       "checkBy": "Where the NGs come from",
-      "modelSpend": "Cost breakdown by model"
+      "modelSpend": "Cost breakdown by model",
+      "perTaskModels": "Cost share by model",
+      "modelTokens": "Tokens by model"
     },
     "runState": {
       "cancelled": "Cancelled",
@@ -446,7 +449,6 @@
       "owner": "The AI responsible for the task.",
       "worker": "AIs the owner asked for work.",
       "reviewer": "AIs that checked the result.",
-      "aiMsAverage": "The average time AIs were running for one accepted task.",
       "aiMsTotal": "The time AIs were running.",
       "thisTaskWaitMs": "The time your review or answer was awaited. Time you were away (no action for 30 minutes or more) or on other tasks is left out.",
       "replaced": "You sent a new instruction instead of answering.",
@@ -474,7 +476,8 @@
       "perFinished": "Tokens, run time or launches of the interval divided by the tasks accepted or stopped in it. Pale under 10 tasks.",
       "wastedShare": "The share of tokens used on tasks that are stopped, waiting for review or on hold now.",
       "fix": "The result was kept and part of it corrected.",
-      "redo": "The work was done again and the result replaced."
+      "redo": "The work was done again and the result replaced.",
+      "aiMsMedian": "The middle value of the time AIs were running for one accepted task."
     }
   },
   "period": {
@@ -642,7 +645,16 @@
     "compareModels": "Compare in the Models tab",
     "last7": "Last 7 days",
     "costMedian": "Cost per task (median)",
-    "until7": "7 days to {{day}}"
+    "until7": "7 days to {{day}}",
+    "perTaskNote": "Median of one accepted task",
+    "perTaskNoteDay": "Median of one task accepted in the 7 days up to that day",
+    "previousWeek": "Previous week",
+    "previousMonth": "Previous month",
+    "gapFrom": "Right: change from {{before}}",
+    "perTaskAverage": "Avg. per task",
+    "fewerModels": "Show top models only",
+    "moreModels_one": "Show {{count}} more model",
+    "moreModels_other": "Show {{count}} more models"
   },
   "compare": {
     "role": {

@@ -313,7 +313,9 @@ const usePointed = () => useContext(PointedContext);
  * leads to its tasks. The span changes only from the period's switch. Between two charts the row last pointed at
  * stays. Another step of time, a scroll or a move to another step lets go of the day.
  */
-export function ChartGroup({ bins, span, today, bucket, rows, open, children }: {
+export function ChartGroup({ bins, span, today, bucket, rows, open, apart, children }: {
+  /** Its charts do not fill the rows' right: each has day columns of its own. */
+  apart?: boolean;
   bins: Bin[]; span: Days; today: string; bucket: Bucket; rows: RowSay[]; open: (list: DayList) => void; children: ReactNode;
 }) {
   const [pointed, setPointed] = useState<Pointed | null>(null);
@@ -365,7 +367,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
     return () => { removeEventListener("scroll", close, true); removeEventListener("pointerdown", away, true); };
   }, [pointed, narrow]);
   const self = useRef<HTMLDivElement>(null);
-  const [stacked, setStacked] = useState(false);
+  const [narrowPane, setNarrowPane] = useState(false), stacked = narrowPane || !!apart;
   // The first resize observation has the group's layout. Later commits also measure when the chart content changes
   // (never when only the hovered day moves).
   useLayoutEffect(() => {
@@ -382,7 +384,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
       if (next === width) return;
       width = next;
       // The same container query as the row grid decides where day columns can receive the pointer.
-      if (!narrow) setStacked(getComputedStyle(root).getPropertyValue("--analysis-stacked") === "1");
+      if (!narrow) setNarrowPane(getComputedStyle(root).getPropertyValue("--analysis-stacked") === "1");
       measureParts(root, true);
     });
     watch.observe(root);
@@ -694,7 +696,7 @@ function DayLegend({ say, at, day, onList, still }: { say: RowSay; at: number; d
 }
 
 /** A day's total, large, its unit (k, M, 時間, h) at the body's step beside it, as every number with a unit is drawn. */
-function Total({ written, className }: { written: string; className?: string }) {
+export function Total({ written, className }: { written: string; className?: string }) {
   const { value, unit } = splitFigure(written);
   return <span className={cn("inline-flex items-baseline gap-0.5 whitespace-nowrap", className)}>
     <b className="text-xl font-semibold tabular-nums">{value}</b>{unit && <span className="text-base text-muted">{unit}</span>}</span>;
@@ -929,12 +931,14 @@ export function barPeak(amounts: readonly number[]): number {
  * A row's chart: the bin's amount as bars (stacked parts in their colours, or one colour deeper with the amount). A bar
  * over the scale's top (`barPeak`) is cut there, with its amount over it. `follow`: it stands under the row's lines.
  */
-export function BarChart({ row, height, scale, values, tone, uncounted, grow, proportional, follow }: {
+export function BarChart({ row, height, scale, values, tone, uncounted, grow, proportional, follow, partLabel }: {
   row: number; follow?: boolean; height: string; scale: Scale;
   /** A bin's bar: its parts, each its colour, amount and (stacked) the number of the row's part it draws, which a press on it opens. */
   values: (at: number) => [string, number, number?][]; tone?: Tone;
   uncounted?: (at: number) => boolean;
   grow?: boolean; proportional?: boolean;
+  /** What a part of a stacked bar says inside it, where the bins have room (null: nothing). */
+  partLabel?: (at: number, part: number) => string | null;
 }) {
   const group = useGroup();
   const { box, density } = useDensity();
@@ -975,6 +979,7 @@ export function BarChart({ row, height, scale, values, tone, uncounted, grow, pr
       <i key={part} data-part={of} style={{ ...stacked ? { flex: `${value} 1 0px` } : { height: whole },
         background: paint(color) }}
         className={cn("relative block origin-bottom", !stacked && "flex-none", part === last && "rounded-t-mark", grow && !stacked && "animate-bar")}>
+        {partLabel && density === "roomy" && <PartLabel>{partLabel(at, part)}</PartLabel>}
         {cut && part === last && <b data-cut="" className="absolute inset-x-0 top-1 block h-0.75 -skew-y-12 bg-surface" />}
       </i>);
     return stacked ? <span style={{ height: whole, gap }}
@@ -986,6 +991,9 @@ export function BarChart({ row, height, scale, values, tone, uncounted, grow, pr
     <CutAmounts row={row} cut={over} />
   </Frame></div>;
 }
+
+const PartLabel = ({ children }: { children: string | null }) => children &&
+  <span aria-hidden className="absolute inset-0 flex items-center justify-center text-xs not-italic"><span className="rounded-mark bg-surface px-1 text-ink">{children}</span></span>;
 
 /**
  * The per-task line's points over a chart: within the chosen span, and the day pointed at (larger) anywhere. The only

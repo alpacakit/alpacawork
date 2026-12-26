@@ -281,8 +281,8 @@ test("an identifier too long for its line keeps the piece that tells it apart", 
   expect(cut("claude-haiku-4-5-20251001")).toEqual(["claude-haiku-4-5-20251001", ""]);
 });
 
-test("the costliest five models have the colours, those without a cost only where one is left", () => {
-  const models = ["a", "b", "c", "d", "e", "f"].map(model => ({ model }));
-  expect([...modelColors(models, ["f", "z"]).keys()]).toEqual(["a", "b", "c", "d", "e"]);
-  expect([...modelColors(models.slice(0, 4), ["b", "z", "y"]).keys()]).toEqual(["a", "b", "c", "d", "z"]);
+test("the costliest six models have the colours, those without a cost only where one is left", () => {
+  const models = ["a", "b", "c", "d", "e", "f", "g"].map(model => ({ model }));
+  expect([...modelColors(models, ["g", "z"]).keys()]).toEqual(["a", "b", "c", "d", "e", "f"]);
+  expect([...modelColors(models.slice(0, 5), ["b", "z", "y"]).keys()]).toEqual(["a", "b", "c", "d", "e", "z"]);
 });

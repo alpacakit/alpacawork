@@ -67,7 +67,7 @@ const corePayload = (period: string): AnalysisTasksCoreView => ({
     tokens: { first: average, later: average, total: average },
     time: { aiMs: average, thisTaskWaitMs: average, awayWaitMs: 0, otherTasksWaitMs: 0 } }, previous: null },
   activeWork: [], daily: [], weekBefore: { withoutCorrection: fraction, withoutChoiceOrCorrection: fraction, tokensPerTask: fraction,
-    aiMsPerTask: fraction, thisTaskWaitMsPerTask: fraction },
+    thisTaskWaitMsPerTask: fraction },
 });
 const waitingPayload = (period: string) => ({
   head: headOf(period), waitingForUser: { review: 0, answer: 0 },
@@ -101,7 +101,8 @@ const tasksFullPayload = (period: string) => ({
   ever: null, breakdown: null, activeWork: [],
   unfinished: { tasks: 0, time: { review: 0, answer: 0 }, waits: { away: 0, otherTasks: 0, thisTask: 0 } },
 });
-const usageCostPayload = (period: string) => ({ head: headOf(period), total: 0, unpriced: 0, unrecorded: 0, models: [], weeks: [] });
+const usageCostPayload = (period: string) => ({ head: headOf(period), total: 0, unpriced: 0, unrecorded: 0, models: [], weeks: [],
+  tokens: { total: 0, models: [] } });
 const unitListPayload = (period: string) => ({ head: headOf(period), total: 0, rows: [], cursor: null });
 
 type Ask = { url: URL; view: string | null; path: string };

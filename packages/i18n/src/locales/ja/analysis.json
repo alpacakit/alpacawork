@@ -227,7 +227,9 @@
       "skillModels": "同じモデルどうしで、スキルを使ったタスクと使わなかったタスクを比べます。モデルの違いによる差は混ざりません。",
       "skillChanges": "期間中にこのスキルが変わった記録と、その前後の結果です。行を開くと、変えた内容を見られます。",
       "checkChanges": "期間中にこのチェックが変わった記録と、その前後の結果です。行を開くと、変えた内容を見られます。",
-      "modelSpend": "期間中に起動した AI すべての合計です。受け入れ前のタスクの分も含みます。青が濃いほど金額が大きいことを表します。"
+      "modelSpend": "期間中に起動した AI すべての合計です。受け入れ前のタスクの分も含みます。青が濃いほど金額が大きいことを表します。",
+      "perTaskModels": "タスク1件の金額をモデル別に分けた割合を、タスクごとに出して平均したものです。大きいタスクの影響を受けにくくなります。",
+      "modelTokens": "期間中に起動した AI すべての合計です。受け入れ前のタスクの分と、キャッシュから読んだ分も含みます。1件平均は、そのモデルが動いたタスク1件で、そのモデルが使った量です。"
     },
     "infoLabel": "{{name}} の説明を開く",
     "layer": {
@@ -235,13 +237,13 @@
       "cost": "金額",
       "time": "時間",
       "questions": "質問",
-      "usage": "使用状況"
+      "usage": "使用状況",
+      "perTask": "1件あたりの推移"
     },
     "metric": {
       "accepted": "受け入れ",
       "ai": "AI の判断",
       "aiMs": "AI の作業時間",
-      "aiMsAverage": "AI の作業時間（平均）",
       "aiMsTotal": "AI の作業時間",
       "all": "おすすめ一致率（不明を含む）",
       "answered": "回答済み",
@@ -333,9 +335,7 @@
       "withoutQuestionsOneSubmission": "質問も承認の確認もなく、1回で受け入れ",
       "withoutVersions": "版の記録なし",
       "zero": "0回",
-      "rollingAiMs": "1件の AI の作業時間（7日平均）",
       "rollingWait": "1件の確認・回答待ち（7日平均）",
-      "rollingMedian": "1件の金額（7日の中央値）",
       "quickResponseMedian": "回答時間の中央値（30分以内）",
       "multipleTokenShare": "追加トークンのうち2回以上の分",
       "multipleAiShare": "追加の作業時間のうち2回以上の分",
@@ -349,7 +349,8 @@
       "withSubject": "対象版の記録あり",
       "extraTokens": "追加トークンの合計",
       "extraTime": "追加の作業時間の合計",
-      "withoutHistory": "版の記録がなく数えないもの"
+      "withoutHistory": "版の記録がなく数えないもの",
+      "aiMsMedian": "AI の作業時間（中央値）"
     },
     "noFirstViewed": "質問を開いた時刻は未記録のため、作成から回答までの時間を示しています。",
     "questionCorrection": {
@@ -389,7 +390,9 @@
       "sendBacks": "差し戻しの回数",
       "tokens": "1件のトークン",
       "checkBy": "NG の内訳",
-      "modelSpend": "モデル別の金額の内訳"
+      "modelSpend": "モデル別の金額の内訳",
+      "perTaskModels": "モデルごとの金額の割合",
+      "modelTokens": "モデル別のトークン"
     },
     "runState": {
       "cancelled": "取消",
@@ -435,7 +438,6 @@
       "owner": "タスクを受け持つ AI。",
       "worker": "責任者に頼まれて作業した AI。",
       "reviewer": "結果を点検した AI。",
-      "aiMsAverage": "受け入れたタスク1件で AI が動いていた時間の平均。",
       "aiMsTotal": "AI が動いていた時間。",
       "thisTaskWaitMs": "あなたの確認や回答を待っていた時間。離席中（30分以上操作なし）と、ほかのタスクの対応中は含みません。",
       "replaced": "質問に答える代わりに、新しい指示を送った質問。",
@@ -463,7 +465,8 @@
       "perFinished": "その区間のトークン・実行時間・起動を、受け入れか中止で終わったタスクの数で割った値。10件未満は薄く表示します。",
       "wastedShare": "現在、中止・確認待ち・保留のタスクで使ったトークンの割合。",
       "fix": "結果を残し、一部を直したもの。",
-      "redo": "作業をやり直し、結果を作り替えたもの。"
+      "redo": "作業をやり直し、結果を作り替えたもの。",
+      "aiMsMedian": "受け入れたタスク1件で AI が動いていた時間を順に並べた時の、真ん中の値。"
     }
   },
   "period": {
@@ -621,7 +624,15 @@
     "compareModels": "「モデル」タブで比べる",
     "last7": "直近7日",
     "costMedian": "1件の金額（中央値）",
-    "until7": "{{day}}までの7日"
+    "until7": "{{day}}までの7日",
+    "perTaskNote": "受け入れたタスク1件の中央値",
+    "perTaskNoteDay": "その日までの7日に受け入れたタスク1件の中央値",
+    "previousWeek": "前の週",
+    "previousMonth": "前の月",
+    "gapFrom": "右端は{{before}}との差",
+    "perTaskAverage": "1件平均",
+    "fewerModels": "上位だけ表示",
+    "moreModels_other": "ほか{{count}}モデルを表示"
   },
   "compare": {
     "role": {

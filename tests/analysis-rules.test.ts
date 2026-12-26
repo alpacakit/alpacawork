@@ -11,6 +11,7 @@ import { coreMetrics } from '@alpacawork/backend/test-dist/analysis/core-metrics
 import { acceptedTaskDrilldown } from '@alpacawork/backend/test-dist/analysis/drilldown.js';
 import { reworkMetrics } from '@alpacawork/backend/test-dist/analysis/rework-metrics.js';
 import { weeksOf } from '@alpacawork/backend/test-dist/analysis/compare-views.js';
+import { perTaskTrend, trendDays } from '@alpacawork/backend/test-dist/analysis/per-task-trend.js';
 import { Slices } from '@alpacawork/backend/test-dist/analysis/slices.js';
 import { orderTasks, type ListedTask } from '@alpacawork/backend/test-dist/analysis/task-rows.js';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
@@ -37,6 +38,26 @@ test('a check has a week to be read against even when the period is one week, an
   assert.deepEqual(weeksOf({ from: '2026-12-20', to: '2026-12-26' }),
     [{ from: '2026-12-13', to: '2026-12-19' }, { from: '2026-12-20', to: '2026-12-26' }]);
   assert.equal(weeksOf({ from: '2026-11-29', to: '2026-12-26' }).length, 4);
+});
+
+test('what one task takes has a week and a month to be read against, and a large task weighs no more than a small one', () => {
+  const period = { from: '2026-12-20', to: '2026-12-26' };
+  assert.deepEqual((['day', 'week', 'month'] as const).map(bucket => trendDays({ period, firstDay: '2026-12-01' }, bucket).map(({ from, to, complete }) => [from, to, complete]).slice(-2)), [
+    [['2026-12-19', '2026-12-25', true], ['2026-12-20', '2026-12-26', true]],
+    [['2026-12-13', '2026-12-19', true], ['2026-12-20', '2026-12-26', true]],
+    [['2026-11-01', '2026-11-30', false], ['2026-12-01', '2026-12-26', false]],
+  ]);
+  const task = (cost: number | null, shares: Record<string, number>, aiMs: number, good = true) =>
+    ({ good, cost, aiMs, tokens: aiMs * 10, shares: cost ? new Map(Object.entries(shares)) : null });
+  const head = makeHead(null, 'UTC', period.to, '2026-12-01', period);
+  const { models, week } = perTaskTrend(head, new Map([
+    ['2026-12-19', [task(4, { small: 1 }, 5)]],
+    ['2026-12-20', [task(100, { large: 1 }, 1), task(1, { small: 1 }, 2, false)]],
+    ['2026-12-26', [task(3, { small: 0.5, large: 0.5 }, 3), task(null, {}, 40)]],
+  ]));
+  assert.deepEqual(week.map(({ cost, aiMs, accepted, unpriced, withoutCorrection }) => [cost, aiMs, accepted, unpriced, withoutCorrection]),
+    [[4, 5, 1, 0, 1], [3, 2.5, 4, 1, 3]]);
+  assert.deepEqual(models.map((model, at) => [model, week[1]!.models![at]]).sort(), [['large', 0.5], ['small', 0.5]]);
 });
 
 test('wasted usage follows current task states up to the project and a stop takes priority', () => {

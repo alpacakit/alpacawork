@@ -9,7 +9,7 @@ export const filterQuery = (filter: LaunchFilter | null | undefined) => ({
 });
 
 /** The colours models are told apart by, and the grey of all the others together. */
-export const MODEL_COLORS = ["bg-series-1", "bg-series-2", "bg-series-3", "bg-series-4", "bg-series-5"] as const, OTHERS_COLOR = "bg-series-other";
+export const MODEL_COLORS = ["bg-series-1", "bg-series-2", "bg-series-3", "bg-series-4", "bg-series-5", "bg-series-6"] as const, OTHERS_COLOR = "bg-series-other";
 /**
  * The models that have a colour in these days: the costliest, then (where fewer have a cost) those that come first in
  * `also`. One rule for every chart of the same days, so a model keeps its colour from one to the next.

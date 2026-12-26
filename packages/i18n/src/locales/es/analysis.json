@@ -249,7 +249,9 @@
       "skillModels": "Compara, dentro del mismo modelo, las tareas que usaron la skill y las que no, sin mezclar las diferencias entre modelos.",
       "skillChanges": "Cambios de esta skill en el período, con los resultados antes y después. Abre una fila para ver qué cambió.",
       "checkChanges": "Cambios de esta comprobación en el período, con los resultados antes y después. Abre una fila para ver qué cambió.",
-      "modelSpend": "Toda la IA iniciada en el período, incluidas las tareas aún no aceptadas. Un azul más oscuro es un importe mayor."
+      "modelSpend": "Toda la IA iniciada en el período, incluidas las tareas aún no aceptadas. Un azul más oscuro es un importe mayor.",
+      "perTaskModels": "El coste de cada tarea repartido por modelo y promediado entre las tareas, para que una tarea grande no pese más que una pequeña.",
+      "modelTokens": "Toda la IA iniciada en el período, incluidas las tareas aún no aceptadas y los tokens leídos de la caché. La media es lo que usó el modelo en cada tarea en la que trabajó."
     },
     "infoLabel": "Abrir la explicación de {{name}}",
     "layer": {
@@ -257,13 +259,13 @@
       "cost": "Coste",
       "time": "Tiempo",
       "questions": "Preguntas",
-      "usage": "Uso"
+      "usage": "Uso",
+      "perTask": "Evolución por tarea"
     },
     "metric": {
       "accepted": "Aceptadas",
       "ai": "Decisiones de la IA",
       "aiMs": "Tiempo de trabajo de la IA",
-      "aiMsAverage": "Tiempo de la IA (media)",
       "aiMsTotal": "Tiempo de trabajo de la IA",
       "all": "Coincidencia con lo recomendado (incl. desconocidas)",
       "answered": "Respondidas",
@@ -355,9 +357,7 @@
       "withoutQuestionsOneSubmission": "Sin ninguna pregunta, aceptada a la primera",
       "withoutVersions": "Sin versiones registradas",
       "zero": "0 veces",
-      "rollingAiMs": "Trabajo de la IA por tarea (media de 7 días)",
       "rollingWait": "En espera de ti por tarea (media de 7 días)",
-      "rollingMedian": "Coste por tarea (mediana de 7 días)",
       "quickResponseMedian": "Mediana de respuesta (hasta 30 min)",
       "multipleTokenShare": "Tokens adicionales por 2 o más devoluciones",
       "multipleAiShare": "Tiempo adicional por 2 o más devoluciones",
@@ -371,7 +371,8 @@
       "withSubject": "Con versión registrada",
       "extraTokens": "Total de tokens adicionales",
       "extraTime": "Total de tiempo adicional de la IA",
-      "withoutHistory": "Sin contar: no hay registro de versiones"
+      "withoutHistory": "Sin contar: no hay registro de versiones",
+      "aiMsMedian": "Tiempo de la IA (mediana)"
     },
     "noFirstViewed": "No se registra cuándo abriste la pregunta, por lo que el tiempo se mide desde su creación hasta la respuesta.",
     "questionCorrection": {
@@ -411,7 +412,9 @@
       "sendBacks": "Devoluciones",
       "tokens": "Tokens por tarea",
       "checkBy": "De dónde vienen los NG",
-      "modelSpend": "Desglose del coste por modelo"
+      "modelSpend": "Desglose del coste por modelo",
+      "perTaskModels": "Parte del coste por modelo",
+      "modelTokens": "Tokens por modelo"
     },
     "runState": {
       "cancelled": "Cancelada",
@@ -457,7 +460,6 @@
       "owner": "La IA responsable de la tarea.",
       "worker": "IA a las que el responsable encargó trabajo.",
       "reviewer": "IA que revisaron el resultado.",
-      "aiMsAverage": "El tiempo medio que la IA estuvo en marcha por tarea aceptada.",
       "aiMsTotal": "El tiempo que la IA estuvo en marcha.",
       "thisTaskWaitMs": "El tiempo en espera de tu revisión o respuesta. No incluye cuando no estabas (30 minutos o más sin actividad) ni cuando atendías otras tareas.",
       "replaced": "Enviaste una nueva instrucción en vez de responder.",
@@ -485,7 +487,8 @@
       "perFinished": "Tokens, tiempo o arranques del intervalo divididos entre las tareas aceptadas o detenidas en él. Atenuado con menos de 10 tareas.",
       "wastedShare": "Proporción de tokens usados en tareas ahora detenidas, por revisar o en pausa.",
       "fix": "Se conservó el resultado y se corrigió una parte.",
-      "redo": "Se repitió el trabajo y se reemplazó el resultado."
+      "redo": "Se repitió el trabajo y se reemplazó el resultado.",
+      "aiMsMedian": "El valor central del tiempo que la IA estuvo en marcha por tarea aceptada."
     }
   },
   "period": {
@@ -663,7 +666,17 @@
     "compareModels": "Comparar en la pestaña Modelos",
     "last7": "Últimos 7 días",
     "costMedian": "Coste por tarea (mediana)",
-    "until7": "7 días hasta el {{day}}"
+    "until7": "7 días hasta el {{day}}",
+    "perTaskNote": "Mediana por tarea aceptada",
+    "perTaskNoteDay": "Mediana por tarea aceptada en los 7 días hasta ese día",
+    "previousWeek": "Semana anterior",
+    "previousMonth": "Mes anterior",
+    "gapFrom": "A la derecha, el cambio. Antes: {{before}}",
+    "perTaskAverage": "Media por tarea",
+    "fewerModels": "Mostrar solo los principales",
+    "moreModels_one": "Mostrar {{count}} modelo más",
+    "moreModels_many": "Mostrar {{count}} modelos más",
+    "moreModels_other": "Mostrar {{count}} modelos más"
   },
   "compare": {
     "role": {

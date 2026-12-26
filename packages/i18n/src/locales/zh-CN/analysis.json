@@ -227,7 +227,9 @@
       "skillModels": "在同一模型内比较使用与未使用该技能的任务，不混入模型之间的差异。",
       "skillChanges": "期间内此技能的变更及其前后结果。展开该行可查看变更内容。",
       "checkChanges": "期间内此检查的变更及其前后结果。展开该行可查看变更内容。",
-      "modelSpend": "期间内启动的全部 AI 的合计，也包含尚未验收的任务。蓝色越深表示金额越大。"
+      "modelSpend": "期间内启动的全部 AI 的合计，也包含尚未验收的任务。蓝色越深表示金额越大。",
+      "perTaskModels": "先算出每个任务的金额中各模型所占比例，再对任务取平均，因此大任务不会占更大权重。",
+      "modelTokens": "期间内启动的全部 AI 的合计，也包含尚未验收的任务和从缓存读取的部分。单任务平均是该模型在其参与的每个任务中的用量。"
     },
     "infoLabel": "打开{{name}}的说明",
     "layer": {
@@ -235,13 +237,13 @@
       "cost": "金额",
       "time": "时间",
       "questions": "提问",
-      "usage": "使用情况"
+      "usage": "使用情况",
+      "perTask": "单任务趋势"
     },
     "metric": {
       "accepted": "已验收",
       "ai": "AI 的判断",
       "aiMs": "AI 工作时间",
-      "aiMsAverage": "AI 工作时间（平均）",
       "aiMsTotal": "AI 工作时间",
       "all": "推荐一致率（含不明）",
       "answered": "已回答",
@@ -333,9 +335,7 @@
       "withoutQuestionsOneSubmission": "没有任何提问，一次验收",
       "withoutVersions": "无版本记录",
       "zero": "0次",
-      "rollingAiMs": "单任务 AI 工作时间（7日平均）",
       "rollingWait": "单任务等待你的时间（7日平均）",
-      "rollingMedian": "单任务金额（7日中位数）",
       "quickResponseMedian": "回答时间中位数（30分钟内）",
       "multipleTokenShare": "追加令牌中退回2次及以上的部分",
       "multipleAiShare": "追加工作时间中退回2次及以上的部分",
@@ -349,7 +349,8 @@
       "withSubject": "已记录目标版本",
       "extraTokens": "追加令牌合计",
       "extraTime": "追加 AI 工作时间合计",
-      "withoutHistory": "因无版本记录而不计入"
+      "withoutHistory": "因无版本记录而不计入",
+      "aiMsMedian": "AI 工作时间（中位数）"
     },
     "noFirstViewed": "未记录打开提问的时间，因此回答时间按从创建提问到回答计算。",
     "questionCorrection": {
@@ -389,7 +390,9 @@
       "sendBacks": "退回次数",
       "tokens": "单任务令牌",
       "checkBy": "NG 的构成",
-      "modelSpend": "按模型的金额明细"
+      "modelSpend": "按模型的金额明细",
+      "perTaskModels": "各模型的金额占比",
+      "modelTokens": "按模型的令牌"
     },
     "runState": {
       "cancelled": "已取消",
@@ -435,7 +438,6 @@
       "owner": "负责该任务的 AI。",
       "worker": "受负责人委托工作的 AI。",
       "reviewer": "审查结果的 AI。",
-      "aiMsAverage": "每个已验收任务中 AI 运行时间的平均值。",
       "aiMsTotal": "AI 运行的时间。",
       "thisTaskWaitMs": "等待你确认或回答的时间。不含你离开（30分钟以上无操作）及处理其他任务的时间。",
       "replaced": "你没有回答，而是发出了新指示的提问。",
@@ -463,7 +465,8 @@
       "perFinished": "该区间的令牌、运行时间或启动数除以其间验收或中止的任务数。少于10件时淡色显示。",
       "wastedShare": "目前处于中止、待验收或搁置的任务所用令牌的比例。",
       "fix": "保留结果并修改了一部分。",
-      "redo": "重新进行工作并替换了结果。"
+      "redo": "重新进行工作并替换了结果。",
+      "aiMsMedian": "将每个已验收任务的 AI 运行时间排序后居中的值。"
     }
   },
   "period": {
@@ -621,7 +624,15 @@
     "compareModels": "在“模型”标签页比较",
     "last7": "最近7天",
     "costMedian": "单任务金额（中位数）",
-    "until7": "截至{{day}}的7天"
+    "until7": "截至{{day}}的7天",
+    "perTaskNote": "每个已验收任务的中位数",
+    "perTaskNoteDay": "截至当天的7天内每个已验收任务的中位数",
+    "previousWeek": "上一周",
+    "previousMonth": "上个月",
+    "gapFrom": "右侧为与{{before}}的差",
+    "perTaskAverage": "单任务平均",
+    "fewerModels": "只显示前几名",
+    "moreModels_other": "再显示 {{count}} 个模型"
   },
   "compare": {
     "role": {
