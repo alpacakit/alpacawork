@@ -285,7 +285,7 @@ test("an identifier too long for its line keeps the piece that tells it apart", 
 });
 
 test("the six models with the largest share anywhere have one colour each, those without a cost only where one is left", () => {
-  const spent = (names: string) => [...names].map((model, at) => ({ model, total: 100 - at, weeks: [] }));
+  const spent = (names: string) => [...names].map((model, at) => ({ model, total: { cost: 100 - at, tokens: 1 }, weeks: [] }));
   const none = { models: [], week: [], month: [] };
   expect([...modelColors(spent("abcdefg"), none, ["g", "z"]).keys()]).toEqual(["a", "b", "c", "d", "e", "f"]);
   expect([...modelColors(spent("abcde"), none, ["b", "z", "y"]).keys()]).toEqual(["a", "b", "c", "d", "e", "z"]);
@@ -295,7 +295,7 @@ test("the six models with the largest share anywhere have one colour each, those
   expect([...modelColors(spent("abcdef"), inWeek).keys()]).toEqual(["a", "b", "c", "d", "e", "old"]);
   expect([...modelColors(spent("abcdef"), inMonth).keys()]).toEqual(["a", "b", "c", "d", "e", "f"]);
   // A model with no cost, coloured in one chart only, leaves the others their colours.
-  const free = [...spent("abc"), { model: "free", total: 0, weeks: [] }];
+  const free = [...spent("abc"), { model: "free", total: { cost: 0, tokens: 1 }, weeks: [] }];
   expect(modelColors(free, inWeek, ["free"]).get("old")).toBe(modelColors(free, inWeek).get("old"));
   expect(new Set(modelColors(free, inWeek, ["free"]).values()).size).toBe(5);
 });

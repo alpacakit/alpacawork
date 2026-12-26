@@ -1,8 +1,8 @@
 {
   "agentModels": {
     "removeNote": "保存后，此 AI 将无法使用。",
-    "removeRules_one": "在“各项工作使用的模型”的 {{count}} 行中，此 AI 的候选项将被跳过。",
-    "removeRules_other": "在“各项工作使用的模型”的 {{count}} 行中，此 AI 的候选项将被跳过。",
+    "removeRules_one": "在“模型表”的 {{count}} 行中，此 AI 的候选项将被跳过。",
+    "removeRules_other": "在“模型表”的 {{count}} 行中，此 AI 的候选项将被跳过。",
     "initial": "初始",
     "initialOption": "初始{{option}}",
     "singleChoice": "只有一个可选值。",
@@ -27,13 +27,13 @@
     "bundled": "内置列表",
     "duplicateTitle": "复制并编辑 {{name}}？",
     "duplicateNote": "副本的模型、effort 等列表将不再自动更新。原有的 {{name}} 会保留并继续自动更新。",
-    "duplicateRules_one": "“各项工作使用的模型”中有 {{count}} 行选择了 {{name}}，这些行将继续使用 {{name}}。",
-    "duplicateRules_other": "“各项工作使用的模型”中有 {{count}} 行选择了 {{name}}，这些行将继续使用 {{name}}。",
+    "duplicateRules_one": "“模型表”中有 {{count}} 行选择了 {{name}}，这些行将继续使用 {{name}}。",
+    "duplicateRules_other": "“模型表”中有 {{count}} 行选择了 {{name}}，这些行将继续使用 {{name}}。",
     "nameRequired": "请输入名称。",
     "duplicateName": "副本名称",
     "duplicate": "复制并编辑",
     "custom": "自定义",
-    "rulesUnavailable": "无法确认在“各项工作使用的模型”中的使用情况。"
+    "rulesUnavailable": "无法确认在“模型表”中的使用情况。"
   },
   "agentSettings": {
     "adapter": "适配器",
@@ -1026,7 +1026,7 @@
     "default": "默认",
     "defaultHint": "用于未单独指定的工作，或候选项均不可用时。",
     "coordinatorHint": "接收输入框中的请求、讨论进度并分配任务。",
-    "works": "各项工作使用的模型",
+    "works": "模型表",
     "name": "行名称",
     "editOrder": "编辑“{{name}}”",
     "add": "添加行",
@@ -1056,7 +1056,7 @@
     "temporary": "到指定时间为止",
     "trial": "试用",
     "until": "截止时间",
-    "reviewer": "试用检查人",
+    "reviewer": "试用审查人",
     "prefer": "优先于以下项目准则使用此顺序",
     "exclude": "不使用的 AI",
     "history": "更改历史",
@@ -1087,7 +1087,7 @@
     "kept": "更改内容已保留。",
     "reloadRow": "仅放弃冲突行的更改并重新加载该行",
     "expiryError": "请选择未来的日期和时间。",
-    "reviewerError": "请选择已启用的检查人。",
+    "reviewerError": "请选择已启用的审查人。",
     "rowError": "请添加有效候选项或清除优先顺序。",
     "nameError": "请输入行的名称。",
     "formatError": "请检查格式和值。",
@@ -1165,7 +1165,7 @@
       "allowed": "将 {{names}} 移出不使用的 AI",
       "preferred": "此设置优先于 {{names}} 的准则",
       "yielded": "{{names}} 的准则优先于此设置",
-      "trial": "试用到 {{date}}（检查人：{{reviewer}}）",
+      "trial": "试用到 {{date}}（审查人：{{reviewer}}）",
       "until": "使用到 {{date}}",
       "endless": "取消了截止时间",
       "trialEnded": "结束试用并取消了截止时间",
@@ -1176,6 +1176,7 @@
     "versionCount_other": "{{count}} 个版本",
     "olderVersions_other": "显示更早的 {{count}} 个版本",
     "lead": "这是所有项目的默认设置。可在各项目的设置 › 模型中单独更改。",
-    "projectLead": "仅所更改的项适用于本项目及其子项目。此标签页的更改与其他标签页分开保存。"
+    "projectLead": "仅所更改的项适用于本项目及其子项目。此标签页的更改与其他标签页分开保存。",
+    "worksHint": "决定各项工作使用的模型。"
   }
 }

@@ -363,7 +363,7 @@
       "person_already_active_on_task": "该智能体已在此任务中",
       "person_state_too_large": "个人数据超过了可保存的大小",
       "placement_changed": "任务的负责人或成员已变更",
-      "placement_default_names_an_ai": "由模型规则选择 AI 时，请使用 --placed-as default。指定 --ai-stack、--selected、显式 --profile 或策略候选项时，请选择 user、policy 或 exception。",
+      "placement_default_names_an_ai": "由模型表选择 AI 时，请使用 --placed-as default。指定 --ai-stack、--selected、显式 --profile 或策略候选项时，请选择 user、policy 或 exception。",
       "placement_does_not_belong_task": "指定的负责人或成员不属于此任务",
       "placement_does_not_exist": "未找到指定的负责人或成员",
       "placement_does_not_exist_on_task": "指定的负责人或成员不在此任务中",

@@ -22,7 +22,7 @@ type SpentModel = Pick<CostUsageView["models"][number], "model" | "total" | "wee
 export function modelColors(spent: readonly SpentModel[], trend: Pick<CostTasksView["perTask"], "models" | "week" | "month">, also: readonly string[] = []): Map<string, string> {
   const names = spent.map(({ model }) => model);
   const ofTrend = (points: typeof trend.week) => points.map(({ models }) => ({ names: trend.models, amounts: models ?? [] }));
-  const first = byLargestShare([{ names, amounts: spent.map(({ total }) => total) },
+  const first = byLargestShare([{ names, amounts: spent.map(({ total }) => total.cost) },
     ...(spent[0]?.weeks ?? []).map((_, week) => ({ names, amounts: spent.map(({ weeks }) => weeks[week]!) })), ...ofTrend(trend.week)]);
   const costly = [...new Set([...first, ...byLargestShare(ofTrend(trend.month))])].slice(0, MODEL_COLORS.length);
   const ordered = [...names.filter(name => costly.includes(name)), ...costly.filter(name => !names.includes(name)), ...also];

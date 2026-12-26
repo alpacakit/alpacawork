@@ -42,7 +42,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
   const roleNames = ["owner", "worker", "reviewer"] as const, roleColors = [colors.part1, colors.part2, colors.part3];
   const roles = roleNames.map((role, at): ChartSeries => {
     const total = spent.roles[role], all = spent.roles.owner + spent.roles.worker + spent.roles.reviewer;
-    return { name: t(`compare.role.${role}`), color: roleColors[at]!, total,
+    return { name: t(`compare.roleWhole.${role}`), color: roleColors[at]!, total,
       values: cost.daily.map(point => point.roles[role]), share: shareOf(total, all) };
   });
   const perTask = (value: number | null, write: (value: number) => string) => value === null ? <Uncounted /> : write(value);
@@ -89,7 +89,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
     </MetricTrend>
     <LayerTitle name="cost">{t("trend.costNote")}</LayerTitle>
     <MetricTrend name="cost" head={head} daily={cost.daily} open={open} selection={accepted("cost")} kind="money" changes={changes} series={roles}
-      info={<><Meanings of={roleNames.map((role, at) => ({ key: role, color: roleColors[at]!, name: t(`compare.role.${role}`) }))} />
+      info={<><Meanings of={roleNames.map((role, at) => ({ key: role, color: roleColors[at]!, name: t(`compare.roleWhole.${role}`) }))} />
         <CostGaps unpriced={spent.unpriced} unrecorded={spent.unrecorded} />
         {(["first", "later"] as const).map(part => { const { perTask } = value.tokens[part];
         return <Figure key={part} label={`${metric(`${part}Tokens`)}${t("sep")}${t("trend.tokensPerTask")}`} value={perTask === null ? <Uncounted /> : format("tokens", perTask)} />; })}</>}>
@@ -208,24 +208,24 @@ function ModelCost({ project, span, openList, trend, root }: AnalysisDetailProps
 
 function ModelCostRow({ view, trend, openList }: { view: CostUsageView; trend: CostTasksView["perTask"]; openList: AnalysisDetailProps["openList"] }) {
   const { t } = useTranslation("analysis");
-  const colours = modelColors(view.models, trend), rest = view.models.filter(({ model }) => !colours.has(model));
-  const items = modelParts(view.models.map(({ model }) => model), colours, t("details.others")).map(({ name, color, of }) => {
-    const sum = (read: (model: typeof view.models[number]) => number) => of.reduce((all, at) => all + read(view.models[at]!), 0);
-    return { name, color, total: sum(({ total }) => total), weeks: view.weeks.map((_, week) => sum(({ weeks }) => weeks[week]!)) };
+  const models = view.models.filter(({ total }) => total.cost > 0), colours = modelColors(models, trend), rest = models.filter(({ model }) => !colours.has(model));
+  const items = modelParts(models.map(({ model }) => model), colours, t("details.others")).map(({ name, color, of }) => {
+    const sum = (read: (model: typeof models[number]) => number) => of.reduce((all, at) => all + read(models[at]!), 0);
+    return { name, color, total: sum(({ total }) => total.cost), weeks: view.weeks.map((_, week) => sum(({ weeks }) => weeks[week]!)) };
   });
   if (!items.length) return <Row left={<BlockTitle name="modelCost" />}><p className="text-sm text-muted">{t("empty.period")}</p></Row>;
   return <Row left={<>
     <BlockTitle name="modelCost" info={<CostGaps unpriced={view.unpriced} unrecorded={view.unrecorded} />} />
-    <Figure label={t("compare.total")} value={usd(view.total)} open={view.total ? () => openList({ set: "used", value: "cost", group: null, member: null }) : undefined} />
-    {view.weeks.length > 1 && <Parts items={items.map(item => ({ color: item.color, name: item.name, value: usd(item.total), share: shareOf(item.total, view.total),
+    <Figure label={t("compare.total")} value={usd(view.total.cost)} open={view.total.cost ? () => openList({ set: "used", value: "cost", group: null, member: null }) : undefined} />
+    {view.weeks.length > 1 && <Parts items={items.map(item => ({ color: item.color, name: item.name, value: usd(item.total), share: shareOf(item.total, view.total.cost),
       }))} />}
     <LinkButton onClick={() => showFace({ tab: "model" })}>{t("trend.compareModels")}</LinkButton>
   </>}>
     {/* One week's shares are read as lengths from one line; weeks side by side as stacks. */}
     {view.weeks.length === 1 && <BarList items={items.map(item => ({ key: item.name, label: item.name, value: item.total, color: item.color,
-      text: <>{usd(item.total)}<small className="ms-1.5 min-w-[4ch] text-xs font-normal text-soft">{shareOf(item.total, view.total)}</small></> }))} />}
+      text: <>{usd(item.total)}<small className="ms-1.5 min-w-[4ch] text-xs font-normal text-soft">{shareOf(item.total, view.total.cost)}</small></> }))} />}
     {/* A long period is answered with its last weeks only, while the total beside them is the whole period's: half a cent apart is rounding. */}
-    {view.weeks.length > 1 && view.total - view.models.reduce((sum, { weeks }) => sum + weeks.reduce((all, cost) => all + cost, 0), 0) > 0.005 && <p className="mb-1 text-xs text-soft">{t("trend.shownWeeks", { count: view.weeks.length })}</p>}
+    {view.weeks.length > 1 && view.total.cost - view.models.reduce((sum, { weeks }) => sum + weeks.reduce((all, cost) => all + cost, 0), 0) > 0.005 && <p className="mb-1 text-xs text-soft">{t("trend.shownWeeks", { count: view.weeks.length })}</p>}
     {view.weeks.length > 1 && <div className="grid auto-cols-[minmax(0,1fr)] grid-flow-col gap-x-2 narrow:gap-x-1">
       {view.weeks.map((week, at) => {
         const total = items.reduce((sum, item) => sum + item.weeks[at]!, 0);

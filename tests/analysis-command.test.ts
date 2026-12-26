@@ -1245,7 +1245,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
         // The synthetic workspace has no price list: a cost it cannot tell is counted, not shown as nothing spent.
         assert.deepEqual([cost.accepted, cost.unpriced, cost.median], [core.accepted, core.accepted, null]);
         const spent = analysisUsageCostViewSchema.parse(await read('usage', { ...base, view: 'cost' }));
-        assert.equal(spent.total, spent.models.reduce((sum, model) => sum + model.total, 0));
+        assert.equal(spent.total.cost, spent.models.reduce((sum, model) => sum + model.total.cost, 0));
         // Tokens are told without a price too: the used list of the same days holds as many.
         const { rows: used } = await read<AnalysisUnitList>('list', { ...base, set: 'used', value: 'tokens' });
         assert.equal(spent.tokens.total, used.reduce((sum, row) => sum + row.value!, 0));
