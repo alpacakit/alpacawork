@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SNIPPET_MARK } from "@alpacawork/contract";
 import { useTranslation } from "react-i18next";
 import { OpenedPlace } from "@/components/ui/opened-place";
@@ -86,7 +86,8 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
     </TabsTrigger>)}
   </TabsList>;
 
-  const pages: Partial<Record<SettingsTab, ReactNode>> = {
+  // Kept as they are while the tab and the page on screen change, so going on to a page draws it once.
+  const pages = useMemo<Partial<Record<SettingsTab, ReactNode>>>(() => ({
     models: <ModelSettings actions={modelActions} saved={modelsSaved} onSaved={setModelsSaved} focus={focusStack} request={request} />,
     snippets: <SnippetsTab actions={snippetActions} />,
     skills: <SkillsSettingsTab />,
@@ -96,7 +97,12 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
     apps: <AppGuideTab />,
     update: <UpdateSettingsTab />,
     host: <HostTab />,
-  };
+    general: <GeneralSettingsTab>
+      <AdvancedServerOptions />
+      <ServerFolderLines />
+      <VersionLine />
+    </GeneralSettingsTab>,
+  }), [modelActions, modelsSaved, focusStack, request, snippetActions, focus, policyActions]);
   const panels = <>
       {/* The two tabs showing the draft stay mounted while hidden, so a refused save can take the eye into either; it
           shows that tab first. */}
@@ -104,14 +110,10 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
         <AiSettingsTab shown={shown === "ai"} />
       </TabsContent>
       <TabsContent value="general" forceMount hidden={shown !== "general"}>
-        <GeneralSettingsTab>
-          <AdvancedServerOptions />
-          <ServerFolderLines />
-          <VersionLine />
-        </GeneralSettingsTab>
+        {pages.general}
       </TabsContent>
       <OpenedPlace id={tab} within="settings" onShown={goOn}>
-        {pages[tab] && <TabsContent value={tab} forceMount>{pages[tab]}</TabsContent>}
+        {!showsServerDraft(tab) && <TabsContent value={tab} forceMount>{pages[tab]}</TabsContent>}
       </OpenedPlace>
   </>;
 
