@@ -39,6 +39,22 @@ test("the Policy tab shows every policy whole and saves each changed one against
   expect(within(document.querySelector<HTMLElement>("[data-settings-policy]")!).queryByRole("group", { name: "The policy as saved now" })).toBeNull();
 });
 
+test("every row whose save was refused opens to say so, not only the first", async () => {
+  const policies = policyServer({ global: "", P100: "Shop rules", P200: "App rules" });
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => policies.reply(url, init) ?? refusal(404));
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), project({ id: "P100", title: "Shop" }), project({ id: "P200", title: "App" })] }))}>
+    <SettingsHost /></TestWorkspace>);
+  act(() => useDialogStore.getState().open("settings", { tab: "policy" }));
+  for (const name of ["Shop", "App"]) {
+    fireEvent.click(await screen.findByRole("button", { name: `Expand ${name}` }));
+    fireEvent.change(screen.getByRole("textbox", { name: new RegExp(`^${name}`) }), { target: { value: `My ${name}` } });
+    fireEvent.click(screen.getByRole("button", { name: `Collapse ${name}` }));
+  }
+  for (const id of ["P100", "P200"]) policies.write(id, `Their ${id}`);
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.getAllByRole("group", { name: "The policy as saved now" }).map(each => each.textContent)).toEqual(["Their P100", "Their P200"]));
+});
+
 test("a box written back to what it was is no draft, and a project made while the tab is open gets its box", async () => {
   const policies = policyServer({ global: "", P100: "Shop rules" });
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => policies.reply(url, init) ?? refusal(404));
