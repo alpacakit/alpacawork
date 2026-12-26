@@ -194,7 +194,7 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
         "[--video-height:calc(var(--picture-height)-52px)] narrow:[--video-height:calc(var(--picture-height)-80px)]")}>
       {/* What this is, over the picture whatever its shape; Close in the corner. */}
       <div className="col-span-full row-start-1 flex items-center gap-1 px-4 pb-3 narrow:px-2">
-        <div className="flex-1 narrow:hidden" />
+        <div className="flex-1 narrow:hidden low:min-w-12" />
         <div data-image-slider-details className="flex min-w-0 items-center text-sm">
           {image.source !== undefined ? <span data-image-slider-caption className="inline-flex min-h-11 min-w-0 items-center px-2"><span className="min-w-0 truncate">{image.alt}</span></span>
             : <a data-image-slider-caption href={link.href} {...link.saves ? { download: "" } : { target: "_blank", rel: "noreferrer noopener" }}
