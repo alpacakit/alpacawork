@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect, type ComponentProps, type ReactNode } from "react";
 import { create } from "zustand";
-import type { AnalysisListSort } from "@alpacawork/contract/analysis-place";
+import type { AnalysisListOrder } from "@alpacawork/contract/analysis-place";
 import { Disclosure } from "@/components/ui/disclosure";
 
 /**
@@ -33,8 +33,8 @@ export function KeptDisclosure({ name, ...props }: { name: string } & Omit<Compo
     {...props} open={open} onOpenChange={setOpen} />;
 }
 
-/** The order and the search of a detail's list of tasks; no `sort` is the order it comes in, `text` as it is searched for. */
-export type Arranged = { sort?: AnalysisListSort; text: string };
+/** The order and the search of a detail's list of tasks; no `order` is the order it comes in, `text` as it is searched for. */
+export type Arranged = { order?: AnalysisListOrder; text: string };
 export const ARRANGED = "arranged", NOT_ARRANGED: Arranged = { text: "" };
 /** A list longer than this is searched by its words. */
 export const SEARCHED = 12;

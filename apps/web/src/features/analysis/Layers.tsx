@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { Fragment, useEffect, type ReactNode } from "react";
 import { EFFORT_NONE } from "./series";
 import { useTranslation } from "react-i18next";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -6,7 +6,7 @@ import { useReadAppearance } from "@/components/ui/loadable";
 import { useTasksBreakdown, useUnitList, useUsageBreakdown } from "./data";
 import { Note } from "./CompareParts";
 import { spanLabel } from "./format";
-import { heading, listCount, listMeasure, listTitle, showsDays, waitingListTime } from "./lists";
+import { costColumn, heading, listCount, listMeasure, listTitle, showsDays, waitingListTime } from "./lists";
 import { ReadPart, rowName, Square } from "./parts";
 import type { ListRow } from "./contract";
 import type { AnalysisPlace, ListPlace, Span } from "./place";
@@ -55,15 +55,22 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
     {/* A phone's sheet names the list over it: only its days and its count are left to say, on the line under the name. */}
     <h3 className="text-xl font-semibold narrow:hidden">{[at, title].filter(Boolean).join(t("sep"))}</h3>
     <p className="mt-0.5 text-xs text-soft">
-      <span className="hidden narrow:inline">{[at, listCount(first.total), ...about].filter(Boolean).join(t("sep"))}</span>
-      <span className="narrow:hidden">{about.join(t("sep"))}</span>
+      <span className="hidden narrow:inline"><Joined parts={[at, listCount(first.total), ...about]} /></span>
+      <span className="narrow:hidden"><Joined parts={about} /></span>
     </p>
     {/* An AI's use is counted on the day it ran, whenever its task ends. */}
     {list.set === "used" && <Note className="mt-1 text-xs">{t("list.usedNote")}</Note>}
     <TaskList query={query} rows={rows} total={first.total} zone={zone} days={showsDays(list, list.days ?? span)} arranged={arranged}
-      amount={{ label: measure?.column ?? t("list.outcome"), sorted: !!measure, cell: row => measure && row.value !== null ? measure.write(row.value)
+      cost={list.value === "cost" ? null : costColumn(list.set === "used")}
+      amount={{ label: measure?.column ?? t("list.outcome"), sorted: !!measure, cell: row => measure ? row.value === null ? "—" : measure.write(row.value)
         : <span className="inline-flex items-center font-normal text-muted">{row.outcome && <Square className={OUTCOME[row.outcome]} />}{outcomeWord(row, t)}</span> }} />
   </div>;
+}
+
+/** What is said on one line, with the separator between; a part may be drawn (a model with its mark). */
+function Joined({ parts }: { parts: ReactNode[] }) {
+  const { t } = useTranslation("analysis");
+  return <>{parts.filter(Boolean).map((part, at) => <Fragment key={at}>{at > 0 && t("sep")}{part}</Fragment>)}</>;
 }
 
 /**

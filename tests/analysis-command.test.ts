@@ -739,7 +739,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
         const list = async (params: Record<string, string>) => analysisUnitListSchema.parse(await read('list', { ...range, ...params }));
         assert.equal((await list({ set: 'stopped' })).total, value.stopped);
         const accepted = await list({ set: 'accepted' }), one = accepted.rows[0]!;
-        const found = await readDrill('acceptance', { sort: 'cost', text: one.id.toLowerCase() });
+        const found = await readDrill('acceptance', { order: 'cost', text: one.id.toLowerCase() });
         assert.ok(found.tab === 'tasks');
         const named = found.rows.find(row => row.task === one.id)!;
         assert.deepEqual([named.finishedAt, named.cost], [one.finishedAt, one.cost]);

@@ -137,7 +137,7 @@ function ReasonBars({ decisions: { taken, causes, aspects }, by, open }: { decis
     <p className="mb-4 flex flex-wrap gap-x-4 text-sm">{taken.map(({ kind, count }) =>
       <button key={kind} type="button" className={cn(OPEN, LINE)} onClick={() => open({ ...source, decisionCode: kind })}>
         <span className="text-muted">{t(`overview.decision.${kind}`)}</span> <b className="font-medium tabular-nums">{format("tasks", count)}</b><OpenMark /></button>)}</p>
-    <div className="grid gap-x-8 gap-y-5 @min-[44rem]/analysis:grid-cols-2">
+    <div className="grid gap-x-8 gap-y-5 @min-pane-sm/analysis:grid-cols-2">
       {bars(t("overview.metric.cause"), causes, "cause", kind => ({ ...source, decisionCause: kind }))}
       {bars(t("issues.aspect"), aspects, "aspect", kind => ({ ...source, decisionAspect: kind }))}
     </div>

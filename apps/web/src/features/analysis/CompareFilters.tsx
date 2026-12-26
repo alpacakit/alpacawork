@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { FilterButton } from "@/components/ui/filter-button";
@@ -26,8 +26,12 @@ const ORDER: readonly Chosen[] = ["skill", "size", "folder", "model", "check", "
 
 const checkChoice = (choice: CompareChoices["checks"][number]): Choice => ({ ...choice, label: `${choice.key} ${choice.label}` });
 
+/** A chip as it stands on the page. */
+const ChipFace = ({ steady, className, ...face }: Omit<ComponentProps<typeof FilterButton>, "active"> & { steady?: boolean }) =>
+  <FilterButton {...face} active={!!face.value} className={cn("justify-start", steady && "w-64", className)} valueClassName={cn(steady && "flex-1")} />;
+
 /** One condition held still: what it is set to, and on a press what it can be set to with the tasks each holds. */
-export function FilterChip({ label, value, choices, recent = [], none, reading, more, words: said, steady, onOpen, onChange }: {
+export function FilterChip({ label, value, choices, recent = [], none, reading, more, words: said, steady, className, onOpen, onChange }: {
   label: string; value: string | undefined; none?: string; onChange: (key: string | undefined) => void;
   onOpen?: () => void;
   /** Undefined until they are read; `reading` stands in the list until then. */
@@ -40,6 +44,7 @@ export function FilterChip({ label, value, choices, recent = [], none, reading, 
   words?: string;
   /** Its name comes with the choices: the chip keeps one width, so that their coming moves nothing. */
   steady?: boolean;
+  className?: string;
 }) {
   const { t } = useTranslation("analysis");
   const [open, setOpen] = useState(false);
@@ -52,8 +57,7 @@ export function FilterChip({ label, value, choices, recent = [], none, reading, 
     : choices && [...first, ...choices.filter(choice => !first.includes(choice))];
   return <Popover open={open} onOpenChange={next => { setOpen(next); if (next) onOpen?.(); else setWords(""); }}>
     <PopoverTrigger asChild>
-      <FilterButton label={label} value={chosen?.label ?? said ?? value} active={!!value}
-        className={cn("justify-start", steady && "w-64")} valueClassName={cn(steady && "flex-1")} />
+      <ChipFace label={label} value={chosen?.label ?? said ?? value} steady={steady} className={className} />
     </PopoverTrigger>
     <PopoverContent pad="menu" className="max-h-[min(24rem,var(--radix-popover-content-available-height))] w-[min(26rem,calc(100vw-16px))] overflow-y-auto">
       {choices && choices.length > SEARCHED && <Input value={words} onChange={event => setWords(event.target.value)} placeholder={t("compare.search")} aria-label={t("compare.search")} className="mb-1" />}
@@ -100,12 +104,64 @@ export function FilterBar({ names, project, span, filters, required, set = setFi
     return !choices && (name === "check" || name === "since") ? "…" : undefined;
   };
   const held = names.filter(name => name !== required), seen = useDeviceValue(seenChecks);
-  return <div role="group" aria-label={t("overview.filters")} className="mb-5 flex flex-wrap gap-2">
-    {ORDER.filter(name => names.includes(name)).map(name => <FilterChip key={name} label={t(`compare.filter.${name}`)} choices={choices && choicesOf(name, choices)} recent={name === "check" ? seen : undefined} words={wordsOf(name, filters[name])} steady={name === required || !!filters[name] && (name === "check" || name === "since")}
-      onOpen={() => setAsked(true)} reading={<ReadPart set={reading} skeleton={<SectionSkeleton shape="analysisRows" />}>{() => null}</ReadPart>}
-      value={filters[name]} none={name === required ? undefined : t("compare.any")} onChange={key => set({ [name]: key })} />)}
-    {isNarrowed(held, filters) && <Button type="button" variant="quiet" onClick={() => set(Object.fromEntries(held.map(name => [name, undefined])))}>{t("overview.clearDimension")}</Button>}
+  const chips = ORDER.filter(name => names.includes(name)), clears = isNarrowed(held, filters);
+  const faceOf = (name: Chosen) => ({
+    label: t(`compare.filter.${name}`),
+    steady: name === required || !!filters[name] && (name === "check" || name === "since"),
+  });
+  const chip = (name: Chosen, className?: string) => <FilterChip key={name} {...faceOf(name)} className={className}
+    choices={choices && choicesOf(name, choices)} recent={name === "check" ? seen : undefined} words={wordsOf(name, filters[name])}
+    onOpen={() => setAsked(true)} reading={<ReadPart set={reading} skeleton={<SectionSkeleton shape="analysisRows" />}>{() => null}</ReadPart>}
+    value={filters[name]} none={name === required ? undefined : t("compare.any")} onChange={key => set({ [name]: key })} />;
+  const clear = clears && <Button type="button" variant="quiet" className="flex-none" onClick={() => set(Object.fromEntries(held.map(name => [name, undefined])))}>{t("overview.clearDimension")}</Button>;
+  // One line: the chips that have no room on it stand in one list behind a button that says how many of them are set.
+  const row = useRef<HTMLDivElement>(null), room = useRef<HTMLDivElement>(null);
+  const standing = useStanding(row, room), whole = standing >= chips.length + (clears ? 1 : 0);
+  const kept = whole ? chips.length : Math.max(1, Math.min(standing, chips.length - 1)), shown = chips.slice(0, kept), folded = chips.slice(kept);
+  const setFolded = folded.filter(name => name !== required && filters[name]).length;
+  const wordsNow = (name: Chosen) => (choices && choicesOf(name, choices).find(({ key }) => key === filters[name])?.label) ?? wordsOf(name, filters[name]) ?? filters[name];
+  return <div ref={row} role="group" aria-label={t("overview.filters")} className="relative mb-5 flex gap-2">
+    {shown.map((name, at) => chip(name, at ? "flex-none" : "min-w-0 shrink"))}
+    {!folded.length ? clear : <Popover>
+      <PopoverTrigger asChild><FilterButton label={t("overview.filters")} value={setFolded ? String(setFolded) : undefined} active={setFolded > 0} className="flex-none" /></PopoverTrigger>
+      <PopoverContent align="end" className="flex w-[min(20rem,calc(100vw-16px))] flex-col items-stretch gap-2 p-3">
+        {folded.map(name => chip(name, "w-full [&>svg]:ms-auto"))}
+        {clear}
+      </PopoverContent>
+    </Popover>}
+    {/* As wide as all of them and the button would stand, out of sight and reach. */}
+    <div aria-hidden inert className="invisible absolute size-0 overflow-hidden"><div ref={room} className="flex w-max gap-2">
+      <FilterButton label={t("overview.filters")} value={setFolded ? String(setFolded) : undefined} active={setFolded > 0} className="flex-none" />
+      {chips.map(name => <ChipFace key={name} {...faceOf(name)} value={wordsNow(name)} className="flex-none" />)}
+      {clears && <Button type="button" variant="quiet" className="flex-none">{t("overview.clearDimension")}</Button>}
+    </div></div>
   </div>;
+}
+
+/** How many of the chips measured in `room` (after the button the rest stand behind) stand on `row`'s one line. */
+function useStanding(row: RefObject<HTMLElement | null>, room: RefObject<HTMLElement | null>) {
+  const [standing, setStanding] = useState(Infinity);
+  useLayoutEffect(() => {
+    if (!row.current || !room.current || typeof ResizeObserver === "undefined") return;
+    const line = row.current, all = room.current;
+    const read = () => {
+      const [fold = 0, ...chips] = [...all.children].map(each => each.getBoundingClientRect().width);
+      setStanding(chipsThatFit(chips, fold, parseFloat(getComputedStyle(all).columnGap) || 0, line.clientWidth));
+    };
+    read();
+    const watch = new ResizeObserver(read);
+    watch.observe(line); watch.observe(all);
+    return () => watch.disconnect();
+  }, [row, room]);
+  return standing;
+}
+/** How many chips stand on one line: all where they fit, else as many as leave room for the button (`fold`) the rest stand behind; the first always does. */
+export function chipsThatFit(chips: readonly number[], fold: number, gap: number, room: number) {
+  const upTo = (count: number) => chips.slice(0, count).reduce((sum, width) => sum + width + gap, 0);
+  if (upTo(chips.length) - gap <= room) return chips.length;
+  let count = chips.length - 1;
+  while (count > 1 && upTo(count) + fold > room) count--;
+  return Math.max(1, count);
 }
 
 /** The way to any check's detail by its words, those opened last first: not a condition, so it says what it does rather than what it is set to. */

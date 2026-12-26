@@ -17,6 +17,11 @@ export function showFace(change: Partial<AnalysisFace>) {
   const { analysis, showAnalysis } = useViewStore.getState();
   if (analysis) showAnalysis(analysisFace(analysis, change));
 }
+/** Opens one layer over the face now shown, whatever was open over it. */
+export function openLayer(layer: Partial<Pick<AnalysisPlace, "list" | "check" | "drill">>) {
+  const { analysis, showAnalysis } = useViewStore.getState();
+  if (analysis) showAnalysis({ ...analysisFace(analysis), ...layer });
+}
 /** Sets some of the comparison's filters (undefined takes one away), the rest as they are. */
 export function setFilters(change: CompareFilters, tab?: AnalysisFace["tab"]) {
   const { analysis } = useViewStore.getState();

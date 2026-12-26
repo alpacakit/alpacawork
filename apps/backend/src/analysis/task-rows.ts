@@ -2,25 +2,29 @@
 import type { AnalysisListInput } from '@alpacawork/contract/analysis';
 import { matchesTaskText } from '../control/task-views.js';
 import { acceptedLaunches } from './accepted-selection.js';
-import type { Unit } from './facts.js';
-import { readRates, runCost, totalCost } from './run-cost.js';
+import type { FactLaunch, Unit } from './facts.js';
+import { runCost, totalCost, type RatesOf } from './run-cost.js';
 import type { Slices } from './slices.js';
 
-/** `value`: what the list was opened for, by task. `unit`: none for a task that is counted under another. */
-export type ListedTask = { id: string; title: string; value: number | null; unit: Unit | undefined };
-type Arranged = Pick<AnalysisListInput, 'sort' | 'text'>;
-export type CostOf = (unit: Unit | undefined) => number | null;
+/** `unit`: none for a task that is counted under another. `runs`: the Runs the list counts of it, where it counts Runs. */
+type Costed = { unit: Unit | undefined; runs?: readonly FactLaunch[] };
+/** `value`: what the list was opened for, by task. */
+export type ListedTask = Costed & { id: string; title: string; value: number | null };
+type Arranged = Pick<AnalysisListInput, 'order' | 'text'>;
+export type CostOf = (row: Costed) => number | null;
 
-/** What a task and those under it cost from its request to its acceptance, or so far; null when a Run of it has no known price. */
-export async function taskCosts(root: string, models: ReadonlyMap<string, string>, now: number): Promise<CostOf> {
-  const ratesOf = await readRates(root), costs = new Map<Unit, number | null>();
-  return unit => {
-    if (!unit) return null;
-    let cost = costs.get(unit);
-    if (cost === undefined) {
-      const at = unit.outcome.acceptedAt ? Date.parse(unit.outcome.acceptedAt) : now;
-      costs.set(unit, cost = totalCost(acceptedLaunches({ unit, at }).map(run => runCost(run, models, ratesOf))));
-    }
+/**
+ * What a list's task cost: the Runs the list counts of it, so that its rows add up to the amount it was opened from, else
+ * all of it and of those under it from its request to its acceptance, or so far. Null when one of those Runs has no known price.
+ */
+export function taskCosts(ratesOf: RatesOf, models: ReadonlyMap<string, string>, now: number): CostOf {
+  const costs = new Map<object, number | null>();
+  const runsOf = (unit: Unit) => acceptedLaunches({ unit, at: unit.outcome.acceptedAt ? Date.parse(unit.outcome.acceptedAt) : now });
+  return ({ unit, runs }) => {
+    const of = runs ?? unit;
+    if (!of) return null;
+    let cost = costs.get(of);
+    if (cost === undefined) costs.set(of, cost = totalCost((runs ?? runsOf(unit!)).map(run => runCost(run, models, ratesOf))));
     return cost;
   };
 }
@@ -36,12 +40,12 @@ const endedMs = (unit: Unit | undefined) => {
 const descending = (a: number | null, b: number | null) =>
   a === null || b === null ? Number(a === null) - Number(b === null) : b - a;
 
-/** The most first by `sort`; among equals the last to end first, then by number. */
-export async function orderTasks<T extends ListedTask>(rows: Iterable<T>, sort: AnalysisListInput['sort'], costOf: CostOf, slices: Slices): Promise<T[]> {
+/** The most first by `order`; among equals the last to end first, then by number. */
+export async function orderTasks<T extends ListedTask>(rows: Iterable<T>, order: AnalysisListInput['order'], costOf: CostOf, slices: Slices): Promise<T[]> {
   const keyed: { row: T; by: number | null; ended: number | null; number: number }[] = [];
   for (const row of rows) {
     const ended = endedMs(row.unit);
-    keyed.push({ row, ended, by: sort === 'day' ? ended : sort === 'cost' ? costOf(row.unit) : row.value, number: Number(row.id.slice(1)) });
+    keyed.push({ row, ended, by: order === 'day' ? ended : order === 'cost' ? costOf(row) : row.value, number: Number(row.id.slice(1)) });
     if (slices.due) await slices.pause();
   }
   return keyed.sort((a, b) => descending(a.by, b.by) || descending(a.ended, b.ended) || a.number - b.number).map(({ row }) => row);

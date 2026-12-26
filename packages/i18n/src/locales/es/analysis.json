@@ -96,8 +96,8 @@
     "partial": "parcial",
     "binLabel": "{{day}} · {{name}} {{value}}",
     "keys": "Las flechas izquierda y derecha cambian de columna; Intro muestra sus tareas",
-    "chosen": "Periodo elegido: {{days}}",
-    "drawnPast": "{{days}} · el periodo elegido va enmarcado",
+    "chosen": "Período elegido: {{days}}",
+    "drawnPast": "{{days}} · el período elegido va enmarcado",
     "since": "Registrado desde el {{date}}"
   },
   "day": "{{weekday}} {{day}}",
@@ -178,9 +178,12 @@
     "day": "Terminada",
     "empty": "No hay tareas",
     "outcome": "Resultado",
+    "periodCost": "Coste en el período",
     "task": "Tarea",
     "usedTitle": "{{name}}",
-    "usedNote": "Tareas en las que trabajó una IA en este período, incluidas las que siguen en curso o terminaron después.",
+    "usedNote": "Tareas en las que trabajó una IA en este período, incluidas las que siguen en curso o terminaron después, y el trabajo posterior a la aceptación.",
+    "acceptedCostNote": "Lo que costó cada tarea desde que se pidió hasta su primera aceptación. No incluye el trabajo posterior.",
+    "openPeriodCost": "Ver el coste en el período",
     "search": "Buscar por ID o título",
     "versions_one": "{{count}} versión",
     "versions_other": "{{count}} versiones",
@@ -655,6 +658,7 @@
   "trend": {
     "sendBackCost": "Añadido por devoluciones (por tarea)",
     "costNote": "A precios públicos",
+    "shownWeeks": "Barras: últimas {{count}} semanas",
     "tokensPerTask": "Tokens (promedio por tarea)",
     "compareModels": "Comparar en la pestaña Modelos",
     "last7": "Últimos 7 días",
@@ -865,7 +869,7 @@
     }
   },
   "empty": {
-    "filtered": "Nada coincide con estos filtros.",
+    "filtered": "Nada en este período coincide con estos filtros.",
     "period": "No hay registros en este período.",
     "accepted": "No se aceptó ninguna tarea en este período.",
     "see": "{{period}}"

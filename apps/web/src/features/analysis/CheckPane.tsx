@@ -15,7 +15,7 @@ import { dayLabel, format, instant, numberText, partOf, shareOf, spanLabel } fro
 import { PageTail, SubjectRow, TaskLink, detailDrill } from "./DetailRows";
 import { KeptDisclosure, useKept } from "./kept";
 import { openCheckSettings, setFilters as setFaceFilters, setFiltersHere, setSpanHere } from "./open";
-import { amounts, Aside, BarList, BlockTitle, CutText, Figure, InfoCard, LinkButton, Meanings, Rate, SectionSkeleton, Uncounted } from "./OverviewParts";
+import { amounts, Aside, BarList, BlockTitle, CutText, Explained, Figure, LinkButton, Meanings, Rate, SectionSkeleton, Uncounted } from "./OverviewParts";
 import { ReadPart, tip, useReadSet, Value } from "./parts";
 import { PERIODS, type AnalysisPlace, type CheckMetric, type CompareFilters, type Period } from "./place";
 import { rememberCheck } from "./seen-checks";
@@ -31,19 +31,20 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
   const pages = query.data?.pages ?? [];
   const view = pages[0];
   useEffect(() => rememberCheck(place.check!), [place.check]);
-  // The heading and its days stand while other days are read, or hold nothing of the check, so they can be stepped through.
+  // The heading and its days stand while other days are read, or hold nothing of the check, so they can be stepped through; until its name is known a heading would grow and push them down.
   const [named, setNamed] = useState({ check: place.check, label: "" });
   const label = view?.check?.label ?? (named.check === place.check ? named.label : "");
   if (named.check !== place.check || named.label !== label) setNamed({ check: place.check, label });
   const header = <header className="mb-4">
     <h3 className="mb-1.5 break-words text-xl font-semibold"><span className="me-2 font-mono text-base font-normal text-soft">{place.check}</span>{label}</h3>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-      <Seg label={t("period.label")} value={"period" in place.span ? place.span.period : ""} onChange={period => setSpanHere({ period: period as Period })}
+      {/* Beside the face its own days are in sight; a phone's sheet covers them. */}
+      <Seg className="hidden narrow:flex" label={t("period.label")} value={"period" in place.span ? place.span.period : ""} onChange={period => setSpanHere({ period: period as Period })}
         items={PERIODS.map(each => [each, t(`period.${each}`)] as const)} />
       <span className="text-xs text-soft">{view && !query.isPlaceholderData && spanLabel(view.head.period.from, view.head.period.to)}</span>
     </div>
   </header>;
-  if (!view || query.isPlaceholderData) return <div className="pb-5" data-analysis-detail="check">{header}<ReadPart set={{ data: null, current: false, reads: [query] }}
+  if (!view || query.isPlaceholderData) return <div className="pb-5" data-analysis-detail="check">{label && header}<ReadPart set={{ data: null, current: false, reads: [query] }}
     skeleton={<RegionSkeleton shape="analysisList" />}>{() => null}</ReadPart></div>;
   if (!view.check) return <div className="pb-5" data-analysis-detail="check">{header}<p className="text-sm text-muted">{t("empty.period")}</p></div>;
   const { check, calls, followUp, head } = view, comparisons = pages.flatMap(page => page.comparisons.rows);
@@ -68,11 +69,11 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
     <Folded name="verdicts" title={t("issues.verdicts")}>
       <Figure label={metric("callsPerTurn")} value={rate(calls.perTurn.value)} />
       <Figure label={metric("callsPerTask")} value={rate(calls.perTask.value)} />
-      <Figure label={<span className="inline-flex items-center gap-1.5">{metric("followUp")}<InfoCard name={metric("followUp")}>
+      <Figure label={<Explained name={metric("followUp")}>
         <p>{t("overview.info.followUp")}</p>
         {(["measured", "tokensUnknown", "live", "overlappingRuns", "endedTimeUnknown"] as const).map(key =>
           <Figure key={key} label={metric(key)} value={count(followUp[key])} />)}
-      </InfoCard></span>} value={amounts({ tokens: followUp.tokens.value, ms: followUp.runMs.value }) || <Uncounted />} />
+      </Explained>} value={amounts({ tokens: followUp.tokens.value, ms: followUp.runMs.value }) || <Uncounted />} />
     </Folded>
     <Folded name="modelSequences" title={metric("modelSequences")}>{view.topModelSequences.map((row, at) => <Figure key={at}
       label={row.sequence.map(part => `${model(part.identity)} ${part.verdict.toUpperCase()}`).join(" → ")} value={count(row.items)} />)}</Folded>
@@ -122,11 +123,11 @@ function CheckProblems({ place, project, check, ng, filters, course }: {
       <FilterBar names={["size", "model"]} project={project} span={place.span} filters={filters} set={setFiltersHere} />
       {!whole && row && <Note className="-mt-3 mb-4 text-xs">{t("issues.noLists")}</Note>}
       {!row || !detail ? <><p className="mb-5 text-sm text-muted">{t(whole ? "empty.period" : "empty.filtered")}</p><div className="pb-6">{course}</div></> : <>
-        <div className="grid gap-x-8 gap-y-3 pb-6 @min-[40rem]/analysis:grid-cols-2">
+        <div className="grid gap-x-8 gap-y-3 pb-6 @min-pane-sm/analysis:grid-cols-2">
           <div className="flex flex-wrap content-start items-end gap-x-6 gap-y-3">
             <div>
-              <div className="flex items-center gap-1.5 text-base text-muted">{metric("firstNg")}<InfoCard name={metric("firstNg")}>
-                <Meanings of={[...(["firstNg", "repeated", "regressed"] as const).map(key => ({ key, name: metric(key) })), { key: "rework", name: t("issues.rework") }]} /></InfoCard></div>
+              <div className="text-base text-muted"><Explained name={metric("firstNg")}>
+                <Meanings of={[...(["firstNg", "repeated", "regressed"] as const).map(key => ({ key, name: metric(key) })), { key: "rework", name: t("issues.rework") }]} /></Explained></div>
               <Value kind="percent" value={row.judged ? row.firstNg / row.judged : null} big onOpen={whole ? () => ng("firstNg") : undefined} />
               <p className="text-xs text-soft">{partOf(row.firstNg, row.judged)}</p>
             </div>
@@ -136,7 +137,7 @@ function CheckProblems({ place, project, check, ng, filters, course }: {
         </div>
         <Section name="ngNotes">
           <Seg label={t("overview.row.ngNotes")} value={notes} onChange={setNotes} items={[["all", t("issues.allNotes")], ["first", t("issues.firstNotes")]]} />
-          <ul className="mt-1 grid grid-cols-1 gap-x-8 @min-[48rem]/analysis:grid-cols-2">{written.map(note => <li key={`${note.task} ${note.at}`} className="border-b border-line pt-3 pb-1 text-sm">
+          <ul className="mt-1 grid grid-cols-1 gap-x-8 @min-pane-sm/analysis:grid-cols-2">{written.map(note => <li key={`${note.task} ${note.at}`} className="border-b border-line pt-3 pb-1 text-sm">
             {note.note ? <CutText lines="line-clamp-3" className="font-medium text-ink">{note.note}</CutText> : <p className="text-muted">{t("issues.noNote")}</p>}
             <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-soft"><span>{instant(note.at, head.timeZone)}</span>{note.maker && <span>{t("issues.maker", { model: note.maker })}</span>}
               {note.reviewer && <span>{t("issues.reviewer", { model: note.reviewer })}</span>}</p>

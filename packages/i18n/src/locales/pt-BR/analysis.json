@@ -178,9 +178,12 @@
     "day": "Concluída",
     "empty": "Nenhuma tarefa",
     "outcome": "Resultado",
+    "periodCost": "Custo no período",
     "task": "Tarefa",
     "usedTitle": "{{name}}",
-    "usedNote": "Tarefas em que uma IA trabalhou neste período, inclusive as em andamento ou concluídas depois.",
+    "usedNote": "Tarefas em que uma IA trabalhou neste período, inclusive as em andamento ou concluídas depois, e o trabalho posterior à aceitação.",
+    "acceptedCostNote": "O custo de cada tarefa do pedido até a primeira aceitação. Não inclui o trabalho posterior.",
+    "openPeriodCost": "Ver o custo no período",
     "search": "Buscar por ID ou título",
     "versions_one": "{{count}} versão",
     "versions_other": "{{count}} versões",
@@ -655,6 +658,7 @@
   "trend": {
     "sendBackCost": "Acrescentado por devoluções (por tarefa)",
     "costNote": "A preços públicos",
+    "shownWeeks": "Barras: últimas {{count}} semanas",
     "tokensPerTask": "Tokens (média por tarefa)",
     "compareModels": "Comparar na aba Modelos",
     "last7": "Últimos 7 dias",
@@ -865,7 +869,7 @@
     }
   },
   "empty": {
-    "filtered": "Nada corresponde a estes filtros.",
+    "filtered": "Nada neste período corresponde a estes filtros.",
     "period": "Sem registros neste período.",
     "accepted": "Nenhuma tarefa foi aceita neste período.",
     "see": "{{period}}"

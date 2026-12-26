@@ -72,7 +72,7 @@ function Result({ kind, measure, comparison }: { kind: ChangeResult["kind"]; mea
     // A stricter check gets fewer OKs without the work being worse, so its direction is neither good nor bad.
     const tone = difference === "unclear" || kind === "check" ? "neutral-tint" : difference === "higher" ? "ok-tint" : "ng-tint";
     // Where the page is narrow the verdict ends the name's line and the numbers take the next, whatever the length of the name.
-    return <span className="flex flex-wrap items-center gap-x-2 tabular-nums @max-[36rem]/analysis:justify-between"><span>{name}</span><span className="@max-[36rem]/analysis:order-1 @max-[36rem]/analysis:basis-full">{of(before)} → {of(after)}</span><Tag tone={tone}>{t(`changes.difference.${difference}`)}</Tag></span>;
+    return <span className="flex flex-wrap items-center gap-x-2 tabular-nums @max-pane-sm/analysis:justify-between"><span>{name}</span><span className="@max-pane-sm/analysis:order-1 @max-pane-sm/analysis:basis-full">{of(before)} → {of(after)}</span><Tag tone={tone}>{t(`changes.difference.${difference}`)}</Tag></span>;
   }
   if (comparison.state === "too-few") {
     const counts = { before: comparison.before.counted, after: comparison.after.counted };

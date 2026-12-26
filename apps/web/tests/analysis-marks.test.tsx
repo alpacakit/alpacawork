@@ -3,7 +3,7 @@ import { SearchField } from "../src/features/chrome/SearchField";
 import { analysisHome } from "../src/features/analysis/place";
 import { AnalysisLayers } from "../src/features/analysis/AnalysisLayers";
 import { useState } from "react";
-import { PointerTip, tipOpens } from "../src/features/analysis/parts";
+import { PointerTip, TIP_NEAREST, tipOpens } from "../src/features/analysis/parts";
 import { BarChart, barPeak, ChartMarks, ChartGroup, LineLanes, lineDots, linePaths, Parts, Row, type SettingMarks } from "../src/features/analysis/rows";
 import { markedDays, marksFor } from "../src/features/analysis/setting-marks";
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
@@ -115,6 +115,21 @@ test("under a finger a mark that opens says its value first, and the way in its 
   expect(open).not.toHaveBeenCalled();
   fireEvent.click(view.getByText("この日のタスク"));
   expect(open).toHaveBeenCalledOnce();
+});
+
+test("under a finger a press where the reach of two marks meets is the nearer one's", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(hover: none)", media: query, addEventListener() {}, removeEventListener() {} }));
+  function Shown() {
+    const [root, setRoot] = useState<HTMLElement | null>(null);
+    return <div ref={setRoot}><div {...TIP_NEAREST}><button {...tipOpens("opus 92%", "open", () => {})} /><button {...tipOpens("sonnet 85%", "open", () => {})} /></div><PointerTip root={root} /></div>;
+  }
+  const view = render(<Shown />);
+  const [near, over] = view.container.querySelectorAll<HTMLElement>("[data-tip-way]");
+  near!.getBoundingClientRect = () => new DOMRect(100, 100, 10, 10);
+  over!.getBoundingClientRect = () => new DOMRect(112, 100, 10, 10);
+  fireEvent.click(over!, { detail: 1, clientX: 105, clientY: 105 });
+  expect(view.getByText("opus 92%", { selector: "[role=presentation]" })).toBeTruthy();
+  view.unmount();
 });
 
 test("one day far over the rest sets the bars' scale only where there are too few to compare it with", () => {

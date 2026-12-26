@@ -6,13 +6,15 @@ import { Seg } from "@/components/ui/tabs";
 import { openInboxCheck, openInboxDeliverable, openInboxTurns } from "@/features/inbox/state";
 import { CheckFolderTag } from "@/features/reader/turns/Checklist";
 import { FilterChip } from "./CompareFilters";
+import { Note } from "./CompareParts";
 import { useDrilldown, useUsageChoices } from "./data";
 import type { DrilldownView } from "./contract";
 import { ItemRow, PageTail, RowId, SubjectRow, TaskLink, detailDrill, openAnalysisItem } from "./DetailRows";
 import { format, instant, spanLabel } from "./format";
 import { choicePage, LaunchChips, type SeriesBy } from "./launch-choices";
-import { drillMeasure, drillWords, heading, listCount, showsDays } from "./lists";
-import { amounts, Figure } from "./OverviewParts";
+import { costColumn, drillMeasure, drillWords, heading, listCount, showsDays } from "./lists";
+import { openLayer } from "./open";
+import { amounts, Figure, LinkButton } from "./OverviewParts";
 import { ReadPart } from "./parts";
 import { FAILURE_CAUSES, type AnalysisPlace, type DrilldownSelection, type DrillPlace, type FailureCause } from "./place";
 import { EFFORT_NONE } from "./series";
@@ -97,12 +99,21 @@ export function DrillPane({ place, project }: { place: AnalysisPlace; project: s
 function DrillTasks({ selection, query, pages, arranged, days }: {
   selection: DrillPlace; query: ReturnType<typeof useDrilldown>; pages: DrilldownView[]; arranged: ReturnType<typeof useArranged>; days: { from: string; to: string } | null;
 }) {
+  const { t } = useTranslation("analysis");
   const { head, total } = pages[0]!, measure = drillMeasure(selection);
   const rows = pages.flatMap(page => page.tab === "tasks" ? page.rows.map(row => ({ ...row, id: row.task })) : []);
-  return <TaskList query={query} rows={rows} total={total} zone={head.timeZone} arranged={arranged}
+  // What each accepted task cost stops at its first acceptance, so it may be less than what the task cost in the days shown.
+  const costs = selection.facet === "cost";
+  return <>
+    {costs && <div>
+      <Note className="text-xs">{t("list.acceptedCostNote")}</Note>
+      <LinkButton onClick={() => openLayer({ list: { set: "used", value: "cost", group: null, member: null, ...selection.days && { days: selection.days } } })}>{t("list.openPeriodCost")}</LinkButton>
+    </div>}
+    <TaskList query={query} rows={rows} total={total} zone={head.timeZone} arranged={arranged} cost={costs ? null : costColumn(selection.source === "launches")}
     days={showsDays({ set: analysisDrillSources[selection.source].set === "used" ? "used" : "accepted" }, days)}
     amount={measure ? { label: measure.column, sorted: true, cell: measure.write } : undefined}
-    note={measure && !measure.amount ? row => amounts({ tokens: row.tokens, ms: row.runMs }) : undefined} />;
+    note={measure && !measure.amount ? row => amounts({ tokens: row.tokens, ms: row.runMs }) : undefined} />
+  </>;
 }
 
 function DrillRows({ page }: { page: DrilldownView }) {

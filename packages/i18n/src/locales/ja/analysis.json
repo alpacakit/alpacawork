@@ -158,9 +158,12 @@
     "day": "終了日",
     "empty": "タスクはありません",
     "outcome": "結果",
+    "periodCost": "期間内の金額",
     "task": "タスク",
     "usedTitle": "{{name}}のタスク",
-    "usedNote": "この期間に AI が動いたタスクです。作業中のタスクや、期間の後に終わったタスクも含みます。",
+    "usedNote": "この期間に AI が動いたタスクです。作業中のタスク、期間の後に終わったタスク、受け入れた後の作業も含みます。",
+    "acceptedCostNote": "依頼から最初の受け入れまでの金額です。受け入れた後の作業は含みません。",
+    "openPeriodCost": "期間内の金額で見る",
     "search": "ID か題で検索",
     "versions_other": "{{count}}版"
   },
@@ -327,7 +330,7 @@
       "withdrawn": "取り下げ",
       "withoutChoiceOrCorrection": "質問も修正もなし",
       "withoutCorrection": "修正なし",
-      "withoutQuestionsOneSubmission": "承認の確認もなく、1回で受け入れ",
+      "withoutQuestionsOneSubmission": "質問も承認の確認もなく、1回で受け入れ",
       "withoutVersions": "版の記録なし",
       "zero": "0回",
       "rollingAiMs": "1件の AI の作業時間（7日平均）",
@@ -613,6 +616,7 @@
   "trend": {
     "sendBackCost": "差し戻しによる追加（1件平均）",
     "costNote": "公開単価で換算",
+    "shownWeeks": "棒は直近{{count}}週",
     "tokensPerTask": "トークン（1件平均）",
     "compareModels": "「モデル」タブで比べる",
     "last7": "直近7日",
@@ -801,7 +805,7 @@
     }
   },
   "empty": {
-    "filtered": "この条件に合う記録はありません。",
+    "filtered": "この期間に、この条件に合う記録はありません。",
     "period": "この期間の記録はありません。",
     "accepted": "この期間に受け入れたタスクはありません。",
     "see": "{{period}}を見る"

@@ -772,6 +772,7 @@ test("UsageHistoryDetails loads additional model and effort choices on demand wi
         },
       });
     }
+    if (url.pathname.endsWith("/analysis/usage") && view === "cost") return Response.json(usageCostPayload("7d"));
     if (url.pathname.endsWith("/analysis/usage") && view === "choices") {
       if (by === "model") {
         return Response.json(cursor
@@ -814,7 +815,7 @@ test("a list of tasks is put in order and searched by the server, its rows stand
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), location.origin);
     asks.push(url);
-    const arranged = url.searchParams.has("sort") || url.searchParams.has("text");
+    const arranged = url.searchParams.has("order") || url.searchParams.has("text");
     if (arranged) await new Promise<void>(resolve => { answer = resolve; });
     const rows = url.searchParams.has("text") ? [row("T9")] : arranged ? [row("T8")] : [row("T7")];
     return Response.json({ head: headOf("7d"), source: "checkNg", tab: "tasks", rows, matches: 20, total: url.searchParams.has("text") ? 1 : 20, cursor: null });
@@ -824,15 +825,49 @@ test("a list of tasks is put in order and searched by the server, its rows stand
   const view = render(<Surface client={client} store={store} data={data}><AnalysisLayerPane place={place} project={null} /></Surface>);
   await view.findByText("Title of T7");
   fireEvent.click(view.getByRole("button", { name: i18n.t("analysis:compare.costOne") }));
-  await waitFor(() => expect(asks.at(-1)!.searchParams.get("sort")).toBe("cost"));
+  await waitFor(() => expect(asks.at(-1)!.searchParams.get("order")).toBe("cost"));
   expect(view.getByText("Title of T7").closest("[data-answer]")!.getAttribute("data-answer")).toBe("other");
   await act(async () => answer!());
   await view.findByText("Title of T8");
   fireEvent.change(view.getByRole("searchbox"), { target: { value: "T9" } });
-  await waitFor(() => expect([asks.at(-1)!.searchParams.get("text"), asks.at(-1)!.searchParams.get("sort")]).toEqual(["T9", "cost"]));
+  await waitFor(() => expect([asks.at(-1)!.searchParams.get("text"), asks.at(-1)!.searchParams.get("order")]).toEqual(["T9", "cost"]));
   expect(view.getByText("Title of T8")).toBeTruthy();
   await act(async () => answer!());
   await view.findByText("Title of T9");
   // What found one task is still there to be changed.
   expect((view.getByRole("searchbox") as HTMLInputElement).value).toBe("T9");
+});
+
+test("a list opened from a model says the model by its name", async () => {
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), location.origin);
+    if (url.pathname.endsWith("/analysis/list")) return Response.json(unitListPayload("7d"));
+    return Response.json({ head: headOf("7d"), breakdown: { by: "agent", total: 1, cursor: null, rows: [{ key: "k1", label: "claude",
+      finished: 1, accepted: 1, passed: 1, share: 1, leadMedianMs: null, submitsPerAccepted: null }] } });
+  }));
+  const data = screenData(), client = makeClient(), store = createWorkspaceStore(data);
+  const place = { ...analysisHome(), list: { set: "finished", value: null, group: "agent", member: "k1" } as const };
+  const view = render(<Surface client={client} store={store} data={data}><AnalysisLayerPane place={place} project={null} /></Surface>);
+  await waitFor(() => expect(view.container.textContent).toMatch(/claude・/));
+  expect(view.container.textContent).not.toContain("[object");
+});
+
+test("days whose answer is kept from an earlier visit are shown and read again when they are chosen", async () => {
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  const stub = stubAnalysisFetch();
+  const data = screenData(), earlier = setup(data), later = setup(data);
+  const first = render(earlier.surface(data, { span: { period: "28d" } }));
+  await waitFor(() => expect(output(first, "core")).toBe("ready"));
+  for (const { queryKey, state } of earlier.client.getQueryCache().findAll({ queryKey: ["analysis-view"] }))
+    if (state.data !== undefined) later.client.setQueryData(queryKey, state.data);
+  first.unmount();
+  stub.accepted = 2;
+  const failed: unknown[] = [];
+  later.client.getQueryCache().subscribe(event => { if (event.type === "updated" && event.action.type === "error") failed.push(event.action.error); });
+  const view = render(later.surface(data, { span: { period: "7d" } }));
+  await waitFor(() => expect(output(view, "core")).toBe("ready"));
+  view.rerender(later.surface(data, { span: { period: "28d" } }));
+  await waitFor(() => expect([output(view, "core-period"), output(view, "core-accepted")]).toEqual(["2026-11-21", "2"]));
+  expect(failed).toEqual([]);
 });

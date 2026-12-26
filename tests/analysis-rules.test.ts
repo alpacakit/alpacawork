@@ -735,6 +735,12 @@ test('first acceptance separates merge follow-ups, explicit send-backs and quest
     assert.deepEqual(tokenList.rows.map(row => row.tokens), [90, 20]);
     assert.equal(tokenList.matches, 2);
   }
+  const costs = new Map([[once, 3], [twice, 7]]);
+  const costList = await acceptedTaskDrilldown(head, analysisListInput.parse({
+    from: day, to: day, view: 'drilldown', set: 'accepted', source: 'acceptance', facet: 'cost',
+  }), [once, twice], () => { throw new Error('Cost lists must not compute waits'); },
+  { unitOf: id => [once, twice].find(({ node }) => node.id === id), costOf: ({ unit }) => costs.get(unit!) ?? null }, new Slices());
+  assert.deepEqual(costList.tab === 'tasks' && costList.rows.map(row => row.cost), [7, 3], 'the most costly first');
   assert.deepEqual([questions.closed, questions.normal, questions.replaced.questions, questions.withdrawn], [5, 1, 1, 1]);
   assert.deepEqual(questions.corrected, { questions: 2, tasks: 2, direct: 1, relayed: 1, unknownSource: 0, accept: 2, choose: 0 });
   assert.deepEqual(questions.response, { count: 3, medianMs: 4, within30Minutes: 3, within30MinutesMedianMs: 4 });
@@ -773,8 +779,8 @@ test('a list of tasks comes most first by what is asked for, equals by the last 
   const task = (id: string, value: number | null, ended: string | null, cost: number | null) => ({ id, title: id, value, cost,
     unit: { outcome: { finishedAt: ended && `${ended}T00:00:00Z` } } as ListedTask['unit'] });
   const rows = [task('T2', 1, '2026-03-01', null), task('T10', 1, '2026-03-02', 5), task('T3', null, null, 9), task('T4', 1, '2026-03-01', 7)];
-  const costOf = (unit: ListedTask['unit']) => rows.find(row => row.unit === unit)!.cost;
-  const order = async (sort?: 'value' | 'day' | 'cost') => (await orderTasks(rows, sort, costOf, new Slices())).map(({ id }) => id);
+  const costOf = ({ unit }: Pick<ListedTask, 'unit'>) => rows.find(row => row.unit === unit)!.cost;
+  const order = async (by?: 'value' | 'day' | 'cost') => (await orderTasks(rows, by, costOf, new Slices())).map(({ id }) => id);
   assert.deepEqual(await order(), ['T10', 'T2', 'T4', 'T3']);
   assert.deepEqual(await order('day'), ['T10', 'T2', 'T4', 'T3']);
   assert.deepEqual(await order('cost'), ['T3', 'T4', 'T10', 'T2']);
