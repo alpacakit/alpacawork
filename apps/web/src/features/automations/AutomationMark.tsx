@@ -5,7 +5,7 @@ import { Tag } from "@/components/ui/tag";
 import { CapCentred } from "@/components/ui/text-mark";
 import { Tip } from "@/components/ui/tip";
 import { useProjectMarks } from "@/data/project-marks";
-import { nameMark } from "@/domain/automations";
+import { nameMarks, type NameMark } from "@/domain/automations";
 import { cn } from "@/lib/utils";
 import { formatLogTime } from "@/domain/time";
 import type { automationAttention } from "./attention";
@@ -36,19 +36,19 @@ type Attention = ReturnType<typeof automationAttention>;
 type Marked = Pick<Automation, "enabled" | "everEnabled" | "awaitingEnable" | "disabledReason">;
 
 /**
- * The tag beside a name, unless what stands around it already says the same: the status next to it, or, on a `listed`
- * row, the switch and the group heading that say it is off.
+ * The tags beside a name, less what stands around them already says: the status next to it, or, on a `listed` row, the
+ * switch and the group heading that say it is off.
  */
-export function shownMark(automation: Marked, attention: Attention, listed = false) {
-  const mark = nameMark(automation);
-  const said = mark === "off" ? listed || !!attention : mark === "awaiting" && attention?.display.label === "mark.awaiting";
-  return said ? null : mark;
+export function shownMarks(automation: Marked, attention: Attention, listed = false): NameMark[] {
+  const said: Record<NameMark, boolean> = { draft: false, off: listed || !!attention, awaiting: attention?.display.label === "mark.awaiting" };
+  return nameMarks(automation).filter(mark => !said[mark]);
 }
 
-export function AutomationMark({ automation, attention = null, listed }: { automation: Marked; attention?: Attention; listed?: boolean }) {
+/** `awaitingSaid`: a band below already says a new version waits. */
+export function AutomationMark({ automation, attention = null, listed, awaitingSaid }: { automation: Marked; attention?: Attention; listed?: boolean; awaitingSaid?: boolean }) {
   const { t } = useTranslation("automations");
-  const mark = shownMark(automation, attention, listed);
-  return mark && <Tag data-automation-mark={mark}>{t(`mark.${mark}`)}</Tag>;
+  return shownMarks(automation, attention, listed).filter(mark => !(awaitingSaid && mark === "awaiting")).map(mark =>
+    <Tag key={mark} data-automation-mark={mark} className={mark === "awaiting" ? "text-turn" : undefined}>{t(`mark.${mark}`)}</Tag>);
 }
 
 export function BuiltinMark() {

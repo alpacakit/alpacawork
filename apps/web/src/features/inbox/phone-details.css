@@ -183,7 +183,7 @@
   }
 
   /* A row of the sheet is a finger's: as tall as a header row. */
-  [data-inbox] [data-phone-details] [data-widget-right] [data-inbox-scan-row] {
+  [data-inbox] [data-phone-details] :is([data-widget-right], [data-app-content]) [data-inbox-scan-row] {
     min-height: var(--header-h);
     padding-block: calc((var(--header-h) - var(--text-base) * var(--text-base--line-height)) / 2);
   }

@@ -17,7 +17,7 @@ import type { Task, TaskDetail } from "@/data/types";
 import { startOrderOf, waitersOf } from "@/domain/start-order";
 import { WORK_FOLDER, baseName, folderOf, isMedia, type FileShelves, type TaskFile } from "@/domain/task-files";
 import { childProgress, childrenOf, type TaskIndex } from "@/domain/tasks";
-import { formatGlanceTime, formatLogTime } from "@/domain/time";
+import { formatNoticeTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
 import { ChangesCardGear, ChangesCardBody } from "@/features/change-history/ChangesCard";
 import { useChangeGroupEdit, useChangeGroups } from "@/features/change-history/data";
@@ -53,6 +53,7 @@ import { FILTER_TAB } from "@/components/ui/tabs";
 import { deskModel, useVisibleTaskTab } from "./desk-tabs";
 import { emptyTabs, maxLastUsed } from "./desk-layout";
 import { OnlyThisTask } from "./OnlyThisTask";
+import { FIRST_LINE_MARK, ScanRow } from "./ScanRow";
 import { RightDock } from "./RightDock";
 import { useRightPeek } from "./right-peek";
 import { OverviewStrip } from "./OverviewStrip";
@@ -1164,22 +1165,17 @@ function lineTarget(taskId: string, item: Item): { open: () => void; tab?: (ref:
 
 /** A record of a card's summary: pressed, it opens. A check is a sentence, which takes two lines; anything else is a name on one. */
 function SummaryLine({ taskId, item, quiet, fresh }: Line & { taskId: string; fresh: boolean }) {
-  const { mark, name, end } = useRecordLine(item, quiet, formatGlanceTime);
+  const { mark, name, end } = useRecordLine(item, quiet);
   const { open, tab } = lineTarget(taskId, item);
   const active = useOverviewTab(taskId, (ref) => !!tab?.(ref));
   const source = useInboxStore((state) => state.sourceCheckByTask[taskId]);
   const sourceShown = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === source?.deliverableId);
   const sentence = item.kind === "check";
-  const dropped = item.kind === "deliverable" && !!item.item.dropped_at;
   return (
     <li>
-      <button type="button" data-inbox-scan-row data-summary-line={item.key} data-active={active || undefined} aria-current={active ? "true" : undefined}
-        data-origin={sentence && sourceShown && source?.itemId === item.key || undefined}
-        onClick={open} className={cn("flex min-w-0 cursor-pointer gap-2 text-left", sentence ? "items-start" : "items-center")}>
-        <span className={sentence ? FIRST_LINE_MARK : "lead"}>{mark}</span>
-        <span data-widget-row-title dir="auto" className={cn("min-w-0 flex-1", sentence ? "line-clamp-2 wrap-anywhere" : "truncate", readInk(fresh || active), dropped && "line-through")}>{fresh && <UnreadWord />}{name}</span>
-        {end}
-      </button>
+      <ScanRow data-summary-line={item.key} data-origin={sentence && sourceShown && source?.itemId === item.key || undefined}
+        mark={mark} title={name} end={end} lit={fresh} fresh={fresh} active={active} wraps={sentence}
+        struck={item.kind === "deliverable" && !!item.item.dropped_at} onOpen={open} />
     </li>
   );
 }
@@ -1292,9 +1288,6 @@ function ArtifactsScanList({
   );
 }
 
-/** The mark of a row of two or more lines: in the lead column, centred on the first line. */
-const FIRST_LINE_MARK = "lead h-[calc(var(--text-base)*var(--text-base--line-height))]";
-
 function ScanFileRow({
   task,
   file,
@@ -1310,43 +1303,20 @@ function ScanFileRow({
 }) {
   const { i18n } = useTranslation("ui");
   const active = useOverviewTab(task.id, (ref) => ref.kind === "file" && ref.path === file.name);
-  const media = isMedia(file.name);
-  return (
-    <button
-      type="button"
-      data-inbox-scan-row
-      data-active={active || undefined}
-      aria-current={active ? "true" : undefined}
-      onClick={onClick}
-      className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
-    >
-      {media ? (
-        <span className="block size-4 flex-none overflow-hidden rounded-mark border border-line bg-well">
-          <Thumb task={task} file={file} className="size-full" />
-        </span>
-      ) : (
-        <Icon name={iconForFile(file.name)} className="text-muted" />
-      )}
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-center gap-1">
-          <span data-widget-row-title className={cn("min-w-0 truncate", readInk(fresh || active))}>
-            {fresh && <UnreadWord />}
-            {title}
-          </span>
-        </span>
-      </span>
-      <span className="flex flex-none flex-col items-end gap-0.5">
-        <span data-widget-meta className="tabular-nums">{formatLogTime(file.at, i18n.language)}</span>
-      </span>
-    </button>
-  );
+  const mark = isMedia(file.name) ? (
+    <span className="block size-4 flex-none overflow-hidden rounded-mark border border-line bg-well">
+      <Thumb task={task} file={file} className="size-full" />
+    </span>
+  ) : <Icon name={iconForFile(file.name)} className="text-muted" />;
+  return <ScanRow mark={mark} title={title} lit={fresh} fresh={fresh} active={active} onOpen={onClick}
+    end={<span data-widget-meta className="flex-none tabular-nums">{formatNoticeTime(file.at, i18n.language)}</span>} />;
 }
 
-type CardTab = { tab: Kind; /** The tab of one of its things, which has the card's gear too. */ detail?: Kind; group?: number; open: (taskId: string) => void };
+type CardTab = { tab: Kind; group?: number; open: (taskId: string) => void };
 
 /** Where a card's heading leads: the tab that has all of it, and the tab that then stands open. A card without one is all there is. */
 const OPENS: Partial<Record<InboxSectionKey, CardTab>> = {
-  checklist: { tab: "turns", detail: "checklist", open: openInboxTurns },
+  checklist: { tab: "turns", open: openInboxTurns },
   artifacts: { tab: "files", open: openInboxFiles },
   changes: { tab: "app-changes", open: (taskId) => openInboxChanges(taskId) },
   automations: { tab: "app-automations", open: (taskId) => addInboxTab(taskId, "app-automations") },
@@ -1372,7 +1342,7 @@ type SectionProps = {
   fresh?: boolean;
   unlisted?: boolean;
   action?: ReactNode;
-  /** The gear to the settings of what it shows. While a tab with that gear stands beside, the card's own gives way. */
+  /** The gear to the settings of what it shows. */
   gear?: ReactNode;
   /** What a press on the body opens where nothing it shows opens something of its own. On a computer, the card's tab unless given. */
   onPress?: () => void;
@@ -1392,7 +1362,6 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
   const folded = !children || kept;
   const opens = opensOf(card.key);
   const active = useOverviewTab(taskId, (ref) => ref.kind === opens?.tab && (ref.kind !== "app-group" || ref.group === opens.group));
-  const detailShown = useOverviewTab(taskId, (ref) => ref.kind === opens?.detail);
   const openTab = opens && (() => opens.open(taskId));
   const counted = brief && folded ? undefined : count;
   const tabMark = children && openTab;
@@ -1447,7 +1416,7 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
             {action}
             {(gear || tabMark) && (
               <span className="flex [&_button]:size-6 pointer-coarse:[&_button]:size-8">
-                {!active && !detailShown && gear}
+                {gear}
                 {tabMark && (
                   <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} data-active={active || undefined} className="data-active:bg-tint"
                     aria-label={`${label} ${openLabel}`} onClick={openTab} {...inboxTip(openLabel)}>
@@ -1607,12 +1576,12 @@ function GistBody({ gist, unread }: { gist: Gist; unread?: readonly string[] }) 
 }
 
 /** What a line says of a record: its mark, its name, and what ends the line. */
-function useRecordLine(item: Item, quiet: boolean, timeText: (iso: string, locale: string) => string) {
+function useRecordLine(item: Item, quiet: boolean) {
   const { t, i18n } = useTranslation("ui");
   // A record that asks for attention carries the failed verdict's mark; a task says it by its own look.
   const marked = (calm: ReactNode) => (quiet ? calm : <VerdictSquare kind="ng" size="sm" />);
   const icon = (name: IconName, tone = "text-muted") => <Icon name={name} className={tone} />;
-  const time = (at: string) => <span data-widget-meta className="flex-none tabular-nums">{timeText(at, i18n.language)}</span>;
+  const time = (at: string) => <span data-widget-meta className="flex-none tabular-nums">{formatNoticeTime(at, i18n.language)}</span>;
   let mark: ReactNode;
   let name: ReactNode;
   let end: ReactNode = null;
@@ -1651,7 +1620,7 @@ function useRecordLine(item: Item, quiet: boolean, timeText: (iso: string, local
 
 /** One record a folded card names: its mark under the heading's icon, its name on one line, and what ends the line. */
 function GistLine({ item, quiet, fresh }: Line & { fresh?: boolean }) {
-  const { mark, name, end } = useRecordLine(item, quiet, formatLogTime);
+  const { mark, name, end } = useRecordLine(item, quiet);
   return (
     <div data-widget-gist-line data-quiet={quiet || undefined} className="flex min-w-0 items-center gap-2">
       <span className="lead">{mark}</span>
@@ -1757,7 +1726,7 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
                 data-widget-meta
                 className="flex-none tabular-nums"
               >
-                {formatLogTime(at, i18n.language)}
+                {formatNoticeTime(at, i18n.language)}
               </time>
             )}
           </span>

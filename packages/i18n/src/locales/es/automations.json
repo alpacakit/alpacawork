@@ -824,7 +824,8 @@
     "empty": "Ninguna automatización se relaciona con esta tarea ni con sus subtareas",
     "back": "Todas las automatizaciones",
     "latestRuns": "Últimas ejecuciones",
-    "noRuns": "Sin ejecuciones en esta tarea"
+    "noRuns": "Sin ejecuciones en esta tarea",
+    "moreFailed": "{{n}} más, {{failed}} con fallos"
   },
   "openScreen": "Abrir la pantalla de automatizaciones"
 }

@@ -4,6 +4,7 @@ import { i18n, startI18n } from "@alpacawork/i18n";
 import { automation, listOf, run, seedAllRuns, seedAutomations, version } from "./automation-fixture";
 import { dto, screenData, TestWorkspace, tree } from "./fixtures";
 import { queryClient } from "../src/data/query-client";
+import { groupRuns } from "../src/features/automations/BesideRows";
 import { TaskAutomationsTab } from "../src/features/automations/TaskAutomationsTab";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
@@ -20,7 +21,8 @@ test("the tab lists every automation in view and their runs, or this task's alon
   const made = (id: string, event: Parameters<typeof on>[0], extra: Parameters<typeof automation>[0] = {}) =>
     automation({ id, name: id, project, latest: on(event), live: on(event), ...extra });
   seedAutomations(data, listOf([
-    made("A1", "schedule"), made("A2", "schedule"), made("A3", "task", { project: null, enabled: false }), made("A4", "task"),
+    made("A1", "schedule"), made("A2", "schedule"), made("A3", "task", { project: null, enabled: false, disabledReason: "consecutive_failures", awaitingEnable: true,
+      attention: [{ kind: "disabled", at: "2026-12-12T01:00:00.000Z", run: null, reasonKind: null, reasonText: null }] }), made("A4", "task"),
   ]));
   const at = (minute: number) => `2026-12-13T01:${String(minute).padStart(2, "0")}:00.000Z`;
   const own = [run(9, { automationId: "A1", at: at(9) }), run(2, { automationId: "A4", at: at(2), state: "failed" })];
@@ -34,16 +36,26 @@ test("the tab lists every automation in view and their runs, or this task's alon
   const filters = () => listed("data-filter");
   const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
-  // The one that ran last comes first.
-  expect(listed("data-automation-row")).toEqual(["A2", "A1", "A4", "A3"]);
+  // The one failures turned off comes first, then the one that ran last.
+  expect(listed("data-automation-row")).toEqual(["A3", "A2", "A1", "A4"]);
+  // A version waiting to be turned on may mend it, so its tag stands beside the failure.
+  const failed = document.querySelector('[data-automation-row="A3"]')!;
+  expect(failed.textContent).toContain("Off after failures");
+  expect([...failed.querySelectorAll("[data-automation-mark]")].map(mark => mark.getAttribute("data-automation-mark"))).toEqual(["awaiting"]);
   expect(filters()).toEqual(["state", "trigger"]);
   press("This task");
   // A2 runs by the clock and never ran here.
-  expect(listed("data-automation-row")).toEqual(["A1", "A4", "A3"]);
+  expect(listed("data-automation-row")).toEqual(["A3", "A1", "A4"]);
 
   press("Run history");
   expect(filters()).toEqual(["result", "period"]);
   expect(listed("data-automation-run")).toEqual(["A1:9", "A4:2"]);
   press("This task");
   expect(listed("data-automation-run")).toEqual(["A2:1", "A1:9", "A4:2"]);
+});
+
+test("runs of one automation that end the same one after another stand as one", () => {
+  const failed = (number: number, automationId = "A1") => run(number, { automationId, state: "failed", reasonText: "503" });
+  const groups = groupRuns([failed(5), failed(4), failed(3, "A2"), failed(2), run(1, { automationId: "A1" })], each => each.reasonText ?? "");
+  expect(groups.map(({ run: { automationId, number }, times }) => [automationId, number, times])).toEqual([["A1", 5, 2], ["A2", 3, 1], ["A1", 2, 1], ["A1", 1, 1]]);
 });

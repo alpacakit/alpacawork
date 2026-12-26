@@ -586,13 +586,13 @@
     "emptyTitle": "タスクを選択すると履歴が表示されます",
     "onlyThisTask": {
       "label": "このタスク",
-      "hint": "このタスクと配下の分だけを表示"
+      "automations": "このタスクの動きで始まる自動化と、このタスクや配下で実行された自動化だけを表示",
+      "changes": "このタスクと配下で行われた変更だけを表示"
     },
     "strip": {
       "failed": "失敗 {{n}}",
       "turn": "あなたの確認待ち {{n}}",
       "waitsFor": "完了待ち {{n}}",
-      "failedRuns": "失敗した実行 {{n}}",
       "running": "実行中 {{n}}",
       "unread": "未読 {{n}}",
       "unreadBefore": "前の日に未読あり",

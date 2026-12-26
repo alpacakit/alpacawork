@@ -21,8 +21,9 @@ import { useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
 import { useChangeHistorySummary, type ChangeHistoryScope } from "@/features/change-history/data";
 import { useViewStore } from "@/state/view-store";
+import { isFailing } from "./attention";
 import { listRowFromAutomation, toAutomation, toPreview, toRunDetail, toRunSummary } from "./adapt";
-import { needsBefore, type Automation, type AutomationList, type Run } from "./shape";
+import { needsBefore, type Automation, type AutomationList, type ListedAutomation, type Run } from "./shape";
 import {
   madeTasksKey,
   useAutomation,
@@ -158,7 +159,8 @@ const RUNS_ON_CARD = 3;
 
 /**
  * The automations beside a task and the last things they did: those of the project in view; or, with `only`, those that
- * what happens on the task's project starts or that ran on it or a task below it. The one that ran last comes first.
+ * what happens on the task's project starts or that ran on it or a task below it. Those that failed come first, then the
+ * one that ran last; with `only`, those that are off stand after those that are on.
  * The server says the order they last ran in, as a page of their runs can end before one that ran long ago.
  */
 export function useAutomationsBeside(task: string, only: boolean) {
@@ -170,7 +172,8 @@ export function useAutomationsBeside(task: string, only: boolean) {
     if (!runs.data || !list.data || !inView) return undefined;
     const order = new Map(runs.data.ranLast?.map((id, index) => [id, index]));
     const shown = only ? list.data.automations.filter(item => order.has(item.id) || startsOnTasksOf(item, taskProject)) : [...inView];
-    return shown.sort((a, b) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size) || Number(b.enabled) - Number(a.enabled));
+    const last = (item: ListedAutomation) => order.get(item.id) ?? order.size, on = (a: ListedAutomation, b: ListedAutomation) => Number(b.enabled) - Number(a.enabled);
+    return shown.sort((a, b) => Number(isFailing(b)) - Number(isFailing(a)) || (only ? on(a, b) : 0) || last(a) - last(b) || on(a, b));
   }, [list.data, inView, runs.data, only, taskProject]);
   return { automations, latestRuns: runs.data?.runs, error: reads.find(read => read.error)?.error ?? null,
     retry: () => Promise.all(reads.filter(read => read.error).map(read => read.refetch())) };

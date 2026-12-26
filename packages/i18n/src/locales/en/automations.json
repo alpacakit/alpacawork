@@ -786,7 +786,8 @@
     "empty": "No automations are related to this task or the tasks below it",
     "back": "All automations",
     "latestRuns": "Latest runs",
-    "noRuns": "No runs on this task"
+    "noRuns": "No runs on this task",
+    "moreFailed": "{{n}} more, {{failed}} failed"
   },
   "openScreen": "Open the automations screen"
 }

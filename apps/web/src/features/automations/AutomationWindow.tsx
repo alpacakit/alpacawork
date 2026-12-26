@@ -18,7 +18,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg, TAB, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
 import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { inlineNodes, nodeWords } from "@/domain/markdown";
-import { groupOf, nameMark } from "@/domain/automations";
+import { groupOf } from "@/domain/automations";
 import { cn } from "@/lib/utils";
 import { syncScrolled, watchScrollEdge } from "@/lib/scroll-edge";
 import type { Task } from "@/data/types";
@@ -210,7 +210,7 @@ function AutomationMetaTags({ automation, beforeOn, banded, onRead, onTry }: {
   return <div data-automation-meta className="mb-2 flex items-start gap-2">
     <div className="flex min-h-control-xs min-w-0 flex-1 flex-wrap items-center gap-2">
       {beforeOn
-        ? !(banded && nameMark(automation) === "awaiting") && <AutomationMark automation={automation} />
+        ? <AutomationMark automation={automation} awaitingSaid={banded} />
         : <>
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
             <AutomationToggle automation={automation} variant="detail" onNeedSetup={onRead} />

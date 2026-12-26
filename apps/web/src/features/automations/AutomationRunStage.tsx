@@ -19,6 +19,7 @@ import { COLUMN } from "@/features/reader/reading-column";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
+import { automationAttention, isFailing } from "./attention";
 import { AutomationMark } from "./AutomationMark";
 import { useMadeTaskLook, useRunDetail, useRunStop, useShownAutomation, useTaskAutomationRuns } from "./data";
 import { presentRunDetail, type RunPresentation } from "./run-presentation";
@@ -94,6 +95,7 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
   const full = detail.data;
   const presentation = full ? presentRunDetail(full, reasonText(t, full)) : null;
   const headerRun = full ?? resolvedRun;
+  const offByFailures = !automation.enabled && isFailing(automation) ? automationAttention(automation) : null;
   const version = automation.live ?? automation.latest;
   const scope = automation.project === null
     ? t("scope.global")
@@ -159,9 +161,9 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
             </Tag>
           )}
           <Tag className="max-w-48 truncate">{scope}</Tag>
-          {automation.enabled && !automation.awaitingEnable
-            ? <Tag>{t("group.on")}</Tag>
-            : <AutomationMark automation={automation} />}
+          {automation.enabled && <Tag>{t("group.on")}</Tag>}
+          {offByFailures && <span className="text-xs font-semibold text-error">{t(offByFailures.display.label)}</span>}
+          <AutomationMark automation={automation} attention={offByFailures} />
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="min-w-0 flex-1 basis-52">

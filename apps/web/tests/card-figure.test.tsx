@@ -13,9 +13,9 @@ test("the strip says what needs the reader, and only without any how far a card 
   expect(childFigure(progress, 0, 2)).toMatchObject({ value: "2", tone: "turn" });
   expect(childFigure(progress, 0, 0)).toMatchObject({ value: "1/5" });
 
-  expect(runFigure([{ state: "running" }, { state: "failed" }, { state: "done" }])).toMatchObject({ value: "1", tone: "ng" });
-  expect(runFigure([{ state: "running" }, { state: "done" }])).toMatchObject({ value: "1", tone: "working" });
-  expect(runFigure([{ state: "done" }])).toBeUndefined();
+  expect(runFigure([{ state: "running" }], 1)).toMatchObject({ value: "1", tone: "ng" });
+  expect(runFigure([{ state: "running" }, { state: "failed" }], 0)).toMatchObject({ value: "1", tone: "working" });
+  expect(runFigure([{ state: "done" }], 0)).toBeUndefined();
   expect(waitFigure(0)).toBeUndefined();
   expect(unreadFigure(0, true)).toBeUndefined();
   expect(unreadFigure(3, true)?.value).toBe("3+");

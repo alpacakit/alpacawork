@@ -824,7 +824,8 @@
     "empty": "Nenhuma automação está relacionada a esta tarefa nem às tarefas abaixo",
     "back": "Todas as automações",
     "latestRuns": "Últimas execuções",
-    "noRuns": "Nenhuma execução nesta tarefa"
+    "noRuns": "Nenhuma execução nesta tarefa",
+    "moreFailed": "mais {{n}}, {{failed}} com falha"
   },
   "openScreen": "Abrir a tela de automações"
 }

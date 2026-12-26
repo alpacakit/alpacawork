@@ -586,13 +586,13 @@
     "emptyTitle": "选择任务以查看历史记录",
     "onlyThisTask": {
       "label": "此任务",
-      "hint": "仅显示此任务及子任务"
+      "automations": "仅显示由此任务触发，或在此任务及子任务中运行过的自动化",
+      "changes": "仅显示此任务及子任务中的更改"
     },
     "strip": {
       "failed": "失败 {{n}}",
       "turn": "待你验收 {{n}}",
       "waitsFor": "等待完成 {{n}}",
-      "failedRuns": "失败的运行 {{n}}",
       "running": "运行中 {{n}}",
       "unread": "未读 {{n}}",
       "unreadBefore": "前几天有未读",

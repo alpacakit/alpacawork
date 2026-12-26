@@ -748,7 +748,8 @@
     "empty": "没有与此任务及子任务相关的自动化",
     "back": "自动化列表",
     "latestRuns": "最近运行",
-    "noRuns": "此任务没有运行记录"
+    "noRuns": "此任务没有运行记录",
+    "moreFailed": "另外 {{n}} 项，其中 {{failed}} 项失败"
   },
   "openScreen": "打开自动化页面"
 }

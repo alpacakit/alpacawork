@@ -620,13 +620,13 @@
     "emptyTitle": "Selecione uma tarefa para ver o histórico",
     "onlyThisTask": {
       "label": "Esta tarefa",
-      "hint": "Mostrar só esta tarefa e as tarefas abaixo"
+      "automations": "Mostrar só as automações que esta tarefa pode iniciar ou que foram executadas nela ou nas tarefas abaixo",
+      "changes": "Mostrar só as mudanças feitas nesta tarefa e nas tarefas abaixo"
     },
     "strip": {
       "failed": "Com falha: {{n}}",
       "turn": "Aguardando você: {{n}}",
       "waitsFor": "Aguardando concluir: {{n}}",
-      "failedRuns": "Execuções com falha: {{n}}",
       "running": "Em execução: {{n}}",
       "unread": "Não lidas: {{n}}",
       "unreadBefore": "Não lidas de dias anteriores",
