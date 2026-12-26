@@ -75,8 +75,8 @@ export function mediaKey(event: KeyboardEvent, media: HTMLMediaElement,
   return true;
 }
 
-/** Opened by the pointer, the card leaves the focus where it was, so the keys it names work while it is read. */
-const keepFocus = (event: Event) => { if (document.documentElement.dataset.input !== "keyboard") event.preventDefault(); };
+/** The card leaves the focus where it is, however it opened: a body's keys work only inside the video's frame. */
+const keepFocus = (event: Event) => event.preventDefault();
 
 /** An info mark whose card lists the keys `mediaKey` takes here. Not on a touch screen, which has no keys to press. */
 function VideoKeys({ viewer, paged, duration, grow, className }: { viewer: boolean; paged: boolean; duration: number | undefined; grow: string; className?: string }) {

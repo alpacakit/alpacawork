@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi, onTestFinished } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import { TaskVideo, pauseTaskMedia } from "../src/features/reader/TaskMedia";
@@ -256,7 +256,13 @@ test("the info mark lists the keys as they work here: the arrows move in a body'
     return [...card.querySelectorAll("dt")].map(name => `${name.textContent}: ${[...name.nextElementSibling!.children].map(key => key.textContent).join(" ")}`);
   };
   render(<TaskVideo src="keys-body.webm" />); metadata();
+  // After a key, too, the card leaves the focus in the video, where its keys work.
+  const frame = document.querySelector<HTMLElement>("[data-video-frame]")!;
+  frame.focus();
+  document.documentElement.dataset.input = "keyboard";
+  onTestFinished(() => { delete document.documentElement.dataset.input; });
   expect(await listed()).toContain("Back / forward 5 s: ← →");
+  expect(document.activeElement).toBe(frame);
   cleanup();
   render(<TaskVideo viewer paged src="keys-viewer.webm" />); metadata(element(), 10);
   expect(await listed()).toEqual(expect.arrayContaining(["Back / forward 1 s: Shift ← →", "Previous / next item: ← →"]));
