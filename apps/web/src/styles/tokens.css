@@ -165,7 +165,7 @@
   --you-ground: oklch(96.8% 0.014 255);
   --you-hover: oklch(94.8% 0.02 255);
   --you-line: oklch(88% 0.022 255);
-  /* Waiting ground shared by non-history attention bands and active automation run pills. */
+  /* The ground of an active automation run's pill. */
   --question-wait: oklch(94.4% 0.05 68);
   /* Every ground in History is one slate (the hue of --you-ground), so a colour stands only for a state. What tells the
      rows apart is how far they stand out: a turn waiting on you, then work going on, then your own rows, then a past

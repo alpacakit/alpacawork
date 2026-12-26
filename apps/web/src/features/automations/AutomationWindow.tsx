@@ -314,13 +314,14 @@ function Section({ title, children, ...data }: { title: ReactNode; children: Rea
   </section>;
 }
 
-/** What a band asks for, by its ground: the person's turn, a failure to look at, or a note that nothing went wrong. */
-const BAND_TONE = { turn: "", error: "border border-error/50 bg-error-wash", quiet: "border border-line bg-well" };
+/** What a band asks for, by its ground: the person's turn, on the frame of a question that waits for them in a task;
+ * a failure to look at; or a note that nothing went wrong. */
+const BAND_TONE = { turn: "border border-history-turn-wait-line bg-history-turn-wait", error: "border border-error/50 bg-error-wash", quiet: "border border-line bg-well" };
 
 function BandFrame({ title, action, tone = "turn", children, ...data }: {
   title: ReactNode; action?: ReactNode; tone?: keyof typeof BAND_TONE; children: ReactNode; [data: `data-${string}`]: unknown;
 }) {
-  return <ReaderCardFrame {...data} waiting={tone === "turn"} className={cn("mb-3 px-3 py-2", BAND_TONE[tone])}>
+  return <ReaderCardFrame {...data} className={cn("mb-3 px-3 py-2", BAND_TONE[tone])}>
     <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
       <h3 className="m-0 text-sm font-semibold text-ink">{title}</h3>
       {action}
