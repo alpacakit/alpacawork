@@ -1,5 +1,5 @@
-import { afterEach, expect, test } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { I18nextProvider } from "react-i18next";
 import type { Task } from "../src/data/types";
@@ -9,7 +9,7 @@ import { FIRST_GUIDE, GUIDES } from "../src/features/guide/guides";
 import { LearnList, useGuideRows, useNextSteps } from "../src/features/guide/learn";
 import { awaiting, coordinatorFacts, doneSince, foundDraft, pushOff } from "../src/features/guide/use-guide";
 import { bringInAt, frontPart, placeBalloon, roomUnder, seenPart } from "../src/features/guide/Guide";
-import { seenBoxOf } from "../src/features/guide/balloon-frame";
+import { seenBoxOf, useBalloonPlacement } from "../src/features/guide/balloon-frame";
 import { PhoneSwipePicture } from "../src/features/guide/PhoneSwipePicture";
 import { TestWorkspace } from "./fixtures";
 
@@ -320,6 +320,23 @@ test("a part reaching under the input at a detail's foot is pointed at where it 
   expect(seenPart(question, { top: 282, bottom: 682 })).toEqual({ left: 37, top: 362, width: 341, height: 320 });
   // Seen whole, it is pointed at whole.
   expect(seenPart({ ...question, height: 200 }, { top: 282, bottom: 682 })).toEqual({ ...question, height: 200 });
+});
+
+test("a part on a surface still sliding in is brought into view once it has arrived, not while it moves", async () => {
+  document.body.innerHTML = '<div id="sheet"><div style="overflow-y: auto"><div data-row></div></div></div>';
+  const sheet = document.getElementById("sheet")!, row = document.querySelector<HTMLElement>("[data-row]")!;
+  let arrive!: () => void, sliding = true;
+  const finished = new Promise<void>(resolve => { arrive = () => { sliding = false; resolve(); }; });
+  sheet.getAnimations = () => sliding ? [{ playState: "running", finished, effect: { getComputedTiming: () => ({ endTime: 300 }) } } as unknown as Animation] : [];
+  row.parentElement!.getBoundingClientRect = () => ({ top: 0, bottom: 500, height: 500 }) as DOMRect;
+  row.getBoundingClientRect = () => ({ top: 600, bottom: 640, height: 40, left: 0, width: 300 }) as DOMRect;
+  const scroll = row.scrollIntoView = vi.fn();
+  renderHook(() => useBalloonPlacement({ balloonRef: { current: null }, active: true, stepId: "look", selector: "[data-row]" }));
+  expect(scroll).not.toHaveBeenCalled();
+  await act(async () => { arrive(); await finished; });
+  expect(scroll).toHaveBeenCalledOnce();
+  cleanup();
+  document.body.innerHTML = "";
 });
 
 test("a part taller than what its pane shows above the input is brought in from its head, though the whole pane could hold it", () => {

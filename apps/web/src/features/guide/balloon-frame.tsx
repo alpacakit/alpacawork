@@ -416,13 +416,13 @@ export function useBalloonPlacement({
       // While a popup or a dialog lies over the page no balloon stands over it, whatever its step points at.
       const covered = windowOver(document);
       let target = covered ? null : shownPart(selector);
-      const moves = target ? movesOf(target) : [];
+      const away = settled || covered ? null : outOfPane(selector);
+      // A part still being carried (a sheet sliding in) is neither pointed at nor scrolled to until it has arrived.
+      const carried = away ?? target;
+      const moves = carried ? movesOf(carried) : [];
       if (moves.length) { void Promise.allSettled(moves.map(each => each.finished)).then(update); return; }
-      if (!settled && !covered) {
-        const away = outOfPane(selector);
-        if (away) { bringIn(away); target = shownPart(selector); }
-        settled = !!away || !!target;
-      }
+      if (away) { bringIn(away); target = shownPart(selector); }
+      settled ||= !!away || !!target;
       const own = balloonRef.current?.getBoundingClientRect();
       // Each part stood clear of is the one holding the part pointed at, else those of its kind seen beside it.
       const clearBoxes = target ? (latest.current.clear ?? []).flatMap(item => {
