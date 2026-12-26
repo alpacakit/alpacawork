@@ -24,8 +24,8 @@ import {
   useBalloonPlacement,
   type Placed,
 } from "./balloon-frame";
-import { closeGuide, going, guideStages, moveGuide, putAway, type GoingStage } from "./guide-state";
-import { PARTS, replayable, stepsLeft, type GuideEntry, type GuideFacts, type GuideId } from "./guide-definition";
+import { closeGuide, going, guideStage, putAway, resumeGuide, type GoingStage } from "./guide-state";
+import { PARTS, partSelector, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { RolesPicture } from "./RolesPicture";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
 import { StoryPicture } from "./StoryPicture";
@@ -33,16 +33,17 @@ import { useGuide } from "./use-guide";
 
 export { bringInAt, frontPart, placeBalloon, roomUnder, seenPart };
 
-function GuideExitDialog({ guide, dismiss, returnFocus }: { guide: GuideId; dismiss: () => void; returnFocus: () => void }) {
+function GuideExitDialog({ guide, dismiss, returnFocus }: { guide: GuideDefinition; dismiss: () => void; returnFocus: () => void }) {
   const { t } = useTranslation("tree");
   const continueButton = useRef<HTMLButtonElement>(null);
-  const canRestart = replayable(guide);
+  // One the lists offer can be started again from there.
+  const canRestart = !!guide.offer;
   const endTutorial = () => {
-    const before = going(guideStages[guide].get());
+    const before = going(guideStage(guide).get());
     dismiss();
     if (!before) return;
     closeGuide(guide);
-    tutorialOver(t, guide, { label: t("guide.reopen"), run: () => { moveGuide(guide, { stage: "done" }, before); notify.hide("guide-closed"); } });
+    tutorialOver(t, guide, { label: t("guide.reopen"), run: () => { resumeGuide(guide, before); notify.hide("guide-closed"); } });
   };
   return <Dialog open onOpenChange={open => { if (!open) dismiss(); }}>
     <DialogContent {...(canRestart ? {} : { "aria-describedby": undefined })}
@@ -51,7 +52,7 @@ function GuideExitDialog({ guide, dismiss, returnFocus }: { guide: GuideId; dism
         continueButton.current?.focus();
       }}
       onCloseAutoFocus={event => {
-        if (!going(guideStages[guide].get())) return;
+        if (!going(guideStage(guide).get())) return;
         event.preventDefault();
         returnFocus();
       }}>
@@ -74,17 +75,18 @@ function GuideExitDialog({ guide, dismiss, returnFocus }: { guide: GuideId; dism
  * scrolled or redrawn, and is not drawn while that part is not seen or another dialog is over the page. Read out as a
  * status; focus returns to it when its exit confirmation is dismissed.
  */
-export function GoingBalloon({ guide, stage }: { guide: GuideId; stage: GoingStage }) {
+export function GoingBalloon({ guide, stage }: { guide: GuideDefinition; stage: GoingStage }) {
   const reads = useMemo(() => new Set(stepsLeft(guide, stage.seen).flatMap(entry => entry.reads ?? [])), [guide, stage]);
   const [shownStep, setShownStep] = useState<string | null>(null);
   const [restoreTick, setRestoreTick] = useState(0);
-  const { entry, again, acknowledge, facts } = useGuide(guide, stage, reads, shownStep);
+  const [confirmExit, setConfirmExit] = useState(false);
+  // The exit dialog puts the page aside, so what is on the screen is held as it was meanwhile.
+  const { entry, again, acknowledge, facts } = useGuide(guide, stage, reads, shownStep, confirmExit);
   const dialog = useDialogStore((state) => state.dialog);
-  const named = entry?.part ? PARTS[entry.part].replace("{made}", facts.made ?? "").replace("{check}", facts.check?.id ?? "") : null;
+  const named = entry?.part ? partSelector(entry.part, facts.made) : null;
   // While settings (or another face) lie over the page, only what they hold is pointed at.
   const part = named && dialog && dialog.kind !== "input" ? `[data-settings-column] :is(${named})` : named;
   const balloon = useRef<HTMLDivElement>(null);
-  const [confirmExit, setConfirmExit] = useState(false);
   const returnToGuide = useRef(false);
   const covered = useRef(false);
   // Keep the balloon in place behind its own dialog, which makes the target temporarily unavailable to hit testing.
@@ -127,7 +129,7 @@ export function GoingBalloon({ guide, stage }: { guide: GuideId; stage: GoingSta
   </>, document.body);
 }
 
-function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }: { guide: GuideId; entry: GuideEntry; facts: GuideFacts; again: boolean; acknowledge: boolean; placed: Placed | null; onExit: () => void }) {
+function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }: { guide: GuideDefinition; entry: GuideStep; facts: GuideFacts; again: boolean; acknowledge: boolean; placed: Placed | null; onExit: () => void }) {
   const { t } = useTranslation("tree");
   const say = again && entry.again ? entry.again(t as TFunction) : entry.say(t as TFunction, facts);
   const next = ((typeof entry.next === "function" ? entry.next(facts) : !!entry.next) || acknowledge) && !again;

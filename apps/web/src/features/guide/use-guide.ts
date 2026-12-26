@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useIsMutating, useQueries } from "@tanstack/react-query";
 import { z } from "zod";
 import { useShallow } from "zustand/react/shallow";
@@ -10,26 +10,23 @@ import { PUSH_CHANGE, pushSupported } from "@/data/push";
 import { recordFailure } from "@/lib/notify";
 import { useDialogStore } from "@/state/dialog-store";
 import { useDeviceValue } from "@/lib/device-storage";
-import { useNarrow, useCurrentReader, useViewStore } from "@/state/view-store";
+import { useNarrow, useCurrentReader } from "@/state/view-store";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { currentInputDraftValues, useInputDraftKey, useInputDraftSelector } from "@/features/coordinator/editor/draft";
 import { hasContent, inlines } from "@/features/coordinator/editor/document";
 import { outgoing } from "@/features/coordinator/editor/outbox";
 import { graceReady } from "@/data/send-grace";
 import { useDraftStore } from "@/features/forms/draft-store";
-import { useAutomationList } from "@/features/automations/home-data";
-import { useQuery } from "@tanstack/react-query";
-import { commandRoute } from "@alpacawork/contract/command-path";
-import { modelRuleId, modelRulesReadResultSchema, taskChecklistViewSchema } from "@alpacawork/contract";
-import { usePolicies } from "@/data/policies";
-import { viewerTarget } from "@/domain/viewer-target";
 import { useSitting } from "@/features/reader/next-question";
 import { readerOutcome } from "@/features/reader/submission";
 import { useSubmittedTurns } from "@/features/reader/submitted-turns";
 import type { Task } from "@/data/types";
-import { going, guideStages, moveGuide, type GoingStage } from "./guide-state";
-import { advanceGuide, hasClose, isTour, stillReads, finishedHere, guideScreen, startsGuide, turnKind, type GuideFacts,
-  type GuideId, type GuideRead, type GuideScreen, type GuideTour } from "./guide-definition";
+import { laidOut } from "./balloon-frame";
+import { going, guideStage, moveGuide, type GoingStage } from "./guide-state";
+import { advanceGuide, hasClose, stillReads, finishedHere, guideScreen, partSelector, startsGuide, turnKind, type GuideDefinition,
+  type GuideFacts, type GuideRead, type GuideScreen } from "./guide-definition";
+import { GUIDES } from "./guides";
+import { RECORDS, type RecordKind } from "./records";
 
 const NO_TURNS: readonly CoordinatorTurn[] = [];
 const NO_TASKS: readonly string[] = [];
@@ -74,7 +71,7 @@ export const pushOff = (supported: boolean, read: SubscriptionRead) =>
  * anew (undefined), and only the read begun last is used: one made moot while the Service Worker is awaited
  * reads no subscription.
  */
-function usePushOff(guide: GuideId, enabled: boolean): boolean | undefined {
+function usePushOff(guide: GuideDefinition, enabled: boolean): boolean | undefined {
   const dialog = useDialogStore((state) => state.dialog !== null);
   const changing = useIsMutating({ mutationKey: PUSH_CHANGE }) > 0;
   const [read, setRead] = useState<SubscriptionRead>("reading");
@@ -92,7 +89,7 @@ function usePushOff(guide: GuideId, enabled: boolean): boolean | undefined {
     // A read begun after this one, or the step put away (here, or in another tab as stored now: stillReads), makes this
     // one moot: then nothing more is read for it.
     let latest = true;
-    navigator.serviceWorker.ready.then((registration) => latest && stillReads(guide, guideStages[guide].get(), "push") ? registration.pushManager.getSubscription().then((subscription) => {
+    navigator.serviceWorker.ready.then((registration) => latest && stillReads(guide, guideStage(guide).get(), "push") ? registration.pushManager.getSubscription().then((subscription) => {
       if (latest) setRead({ permission: Notification.permission, subscribed: subscription !== null });
     }) : undefined).catch((error: unknown) => { recordFailure(error, "push subscription read"); if (latest) setRead("failed"); });
     return () => { latest = false; };
@@ -100,7 +97,7 @@ function usePushOff(guide: GuideId, enabled: boolean): boolean | undefined {
   return enabled && pushSupported() && read === "reading" ? undefined : enabled && pushOff(pushSupported(), read);
 }
 
-/** Longer than the slowest read of what a tour makes (TOUR_READ_MS), so a reply that changed something is not taken for one that did not. */
+/** Longer than the slowest read of what a request makes (records.ts), so a reply that changed something is not taken for one that did not. */
 const SETTLE_MS = 3000;
 /** `value`, once it has held for `ms`; false until then, and as soon as it no longer holds. */
 function useHeldFor(value: boolean, ms: number): boolean {
@@ -185,131 +182,65 @@ function useFinishedHere(ids: readonly string[], byId: ReadonlyMap<string, Task>
 }
 
 /**
- * Whose guide this screen shows (guideScreen): a computer's on a wide screen, a phone's on a narrow one touched (useNarrow,
- * the app's one rule for a phone's layout), none on a narrow one with a pointer. A computer's guide begun elsewhere keeps
- * its stage as it is, so it goes on once the screen is opened on a computer; on a phone the welcome says so (Welcome).
+ * This screen's kind (guideScreen), by the app's one rule for a phone's layout (useNarrow). A guide of the other kind of
+ * screen keeps its stage as it is, so it goes on once the screen is opened on that kind; a computer's, on a phone, the
+ * welcome says so (Welcome).
  */
 export const useGuideScreen = (): GuideScreen | null => guideScreen(useNarrow(), useCoarsePointer());
 
+export const useGuideStage = (guide: GuideDefinition) => useDeviceValue(guideStage(guide));
 /** This browser's guide while it goes on; null when it never started or is over (then nothing else is read for it). */
-export const useGoingGuide = (guide: GuideId): GoingStage | null => going(useDeviceValue(guideStages[guide]));
+export const useGoingGuide = (guide: GuideDefinition): GoingStage | null => going(useGuideStage(guide));
 
 /**
- * Starts each screen's guide by its own rule (startsGuide): read from the stored stages, the screen and the workspace's
+ * Starts the guides that start by themselves (startsGuide): read from the stored stages, the screen and the workspace's
  * counts alone, so a browser whose guide is over, or never starts, opens no draft and reads no conversation for it.
  * Mounted once, beside the balloon, so a stage is written by one owner only.
  */
 export function useGuideStart() {
-  const computer = useDeviceValue(guideStages.computer), phone = useDeviceValue(guideStages.phone);
+  // GUIDES is fixed, so these are the same hooks every render.
+  const stored = GUIDES.map(useGuideStage);
+  const begun = GUIDES.some((guide, at) => guide.kind === "course" && stored[at] !== null);
   const opening = { screen: useGuideScreen(), welcome: useListPlace() === "welcome", tasks: useWorkspaceInfo((info) => info.counts.tasks.root ?? 0) };
-  const starts = { computer: startsGuide("computer", computer, opening), phone: startsGuide("phone", phone, opening) };
-  useEffect(() => { for (const screen of ["computer", "phone"] as const) if (starts[screen]) moveGuide(screen, null, { stage: "started", at: Date.now(), seen: [] }); },
-    [starts.computer, starts.phone]);
+  const starting = GUIDES.filter((guide, at) => startsGuide(guide, stored[at]!, opening, begun));
+  useEffect(() => { for (const guide of starting) moveGuide(guide, null, { stage: "started", at: Date.now(), seen: [] }); },
+    [starting.map(guide => guide.id).join()]);
 }
-
-/** How far the person has got with what a tour's request made. */
-type TourLook = Partial<Pick<GuideFacts, "opened" | "enabled" | "checkOpen" | "check" | "checksListed">>;
-/** What a tour's request is about, as the screen holds it now. */
-type TourSource = {
-  /**
-   * The things it can make or change (undefined until read): a `key` that is new once the request has done that, and the
-   * `id` it is pointed at by.
-   */
-  items: readonly { key: string; id: string }[] | undefined;
-  /** Called every time, with the one that was made (null until then). */
-  useLook: (made: string | null) => TourLook;
-};
-/** What a source is read by: when the tour began, the Tasks, and the one seen in the detail. */
-type TourAt = { since: number; tasks: ReadonlyMap<string, Task>; selected: string | null };
-const useSettingsTab = () => useDialogStore(state => state.dialog?.kind === "settings" ? state.dialog.tab : undefined);
-/** How often what nothing tells the screen about (the model settings, a Task's checks) is read again. */
-const TOUR_READ_MS = 2000;
-
-/** The check to reuse among a Task's checks (undefined until read, null when there is none). */
-function useRegisteredCheck(task: string | null, project: string | undefined): GuideFacts["check"] {
-  const root = useWorkspaceInfo(info => info.root);
-  const read = useQuery({
-    queryKey: ["guide-task-checks", root, task], enabled: !!root && !!task, staleTime: 0, refetchInterval: TOUR_READ_MS,
-    queryFn: ({ signal }) => api.request(`task/checklist?task=${encodeURIComponent(task!)}`, taskChecklistViewSchema, signal),
-  }).data;
-  if (!read || !project) return undefined;
-  const source = read.groups.flatMap(group => group.items).map(item => item.source).find(each => each?.kind === "catalog");
-  return source?.kind === "catalog" ? { id: source.check, project } : null;
-}
-
-const TOUR_SOURCES: Record<GuideTour, (at: TourAt) => TourSource> = {
-  // A project's own policy, as saved at a new revision.
-  policy: () => {
-    const policies = usePolicies(null).query.data?.policies;
-    return {
-      items: policies?.flatMap(each => each.project && each.text?.trim() ? [{ key: `${each.project}@${each.revision}`, id: each.project }] : []),
-      useLook: () => ({ opened: useSettingsTab() === "policy" }),
-    };
-  },
-  // A model order, at a new version.
-  model: () => {
-    const root = useWorkspaceInfo(info => info.root);
-    const rules = useQuery({
-      queryKey: ["guide-model-rules", root], enabled: !!root, staleTime: 0, refetchInterval: TOUR_READ_MS,
-      queryFn: ({ signal }) => api.request(commandRoute("model/rules/list"), modelRulesReadResultSchema, signal),
-    }).data?.rows;
-    return {
-      items: rules?.flatMap(row => row.key.kind === "order" ? [{ key: `${modelRuleId(row.key)}@${row.activeVersion}`, id: modelRuleId(row.key) }] : []),
-      useLook: () => ({ opened: useSettingsTab() === "models" }),
-    };
-  },
-  // A Task made since the tour began, once its result has come; and the check it registered for next time.
-  checks: ({ since, tasks, selected }) => ({
-    items: [...tasks.values()].filter(each => !!each.createdAt && Date.parse(each.createdAt) >= since
-      && (each.state === "waiting" || each.state === "done")).map(({ id }) => ({ key: id, id })),
-    useLook: made => {
-      const view = useViewStore(state => state.view);
-      const target = view ? viewerTarget(view) : null;
-      return {
-        opened: selected === made, checkOpen: target?.kind === "checklist" && !!target.item && target.task === made,
-        check: useRegisteredCheck(made, made ? tasks.get(made)?.projectId : undefined), checksListed: useSettingsTab() === "checks",
-      };
-    },
-  }),
-  automation: () => {
-    const automations = useAutomationList().data?.automations;
-    return {
-      items: automations?.filter(each => !each.builtin).map(({ id }) => ({ key: id, id })),
-      useLook: made => {
-        const open = useViewStore(state => state.automation?.id);
-        return { opened: open === made, enabled: !!automations?.find(each => each.id === made)?.enabled };
-      },
-    };
-  },
-  // A reply of the coordinator to what was sent since the tour began: its proposal.
-  analysis: ({ since }) => {
-    const turns = useConversation(state => state.conversation?.turns);
-    return {
-      items: turns?.filter(each => each.status === "succeeded" && Date.parse(each.at) >= since).map(({ id }) => ({ key: id, id })),
-      useLook: () => ({ opened: useConversation(state => state.expanded) }),
-    };
-  },
-};
-const useNoSource = (): TourSource => ({ items: undefined, useLook: () => ({}) });
 
 /**
- * What a tour's request made and how far the person got with it: the first thing that was not there before (`known`,
- * noted as the tour begins). A screen's own guide reads none of it. The balloon is mounted per guide, so the source, and
- * the hooks it calls, stay the same one for its whole life.
+ * What the guide's request made or changed, by kind: the first thing of it that was not there before (`known`, noted as
+ * the guide begins). The balloon is mounted per guide, so the readers, and the hooks they are, stay the same ones for its
+ * whole life.
  */
-function useTourFacts(guide: GuideId, stage: GoingStage, tasks: ReadonlyMap<string, Task>, selected: string | null) {
+function useMade(makes: readonly RecordKind[], stage: GoingStage, tasks: ReadonlyMap<string, Task>) {
   const at = stage.stage === "started" ? stage.at : null;
   const known = stage.stage === "started" ? stage.known : undefined;
-  const useSource = isTour(guide) ? TOUR_SOURCES[guide] : useNoSource;
-  const { items, useLook } = useSource({ since: at ?? 0, tasks, selected });
-  const made = known ? items?.find(each => !known.includes(each.key))?.id ?? null : null;
-  const look = useLook(made);
+  const read = makes.map(kind => [kind, RECORDS[kind]({ since: at ?? Infinity, tasks })] as const);
+  const all = makes.length > 0 && read.every(([, records]) => records !== undefined);
+  const made: GuideFacts["made"] = {};
+  for (const [kind, records] of read) made[kind] = known && records ? records.find(each => !known.includes(`${kind}:${each.key}`)) ?? null : undefined;
   return {
-    /** What to note as already there, once, as the tour begins. */
-    noting: isTour(guide) && at !== null && !known ? items?.map(each => each.key) : undefined,
-    read: items !== undefined,
-    facts: { made, opened: false, enabled: false, checkOpen: false, check: undefined, checksListed: false, ...made === null ? {} : look },
+    /** What to note as already there, once, as the guide begins. */
+    noting: all && at !== null && !known ? read.flatMap(([kind, records]) => records!.map(each => `${kind}:${each.key}`)) : undefined,
+    read: all, made,
   };
+}
+
+/** How often the parts that steps wait for are looked for: they come and go with the data and the layout. */
+const PRESENT_POLL_MS = 250;
+const everyPoll = (notify: () => void) => {
+  const timer = setInterval(notify, PRESENT_POLL_MS);
+  return () => clearInterval(timer);
+};
+/** Which of the guide's parts are on the screen (GuideFacts.on), as last seen; held as it was while `held`. */
+function usePresent(guide: GuideDefinition, made: GuideFacts["made"], held: boolean): GuideFacts["on"] {
+  const parts = [...new Set(guide.steps.flatMap(step => [step.part, step.until].filter(part => part !== undefined)))];
+  const last = useRef("");
+  const present = useSyncExternalStore(everyPoll, () => held ? last.current : last.current = parts.filter(part => {
+    const selector = partSelector(part, made);
+    return !!selector && [...document.querySelectorAll(selector)].some(laidOut);
+  }).join(" "));
+  return part => present.split(" ").includes(part);
 }
 
 /**
@@ -319,7 +250,7 @@ function useTourFacts(guide: GuideId, stage: GoingStage, tasks: ReadonlyMap<stri
  * is the person's turn or being worked on. Only
  * mounted while the guide goes on: it opens the input's draft.
  */
-export function useGuide(guide: GuideId, stage: GoingStage, reads: ReadonlySet<GuideRead>, presented: string | null) {
+export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: ReadonlySet<GuideRead>, presented: string | null, held: boolean) {
   const index = useEveryTaskIndex();
   const { rows, counts: home } = useHomeList();
   const tasks = useWorkspaceInfo((info) => info.counts.tasks.root ?? 0);
@@ -383,17 +314,18 @@ export function useGuide(guide: GuideId, stage: GoingStage, reads: ReadonlySet<G
   const coordinator = coordinatorFacts({ since: stage.stage === "started" ? stage.at : null, turns, sending });
   const pressed = closes ? [...new Set([...stage.finished ?? [], ...fresh])] : NO_TASKS;
   const doneHere = useFinishedHere(pressed, index.byId);
-  const tour = useTourFacts(guide, stage, index.byId, selected);
+  const { noting, read, made } = useMade(guide.makes ?? [], stage, index.byId);
+  const on = usePresent(guide, made, held);
   // Work the reply handed on (a Task made since the guide began, not yet at its result) is still to change something.
   const handedOn = stage.stage === "started" && [...index.byId.values()].some(task =>
     (task.state === "todo" || task.state === "doing") && !!task.createdAt && Date.parse(task.createdAt) >= stage.at);
-  const settled = useHeldFor(isTour(guide) && tour.read && !coordinator.busy && !handedOn, SETTLE_MS);
-  const facts: GuideFacts = { ...tour.facts, settled, guide, stage, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, soon, labelled, drafting, reading: selected !== null, open,
+  const settled = useHeldFor(read && !coordinator.busy && !handedOn, SETTLE_MS);
+  const facts: GuideFacts = { made, on, settled, stage, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, soon, labelled, drafting, reading: selected !== null, open,
     pushOff: pushOffHere, apps };
   const ready = useConversation(state => state.conversation !== null);
-  const progress = ready ? advanceGuide(facts, presented) : null;
+  const progress = ready ? advanceGuide(guide, facts, presented) : null;
   const advanced = progress?.next ?? stage;
-  const next = tour.noting && advanced.stage === "started" ? { ...advanced, known: tour.noting } : advanced;
+  const next = noting && advanced.stage === "started" ? { ...advanced, known: noting } : advanced;
   const adding = fresh.filter(id => !stage.finished?.includes(id));
   const saved = next.stage !== "done" && adding.length ? { ...next, finished: [...stage.finished ?? [], ...adding] } : next;
   const from = JSON.stringify(stage), to = JSON.stringify(saved);

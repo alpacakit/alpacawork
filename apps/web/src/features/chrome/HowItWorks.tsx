@@ -6,9 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Popup } from "@/components/ui/popup";
 import { RolesPicture } from "@/features/guide/RolesPicture";
-import { restartGuide } from "@/features/guide/guide-state";
-import { LearnList, useDone, useFeatureRows, type LearnRow } from "@/features/guide/learn";
-import { useGuideScreen } from "@/features/guide/use-guide";
+import { LearnList, useGuideRows, type LearnRow } from "@/features/guide/learn";
 import { deviceValue } from "@/lib/device-storage";
 import { openSettings } from "@/state/dialog-store";
 
@@ -23,9 +21,6 @@ export const howItWorksShown = deviceValue<boolean>("alpacawork.howItWorks", {
 
 export const useHowItWorksShown = () => useSyncExternalStore(howItWorksShown.subscribe, howItWorksShown.get);
 
-/** About how long the first request takes, from sending it to its result. */
-const REQUEST_MINUTES = 5;
-
 /**
  * The card: one row for each thing to learn, with its walkthrough or its screen. The roles' row turns the card to who
  * does what (RolesPicture). It stands by what opened it (`anchorRef`: the menu's trigger).
@@ -35,14 +30,10 @@ export function HowItWorksPopup({ anchorRef, align = "end", onClose }: {
 }) {
   const { t } = useTranslation(["chrome", "reader", "panels"]);
   const [roles, setRoles] = useState(false);
-  const computer = useGuideScreen() === "computer";
-  const requestDone = useDone("computer");
-  const features = useFeatureRows(onClose);
+  const guides = useGuideRows(onClose);
   const open = t("howItWorks.open");
   const rows: LearnRow[] = [
-    ...computer ? [{ key: "request", title: t("howItWorks.request"), lead: t("howItWorks.requestLead"), minutes: REQUEST_MINUTES, done: requestDone,
-      action: { label: t("howItWorks.try"), run: () => { onClose(); restartGuide(); } } }] : [],
-    ...features,
+    ...guides,
     { key: "snippets", title: t("howItWorks.snippets"), lead: t("howItWorks.snippetsLead", { mark: SNIPPET_MARK }),
       action: { label: open, run: () => { onClose(); openSettings("snippets"); } } },
     { key: "roles", title: t("howItWorks.roles"), lead: t("howItWorks.rolesLead"),

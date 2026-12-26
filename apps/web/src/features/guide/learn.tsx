@@ -2,11 +2,12 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
-import { useConversationSources } from "@/features/checks/conversation-sources";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
-import { TOURS, TOUR_OFFERS, askOnHome, conversationRequest, firstGuideRead, type GuideId, type GuideTour } from "./guide-definition";
-import { guideStages, startTour } from "./guide-state";
+import { askOnHome, type GuideDefinition, type GuideOffer } from "./guide-definition";
+import { startGuide } from "./guide-state";
+import { GUIDES } from "./guides";
+import { useGuideScreen, useGuideStage } from "./use-guide";
 
 type LearnAction = { label: string; run: () => void };
 /**
@@ -16,36 +17,28 @@ type LearnAction = { label: string; run: () => void };
  */
 export type LearnRow = { key: string; title: string; lead: string; minutes?: number; done?: boolean; action: LearnAction; also?: LearnAction };
 
-/** A walkthrough read to its end on this browser. */
-export const useDone = (guide: GuideId) => {
-  const stage = useDeviceValue(guideStages[guide]);
+/** A guide read to its end on this browser. */
+const useDone = (guide: GuideDefinition) => {
+  const stage = useGuideStage(guide);
   return stage?.stage === "done" && !!stage.read;
 };
 
+type Offered = GuideDefinition & { offer: GuideOffer };
 /**
- * One row for each feature that can be tried, in the order they are offered: How to use and the next steps show the same
- * ones. `before` runs ahead of a row's action (to close what the rows stand in).
+ * One row for each guide offered on this screen, in the order of `guides`: How to use and the next steps show the same
+ * ones. `before` runs ahead of a row's action (to close what the rows stand in). `guides` is the same list every render.
  */
-export function useFeatureRows(before: () => void = () => {}): LearnRow[] {
-  const { t } = useTranslation(["chrome", "panels", "tree"]);
-  const conversations = useConversationSources();
-  // Each written out, so the extractor reads the keys.
-  const words: Record<GuideTour, readonly [title: string, lead: string]> = {
-    policy: [t("howItWorks.policy"), t("howItWorks.policyLead")],
-    checks: [t("howItWorks.checks"), t("howItWorks.checksLead")],
-    model: [t("howItWorks.model"), t("howItWorks.modelLead")],
-    automation: [t("howItWorks.automation"), t("howItWorks.automationLead")],
-    analysis: [t("howItWorks.analysis"), t("howItWorks.analysisLead")],
-  };
-  // TOURS is fixed, so these are the same hooks every render.
-  return TOURS.map(tour => {
-    const [title, lead] = words[tour];
-    const action = { label: t("howItWorks.try"), run: () => { before(); startTour(tour); } };
-    // Checks can also be found in the person's past conversations, where this PC has any.
-    const also = tour === "checks" && conversations ? { label: t("panels:settings.checks.fromConversations"),
-      run: () => { before(); askOnHome(conversationRequest(t as TFunction)); } } : undefined;
-    return { key: tour, title, lead, minutes: TOUR_OFFERS[tour].minutes, done: useDone(tour), action, also };
-  });
+export function useGuideRows(before: () => void = () => {}, guides = GUIDES): (LearnRow & { starts: boolean })[] {
+  const t = useTranslation(["chrome", "panels", "tree"]).t as TFunction;
+  const screen = useGuideScreen();
+  return guides.filter((guide): guide is Offered => !!guide.offer).map(guide => {
+    const { trouble, gain, minutes, also } = guide.offer;
+    // The list is fixed, so these are the same hooks every render.
+    const done = useDone(guide), shown = also?.useShown();
+    return { key: guide.id, title: trouble(t), lead: gain(t), minutes, done, starts: !!guide.starts, on: guide.on,
+      action: { label: t("chrome:howItWorks.try"), run: () => { before(); startGuide(guide.id, guides); } },
+      also: also && shown ? { label: also.label(t), run: () => { before(); askOnHome(also.request(t)); } } : undefined };
+  }).filter(row => !row.on || row.on === screen);
 }
 
 /**
@@ -76,19 +69,22 @@ export const nextStepsHidden = deviceValue<boolean>("alpacawork.nextSteps", {
   write: hidden => hidden ? "hidden" : "shown",
 }, false);
 
-/** The next steps are offered once the first guide is read to its end here, while a feature is untried and until hidden. */
+/**
+ * The next steps are offered once any walkthrough is read to its end here, while one the person starts themselves is
+ * untried, and until hidden.
+ */
 export function useNextSteps(): boolean {
-  const computer = useDeviceValue(guideStages.computer), phone = useDeviceValue(guideStages.phone);
   const hidden = useDeviceValue(nextStepsHidden);
-  // TOURS is fixed, so these are the same hooks every render.
-  const done = TOURS.map(useDone);
-  return !hidden && firstGuideRead(computer, phone) && done.includes(false);
+  // GUIDES is fixed, so these are the same hooks every render.
+  const guides = GUIDES.map(guide => ({ guide, done: useDone(guide) }));
+  return !hidden && guides.some(({ guide, done }) => done && guide.kind === "course")
+    && guides.some(({ guide, done }) => !done && !!guide.offer && !guide.starts);
 }
 
-/** What to try after the first guide, in an empty part of the screen. */
+/** What to try next, in an empty part of the screen. */
 export function NextSteps({ className }: { className?: string }) {
   const { t } = useTranslation("chrome");
-  const rows = useFeatureRows();
+  const rows = useGuideRows().filter(row => !row.starts);
   return <section data-next-steps className={cn("flex w-full max-w-130 flex-col gap-3 text-left text-sm", className)}>
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">

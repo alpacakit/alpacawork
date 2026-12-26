@@ -114,11 +114,14 @@ export function placeBalloon(target: Box, size: { width: number; height: number 
  */
 export const shownPart = (selector: string): HTMLElement | null => shownParts(selector)[0] ?? null;
 
+/** Whether `element` is laid out and shown: not hidden, and not on a surface put aside. */
+export const laidOut = (element: Element) => !element.closest("[inert], [aria-hidden=true]")
+  && (typeof element.checkVisibility !== "function" || element.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+
 /** Every element marked as `selector` that is seen (shownPart). */
 export function shownParts(selector: string): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>(selector)].filter(element => {
-    if (element.closest("[inert], [aria-hidden=true]")) return false;
-    if (typeof element.checkVisibility === "function" && !element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+    if (!laidOut(element)) return false;
     const box = element.getBoundingClientRect();
     if (box.width < 4 || box.height < 4) return false;
     const across = box.left + box.width / 2;
@@ -300,8 +303,7 @@ export function frontPart(box: Box, from: { x: number; y: number }, front: (x: n
  */
 export function outOfPane(selector: string): HTMLElement | null {
   for (const element of document.querySelectorAll<HTMLElement>(selector)) {
-    if (element.closest("[inert], [aria-hidden=true]")) continue;
-    if (typeof element.checkVisibility === "function" && !element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    if (!laidOut(element)) continue;
     const scroller = scrollerOf(element.parentElement);
     if (!scroller) continue;
     const box = element.getBoundingClientRect(), pane = seenArea(scroller);

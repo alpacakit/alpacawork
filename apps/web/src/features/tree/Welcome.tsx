@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { Sentences } from "@/components/ui/sentences";
+import { FIRST_GUIDE } from "@/features/guide/guides";
 import { useGoingGuide, useGuideScreen } from "@/features/guide/use-guide";
 
 /**
@@ -14,7 +15,7 @@ import { useGoingGuide, useGuideScreen } from "@/features/guide/use-guide";
  */
 export function Welcome() {
   const { t } = useTranslation("tree");
-  const going = !!useGoingGuide("computer"), shown = useGuideScreen() === "computer";
+  const going = !!useGoingGuide(FIRST_GUIDE), shown = useGuideScreen() === "computer";
   const elsewhere = going && !shown;
   // It rises into place in three parts, each a little after the one above, every time it is put on the screen
   // (motion.css, animate-welcome).

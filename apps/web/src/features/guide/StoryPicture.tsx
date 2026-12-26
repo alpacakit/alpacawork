@@ -5,7 +5,7 @@ import { Box, TONES } from "./RolesPicture";
 import type { GuideStory, StoryCard } from "./guide-definition";
 
 /**
- * What a tour changes, above its first words (GuideStory), in the boxes, lines and colours of the picture of who does
+ * What a walkthrough changes, above its first words (GuideStory), in the boxes, lines and colours of the picture of who does
  * what: what the person does now over what it becomes, or the steps of a way of working. The words under it say the same,
  * so the picture is hidden from a screen reader.
  */

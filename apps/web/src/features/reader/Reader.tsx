@@ -179,6 +179,7 @@ function TaskReader({ mode, chrome, inline, deskHistory, taskTab }: {
       ref={box}
       aria-label={t("reader.label")}
       data-reader-mode={mode}
+      data-reader-task={task.id}
       data-window=""
       data-held={task.state === "held" || undefined}
       className={readerBox(mode)}

@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { useDeviceValue } from "@/lib/device-storage";
 import { defineLazySurface } from "@/lib/lazy-surface";
-import { going, guideStages } from "./guide-state";
-import { TOURS, type GuideId } from "./guide-definition";
+import { going } from "./guide-state";
+import type { GuideDefinition } from "./guide-definition";
+import { GUIDES } from "./guides";
 import { tutorialOver } from "./tutorial-over";
-import { useGoingGuide, useGuideScreen, useGuideStart } from "./use-guide";
+import { useGuideScreen, useGuideStage, useGuideStart } from "./use-guide";
 
 const goingBalloonSurface = defineLazySurface(
   () => import("./Guide"),
@@ -18,9 +18,8 @@ const LazyGoingBalloon = goingBalloonSurface.Surface;
  * its last step: saw it going and then read to its end (whichever tab stored that), on a screen that shows it (`shown`),
  * in the window they are working in. Closed by hand, the close mark says so itself, there alone.
  */
-function useGuideOverNotice(guide: GuideId, shown: boolean) {
+function useGuideOverNotice(guide: GuideDefinition, stage: ReturnType<typeof useGuideStage>, shown: boolean) {
   const { t } = useTranslation("tree");
-  const stage = useDeviceValue(guideStages[guide]);
   const was = useRef(stage);
   useEffect(() => {
     const before = was.current;
@@ -30,22 +29,20 @@ function useGuideOverNotice(guide: GuideId, shown: boolean) {
 }
 
 /**
- * Lightweight startup host for the onboarding guide: tracks stage transitions and only loads the balloon UI while a
- * guide goes on for the current screen.
+ * Lightweight startup host for the guides: tracks stage transitions and only loads the balloon UI while a guide goes on
+ * for the current screen.
  */
 export function GuideHost() {
   useGuideStart();
   const screen = useGuideScreen();
-  const own = useGoingGuide(screen ?? "computer");
-  // TOURS is fixed, so these are the same hooks every render.
-  const tours = TOURS.map(tour => [tour, useGoingGuide(tour)] as const);
-  useGuideOverNotice("computer", screen === "computer");
-  useGuideOverNotice("phone", screen === "phone");
-  for (const tour of TOURS) useGuideOverNotice(tour, true);
-  // A tour the person started stands before the screen's own guide. Either stays mounted while it goes on: reading
-  // its last step leaves nothing to say, and only the balloon's own pass then stores it as read.
-  const tour = tours.find(([, stage]) => stage);
-  const guide = tour?.[0] ?? (screen && own ? screen : null);
-  const stage = tour ? tour[1] : own;
-  return guide && stage ? <LazyGoingBalloon key={guide} guide={guide} stage={stage} /> : null;
+  // GUIDES is fixed, so these are the same hooks every render.
+  const shown = GUIDES.map(guide => {
+    const stage = useGuideStage(guide), here = !guide.on || guide.on === screen;
+    useGuideOverNotice(guide, stage, here);
+    return { guide, stage: here ? going(stage) : null };
+  }).filter(each => each.stage);
+  // A walkthrough stands before a word said in passing. Either stays mounted while it goes on: reading its last step
+  // leaves nothing to say, and only the balloon's own pass then stores it as read.
+  const current = shown.find(each => each.guide.kind === "course") ?? shown[0];
+  return current?.stage ? <LazyGoingBalloon key={current.guide.id} guide={current.guide} stage={current.stage} /> : null;
 }

@@ -4,14 +4,16 @@ import { startI18n } from "@alpacawork/i18n";
 import { notify } from "../src/lib/notify";
 import { GuideHost } from "../src/features/guide/GuideHost";
 import { stepsLeft } from "../src/features/guide/guide-definition";
-import { guideStages } from "../src/features/guide/guide-state";
+import { guideStage } from "../src/features/guide/guide-state";
+import { FIRST_GUIDE, GUIDES } from "../src/features/guide/guides";
 import { Welcome } from "../src/features/tree/Welcome";
 import { NARROW_QUERY } from "../src/state/view-store";
 import { SERVED, setConversationState } from "./conversation-fixture";
 import { TestWorkspace } from "./fixtures";
 
+const PHONE_GUIDE = GUIDES.find(guide => guide.id === "phone")!;
 beforeAll(() => startI18n());
-afterEach(() => { cleanup(); vi.restoreAllMocks(); act(() => { guideStages.computer.set(null); guideStages.phone.set(null); }); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); act(() => { for (const guide of GUIDES) guideStage(guide).set(null); }); });
 
 test("at a phone's width the guide shows no balloon and keeps its stage for a computer; the welcome says where it is shown", () => {
   const original = window.matchMedia;
@@ -20,10 +22,10 @@ test("at a phone's width the guide shows no balloon and keeps its stage for a co
   render(<TestWorkspace><Welcome /><GuideHost /></TestWorkspace>);
   expect(document.querySelector("[data-guide-elsewhere]")).toBeNull();
   // The guide begins (on a new person's first look) while the welcome stands.
-  act(() => guideStages.computer.set(going));
+  act(() => guideStage(FIRST_GUIDE).set(going));
   expect(document.querySelector("[data-guide-balloon]")).toBeNull();
   expect(document.querySelector("[data-guide-elsewhere]")).not.toBeNull();
-  expect(guideStages.computer.get()).toEqual(going);
+  expect(guideStage(FIRST_GUIDE).get()).toEqual(going);
 });
 
 test("a phone's guide whose every step has been read is stored as read", { timeout: 20_000 }, async () => {
@@ -34,10 +36,10 @@ test("a phone's guide whose every step has been read is stored as read", { timeo
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
   const said = vi.spyOn(notify, "info");
   // As Next on the last step leaves it.
-  guideStages.phone.set({ stage: "started", at: 1, seen: stepsLeft("phone", []).map(step => step.id) });
+  guideStage(PHONE_GUIDE).set({ stage: "started", at: 1, seen: stepsLeft(PHONE_GUIDE, []).map(step => step.id) });
   render(<TestWorkspace><GuideHost /></TestWorkspace>);
   act(() => setConversationState({ conversation: { id: "c1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, turns: [] } }));
-  await waitFor(() => expect(guideStages.phone.get()).toEqual({ stage: "done", read: true }), { timeout: 3000 });
+  await waitFor(() => expect(guideStage(PHONE_GUIDE).get()).toEqual({ stage: "done", read: true }), { timeout: 3000 });
   // How to use cannot start a phone's guide again, so its end does not send the person there.
   await waitFor(() => expect(said).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: "guide-closed", detail: undefined })));
 });

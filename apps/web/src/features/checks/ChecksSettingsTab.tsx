@@ -8,8 +8,8 @@ import { Tag } from "@/components/ui/tag";
 import { useCheckFolder } from "@/data/checks";
 import { useProjects } from "@/data/queries";
 import { exampleInDraft } from "@/features/coordinator/editor/draft";
-import { conversationRequest } from "@/features/guide/guide-definition";
-import { startTour } from "@/features/guide/guide-state";
+import { conversationRequest } from "@/features/guide/guides";
+import { startGuide } from "@/features/guide/guide-state";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import type { CheckCatalogView } from "@/domain/viewer-target";
@@ -65,6 +65,6 @@ function ChecksEmpty() {
       {conversations && <Button type="button" data-checks-from-conversations
         onClick={() => onPage(() => exampleInDraft(conversationRequest(tree as TFunction)))}>{t("settings.checks.fromConversations")}</Button>}
       <Button type="button" variant={conversations ? "outline" : "primary"} data-checks-tour
-        onClick={() => startTour("checks")}>{t("settings.checks.try")}</Button>
+        onClick={() => startGuide("checks")}>{t("settings.checks.try")}</Button>
     </>} />;
 }

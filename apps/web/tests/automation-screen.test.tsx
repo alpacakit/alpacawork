@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { guideStages } from "../src/features/guide/guide-state";
+import { guideStage } from "../src/features/guide/guide-state";
+import { GUIDES } from "../src/features/guide/guides";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { ApiError } from "../src/data/client";
@@ -1125,8 +1126,9 @@ test("top-bar help menu starts the walkthrough (switching from history to list) 
 
   fireEvent.click(document.querySelector("[data-automation-help-menu] [data-automation-guide-start]")!);
   expect(useViewStore.getState().automations?.tab).toBe("list");
-  expect(guideStages.automation.get()?.stage).toBe("started");
-  guideStages.automation.set(null);
+  const guide = guideStage(GUIDES.find(each => each.id === "automation")!);
+  expect(guide.get()?.stage).toBe("started");
+  guide.set(null);
 });
 
 test("deleting an automation can be confirmed with a blank reason", async () => {

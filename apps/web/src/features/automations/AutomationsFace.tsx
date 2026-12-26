@@ -20,8 +20,8 @@ import { tokenText } from "@/domain/tokens";
 import { useNow } from "@/state/clock";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { exampleInDraft } from "@/features/coordinator/editor/draft";
-import { automationRequest } from "@/features/guide/guide-definition";
-import { startTour } from "@/features/guide/guide-state";
+import { automationRequest } from "@/features/guide/guides";
+import { startGuide } from "@/features/guide/guide-state";
 import { SectionHead } from "@/features/tree/SectionHead";
 import { automationAttention } from "./attention";
 import { AutomationFilters, isFiltering } from "./AutomationFilters";
@@ -141,7 +141,7 @@ function AutomationsEmpty() {
           <span className="text-xs font-medium text-muted">{t("empty.request")}</span>
           <p className="m-0 flex-1 text-sm text-ink [word-break:auto-phrase]">{request}</p>
           {!writeDisabled && <Button type="button" data-automation-guide-start className="self-start"
-            onClick={() => startTour("automation")}>{t("empty.try")}</Button>}
+            onClick={() => startGuide("automation")}>{t("empty.try")}</Button>}
         </div>
         <Icon name="right" className="size-4 flex-none self-center text-soft narrow:rotate-90" />
         <div className={box}>
