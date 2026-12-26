@@ -1,4 +1,4 @@
-import { NewDot, readInk } from "@/components/ui/new-mark";
+import { NewDot, readInk, UnreadWord } from "@/components/ui/new-mark";
 import { createPortal } from "react-dom";
 import { Fragment, memo, useCallback, useEffect, useId, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -527,12 +527,6 @@ export function useArrivals(task: Task | undefined, widgets: Widget[], columnOpe
 
 export type Arrived = (card: InboxSectionKey, itemKey: string) => boolean;
 
-/** Says to a screen reader what an unread row's weight and ink say. */
-function UnreadWord() {
-  const { t } = useTranslation("ui");
-  return <span className="sr-only">{t("inbox.unread")} </span>;
-}
-
 /** Placeholder right column before the first snapshot: pinned overview panel or 44px strip. */
 export const RightPanelSkeleton = memo(function RightPanelSkeleton({ placement }: { placement: RightPlacement }) {
   if (placement === "pinned") {
@@ -1022,8 +1016,9 @@ const ChecklistWidgetCard = memo(function ChecklistWidgetCard({
   };
 
   const moreCount = card.rest.length;
-  const restFresh = card.rest.some((item) => arrived(card.key, item.key));
-  const foldedFresh = card.folded.some((item) => arrived(card.key, item.key));
+  const unread = (key: string) => arrived(card.key, key);
+  const restFresh = card.rest.some((item) => unread(item.key));
+  const foldedFresh = card.folded.some((item) => unread(item.key));
 
   const flatList = (
     <>
@@ -1072,11 +1067,12 @@ const ChecklistWidgetCard = memo(function ChecklistWidgetCard({
       hasOlderTurns={hasOlderTurns}
       onLoadOlder={loadOlderTurns}
       loadingOlder={loadingOlderTurns}
+      unread={unread}
       onSelectItem={(itemId, seq) => openInboxCheck(taskId, itemId, seq)}
     />
   );
   return (
-    <PhoneSection card={card} label={label} unread={turnList ? undefined : [...card.rows, ...card.rest, ...card.folded].flatMap(({ key }) => arrived(card.key, key) ? key : [])}
+    <PhoneSection card={card} label={label} unread={[...card.rows, ...card.rest, ...card.folded].flatMap(({ key }) => unread(key) ? key : [])}
       action={<CheckCatalogButton taskId={taskId} />}>
       {checklist && <CheckFigure summary={checklist.summary} />}
       {turnList || flatList}
@@ -1130,20 +1126,23 @@ const ArtifactsWidgetCard = memo(function ArtifactsWidgetCard({
     return null;
   };
 
+  // A deliverable stands in every turn that added a version; what is unread is its newest.
+  const entryFresh = ({ item, version }: { item: DeliverableSummary; version?: TurnVersion }) =>
+    arrivedHere(item.id) && (!version || !item.turnVersions?.some(({ number }) => number > version.number));
   const turnRow = (entry: { item: DeliverableSummary; version?: TurnVersion }) => (
     <DeliverableEntityRow
       key={entry.item.id + "@" + (entry.version?.number ?? "latest")}
       taskId={taskId}
       item={entry.item}
       version={entry.version}
-      fresh={arrived(card.key, entry.item.id)}
+      fresh={entryFresh(entry)}
     />
   );
 
   return (
     <PhoneSection card={card} label={label} count={card.count} unread={[...card.rows, ...card.rest].flatMap(({ key }) => arrivedHere(key) ? key : [])}>
       {hasDeliverableEntities ? (
-        <DeliverableTurnList taskId={taskId} index={byTurn} row={turnRow} fresh={arrivedHere} />
+        <DeliverableTurnList taskId={taskId} index={byTurn} row={turnRow} fresh={entryFresh} />
       ) : artifactFiles && moreCount > 0 ? (
         <>
           <DisclosureBody open={!moreOpen}>

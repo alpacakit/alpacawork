@@ -9,10 +9,10 @@ import type { DeliverableSummary } from "./side-shared";
 /** How many deliverables a turn shows before its "more" line. */
 const ROWS = 3;
 
-/** Whether a deliverable is unread. */
-type Fresh = (id: string) => boolean;
-
-type Row = (entry: TurnDeliverable | { item: DeliverableSummary; version?: undefined }) => ReactNode;
+type Entry = TurnDeliverable | { item: DeliverableSummary; version?: undefined };
+type Row = (entry: Entry) => ReactNode;
+/** Whether a row is unread. */
+type Fresh = (entry: Entry) => boolean;
 
 function TurnGroup({ taskId, turn, row, fresh }: { taskId: string; turn: DeliverableTurn; row: Row; fresh: Fresh }) {
   const { t } = useTranslation(["ui", "reader"]);
@@ -44,7 +44,7 @@ function TurnGroup({ taskId, turn, row, fresh }: { taskId: string; turn: Deliver
             <MoreLine
               label={more ? t("inbox.widgets.collapse") : t("inbox.widgets.more", { n: rest.length })}
               open={more}
-              fresh={!more && rest.some(({ item }) => fresh(item.id))}
+              fresh={!more && rest.some(fresh)}
               onClick={() => setMore(open => !open)}
             />
           </>
@@ -76,7 +76,7 @@ export function DeliverableTurnList({ taskId, index, row, fresh }: {
       ))}
     </ul>
   );
-  const earlierFresh = index.earlier.some(({ id }) => fresh(id));
+  const earlierFresh = index.earlier.some(item => fresh({ item }));
   // Like the checks' earlier items, the deliverables no turn added close the earlier turns, or stand alone without them.
   const before = index.earlier.length > 0 && (
     <div data-deliverable-earlier>
@@ -90,7 +90,7 @@ export function DeliverableTurnList({ taskId, index, row, fresh }: {
       {newest && turnList([newest])}
       {older.length > 0 ? (
         <WidgetDisclosure key={taskId} data-turn-older-toggle label={t("turns.checklist.turnView.olderTurns")} count={older.length}
-          fresh={earlierFresh || older.some(({ rows }) => rows.some(({ item }) => fresh(item.id)))}>
+          fresh={earlierFresh || older.some(({ rows }) => rows.some(fresh))}>
           {turnList(older)}
           {before}
         </WidgetDisclosure>
