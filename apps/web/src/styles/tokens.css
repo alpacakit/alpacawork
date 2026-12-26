@@ -197,7 +197,7 @@
   --scrim: #000;
   /* The column of the day pointed at, through every chart of the analysis: plain to find again at a glance. */
   --day-band: color-mix(in oklab, var(--ink) 10%, transparent);
-  /* The analysis's series (features/analysis): models in a fixed order of five hues and a grey for the rest, told apart
+  /* The analysis's series (features/analysis): models in a fixed order of six hues and a grey for the rest, told apart
      for colour-blind readers too (each neighbour pair checked); amounts of one kind and the parts of one whole, as the
      efforts, in one hue, a step for each in their order. */
   --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #eda100; --series-5: #e87ba4; --series-6: #4a3aa7;

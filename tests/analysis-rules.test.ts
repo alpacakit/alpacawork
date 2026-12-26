@@ -55,8 +55,8 @@ test('what one task takes has a week and a month to be read against, and a large
     ['2026-12-20', [task(100, { large: 1 }, 1), task(1, { small: 1 }, 2, false)]],
     ['2026-12-26', [task(3, { small: 0.5, large: 0.5 }, 3), task(null, {}, 40)]],
   ]));
-  assert.deepEqual(week.map(({ cost, aiMs, accepted, unpriced, withoutCorrection }) => [cost, aiMs, accepted, unpriced, withoutCorrection]),
-    [[4, 5, 1, 0, 1], [3, 2.5, 4, 1, 3]]);
+  assert.deepEqual(week.map(({ cost, aiMs, accepted, withoutCorrection }) => [cost, aiMs, accepted, withoutCorrection]),
+    [[4, 5, 1, 1], [3, 2.5, 4, 3]]);
   assert.deepEqual(models.map((model, at) => [model, week[1]!.models![at]]).sort(), [['large', 0.5], ['small', 0.5]]);
 });
 

@@ -8,8 +8,8 @@ import { delta, duration, format, monthLabel, previousName, share, shareDelta, s
 import { useKept } from "./kept";
 import { BlockTitle, colors, HEADING, SectionSkeleton, type OpenMetric } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
-import { BarChart, ChartGroup, DayAxis, GRID, LineLanes, Parts, Row, Total, useScale, type Bin, type RowSay } from "./rows";
-import { modelColors, OTHERS_COLOR } from "./series";
+import { BarChart, ChartGroup, DayAxis, GRID, LineLanes, Parts, Row, TOLD_SHARE, Total, useScale, type Bin, type RowSay } from "./rows";
+import { modelColors, modelParts, reachingColors } from "./series";
 import type { Bucket } from "./contract";
 import { ANALYSIS_GRID_BODY } from "@/components/ui/skeleton";
 
@@ -19,8 +19,6 @@ type Metric = { name: string; kind: Kind & ("money" | "hours" | "tokens" | "perc
 
 /** Up to this many points stand as bars, each with its amount and its days over it; more of them as a line. */
 const BARS = 8;
-/** A model's share is written inside its part of a bar from here. */
-const TOLD_SHARE = 0.09;
 
 /**
  * Whether one task gets cheaper and faster without getting worse: its cost, AI time, tokens and quality, and the models its
@@ -45,10 +43,10 @@ export function PerTaskTrend({ cost, project, span, open, root }: Pick<AnalysisD
 function PerTaskCharts({ cost: { head, perTask, counts }, costliest, bucket, open }: { cost: CostTasksView; costliest: CostUsageView["models"]; bucket: Bucket; open: OpenMetric }) {
   const { t } = useTranslation("analysis");
   const points = perTask[bucket], few = points.length <= BARS;
-  // A day stands for the seven days to it, so it is whole on its own; what it is read against are the seven before those.
-  const bins = points.map(({ from, to, complete }): Bin => bucket === "day" ? { from: to, to, complete: true } : { from, to, complete });
-  const [before, now] = (bucket === "day" ? perTask.week : points).slice(-2) as [Point, Point];
-  const beforeName = bucket === "day" ? previousName(7) : t(bucket === "week" ? "trend.previousWeek" : "trend.previousMonth");
+  const bins = points.map(({ from, to, complete }): Bin => ({ from, to, complete }));
+  // Each day stands for the seven days to it, as a week does, so the last is read against the week before.
+  const [before, now] = perTask[bucket === "month" ? "month" : "week"].slice(-2) as [Point, Point];
+  const beforeName = { day: previousName(7), week: t("trend.previousWeek"), month: t("trend.previousMonth") }[bucket];
   const metrics: Metric[] = [
     { name: t("overview.layer.cost"), kind: "money", color: colors.total, facet: "cost", read: point => point.cost, write: value => format("money", value) },
     { name: t("overview.metric.aiMs"), kind: "hours", color: colors.total, facet: "aiMs", read: point => point.aiMs, write: duration },
@@ -56,10 +54,10 @@ function PerTaskCharts({ cost: { head, perTask, counts }, costliest, bucket, ope
     { name: t("overview.metric.withoutCorrection"), kind: "percent", color: colors.good, facet: "withoutCorrection",
       read: point => point.accepted ? point.withoutCorrection / point.accepted : null, write: share },
   ];
-  const colours = modelColors(costliest);
-  const parts = [...colours].flatMap(([model, color]) => { const at = perTask.models.indexOf(model); return at < 0 ? [] : [{ name: model, color: color as string, of: [at] }]; });
-  const rest = perTask.models.flatMap((model, at) => colours.has(model) ? [] : [at]);
-  if (rest.length) parts.push({ name: t("details.others"), color: OTHERS_COLOR, of: rest });
+  // The models that ever took the largest shares, the same whichever step of time is shown.
+  const most = perTask.models.map((_, at) => Math.max(...[...perTask.week, ...perTask.month].map(({ models }) => models?.[at] ?? 0)));
+  const first = perTask.models.map((model, at) => ({ model, share: most[at]! })).sort((a, b) => b.share - a.share).map(({ model }) => model);
+  const parts = modelParts(perTask.models, reachingColors(first, modelColors(costliest)), t("details.others"));
   const shares = (point: Point) => parts.map(({ of }) => point.models && of.reduce((sum, at) => sum + point.models![at]!, 0));
   const drawn = parts.filter((_, part) => points.some(point => shares(point)[part]));
   const shareOfPart = (point: Point, part: typeof parts[number]) => shares(point)[parts.indexOf(part)] ?? null;
@@ -77,8 +75,8 @@ function PerTaskCharts({ cost: { head, perTask, counts }, costliest, bucket, ope
     open={entry => { if ("drill" in entry) open({ ...entry.drill, days: { from: entry.from, to: entry.to } }); }}>
     {few && <div aria-hidden className={cn(GRID, "border-t border-line pt-3 text-xs text-soft")}>
       <div className={cn(ANALYSIS_GRID_BODY, "mt-0 grid auto-cols-[minmax(0,1fr)] grid-flow-col text-center tabular-nums")}>
-        {points.map((point, at) => <span key={point.to} className="min-w-0 px-0.5"><span className="block text-balance">
-          {bucket === "month" ? monthLabel(point.from) : shortSpan(bins[at]!.from, bins[at]!.to)}</span>{format("tasks", point.accepted)}</span>)}
+        {points.map(point => <span key={point.to} className="min-w-0 px-0.5"><span className="block text-balance">
+          {bucket === "month" ? monthLabel(point.from) : shortSpan(point.from, point.to)}</span>{format("tasks", point.accepted)}</span>)}
       </div>
     </div>}
     {metrics.map((metric, row) => {
@@ -86,7 +84,7 @@ function PerTaskCharts({ cost: { head, perTask, counts }, costliest, bucket, ope
       return <Row key={metric.name} row={row} className={cn("py-3 narrow:py-3", few && row === 0 && "border-t-0")} left={<>
         <div className="flex flex-wrap items-baseline justify-between gap-x-3"><h3 className={HEADING.small}>{metric.name}</h3><Total written={said(metric, now)} /></div>
         <p className="mt-0.5 flex flex-wrap justify-between gap-x-3 text-xs text-soft tabular-nums"><span>{beforeName} {said(metric, before)}</span>
-          {value !== null && earlier !== null && <span>{metric.kind === "hours" ? hoursGap(value, earlier) : delta(metric.kind, value, earlier)}</span>}</p>
+          {value !== null && earlier !== null && <span>{delta(metric.kind, value, earlier)}</span>}</p>
       </>}>
         <MetricChart metric={metric} row={row} points={points} few={few} />
       </Row>;
@@ -104,10 +102,6 @@ function PerTaskCharts({ cost: { head, perTask, counts }, costliest, bucket, ope
     </Row>
   </ChartGroup>;
 }
-
-/** A gap of a time written as `duration` writes its values: in minutes until it is an hour. */
-const hoursGap = (now: number, before: number) => Math.abs(now - before) < 59.5 * 60_000 && Math.round((now - before) / 60_000)
-  ? `${now > before ? "+" : "−"}${duration(Math.abs(now - before))}` : delta("hours", now, before);
 
 function MetricChart({ metric: { kind, color, read }, row, points, few }: { metric: Metric; row: number; points: readonly Point[]; few: boolean }) {
   const { t } = useTranslation("analysis");

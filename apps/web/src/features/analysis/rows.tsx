@@ -992,6 +992,8 @@ export function BarChart({ row, height, scale, values, tone, uncounted, grow, pr
   </Frame></div>;
 }
 
+/** A part of a stacked bar says its share from here on. */
+export const TOLD_SHARE = 0.09;
 const PartLabel = ({ children }: { children: string | null }) => children &&
   <span aria-hidden className="absolute inset-0 flex items-center justify-center text-xs not-italic"><span className="rounded-mark bg-surface px-1 text-ink">{children}</span></span>;
 
@@ -1099,7 +1101,7 @@ export function DayAxis() {
       const room = width || bins.length * 68;
       // Weeks and months, and days with room for every name, are named under their middle.
       const wide = bucket !== "day" || room / bins.length >= ROOMY_BIN_PX;
-      const shown = axisLabels(bins.length, wide, at => wide || weekday(bins[at]!.from) === 0, room);
+      const shown = axisLabels(bins.length, wide, at => wide || weekday(bins[at]!.to) === 0, room);
       // A day's name that would run past the axis's end is drawn ending at it.
       const nextNamed = new Set<number>();
       const nextAtEnd = new Set<number>();
@@ -1111,7 +1113,8 @@ export function DayAxis() {
     },
     { source: "client", equal: sameDayAxisLayout },
   );
-  const name = (bin: Bin) => bucket === "month" ? monthLabel(bin.from) : dayLabel(bin.from);
+  // A day may stand for the days that end on it.
+  const name = (bin: Bin) => bucket === "month" ? monthLabel(bin.from) : dayLabel(bucket === "day" ? bin.to : bin.from);
   return <div ref={box} aria-hidden className="mt-1.5 grid min-h-4.5 auto-cols-[minmax(0,1fr)] grid-flow-col">
     {bins.map((bin, at) => <span key={bin.from} className={cn("overflow-visible text-xs whitespace-nowrap text-soft",
       centred ? "w-full text-center" : atEnd.has(at) ? "flex w-full justify-end" : "w-0")}>

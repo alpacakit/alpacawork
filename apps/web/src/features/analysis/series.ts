@@ -16,3 +16,16 @@ export const MODEL_COLORS = ["bg-series-1", "bg-series-2", "bg-series-3", "bg-se
  */
 export const modelColors = (costliest: readonly { model: string }[], also: readonly string[] = []) =>
   new Map([...new Set([...costliest.map(({ model }) => model), ...also])].slice(0, MODEL_COLORS.length).map((model, at) => [model, MODEL_COLORS[at]!]));
+
+/** Colours for a chart that also reaches days outside the period: its own first models, each in the colour `period` gives it, the rest in the ones left over. */
+export function reachingColors(first: readonly string[], period: ReadonlyMap<string, string>): Map<string, string> {
+  const shown = first.slice(0, MODEL_COLORS.length), free = MODEL_COLORS.filter(color => !shown.some(model => period.get(model) === color));
+  return new Map(shown.map(model => [model, period.get(model) ?? free.shift()!]));
+}
+
+/** The parts a whole is drawn in: each coloured model, in the colours' order, then all the others together. `of`: their places in `models`. */
+export function modelParts(models: readonly string[], colours: ReadonlyMap<string, string>, others: string) {
+  const parts = [...colours].flatMap(([name, color]) => { const at = models.indexOf(name); return at < 0 ? [] : [{ name, color, of: [at] }]; });
+  const rest = models.flatMap((name, at) => colours.has(name) ? [] : [at]);
+  return rest.length ? [...parts, { name: others, color: OTHERS_COLOR, of: rest }] : parts;
+}

@@ -7,9 +7,9 @@ import { NoRecord } from "./CompareFilters";
 import { CostGaps, usd } from "./CompareParts";
 import type { AnalysisDetailProps } from "./DetailFigures";
 import type { CoreTasksView, CostTasksView, CostUsageView, ReworkTasksView, UsageOperationsView, WaitingTasksView } from "./contract";
-import { modelColors, OTHERS_COLOR } from "./series";
+import { modelColors, modelParts } from "./series";
 import { useOperations, useUsageCost, useWaiting } from "./data";
-import { dayLabel, daysBetween, delta, duration, format, partOf, previousName, share, shareDelta, shareOf, spanLabel } from "./format";
+import { dayLabel, daysBetween, delta, duration, format, partOf, previousName, share, shareDelta, shareOf, shortSpan, spanLabel } from "./format";
 import { LaunchChart } from "./LaunchChart";
 import { showFace } from "./open";
 import { ModelTokens } from "./ModelTokens";
@@ -17,7 +17,7 @@ import { ageColors, amounts, Aside, BarList, BlockTitle, colors, Explained, Figu
 import { PerTaskTrend } from "./PerTaskTrend";
 import { ReadPart, tipOpens, useReadSet, Value } from "./parts";
 import type { ListValue } from "./place";
-import { Lead, Leads, Parts, Row } from "./rows";
+import { Lead, Leads, Parts, Row, TOLD_SHARE } from "./rows";
 import { useSettingMarks } from "./setting-marks";
 import { WorkBand } from "./WorkBand";
 
@@ -209,8 +209,10 @@ function ModelCost({ project, span, openList, root }: AnalysisDetailProps & { ro
 function ModelCostRow({ view, openList }: { view: CostUsageView; openList: AnalysisDetailProps["openList"] }) {
   const { t } = useTranslation("analysis");
   const colours = modelColors(view.models), rest = view.models.filter(({ model }) => !colours.has(model));
-  const items = [...view.models.flatMap(({ model, total, weeks }) => { const color = colours.get(model); return color ? [{ name: model, total, weeks, color }] : []; }), ...rest.length ? [{ name: t("details.others"), color: OTHERS_COLOR,
-    total: rest.reduce((sum, model) => sum + model.total, 0), weeks: view.weeks.map((_, week) => rest.reduce((sum, model) => sum + model.weeks[week]!, 0)) }] : []];
+  const items = modelParts(view.models.map(({ model }) => model), colours, t("details.others")).map(({ name, color, of }) => {
+    const sum = (read: (model: typeof view.models[number]) => number) => of.reduce((all, at) => all + read(view.models[at]!), 0);
+    return { name, color, total: sum(({ total }) => total), weeks: view.weeks.map((_, week) => sum(({ weeks }) => weeks[week]!)) };
+  });
   if (!items.length) return <Row left={<BlockTitle name="modelCost" />}><p className="text-sm text-muted">{t("empty.period")}</p></Row>;
   return <Row left={<>
     <BlockTitle name="modelCost" info={<CostGaps unpriced={view.unpriced} unrecorded={view.unrecorded} />} />
@@ -236,16 +238,15 @@ function ModelCostRow({ view, openList }: { view: CostUsageView; openList: Analy
           <span className="my-1 flex h-44 flex-col-reverse gap-0.5 overflow-hidden rounded-t-mark narrow:h-36">
             {total > 0 && items.map(item => item.weeks[at]! > 0 && <i key={item.name} style={{ flex: `${item.weeks[at]!} 1 0px` }}
               className={`flex min-h-0 items-center justify-center overflow-hidden not-italic ${item.color}`}>
-              {item.weeks[at]! / total >= 0.09 && <span className="rounded-mark bg-surface px-1 text-ink">{shareOf(item.weeks[at]!, total)}</span>}
+              {item.weeks[at]! / total >= TOLD_SHARE && <span className="rounded-mark bg-surface px-1 text-ink">{shareOf(item.weeks[at]!, total)}</span>}
             </i>)}
           </span>
-          <span className="block text-soft">{shortDay(week.from)}–<wbr />{week.to.slice(5, 7) === week.from.slice(5, 7) ? Number(week.to.slice(8)) : shortDay(week.to)}</span>
+          <span className="block text-balance text-soft">{shortSpan(week.from, week.to)}</span>
         </button>;
       })}
     </div>}
   </Row>;
 }
-const shortDay = (day: string) => `${Number(day.slice(5, 7))}/${Number(day.slice(8))}`;
 
 /** The tasks waiting for the user now, by what they wait for and for how long, and the calendar of the finished ones: one read answers both. */
 function WaitingAndActivity({ project, span, openList, root }: AnalysisDetailProps & { root: HTMLElement | null }) {

@@ -251,7 +251,7 @@
       "checkChanges": "Cambios de esta comprobación en el período, con los resultados antes y después. Abre una fila para ver qué cambió.",
       "modelSpend": "Toda la IA iniciada en el período, incluidas las tareas aún no aceptadas. Un azul más oscuro es un importe mayor.",
       "perTaskModels": "El coste de cada tarea repartido por modelo y promediado entre las tareas, para que una tarea grande no pese más que una pequeña.",
-      "modelTokens": "Toda la IA iniciada en el período, incluidas las tareas aún no aceptadas y los tokens leídos de la caché. La media es lo que usó el modelo en cada tarea en la que trabajó."
+      "modelTokens": "Toda la IA iniciada en el período, incluidas las tareas aún no aceptadas y los tokens leídos de la caché. La media es lo que usó el modelo en el período, dividido entre las tareas en las que trabajó en él; no cuenta lo usado fuera del período."
     },
     "infoLabel": "Abrir la explicación de {{name}}",
     "layer": {
@@ -667,11 +667,11 @@
     "last7": "Últimos 7 días",
     "costMedian": "Coste por tarea (mediana)",
     "until7": "7 días hasta el {{day}}",
-    "perTaskNote": "Mediana por tarea aceptada",
-    "perTaskNoteDay": "Mediana por tarea aceptada en los 7 días hasta ese día",
+    "perTaskNote": "Tareas aceptadas. Coste, tiempo y tokens: mediana por tarea",
+    "perTaskNoteDay": "Cada día abarca las tareas aceptadas en los 7 días hasta ese día. Coste, tiempo y tokens: mediana por tarea",
     "previousWeek": "Semana anterior",
     "previousMonth": "Mes anterior",
-    "gapFrom": "A la derecha, el cambio. Antes: {{before}}",
+    "gapFrom": "Cambio respecto a: {{before}}",
     "perTaskAverage": "Media por tarea",
     "fewerModels": "Mostrar solo los principales",
     "moreModels_one": "Mostrar {{count}} modelo más",

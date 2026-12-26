@@ -122,7 +122,7 @@ export function waitDuration(ms: number): string {
 /** How a gap is written in a kind: its size in the kind's own unit, which for tokens is the larger value's step. */
 function gapValue(kind: Kind, gap: number, larger: number): string {
   // Like tokens, the gap has the places of the larger value (160時間, −1), not of its own size.
-  if (kind === "hours") return Math.round(larger / HOUR * 10) / 10 >= 10 ? whole(gap / HOUR) : fixed(gap / HOUR, 1);
+  if (kind === "hours") return Math.round(larger / 60_000) < 60 ? duration(gap) : Math.round(larger / HOUR * 10) / 10 >= 10 ? whole(gap / HOUR) : fixed(gap / HOUR, 1);
   if (kind === "money") return moneyText(gap);
   if (kind !== "tokens") return whole(gap);
   const scale = scaleOf(larger);

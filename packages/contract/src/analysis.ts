@@ -411,13 +411,13 @@ const roleCosts = z.strictObject({ owner: dollars, worker: dollars, reviewer: do
  */
 const acceptedCost = z.strictObject({ accepted: count, unpriced: count, unrecorded: count, median: dollars.nullable(), roles: roleCosts });
 /**
- * What one accepted task took over some days: medians of its cost (`unpriced` ones left out), its AI time and its tokens.
+ * What one accepted task took over some days: medians of its cost (those without a price left out), its AI time and its tokens.
  * `models`: the share of a task's cost each model took, averaged over the tasks that have a cost, so a large task weighs
  * no more than a small one; it follows `perTask.models`, and is null when no task has a cost.
  */
 const perTaskDays = z.strictObject({
   from: analysisDaySchema, to: analysisDaySchema, /** Whether the record holds the whole of the days. */ complete: z.boolean(),
-  accepted: count, unpriced: count, withoutCorrection: count,
+  accepted: count, withoutCorrection: count,
   cost: dollars.nullable(), aiMs: measurement.nullable(), tokens: measurement.nullable(), models: z.array(z.number().min(0)).nullable(),
 });
 export const analysisTasksCostViewSchema = z.strictObject({

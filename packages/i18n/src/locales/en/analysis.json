@@ -240,7 +240,7 @@
       "checkChanges": "Changes to this check in the period, with the results before and after. Open a row to see what changed.",
       "modelSpend": "Every AI started in the period, tasks not accepted yet included. A darker blue is a larger amount.",
       "perTaskModels": "Each task's cost split by model, then averaged over the tasks, so a large task weighs no more than a small one.",
-      "modelTokens": "Every AI started in the period. It includes tasks not accepted yet and tokens read from the cache. The average is what the model used in one task it worked on."
+      "modelTokens": "Every AI started in the period. It includes tasks not accepted yet and tokens read from the cache. The average is what the model used in the period, divided by the tasks it worked on in the period; what it used outside the period is not counted."
     },
     "infoLabel": "Open details for {{name}}",
     "layer": {
@@ -646,11 +646,11 @@
     "last7": "Last 7 days",
     "costMedian": "Cost per task (median)",
     "until7": "7 days to {{day}}",
-    "perTaskNote": "Median of one accepted task",
-    "perTaskNoteDay": "Median of one task accepted in the 7 days up to that day",
+    "perTaskNote": "Accepted tasks. Cost, time and tokens are medians per task",
+    "perTaskNoteDay": "Each day covers the tasks accepted in the 7 days up to it. Cost, time and tokens are medians per task",
     "previousWeek": "Previous week",
     "previousMonth": "Previous month",
-    "gapFrom": "At right, the change. Before: {{before}}",
+    "gapFrom": "Change against: {{before}}",
     "perTaskAverage": "Avg. per task",
     "fewerModels": "Show top models only",
     "moreModels_one": "Show {{count}} more model",

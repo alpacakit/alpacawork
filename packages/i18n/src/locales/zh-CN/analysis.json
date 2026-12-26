@@ -229,7 +229,7 @@
       "checkChanges": "期间内此检查的变更及其前后结果。展开该行可查看变更内容。",
       "modelSpend": "期间内启动的全部 AI 的合计，也包含尚未验收的任务。蓝色越深表示金额越大。",
       "perTaskModels": "先算出每个任务的金额中各模型所占比例，再对任务取平均，因此大任务不会占更大权重。",
-      "modelTokens": "期间内启动的全部 AI 的合计，也包含尚未验收的任务和从缓存读取的部分。单任务平均是该模型在其参与的每个任务中的用量。"
+      "modelTokens": "期间内启动的全部 AI 的合计，也包含尚未验收的任务和从缓存读取的部分。单任务平均是该模型在期间内的用量除以它在期间内参与的任务数，不含期间外的用量。"
     },
     "infoLabel": "打开{{name}}的说明",
     "layer": {
@@ -625,11 +625,11 @@
     "last7": "最近7天",
     "costMedian": "单任务金额（中位数）",
     "until7": "截至{{day}}的7天",
-    "perTaskNote": "每个已验收任务的中位数",
-    "perTaskNoteDay": "截至当天的7天内每个已验收任务的中位数",
+    "perTaskNote": "已验收的任务。金额、时间和令牌为单个任务的中位数",
+    "perTaskNoteDay": "每一天统计截至当天的7天内验收的任务。金额、时间和令牌为单个任务的中位数",
     "previousWeek": "上一周",
     "previousMonth": "上个月",
-    "gapFrom": "右侧为与{{before}}的差",
+    "gapFrom": "增减为与{{before}}的差",
     "perTaskAverage": "单任务平均",
     "fewerModels": "只显示前几名",
     "moreModels_other": "再显示 {{count}} 个模型"

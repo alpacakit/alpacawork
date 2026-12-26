@@ -53,7 +53,7 @@ export function perTaskTrend(head: AnalysisHead, accepted: ReadonlyMap<string, r
   });
   const points = { day: counted('day'), week: counted('week'), month: counted('month') };
   const written = (bucket: AnalysisBucket) => points[bucket].map(({ days, tasks, models }): PerTask['day'][number] => ({
-    ...days, accepted: tasks.length, unpriced: tasks.filter(({ cost }) => cost === null).length, withoutCorrection: tasks.filter(({ good }) => good).length,
+    ...days, accepted: tasks.length, withoutCorrection: tasks.filter(({ good }) => good).length,
     cost: median(tasks.flatMap(({ cost }) => cost ?? [])), aiMs: median(tasks.map(({ aiMs }) => aiMs)), tokens: median(tasks.map(({ tokens }) => tokens)),
     models: models && [...names.keys()].map(model => models.get(model) ?? 0),
   }));
