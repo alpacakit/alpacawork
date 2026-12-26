@@ -185,7 +185,8 @@ function AllAnswered({ taskId, answers }: { taskId: string; answers: Departure[]
           <p data-answered-count className="mt-type-close mb-0 text-sm text-muted tabular-nums">
             {counts.map(([kind, n]) => t("nextQuestion.countPart", { word: said[kind], n })).join(" · ")}</p>
         </div>
-        <Button autoFocus className="min-h-control-lg px-8 narrow:min-h-11" onClick={closeReaderStep}>{t("nextQuestion.close")}</Button>
+        {/* One button leads at a time: the next steps' own, while they are offered. */}
+        <Button autoFocus variant={next && !narrow ? "outline" : "primary"} className="min-h-control-lg px-8 narrow:min-h-11" onClick={closeReaderStep}>{t("nextQuestion.close")}</Button>
         {next && !narrow && <NextSteps className="mt-4" />}
       </div>
     </div>
