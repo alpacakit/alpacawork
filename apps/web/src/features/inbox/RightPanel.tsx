@@ -932,9 +932,11 @@ const ContextWidgetCard = memo(function ContextWidgetCard({ task, detail, card, 
 /** A card of what the whole app shares, with its marks: one group of the change history, the change history or the automations. */
 function AppWideCard({ taskId, card, label, phone, action, gear, children }: { taskId: string; card: Widget; label: string; phone?: boolean; action: ReactNode; gear: ReactNode; children: ReactNode }) {
   if (!phone) return <DeskCard taskId={taskId} card={card} label={label} action={action} gear={gear}>{children}</DeskCard>;
-  return <PhoneSection card={card} label={label} action={<>{action}{gear}
-    <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} aria-label={label} onClick={() => opensOf(card.key)!.open(taskId)}><Icon name="right" className="size-3" /></Button>
-  </>}>{children}</PhoneSection>;
+  return <PhoneSection card={card} label={label} action={<span className="flex items-center gap-3">{action}
+    {/* The arrow is narrower than the gear, and so is its button: what is seen of the marks stands evenly. */}
+    <span className="flex">{gear}
+      <Button type="button" variant="quiet" size="icon" className="w-7" data-widget-open={card.key} aria-label={label} onClick={() => opensOf(card.key)!.open(taskId)}><Icon name="right" className="size-3" /></Button>
+    </span></span>}>{children}</PhoneSection>;
 }
 
 /** A line that only leads elsewhere: its name and the arrow. */
@@ -1524,14 +1526,20 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
           </button>
         ) : <span data-widget-heading className="grid grid-cols-subgrid items-center">{line}</span>}
         {(action || gear || tabMark) && (
-          <span data-widget-caption-action className="flex flex-none items-center">
+          // What is seen of the marks stands evenly, about 12px apart (20px for a finger). An icon's face has room round
+          // it, so the gap stands only beside what has none: the framed button and the chevron. A press on it is the heading's.
+          <span data-widget-caption-action className="pointer-events-none flex flex-none items-center gap-1.5 pointer-coarse:me-1 pointer-coarse:gap-3 [&_button]:pointer-events-auto">
             {action}
-            {gear && <span className={cn("flex", (active || detailShown) && "invisible")}>{gear}</span>}
-            {tabMark && (
-              <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} data-active={active || undefined} className="data-active:bg-tint"
-                aria-label={`${label} ${openLabel}`} onClick={openTab} {...inboxTip(openLabel)}>
-                <Icon name="externalLink" className="size-3.5" />
-              </Button>
+            {(gear || tabMark) && (
+              <span className="flex [&_button]:size-6 pointer-coarse:[&_button]:size-8">
+                {!active && !detailShown && gear}
+                {tabMark && (
+                  <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} data-active={active || undefined} className="data-active:bg-tint"
+                    aria-label={`${label} ${openLabel}`} onClick={openTab} {...inboxTip(openLabel)}>
+                    <Icon name="externalLink" className="size-4" />
+                  </Button>
+                )}
+              </span>
             )}
           </span>
         )}
