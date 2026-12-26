@@ -205,8 +205,8 @@ function decode(held: Held, client: QueryClient): Checkpoint | undefined {
   const now = Date.now();
   if (control.data.savedAt !== null && control.data.savedAt > now + READ_DAY || control.data.indexReceivedAt !== null && control.data.indexReceivedAt > now + READ_DAY) return;
   const read = held.slots.flatMap((raw, at) => {
-    // getAll owns a disposable snapshot. Keep this row locally, releasing the
-    // request's reference before decoding; durable records and row order stay intact.
+    // The rows read are a disposable snapshot. Keep this one locally, releasing the
+    // array's reference before decoding (after getAll, the only one); durable records stay intact.
     held.slots[at] = undefined;
     const slot = rawSlotSchema.safeParse(raw);
     if (!slot.success) return [];
