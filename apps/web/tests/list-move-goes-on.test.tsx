@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { glideFlowAround, letGo, useListMotion, useRowsMove } from "../src/lib/motion";
+import { keepReading } from "../src/lib/keep-reading";
 import { useRowDrag } from "../src/lib/row-drag";
 import { flushScroll } from "../src/lib/scroll-hub";
 
@@ -190,6 +191,29 @@ test("scrolled down a column, what is first in view stays where it stands, unles
   expect(change(16000, ["a", "b"], ["h", "c", "g", "d", "e", "f"], 1)[0]).toBe(15);
   // The tests after this one place rows by their order in the whole document.
   unmount();
+});
+
+// Its many parts, side by side on one line, were all that was remembered: the column went with the row they were in.
+test("rows below one of many parts are still told apart when the row beside them goes to the top", () => {
+  const column = document.body.appendChild(document.createElement("div"));
+  column.innerHTML = `<div>${"<span>word</span>".repeat(10)}</div><div>b</div><div>c</div>`;
+  let scrollTop = 10;
+  Object.defineProperties(column, {
+    scrollTop: { get: () => scrollTop, set: (value: number) => { scrollTop = value; } },
+    scrollHeight: { value: 200 }, clientHeight: { value: 100 },
+  });
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList);
+  // Three rows 40px tall; what a row holds stands on its one line.
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const row = this.tagName === "SPAN" ? this.parentElement! : this;
+    return row === column ? new DOMRect(0, 0, 300, 100) : new DOMRect(0, [...column.children].indexOf(row) * 40 - scrollTop, 300, 40);
+  });
+  const keeper = keepReading(column);
+  onTestFinished(() => { keeper.release(); column.remove(); });
+  column.prepend(column.children[1]!);
+  keeper.keep();
+  // What stood below both has not moved, so neither has the column.
+  expect(scrollTop).toBe(10);
 });
 
 test("a row arriving where a row went appears as that fades, so the place is never drawn empty", () => {

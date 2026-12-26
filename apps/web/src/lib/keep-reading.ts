@@ -17,7 +17,7 @@ export type ReadingKeeper = {
   release: () => void;
 };
 
-/** How many of the things first in view are remembered, so one still stands when others go or move. */
+/** How many lines' worth of what is first in view are remembered, so one still stands when others go or move. */
 const REMEMBERED = 8;
 
 /** Where something is laid out down its column's content, and how tall. */
@@ -42,6 +42,11 @@ function laidAt(column: HTMLElement, node: Element): Laid {
  * words reaching over it with nothing starting in view inside are read themselves (a long paragraph).
  */
 function readIn(node: Element, view: { top: number; bottom: number }, found: Element[]): void {
+  // One to a line: what stands side by side moves as one, and would leave no room for what is below.
+  const take = (each: Element, top: number) => {
+    const last = found.at(-1);
+    if (!last || top >= last.getBoundingClientRect().bottom - 0.5) found.push(each);
+  };
   for (const child of node.children) {
     if (found.length >= REMEMBERED) return;
     const { top, bottom, height } = child.getBoundingClientRect();
@@ -53,11 +58,11 @@ function readIn(node: Element, view: { top: number; bottom: number }, found: Ele
       if (top <= view.top + 1) view.top = Math.max(view.top, bottom);
       continue;
     }
-    if (height && top >= view.top - 0.5) { found.push(child); continue; }
+    if (height && top >= view.top - 0.5) { take(child, top); continue; }
     const before = found.length;
     readIn(child, view, found);
     const worded = !child.firstElementChild || [...child.childNodes].some(each => each.nodeType === Node.TEXT_NODE && each.textContent!.trim());
-    if (height && worded && found.length === before) found.push(child);
+    if (height && worded && found.length === before) take(child, top);
   }
 }
 
