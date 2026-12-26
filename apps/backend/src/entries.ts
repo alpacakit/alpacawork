@@ -4,7 +4,7 @@ import { createPersonSettings, savedLanguage, sdkSettings } from './receiver/per
 import { readAgentsSettings } from './agents-settings.js';
 import { coordinatorModelScope, ModelRules, modelPickInputs } from './control/model-rules.js';
 import { attachmentLimit } from './agents-settings.js';
-import { prepareBlob } from './control/deliverable-blobs.js';
+import { prepareFile } from './control/deliverable-versions.js';
 import { getCheck, getReferencedCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
 import { readChecklist, startChecks, writeChecklist, writeChecklistLink } from './control/checklist-commands.js';
 import { withCoordinatorTaskBudget } from './automations/automation-task-records.js';
@@ -109,7 +109,7 @@ export interface Context {
   cliTransport?: boolean;
   uploads?: readonly Uint8Array[];
   preparedVersion?: import('./control/deliverable-versions.js').PreparedVersion;
-  evidenceBlobs?: readonly ReturnType<typeof prepareBlob>[];
+  evidenceFiles?: readonly ReturnType<typeof prepareFile>[];
   /** The actor authorize decided for a write, on what its node says it is to authorize (server.ts, the command’s act). */
   actor?: TaskActor;
   serve?: (root: string, port: number, options: { publicHost?: string; timing?: boolean; mcp?: boolean }) => Promise<void>;
@@ -483,7 +483,7 @@ function checklistCommand<Name extends 'task/checklist/add' | 'task/checklist/ex
     prepareWrite: kind === 'ok' || kind === 'ng' ? async (root, _, context) => {
       if (!context.uploads?.length) return {};
       const limit = attachmentLimit(root);
-      return { evidenceBlobs: context.uploads.map(bytes => prepareBlob(root, bytes, limit)) };
+      return { evidenceFiles: context.uploads.map(bytes => prepareFile(root, bytes, limit)) };
     } : undefined,
     uploads: kind === 'ok' || kind === 'ng' ? input => 'evidence' in input ? input.evidence?.length ?? 0 : 0 : undefined,
     act: (input, { caller }) => ({
@@ -493,7 +493,7 @@ function checklistCommand<Name extends 'task/checklist/add' | 'task/checklist/ex
     run: (root, { task, ...input }, context) => {
       const caller = checklistCaller(context);
       const change = 'evidence' in input && Array.isArray(input.evidence)
-        ? { ...input, evidence: input.evidence.map((part, i) => ({ ...part, blob: context.evidenceBlobs![i]! })) } : input;
+        ? { ...input, evidence: input.evidence.map((part, i) => ({ ...part, ...context.evidenceFiles![i]! })) } : input;
       return writeChecklist(root, reportedTask({ task }, caller), { kind, input: change } as Parameters<typeof writeChecklist>[2],
         requireActor(context), caller, operationId(context), !context.cliTransport);
     },

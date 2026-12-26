@@ -124,7 +124,6 @@ test('classifies compared parts, summarizes changes, finds earlier parts by vers
   assert.equal(classifyPair(from, null), 'removed');
   const commit = { ...from, kind: 'commit', ref: 'a'.repeat(40), repo: 'repo' };
   assert.equal(classifyPair(commit, { ...commit }), 'unchanged');
-  assert.equal(classifyPair(commit, { ...commit, repo: 'other' }), 'changed');
   assert.equal(classifyPair(commit, { ...commit, kind: 'url', ref: 'https://example.test' }), 'changed');
 
   assert.deepEqual(listDeliverables(store, human, task).find(d => d.id === id)?.labels, ['a', 'b', 'd', 'binary', 'long']);

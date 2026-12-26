@@ -29,7 +29,7 @@ export const runTestSchema = z.strictObject({
   step: count, line: z.string(), state: z.enum(['done', 'failed', 'unknown']),
   commit: z.string().nullable(), dirty: z.boolean().nullable(), diffDigest: rawDigestSchema.optional(),
   dir: absolutePathSchema.optional(), dirSource: checkoutDirSource.optional(),
-  commitSource: z.enum(['observed', 'inferred']).nullable(),
+  commitSource: z.literal('observed').nullable(),
 });
 const repeatSchema = z.strictObject({
   fingerprint: stepFingerprintSchema, rawDigest: rawDigestSchema.optional(),

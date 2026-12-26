@@ -15,7 +15,7 @@ import { useChangeFiles, useChangeHistoryDetails, useProjectNames, useReadWhileS
 import { EntryFiles, ExcludeButton, TurnBy } from "./EntryFiles";
 import { FieldDiffList } from "./FieldDiffList";
 import { actionLabel, formatEntryClock, gitStatusLabel, isCheckFolder, makerOf, modelRuleTargetLabel, projectsNow, reasonText, sameMaker, severalMakers, tasksUnnamed, valuesBesideTitle } from "./format";
-import { changesTogether, gitRefKey, linesAcrossDays, type HistoryLine } from "./grouping";
+import { changesTogether, linesAcrossDays, type HistoryLine } from "./grouping";
 import { GitRefName, LineRow, TaskLink } from "./LineRow";
 
 /** One line of the opened change's name and value table. */
@@ -61,7 +61,7 @@ export function LineMembers({ entry, members, day, onSelectEntry }: {
           type="button"
           variant="outline"
           size="note"
-          aria-pressed={!day?.on && member.seq === entry.seq || git && gitRefKey(member) === gitRefKey(entry)}
+          aria-pressed={!day?.on && member.seq === entry.seq || git && member.target.id === entry.target.id}
           data-change-git-ref-option={member.seq}
           onClick={() => { day?.choose(false); onSelectEntry(member.seq); }}
         >

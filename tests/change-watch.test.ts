@@ -13,9 +13,10 @@ import { ChangeWatcher } from '@alpacawork/backend/test-dist/changes/watcher.js'
 import { exclusionTest } from '@alpacawork/backend/test-dist/changes/exclusion-rules.js';
 import { addExclusion, readExclusions, setExclusions } from '@alpacawork/backend/test-dist/control/change-exclusions.js';
 import { createGroup, deleteGroup, readGroupDefinitions } from '@alpacawork/backend/test-dist/control/change-groups.js';
-import { hasUnreadBefore, listChangeHistory, readChanges, summarizeChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
+import { hasUnreadBefore, listChangeHistory, readChangeHistory, readChanges, summarizeChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { entryFiles, readEntryFiles } from '@alpacawork/backend/test-dist/changes/entry-files.js';
 import { describePath, groupPlaces, holdsSecret, secretText, isUnwatchable } from '@alpacawork/backend/test-dist/changes/places.js';
+import { recordGitReference } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { readWatchedState, recordFileChanges, unresolvedReferences } from '@alpacawork/backend/test-dist/control/file-changes.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { NO_AGENT_CONFIG } from './coordinator-caller.fixture.ts';
@@ -297,6 +298,27 @@ test('a commit is counted once through a rebase, and what others committed is no
   git(copy, 'rebase', '-q', 'other');
   await look();
   assert.deepEqual(rows(group).map(({ target }) => target.id), before);
+});
+
+test('a pull request an agent opened reads as merged once a fetch brings its merge, also after the Run ended', async t => {
+  const { root, repo, copy, look, rows, store, git } = watched(t);
+  git(repo, 'remote', 'add', 'origin', 'https://github.com/acme/app.git');
+  await look();
+  store.write(db => {
+    db.prepare('INSERT INTO runs(id,record) VALUES (1,?)').run(JSON.stringify({ id: 'R1', role: 'automation', state: 'succeeded',
+      automation: { kind: 'agent', operationId: 'one', automationId: 'A1', runNumber: 1, deadlineAt: '2026-12-26T00:00:00.000Z' } }));
+    recordGitReference(db, { at: Date.now(), project: null, task: null, actor: 'automation', type: 'pr', action: 'created',
+      ref: 'https://github.com/acme/app/pull/12', source: { runId: 1, branch: null } });
+  });
+  const { seq } = rows().find(({ action }) => action === 'created')!;
+  const status = () => store.read(db => readChangeHistory(db, root, seq, () => true)).git?.status;
+  await look();
+  assert.equal(status(), 'open');
+  // What a fetch leaves: a commit GitHub made, on the remote's branch.
+  git(copy, '-c', 'user.name=GitHub', '-c', 'user.email=noreply@github.com', 'commit', '-q', '--allow-empty', '-m', 'Add search (#12)');
+  git(repo, 'update-ref', 'refs/remotes/origin/main', 'work');
+  await look();
+  assert.equal(status(), 'merged');
 });
 
 test('the rules leave files out as a .gitignore does, wherever a link to them leads', t => {

@@ -1,27 +1,24 @@
-import type { RunProduced } from '@alpacawork/contract/run-summary';
 import { pullRequestReference } from '../git-references.js';
+import type { ObservedStep } from './step-evidence.js';
 
 /**
- * One successful Git occurrence observed in a completed Run step. `at` is the step journal's end time when it was
- * kept; null lets the ingestion point use its own observation time without presenting it as the commit time.
+ * One thing a Run did in Git, as its steps tell it. `at` is when Git says it was, or for a pull request it opened, when
+ * the step ended; null when the step journal does not say.
  */
-export type RunGitObservation = { step: number; at: string | null; ref: string } &
-  ({ action: 'committed'; branch: string | null } | { action: 'created' | 'merged' });
+export type RunGitObservation = { ref: string; at: string | null } & (
+  | { action: 'committed'; branch: string | null; title: string; remote: string | null; /** The commit it amended. */ replaces: string | null }
+  | { action: 'created' }
+  | { action: 'merged'; sha: string });
 
-/**
- * Turn the same successful produced commits and pull requests that Run step evidence summarizes into history
- * references. Only completed successful steps reach `produced`; failed, unknown and unread steps contribute none.
- */
-export function runGitObservations(
-  produced: Pick<RunProduced, 'commits' | 'prs'>,
-  stepTime: (step: number) => string | null = () => null,
-): RunGitObservation[] {
-  const observations: RunGitObservation[] = [
-    ...produced.commits.map(({ step, sha, branch }) =>
-      ({ step, at: stepTime(step), action: 'committed' as const, ref: sha.toLowerCase(), branch })),
-    ...produced.prs.map(({ step, url, action }) => ({ step, at: stepTime(step),
-      action: action === 'merged' ? 'merged' as const : 'created' as const, ref: pullRequestReference(url).ref })),
-  ];
-  // Stable order keeps commits before a merge of the same step, as observed from its output.
-  return observations.sort((a, b) => a.step - b.step);
+/** Every commit and pull request of the steps, in their order. */
+export function runGitObservations(steps: Iterable<ObservedStep>): RunGitObservation[] {
+  const observations: RunGitObservation[] = [];
+  for (const { entry, evidence, git, completed } of steps) {
+    for (const { sha, at, branch, subject, remote, previous } of git?.commits ?? [])
+      observations.push({ action: 'committed', ref: sha, at, branch, title: subject, remote, replaces: previous ?? null });
+    if (completed && entry.state === 'done') for (const url of evidence?.created ?? [])
+      observations.push({ action: 'created', ref: pullRequestReference(url).ref, at: entry.endedAt });
+    for (const { url, sha, at } of git?.merged ?? []) observations.push({ action: 'merged', ref: url, at, sha });
+  }
+  return observations;
 }

@@ -1,9 +1,10 @@
 import type { Caller } from '@alpacawork/contract/command-access';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
-import { changeReasonInputSchema, changeReasonSchema, gitTargetKey, policyKey, type ChangeHistoryKind, type HistoryEntry, type HistoryReason } from '@alpacawork/contract';
+import { changeReasonInputSchema, changeReasonSchema, policyKey, type ChangeHistoryKind, type HistoryEntry, type HistoryReason } from '@alpacawork/contract';
 import type { AutomationEditApproval } from '@alpacawork/contract/automation-program';
 import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { commitTitle, pullRequestReference } from '../git-references.js';
+import { isReplaced, replaceCommit, saveGitRef } from './git-refs.js';
 import { checkFieldsReader, type Scope, type CheckFields } from './check-catalog-state.js';
 
 /** The actor text shared by change-history writers; the screen translates human/system and shows others as recorded. */
@@ -328,10 +329,9 @@ export function recordModelRuleHistory(db: DatabaseSync, input: {
 }
 
 /**
- * Records a commit or pull request that a Run made or a deliverable version added. `ref` is what the source
- * recorded: the pull request's address, or the commit's SHA, which a Run may know only in short. The rest is read from
- * the source. A Run's occurrence is recorded once, and a commit its work copy already told of (file-changes.ts) becomes
- * the Run's; one that was amended since is not recorded again.
+ * Records a commit or pull request that a Run made or a deliverable version added. `ref` is its whole SHA or its
+ * address. A Run's occurrence is recorded once, a merge has one entry, and so has a commit whoever tells of it: one its work copy
+ * already told of (file-changes.ts) becomes the Run's, and one that was amended since is not recorded again.
  */
 export function recordGitReference(db: DatabaseSync, input: {
   at: number;
@@ -342,25 +342,33 @@ export function recordGitReference(db: DatabaseSync, input: {
   ref: string;
   action: 'referenced' | 'committed' | 'created' | 'merged';
   source: GitSource;
+  /** A commit's subject. */
+  title?: string;
+  remote?: string | null;
+  /** The commit this one amended. */
+  replaces?: string | null;
+  /** The commit that merged a pull request. */
+  mergeSha?: string;
 }): void {
   const { source, action, ref } = input;
+  if (action === 'committed' || action === 'merged') saveGitRef(db, { ref, remote: input.remote, mergeSha: input.mergeSha });
   if ('runId' in source) {
-    if (db.prepare('SELECT 1 FROM change_history WHERE run_id=? AND action=? AND target_id=?').get(source.runId, action, ref)) return;
     if (action === 'committed') {
-      const key = gitTargetKey(ref);
-      if (db.prepare('SELECT 1 FROM git_refs WHERE ref=? AND replaced_by IS NOT NULL').get(key)) return;
-      const found = db.prepare(`SELECT seq,run_id FROM change_history WHERE kind='git' AND action='committed' AND substr(target_id,1,7)=?
-        AND (run_id=? OR run_id IS NULL)`).get(key, source.runId);
+      // One that was amended in turn, told late, still took the place of the one before it.
+      if (input.replaces) replaceCommit(db, input.replaces, ref);
+      if (isReplaced(db, ref)) return;
+      const found = db.prepare("SELECT seq,run_id FROM change_history WHERE action='committed' AND target_id=?").get(ref);
       if (found) {
         if (found.run_id === null) db.prepare('UPDATE change_history SET run_id=?,git_branch=?,actor=?,task=?,project=? WHERE seq=?')
           .run(source.runId, source.branch, normalizeHistoryActor(input.actor), input.task, input.project, found.seq!);
         return;
       }
-    }
+    } else if (action === 'merged' && db.prepare("SELECT 1 FROM change_history WHERE action='merged' AND target_id=?").get(ref)) return;
+    else if (db.prepare('SELECT 1 FROM change_history WHERE run_id=? AND action=? AND target_id=?').get(source.runId, action, ref)) return;
   }
   insertHistoryEntry(db, {
     at: input.at, kind: 'git', targetId: ref, project: input.project,
-    title: input.type === 'commit' ? commitTitle(ref) : pullRequestReference(ref).title,
+    title: input.type === 'commit' ? input.title || commitTitle(ref) : pullRequestReference(ref).title,
     action, actor: input.actor, task: input.task, gitSource: source,
   });
 }

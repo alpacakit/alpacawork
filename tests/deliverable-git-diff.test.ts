@@ -131,17 +131,13 @@ async function fixture(t: TestContext) {
   return { base, root, repo, task, store, write, marker, id: added.body.id, shas, prUrl, report, otherUrl, otherReport };
 }
 
-test('deliverable reads attach observedPr only to saved PR diff files and PR references reuse a same-version diff', async t => {
+test('a saved PR diff names its pull request, and a PR reference reuses the diff of its own version', async t => {
   const { root, store, id, prUrl, report, otherReport, write } = await fixture(t);
   const frame = readDeliverable(store, human, id);
   const part = (label: string) => frame.parts.find(item => item.label === label)!;
-  assert.deepEqual(part('pr-diff').observedPr, { ref: 'https://github.com/acme/app/pull/42', url: 'https://github.com/acme/app/pull/42' });
-  assert.deepEqual(part('pr-diff-copy').observedPr, { ref: 'https://github.com/acme/app/pull/42', url: 'https://github.com/acme/app/pull/42' });
-  assert.deepEqual(part('pr99-diff').observedPr, { ref: 'https://github.com/acme/app/pull/99', url: 'https://github.com/acme/app/pull/99' });
-  assert.deepEqual(part('pr-malformed').observedPr, { ref: 'https://github.com/acme/app/pull/43', url: 'https://github.com/acme/app/pull/43' });
-  assert.equal('observedPr' in part('plain'), false);
-  assert.equal('observedPr' in part('commit'), false);
-  assert.equal('observedPr' in part('pr'), false);
+  const pull = (number: number) => `https://github.com/acme/app/pull/${number}`;
+  assert.deepEqual(['pr-diff', 'pr-diff-copy', 'pr99-diff', 'pr-malformed', 'plain'].map(label => part(label).ref ?? null),
+    [pull(42), pull(42), pull(99), pull(43), null]);
 
   assert.equal(await readDeliverableGitDiff(store, human, id, 1, 'pr'), report);
   assert.equal(await readDeliverableGitDiff(store, human, id, 1, 'pr99'), otherReport);

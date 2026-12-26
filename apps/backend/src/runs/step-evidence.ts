@@ -1,27 +1,32 @@
 import { isAbsolute, resolve } from 'node:path';
 import { RUN_SUMMARY_LIMITS as limits, type RunOutputSummary, type RunProduced, type RunSummary, type RunTest } from '@alpacawork/contract/run-summary';
 import { inlineLinks } from '@alpacawork/contract/report-media';
-import { runOutputSize, type RunStepEntry, type StepFingerprint } from '@alpacawork/contract/run';
+import { runOutputSize, type RunStepEntry, type StepFingerprint, type StepGit } from '@alpacawork/contract/run';
 import { object } from '../agents/adapters/output.js';
 import { stepEventFingerprint } from './step-journal.js';
-import { evidenceDigest, rawInputDigest, isTestCommand, shellDirectory, shellInput, shellProduction, shellTargets, type ShellProduction } from './shell-evidence.js';
+import { evidenceDigest, rawInputDigest, isTestCommand, shellInput, shellTargets } from './shell-evidence.js';
+import { mayCommit, shellPlaces } from './step-git.js';
 import type { ActivityEvent } from './activity-events.js';
 
 import { prLinks } from '../references.js';
 
-const pullRequestUrls = (text: string) => [...prLinks([text])];
+/** A command that opens a pull request, where a command can stand: also in `$(…)`, a condition or a loop. */
+const CREATES_PR = /(?:^|[\n;&|({`]|\b(?:then|do|else)\b)\s*(?:\w+=\S*\s+)*(?:timeout\s+\S+\s+)?gh\s+pr\s+create\b/;
 const editTools = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const bounded = (ref: string) => ref.length > 0 && ref.length <= 300 && !/[\x00-\x1f]/.test(ref);
 
 type Evidence = {
   input?: { digest?: string; fingerprint: StepFingerprint };
-  test?: { digest: string; dir: string | null };
-  production?: { actions: ReadonlySet<ShellProduction>; dir: string | null; prs: string[] };
+  test?: { digest: string };
+  /** Where a step that may commit works. */
+  commitsIn?: string[];
+  createsPr?: true;
+  /** The pull requests a completed step says it opened. */
+  created?: string[];
   writes?: string[];
   /** Where a command says it writes: what an edit tool names is `writes`. */
   targets?: string[];
   chars?: number;
-  produced?: Omit<RunProduced, 'files'>;
 };
 
 /** References are detected on completed writes, with no content from the files kept. */
@@ -37,7 +42,7 @@ function fileWrites(event: ActivityEvent, cwd: string): string[] | undefined {
   return files.length ? files : undefined;
 }
 
-export function stepEvidence(evidence: Evidence | undefined, event: ActivityEvent, step: number, cwd: string, readTests: boolean): Evidence | undefined {
+export function stepEvidence(evidence: Evidence | undefined, event: ActivityEvent, cwd: string, readTests: boolean): Evidence | undefined {
   const shell = event.dropped ? undefined : shellInput(event.call, String(event.stepTool ?? event.toolName), event.input);
   const script = shell?.script;
   const known = evidence ?? {};
@@ -46,15 +51,9 @@ export function stepEvidence(evidence: Evidence | undefined, event: ActivityEven
     const digest = rawInputDigest(event, cwd);
     if (fingerprint) known.input = { fingerprint, ...(digest && { digest }) };
   }
-  if (shell && script) {
-    const test = readTests && !known.test && isTestCommand(script);
-    const actions = known.production ? null : shellProduction(script);
-    if (test || actions?.size) {
-      const dir = shellDirectory(cwd, shell)?.dir ?? null;
-      if (test) known.test = { digest: evidenceDigest(script), dir };
-      if (actions?.size) known.production = { actions, dir, prs: actions.has('merged') ? pullRequestUrls(script) : [] };
-    }
-  }
+  if (script && readTests && !known.test && isTestCommand(script)) known.test = { digest: evidenceDigest(script) };
+  if (script && CREATES_PR.test(script)) known.createsPr = true;
+  if (shell && !known.commitsIn && mayCommit(shell.script)) known.commitsIn = shellPlaces(cwd, shell);
   if (shell && script && !known.targets) {
     const targets = shellTargets(cwd, shell as { script: string; cwd: string | null });
     if (targets.length) known.targets = targets;
@@ -67,36 +66,24 @@ export function stepEvidence(evidence: Evidence | undefined, event: ActivityEven
     const output = outcome.output, text = output?.text ?? outcome.result.text;
     known.chars = runOutputSize(text, output?.omitted);
     if (!outcome.failed && !outcome.unknown) {
-      const production = known.production;
-      if (production) known.produced = producedBy(production, text, step);
+      if (known.createsPr) known.created = createdIn(text);
     } else {
-      delete known.produced;
+      delete known.created;
       delete known.writes;
     }
   }
   return Object.keys(known).length ? known : undefined;
 }
 
-function producedBy(production: NonNullable<Evidence['production']>, text: string, step: number) {
-  const { actions } = production;
-  const commits = actions.has('commit')
-    ? [...text.matchAll(/^\[(detached HEAD|[^\]\n ]+) (?:\(root-commit\) )?([a-f0-9]{7,64})\]/gm)].slice(0, limits.commits)
-      .map(([, branch, sha]) => ({ step, branch: branch === 'detached HEAD' || !bounded(branch!) ? null : branch!, sha: sha! }))
-    : [];
-  const lines = text.split('\n').map(line => line.trim());
-  const mergeLines = lines.filter(line => /\b(?:merged pull request|successfully merged)\b/i.test(line));
-  const repos = mergeLines.flatMap(line => [...line.matchAll(/\b([\w-]+)\/([\w.-]+)#([1-9]\d*)\b/g)]
-    .map(([, owner, repo, number]) => `https://github.com/${owner}/${repo}/pull/${number}`));
-  const merged = actions.has('merged') && mergeLines.length
-    ? [...prLinks([...mergeLines, ...repos, ...(production.prs.length === 1 ? production.prs : [])])] : [];
-  // In a combined shell step the create command's stand-alone URL is distinct from the merge notice.
-  const created = actions.has('created') ? [...prLinks(lines.filter(line => /^https:\/\/github\.com\/[^\s]+$/i.test(line)))] : [];
-  const prs = [...created.map(url => ({ step, url, action: 'created' as const })),
-    ...merged.map(url => ({ step, url, action: 'merged' as const }))].filter(item => bounded(item.url)).slice(0, limits.prs);
-  return { commits, prs };
+/** `gh pr create` ends with the address on a line of its own; a script may print it within other words. */
+function createdIn(text: string): string[] {
+  const alone = prLinks(text.split('\n').map(line => line.trim()).filter(line => /^https:\/\/github\.com\/\S+$/i.test(line)));
+  const all = alone.size ? alone : prLinks([text]);
+  return alone.size || all.size === 1 ? [...all].filter(bounded) : [];
 }
 
-export type ObservedStep = { entry: RunStepEntry; evidence?: Evidence; completed: boolean };
+/** `git`: what Git showed by the step's end (step-git.ts). */
+export type ObservedStep = { entry: RunStepEntry; evidence?: Evidence; git?: StepGit; completed: boolean };
 export const noProduced = (): RunProduced => ({ commits: [], prs: [], files: [] });
 export const noOutputs = (): RunOutputSummary => ({ chars: 0, largest: [] });
 export function stepTotals(steps: Iterable<ObservedStep>) {
@@ -107,7 +94,7 @@ export function stepTotals(steps: Iterable<ObservedStep>) {
     if (values.length > available) truncated = true;
     target.push(...values.slice(0, available));
   };
-  for (const { entry, evidence, completed } of steps) {
+  for (const { entry, evidence, git, completed } of steps) {
     const chars = entry.output?.chars ?? evidence?.chars ?? 0;
     outputs.chars += chars;
     if (chars > 0) {
@@ -115,9 +102,11 @@ export function stepTotals(steps: Iterable<ObservedStep>) {
       outputs.largest.sort((a, b) => b.chars - a.chars || a.step - b.step);
       if (outputs.largest.length > limits.largest) outputs.largest.pop();
     }
-    if (completed && entry.state === 'done') {
-      keep(produced.commits, evidence?.produced?.commits ?? [], limits.commits);
-      keep(produced.prs, evidence?.produced?.prs ?? [], limits.prs);
+    const done = completed && entry.state === 'done';
+    keep(produced.commits, (git?.commits ?? []).map(({ sha, branch }) => ({ step: entry.n, sha, branch: branch !== null && bounded(branch) ? branch : null })), limits.commits);
+    keep(produced.prs, [...(done && evidence?.created || []).map(url => ({ step: entry.n, url, action: 'created' as const })),
+      ...(git?.merged ?? []).map(({ url }) => ({ step: entry.n, url, action: 'merged' as const }))], limits.prs);
+    if (done) {
       for (const path of evidence?.writes ?? []) {
         files.delete(path);
         files.set(path, entry.n);
@@ -132,21 +121,18 @@ export function stepTotals(steps: Iterable<ObservedStep>) {
 export type TestObservation = { test: RunTest; digest: string; at: number | null };
 /** Classify on the read of the step index; the journal stores a checkout for all shell steps. */
 export function testObservations(steps: Iterable<ObservedStep>): TestObservation[] {
-  const commits = new Map<string, string>(), tests: TestObservation[] = [];
+  const tests: TestObservation[] = [];
   for (const { entry, evidence, completed } of steps) {
     const candidate = evidence?.test;
     if (candidate && tests.length < limits.tests) {
       const head = entry.head;
-      const inferred = head === undefined && candidate.dir ? commits.get(candidate.dir) : undefined;
       tests.push({ test: { step: entry.n, line: entry.fingerprint?.line ?? entry.text,
         state: completed ? entry.state === 'done' || entry.state === 'failed' ? entry.state : 'unknown' : 'unknown',
-        commit: head?.commit ?? inferred ?? null, dirty: head?.dirty ?? null,
+        commit: head?.commit ?? null, dirty: head?.dirty ?? null,
         ...(head && { dir: head.dir, dirSource: head.dirSource }), ...(head?.diffDigest && { diffDigest: head.diffDigest }),
-        commitSource: head ? 'observed' : inferred ? 'inferred' : null },
+        commitSource: head ? 'observed' : null },
       digest: candidate.digest, at: entry.startedAt ? Date.parse(entry.startedAt) : null });
     }
-    const commit = evidence?.produced?.commits.at(-1);
-    if (completed && entry.state === 'done' && evidence?.production?.dir && commit) commits.set(evidence.production.dir, commit.sha);
   }
   return tests;
 }

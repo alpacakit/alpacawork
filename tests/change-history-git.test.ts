@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/registry.js';
 import { commitTitle, commitUrl, pullRequestReference } from '@alpacawork/backend/test-dist/git-references.js';
-import { runGitObservations } from '@alpacawork/backend/test-dist/runs/git-evidence.js';
 import { observedRunGit } from '@alpacawork/backend/test-dist/runs/run-step-evidence.js';
 import { openRunGitScope, readRunGitScope } from '@alpacawork/backend/test-dist/runs/run-git-scope.js';
 
@@ -30,42 +29,32 @@ test('Git references derive links only from validated GitHub values and never ne
   assert.deepEqual(pullRequestReference('https://user:secret@github.com/acme/app/pull/7'), { ref: 'PR', url: null, title: 'PR' });
 });
 
-test('Run step evidence turns only produced successful Git occurrences into references', () => {
-  const times = new Map([[2, '2026-12-19T06:10:00.000Z'], [5, '2026-12-19T06:12:00.000Z']]);
-  const observations = runGitObservations({
-    commits: [{ step: 2, sha: 'abcdef1234567', branch: 'feature/change-history' },
-      { step: 4, sha: 'ABCDEF0123456789', branch: null }],
-    prs: [{ step: 2, url: 'https://github.com/Acme/App/pull/7', action: 'created' },
-      { step: 5, url: 'https://github.com/Acme/App/pull/8', action: 'merged' }],
-  }, step => times.get(step) ?? null);
-  assert.deepEqual(observations, [
-    { step: 2, at: '2026-12-19T06:10:00.000Z', action: 'committed', ref: 'abcdef1234567', branch: 'feature/change-history' },
-    { step: 2, at: '2026-12-19T06:10:00.000Z', action: 'created', ref: 'https://github.com/acme/app/pull/7' },
-    { step: 4, at: null, action: 'committed', ref: 'abcdef0123456789', branch: null },
-    { step: 5, at: '2026-12-19T06:12:00.000Z', action: 'merged', ref: 'https://github.com/acme/app/pull/8' },
-  ]);
-});
-
-test('shared step evidence reader reads journal end times for observed Git occurrences', t => {
+test('the steps of a Run tell its commits and merges as Git showed them, and the pull requests it opened', t => {
   const folder = mkdtempSync(join(tmpdir(), 'git-evidence-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
-  const sha = 'abcdef1234567', pr = 'https://github.com/acme/app/pull/12';
-  const command = 'git commit -m proof && gh pr create --fill';
-  const rows = [
-    { type: 'item.started', item: { type: 'command_execution', id: 'pr', command } },
-    { type: 'item.completed', item: { type: 'command_execution', id: 'pr', command,
-      aggregatedOutput: `[feature/history ${sha}] proof\n${pr}`, exitCode: 0 } },
+  const sha = 'a'.repeat(40), amended = 'b'.repeat(40), merge = 'c'.repeat(40);
+  const pull = (number: number) => `https://github.com/acme/app/pull/${number}`;
+  const commit = { sha, at: '2026-12-19T06:10:01.000Z', branch: 'feature/history', subject: 'Keep the history', remote: 'https://github.com/acme/app.git' };
+  const steps = [
+    { command: 'git commit -qm x && gh pr create --fill', output: 'https://github.com/Acme/App/pull/12\n', git: { commits: [commit], merged: [] } },
+    { command: 'git commit --amend; gh pr merge 12', output: '', exitCode: 1,
+      git: { commits: [{ ...commit, sha: amended, previous: sha, at: '2026-12-19T06:11:01.000Z' }], merged: [{ url: pull(12), sha: merge, at: '2026-12-19T06:11:03.000Z' }] } },
+    // What a command prints of a commit or a merge is not what Git showed, and a failed one opened nothing.
+    { command: 'git commit -m y; gh pr merge 13', output: '[main abcdef1] y\nMerged pull request acme/app#13' },
+    { command: 'gh pr create --fill', output: `already exists: ${pull(14)}`, exitCode: 1 },
   ];
-  writeFileSync(join(folder, 'stdout.log'), rows.map(row => JSON.stringify(row)).join('\n') + '\n');
-  writeFileSync(join(folder, 'steps.jsonl'), [
-    { event: 'start', line: 0, id: 'pr', at: '2026-12-19T06:10:00.000Z', source: 'observed',
-      fingerprint: { line: command, bodyDigest: null }, parentId: null },
-    { event: 'end', line: 0, id: 'pr', at: '2026-12-19T06:10:05.000Z', source: 'observed', state: 'done', output: null },
-  ].map(row => JSON.stringify(row)).join('\n') + '\n');
-  assert.deepEqual(observedRunGit(folder, AGENT_RUNTIME_ADAPTERS.codex, folder).observations
-    .map(item => [item.ref, item.at]), [
-    [sha, '2026-12-19T06:10:05.000Z'],
-    [pr, '2026-12-19T06:10:05.000Z'],
+  writeFileSync(join(folder, 'stdout.log'), steps.flatMap(({ command, output, exitCode = 0 }, index) => [
+    { type: 'item.started', item: { type: 'command_execution', id: `s${index}`, command } },
+    { type: 'item.completed', item: { type: 'command_execution', id: `s${index}`, command, aggregatedOutput: output, exitCode } },
+  ]).map(row => JSON.stringify(row)).join('\n') + '\n');
+  writeFileSync(join(folder, 'steps.jsonl'), steps.map(({ git, exitCode }, index) => JSON.stringify({ event: 'end', line: index * 2, id: `s${index}`,
+    at: `2026-12-19T06:1${index}:05.000Z`, source: 'observed', state: exitCode ? 'failed' : 'done', output: null, ...(git && { git }) })).join('\n') + '\n');
+  const { sha: _, subject: title, ...told } = commit;
+  assert.deepEqual(observedRunGit(folder, AGENT_RUNTIME_ADAPTERS.codex, folder).observations, [
+    { action: 'committed', ref: sha, title, ...told, replaces: null },
+    { action: 'created', ref: pull(12), at: '2026-12-19T06:10:05.000Z' },
+    { action: 'committed', ref: amended, title, ...told, at: '2026-12-19T06:11:01.000Z', replaces: sha },
+    { action: 'merged', ref: pull(12), at: '2026-12-19T06:11:03.000Z', sha: merge },
   ]);
 });
 

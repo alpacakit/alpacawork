@@ -17,7 +17,7 @@ function runActor(role: string | null): string {
 }
 
 /**
- * Record successful Git occurrences collected from ended Runs. Runs and step evidence are the only sources: no
+ * Record what ended Runs did in Git. Runs and step evidence are the only sources: no
  * analysis row, recalculation or analysis period decides whether an observation is kept. Re-ingesting the same
  * observation is suppressed by its Run, action and reference; creation and merge of one pull request differ.
  */
@@ -63,6 +63,8 @@ export function recordRunGitHistory(db: DatabaseSync, batch: readonly RunGitHist
         ref: observation.ref,
         action: observation.action,
         source: { runId: id, branch: observation.action === 'committed' ? observation.branch : null },
+        ...(observation.action === 'committed' && { title: observation.title, remote: observation.remote, replaces: observation.replaces }),
+        ...(observation.action === 'merged' && { mergeSha: observation.sha }),
       });
     }
     if (snapshot !== null) saveObservation.run(snapshot, id);

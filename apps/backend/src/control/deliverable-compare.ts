@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { partColumns, type Part } from './deliverable-versions.js';
+import { partColumns, partTables, type Part } from './deliverable-versions.js';
 
 export type PairStatus = 'changed' | 'unchanged' | 'added' | 'removed';
 export type EarlierPart = { version: number; same: boolean; part: Part };
@@ -22,7 +22,6 @@ export function classifyPair(from: Part | null, to: Part | null): PairStatus {
     case 'file':
       return from.blob === to.blob ? 'unchanged' : 'changed';
     case 'commit':
-      return from.ref === to.ref && from.repo === to.repo ? 'unchanged' : 'changed';
     case 'url':
     case 'pr':
       return from.ref === to.ref ? 'unchanged' : 'changed';
@@ -46,9 +45,7 @@ export function earlierOf(db: DatabaseSync, deliverableId: number, from: number,
   const rows = db.prepare(`SELECT ${partColumns},dv.number AS earlier_number
     FROM version_parts v
     JOIN deliverable_versions dv ON dv.id = v.version_id
-    JOIN deliverable_parts p ON p.id = v.part_id
-    LEFT JOIN blobs b ON b.digest = p.blob
-    LEFT JOIN deliverable_versions s ON s.id = p.source_version_id
+    ${partTables}
     WHERE dv.deliverable_id = ? AND dv.number < ? AND dv.number <> ?
       AND v.role = ? AND v.label IN (SELECT value FROM json_each(?))
     ORDER BY v.label, dv.number DESC`).all(deliverableId, to, from, role, JSON.stringify(labels));

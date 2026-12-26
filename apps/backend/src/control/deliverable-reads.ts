@@ -16,7 +16,6 @@ import { readDeliverableFile } from './deliverable-blobs.js';
 import { deliverableCheckCount, partBoundVersions } from './deliverable-checks-read.js';
 import { classifyPair, comparedRole, earlierOf, effectiveStatus } from './deliverable-compare.js';
 import { commitDiffInRegisteredRepositories } from './deliverable-git-diff.js';
-import { filePartFromRow, filePartPullRequest, filePartReportDiff, type FilePartPullRequestCache, type FilePartReportDiffCache } from './deliverable-git-history.js';
 import { isThumbnailPart, taskDeliverableSummaries, type DeliverableFilter } from './deliverable-summaries.js';
 import { partsOf, type Part } from './deliverable-versions.js';
 import { githubPullRequestReference } from '../git-references.js';
@@ -167,18 +166,8 @@ export function deliverableRunMetadata(db: DatabaseSync, runId: number): RunWork
     startedAt: run.started_at, endedAt: run.ended_at, tokens: countedRunTokens(run), conversation };
 }
 
-/** A whole file part that holds a prepared report diff names the pull request observed from its header. */
-function withObservedPullRequests(root: string, parts: readonly Record<string, unknown>[]) {
-  const cache: FilePartPullRequestCache = new Map();
-  return parts.map(part => {
-    if (part.kind !== 'file' || part.role !== 'whole' || typeof part.blob !== 'string') return part;
-    const reference = filePartPullRequest(root, filePartFromRow(part), cache);
-    return reference ? { ...part, observedPr: { ref: reference.ref, url: reference.url } } : part;
-  });
-}
-
 export function readDeliverable(store: ControlStore, caller: Caller, id: number, number?: number) {
-  const frame = store.read(db => {
+  return store.read(db => {
     checkRead(db, caller, id);
     const deliverable = db.prepare(`SELECT d.id,t.external_id AS task_id,d.name,d.note,e.item AS for_item,
       d.created_at,d.created_run,d.dropped_at,d.drop_reason FROM deliverables d JOIN tasks t ON t.id=d.task_id
@@ -209,7 +198,6 @@ export function readDeliverable(store: ControlStore, caller: Caller, id: number,
       checkCount,
       run: version.run_id === null ? null : deliverableRunMetadata(db, Number(version.run_id)) };
   });
-  return { ...frame, parts: withObservedPullRequests(store.root, frame.parts) };
 }
 
 /**
@@ -228,8 +216,8 @@ export async function readDeliverableGitDiff(store: ControlStore, caller: Caller
       { reason: { kind: 'deliverable_part_does_not_exist' } });
     if (part.kind === 'pr') {
       const reference = githubPullRequestReference(String(part.ref ?? ''));
-      return reference === null ? { kind: 'none' as const }
-        : { kind: 'pr' as const, reference, files: rows.filter(row => row.kind === 'file' && row.role === 'whole').map(filePartFromRow) };
+      const file = reference && rows.find(row => row.kind === 'file' && row.role === 'whole' && row.ref === reference.ref);
+      return file ? { kind: 'pr' as const, file: String(file.label) } : { kind: 'none' as const };
     }
     if (part.kind === 'commit') {
       return { kind: 'commit' as const, task: owner(db, id), ref: String(part.ref ?? ''),
@@ -237,14 +225,7 @@ export async function readDeliverableGitDiff(store: ControlStore, caller: Caller
     }
     return { kind: 'none' as const };
   });
-  if (target.kind === 'pr') {
-    const cache: FilePartReportDiffCache = new Map();
-    for (const candidate of target.files) {
-      const found = filePartReportDiff(store.root, candidate, cache);
-      if (found && found.reference.ref === target.reference.ref) return found.text;
-    }
-    return null;
-  }
+  if (target.kind === 'pr') return readDeliverableFile(store, caller, id, number, target.file).toString('utf8');
   if (target.kind === 'commit')
     return commitDiffInRegisteredRepositories(store.root, target.task, target.ref, target.repo);
   return null;

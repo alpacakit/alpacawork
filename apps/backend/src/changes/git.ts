@@ -1,21 +1,30 @@
 /** What the change history asks a local repository. Nothing here writes to it, takes its lock or reaches a remote. */
-import { execFile } from 'node:child_process';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { execFile, execFileSync } from 'node:child_process';
+import { closeSync, fstatSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { faultReason, platform } from '@alpacawork/core';
 import { githubRepository } from '../git-references.js';
 import { realPath, SHOWN_TEXT, type WorkCopy } from './places.js';
 
 const TIMEOUT = 20_000;
+const planned = (dir: string, args: readonly string[], literal = true) => platform.commands.plan('git', ['--no-optional-locks', '--no-pager',
+  ...literal ? ['--literal-pathspecs'] : [], '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', '-C', dir, ...args]);
 function git(dir: string, args: readonly string[], input?: string | Buffer, literal = true): Promise<Buffer> {
-  const plan = platform.commands.plan('git', ['--no-optional-locks', '--no-pager', ...literal ? ['--literal-pathspecs'] : [],
-    '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', '-C', dir, ...args]);
+  const plan = planned(dir, args, literal);
   return new Promise((done, failed) => {
     const child = execFile(plan.command, plan.args, { ...plan, encoding: 'buffer', timeout: TIMEOUT, killSignal: 'SIGKILL',
       maxBuffer: 64 * 1024 * 1024 }, (error, stdout) => error ? failed(error) : done(stdout));
     child.stdin?.on('error', () => { /* Git may end before it reads everything; its exit says how it went. */ });
     child.stdin?.end(input);
   });
+}
+/** For a Run's step, which is written down before the next one is read and so cannot wait; null when Git fails. */
+function gitNow(dir: string, args: readonly string[]): string | null {
+  const plan = planned(dir, args);
+  try {
+    return execFileSync(plan.command, plan.args, { ...plan, timeout: 5_000, killSignal: 'SIGKILL', maxBuffer: 8 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8');
+  } catch { return null; }
 }
 const list = (output: Buffer) => output.toString('utf8').split('\0').filter(Boolean);
 
@@ -59,25 +68,46 @@ export async function uncommitted(copy: WorkCopy, places: readonly string[]): Pr
   return list(output).map(entry => ({ path: entry.slice(3), removed: entry[1] === 'D' || entry[0] === 'D' && entry[1] === ' ' }));
 }
 
-export type LoggedCommit = { sha: string; previous: string; at: number; amended: boolean; subject: string };
+export type LoggedCommit = { sha: string; previous: string; at: number; amended: boolean; subject: string; /** The branch the copy later left it on, when it did. */ left: string | null };
 const LOG_LINE = /^([a-f0-9]{40,64}) ([a-f0-9]{40,64}) .* (\d+) [+-]\d{4}\t(commit|revert|cherry-pick)(?: \(([a-z]+)\))?: ?(.*)$/;
+
+const TAIL = 256 * 1024;
+/** The end of a work copy's log, back to the line `after` or to a line from before `from`: a log only grows, and is read often. */
+function logSince(path: string, from: number, after: string | null): string {
+  const fd = openSync(path, 'r');
+  try {
+    const { size } = fstatSync(fd);
+    for (let length = TAIL; ; length *= 4) {
+      const start = Math.max(0, size - length), bytes = Buffer.alloc(size - start);
+      const text = bytes.toString('utf8', 0, readSync(fd, bytes, 0, bytes.length, start));
+      if (!start) return text;
+      const whole = text.slice(text.indexOf('\n') + 1), first = / (\d+) [+-]\d{4}\t/.exec(whole);
+      if (first && Number(first[1]) * 1000 < from || after !== null && whole.includes(after)) return whole;
+    }
+  } finally { closeSync(fd); }
+}
 
 /**
  * The commits made in a work copy since `after`, the last line read from its log. Checkouts, merges and rebases have
  * lines of their own, so what others committed is not among them. A log that no longer has the line is read by time.
  */
 export function loggedCommits(copy: WorkCopy, after: string | null, since: number): { commits: LoggedCommit[]; last: string | null } {
-  let text: string;
-  try { text = readFileSync(join(copy.gitDir, 'logs', 'HEAD'), 'utf8'); } catch { return { commits: [], last: after }; }
-  const lines = text.split('\n').filter(Boolean), found = after === null ? -1 : lines.lastIndexOf(after);
   // Git keeps whole seconds.
   const from = Math.trunc(since / 1000) * 1000;
-  const commits = lines.slice(found + 1).flatMap(line => {
+  let text: string;
+  try { text = logSince(join(copy.gitDir, 'logs', 'HEAD'), from, after); } catch { return { commits: [], last: after }; }
+  const lines = text.split('\n').filter(Boolean), found = after === null ? -1 : lines.lastIndexOf(after);
+  const commits: LoggedCommit[] = [];
+  // From the end, so that the checkout after a commit, which names the branch it was made on, is known by then.
+  let left: string | null = null;
+  for (const line of lines.slice(found + 1).reverse()) {
+    left = /\tcheckout: moving from (\S+) to /.exec(line)?.[1] ?? left;
     const match = LOG_LINE.exec(line);
-    if (!match || match[5] === 'merge') return [];
+    if (!match || match[5] === 'merge') continue;
     const at = Number(match[3]) * 1000;
-    return at < from ? [] : [{ previous: match[1]!, sha: match[2]!, at, amended: match[5] === 'amend', subject: match[6]!.trim() }];
-  });
+    if (at >= from) commits.push({ previous: match[1]!, sha: match[2]!, at, amended: match[5] === 'amend', subject: match[6]!.trim(), left });
+  }
+  commits.reverse();
   return { commits, last: lines.at(-1) ?? after };
 }
 
@@ -111,22 +141,42 @@ export async function knownCommits(dir: string, refs: readonly string[]): Promis
   return known;
 }
 
-/** Commits of merged pull requests by their address, read from the remote's main branch as last fetched. */
-export async function mergedPullRequests(dir: string, wanted: ReadonlySet<string>, since: number): Promise<Map<string, string>> {
-  const found = new Map<string, string>();
-  let repository: string | null, output: Buffer;
-  try {
-    repository = githubRepository((await git(dir, ['remote', 'get-url', 'origin'])).toString('utf8'));
-    if (!repository) return found;
-    const branch = await git(dir, ['rev-parse', '--abbrev-ref', 'origin/HEAD']).then(name => name.toString('utf8').trim(), () => 'origin/main');
-    output = await git(dir, ['log', '--first-parent', `--since=${new Date(since).toISOString()}`, '-z', '--format=%H %s', branch, '--']);
-  } catch { return found; }
-  for (const line of list(output)) {
-    const [, sha, number] = /^([a-f0-9]+) .*\(#(\d+)\)$/.exec(line) ?? [];
-    const url = `https://github.com/${repository}/pull/${number}`;
-    if (sha && wanted.has(url) && !found.has(url)) found.set(url, sha);
+/** Where a repository is hosted, without a login its address may hold; null for one that has no remote. */
+export const hostedAt = (address: string) => address.trim().replace(/^(https?:\/\/)[^/]*@/i, '$1') || null;
+const REMOTE = ['remote', 'get-url', 'origin'] as const;
+export const remoteOf = (dir: string): Promise<string | null> => git(dir, REMOTE).then(address => hostedAt(address.toString('utf8')), () => null);
+export const remoteNow = (dir: string): string | null => hostedAt(gitNow(dir, REMOTE) ?? '');
+
+export type PullRequestMerge = { number: string; url: string; sha: string; at: number };
+/** A merge is a commit GitHub itself made on a branch of the remote: anyone may write a pull request's number in a subject. */
+const mergeLog = (since: number) =>
+  ['log', '--remotes=origin', '--committer=<noreply@github.com>', `--since=${new Date(since).toISOString()}`, '--format=%H %ct %s'];
+/** Each pull request by the first commit that says it merged it. */
+function mergesIn(log: string, remote: string | null): PullRequestMerge[] {
+  const repository = githubRepository(remote), merges = new Map<string, PullRequestMerge>();
+  if (repository) for (const line of log.split('\n')) {
+    const [, sha, seconds, subject = ''] = /^([a-f0-9]+) (\d+) (.*)$/.exec(line) ?? [];
+    const number = (/\(#([1-9]\d*)\)$/.exec(subject) ?? /^Merge pull request #([1-9]\d*) /.exec(subject))?.[1];
+    if (!number) continue;
+    const at = Number(seconds) * 1000, held = merges.get(number);
+    if (!held || at < held.at) merges.set(number, { number, url: `https://github.com/${repository}/pull/${number}`, sha: sha!, at });
   }
-  return found;
+  return [...merges.values()];
+}
+/** When something was last fetched into a repository, by any of its work copies, or one of them was added or removed. */
+export function lastFetch(common: string): number {
+  const changed = (path: string) => { try { return statSync(path).mtimeMs; } catch { return 0; } }, copies = join(common, 'worktrees');
+  let names: string[] = [];
+  try { names = readdirSync(copies); } catch { /* It has no other work copy. */ }
+  return Math.max(changed(copies), ...[common, ...names.map(name => join(copies, name))].map(dir => changed(join(dir, 'FETCH_HEAD'))));
+}
+/** The pull requests merged into the remote's branches, as last fetched. */
+export const pullRequestMerges = (dir: string, since: number): Promise<PullRequestMerge[]> =>
+  git(dir, mergeLog(since)).then(async log => log.length ? mergesIn(log.toString('utf8'), await remoteOf(dir)) : [], () => []);
+/** The same at once; null when Git fails. */
+export function pullRequestMergesNow(dir: string, since: number): PullRequestMerge[] | null {
+  const log = gitNow(dir, mergeLog(since)), remote = log && remoteNow(dir);
+  return log === '' ? [] : log && remote ? mergesIn(log, remote) : null;
 }
 
 /** The bytes each `<commit>:<path>` holds; null where it holds no file, and undefined where it is too large to show. */

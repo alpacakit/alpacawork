@@ -358,7 +358,7 @@ test('repeated tests require different Runs with the same observed checkout and 
     checked('R1', observed(), observed({ step: 1 })),
     checked('R2', observed()),
     checked('R3', observed({ diffDigest: 'c'.repeat(64) })),
-    checked('R4', observed({ commitSource: 'inferred' })),
+    checked('R4', observed({ commit: null, commitSource: null })),
     checked('R5', observed({ dirSource: 'cwd' })),
     checked('R6', checkout(claudeTest)),
     checked('R7', checkout(claudeTest)),
