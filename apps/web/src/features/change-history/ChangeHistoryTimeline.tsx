@@ -165,7 +165,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
     onChange={(event) =>
       update({ day: event.target.value || undefined })
     }
-    className={cn(toolbarField, beside ? "w-32 min-w-0 text-sm" : FILTER_SELECT)}
+    className={cn(toolbarField, beside ? "w-29 flex-none text-sm narrow:w-32" : FILTER_SELECT)}
   >
     <option value="">{t("filters.dayAll")}</option>
     {CHANGE_HISTORY_DAY_PRESETS.map((preset) => (
