@@ -554,7 +554,6 @@ export function ModelSettings({ project, actions, focus, request }: {
     updateDrafts(stage.applied, stage.appliedReasons);
     expand('');
     select(null);
-    add(null);
     if (reveal) {
       setFilter('');
       fold(new Set());
