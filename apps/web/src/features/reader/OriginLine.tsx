@@ -24,7 +24,8 @@ export function OriginLine({ task, detail }: { task: Task; detail: TaskDetail | 
     <AutoTag trial={origin.trial === true} />
     <span className="min-w-0 truncate"><span className="tabular-nums">{origin.automationId}</span> {origin.name}</span>
     {!origin.trial && <span data-task-origin-run className="flex-none tabular-nums text-soft">{t("origin.run", { number: origin.runNumber })}</span>}
+    {/* The arrow's drawing starts inside its square, so it is drawn in to stand as far from the words as they do from each other. */}
     {deleted ? <span className="flex-none text-soft">{t("origin.deleted")}</span>
-      : <TextMark><Icon name="right" className="size-3.5" /></TextMark>}
+      : <TextMark className="-ms-1"><Icon name="right" className="size-3.5" /></TextMark>}
   </button>;
 }
