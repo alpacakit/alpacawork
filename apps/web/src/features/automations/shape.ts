@@ -141,8 +141,8 @@ export const automationSchema = z.object({
   /** The hash a write to it is checked against: it moves with every change. */
   hash: z.string(),
   latest: versionSchema, live: versionSchema.nullable(),
-  /** Digest of the most recently enabled version, even when currently paused (used to diff an unenabled latest version). */
-  lastEnabledDigest: z.string().nullable(),
+  /** The most recently enabled version, even when currently paused: what an unenabled latest version is compared with. */
+  lastEnabled: versionSchema.pick({ digest: true, docs: true }).nullable(),
   /** Previously enabled, with a newer version than the live or last-enabled one waiting to be turned on. */
   awaitingEnable: z.boolean(),
   /** Whether it was ever on (a draft never was). */

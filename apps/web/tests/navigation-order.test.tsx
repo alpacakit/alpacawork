@@ -9,10 +9,11 @@ import { beforeAll,beforeEach,afterEach,expect,test,vi } from "vitest";
 import { act,cleanup,fireEvent,render } from "@testing-library/react";
 import { useState } from "react";
 import { startI18n } from "@alpacawork/i18n";
-import { openScreenLink,useUrlBootstrap } from "../src/state/bootstrap";
+import { openScreenLink,openTaskLink,useUrlBootstrap } from "../src/state/bootstrap";
 import { closeImage,closeReaderStep } from "../src/state/history-step";
 import { followReference } from "../src/state/reader-position";
 import { useCloseOnBack } from "../src/lib/close-on-back";
+import { toggleDeskMaximize,useDeskTabs } from "../src/features/inbox/desk-tabs";
 import { navigate,readerNow } from "../src/lib/history";
 import { awaitedTask,useViewStore } from "../src/state/view-store";
 import { useHistoryEvent } from "../src/state/history-event";
@@ -22,7 +23,7 @@ import { Workbench } from "../src/features/shell/Workbench";
 import { useDialogStore } from "../src/state/dialog-store";
 import { openInput } from "../src/state/open-input";
 import {
-TestWorkspace,at,dto,homeFixture,logEntry,screenData,taskFixture,tree,userBall,
+TestWorkspace,at,dto,homeFixture,logEntry,narrowScreen,screenData,taskFixture,tree,userBall,
 viewsOf
 } from "./fixtures";
 import { fakeNavigation,sessionHistory } from "./navigation-fake";
@@ -127,6 +128,30 @@ test("× and then what acts on the reader as it was (×, its row, a tab, the mov
   expect(param("event")).toBeNull();
   expect(history.length).toBe(length);
   settled();
+});
+
+test.each([
+  ["over it, on a phone", { phone: true, oneColumn: false, maximized: false, steps: 1 }],
+  ["beside it, on a desk", { phone: false, oneColumn: false, maximized: false, steps: 0 }],
+  ["under it, the History maximized", { phone: false, oneColumn: false, maximized: true, steps: 0 }],
+  ["in front of it, on a desk", { phone: false, oneColumn: true, maximized: false, steps: 1 }],
+])("a reference to its own task from what stands %s", async (_where, { phone, oneColumn, maximized, steps }) => {
+  const width = narrowScreen(phone);
+  try {
+    await mount();
+    act(() => useDeskTabs.setState({ oneColumn }));
+    act(() => openScreenLink("/?task=T2&view=changes%3AT2%3Fgroup%3D1%26chSeq%3D39")); await flush();
+    if (maximized) { act(() => toggleDeskMaximize("center.top")); await flush(); }
+    const read = param("view"), length = history.length;
+    expect(read).toContain("chSeq=39");
+    const button = document.createElement("button"); document.body.append(button);
+    act(() => followReference(button, "T2", () => openTaskLink("T2"))); await flush();
+    expect(history.length - length, "a step only where something else is seen").toBe(steps);
+    expect(param("view"), "the address names what is in view").toBe(steps ? null : read);
+    if (steps) { await back(); await flush(); }
+    expect(param("view")).toBe(read);
+    button.remove();
+  } finally { if (maximized) act(() => toggleDeskMaximize("center.top")); act(() => useDeskTabs.setState({ oneColumn: false })); width.restore(); }
 });
 
 test("× and then a reference pressed in the reader being closed: the place it was read at is not written onto the list", async () => {

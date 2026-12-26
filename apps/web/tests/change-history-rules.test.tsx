@@ -10,6 +10,9 @@ import { ChangeHistoryList } from "../src/features/change-history/ChangeHistoryL
 import type { useChangeHistoryList } from "../src/features/change-history/data";
 import { ChangeTimes } from "../src/features/change-history/EntryFiles";
 import { Makers } from "../src/features/change-history/LineRow";
+import { viewerTarget } from "../src/domain/viewer-target";
+import { showOnlyThisTask } from "../src/features/inbox/only-this-task";
+import { kinds } from "../src/features/inbox/tab-kinds";
 import {
   buildCodeDiff,
   lineEffect,
@@ -418,7 +421,7 @@ test("the times of a day's changes name each maker by its title, and none that t
   };
   const task = (seq: number, id: string, title: string) => makeEntry({ seq, at: at + seq * minute, actor: "run", task: id, taskTitle: title });
   expect(named([task(1, "T4", "Sort results"), task(2, "T4", "Sort results"), task(3, "T5", "Shorten mail")]))
-    .toEqual(["09:0109:02T4Sort results", "09:03T5Shorten mail"]);
+    .toEqual(["09:0109:02T4 Sort results", "09:03T5 Shorten mail"]);
   const alone = (seq: number) => makeEntry({ seq, at: at + seq * minute, actor: "system" });
   expect(named([alone(1)])).toEqual([]);
   expect(named([alone(1), alone(2)])).toEqual(["09:0109:02"]);
@@ -437,6 +440,17 @@ test("a task has a line of its own only where no name on the change opens it", (
 
   const links = (ui: ReactElement) => { cleanup(); return [...render(ui).container.querySelectorAll("[data-change-task-link]")].map((link) => link.textContent); };
   const told = (entry: HistoryEntry) => <Makers line={historyLines([entry])[0]!} changing={false} linked listedFor={{}} />;
-  expect(links(told(byTask))).toEqual(["T4Sort results"]);
+  expect(links(told(byTask))).toEqual(["T4 Sort results"]);
   expect(links(told(byAutomation)), "an automation's name does not lead to a task").toEqual([]);
+});
+
+test("a tab's address holds the change open in it, which goes on to the next task unless the list is of one task alone", () => {
+  const reread = (view: string | null) => kinds["app-group"].fromView!("T1", "task", viewerTarget(view!), "desk") ?? kinds["app-changes"].fromView!("T1", "task", viewerTarget(view!), "desk");
+  const change = { kind: "app-changes", seq: 41 } as const, inGroup = { kind: "app-group", group: 2, seq: 41 } as const;
+  expect(reread(kinds["app-changes"].address("T1", change).view)).toEqual(change);
+  expect(reread(kinds["app-group"].address("T1", inGroup).view)).toEqual(inGroup);
+  expect(kinds["app-changes"].carries!(change)).toEqual({ seq: 41 });
+  showOnlyThisTask("changes", true);
+  expect(kinds["app-changes"].carries!(change)).toEqual({ seq: undefined });
+  showOnlyThisTask("changes", false);
 });

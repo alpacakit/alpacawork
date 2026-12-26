@@ -87,4 +87,17 @@ test('bulk restore commits one reason with both settings and rolls everything ba
     assert.deepEqual(onlyThisTarget.reason, { status: 'restricted' });
     assert.equal(onlyThisTarget.relatedEntries, undefined);
   }
+
+  // A check put back alone moves no task, so nothing else tells the open screens.
+  const checkSeq = result.restored.find(seq => store.read(db => readChangeHistory(db, root, seq, () => true)).entry.target.kind === 'check')!;
+  const undo = historyRestorePlanSchema.parse(await ok(post('change-history/restore-plan', { mode: 'undo', seq: checkSeq })));
+  const events = (await fetch(new URL('/api/events', url), { signal: AbortSignal.timeout(10_000) })).body!.getReader();
+  await ok(post('change-history/restore', { ...undo.request, token: undo.token,
+    items: undo.items.map(({ entry, expected }) => ({ seq: entry.seq, expected })) }));
+  for (let heard = ''; !heard.includes('event: changes\ndata: entries\n');) {
+    const { done, value } = await events.read();
+    assert.equal(done, false);
+    heard += Buffer.from(value!).toString('utf8');
+  }
+  await events.cancel();
 });

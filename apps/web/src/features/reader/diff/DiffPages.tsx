@@ -110,7 +110,7 @@ export function UnifiedFileDiff({
   headerActions,
   defaultOpen = true,
   renderFileBody,
-  renderFileFooter,
+  renderFileActions,
 }: {
   diff: string;
   parsedDiff?: ReadDiff;
@@ -124,7 +124,7 @@ export function UnifiedFileDiff({
   headerActions?: ReactNode;
   defaultOpen?: boolean;
   renderFileBody?: (file: DiffEntry) => ReactNode | undefined;
-  renderFileFooter?: (file: DiffEntry) => ReactNode;
+  renderFileActions?: (file: DiffEntry) => ReactNode;
 }) {
   const parsed = useMemo(() => parsedDiff ?? readDiff(diff), [parsedDiff, diff]);
   const renderProse = useMemo(
@@ -144,7 +144,7 @@ export function UnifiedFileDiff({
   return <UnifiedFiles files={parsed.files} sourceUrl={parsed.sourceUrl} scopeKey={fileName ?? parsed.sourceUrl ?? ""}
     look={look} full={full} renderProse={renderProse} textHighlight={textHighlight}
     collapseLabel={collapseLabel} headerActions={headerActions} defaultOpen={defaultOpen}
-    renderFileBody={renderFileBody} renderFileFooter={renderFileFooter} />;
+    renderFileBody={renderFileBody} renderFileActions={renderFileActions} />;
 }
 
 const EMPTY_NEEDLES: readonly string[] = [];
@@ -178,7 +178,7 @@ function preserveClosed(previous: { scopeKey: string; files: readonly DiffEntry[
 const UnifiedFiles = memo(function UnifiedFiles({
   files, sourceUrl, scopeKey, look, full, renderProse, textHighlight,
   collapseLabel, headerActions, defaultOpen,
-  renderFileBody, renderFileFooter,
+  renderFileBody, renderFileActions,
 }: {
   files: readonly DiffEntry[];
   sourceUrl?: string;
@@ -191,7 +191,7 @@ const UnifiedFiles = memo(function UnifiedFiles({
   headerActions?: ReactNode;
   defaultOpen?: boolean;
   renderFileBody?: (file: DiffEntry) => ReactNode | undefined;
-  renderFileFooter?: (file: DiffEntry) => ReactNode;
+  renderFileActions?: (file: DiffEntry) => ReactNode;
 }) {
   const { t } = useTranslation("reader");
   const listId = useId();
@@ -319,7 +319,7 @@ const UnifiedFiles = memo(function UnifiedFiles({
         )}>
           <DiffFileSections files={files} closed={closed} multiple={multiple} toggle={toggle}
             renderProse={renderProse} look={look} textHighlight={textHighlight} needles={needles}
-            renderFileBody={renderFileBody} renderFileFooter={renderFileFooter} />
+            renderFileBody={renderFileBody} renderFileActions={renderFileActions} />
         </div>
       </DisclosureBody>
     </div>
@@ -354,7 +354,7 @@ function DiffFileSections({ files, closed, ...section }: {
   return files.map((file, i) => <DiffFileSection key={file.key} file={file} expanded={!closed.has(file.key)} drawn={i < drawn} {...section} />);
 }
 
-const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded, drawn, toggle, renderProse, look, textHighlight, needles, renderFileBody, renderFileFooter }: {
+const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded, drawn, toggle, renderProse, look, textHighlight, needles, renderFileBody, renderFileActions }: {
   file: DiffEntry;
   multiple: boolean;
   expanded: boolean;
@@ -366,13 +366,13 @@ const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded
   textHighlight?: DiffTextHighlight | null;
   needles: readonly string[];
   renderFileBody?: (file: DiffEntry) => ReactNode | undefined;
-  renderFileFooter?: (file: DiffEntry) => ReactNode;
+  renderFileActions?: (file: DiffEntry) => ReactNode;
 }) {
   const { name, place, stats } = diffFilePage(file);
   const heading = <DiffFileHeading layout="inline" name={name(true)} place={place} stats={stats} />;
   const headClass = cn(DIFF_FILE_HEAD, "focus-inset flex min-h-(--diff-head-height) w-full min-w-0 items-center gap-3 px-pane py-1 text-left text-sm text-ink");
   const customBody = renderFileBody?.(file);
-  const footer = renderFileFooter?.(file);
+  const fileActions = renderFileActions?.(file);
   return <section data-diff-section={file.key} className={cn(
     "border-t border-line first:border-t-0 [--diff-head-height:--spacing(9)]",
     multiple && "narrow:[--diff-head-height:--spacing(11)]",
@@ -387,8 +387,8 @@ const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded
       "py-3 has-[>[data-line-rows]:first-child]:pt-0 has-[>[data-line-rows]:last-child]:pb-0",
       file.patch && OFFSCREEN_DIFF_BODY,
     )}>
+      {fileActions && <div className="px-pane pb-2">{fileActions}</div>}
       {customBody !== undefined ? customBody : <FileChanges file={file} renderProse={renderProse} look={look} textHighlight={textHighlight} needles={needles} />}
-      {footer && <div className="px-pane pt-2">{footer}</div>}
     </div>}</DisclosureBody>
   </section>;
 });

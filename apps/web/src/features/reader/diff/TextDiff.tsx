@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
+import { DisclosureChevron } from "@/components/ui/disclosure";
 import { LineRows, type Band, type Line } from "../viewer/LineRows";
 import { DiffPieces } from "./DiffPieces";
 import type { TextDiffLine, TextDiffModel } from "./text-diff";
@@ -106,17 +106,14 @@ export function TextDiff({
         {canFold && (
           <Button
             type="button"
-            variant="outline"
-            size="note"
+            variant="quiet"
+            size="small"
             data-text-diff-whole-toggle=""
             aria-expanded={!folded}
             onClick={() => setWholeExpanded((current) => !current)}
-            className="group mt-2 text-muted hover:text-ink active:bg-press narrow:min-h-10"
+            className="-ms-2 mt-1 text-xs text-ink"
           >
-            <Icon
-              name={folded ? "unfold" : "fold"}
-              className="size-3.5 text-soft transition-colors group-hover:text-ink"
-            />
+            <DisclosureChevron open={!folded} />
             <span>
               {folded
                 ? t("diff.showMoreLines", { count: remaining })
@@ -168,10 +165,7 @@ export function TextDiff({
         onClick: () => openFold(block.id, firstId),
         content: (
           <>
-            <Icon
-              name="unfold"
-              className="size-3.5 text-soft transition-colors group-hover:text-ink"
-            />
+            <DisclosureChevron open={false} />
             <span className="min-w-0 truncate">
               {t("diff.showUnchangedLines", { count: block.rows.length })}
             </span>

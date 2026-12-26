@@ -120,10 +120,11 @@ export function attachScreen(next: Screen) {
 export const showScreen = () => screen?.show();
 
 /**
- * How an intent is recorded: a new step, an update, or a close that can return to the previous step. A close that names
+ * How an intent is recorded: a new step, an update, or a close that can return to the previous step. An `open` leads
+ * to something that may already be in view, and is a step where it changes what is seen. A close that names
  * the address's value it takes away (`closes`) returns to the step it was opened from.
  */
-export type Write = "step" | "over" | "close" | { closes: string };
+export type Write = "step" | "open" | "over" | "close" | { closes: string };
 type Intent = { run: () => void; on?: string | null; write?: Write; desk?: DeskIntent };
 type Move = { target: string; source: string | null; landed?: () => void; failed?: () => void;
   /** It goes back to the step the screen still shows: nothing is shown again there. */

@@ -91,6 +91,8 @@ test('a merge that prints nothing is found once the main branch is fetched, in t
     { commits: [], merged: [{ url: pull(7), sha, at: new Date(at(105)).toISOString() }] });
 
   assert.equal(step(200, 205, `cd ${repo} && gh pr merge ${pull(8)} --squash >/dev/null 2>&1`), undefined);
+  assert.deepEqual(step(250, 260, `cd ${repo} && git merge --ff-only origin/main; gh pr merge 12 --squash --subject 'Fix 0 rows' && git fetch`, () => mergedThere(255, 'After another merge (#12)'))
+    ?.merged.map(item => item.url), [pull(12)]);
   assert.deepEqual(step(300, 305, 'git fetch -q', () => { sha = mergedThere(203, 'Fix a page (#8)'); })?.merged.map(item => [item.url, item.sha]), [[pull(8), sha]]);
   assert.equal(step(310, 311, 'true'), undefined, 'a merge is told once');
 

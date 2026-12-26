@@ -111,7 +111,7 @@ export class StepGitReader {
     if (mayMerge(script)) {
       this.merges.push({
         from: from - REMOTE_CLOCK, until: /--auto\b/.test(script) && !failed ? Infinity : to + REMOTE_CLOCK, expires: to + MERGE_WAIT, copies: copiesAt(places), failed,
-        named: numbers(script, /(?:\bmerge\s+(?:[^\n;|&]*?\s)?["']?#?|\/pull\/|\bpulls\/)(\d+)(?![\w>])/g), mentioned: numbers(script, /(?<![\w.])(\d+)(?![\w.])/g),
+        named: numbers(script, /(?:\bpr\s+merge\s+(?:[^\n;|&]*?\s)??["']?#?|\/pull\/|\bpulls\/)(\d+)(?![\w>])/g), mentioned: numbers(script, /(?<![\w.])(\d+)(?![\w.])/g),
       });
     }
     const merged = this.merged(to);

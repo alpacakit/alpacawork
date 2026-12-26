@@ -90,11 +90,13 @@ CREATE TABLE deliverable_parts_new (
 INSERT INTO deliverable_parts_new(id,kind,blob,path,ref,source_version_id,source_label,area_x,area_y,area_w,area_h)
 SELECT p.id, p.kind, p.blob, p.path,
   CASE p.kind WHEN 'commit' THEN lower(p.ref)
-    WHEN 'file' THEN (SELECT h.target_id FROM version_parts v JOIN change_history h ON h.deliverable_version_id=v.version_id AND h.deliverable_part=v.label
-      WHERE v.part_id=p.id ORDER BY h.seq LIMIT 1)
+    WHEN 'file' THEN pull.ref
     ELSE p.ref END,
   p.source_version_id, p.source_label, p.area_x, p.area_y, p.area_w, p.area_h
-FROM deliverable_parts p;
+FROM deliverable_parts p LEFT JOIN (
+  SELECT v.part_id, h.target_id AS ref, min(h.seq) FROM change_history h
+  JOIN version_parts v ON v.version_id=h.deliverable_version_id AND v.label=h.deliverable_part GROUP BY v.part_id
+) pull ON pull.part_id=p.id;
 --> statement-breakpoint
 DROP TRIGGER version_parts_whole;
 --> statement-breakpoint

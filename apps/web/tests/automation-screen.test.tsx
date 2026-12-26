@@ -10,6 +10,7 @@ import { useViewStore } from "../src/state/view-store";
 import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
 import { AutomationsFace } from "../src/features/automations/AutomationsFace";
 import { AutomationWindow } from "../src/features/automations/AutomationWindow";
+import { useFocusBeforeOn } from "../src/features/automations/open";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { AutomationAttentionRows } from "../src/features/automations/AttentionRows";
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
@@ -212,7 +213,7 @@ test("switching to a saved version makes it the latest and turns it on, unless a
   const server = (latest: typeof live, on: typeof live, hash: string) => {
     const { schedule: _schedule, next: _next, ...rest } = running as typeof running & { schedule?: unknown; next?: unknown };
     const side = (item: typeof live) => ({ ...item, savedBy: { kind: "human" }, sourceRequest: null, outsideEffects: [], preview: null });
-    return { automation: { ...rest, builtin: null, hash, latest: side(latest), live: side(on), lastEnabledDigest: on.digest,
+    return { automation: { ...rest, builtin: null, hash, latest: side(latest), live: side(on), lastEnabled: { digest: on.digest, docs: on.docs },
       hook: { exists: false }, pendingSignal: null, lastRun: null, nextAt: null, failureDetails: null } };
   };
   const data = screenData();
@@ -729,7 +730,7 @@ test("changing the approval row clears a checked always-skip box after confirmin
     },
     editStatus: { state: "awaiting" as const, reason: "manual" as const },
     enabled: true, disabledReason: null, hash: "c".repeat(64),
-    latest: toServerVersion(latest), live: toServerVersion(live), lastEnabledDigest: live.digest,
+    latest: toServerVersion(latest), live: toServerVersion(live), lastEnabled: { digest: live.digest, docs: live.docs },
     awaitingEnable: true, everEnabled: true, needsBeforeEnable: false,
     hook: { exists: false }, pendingSignal: null, lastRun: null, nextAt: null,
     attention: [], results: waiting.results, day: waiting.day, week: waiting.week, stats: waiting.stats, failureDetails: null,
@@ -789,7 +790,7 @@ test("awaiting band checkbox sends the same reason to approval save and enable, 
     },
     editStatus: { state: "awaiting" as const, reason: "unapplied" as const },
     enabled: true, disabledReason: null, hash: "b".repeat(64),
-    latest: toServerVersion(latest), live: toServerVersion(live), lastEnabledDigest: live.digest,
+    latest: toServerVersion(latest), live: toServerVersion(live), lastEnabled: { digest: live.digest, docs: live.docs },
     awaitingEnable: true, everEnabled: true, needsBeforeEnable: false,
     hook: { exists: false }, pendingSignal: null, lastRun: null, nextAt: null,
     attention: [], results: waiting.results, day: waiting.day, week: waiting.week, stats: waiting.stats, failureDetails: null,
@@ -857,7 +858,7 @@ test("checking always-skip and switching completes enable with the fresh hash an
     },
     editStatus: { state: "awaiting" as const, reason: "unapplied" as const },
     enabled: true, disabledReason: null, hash: "d".repeat(64),
-    latest: toServerVersion(latest), live: toServerVersion(live), lastEnabledDigest: live.digest,
+    latest: toServerVersion(latest), live: toServerVersion(live), lastEnabled: { digest: live.digest, docs: live.docs },
     awaitingEnable: true, everEnabled: true, needsBeforeEnable: false,
     hook: { exists: false }, pendingSignal: null, lastRun: null, nextAt: null,
     attention: [], results: waiting.results, day: waiting.day, week: waiting.week, stats: waiting.stats, failureDetails: null,
@@ -1088,12 +1089,12 @@ test("all-runs desktop view renders each run with automation metadata, summary, 
   expect(document.querySelector("[data-automation-runs-all] table")).toBeNull();
 });
 
-test("paused automation with a newer unenabled version shows the new-version before-on title and diff button from the start", () => {
-  const prevDigest = "sha256:" + "1".repeat(64);
-  const nextDigest = "sha256:" + "2".repeat(64);
+test("a paused automation says when its new version came and what it changes; each press on the switch leads to turning it on", async () => {
+  const says = (digit: string, summary: string) => version({ digest: "sha256:" + digit.repeat(64),
+    docs: { run: { summary, body: "", params: [], returns: null, throws: [] }, condition: null } });
   const pausedNewer = automation({
     id: "A9", name: "Paused update", enabled: false, everEnabled: true, live: null,
-    latest: version({ digest: nextDigest }), lastEnabledDigest: prevDigest,
+    latest: says("2", "Asks when 3 or more wait"), lastEnabled: says("1", "Asks when 1 or more wait"),
     awaitingEnable: true, needsBeforeEnable: true,
   });
   const data = screenData();
@@ -1102,10 +1103,28 @@ test("paused automation with a newer unenabled version shows the new-version bef
   windowOn(data, "A9");
 
   // It stands from the start: nothing has to be pressed to learn that a new version waits, or closed again.
-  expect(document.querySelector("[data-automation-toggle]")).not.toBeNull();
+  const band = document.querySelector<HTMLElement>('[data-automation-band="before-on"]')!;
   expect(document.querySelector("[data-automation-band-back]")).toBeNull();
-  expect(text('[data-automation-band="before-on"]')).toContain("Before turning on the new version");
-  expect(document.querySelector('[data-automation-band="before-on"] [data-automation-diff]')).not.toBeNull();
+  expect(band.textContent).toContain("New version available");
+  expect([...band.querySelectorAll("[data-diff-piece]")].map(mark => mark.textContent)).toEqual(["1", "3"]);
+
+  const toggle = document.querySelector<HTMLElement>("[data-automation-toggle]")!;
+  for (const _press of [1, 2]) {
+    toggle.focus();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(document.activeElement).toBe(band.querySelector("[data-automation-band-act]")));
+    expect(band.dataset.asked).toBe("");
+    delete band.dataset.asked;
+  }
+  // Coming back from another tab is no press.
+  fireEvent.click(document.querySelector('[data-automation-pane="code"]')!);
+  fireEvent.click(document.querySelector('[data-automation-pane="about"]')!);
+  await act(() => new Promise(resolve => requestAnimationFrame(resolve)));
+  expect(document.querySelector<HTMLElement>('[data-automation-band="before-on"]')!.dataset.asked).toBeUndefined();
+  // Its row's switch, pressed while the window is on another tab, leads to the band as well.
+  fireEvent.click(document.querySelector('[data-automation-pane="code"]')!);
+  act(() => useFocusBeforeOn.setState("A9", true));
+  await waitFor(() => expect(document.querySelector<HTMLElement>('[data-automation-band="before-on"]')?.dataset.asked).toBe(""));
 });
 
 test("top-bar help menu starts the opt-in guide (switching from history to list) and links to overview and tutorial docs", () => {
@@ -1197,7 +1216,7 @@ test("an automation's changes open what they are about, never the automation alr
     if (path.startsWith("change-history/summary")) return { lines: 2, git: 0, latest: [] };
     if (path.startsWith("change-history?")) { lists.push(path); return { entries: [entry(2, draft.id), entry(1, fine.id)], nextBefore: null, through: null }; }
     const seq = Number(path.split("/")[1]);
-    return { entry: entry(seq, seq === 2 ? draft.id : fine.id), changes: [], canUndo: false, canRestorePoint: false };
+    return { entry: entry(seq, seq === 2 ? draft.id : fine.id), changes: [], exists: true };
   });
   const shown = (on: typeof data) => <TestWorkspace data={on}><AutomationWindow id={fine.id} mode="embedded" inTab /></TestWorkspace>;
   const view = render(shown(data));
