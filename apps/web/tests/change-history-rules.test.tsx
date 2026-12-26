@@ -382,7 +382,7 @@ test("the times of a day's changes name each maker by its title, and none that t
   };
   const task = (seq: number, id: string, title: string) => makeEntry({ seq, at: at + seq * minute, actor: "run", task: id, taskTitle: title });
   expect(named([task(1, "T4", "Sort results"), task(2, "T4", "Sort results"), task(3, "T5", "Shorten mail")]))
-    .toEqual(["09:0109:02T4 Sort results", "09:03T5 Shorten mail"]);
+    .toEqual(["09:0109:02T4Sort results", "09:03T5Shorten mail"]);
   const alone = (seq: number) => makeEntry({ seq, at: at + seq * minute, actor: "system" });
   expect(named([alone(1)])).toEqual([]);
   expect(named([alone(1), alone(2)])).toEqual(["09:0109:02"]);

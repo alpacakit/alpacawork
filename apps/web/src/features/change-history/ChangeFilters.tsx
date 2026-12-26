@@ -56,7 +56,7 @@ export function ChangeDayFilter({ day, days, onChange }: { day: string | undefin
   const older = days.filter(({ dayKey }) => dayKey < named.at(-1)!.key)
     .map(({ dayKey, sampleAt }) => ({ value: dayKey, name: formatDayHeading(dayKey, sampleAt, i18n.language, t, now) }));
   if (current && isOneDay(current) && ![...named, ...older].some(({ value }) => value === current)) older.unshift({ value: current, name: current });
-  return <FilterMenu name="change-day" className="flex-initial" label={t("filters.dayAll")} title={t("filters.dayLabel")} current={current} active={!!current} onChange={(value) => onChange(value || undefined)}
+  return <FilterMenu name="change-day" label={t("filters.dayAll")} title={t("filters.dayLabel")} current={current} active={!!current} onChange={(value) => onChange(value || undefined)}
     choices={[{ value: "", name: t("filters.dayAll") }, ...named.map(({ value, name }) => ({ value, name })),
       { value: "7d", name: t("filters.dayPreset.7d"), part: true }, { value: "30d", name: t("filters.dayPreset.30d") },
       ...older.map((each, index): FilterChoice<string> => ({ ...each, part: index === 0 }))]} />;

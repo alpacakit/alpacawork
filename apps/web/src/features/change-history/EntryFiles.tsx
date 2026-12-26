@@ -10,9 +10,8 @@ import { DiffBlock } from "@/features/reader/diff/DiffBlock";
 import { DiffLineCounts } from "@/features/reader/diff/DiffParts";
 import { buildFilesPatch } from "@/features/reader/diff/text-diff";
 import { offerBack } from "@/lib/notify";
-import { useViewStore } from "@/state/view-store";
 import { useChangeExclusionsEdit, useChangeFiles, useReadWhileShown } from "./data";
-import { formatEntryClock, makerOf, type LineMaker } from "./format";
+import { formatEntryClock, makerOf } from "./format";
 import { Maker } from "./LineRow";
 
 type ChangedFile = HistoryFiles["files"][number];
@@ -65,16 +64,12 @@ export function ExcludeButton({ path, holds }: { path: string; holds: "file" | "
   </Button>;
 }
 
-/** A task as one link: its number and title, or the automation behind it. */
-const TimeTask = ({ maker, task }: { maker: LineMaker; task: string }) => maker.by === "automation" ? <Maker maker={maker} />
-  : <span className="block truncate">{[task, maker.by === "task" && maker.title].filter(Boolean).join(" ")}</span>;
-
 type Times = readonly HistoryFiles["times"][number][];
 type By = Pick<Times[number], "actor" | "task">;
 const sameMaker = (a: By, b: By) => a.actor === b.actor && a.task === b.task;
 
-/** Whether naming who made each change adds to the one the opened change names: several did, or the name leads to its task. */
-export const makersTell = (times: Times) => times.some((time) => time.task !== null || !sameMaker(time, times[0]!));
+/** Whether naming who made each change adds to the one the opened change names. */
+export const makersTell = (times: Times) => times.some((time) => !sameMaker(time, times[0]!));
 
 /** When the entries changed, oldest first, and by whom: those one maker made in a row share its name. */
 export function ChangeTimes({ entries, times }: { entries: readonly HistoryEntry[]; times: Times }) {
@@ -94,10 +89,9 @@ export function ChangeTimes({ entries, times }: { entries: readonly HistoryEntry
     {all.length > TIMES && <li><MoreLine data-change-earlier-times label={t("detail.earlierTimes", { count: all.length - TIMES })} open={whole} onClick={() => setWhole(!whole)} /></li>}
     {turns.map((turn, index) => {
       const [{ task }] = turn as [Times[number]], maker = makerAt(turn[0]!);
-      return <li key={turn[0]!.at} className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-0.5">
+      return <li key={`${turn[0]!.at}-${index}`} className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-0.5">
         {turn.map(({ at }, each) => <span key={`${at}-${each}`} className="flex-none tabular-nums">{formatEntryClock(at)}</span>)}
-        {task ? <Button type="button" variant="ref" data-change-task-link={task} className="touch-target max-w-full min-w-0 [--touch-room-y:--spacing(4)]"
-          onClick={() => useViewStore.getState().openTask(task, { reader: true })}><TimeTask maker={maker} task={task} /></Button> : named && <Maker maker={maker} form="actor" />}
+        {named && <span className="flex min-w-2/5 flex-1 basis-0"><Maker maker={maker} task={task} form="actor" /></span>}
         {index === turns.length - 1 && uncommitted && <span className="flex-none">{t("action.uncommitted")}</span>}
       </li>;
     })}

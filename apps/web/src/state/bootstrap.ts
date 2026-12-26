@@ -400,7 +400,7 @@ export function useUrlBootstrap() {
         if (!useViewStore.getState().navigationReady) applyUrl();
       };
       const closes = typeof write === "object" ? write.closes : undefined;
-      const previous = (closes || write === "close") && nextUrl.href !== beforeUrl.href ? stepBefore(nextUrl, closes) : undefined;
+      const previous = (closes || write === "close" && nextUrl.href !== beforeUrl.href) ? stepBefore(nextUrl, closes) : undefined;
       if (previous === undefined) { save(); return; }
       traverse(previous, () => {
         // Keep surviving tabs as they stood at close, including changes made during the visit.

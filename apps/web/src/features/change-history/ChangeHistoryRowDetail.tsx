@@ -19,6 +19,7 @@ import {
   formatVersionNumber,
   reasonText,
   gitStatusLabel,
+  makerOf,
   modelRuleTargetLabel,
   targetOpenIcon,
 } from "./format";
@@ -256,7 +257,8 @@ export function ChangeHistoryRowDetail({
       facts.push({ name: t("detail.project"), value: projectNames.get(entry.project) ?? entry.project });
     }
   }
-  if (entry.task && !whole) {
+  // What stands under the title names, and opens, the task that made the change; not one behind an automation or Git.
+  if (entry.task && !whole && makerOf(entry, entry.target.kind === "git", {})?.by !== "task") {
     facts.push({
       name: t("detail.task"),
       value: (

@@ -80,7 +80,7 @@ function OpenedLine({ seq, line, entries, group, inTask, onOpen, ...actions }: {
       <span data-change-time className="ms-auto flex-none text-xs text-soft tabular-nums">{formatLogTime(new Date(shown.at).toISOString(), i18n.language)}</span>
     </div>
     <h2 dir="auto" className="mt-1.5 mb-1 text-lg font-semibold wrap-anywhere text-ink">{historyEntryTitle(entry, t, projectNames)}</h2>
-    <Told line={shown} changing={isChanging(shown, now)} listedFor={NOWHERE} className="mb-5" />
+    <Told line={shown} changing={isChanging(shown, now)} linked listedFor={NOWHERE} className="mb-5" />
     {followsFiles(entry)
       ? <FollowedRowDetail entry={entry} members={members} group={group} onSelectEntry={onOpen} />
       : <ChangeHistoryRowDetail entry={entry} members={members} day={day} group={group} relatedEntries={related} onSelectEntry={onOpen} {...actions} />}

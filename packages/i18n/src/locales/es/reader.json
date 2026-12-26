@@ -411,7 +411,7 @@
     "refusedStop": "No se pudo detener <subject>“<title>{{title}}</title>”</subject>",
     "unknownDone": "No se pudo confirmar si se guardó el cambio de <subject>“<title>{{title}}</title>”</subject> a completada",
     "unknownHold": "No se pudo confirmar si se guardó la pausa de <subject>“<title>{{title}}</title>”</subject>",
-    "unknownRestore": "No se pudo confirmar si se guardó la restauración de <subject>“<title>{{title}}</title>”</subject>",
+    "unknownRestore": "No se pudo confirmar si <subject>“<title>{{title}}</title>”</subject> volvió a quedar por revisar",
     "unknownSend": "No se pudo confirmar si tu instrucción para <subject>“<title>{{title}}</title>”</subject> se entregó",
     "unknownStop": "No se pudo confirmar si se guardó la detención de <subject>“<title>{{title}}</title>”</subject>"
   },

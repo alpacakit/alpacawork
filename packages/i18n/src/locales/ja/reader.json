@@ -374,7 +374,7 @@
     "refusedStop": "<subject>「<title>{{title}}</title>」</subject>を中止にできませんでした",
     "unknownDone": "<subject>「<title>{{title}}</title>」</subject>の完了が保存されたか確認できません",
     "unknownHold": "<subject>「<title>{{title}}</title>」</subject>の保留が保存されたか確認できません",
-    "unknownRestore": "<subject>「<title>{{title}}</title>」</subject>の復元が保存されたか確認できません",
+    "unknownRestore": "<subject>「<title>{{title}}</title>」</subject>を確認待ちに戻せたか確認できません",
     "unknownSend": "<subject>「<title>{{title}}</title>」</subject>への指示が届いたか確認できません",
     "unknownStop": "<subject>「<title>{{title}}</title>」</subject>の中止が保存されたか確認できません"
   },

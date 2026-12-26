@@ -50,16 +50,27 @@ const addressWithout = (address: string | URL, name: string) => {
   })]);
 };
 
-/** The step a close goes back to: the one before at `url`, or, given what it `closes`, the one before those that show it there. */
+/** How many values `name` an address holds, those of its tabs among them. */
+const holding = (address: string | URL, name: string) =>
+  [...new URL(address).searchParams].filter(([key, value]) => key === name || new URLSearchParams(value.split("?", 2)[1]).has(name)).length;
+
+/**
+ * The step a close goes back to: the one before at `url`, or, given what it `closes`, the one it was opened from, whatever
+ * else was opened over it meanwhile. Opened together with its surroundings, it was opened from none. Closed in a tab beside
+ * the one the address names (`view`), it was opened in the same place.
+ */
 export function stepBefore(url: URL, closes?: string): string | undefined {
   const navigation = navigationApi();
   if (!navigation) return;
   const entries = navigation.entries();
-  for (let at = entries.findIndex(({ key }) => key === navigation.currentEntry?.key) - 1; at >= 0; at--) {
-    const { key, url: address } = entries[at]!;
-    if (address === url.href) return key;
-    if (!closes || !address || addressWithout(address, closes) !== addressWithout(url, closes)) return;
-  }
+  const here = entries.findIndex(({ key }) => key === navigation.currentEntry?.key);
+  let at = here;
+  if (!closes) return entries[at - 1]?.url === url.href ? entries[at - 1]!.key : undefined;
+  const open = (step: NavigationEntry | undefined) => !!step?.url && holding(step.url, closes) > holding(url, closes);
+  while (open(entries[at - 1])) at--;
+  const opened = entries[at]?.url, from = entries[at - 1];
+  if (!opened || !from?.url || addressWithout(from.url, closes) !== addressWithout(opened, closes)) return;
+  return open(entries[here]) || at < here && addressWithout(from.url, "view") === addressWithout(url, "view") ? from.key : undefined;
 }
 function subscribeReach(notify: () => void) {
   const navigation = navigationApi();
@@ -110,7 +121,7 @@ export const showScreen = () => screen?.show();
 
 /**
  * How an intent is recorded: a new step, an update, or a close that can return to the previous step. A close that names
- * the address's value it takes away (`closes`) returns to the step before all of those that show one there.
+ * the address's value it takes away (`closes`) returns to the step it was opened from.
  */
 export type Write = "step" | "over" | "close" | { closes: string };
 type Intent = { run: () => void; on?: string | null; write?: Write; desk?: DeskIntent };

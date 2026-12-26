@@ -2,10 +2,12 @@ import type { HistoryEntry, HistoryMaker } from "@alpacawork/contract";
 import type { TFunction } from "i18next";
 import type { ComponentProps, ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { readInk } from "@/components/ui/new-mark";
 import { formatLogTime } from "@/domain/time";
 import { cn } from "@/lib/utils";
+import { useViewStore } from "@/state/view-store";
 import { useProjectNames } from "./data";
 import { formatActor, formatEntryClock, historyEntryTitle, KIND_ICON, kindLabel, lineEffect, lineKindName, lineMakers, type LineEffect, type LineMaker, type ListedFor } from "./format";
 import { gitForm, isUnread, type HistoryLine } from "./grouping";
@@ -23,16 +25,21 @@ const EFFECT_INK: Record<LineEffect["tone"], string> = { added: "text-done", rem
 
 const ACTOR_ICON: Partial<Record<string, IconName>> = { human: "human", coordinator: "human" };
 
-/** Names who or what made a change, by a figure where it is a person or an automation; on its own ("actor") or within a sentence. */
-export function Maker({ maker, form = "maker" }: { maker: LineMaker; form?: "actor" | "maker" }) {
+/**
+ * Names who or what made a change, by a figure where it is a person or an automation; on its own ("actor") or within a
+ * sentence. Given the task it was made in, the name opens it.
+ */
+export function Maker({ maker, task, form = "maker" }: { maker: LineMaker; task?: string | null; form?: "actor" | "maker" }) {
   const { t } = useTranslation("changes");
   const icon = maker.by === "automation" ? "play" : maker.by === "actor" ? ACTOR_ICON[maker.id ?? ""] : undefined;
   const name = maker.by === "automation" ? maker.name : maker.by === "task" ? maker.title : formatActor(maker.id, t, form);
-  return <span data-change-maker title={name ?? undefined} className="flex min-w-0 items-baseline gap-1">
+  const said = <span data-change-maker title={name ?? undefined} className="flex min-w-0 items-baseline gap-1">
     {icon && <Icon name={icon} className="size-3 flex-none self-center" />}
     {maker.by === "task" && <span className="flex-none text-muted tabular-nums">{maker.id}</span>}
     <span dir="auto" className="truncate">{name}</span>
   </span>;
+  return task ? <Button type="button" variant="ref" data-change-task-link={task} className="touch-target max-w-full min-w-0 [--touch-room-y:--spacing(4)]"
+    onClick={() => useViewStore.getState().openTask(task, { reader: true })}>{said}</Button> : said;
 }
 
 /** How many more changed a line's thing, beside the name of the one who did what it says. An automation among them shows its figure. */
@@ -51,21 +58,23 @@ const startsWithDeed = (t: TFunction<"changes">) => t("line.told").startsWith("<
  * Who did what to a line's thing, as one sentence. What was done stands at the sentence's outer end, whichever end the
  * language has it on, so that in a list it can be read down one edge.
  */
-export function Told({ line, by, changing, own, listedFor, className }: {
+export function Told({ line, by, changing, own, linked = false, listedFor, className }: {
   line: HistoryLine;
   /** Who did what is said, where it is not for the line's changes to say. */
   by?: HistoryMaker;
   changing: boolean;
   own?: boolean;
+  /** The one who did it opens the task it was done in. */
+  linked?: boolean;
   listedFor: ListedFor;
   className?: string;
 }) {
   const { t } = useTranslation("changes");
   const git = line.entry.target.kind === "git", effect = lineEffect(t, line), deedFirst = startsWithDeed(t);
   // The newest change is the one that may be going on.
-  const { doer, others } = lineMakers(line, by ?? (changing ? line.entry : effect.by), listedFor);
+  const maker = by ?? (changing ? line.entry : effect.by), { doer, others } = lineMakers(line, maker, listedFor);
   const who = !own && (doer || others.length > 0) && <span className="flex min-w-0 items-baseline gap-2">
-    {doer && <Maker maker={doer} />}{others.length > 0 && <OtherMakers makers={others} />}
+    {doer && <Maker maker={doer} task={linked ? maker.task : null} />}{others.length > 0 && <OtherMakers makers={others} />}
   </span>;
   const did = changing ? <ChangingMark />
     : <span data-change-effect title={git ? effect.did : undefined} className={cn("min-w-0 truncate", !git && "flex-none", isUnread(line) && EFFECT_INK[effect.tone])}>{effect.did}</span>;

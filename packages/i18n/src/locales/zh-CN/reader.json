@@ -374,7 +374,7 @@
     "refusedStop": "无法停止<subject>“<title>{{title}}</title>”</subject>",
     "unknownDone": "无法确认将<subject>“<title>{{title}}</title>”</subject>标记为已完成的操作是否已保存",
     "unknownHold": "无法确认搁置<subject>“<title>{{title}}</title>”</subject>的操作是否已保存",
-    "unknownRestore": "无法确认恢复<subject>“<title>{{title}}</title>”</subject>的操作是否已保存",
+    "unknownRestore": "无法确认<subject>“<title>{{title}}</title>”</subject>是否已恢复为待验收",
     "unknownSend": "无法确认给<subject>“<title>{{title}}</title>”</subject>的指示是否已送达",
     "unknownStop": "无法确认停止<subject>“<title>{{title}}</title>”</subject>的操作是否已保存"
   },
