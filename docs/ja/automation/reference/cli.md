@@ -56,7 +56,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `automation destination set` | `--under <projectId>`・`--name <name>`・（`--url <https>` / `--url-file <path>` または `--source-request <id>` のいずれか 1 つ） | `--header <name: value>`・`--header-file <path>`・`--signing-key <whsec_...>` | 人（`--source-request` は画面のコーディネーター） | `{ destinations }` | プロジェクトの送信先を登録・更新する |
 | `automation destination list` | `--under <projectId>` | なし | 人・コーディネーター・AI | `{ destinations }` | 登録済みの送信先一覧（公開ホストのみ）を取得する |
-| `automation hook new` | `--automation <id>`・`--expected-hash <hash>` | なし | 人・コーディネーター | `{ automation }` | `signal` 自動化の受信 URL を作成する |
+| `automation hook new` | `--automation <id>`・`--expected-hash <hash>` | なし | 人・コーディネーター | `{ automation }` | `signal` 自動化の受信 URL を作成する（既に受信 URL がある場合は変わらない） |
 | `automation hook get` | `--automation <id>` | なし | 人 | `{ url }` | 受信 URL を取得する |
 | `automation hook rotate` | `--automation <id>`・`--expected-hash <hash>` | なし | 人 | `{ automation }` | 受信 URL のトークンを再発行し、古い URL を無効にする（URL 未作成時は `not_found`） |
 | `automation hook delete` | `--automation <id>`・`--expected-hash <hash>` | なし | 人 | `{ automation }` | 受信 URL のみを削除して失効させる（自動化の稼働版は維持、URL 未作成時は `not_found`） |

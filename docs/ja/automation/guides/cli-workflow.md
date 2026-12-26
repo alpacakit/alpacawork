@@ -84,16 +84,16 @@ alpacawork automation enable --automation "$AUTOMATION_ID" --expected-hash "$HAS
 
 ## 定期実行以外のトリガーや送信先を使うとき
 
-- **候補イベントからプレビューする**: 定期実行以外の自動化は、まず `--event` なしで過去 7 日間の候補イベントを確認し、出力の `events[]` の `ref` を `--event` に渡します。
+定期実行以外の自動化をプレビューするときは、まず `--event` なしで過去 7 日間の候補イベントを確認し、出力の `events[]` の `ref` を `--event` に渡します。
 
-  ```sh
-  alpacawork automation preview --automation "$AUTOMATION_ID"
-  alpacawork automation preview --automation "$AUTOMATION_ID" --run --event L123
-  ```
+```sh
+alpacawork automation preview --automation "$AUTOMATION_ID"
+alpacawork automation preview --automation "$AUTOMATION_ID" --run --event L123
+```
 
-- **候補が無いとき・未保存の `signal` 自動化のとき**: イベント JSON をファイルに書き、`--event` の代わりに `--event-file ./event.json` を渡します（書き方は [--event-file と画面の手動入力の形式](../reference/triggers.md#--event-file-と画面の手動入力の形式)）。
-- **送信先を使うとき**: `config.uses.destinations` に宣言した送信先を、手順 2 と同じプロジェクトに登録してからプレビューします（[送信先の登録](outgoing-webhook.md#送信先の登録)）。
-- プレビューとテストで動く操作の違いは [プレビューとテストの違い](../reference/program.md#プレビューとテストの違い) にあります。
+過去 7 日間に候補が無いときや未保存の `signal` 自動化のときは、イベント JSON をファイルに書いて `--event` の代わりに `--event-file ./event.json` を渡します（書き方は [--event-file と画面の手動入力の形式](../reference/triggers.md#--event-file-と画面の手動入力の形式)）。
+
+`config.uses.destinations` に宣言した送信先を使うときは、手順 2 と同じプロジェクトに送信先を登録してからプレビューします（[送信先の登録](outgoing-webhook.md#送信先の登録)）。プレビューとテストで動く操作の違いは [プレビューとテストの違い](../reference/program.md#プレビューとテストの違い) にあります。
 
 ## 稼働中の自動化の取り出しと更新
 

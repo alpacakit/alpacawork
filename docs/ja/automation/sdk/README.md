@@ -61,55 +61,61 @@ if (task.waitingFor === 'answer') {
 }
 ```
 
-- Node.js 22.18 以上は `.ts` をそのまま実行できます。Node.js 22 のそれより前の版では、`example.mjs` として保存し `node example.mjs` で実行してください。この例は型注釈が無いため `.mjs` でも動きます。
+- Node.js 22.18 以上は `.ts` をそのまま実行できます。22.18 より前の Node.js 22 では、`example.mjs` として保存し `node example.mjs` で実行してください。この例は型注釈が無いため `.mjs` でも動きます。
 - 実行すると、まず `T12 に依頼しました` のようにタスク ID が出ます。AI の作業が終わると報告のタイトルと本文が出力され、AI から質問が来たときは質問のタイトルが出力されます。
 
 ### 質問への回答・追加の依頼・`ai` の指定
 
 上の最小の例を土台に、よく使う操作を足すときの差分です。
 
-- **質問に答えて待ち直す**: `task.waitingFor === 'answer'` の分岐で `tasks.answer` を呼び、再び `tasks.wait` で待ちます。
+#### 質問に答えて待ち直す
 
-  ```ts
-  if (task.waitingFor === 'answer' && task.question !== null) {
-    await aw.tasks.answer({
-      questionId: task.question.id,
-      answer: '自分で判断して進めてください。',
-    });
-    const next = await aw.tasks.wait({ taskId }, { timeoutMs: 30 * 60_000 });
-    console.log(next.task.report?.description);
-  }
-  ```
+`task.waitingFor === 'answer'` の分岐で `tasks.answer` を呼び、再び `tasks.wait` で待ちます。
 
-- **同じタスクに追加で依頼する**: 責任者がすでに付いているため、`ai` は書きません。最終的な返答本文を読むときは `task.lastRun.id` を `runs.get` に渡します。
-
-  ```ts
-  await aw.tasks.request({
-    taskId,
-    instruction: '見つけた誤字をそのまま修正してください。',
-    data: { target: 'README.md' },
+```ts
+if (task.waitingFor === 'answer' && task.question !== null) {
+  await aw.tasks.answer({
+    questionId: task.question.id,
+    answer: '自分で判断して進めてください。',
   });
-  const { task: updated } = await aw.tasks.wait({ taskId }, { timeoutMs: 30 * 60_000 });
-  if (updated.lastRun !== null) {
-    const { run } = await aw.runs.get({ runId: updated.lastRun.id });
-    if (run.replyStatus === 'present') console.log(run.reply);
-  }
-  ```
+  const next = await aw.tasks.wait({ taskId }, { timeoutMs: 30 * 60_000 });
+  console.log(next.task.report?.description);
+}
+```
 
-- **使う AI を指定する**: `createAndRequest` で `ai` を省略すると設定画面の「タスク実行用 AI」の並びが使われます。明示するときは `ai` を足します。`agent` には設定画面や `config.yaml` に登録してある AI の名前を書きます。登録が無い名前は `Unknown agent` で失敗します。
+#### 同じタスクに追加で依頼する
 
-  ```ts
-  const { taskId } = await aw.tasks.createAndRequest({
-    projectId: 'P1',
-    title: 'README の誤字を探す',
-    instruction: 'README を読み、誤字があれば場所と直し方を報告してください。',
-    ai: { agent: 'claude', model: 'sonnet', effort: 'high' },
-  });
-  ```
+責任者がすでに付いているため、`ai` は書きません。最終的な返答本文を読むときは `task.lastRun.id` を `runs.get` に渡します。
+
+```ts
+await aw.tasks.request({
+  taskId,
+  instruction: '見つけた誤字をそのまま修正してください。',
+  data: { target: 'README.md' },
+});
+const { task: updated } = await aw.tasks.wait({ taskId }, { timeoutMs: 30 * 60_000 });
+if (updated.lastRun !== null) {
+  const { run } = await aw.runs.get({ runId: updated.lastRun.id });
+  if (run.replyStatus === 'present') console.log(run.reply);
+}
+```
+
+#### 使う AI を指定する
+
+`createAndRequest` で `ai` を省略すると設定画面の「タスク実行用 AI」の並びが使われます。明示するときは `ai` を足します。`agent` には設定画面や `config.yaml` に登録してある AI の名前を書きます。登録が無い名前は `Unknown agent` で失敗します。
+
+```ts
+const { taskId } = await aw.tasks.createAndRequest({
+  projectId: 'P1',
+  title: 'README の誤字を探す',
+  instruction: 'README を読み、誤字があれば場所と直し方を報告してください。',
+  ai: { agent: 'claude', model: 'sonnet', effort: 'high' },
+});
+```
 
 ## 自動化を呼び出して結果を読む
 
-トリガーが外部呼び出し（`signal`）で有効な自動化を呼び、完了を待って結果を読む例です。`AUTOMATION_ID` には画面または `aw.automations.list()` で確認した ID（例 `A3`）を渡します。
+トリガーが外部呼び出し（`signal`）で有効な自動化を呼び、完了を待って結果を読む例です。次のコードを `signal.ts` として保存し、`AUTOMATION_ID=A3 DELIVERY_KEY=build-42 node signal.ts` で実行します。`AUTOMATION_ID` には画面または `aw.automations.list()` で確認した ID を渡します。
 
 ```ts
 import { AlpacaworkClient } from '@alpacakit/alpacawork-sdk';

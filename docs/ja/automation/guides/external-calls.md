@@ -60,16 +60,19 @@ CI やスクリプト、ほかのサービスから自動化を実行し、結�
 
 ### 実行回の追跡
 
-- **CLI**: `automation signal` の応答から `receipt.runNumber` を取り出し、`automation run get` に渡します。
+CLI では、`automation signal` の応答から `receipt.runNumber` を取り出して `automation run get` に渡します。
 
-  ```sh
-  AUTOMATION_ID=A3
-  RUN_NUMBER=$(alpacawork automation signal --automation "$AUTOMATION_ID" \
-    --key build-42 --data '{"status":"failed"}' | jq -er '.receipt.runNumber')
-  alpacawork automation run get --automation "$AUTOMATION_ID" --number "$RUN_NUMBER"
-  ```
+```sh
+AUTOMATION_ID=A3
+RUN_NUMBER=$(alpacawork automation signal --automation "$AUTOMATION_ID" \
+  --key build-42 --data '{"status":"failed"}' | jq -er '.receipt.runNumber')
+alpacawork automation run get --automation "$AUTOMATION_ID" --number "$RUN_NUMBER"
+```
 
-- **Node.js SDK**: `aw.automations.runs.wait({ automationId, runNumber: sent.receipt.runNumber }, { timeoutMs })` で完了まで待ちます。例は [自動化を呼び出して結果を読む](../sdk/README.md#自動化を呼び出して結果を読む) にあります。
+呼んだ直後の `run get` は `state: "running"` を返すことがあります。`run.finishedAt` に時刻が入るまで `run get` を繰り返し、終わったら `run.summary` と `run.report` で結果を読みます。
+
+Node.js SDK では `aw.automations.runs.wait({ automationId, runNumber: sent.receipt.runNumber }, { timeoutMs })` で完了まで待てます（例は [自動化を呼び出して結果を読む](../sdk/README.md#自動化を呼び出して結果を読む)）。
+
 - `state` の意味は [実行の状態（AutomationRunState）](../sdk/reference.md#実行の状態automationrunstate)、CLI オプションは [CLI コマンド](../reference/cli.md#テスト実行履歴) にあります。受付後に見送られた理由は実行回の `run.reasonKind`・`run.reason` で確認します。
 - 同じ日・同じ理由で見送られた回（`skipped`）は先の回にまとまることがあります。その場合も `receipt.runNumber` で引けますが、まとめ先の回が返るため `run.number` や `event` が受け取った回と異なることがあります。
 - 呼び出しごとの結果を外部へ自動で返したいときは、呼び出し本文と `destinations.send` の両方に同じ照合用 ID を入れます（[送信コードの例](outgoing-webhook.md#送信コードの例)）。1 バッチで 20 件を超えた呼び出しは `event.items` から押し出されるため、呼び出し側にタイムアウト処理も置きます。
@@ -78,8 +81,10 @@ CI やスクリプト、ほかのサービスから自動化を実行し、結�
 
 受信 Webhook・CLI（`automation signal`）・MCP・SDK（`automations.signal` / `sendHook`）で共通のルールです。HTTP ステータスコードごとの応答は [HTTP ステータスコード](incoming-webhook.md#http-ステータスコード) にあります。
 
-- **保持期間**: 対応する実行回の終了から 7 日を過ぎた受付記録は自動で削除されます。バックアップからの復元時も受付記録は引き継がれません。
-- **同じキーの再送**: 同じ自動化に同じキーと同じ JSON を送ると、経路をまたいでも前の受付結果が `duplicate: true` で返り、二重に実行されません。ただし受信 URL では、自動化が有効かどうかをキー照合より先に確かめます。同じキーに別の JSON を送ると競合エラーになります（CLI・MCP は `idempotency_conflict`、SDK は `conflict`）。
-- **JSON の同一判定**: 解析後の JSON の値で照合します。文字列外の空白とオブジェクトのキー順は区別せず、配列の要素順と文字列内の空白は区別します。
-- **受付レート上限**: 全経路で共有され、自動化ごとに 1 分 12 件、サーバー全体で 1 分 60 件までです（再送も含みます）。
-- **受付記録の容量上限**: 自動化ごとに 2,048 件、サーバー全体で 32,768 件までです。達すると新しい呼び出しは拒否されます（CLI・MCP は `busy`、SDK は `temporary`）。
+| 項目 | 仕様 |
+| --- | --- |
+| 保持期間 | 対応する実行回の終了から 7 日を過ぎた受付記録は自動で削除される。バックアップからの復元時も引き継がれない |
+| 同じキーの再送 | 同じ自動化に同じキーと同じ JSON を送ると、経路をまたいでも前の受付結果が `duplicate: true` で返り、二重に実行されない。受信 URL では自動化が有効かどうかをキー照合より先に確かめる。同じキーに別の JSON を送ると競合エラーになる（CLI・MCP は `idempotency_conflict`、SDK は `conflict`） |
+| JSON の同一判定 | 解析後の JSON の値で照合する。文字列外の空白とオブジェクトのキー順は区別せず、配列の要素順と文字列内の空白は区別する |
+| 受付レート上限 | 全経路で共有され、自動化ごとに 1 分 12 件、サーバー全体で 1 分 60 件まで（再送も含む） |
+| 受付記録の容量上限 | 自動化ごとに 2,048 件、サーバー全体で 32,768 件まで。達すると新しい呼び出しは拒否される（CLI・MCP は `busy`、SDK は `temporary`） |

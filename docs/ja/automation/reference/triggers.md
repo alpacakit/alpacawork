@@ -579,7 +579,7 @@ export const config = {
 
 ## 定期実行（`schedule`）
 
-指定した曜日・時刻になると実行候補になります。時刻は `config.timezone` を基準に計算します。
+指定した曜日・時刻になると実行候補になります。時刻は `config.timezone` を基準に計算します。予定の時刻に PC や alpacawork が止まっていたときは、再開時に未処理の予定を 1 回分だけ扱い、次の予定へ進みます。実行制限に当たればスキップになります。
 
 ```ts
 export const config = {

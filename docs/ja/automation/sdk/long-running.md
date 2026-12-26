@@ -4,9 +4,11 @@
 
 この例は、自前の保存先（`db`）と利用者へ問いを表示して答えを待つ処理（`askAppUser`）をすでに持つアプリへ組み込む前提です。`Job` はアプリ側で定義するレコード型で、`Job['input']` には SDK の `TaskCreateAndRequestInput` を使います。
 
-- **重複防止**: 送信前に `opId` を保存先へ記録しておき、`unknown_result` や `temporary` では同じ `opId` と同じ引数で送り直します。
-- **中断される範囲**: `SIGTERM` の `stopping.signal` は、作成再送の待機（`sleep`）・`tasks.wait`・`askAppUser` を中断します。すでに送った作成要求や回答要求の通信自体は途中で止めず、AI の作業もサーバー側で続きます。
-- **次回起動時の再開**: 起動時に未完了ジョブを `db.jobs.unfinished()` で読み出し、`taskId` が未保存なら同じ `opId` で `send` をやり直し、保存済みなら `watch` で待ち直します。
+送信前に `opId` を保存先へ記録しておき、`unknown_result` や `temporary` では同じ `opId` と同じ引数で送り直します。
+
+`SIGTERM` の `stopping.signal` は、作成再送の待機（`sleep`）・`tasks.wait`・`askAppUser` を中断します。すでに送った作成要求や回答要求の通信自体は途中で止めず、AI の作業もサーバー側で続きます。
+
+次回起動時は未完了ジョブを `db.jobs.unfinished()` で読み出し、`taskId` が未保存なら同じ `opId` で `send` をやり直し、保存済みなら `watch` で待ち直します。
 
 ```ts
 import { randomUUID } from 'node:crypto';

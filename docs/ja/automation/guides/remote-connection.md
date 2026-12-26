@@ -22,8 +22,11 @@ alpacawork setup --yes --public-host work.example.ts.net
 ```
 
 5. 呼び出し側へ接続先を渡します。
-   - **HTTP（`curl`・SDK の `sendHook`）**: alpacawork を動かす PC の自分の端末で `alpacawork automation hook get --automation A3` を実行し、返った受信 URL を渡します。
-   - **CLI・MCP・SDK の `AlpacaworkClient`**: 手順 2 または 4 の HTTPS オリジン（例 `https://work.example.ts.net`）を渡します。
+
+| 呼び出し方法 | 渡す値 |
+| --- | --- |
+| HTTP（`curl`・SDK の `sendHook`） | alpacawork を動かす PC の自分の端末で `alpacawork automation hook get --automation A3` を実行して取得した受信 URL |
+| CLI・MCP・SDK の `AlpacaworkClient` | 手順 2 または 4 の HTTPS オリジン（例 `https://work.example.ts.net`） |
 
 ## 別の PC から CLI を使う
 
