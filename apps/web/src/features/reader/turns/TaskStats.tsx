@@ -69,6 +69,7 @@ export function ModelShares({ models }: { models: TaskRunStats["models"] }) {
     byModel.set(key, { model, tokens: model.tokens === null ? held : (held ?? 0) + model.tokens });
   }
   const rows = [...byModel].sort(([, a], [, b]) => (b.tokens ?? 0) - (a.tokens ?? 0)).slice(0, MODELS_AT_REST);
+  if (!rows.length) return null;
   const alone = byModel.size === 1;
   return <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">{rows.map(([key, { model, tokens }]) =>
     <li key={key} className="flex items-baseline gap-3 text-sm">
