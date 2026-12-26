@@ -45,8 +45,8 @@ export function PolicyCardBody({ task }: { task: PolicyTask }) {
     <Seg track className="[&>button]:max-w-32" label={t("settings.tabs.policy")} value={shown.key} onChange={(key) => useChosen.setState({ key })}
       items={policies.map(({ key, project }) => [key, project ? project.alias?.trim() || project.title : t("reader:checkCatalog.scopeGlobal")])} />
     {/* Two lines of room for each, so what is under the card stays where it is. */}
-    {shown.text === undefined ? <div className="h-[2lh] w-full overflow-hidden text-sm"><RegionSkeleton shape="text" rows={2} /></div>
-      : shown.text ? <p dir="auto" data-policy-glance className="m-0 line-clamp-2 min-h-[2lh] wrap-anywhere text-sm text-muted">{glanceOf(shown.text)}</p>
+    {shown.text === undefined ? <div data-card-words className="h-[2lh] w-full overflow-hidden text-sm"><RegionSkeleton shape="text" rows={2} /></div>
+      : shown.text ? <p dir="auto" data-policy-glance data-card-words className="mt-0 line-clamp-2 min-h-[2lh] wrap-anywhere text-sm text-muted">{glanceOf(shown.text)}</p>
         : <CardGuide say={t("ui:inbox.widgets.guide.policy")} onSetUp={() => openPolicy(shown.project?.id)} />}
   </div>;
 }

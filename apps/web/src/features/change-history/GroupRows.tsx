@@ -57,7 +57,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
       <span className="min-w-0 truncate"><DayWords at={at} today={now} /></span>
       {unread > 0 && <span data-group-unread className="flex-none font-medium text-accent">{t(hasNextPage ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
       {count > 0 && <span className="flex-none text-soft">{t(hasNextPage ? "day.countMore" : "day.count", { count })}</span>}
-      <span className="-me-2 ms-auto flex flex-none">
+      <span className="-me-2 ms-auto flex flex-none narrow:-me-4">
         <Button type="button" variant="quiet" size="icon" className="relative size-7 narrow:size-11" data-group-earlier
           aria-label={earlier ? t("day.earlierUnread") : t("day.earlier")} title={earlier ? t("day.earlierUnread") : t("day.earlier")} onClick={() => go(back + 1)}>
           <Icon name="left" className="size-3.5" />{earlier && <NewDot aria-hidden="true" className="absolute end-1 top-1 narrow:end-2.5 narrow:top-2.5" />}

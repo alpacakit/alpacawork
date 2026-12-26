@@ -34,7 +34,7 @@ export function AutomationsCardBody({ task }: { task: string }) {
     {latestRuns.length ? <ul className="m-0 list-none p-0">{latestRuns.map(run =>
       <RunLine key={`${run.automationId}:${run.number}`} run={run} name={names.get(run.automationId) ?? run.automationId} active={open === `${run.automationId}:${run.number}`}
         onOpen={() => openInboxAutomationRun(task, run.automationId, run.number)} />)}</ul>
-      : <p data-widget-meta className="m-0 py-1">{t(only ? "taskTab.noRuns" : "runs.empty")}</p>}
+      : <p data-widget-meta data-card-words className="mt-0 pt-1">{t(only ? "taskTab.noRuns" : "runs.empty")}</p>}
   </>;
 }
 

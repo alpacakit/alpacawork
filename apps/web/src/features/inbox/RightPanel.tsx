@@ -822,7 +822,7 @@ const ContextWidgetCard = memo(function ContextWidgetCard({ task, detail, card, 
   const about = [detail?.values.values.goal, detail?.values.context].find((text): text is string => typeof text === "string" && !!text.trim());
   return (
     <DeskCard taskId={task.id} card={card} label={label} gear={<ContextSettings task={task} />}>
-      {about && <p dir="auto" className="m-0 line-clamp-2 wrap-anywhere text-sm text-muted">{glanceOf(about)}</p>}
+      {about && <p dir="auto" data-card-words className="mt-0 line-clamp-2 wrap-anywhere text-sm text-muted">{glanceOf(about)}</p>}
     </DeskCard>
   );
 });
@@ -860,7 +860,7 @@ function LinkLine({ icon, label }: { icon: IconName; label: string }) {
     <>
       <Icon name={icon} data-widget-caption-icon />
       <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{label}</span>
-      <Icon name="right" data-widget-caption-icon />
+      <Icon name="right" className="-me-0.5 size-3 flex-none text-soft" />
     </>
   );
 }
@@ -1425,7 +1425,7 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
         </span>
       </span>
       <span className="col-start-3 flex">
-        {children ? <DisclosureChevron open={!folded} /> : openTab && <Icon name="right" className="size-3 flex-none text-soft" />}
+        {children ? <DisclosureChevron open={!folded} /> : openTab && <Icon name="right" className="-me-0.5 size-3 flex-none text-soft" />}
       </span>
     </>
   );
@@ -1913,7 +1913,7 @@ export const StatsCard = memo(function StatsCard({
         onClick={() => openInboxPage(taskId, "stats")}
         className="flex w-full flex-none cursor-pointer flex-col text-left"
       >
-        <Caption icon="activity" label={label} count={inLine} end={<Icon name="right" data-widget-caption-icon />} />
+        <Caption icon="activity" label={label} count={inLine} end={<Icon name="right" className="-me-0.5 size-3 flex-none text-soft" />} />
         {runs && (
           <span data-widget-meta className="pt-1 tabular-nums">
             {hasChildren ? t("turns.stats.runsWithScope", { runs, scope: t("turns.stats.self") }) : runs}
@@ -1931,11 +1931,13 @@ export const StatsCard = memo(function StatsCard({
   return (
     <DeskCard taskId={taskId} card={STATS} label={label} count={hasChildren ? t("turns.stats.self") : undefined}
       brief={<span data-widget-caption-count className="min-w-0 truncate tabular-nums">{inLine}</span>}>
-      <dl className="m-0 flex flex-wrap items-baseline gap-x-4">
-        {figure(t("turns.columns.time"), worked)}
-        {figure(t("turns.columns.tokens"), tokens)}
-      </dl>
-      {stats && <ModelShares models={stats.models} />}
+      <div data-card-words>
+        <dl className="m-0 flex flex-wrap items-baseline gap-x-4">
+          {figure(t("turns.columns.time"), worked)}
+          {figure(t("turns.columns.tokens"), tokens)}
+        </dl>
+        {stats && <ModelShares models={stats.models} />}
+      </div>
     </DeskCard>
   );
 });
