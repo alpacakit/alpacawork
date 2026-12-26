@@ -1419,7 +1419,8 @@ export const automationVersionSchema = z.strictObject({
   preview: automationSavedPreviewSchema.nullable().describe('Latest saved preview intent summary, or null if none.'),
 }).describe('One saved automation version.');
 export const automationVersionsResultSchema = z.strictObject({ versions: z.array(
-  automationVersionSchema.pick({ digest: true, savedAt: true, savedBy: true }).extend({ number: positive, timeoutMinutes: positive }),
+  automationVersionSchema.pick({ digest: true, savedAt: true, savedBy: true }).extend({ number: positive, timeoutMinutes: positive,
+    change: z.string().nullable().describe('What an alpacawork update changed in this built-in version, in one line, or null if none.') }),
 ) });
 export type AutomationVersion = z.infer<typeof automationVersionSchema>;
 

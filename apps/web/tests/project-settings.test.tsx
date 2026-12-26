@@ -546,10 +546,10 @@ test("a project follows the workspace until it decides a setting itself; its cho
   const field = (key: string) => document.querySelector<HTMLSelectElement>(`[data-scoped-setting="${key}"]`)!;
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Behavior" }), { button: 0, ctrlKey: false });
   await waitFor(() => expect(field("automations.edit_approval")).not.toBeNull());
-  expect(field("automations.edit_approval").selectedOptions[0]?.textContent).toBe("Use global (Review first)");
+  expect(field("automations.edit_approval").selectedOptions[0]?.textContent).toBe("Use global (No review)");
   expect(field("automations.edit_approval").hasAttribute("data-scoped-own")).toBe(false);
   expect(reasonField()).toBeNull();
-  fireEvent.change(field("automations.edit_approval"), { target: { value: "auto" } });
+  fireEvent.change(field("automations.edit_approval"), { target: { value: "manual" } });
   expect(field("automations.edit_approval").hasAttribute("data-scoped-own")).toBe(true);
   expect(reasonField()).not.toBeNull();
   // A limit of its own starts from the value it followed; 0 typed is a number of its own, not "follow".
@@ -567,12 +567,12 @@ test("a project follows the workspace until it decides a setting itself; its cho
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }), { button: 0, ctrlKey: false });
   await waitFor(() => expect(field("push.done")).not.toBeNull());
   fireEvent.change(field("push.done"), { target: { value: "true" } });
-  fireEvent.change(reasonField()!, { target: { value: "  Auto-apply project updates  " } });
+  fireEvent.change(reasonField()!, { target: { value: "  Review project updates  " } });
   expect(save().disabled).toBe(false);
   fireEvent.click(save());
   await waitFor(() => expect(fetcher.scoped.sets).toHaveLength(1));
-  expect(fetcher.scoped.sets[0]).toEqual({ project: PROJECT_TASK, expectedRevision: 0, reason: "Auto-apply project updates",
-    values: { "automations.edit_approval": "auto", "limits.automatic_per_placement": 0, "push.done": true } });
+  expect(fetcher.scoped.sets[0]).toEqual({ project: PROJECT_TASK, expectedRevision: 0, reason: "Review project updates",
+    values: { "automations.edit_approval": "manual", "limits.automatic_per_placement": 0, "push.done": true } });
   expect(updateCalls(fetcher)).toHaveLength(0);
   await screen.findByText("Saved");
   // Handing a setting back to the workspace sends null, against the revision the save answered.
