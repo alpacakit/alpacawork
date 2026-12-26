@@ -25,7 +25,9 @@ export function AutomationScopeTile({ project }: { project: string | null }) {
   const { t } = useTranslation("automations");
   const marks = useProjectMarks();
   if (project === null) {
-    return <CapCentred><Icon name="globe" className="size-3.5 text-muted" aria-label={t("scope.global")} /></CapCentred>;
+    return <CapCentred><span role="img" aria-label={t("scope.global")} title={t("scope.global")} className="flex">
+      <Icon name="globe" className="size-3.5 text-muted" />
+    </span></CapCentred>;
   }
   const mark = marks.get(project);
   if (!mark) return null;

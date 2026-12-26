@@ -1068,6 +1068,8 @@ test("detail meta row integrates the toggle switch alongside awaiting tag and re
   expect(document.querySelector('[data-automation-band="awaiting"]')).not.toBeNull();
   expect(meta.querySelector('[data-automation-mark="awaiting"]')).toBeNull();
   expect(meta.querySelector('[data-automation-mark="global"]')).not.toBeNull();
+  // Beside the number only the globe says it, so the globe carries the word itself.
+  expect(document.querySelector('header [role="img"][aria-label="Global"]')?.getAttribute("title")).toBe("Global");
   expect(document.querySelectorAll("[data-automation-toggle]")).toHaveLength(1);
   expect(document.querySelector("[data-automation-try]")).not.toBeNull();
 
