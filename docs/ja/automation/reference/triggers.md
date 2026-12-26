@@ -676,5 +676,5 @@ CLI の `--event-file`（`preview`・`try`・`run now`）と、画面のテス�
 
 | 入力元 | 書く JSON の形 | 補足 |
 | --- | --- | --- |
-| CLI の `--event-file` | 各トリガーの `event` 節にある JSON 例と同じオブジェクト（`manual` のみ省略可） | `kind` は `config.on.event` と一致させる。`ref` は任意の識別文字列（1〜256 文字、例 `'manual-1'`）、`at` は ISO 8601（UTC）。受け取るイベントでは `manual` は必須だが、`--event-file` では省略でき、省略しても指定しても読み込み時に `true` が入る（候補を選ぶプレビューでも `manual: true` になる）。タスクのイベントでは `task.id` に実在するタスク ID（プロジェクトに属する自動化なら同プロジェクトのタスク）が必要で、`task.title` などの他項目は型に合えばテスト用の値でよい |
+| CLI の `--event-file` | 各トリガーの `event` 節にある JSON 例と同じオブジェクト（`manual` のみ省略可） | `kind` は `config.on.event` と一致させる。`ref` は任意の識別文字列（1〜256 文字、例 `'manual-1'`）、`at` は ISO 8601（UTC）。受け取るイベントでは `manual` は必須だが、`--event-file` では省略でき、省略しても指定しても読み込み時に `true` が入る（候補を選ぶプレビューでも `manual: true` になる）。タスクに関するイベント（`task`・`question`・`report` など）では `task.id` に実在するタスク ID（プロジェクトに属する自動化なら同プロジェクトのタスク）が必要で、`task.title` などの他項目は型に合えばテスト用の値でよい |
 | 画面の「JSON を手動入力」 | 画面があらかじめ補う項目を除いたデータ | `kind`・`ref`・`at`・`manual` は画面が自動で補う。定期実行（`schedule`）は現在時刻で直接テストするため手動入力はなく、初期ひな形を書き換えられるのは `signal` とタスクに関するトリガーのみ（`signal` では渡す `data` そのもの、タスクのトリガーでは実在する `task.id` などを書き換える） |

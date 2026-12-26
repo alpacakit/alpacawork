@@ -56,7 +56,7 @@ alpacawork automation run now --automation "$AUTOMATION_ID"
 alpacawork automation run now --automation "$AUTOMATION_ID" --event-file ./event.json
 ```
 
-出力は受け付けた回の `{ automation, run }` です。上限などにより `run.state` が `skipped` で返ることがあります。実行が始まった回の完了は、出力の `run.number` を渡して確認します。
+出力は受け付けた回の `{ automation, run }` です。上限などにより `run.state` が `skipped` で返ることがあります。実行が始まった回は、終わりを待たずに `running` で返ります。出力の `run.number` を渡し、`run.finishedAt` に時刻が入るまで次のコマンドを繰り返します。結果の本文は `run.report` に入ります。
 
 ```sh
 RUN_NUMBER=ここに出力のrun.numberを入れる
@@ -94,7 +94,13 @@ MCP サーバーが公開するツールは次の 2 つです。
 - `opId`（1〜256 文字の可視 ASCII）は、`automation signal` などの保存を伴う書き込みコマンド（`write`）では必須、それ以外の `alpacawork_write` 対象コマンドでは指定不可です（指定すると `invalid` になります）。結果が分からず送り直すときは同じ `opId` と同じ `input` を使います。
 - 失敗時は `isError: true` が付き、`content[0].text` に CLI と同じ `{ error: { code, message, retry, ... } }` の JSON 文字列が返ります。
 
-`alpacawork_write` で `automation signal` を呼ぶ入力例です。
+先に `alpacawork_read` を次の入力で呼び、応答の `restoreId` を控えます。
+
+```json
+{ "command": "automation list" }
+```
+
+控えた `restoreId` を渡し、`alpacawork_write` で `automation signal` を呼びます。
 
 ```json
 {

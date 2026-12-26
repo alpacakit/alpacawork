@@ -33,7 +33,7 @@
    | HTTP（`curl`・SDK の `sendHook`） | alpacawork を動かす PC の自分の端末で `alpacawork automation hook get --automation A3`（`A3` は自分の自動化の ID に置き換える）を実行して取得した受信 URL（未作成なら先に [受信 URL の作成と送信](incoming-webhook.md#受信-url-の作成と送信) で作る） |
    | CLI・MCP・SDK の `AlpacaworkClient` | 手順 2 の `publicUrl`、または手順 3 で確かめた HTTPS の URL（末尾の `/` は除く。例 `https://work.example.ts.net`）。MCP の HTTP 接続ではその後ろに `/mcp` を付ける |
 
-6. 呼び出し側からつながることを確認します。呼び出し側で `alpacawork --server https://work.example.ts.net automation list` を実行して一覧が返るか確かめます（CLI が無ければ [別の PC から CLI を使う](#別の-pc-から-cli-を使う) の手順で入れて試すか、受信 URL へ送って（[HTTP POST で送る](incoming-webhook.md#3-http-post-で送る)）応答を確認します）。
+6. 呼び出し側からつながることを確認します。呼び出し側で `alpacawork --server https://work.example.ts.net automation list` を実行して一覧が返るか確かめます（CLI が無ければ [別の PC から CLI を使う](#別の-pc-から-cli-を使う) の手順で入れて試すか、受信 URL へ送って（[HTTP POST で送る](incoming-webhook.md#3-http-post-で送る)）応答を確認します。受信 URL へ送ると、有効な自動化は実際に動きます）。
 
 つながらないときは、次の順に確認します。
 

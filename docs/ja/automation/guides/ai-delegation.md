@@ -67,7 +67,7 @@ AI が作成・依頼したタスクも `limits.tasksPerRun` に数えられ、�
 `tasks.createAndRequest`・`tasks.request` は依頼の受付までで返り、`coordinator.run` はコーディネーター役の返答まで待ちます（作られたタスクの完了は待ちません）。自動化の中でタスクの完了を待って結果を読むときは、`tasks.wait` と `runs.get` を使います。
 
 - 時間切れになっても依頼先の作業は続きます。長くかかる仕事は、待たずにタスクの完了で動く別の自動化（[タスク（`task`）](../reference/triggers.md#タスクtask)、`includeAutomated: true`）で結果を受け取ります。
-- 外部呼び出し（`signal`）の自動化の `run` 関数内で、[`config.uses.ai` とフォールバック配列](#configusesai-とフォールバック配列) に定義した `worker` を使ってタスクを依頼する例です。AI が質問したときは答えを待たずに終えます。`AlpacaworkError` はファイル先頭で `import type { AlpacaworkError } from 'alpacawork';` として読み込みます。
+- 外部呼び出し（`signal`）の自動化の `run` 関数内で、[`config.uses.ai` とフォールバック配列](#configusesai-とフォールバック配列) に定義した `worker` を使ってタスクを依頼する例です。既存の自動化へ組み込むときは、`worker` の定義と一緒に `limits.tasksPerRun: 1` も書きます（既定の `0` ではタスクを作れません）。AI が質問したときは答えを待たずに終えます。`AlpacaworkError` はファイル先頭で `import type { AlpacaworkError } from 'alpacawork';` として読み込みます。
 
 ```ts
 const { taskId } = await aw.tasks.createAndRequest({

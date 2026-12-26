@@ -61,11 +61,12 @@ export const run: RunHandler<typeof config> = async (event) => ({
 });
 ```
 
-### タスクの完了などのとき
+### タスクの完了・質問などのとき
 
 - ほかのトリガーの書き方は [トリガーと event](../reference/triggers.md)、報告と通知の返し方は [結果の届き方](../reference/program.md#結果の届き方) にあります。
 - タスクの完了などで動かすときは [タスク（`task`）](../reference/triggers.md#タスクtask) を使い、タスクの題は `event.task.title`（[`EventTask`](../reference/triggers.md#eventtaskeventtask)）で読めます。
-- タスクのトリガーは既定では自動化が作ったタスクを含みません。含めるときは `includeAutomated: true` を付けます（[共通の絞り込み](../reference/triggers.md#共通の絞り込み)）。
+- AI の質問で動かすときは [質問（`question`）](../reference/triggers.md#質問question) を使い、質問の本文と選択肢は `event.description` で読めます。
+- 質問や報告を含むタスクに関するトリガーは、既定では自動化が作ったタスクの出来事を含みません。含めるときは `includeAutomated: true` を付けます（[共通の絞り込み](../reference/triggers.md#共通の絞り込み)）。
 
 ## 2. 下書きとして登録する
 
@@ -133,7 +134,7 @@ AUTOMATION_ID=ここに手順2のautomation.idを入れる
 alpacawork automation preview --automation "$AUTOMATION_ID" --run --event-file ./event.json
 ```
 
-`signal` 以外のトリガーで書く JSON の形式は [--event-file と画面の手動入力の形式](../reference/triggers.md#--event-file-と画面の手動入力の形式) にあります。
+`signal` 以外のトリガーでは、[トリガーと event](../reference/triggers.md) の各トリガーの節にある JSON 例を `event.json` に保存します。タスクに関するトリガー（`task`・`question` など）では、JSON の `task.id` を実在するタスク ID に書き換えます。タスク ID は `alpacawork task list --under P1`（`P1` は自分のプロジェクト ID）で調べます。項目ごとの決まりは [--event-file と画面の手動入力の形式](../reference/triggers.md#--event-file-と画面の手動入力の形式) にあります。
 
 ## 4. テストとして 1 回実行する
 

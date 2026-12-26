@@ -66,7 +66,11 @@ if (task.waitingFor === 'answer') {
 }
 ```
 
-実行すると、まず `T12 に依頼しました` のようにタスク ID が出ます。AI の作業が終わると報告のタイトルと本文が出力され、AI から質問が来たときは質問のタイトルが出力されます。
+実行すると、まず `T12 に依頼しました` のようにタスク ID が出ます。そのあとの出力は、結果によって変わります。
+
+- 完了したとき、または確認待ちになったとき: 報告のタイトルと本文
+- AI から質問が来たとき: 質問のタイトル
+- 失敗や停止で終わったとき: `終わりませんでした:` に続けて、タスクの状態と理由
 
 TypeScript で型検査するときは `npm install -D typescript @types/node` を入れ、`npx tsc --noEmit --strict --module nodenext --target esnext --types node example.mts` を実行します。
 

@@ -13,7 +13,7 @@
 
 ## 止める（`SIGTERM`）
 
-- 進行中の処理は `running` で追跡し、`SIGTERM` を受けたら `stopping.abort()` で停止を知らせ、実行中の処理が落ち着くのを待ってから `db.close()` で保存先を閉じて終了します。
+- ジョブの保存と進行中の処理は `running` で追跡し、`SIGTERM` を受けたら `stopping.abort()` で停止を知らせ、実行中の処理が落ち着くのを待ってから `db.close()` で保存先を閉じて終了します。
 - `start` は停止中（`stopping.signal.aborted`）なら新しい仕事を受けずに例外を投げます。
 - `stopping.signal` は作成再送の待機（`sleep`）・`tasks.wait`・`askAppUser` を中断します。すでに送った作成要求や回答要求の通信自体は途中で止めず、AI の作業もサーバー側で続きます。
 
@@ -36,7 +36,7 @@ import {
 
 const aw = new AlpacaworkClient({ server: 'https://work.example.ts.net' });
 const stopping = new AbortController();
-const running = new Set<Promise<void>>();
+const running = new Set<Promise<unknown>>();
 
 // db（db.close() を含む）・Job・askAppUser はアプリ側で用意する前提の部品
 // Job = { id: string; opId: string; input: TaskCreateAndRequestInput; taskId: string | null; runId: string | null; result: unknown; error: string | null }
@@ -50,15 +50,20 @@ process.on('SIGTERM', () => {
     .finally(() => process.exit(0));
 });
 
-function track(job: Job) {
-  const task = resume(job).finally(() => running.delete(task));
-  running.add(task);
+async function track<T>(work: Promise<T>): Promise<T> {
+  running.add(work);
+  try {
+    return await work;
+  } finally {
+    running.delete(work);
+  }
 }
 
 async function start(input: TaskCreateAndRequestInput) {
   if (stopping.signal.aborted) throw new Error('Shutting down');
-  const job = await db.jobs.insert({ opId: randomUUID(), input, taskId: null, runId: null, result: null, error: null });
-  if (!stopping.signal.aborted) track(job);    // 停止が始まっていれば、次回起動で始める
+  const job = await track(
+    db.jobs.insert({ opId: randomUUID(), input, taskId: null, runId: null, result: null, error: null }));
+  if (!stopping.signal.aborted) void track(resume(job));    // 停止が始まっていれば、次回起動で始める
 }
 
 async function send(job: Job): Promise<Job> {
@@ -115,5 +120,5 @@ async function resume(job: Job) {
   }
 }
 
-for (const job of await db.jobs.unfinished()) track(job);
+for (const job of await db.jobs.unfinished()) void track(resume(job));
 ```
