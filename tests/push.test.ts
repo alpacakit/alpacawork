@@ -414,7 +414,7 @@ describe('serve', () => {
     await store.observe([one, two], balls, pushSettings());
     await store.tick(Date.parse('2026-10-14T00:01:00Z'), { state: 'away', until: null });
     assert.equal(delivered.length, 1);
-    assert.equal(delivered[0]!.title, '2 updates');
+    assert.equal(delivered[0]!.title, '2 notifications');
     assert.equal(delivered[0]!.url, '/');
     assert.ok(pushFile().events.every(event => !event.pending));
 
