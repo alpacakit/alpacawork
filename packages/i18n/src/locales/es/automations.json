@@ -45,7 +45,7 @@
   "ai": {
     "agent": "Ejecución de agente: {{ai}}",
     "coordinator": "Ejecución del coordinador: {{ai}}",
-    "ownerOrDefault": "IA asignada; si no, {{ai}}",
+    "ownerOrDefault": "responsable de la tarea; si no, {{ai}}",
     "purpose": "{{purpose}}: {{ai}}",
     "taskRequest": "Solicitud de tarea: {{ai}}"
   },

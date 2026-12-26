@@ -43,7 +43,7 @@
   "ai": {
     "agent": "Agent run: {{ai}}",
     "coordinator": "Coordinator run: {{ai}}",
-    "ownerOrDefault": "assigned AI, otherwise {{ai}}",
+    "ownerOrDefault": "the task's owner, otherwise {{ai}}",
     "purpose": "{{purpose}}: {{ai}}",
     "taskRequest": "Task request: {{ai}}"
   },

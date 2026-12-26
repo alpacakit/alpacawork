@@ -446,7 +446,7 @@
       "review_send_back_goes_current_responsible_with_held_decision_and_reviewed_run": "A send-back must go to the current owner with the decision on hold and the reviewed run",
       "review_submission_carries_no_estimate": "--estimate-minutes cannot be used when putting results back into review",
       "review_submission_requires_user_requested_task": "Only a task the user requested can be put back into review",
-      "reviewed_result_and_placement_must_still_be_current": "The result or agent you were reviewing has changed. Review it again",
+      "reviewed_result_and_placement_must_still_be_current": "The result you were reviewing or the task's owner has changed. Review it again",
       "reviewed_run_no_longer_conversation_head": "The reviewed run is no longer the conversation's latest run",
       "root_use_retry_after_current_operation": "The root is in use. Try again after the current operation finishes",
       "run_acts_only_own_project_and_run_s_project_was_not_read": "A run can act only in its own project, but that project was not read",

@@ -794,7 +794,7 @@
       "notSaved": "{{problem}}（未保存）",
       "changedElsewhere": "编辑期间，已保存的值变为“{{value}}”",
       "limit": {
-        "run_minutes": "任务负责 AI 每次运行时限（分钟）",
+        "run_minutes": "任务智能体每次运行时限（分钟）",
         "automatic_per_placement": "同一任务中对同一智能体的最大自动委托数"
       },
       "hint": {
@@ -1081,7 +1081,7 @@
     "workInUseChildren": "子行：{{names}}",
     "workInUseChecks": "检查项的候选顺序：{{names}}",
     "workInUseOverrides": "设有覆盖的项目：{{names}}",
-    "workInUseTasks": "已分配 AI 的任务：{{names}}",
+    "workInUseTasks": "已分配智能体的任务：{{names}}",
     "noLaunchCandidates": "{{place}}没有可用的 AI。请检查 AI 优先顺序、“全部不可用时”和不使用的 AI（如果会继续使用“默认”，也请一并检查）。",
     "issueAt": "无法保存{{place}}。{{message}}",
     "kept": "更改内容已保留。",

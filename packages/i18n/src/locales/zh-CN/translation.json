@@ -446,7 +446,7 @@
       "review_send_back_goes_current_responsible_with_held_decision_and_reviewed_run": "退回必须发给当前负责人，并附上搁置中的决定和所验收的运行",
       "review_submission_carries_no_estimate": "将结果重新提交验收时不能使用 --estimate-minutes",
       "review_submission_requires_user_requested_task": "只有用户委托的任务才能重新提交验收",
-      "reviewed_result_and_placement_must_still_be_current": "正在验收的成果或智能体已变更，请重新确认",
+      "reviewed_result_and_placement_must_still_be_current": "正在验收的成果或任务负责人已变更，请重新确认",
       "reviewed_run_no_longer_conversation_head": "所验收的运行已不是对话的最新运行",
       "root_use_retry_after_current_operation": "根目录正在使用中。请等当前操作结束后重试",
       "run_acts_only_own_project_and_run_s_project_was_not_read": "运行只能在自己的项目内操作，但未读取到该项目",

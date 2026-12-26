@@ -679,7 +679,7 @@
     },
     "flow": {
       "again": "Nueva solicitud",
-      "assignee": "Asignado",
+      "assignee": "Agente",
       "compactionCount_one": "Conversación compactada una vez",
       "compactionCount_other": "Conversación compactada {{count}} veces",
       "contextShare": " (del {{before}} % al {{after}} % del límite)",
@@ -845,7 +845,7 @@
       "cancelled": "Se canceló antes de empezar",
       "failed": "Se produjo un error durante la ejecución",
       "launch": "No se pudo iniciar el agente",
-      "replaced": "se cambió el agente asignado",
+      "replaced": "se cambió al responsable",
       "stopped": {
         "child": "Lo detuvo el responsable de la subtarea",
         "coordinator": "Lo detuvo el coordinador",
@@ -956,8 +956,8 @@
     "workUnread": "No se pudieron cargar los detalles del trabajo",
     "you": "ti",
     "legend": {
-      "label": "Sobre los agentes, las líneas y los símbolos",
-      "seats": "Agentes",
+      "label": "Sobre las personas, los agentes, las líneas y los símbolos",
+      "seats": "Personas y agentes",
       "lines": "Líneas y símbolos",
       "working": "Tiempo trabajando",
       "waiting": "Tiempo en espera",

@@ -148,10 +148,11 @@ the user's own words or English and does not save a choice.
 When `ai.language` is saved, every launch of an owner's or a member's Run, and every message to the coordinator on
 the screen, carries one sentence built by `languageLine` in `apps/backend/src/receiver/person-state.ts`: write
 replies, progress updates and what goes into alpacawork (titles, values, requests, reports, questions, records) in the
-saved language. It is kept plain so that the user, the project policy or another instruction the agent follows can
-name a language for a particular output (a PR in English, a translation); which instruction wins a conflict is set
-once, under "Policy" in the alpacawork skill. A coordinator in an outside conversation gets the same rule from the
-skill. Adding a UI locale must not restrict or overwrite `ai.language`.
+saved language. For a language that has screen text, the sentence also gives the screen's names for the coordinator,
+owner, member and agent, read from the `server` namespace. It is kept plain so that the user, the project policy or
+another instruction the agent follows can name a language for a particular output (a PR in English, a translation);
+which instruction wins a conflict is set once, under "Policy" in the alpacawork skill. A coordinator in an outside
+conversation gets the same rule from the skill. Adding a UI locale must not restrict or overwrite `ai.language`.
 
 ## What to translate
 
