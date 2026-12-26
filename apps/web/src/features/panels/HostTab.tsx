@@ -172,7 +172,7 @@ function Tile({ label, value, side, tight, chart, note = [], gpu, className }: {
   const { t } = useTranslation("panels");
   return (
     <div data-host-meter data-host-gpu={gpu} data-tight={tight || undefined}
-      className={cn("row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-box border px-3 py-2",
+      className={cn("row-span-3 grid min-w-0 grid-cols-1 grid-rows-subgrid gap-y-0 rounded-box border px-3 py-2",
         tight ? "border-warn bg-strain" : "border-line", className)}>
       <div>
         <span className={cn("flex min-w-0 items-baseline gap-1 text-xs", tight ? "text-warn" : "text-muted")}>
@@ -223,10 +223,11 @@ function Chart({ points, window, line, step, name, height = 30, live = false, ti
       {live && shape.last && <line x1={shape.last.x} x2={shape.last.x} y1={shape.last.y} y2={shape.last.y} className={stroke} strokeWidth={5}
         strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
     </svg>
-    <div className="mt-0.5 flex justify-between gap-x-2 text-xs text-soft tabular-nums">
+    {/* In a narrow tile the times fill the line, so what the dashed line is stands under them. */}
+    <div className="mt-0.5 flex justify-between gap-x-2 @max-[36rem]/host-tiles:flex-wrap text-xs text-soft tabular-nums">
       {/* Within one minute there is one time to say. */}
       <span>{from !== to && from}</span>
-      <span className="min-w-0 truncate">{[name, t("host.line", { value: formatPercent(line, i18n.language) })].filter(Boolean).join(" · ")}</span>
+      <span className="min-w-0 truncate @max-[36rem]/host-tiles:order-last @max-[36rem]/host-tiles:basis-full">{[name, t("host.line", { value: formatPercent(line, i18n.language) })].filter(Boolean).join(" · ")}</span>
       <span>{to}</span>
     </div>
   </>;
@@ -264,13 +265,16 @@ function Usage({ cpu, memory }: { cpu: number | null; memory: number | null }) {
 const NO_MARK = "me-6";
 
 type RowRun = { runId: string; taskId: string | null; role: RunRole; title: string };
-/** One Run's row: its name, what it takes, and its second line. A Run of a Task is pressed to open it. */
-function RunRow({ run, cpu, memory, detail }: { run: RowRun; cpu: number | null; memory: number | null; detail: { short: string; full: string; model: string | null } }) {
+/**
+ * One Run's row: its name, what it takes, and its second line. A Run of a Task is pressed to open it. `past`: a record
+ * that no longer changes, so on a phone its second line is read whole; one still changing keeps its height.
+ */
+function RunRow({ run, cpu, memory, detail, past = false }: { run: RowRun; past?: boolean; cpu: number | null; memory: number | null; detail: { short: string; full: string; model: string | null } }) {
   const { t } = useTranslation("panels");
   const openTask = useViewStore(state => state.openTask);
   const words = <span className="min-w-0 flex-1">
     <span className="block truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
-    <span title={detail.full} aria-label={detail.full} className="mt-type-close block truncate text-sm text-muted">{detail.model && <InlineAgentMark model={detail.model} />}{detail.short}</span>
+    <span title={detail.full} aria-label={detail.full} className={cn("mt-type-close block truncate text-sm text-muted", past && "narrow:whitespace-normal")}>{detail.model && <InlineAgentMark model={detail.model} />}{detail.short}</span>
   </span>;
   const numbers = <Usage cpu={cpu} memory={memory} />;
   const { taskId } = run;
@@ -394,7 +398,7 @@ function EpisodeDetail({ episode, now, limits, models }: { episode: HostEpisode;
     const presence = whole ? t("host.whole", { minutes: spanMinutes(episode.start, end) }) : t("host.from", { time: formatClock(iso(run.firstSeen)) });
     // A Task's Runs in one row: how many there were says more than which of them was a member.
     const who = run.count > 1 ? t("host.runCount", { count: run.count }) : run.role === "worker" ? t("host.worker") : "";
-    return <RunRow key={run.runId} run={run} cpu={run.cpuPeak} memory={run.memoryPeakBytes}
+    return <RunRow key={run.runId} past run={run} cpu={run.cpuPeak} memory={run.memoryPeakBytes}
       detail={runDetail(run, [who, presence, run.heaviest ?? ""], models)} />;
   };
   return (
