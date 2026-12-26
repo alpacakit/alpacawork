@@ -11,11 +11,11 @@
 /* While the keyboard is in use (input-mode.ts writes data-input): for a focus a part shows in its own way, not the ring. */
 @custom-variant keys (&:where(:root[data-input="keyboard"] *));
 /* A video's row too narrow to hold a seek one can drag beside its buttons (a phone, a narrow column): the seek has a line
-   of its own. Asked of the row itself, so the video's size never changes it. */
+   of its own. Asked of the row itself in a body, and in the viewer of the slide it stands in, never of the screen. */
 @custom-variant tightrow (@container media-row (width < 440px));
 /* A phone held sideways: height is what is short, and there is room beside a picture. */
 @custom-variant low {
-  @media (max-height: 500px) and (min-width: 701px) {
+  @media (max-height: 500px) and (orientation: landscape) {
     @slot;
   }
 }

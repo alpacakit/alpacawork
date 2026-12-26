@@ -15,8 +15,12 @@ export const viewerButton = "min-h-11 min-w-11 focus-inset rounded-full text-whi
 /** The pager's pill. */
 export const viewerPill = "flex min-h-11 items-center rounded-full border border-white/20 px-1 text-sm";
 
-/** The viewer's row under its video; neighbouring slides reserve the same height. */
-export const videoControlRowHeight = "h-11 narrow:h-18";
+/**
+ * The viewer's row under its video, and the height it leaves the video: what a slide has (`cqh`) less this row and
+ * its gap. One line, or two where the slide is `tightrow`. Neighbouring slides keep the row's room.
+ */
+export const viewerRow = "mt-2 h-11 flex-none tightrow:mt-0 tightrow:h-22";
+export const viewerVideoHeight = "max-h-[calc(100cqh-52px)] tightrow:max-h-[calc(100cqh-88px)]";
 const focusRange = (event: PointerEvent<HTMLInputElement>) => event.currentTarget.focus({ preventScroll: true });
 
 /**
@@ -24,14 +28,15 @@ const focusRange = (event: PointerEvent<HTMLInputElement>) => event.currentTarge
  * `duration` is undefined until the video knows it (before metadata, or a recording whose length is not written).
  */
 export type VideoControlsLook = {
-  paused: boolean; time: number; duration: number | undefined; muted: boolean; volume: number; volumeSettable: boolean; speed: number;
+  /** `waiting`: meant to play, but what comes next has not arrived. */
+  paused: boolean; waiting: boolean; time: number; duration: number | undefined; muted: boolean; volume: number; volumeSettable: boolean; speed: number;
 };
 type VideoControlsActs = {
   toggle: () => void; seek: (time: number) => void; toggleMute: () => void; setVolume: (volume: number) => void;
   setSpeed: (speed: number) => void;
 };
 /** The row's last button, one step larger: a body's video opens in the viewer, the viewer's goes to the full screen. */
-export type VideoGrow = { label: string; icon: "maximize" | "expand"; act: () => void; props?: Record<string, string | undefined> };
+export type VideoGrow = { label: string; act: () => void; props?: Record<string, string | undefined> };
 
 /** The speeds a person picks from, slow enough to follow an animation frame by frame. */
 const VIDEO_SPEEDS = [0.2, 0.5, 1, 2];
@@ -101,10 +106,13 @@ export function VideoControls({ look, act, grow, viewer }: { look: VideoControls
   const face = viewer ? viewerButton : undefined;
   /** An icon's name, and with it the key that does the same. */
   const named = (label: string, key: string, shortcut = key) => ({ "aria-label": label, title: `${label} (${key})`, "aria-keyshortcuts": shortcut });
-  return <div data-video-controls className={cn("@container/media-row flex min-w-full max-w-full flex-none flex-wrap content-center items-center text-sm",
-    viewer ? cn(videoControlRowHeight, "mt-2 w-144 text-white") : "mt-1 w-80 text-ink")}>
+  return <div data-video-controls aria-busy={look.waiting || undefined} className={cn("flex min-w-full max-w-full flex-wrap content-center items-center text-sm",
+    viewer ? cn(viewerRow, "w-144 text-white") : "@container/media-row mt-1 w-80 flex-none text-ink")}>
     <Button type="button" variant="quiet" size="icon" data-video-play {...named(look.paused ? t("imageSlider.play") : t("imageSlider.pause"), "Space")}
-      onClick={act.toggle} className={cn("text-current", face)}><Icon name={look.paused ? "play" : "pause"} /></Button>
+      onClick={act.toggle} className={cn("relative text-current", face)}><Icon name={look.paused ? "play" : "pause"} />
+      {/* A ring round it while the video waits for its data; a wait too short to notice shows none. */}
+      {look.waiting && <span data-video-waiting aria-hidden="true" className="absolute inset-0 grid animate-fade place-items-center [animation-delay:var(--motion-slow)]">
+        <Icon name="pending" className="size-8 animate-spin [stroke-width:1.25]" /></span>}</Button>
     {/* The length joins once the video knows it (until then the seek waits; no made-up 0:00). */}
     <span data-video-time className="flex-none px-1 whitespace-nowrap tabular-nums">
       {timeWords}{known && <span className="opacity-70"> / {durationWords}</span>}
@@ -112,17 +120,17 @@ export function VideoControls({ look, act, grow, viewer }: { look: VideoControls
     <input type="range" name="seek" data-video-seek aria-label={t("imageSlider.seek")} aria-valuetext={known ? `${timeWords} / ${durationWords}` : timeWords}
       min={0} max={known ? look.duration : 0} step="any" value={known ? time : 0} disabled={!known}
       style={{ "--played": `${known && look.duration ? (time / look.duration) * 100 : 0}%` } as CSSProperties}
-      onPointerDown={focusRange} onChange={event => act.seek(Number(event.currentTarget.value))} className="media-range mx-2 min-w-0 flex-1 tightrow:order-first tightrow:h-7 tightrow:basis-full" />
+      onPointerDown={focusRange} onChange={event => act.seek(Number(event.currentTarget.value))} className="media-range mx-2 min-w-0 flex-1 tightrow:order-first tightrow:basis-full" />
     <Button type="button" variant="quiet" size="icon" data-video-mute {...named(quiet ? t("imageSlider.unmute") : t("imageSlider.mute"), "M")}
       onClick={act.toggleMute} className={cn("text-current tightrow:ml-auto", face)}>
       <Icon name={quiet ? "muted" : "sound"} /></Button>
     {/* The level is the viewer's; a phone's width keeps the mute button alone, as the device sets the level. */}
     {viewer && look.volumeSettable && <input type="range" name="volume" data-video-volume aria-label={t("imageSlider.volume")} aria-valuetext={`${Math.round(level * 100)}%`}
       min={0} max={1} step={0.05} value={level} style={{ "--played": `${level * 100}%` } as CSSProperties}
-      onPointerDown={focusRange} onChange={event => act.setVolume(Number(event.currentTarget.value))} className="media-range mr-1 w-20 flex-none narrow:hidden low:hidden" />}
+      onPointerDown={focusRange} onChange={event => act.setVolume(Number(event.currentTarget.value))} className="media-range mr-1 w-20 flex-none tightrow:hidden low:hidden" />}
     <VideoSpeed speed={look.speed} choose={act.setSpeed} className={cn("flex-none px-1",
       viewer ? "min-h-11 min-w-11 rounded-full hover:bg-white/10 focus-visible:outline-white" : "h-(--control) min-w-10 rounded-control text-muted hover:bg-hover hover:text-ink")} />
     <Button type="button" variant="quiet" size="icon" data-video-grow {...grow.props} {...named(grow.label, "F")} onClick={grow.act} className={cn("text-current", face)}>
-      <Icon name={grow.icon} /></Button>
+      <Icon name="expand" /></Button>
   </div>;
 }

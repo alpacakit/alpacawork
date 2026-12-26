@@ -17,8 +17,8 @@ import { cn } from "@/lib/utils";
 import { mediaKind, showsInTab } from "@/domain/task-files";
 import { savedFileLink, type FileLink } from "@/data/task-file-url";
 import { ImageAnnotationsOverlay, type MediaAnnotation } from "./AnnotatedMedia";
-import { AudioTile, mediaUnavailable, openedVideo, pauseTaskMedia, returnVideos, TaskAudio, TaskVideo, videoPlaces, VideoPoster } from "./TaskMedia";
-import { viewerButton, viewerPill, videoControlRowHeight } from "./VideoControls";
+import { AudioTile, mediaUnavailable, openedVideo, pauseTaskMedia, returnVideos, TaskAudio, TaskVideo, VideoPoster } from "./TaskMedia";
+import { viewerButton, viewerPill, viewerRow, viewerVideoHeight } from "./VideoControls";
 import type { SliderImage } from "./ImageSlider";
 
 // Portals can put the viewer in another realm, so input ownership uses DOM capabilities, not instanceof Element.
@@ -54,8 +54,6 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
   // Opened from a body's player: its video goes on here from the same moment, and there again once this closes.
   const [from] = useState(() => openedVideo(image.src));
   const goesOn = useRef(!!from?.playing);
-  // Every other video too starts from where it stands in the body, and goes back to where it is left here.
-  const [places] = useState(videoPlaces);
   const [brokenSrc, setBrokenSrc] = useState<ReadonlySet<string>>(() => new Set());
   const [embla, setEmbla] = useState<EmblaCarouselType>();
   const multiple = images.length > 1;
@@ -102,21 +100,12 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
   // The viewer itself, not Close: Space plays the video rather than closing what was just opened.
   useEffect(() => { dialog.current?.focus({ preventScroll: true }); }, []);
   const leaving = useLeaveMotion("viewer");
-  useEffect(() => { pauseTaskMedia(); }, [active]);
-  const shown = useRef(image.src);
-  useLayoutEffect(() => {
-    shown.current = image.src;
-    if (image.src !== from?.src) goesOn.current = false;
-  }, [from, image.src]);
-  useLayoutEffect(() => {
-    const root = dialog.current!;
-    // Runs before the slide's own cleanup, which stops its video.
-    return () => {
-      const video = root.querySelector<HTMLVideoElement>("[data-image-slider-current] video");
-      if (video?.readyState) places.set(shown.current, video.currentTime);
-      returnVideos(places, shown.current === from?.src && !!video && !video.paused && !video.ended);
-    };
-  }, [from, places]);
+  useLayoutEffect(() => { if (image.src !== from?.src) goesOn.current = false; }, [from, image.src]);
+  useEffect(() => {
+    pauseTaskMedia(goesOn.current ? dialog.current!.querySelector<HTMLVideoElement>("[data-image-slider-current] video") ?? undefined : undefined);
+  }, [active]);
+  // Runs before the slide's own cleanup, which stops its video.
+  useLayoutEffect(() => returnVideos, []);
   useEffect(() => {
     if (!embla) return;
     const follow = () => { if (embla.selectedScrollSnap() !== active) select(embla.selectedScrollSnap()); };
@@ -133,19 +122,36 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
     // Slides added or removed (a new report) keep the image the URL names.
     const keep = () => { embla.scrollTo(active, true); pull(); };
     pull();
-    embla.on("select", follow).on("scroll", pull).on("reInit", keep);
-    return () => { embla.off("select", follow).off("scroll", pull).off("reInit", keep); };
+    // Chrome lays out a sound's own controls once, as wide as the part of them on the screen: one that came in from the
+    // side stays cut short. Drawn again once it stands still, they are whole.
+    const settle = () => {
+      const audio = dialog.current!.querySelector<HTMLAudioElement>("[data-image-slider-current] audio");
+      if (!audio) return;
+      audio.controls = false;
+      void audio.offsetWidth;
+      audio.controls = true;
+    };
+    embla.on("select", follow).on("scroll", pull).on("reInit", keep).on("settle", settle);
+    return () => { embla.off("select", follow).off("scroll", pull).off("reInit", keep).off("settle", settle); };
   }, [embla, active, select]);
   // The URL moved the selection itself (Back, Forward, a link): jump there.
   useEffect(() => { if (embla && embla.selectedScrollSnap() !== active) embla.scrollTo(active, true); }, [embla, active]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const audio = dialog.current!.querySelector<HTMLAudioElement>("[data-image-slider-current] audio");
-      if (audio && event.key === " " && !event.repeat && !within(event.target, `button,a,${input},${player}`)) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (audio.paused) audio.play().catch(error => recordFailure(error, "task sound in the viewer")); else audio.pause();
-        return;
+      if (audio && !event.altKey && !event.ctrlKey && !event.metaKey && !within(event.target, `button,a,${input},${player}`)) {
+        const seek = event.shiftKey ? event.key === "ArrowLeft" ? -5 : event.key === "ArrowRight" ? 5 : 0 : 0;
+        const mute = event.key === "m" || event.key === "M";
+        if (seek || mute || event.key === " ") {
+          event.preventDefault();
+          event.stopPropagation();
+          if (seek) audio.currentTime = Math.max(0, audio.currentTime + seek);
+          else if (event.repeat) return;
+          else if (mute) audio.muted = !audio.muted;
+          else if (audio.paused) audio.play().catch(error => recordFailure(error, "task sound in the viewer"));
+          else audio.pause();
+          return;
+        }
       }
       // The same over every kind of item, a video too: with Shift they move in the video (videoKey).
       if (!multiple || viewerInFullscreen(dialog.current) || (event.key !== "ArrowLeft" && event.key !== "ArrowRight") ||
@@ -189,12 +195,10 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
         if (event.nativeEvent.isTrusted && !within(event.target, "button,a,video,audio,input,[data-video-controls]")) dialog.current?.focus();
       }} onMouseDown={event => { if (within(event.target, "button")) event.preventDefault(); }}
       className={cn("grid h-full w-full grid-cols-[1fr_var(--slide-width)_1fr] grid-rows-[auto_minmax(0,1fr)_auto] overflow-clip py-4 outline-none [touch-action:pan-y_pinch-zoom]",
-        "[--slide-width:min(72vw,1400px)] narrow:[--slide-width:calc(100vw-40px)] [--picture-height:calc(100dvh-88px)]",
-        multiple && "[--picture-height:calc(100dvh-144px)] low:[--picture-height:calc(100dvh-88px)]",
-        "[--video-height:calc(var(--picture-height)-52px)] narrow:[--video-height:calc(var(--picture-height)-80px)]")}>
+        "[--slide-width:min(72vw,1400px)] narrow:[--slide-width:calc(100vw-40px)] low:[--slide-width:72vw]")}>
       {/* What this is, over the picture whatever its shape; Close in the corner. */}
       <div className="col-span-full row-start-1 flex items-center gap-1 px-4 pb-3 narrow:px-2">
-        <div className="flex-1 narrow:hidden low:min-w-12" />
+        <div className="flex-1 narrow:hidden low:block low:min-w-12" />
         <div data-image-slider-details className="flex min-w-0 items-center text-sm">
           {image.source !== undefined ? <span data-image-slider-caption className="inline-flex min-h-11 min-w-0 items-center px-2"><span className="min-w-0 truncate">{image.alt}</span></span>
             : <a data-image-slider-caption href={link.href} {...link.saves ? { download: "" } : { target: "_blank", rel: "noreferrer noopener" }}
@@ -219,7 +223,8 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
             onClick: () => { dialog.current?.focus(); embla?.scrollTo(index, instant()); } };
           const look = cn("translate-x-[calc(var(--pull,0)*(50%_-_var(--slide-width)/2))]",
             !current && "cursor-pointer opacity-40 transition-opacity hover:opacity-70");
-          return <div key={item.id} className="flex h-full w-(--slide-width) flex-none items-center">
+          // The slide is what its contents measure themselves by: a picture may take its whole height, a video what its row leaves.
+          return <div key={item.id} className="[container:media-row/size] flex h-full w-(--slide-width) flex-none items-center [--picture-height:100cqh]">
             <figure data-image-slider-current={current ? "" : undefined} className="flex max-h-full w-full min-w-0 flex-col items-center justify-center">
               {unavailable
                 ? <span {...neighbor} className={cn("text-center text-sm", look)}>{current ? mediaUnavailable(t, kind, item.alt || item.path) : item.alt}</span>
@@ -237,14 +242,12 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
                 : kind === "video"
                 ? current
                   ? <TaskVideo viewer paged={multiple} data-image-slider-large src={item.src} aria-label={item.alt || item.path}
-                      startAt={places.get(item.src)}
                       goOn={goesOn.current && from?.src === item.src} poster={from?.src === item.src ? from.frame : undefined}
-                      onPositionChange={time => places.set(item.src, time)}
                       onError={broken}
-                      className="block h-auto min-h-0 max-h-(--video-height) w-auto max-w-full rounded-box object-contain" />
-                  : <><span {...neighbor} data-video-poster className={cn("block max-h-(--video-height) max-w-full overflow-hidden rounded-box", look)}>
-                      <VideoPoster src={item.src} className="max-h-(--video-height) max-w-full" badge={false} />
-                    </span><div aria-hidden="true" className={cn("mt-2 flex-none", videoControlRowHeight)} /></>
+                      className={cn("block h-auto min-h-0 w-auto max-w-full rounded-box object-contain", viewerVideoHeight)} />
+                  : <><span {...neighbor} data-video-poster className={cn("block max-w-full overflow-hidden rounded-box", viewerVideoHeight, look)}>
+                      <VideoPoster src={item.src} className={cn("max-w-full", viewerVideoHeight)} badge={false} />
+                    </span><div aria-hidden="true" className={viewerRow} /></>
                 : current && item.annotations?.length
                 ? <SliderAnnotatedImage src={item.src} alt={item.alt} annotations={item.annotations} onError={broken} className={look} />
                 : <img {...neighbor} data-image-slider-large={current ? "" : undefined} src={item.src} alt={current ? item.alt : ""} draggable={false}

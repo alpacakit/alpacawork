@@ -24,17 +24,15 @@ const metadata = (v = element(), duration = 120) => {
   Object.defineProperty(v, "duration", { value: duration, configurable: true }); fireEvent.loadedMetadata(v);
 };
 
-test("equal media notifications retain the rendered controls while still publishing the live position", () => {
-  const committed = vi.fn(), remember = vi.fn();
-  render(<Profiler id="video" onRender={committed}><TaskVideo viewer src="clip.webm" onPositionChange={remember} /></Profiler>);
+test("equal media notifications retain the rendered controls", () => {
+  const committed = vi.fn();
+  render(<Profiler id="video" onRender={committed}><TaskVideo viewer src="clip.webm" /></Profiler>);
   metadata();
   element().currentTime = 25; fireEvent.timeUpdate(element());
-  committed.mockClear(); remember.mockClear();
+  committed.mockClear();
   for (let i = 0; i < 10; i++) fireEvent.timeUpdate(element());
   // Development React may commit its first bailout after a changed value; subsequent equal events must not repeat it.
   expect(committed.mock.calls.length).toBeLessThanOrEqual(1);
-  expect(remember).toHaveBeenCalledTimes(10);
-  expect(remember).toHaveBeenLastCalledWith(25);
   element().currentTime = 26; fireEvent.timeUpdate(element());
   expect(committed).toHaveBeenCalled();
   expect(screen.getByRole("slider", { name: "Playback position" }).getAttribute("aria-valuetext")).toBe("0:26 / 2:00");
@@ -106,14 +104,35 @@ test("unmount pauses a play whose promise completes after its video has left", a
   expect(removed.paused).toBe(true);
 });
 
-test("revisit position is a bounded initial snapshot and cleanup publishes the final position", () => {
-  const remember = vi.fn();
-  const view = render(<TaskVideo viewer src="clip.webm" startAt={500} onPositionChange={remember} />);
-  metadata(element(), 20);
-  expect(element().currentTime).toBe(20);
+test("a recording starts where it was last left, wherever it is shown next, and never past its end", () => {
+  const left = render(<TaskVideo src="left.webm" />);
+  metadata();
   element().currentTime = 7;
-  view.unmount();
-  expect(remember).toHaveBeenLastCalledWith(7);
+  left.unmount();
+  // Away before its head arrived: the place stays.
+  render(<TaskVideo src="left.webm" />).unmount();
+  const again = render(<TaskVideo viewer src="left.webm" />);
+  metadata(element(), 5);
+  expect(element().currentTime).toBe(5);
+  element().currentTime = 0;
+  again.unmount();
+  render(<TaskVideo src="left.webm" />);
+  metadata();
+  expect(element().currentTime).toBeLessThan(0.01);
+});
+
+test("a video playing in a frame plays on in the page built again round it, and a second one on the page leaves it alone", () => {
+  const frame = render(<div key="small"><TaskVideo src="frame.webm" /></div>);
+  metadata();
+  fireEvent.click(screen.getByRole("button", { name: "Play" }));
+  element().currentTime = 4;
+  frame.rerender(<section key="large"><TaskVideo src="frame.webm" /></section>);
+  metadata();
+  expect([element().currentTime, element().paused]).toEqual([4, false]);
+  const second = render(<TaskVideo src="frame.webm" />);
+  const other = second.container.querySelector("video")!;
+  metadata(other);
+  expect([element().paused, other.paused]).toEqual([false, true]);
 });
 
 test("a fullscreen request that enters after unmount leaves only its old video and cannot restore native inline controls", async () => {
@@ -170,19 +189,6 @@ test("one registry stops videos in both documents, pagehide stops the detached-w
 });
 
 
-test("leaving before metadata preserves the revisit snapshot, while an intentional zero is saved", () => {
-  const remember = vi.fn();
-  const view = render(<TaskVideo viewer src="clip.webm" startAt={7} onPositionChange={remember} />);
-  view.unmount();
-  expect(remember).not.toHaveBeenCalled();
-  const loaded = render(<TaskVideo viewer src="clip.webm" startAt={7} onPositionChange={remember} />);
-  metadata();
-  expect(element().currentTime).toBe(7);
-  element().currentTime = 0;
-  loaded.unmount();
-  expect(remember).toHaveBeenLastCalledWith(0);
-});
-
 test("a media write failure reports its cause and draws the real value, then a successful action recovers", () => {
   render(<TaskVideo viewer src="clip.webm" />);
   const recorded = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -197,7 +203,7 @@ test("a media write failure reports its cause and draws the real value, then a s
 });
 
 test("both ranges own focus on pointer start and seek arrows move five seconds independent of length", () => {
-  render(<TaskVideo viewer src="clip.webm" />);
+  render(<TaskVideo viewer src="ranges.webm" />);
   metadata(element(), 8000);
   const seek = screen.getByRole("slider", { name: "Playback position" });
   fireEvent.pointerDown(seek, { pointerType: "touch" });
@@ -213,7 +219,7 @@ test("both ranges own focus on pointer start and seek arrows move five seconds i
 
 test("a body's video takes the player's keys while the focus is in it, and leaves typing and shortcuts alone", async () => {
   const open = vi.fn();
-  render(<><TaskVideo src="clip.webm" expand={{ open }} /><input aria-label="note" /></>);
+  render(<><TaskVideo src="keys.webm" expand={{ open }} /><input aria-label="note" /></>);
   metadata(element(), 120);
   const frame = document.querySelector<HTMLElement>("[data-video-frame]")!;
   const press = (key: string, more = {}) => fireEvent.keyDown(frame, { key, ...more });
