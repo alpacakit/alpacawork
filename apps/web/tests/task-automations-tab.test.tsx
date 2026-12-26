@@ -1,15 +1,17 @@
 import { afterEach, beforeAll, expect, test } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { automation, listOf, run, seedAllRuns, seedAutomations, version } from "./automation-fixture";
 import { dto, screenData, TestWorkspace, tree } from "./fixtures";
 import { queryClient } from "../src/data/query-client";
+import { openInboxAutomationRun } from "../src/features/inbox/state";
+import { useViewStore } from "../src/state/view-store";
 import { AutomationsCardBody } from "../src/features/automations/AutomationsCard";
 import { groupRuns } from "../src/features/automations/BesideRows";
 import { TaskAutomationsTab } from "../src/features/automations/TaskAutomationsTab";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
-afterEach(() => { cleanup(); queryClient.clear(); });
+afterEach(() => { cleanup(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState()); });
 
 const on = (event: "task" | "schedule") => {
   const base = version();
@@ -75,4 +77,7 @@ test("the card lists three things that happened, each with every time it did", (
   const rows = [...document.querySelectorAll("[data-automation-run]")];
   expect(rows.map(row => row.getAttribute("data-automation-run"))).toEqual(["A1:5", "A2:1", "A3:1"]);
   expect(rows[0]!.textContent).toContain("4 runs");
+  // The run a person opened keeps its row marked after later ones have joined it.
+  act(() => { useViewStore.setState({ selected: "T1" }); openInboxAutomationRun("T1", "A1", 4); });
+  expect(rows.map(row => !!row.querySelector("[aria-current]"))).toEqual([true, false, false]);
 });

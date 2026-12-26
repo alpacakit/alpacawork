@@ -40,7 +40,7 @@ export function AutomationsCardBody({ task }: { task: string }) {
     </>}
     <h4 data-motion-key="runs" className="mt-4 mb-1 text-sm font-medium text-ink">{t("taskTab.latestRuns")}</h4>
     {latestRuns.length ? <ul className="m-0 list-none p-0">{groupRuns(latestRuns, words).slice(0, SHOWN).map(({ key, runs }) => { const run = runs[0]!; return (
-      <RunLine key={key} runs={runs} time={formatNoticeTime(run.at, i18n.language)} name={names.get(run.automationId) ?? run.automationId} active={open === `${run.automationId}:${run.number}`}
+      <RunLine key={key} runs={runs} time={formatNoticeTime(run.at, i18n.language)} name={names.get(run.automationId) ?? run.automationId} active={runs.some(each => open === `${each.automationId}:${each.number}`)}
         onOpen={() => openInboxAutomationRun(task, run.automationId, run.number)} />); })}</ul>
       : <p data-widget-meta data-card-words className="mt-0 pt-1">{t(only ? "taskTab.noRuns" : "runs.empty")}</p>}
   </>;
