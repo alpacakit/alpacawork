@@ -8,7 +8,7 @@ import { calendar, serverZone } from '../analysis/calendar.js';
 import type { Writer } from '../changes/writers.js';
 import { commitTitle } from '../git-references.js';
 import { insertHistoryEntry } from './change-history-record.js';
-import { replaceCommit, saveGitRef, type GitRef } from './git-refs.js';
+import { isReplaced, replaceCommit, saveGitRef, type GitRef } from './git-refs.js';
 
 export type FoundFiles = { kind: 'skill' | 'file'; path: string; title: string; at: number; writer: Writer | null;
   files: { path: string; before: string | null; after: string | null }[] };
@@ -109,7 +109,7 @@ function recordCommit(db: DatabaseSync, found: FoundCommit): void {
   const ref = found.sha;
   // An agent's own record of the old commit stays when nothing will record the new one.
   if (found.replaces) replaceCommit(db, found.replaces, ref, !found.touched && !found.writer);
-  if (!found.touched) return;
+  if (!found.touched || isReplaced(db, ref)) return;
   const recorded = db.prepare("SELECT 1 FROM change_history WHERE action='committed' AND target_id=?").get(ref);
   saveGitRef(db, { ref, remote: found.remote, repo: found.repository, patchId: found.patchId, files: found.files });
   if (recorded) return;

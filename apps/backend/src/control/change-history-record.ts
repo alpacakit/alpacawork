@@ -354,8 +354,9 @@ export function recordGitReference(db: DatabaseSync, input: {
   if (action === 'committed' || action === 'merged') saveGitRef(db, { ref, remote: input.remote, mergeSha: input.mergeSha });
   if ('runId' in source) {
     if (action === 'committed') {
-      if (isReplaced(db, ref)) return;
+      // One that was amended in turn, told late, still took the place of the one before it.
       if (input.replaces) replaceCommit(db, input.replaces, ref);
+      if (isReplaced(db, ref)) return;
       const found = db.prepare("SELECT seq,run_id FROM change_history WHERE action='committed' AND target_id=?").get(ref);
       if (found) {
         if (found.run_id === null) db.prepare('UPDATE change_history SET run_id=?,git_branch=?,actor=?,task=?,project=? WHERE seq=?')

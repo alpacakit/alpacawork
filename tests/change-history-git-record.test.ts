@@ -569,4 +569,10 @@ test('a link once known stays, one merge has one entry, and a Run keeps a commit
   assert.deepEqual(shown(), [first, pull, third]);
   store.write(db => recordFileChanges(db, amended(fourth, unknown)));
   assert.deepEqual(shown(), [first, pull, third, fourth]);
+  // The Run that amended twice is told from the last, and the watcher finds the first commit after that.
+  const [one, two, three] = ['1', '2', '3'].map(digit => digit.repeat(40)) as [string, string, string], runId = runs[0]!;
+  store.write(db => recordRunGitHistory(db, [{ runId, observations: [committed(one)] }]));
+  store.write(db => recordRunGitHistory(db, [{ runId, observations: [{ ...committed(three), replaces: two }, { ...committed(two), replaces: one }] }]));
+  store.write(db => recordFileChanges(db, { ...batch(one), commits: [{ ...batch(one).commits[0]!, patchId: 'another' }] }));
+  assert.deepEqual(shown(), [first, pull, third, fourth, three]);
 });

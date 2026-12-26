@@ -61,7 +61,7 @@ test('a commit is found however the command is written and wherever it goes, by 
     [`out=$(cd '${side}' && git commit -m five)`, side, 'side'],
     ['git -C app status; git -C side commit -q -m six', side, 'side'],
     ['git -C app -C ../side commit -q -m seven', side, 'side'],
-    ['git -C app  -c user.name=Synthetic \\\n -C ../side commit -q -m eight', side, 'side'],
+    ['git -C app  -c "user.name=Synthetic & Co" \\\n -C ../side commit -q -m eight', side, 'side'],
   ] as const) {
     seconds += 100;
     const found = step(seconds, seconds + 2, script, () => { sha = commit(dir, seconds + 1, `Subject ${seconds}`); });
@@ -102,6 +102,8 @@ test('a merge is found however its command is written, and its number told from 
     ['for PR in 21 22; do gh pr merge "$PR" -R "$REPO"; done', 21, 22],
     // A number of an option, a redirection or a name is none; of two merges then, nothing says which.
     ['gh pr merge --squash 2>&1 | head -21'], ['gh pr merge fix-21'], ['gh pr merge v1.21'],
+    // These ask for no merge.
+    ['gh api repos/acme/app/pulls/21/merge'], ['gh pr create --title "merge 21"'],
   ] as [string, ...number[]][]) {
     seconds += 1000;
     const reader = new StepGitReader(base, []);
@@ -157,7 +159,7 @@ test('a pull request another merged is not the step\'s', t => {
     'of two, nothing says which');
   assert.equal(step(7000, 7010, `cd ${repo} && gh pr merge 14 --auto && git fetch`, () => mergedThere(7005, 'Written on a branch (#14)', 'fixture@example.invalid')), undefined,
     'a commit GitHub did not make merges nothing');
-  assert.equal(step(8000, 8010, `cd ${repo} && gh pr merge feature -R acme/other; git fetch`, () => mergedThere(8005, 'By another (#15)')), undefined);
+  assert.equal(step(8000, 8010, `cd ${repo} && gh pr merge -dR acme/other --squash; git fetch`, () => mergedThere(8005, 'By another (#15)')), undefined);
 });
 
 test('a restarted manager does not tell again what the journal holds, and a folder outside Git is passed over', t => {
