@@ -68,25 +68,25 @@
     "modelRow": "モデル表の行",
     "modelState": "適用期間",
     "modelExpiry": "有効期限",
-    "modelTrial": "試用のレビュー担当",
+    "modelTrial": "試用をレビューする AI",
     "modelReturnVersion": "復帰先の版",
     "editApproval": "新しい版の確認",
     "ai": "AI",
     "coordinator": "コーディネーターの権限"
   },
   "maker": {
-    "unknown": "不明な担当",
+    "unknown": "不明な変更元",
     "user": "あなた",
     "coordinator": "コーディネーター",
-    "run": "担当 AI",
+    "run": "エージェント",
     "automation": "自動化",
     "deploy": "alpacawork のアップデート",
     "more": "ほか{{others}}名"
   },
   "actor": {
-    "unknown": "不明な担当",
+    "unknown": "不明な変更元",
     "user": "あなた",
-    "run": "担当 AI",
+    "run": "エージェント",
     "coordinator": "コーディネーター",
     "automation": "自動化",
     "deploy": "alpacawork のアップデート"

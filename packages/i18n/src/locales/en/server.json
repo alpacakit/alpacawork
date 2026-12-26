@@ -90,6 +90,11 @@
     },
     "withReport": "{{label}}: {{reportTitle}}"
   },
+  "roleName": {
+    "owner": "Owner",
+    "member": "Member",
+    "agent": "Agent"
+  },
   "serviceCommands": {
     "alreadyRunning": "alpacawork is already running.",
     "conflict": "The saved server definition has changed. Run alpacawork setup to repair it.",
