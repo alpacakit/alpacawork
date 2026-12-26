@@ -104,7 +104,7 @@
     "count_one": "{{count}} comprobación",
     "count_many": "{{count}} comprobaciones",
     "count_other": "{{count}} comprobaciones",
-    "empty": "Aún no hay ninguna. Una IA registra una comprobación cuando la misma hizo falta en dos tareas.",
+    "empty": "Aún no hay ninguna. Pide a una IA que registre una comprobación y aparecerá aquí.",
     "noMatch": "Ninguna comprobación tiene estas palabras.",
     "open": "Abrir la lista de comprobaciones",
     "scope": "Comprobaciones que puede usar {{project}}",
