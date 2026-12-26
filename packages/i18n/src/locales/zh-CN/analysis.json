@@ -77,7 +77,7 @@
   },
   "change": {
     "failed": "无法读取变更",
-    "legend": "模型或方针变更",
+    "legend": "Harness 变更",
     "openDay": "打开 {{day}} 的变更"
   },
   "chart": {

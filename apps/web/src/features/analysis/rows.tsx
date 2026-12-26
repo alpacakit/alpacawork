@@ -268,12 +268,11 @@ type Box = { left: number; right: number; top: number; bottom: number };
 /** The day pointed at, its row, and (under a finger) the box of the bin pressed, the window's place. */
 type Pointed = { at: number; row: number; box: Box | null };
 /**
- * The days (YYYY-MM-DD) marked over a group's first chart, and the day their record begins (`from`, null with none);
- * "reading" until they are read, or "failed" when they could not be. The marks' line stands in each, so nothing moves
- * when they arrive. A group without marks leaves them out.
+ * The days (YYYY-MM-DD) marked over a group's first chart; "reading" until they are read, or "failed" when they could
+ * not be. The marks' line stands in each, so nothing moves when they arrive. A group without marks leaves them out.
  */
-export type SettingMarks = { days: readonly string[]; from: string | null } | "reading" | "failed";
-const readMarks = (marks: SettingMarks | undefined) => typeof marks === "object" ? marks : null;
+export type SettingMarks = readonly string[] | "reading" | "failed";
+const markedOn = (marks: SettingMarks | undefined, day: string) => typeof marks === "object" && marks.includes(day);
 /** The ground of days on which nothing was on record yet: nothing drawn there means nothing. */
 const UNRECORDED = "bg-[repeating-linear-gradient(135deg,var(--line)_0_1px,transparent_1px_6px)]";
 /**
@@ -666,7 +665,7 @@ function DayWindow({ day, date, say, room, at, box, onList, onPart, onStep, firs
       <button type="button" data-window-list="" disabled={!onList} onClick={() => onList?.()} className={cn(WAY, "disabled:invisible")}>{t("window.list")}<OpenMark /></button>
       {/* Its room stays on a day without a change, so stepping to another day moves nothing. */}
       {marks && <button type="button" data-window-changes="" onClick={() => openHarnessChanges(date)}
-        className={cn(WAY, !readMarks(marks)?.days.includes(date) && "invisible")}><TextMark className="me-1"><MarkDiamond className="size-2" /></TextMark>{t("change.legend")}<OpenMark /></button>}
+        className={cn(WAY, !markedOn(marks, date) && "invisible")}><TextMark className="me-1"><MarkDiamond className="size-2" /></TextMark>{t("change.legend")}<OpenMark /></button>}
     </div>}
   </div>;
 }
@@ -740,7 +739,8 @@ function Frame({ row, scale, lines = [], height, follow, amounts, children }: { 
   const group = useGroup(), all = useContext(MarksContext);
   const marks = row === 0 && !follow ? all : undefined;
   const { t } = useTranslation("analysis");
-  const from = readMarks(marks)?.from;
+  // The marks are named only where one stands; while they are read, the name keeps its room.
+  const named = marks === "reading" || marks === "failed" || group.bins.some(bin => markedOn(marks, bin.from));
   // On a computer a chart takes the focus once: the arrows (Home, End) choose its day, starting from the span's last,
   // and its legend says it; Enter opens that day's tasks; Escape lets go.
   const keys = group.narrow || follow ? {} : {
@@ -756,9 +756,8 @@ function Frame({ row, scale, lines = [], height, follow, amounts, children }: { 
   return <>{row === 0 && !follow && <MarkStrip />}<div data-chart-row={row} {...keys} className={cn("rounded-mark", follow && "mt-3")}>
     <div aria-hidden className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-soft">
       <span className="whitespace-nowrap">{scale}</span>
-      {(marks || lines.length > 0) && <span className="ms-auto flex flex-wrap justify-end gap-x-3">
-        {marks && <span className="flex items-baseline"><TextMark className="me-1.5"><MarkDiamond className="size-2" /></TextMark>{t(marks === "failed" ? "change.failed" : "change.legend")}
-          {from && group.bins[0]!.from < from && <>{t("sep")}{t("chart.since", { date: dayLabel(from) })}</>}</span>}
+      {(named || lines.length > 0) && <span className="ms-auto flex flex-wrap justify-end gap-x-3">
+        {named && <span data-mark-name="" className={cn("flex items-baseline", marks === "reading" && "invisible")}><TextMark className="me-1.5"><MarkDiamond className="size-2" /></TextMark>{t(marks === "failed" ? "change.failed" : "change.legend")}</span>}
         {lines.map(({ label, color }, index) => <span key={index} className="flex items-baseline"><LineMark color={color} />{label}</span>)}
       </span>}
     </div>
@@ -776,19 +775,18 @@ function Frame({ row, scale, lines = [], height, follow, amounts, children }: { 
 /** The mark of a day on which something changed: over its bin, and before its name in the legend. */
 const MarkDiamond = ({ className, ...props }: ComponentProps<"i">) => <i aria-hidden {...props} className={cn("block aspect-square rotate-45 bg-muted", className)} />;
 /**
- * The days on which how the AI is picked or told to work (model rules, policies) changed, each a mark over its bin, so
- * the numbers before and after are read down the charts below it. Pressed on a computer, a mark opens the changes of its
+ * The days on which the harness (how the AI is picked, told and checked) changed, each a mark over its bin, so the
+ * numbers before and after are read down the charts below it. Pressed on a computer, a mark opens the changes of its
  * day; under a finger the pressed day's window does (a bin there is narrower than a finger). The row stands from the
  * first, while the days are read too, so their arrival moves no chart.
  */
 function MarkStrip() {
   const { t } = useTranslation("analysis");
   const group = useGroup(), { hovered, chosen } = usePointed(), marks = useContext(MarksContext);
-  const read = readMarks(marks), days = useMemo(() => new Set(read?.days), [read]);
   if (marks === undefined) return null;
   return <div data-mark-strip="" className="grid h-5 auto-cols-[minmax(0,1fr)] grid-flow-col">
     {group.bins.map((bin, at) => {
-      if (!days.has(bin.from)) return <span key={bin.from} className={read?.from && bin.to < read.from ? UNRECORDED : undefined} />;
+      if (!markedOn(marks, bin.from)) return <span key={bin.from} />;
       // Within its bin however narrow: a side of 45% of it, turned and grown half again when lit, spans 95% of it.
       const mark = <MarkDiamond data-lit={hovered === at || chosen === at ? "" : undefined} className="w-[min(--spacing(2),45%)] transition-transform duration-(--motion-base) data-lit:scale-150 data-lit:bg-ink" />;
       const look = "flex items-center justify-center";

@@ -89,7 +89,7 @@
   },
   "change": {
     "failed": "No se pudieron leer los cambios",
-    "legend": "Cambio de modelo o política",
+    "legend": "Cambio del harness",
     "openDay": "Abrir los cambios del {{day}}"
   },
   "chart": {

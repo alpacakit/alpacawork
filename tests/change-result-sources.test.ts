@@ -399,8 +399,6 @@ test('an owner\'s Run reads the same numbers as a person reading its project alo
   assert.deepEqual(dates.changes, asRun.changes.filter(({ kind }) => kind === 'check' || kind === 'model-rule')
     .map(({ id, kind, target, firstAt, lastAt, edits }) => ({ id, kind, target, firstAt, lastAt,
       editsInHistory: edits.filter(({ historySeq }) => historySeq !== null).map(({ at }) => at) })));
-  // Where the change history begins: a chart marks nothing before it.
-  assert.equal(dates.historyFrom, began);
   // Read by state, the changes and the counts are the same ones: every change is under exactly one state.
   const byState = await Promise.all(CHANGE_STATES.map(async state => await reader.changeResults({ period: '28d', state: [state] }, run) as ChangeResultsView));
   assert.deepEqual(byState.flatMap(view => view.changes.map(({ id }) => id)).sort(), asRun.changes.map(({ id }) => id).sort());

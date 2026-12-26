@@ -434,7 +434,7 @@ test("the parts' number columns are measured again as their words or the group's
   view.unmount();
 });
 
-test("the marks' line stands while the days are read, so their arrival moves no chart", () => {
+test("the marks' line stands while the days are read, so their arrival moves no chart, and the marks are named only where one stands", () => {
   const bins = [{ from: "2026-11-24", to: "2026-11-24", complete: true }, { from: "2026-11-25", to: "2026-11-25", complete: true }];
   const rows = [{ name: "終わったタスク", total: () => "1" }];
   const group = (changes: SettingMarks) => <ChartMarks value={changes}><ChartGroup bins={bins} span={{ from: "2026-11-24", to: "2026-11-25" }} today="2026-11-25" bucket="day" rows={rows} open={() => {}}>
@@ -442,12 +442,15 @@ test("the marks' line stands while the days are read, so their arrival moves no 
   </ChartGroup></ChartMarks>;
   const view = render(group("reading"));
   const strip = () => view.container.querySelector("[data-mark-strip]");
+  const name = () => view.container.querySelector("[data-mark-name]")?.textContent;
   expect(strip()).not.toBeNull();
   expect(strip()!.querySelectorAll("[data-mark]")).toHaveLength(0);
-  view.rerender(group({ days: ["2026-11-25"], from: null }));
+  view.rerender(group(["2026-11-25"]));
   expect(strip()!.querySelectorAll("[data-mark]")).toHaveLength(1);
-  view.rerender(group({ days: [], from: null }));
+  expect(name()).toBe("ハーネスの変更");
+  view.rerender(group([]));
   expect(strip()).not.toBeNull();
+  expect(name()).toBeUndefined();
   view.unmount();
 });
 
@@ -455,17 +458,17 @@ test("only the changes of the project and days the charts show are drawn on them
   const head = (from: string, to: string, project: string | null = null) =>
     ({ timeZone: "UTC", today: to, firstDay: "2026-11-01", project, period: { from, to }, previous: null });
   const week = head("2026-12-02", "2026-12-08"), month = head("2026-11-11", "2026-12-08");
-  const answer = (of: typeof week) => ({ data: { head: of, changes: [], historyFrom: null }, isError: false });
+  const answer = (of: typeof week) => ({ data: { head: of, changes: [] }, isError: false });
   // The next span's answer, or another project's, while the last span's charts still stand: theirs are on the way.
   expect(marksFor(answer(month), week)).toBe("reading");
   expect(marksFor(answer(head("2026-11-11", "2026-12-08", "P2")), month)).toBe("reading");
   expect(marksFor({ data: undefined, isError: true }, month)).toBe("failed");
-  expect(marksFor(answer(month), month)).toMatchObject({ changes: [], historyFrom: null });
+  expect(marksFor(answer(month), month)).toMatchObject({ changes: [] });
 });
 
 test("only a change the change history holds is marked, on its day in the server's zone", () => {
-  expect(markedDays({ historyFrom: "2026-12-18T15:30:00Z", changes: [{ editsInHistory: [] }, { editsInHistory: ["2026-12-21T16:00:00Z", "2026-12-21T17:00:00Z"] }] }, "Asia/Tokyo"))
-    .toEqual({ days: ["2026-12-22"], from: "2026-12-19" });
+  expect(markedDays([{ editsInHistory: [] }, { editsInHistory: ["2026-12-21T16:00:00Z", "2026-12-21T17:00:00Z"] }], "Asia/Tokyo"))
+    .toEqual(["2026-12-22"]);
 });
 
 test("the initial placeholder reserves space before it fades in and only the overview reads start", async () => {

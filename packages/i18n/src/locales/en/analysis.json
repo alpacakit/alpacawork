@@ -83,7 +83,7 @@
   },
   "change": {
     "failed": "Changes could not be read",
-    "legend": "Model or policy change",
+    "legend": "Harness change",
     "openDay": "Open the changes of {{day}}"
   },
   "chart": {

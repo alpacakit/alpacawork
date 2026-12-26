@@ -77,7 +77,7 @@
   },
   "change": {
     "failed": "変更を読めませんでした",
-    "legend": "モデル・方針の変更",
+    "legend": "ハーネスの変更",
     "openDay": "{{day}} の変更を開く"
   },
   "chart": {
