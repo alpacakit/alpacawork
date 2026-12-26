@@ -7,7 +7,7 @@ import { mediaKind, type MediaKind } from "@/domain/task-files";
 import { durationText } from "@/lib/media-time";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { emptyPicture, mediaSize, noteMediaSize } from "./media-size";
-import { VideoControls, videoKey, type VideoControlsLook } from "./VideoControls";
+import { VideoControls, mediaKey, type VideoControlsLook } from "./VideoControls";
 import { notify, recordFailure } from "@/lib/notify";
 
 // Videos and sounds, including portals in the coordinator's document. Independently opened original-file tabs are not Task players.
@@ -34,6 +34,15 @@ export function pauseTaskMedia(except?: HTMLMediaElement) {
   taskMedia.forEach(media => {
     if (media !== except) media.pause();
   });
+}
+
+/**
+ * Every start of a Task player. A start the player was stopped out of before its data came (the viewer opened, another
+ * player began) is no failure; the browser refusing, or having nothing it can play, is.
+ */
+export async function playTaskMedia(media: HTMLMediaElement) {
+  try { await media.play(); }
+  catch (error) { if ((error as DOMException).name !== "AbortError") throw error; }
 }
 
 // One speed for every Task video in this visit: the next slide, a reopened video and the body's videos all play at
@@ -98,7 +107,7 @@ export function returnVideos() {
     const place = places.get(player.src);
     if (!player.viewer && place !== undefined && place !== video.currentTime) video.currentTime = place;
   });
-  if (playing && from?.video.isConnected) from.video.play().catch(error => recordFailure(error, "task video going on after the viewer"));
+  if (playing && from?.video.isConnected) playTaskMedia(from.video).catch(error => recordFailure(error, "task video going on after the viewer"));
 }
 
 type TaskVideoProps = VideoHTMLAttributes<HTMLVideoElement> & {
@@ -221,7 +230,7 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
     at.defaultView?.addEventListener("pagehide", stop);
     // Asked for at once, while the press that opened the viewer still counts: a phone starts a video with sound only then.
     // A browser that refuses leaves it paused at its place, ready to be played.
-    if (goOn) video.play().catch(error => { recordFailure(error, "task video going on in the viewer"); refresh(); });
+    if (goOn) playTaskMedia(video).catch(error => { recordFailure(error, "task video going on in the viewer"); refresh(); });
     refresh();
     return () => {
       void exitFullscreen();
@@ -251,7 +260,7 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
     const request = ++state.request;
     if (!video.paused && !video.ended) { video.pause(); refresh(); return; }
     try {
-      const playing = video.play();
+      const playing = playTaskMedia(video);
       refresh();
       await playing;
       if (!state.alive || request !== state.request) video.pause();
@@ -300,7 +309,7 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
   // One step larger, and from the full screen back.
   const grow = () => { if (busy) void exitFullscreen(); else if (expand) open(); else void fullScreen(); };
   const onKey = (event: KeyboardEvent) => {
-    if (!video || !videoKey(event, video, { ...act, grow }, paged && !busy)) return;
+    if (!video || !mediaKey(event, video, { ...act, grow }, paged && !busy)) return;
     event.preventDefault();
     event.stopPropagation();
   };
@@ -336,7 +345,7 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
         if (place !== undefined) change(media => { media.currentTime = Number.isFinite(media.duration) ? Math.min(place, media.duration) : place; });
         life.current.kept = place ?? Math.min(video.currentTime, START);
         if (life.current.takesOver && onScreen(video) && !others.some(([other]) => onScreen(other)))
-          video.play().catch(error => { recordFailure(error, "task video going on in another frame"); refresh(); });
+          playTaskMedia(video).catch(error => { recordFailure(error, "task video going on in another frame"); refresh(); });
       }
       onLoadedMetadata?.(event);
       refresh();
@@ -346,7 +355,7 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
     onError={event => { setFailed(true); onError?.(event); }} />;
   if (!controls) return player;
   // A press with the mouse leaves the focus on the player, not on the button pressed, so Space still plays and pauses.
-  return <span ref={frame} tabIndex={-1} data-video-frame className={cn("flex w-fit max-w-full flex-col rounded-control outline-none keys:focus:outline-2 keys:focus:outline-(--focus-ring)", viewer && "keys:focus:outline-none", viewer ? "max-h-full items-center" : "items-start")}
+  return <span ref={frame} tabIndex={-1} data-video-frame className={cn("flex w-fit max-w-full flex-col rounded-control outline-none", viewer ? "max-h-full items-center" : "items-start keys:focus:outline-2 keys:focus:outline-solid keys:focus:outline-(--focus-ring)")}
     onMouseDown={event => {
       if ((event.target as Element).closest("input,select")) return;
       event.preventDefault();

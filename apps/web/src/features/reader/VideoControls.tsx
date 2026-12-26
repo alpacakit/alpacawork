@@ -45,19 +45,20 @@ const VIDEO_SPEEDS = [0.2, 0.5, 1, 2];
 const seekStep = (duration: number) => duration < 30 ? 1 : 5;
 
 /**
- * The keys of a Task video, the ones video sites share. Returns whether the key was one: a letter typed into a field,
+ * The keys of a Task video or sound, the ones video sites share; a sound has no `grow`, and its speed is in the browser's own menu. Returns whether the key was one: a letter typed into a field,
  * a key with a modifier, and Space on a button the keyboard walked to are not. The arrows move in the video; where they
  * already move between items (`paged`), they do so with Shift.
  */
-export function videoKey(event: KeyboardEvent, video: HTMLVideoElement, act: VideoControlsActs & { grow: () => void }, paged: boolean): boolean {
+export function mediaKey(event: KeyboardEvent, media: HTMLMediaElement,
+  act: Pick<VideoControlsActs, "toggle" | "seek" | "toggleMute"> & { setSpeed?: VideoControlsActs["setSpeed"]; grow?: () => void }, paged: boolean): boolean {
   if (event.altKey || event.ctrlKey || event.metaKey || isComposingKey(event)) return false;
   const target = event.target as Element | null;
   const on = (selector: string) => typeof target?.closest === "function" && !!target.closest(selector);
   if (on("select,textarea,[contenteditable],input:not([type=range])")) return false;
-  const seek = (way: 1 | -1) => act.seek(video.currentTime + way * seekStep(video.duration));
+  const seek = (way: 1 | -1) => act.seek(media.currentTime + way * seekStep(media.duration));
   const speed = (way: 1 | -1) => {
-    const next = way > 0 ? VIDEO_SPEEDS.find(each => each > video.playbackRate) : VIDEO_SPEEDS.filter(each => each < video.playbackRate).at(-1);
-    if (next !== undefined) act.setSpeed(next);
+    const next = way > 0 ? VIDEO_SPEEDS.find(each => each > media.playbackRate) : VIDEO_SPEEDS.filter(each => each < media.playbackRate).at(-1);
+    if (next !== undefined) act.setSpeed!(next);
   };
   switch (event.key) {
     case " ": if (on("button,a")) return false; if (!event.repeat) act.toggle(); break;
@@ -66,9 +67,8 @@ export function videoKey(event: KeyboardEvent, video: HTMLVideoElement, act: Vid
       if ((paged && !event.shiftKey) || on("[data-video-volume]")) return false;
       seek(event.key === "ArrowRight" ? 1 : -1); break;
     case "m": case "M": if (!event.repeat) act.toggleMute(); break;
-    case "f": case "F": if (!event.repeat) act.grow(); break;
-    case "<": speed(-1); break;
-    case ">": speed(1); break;
+    case "f": case "F": if (!act.grow) return false; if (!event.repeat) act.grow(); break;
+    case "<": case ">": if (!act.setSpeed) return false; speed(event.key === ">" ? 1 : -1); break;
     default: return false;
   }
   return true;
@@ -78,7 +78,7 @@ export function videoKey(event: KeyboardEvent, video: HTMLVideoElement, act: Vid
  * Every Task video's one speed control: the OS menu, so a phone opens its own large picker. Closed, it says the speed
  * the video plays at; a speed set elsewhere (the browser's full-screen menu) is shown as one more choice.
  */
-export function VideoSpeed({ speed, choose, className }: { speed: number; choose: (speed: number) => void; className?: string }) {
+function VideoSpeed({ speed, choose, className }: { speed: number; choose: (speed: number) => void; className?: string }) {
   const { t } = useTranslation("reader");
   const options = useMemo(() => {
     const speeds = VIDEO_SPEEDS.includes(speed) ? VIDEO_SPEEDS : [...VIDEO_SPEEDS, speed].sort((a, b) => a - b);

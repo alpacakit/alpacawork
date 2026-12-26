@@ -17,8 +17,8 @@ import { cn } from "@/lib/utils";
 import { mediaKind, showsInTab } from "@/domain/task-files";
 import { savedFileLink, type FileLink } from "@/data/task-file-url";
 import { ImageAnnotationsOverlay, type MediaAnnotation } from "./AnnotatedMedia";
-import { AudioTile, mediaUnavailable, openedVideo, pauseTaskMedia, returnVideos, TaskAudio, TaskVideo, VideoPoster } from "./TaskMedia";
-import { viewerButton, viewerPill, viewerRow, viewerVideoHeight } from "./VideoControls";
+import { AudioTile, mediaUnavailable, openedVideo, pauseTaskMedia, playTaskMedia, returnVideos, TaskAudio, TaskVideo, VideoPoster } from "./TaskMedia";
+import { mediaKey, viewerButton, viewerPill, viewerRow, viewerVideoHeight } from "./VideoControls";
 import type { SliderImage } from "./ImageSlider";
 
 // Portals can put the viewer in another realm, so input ownership uses DOM capabilities, not instanceof Element.
@@ -143,22 +143,18 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
   useEffect(() => { if (embla && embla.selectedScrollSnap() !== active) embla.scrollTo(active, true); }, [embla, active]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // A sound's own controls take their keys themselves.
       const audio = dialog.current!.querySelector<HTMLAudioElement>("[data-image-slider-current] audio");
-      if (audio && !event.altKey && !event.ctrlKey && !event.metaKey && !within(event.target, `button,a,${input},${player}`)) {
-        const seek = event.shiftKey ? event.key === "ArrowLeft" ? -5 : event.key === "ArrowRight" ? 5 : 0 : 0;
-        const mute = event.key === "m" || event.key === "M";
-        if (seek || mute || event.key === " ") {
-          event.preventDefault();
-          event.stopPropagation();
-          if (seek) audio.currentTime = Math.max(0, audio.currentTime + seek);
-          else if (event.repeat) return;
-          else if (mute) audio.muted = !audio.muted;
-          else if (audio.paused) audio.play().catch(error => recordFailure(error, "task sound in the viewer"));
-          else audio.pause();
-          return;
-        }
+      if (audio && !within(event.target, player) && mediaKey(event, audio, {
+        toggle: () => { if (!audio.paused) audio.pause(); else playTaskMedia(audio).catch(error => recordFailure(error, "task sound in the viewer")); },
+        seek: time => { if (Number.isFinite(audio.duration)) audio.currentTime = Math.max(0, Math.min(time, audio.duration)); },
+        toggleMute: () => { audio.muted = !audio.muted; },
+      }, multiple)) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
       }
-      // The same over every kind of item, a video too: with Shift they move in the video (videoKey).
+      // The same over every kind of item, a video too: with Shift they move in the video (mediaKey).
       if (!multiple || viewerInFullscreen(dialog.current) || (event.key !== "ArrowLeft" && event.key !== "ArrowRight") ||
         event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || isComposingKey(event) ||
         within(event.target, `${input},${player}`)) return;

@@ -128,6 +128,7 @@ export function DeliverableMediaGallery(props: GalleryProps) {
           version={props.version}
           titlePrefix={props.titlePrefix}
           part={props.parts[activeIndex]!}
+          videos={props.parts.some(part => classifyDeliverablePart(part) === "video")}
           onOpenPart={props.onOpenPart}
           triggerPropsFor={props.triggerPropsFor}
         />
@@ -234,6 +235,7 @@ function GalleryPartsStage({
   version,
   titlePrefix,
   part,
+  videos,
   onOpenPart,
   triggerPropsFor,
 }: {
@@ -241,6 +243,8 @@ function GalleryPartsStage({
   version: number;
   titlePrefix: string;
   part: StoredPart;
+  /** The set has a video: the stage keeps room for the control row under it, whichever part is on show. */
+  videos: boolean;
   onOpenPart?: (slideKey: DeliverableSlideKey, from: HTMLElement | null) => void;
   triggerPropsFor?: (slideKey: DeliverableSlideKey) => Record<string, string | undefined> | undefined;
 }) {
@@ -252,14 +256,14 @@ function GalleryPartsStage({
   return (
     <div
       data-gallery-stage=""
-      className="flex h-[22rem] w-full items-center justify-center overflow-hidden rounded-control bg-well narrow:h-[16rem]"
+      className={cn("flex w-full items-center justify-center overflow-hidden rounded-control bg-well", videos ? "h-[26rem] narrow:h-[21rem]" : "h-[22rem] narrow:h-[16rem]")}
     >
       {kind === "video" ? (
         <ExpandableTaskVideo
           key={part.label}
           src={url}
           label={mediaAlt}
-          className="block max-h-[16rem] max-w-full self-center rounded-control object-contain narrow:max-h-[9.5rem]"
+          className="block max-h-[20rem] max-w-full self-center rounded-control object-contain narrow:max-h-[14.5rem]"
           onExpand={onOpenPart ? from => onOpenPart(slideKey, from) : undefined}
           triggerProps={triggerPropsFor?.(slideKey)}
         />

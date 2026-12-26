@@ -66,6 +66,17 @@ test("a play rejection leaves a usable paused player and a readable reason, dist
   expect(screen.queryByRole("slider")).toBeNull();
 });
 
+test("a start the player was stopped out of before its data came is no failure", async () => {
+  render(<TaskVideo src="slow.webm" aria-label="clip" />);
+  const before = said();
+  let stopped!: (reason: unknown) => void;
+  vi.mocked(HTMLMediaElement.prototype.play).mockImplementationOnce(() => new Promise<void>((_, reject) => { stopped = reject; }));
+  fireEvent.click(screen.getByRole("button", { name: "Play" }));
+  await act(async () => { pauseTaskMedia(); stopped(new DOMException("interrupted by pause()", "AbortError")); });
+  expect(said()).toBe(before);
+  expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
+});
+
 for (const kind of ["reject", "absent"] as const) test(`fullscreen ${kind} restores inline controls and reports the failure`, async () => {
   render(<TaskVideo viewer src="clip.webm" />);
   if (kind !== "absent") Object.defineProperty(element(), "requestFullscreen", { configurable: true,
