@@ -286,4 +286,10 @@ test('installing or reconnecting a GitHub skill keeps the files already there; a
   service.install({ press: 'install', names: ['agent-desktop'] });
   assert.equal((await settled(service)).job!.items[0]!.state, 'failed');
   assert.equal(lstatSync(join(f.root, 'agent-desktop'), { throwIfNoEntry: false }), undefined);
+  // A folder without SKILL.md is not a skill, but what is in it is still the person's.
+  const names = ['agent-desktop', 'alpacawork-betterquality'] as const, notes = names.map(name => join(f.root, name, 'notes.md'));
+  for (const [at, name] of names.entries()) { mkdirSync(join(f.root, name)); writeFileSync(notes[at]!, 'mine'); }
+  service.install({ press: 'install', names: [...names] });
+  assert.deepEqual((await settled(service)).job!.items.map(item => item.state === 'failed' && item.reason), ['folder_in_use', 'folder_in_use']);
+  assert.deepEqual(notes.map(note => readFileSync(note, 'utf8')), ['mine', 'mine']);
 });

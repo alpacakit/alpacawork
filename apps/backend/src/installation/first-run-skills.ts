@@ -1,7 +1,7 @@
 /** One screen installation job, using the same root-scoped lock as deploy and skills update. */
 import { defaultUiLocale } from '@alpacawork/core/ui-language';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { REPOSITORY_SKILL_OFFERS, SKILL_OFFERS, skillInstallRequestSchema, skillNameSchema, skillTool, type RepositorySkillOffer, type SkillInstallRequest, type SkillJob, type SkillName, type SkillTool, type SkillStatus, type SkillsResponse } from '@alpacawork/contract';
@@ -45,6 +45,11 @@ export class FirstRunSkills {
   private placed(name: string) {
     try { return !!statSync(join(this.root, name, 'SKILL.md'), { throwIfNoEntry: false })?.isFile(); }
     catch (error) { if (hasCode(error, 'ELOOP') || hasCode(error, 'ENOTDIR')) return false; throw error; }
+  }
+  /** Whether its folder holds anything. An installer empties the folder first, whether or not a skill is in it. */
+  private occupied(name: string) {
+    const stat = statSync(join(this.root, name), { throwIfNoEntry: false });
+    return !!stat && (!stat.isDirectory() || readdirSync(join(this.root, name)).length > 0);
   }
   /** A skill that drives a command is of no use without it, so both have to be there. */
   private installed(name: SkillName) {
@@ -116,9 +121,12 @@ export class FirstRunSkills {
           if (this.linkStatus(name) === 'conflict') {
             job.items[at] = { name, state: 'failed', reason: 'link_conflict', detail: 'The Claude Code skill path contains other content. It was preserved.' }; continue;
           }
+          const placed = this.placed(name), replaces = job.press === 'update' || job.press === 'takeOver';
+          if (!placed && !replaces && this.occupied(name)) {
+            job.items[at] = { name, state: 'failed', reason: 'folder_in_use', detail: 'The skill folder holds other files and no SKILL.md. They were preserved.' }; continue;
+          }
           const repository = REPOSITORY_SKILL_OFFERS.find(offer => offer.name === name);
-          const placed = this.placed(name);
-          if (repository && job.press !== 'update' && placed) {
+          if (repository && placed && !replaces) {
             // Its files may carry the person's own edits, so only what is missing beside them is added.
             if (tool && !this.installed(name)) await this.prepareTool(tool);
           } else if (repository) {

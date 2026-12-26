@@ -43,7 +43,7 @@ export const skillStatusSchema = z.object({
   updatesWithApp: z.boolean(),
 }).strict();
 export type SkillStatus = z.infer<typeof skillStatusSchema>;
-export const skillFailureReasonSchema = z.enum(['unreachable', 'link_conflict', 'npm', 'timeout', 'other']);
+export const skillFailureReasonSchema = z.enum(['unreachable', 'link_conflict', 'folder_in_use', 'npm', 'timeout', 'other']);
 export const skillJobItemSchema = z.discriminatedUnion('state', [
   z.object({ name: skillNameSchema, state: z.enum(['waiting', 'installing', 'done']) }).strict(),
   z.object({ name: skillNameSchema, state: z.literal('failed'), reason: skillFailureReasonSchema, detail: z.string().max(4000).optional() }).strict(),
