@@ -456,14 +456,14 @@ test("list stages intersect with search and read the running version", () => {
   render(<TestWorkspace data={data}><Directory /></TestWorkspace>);
   expect(rows("on")).toEqual(["A2", "A4", "A8"]);
   const choose = (stage: string, value: string) => {
-    fireEvent.click(document.querySelector(`[data-automation-filter="${stage}"]`)!);
-    fireEvent.click(document.querySelector(`[data-automation-filter-menu="${stage}"] [data-automation-filter-choice="${value}"]`)!);
+    fireEvent.click(document.querySelector(`[data-filter="${stage}"]`)!);
+    fireEvent.click(document.querySelector(`[data-filter-menu="${stage}"] [data-filter-choice="${value}"]`)!);
   };
   choose("trigger", "task");
-  expect(document.querySelector('[data-automation-filter="trigger"]')?.getAttribute("aria-label")).toBe("Trigger: Task changes");
-  fireEvent.click(document.querySelector('[data-automation-filter="trigger"]')!);
-  expect(document.querySelector('[role="menu"] [role="menuitemradio"][data-automation-filter-choice="task"]')?.getAttribute("aria-checked")).toBe("true");
-  fireEvent.click(document.querySelector('[data-automation-filter="trigger"]')!);
+  expect(document.querySelector('[data-filter="trigger"]')?.getAttribute("aria-label")).toBe("Trigger: Task changes");
+  fireEvent.click(document.querySelector('[data-filter="trigger"]')!);
+  expect(document.querySelector('[role="menu"] [role="menuitemradio"][data-filter-choice="task"]')?.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(document.querySelector('[data-filter="trigger"]')!);
   choose("to", "done");
   choose("condition", "with");
   choose("action", "tasks");

@@ -19,6 +19,7 @@ import { ChangeHistoryRowDetail } from "../src/features/change-history/ChangeHis
 import { restoreAttemptKey } from "../src/features/change-history/data";
 import { openChangeHistory } from "../src/features/change-history/open";
 import { deskModel } from "../src/features/inbox/desk-tabs";
+import { OverviewStrip } from "../src/features/inbox/OverviewStrip";
 import { usePhoneTabs } from "../src/features/inbox/phone-tabs";
 import { Toaster } from "../src/components/ui/toaster";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
@@ -60,6 +61,11 @@ function nowOffset(hoursAgo: number, daysAgo = 0): number {
   date.setHours(Math.max(0, date.getHours() - hoursAgo), 15, 0, 0);
   return date.getTime();
 }
+
+const choose = (filter: string, value: string) => {
+  fireEvent.click(document.querySelector(`[data-filter="${filter}"]`)!);
+  fireEvent.click(document.querySelector(`[data-filter-menu="${filter}"] [data-filter-choice="${value}"]`)!);
+};
 
 const sampleEntries: HistoryEntry[] = [
   {
@@ -219,7 +225,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     const entry = (seq: number): HistoryEntry => ({ ...sampleEntries[0]!, seq, minor: false });
     const list = (seqs: number[]) => {
       const entries = seqs.map(entry);
-      const listQuery = { entries, data: { pages: [] }, read: "all", isPending: false, isError: false, hasNextPage: false,
+      const listQuery = { entries, data: { pages: [] }, isPending: false, isError: false, hasNextPage: false,
         isFetchingNextPage: false, isFetchNextPageError: false, fetchNextPage: vi.fn(), refetch: vi.fn() } as unknown as ComponentProps<typeof ChangeHistoryList>["listQuery"];
       return <TestWorkspace data={makeWorkspace()}><ChangeHistoryList listQuery={listQuery} dayGroups={groupEntriesByDay(entries)} openSeq={null}
         onOpen={() => {}} onOpenView={() => {}} narrowed={false} empty={{ title: "none" }} /></TestWorkspace>;
@@ -316,6 +322,22 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(fetcher.mock.calls.some(([call]) => String(call).includes("before=85"))).toBe(true);
   });
 
+  test("a list stays while its next answer is on the way, and changes once", async () => {
+    let answer!: (response: Response) => void;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      return url.includes("from=") ? new Promise<Response>((resolve) => { answer = resolve; }) : jsonResponse({ entries: sampleEntries, nextBefore: null, through: null });
+    });
+    render(<TestWorkspace data={makeWorkspace()}><MountedFace /></TestWorkspace>);
+    await waitFor(() => expect(document.querySelector("[data-change-line]")).toBeTruthy());
+    const shown = () => document.querySelector("[data-change-days]")?.textContent, before = shown();
+    choose("change-day", "yesterday");
+    await waitFor(() => expect(answer).toBeTypeOf("function"));
+    expect(shown()).toBe(before);
+    await act(async () => answer(jsonResponse({ entries: sampleEntries.slice(0, 1), nextBefore: null, through: null })));
+    await waitFor(() => expect(document.querySelectorAll("[data-change-line]")).toHaveLength(1));
+  });
+
   test("a filter on one day reads that day to its end, one on a kind stops at the page it was given", async () => {
     const past = sampleEntries.slice(4).map((entry) => ({ ...entry, unread: entry.seq }));
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -330,12 +352,12 @@ describe("ChangeHistoryFace screen behavior", () => {
     );
     const readOn = () => fetcher.mock.calls.some(([call]) => String(call).includes("before="));
     await waitFor(() => expect(document.querySelector("[data-change-load-more]")).toBeTruthy());
-    fireEvent.change(document.querySelector("[data-change-view-select]")!, { target: { value: "kind:check" } });
+    choose("change-view", "kind:check");
     await waitFor(() => expect(document.querySelectorAll("[data-change-line]")).toHaveLength(6));
     expect(readOn()).toBe(false);
     // The day its page ends in may hold more unread than was read of it.
     expect([...document.querySelectorAll("[data-change-day-unread]")].at(-1)?.textContent).toMatch(/以上|\+/);
-    fireEvent.change(document.querySelector("[data-change-day-filter]")!, { target: { value: "yesterday" } });
+    choose("change-day", "yesterday");
     await waitFor(() => expect(readOn()).toBe(true));
     await waitFor(() => expect(document.querySelectorAll("[data-change-line]")).toHaveLength(22));
     expect(document.querySelector("[data-change-load-more]")).toBeNull();
@@ -370,14 +392,14 @@ describe("ChangeHistoryFace screen behavior", () => {
 
   test("an opened change alone is read, and the list reads all it shows at once", async () => {
     const entries = sampleEntries.slice(0, 4).map((entry) => ({ ...entry, minor: false, unread: entry.target.kind === "git" ? null : entry.seq }));
-    const read: unknown[] = [];
+    const read: unknown[] = [], marks = [{ seq: 104, mark: 104 }, { seq: 103, mark: 103 }];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      if (url.includes("/api/change-history/read")) { read.push(JSON.parse(String(init?.body))); return jsonResponse({}); }
+      if (url.includes("/api/change-history/read")) { read.push(JSON.parse(String(init?.body))); return jsonResponse({ read: marks }); }
       if (url.includes("/api/change-history?")) return jsonResponse({ entries, nextBefore: null, through: 110 });
       return jsonResponse({ ...detailsBySeq[105], entry: { ...detailsBySeq[105]!.entry, unread: 105 } });
     });
-    render(<TestWorkspace data={makeWorkspace()}><MountedFace /></TestWorkspace>);
+    render(<TestWorkspace data={makeWorkspace()}><MountedFace /><Toaster /></TestWorkspace>);
     await waitFor(() => expect([...document.querySelectorAll("[data-change-line][data-unread]")].map((row) => row.getAttribute("data-change-line"))).toEqual(["105", "104", "103"]));
     expect(read).toEqual([]);
     openChange(105);
@@ -386,12 +408,15 @@ describe("ChangeHistoryFace screen behavior", () => {
     fireEvent.click(document.querySelector("[data-change-read-all]")!);
     await waitFor(() => expect(read).toHaveLength(2));
     expect(read[1]).toEqual({ list: {}, through: 110 });
+    // Pressed by mistake, it puts back exactly what it had read.
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(read[2]).toEqual({ unread: marks }));
   });
 
   test("followed files are read as they were drawn, not as the list knows them since", async () => {
     const read: unknown[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      if (String(input).includes("/api/change-history/read")) { read.push(JSON.parse(String(init?.body))); return jsonResponse({}); }
+      if (String(input).includes("/api/change-history/read")) { read.push(JSON.parse(String(init?.body))); return jsonResponse({ read: [{ seq: 105, mark: 7 }] }); }
       return jsonResponse({ files: [], more: 0, excluded: 0, times: [], unread: 7 });
     });
     render(<TestWorkspace data={makeWorkspace()}><EntryFiles entry={{ ...sampleEntries[0]!, unread: 9 }} group={undefined} /></TestWorkspace>);
@@ -517,9 +542,12 @@ describe("ChangeHistoryFace screen behavior", () => {
 
   test("a group's card counts what the reader asked for on a day that holds nothing else", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => jsonResponse(String(input).includes("/unread?") ? { unread: false }
-      : { entries: [{ ...sampleEntries[0]!, actor: "human", at: Date.now() }], nextBefore: null, through: null }));
-    render(<TestWorkspace data={makeWorkspace()}><GroupRows task="T1" group={1} onOpen={() => {}} /></TestWorkspace>);
+      : { entries: [{ ...sampleEntries[0]!, actor: "human", unread: 1, at: Date.now() }], nextBefore: null, through: null }));
+    const strip = <OverviewStrip task="T1" widgets={[{ key: "group-1", icon: "sliders", rows: [], rest: [], folded: [], summary: { lines: [], rest: [] } }]} fresh={() => 0} peek={false} busy={false} onOpen={() => {}} />;
+    render(<TestWorkspace data={makeWorkspace()}><TooltipProvider><GroupRows task="T1" group={1} onOpen={() => {}} />{strip}</TooltipProvider></TestWorkspace>);
     await waitFor(() => expect(document.querySelector("[data-group-own]")?.textContent).toMatch(/1/));
+    expect(document.querySelector("[data-group-unread]")?.textContent).toMatch(/1/);
+    expect(document.querySelector("[data-strip-figure]")?.textContent).toBe("1");
     expect(document.querySelector("[data-group-row]")).toBeNull();
     fireEvent.click(document.querySelector("[data-group-own]")!);
     expect(document.querySelectorAll("[data-group-row]")).toHaveLength(1);
@@ -666,12 +694,12 @@ describe("ChangeHistoryFace screen behavior", () => {
 
     expect(document.querySelector<HTMLButtonElement>("[data-change-restore-submit]")!.disabled).toBe(false);
 
-    // Ready item is checked; Git reference is separate and excluded from count (count = 1).
+    // Ready item is checked; Git reference is separate and has no checkbox.
     const readyCheckbox = document.querySelector<HTMLInputElement>('[data-restore-item="105"] input[type="checkbox"]')!;
     expect(readyCheckbox.checked).toBe(true);
     expect(readyCheckbox.disabled).toBe(false);
     expect(document.querySelector("[data-change-restore-git]")).toBeTruthy();
-    expect(document.querySelector("[data-change-restore-count]")?.textContent).toContain("1");
+    expect(document.querySelector("[data-change-restore-git] input")).toBeNull();
 
     // Expand minor items inside drawer and verify changed-later and unsupported checkboxes are disabled.
     const minorBtn = document.querySelector<HTMLButtonElement>("[data-change-restore-minor] button")!;
@@ -712,8 +740,6 @@ describe("ChangeHistoryFace screen behavior", () => {
         "K18 · Require clean error handling",
       ),
     );
-    // Only the scoped target banner clear button is shown when no extra search/day filter is active.
-    expect(document.querySelector("[data-change-clear-filters]")).toBeNull();
 
     fireEvent.click(document.querySelector("[data-change-clear-target]")!);
     await waitFor(() => expect(document.querySelector("[data-change-target-scope]")).toBeNull());
