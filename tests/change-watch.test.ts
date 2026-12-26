@@ -107,6 +107,17 @@ test('the instruction files of a project are in the history, in a repository and
   assert.deepEqual(rows(instructions).map(({ target, title }) => [target.kind, title]).sort(), [['file', 'plain/AGENTS.md'], ['git', 'repo/CLAUDE.md']]);
 });
 
+test('a group shows its files however many places it is about', async t => {
+  const { base, group, look, store, write } = watched(t);
+  await look();
+  write('repo/tests/a.test.ts', 'a2\n');
+  await look();
+  const places = Array.from({ length: 2000 }, (_, at) => join(base, `project-${at}`, 'CLAUDE.md'));
+  const titles = (held: string[]) => store.read(db => listChangeHistory(db, { group }, () => held)).entries.map(entry => entry.title);
+  assert.deepEqual(titles([...places, join(base, 'repo/tests')]), ['tests']);
+  assert.deepEqual(titles([...places, join(base, 'repo/test')]), []);
+});
+
 test('a file several changed in a day names each of them, in the order they first did', async t => {
   const { look, rows, write, writer, base, addGroup } = watched(t);
   mkdirSync(join(base, 'notes'));

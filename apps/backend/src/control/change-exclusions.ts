@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { CHANGE_EXCLUSIONS_LIMIT, type ChangeExclusions } from '@alpacawork/contract';
 import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { isExcluded } from '../changes/exclusion-rules.js';
+import { fileTest, type FileTest } from './file-tests.js';
 
 export function readExclusions(db: DatabaseSync): ChangeExclusions {
   const row = db.prepare('SELECT revision,rules FROM change_exclusions').get()!;
@@ -35,16 +36,8 @@ export function excludedFiles(db: DatabaseSync): ((path: string) => boolean) | n
   return rules ? path => isExcluded(rules, home, path) : null;
 }
 
-/** A condition on a file `f` of a query, and what it is asked with. */
-export type FileTest = { test: string; params: string[] };
-const taught = new WeakSet<DatabaseSync>();
 /** The files the rules leave in, for a query; null when there are no rules. */
 export function shownFiles(db: DatabaseSync): FileTest | null {
   const { rules } = readExclusions(db);
-  if (!rules) return null;
-  if (!taught.has(db)) {
-    db.function('change_excluded', { deterministic: true }, (path, given) => +isExcluded(String(given), platform.user.home(), String(path)));
-    taught.add(db);
-  }
-  return { test: 'NOT change_excluded(f.path,?)', params: [rules] };
+  return rules ? fileTest(db, 'change_shown', rules, (path, given) => !isExcluded(given, platform.user.home(), path)) : null;
 }

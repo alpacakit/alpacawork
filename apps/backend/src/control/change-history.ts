@@ -21,8 +21,8 @@ import {
   readApprovalVersion, readAutomationStateVersion, readStoredChangeReason, saveChangeReason, validateChangeReason,
   type AutomationStateVersion, type CanReadHistory,
 } from './change-history-record.js';
-import { shownFiles, type FileTest } from './change-exclusions.js';
-import { inPlace, placeRange } from './file-changes.js';
+import { shownFiles } from './change-exclusions.js';
+import { fileTest, type FileTest } from './file-tests.js';
 import { commitUrl, pullRequestReference } from '../git-references.js';
 import { policyTextOf, readPolicy, writePolicy } from './policies.js';
 import { taskTreeIds } from './task-store.js';
@@ -84,12 +84,15 @@ const NAMED_BY_TASK = "(kind='git' AND instr(lower(task_title),lower(?))>0)";
 
 /**
  * The test of a file `f` being at one of the places, or in one. Every row asked about brings few files and looks them up
- * by itself, so a read costs what it returns, however much the places have collected.
+ * by itself, so a read costs what it returns, however much the places have collected and however many there are.
  */
-const inPlaces = (places: readonly string[]): FileTest => ({
-  test: `(${places.map(() => inPlace('f.path')).join(' OR ') || '0'})`,
-  params: places.flatMap(placeRange),
+const inPlaces = (db: DatabaseSync, places: readonly string[]): FileTest => fileTest(db, 'change_in_places', JSON.stringify(places), (path, given) => {
+  if (asked.given !== given) asked = { given, places: new Set(JSON.parse(given) as string[]) };
+  for (let at = path; at; at = at.slice(0, Math.max(0, at.lastIndexOf('/')))) if (asked.places.has(at)) return true;
+  return false;
 });
+/** The places last asked about, which one query asks of file after file. */
+let asked = { given: '[]', places: new Set<string>() };
 /** The key the files of a Git reference are kept under (gitTargetKey). */
 const GIT_KEY = "CASE WHEN target_id GLOB 'http*' THEN target_id ELSE substr(target_id,1,7) END";
 
@@ -109,7 +112,7 @@ function historyScope(db: DatabaseSync, scope: ChangeHistoryScope & { project?: 
   if (scope.group === undefined) where.push("action<>'uncommitted'");
   else {
     const group = readGroup(db, scope.group);
-    const inside = inPlaces(placesOf(group));
+    const inside = inPlaces(db, placesOf(group));
     shown = left ? { test: `${inside.test} AND ${left.test}`, params: [...inside.params, ...left.params] } : inside;
     where.push(`(kind IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT 1 FROM change_files f WHERE f.seq=h.seq AND ${shown.test})
       OR kind='git' AND action<>'uncommitted' AND EXISTS (SELECT 1 FROM git_ref_files f WHERE f.ref=${GIT_KEY} AND ${shown.test}))`);
