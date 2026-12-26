@@ -34,6 +34,7 @@ import { parseInput } from '@alpacawork/core';
 import { commandPath, commandPrefix } from './command-path.js';
 import { errorEntrySchema, problemReasonSchema } from './problem.js';
 import type { JsonValue } from './json-value.js';
+import { CHANGE_EXCLUSIONS_LIMIT, changeExclusionsAddInput, changeExclusionsGetInput, changeExclusionsSchema, changeExclusionsSetInput } from './change-exclusions.js';
 import { policyGetInput, policyListInput, policyListSchema, policySchema, policySetInput } from './policy.js';
 import { SCOPED_SETTING_KEYS, scopedSettingsGetInput, scopedSettingsResultSchema, scopedSettingsSetInput, settingsResultSchema } from './scoped-settings.js';
 import { hostMeasurementsInput, hostMeasurementsSchema } from './host-contract.js';
@@ -134,6 +135,8 @@ const groups: Readonly<Record<string, string>> = {
   model: 'Model and effort settings',
   'model rules': 'Versioned orders and defaults for model selection',
   policy: 'The policy agents follow: the global one, and each project\'s own with --project',
+  'change-history': 'The change history of the workspace',
+  'change-history exclusions': 'The files hidden from the change history, as rules written like a .gitignore',
   checklist: 'Checks to reuse in Tasks\' checklists: a project\'s own, and the global ones every project can use. A Task\'s own checklist and its OK and NG: task checklist',
   'checklist folder': 'Folders that sort the checks to reuse',
   host: 'This machine and the performance of the open screens',
@@ -209,6 +212,10 @@ const agentsHelp = 'agents: enabled profiles fill both AI stacks after their con
 const policyHelp = 'Agents get the global policy and those of the projects above their Task in their system instructions. ' +
   'Where two conflict, the project\'s wins over the global one, and a project\'s over those of the projects above it. ' +
   'A saved change reaches each Run from its next launch.';
+
+const exclusionsHelp = 'One rule per line, written as in a .gitignore: *.tsv for every such file, cache/ for every folder of that name, ' +
+  '~/.claude/skills/synced/ or a full path for one place, ! to bring files back (not those in a folder that is itself left out), # for a comment. The last rule that matches a file wins. ' +
+  'The rules hold in every view of the change history. What changes in those files is still recorded, so it shows again once the rule is gone.';
 
 /** The settings a person or the coordinator changes from the command line (settings get, settings set). */
 const settingsHelp = `language: the screen's language (${uiLocales.join(', ')}). ai.language: the language the AI replies to the user in, ` +
@@ -434,7 +441,7 @@ const analysisTimelineScope = [text('task', 'Task ID (T<number>)'), text('scope'
   text('timeZone', 'IANA zone for display (default: server zone)')];
 const analysisUsageFilters = [text('model', 'Exact model name from collected results, the launch setting or the agent name, in that order'),
   text('effort', 'Exact recorded launch effort'), boolean('effortMissing', 'Only launches without a recorded effort')];
-const analysisUsageProjection = text('view', 'What to return: period (selected days, default), history (trends of the whole record), breakdown (the --by breakdown alone), history-breakdown (whole-record stacked trends without rows), choices (paged model or effort choices with launch counts), operations (launches, failures and stopped or stalled usage), dimensions (one unified --by axis), or cost (what every launch cost at public prices, by model, role and week)');
+const analysisUsageProjection = text('view', 'What to return: period (selected days, default), history (trends of the whole record), breakdown (the --by breakdown alone), history-breakdown (whole-record stacked trends without rows), choices (paged model or effort choices with launch counts), operations (launches, failures and stopped or stalled usage), dimensions (one unified --by axis), or cost (what every launch cost at model prices with the tokens it was for, by model and role, and its cost by week)');
 const analysisTaskGroups = analysisTaskBySchema.options.join(', ');
 const analysisUsageGroups = analysisUsageBySchema.options.join(', ');
 
@@ -450,7 +457,7 @@ const definitions = {
     { output: analysisRebuildSchema, mcp: false, runTimeoutMs: ANALYSIS_REBUILD_WAIT_MS }),
   'analysis/tasks': command('read', 'Count finished tasks, acceptance totals and user judgments by period and trend bucket, with counts by wait kind and age at the end of each bucket and period (now for today), lifetime totals, unfinished waits and active analysis work', analysisTasksInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, text('by', `Breakdown (${analysisTaskGroups})`),
-    text('view', 'breakdown: return the --by breakdown alone; core: first acceptance and cost; rework: send-backs and questions; process: check verdicts, revisions and decisions by owners; check: one check in depth; waiting: current waiting and calendar; cost: what the accepted tasks cost at public prices, by role'),
+    text('view', 'breakdown: return the --by breakdown alone; core: first acceptance and cost; rework: send-backs and questions; process: check verdicts, revisions and decisions by owners; check: one check in depth; waiting: current waiting and calendar; cost: what the accepted tasks cost at model prices, by role'),
     text('check', 'Check key from analysis compare --by check'),
     text('cursor', 'Cursor from the preceding check or breakdown page'), number('limit', 'Maximum rows per page (up to 100)'),
   ], { output: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema, analysisTasksCoreViewSchema, analysisTasksReworkViewSchema,
@@ -465,8 +472,8 @@ const definitions = {
     text('set', 'Task set (passed, reworked, stopped, doneUnaccepted: done by its owner without the user accepting, accepted, finished, unfinished: not ended as of now whatever the period, judged: tasks with user judgments in the selected days, waitingForUser: awaiting your review or answer at the end of the last selected day (now for today), excluding held tasks, used)'),
     text('by', `Breakdown (used: ${analysisUsageGroups}. Other sets: ${analysisTaskGroups})`),
     text('key', 'Key from the selected row. Omit for skill, tool or MCP totals since collection began. Tool and MCP keys are JSON arrays [provider, name]'),
-    text('value', `Per-task value (used: ${analysisUsageValues.join(', ')}. Judged: ${analysisJudgmentValues.join(', ')}; stops include holds; omit for all judgments. WaitingForUser: filter by ${analysisWaitingValues.join(', ')}; omit for all waiting tasks. Value is elapsed wait in milliseconds. Other sets: ${analysisTaskValues.join(', ')}). Tokens sum output, input and cache. Wasted tokens reflect the current state of each Run's task and its ancestors in the analysis unit: wastedStopped for stopped tasks, wastedStalled for tasks on hold or awaiting review, and wasted for both. Use calls to sum tool or MCP calls (a skill counts once for each Run that used it) and launches to count each matching Run once`),
-    text('order', 'Order of the tasks, the most first: value (default; what the list is of), day (when it ended) or cost (at public prices: with --set used, what the Runs counted in the period cost, except in the drilldowns runFailures and turnActivity; otherwise what the task and those under it cost from its request to its acceptance or so far)'),
+    text('value', `Per-task value (used: ${analysisUsageValues.join(', ')}. Judged: ${analysisJudgmentValues.join(', ')}; stops include holds; omit for all judgments. WaitingForUser: filter by ${analysisWaitingValues.join(', ')}; omit for all waiting tasks. Value is elapsed wait in milliseconds. Other sets: ${analysisTaskValues.join(', ')}). Tokens sum output, input and cache. OutputSpeed is output tokens per second of run time, over the Runs with tokens on record. Wasted tokens reflect the current state of each Run's task and its ancestors in the analysis unit: wastedStopped for stopped tasks, wastedStalled for tasks on hold or awaiting review, and wasted for both. Use calls to sum tool or MCP calls (a skill counts once for each Run that used it) and launches to count each matching Run once`),
+    text('order', 'Order of the tasks, the most first: value (default; what the list is of), day (when it ended) or cost (at model prices: with --set used, what the Runs counted in the period cost, except in the drilldowns runFailures and turnActivity; otherwise what the task and those under it cost from its request to its acceptance or so far)'),
     text('text', 'Only tasks with this text in their ID or title'),
     text('cursor', 'Cursor from the preceding page'), number('limit', 'Maximum rows per page (up to 100)'),
     text('view', 'drilldown: list recorded evidence for a selected metric'),
@@ -531,7 +538,7 @@ const definitions = {
     text('cursor', 'cursor from the previous page'), number('limit', 'Rows per page, 1–100 (default 20)'),
   ], { output: z.union([analysisCompareViewSchema, analysisCompareChoicesSchema]), help: help(
     'good counts the tasks accepted with no correction asked for or, with --check, the items OK at the first verdict. cost is the median of what ' +
-    'every Run of the task spent by its acceptance, at public prices; a task with a Run that has no price has none, and counted.unrecorded tasks cost more than shown. relativeCost is the ' +
+    'every Run of the task spent by its acceptance, at model prices; a task with a Run that has no price has none, and counted.unrecorded tasks cost more than shown. relativeCost is the ' +
     'median of each cost over the usual cost of work of its size.',
     'quality and costDifference compare with the base, or used with unused: few means fewer than 10 on a side, unclear that chance could make ' +
     'the difference, not that they are the same. costDifference compares only work of the same size.',
@@ -1002,6 +1009,15 @@ const definitions = {
       output: fieldDeleteResultSchema, help: help('A default field, or one a project or another field still uses, is refused.') }),
   'workspace/returns': command('write', 'Retry returns and wakes now', emptyInput, [], { output: workspaceReturnsSchema }),
   'workspace/url': command('read', 'Read the running workspace UI URL', emptyInput, [], { output: workspaceUrlSchema }),
+  'change-history/exclusions/get': command('read', 'Read the rules for the files hidden from the change history', changeExclusionsGetInput, [],
+    { output: changeExclusionsSchema, help: help(exclusionsHelp) }),
+  'change-history/exclusions/set': command('write', 'Replace the rules for the files hidden from the change history', changeExclusionsSetInput,
+    [file('rules', CHANGE_EXCLUSIONS_LIMIT * 4, 'All the rules as they should now read; an empty text hides nothing'),
+      number('expectedRevision', 'Latest revision from change-history exclusions get')],
+    { output: changeExclusionsSchema, help: help(exclusionsHelp) }),
+  'change-history/exclusions/add': command('write', 'Add one rule for the files hidden from the change history', changeExclusionsAddInput,
+    [text('rule', 'The rule, added after the others; one that already holds changes nothing')],
+    { output: changeExclusionsSchema, help: help(exclusionsHelp) }),
   'model/rules/list': command('read', 'List and search model rules', modelRulesListInput,
     [text('editor', 'Include settings previews and visible check targets (settings)'), ruleProject, ruleWork, boolean('deleted', 'Show deleted rows with their IDs'), text('text', 'Find work, targets, agents or models'),
       boolean('available', 'Only orders with a candidate that can start now')], { output: modelRulesReadResultSchema }),

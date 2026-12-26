@@ -11,8 +11,8 @@ import { useProjects } from "@/data/queries";
 import { automationRunAddress, checkCatalogAddress, deliverableAddress } from "@/domain/viewer-target";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
-import { useChangeHistoryDetails, useProjectNames, useReadWhileShown } from "./data";
-import { ChangeTimes, EntryFiles } from "./EntryFiles";
+import { useChangeFiles, useChangeHistoryDetails, useProjectNames, useReadWhileShown } from "./data";
+import { ChangeTimes, EntryFiles, ExcludeButton } from "./EntryFiles";
 import { FieldDiffList } from "./FieldDiffList";
 import {
   actionLabel,
@@ -75,9 +75,13 @@ export function FollowedRowDetail({ entry, members, group, onSelectEntry }: {
   onSelectEntry: (seq: number) => void;
 }) {
   const { kind, id } = entry.target;
+  const shown = useChangeFiles(entry.seq, group).data?.files.length;
   return (
     <div data-change-detail={entry.seq} className="flex flex-col gap-4 text-sm text-ink">
-      {(kind === "skill" || kind === "file") && <p data-change-place className="m-0 text-xs text-muted [overflow-wrap:anywhere]">{id}</p>}
+      {(kind === "skill" || kind === "file") && <div className="flex flex-col gap-1">
+        <p data-change-place className="m-0 text-xs text-muted [overflow-wrap:anywhere]">{id}</p>
+        {kind === "skill" && !!shown && <ExcludeButton path={id} holds="folder" />}
+      </div>}
       {members.length > 1 && <LineMembers entry={entry} members={members} onSelectEntry={onSelectEntry} />}
       <EntryFiles key={entry.seq} entry={entry} group={group} times />
     </div>

@@ -1,4 +1,4 @@
-import { runUsageTokens } from '@alpacawork/contract';
+import { runUsageTokens, totalTokenCounters } from '@alpacawork/contract';
 import { readAgentsSettings } from '../agents-settings.js';
 import { recordedModelRates, type TokenRates } from '../agents/vercel-pricing.js';
 import type { FactLaunch } from './facts.js';
@@ -12,10 +12,16 @@ export async function readRates(root: string): Promise<RatesOf> {
   return recordedModelRates(root, settings.config.agents);
 }
 
+/** Every token a Run recorded; 0 when it recorded none. */
+export function usedTokens(run: FactLaunch): number {
+  const tokens = runUsageTokens(run);
+  return tokens ? totalTokenCounters(tokens) : 0;
+}
+
 /** A Run's tokens at its model's price, in dollars: 0 when it recorded no tokens, null when it did but has no price. */
 export function runCost(run: FactLaunch, models: ReadonlyMap<string, string>, ratesOf: RatesOf): number | null {
   const tokens = runUsageTokens(run);
-  if (!tokens || !(tokens.input || tokens.output || tokens.cacheRead || tokens.cacheWrite)) return 0;
+  if (!tokens || !totalTokenCounters(tokens)) return 0;
   const model = recordedModelName(run, models), rates = model === null ? null : ratesOf(run, model);
   return rates && (tokens.input * rates.input + tokens.output * rates.output + tokens.cacheRead * rates.cacheRead +
     tokens.cacheWrite * rates.cacheWrite) / 1e6;

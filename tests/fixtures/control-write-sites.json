@@ -533,7 +533,7 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
-    "sql": "INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(automation_id,digest) DO NOTHING",
+    "sql": "INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch,change) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(automation_id,digest) DO NOTHING",
     "table": "automation_versions",
     "line": 182,
     "status": "touch"
@@ -656,6 +656,13 @@
     "table": "run_attempts",
     "line": 90,
     "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/control/change-exclusions.ts",
+    "sql": "UPDATE change_exclusions SET revision=?,rules=?",
+    "table": "change_exclusions",
+    "line": 18,
+    "status": "unobserved"
   },
   {
     "file": "apps/backend/src/control/change-groups.ts",

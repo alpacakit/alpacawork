@@ -5,7 +5,7 @@ import type { Bucket, TasksView } from "./contract";
 import { useTasksView } from "./data";
 import { DetailBinControl, DetailTrend, useBucket, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
 import { daysBetween, decimalText, delta, duration, format, inUnit, previousName, share, shareDelta } from "./format";
-import { Before, Compare, ReadPart, gapTone, useReadSet } from "./parts";
+import { Before, Compare, ReadPart, gapTone } from "./parts";
 import { ageColors, Figure, InfoCard, Rate, SubTitle } from "./OverviewParts";
 import type { ListPlace, ListSet, ListValue } from "./place";
 
@@ -24,10 +24,9 @@ const listCondition = (set: ListSet, value: ListValue | null): ListCondition => 
 export function TaskHistoryDetails({ project, span, openList }: AnalysisDetailProps) {
   const [bucket, setBucket] = useBucket();
   const query = useTasksView(project, span, bucket, null);
-  const set = useReadSet("task-history", [query]);
   return <div className="space-y-4 pb-5" data-analysis-detail="task-history">
     <DetailBinControl bucket={bucket} onChange={setBucket} />
-    <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisSection" />}>
+    <ReadPart reads={[query]} skeleton={<RegionSkeleton shape="analysisSection" />}>
       {([data]) => <TaskHistory view={data as TasksView} bucket={bucket} openList={openList} />}
     </ReadPart>
   </div>;
@@ -146,10 +145,9 @@ export function WaitingHistoryDetails({ project, span, openList }: AnalysisDetai
   const { t } = useTranslation("analysis");
   const [bucket, setBucket] = useBucket();
   const query = useTasksView(project, span, bucket, null);
-  const set = useReadSet("waiting-history", [query]);
   return <div className="space-y-4 pb-5" data-analysis-detail="waiting-history">
     <DetailBinControl bucket={bucket} onChange={setBucket} />
-    <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisSection" />}>
+    <ReadPart reads={[query]} skeleton={<RegionSkeleton shape="analysisSection" />}>
       {([data]) => {
         const view = data as TasksView;
         const head = view.head, points = view.series?.points ?? [];
@@ -184,11 +182,10 @@ export function PullRequestDetails({ project, span, openList }: AnalysisDetailPr
   const { t } = useTranslation("analysis");
   const [bucket, setBucket] = useBucket();
   const query = useTasksView(project, span, bucket, null);
-  const set = useReadSet("pr-history", [query]);
   return <div className="space-y-2 pb-5" data-analysis-detail="pr-history">
     <div className="flex items-center gap-1.5"><DetailBinControl bucket={bucket} onChange={setBucket} />
       <InfoCard name={t("until.deliverablePrs")}><p>{t("details.prTasksNote")}</p></InfoCard></div>
-    <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisSection" />}>
+    <ReadPart reads={[query]} skeleton={<RegionSkeleton shape="analysisSection" />}>
       {([data]) => {
         const view = data as TasksView;
         const head = view.head, points = view.series?.points ?? [];

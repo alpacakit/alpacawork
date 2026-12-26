@@ -148,12 +148,12 @@ test('automation configuration requires reasons from AI callers and records supp
   ]) assert.equal((await response).status, 403);
   assert.deepEqual(counts(), beforeApproval);
 
-  await savedScoped(scoped('auto', { reason: 'Global auto reason' }));
-  await savedScoped(scoped('manual', { project: f.project, reason: 'Project manual reason' }));
+  await savedScoped(scoped('manual', { reason: 'Global manual reason' }));
+  await savedScoped(scoped('auto', { project: f.project, reason: 'Project auto reason' }));
   await f.postAuto('approval/set', { automation: id, expectedHash: view.hash, approval: 'auto', reason: 'Automation auto reason' });
   assert.deepEqual(approvalHistory(), [
-    { kind: 'automation-approval', target_id: 'global', action: 'updated', body: 'Global auto reason', operation_kind: 'scoped-settings/set' },
-    { kind: 'automation-approval', target_id: f.project, action: 'updated', body: 'Project manual reason', operation_kind: 'scoped-settings/set' },
+    { kind: 'automation-approval', target_id: 'global', action: 'updated', body: 'Global manual reason', operation_kind: 'scoped-settings/set' },
+    { kind: 'automation-approval', target_id: f.project, action: 'updated', body: 'Project auto reason', operation_kind: 'scoped-settings/set' },
     { kind: 'automation', target_id: id, action: 'updated', body: 'Automation auto reason', operation_kind: 'automation/approval/set' },
   ]);
   f.store(({ connection: db }) => {
@@ -164,7 +164,7 @@ test('automation configuration requires reasons from AI callers and records supp
     }
   });
   // Human callers may omit a reason on approval settings as well.
-  await savedScoped(scoped('manual'));
+  await savedScoped(scoped('auto'));
   f.store(({ connection: db }) => {
     const latestGlobal = listChangeHistory(db, { kind: 'automation-approval', target: 'global', limit: 1 }).entries[0]!;
     const detail = readChangeHistory(db, latestGlobal.seq, () => true);
@@ -212,15 +212,16 @@ test('canUndo and canRestorePoint match selectable restore items across approval
   // 1. Global and project approval-only changes (alone, then changed again).
   const scoped = async (approval: 'manual' | 'auto' | null, project?: string) =>
     assert.equal((await postScopedSettings(f.server.url, { 'automations.edit_approval': approval }, project ? { project } : {})).status, 200);
-  await scoped('auto');
+  await scoped('manual');
   const globalFirst = latestSeq({ kind: 'automation-approval', target: 'global' });
   assertMatchesPlan(globalFirst, 'global approval alone', { canUndo: false, canRestorePoint: false });
-  await scoped('manual');
+  await scoped('auto');
   const globalSecond = latestSeq({ kind: 'automation-approval', target: 'global' });
   assertMatchesPlan(globalFirst, 'global approval after another approval change', { canUndo: false, canRestorePoint: false });
   assertMatchesPlan(globalSecond, 'global approval latest', { canUndo: false, canRestorePoint: false });
 
-  await scoped('auto', f.project);
+  await scoped('manual');
+  await scoped('manual', f.project);
   const projectFirst = latestSeq({ kind: 'automation-approval', target: f.project });
   assertMatchesPlan(projectFirst, 'project approval alone', { canUndo: false, canRestorePoint: false });
   await scoped(null, f.project);

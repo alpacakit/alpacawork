@@ -11,13 +11,15 @@ import { ListScroll } from "@/features/shell/ListScroll";
 import { later as scheduleLater } from "@/lib/later";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
-import type { AnalysisDetailProps } from "./DetailFigures";
+import type { AnalysisDetailProps, TabProps } from "./DetailFigures";
 import { AnalysisLayers, loadAnalysisLayers } from "./AnalysisLayers";
 import { ChangeTab } from "./ChangeTab";
 import { IssueTab } from "./IssueTab";
 import { ModelTab } from "./ModelTab";
 import { useAnalysisRebuild } from "./rebuild";
+import { useSettingChanges } from "./day-changes";
 import { SkillTab } from "./SkillTab";
+import { Swap, WaitFor } from "./swap";
 import { TrendTab } from "./TrendTab";
 import type { CoreTasksView, CostTasksView, ReworkTasksView } from "./contract";
 import { useCore, useRework, useTasksCost } from "./data";
@@ -25,8 +27,8 @@ import { daysBetween, shortSpan, spanLabel } from "./format";
 import { KeptIn, useHeldPress, useKeptScroll } from "./kept";
 import { AnalysisLiveProvider } from "./live";
 import { openLayer, showFace } from "./open";
-import { PointerTip, ReadPart, useReadSet } from "./parts";
-import { ANALYSIS_TABS, cardSpanOf, normalizeDrill, PERIODS, spanNow, stepChosen, type AnalysisPlace, type CompareFilters, type Period, type Span } from "./place";
+import { PointerTip, ReadPart } from "./parts";
+import { ANALYSIS_TABS, cardSpanOf, normalizeDrill, PERIODS, spanDays, spanNow, stepChosen, type AnalysisPlace, type CompareFilters, type Period, type Span } from "./place";
 import { SectionSkeleton } from "./OverviewParts";
 
 type Props = { place: AnalysisPlace; mode: ReaderMode };
@@ -49,7 +51,8 @@ function AnalysisBody({ place, mode }: Props) {
   const head = useCore(project, span).data?.head;
   useHeldPress(root);
   useKeptScroll(root, [tab, filters.change].filter(Boolean).join(":"));
-  const days = head?.period ?? null;
+  // The days answer with the length pressed: they are told from the span itself, not from the numbers still to come.
+  const days = head ? spanDays(span, head.today, head.firstDay) : null;
   const length = days ? daysBetween(days.from, days.to) : 0;
   // The lengths end today: days further back are none of them, so pressing one leads back to it.
   const preset = "period" in span ? span.period : "";
@@ -62,7 +65,6 @@ function AnalysisBody({ place, mode }: Props) {
     { key: "rebuild", icon: "reload", label: t("rebuild.action"), disabled: running, spins: running, run: () => void rebuild() },
     { key: "share", icon: shareIcon(), label: t("card.make"), run: () => useViewStore.getState().showAnalysis({ ...place, card: cardSpanOf(span) }) },
   ];
-  const tabProps = { project, span, filters, root, ...OPEN };
   return <>
     {/* The scroll frame takes back the 8px round the face and keeps the words' line itself: a phone's detail stands on
         16px, and on a computer the column it stands in already set the line. */}
@@ -94,15 +96,15 @@ function AnalysisBody({ place, mode }: Props) {
         </div>
         {/* The trend's own parts are read as they are scrolled to, each in room kept for it. */}
         <KeptIn name={tab}><div key={tab} data-analysis-tab={tab} data-read-in-order={tab === "trend" ? undefined : ""}>
-          {tab === "trend" ? <Trend project={project} span={span} root={root} {...OPEN} />
-            : tab === "model" ? <ModelTab {...tabProps} />
-              : tab === "skill" ? <SkillTab {...tabProps} />
-                : tab === "issue" ? <IssueTab {...tabProps} openCheck={openCheck} />
-                  : <ChangeTab {...tabProps} />}
+          <Swap choice={{ project, span, filters }}>{shown => tab === "trend" ? <Trend {...shown} root={root} {...OPEN} />
+            : tab === "model" ? <ModelTab {...shown} root={root} {...OPEN} />
+              : tab === "skill" ? <SkillTab {...shown} root={root} {...OPEN} />
+                : tab === "issue" ? <IssueTab {...shown} root={root} {...OPEN} openCheck={openCheck} />
+                  : <ChangeTab {...shown} root={root} {...OPEN} />}</Swap>
         </div></KeptIn>
       </div>
     </ListScroll>
-    {mode === "sheet" && <AnalysisLayers place={place} project={project} days={days} />}
+    {mode === "sheet" && <AnalysisLayers place={place} project={project} days={head?.period ?? null} />}
     <PointerTip root={root} />
   </>;
 }
@@ -136,10 +138,15 @@ function StepButton({ direction, next, step }: { direction: "left" | "right"; ne
   </Button>;
 }
 
-type TrendProps = AnalysisDetailProps & { root: HTMLElement | null };
-function Trend({ project, span, root, ...open }: TrendProps) {
-  const set = useReadSet("trend", [useCore(project, span), useTasksCost(project, span), useRework(project, span)]);
-  return <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisOverview" />}>
-    {([core, cost, rework]) => <TrendTab project={project} span={span} {...open} root={root} core={core as CoreTasksView} cost={cost as CostTasksView} rework={rework as ReworkTasksView} />}
-  </ReadPart>;
+function Trend({ project, span, root, open, openList }: TabProps) {
+  const reads = [useCore(project, span), useTasksCost(project, span), useRework(project, span)];
+  // What the charts mark is read after the numbers when the face first opens, and with them from then on.
+  const changes = useSettingChanges(project, span, reads.every(read => read.data));
+  return <>
+    <ReadPart reads={reads} skeleton={<SectionSkeleton shape="analysisOverview" />}>
+      {([core, cost, rework]) => <TrendTab project={project} span={span} open={open} openList={openList} root={root} core={core as CoreTasksView} cost={cost as CostTasksView} rework={rework as ReworkTasksView}
+        settings={changes.data} settingsFailed={changes.isError} />}
+    </ReadPart>
+    <WaitFor reads={[changes]} />
+  </>;
 }

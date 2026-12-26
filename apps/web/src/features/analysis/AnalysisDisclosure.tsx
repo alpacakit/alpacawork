@@ -18,7 +18,7 @@ const details = {
   breakdown: defineLazySurface(trend, mod => mod.BreakdownDetails, fallback).Surface,
 } satisfies Record<string, ComponentType<AnalysisDetailProps>>;
 
-export function AnalysisDisclosure({ name, ...props }: AnalysisDetailProps & { name: keyof typeof details }) {
+export function AnalysisDisclosure({ name, ...detail }: AnalysisDetailProps & { name: keyof typeof details }) {
   const { t } = useTranslation("analysis");
   const [body, setBody] = useState<HTMLDivElement | null>(null);
   const supported = typeof IntersectionObserver !== "undefined";
@@ -35,7 +35,7 @@ export function AnalysisDisclosure({ name, ...props }: AnalysisDetailProps & { n
   const Detail = details[name];
   return <KeptDisclosure name={name} data-analysis-extra={name} swap="" summary={t(`details.${name}`)}>
     <div ref={setBody}>
-      <AnalysisReadVisibility value={!supported || visible}><Detail {...props} /></AnalysisReadVisibility>
+      <AnalysisReadVisibility value={!supported || visible}><Detail {...detail} /></AnalysisReadVisibility>
     </div>
   </KeptDisclosure>;
 }

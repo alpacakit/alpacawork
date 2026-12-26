@@ -12,6 +12,7 @@ import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { rememberNavigation } from "@/state/resume";
 import { useViewStore } from "@/state/view-store";
+import { automation, listOf, seedAutomations } from "./automation-fixture";
 import { at, dto, narrowScreen, pointerCanHover, project, screenData, TestWorkspace, tree } from "./fixtures";
 
 const name = "Phone layout";
@@ -54,6 +55,7 @@ afterEach(() => {
   queryClient.removeQueries({ queryKey: ["deliverables"] });
   queryClient.removeQueries({ queryKey: ["check-catalog"] });
   queryClient.removeQueries({ queryKey: ["check-catalog-check"] });
+  queryClient.removeQueries({ queryKey: ["automations"] });
   useViewStore.setState(useViewStore.getInitialState());
   window.history.replaceState(null, "", "/");
   rememberNavigation("/fixture", new URL(location.href), false);
@@ -80,6 +82,24 @@ test("Markdown links prose and explicit references while keeping code, paths and
   expect(screen.getByRole("link", { name: "https://example.test/D25" })).toBeTruthy();
   expect(container.querySelector("pre")?.textContent).toContain("K21 D21@1");
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+test("only the number of an automation there is becomes a link, whose card opens it in the current task", async () => {
+  const phone = narrowScreen(true);
+  try {
+    const data = screenData(tree({ tasks: [dto()] }));
+    seedAutomations(data, listOf([automation({ id: "A8", name: "Daily tidy", enabled: false })]));
+    const { container, onFollow } = show("Print A8 on A4 paper. [the tidy](A8) `A8`", true, data);
+    expect([...container.querySelectorAll("[data-automation-reference]")].map(node => node.textContent)).toEqual(["A8", "the tidy"]);
+    expect(container.textContent).toContain("Print A8 on A4 paper. the tidy A8");
+    fireEvent.click(reference("A8"));
+    const card = await popover("A8");
+    expect(within(card).getByText("Daily tidy")).toBeTruthy();
+    expect(within(card).getByText("Off")).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: "Open" }));
+    expect(useViewStore.getState()).toMatchObject({ selected: "T1", view: "automation:A8" });
+    expect(onFollow).not.toHaveBeenCalled();
+  } finally { phone.restore(); }
 });
 
 test("a mouse can inspect a comparison, move onto the card and open that comparison inside the task", async () => {

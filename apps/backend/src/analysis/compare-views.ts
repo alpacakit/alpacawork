@@ -40,8 +40,8 @@ function matches({ size, folder, model, skill, since }: AnalysisCompareInput) {
 }
 
 function sideOf(work: readonly Work[], medians: Medians): AnalysisCompareSide {
-  const priced = costs(work);
-  return { ...good(work), cost: median(priced), priced: priced.length, ...relativeCost(work, medians), aiMs: median(work.map(each => each.aiMs)) };
+  const priced = work.filter(each => each.cost !== null);
+  return { ...good(work), cost: median(costs(priced)), priced: priced.length, tokens: median(priced.map(each => each.tokens)), ...relativeCost(work, medians), aiMs: median(work.map(each => each.aiMs)) };
 }
 const workRow = (work: Work): AnalysisCompareWork =>
   ({ task: work.unit.task, title: work.unit.title, good: work.good, cost: work.cost, ng: isItem(work) ? work.ng : null });
@@ -131,9 +131,9 @@ export function skillDetail(work: readonly Work[], skill: string, medians: Media
 
 const WEEKS_SHOWN = 8;
 /** Whole weeks back from the period's last day: those it holds, and always the last two, so that a share has one to be read against. */
-export function weeksOf(period: AnalysisDays) {
+export function weeksOf(period: AnalysisDays, most = WEEKS_SHOWN) {
   const weeks: AnalysisDays[] = [];
-  for (let to = period.to; weeks.length < WEEKS_SHOWN; to = addAnalysisDays(weeks[0]!.from, -1)) {
+  for (let to = period.to; weeks.length < most; to = addAnalysisDays(weeks[0]!.from, -1)) {
     const from = addAnalysisDays(to, -6);
     if (weeks.length >= 2 && from < period.from) break;
     weeks.unshift({ from, to });

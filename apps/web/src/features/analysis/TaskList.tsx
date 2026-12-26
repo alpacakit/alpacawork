@@ -11,6 +11,7 @@ import { PageTail, RowId } from "./DetailRows";
 import { instant } from "./format";
 import { ARRANGED, NOT_ARRANGED, SEARCHED, useKept, type Arranged } from "./kept";
 import { OpenMark, PRESS_ROW } from "./parts";
+import type { Reading } from "./swap";
 import { Shown } from "./today";
 
 /** How the list of tasks in the open detail is put in order and searched, until the detail is closed (`forgetLayer`). */
@@ -28,7 +29,7 @@ type TaskRow = { id: string; title: string; finishedAt: string | null; doneAt?: 
  * its cost (`cost`: its name; none where the list was opened for it). A press on a column's name puts the most first; the pages come in that order.
  */
 export function TaskList<Row extends TaskRow>({ query, rows, total, zone, days, amount, cost, note, arranged }: {
-  query: Parameters<typeof PageTail>[0]["query"]; rows: Row[]; total: number; zone: string; days: boolean; arranged: ReturnType<typeof useArranged>;
+  query: Parameters<typeof PageTail>[0]["query"] & Pick<Reading, "behind">; rows: Row[]; total: number; zone: string; days: boolean; arranged: ReturnType<typeof useArranged>;
   /** `sorted`: the list comes with the most of it first; an outcome has no such order. */
   amount?: { label: string; sorted: boolean; cell: (row: Row) => ReactNode }; cost: string | null; note?: (row: Row) => ReactNode;
 }) {
@@ -58,7 +59,7 @@ export function TaskList<Row extends TaskRow>({ query, rows, total, zone, days, 
           {columns.map(({ key, label, sorted }) => <span key={key} className="min-h-7 content-center text-end pointer-coarse:min-h-9">
             <ColumnName label={label} order={sorted && order === key ? "down" : undefined} onPress={sorted ? () => set({ order: key }) : undefined} /></span>)}
         </div>
-        <Shown current={!query.isPlaceholderData} className={line}><ul className={line}>{rows.map(row => <li key={row.id} className={cn(line, "border-b border-line")}>
+        <Shown current={!query.isPlaceholderData && !query.behind} className={line}><ul className={line}>{rows.map(row => <li key={row.id} className={cn(line, "border-b border-line")}>
           <button type="button" data-unit-row={row.id}
             onClick={event => useViewStore.getState().openTask(row.id, { reader: true, returnTo: event.currentTarget })}
             className={cn(line, PRESS_ROW, "min-h-(--control) items-baseline gap-y-0.5 py-1.5 text-sm")}>

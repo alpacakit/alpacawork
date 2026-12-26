@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import type { ModelRuleVersion } from '@alpacawork/contract';
 import { costTag, qualityTag, workSize } from '@alpacawork/backend/test-dist/analysis/comparison.js';
 import { runCost, totalCost } from '@alpacawork/backend/test-dist/analysis/run-cost.js';
+import { modelCosts } from '@alpacawork/backend/test-dist/analysis/cost-metrics.js';
 import { taskCosts } from '@alpacawork/backend/test-dist/analysis/task-rows.js';
 import { comparedUnits, makerRuns, RunFigures, type RunReading } from '@alpacawork/backend/test-dist/analysis/compared-work.js';
 import { byCheck, byMaker, byReviewer, reviewVerdicts, selectWork } from '@alpacawork/backend/test-dist/analysis/compare-views.js';
@@ -82,7 +83,16 @@ test('work belongs to the model that wrote the most outside reviews, and one fix
   // Under one check, the model that made what was judged first is compared.
   const work = selectWork(units, { by: 'model', check: 'K1' });
   assert.deepEqual(byMaker(work, new Map([['T1', unit!]]), figures, sizeMedians(units), null, { check: 'K1' }, null).rows
-    .map(row => [row.key, row.count, row.good]), [['maker(high)', 1, 0]]);
+    .map(row => [row.key, row.count, row.good, row.cost, row.tokens]), [['maker(high)', 1, 0, 20, 200_000]]);
+});
+
+test('the breakdown by model adds up by role in money and in tokens, a review by the maker\'s model among the reviews', async () => {
+  const runs = [run('R1', 1, { role: 'owner' }), run('R2', 2, {}, 2), run('R3', 3, {}, 3), run('R4', 4, { provider: 'unpriced' }, 9)];
+  const figures = figuresOf({ verdictsBy: new Map([['R1', 1], ['R3', 1]]), ratesOf: ({ provider }) => provider === 'unpriced' ? null : rates });
+  const head = { period: { from: '2026-12-20', to: '2026-12-20' } } as Parameters<typeof modelCosts>[0];
+  const { models: [model], total, unpriced } = await modelCosts(head, runs.map(each => ({ day: '2026-12-20', root: 'T1', run: each })), figures, id => id, new Slices());
+  const spent = (cost: number) => ({ cost, tokens: cost * 10_000 });
+  assert.deepEqual([model!.roles, model!.total, total, unpriced], [{ owner: spent(1), worker: spent(2), reviewer: spent(3) }, spent(6), spent(6), 1]);
 });
 
 test('a reviewer\'s OK counts as overturned only when a later review of the same item gave NG', async () => {
