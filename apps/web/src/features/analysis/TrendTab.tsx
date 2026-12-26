@@ -17,7 +17,7 @@ import { ageColors, amounts, Aside, BarList, BlockTitle, colors, Explained, Figu
 import { ReadPart, tipOpens, useReadSet, Value } from "./parts";
 import type { ListValue } from "./place";
 import { Lead, Leads, Parts, Row, TOLD_SHARE } from "./rows";
-import { useSettingMarks } from "./setting-marks";
+import { useDayChanges } from "./day-changes";
 import { WorkBand } from "./WorkBand";
 import { WorkTrend } from "./WorkTrend";
 
@@ -28,7 +28,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
   const { t } = useTranslation("analysis");
   const { open, openList, project, span } = details;
   const { counts: { value }, daily, head } = core;
-  const marks = useSettingMarks(project, span, head);
+  const changes = useDayChanges(project, span, head);
   const metric = (name: string) => t(`overview.metric.${name}`);
   // The seven days the moving numbers end on are the days shown: their last value is the number of the days itself.
   const week = daysBetween(head.period.from, head.period.to) === 7;
@@ -52,7 +52,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
     <LeadFigures core={core} cost={cost} open={open} />
     <WorkTrend {...details} cost={cost} root={root} />
     <LayerTitle name="quality" />
-    <MetricTrend name="quality" head={head} daily={daily} open={open} selection={accepted()} kind="tasks" marks={marks}
+    <MetricTrend name="quality" head={head} daily={daily} open={open} selection={accepted()} kind="tasks" changes={changes}
       series={[
         series("withoutChoiceOrCorrection", colors.good, value.withoutChoiceOrCorrection, point => point.withoutChoiceOrCorrection),
         series("withChoiceWithoutCorrection", colors.choice, value.withChoiceWithoutCorrection, point => point.withChoiceWithoutCorrection),
@@ -88,7 +88,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
       })}
     </MetricTrend>
     <LayerTitle name="cost">{t("trend.costNote")}</LayerTitle>
-    <MetricTrend name="cost" head={head} daily={cost.daily} open={open} selection={accepted("cost")} kind="money" marks={marks} series={roles}
+    <MetricTrend name="cost" head={head} daily={cost.daily} open={open} selection={accepted("cost")} kind="money" changes={changes} series={roles}
       info={<><Meanings of={roleNames.map((role, at) => ({ key: role, color: roleColors[at]!, name: t(`compare.role.${role}`) }))} />
         <CostGaps unpriced={spent.unpriced} unrecorded={spent.unrecorded} />
         {(["first", "later"] as const).map(part => { const { perTask } = value.tokens[part];
@@ -96,7 +96,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
       <Figure label={t("trend.tokensPerTask")} value={perTask(value.tokens.total.perTask, tokens => format("tokens", tokens))}
         open={value.accepted ? () => open(accepted("tokens")) : undefined} />
     </MetricTrend>
-    <ModelCost {...details} root={root} />
+    <ModelCost {...details} trend={cost.perTask} root={root} />
     <LayerTitle name="time" />
     <MetricTrend name="time" head={head} daily={daily} open={open} selection={accepted()} kind="hours"
       series={[
@@ -197,18 +197,18 @@ function LeadFigures({ core, cost, open }: Pick<Props, "core" | "cost" | "open">
 }
 
 /** What every Run cost by its model, the days' total and each week's shares, and the tokens they used. */
-function ModelCost({ project, span, openList, root }: AnalysisDetailProps & { root: HTMLElement | null }) {
+function ModelCost({ project, span, openList, trend, root }: AnalysisDetailProps & { trend: CostTasksView["perTask"]; root: HTMLElement | null }) {
   const read = useUsageCost(project, span, root);
   const set = useReadSet("usageCost", [read.usage]);
   return <div ref={read.ref}><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisRow" />}>{([view]) => <>
-    <ModelCostRow view={view as CostUsageView} openList={openList} />
+    <ModelCostRow view={view as CostUsageView} trend={trend} openList={openList} />
     <ModelTokens view={view as CostUsageView} openList={openList} />
   </>}</ReadPart></div>;
 }
 
-function ModelCostRow({ view, openList }: { view: CostUsageView; openList: AnalysisDetailProps["openList"] }) {
+function ModelCostRow({ view, trend, openList }: { view: CostUsageView; trend: CostTasksView["perTask"]; openList: AnalysisDetailProps["openList"] }) {
   const { t } = useTranslation("analysis");
-  const colours = modelColors(view.models), rest = view.models.filter(({ model }) => !colours.has(model));
+  const colours = modelColors(view.models, trend), rest = view.models.filter(({ model }) => !colours.has(model));
   const items = modelParts(view.models.map(({ model }) => model), colours, t("details.others")).map(({ name, color, of }) => {
     const sum = (read: (model: typeof view.models[number]) => number) => of.reduce((all, at) => all + read(view.models[at]!), 0);
     return { name, color, total: sum(({ total }) => total), weeks: view.weeks.map((_, week) => sum(({ weeks }) => weeks[week]!)) };

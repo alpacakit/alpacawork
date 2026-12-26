@@ -4,14 +4,14 @@ import type { Bucket, CostTasksView, CostUsageView } from "./contract";
 import { duration, format, share, shareDelta } from "./format";
 import { BlockTitle, colors, type OpenMetric } from "./OverviewParts";
 import { BarChart, DayAxis, Parts, Row, TOLD_SHARE, type RowSay } from "./rows";
-import { modelColors, modelParts, reachingColors } from "./series";
+import { modelColors, modelParts } from "./series";
 import { fewPoints, TrendCharts, useBeforeName, type TrendMetric } from "./TrendCharts";
 
 type Point = CostTasksView["perTask"]["day"][number];
 
 /**
  * Whether one task gets cheaper and faster without getting worse: its cost, AI time, tokens and quality, and the models its
- * cost went to, one under another on the same days. The models have the colours of what every Run cost (`costliest`).
+ * cost went to, one under another on the same days. The models have the colours they have where every Run's cost is shown (`costliest`).
  */
 export function PerTaskCharts({ cost: { head, perTask, counts }, costliest, bucket, open }: { cost: CostTasksView; costliest: CostUsageView["models"]; bucket: Bucket; open: OpenMetric }) {
   const { t } = useTranslation("analysis");
@@ -30,10 +30,7 @@ export function PerTaskCharts({ cost: { head, perTask, counts }, costliest, buck
     metric("percent", t("overview.metric.withoutCorrection"), "withoutCorrection",
       point => point.accepted ? point.withoutCorrection / point.accepted : null, share, colors.good),
   ];
-  // The models that ever took the largest shares, the same whichever step of time is shown.
-  const most = perTask.models.map((_, at) => Math.max(...[...perTask.week, ...perTask.month].map(({ models }) => models?.[at] ?? 0)));
-  const first = perTask.models.map((model, at) => ({ model, share: most[at]! })).sort((a, b) => b.share - a.share).map(({ model }) => model);
-  const parts = modelParts(perTask.models, reachingColors(first, modelColors(costliest)), t("details.others"));
+  const parts = modelParts(perTask.models, modelColors(costliest, perTask), t("details.others"));
   const shares = (point: Point) => parts.map(({ of }) => point.models && of.reduce((sum, at) => sum + point.models![at]!, 0));
   const drawn = parts.filter((_, part) => points.some(point => shares(point)[part]));
   const shareOfPart = (point: Point, part: typeof parts[number]) => shares(point)[parts.indexOf(part)] ?? null;
@@ -47,7 +44,7 @@ export function PerTaskCharts({ cost: { head, perTask, counts }, costliest, buck
       <BlockTitle name="perTaskModels" info={<CostGaps unpriced={counts.value.unpriced} unrecorded={counts.value.unrecorded} />} />
       <Parts items={drawn.map(part => { const value = shareOfPart(now, part);
         return { color: part.color, name: part.name, value: share(value), share: shareDelta(value, shareOfPart(before, part)) }; })} />
-      <p className="mt-1 text-end text-xs text-soft">{t("trend.gapFrom", { before: beforeName })}</p>
+      {drawn.length > 0 && <p className="mt-1 text-end text-xs text-soft">{t("trend.gapFrom", { before: beforeName })}</p>}
     </>}>
       <BarChart row={last} height="h-44 narrow:h-36" proportional scale={{ top: 1, label: "100%" }}
         values={at => drawn.map((part, index) => [part.color, shareOfPart(points[at]!, part) ?? 0, index])}
