@@ -8,6 +8,7 @@
     "undo": "元に戻す"
   },
   "beta": "ベータ",
+  "clearSearch": "検索を消す",
   "coordinatorCard": {
     "ai": {
       "label": "コーディネーター AI: {{ai}}。",

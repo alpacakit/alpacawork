@@ -4,8 +4,8 @@ import type { z } from "zod";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { Input } from "@/components/ui/input";
 import { Popup } from "@/components/ui/popup";
+import { SearchInput } from "@/components/ui/search-input";
 import { cn } from "@/lib/utils";
 import { PartMark } from "./DeliverablePartView";
 import type { PairMark, PartStripOption } from "./deliverable-view";
@@ -136,36 +136,14 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
   };
 
   const search = (
-    <div className="relative flex items-center">
-      <Icon name="search" aria-hidden="true" className="pointer-events-none absolute start-2.5 size-4 text-soft" />
-      <Input
-        ref={inputRef}
-        type="search"
-        data-deliverable-item-search=""
-        data-popup-focus={layout === "compact" ? "" : undefined}
-        value={query}
-        placeholder={t("deliverable.itemSearch")}
-        aria-label={t("deliverable.itemSearch")}
-        onChange={event => setQuery(event.target.value)}
-        className="pe-8 ps-8 [&::-webkit-search-cancel-button]:appearance-none"
-      />
-      {query && (
-        <Button
-          size="small"
-          type="button"
-          variant="quiet"
-          data-deliverable-item-search-clear=""
-          aria-label={t("deliverable.itemSearchClear")}
-          onClick={() => {
-            setQuery("");
-            inputRef.current?.focus();
-          }}
-          className="absolute end-0.5 w-7 px-0"
-        >
-          <Icon name="close" className="size-3.5" />
-        </Button>
-      )}
-    </div>
+    <SearchInput
+      ref={inputRef}
+      data-deliverable-item-search=""
+      data-popup-focus={layout === "compact" ? "" : undefined}
+      value={query}
+      onSearch={setQuery}
+      label={t("deliverable.itemSearch")}
+    />
   );
 
   const list = (

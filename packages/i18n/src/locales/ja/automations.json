@@ -388,12 +388,16 @@
     "details": "実行の詳細"
   },
   "schedule": {
+    "betweenHours_other": "{{from}}〜{{to}}（{{count}}時間ごと）",
+    "betweenMinutes_other": "{{from}}〜{{to}}（{{count}}分ごと）",
     "custom": "カスタム設定（{{cron}}）",
     "date": "{{date, datetime(month: long; day: numeric; timeZone: UTC)}}",
     "daily": "毎日 {{times}}",
     "everyHours_other": "{{count}}時間ごと（{{minute}}分）",
     "everyMinutes_other": "{{count}}分ごと",
-    "hourly": "毎時 {{minute}}分",
+    "hourly_other": "毎時 {{minute}}分",
+    "inMonths": "{{months}}の{{text}}",
+    "month": "{{date, datetime(month: long; timeZone: UTC)}}",
     "monthly_other": "毎月{{day}}日 {{times}}",
     "partsJoin": "・",
     "weekdays": "平日 {{times}}",

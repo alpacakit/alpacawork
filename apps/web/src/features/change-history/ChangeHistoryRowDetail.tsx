@@ -1,4 +1,5 @@
 import type { HistoryEntry, HistoryRestoreInput } from "@alpacawork/contract";
+import type { TFunction } from "i18next";
 import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -6,7 +7,6 @@ import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { SummaryGrid } from "@/components/ui/summary-grid";
-import { TaskId } from "@/components/ui/task-id";
 import { useProjects } from "@/data/queries";
 import { automationRunAddress, checkCatalogAddress, deliverableAddress } from "@/domain/viewer-target";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
@@ -16,19 +16,37 @@ import { ChangeTimes, EntryFiles, ExcludeButton } from "./EntryFiles";
 import { FieldDiffList } from "./FieldDiffList";
 import {
   actionLabel,
-  formatActor,
   formatEntryClock,
   formatVersionNumber,
   reasonText,
+  severalMakers,
+  tasksUnnamed,
   gitStatusLabel,
   modelRuleTargetLabel,
   targetOpenIcon,
 } from "./format";
 import { changesTogether, gitRefKey, linesAcrossDays, type HistoryLine } from "./grouping";
-import { GitRefName, LineRow } from "./LineRow";
+import { GitRefName, LineRow, TaskLink } from "./LineRow";
 
 /** One line of the opened change's name and value table. */
 type Fact = { name: string; value: ReactNode } & Record<`data-${string}`, string | boolean | undefined>;
+
+/** The tasks behind a change that no name on it opens. */
+function tasksFact(t: TFunction<"changes">, entries: readonly HistoryEntry[]): Fact[] {
+  const tasks = tasksUnnamed(entries);
+  return tasks.length === 0 ? [] : [{ name: t("detail.task"), value: tasks.map(({ id, title }) => <div key={id}>
+    <TaskLink task={id}><span className="truncate tabular-nums">{[id, title].filter(Boolean).join(" ")}</span></TaskLink>
+  </div>) }];
+}
+
+function Facts({ facts }: { facts: readonly Fact[] }) {
+  return <SummaryGrid className="my-0 items-baseline grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 narrow:grid-cols-[max-content_minmax(0,1fr)]">
+    {facts.map(({ name, value, ...marks }) => <Fragment key={name}>
+      <dt>{name}</dt>
+      <dd {...marks} className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
+    </Fragment>)}
+  </SummaryGrid>;
+}
 
 const GITHUB_URL = /^https?:\/\/(www\.)?github\.com\//i;
 
@@ -75,7 +93,8 @@ export function FollowedRowDetail({ entry, members, group, onSelectEntry }: {
   onSelectEntry: (seq: number) => void;
 }) {
   const { kind, id } = entry.target;
-  const shown = useChangeFiles(entry.seq, group).data?.files.length;
+  const { t } = useTranslation("changes");
+  const shown = useChangeFiles(entry.seq, group).data?.files.length, tasks = tasksFact(t, [entry]);
   return (
     <div data-change-detail={entry.seq} className="flex flex-col gap-4 text-sm text-ink">
       {(kind === "skill" || kind === "file") && <div className="flex flex-col gap-1">
@@ -83,6 +102,7 @@ export function FollowedRowDetail({ entry, members, group, onSelectEntry }: {
         {kind === "skill" && !!shown && <ExcludeButton path={id} holds="folder" />}
       </div>}
       {members.length > 1 && <LineMembers entry={entry} members={members} onSelectEntry={onSelectEntry} />}
+      {tasks.length > 0 && <Facts facts={tasks} />}
       <EntryFiles key={entry.seq} entry={entry} group={group} times />
     </div>
   );
@@ -212,8 +232,8 @@ export function ChangeHistoryRowDetail({
   const sameOperation = (detail.relatedEntries ?? []).filter((related) => related.seq !== entry.seq);
   const sameOperationSeqs = new Set(sameOperation.map((related) => related.seq));
   const taskRelated = linesAcrossDays(relatedEntries.filter((related) => !sameOperationSeqs.has(related.seq)));
-  // A new check's wording is the title the row already shows.
-  const changes = changesTogether(details).filter((change) => change.before !== null || change.after !== entry.title);
+  // A new check's wording is the title already shown, and a new folder's path its name and ID.
+  const changes = changesTogether(details).filter((change) => change.before !== null || change.after !== entry.title && !(isFolderEntry && change.label === "path"));
 
   // A fact the entry does not have gets no line.
   const facts: Fact[] = [];
@@ -221,12 +241,16 @@ export function ChangeHistoryRowDetail({
     // What else the line stands for that day; a press shows that one here, in place.
     facts.push({
       name: t(entry.target.kind === "git" ? "kind.git" : "detail.updates"),
-      value: <LineMembers entry={entry} members={members} day={day} onSelectEntry={onSelectEntry} />,
+      value: <>
+        <LineMembers entry={entry} members={members} day={day} onSelectEntry={onSelectEntry} />
+        {whole && details.some((each) => each.canUndo || each.canRestorePoint && !scoped) && <p data-change-day-hint className="mt-1.5 mb-0 text-xs text-muted">{t("detail.dayHint")}</p>}
+      </>,
     });
-    if (!whole) facts.push({
+    // A Git line's references are named by what they are, not by when they were made.
+    if (entry.target.kind === "git") facts.push({
       name: t("detail.at"),
       "data-change-git-at": true,
-      value: [formatEntryClock(entry.at), entry.action !== "referenced" && actionLabel(t, entry.action)].filter(Boolean).join(" · "),
+      value: [formatEntryClock(entry.at), entry.action !== "referenced" && actionLabel(t, entry.action)].filter(Boolean).join(" "),
     });
   } else if (entry.target.kind === "git" && entry.taskTitle) {
     // Without a task to name it, the row is already titled by the reference.
@@ -238,7 +262,8 @@ export function ChangeHistoryRowDetail({
   if (git?.branch) {
     facts.push({ name: t("field.branch"), value: <span className="font-mono">{git.branch}</span> });
   }
-  facts.push({ name: t("detail.actor"), value: whole ? <ChangeTimes entry={entry} times={shown} /> : formatActor(entry.actor, t) });
+  // What stands under the title says who made it, but not who made which.
+  if (whole && severalMakers(shown)) facts.push({ name: t("detail.actor"), value: <ChangeTimes entries={shown} times={shown} /> });
   if (entry.target.kind === "model-rule" && detail.modelKey) {
     facts.push({
       name: t("detail.appliesTo"),
@@ -254,25 +279,7 @@ export function ChangeHistoryRowDetail({
       facts.push({ name: t("detail.project"), value: projectNames.get(entry.project) ?? entry.project });
     }
   }
-  if (entry.task && !whole) {
-    facts.push({
-      name: t("detail.task"),
-      value: (
-        <Button
-          type="button"
-          variant="ref"
-          data-change-task-link={entry.task}
-          onClick={() => useViewStore.getState().openTask(entry.task!, { reader: true })}
-          className="touch-target [--touch-room-y:--spacing(4)]"
-        >
-          <span>
-            <TaskId id={entry.task} />
-            {entry.taskTitle && entry.target.kind !== "git" && <span className="ms-1.5">{entry.taskTitle}</span>}
-          </span>
-        </Button>
-      ),
-    });
-  }
+  facts.push(...tasksFact(t, shown));
   if (detail.liveVersion) {
     facts.push({
       name: t("field.liveVersion"),
@@ -294,10 +301,9 @@ export function ChangeHistoryRowDetail({
       {changes.length > 0 ? (
         <FieldDiffList changes={changes} variant="detail" />
       ) : entry.target.kind !== "git" ? (
-        <p className="m-0 text-xs text-muted">{t(whole ? "diff.sameAfterDay" : "diff.noFieldChanges")}</p>
-      ) : group !== undefined ? (
-        <EntryFiles key={entry.seq} entry={entry} group={group} />
-      ) : null}
+        // Values the opened change already shows by its name are left out; that is not having none.
+        details.every((each) => each.changes.length === 0) || whole ? <p className="m-0 text-xs text-muted">{t(whole ? "diff.sameAfterDay" : "diff.noFieldChanges")}</p> : null
+      ) : <EntryFiles key={entry.seq} entry={entry} group={group} />}
 
       {/* Git entries carry no reason. */}
       {entry.target.kind !== "git" && (
@@ -311,14 +317,7 @@ export function ChangeHistoryRowDetail({
         </div>
       )}
 
-      <SummaryGrid className="my-0 items-baseline grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 narrow:grid-cols-[max-content_minmax(0,1fr)]">
-        {facts.map(({ name, value, ...marks }) => (
-          <Fragment key={name}>
-            <dt>{name}</dt>
-            <dd {...marks} className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
-          </Fragment>
-        ))}
-      </SummaryGrid>
+      <Facts facts={facts} />
 
       {(canUndo || canRestorePoint || git?.url || canOpenTarget) && (
         <div className="flex flex-wrap items-center gap-2">
@@ -329,7 +328,7 @@ export function ChangeHistoryRowDetail({
               data-change-restore-undo={entry.seq}
               onClick={() => onRequestRestore({ seq: entry.seq, mode: "undo" }, entry)}
             >
-              {t("detail.restoreUndo")}
+              {t("restore.titleUndo")}
             </Button>
           )}
           {canRestorePoint && (
@@ -339,7 +338,7 @@ export function ChangeHistoryRowDetail({
               data-change-restore-point={entry.seq}
               onClick={() => onRequestRestore({ seq: entry.seq, mode: "point" }, entry)}
             >
-              {t("detail.restorePoint")}
+              {t("restore.titlePoint")}
             </Button>
           )}
           {git?.url && (
@@ -352,7 +351,7 @@ export function ChangeHistoryRowDetail({
           {canOpenTarget && (
             <Button
               type="button"
-              variant="quiet"
+              variant="outline"
               data-change-open-target={entry.seq}
               onClick={switching ? undefined : openLinkedTarget}
             >

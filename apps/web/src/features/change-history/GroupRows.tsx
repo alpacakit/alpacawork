@@ -20,7 +20,7 @@ import { groupTabPlace, useOpenedBeside } from "./tab-places";
 /** How many of the day's lines a card shows until it is unfolded. */
 const ROWS = 3;
 
-/** One group's changes of the day `back` days ago, read to that day's end. `more` while others may follow; `before`: whether an earlier day has unread ones. */
+/** One group's changes of the day `back` days ago, read to that day's end. `count` and `unread` take in the changes of one's own instructions, which the card folds; `more` while others may follow; `before`: whether an earlier day has unread ones. */
 export function useGroupDay(task: string, group: number, back = 0) {
   const now = useNow();
   const project = useViewStore((state) => state.project), only = useOnlyThisTask(groupTabPlace(group));
@@ -31,8 +31,9 @@ export function useGroupDay(task: string, group: number, back = 0) {
   useReadToEnd(list, true);
   const { data, entries, hasNextPage } = list;
   const { lines, ownLines } = useMemo(() => data ? groupEntriesByDay(entries, now, true)[0] ?? { lines: [], ownLines: [] } : { lines: undefined, ownLines: [] }, [data, entries, now]);
+  const count = (lines?.length ?? 0) + ownLines.length, unread = [...lines ?? [], ...ownLines].filter(isUnread).length;
   const before = useUnreadBefore(scope, dayFilterBounds(day).from!);
-  return { now, only, at, day, list, lines, ownLines, more: hasNextPage, before };
+  return { now, only, at, day, list, lines, ownLines, count, unread, more: hasNextPage, before };
 }
 
 /** One group's changes of one day, today's until another is gone to, each opening the group's tab on it. */
@@ -41,28 +42,27 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
   const [back, setBack] = useState(0);
   const [whole, setWhole] = useState(false), [ownOpen, setOwnOpen] = useState(false);
   const go = (days: number) => { setBack(days); setWhole(false); setOwnOpen(false); };
-  const { now, only, at, day, list, lines, ownLines, before } = useGroupDay(task, group, back);
+  const { now, only, at, day, list, lines, ownLines, count, unread, before } = useGroupDay(task, group, back);
   const opened = useOpenedBeside(task, groupTabPlace(group)), groups = useChangeGroups();
   const { data, error, hasNextPage, isFetchNextPageError, fetchNextPage, refetch } = list;
   const earlier = !!before.data?.unread;
-  const unread = lines?.filter(isUnread).length ?? 0, count = lines?.length ?? 0;
   const rows = (shown: readonly HistoryLine[], own = false) => <ul className="m-0 flex list-none flex-col p-0">
     {shown.map((line) => <li key={line.id}>
-      <LineRow line={line} own={own} inTask={only ? task : undefined} changing={isChanging(line, now)} data-group-row={line.entry.seq}
+      <LineRow line={line} own={own} partial={hasNextPage} inTask={only ? task : undefined} changing={isChanging(line, now)} data-group-row={line.entry.seq}
         data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => onOpen(line.entry.seq)} />
     </li>)}
   </ul>;
   return <div data-group-day={day} className="@container/changes">
     <div className="flex min-h-7 items-center gap-2 text-xs tabular-nums">
       <span className="min-w-0 truncate"><DayWords at={at} today={now} /></span>
-      {unread > 0 ? <span data-group-unread className="font-medium text-accent">{t(hasNextPage ? "day.unreadMore" : "day.unread", { count: unread })}</span>
-        : count > 0 && <span className="text-soft">{t(hasNextPage ? "day.countMore" : "day.count", { count })}</span>}
+      {unread > 0 && <span data-group-unread className="flex-none font-medium text-accent">{t(hasNextPage ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
+      {count > 0 && <span className="flex-none text-soft">{t(hasNextPage ? "day.countMore" : "day.count", { count })}</span>}
       <span className="-me-2 ms-auto flex flex-none">
-        <Button type="button" variant="quiet" size="icon" className="relative size-7 narrow:size-9" data-group-earlier
+        <Button type="button" variant="quiet" size="icon" className="relative size-7 narrow:size-11" data-group-earlier
           aria-label={earlier ? t("day.earlierUnread") : t("day.earlier")} title={earlier ? t("day.earlierUnread") : t("day.earlier")} onClick={() => go(back + 1)}>
-          <Icon name="left" className="size-3.5" />{earlier && <NewDot aria-hidden="true" className="absolute end-1 top-1" />}
+          <Icon name="left" className="size-3.5" />{earlier && <NewDot aria-hidden="true" className="absolute end-1 top-1 narrow:end-2.5 narrow:top-2.5" />}
         </Button>
-        <Button type="button" variant="quiet" size="icon" className="size-7 narrow:size-9" data-group-later
+        <Button type="button" variant="quiet" size="icon" className="size-7 narrow:size-11" data-group-later
           aria-label={t("day.later")} title={t("day.later")} disabled={back === 0} onClick={() => go(back - 1)}>
           <Icon name="right" className="size-3.5" />
         </Button>
@@ -70,7 +70,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
     </div>
     {error && !data ? <ReadFailure error={error} retry={() => void refetch()} /> : !lines ? <RegionSkeleton shape="rows" rows={ROWS + 2} /> : <>
       {rows(whole ? lines : lines.slice(0, ROWS))}
-      {count > ROWS && <MoreLine label={whole ? t("inbox.widgets.collapse", { ns: "ui" }) : t("inbox.widgets.more", { ns: "ui", n: count - ROWS })} open={whole}
+      {lines.length > ROWS && <MoreLine label={whole ? t("inbox.widgets.collapse", { ns: "ui" }) : t("inbox.widgets.more", { ns: "ui", n: lines.length - ROWS })} open={whole}
         fresh={!whole && lines.slice(ROWS).some(isUnread)} onClick={() => setWhole(!whole)} />}
       {isFetchNextPageError ? <ReadFailure error={error} retry={() => void fetchNextPage()} />
         : before.isError && !before.data && <ReadFailure error={before.error} retry={() => void before.refetch()} />}
@@ -78,7 +78,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
       {ownLines.length > 0 && <MoreLine data-group-own label={t("group.own", { count: ownLines.length })} open={ownOpen}
         fresh={!ownOpen && ownLines.some(isUnread)} onClick={() => setOwnOpen(!ownOpen)} />}
       {ownOpen && rows(ownLines, true)}
-      {count + ownLines.length === 0 && <CardGuide say={only || back ? t("card.empty")
+      {count === 0 && <CardGuide say={only || back ? t("card.empty")
         : t(groups?.find(({ id }) => id === group)?.name ? "inbox.widgets.guide.group" : "inbox.widgets.guide.builtinGroup", { ns: "ui" })} />}
     </>}
   </div>;

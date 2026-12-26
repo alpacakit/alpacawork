@@ -409,6 +409,10 @@
     "details": "Run details"
   },
   "schedule": {
+    "betweenHours_one": "Every hour from {{from}} to {{to}}",
+    "betweenHours_other": "Every {{count}} hours from {{from}} to {{to}}",
+    "betweenMinutes_one": "Every minute from {{from}} to {{to}}",
+    "betweenMinutes_other": "Every {{count}} minutes from {{from}} to {{to}}",
     "custom": "At set times ({{cron}})",
     "date": "{{date, datetime(month: long; day: numeric; timeZone: UTC)}}",
     "daily": "Every day {{times}}",
@@ -416,7 +420,10 @@
     "everyHours_other": "Every {{count}} hours at :{{minute}}",
     "everyMinutes_one": "Every minute",
     "everyMinutes_other": "Every {{count}} minutes",
-    "hourly": "Every hour at :{{minute}}",
+    "hourly_one": "Every hour at minute {{minute}}",
+    "hourly_other": "Every hour at minutes {{minute}}",
+    "inMonths": "{{text}}, in {{months}}",
+    "month": "{{date, datetime(month: long; timeZone: UTC)}}",
     "monthly_one": "Monthly on day {{day}}, {{times}}",
     "monthly_other": "Monthly on days {{day}}, {{times}}",
     "partsJoin": ", ",
