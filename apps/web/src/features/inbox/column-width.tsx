@@ -66,7 +66,7 @@ const mainOf = (edge: HTMLElement) => edge.closest<HTMLElement>("main");
 /**
  * The handle on a column border: main's ResizeEdge (separator, arrow keys, double press for the default). `left` stands
  * at the list's end edge and grows the list rightwards; the others stand at their column's start edge and grow it
- * leftwards.
+ * leftwards. A pinned Overview and one opened by hover are one panel, so one handle and one width serve both.
  */
 export const ColumnEdge = memo(function ColumnEdge({ column, desk = null }: { column: Column; desk?: string | null }) {
   const { t } = useTranslation("ui");

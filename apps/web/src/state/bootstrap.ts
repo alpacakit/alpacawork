@@ -22,7 +22,7 @@ import { unfoldLinkedFolder } from "./files-fold";
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
 import { addressesIn, setUrlValue, urlValue } from "./screen-settings";
 import { useHistoryEvent } from "./history-event";
-import { attachScreen, navigate, onPersonMove, previousStepAt, showScreen, traverse, type DeskIntent, type Write } from "@/lib/history";
+import { attachScreen, navigate, onPersonMove, stepBefore, showScreen, traverse, type DeskIntent, type Write } from "@/lib/history";
 import { AUTOMATIONS_KEYS, automationsValues, OPEN_AUTOMATION_KEYS, openAutomationValues, readAutomations, readOpenAutomation } from "@/features/automations/place";
 import { ANALYSIS_KEYS, analysisValues, readAnalysis } from "@/features/analysis/place";
 import { CHANGE_HISTORY_KEYS, changeHistoryValues, readChangeHistory } from "@/features/change-history/place";
@@ -399,7 +399,8 @@ export function useUrlBootstrap() {
         rememberNavigation(root, nextUrl, !!after.taskAddress);
         if (!useViewStore.getState().navigationReady) applyUrl();
       };
-      const previous = write === "close" && nextUrl.href !== beforeUrl.href ? previousStepAt(nextUrl) : undefined;
+      const closes = typeof write === "object" ? write.closes : undefined;
+      const previous = (closes || write === "close" && nextUrl.href !== beforeUrl.href) ? stepBefore(nextUrl, closes) : undefined;
       if (previous === undefined) { save(); return; }
       traverse(previous, () => {
         // Keep surviving tabs as they stood at close, including changes made during the visit.

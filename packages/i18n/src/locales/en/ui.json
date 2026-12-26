@@ -8,6 +8,7 @@
     "undo": "Undo"
   },
   "beta": "Beta",
+  "clearSearch": "Clear search",
   "coordinatorCard": {
     "ai": {
       "label": "Coordinator AI: {{ai}}.",

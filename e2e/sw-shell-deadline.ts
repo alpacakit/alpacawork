@@ -38,7 +38,7 @@ writeFileSync(resolve(out, 'source-executed.ts'), readFileSync(import.meta.filen
 writeFileSync(resolve(out, 'built-sw.js'), readFileSync('apps/backend/public/sw.js'));
 const save = () => writeFileSync(resolve(out, 'measurement.json'), JSON.stringify(result, null, 2));
 let runtime: Awaited<ReturnType<typeof start>> | undefined, context: BrowserContext | undefined;
-let candidateServer: Server | undefined, candidateOrigin = '', targetOrigin = '';
+let candidateServer: Server | undefined, candidateOrigin = '', targetOrigin = '', answeringBuild: string | undefined;
 let mode = 'forward', phase = 'setup', marker = 'initial', activeVersion = '';
 let servedWorker: string | undefined;
 const sockets = new Set<Socket>(), upstreams = new Set<ReturnType<typeof httpRequest>>();
@@ -58,8 +58,7 @@ const proxy = createServer((req, res) => {
   const forward = () => {
     if (res.destroyed) return;
     // Only public files switch to the optional second build; fixture API/SSE stay on start().
-    const publicFile = root || path === '/sw.js' || path === '/manifest.webmanifest' || path === '/mermaid-frame.html' ||
-      path.startsWith('/assets/') || path.startsWith('/icons/');
+    const publicFile = !path.startsWith('/api/');
     const target = candidateOrigin && publicFile ? candidateOrigin : targetOrigin;
     const headers = { ...req.headers, host: new URL(target).host, 'accept-encoding': 'identity' };
     if (headers.origin === result.origin) headers.origin = target;
@@ -87,7 +86,10 @@ const proxy = createServer((req, res) => {
           res.writeHead(200, outgoing); record.started = record.ended = true; res.end(bytes);
         });
       } else {
-        res.writeHead(reply.statusCode!, reply.headers); record.started = true;
+        // The fixture API answers as the build being served, or a page of the second build would reload itself.
+        const outgoing = !publicFile && answeringBuild && reply.headers['x-alpacawork-build']
+          ? { ...reply.headers, 'x-alpacawork-build': answeringBuild } : reply.headers;
+        res.writeHead(reply.statusCode!, outgoing); record.started = true;
         reply.on('end', () => { record.ended = true; }); reply.pipe(res);
       }
     });
@@ -95,7 +97,8 @@ const proxy = createServer((req, res) => {
     upstream.on('error', error => { record.error = String(error); res.destroy(); });
     res.once('close', () => upstream.destroy()); req.pipe(upstream);
   };
-  if (requestMode === 'update-gate' && path.startsWith('/assets/') && path.endsWith('.js')) {
+  // Assets both builds share come from the browser's HTTP cache, so the gate also holds the startup scripts without a hash.
+  if (requestMode === 'update-gate' && path !== '/sw.js' && path.endsWith('.js')) {
     record.gated = true; updateGate.push(forward); save(); return;
   }
   if (root && requestMode === 'blackhole') { save(); return; }
@@ -154,7 +157,7 @@ async function openContext(label: string) {
   await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
 }
 async function worker(version = activeVersion): Promise<Worker> {
-  // Active and waiting workers have the same scriptURL. Select by the actual executed BUILD.
+  // The old and new workers have the same scriptURL. Select by the actual executed BUILD.
   for (const candidate of context!.serviceWorkers()) {
     try { if (await candidate.evaluate('BUILD.version') === version) return candidate; } catch { /* A retiring worker has no execution context. */ }
   }
@@ -215,9 +218,8 @@ async function navigate(name: string, nextMode = 'forward', offline = false, exp
   return { page, p };
 }
 const registered = installedWorker;
-async function naturallyActivate(version: string, oldVersion: string) {
-  // No skipWaiting message, unregister, reload, or claim. Only controlled windows disappear.
-  for (const page of context!.pages()) if (page.url().startsWith(result.origin)) await page.close();
+async function takenOver(version: string, oldVersion: string) {
+  // A complete install takes over while the old window stays open: no message, unregister, reload or claim.
   await expect.poll(async () => {
     try {
       return await (await worker(version)).evaluate(`(async()=>({state:self.registration.active?.state,
@@ -340,31 +342,21 @@ try {
       result.duringIncompleteInstall = await cacheState(); assert.deepEqual(startup(result.duringIncompleteInstall), startup(before));
       assert.equal(await probe.page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.installing?.state), 'installing');
       mode = 'forward'; for (const release of updateGate.splice(0)) release();
-      await probe.page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.waiting?.state === 'installed', null, { timeout: 15000 });
-      result.waiting = await cacheState(next.version);
-      assert.equal(await (await worker()).evaluate('BUILD.version'), baseBuild.version);
-      assert.deepEqual(startup(await cacheState()), startup(before), 'complete waiting build must preserve old cache until clients close');
-      const nextDisplay = await navigate('next-build-network-display');
-      assert.equal(nextDisplay.p.page.marker, marker); assert.equal(nextDisplay.p.response.headers['x-alpacawork-build'], next.version);
-      result.beforeUpdate = await cacheState(); assert.deepEqual(startup(result.beforeUpdate), startup(before), 'different-build HTML is displayed without overwriting old saved set');
-      await nextDisplay.page.close();
+      await takenOver(next.version, baseBuild.version);
       await context!.setOffline(true); await context!.setOffline(false);
       await probe.page.waitForTimeout(1500);
       assert.deepEqual(await probe.page.evaluate(() => ({ timeOrigin: performance.timeOrigin, href: location.href })), live);
-      assert.equal(await probe.page.evaluate(() => (window as any).__swDeadlineLive), 'unsaved-memory', 'install and reconnect must not auto reload open page');
-      const oldOffline = await navigate('waiting-old-copy-offline', 'forward', true);
-      assert.equal(oldOffline.p.page.marker, rootEntry(before).marker); await oldOffline.page.close();
-      await context!.setOffline(false);
-      await naturallyActivate(next.version, baseBuild.version);
+      assert.equal(await probe.page.evaluate(() => (window as any).__swDeadlineLive), 'unsaved-memory', 'takeover and reconnect must not auto reload open page');
       result.updated = await cacheState();
       const entries = buildCache(result.updated).entries;
       for (const path of next.precache) assert(entries.some((e: any) => new URL(e.url).pathname === path && e.status === 200), 'installed startup asset ' + path);
       const updatedOffline = await navigate('new-build-offline', 'forward', true);
       assert(updatedOffline.p.page.controller); assert.equal(updatedOffline.p.page.marker, 'next-build-network');
-      await updatedOffline.page.close();
+      await updatedOffline.page.close(); await probe.page.close();
+      answeringBuild = next.version;
     }
     await context!.setOffline(false); await checkNoShell();
-    await closeContext('current'); candidateOrigin = '';
+    await closeContext('current'); candidateOrigin = ''; answeringBuild = undefined;
     if (process.env.SW_DEADLINE_OLD_SW) {
       assert(isAbsolute(process.env.SW_DEADLINE_OLD_SW), 'SW_DEADLINE_OLD_SW must name archived served worker evidence');
       const original = readFileSync(process.env.SW_DEADLINE_OLD_SW, 'utf8');
@@ -389,12 +381,8 @@ try {
       const originTime = await oldWarm.page.evaluate(() => performance.timeOrigin);
       servedWorker = undefined; marker = 'migration-installed'; phase = 'legacy-update';
       await oldWarm.page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update(); });
-      await oldWarm.page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.waiting?.state === 'installed', null, { timeout: 15000 });
-      assert.deepEqual(startup(await cacheState()), startup(oldCache));
+      await takenOver(baseBuild.version, legacy.version);
       assert.equal(await oldWarm.page.evaluate(() => performance.timeOrigin), originTime, 'old open page is not reloaded during migration');
-      const oldFallback = await navigate('legacy-waiting-offline', 'forward', true);
-      assert.equal(oldFallback.p.page.marker, 'legacy-installed'); await oldFallback.page.close(); await context!.setOffline(false);
-      await naturallyActivate(baseBuild.version, legacy.version);
       result.legacy.activated = await cacheState();
       const migrated = await navigate('legacy-migrated-offline', 'forward', true);
       assert(migrated.p.page.controller); assert.equal(migrated.p.page.marker, 'migration-installed'); await migrated.page.close();

@@ -203,8 +203,9 @@
     }
   }
   .day-head[data-stuck] .day-words::before { inset: calc(-1 * var(--reader-header-h, 0px)) 0 -1px; }
-  /* Automation history has no rail outside its column. */
-  [data-automation-run-days] .day-words::before { content: none; }
+  /* A plain list's days (automation runs, the change history) have no rail outside their column. */
+  [data-change-days] { --gutter: 0px; --history-inset: 0px; --history-sticky-edge: 0px; }
+  :is([data-automation-run-days], [data-change-days]) .day-words::before { content: none; }
   /* The names over a turn's lines stay while its rows pass under them: below the day's divider where there is one, and on
    * a phone with the reading header, as the divider does. */
   .lane-head { position: sticky; top: calc(var(--history-sticky-edge) + var(--day-over) - 1px); z-index: 1; }
@@ -411,8 +412,8 @@
   visibility: hidden;
   pointer-events: none;
 }
-/* A stuck divider's words all step back to the aside grey, over the ink each of them wears. */
-.day-head[data-stuck] .day-words > * { color: var(--aside); }
+/* A stuck divider's words step back to the aside grey, over the ink each of them wears; what is unread keeps its own. */
+.day-head[data-stuck] .day-words > :not([data-change-day-unread]) { color: var(--aside); }
 /* A framed record brings --ground-room of its own, which would double the room the row above just gave it. */
 [data-report-feed] [data-day]:has(> .day-head) > ol > li:first-child > ol > li.history-row:first-child > article > [data-record] {
   margin-top: 0;

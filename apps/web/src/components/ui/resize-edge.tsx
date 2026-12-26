@@ -1,23 +1,19 @@
 import { useEffect, useRef, useState, type HTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
-/** An edge's handle: quiet, shown while its band (`group/edge`) is pointed at. */
-const EDGE_HANDLE = "bg-muted/45 opacity-0 transition-opacity group-hover/edge:opacity-100";
-/** That handle along a side: a short, thin bar. */
-const SIDE_BAR = "h-14 max-h-full w-[3px] rounded-full";
-
 /**
  * The edge a window is resized by: a drag reports how far the pointer has moved along its axis since it
  * took the edge (`onPointer`, with the edge), an arrow key steps it (`onStep` gets -1 or 1: back or forward, and the edge),
- * a double press gives the default size back. Its handle is a short, thin, quiet bar in the middle of the band,
- * shown while the band is pointed at, focused or held.
+ * a double press gives the default size back. The band stands just outside the border it moves (parts.css), and its
+ * handle is a short, thin, quiet bar in the middle of it, shown while the band is pointed at, focused or held,
+ * and always where a finger, which cannot point first, takes it.
  */
-export function ResizeEdge({ orientation = "vertical", children, label, onPointer, onStep, onReset, onHold, className, ...props }: {
+export function ResizeEdge({ orientation = "vertical", label, onPointer, onStep, onReset, onHold, className, ...props }: {
   orientation?: "horizontal" | "vertical";
   label: string; onPointer: (moved: number, edge: HTMLElement) => void; onStep: (sign: -1 | 1, edge: HTMLElement) => void; onReset: () => void;
   /** The edge is taken by a pointer (true) and let go (false). */
   onHold?: (held: boolean, edge?: HTMLElement) => void; className?: string;
-} & Omit<HTMLAttributes<HTMLDivElement>, "onKeyDown" | "onPointerDown" | "onPointerMove" | "onDoubleClick" | "onLostPointerCapture">) {
+} & Omit<HTMLAttributes<HTMLDivElement>, "children" | "onKeyDown" | "onPointerDown" | "onPointerMove" | "onDoubleClick" | "onLostPointerCapture">) {
   const horizontal = orientation === "horizontal";
   const keys = horizontal ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
   const axis = horizontal ? "clientY" : "clientX";
@@ -38,8 +34,9 @@ export function ResizeEdge({ orientation = "vertical", children, label, onPointe
       event.preventDefault();
       onStep(at === 0 ? -1 : 1, event.currentTarget);
     }}
-    className={cn("group/edge absolute z-30 flex touch-pinch-zoom items-center",
+    className={cn("group/edge focus-inset absolute z-30 flex touch-pinch-zoom items-center justify-center select-none",
       horizontal ? "resize-edge-top" : "resize-edge-side", className)}>
-    {children ?? <span className={cn(horizontal ? "w-14 max-w-full h-[3px] rounded-full" : SIDE_BAR, EDGE_HANDLE, "group-focus-visible/edge:bg-ink group-focus-visible/edge:opacity-100 group-data-held/edge:opacity-100")} />}
+    <span className={cn("rounded-full bg-muted/45 opacity-0 transition-opacity group-hover/edge:opacity-100 pointer-coarse:opacity-100 group-focus-visible/edge:bg-ink group-focus-visible/edge:opacity-100 group-data-held/edge:opacity-100",
+      horizontal ? "h-[3px] w-14 max-w-full" : "h-14 max-h-full w-[3px]")} />
   </div>;
 }

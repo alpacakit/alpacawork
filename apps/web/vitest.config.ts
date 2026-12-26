@@ -19,7 +19,7 @@ export default mergeConfig(
       vmMemoryLimit: "1GiB",
       environment: "jsdom",
       setupFiles: ["./tests/setup.ts"],
-      include: ["tests/**/*.test.tsx"],
+      include: ["tests/**/*.test.{ts,tsx}"],
       css: false,
       restoreMocks: true,
     },

@@ -269,7 +269,7 @@ function CodeDiffDisclosure({
         data-change-code-toggle
         open={open}
         onClick={() => setOpen((current) => !current)}
-        className="min-h-9 w-full rounded-none bg-well px-3 py-2 text-xs text-muted transition-colors hover:bg-press hover:text-ink focus-visible:rounded-inner active:bg-press narrow:min-h-11"
+        className="min-h-9 w-full rounded-none px-3 py-2 text-xs text-muted transition-colors hover:bg-hover hover:text-ink focus-visible:rounded-inner active:bg-press narrow:min-h-11"
       >
         <span className="flex min-w-0 flex-1 items-center gap-2">
           <span className="font-semibold text-ink">{fieldLabel(t, "code")}</span>

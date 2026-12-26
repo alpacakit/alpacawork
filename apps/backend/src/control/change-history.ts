@@ -5,7 +5,7 @@ import type { DatabaseSync, SQLOutputValue, StatementSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import {
   FILE_CHANGE_KINDS, gitLineKey, gitTargetKey, changeCursor, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema, historyUnreadInputSchema,
-  type ChangeHistoryKind, type ChangeHistoryScope, type HistoryDetail, type HistoryEntry, type HistoryGit, type HistoryList, type HistoryListInput, type HistoryMaker, type HistoryReadInput,
+  type ChangeHistoryKind, type ChangeHistoryScope, type HistoryDetail, type HistoryEntry, type HistoryGit, type HistoryList, type HistoryListInput, type HistoryMaker, type HistoryRead, type HistoryReadInput,
   type HistorySummary, type HistorySummaryInput, type HistoryUnreadInput, type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
 } from '@alpacawork/contract';
 import {
@@ -60,7 +60,7 @@ const mapEntry = (row: Row, check: CheckChange | undefined, madeBy: ReadonlyMap<
   ...mapMaker(row, madeBy),
   minor: Number(row.minor) === 1,
   unread: row.unread === null ? null : Number(row.unread),
-  check: check ? { folder: check.path.split('/').find(Boolean) ?? null, fields: check.changes.map(change => change.label) } : null,
+  check: check ? { folder: check.path.split('/').find(Boolean) ?? null } : null,
   workCopy: row.work_copy === null || row.work_copy === undefined ? null : String(row.work_copy),
   files: null, fileNames: [], reason: null,
 });
@@ -79,8 +79,8 @@ function versionIdValue(value: SQLOutputValue | undefined): number | null {
 // ---------------------------------------------------------------------------
 // Reading the timeline
 
-/** The screen names a Git reference by its task, so that title finds it. */
-const NAMED_BY_TASK = "(kind='git' AND instr(lower(task_title),lower(?))>0)";
+/** A row names the task that made it by its number and title, so either finds it. */
+const NAMED_BY_TASK = '(instr(lower(task),lower(?))>0 OR instr(lower(task_title),lower(?))>0)';
 
 /**
  * The test of a file `f` being at one of the places, or in one. Every row asked about brings few files and looks them up
@@ -199,13 +199,13 @@ export function listChangeHistory(db: DatabaseSync, input: HistoryListInput, pla
   if (query) {
     if ([...query].length >= 3 && !query.includes('\0')) {
       where.push(`(seq IN (SELECT rowid FROM change_history_search WHERE change_history_search MATCH ?) OR ${NAMED_BY_TASK})`);
-      params.push('"' + query.replaceAll('"', '""') + '"', query);
+      params.push('"' + query.replaceAll('"', '""') + '"', query, query);
     } else {
       // The trigram index cannot match one- or two-character titles and PR numbers.
       where.push(`(${NAMED_BY_TASK} OR EXISTS (SELECT 1 FROM change_history_search_terms s WHERE s.seq=h.seq
         AND (instr(lower(s.title),lower(?))>0 OR instr(lower(s.target_id),lower(?))>0
           OR instr(lower(s.git_branch),lower(?))>0)))`);
-      params.push(query, query, query, query);
+      params.push(query, query, query, query, query);
     }
   }
   if (parsed.from !== undefined) { where.push('at>=?'); params.push(parsed.from); }
@@ -237,14 +237,23 @@ export function hasUnreadBefore(db: DatabaseSync, input: HistoryUnreadInput, pla
   return db.prepare(`SELECT 1 FROM ${from} ${whereClause([...where, 'at<?'])} LIMIT 1`).get(...params, to) !== undefined;
 }
 
-/** What came or changed after the reader read it has a newer mark, and stays unread. */
-export function readChanges(db: DatabaseSync, input: HistoryReadInput, placesOf: GroupPlaces): void {
-  if ('marks' in input) {
-    db.prepare('DELETE FROM change_unread WHERE mark IN (SELECT value FROM json_each(?))').run(JSON.stringify(input.marks));
-    return;
+/**
+ * Takes away the marks of what was read, and gives them back. What came or changed after the reader read it has a newer
+ * mark, and stays unread; put back, an older mark leaves that one standing.
+ */
+export function readChanges(db: DatabaseSync, input: HistoryReadInput, placesOf: GroupPlaces): HistoryRead {
+  if ('unread' in input) {
+    db.prepare(`INSERT INTO change_unread(mark,seq) SELECT j.value->>'mark',h.seq FROM json_each(?) j
+      JOIN change_history h ON h.seq=j.value->>'seq' WHERE true ON CONFLICT DO NOTHING`).run(JSON.stringify(input.unread));
+    return { read: [] };
   }
+  const taken = (marks: string, params: Array<string | number>) => ({
+    read: db.prepare(`DELETE FROM change_unread WHERE mark IN (${marks}) RETURNING seq,mark`).all(...params)
+      .map(({ seq, mark }) => ({ seq: Number(seq), mark: Number(mark) })),
+  });
+  if ('marks' in input) return taken('SELECT value FROM json_each(?)', [JSON.stringify(input.marks)]);
   const { from, where, params } = unreadOf(db, input.list, placesOf);
-  db.prepare(`DELETE FROM change_unread WHERE mark IN (SELECT mark FROM ${from} ${whereClause([...where, 'mark<=?'])})`).run(...params, input.through);
+  return taken(`SELECT mark FROM ${from} ${whereClause([...where, 'mark<=?'])}`, [...params, input.through]);
 }
 
 function checkFieldsChanges(before: CheckFields | null, after: CheckFields | null): HistoryValue[] {

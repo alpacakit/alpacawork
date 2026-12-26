@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 
 /**
  * The Overview at the screen's end: pinned open as a column, or a strip whose panel slides out over the desk
- * (`interaction`, useRightPeek).
+ * (`interaction`, useRightPeek). Either way the panel carries its own border handle, which its surface would clip.
  */
 export function RightDock({ placement, interaction, strip, children }: {
   placement: OverviewPlacement;
@@ -22,7 +22,6 @@ export function RightDock({ placement, interaction, strip, children }: {
   const { mode, pinned, instant, exit } = interaction;
   const label = t("inbox.side");
   return <ColumnSlot data-inbox-side={pinned ? "pinned" : "strip"}>
-    {pinned && <ColumnEdge column="overview" />}
     <div data-inbox-right={mode} ref={interaction.rootRef}>
       {!pinned && (
         <section data-inbox-right-strip aria-label={label}>
@@ -33,7 +32,8 @@ export function RightDock({ placement, interaction, strip, children }: {
       <aside id="inbox-right-panel" data-inbox-right-panel data-state={mode}
         data-exiting={exit} data-instant={instant || undefined}
         aria-label={label} aria-hidden={exit ? true : undefined} inert={mode === "closed" && exit !== "pointer-leave"}>
-        <div className="contents" inert={exit === "pointer-leave"}>
+        <ColumnEdge column="overview" />
+        <div data-inbox-right-surface inert={exit === "pointer-leave"}>
           <header data-inbox-right-head className="pane-side">
             <h2 className="min-w-0 truncate text-sm font-medium text-muted">{label}</h2>
             {pinned && <PinButton pinned onClick={interaction.togglePin} />}

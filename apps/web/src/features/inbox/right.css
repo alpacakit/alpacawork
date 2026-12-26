@@ -156,11 +156,15 @@
     min-height: 0;
   }
 
-  [data-inbox] [data-inbox-right-panel] {
+  [data-inbox] :is([data-inbox-right-panel], [data-inbox-right-surface]) {
     display: flex;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
+  }
+  /* The panel is placed and moved; its surface is what is painted, and clips what stands in it but not the panel's border handle. */
+  [data-inbox] [data-inbox-right-surface] {
+    flex: 1;
   }
 
   [data-inbox] [data-inbox-right-panel][data-state="pinned"] {
@@ -293,12 +297,6 @@
     inset-inline-end: 0;
     width: var(--layout-peek-w);
     z-index: var(--layer-inbox-peek);
-    @apply surface-raised;
-    border-inline-start: 1px solid var(--lit-line);
-    border-start-end-radius: var(--radius-surface);
-    border-end-end-radius: var(--radius-surface);
-    @apply shadow-float;
-    overflow: clip;
     opacity: 0;
     transform: translateX(var(--motion-panel-shift));
     visibility: hidden;
@@ -319,6 +317,15 @@
     transition:
       opacity var(--motion-base) var(--ease-out),
       transform var(--motion-base) var(--ease-out);
+  }
+
+  [data-inbox] [data-inbox-right-panel]:not([data-state="pinned"]) > [data-inbox-right-surface] {
+    @apply surface-raised;
+    border-inline-start: 1px solid var(--lit-line);
+    border-start-end-radius: var(--radius-surface);
+    border-end-end-radius: var(--radius-surface);
+    @apply shadow-float;
+    overflow: clip;
   }
 
   /* Leave the strip reachable while a pointer hover opens the Overview beside it. */

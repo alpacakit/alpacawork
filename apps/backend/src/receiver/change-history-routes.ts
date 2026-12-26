@@ -123,24 +123,23 @@ export function installChangeHistoryRoutes(api: Hono, options: {
     return c.json(result, 200, headers);
   });
 
-  const write = async (request: Request, operation: string, input: object, work: (db: DatabaseSync) => void) => {
+  const write = async (request: Request, operation: string, input: object, work: (db: DatabaseSync) => object | void) => {
     const opId = requireOperationId(request.headers.get('x-alpacawork-op-id') ?? undefined);
-    await options.mutate(() => {
+    return await options.mutate(() => {
       const store = new ControlStore(options.root);
       try {
-        store.writeOperation({ opId, operation, fingerprint: operationFingerprint(input) }, db => {
+        return store.writeOperation({ opId, operation, fingerprint: operationFingerprint(input) }, db => {
           authorizeScreen(db, options.callerIn(db, request));
-          work(db);
-          return { status: 200, body: {} };
-        });
+          return { status: 200, body: work(db) ?? {} };
+        }).body;
       } finally { store.close(); }
     });
   };
   api.post(`${prefix}/read`, async c => {
     const input = parseInput(historyReadInputSchema, await options.readJson(c.req.raw, READ_LIMIT_BYTES));
-    await write(c.req.raw, 'change-history.read', input, db => readChanges(db, input, placesOf));
+    const read = await write(c.req.raw, 'change-history.read', input, db => readChanges(db, input, placesOf));
     options.readSome();
-    return c.json({}, 200, headers);
+    return c.json(read, 200, headers);
   });
 
   const groups = '/api/change-groups';

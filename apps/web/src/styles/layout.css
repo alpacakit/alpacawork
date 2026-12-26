@@ -186,9 +186,6 @@
     --layout-strip-cell-h: 44px;   /* a button of the Overview's strip that carries a figure */
     --layout-chat-share: 0.75;     /* height the chat panel opens with, as a share of its room */
     --layout-chat-min-h: 320px;    /* least height the chat panel opens with */
-    --layout-chat-edge-h: 10px;    /* the band that takes the chat panel's top edge */
-    --layout-chat-edge-bar-w-near: 56px; /* its bar while pointed at, focused or held */
-    --layout-chat-edge-bar-rest-scale: calc(40 / 56); /* resting ratio, scaled via transform */
     --layout-tree-max-h: 320px;    /* most height of the task tree in the right column; past it the tree scrolls */
     --layout-file-tab-max: 210px;
     --layout-check-tab-max: 230px;

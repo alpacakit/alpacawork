@@ -406,11 +406,10 @@ test("Overview offers a jump to History while the URL still names a file on the 
     fireEvent.click(view.container.querySelector('[data-widget-right] [data-widget-open="checklist"]')!);
     // The tab has the gear now, so the card's gives way.
     expect(gears().map(gear => !!gear.closest("[data-inbox-widget]"))).toEqual([false]);
-    const jump = view.container.querySelector<HTMLButtonElement>('[data-widget-page="turns"] button[data-turn-index-row]');
-    expect(jump).not.toBeNull();
-    expect(jump?.textContent).toContain("The notes are ready");
-    expect(jump?.querySelector('[data-turn-tag="1"]')).not.toBeNull();
-    fireEvent.click(jump!);
+    const turn = view.container.querySelector('[data-widget-page="turns"] [data-turn-index-row]');
+    expect(turn?.textContent).toContain("The notes are ready");
+    expect(turn?.querySelector('[data-turn-tag="1"]')).not.toBeNull();
+    fireEvent.click(turn!.querySelector("[data-turn-jump]")!);
     expect(useInboxStore.getState().historyMove).toMatchObject({ taskId: "T1", target: { kind: "turn", turnKey: "first" } });
 
     fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="right.top"]')!);

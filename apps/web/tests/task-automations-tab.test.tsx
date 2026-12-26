@@ -31,7 +31,7 @@ test("the tab lists every automation in view and their runs, or this task's alon
   }
   render(<TestWorkspace data={data}><TaskAutomationsTab task="T1" /></TestWorkspace>);
   const listed = (attribute: string) => [...document.querySelectorAll(`[${attribute}]`)].map(row => row.getAttribute(attribute));
-  const filters = () => listed("data-automation-filter");
+  const filters = () => listed("data-filter");
   const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
   // The one that ran last comes first.

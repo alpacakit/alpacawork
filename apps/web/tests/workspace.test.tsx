@@ -445,7 +445,7 @@ test("received changes, opening, and mark all use the server checkpoint", async 
   await send(listing({ tasks: [reported] }), "a:3");
   await waitFor(unreadMark);
   act(() => useViewStore.getState().setQuery("Task"));
-  fireEvent.click(await screen.findByRole("button", { name: "Mark all read" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Mark all as read" }));
   act(() => useViewStore.getState().clearSearch());
   await allRead();
   expect((await (await fetch("/api/person/notices")).json()).state.reads).toEqual({});
@@ -822,11 +822,11 @@ test('mark all read failure uses the adopted honest notice', async () => {
   await send(listing({ tasks: [dto({ state: 'waiting', hash: 'c'.repeat(64) })] }), 'a:2');
   await waitFor(unreadMark);
   act(() => useViewStore.getState().setQuery('Task'));
-  await screen.findByRole('button', { name: 'Mark all read' });
+  await screen.findByRole('button', { name: 'Mark all as read' });
   await i18n.changeLanguage('en');
   failed = true;
   const notice = vi.spyOn(notify, 'error');
-  fireEvent.click(await screen.findByRole('button', { name: 'Mark all read' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Mark all as read' }));
   await waitFor(() => expect(notice).toHaveBeenCalledWith('Could not mark as read. Reload to check.', { id: 'read-failed' }));
   await unreadMark();
 });

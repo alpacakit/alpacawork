@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { deskFromStep, defaultLayout, shownAt, type DeskStep, type TaskTabs } from "../src/features/inbox/desk-layout";
 import { readNavigation, writeNavigation } from "../src/state/bootstrap";
-import { isStep } from "../src/state/history-step";
+import { currentEntry, isStep, stepEntry } from "../src/state/history-step";
 import { screenNavigation, type Navigation } from "../src/state/view-store";
 import { tree, screenData, narrowScreen } from "./fixtures";
 
@@ -36,6 +36,20 @@ test("a desk entry restores its choices at current placements and reopens its mi
   const restored = deskFromStep(layout, current, step, null, {});
   expect(shownAt(layout, restored, "center.top")?.ref).toEqual(notes);
   expect(shownAt(layout, restored, "right.top")?.ref).toEqual(deliverable);
+});
+
+test("a step saved by another build opens without the tab this build does not have", () => {
+  const notes = { ref: { kind: "file", path: "notes.md" }, at: "center.top" } as const;
+  const unknown = { ref: { kind: "from-another-build" }, at: "right.top" } as unknown as DeskStep["items"][number];
+  history.replaceState(stepEntry({ desk: { task: "T1", items: [notes, unknown],
+    shown: { "center.top": "file:notes.md", "right.top": "from-another-build" }, front: "from-another-build", maximized: null } }), "");
+  try {
+    const restored = deskFromStep(defaultLayout(), { open: [], shown: {} }, currentEntry()!.desk!, null, {});
+    const kinds = restored.open.map(tab => tab.ref.kind as string);
+    expect(kinds).toContain("file");
+    expect(kinds).not.toContain("from-another-build");
+    expect(shownAt(defaultLayout(), restored, "center.top")?.ref).toEqual(notes.ref);
+  } finally { history.replaceState(null, ""); }
 });
 
 test("the other tasks list survives a URL round trip, including under an analysis drill-down", () => {

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useSy
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { viewerTarget } from "@/domain/viewer-target";
-import { navigate, type DeskIntent } from "@/lib/history";
+import { navigate, type DeskIntent, type Write } from "@/lib/history";
 import { forgetLayer } from "@/features/analysis/kept";
 import { layerName } from "@/features/analysis/place";
 import { reducedMotion, duration, easing } from "@/lib/motion";
@@ -159,8 +159,8 @@ export function activateDeskTab(task: string, tab: Entry) {
   }, { bound: true });
 }
 
-/** Change the view in its own slot, keeping the current browser step and the selection of other slots. */
-export function changeDeskTab<K extends Kind>(task: string, tab: TabRef<K>, changes: Partial<TabRef<K>>) {
+/** Change the view in its own slot, keeping the selection of other slots and, unless `write` says otherwise, the browser step. */
+export function changeDeskTab<K extends Kind>(task: string, tab: TabRef<K>, changes: Partial<TabRef<K>>, write: Write = "over") {
   navigate(() => {
     const { store } = deskModel(task);
     const { tasks } = store.getState();
@@ -175,7 +175,7 @@ export function changeDeskTab<K extends Kind>(task: string, tab: TabRef<K>, chan
     const open = tabs.open.map(tab => tab.id === id ? { ...tab, ref } : tab);
     store.setState({ tasks: { ...tasks, [task]: { ...tabs, open } } });
     if (urlTabId(task) === entry.id) addressTab(task, { ref });
-  }, { bound: true, write: "over" });
+  }, { bound: true, write });
 }
 
 /** The pane in view at a place, or the first one when closing or moving a tab took the pane there away. */

@@ -21,6 +21,7 @@ import {
 import type { HandOver } from "./hand-over";
 import { findScrollContainer, reducedMotion } from "@/lib/motion";
 import { afterDrawn } from "@/lib/scroll-hub";
+import type { DataAttributes } from "@/lib/data-attributes";
 import { cn } from "@/lib/utils";
 
 export { isDisclosureClosing, isDisclosureMoving, onArrival, onFoldFrame, onFoldSettled, registerFoldAnchor, syncFoldsToPinnedRow };
@@ -407,7 +408,6 @@ export function Disclosure({ summary, count, open, onOpenChange, eager, swap, ro
   </div>;
 }
 
-type DataAttributes = { [name: `data-${string}`]: string | number | boolean | undefined };
 
 /** How a row or a word that is pressed answers: a ground under the pointer, a deeper one while pressed. */
 export const PRESS = "transition-[background-color,color] duration-(--motion-fast) ease-out hover:bg-hover active:bg-press active:transition-none";

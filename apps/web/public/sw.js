@@ -17,7 +17,8 @@ function canKeep(response) {
 }
 
 // The startup graph is fetched before takeover. Lazy chunks are cached only when used; a diagram-free
-// visit never downloads Mermaid. A complete new worker waits until old clients close.
+// visit never downloads Mermaid. A complete new worker takes over at once: a window can stay open for days, and a
+// worker waiting for it to close would answer an offline reload with the build of the day it was opened.
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
@@ -33,6 +34,7 @@ self.addEventListener("install", (event) => {
         return [file, response];
       }));
       for (const entry of responses) if (entry) await cache.put(entry[0], entry[1]);
+      await self.skipWaiting();
     } catch (error) {
       await caches.delete(CACHE).catch((cleanup) => console.warn("Cannot remove incomplete build cache", cleanup));
       throw error;

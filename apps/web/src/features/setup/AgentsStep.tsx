@@ -207,7 +207,7 @@ function ConsentLoading() {
   const { t } = useTranslation("setup");
   return <Loading className={loadingAnimation}>
     <ConsentLayout
-      check={<Bar className="size-4.5" />}
+      check={<Bar className="size-4" />}
       label={<span className="font-semibold"><PlaceholderText>{t("consent.label")}</PlaceholderText></span>}
       details={<><PlaceholderText>{t("consent.body")} {t("consent.detail")}</PlaceholderText><span className="invisible"><InlineDisclosureMark open={false} /></span></>}
     />
@@ -308,7 +308,7 @@ function Consent({ checked, onChange }: { checked: boolean; onChange: (checked: 
   const rows = [[t("consent.rows.sentKey"), t("consent.rows.sent")], [t("consent.rows.notSentKey"), t("consent.rows.notSent")],
     [t("consent.rows.idKey"), t("consent.rows.id")], [t("consent.rows.intervalKey"), t("consent.rows.interval")], [t("consent.rows.stopKey"), t("consent.rows.stop")]];
   return <ConsentLayout data-setup-consent
-    check={<input id={id} type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} className="size-4.5 cursor-pointer accent-ink" />}
+    check={<input id={id} type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} className="size-4 cursor-pointer accent-ink" />}
     label={<label htmlFor={id} className="cursor-pointer font-semibold">{t("consent.label")}</label>}
     details={<>{t("consent.body")} <button type="button" className="inline-link" aria-expanded={open}
       onClick={() => setOpen(was => !was)}>{t(open ? "consent.close" : "consent.detail")}<InlineDisclosureMark open={open} /></button></>}>

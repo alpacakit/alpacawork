@@ -8,6 +8,7 @@
     "undo": "撤销"
   },
   "beta": "测试版",
+  "clearSearch": "清除搜索",
   "coordinatorCard": {
     "ai": {
       "label": "协调员 AI：{{ai}}。",
