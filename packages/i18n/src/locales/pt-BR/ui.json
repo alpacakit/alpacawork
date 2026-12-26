@@ -608,8 +608,8 @@
         "family": "Divisão do trabalho.\nQuando a IA o divide, as subtarefas aparecem aqui.",
         "dependencies": "Ordem de início das tarefas.\nPeça “comece depois da T12” e ela esperará a T12 terminar.",
         "stats": "Registro de tempo e tokens.\nAparece quando o trabalho começa.",
-        "changes": "Registro de mudanças nas configurações.\nAo mudar uma política ou outro ajuste, fica aqui.",
-        "builtinGroup": "Mudanças nos ajustes que orientam a IA.\nAs de hoje aparecem aqui.",
+        "changes": "Registro de mudanças nas configurações.\nAo mudar uma política ou outra configuração, fica aqui.",
+        "builtinGroup": "Mudanças nas configurações que orientam a IA.\nAs de hoje aparecem aqui.",
         "group": "Mudanças no que este grupo abrange.\nAs de hoje aparecem aqui."
       }
     },

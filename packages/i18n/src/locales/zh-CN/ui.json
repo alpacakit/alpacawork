@@ -567,7 +567,7 @@
       "guide": {
         "policy": "给 AI 的通用指示。\n写下后，每次都会遵守。",
         "automations": "自动开始的 AI 工作。\n添加后，会按时间或事件开始。",
-        "checklist": "成果的检查项。\n登记后，AI 会在完成前逐一确认。",
+        "checklist": "交付物的检查项。\n登记后，AI 会在完成前逐一确认。",
         "projectContext": "项目概要。\n写下后，会传达给在此工作的 AI。",
         "context": "任务的目的和背景。\nAI 会在工作中写下。",
         "artifacts": "AI 制作的页面和文档。\n完成后会列在这里。",

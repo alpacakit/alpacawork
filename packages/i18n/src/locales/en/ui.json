@@ -586,14 +586,14 @@
         "automations": "AI work that starts by itself.\nAdd one to run it at set times or on events.",
         "checklist": "Checks for the results.\nRegister one, and the AI checks it before finishing.",
         "projectContext": "A summary of the project.\nWrite it, and the AIs working here get it.",
-        "context": "The task’s purpose and background.\nThe AI writes it as it works.",
+        "context": "The task's purpose and background.\nThe AI writes it as it works.",
         "artifacts": "Screens and documents the AI makes.\nThey are listed here once ready.",
         "family": "How the work is divided.\nWhen the AI splits it, the subtasks are listed here.",
-        "dependencies": "The order tasks start in.\nAsk to “start after T12”, and it waits for T12 to finish.",
+        "dependencies": "The order tasks start in.\nAsk to \"start after T12\", and it waits for T12 to finish.",
         "stats": "A record of time and tokens.\nIt appears once work starts.",
         "changes": "A record of settings changes.\nChange a policy or another setting, and it is kept here.",
-        "builtinGroup": "Changes to the settings that steer the AI.\nToday’s are listed here.",
-        "group": "Changes to what this group covers.\nToday’s are listed here."
+        "builtinGroup": "Changes to the settings that steer the AI.\nToday's are listed here.",
+        "group": "Changes to what this group covers.\nToday's are listed here."
       }
     },
     "side": "Overview",
