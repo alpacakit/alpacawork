@@ -83,7 +83,7 @@
   },
   "change": {
     "failed": "Harness changes could not be read",
-    "legend": "Harness change"
+    "title": "Harness changes"
   },
   "chart": {
     "partial": "so far",

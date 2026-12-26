@@ -14,20 +14,20 @@ export function changesFor(read: { data: Read & { head: Shown } | undefined; isE
   return read.isError ? "failed" : "reading";
 }
 /**
- * How many times each kind of setting changed on each day, as the server's zone has them. Only changes the history
- * holds: a day opens there, and one from before the history would open empty. The history also follows the files of
- * skills and instructions (AGENTS.md); a day on which only those changed is left out.
+ * How many settings of each kind changed on each day, as the server's zone has them: one changed again that day counts
+ * once, as the history the day opens has one line for it. Only changes the history holds: one from before it would open
+ * empty. The history also follows the files of skills and instructions (AGENTS.md); a day on which only those changed is
+ * left out.
  */
-export function changesByDay(changes: Pick<Read["changes"][number], "kind" | "editsInHistory">[], timeZone: string): ReadonlyMap<string, readonly ChangeCount[]> {
+export function changesByDay(changes: (Pick<Read["changes"][number], "kind" | "editsInHistory"> & { target: { id: string } })[], timeZone: string): ReadonlyMap<string, readonly ChangeCount[]> {
   // en-CA writes YYYY-MM-DD.
   const day = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
-  const days = new Map<string, ChangeCount[]>();
+  const days = new Map<string, Map<ChangeCount["kind"], Set<string>>>();
   for (const kind of CHANGED_KINDS) for (const change of changes) if (change.kind === kind) for (const edit of change.editsInHistory) {
-    const at = day.format(new Date(edit)), counts = days.get(at) ?? [], count = counts.find(each => each.kind === kind);
-    if (count) count.count++; else counts.push({ kind, count: 1 });
-    days.set(at, counts);
+    const at = day.format(new Date(edit)), kinds = days.get(at) ?? new Map<ChangeCount["kind"], Set<string>>();
+    days.set(at, kinds.set(kind, (kinds.get(kind) ?? new Set()).add(change.target.id)));
   }
-  return days;
+  return new Map([...days].map(([at, kinds]) => [at, [...kinds].map(([kind, targets]) => ({ kind, count: targets.size }))]));
 }
 /** What changed in the harness's settings on the days the charts show. */
 export function useDayChanges(project: string | null, span: Span, head: Head): DayChanges {

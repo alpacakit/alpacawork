@@ -175,7 +175,7 @@ export function Row({ row, left, children, className }: { row?: number; left: Re
         from the first, the room of the tallest of the span's numbers and every day's legend (each unseen but the one
         shown), so pointing at a day never makes the row taller nor runs it into the next. */}
     <RowSpanLeft row={row} left={left} />
-    {children && <div className={ANALYSIS_GRID_BODY}>{children}</div>}
+    {children && <div className={cn("relative", ANALYSIS_GRID_BODY)}>{children}{row === 0 && <ChangeTip />}</div>}
     {/* After the chart, so the keys go from the chart to its day's parts; drawn over the left's room. Escape there
         lets go of the day and gives the focus to the chart. */}
     <RowDayOverlay row={row} />
@@ -273,7 +273,7 @@ export const CHANGED_KINDS = ["policy", "model-rule", "check", "automation"] as 
 export type ChangeCount = { kind: typeof CHANGED_KINDS[number]; count: number };
 /** What changed on each day (YYYY-MM-DD; a day without a change is absent); "reading" until read, "failed" when it could not be. */
 export type DayChanges = ReadonlyMap<string, readonly ChangeCount[]> | "reading" | "failed";
-/** Every kind that changed, with the most times it did on a day. */
+/** Every kind that changed, with the most settings of it that did on a day. */
 const mostChanges = (changes: ReadonlyMap<string, readonly ChangeCount[]>) => CHANGED_KINDS.flatMap(kind => {
   const count = Math.max(0, ...[...changes.values()].map(of => of.find(each => each.kind === kind)?.count ?? 0));
   return count ? [{ kind, count }] : [];
@@ -301,7 +301,7 @@ const ChangesContext = createContext<DayChanges | undefined>(undefined);
 export function ChartChanges({ value, children }: { value: DayChanges; children: ReactNode }) {
   return <ChangesContext value={value}>{children}</ChangesContext>;
 }
-/** The kinds that changed on a day and how many times each did, in a line that wraps between kinds. */
+/** The kinds that changed on a day and how many settings of each did, in a line that wraps between kinds. */
 function ChangeCounts({ of, className }: { of: readonly ChangeCount[]; className?: string }) {
   const { t } = useTranslation("changes");
   return <span className={cn("flex flex-wrap items-baseline gap-x-3 text-sm", className)}>{of.map(({ kind, count }) =>
@@ -309,8 +309,9 @@ function ChangeCounts({ of, className }: { of: readonly ChangeCount[]; className
       {kindLabel(t, kind)}<b className="ms-1 font-semibold text-ink tabular-nums">{count}</b></span>)}</span>;
 }
 /**
- * What changed in the harness on the day pointed at (a computer's), over the group's first chart, straight above the day
- * so the pointer goes up into it: pressed, it opens those changes. Nothing stands there on a day without a change.
+ * What changed in the harness on the day pointed at (a computer's), over the row's charts, straight above the day so the
+ * pointer goes up into it: pressed, it opens those changes. Where the charts' top is scrolled away it stays in sight,
+ * over them. Nothing stands there on a day without a change.
  */
 function ChangeTip() {
   const group = useGroup(), pointed = useContext(PointedRowContext), changes = useContext(ChangesContext);
@@ -318,11 +319,12 @@ function ChangeTip() {
   if (group.narrow || !pointed) return null;
   const day = group.bins[pointed.at]!.from, of = changesOn(changes, day), place = (pointed.at + 0.5) / group.bins.length * 100;
   if (!of.length) return null;
-  return <button type="button" data-change-tip="" onClick={() => openHarnessChanges(day)} style={{ left: `${place}%`, transform: `translateX(-${place}%)` }}
-    // It stands within the chart, whose keys choose days: here they are the button's own.
-    onKeyDown={event => { event.stopPropagation(); if (event.key !== "Escape") return; event.preventDefault(); group.chartOf(pointed.row)?.focus({ preventScroll: true }); group.point(null); }}
-    className="group/open surface-raised absolute bottom-full z-3 flex w-max max-w-full cursor-pointer items-baseline gap-3 rounded-box border border-lit-line px-3 py-1.5 text-start text-sm shadow-float">
-    <span className="whitespace-nowrap text-ink">{t("change.legend")}</span><ChangeCounts of={of} /><OpenMark /></button>;
+  return <div className="pointer-events-none absolute inset-0 z-3"><div className="sticky top-[calc(var(--stick-top,0px)+--spacing(16))]">
+    <button type="button" data-change-tip="" onClick={() => openHarnessChanges(day)} style={{ left: `${place}%`, transform: `translateX(-${place}%)` }}
+      onKeyDown={event => { if (event.key !== "Escape") return; event.preventDefault(); group.chartOf(pointed.row)?.focus({ preventScroll: true }); group.point(null); }}
+      className="group/open surface-raised pointer-events-auto absolute bottom-full flex w-max max-w-full cursor-pointer items-baseline gap-3 rounded-box border border-lit-line px-3 py-1.5 text-start text-sm shadow-float">
+      <span className="whitespace-nowrap text-ink">{t("change.title")}</span><ChangeCounts of={of} /><OpenMark /></button>
+  </div></div>;
 }
 /**
  * The day pointed at, split into hover (`hovered`/`chosen`, read by Dots) and the settled row legend
@@ -488,7 +490,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
   const said = shown ? [dayName(shown.at), rows[shown.row]!.name, rows[shown.row]!.total(shown.at),
     ...(rows[shown.row]!.parts?.(shown.at) ?? []).map(part => `${part.name} ${part.value}`),
     ...linesOf(rows[shown.row]!.line).map(line => `${line.name} ${line.value(shown.at)}`),
-    ...changed.length ? [t("change.legend"), ...changed.map(({ kind, count }) => `${kindLabel(changeWords, kind)} ${count}`)] : []].join(", ") : "";
+    ...changed.length ? [t("change.title"), ...changed.map(({ kind, count }) => `${kindLabel(changeWords, kind)} ${count}`)] : []].join(", ") : "";
   // What the charts are drawn from changes with their days and rows, not with the day pointed at; what acts reads the
   // latest of the group through `acts`, so the one value stays the same while a day is pointed at.
   const acts = useRef({ point, pointSoon, press, pressed, openDay });
@@ -699,7 +701,7 @@ function DayWindow({ day, date, say, room, at, box, onList, onPart, onStep, firs
     {/* The room of the most any day says stays, so stepping to another day moves nothing. */}
     {changedMost.length > 0 && <div className={cn("mt-1 border-t border-line pt-1", !changed.length && "invisible")}>
       <button type="button" data-window-changes="" onClick={() => openHarnessChanges(date)} className={cn("group/open -mx-2 grid w-[calc(100%+--spacing(4))] gap-y-1 rounded-control px-2 py-1 text-start", PRESS)}>
-        <span className="flex items-baseline justify-between text-muted">{t("change.legend")}<OpenMark /></span>
+        <span className="flex items-baseline justify-between text-muted">{t("change.title")}<OpenMark /></span>
         <ChangeCounts of={changed} className="col-start-1 row-start-2" />
         <span aria-hidden className="invisible col-start-1 row-start-2"><ChangeCounts of={changedMost} /></span></button>
     </div>}
@@ -768,8 +770,7 @@ function SpanFrame() {
 }
 /**
  * The frame every chart is drawn in: its height, the scale's mark over its top left, its lines' names over its top
- * right. Charts of one row stand on each other, each on its own scale; those that `follow` the first leave it the
- * day's changes and the keys.
+ * right. Charts of one row stand on each other, each on its own scale; those that `follow` the first leave it the keys.
  */
 function Frame({ row, scale, lines = [], height, follow, amounts, children }: { row: number; scale: string; /** Amounts stand over the bars: room for one over the top. */ amounts?: boolean; lines?: { label: string; color?: string }[]; height: string; follow?: boolean; children: ReactNode }) {
   const group = useGroup(), first = row === 0 && !follow, unread = useContext(ChangesContext) === "failed" && first;
@@ -787,7 +788,6 @@ function Frame({ row, scale, lines = [], height, follow, amounts, children }: { 
     },
   };
   return <div data-chart-row={row} {...keys} className={cn("relative rounded-mark", follow && "mt-3")}>
-    {first && <ChangeTip />}
     <div aria-hidden className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-soft">
       <span className="whitespace-nowrap">{scale}</span>
       {(unread || lines.length > 0) && <span className="ms-auto flex flex-wrap justify-end gap-x-3">

@@ -77,7 +77,7 @@
   },
   "change": {
     "failed": "无法读取 Harness 变更",
-    "legend": "Harness 变更"
+    "title": "Harness 变更"
   },
   "chart": {
     "partial": "进行中",

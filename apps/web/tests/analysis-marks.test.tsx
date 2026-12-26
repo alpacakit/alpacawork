@@ -468,11 +468,12 @@ test("only the changes of the project and days the charts show are drawn on them
   expect(changesFor(answer(month), month)).toMatchObject({ changes: [] });
 });
 
-test("only changes the change history holds are counted, by kind, on their day in the server's zone", () => {
+test("a setting changed again the same day counts once, by kind, on its day in the server's zone, from the history alone", () => {
   expect([...changesByDay([
-    { kind: "check", editsInHistory: ["2026-12-21T16:00:00Z", "2026-12-21T17:00:00Z"] }, { kind: "check", editsInHistory: ["2026-12-22T01:00:00Z"] },
-    { kind: "policy", editsInHistory: [] }, { kind: "policy", editsInHistory: ["2026-12-22T14:00:00Z"] },
-  ], "Asia/Tokyo")]).toEqual([["2026-12-22", [{ kind: "policy", count: 1 }, { kind: "check", count: 3 }]]]);
+    { kind: "check", target: { id: "K1" }, editsInHistory: ["2026-12-21T16:00:00Z", "2026-12-21T17:00:00Z"] },
+    { kind: "check", target: { id: "K1" }, editsInHistory: ["2026-12-22T01:00:00Z"] }, { kind: "check", target: { id: "K2" }, editsInHistory: ["2026-12-22T01:00:00Z"] },
+    { kind: "policy", target: { id: "P1" }, editsInHistory: [] }, { kind: "policy", target: { id: "P2" }, editsInHistory: ["2026-12-22T14:00:00Z"] },
+  ], "Asia/Tokyo")]).toEqual([["2026-12-22", [{ kind: "policy", count: 1 }, { kind: "check", count: 2 }]]]);
 });
 
 test("the initial placeholder reserves space before it fades in and only the overview reads start", async () => {

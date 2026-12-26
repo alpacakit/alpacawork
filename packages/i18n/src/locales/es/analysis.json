@@ -89,7 +89,7 @@
   },
   "change": {
     "failed": "No se pudieron leer los cambios del harness",
-    "legend": "Cambio del harness"
+    "title": "Cambios del harness"
   },
   "chart": {
     "partial": "parcial",
