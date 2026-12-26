@@ -52,15 +52,19 @@ function diffPullRequest(bytes: Uint8Array): string | null {
   return url ? githubPullRequestReference(url)?.ref ?? null : null;
 }
 
+/** Puts a part's file among the blobs, and reads from it what the part says of it. */
+export const prepareFile = (root: string, bytes: Uint8Array, limit: number) => ({ blob: prepareBlob(root, bytes, limit), ref: diffPullRequest(bytes) });
+
 export function prepareVersion(root: string, input: VersionInput): PreparedVersion {
   validatePartSelection(input.parts ?? [], input.drop);
   if (input.addresses?.some(reference => !/^C?[1-9]\d*$/.test(reference))) throw invalid('Invalid NG reference');
   const limit = input.parts?.some(part => part.kind === 'file') ? attachmentLimit(root) : 0;
   return { ...input, parts: input.parts?.map(part => {
     if (part.kind === 'commit') return { ...part, ref: part.ref.toLowerCase() };
+    if (part.kind === 'pr') return { ...part, ref: githubPullRequestReference(part.ref)?.ref ?? part.ref };
     if (part.kind !== 'file') return part;
     const { bytes, ...descriptor } = part;
-    return { ...descriptor, blob: prepareBlob(root, bytes, limit), ref: part.role === 'whole' ? diffPullRequest(bytes) : null };
+    return { ...descriptor, ...prepareFile(root, bytes, limit) };
   }) };
 }
 const contentColumns = ['kind','blob','path','ref','source_version_id','source_label','area_x','area_y','area_w','area_h'] as const;

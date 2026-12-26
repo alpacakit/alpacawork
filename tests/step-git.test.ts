@@ -16,10 +16,11 @@ const pull = (number: number) => `https://github.com/acme/app/pull/${number}`;
 function scene(t: TestContext) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'step-git-'))), repo = join(base, 'app');
   t.after(() => rmSync(base, { recursive: true, force: true }));
-  const git = (seconds: number, ...args: string[]) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: {
+  const gitAs = (committer: string) => (seconds: number, ...args: string[]) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: {
     ...process.env, GIT_AUTHOR_NAME: 'Synthetic', GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
-    GIT_COMMITTER_NAME: 'Synthetic', GIT_COMMITTER_EMAIL: 'fixture@example.invalid', GIT_COMMITTER_DATE: `${at(seconds) / 1000} +0000`,
+    GIT_COMMITTER_NAME: 'Synthetic', GIT_COMMITTER_EMAIL: committer, GIT_COMMITTER_DATE: `${at(seconds) / 1000} +0000`,
   } }).trim();
+  const git = gitAs('fixture@example.invalid');
   git(-9000, 'init', '-q', '-b', 'main', repo);
   git(-9000, '-C', repo, 'remote', 'add', 'origin', 'https://github.com/acme/app.git');
   const commit = (dir: string, seconds: number, subject: string, ...args: string[]) => {
@@ -27,9 +28,9 @@ function scene(t: TestContext) {
     return git(seconds, '-C', dir, 'rev-parse', 'HEAD');
   };
   commit(repo, -9000, 'root');
-  /** What the remote's main holds after a fetch: a squash merge made there at that time. */
-  const mergedThere = (seconds: number, subject: string) => {
-    const sha = git(seconds, '-C', repo, 'commit-tree', '-m', subject, 'HEAD^{tree}', '-p',
+  /** What the remote's main holds after a fetch: a squash merge GitHub made there at that time. */
+  const mergedThere = (seconds: number, subject: string, by = 'noreply@github.com') => {
+    const sha = gitAs(by)(seconds, '-C', repo, 'commit-tree', '-m', subject, 'HEAD^{tree}', '-p',
       git(seconds, '-C', repo, 'for-each-ref', '--format=%(objectname)', 'refs/remotes/origin/main') || 'HEAD');
     git(seconds, '-C', repo, 'update-ref', 'refs/remotes/origin/main', sha);
     return sha;
@@ -57,6 +58,7 @@ test('a commit is found however the command is written and wherever it goes, by 
     [`git -C ${repo} commit -qm "$(cat message.txt)"`, repo, 'main'],
     [`W=${side}; cd "$W" && git commit -q -F - <<'M'\ntext\nM`, side, 'side'],
     [`out=$(cd '${side}' && git commit -m five)`, side, 'side'],
+    ['git -C app status; git -C side commit -q -m six', side, 'side'],
   ] as const) {
     seconds += 100;
     const found = step(seconds, seconds + 2, script, () => { sha = commit(dir, seconds + 1, `Subject ${seconds}`); });
@@ -111,6 +113,9 @@ test('a pull request another merged is not the step\'s', t => {
   assert.equal(step(5000, 5010, `cd ${repo} && git fetch`, () => mergedThere(5005, 'Merged again much later (#7)')), undefined);
   assert.equal(step(6000, 6010, `cd ${repo} && gh pr merge && git fetch`, () => { mergedThere(6004, 'One (#12)'); mergedThere(6005, 'Two (#13)'); }), undefined,
     'of two, nothing says which');
+  assert.equal(step(7000, 7010, `cd ${repo} && gh pr merge 14 --auto && git fetch`, () => mergedThere(7005, 'Written on a branch (#14)', 'fixture@example.invalid')), undefined,
+    'a commit GitHub did not make merges nothing');
+  assert.equal(step(8000, 8010, `cd ${repo} && gh pr merge 15 -R acme/other; git fetch`, () => mergedThere(8005, 'The same number here (#15)')), undefined);
 });
 
 test('a restarted manager does not tell again what the journal holds, and a folder outside Git is passed over', t => {
@@ -123,4 +128,15 @@ test('a restarted manager does not tell again what the journal holds, and a fold
   writeFileSync(join(base, 'note.txt'), '');
   reader.started('c', { script: `cd ${base} && git commit -q -m x`, cwd: null }, at(103));
   assert.equal(reader.ended('c', at(104), true), undefined);
+});
+
+test('a merge asked for before the manager restarted is found after it', t => {
+  const { base, repo, mergedThere } = scene(t), script = `cd ${repo} && gh pr merge 7 --squash`;
+  // The next manager reads the output from its first line, and the journal already holds this step.
+  const reader = new StepGitReader(base, [{ event: 'end', line: 0, id: 'a', at: new Date(at(102)).toISOString(), source: 'observed', state: 'done', output: null }]);
+  reader.started('a', { script, cwd: null }, at(100));
+  reader.endedBefore('a', at(102), false);
+  reader.started('b', { script: 'git fetch', cwd: null }, at(200));
+  const sha = mergedThere(101, 'Add a page (#7)');
+  assert.deepEqual(reader.ended('b', at(201), false)?.merged.map(item => [item.url, item.sha]), [[pull(7), sha]]);
 });

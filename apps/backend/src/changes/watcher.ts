@@ -11,7 +11,7 @@ import { isCommitRef, type ChangeGroupRecord } from '@alpacawork/contract';
 import { worktreeTarget, type ChangeBatch, type FoundCommit, type WatchedState } from '../control/file-changes.js';
 import type { GitRef } from '../control/git-refs.js';
 import { FileReader } from './file-reader.js';
-import { commitFacts, ignoredFolders, ignoredPaths, knownCommits, loggedCommits, mergedPullRequests, remoteOf, uncommitted, workCopies, type LoggedCommit } from './git.js';
+import { commitFacts, ignoredFolders, ignoredPaths, knownCommits, loggedCommits, pullRequestMerges, remoteOf, uncommitted, workCopies, type LoggedCommit } from './git.js';
 import { gitLogFolder, PathWatch, watchFolder, type FolderBudget } from './path-watch.js';
 import { canonicalPath, entryAt, groupPlaces, isGone, outermost, slashed, subjectOf, within, workCopyOf, type Place, type WorkCopy } from './places.js';
 import { RunWriters, type Span, type Writer } from './writers.js';
@@ -66,7 +66,7 @@ export class ChangeWatcher {
     setup: () => WatchSetup;
     state: WatchedState;
     /** Every Git reference in the history whose files are not known yet, with when it was recorded. */
-    unresolved: () => { ref: string; at: number }[];
+    unresolved: () => { ref: string; sha: string | null; at: number }[];
     save: (batch: ChangeBatch) => Promise<boolean>;
   }) {
     this.writers = new RunWriters(options.root);
@@ -389,17 +389,17 @@ export class ChangeWatcher {
   private async resolveReferences(): Promise<void> {
     const unresolved = this.options.unresolved();
     if (!unresolved.length || !this.repositories.size) return;
-    const commits = unresolved.filter(({ ref }) => isCommitRef(ref)).map(({ ref }) => ref);
-    const pulls = new Set(unresolved.filter(({ ref }) => !isCommitRef(ref)).map(({ ref }) => ref));
+    const shas = unresolved.flatMap(({ sha }) => sha ?? []), waiting = unresolved.some(({ sha }) => sha === null);
     const since = Math.min(...unresolved.map(({ at }) => at)) - 86_400_000;
     const refs = new Map<string, GitRef>();
     for (const { main } of this.repositories.values()) {
-      const found = [...await knownCommits(main, commits), ...pulls.size ? await mergedPullRequests(main, pulls, since) : []];
+      const held = await knownCommits(main, shas), merges = new Map((waiting ? await pullRequestMerges(main, since) : []).map(({ url, sha }) => [url, sha]));
+      const found = unresolved.flatMap(({ ref, sha }) => { const known = sha === null ? merges.get(ref) : held.get(sha); return known ? [[ref, known] as const] : []; });
       if (!found.length) continue;
       const facts = await commitFacts(main, [...new Set(found.map(([, sha]) => sha))]), remote = await remoteOf(main);
       for (const [ref, sha] of found) {
-        const fact = facts.get(sha), key = isCommitRef(ref) ? sha : ref;
-        if (fact && !refs.has(key)) refs.set(key, { ref: key, repo: main, ...isCommitRef(ref) ? { remote, patchId: fact.patchId } : { mergeSha: sha },
+        const fact = facts.get(sha);
+        if (fact && !refs.has(ref)) refs.set(ref, { ref, repo: main, ...isCommitRef(ref) ? { remote, patchId: fact.patchId } : { mergeSha: sha },
           files: fact.files.slice(0, FILES_KEPT).map(path => `${main}/${path}`) });
       }
     }

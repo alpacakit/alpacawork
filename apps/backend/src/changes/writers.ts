@@ -77,7 +77,9 @@ function writesOf(index: RunStepIndex): Write[] {
     const paths = [...evidence?.writes ?? [], ...evidence?.targets ?? []];
     const commits = git?.commits.map(({ sha }) => sha) ?? [];
     const commitsIn = entry.endedAt === null ? copiesAt(evidence?.commitsIn ?? []).map(({ top }) => slashed(top)) : [];
-    if (!entry.startedAt || !commits.length && !commitsIn.length && (entry.state === 'failed' && !evidence?.targets || !paths.length)) continue;
+    // What a failed step meant to write says nothing; the files it changed do.
+    const wrote = paths.length > 0 && (entry.state !== 'failed' || evidence?.targets !== undefined);
+    if (!entry.startedAt || !wrote && !commits.length && !commitsIn.length) continue;
     writes.push({
       from: Date.parse(entry.startedAt), to: entry.endedAt ? Date.parse(entry.endedAt) : entry.state === 'running' ? Infinity : Date.parse(entry.startedAt),
       paths: [...new Set(paths)].map(path => slashed(realPath(path))),

@@ -17,6 +17,7 @@ import { prepareVersion } from '@alpacawork/backend/test-dist/control/deliverabl
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import type { RunGitObservation } from '@alpacawork/backend/test-dist/runs/git-evidence.js';
 import { recordRunGitHistory } from '@alpacawork/backend/test-dist/runs/run-git-history.js';
+import { recordFileChanges } from '@alpacawork/backend/test-dist/control/file-changes.js';
 import { RunGitScanner } from '@alpacawork/backend/test-dist/runs/run-git-scan.js';
 import { observedRunGit } from '@alpacawork/backend/test-dist/runs/run-step-evidence.js';
 import { startRunGitImport } from '@alpacawork/backend/test-dist/receiver/run-git-import.js';
@@ -93,21 +94,24 @@ test('the migration gives each commit and pull request one home, named by its wh
     INSERT INTO deliverable_versions(id,deliverable_id,number,created_at,source) VALUES (1,1,1,'${at}','person');
     INSERT INTO deliverable_parts(id,kind,blob,path,ref,repo) VALUES
       (1,'commit',NULL,NULL,'${sure.toUpperCase()}','https://github.com/acme/app'),(2,'file','${'d'.repeat(64)}','pull-7.diff',NULL,NULL),
-      (3,'file','${'d'.repeat(64)}','plain.txt',NULL,NULL);
+      (3,'file','${'d'.repeat(64)}','plain.txt',NULL,NULL),
+      (4,'commit',NULL,NULL,'${sure}','/local/clone'),(5,'file','${'d'.repeat(64)}','Acme/App/pull-8.diff',NULL,NULL);
     INSERT INTO version_parts(version_id,role,label,ordinal,part_id) VALUES (1,'whole','commit',0,1),(1,'whole','diff',1,2),(1,'whole','plain',2,3);
     INSERT INTO change_history(seq,at,kind,target_id,title,action,run_id,git_branch,work_copy) VALUES
       (1,1,'git','${known}','By the work copy','committed',NULL,NULL,'/copy/app'),(2,2,'git','abc1234','By the Run','committed',1,'main',NULL),
-      (3,3,'git','eee9999','In short','committed',2,NULL,NULL),(4,4,'git','0123456','Unknown here','committed',2,NULL,NULL);
+      (3,3,'git','eee9999','In short','committed',2,NULL,NULL),(4,4,'git','0123456','Unknown here','committed',2,NULL,NULL),
+      (6,6,'git','${pull}','PR #7','merged',1,NULL,NULL),(7,7,'git','${pull}','PR #7','merged',2,NULL,NULL);
     INSERT INTO change_history(seq,at,kind,target_id,title,action,deliverable_version_id,deliverable_part) VALUES (5,5,'git','${pull}','PR #7','referenced',1,'diff');`);
   for (const statement of migrations[index]!.sql) db.exec(statement);
   const all = (sql: string) => db.prepare(sql).all().map(row => Object.values(row));
   assert.deepEqual(all("SELECT seq,target_id,title FROM change_history WHERE action='committed' ORDER BY seq"),
     [[2, known, 'By the Run'], [3, sure, 'In short'], [4, '0123456', 'Unknown here']]);
+  assert.deepEqual(all("SELECT seq FROM change_history WHERE action='merged'"), [[6]]);
   assert.deepEqual(all('SELECT ref,remote,merge_sha,repo,patch_id,replaced_by FROM git_refs ORDER BY ref'), [
     [known, null, null, '/copy/app', 'patch', null], [twin, null, null, '/copy/app', null, known],
     [sure, 'https://github.com/acme/app', null, null, null, null], [pull, null, merge, '/copy/app', null, null]]);
   assert.deepEqual(all('SELECT ref,path FROM git_ref_files ORDER BY path'), [[known, 'a.txt'], [pull, 'b.txt']]);
-  assert.deepEqual(all('SELECT ref FROM deliverable_parts ORDER BY id'), [[sure], [pull], [null]]);
+  assert.deepEqual(all('SELECT ref FROM deliverable_parts ORDER BY id'), [[sure], [pull], [null], [sure], ['https://github.com/acme/app/pull/8']]);
   assert.deepEqual(all("SELECT * FROM pragma_foreign_key_check WHERE parent<>'runs'"), []);
   assert.deepEqual(all("SELECT rowid FROM change_history_search('\"By the Run\"')"), [[2]]);
   assert.throws(() => db.exec(`INSERT INTO deliverable_parts(kind,ref) VALUES ('commit','${'9'.repeat(40)}')`), /Unknown commit/);
@@ -538,4 +542,21 @@ test('Run Git scanning does not re-parse unchanged evidence past 8192 Runs and r
   assert.equal(store.read(db => Number(db.prepare('SELECT count(*) AS n FROM run_git_observations').get()!.n)), totalRuns);
   assert.equal(store.read(db => listGit(db, project).entries.length), gitRunIds.size + 2, 'rebuild produces zero duplicates');
   assert.deepEqual(sweep(restarted), { parseCalls: 0, batches: 0 });
+});
+
+test('a link once known stays, one merge has one entry, and a Run keeps a commit whose difference is recorded already', t => {
+  const { root, task } = workspace(t), store = new ControlStore(root);
+  t.after(() => store.close());
+  const [first, second] = ['a', 'b'].map(letter => letter.repeat(40)) as [string, string], pull = 'https://github.com/acme/app/pull/7';
+  const runs = [1, 2].map(() => runRow(root, task.id, '2026-12-19T06:05:00.000Z'));
+  const batch = (sha: string): Parameters<typeof recordFileChanges>[1] => ({ contents: [], stopped: [], started: [], baseline: [], files: [], gone: [], states: [], logs: [], refs: [], named: [],
+    commits: [{ copy: '/copy', repository: '/copy', remote: '/a/local/clone', sha, subject: 'The same change', at: 1, files: ['/copy/a'], patchId: 'patch', touched: true, project: null, writer: null, replaces: null }] });
+  const committed = (ref: string) => ({ action: 'committed' as const, ref, at: null, branch: 'main', title: 'The same change', remote: 'https://github.com/acme/app.git', replaces: null });
+  const shown = () => store.connection.prepare("SELECT target_id FROM change_history WHERE kind='git' ORDER BY seq").all().map(row => row.target_id);
+  store.write(db => { recordFileChanges(db, batch(first)); recordFileChanges(db, batch(second)); });
+  assert.deepEqual(shown(), [first], 'the same difference applied again adds nothing by itself');
+  store.write(db => recordRunGitHistory(db, runs.map(runId => ({ runId, observations: [committed(second), { action: 'merged', ref: pull, at: null, sha: first }] }))));
+  assert.deepEqual(shown(), [first, second, pull]);
+  store.write(db => recordFileChanges(db, batch(second)));
+  assert.equal(store.connection.prepare('SELECT remote FROM git_refs WHERE ref=?').get(second)!.remote, 'https://github.com/acme/app.git');
 });

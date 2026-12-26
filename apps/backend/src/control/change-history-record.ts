@@ -330,7 +330,7 @@ export function recordModelRuleHistory(db: DatabaseSync, input: {
 
 /**
  * Records a commit or pull request that a Run made or a deliverable version added. `ref` is its whole SHA or its
- * address. A Run's occurrence is recorded once, and a commit has one entry whoever tells of it: one its work copy
+ * address. A Run's occurrence is recorded once, a merge has one entry, and so has a commit whoever tells of it: one its work copy
  * already told of (file-changes.ts) becomes the Run's, and one that was amended since is not recorded again.
  */
 export function recordGitReference(db: DatabaseSync, input: {
@@ -362,7 +362,8 @@ export function recordGitReference(db: DatabaseSync, input: {
           .run(source.runId, source.branch, normalizeHistoryActor(input.actor), input.task, input.project, found.seq!);
         return;
       }
-    } else if (db.prepare('SELECT 1 FROM change_history WHERE run_id=? AND action=? AND target_id=?').get(source.runId, action, ref)) return;
+    } else if (action === 'merged' && db.prepare("SELECT 1 FROM change_history WHERE action='merged' AND target_id=?").get(ref)) return;
+    else if (db.prepare('SELECT 1 FROM change_history WHERE run_id=? AND action=? AND target_id=?').get(source.runId, action, ref)) return;
   }
   insertHistoryEntry(db, {
     at: input.at, kind: 'git', targetId: ref, project: input.project,

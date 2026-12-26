@@ -8,7 +8,7 @@ import { calendar, serverZone } from '../analysis/calendar.js';
 import type { Writer } from '../changes/writers.js';
 import { commitTitle } from '../git-references.js';
 import { insertHistoryEntry } from './change-history-record.js';
-import { markReplaced, replaceCommit, saveGitRef, type GitRef } from './git-refs.js';
+import { replaceCommit, saveGitRef, type GitRef } from './git-refs.js';
 
 export type FoundFiles = { kind: 'skill' | 'file'; path: string; title: string; at: number; writer: Writer | null;
   files: { path: string; before: string | null; after: string | null }[] };
@@ -111,11 +111,12 @@ function recordCommit(db: DatabaseSync, found: FoundCommit): void {
   if (found.replaces) replaceCommit(db, found.replaces, ref, !found.touched && !found.writer);
   if (!found.touched) return;
   const recorded = db.prepare("SELECT 1 FROM change_history WHERE action='committed' AND target_id=?").get(ref);
-  const twin = recorded || found.patchId === null ? undefined : db.prepare(`SELECT r.ref FROM git_refs r WHERE r.patch_id=? AND r.ref<>? AND r.replaced_by IS NULL
-    AND EXISTS (SELECT 1 FROM change_history WHERE action='committed' AND target_id=r.ref)`).get(found.patchId, ref);
-  if (twin) { markReplaced(db, ref, String(twin.ref)); return; }
   saveGitRef(db, { ref, remote: found.remote, repo: found.repository, patchId: found.patchId, files: found.files });
   if (recorded) return;
+  // The same difference applied again adds no entry here. A Run that made it records it as its own.
+  const twin = found.patchId !== null && db.prepare(`SELECT 1 FROM git_refs r WHERE r.patch_id=? AND r.ref<>? AND r.replaced_by IS NULL
+    AND EXISTS (SELECT 1 FROM change_history WHERE action='committed' AND target_id=r.ref)`).get(found.patchId, ref);
+  if (twin) return;
   const writer = found.writer ?? uncommittedWriter(db, found);
   insertHistoryEntry(db, { at: found.at, kind: 'git', targetId: ref, project: projectOf(db, writer, found.project), title: found.subject || commitTitle(ref),
     action: 'committed', actor: writer?.actor ?? null, task: writer?.task ?? null, workCopy: found.copy });
@@ -235,9 +236,10 @@ export function readWatchedState(db: DatabaseSync): WatchedState {
   };
 }
 
-/** The Git references of the history whose files are not known yet. */
-export function unresolvedReferences(db: DatabaseSync): { ref: string; at: number }[] {
-  return db.prepare(`SELECT target_id,min(at) AS at FROM change_history h WHERE kind='git' AND action<>'uncommitted'
-    AND NOT EXISTS (SELECT 1 FROM git_refs WHERE ref=h.target_id AND repo IS NOT NULL) GROUP BY target_id`).all()
-    .map(row => ({ ref: String(row.target_id), at: Number(row.at) }));
+/** The Git references of the history whose files are not known yet, each with the commit that holds them; null for a pull request not known to be merged. */
+export function unresolvedReferences(db: DatabaseSync): { ref: string; sha: string | null; at: number }[] {
+  return db.prepare(`SELECT h.target_id AS ref,CASE WHEN h.target_id GLOB '*://*' THEN g.merge_sha ELSE h.target_id END AS sha,min(h.at) AS at
+    FROM change_history h LEFT JOIN git_refs g ON g.ref=h.target_id WHERE h.kind='git' AND h.action<>'uncommitted' AND g.repo IS NULL
+    AND (h.target_id GLOB '*://*' OR length(h.target_id)>=40) GROUP BY h.target_id`).all()
+    .map(row => ({ ref: String(row.ref), sha: row.sha as string | null, at: Number(row.at) }));
 }

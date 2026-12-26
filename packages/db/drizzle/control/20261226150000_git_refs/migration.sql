@@ -17,7 +17,7 @@ SELECT CASE WHEN r.ref GLOB '*://*' THEN r.ref ELSE r.sha END, CASE WHEN r.ref G
 FROM git_refs r;
 --> statement-breakpoint
 INSERT INTO git_refs_new(ref,remote)
-SELECT lower(ref), max(repo) FROM deliverable_parts WHERE kind='commit' GROUP BY lower(ref)
+SELECT lower(ref), coalesce(max(CASE WHEN repo GLOB 'https://github.com/*' OR repo GLOB 'git@github.com:*' THEN repo END), max(repo)) FROM deliverable_parts WHERE kind='commit' GROUP BY lower(ref)
 ON CONFLICT(ref) DO UPDATE SET remote=excluded.remote;
 --> statement-breakpoint
 CREATE TABLE git_ref_files_new (ref TEXT NOT NULL REFERENCES git_refs(ref) ON DELETE CASCADE, path TEXT NOT NULL, PRIMARY KEY(ref, path)) STRICT, WITHOUT ROWID;
@@ -29,14 +29,21 @@ DROP TRIGGER change_history_update;
 --> statement-breakpoint
 DROP TRIGGER change_history_search_delete;
 --> statement-breakpoint
+DROP TRIGGER change_history_delete;
+--> statement-breakpoint
 -- A commit recorded in short takes its whole SHA where exactly one is known.
 UPDATE change_history SET target_id=(SELECT g.ref FROM git_refs_new g WHERE g.ref>=change_history.target_id AND g.ref<change_history.target_id||'g')
 WHERE action='committed' AND length(target_id)<40
   AND (SELECT count(*) FROM git_refs_new g WHERE g.ref>=change_history.target_id AND g.ref<change_history.target_id||'g')=1;
 --> statement-breakpoint
--- Of two entries for one commit, the one that says which Run made it stays, else the first.
-DELETE FROM change_history WHERE action='committed' AND seq<>(SELECT h.seq FROM change_history h
-  WHERE h.action='committed' AND h.target_id=change_history.target_id ORDER BY h.run_id IS NULL, h.seq LIMIT 1);
+-- Of two entries for one commit or one merge, the one that says which Run made it stays, else the first.
+DELETE FROM change_history WHERE seq IN (SELECT seq FROM (
+  SELECT seq, row_number() OVER (PARTITION BY action, target_id ORDER BY run_id IS NULL, seq) AS nth
+  FROM change_history WHERE action IN ('committed','merged')) WHERE nth>1);
+--> statement-breakpoint
+CREATE TRIGGER change_history_delete BEFORE DELETE ON change_history
+WHEN OLD.kind NOT IN ('skill', 'file') AND OLD.action NOT IN ('uncommitted', 'committed')
+BEGIN SELECT RAISE(ABORT,'change history is immutable'); END;
 --> statement-breakpoint
 CREATE TRIGGER change_history_search_delete AFTER DELETE ON change_history
 BEGIN
@@ -54,8 +61,10 @@ INSERT INTO change_history_search(change_history_search) VALUES('rebuild');
 --> statement-breakpoint
 DROP INDEX change_history_commit;
 --> statement-breakpoint
--- A commit is made once, whoever tells of it.
+-- A commit is made once, and a pull request merged once, whoever tells of it.
 CREATE UNIQUE INDEX change_history_commit ON change_history(target_id) WHERE action = 'committed';
+--> statement-breakpoint
+CREATE UNIQUE INDEX change_history_merge ON change_history(target_id) WHERE action = 'merged';
 --> statement-breakpoint
 DROP TABLE git_ref_files;
 --> statement-breakpoint
@@ -86,11 +95,13 @@ CREATE TABLE deliverable_parts_new (
          AND area_w IS NOT NULL AND area_h IS NOT NULL AND area_x >= 0 AND area_y >= 0 AND area_w > 0 AND area_h > 0))
 ) STRICT;
 --> statement-breakpoint
--- The history names the pull request of each saved diff it recorded.
+-- The history names the pull request of each saved diff it recorded; one from before it did is filed as owner/repository/pull-N.diff.
 INSERT INTO deliverable_parts_new(id,kind,blob,path,ref,source_version_id,source_label,area_x,area_y,area_w,area_h)
 SELECT p.id, p.kind, p.blob, p.path,
   CASE p.kind WHEN 'commit' THEN lower(p.ref)
-    WHEN 'file' THEN pull.ref
+    WHEN 'file' THEN coalesce(pull.ref, CASE WHEN p.source_version_id IS NULL AND p.path GLOB '[^/]*/[^/]*/pull-[1-9]*.diff'
+        AND p.path NOT GLOB '*/*/*/*' AND substr(p.path, instr(p.path,'/pull-')+6) NOT GLOB '*[^0-9]*.diff'
+      THEN 'https://github.com/' || lower(substr(p.path, 1, instr(p.path,'/pull-')-1)) || '/pull/' || replace(substr(p.path, instr(p.path,'/pull-')+6), '.diff', '') END)
     ELSE p.ref END,
   p.source_version_id, p.source_label, p.area_x, p.area_y, p.area_w, p.area_h
 FROM deliverable_parts p LEFT JOIN (
