@@ -15,6 +15,7 @@
     "confirmExitTitle": "End the tutorial?",
     "continue": "Continue",
     "draftKept": "{{words}} Your draft comes back when the guide ends.",
+    "draftAside": "Your draft comes back once you send this.",
     "end": "End",
     "example": "This is a demo to try the alpacawork flow.\nCreate an HTML page that shows \"Hello\" in two fonts, show it inside your question, and ask me which one is better.",
     "moreExample": "Make one more version and show it in your report so I can compare them.",
@@ -75,6 +76,7 @@
       "checksRegister": "This condition is registered as a check for next time. See it under Checks in Settings.",
       "checksRegistered": "This is the registered check. AI verifies this condition in later work too.",
       "checksEnd": "From now on it is checked before it reaches you, without you asking.",
+      "checksEndLeft": "{{words}} The notice left in “{{section}}” can be opened and completed, if you like.",
       "checksEndNone": "No check was registered. Read the reply and ask again.",
       "modelIntro": "Giving light work to a top model reaches your usage limit sooner. <b>You can choose which AI does each kind of work.</b>",
       "modelAsk": "You will ask the AI to give research to a faster model. Put the request in with the button below.",
@@ -86,8 +88,9 @@
       "automationAsk": "You will ask the AI for an automation that reports what is waiting for review every morning at 9:00. Put the request in with the button below.",
       "automationWait": "AI is making the automation. You can do other things meanwhile.",
       "automationOpen": "The automation is ready. Open it to see what it does.",
-      "automationAbout": "This is read from the code. Check its trigger, conditions and actions.",
+      "automationAbout": "This is read from the code. Check when it runs and what it does.",
       "automationOn": "If it looks right, turn it on here. You can also go on without turning it on.",
+      "automationTurnedOn": "It is on now.",
       "automationEnd": "You no longer need to remember to ask every morning. <b>The results arrive under “{{view}}” in the task list.</b> Ask in the input to change it.",
       "automationEndOff": "Turn it on and it starts every morning at 9:00.",
       "analysisIntro": "AI can read the records and settings you see on screen. <b>You can have it work out what to improve.</b>",
@@ -265,7 +268,7 @@
     }
   },
   "welcome": {
-    "guideOnComputer": "The tutorial is shown on a wider screen, such as a computer's.",
+    "guideOnComputer": "The guide to your first request appears on a wider screen, such as a computer's. The guides to each feature can be tried here too.",
     "lead": "Run multiple AIs from one chat",
     "picture": {
       "listed": "Tasks are listed, and questions and reports appear under <b>\"{{section}}\"</b>",

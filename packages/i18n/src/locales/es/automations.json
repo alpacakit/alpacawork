@@ -642,7 +642,7 @@
     "savedBy": "Guardada por alpacawork",
     "badge": "Integrada",
     "about": "Esta automatización está integrada en alpacawork.",
-    "notice": "Las automatizaciones marcadas como «{{badge}}» ya vienen incluidas. Activa solo las que uses.",
+    "notice": "Las automatizaciones marcadas como «{{badge}}» ya vienen incluidas. Con el interruptor eliges activarlas o desactivarlas.",
     "dismiss": "Cerrar",
     "changed": "El código de esta automatización se ha editado. Las versiones nuevas de las actualizaciones de alpacawork no incluyen tus cambios. La versión editada se conserva en «Código», donde puedes volver a ella.",
     "edited": "Editada",

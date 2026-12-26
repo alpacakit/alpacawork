@@ -3,6 +3,7 @@ import type * as React from "react";
 import { useTranslation } from "react-i18next";
 import { SNIPPET_MARK } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
+import { Sentences } from "@/components/ui/sentences";
 import { Icon } from "@/components/ui/icon";
 import { Popup } from "@/components/ui/popup";
 import { RolesPicture } from "@/features/guide/RolesPicture";
@@ -53,16 +54,16 @@ export function HowItWorksPopup({ anchorRef, side, align = "end", onClose }: {
         <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">
           {roleWords.map(([role, words]) => <div key={role} className="contents">
             <dt className="font-semibold whitespace-nowrap">{role}</dt>
-            <dd className="m-0">{words}</dd>
+            <dd className="m-0"><Sentences words={words} /></dd>
           </div>)}
         </dl>
-        <p className="m-0 text-muted">{t("howItWorks.child")}</p>
+        <p className="m-0 text-muted"><Sentences words={t("howItWorks.child")} /></p>
         <div><Button variant="quiet" className="hang-start" onClick={() => setRoles(false)}>
           <Icon name="left" className="size-3.5" />{t("howItWorks.back")}</Button></div>
       </> : <>
         <LearnList rows={rows} />
         <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
-          <span className="text-xs text-muted">{t("howItWorks.hideHint", { settings: t("chrome:appBar.settings"), tab: t("panels:settings.tabs.general"), name: t("panels:settings.personal.howItWorks") })}</span>
+          <span className="text-xs text-muted"><Sentences words={t("howItWorks.hideHint", { settings: t("chrome:appBar.settings"), tab: t("panels:settings.tabs.general"), name: t("panels:settings.personal.howItWorks") })} /></span>
           <Button variant="quiet" data-how-it-works-hide className="flex-none"
             onClick={() => { howItWorksShown.set(false); onClose(); }}>{t("howItWorks.hide")}</Button>
         </div>

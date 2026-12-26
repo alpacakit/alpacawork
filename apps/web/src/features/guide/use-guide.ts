@@ -14,7 +14,7 @@ import { useNarrow, useCurrentReader } from "@/state/view-store";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { currentInputDraftValues, inputSetAside, returnSetAside, useInputDraftKey, useInputDraftSelector } from "@/features/coordinator/editor/draft";
 import { hasContent, inlines } from "@/features/coordinator/editor/document";
-import { givenBack, holdsTheirs } from "@/features/coordinator/editor/lifecycle";
+import { givenBack, guideAsked, holdsTheirs } from "@/features/coordinator/editor/lifecycle";
 import { outgoing } from "@/features/coordinator/editor/outbox";
 import { graceReady } from "@/data/send-grace";
 import { useDraftStore } from "@/features/forms/draft-store";
@@ -330,13 +330,14 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   // unrelated progress fields on `stage` (cursor, active, seen) do not overwrite the baseline mid-typing.
   const baseline = useMemo<FoundDraft>(() => introAt === null ? null
     : foundDraft({ stage: "started", at: introAt, intro: true, seen: [] }, currentInputDraftValues(draftKey).doc ?? "", null), [introAt, draftKey]);
-  const { drafting, labelled, theirs } = useInputDraftSelector(draftKey, (values, doc) => {
+  const { drafting, labelled, theirs, asked } = useInputDraftSelector(draftKey, (values, doc) => {
     const current = doc();
     const same = foundDraft(stage, values.doc ?? "", baseline)?.same ?? false;
     return {
       drafting: hasContent(current) && !same,
       labelled: inlines(current).some(node => node.type === "taskLabel"),
       theirs: holdsTheirs(values),
+      asked: guideAsked(values, current),
     };
   });
   const aside = useDeviceValue(inputSetAside) !== null;
@@ -353,7 +354,7 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const handedOn = stage.stage === "started" && [...index.byId.values()].some(task =>
     (task.state === "todo" || task.state === "doing") && !!task.createdAt && Date.parse(task.createdAt) >= stage.at);
   const settled = useHeldFor(read && !coordinator.busy && !handedOn, SETTLE_MS);
-  const facts: GuideFacts = { made, on, settled, stage, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, soon, labelled, drafting, theirs, aside, reading: selected !== null, open,
+  const facts: GuideFacts = { made, on, settled, stage, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, soon, labelled, drafting, asked, theirs, aside, reading: selected !== null, open,
     pushOff: pushOffHere, apps };
   const ready = useConversation(state => state.conversation !== null);
   const progress = ready ? advanceGuide(guide, facts, presented) : null;

@@ -59,6 +59,7 @@
     "earlierLimitNote": "Apenas as {{limit}} mensagens mais recentes do coordenador são mantidas. As anteriores não podem ser exibidas.",
     "earlierMore": "Carregar anteriores",
     "earlierReading": "Carregando…",
+    "filesSending": "Toque de novo quando seus arquivos terminarem de ser enviados.",
     "error": {
       "attachment": "Não foi possível carregar o anexo",
       "attachmentSave": "Não foi possível salvar os anexos da resposta",

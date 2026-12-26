@@ -183,7 +183,7 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
       {entry.minutes && !again && <span data-guide-minutes className="me-auto text-xs text-raised/60">{t("guide.minutes", { minutes: entry.minutes })}</span>}
       {action && <Button variant={leads ? "primary" : "outline"} data-guide-action
         className={cn(leads ? BALLOON_PRIMARY : BALLOON_SECONDARY, action.primary && "order-last")}
-        onClick={() => { read(); acted(guide); action.run(t as TFunction, facts); }}>{action.label(t as TFunction)}</Button>}
+        onClick={() => { if (action.run(t as TFunction, facts) === false) return; read(); acted(guide); }}>{action.label(t as TFunction)}</Button>}
       {next && <Button variant={action?.primary ? "outline" : "primary"} data-guide-next className={action?.primary ? BALLOON_SECONDARY : BALLOON_PRIMARY}
         onClick={() => { read(); entry.leave?.(); }}>{entry.nextLabel?.(t as TFunction) ?? t("guide.next")}</Button>}
     </div>}

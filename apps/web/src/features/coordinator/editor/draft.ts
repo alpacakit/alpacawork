@@ -4,6 +4,7 @@ import type { SentIntent } from '../reader-send';
 import { readerTurn } from '@/features/reader/submission';
 import type { Task } from '@/data/types';
 import { clearedEditableIntent, editableIntentValues } from './editable-intent';
+import { i18n } from '@alpacawork/i18n';
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { useLayoutEffect } from 'react';
@@ -13,6 +14,7 @@ import { useConversation, type AnswerAt, type FocusAt } from '../coordinator';
 import { NARROW_QUERY } from '@/state/view-store';
 import { documentSchema, draftDocument, emptyDocument, hasReaderOperation, inlines, replyTo, taskLabel, sameAnswer, type AutomationBadge, type Document, type Inline } from './document';
 import { deviceValue, jsonCodec } from '@/lib/device-storage';
+import { notify } from '@/lib/notify';
 import { badged, closed, edited, givenBack, observed, offered, replaced, unbadged, withLine } from './lifecycle';
 import { EMPTY_DOC_JSON, EMPTY_INPUT_VALUES, openCoordinatorDraft } from './coordinator-draft';
 import { projectInput, editProjectedInput, type InputEdit } from './input-ownership';
@@ -310,21 +312,26 @@ export const inputSetAside = deviceValue<Record<string, string> | null>('alpacaw
     && documentSchema.safeParse(JSON.parse(values.doc ?? 'null')).success ? values : null;
 }), null);
 
-/**
- * A whole request (a guide's, or one a screen offers to ask) put in the input by itself: an example there is replaced,
- * and the person's own writing is set aside first. Nothing is put in while a file of theirs is still on its way, which
- * would land in the request.
- */
-export function requestInDraft(words: string) {
+/** Whether a whole request can be put in now: not while a file of theirs is on its way, which would land in it; said why. */
+export function requestFits(): boolean {
   const { root, conversation } = useConversation.getState();
-  const key = draftKey(root, 'coordinator', conversation?.id ?? 'loading'), entry = writableEntry(key);
-  if (!entry) return;
-  const visible = currentInputDraftValues(key);
-  if (visible.uploadOps) return;
-  const { values, aside } = replaced(visible, wordsLine(words), inputSetAside.get());
+  if (!currentInputDraftValues(draftKey(root, 'coordinator', conversation?.id ?? 'loading')).uploadOps) return true;
+  notify.info(i18n.t('ui:coordinatorCard.filesSending'), { from: 'coordinator' });
+  return false;
+}
+/**
+ * A whole request (`guide`'s, or one a screen offers to ask) put in the input by itself: an example or an earlier
+ * request there is replaced, and the person's own writing is set aside first. False when it was not put in.
+ */
+export function requestInDraft(words: string, guide = ''): boolean {
+  const { root, conversation } = useConversation.getState();
+  const key = draftKey(root, 'coordinator', conversation?.id ?? 'loading');
+  if (!writableEntry(key) || !requestFits()) return false;
+  const { values, aside } = replaced(currentInputDraftValues(key), wordsLine(words), guide, inputSetAside.get());
   if (aside) inputSetAside.set(aside);
   mutateInput(key, () => values);
   focusCoordinator();
+  return true;
 }
 
 /** What was set aside goes back into an input that holds nothing; `key`: the input in sight. */

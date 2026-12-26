@@ -15,6 +15,7 @@
     "confirmExitTitle": "Encerrar o tutorial?",
     "continue": "Continuar",
     "draftKept": "{{words}} Seu rascunho volta quando o guia terminar.",
+    "draftAside": "Seu rascunho volta depois que você enviar isto.",
     "end": "Encerrar",
     "example": "Esta é uma demonstração para experimentar o fluxo do alpacawork.\nCrie um HTML que mostre “Hello” em duas fontes, mostre-o dentro da sua pergunta e me pergunte qual é melhor.",
     "moreExample": "Faça mais uma versão e mostre no relatório para eu poder comparar.",
@@ -75,6 +76,7 @@
       "checksRegister": "Esta condição foi registrada para a próxima vez. Veja em “Verificações”, nas Configurações.",
       "checksRegistered": "Esta é a verificação registrada. A IA vai conferir esta condição nos próximos trabalhos também.",
       "checksEnd": "A partir de agora, é conferido antes de chegar a você, sem precisar pedir.",
+      "checksEndLeft": "{{words}} O aviso que ficou em “{{section}}” pode ser aberto e concluído, se quiser.",
       "checksEndNone": "Nenhuma verificação foi registrada. Leia a resposta e peça de novo.",
       "modelIntro": "Passar trabalho leve a um modelo potente faz você chegar antes ao limite de uso. <b>Você pode escolher qual IA faz cada tipo de trabalho.</b>",
       "modelAsk": "Você vai pedir à IA que passe as pesquisas para um modelo mais rápido. Insira a solicitação com o botão abaixo.",
@@ -86,8 +88,9 @@
       "automationAsk": "Você vai pedir à IA uma automação que avise o que aguarda revisão todo dia às 9h. Insira a solicitação com o botão abaixo.",
       "automationWait": "A IA está criando a automação. Enquanto isso, você pode fazer outras coisas.",
       "automationOpen": "A automação está pronta. Abra para ver o que ela faz.",
-      "automationAbout": "Isto foi lido do código. Confira o gatilho, as condições e as ações.",
+      "automationAbout": "Isto foi lido do código. Confira quando ela roda e o que faz.",
       "automationOn": "Se estiver bom, ative aqui. Você também pode seguir sem ativar.",
+      "automationTurnedOn": "Agora está ativada.",
       "automationEnd": "Você não precisa mais lembrar de pedir toda manhã. <b>O resultado chega em “{{view}}”, na lista de tarefas.</b> Para mudar, peça no campo de mensagem.",
       "automationEndOff": "Se ativar, ela começa todo dia às 9h.",
       "analysisIntro": "A IA também lê os registros e as configurações que você vê na tela. <b>Você pode pedir que ela pense no que melhorar.</b>",
@@ -277,7 +280,7 @@
     }
   },
   "welcome": {
-    "guideOnComputer": "O tutorial aparece em uma tela mais larga, como a de um computador.",
+    "guideOnComputer": "O guia do seu primeiro pedido aparece em uma tela mais larga, como a de um computador. Os guias de cada recurso também podem ser testados aqui.",
     "lead": "Controle várias IAs em um só chat",
     "picture": {
       "listed": "As tarefas entram na lista e perguntas ou relatórios vão para <b>“{{section}}”</b>",

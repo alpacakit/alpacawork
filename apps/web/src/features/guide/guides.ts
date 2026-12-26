@@ -51,7 +51,7 @@ export const FIRST_GUIDE: GuideDefinition = {
   { id: "send", part: "input", ...AT_INPUT, align: "end", fresh: true,
     completed: f => f.drafting || f.sent, past: existingWork,
     repeatWhen: f => f.stage.stage === "started" && !f.drafting && !f.sent, when: f => !f.drafting && !f.sent,
-    action: { label: t => t("tree:guide.tryExample"), run: t => requestInDraft(t("tree:guide.example")) },
+    action: { label: t => t("tree:guide.tryExample"), run: t => requestInDraft(t("tree:guide.example"), "computer") },
     say: (t, f) => withDraftKept(t, t("tree:guide.say.send"), f.theirs || f.aside) },
   { id: "send-ready", part: "send", clear: ["words", "overInput", "panel"], side: "right", completed: f => f.sent, past: f => existingWork(f) && !f.drafting, repeatWhen: f => f.drafting, when: f => f.drafting,
     say: (t, f) => withDraftKept(t, t("tree:guide.say.sendReady"), f.aside), again: t => t("tree:guide.say.sendReady") },
@@ -158,7 +158,12 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
       { id: "checks-registered", of: "check", part: "madeCheck", side: "bottom", align: "start", next: true, past: f => f.made.check === null,
         say: t => t("tree:guide.tour.checksRegistered") },
     ],
-    end: { say: (t, f) => t(f.made.check === null ? "tree:guide.tour.checksEndNone" : "tree:guide.tour.checksEnd") },
+    end: { say: (t, f) => {
+      const words = t(f.made.check === null ? "tree:guide.tour.checksEndNone" : "tree:guide.tour.checksEnd");
+      // What the request wrote still awaits review: it can be finished.
+      const { task } = f.made;
+      return task && !task.gone && !task.pending ? t("tree:guide.tour.checksEndLeft", { words, section: turnSection(t) }) : words;
+    } },
   }),
   tour({
     id: "model",
@@ -192,8 +197,9 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
       run: made => openAutomation(made.id) },
     looks: [
       { id: "automation-about", part: "flow", side: "left", align: "start", next: true, say: t => t("tree:guide.tour.automationAbout") },
-      { id: "automation-on", part: "turnOn", side: "bottom", align: "start", next: true, completed: f => !!f.made.automation?.enabled,
-        say: t => t("tree:guide.tour.automationOn") },
+      // Turning it on is answered where it was done; the step is put away by its own button.
+      { id: "automation-on", part: "turnOn", side: "bottom", align: "start", next: true,
+        say: (t, f) => t(f.made.automation?.enabled ? "tree:guide.tour.automationTurnedOn" : "tree:guide.tour.automationOn") },
     ],
     end: { say: (t, f) => f.made.automation?.enabled
       ? t("tree:guide.tour.automationEnd", { view: t("ui:inbox.view.automations") }) : t("tree:guide.tour.automationEndOff") },

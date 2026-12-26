@@ -10,7 +10,7 @@ import { LearnList, useGuideRows, useNextSteps } from "../src/features/guide/lea
 import { awaiting, coordinatorFacts, doneSince, foundDraft, pushOff, useMade } from "../src/features/guide/use-guide";
 import { attachmentsValue } from "../src/domain/attachments";
 import { draftDocument, emptyDocument, serialize } from "../src/features/coordinator/editor/document";
-import { givenBack, replaced } from "../src/features/coordinator/editor/lifecycle";
+import { afterSend, edited, givenBack, guideAsked, offered, replaced, restored } from "../src/features/coordinator/editor/lifecycle";
 import { bringInAt, frontPart, placeBalloon, roomUnder, seenPart } from "../src/features/guide/Guide";
 import { seenBoxOf, useBalloonPlacement } from "../src/features/guide/balloon-frame";
 import { PhoneSwipePicture } from "../src/features/guide/PhoneSwipePicture";
@@ -19,7 +19,7 @@ import { TestWorkspace } from "./fixtures";
 const started = { stage: "started", at: 1, seen: [] } as const;
 const turn = { stage: "turn", seen: [] } as const;
 const facts = (over: Partial<GuideFacts>): GuideFacts =>
-  ({ made: {}, on: () => false, stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, theirs: false, aside: false, talked: false, questions: 0, results: 0, working: 0, labelled: false, sent: false, busy: false, settled: false, drafting: false,
+  ({ made: {}, on: () => false, stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, asked: null, theirs: false, aside: false, talked: false, questions: 0, results: 0, working: 0, labelled: false, sent: false, busy: false, settled: false, drafting: false,
     open: null, reading: false, pushOff: false, apps: false, ...over });
 const guideOf = (id: string) => GUIDES.find(guide => guide.id === id)!;
 const PHONE_GUIDE = guideOf("phone");
@@ -154,7 +154,7 @@ test("one definition is all a walkthrough takes: it is offered in the lists, goe
   expect(at()).toBe("fiction-intro");
   press("fiction-intro");
   expect(at()).toBe("fiction-ask");
-  expect(at({ drafting: true })).toBe("fiction-send");
+  expect(at({ asked: "fiction" })).toBe("fiction-send");
   expect(at({ sent: true })).toBe("fiction-wait");
   // A question comes back: its row is pointed at, or its box once open; answered, the wait goes on. A second one too.
   const asking = { sent: true, made: { question: { key: "T9", id: "T9" } } };
@@ -451,17 +451,66 @@ test("a guide finished once stays finished: started again, closed, or left for a
   expect(policy.get()).toEqual({ stage: "done", read: true, closed: true });
 });
 
-test("a guide's request stands alone in the input, and the person's own writing, files and all, comes back once it is empty", () => {
-  const paragraph = (text: string) => ({ type: "paragraph" as const, content: [{ type: "text" as const, text }] });
+test("a request put in whole is not the person's own while it reads as put in, and their writing comes back over nothing of theirs", () => {
+  const line = (text: string) => ({ type: "paragraph" as const, content: [{ type: "text" as const, text }] });
+  const written = (...lines: ReturnType<typeof line>[]) => () => ({ type: "doc" as const, content: lines });
   const files = attachmentsValue([{ name: "a.png", path: "attachments/r0/a.png", absolutePath: "/a.png", size: 1 }]);
-  const own = { doc: JSON.stringify({ type: "doc", content: [paragraph("Agenda for tomorrow")] }), phase: "composing", requestId: "r0", ...files };
-  const placed = replaced(own, paragraph("Register a check"), null);
-  expect(serialize(draftDocument(placed.values))).toBe("Register a check");
-  expect(placed.values.attachments).toBeUndefined();
-  // The request left as it is, then sent: nothing comes back over it, and once it is gone everything does.
-  expect(givenBack(placed.values, placed.aside!)).toBeNull();
-  const sent = { ...placed.values, doc: JSON.stringify(emptyDocument()) };
-  expect(givenBack(sent, placed.aside!)).toMatchObject({ doc: own.doc, phase: "composing", ...files });
-  // A request no one wrote into is only replaced.
-  expect(replaced(placed.values, paragraph("Register a policy"), placed.aside).aside).toEqual(placed.aside);
+  const own = { doc: JSON.stringify(written(line("Agenda for tomorrow"))()), phase: "composing", requestId: "r0", ...files };
+  const { values: put, aside } = replaced(own, line("Register a check"), "checks", null);
+  expect(serialize(draftDocument(put))).toBe("Register a check");
+  expect(put.attachments).toBeUndefined();
+  const takenBack = restored(put, put);
+  const addedTo = edited(put, written(line("Register a check, please")))!.values;
+  const screens = replaced(own, line("Find checks"), "", null).values;
+  const rows: readonly [string, Record<string, string>, boolean][] = [
+    ["as put in", put, true],
+    ["sent and taken back", takenBack, true],
+    ["sent", afterSend(put, emptyDocument()), true],
+    ["written on", addedTo, false],
+    ["written on, then emptied", edited(addedTo, emptyDocument)!.values, true],
+    ["with an example after it", offered(put, line("Try this"))!, false],
+    ["with a file added", { ...takenBack, ...files }, false],
+    ["a screen's request", screens, false],
+    ["a screen's request taken back", restored(screens, screens), false],
+  ];
+  expect(rows.map(([name, input]) => [name, givenBack(input, aside!) !== null])).toEqual(rows.map(([name, , back]) => [name, back]));
+  const back = givenBack(takenBack, aside!)!;
+  expect(back).toMatchObject({ doc: own.doc, phase: "composing", ...files });
+  expect(back.asked).toBeUndefined();
+  // The next request takes an unchanged one's place; with a file added to it, the file alone is the person's.
+  expect(replaced(takenBack, line("Register a policy"), "policy", aside).aside).toEqual(aside);
+  expect(serialize(draftDocument(replaced({ ...takenBack, ...files }, line("Register a policy"), "policy", null).aside!))).toBe("");
+  // Whose request the input holds, written on too.
+  expect([put, takenBack, addedTo, edited(put, emptyDocument)!.values, screens].map(input => guideAsked(input, draftDocument(input))))
+    .toEqual(["checks", "checks", "checks", null, null]);
+});
+
+test("a feature's guide goes by its own request, passes over a Task put on hold, and waits again for one worked on anew", () => {
+  if (!i18n.isInitialized) startI18n();
+  const checks = guideOf("checks");
+  const at = (cursor: string, seen: string[], over: Partial<GuideFacts>, guide = checks) =>
+    advanceGuide(guide, facts({ stage: { ...started, cursor, seen }, ...over })).entry?.id;
+  // The person's own words, or another guide's request, are not this one's.
+  expect([at("checks-ask", ["checks-intro"], { drafting: true }), at("checks-ask", ["checks-intro"], { asked: "policy" }),
+    at("checks-ask", ["checks-intro"], { asked: "checks" })]).toEqual(["checks-ask", "checks-ask", "checks-send"]);
+
+  const seen = ["checks-intro", "checks-ask", "checks-send", "checks-wait", "checks-open"];
+  const task = { key: "T9", id: "T9" };
+  const open: GuideFacts["on"] = part => part === "openTask" || part === "checkList";
+  expect(at("checks-list", seen, { sent: true, on: open, made: { task } })).toBe("checks-list");
+  expect(at("checks-list", seen, { sent: true, on: open, made: { task: { ...task, pending: true } } })).toBe("checks-wait");
+
+  const held = { id: "T9", state: "held", projectId: "P1", createdAt: new Date().toISOString() } as Task;
+  const stage = { ...started, seen, made: { task } };
+  expect(renderHook(() => useMade(["task"], stage, new Map([["T9", held]]))).result.current.made.task?.gone).toBe(true);
+
+  // The end points at what still awaits review, and only then.
+  const end = checks.steps.at(-1)!;
+  const said = (made: GuideFacts["made"]) => end.say(i18n.t, facts({ made }));
+  expect(said({ task })).toContain(i18n.t("tree:home.turn"));
+  expect(said({ task: { ...task, gone: true } })).toBe(i18n.t("tree:guide.tour.checksEnd"));
+
+  // Turning the automation on is answered at its step, which its own button puts away.
+  expect(at("automation-on", ["automation-intro", "automation-ask", "automation-send", "automation-wait", "automation-open", "automation-about"],
+    { sent: true, on: part => part === "automationWindow" || part === "turnOn", made: { automation: { key: "A1", id: "A1", enabled: true } } }, guideOf("automation"))).toBe("automation-on");
 });

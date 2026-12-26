@@ -5,8 +5,8 @@ import { Sentences } from "@/components/ui/sentences";
 import { Tag } from "@/components/ui/tag";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
-import { askOnHome, type GuideDefinition, type GuideOffer } from "./guide-definition";
-import { startGuide } from "./guide-state";
+import type { GuideDefinition, GuideOffer } from "./guide-definition";
+import { askApartFromGuides, startGuide } from "./guide-state";
 import { GUIDES } from "./guides";
 import { useGuideScreen, useGuideStage } from "./use-guide";
 
@@ -37,7 +37,7 @@ export function useGuideRows(before: () => void = () => {}, guides = GUIDES): (L
     const done = useDone(guide), shown = also?.useShown();
     return { key: guide.id, title: trouble(t), lead: gain(t), minutes, done, starts: !!guide.starts, on: guide.on,
       action: { label: t("chrome:howItWorks.try"), run: () => { before(); startGuide(guide.id, guides); } },
-      also: also && shown ? { label: also.label(t), run: () => { before(); askOnHome(also.request(t)); } } : undefined };
+      also: also && shown ? { label: also.label(t), run: () => { before(); askApartFromGuides(also.request(t)); } } : undefined };
   }).filter(row => !row.on || row.on === screen);
 }
 
@@ -50,7 +50,7 @@ export function LearnList({ rows, primary }: { rows: readonly LearnRow[]; primar
   return <ul className="m-0 list-none divide-y divide-line p-0">
     {rows.map(row => <li key={row.key} data-how-to-row={row.key} className="grid grid-cols-[minmax(0,1fr)_5.5rem] items-start gap-x-3 py-2 first:pt-0">
       <span className="flex min-w-0 flex-col items-start gap-0.5">
-        <span className="font-semibold text-balance [word-break:auto-phrase]">{row.title}
+        <span className="font-semibold"><Sentences words={row.title} />
           {row.done && <Tag data-how-to-done tone="ok-tint" className="ms-2">{t("howItWorks.done")}</Tag>}</span>
         <span className="text-muted"><Sentences words={row.lead} /></span>
         {row.also && <Button variant="ref" data-how-to-also className="touch-target-y" onClick={row.also.run}>{row.also.label}</Button>}

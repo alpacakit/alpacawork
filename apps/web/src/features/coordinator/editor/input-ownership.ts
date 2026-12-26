@@ -6,7 +6,7 @@ import { diffArrays } from 'diff';
 import type { DraftEntry } from '@/features/forms/draft-store';
 import { attachmentsOf } from '@/domain/attachments';
 import { automationIn, documentSchema, documentUnits, draftDocument, hasContent, parseDocument, replyIn, sameAnswer, unitsDocument, type DocumentUnit } from './document';
-import { afterSend } from './lifecycle';
+import { afterSend, unasked } from './lifecycle';
 
 type Entries = Record<string, DraftEntry>;
 type Values = Record<string, string>;
@@ -191,6 +191,8 @@ export function consumeInput(entries: Entries, entry: DraftEntry): boolean {
   if (spans === null) return false;
   const doc = unitsDocument(documentUnits(draftDocument(draft.values)).filter((_, at) => !spans.some(span => covers(span, at))));
   let values: Values = { ...withoutFiles(entry.values, draft.values), doc: JSON.stringify(doc) };
+  // The request noted on the input has gone with this send.
+  if (values.asked === entry.values.asked) values = unasked(values);
   // Prepare the remaining input, never the frozen original: its labels may have changed while sending.
   if (!hasContent(doc, attachmentsOf(values)) && !values.uploadOps && !replyIn(doc)) values = afterSend(values, doc);
   const revision = crypto.randomUUID();

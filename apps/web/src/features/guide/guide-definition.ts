@@ -1,7 +1,9 @@
 import type { TFunction } from "i18next";
+import { i18n } from "@alpacawork/i18n";
 import { userTurn } from "@alpacawork/contract";
 import type { Task } from "@/data/types";
-import { requestInDraft } from "@/features/coordinator/editor/draft";
+import { inputSetAside, requestFits, requestInDraft } from "@/features/coordinator/editor/draft";
+import { notify } from "@/lib/notify";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import type { GuideStage } from "./guide-state";
@@ -120,6 +122,8 @@ export type GuideFacts = {
   soon: boolean;
   /** The input holds something to send (written since the first step was shown again, while it is). */
   drafting: boolean;
+  /** The guide whose request is in the input, as put in or written on; null for none. */
+  asked: string | null;
   /** The input holds writing or files of the person's own, which a request put in takes the place of (for a while). */
   theirs: boolean;
   /** Writing of theirs is set aside on this device, to go back once no walkthrough goes on. */
@@ -200,8 +204,9 @@ export type GuideStep = {
   next?: boolean | ((facts: GuideFacts) => boolean);
   /** What the button that puts the step away says, where "Next" would not fit. */
   nextLabel?: (t: TFunction) => string;
-  /** A step's second button; `primary` where it, not the one that puts the step away, is what the step is for. */
-  action?: { label: (t: TFunction) => string; run: (t: TFunction, facts: GuideFacts) => void; primary?: true };
+  /** A step's second button; `primary` where it, not the one that puts the step away, is what the step is for.
+   *  `run` answers false when it could not do it, and the step stays. */
+  action?: { label: (t: TFunction) => string; run: (t: TFunction, facts: GuideFacts) => boolean | void; primary?: true };
   /** What the input held as the guide began (again) is not the person writing, while this step holds (foundDraft). */
   fresh?: true;
   /** A picture above the words of what changes for the person, and how long the walkthrough takes (in minutes). */
@@ -296,8 +301,17 @@ export function showHome(then?: () => void) {
     then?.();
   });
 }
-/** Shows the page's own screen with `request` put in its input. */
-export const askOnHome = (request: string) => showHome(() => { requestAnimationFrame(() => requestInDraft(request)); });
+/**
+ * Shows the page's own screen with a request a screen offers to ask put in its input, and says so when the person's
+ * writing is set aside for it. False when it cannot be put in now.
+ */
+export function askOnHome(request: string): boolean {
+  if (!requestFits()) return false;
+  showHome(() => { requestAnimationFrame(() => {
+    if (requestInDraft(request) && inputSetAside.get()) notify.info(i18n.t("tree:guide.draftAside"), { from: "coordinator" });
+  }); });
+  return true;
+}
 /** A step's words, followed by what becomes of the person's own writing while it is, or is about to be, set aside. */
 export const withDraftKept = (t: TFunction, words: string, kept: boolean) => kept ? t("tree:guide.draftKept", { words }) : words;
 
@@ -330,34 +344,38 @@ export function tour({ id, offer, screen, request, story, intro, ask, wait, make
   const [kind] = makes;
   const lasting = makes[makes.length - 1]!;
   const gone = (of: RecordKind, f: GuideFacts) => !!f.made[of]?.gone;
+  /** What it made is being worked on again (a fix asked for), and is waited for once more. */
+  const redoing = (f: GuideFacts) => !!f.made[kind]?.pending;
   const finish = (t: TFunction) => t("tree:guide.finishTour");
   /** The request was answered and nothing it was to make or change came of it. */
   const cameToNothing = (f: GuideFacts) => f.sent && f.settled && !f.made[kind];
+  /** Its own request is in the input. */
+  const asked = (f: GuideFacts) => f.asked === id;
   // A question that came back is the person's to answer before anything more happens; not while what they just sent is
   // still with the coordinator, which is how an answer travels.
   const asking = { anytime: true, say: (t: TFunction) => t("tree:guide.tour.asked") } as const;
   return { id, kind: "course", offer, screen, makes: [...makes, "question"], steps: [
-    { id: `${id}-intro`, part: "input", ...AT_INPUT, align: "end", fresh: true, story, minutes: offer.minutes,
+    { id: `${id}-intro`, part: "input", ...AT_INPUT, align: "end", story, minutes: offer.minutes,
       completed: f => f.sent, when: () => true, next: true, nextLabel: t => t("tree:guide.start"), say: intro },
     // Its request put in the input (nothing is read or made until it is sent), then sending it.
-    { id: `${id}-ask`, part: "input", ...AT_INPUT, align: "end", fresh: true,
-      completed: f => f.drafting || f.sent, repeatWhen: f => !f.drafting && !f.sent, when: f => !f.drafting && !f.sent,
-      action: { label: t => t("tree:guide.fillRequest"), run: t => requestInDraft(request(t)) },
+    { id: `${id}-ask`, part: "input", ...AT_INPUT, align: "end",
+      completed: f => asked(f) || f.sent, repeatWhen: f => !asked(f) && !f.sent, when: f => !asked(f) && !f.sent,
+      action: { label: t => t("tree:guide.fillRequest"), run: t => requestInDraft(request(t), id) },
       say: (t, f) => withDraftKept(t, ask(t), f.theirs || f.aside) },
     { id: `${id}-send`, part: "send", clear: ["words", "overInput", "panel"], side: "right",
-      completed: f => f.sent, repeatWhen: f => f.drafting && !f.sent, when: f => f.drafting,
+      completed: f => f.sent, repeatWhen: f => asked(f) && !f.sent, when: asked,
       say: (t, f) => withDraftKept(t, t("tree:guide.tour.send"), f.aside) },
     { id: `${id}-wait`, part: "coordinator", clear: ["foot", "overInput"], side: "top",
-      completed: f => !!f.made[kind], when: f => f.sent && !f.made[kind],
+      completed: f => !!f.made[kind], repeatWhen: redoing, when: f => f.sent && !f.made[kind],
       next: cameToNothing, nextLabel: finish, leave: showHome, say: (t, f) => cameToNothing(f) ? t("tree:guide.tour.nothing") : wait(t) },
     // A Task the request made may ask back: its question, or its row while the question is not open.
     { id: `${id}-asked`, ...asking, part: "askingBox", clear: ["detail", "foot", "overInput"], side: "left", align: "start",
       when: f => !f.busy && f.on("askingBox") },
     { id: `${id}-asking`, ...asking, part: "askingRow", side: "bottom", align: "start", when: f => !f.busy && !!f.made.question },
     // Finished at the wait, the steps about what was made are passed over.
-    { id: `${id}-open`, ...pointed, past: f => cameToNothing(f) || gone(kind, f), when: f => !!f.made[kind] && !gone(kind, f),
+    { id: `${id}-open`, ...pointed, past: f => cameToNothing(f) || gone(kind, f), when: f => !!f.made[kind] && !gone(kind, f) && !redoing(f),
       ...run && { action: { label: (t: TFunction) => t("tree:guide.open"), run: (_t: TFunction, f: GuideFacts) => { const made = f.made[kind]; if (made) run(made); } } } },
-    ...looks.map(({ of = kind, ...look }, at): GuideStep => ({ when: f => f.on(look.part), ...look,
+    ...looks.map(({ of = kind, when = (f: GuideFacts) => f.on(look.part), ...look }, at): GuideStep => ({ ...look, when: f => !redoing(f) && when(f),
       past: f => cameToNothing(f) || gone(of, f) || !!look.past?.(f), ...at === looks.length - 1 && { leave: showHome } })),
     { id: `${id}-end`, part: "input", ...AT_INPUT, align: "end", past: cameToNothing, when: () => true,
       next: true, nextLabel: finish, leave: showHome, ...end,

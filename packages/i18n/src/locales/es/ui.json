@@ -59,6 +59,7 @@
     "earlierLimitNote": "Solo se conservan los {{limit}} mensajes más recientes del coordinador. Los anteriores no se pueden ver.",
     "earlierMore": "Cargar anteriores",
     "earlierReading": "Cargando…",
+    "filesSending": "Vuelve a pulsar cuando tus archivos se hayan enviado.",
     "error": {
       "attachment": "No se pudo cargar el archivo adjunto",
       "attachmentSave": "No se pudieron guardar los archivos adjuntos de la respuesta",

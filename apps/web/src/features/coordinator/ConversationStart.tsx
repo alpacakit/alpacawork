@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { ExampleList } from "@/components/ui/example-list";
+import { Sentences } from "@/components/ui/sentences";
 import { ON_DISC } from "@/components/ui/timeline-mark";
 import { TextMark } from "@/components/ui/text-mark";
 import { exampleInDraft } from "./editor/draft";
@@ -29,7 +30,7 @@ export function ConversationStart() {
       {/* The mark centres on the greeting's capitals, on its first line when it wraps. */}
       <div className="mb-3 flex items-baseline gap-2 text-lg narrow:text-md">
         <TextMark><UnreadMark className={`${ON_DISC} size-4.5 flex-none`} /></TextMark>
-        <h2 className="m-0 text-lg font-semibold text-ink [word-break:auto-phrase] narrow:text-md">{t("coordinatorCard.start.greeting")}</h2>
+        <h2 className="m-0 text-lg font-semibold text-ink narrow:text-md"><Sentences words={t("coordinatorCard.start.greeting")} /></h2>
       </div>
       <ExampleList examples={examples} onPick={words => exampleInDraft(words)} />
     </div>

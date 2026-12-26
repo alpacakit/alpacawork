@@ -1,5 +1,6 @@
 import { deviceValue, jsonCodec, type DeviceValue } from "@/lib/device-storage";
-import { showHome, type GuideDefinition } from "./guide-definition";
+import { requestFits } from "@/features/coordinator/editor/draft";
+import { askOnHome, showHome, type GuideDefinition } from "./guide-definition";
 import { GUIDES } from "./guides";
 import type { GuideRecord, RecordKind } from "./records";
 
@@ -49,9 +50,9 @@ const readOnce = (stage: GuideStage | null) => stage?.read ? { read: stage.read 
 const closedFrom = (stage: GuideStage | null): GuideStage => ({ stage: "done", ...readOnce(stage), closed: true });
 /** Ends a guide on this browser, closed by hand. */
 export const closeGuide = (guide: GuideDefinition) => { const stored = guideStage(guide); stored.set(closedFrom(stored.get())); };
-/** The walkthroughs going on other than `guide`. */
-const otherCourses = (guide: GuideDefinition, guides: readonly GuideDefinition[]) =>
-  guides.filter(other => other !== guide && other.kind === "course" && going(guideStage(other).get()));
+/** The walkthroughs going on, other than `but`. */
+const goingCourses = (guides: readonly GuideDefinition[], but?: GuideDefinition) =>
+  guides.filter(other => other !== but && other.kind === "course" && going(guideStage(other).get()));
 /**
  * Starts a guide from its first step, on the screen it is about, whatever the work and with nothing it kept here read
  * (the steps put away; that it was once read stays): nothing is put in the input until its button is pressed. Walkthroughs go on one at a time, so
@@ -59,13 +60,19 @@ const otherCourses = (guide: GuideDefinition, guides: readonly GuideDefinition[]
  */
 export function startGuide(id: string, guides = GUIDES) {
   const guide = guides.find(each => each.id === id)!;
-  if (guide.kind === "course") otherCourses(guide, guides).forEach(closeGuide);
+  if (guide.kind === "course") goingCourses(guides, guide).forEach(closeGuide);
   guideStage(guide).set({ stage: "started", at: Date.now(), seen: [], intro: true, ...readOnce(guideStage(guide).get()) });
   showHome(guide.screen);
 }
 /** Takes back closing a guide by hand: it goes on from `before`, unless another walkthrough was started since. */
 export function resumeGuide(guide: GuideDefinition, before: GoingStage, guides = GUIDES) {
-  if (guide.kind !== "course" || !otherCourses(guide, guides).length) moveGuide(guide, closedFrom(before), before);
+  if (guide.kind !== "course" || !goingCourses(guides, guide).length) moveGuide(guide, closedFrom(before), before);
+}
+/** Asks what a screen offers apart from any walkthrough: one going on ends first. */
+export function askApartFromGuides(request: string, guides = GUIDES) {
+  if (!requestFits()) return;
+  goingCourses(guides).forEach(closeGuide);
+  askOnHome(request);
 }
 /** A guide going on, or none (never started, or over): what decides whether anything else is read for it. */
 export type GoingStage = Exclude<GuideStage, { stage: "done" }>;

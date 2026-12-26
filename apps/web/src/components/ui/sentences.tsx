@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { useTranslation } from "react-i18next";
 
 /** Words by sentence (`gap`: a space follows it); a bold mark's end right after a sentence's end stays with it. */
 export const sentences = (words: string) => [...words.matchAll(/([^。！？.!?]+(?:[。！？.!?]+(?:<\/b>)?[)）」』”’"»]*|$))(\s*)/g)]
@@ -6,15 +7,40 @@ export const sentences = (words: string) => [...words.matchAll(/([^。！？.!?]
 
 /**
  * A few words to be read at a glance, each sentence kept whole on a line where it fits: a line breaks between sentences
- * before it breaks inside one, and inside one at a phrase's end, its lines of even length. Each sentence is its own
- * `span`. What the words mark `<b>…</b>` (inside one sentence) is set in bold: what the reader must not miss. A sentence
- * bold as a whole is marked `data-bold`, so a place can set it apart as the words' lead.
+ * before it breaks inside one, and inside one at a phrase's end, its lines of even length. In Chinese, where the browser
+ * knows no phrases, a line breaks between words, and inside one only when the word alone is wider than the line. Each
+ * sentence is its own `span`. What the words mark `<b>…</b>` (inside one sentence) is set in bold: what the reader must
+ * not miss. A sentence bold as a whole is marked `data-bold`, so a place can set it apart as the words' lead.
  */
 export function Sentences({ words }: { words: string }) {
+  const chinese = !!useTranslation().i18n.language?.startsWith("zh");
   return <>{sentences(words).map(({ sentence, gap }, at) =>
-    <Fragment key={at}><span data-bold={/^<b>.*<\/b>$/.test(sentence.trim()) || undefined} className="inline-block text-balance [word-break:auto-phrase]">{bold(sentence)}</span>{gap && " "}</Fragment>)}</>;
+    <Fragment key={at}><span data-bold={/^<b>.*<\/b>$/.test(sentence.trim()) || undefined}
+      className={chinese ? "inline-block max-w-full text-balance wrap-break-word [word-break:keep-all]" : "inline-block text-balance [word-break:auto-phrase]"}>
+      {marked(sentence, chinese)}</span>{gap && " "}</Fragment>)}</>;
 }
 
-/** A sentence's words, those marked `<b>…</b>` in bold (every other piece as it is). */
-const bold = (sentence: string) => sentence.split(/<b>(.*?)<\/b>/g)
-  .map((piece, at) => at % 2 === 1 ? <strong key={at} className="font-semibold">{piece}</strong> : piece);
+const chineseWords = new Intl.Segmenter("zh-CN", { granularity: "word" });
+/** A line never starts with a closing mark, nor ends with an opening one; a space breaks it by itself. */
+const NEVER_FIRST = /^[\s，。、；：！？）】》」』”’…％%,.;:!?)\]}]/, NEVER_LAST = /[（【《「『“‘([{]$/;
+/** Where a Chinese line may break: the offsets between its words. */
+function wordBreaks(text: string): number[] {
+  const parts = [...chineseWords.segment(text)];
+  return parts.slice(1).filter((part, before) => !NEVER_FIRST.test(part.segment) && !NEVER_LAST.test(parts[before]!.segment))
+    .map(part => part.index);
+}
+
+/** A sentence's words, those marked `<b>…</b>` in bold (every other piece as it is), with where a Chinese line may break. */
+function marked(sentence: string, chinese: boolean) {
+  const pieces = sentence.split(/<b>(.*?)<\/b>/g);
+  const breaks = chinese ? wordBreaks(pieces.join("")) : [];
+  let start = 0;
+  return pieces.map((piece, at) => {
+    const from = start;
+    start += piece.length;
+    const cuts = [0, ...breaks.map(offset => offset - from).filter(offset => offset > 0 && offset < piece.length)];
+    const words = <>{breaks.includes(from) && <wbr />}
+      {cuts.map((cut, index) => <Fragment key={cut}>{index > 0 && <wbr />}{piece.slice(cut, cuts[index + 1])}</Fragment>)}</>;
+    return at % 2 === 1 ? <strong key={at} className="font-semibold">{words}</strong> : <Fragment key={at}>{words}</Fragment>;
+  });
+}

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
+import { i18n, startI18n } from "@alpacawork/i18n";
+import { I18nextProvider } from "react-i18next";
 import { Sentences } from "@/components/ui/sentences";
 
 describe("Sentences", () => {
@@ -9,5 +11,26 @@ describe("Sentences", () => {
       .toEqual(["This is the only box.", "Every request goes here.", "The coordinator receives it."]);
     expect([...container.querySelectorAll("strong")].map(bold => bold.textContent)).toEqual(["Every request goes here."]);
     expect(container.textContent).not.toContain("<b>");
+  });
+
+  it("lets a Chinese line break only between words, never leaving a mark at the wrong end", async () => {
+    if (!i18n.isInitialized) startI18n();
+    const chineseUi = i18n.cloneInstance();
+    await chineseUi.changeLanguage("zh-CN");
+    const words = "在设置的“方针”里登记，以后<b>所有智能体</b>都会读。";
+    const { container } = render(<I18nextProvider i18n={chineseUi}><p><Sentences words={words} /></p></I18nextProvider>);
+    const sentence = container.querySelector<HTMLElement>("p > span")!;
+    expect(sentence.className).toContain("[word-break:keep-all]");
+    // What stands between two places a line may break, the bold mark's inside included.
+    const runs: string[] = [""];
+    const walk = document.createTreeWalker(sentence);
+    for (let node = walk.nextNode(); node; node = walk.nextNode())
+      if (node.nodeName === "WBR") runs.push(""); else if (node.nodeType === Node.TEXT_NODE) runs.push(runs.pop() + node.textContent!);
+    expect(runs.join("")).toBe(words.replace(/<\/?b>/g, ""));
+    const between = new Set([...new Intl.Segmenter("zh-CN", { granularity: "word" }).segment(runs.join(""))].map(part => part.index));
+    let offset = 0;
+    for (const run of runs.slice(0, -1)) expect(between).toContain(offset += run.length);
+    expect(runs.length).toBeGreaterThan(5);
+    expect(runs.filter(run => /^[，。”]/.test(run) || /[“]$/.test(run))).toEqual([]);
   });
 });

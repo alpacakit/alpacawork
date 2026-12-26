@@ -15,6 +15,7 @@
     "confirmExitTitle": "结束教程？",
     "continue": "继续",
     "draftKept": "{{words}}没写完的内容会在引导结束后恢复。",
+    "draftAside": "没写完的内容会在发送这条之后恢复。",
     "end": "结束",
     "example": "这是体验 alpacawork 完整流程的演示。\n请制作一个用两种字体显示 \"Hello\" 的 HTML，在提问中展示出来，再问我哪一种更好。",
     "moreExample": "请再做一个版本，并在报告中展示出来，方便我比较。",
@@ -75,6 +76,7 @@
       "checksRegister": "这个条件已登记为检查，下次也能用。在设置的“检查”里确认。",
       "checksRegistered": "这是已登记的检查。以后的工作中，AI 也会核对这个条件。",
       "checksEnd": "以后不用说，也会核对好才交给你。",
+      "checksEndLeft": "{{words}}留在“{{section}}”里的通知文案，愿意的话可以打开并完成。",
       "checksEndNone": "没有登记任何检查。看过回复后，可以继续提要求。",
       "modelIntro": "连轻量的活也交给高性能 AI，用量上限会更快用完。<b>可以按工作类型指定使用的 AI。</b>",
       "modelAsk": "让 AI 设置为：查资料交给快速模型。点下面的按钮填入委托内容。",
@@ -86,8 +88,9 @@
       "automationAsk": "让 AI 做一个每天早上 9 点通知待验收任务的自动化。点下面的按钮填入委托内容。",
       "automationWait": "AI 正在制作自动化。不用等着，可以去做别的。",
       "automationOpen": "自动化做好了。打开看看内容。",
-      "automationAbout": "这是从代码读出的内容。确认触发方式、条件和动作。",
+      "automationAbout": "这是从代码读出的内容。确认它什么时候运行、做什么。",
       "automationOn": "没问题的话，在这里开启。不开启也可以继续下一步。",
+      "automationTurnedOn": "已开启。",
       "automationEnd": "以后早上不用再记着开口了。<b>结果会送到列表的“{{view}}”里。</b>想修改时，也可以在输入框里提。",
       "automationEndOff": "开启后，每天早上 9 点开始执行。",
       "analysisIntro": "页面上看得到的记录和设置，AI 也能读。<b>哪里该改，可以让 AI 来想。</b>",
@@ -254,7 +257,7 @@
     }
   },
   "welcome": {
-    "guideOnComputer": "教程会在电脑等较宽的屏幕上显示。",
+    "guideOnComputer": "第一次提要求的引导会在电脑等较宽的屏幕上显示。各项功能的引导在这里也能试用。",
     "lead": "在一个聊天里，操控多个 AI",
     "picture": {
       "listed": "任务排进列表，提问或报告会显示在<b>“{{section}}”</b>",

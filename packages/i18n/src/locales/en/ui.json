@@ -58,6 +58,7 @@
     "earlierLimitNote": "Only the latest {{limit}} coordinator messages are kept. Earlier messages cannot be viewed.",
     "earlierMore": "Load earlier",
     "earlierReading": "Loading…",
+    "filesSending": "Press it again once your files have been sent.",
     "error": {
       "attachment": "Could not load the attachment",
       "attachmentSave": "Could not save the reply attachments",

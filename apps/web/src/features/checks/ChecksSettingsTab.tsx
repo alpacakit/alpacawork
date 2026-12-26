@@ -8,9 +8,8 @@ import { Tag } from "@/components/ui/tag";
 import { Sentences } from "@/components/ui/sentences";
 import { useCheckFolder } from "@/data/checks";
 import { useProjects } from "@/data/queries";
-import { requestInDraft } from "@/features/coordinator/editor/draft";
 import { conversationRequest } from "@/features/guide/guides";
-import { startGuide } from "@/features/guide/guide-state";
+import { askApartFromGuides, startGuide } from "@/features/guide/guide-state";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import type { CheckCatalogView } from "@/domain/viewer-target";
@@ -44,9 +43,6 @@ function ProjectChecks({ project, check, scope, onScopeChange }: { project: stri
   return <CheckCatalogPanel project={project} view={{ scope, check }} onScopeChange={onScopeChange} />;
 }
 
-/** Settings close first, so what the button puts in the input, or starts, is seen. */
-const onPage = (action: () => void) => useDialogStore.getState().close(action);
-
 function ChecksEmpty() {
   const { t } = useTranslation("panels");
   const { t: tree } = useTranslation("tree");
@@ -59,12 +55,13 @@ function ChecksEmpty() {
       </dl>
       <div className="flex flex-wrap items-baseline gap-2 rounded-inner bg-raised px-3 py-2">
         <Tag tone="ok">OK</Tag>
-        <span className="min-w-0 flex-1 basis-48 text-balance [word-break:auto-phrase]">{t("settings.checks.exampleNote")}</span>
+        {/* Each sentence hangs from the line's top, so the row lines up with the OK mark by its first line. */}
+        <span className="min-w-0 flex-1 basis-48 [&>span]:align-top"><Sentences words={t("settings.checks.exampleNote")} /></span>
       </div>
     </div>}
     actions={<>
       {conversations && <Button type="button" data-checks-from-conversations
-        onClick={() => onPage(() => requestInDraft(conversationRequest(tree as TFunction)))}>{t("settings.checks.fromConversations")}</Button>}
+        onClick={() => askApartFromGuides(conversationRequest(tree as TFunction))}>{t("settings.checks.fromConversations")}</Button>}
       <Button type="button" variant={conversations ? "outline" : "primary"} data-checks-tour
         onClick={() => startGuide("checks")}>{t("settings.checks.try")}</Button>
     </>} />;

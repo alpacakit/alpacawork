@@ -4,7 +4,10 @@ import { startI18n } from "@alpacawork/i18n";
 import { notify } from "../src/lib/notify";
 import { GuideHost } from "../src/features/guide/GuideHost";
 import { stepsLeft } from "../src/features/guide/guide-definition";
-import { closeGuide, guideStage } from "../src/features/guide/guide-state";
+import { askApartFromGuides, closeGuide, guideStage } from "../src/features/guide/guide-state";
+import { draftDocument, emptyDocument, serialize, textDocument } from "../src/features/coordinator/editor/document";
+import { inputSetAside } from "../src/features/coordinator/editor/draft";
+import { draftKey, useDraftStore } from "../src/features/forms/draft-store";
 import { FIRST_GUIDE, GUIDES } from "../src/features/guide/guides";
 import { Welcome } from "../src/features/tree/Welcome";
 import { NARROW_QUERY } from "../src/state/view-store";
@@ -27,8 +30,45 @@ test("at a phone's width the guide shows no balloon and keeps its stage for a co
   expect(document.querySelector("[data-guide-elsewhere]")).not.toBeNull();
   expect(guideStage(FIRST_GUIDE).get()).toEqual(going);
   // A walkthrough that made no Task leaves the welcome in the list's place: the next steps stand in it.
+  expect(document.querySelector("[data-welcome-how]")).not.toBeNull();
   act(() => { guideStage(GUIDES.find(guide => guide.id === "policy")!).set({ stage: "done", read: true }); });
   expect(document.querySelector("[data-welcome] [data-next-steps]")).not.toBeNull();
+  // The next steps list the same walkthroughs as How to use.
+  expect(document.querySelector("[data-welcome-how]")).toBeNull();
+});
+
+const openInput = (values: Record<string, string>) => {
+  const key = draftKey("/fixture", "coordinator", "c1");
+  act(() => setConversationState({ conversation: { id: "c1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, turns: [] } }));
+  act(() => useDraftStore.setState({ entries: { [key]: { status: "editing", values: { requestId: "r0", ...values } } } }));
+  return () => useDraftStore.getState().entries[key]!.values;
+};
+
+test("a walkthrough's request waits while a file is being sent: nothing is put in and the step stays", { timeout: 20_000 }, async () => {
+  await import("../src/features/guide/Guide");
+  const said = vi.spyOn(notify, "info");
+  const policy = guideStage(GUIDES.find(guide => guide.id === "policy")!);
+  policy.set({ stage: "started", at: 1, seen: ["policy-intro"], cursor: "policy-ask" });
+  render(<TestWorkspace><GuideHost /></TestWorkspace>);
+  const input = openInput({ doc: JSON.stringify(emptyDocument()), phase: "prepared", uploadOps: "[]" });
+  await waitFor(() => expect(document.querySelector("[data-guide-action]")).not.toBeNull());
+  const fill = document.querySelector<HTMLElement>("[data-guide-action]")!;
+  act(() => fill.click());
+  expect(policy.get()).toMatchObject({ cursor: "policy-ask", seen: ["policy-intro"] });
+  expect(serialize(draftDocument(input()))).toBe("");
+  expect(said).toHaveBeenCalledOnce();
+});
+
+test("asking from past conversations ends the walkthrough going on, and says the writing it sets aside comes back", async () => {
+  const said = vi.spyOn(notify, "info");
+  const policy = GUIDES.find(guide => guide.id === "policy")!;
+  guideStage(policy).set({ stage: "started", at: 1, seen: [] });
+  const input = openInput({ doc: JSON.stringify(textDocument("Agenda")), phase: "composing" });
+  act(() => askApartFromGuides("Find checks"));
+  expect(guideStage(policy).get()).toMatchObject({ stage: "done", closed: true });
+  await waitFor(() => expect(serialize(draftDocument(input()))).toBe("Find checks"));
+  expect(said).toHaveBeenCalledOnce();
+  inputSetAside.remove();
 });
 
 test("a phone's guide whose every step has been read is stored as read", { timeout: 20_000 }, async () => {

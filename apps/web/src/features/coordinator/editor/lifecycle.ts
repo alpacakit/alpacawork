@@ -18,13 +18,17 @@
  *   changing from it.
  *   Anything else in it keeps the draft as it is.
  *
+ * A request put in whole (a guide's, or one a screen offers to ask) is noted with the draft (`asked`: who put it, and
+ * how the input then read). While it reads just so it is not the person's own, whatever the phase: sent and taken back
+ * it comes back noted. Writing it out to nothing, or its admission, drops the note.
+ *
  * A locally submitted send leaves the current labels as prepared context; its body is retained only for delivery/recovery.
  * Admission consumes that retained body, never restores labels from it. What was seen is carried: the same panel adds nothing,
  * another opened Task replaces the labels. A refused send comes back as it was sent, `composing`. The phase is the draft's
  * own record; what is written is read only to see that nothing is left.
  */
 import { attachmentsOf, attachmentsValue } from '@/domain/attachments';
-import { aboutAutomation, draftDocument, emptyDocument, filterDocument, inlines, taskLabel, taskReferencesIn, type AutomationBadge, type Document, type Inline } from './document';
+import { aboutAutomation, documentUnits, draftDocument, emptyDocument, filterDocument, inlines, taskLabel, taskReferencesIn, type AutomationBadge, type Document, type Inline } from './document';
 
 type Values = Record<string, string>;
 type TaskSeed = { kind?: 'task'; id: string; title: string };
@@ -39,13 +43,34 @@ const written = (values: Values) => values.phase !== 'prepared';
 /** A line's words without its labels. */
 const wordsOf = (line: Document['content'][number]) => inlines({ type: 'doc', content: [line] })
   .map(node => node.type === 'text' ? node.text : node.type === 'hardBreak' ? '\n' : '').join('').trim();
+/** Who put the request noted (a guide's ID, '' for one a screen offers), and how the input read with it. */
+type Asked = [by: string, put: Document];
+const askedOf = (values: Values): Asked | null => values.asked ? JSON.parse(values.asked) as Asked : null;
+/** Who put in the request the input still reads as; null once it reads otherwise, or when none was put in. */
+function askedAsPut(values: Values, doc: Document): string | null {
+  const asked = askedOf(values);
+  return asked && JSON.stringify(documentUnits(asked[1])) === JSON.stringify(documentUnits(doc)) ? asked[0] : null;
+}
+/** The guide whose request is in the input, as put in or written on; null for none, or once nothing of the input's words is left. */
+export const guideAsked = (values: Values, doc: Document): string | null =>
+  doc.content.some(wordsOf) && askedOf(values)?.[0] || null;
+/** The draft with no request noted. */
+export function unasked(values: Values): Values {
+  const { asked: _asked, ...rest } = values;
+  return rest;
+}
 /** Anything of the person's in the input, files included: what a whole other draft may not take the place of. */
 export const composing = (values: Values) => written(values) || hasFiles(values);
 /** The person's words with nothing left in them: no words, label or answer. Spaces, line breaks and files are nothing. */
 export const emptied = (values: Values) => written(values) && blank(draftDocument(values));
 const blank = (doc: Document) => inlines(doc).every(node => node.type === 'hardBreak' || node.type === 'text' && !node.text.trim());
-/** Something of the person's is still in it, files included. `doc`: its document, when already read. */
-const held = (values: Values, doc?: Document) => hasFiles(values) || written(values) && !blank(doc ?? draftDocument(values));
+/** Something of the person's is still in it, files included; a request as put in is not theirs. `doc`: its document, when already read. */
+const held = (values: Values, doc?: Document): boolean => {
+  if (hasFiles(values)) return true;
+  if (!written(values)) return false;
+  const current = doc ?? draftDocument(values);
+  return !blank(current) && askedAsPut(values, current) === null;
+};
 /** A pause this long ends a stretch of writing: what the person did since is what they write about next. */
 const WRITING_PAUSE_MS = 5 * 60_000;
 /**
@@ -71,7 +96,9 @@ export function edited(values: Values, transform: (current: Document) => Documen
   const { readerDraftTask, readerDraftTurn, ...rest } = values;
   // A recovered answer's binding ends when its Task leaves the edited document.
   const bound = readerDraftTask && taskReferencesIn(next, []).has(readerDraftTask) ? values : rest;
-  return { values: wrote(values, { ...bound, phase: 'composing', doc }, at, theirs), document: next };
+  // Written out to no words, nothing of a request put in is left to tell apart.
+  const noted = next.content.some(wordsOf) ? bound : unasked(bound);
+  return { values: wrote(values, { ...noted, phase: 'composing', doc }, at, theirs), document: next };
 }
 /**
  * What the screen shows now (`panel` over `project`; null where a layer shows nothing, and a project not known yet
@@ -89,7 +116,7 @@ export function observed(values: Values, screen: { panel: Seed | null; project?:
   const noted: Values = { ...values, seen, seenProject };
   if (!opening) return seen === before.seen && seenProject === before.seenProject ? null : noted;
   if (written(values) && !emptied(values)) return { ...noted, phase: 'composing' };
-  const { readerDraftTask: _task, readerDraftTurn: _turn, ...rest } = noted;
+  const { readerDraftTask: _task, readerDraftTurn: _turn, ...rest } = unasked(noted);
   return { ...rest, phase: 'prepared', doc: JSON.stringify(seedDocument(opening)) };
 }
 /**
@@ -100,7 +127,7 @@ export function observed(values: Values, screen: { panel: Seed | null; project?:
 export function closed(values: Values, id: string): Values | null {
   const left = inlines(draftDocument(values)).filter(node => node.type !== 'hardBreak' && (node.type !== 'text' || node.text.trim()));
   if (!left.length || !left.every(node => (node.type === 'taskLabel' || node.type === 'automationLabel') && node.attrs.id === id)) return null;
-  const { readerDraftTask: _task, readerDraftTurn: _turn, ...rest } = values;
+  const { readerDraftTask: _task, readerDraftTurn: _turn, ...rest } = unasked(values);
   return { ...rest, phase: 'prepared', seen: '', seenProject: '', doc: JSON.stringify(emptyDocument()) };
 }
 /** What a line the screen offers makes of the draft: it takes a prepared draft's place, and goes after one that is the person's. */
@@ -122,7 +149,7 @@ export function offered(values: Values, line: Document['content'][number]): Valu
 function alone(values: Values, line: Document['content'][number]): Values {
   const labels = !written(values) ? inlines(draftDocument(values)).filter(node => node.type === 'taskLabel' || node.type === 'automationLabel') : [];
   const labelled = { ...line, content: [...labels.flatMap(label => [label, { type: 'text' as const, text: ' ' }]), ...line.content ?? []] };
-  const { readerDraftTask: _task, readerDraftTurn: _turn, beganAt: _began, wroteAt: _wrote, ...rest } = values;
+  const { readerDraftTask: _task, readerDraftTurn: _turn, beganAt: _began, wroteAt: _wrote, ...rest } = unasked(values);
   return { ...rest, phase: 'prepared', doc: JSON.stringify({ type: 'doc', content: [labelled] }) };
 }
 
@@ -131,24 +158,35 @@ export const holdsTheirs = (values: Values) => held(values);
 /** What of a draft is the person's, and so goes aside with it and comes back. */
 const THEIRS = ['doc', 'phase', 'attachments', 'readerDraftTask', 'readerDraftTurn', 'beganAt', 'wroteAt'] as const;
 /**
- * A whole request in the input: it takes the place of what is there. An example is simply replaced; the person's own,
- * files and all, is handed back to be set aside (`aside`, added after what is set aside already).
+ * A whole request in the input, noted as `by`'s: it takes the place of what is there. An example or an earlier request
+ * is simply replaced; the person's own, files and all, is handed back to be set aside (`aside`, added after what is set
+ * aside already).
  */
-export function replaced(values: Values, line: Document['content'][number], setAside: Values | null): { values: Values; aside: Values | null } {
-  if (!held(values)) return { values: alone(values, line), aside: setAside };
+export function replaced(values: Values, line: Document['content'][number], by: string, setAside: Values | null): { values: Values; aside: Values | null } {
+  const put = (base: Values): Values => {
+    const next = alone(base, line);
+    return { ...next, asked: JSON.stringify([by, draftDocument(next)] satisfies Asked) };
+  };
+  if (!held(values)) return { values: put(values), aside: setAside };
   const own = Object.fromEntries(THEIRS.flatMap(field => values[field] === undefined ? [] : [[field, values[field]]]));
+  // With only files added to a request, the files are all of it that is the person's.
+  if (askedAsPut(values, draftDocument(values)) !== null) own.doc = JSON.stringify(emptyDocument());
   const { attachments: _files, ...rest } = values;
-  return { values: alone(rest, line), aside: setAside ? joined(setAside, own) : own };
+  return { values: put(rest), aside: setAside ? joined(setAside, own) : own };
 }
 function joined(earlier: Values, later: Values): Values {
   const files = new Map([...attachmentsOf(earlier), ...attachmentsOf(later)].map(file => [file.path, file]));
   const doc = { type: 'doc', content: [...draftDocument(earlier).content, ...draftDocument(later).content] };
   return { ...earlier, ...later, doc: JSON.stringify(doc), ...attachmentsValue([...files.values()]) };
 }
-/** What was set aside, back in an input that holds nothing (no words, no files of theirs); null while it holds something. */
+/**
+ * What was set aside, back in an input that holds nothing of the person's: one with no words, or with a guide's request
+ * as put in, which goes. Null while it holds anything else: their writing or files, an example, a screen's request.
+ */
 export function givenBack(values: Values, aside: Values): Values | null {
-  if (held(values) || draftDocument(values).content.some(wordsOf)) return null;
-  return { ...values, ...aside };
+  const doc = draftDocument(values);
+  if (held(values, doc) || doc.content.some(wordsOf) && !askedAsPut(values, doc)) return null;
+  return { ...unasked(values), ...aside };
 }
 /** Local submission prepares the visible next input; the outbox still retains the original body until admission. */
 export const submitted = (values: Values, requestId: string): Values => ({ ...values, phase: 'prepared', requestId });
@@ -177,7 +215,7 @@ export function badged(values: Values, badge: Parameters<typeof aboutAutomation>
     return pressed ? edited(values, current => aboutAutomation(current, badge))?.values ?? null : null;
   const doc = JSON.stringify(aboutAutomation(emptyDocument(), badge));
   if (!written(values) && values.doc === doc) return null;
-  const { readerDraftTask: _task, readerDraftTurn: _turn, ...rest } = values;
+  const { readerDraftTask: _task, readerDraftTurn: _turn, ...rest } = unasked(values);
   return { ...rest, phase: 'prepared', doc };
 }
 /**
@@ -187,7 +225,7 @@ export function badged(values: Values, badge: Parameters<typeof aboutAutomation>
 export function unbadged(values: Values, kept: string | null): Values | null {
   const left = inlines(draftDocument(values)).filter(node => node.type !== 'hardBreak' && (node.type !== 'text' || node.text.trim()));
   if (!left.length || !left.every(node => node.type === 'automationLabel' && node.attrs.id !== kept)) return null;
-  return { ...values, phase: 'prepared', doc: JSON.stringify(filterDocument(draftDocument(values), (node: Inline) => node.type !== 'automationLabel')) };
+  return { ...unasked(values), phase: 'prepared', doc: JSON.stringify(filterDocument(draftDocument(values), (node: Inline) => node.type !== 'automationLabel')) };
 }
 /** A refused send back in its input: its own words and labels, composing; what the screen has seen since stays. */
 export const restored = (sent: Values, input: Values): Values => ({ ...sent, phase: 'composing', seen: input.seen ?? '', seenProject: input.seenProject ?? '' });

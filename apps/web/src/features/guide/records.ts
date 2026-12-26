@@ -42,9 +42,10 @@ export const RECORDS: Record<RecordKind, (at: RecordAt) => readonly GuideRecord[
     }).data?.rows;
     return rows?.flatMap(row => row.key.kind === "order" ? [{ key: `${modelRuleId(row.key)}@${row.activeVersion}`, id: modelRuleId(row.key) }] : []);
   },
-  // A Task made since the walkthrough began; what was asked for once its result has come.
+  // A Task made since the walkthrough began; what was asked for once its result has come. One put on hold counts as not
+  // there, like one finished or stopped.
   task: function useTaskRecords(at) {
-    return madeSince(at).map(({ id, state, projectId }) => ({ key: id, id, project: projectId,
+    return madeSince(at).filter(each => each.state !== "held").map(({ id, state, projectId }) => ({ key: id, id, project: projectId,
       ...state !== "waiting" && state !== "done" && { pending: true as const } }));
   },
   // A Task made since the walkthrough began that asks the person, until they have answered it from here.
