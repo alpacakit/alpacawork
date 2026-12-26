@@ -74,8 +74,8 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
       <DialogBody className="flex flex-col gap-4 pb-4">
         {(scheduled || automation.awaitingEnable || !automation.enabled) && <div className="flex flex-col gap-1 text-sm">
           {scheduled && <p className="m-0">{t("try.scheduleNow")}</p>}
-          {automation.awaitingEnable ? <p className="m-0 text-muted">{t("try.newVersion")}</p>
-            : !automation.enabled && <p data-automation-try-stays-off className="m-0 text-muted">{t("try.staysOff")}</p>}
+          {!automation.enabled ? <p data-automation-try-stays-off className="m-0 text-muted">{t("try.staysOff")}</p>
+            : automation.awaitingEnable && <p className="m-0 text-muted">{t("try.newVersion")}</p>}
         </div>}
         {!scheduled && <>
           <fieldset className="m-0 min-w-0 border-0 p-0">

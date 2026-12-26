@@ -410,10 +410,13 @@ test("a scheduled automation previews a run now without asking for an event", as
   expect(document.querySelector("[data-automation-try-event], [data-automation-try-write]")).toBeNull();
 });
 
-test("a draft opened as a tab offers its trial", async () => {
+test.each([
+  ["a draft", draft],
+  ["one turned off, then given a new version", automation({ id: "A5", enabled: false, live: null, awaitingEnable: true })],
+])("%s opened as a tab offers its trial, which leaves it off", (_state, off) => {
   const data = screenData();
-  seedAutomations(data, listOf([draft]));
-  render(<TestWorkspace data={data}><AutomationWindow id={draft.id} mode="embedded" inTab /></TestWorkspace>);
+  seedAutomations(data, listOf([off]));
+  render(<TestWorkspace data={data}><AutomationWindow id={off.id} mode="embedded" inTab /></TestWorkspace>);
   fireEvent.click(document.querySelector("[data-automation-try]")!);
   expect(document.querySelector("[data-automation-try-dialog] [data-automation-try-stays-off]")).not.toBeNull();
 });
