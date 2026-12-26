@@ -259,7 +259,7 @@ function GalleryPartsStage({
           key={part.label}
           src={url}
           label={mediaAlt}
-          className="block max-h-[17.5rem] max-w-full rounded-control object-contain narrow:max-h-[11.5rem]"
+          className="block max-h-[17.5rem] max-w-full self-center rounded-control object-contain narrow:max-h-[11.5rem]"
           onExpand={onOpenPart ? from => onOpenPart(slideKey, from) : undefined}
           triggerProps={triggerPropsFor?.(slideKey)}
         />

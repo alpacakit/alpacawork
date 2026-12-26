@@ -260,7 +260,7 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
         <Button type="button" variant="quiet" size="icon" aria-label={mixed ? t("imageSlider.previousMedia") : t("imageSlider.previousImage")}
           disabled={active === 0} onClick={() => embla?.scrollPrev(instant())}
           className={cn(viewerButton, pagerBeside, "low:col-start-1 low:justify-self-end")}><Icon name="left" /></Button>
-        <span data-image-slider-count className="min-w-14 text-center tabular-nums low:col-start-1 low:row-start-1 low:h-11 low:justify-self-start low:px-4 low:leading-11">{t("imageSlider.position", { current: active + 1, total: images.length })}</span>
+        <span data-image-slider-count className="min-w-14 text-center tabular-nums low:col-start-1 low:row-start-1 low:flex low:h-11 low:items-center low:justify-self-start low:px-4">{t("imageSlider.position", { current: active + 1, total: images.length })}</span>
         <Button type="button" variant="quiet" size="icon" aria-label={mixed ? t("imageSlider.nextMedia") : t("imageSlider.nextImage")}
           disabled={active === images.length - 1} onClick={() => embla?.scrollNext(instant())}
           className={cn(viewerButton, pagerBeside, "low:col-start-3 low:justify-self-start")}><Icon name="right" /></Button>
