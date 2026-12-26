@@ -8,101 +8,116 @@ import type { Automation, ListedAutomation } from "@/features/automations/shape"
 /** A time of day, as the cron's minute and hour fields name it. */
 export type Clock = { hour: number; minute: number };
 
-/**
- * When a schedule runs, as one of the shapes the screen has words for. A cron of any other shape is `custom`: the
- * screen then says only that it runs at set times, and the next runs show when.
- */
-export type ScheduleShape =
-  | { kind: "daily"; times: Clock[] }
-  | { kind: "weekdays"; times: Clock[] }
-  | { kind: "weekends"; times: Clock[] }
-  | { kind: "weekly"; days: number[]; times: Clock[] }
-  | { kind: "monthly"; days: number[]; times: Clock[] }
-  | { kind: "yearly"; dates: { month: number; day: number }[]; times: Clock[] }
+/** The days a schedule runs on. */
+export type ScheduleDays =
+  | { kind: "daily" | "weekdays" | "weekends" }
+  | { kind: "weekly"; days: number[] }
+  | { kind: "monthly"; days: number[] }
+  | { kind: "yearly"; dates: { month: number; day: number }[] };
+
+/** When it runs within such a day: around the whole day, evenly from one time to another, or at each of a few times. */
+export type ScheduleTimes =
   | { kind: "everyMinutes"; minutes: number }
-  | { kind: "hourly"; minute: number }
+  | { kind: "hourly"; minutes: number[] }
   | { kind: "everyHours"; hours: number; minute: number }
-  | { kind: "custom" };
+  | { kind: "between"; from: Clock; to: Clock; everyMinutes: number }
+  | { kind: "at"; times: Clock[] };
 
-const NUMBER = /^\d+$/;
-const number = (field: string, max: number): number | null => NUMBER.test(field) && Number(field) <= max ? Number(field) : null;
-/** A comma list of plain numbers within `max`, sorted and without repeats; null when any part is not one. */
-function numbers(field: string, max: number): number[] | null {
-  const parts = field.split(",").map(part => number(part, max));
-  return parts.every(part => part !== null) ? [...new Set(parts as number[])].sort((a, b) => a - b) : null;
-}
+/**
+ * When a schedule runs, as the parts the screen has words for: any of `days` (a cron that names both days of the month
+ * and days of the week runs on either), at `times`, in `months` only when some are left out.
+ */
+export type ScheduleShape = { days: ScheduleDays[]; times: ScheduleTimes; months: number[] | null };
+
+/** The most days, dates or times said one by one: past it, reading them all tells less than the expression. */
+const MOST_LISTED = 16;
+/** Times of a day at even steps are said by their step from this many on; fewer read better one by one. */
+const FEWEST_STEPPED = 6;
+
 const DAY_NAMES = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
-/** A day of the week by its number (0 Sunday … 7 Sunday again) or its three-letter name. */
-const weekDay = (field: string): number | null => {
-  const named = DAY_NAMES.indexOf(field.toUpperCase());
-  return named >= 0 ? named : number(field, 7);
-};
-/** The days of the week a field names (0 Sunday … 6 Saturday; 7 is Sunday too), ranges included. */
-function weekDays(field: string): number[] | null {
-  const days = new Set<number>();
-  for (const part of field.split(",")) {
-    const [from, to] = part.split("-");
-    const start = weekDay(from ?? ""), end = to === undefined ? start : weekDay(to);
-    if (start === null || end === null || end < start) return null;
-    for (let day = start; day <= end; day++) days.add(day % 7);
-  }
-  return [...days].sort((a, b) => a - b);
-}
-const sameDays = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((day, at) => day === b[at]);
-
-const MONTH_NAMES = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+const MONTH_NAMES = ["", "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 /** The longest each month gets (February in a leap year). */
 const MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-/** The months a comma list names, by number or three-letter name; null when any part is not one. */
-function monthsOf(field: string): number[] | null {
-  const months = field.split(",").map(part => {
-    const named = MONTH_NAMES.indexOf(part.toUpperCase());
-    return named >= 0 ? named + 1 : number(part, 12);
-  });
-  return months.every(month => month !== null && month >= 1) ? [...new Set(months as number[])].sort((a, b) => a - b) : null;
+
+/**
+ * The values a cron field names from `min` to `max`, in order and without repeats: `*`, numbers, names, ranges, steps
+ * and lists of them. Null for anything else (`L`, `#`…).
+ */
+function valuesOf(field: string, min: number, max: number, names: readonly string[] = []): number[] | null {
+  const valueOf = (text: string): number | null => {
+    const named = text ? names.indexOf(text.toUpperCase()) : -1;
+    const value = named >= 0 ? named : /^\d+$/.test(text) ? Number(text) : null;
+    return value !== null && value >= min && value <= max ? value : null;
+  };
+  const values = new Set<number>();
+  for (const part of field.split(",")) {
+    const [, range, first, last, step] = /^(\*|(\w+)(?:-(\w+))?)(?:\/(\d+))?$/.exec(part) ?? [];
+    // A step needs a range to walk: "5/15" is not one every reader of cron takes.
+    if (range === undefined || step !== undefined && (Number(step) < 1 || range !== "*" && last === undefined)) return null;
+    const from = first === undefined ? min : valueOf(first), to = first === undefined ? max : valueOf(last ?? first);
+    if (from === null || to === null || to < from) return null;
+    for (let value = from; value <= to; value += Number(step ?? 1)) values.add(value);
+  }
+  return [...values].sort((a, b) => a - b);
 }
 
-/** The shape of a five-field cron (minute, hour, day of month, month, day of week). */
-export function scheduleShape(cron: string): ScheduleShape {
+/** The step between values that stand evenly apart; null for uneven ones. */
+function evenStep(values: readonly number[]): number | null {
+  const step = values.length > 1 ? values[1]! - values[0]! : 0;
+  return step > 0 && values.every((value, at) => at === 0 || value - values[at - 1]! === step) ? step : null;
+}
+/** The step of values that go around a whole `cycle` evenly from 0, the last one to the next cycle's first included. */
+const cycleStep = (values: readonly number[], cycle: number): number | null =>
+  values[0] === 0 && evenStep(values) === cycle / values.length ? cycle / values.length : null;
+
+function timesOf(minuteField: string, hourField: string): ScheduleTimes | null {
+  const minutes = valuesOf(minuteField, 0, 59), hours = valuesOf(hourField, 0, 23);
+  if (!minutes || !hours) return null;
+  if (hours.length === 24) {
+    const step = cycleStep(minutes, 60);
+    if (step) return { kind: "everyMinutes", minutes: step };
+    if (minutes.length <= MOST_LISTED) return { kind: "hourly", minutes };
+  }
+  // Hours written as a step are said as one only when it goes evenly around the day: "*/5" leaves 4 hours after 20:00.
+  const hourStep = hourField.startsWith("*/") ? cycleStep(hours, 24) : null;
+  if (hourStep && minutes.length === 1) return { kind: "everyHours", hours: hourStep, minute: minutes[0]! };
+  const clock = (time: number): Clock => ({ hour: Math.floor(time / 60), minute: time % 60 });
+  const times = hours.flatMap(hour => minutes.map(minute => hour * 60 + minute));
+  const step = times.length >= FEWEST_STEPPED ? evenStep(times) : null;
+  if (step) return { kind: "between", from: clock(times[0]!), to: clock(times.at(-1)!), everyMinutes: step };
+  return times.length <= MOST_LISTED ? { kind: "at", times: times.map(clock) } : null;
+}
+
+function weekDaysOf(field: string): ScheduleDays | null {
+  // 7 is Sunday too.
+  const named = valuesOf(field, 0, field.startsWith("*") ? 6 : 7, DAY_NAMES);
+  if (!named) return null;
+  const days = [...new Set(named.map(day => day % 7))].sort((a, b) => a - b);
+  const key = days.join();
+  return key === "0,1,2,3,4,5,6" ? { kind: "daily" } : key === "1,2,3,4,5" ? { kind: "weekdays" } : key === "0,6" ? { kind: "weekends" }
+    : { kind: "weekly", days };
+}
+
+/** The parts of a five-field cron (minute, hour, day of month, month, day of week); null when the screen has no words for it. */
+export function scheduleShape(cron: string): ScheduleShape | null {
   const fields = cron.trim().split(/\s+/);
-  if (fields.length !== 5) return { kind: "custom" };
+  if (fields.length !== 5) return null;
   const [minute, hour, dayOfMonth, month, dayOfWeek] = fields as [string, string, string, string, string];
-  // A month narrows only a day of the month ("every 29 February"); other uses of it have no words.
-  if (month !== "*" && (dayOfMonth === "*" || dayOfWeek !== "*")) return { kind: "custom" };
-  const every = /^\*\/(\d+)$/;
-  if (hour === "*" && dayOfMonth === "*" && dayOfWeek === "*") {
-    const step = every.exec(minute);
-    // A step starts again at each hour: only one that divides the hour runs evenly every so many minutes.
-    if (step && Number(step[1]) >= 1 && 60 % Number(step[1]) === 0) return { kind: "everyMinutes", minutes: Number(step[1]) };
-    if (minute === "*") return { kind: "everyMinutes", minutes: 1 };
-    const at = number(minute, 59);
-    return at === null ? { kind: "custom" } : { kind: "hourly", minute: at };
-  }
-  const minutes = numbers(minute, 59);
-  if (!minutes) return { kind: "custom" };
-  const hourStep = every.exec(hour);
-  if (hourStep && dayOfMonth === "*" && dayOfWeek === "*" && minutes.length === 1 && Number(hourStep[1]) >= 1 && 24 % Number(hourStep[1]) === 0)
-    return { kind: "everyHours", hours: Number(hourStep[1]), minute: minutes[0]! };
-  const hours = numbers(hour, 23);
-  if (!hours) return { kind: "custom" };
-  const times = hours.flatMap(at => minutes.map(m => ({ hour: at, minute: m })));
-  if (dayOfMonth === "*" && dayOfWeek === "*") return { kind: "daily", times };
-  if (dayOfWeek === "*") {
-    const days = numbers(dayOfMonth, 31);
-    if (!days || days.includes(0)) return { kind: "custom" };
-    if (month === "*") return { kind: "monthly", days, times };
-    const months = monthsOf(month);
-    // A date no calendar has (30 February) never runs: leave the expression to say so.
-    if (!months || months.some(at => days.some(day => day > MONTH_DAYS[at - 1]!))) return { kind: "custom" };
-    return { kind: "yearly", dates: months.flatMap(at => days.map(day => ({ month: at, day }))), times };
-  }
-  if (dayOfMonth !== "*") return { kind: "custom" };
-  const days = weekDays(dayOfWeek);
-  if (!days) return { kind: "custom" };
-  if (days.length === 7) return { kind: "daily", times };
-  if (sameDays(days, [1, 2, 3, 4, 5])) return { kind: "weekdays", times };
-  if (sameDays(days, [0, 6])) return { kind: "weekends", times };
-  return { kind: "weekly", days, times };
+  const times = timesOf(minute, hour);
+  const monthDays = valuesOf(dayOfMonth, 1, 31);
+  const named = valuesOf(month, 1, 12, MONTH_NAMES);
+  const weekDays = weekDaysOf(dayOfWeek);
+  if (!times || !monthDays || !named || !weekDays) return null;
+  const months = named.length === 12 ? null : named;
+  if (dayOfMonth === "*") return { days: [weekDays], times, months };
+  if (monthDays.length > MOST_LISTED) return null;
+  const monthly: ScheduleDays = { kind: "monthly", days: monthDays };
+  if (dayOfWeek !== "*") return { days: [monthly, weekDays], times, months };
+  if (!months) return { days: [monthly], times, months };
+  // A date no calendar has (30 February) never runs: leave the expression to say so.
+  if (months.some(at => monthDays.some(day => day > MONTH_DAYS[at - 1]!))) return null;
+  const dates = months.flatMap(at => monthDays.map(day => ({ month: at, day })));
+  return dates.length <= MOST_LISTED ? { days: [{ kind: "yearly", dates }], times, months: null } : null;
 }
 
 /** A time of day as the screen writes it: 9:00, 13:30. */

@@ -2,7 +2,7 @@ import { automationEventKindSchema } from "@alpacawork/contract/automation-progr
 import { stateWord } from "@/components/ui/tone";
 import { taskStateSchema } from "@alpacawork/contract/fields";
 import type { TFunction } from "i18next";
-import { clockText, dayFrom, scheduleShape } from "@/domain/automations";
+import { clockText, dayFrom, scheduleShape, type ScheduleDays, type ScheduleTimes } from "@/domain/automations";
 import { launchName } from "@/domain/agent-label";
 import { formatLogDay } from "@/domain/time";
 import { workTimeWords } from "@/domain/work-time-words";
@@ -36,21 +36,44 @@ export function statsDurationText(ms: number, t: T, treeT: TFunction<"tree">): s
 /** The screen's own time zone: a schedule kept in another one says which. */
 const screenZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+const joined = (t: T, items: (string | number)[]) => items.join(t("schedule.partsJoin"));
+
+/** The times of a day a schedule runs at: "9:00", "every 30 minutes", "every hour from 9:00 to 17:00". */
+function timesText(t: T, times: ScheduleTimes): string {
+  if (times.kind === "at") return joined(t, times.times.map(clockText));
+  if (times.kind === "everyMinutes") return t("schedule.everyMinutes", { count: times.minutes });
+  if (times.kind === "hourly") return t("schedule.hourly", { count: times.minutes.length, minute: joined(t, times.minutes) });
+  if (times.kind === "everyHours") return t("schedule.everyHours", { count: times.hours, minute: String(times.minute).padStart(2, "0") });
+  const range = { from: clockText(times.from), to: clockText(times.to) };
+  return times.everyMinutes % 60 ? t("schedule.betweenMinutes", { ...range, count: times.everyMinutes })
+    : t("schedule.betweenHours", { ...range, count: times.everyMinutes / 60 });
+}
+
+/** The days a schedule runs on, with its times: "Weekdays 9:00". */
+function daysText(t: T, days: ScheduleDays, times: string): string {
+  if (days.kind === "weekly") return t("schedule.weekly", { days: joined(t, days.days.map(day => say(t, `weekday.${day}`))), times });
+  if (days.kind === "monthly") return t("schedule.monthly", { count: days.days.length, day: joined(t, days.days), times });
+  // A leap year, so that 29 February is a date.
+  if (days.kind === "yearly") return t("schedule.yearly", {
+    dates: joined(t, days.dates.map(({ month, day }) => t("schedule.date", { date: Date.UTC(2024, month - 1, day) }))), times,
+  });
+  return say(t, `schedule.${days.kind}`, { times });
+}
+
 /** When a schedule runs: "Every day 9:00", "Weekdays 9:00", "Every 30 minutes"… */
 export function scheduleText(t: T, cron: string, timezone: string): string {
   const shape = scheduleShape(cron);
-  const times = "times" in shape ? shape.times.map(clockText).join(t("schedule.partsJoin")) : "";
-  const text = shape.kind === "weekly" ? t("schedule.weekly", { days: shape.days.map(day => say(t, `weekday.${day}`)).join(t("schedule.partsJoin")), times })
-    : shape.kind === "monthly" ? t("schedule.monthly", { count: shape.days.length, day: shape.days.join(t("schedule.partsJoin")), times })
-    // A leap year, so that 29 February is a date.
-    : shape.kind === "yearly" ? t("schedule.yearly", {
-      dates: shape.dates.map(({ month, day }) => t("schedule.date", { date: Date.UTC(2024, month - 1, day) })).join(t("schedule.partsJoin")), times,
-    })
-    : shape.kind === "everyMinutes" ? t("schedule.everyMinutes", { count: shape.minutes })
-    : shape.kind === "hourly" ? t("schedule.hourly", { minute: shape.minute })
-    : shape.kind === "everyHours" ? t("schedule.everyHours", { count: shape.hours, minute: String(shape.minute).padStart(2, "0") })
-    // A schedule of no shape the screen has words for is said by the cron it keeps, so two of them can be compared.
-    : say(t, `schedule.${shape.kind}`, { times, cron: cron.trim() });
+  let text: string;
+  // A schedule the screen has no words for is said by the cron it keeps, so two of them can be compared.
+  if (!shape) text = t("schedule.custom", { cron: cron.trim() });
+  else {
+    const times = timesText(t, shape.times);
+    const goesAroundTheDay = shape.times.kind !== "at" && shape.times.kind !== "between";
+    text = either(t, shape.days.map(days => days.kind === "daily" && goesAroundTheDay ? times : daysText(t, days, inside(times))));
+    if (shape.months) text = t("schedule.inMonths", {
+      months: joined(t, shape.months.map(month => t("schedule.month", { date: Date.UTC(2024, month - 1, 1) }))), text,
+    });
+  }
   return timezone === screenZone() ? text : t("schedule.zone", { text, zone: timezone });
 }
 
@@ -87,8 +110,8 @@ const conditionsOf = (t: T, where: Trigger["where"]): string[] => [
   typeof where.contains === "string" ? t("trigger.contains", { text: where.contains }) : "",
   where.includeAutomated === true ? t("trigger.includeAutomated") : ""].filter(Boolean);
 
-/** A sentence set inside another one; a name in capitals ("AI") keeps them. */
-const inside = (text: string) => text.replace(/^\p{Lu}(?=\p{Ll})/u, letter => letter.toLowerCase());
+/** A sentence set inside another one; a name in capitals ("AI") keeps them, a word of one letter does not. */
+const inside = (text: string) => text.replace(/^\p{Lu}(?=\p{Ll}|\s)/u, letter => letter.toLowerCase());
 
 /** Two ways to start said as one sentence: "When a task is created, or when a comment is added". */
 function either(t: T, texts: string[]): string {
