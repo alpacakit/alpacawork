@@ -754,7 +754,7 @@
         }
       },
       "standing": {
-        "conflict": "Claude Code 的技能文件夹（~/.claude/skills）中有同名的其他内容",
+        "conflict": "Claude Code 的技能文件夹（~/.claude/skills）中有同名的其他内容。请将其移到别处，然后重新打开此页面。",
         "unlinked": "未连接到 Claude Code",
         "unread": "无法检查最新版本",
         "undated": "没有安装时间的记录",

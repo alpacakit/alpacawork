@@ -774,7 +774,7 @@
         }
       },
       "standing": {
-        "conflict": "Há outro item com o mesmo nome na pasta de skills do Claude Code (~/.claude/skills)",
+        "conflict": "Há outro item com o mesmo nome na pasta de skills do Claude Code (~/.claude/skills). Mova-o para outro lugar e abra esta tela novamente.",
         "unlinked": "Não conectada ao Claude Code",
         "unread": "Não foi possível verificar a mais recente",
         "undated": "Sem registro de quando foi instalada",
