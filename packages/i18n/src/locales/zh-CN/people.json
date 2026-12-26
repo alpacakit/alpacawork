@@ -119,8 +119,8 @@
         "unknown": "结果未知"
       },
       "unknown": "无法读取此步骤的结束记录，因此不确定是否成功",
-      "unreadable": "无法读取步骤",
-      "unreadableOne": "无法读取此步骤的内容"
+      "unreadable": "无法加载步骤",
+      "unreadableOne": "无法加载此步骤的内容"
     },
     "toolEvent": "{{tool}}：{{kind}}"
   },

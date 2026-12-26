@@ -53,7 +53,7 @@
     "more_many": "{{count}} más en el historial",
     "more_other": "{{count}} más en el historial",
     "noWindow": "Sin definir",
-    "setWindow": "Escribe un límite en Límites de contexto, en los ajustes del agente, para ver un porcentaje.",
+    "setWindow": "Escribe un límite en Límites de contexto, en la configuración del agente, para ver un porcentaje.",
     "source": "Laban et al. (2025)",
     "title": "Contexto de la conversación",
     "tokens_one": "{{tokens}} token",

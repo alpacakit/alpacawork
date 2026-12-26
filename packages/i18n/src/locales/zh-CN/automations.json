@@ -11,7 +11,7 @@
     "when": "触发器",
     "specs": "输入和输出",
     "cliDetails": "CLI 调用方法",
-    "hookDetails": "接收网址和调用方法",
+    "hookDetails": "接收 URL和调用方法",
     "madeTasks_other": "创建的任务（{{count}} 个）",
     "ai": "AI",
     "stats": "累计运行"
@@ -323,7 +323,7 @@
     "output": "输出末尾",
     "pending_other": "{{count}} 次外部调用正在等待，就绪后将合并执行 1 次。",
     "reason": {
-      "aborted": "操作已中止",
+      "aborted": "操作已中断",
       "ai_unavailable": "负责的 AI 不可用（设置 → AI）",
       "answered": "目标返回了 HTTP {{status}}",
       "automation_expired": "已过有效期",
@@ -346,15 +346,15 @@
       "off": "运行前已关闭",
       "other": "未能运行",
       "previous_run_active": "上一次运行仍在进行中",
-      "previous_task_active": "上一次的任务仍在进行中",
-      "previous_task_failed": "上一次的任务仍处于失败状态",
+      "previous_task_active": "当时上一次的任务仍在进行中",
+      "previous_task_failed": "当时上一次的任务处于失败状态",
       "program_contract_changed": "因 alpacawork 更新已无法运行",
       "program_failed": "程序以错误结束",
       "program_no_result": "程序未返回结果就结束了",
       "program_start_failed": "未能启动程序",
       "program_timeout": "达到时间上限后停止",
       "program_unavailable": "当前环境无法运行该程序",
-      "run_cancelled": "因被关闭、修改或停止而中止",
+      "run_cancelled": "因自动化被关闭、修改或停止，运行已停止",
       "schedule_expired": "已过预定时间",
       "signal_expired": "等待超过 7 天已失效",
       "skill_usage_unavailable": "无法确认使用的技能（分析尚未统计完成）",
@@ -435,10 +435,10 @@
       "user": "你",
       "coordinator": "协调员",
       "ai": "AI",
-      "owner": "负责人 AI",
-      "member": "成员 AI",
+      "owner": "负责人",
+      "member": "成员",
       "automation": "自动化",
-      "task": "其他任务的 AI"
+      "task": "其他任务的负责人"
     },
     "when": {
       "request": {
@@ -602,7 +602,7 @@
       "question": "提问和回答",
       "report": "报告和验收",
       "comment": "记录",
-      "run": "AI 活动",
+      "run": "AI 运行",
       "task": "任务变化",
       "signal": "外部调用"
     },
@@ -614,7 +614,7 @@
       "comment": "任务中添加记录时",
       "run": "AI 运行开始或结束时",
       "task": "任务创建、状态变化、搁置、归档等时",
-      "signal": "通过 URL 或命令调用时"
+      "signal": "通过 HTTP 或 CLI 调用时"
     },
     "from": "原状态",
     "to": "新状态",
@@ -642,13 +642,13 @@
     "action": {
       "tasks": "创建任务",
       "ai": "运行 AI",
-      "send": "调用 URL",
+      "send": "HTTP 请求",
       "local": "仅本地",
       "report": "报告或记录"
     },
     "actionHint": {
       "send": "向目标发送或读取数据",
-      "local": "不使用任务、AI 或发送目标",
+      "local": "不创建任务，不使用 AI，也不与外部通信",
       "report": "最近 7 天发布过报告或任务记录"
     },
     "result": {
@@ -672,7 +672,7 @@
   "stats": {
     "calls": "调用次数",
     "duration": "总运行时间",
-    "tokens": "总 Token 数",
+    "tokens": "总令牌数",
     "underSecond": "不足 1 秒",
     "none": "尚未运行"
   },
@@ -709,8 +709,8 @@
       "create": "<b>可在输入框用自然语言创建自动化。</b>直接发送想按定时、任务状态变化或外部调用触发的内容即可。",
       "examples": "<b>可以从指令示例快速开始。</b>点击示例会将内容填入输入框，按需修改后即可发送。",
       "filters": "<b>可在列表与历史之间切换，并按条件筛选。</b>可按触发器、条件或执行内容筛选，并在历史标签页查看运行结果。",
-      "control": "<b>可在列表中直接切换启停。</b>打开条目可查看概览、代码、历史和测试运行。草稿和新版本需在详情面板确认后再启用。",
-      "safeStart": "<b>创建的自动化需确认后再启用。</b>新建项会先保存为草稿，可查看代码并测试运行。"
+      "control": "<b>可在列表中直接切换开启或关闭。</b>打开条目可查看概览、代码、历史和试运行。草稿和新版本需在详情面板确认后再开启。",
+      "safeStart": "<b>创建的自动化需确认后再开启。</b>新建项会先保存为草稿，可查看代码并试运行。"
     }
   },
   "results": {

@@ -170,7 +170,7 @@
     "reason": "Motivo del cambio",
     "systemReason": "El sistema actualizó esta configuración",
     "systemReasons": {
-      "seed_model_recommendations": "Se añadieron los ajustes de modelos recomendados",
+      "seed_model_recommendations": "Se añadió la configuración de modelos recomendada",
       "consecutive_failures": "Se detuvo tras varios fallos de ejecución consecutivos",
       "program_contract_changed": "Se detuvo porque cambió el contrato de automatización",
       "program_disabled": "El programa de automatización solicitó detenerse",
@@ -184,10 +184,10 @@
     "reasonRestricted": "Motivo del cambio oculto por restricciones de acceso",
     "sameOperationTitle": "Cambiado en la misma operación",
     "appliesTo": "Se aplica a",
-    "openModelSettings": "Abrir ajustes de modelos",
+    "openModelSettings": "Abrir configuración de modelos",
     "openCheck": "Abrir comprobación",
     "openAutomation": "Abrir automatización",
-    "openPolicySettings": "Abrir ajustes de política",
+    "openPolicySettings": "Abrir configuración de política",
     "openProjectSettings": "Abrir configuración del proyecto",
     "openDeliverable": "Abrir entregable",
     "openGeneralSettings": "Abrir configuración general",
@@ -238,20 +238,20 @@
     "planFailed": "No se pudo calcular qué deshacer",
     "nothingTitle": "No hay nada que deshacer",
     "nothingBody": "Esta selección no tiene cambios de configuración que se puedan deshacer aquí.",
-    "itemsHeading": "Ajustes de la aplicación que se restaurarán",
+    "itemsHeading": "Configuración de la app que se restaurará",
     "current": "Actual",
     "afterRestore": "Después de deshacer",
-    "pointSelectHint": "Selecciona los ajustes que quieres deshacer. Los cambios realizados por ti y los cambios menores empiezan sin marcar.",
-    "noneSelectedSummary": "Selecciona ajustes para deshacer",
+    "pointSelectHint": "Marca la configuración que quieres deshacer. Los cambios realizados por ti y los cambios menores empiezan sin marcar.",
+    "noneSelectedSummary": "Selecciona qué configuración deshacer",
     "automationSavedOnlyNote": "Solo deshace el cambio de la versión guardada. La versión activa ({{version}}) no cambia.",
     "effect": {
       "removeTag": "Se elimina",
-      "removeCheck": "Al deshacer la creación se elimina esta verificación del catálogo. Los resultados de tareas anteriores se conservan.",
+      "removeCheck": "Al deshacer la creación se elimina esta comprobación del catálogo. Los resultados de tareas anteriores se conservan.",
       "removeAutomation": "Al deshacer la creación se elimina esta automatización. Las tareas que creó se conservan.",
       "clearPolicyTag": "Vacía la política",
       "clearPolicy": "Borra el texto de la política.",
       "recreateTag": "Se vuelve a crear",
-      "recreate": "Deshacer este cambio vuelve a añadir el ajuste eliminado."
+      "recreate": "Deshacer este cambio recupera la configuración eliminada."
     },
     "selectableCount_one": "{{count}} se puede deshacer",
     "selectableCount_many": "{{count}} se pueden deshacer",
@@ -275,8 +275,8 @@
     },
     "statusHint": {
       "changed-later": "Existe un cambio más reciente para este elemento, por lo que no se modifica.",
-      "unsupported": "Este elemento fue eliminado o no se puede deshacer desde la aplicación.",
-      "liveOnly": "Solo cambió la versión activa. Abre la automatización para desactivarla o cambiar de versión.",
+      "unsupported": "Este elemento fue eliminado o no se puede deshacer desde la app.",
+      "liveOnly": "El cambio de versión activa no se puede deshacer desde aquí. Abre la automatización para desactivarla o cambiar de versión.",
       "removeLiveAutomation": "Esta automatización está activa y no se puede eliminar desde aquí. Ábrela para desactivarla primero."
     }
   },
@@ -305,7 +305,7 @@
     "own_other": "{{count}} cambios hechos por indicación tuya",
     "empty": "Aún no hay cambios",
     "emptyPaths": "Aparecerán aquí la próxima vez que cambie un archivo de los lugares que añadiste.",
-    "settings": "Ajustes de grupos",
+    "settings": "Configuración de grupos",
     "pick": "Grupo",
     "add": "Crear un grupo",
     "newName": "Grupo nuevo",
@@ -319,7 +319,7 @@
     "addPath": "Añadir",
     "removePath": "Sacar {{path}} de este grupo",
     "pathNote": {
-      "git": "También se muestran los commits anteriores de los agentes",
+      "git": "También se muestran los commits anteriores a que lo añadieras",
       "files": "Los cambios se registran desde que lo añades",
       "missing": "Ahora no existe; se registrará cuando se cree",
       "large": "Tiene muchas carpetas, así que los cambios en algunas aparecen más tarde"

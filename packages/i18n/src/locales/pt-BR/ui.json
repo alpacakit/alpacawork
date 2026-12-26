@@ -59,16 +59,16 @@
     "earlierMore": "Carregar anteriores",
     "earlierReading": "Carregando…",
     "error": {
-      "attachment": "Não foi possível ler o anexo",
+      "attachment": "Não foi possível carregar o anexo",
       "attachmentSave": "Não foi possível salvar os anexos da resposta",
-      "config": "Não foi possível ler as configurações do agente",
+      "config": "Não foi possível carregar as configurações do agente",
       "conversationBusy": "A conversa está em uso",
       "exit": "O agente encerrou antes de terminar",
       "internal": "Ocorreu um problema durante o processamento",
       "interrupted": "Interrompido",
       "launch": "Não foi possível iniciar o agente",
       "output": "Não foi possível ler a resposta",
-      "server": "Não foi possível ler os dados de conexão do servidor",
+      "server": "Não foi possível carregar os dados de conexão do servidor",
       "timeout": "Parou ao atingir o limite de tempo",
       "tooLarge": "A resposta é grande demais",
       "unreadable": "A resposta está corrompida"
@@ -132,7 +132,7 @@
     "reattachFiles_other": "Anexe novamente {{count}} arquivos.",
     "reattachNamedFiles": "Anexe novamente {{names}}.",
     "refused": "Não enviada ({{reason}})",
-    "refusedKept": "Não enviada ({{reason}}). Continua no chat.",
+    "refusedKept": "Não enviada ({{reason}}). Continua na conversa.",
     "refusedRestored": "Não enviada ({{reason}}). Voltou para o campo de mensagem.",
     "removeContext": "Remover {{id}}",
     "removeTask": "Remover {{id}}",
@@ -142,7 +142,7 @@
     "replyUnavailable": "Mensagem respondida indisponível",
     "resend": "Enviar novamente",
     "reset": {
-      "about": "As mensagens continuam; a IA recomeça da nota",
+      "about": "A conversa continua; a IA recomeça da nota",
       "action": "Reiniciar",
       "busy": "É possível reiniciar após a resposta",
       "done": "O coordenador foi reiniciado",
@@ -189,7 +189,7 @@
       "examples": {
         "policy": {
           "label": "Adicionar uma regra permanente à política",
-          "words": "Adicione esta regra à política do projeto: \"Os relatórios começam pela conclusão, em 3 linhas.\""
+          "words": "Adicione esta regra à política do projeto: “Os relatórios começam pela conclusão, em 3 linhas.”"
         },
         "research": {
           "label": "Pedir uma pesquisa com comparação de opções",
@@ -348,7 +348,7 @@
     "shrink": "Diminuir o campo",
     "skillLimitReached": "Este agente aceita uma skill por mensagem. Remova a skill selecionada para escolher outra.",
     "skillReasons": {
-      "invocation": "Este agente não consegue invocar skills pelo nome no campo de entrada",
+      "invocation": "Este agente não consegue invocar skills pelo nome no campo de mensagem",
       "launch": "Este perfil de inicialização não oferece lista de skills",
       "limit": "A lista de skills passa do limite de leitura",
       "managed": "Não é possível verificar as configurações de skills da organização",
@@ -362,7 +362,7 @@
     "skillsUnavailable": "Não foi possível verificar as skills disponíveis",
     "skipAnswer": "Deixar esta pergunta sem resposta",
     "snippetCategories": "Categorias",
-    "snippetExample": "Quando terminar, peça a uma IA diferente da que fez para conferir e depois me avise.",
+    "snippetExample": "Quando terminar, peça a uma IA diferente da que fez o trabalho para revisá-lo e depois me avise.",
     "snippetExampleMark": "Exemplo",
     "snippetNew": "Novo",
     "snippets": "Inserir um trecho",
@@ -430,7 +430,7 @@
       "depth": "Limite de profundidade de solicitações atingido. Revise o resultado e envie uma nova instrução se precisar",
       "failed": "A execução do agente parou com um erro ou terminou sem relatório. Escolha entre continuar ou parar",
       "limit_one": "As execuções automáticas pararam no limite ({{count}} aguardando)",
-      "limit_many": "As trocas automáticas pararam no limite ({{count}} aguardando)",
+      "limit_many": "As execuções automáticas pararam no limite ({{count}} aguardando)",
       "limit_other": "As execuções automáticas pararam no limite ({{count}} aguardando)",
       "noProfile": "O agente da tarefa não tem perfil de inicialização.",
       "notResumable": "Não é possível continuar a conversa anterior do agente. Envie uma instrução para começar uma nova conversa",
@@ -547,7 +547,7 @@
       "historyUpdated": "Novidades no Histórico",
       "close": "Fechar {{name}}",
       "checklistTab": "Histórico da verificação",
-      "emptyCheck": "Item não encontrado",
+      "emptyCheck": "Item de verificação não encontrado",
       "reopen_many": "Reabrir {{name}} ({{count}} abas)",
       "add": "Adicionar aba",
       "shown": "Aberta",
@@ -568,7 +568,7 @@
       "pin": "Fixar painel",
       "unpin": "Desafixar"
     },
-    "emptyHint": "Selecione uma tarefa na lista para abri-la. Use o campo abaixo para enviar mensagens ao coordenador a qualquer momento.",
+    "emptyHint": "Selecione uma tarefa na lista para abri-la. Use o campo de mensagem abaixo para enviar mensagens ao coordenador a qualquer momento.",
     "chatHeightEdge": "Alterar a altura da conversa",
     "columnEdge": {
       "left": "Alterar a largura da lista",

@@ -66,7 +66,7 @@
     "liveVersion": "Versão ativa",
     "modelOrder": "Ordem de prioridade das IAs",
     "modelRow": "Linha das regras de modelos",
-    "modelState": "Duração",
+    "modelState": "Período de vigência",
     "modelExpiry": "Ativa até",
     "modelTrial": "Revisor do teste",
     "modelReturnVersion": "Versão de retorno",
@@ -171,10 +171,10 @@
     "systemReason": "O sistema atualizou esta configuração",
     "systemReasons": {
       "seed_model_recommendations": "As configurações de modelos recomendadas foram adicionadas",
-      "consecutive_failures": "Interrompida após falhas consecutivas de execução",
-      "program_contract_changed": "Interrompida porque o contrato da automação mudou",
+      "consecutive_failures": "Desativada após falhas consecutivas de execução",
+      "program_contract_changed": "Desativada porque o contrato da automação mudou",
       "program_disabled": "O programa de automação pediu para parar",
-      "ai_unavailable": "Interrompida porque a IA estava indisponível",
+      "ai_unavailable": "Desativada porque a IA estava indisponível",
       "builtin_install": "Uma automação integrada foi adicionada",
       "builtin_update": "Uma automação integrada foi atualizada para uma nova versão",
       "builtin_enable": "Uma automação integrada foi ativada",
@@ -275,8 +275,8 @@
     },
     "statusHint": {
       "changed-later": "Há uma alteração mais recente para este item, por isso ele permanece inalterado.",
-      "unsupported": "Este item foi removido ou não pode ser desfeito pelo aplicativo.",
-      "liveOnly": "Apenas a versão ativa mudou. Abra a automação para desativá-la ou trocar de versão.",
+      "unsupported": "Este item foi removido ou não pode ser desfeito pelo app.",
+      "liveOnly": "Não é possível reverter a troca da versão ativa por aqui. Abra a automação para desativá-la ou trocar de versão.",
       "removeLiveAutomation": "Esta automação está ativa e não pode ser excluída por aqui. Abra a automação para desativá-la primeiro."
     }
   },
@@ -319,7 +319,7 @@
     "addPath": "Adicionar",
     "removePath": "Tirar {{path}} deste grupo",
     "pathNote": {
-      "git": "Commits anteriores dos agentes também aparecem",
+      "git": "Os commits anteriores à adição também aparecem",
       "files": "As alterações são registradas a partir da adição",
       "missing": "Não existe agora; o registro começa quando for criado",
       "large": "Tem muitas pastas, então as alterações em algumas aparecem depois"

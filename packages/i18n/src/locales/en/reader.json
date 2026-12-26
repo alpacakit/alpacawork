@@ -180,7 +180,7 @@
     "renamedOnly": "Only renamed (was {{from}})",
     "tooLarge": "Too large to show: {{name}}",
     "unchanged": "No change (0 files)",
-    "unreadable": "Could not read the diff: {{name}}"
+    "unreadable": "Could not load the diff: {{name}}"
   },
   "entries": {
     "dependencies": "Dependencies",
@@ -392,7 +392,7 @@
     "refusedStop": "Could not stop <subject>\"<title>{{title}}</title>\"</subject>",
     "unknownDone": "Could not confirm whether marking <subject>\"<title>{{title}}</title>\"</subject> as done was saved",
     "unknownHold": "Could not confirm whether putting <subject>\"<title>{{title}}</title>\"</subject> on hold was saved",
-    "unknownRestore": "Could not confirm whether <subject>“<title>{{title}}</title>”</subject> was moved back to awaiting review",
+    "unknownRestore": "Could not confirm whether <subject>\"<title>{{title}}</title>\"</subject> was moved back to awaiting review",
     "unknownSend": "Could not confirm whether your instruction for <subject>\"<title>{{title}}</title>\"</subject> arrived",
     "unknownStop": "Could not confirm whether stopping <subject>\"<title>{{title}}</title>\"</subject> was saved"
   },
@@ -675,7 +675,7 @@
       "previous": "Previous",
       "previousReport": "Report at {{at}}",
       "status": "Status",
-      "usage": "Tools used"
+      "usage": "Features used"
     },
     "head": {
       "since": "Since the request: {{time}}",
@@ -805,7 +805,7 @@
       "cancelled": "Cancelled before it started",
       "failed": "An error occurred while it ran",
       "launch": "The agent could not start",
-      "replaced": "handed over to another owner",
+      "replaced": "the assigned agent was changed",
       "stopped": {
         "child": "The subtask's owner stopped it",
         "coordinator": "The coordinator stopped it",
@@ -828,7 +828,7 @@
       "to": "Request sent to {{task}}"
     },
     "stats": {
-      "checksUnrecorded": "No time recorded:",
+      "checksUnrecorded": "No time recorded: ",
       "cacheRead": "Cache read",
       "cacheWrite": "Cache write",
       "ended": "Work time and Run counts include active Runs. Tokens, skills, and MCP count finished Runs only.",
@@ -892,7 +892,7 @@
       "refine": "Wording refinement"
     },
     "triggerOf": "Why {{fields}} changed:",
-    "unread": "Could not read the full text",
+    "unread": "Could not load the full text",
     "untilLast": "Request to last work: {{time}}",
     "untilResult": "Request to result: {{time}}",
     "verdict": {

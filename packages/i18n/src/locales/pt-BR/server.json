@@ -54,7 +54,7 @@
     "automationFailed": "{{automation}} falhou",
     "automationFailureAction": "Abra a automação para ver o motivo.",
     "automationOff": "{{automation}} foi desativada",
-    "groupTitle": "{{updateCount}} atualizações",
+    "groupTitle": "{{updateCount}} notificações",
     "reason": {
       "blocked": {
         "body": "Não foi possível acionar o agente. Verifique o motivo",
@@ -156,7 +156,7 @@
       "overwrite": "Sobrescrever",
       "releases": "Versões",
       "resume": "Retomar",
-      "service": "Serviço",
+      "service": "Início automático",
       "skill": "Skills",
       "warning": "Aviso"
     },

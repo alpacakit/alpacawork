@@ -58,16 +58,16 @@
     "earlierMore": "Load earlier",
     "earlierReading": "Loading…",
     "error": {
-      "attachment": "Could not read the attachment",
+      "attachment": "Could not load the attachment",
       "attachmentSave": "Could not save the reply attachments",
-      "config": "Could not read the agent settings",
+      "config": "Could not load the agent settings",
       "conversationBusy": "The conversation is in use",
       "exit": "The agent exited before finishing",
       "internal": "An internal error occurred while processing",
       "interrupted": "Interrupted",
       "launch": "Could not start the agent",
       "output": "Could not read the reply",
-      "server": "Could not read the server connection details",
+      "server": "Could not load the server connection details",
       "timeout": "Stopped after the time limit",
       "tooLarge": "The reply is too large",
       "unreadable": "The reply is corrupted"
@@ -233,7 +233,7 @@
       "title": "Conclusion"
     },
     "decide": {
-      "hint": "Write only when something needs deciding. One question at a time: what to decide, the choices (name and description) and a note. Numbers follow the order. The first word of a choice’s name (up to its first space) becomes its answer button and answer word; do not repeat it within a question, and do not start a name with `stop` or `other`, which the app keeps. The answer arrives as `<number>-<first word of the name>` with any words added; `<number>-other` says none of the choices, with what to do instead. Clear it with null once answered.",
+      "hint": "Write only when something needs deciding. One question at a time: what to decide, the choices (name and description) and a note. Numbers follow the order. The first word of a choice's name (up to its first space) becomes its answer button and answer word; do not repeat it within a question, and do not start a name with `stop` or `other`, which the app keeps. The answer arrives as `<number>-<first word of the name>` with any words added; `<number>-other` says none of the choices, with what to do instead. Clear it with null once answered.",
       "title": "Questions"
     },
     "decide_choice": {
@@ -255,7 +255,7 @@
       "title": "Question kind"
     },
     "decide_note": {
-      "hint": "Where a running sample is and when it stops. Do not repeat the choices’ descriptions or review notes.",
+      "hint": "Where a running sample is and when it stops. Do not repeat the choices' descriptions or review notes.",
       "title": "Note"
     },
     "decide_question": {
@@ -287,7 +287,7 @@
       "title": "Policy"
     },
     "project_summary": {
-      "hint": "One sentence on what this project is for: the kind of work that belongs in it. It is listed beside the project’s name, where it is read to choose the project a new request goes under, and it goes above the project policy into the instructions of every piece of work in this project. How the work is done goes in the project policy.",
+      "hint": "One sentence on what this project is for: the kind of work that belongs in it. It is listed beside the project's name, where it is read to choose the project a new request goes under, and it goes above the project policy into the instructions of every piece of work in this project. How the work is done goes in the project policy.",
       "title": "Project summary"
     },
     "remaining": {
@@ -303,7 +303,7 @@
       "textList_other": "About {{chars}} characters each, up to {{count}} items."
     },
     "user_instructions": {
-      "hint": "On the top task, the user’s statements and decisions that still apply, as `<date hh:mm> “original words”` (the user’s local time, 24-hour clock, e.g. `2026-11-11 09:06 “…”`). Fold the same point into its latest one and add how it got there, like “(3 options → B → option 1)”. Quote only the key part of a long statement. Leave out replaced statements, interim options, commands and attachment descriptions (the original stays in History). Goes into the launch prompts of every task below.",
+      "hint": "On the top task, the user's statements and decisions that still apply, as `<date hh:mm> “original words”` (the user's local time, 24-hour clock, e.g. `2026-11-11 09:06 “…”`). Fold the same point into its latest one and add how it got there, like “(3 options → B → option 1)”. Quote only the key part of a long statement. Leave out replaced statements, interim options, commands and attachment descriptions (the original stays in History). Goes into the launch prompts of every task below.",
       "title": "User instructions"
     }
   },

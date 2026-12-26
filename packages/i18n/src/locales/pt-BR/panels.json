@@ -247,9 +247,9 @@
     "fix": "Corrija {{path}} no PC do servidor e reinicie o servidor.",
     "label": "Arquivo de ambiente",
     "line": "Linha {{line}}: {{reason}}",
-    "notRead": "O arquivo de ambiente não foi lido",
+    "notRead": "O arquivo de ambiente não foi carregado",
     "partly": "Algumas linhas do arquivo de ambiente não foram aplicadas",
-    "refused": "Não lido",
+    "refused": "Não carregado",
     "skipped": {
       "duplicate": "o mesmo nome está em uma linha anterior, e é a linha anterior que vale",
       "malformed": "não está no formato NOME=valor",
@@ -488,15 +488,15 @@
         "placeholder": "Peça mudanças nas configurações · {{project}}",
         "policy": {
           "label": "Rascunho de política",
-          "words": "Revise o objetivo e a política atual de \"{{project}}\" ({{id}}), pergunte o que faltar e monte um rascunho sobre como conduzir o trabalho e quais ações exigem confirmação."
+          "words": "Revise o objetivo e a política atual de “{{project}}” ({{id}}), pergunte o que faltar e monte um rascunho sobre como conduzir o trabalho e quais ações exigem confirmação."
         },
         "field": {
           "label": "Adicionar campo",
-          "words": "Quero adicionar um campo às tarefas de \"{{project}}\" ({{id}}) apenas para quando houver prazo. Verifique os campos atuais e sugira nome, orientação e posição."
+          "words": "Quero adicionar um campo às tarefas de “{{project}}” ({{id}}) apenas para quando houver prazo. Verifique os campos atuais e sugira nome, orientação e posição."
         },
         "summary": {
           "label": "Rever nome e resumo",
-          "words": "Veja as tarefas recentes de \"{{project}}\" ({{id}}) e sugira um nome e um resumo em uma frase para que alguém novo entenda logo o que pertence aqui."
+          "words": "Veja as tarefas recentes de “{{project}}” ({{id}}) e sugira um nome e um resumo em uma frase para que alguém novo entenda logo o que pertence aqui."
         }
       },
       "create": {
@@ -507,7 +507,7 @@
         },
         "child": {
           "label": "Criar subprojeto",
-          "words": "Crie \"Pesquisa com usuários\" dentro de \"Desenvolvimento de produto\", herdando a pasta de trabalho, e adicione as tarefas iniciais \"Escolher participantes\" e \"Montar roteiro\". Confirme antes se houver mais de um pai com esse nome."
+          "words": "Crie “Pesquisa com usuários” dentro de “Desenvolvimento de produto”, herdando a pasta de trabalho, e adicione as tarefas iniciais “Escolher participantes” e “Montar roteiro”. Confirme antes se houver mais de um pai com esse nome."
         }
       }
     },
@@ -517,7 +517,7 @@
       "openFailed": "Não foi possível abrir as configurações de conexão. Tente novamente."
     },
     "apps": {
-      "askBody": "Cole esta instrução no Claude Code ou no Codex aberto em um terminal no PC, não no campo de texto desta tela. A IA cria uma URL que só abre nos dispositivos conectados ao seu Tailscale.",
+      "askBody": "Cole esta instrução no Claude Code ou no Codex aberto em um terminal no PC, não no campo de mensagem desta tela. A IA cria uma URL que só abre nos dispositivos conectados ao seu Tailscale.",
       "askPrompt": "Configure o alpacawork para que eu possa usá-lo no meu celular. Siga o guia de configuração da skill alpacawork (references/setup.md: “Connect” e a parte referente ao sistema operacional deste PC): crie o ponto de entrada HTTPS neste PC e informe o nome dele ao alpacawork com o setup. O app de VPN (Tailscale) está instalado e com login feito neste PC e no meu celular. Avise-me quando houver algo que só eu possa fazer, como um comando que precise de sudo. Não o exponha à internet.",
       "askReady": "Pronta",
       "askTitle": "Crie uma URL para o celular",
@@ -606,7 +606,7 @@
       "pushQuestion": "Quando uma tarefa faz uma pergunta a você",
       "pushReview": "Quando uma tarefa aguarda revisão",
       "pushScope": "As opções e os horários das notificações são salvos automaticamente e se aplicam a todos os dispositivos registrados.",
-      "pushStopped": "Quando uma tarefa é interrompida",
+      "pushStopped": "Quando uma tarefa for parada",
       "pushTiming": "Não perturbe",
       "quiet": "Horário de silêncio diário",
       "quietFrom": "Hora de início",
@@ -668,7 +668,7 @@
       "limit": {
         "attachment_mib": "Tamanho máx. por anexo (MiB)",
         "children_per_run": "Máx. de solicitações por execução",
-        "context_compaction_floor_percent": "Máx. da janela de contexto para o mínimo de compactação (%)",
+        "context_compaction_floor_percent": "Porcentagem máxima da janela de contexto para o mínimo de compactação (%)",
         "context_compaction_floor_tokens": "Mínimo de compactação de conversas (tokens)",
         "context_compaction_percent": "Limite de compactação de conversas (%)",
         "context_compaction_tokens": "Limite de compactação de conversas (tokens)",
@@ -908,7 +908,7 @@
     },
     "fieldsNote": "Descrição de cada campo:",
     "hintAsk": "Você ainda não fez sua escolha. Até lá, nenhum dado é enviado.",
-    "hintOn": "Envia dados de uso, como a versão, o sistema operacional e a quantidade aproximada de tarefas. Suas conversas, o conteúdo das tarefas e seus arquivos nunca são enviados.",
+    "hintOn": "Envia dados de uso, como a versão, o sistema operacional e a quantidade aproximada de tarefas. Suas conversas, os títulos e o conteúdo das tarefas e seus arquivos nunca são enviados.",
     "hintReask": "Pausado porque a forma de envio dos dados de uso mudou. Ative esta opção para enviá-los da nova forma.",
     "historyNote": "Tudo o que este PC vai enviar e já enviou. Uma cópia é sempre salva aqui primeiro, e só essa cópia é enviada.",
     "historyTitle": "Dados enviados",
@@ -1061,7 +1061,7 @@
     "global": "Global",
     "default": "Padrão",
     "defaultHint": "Usado quando um trabalho não tem uma ordem própria ou nenhum de seus candidatos está disponível.",
-    "coordinatorHint": "Recebe solicitações pelo campo de entrada, responde a consultas e distribui o trabalho.",
+    "coordinatorHint": "Recebe solicitações pelo campo de mensagem, responde a consultas e distribui o trabalho.",
     "works": "Regras de modelos",
     "name": "Nome da linha",
     "editOrder": "Editar “{{name}}”",

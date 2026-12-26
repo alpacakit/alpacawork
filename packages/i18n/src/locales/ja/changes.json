@@ -106,7 +106,7 @@
     "summary_other": "細かい変更 {{count}}件"
   },
   "filters": {
-    "searchPlaceholder": "題・番号・タスク名",
+    "searchPlaceholder": "タイトル・番号・タスク名",
     "searchLabel": "変更履歴を検索",
     "kindLabel": "表示する変更を選ぶ",
     "kindAll": "すべての変更",
@@ -142,7 +142,7 @@
     "title": "まだ変更履歴はありません",
     "body": "チェック、自動化、方針、モデル表、スキル、追加したファイル、Git の変更がここに時系列で記録されます。",
     "filteredTitle": "条件に合う変更が見つかりません",
-    "filteredBody": "題・番号・タスク名・枝の名前で探しました。",
+    "filteredBody": "タイトル・番号・タスク名・ブランチ名で探しました。",
     "task": "このタスクと配下の変更は、まだ記録されていません"
   },
   "detail": {
@@ -221,7 +221,7 @@
     "itemsHeading": "戻す対象のアプリ設定",
     "current": "現在",
     "afterRestore": "戻した後",
-    "pointSelectHint": "戻す設定にチェックを入れてください。利用者自身の変更や細かい変更は既定では外しています。",
+    "pointSelectHint": "戻す設定にチェックを入れてください。あなた自身の変更や細かい変更は既定では外しています。",
     "noneSelectedSummary": "戻す設定を選択してください",
     "automationSavedOnlyNote": "保存版だけを戻します。稼働版（{{version}}）は変わりません。",
     "effect": {

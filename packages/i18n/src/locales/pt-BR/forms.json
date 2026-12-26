@@ -38,7 +38,7 @@
     "path": "Caminho atual",
     "placeholder": "Nome da pasta",
     "problem": {
-      "dots": "O nome não pode ser \".\" nem \"..\".",
+      "dots": "O nome não pode ser “.” nem “..”.",
       "long": "O nome é longo demais (máximo de 255 bytes).",
       "slash": "O nome não pode conter /.",
       "taken": "Já existe uma pasta com este nome."

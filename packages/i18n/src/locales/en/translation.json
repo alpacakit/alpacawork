@@ -55,7 +55,7 @@
     },
     "code": {
       "attachment_request_replaced": "The attachment's destination was updated.",
-      "automatic_limit": "Automatic runs have reached their limit. An instruction from a person or the $t(ui:role.coordinator) resumes them.",
+      "automatic_limit": "Automatic runs have reached their limit. An instruction from the user or the $t(ui:role.coordinator) resumes them.",
       "conflict": "Another change conflicts with this one.",
       "finished_branch": "A finished task cannot have unfinished tasks below it.",
       "forbidden": "You do not have permission for this operation.",
@@ -440,7 +440,7 @@
       "review_id_belongs_another_task_use_new_operation_id": "The review ID is used for another task. Use a new operation ID",
       "review_id_belongs_request_use_new_operation_id": "The review ID is used for a request. Use a new operation ID",
       "review_requires_adopted_decision": "Use task request --decision fix to send the result back, or task report --state stopped to stop.",
-      "review_requires_expected_task_hash": "For review approval, pass --expected-task-hash from the submission you saw.",
+      "review_requires_expected_task_hash": "To accept the review, pass --expected-task-hash with the version of the task you saw.",
       "review_requires_task_decide": "Accept this submission with task decide --decision adopted.",
       "review_run_not_current_completed_head": "The run under review is not the latest completed run",
       "review_send_back_goes_current_responsible_with_held_decision_and_reviewed_run": "A send-back must go to the current owner with the decision on hold and the reviewed run",
@@ -526,7 +526,7 @@
       "task_required_only_run_defaults_own_task": "--task is required. Only a run can default to its own task",
       "task_resume_scope_stale_or_incomplete": "The restart target no longer matches the stopped branch. Reread it and send the request again.",
       "task_resume_scope_unknown": "Could not confirm the stopped branch. Reread it before restarting.",
-      "task_revision_must_advance_once": "The task revision must advance one step at a time",
+      "task_revision_must_advance_once": "The task version must advance one step at a time",
       "task_snapshot_review_has_no_run_target": "Reviewing a task's results does not take a run",
       "task_still_has_unfinished_runs": "The task still has unfinished runs",
       "task_values_migration_blocked": "Projects {{projects}} have their own extract settings and cannot be migrated. Remove them with task update --extracts null on the previous release, then migrate",
@@ -615,7 +615,7 @@
       "change_group_does_not_exist": "This group no longer exists.",
       "change_group_place_not_watched": "This place cannot be watched. Add a specific folder or file instead.",
       "change_history_entry_does_not_exist": "This change is not in the history.",
-      "restore_plan_changed": "The settings changed while you were choosing what to restore. Check what will be restored again.",
+      "restore_plan_changed": "The settings changed while you were choosing what to restore. Check again what will be restored.",
       "check_does_not_exist": "This check was not found.",
       "check_folder_does_not_exist": "The folder for this check was not found.",
       "check_restore_refused": "This check cannot be restored because something it depends on changed.",
@@ -641,10 +641,10 @@
       "checklist_item_does_not_exist": "This checklist item was not found.",
       "setup_unavailable": "Setup cannot be used in this workspace.",
       "write_permission_required": "You can view this but not change it.",
-      "task_files_unreadable": "This task's files could not be read. Try again shortly.",
+      "task_files_unreadable": "Could not load this task's files. Try again shortly.",
       "task_records_publishing": "The latest records are still being prepared. Try again shortly.",
       "managed_installation_has_no_release": "The installed version of alpacawork could not be found, so it cannot be updated from here.",
-      "update_state_unreadable": "The update status could not be read."
+      "update_state_unreadable": "Could not load the update status."
     },
     "retry": {
       "check": "Check whether the change was saved.",

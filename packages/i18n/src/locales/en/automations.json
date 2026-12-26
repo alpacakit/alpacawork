@@ -33,7 +33,7 @@
     "permissionRequired": "This edit adds permissions or destinations, so it needs review.",
     "projectLabel": "New version review for automations",
     "rowLabel": "New version review",
-    "globalDialogTitle": "Change automation review setting?",
+    "globalDialogTitle": "Change how new versions of automations are reviewed?",
     "dialogTitle": "Change new version review for {{id}} \"{{name}}\"?",
     "dialogConfirm": "Change",
     "projectHint": "When AI edits an automation or an alpacawork update brings a new version, the previous version keeps running until you review the new one. Even with \"No review\", versions that add permissions or destinations still need review."
@@ -267,7 +267,7 @@
     "other": "{{name}}",
     "otherFailed": "{{name}} failed",
     "read": "Read {{host}}",
-    "readFailed": "Could not read from {{host}}",
+    "readFailed": "Could not load from {{host}}",
     "request": "Sent a request to {{task}}",
     "requestAi": "Sent a request to {{task}} ({{ai}})",
     "requestFailed": "Could not send a request to {{task}}",

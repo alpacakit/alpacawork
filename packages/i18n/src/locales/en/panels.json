@@ -135,7 +135,7 @@
     "name": "Name",
     "notFound": "Executable not found:",
     "notFoundShort": "Not found",
-    "noVersion": "Version could not be read",
+    "noVersion": "Could not load the version",
     "openErrors": "Expand to see the errors",
     "otherPlace": "Other location",
     "paramValues": "Available values for {{key}}",
@@ -181,7 +181,7 @@
       "insideDeleted": "Inside a deleted project.",
       "restore": "Restore",
       "restoring": "Restoring…",
-      "loadError": "Could not read the archived projects."
+      "loadError": "Could not load the archived projects."
     },
     "notice": {
       "archived": "Archived",
@@ -260,7 +260,7 @@
       "permissions": "Other users can read or write it. Run chmod 600 on it so that only you can.",
       "unreadable": "It could not be read. It must be UTF-8 text that the server's user can read."
     },
-    "loadError": "Could not read the environment file status."
+    "loadError": "Could not load the environment file status."
   },
   "fields": {
     "add": "Add a field",
@@ -310,7 +310,7 @@
     "remove": "Remove",
     "removeHint": "Remove (what was written stays and returns if you add the field again)",
     "system": "Every project needs this field, so it cannot be removed",
-    "loadError": "Could not read the fields."
+    "loadError": "Could not load the fields."
   },
   "host": {
     "automationPreview": "Automation preview",
@@ -331,7 +331,7 @@
     "heavy": "Load breakdown",
     "lineCpu": "CPU · 90% line",
     "lineMemory": "Memory free · 10% line",
-    "loadError": "Could not read this PC's status.",
+    "loadError": "Could not load this PC's status.",
     "memory": "Memory free",
     "memoryColumn": "Memory",
     "moreRuns_one": "{{count}} more run",
@@ -394,7 +394,7 @@
     "summaryEmpty": "Left empty, the coordinator writes it with the next request",
     "summaryHint": "One sentence on what this project is for. The coordinator reads it to choose where a request goes, and agents read it when they work here.",
     "title": "New project",
-    "inheritedError": "Could not read \"{{title}}\".",
+    "inheritedError": "Could not load \"{{title}}\".",
     "tabs": {
       "basic": "Basics",
       "models": "Models",
@@ -425,7 +425,7 @@
     "unsubscribe": "Stop receiving on this device",
     "unsubscribeFailed": "Could not stop notifications on this device",
     "unsupported": "Not available here. Open the screen over HTTPS (on an iPhone, add it to the Home Screen first).",
-    "devicesError": "Could not read the registered devices."
+    "devicesError": "Could not load the registered devices."
   },
   "settings": {
     "ask": {
@@ -621,7 +621,7 @@
       "global": "Global policy",
       "globalExample": "For example:\nReports: lead with the conclusion, in plain words\nNever: send anything outside without approval",
       "globalNote": "Given as written to every agent in every project. Where it conflicts with a project policy, the project policy wins.",
-      "loadError": "Could not read the policies.",
+      "loadError": "Could not load the policies.",
       "projectsNote": "Given as written to every agent in the project and the projects inside it.",
       "savedEmpty": "Nothing is written",
       "savedNow": "The policy as saved now",
@@ -726,7 +726,7 @@
       },
       "waiting": "Waiting",
       "withApp": "Updated with alpacawork",
-      "loadError": "Could not read the recommended skills.",
+      "loadError": "Could not load the recommended skills.",
       "groups": {
         "update": "Updates available",
         "install": "Not installed",
@@ -769,7 +769,7 @@
       "uncategorized": "No category",
       "undo": "Undo",
       "addShort": "Add",
-      "loadError": "Could not read the snippets."
+      "loadError": "Could not load the snippets."
     },
     "status": {
       "dirty": "Unsaved changes",
@@ -896,7 +896,7 @@
     },
     "fieldsNote": "Field descriptions:",
     "hintAsk": "Not selected yet. Nothing is sent until you choose.",
-    "hintOn": "Sends usage data such as the version, OS, and approximate task counts. Your conversations, task contents, and files are never sent.",
+    "hintOn": "Sends usage data such as the version, OS, and approximate task counts. Your conversations, task titles and contents, and files are never sent.",
     "hintReask": "Paused because the way usage data is sent changed. Turn this on to send it the new way.",
     "historyNote": "Everything this PC will send and has sent. A copy is always saved here first, and only that copy is sent.",
     "historyTitle": "Sent data",
@@ -914,7 +914,7 @@
       "noResponse": "No response (it may have arrived)",
       "notAccepted": "Not accepted"
     },
-    "readFailed": "Could not read the usage data setting.",
+    "readFailed": "Could not load the usage data setting.",
     "reaskAdded": "These fields have been added to the usage data. If you agree, sending continues with them included. If you do not, sending stops. Nothing is sent until you answer.",
     "reaskChanged": "The data sent or the sending method has changed. If you agree, sending continues under the new terms. If you do not agree, sending stops. Nothing is sent until you answer.",
     "reaskNote": "You can view sent data anytime with \"View sent data\" in Settings → General. More details:",
@@ -952,8 +952,8 @@
     },
     "automaticFailed": "Could not change automatic updates. Try again.",
     "card": {
-      "afterRunsBody_one": "This version installs only after the running agent stops. Send the coordinator the pause instruction: it tells the agent to stop at a safe point, or stops it if the agent cannot receive instructions while running.",
-      "afterRunsBody_other": "This version installs only after the {{count}} running agents stop. Send the coordinator the pause instruction: it tells the running agents to stop at a safe point, and stops any that cannot receive instructions while running.",
+      "afterRunsBody_one": "This version installs only after the running agent stops. Send the coordinator the stop instruction: it tells the agent to stop at a safe point, or stops it if the agent cannot receive instructions while running.",
+      "afterRunsBody_other": "This version installs only after the {{count}} running agents stop. Send the coordinator the stop instruction: it tells the running agents to stop at a safe point, and stops any that cannot receive instructions while running.",
       "applying": "Switching to the new version…",
       "applyingBody": "The screen is temporarily unavailable and resumes once complete.",
       "attention": "The switch stopped before completion",
@@ -973,13 +973,13 @@
       },
       "latest": "Up to date",
       "overdue": "Update pending for more than 24 hours",
-      "overdueRuns_one": "One agent is still running. Copy the pause instruction and send it to the coordinator to update once it stops.",
-      "overdueRuns_other": "{{count}} agents are still running. Copy the pause instruction and send it to the coordinator to update once they stop.",
+      "overdueRuns_one": "One agent is still running. Copy the stop instruction and send it to the coordinator to update once it stops.",
+      "overdueRuns_other": "{{count}} agents are still running. Copy the stop instruction and send it to the coordinator to update once they stop.",
       "preparing": "Preparing the new version…",
       "recovering": "Undoing the switch…",
       "runsActive": "Cannot switch while agents are working",
-      "runsActiveBody_one": "It can switch when the work ends (an agent is working). Send the coordinator the pause instruction, then retry once it stops. You can keep using this version.",
-      "runsActiveBody_other": "It can switch when the work ends ({{count}} agents are working). Send the coordinator the pause instruction, then retry once they stop. You can keep using this version.",
+      "runsActiveBody_one": "It can switch when the work ends (an agent is working). Send the coordinator the stop instruction, then retry once it stops. You can keep using this version.",
+      "runsActiveBody_other": "It can switch when the work ends ({{count}} agents are working). Send the coordinator the stop instruction, then retry once they stop. You can keep using this version.",
       "withdrawn": "{{version}} was withdrawn, so this version stays."
     },
     "changed": "The update status changed. Check what it shows now.",
@@ -1000,7 +1000,7 @@
     },
     "continue": "Continue",
     "continueFailed": "Could not continue. Try again later.",
-    "copyPause": "Copy the pause instruction",
+    "copyPause": "Copy the stop instruction",
     "failed": "Could not start the update. Try again later.",
     "held": {
       "unread": "Waiting for the update to switch.",
@@ -1016,12 +1016,12 @@
     },
     "pauseInstruction": "Updating alpacawork to {{version}}. Put the tasks with running agents on hold and tell those agents to stop at a safe point. Stop any agents that cannot receive instructions while running.",
     "reload": "Reload",
-    "resumeHint": "If you paused agents for the update, ask the coordinator to resume them.",
+    "resumeHint": "If you stopped agents for the update, ask the coordinator to resume them.",
     "retry": "Retry",
     "start": "Update",
     "startNow": "Update now",
     "unavailable": "The update cannot start right now. Try again later.",
-    "loadError": "Could not read the update status."
+    "loadError": "Could not load the update status."
   },
   "workspaceStop": {
     "failed": "Could not show the screen.",
@@ -1122,7 +1122,7 @@
     "childCount_one": "{{count}} row inside",
     "childCount_other": "{{count}} rows inside",
     "childRows": "Rows inside",
-    "loadError": "Could not read the model settings.",
+    "loadError": "Could not load the model settings.",
     "deleted": "Deleted rows",
     "noDeleted": "No deleted rows.",
     "deletedLoadError": "Could not load deleted rows.",

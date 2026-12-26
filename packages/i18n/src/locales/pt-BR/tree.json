@@ -17,7 +17,7 @@
     "confirmExitTitle": "Encerrar o tutorial?",
     "continue": "Continuar",
     "end": "Encerrar",
-    "example": "Esta é uma demonstração para experimentar o fluxo do alpacawork.\nCrie um HTML que mostre \"Hello\" em duas fontes e me pergunte qual é melhor.",
+    "example": "Esta é uma demonstração para experimentar o fluxo do alpacawork.\nCrie um HTML que mostre “Hello” em duas fontes e me pergunte qual é melhor.",
     "moreExample": "Faça mais uma versão para eu poder comparar.",
     "next": "Avançar",
     "openNotifications": "Configurar notificações",
@@ -161,12 +161,12 @@
       "output": "Saída",
       "scope": "Apenas execuções concluídas.",
       "total": "Total",
-      "unknown_one": "Mais {{count}} execução sem contagem.",
-      "unknown_many": "Mais {{count}} execuções sem contagem.",
-      "unknown_other": "Mais {{count}} execuções sem contagem.",
-      "unknownOnly_one": "{{count}} execução sem contagem.",
-      "unknownOnly_many": "{{count}} execuções sem contagem.",
-      "unknownOnly_other": "{{count}} execuções sem contagem."
+      "unknown_one": "Mais {{count}} execução sem contagem de tokens.",
+      "unknown_many": "Mais {{count}} execuções sem contagem de tokens.",
+      "unknown_other": "Mais {{count}} execuções sem contagem de tokens.",
+      "unknownOnly_one": "{{count}} execução sem contagem de tokens.",
+      "unknownOnly_many": "{{count}} execuções sem contagem de tokens.",
+      "unknownOnly_other": "{{count}} execuções sem contagem de tokens."
     },
     "turn": {
       "children": "Limite de solicitações",

@@ -76,7 +76,7 @@
     "unclear_request": "委托不明确"
   },
   "change": {
-    "failed": "无法读取 Harness 变更",
+    "failed": "无法加载 Harness 变更",
     "title": "Harness 变更"
   },
   "chart": {
@@ -330,7 +330,7 @@
       "withdrawn": "已撤回",
       "withoutChoiceOrCorrection": "无提问、无修改",
       "withoutCorrection": "无修改",
-      "withoutQuestionsOneSubmission": "没有任何提问，一次验收",
+      "withoutQuestionsOneSubmission": "没有提问或批准确认，一次验收",
       "withoutVersions": "无版本记录",
       "zero": "0 次",
       "rollingWait": "单任务等待你的时间（7 日平均）",
@@ -396,7 +396,7 @@
       "cancelled": "已取消",
       "failed": "失败",
       "joined": "已合并",
-      "needs_review": "待确认",
+      "needs_review": "待验收",
       "queued": "排队等待",
       "running": "运行中",
       "succeeded": "已完成"
@@ -492,7 +492,7 @@
     "fan-out": "本可一次完成却逐个执行",
     "idle": "空闲",
     "large-output": "较大的工具输出",
-    "limit-hit": "达到时间上限被中止",
+    "limit-hit": "因达到时间上限而停止",
     "long-step": "耗时的步骤",
     "long-wait": "长时间等待回答",
     "queue-wait": "排队等待",
@@ -529,7 +529,7 @@
     "ai": "AI 工作时间",
     "answer": "等待回答",
     "other": "AI 未工作",
-    "review": "等待确认",
+    "review": "待验收",
     "total": "耗时合计",
     "you": "等待你处理（含离开时间）"
   },
@@ -571,7 +571,7 @@
     "input": "输入",
     "launchEffort": "effort",
     "launches": "启动",
-    "newConversations": "其中新会话",
+    "newConversations": "其中新对话",
     "none": "无记录",
     "output": "输出",
     "runMs": "运行时间",
@@ -590,7 +590,7 @@
   },
   "waiting": {
     "answer": "待回答",
-    "review": "待确认"
+    "review": "待验收"
   },
   "waitingForUser": {
     "title": "待处理任务"
@@ -672,11 +672,11 @@
     "verdicts": "判定",
     "recheckedNg": "复查为 NG",
     "verdictCost": "单次判定金额",
-    "recheckNote": "OK {{ok}} 件・复查 {{rechecked}} 件（其他模型 {{another}} 件）",
+    "recheckNote": "OK {{ok}} 件 · 复查 {{rechecked}} 件（其他模型 {{another}} 件）",
     "noRecheckedNg": "没有复查后变为 NG 的项目。",
     "costlyTasks": "金额较大的任务",
     "of_other": "{{count}} 件",
-    "afterRules_other": "模型表变更（{{at}}）后 {{count}} 件・{{share}}・{{cost}}",
+    "afterRules_other": "模型表变更（{{at}}）后 {{count}} 件 · {{share}} · {{cost}}",
     "few_other": "少于 10 件的模型 {{count}} 个",
     "filter": {
       "size": "工作规模",
@@ -714,7 +714,7 @@
     "cheaper": "较便宜",
     "dearer": "较贵",
     "unclear": "无明确差异",
-    "baseNote_other": "比较 {{count}} 件・基准：{{model}}",
+    "baseNote_other": "比较 {{count}} 件 · 基准：{{model}}",
     "checkOnly": "选择检查时，不显示模型表的结果和按模型的明细。",
     "openRow": "打开表格中的对应行",
     "members": "成员",
@@ -782,7 +782,7 @@
   },
   "changes": {
     "kind": {
-      "policy": "方针",
+      "policy": "准则",
       "check": "检查",
       "automation": "自动化",
       "skill": "技能",

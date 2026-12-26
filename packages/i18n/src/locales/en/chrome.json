@@ -42,7 +42,7 @@
     "barLabel": "AI plan limits: {{agent}}, {{window}}: {{percent}} used",
     "barReset": "AI plan limits: {{agent}}'s limit has reset; new usage has not been read yet",
     "barStopped": "AI plan limits: {{agent}}: {{state}}",
-    "barUnknown": "AI plan limits: {{agent}}'s limits could not be read",
+    "barUnknown": "AI plan limits: could not load {{agent}}'s limits",
     "barUnlimited": "AI plan limits: no limits apply to {{agent}} now",
     "columns": {
       "reset": "Resets",
@@ -75,7 +75,7 @@
     "stoppedUntilShort": "Until {{when}}",
     "stoppedUntilTimeShort": "Until {{when}}",
     "title": "AI plan limits",
-    "unavailable": "Could not be read. Check its sign-in",
+    "unavailable": "Could not load. Check its sign-in",
     "unsupported": "Does not provide its limits",
     "window": {
       "allModels": "{{period}} (all models)",

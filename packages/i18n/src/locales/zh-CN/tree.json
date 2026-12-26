@@ -144,8 +144,8 @@
       "output": "输出",
       "scope": "仅计已结束的运行。",
       "total": "合计",
-      "unknown_other": "另有 {{count}} 次运行没有计数。",
-      "unknownOnly_other": "有 {{count}} 次运行没有计数。"
+      "unknown_other": "另有 {{count}} 次运行没有令牌计数。",
+      "unknownOnly_other": "有 {{count}} 次运行没有令牌计数。"
     },
     "turn": {
       "children": "委托数上限",

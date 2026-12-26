@@ -35,7 +35,7 @@
     "permissionRequired": "Esta edição adiciona permissões ou destinos, por isso precisa de revisão.",
     "projectLabel": "Revisão da nova versão para automações",
     "rowLabel": "Revisão da nova versão",
-    "globalDialogTitle": "Alterar a revisão de automações?",
+    "globalDialogTitle": "Alterar a revisão de novas versões de automações?",
     "dialogTitle": "Alterar a revisão da nova versão de {{id}} “{{name}}”?",
     "dialogConfirm": "Alterar",
     "projectHint": "Quando a IA edita uma automação ou uma atualização do alpacawork traz uma nova versão, a anterior continua em execução até você revisar a nova. Mesmo com “Sem revisão”, versões que adicionam permissões ou destinos ainda exigem revisão."
@@ -127,7 +127,7 @@
     "header": "Cabeçalho de autorização",
     "headerExample": "X-API-Key: abc123",
     "missing": "Não configurado",
-    "note": "O URL e o cabeçalho de autorização ficam ocultos depois de salvar.",
+    "note": "A URL e o cabeçalho de autorização ficam ocultos depois de salvar.",
     "reenter": "Alterar",
     "save": "Salvar",
     "url": "URL de destino",
@@ -155,7 +155,7 @@
   },
   "empty": {
     "title": "Ainda não há automações",
-    "lead": "Descreva o que deseja automatizar no campo de entrada. As automações podem rodar por agenda, eventos de tarefas ou chamadas externas.",
+    "lead": "Descreva o que deseja automatizar no campo de mensagem. As automações podem rodar por agenda, eventos de tarefas ou chamadas externas.",
     "examplesTitle": "Exemplos",
     "examples": {
       "schedule": "Crie uma automação para resumir as tarefas em andamento toda segunda às 9h",
@@ -185,7 +185,7 @@
     "rest": "Rascunhos e desativadas"
   },
   "hook": {
-    "cli": "Você também pode acioná-la pela CLI nesta máquina ({{command}}).",
+    "cli": "Você também pode acioná-la pela CLI neste computador ({{command}}).",
     "copy": "Copiar URL de recebimento",
     "example": "Exemplo de chamada (a URL é lida de um segredo)",
     "exampleCopy": "Copiar exemplo de chamada",
@@ -345,8 +345,8 @@
     "judged": "Chamada à IA",
     "noLine": "—",
     "output": "Final da saída",
-    "pending_many": "{{count}} chamadas externas aguardando para executar juntas uma vez",
-    "pending_one": "{{count}} chamada externa aguardando para executar quando estiver pronta",
+    "pending_many": "{{count}} chamadas externas aguardando; serão executadas juntas em uma única execução quando possível.",
+    "pending_one": "{{count}} chamada externa aguardando; será executada quando possível.",
     "pending_other": "{{count}} chamadas externas aguardando; serão executadas juntas em uma única execução quando possível.",
     "reason": {
       "aborted": "A operação foi cancelada",
@@ -372,18 +372,18 @@
       "off": "Foi desativada antes de executar",
       "other": "Não pôde executar",
       "previous_run_active": "A execução anterior ainda estava em andamento",
-      "previous_task_active": "A tarefa da execução anterior ainda está em andamento",
-      "previous_task_failed": "A tarefa da execução anterior continua com falha",
+      "previous_task_active": "A tarefa da execução anterior ainda estava em andamento",
+      "previous_task_failed": "A tarefa da execução anterior continuava com falha",
       "program_contract_changed": "Ficou incompatível após atualizar o alpacawork",
       "program_failed": "O programa terminou com erro",
       "program_no_result": "O programa terminou sem retornar resultado",
       "program_start_failed": "Não foi possível iniciar o programa",
       "program_timeout": "Interrompida ao atingir o limite de tempo",
-      "program_unavailable": "Esta máquina não conseguiu executar o programa",
+      "program_unavailable": "Não foi possível executar o programa neste ambiente",
       "run_cancelled": "Interrompida por desativação, alteração ou cancelamento",
       "schedule_expired": "O horário previsto já havia passado",
       "signal_expired": "Expirou após aguardar 7 dias",
-      "skill_usage_unavailable": "Não foi possível confirmar as skills usadas (a análise não terminou a tempo)",
+      "skill_usage_unavailable": "Não foi possível confirmar as skills usadas (a contagem da análise ainda não terminou)",
       "start_wait_expired": "Tempo de espera para iniciar excedido",
       "task_not_active": "O projeto está arquivado (Configurações → Projetos)",
       "temporary": "Falhou por um erro temporário",
@@ -489,10 +489,10 @@
       "user": "você",
       "coordinator": "o coordenador",
       "ai": "uma IA",
-      "owner": "a IA responsável",
-      "member": "a IA de um membro",
+      "owner": "o responsável",
+      "member": "um membro",
       "automation": "uma automação",
-      "task": "a IA de outra tarefa"
+      "task": "o responsável por outra tarefa"
     },
     "when": {
       "request": {
@@ -598,8 +598,8 @@
     "writeLabel": "Dados de teste (JSON)"
   },
   "toggleDialog": {
-    "enableTitle": "Ativar {{id}} \"{{name}}\"?",
-    "disableTitle": "Desativar {{id}} \"{{name}}\"?"
+    "enableTitle": "Ativar {{id}} “{{name}}”?",
+    "disableTitle": "Desativar {{id}} “{{name}}”?"
   },
   "weekday": {
     "0": "domingo",
@@ -629,7 +629,7 @@
     "changed": "O código desta automação foi editado. As novas versões das atualizações do alpacawork não incluem suas alterações. A versão editada continua em “Código”, onde você pode voltar a ela.",
     "edited": "Editada",
     "configureAi": "Ative um agente nas configurações de IA e depois ative esta automação.",
-    "instructionLessonsAbout": "Automação integrada que identifica regras recorrentes nas instruções e propõe adicioná-las à política do projeto ou à lista de verificações."
+    "instructionLessonsAbout": "Automação integrada que identifica regras recorrentes nas instruções e propõe adicioná-las à política do projeto ou à lista de verificação."
   },
   "home": {
     "failedCount_many": "{{count}} falhas",
@@ -666,7 +666,7 @@
       "question": "Perguntas e respostas",
       "report": "Relatórios e decisões",
       "comment": "Registros",
-      "run": "Atividade de IA",
+      "run": "Execuções de IA",
       "task": "Alterações na tarefa",
       "signal": "Chamada externa"
     },
@@ -678,7 +678,7 @@
       "comment": "Quando um registro é adicionado a uma tarefa",
       "run": "Quando uma execução de IA começa ou termina",
       "task": "Quando uma tarefa é criada, muda de estado, é adiada, arquivada etc.",
-      "signal": "Por URL ou comando"
+      "signal": "Quando chamada por HTTP ou CLI"
     },
     "from": "De",
     "to": "Para",
@@ -706,13 +706,13 @@
     "action": {
       "tasks": "Criar tarefas",
       "ai": "Executar IA",
-      "send": "Chamar uma URL",
+      "send": "Comunicação HTTP",
       "local": "Apenas local",
       "report": "Relatar ou registrar"
     },
     "actionHint": {
       "send": "Envia dados a um destino ou lê dados dele",
-      "local": "Não usa tarefas, IA nem destinos",
+      "local": "Não cria tarefas, não usa IA nem se comunica com o exterior",
       "report": "Houve relatórios ou registros em tarefas nos últimos 7 dias"
     },
     "result": {
@@ -776,10 +776,10 @@
     "done": "Concluir",
     "tryExample": "Inserir exemplo",
     "steps": {
-      "create": "<b>Crie automações em linguagem natural pelo campo de entrada.</b> Descreva o que deve rodar por agenda, eventos de tarefas ou chamadas externas e envie.",
-      "examples": "<b>Comece rápido com um exemplo.</b> Ao escolher um exemplo, o texto entra no campo para você ajustar e enviar.",
+      "create": "<b>Crie automações em linguagem natural pelo campo de mensagem.</b> Descreva o que deve rodar por agenda, eventos de tarefas ou chamadas externas e envie.",
+      "examples": "<b>Comece rápido com um exemplo.</b> Ao escolher um exemplo, o texto entra no campo de mensagem para você ajustar e enviar.",
       "filters": "<b>Alterne entre Lista e Histórico e use os filtros.</b> Filtre por gatilho, condição ou ação e acompanhe os resultados no Histórico.",
-      "control": "<b>Ative ou desative automações pela lista.</b> Abra uma linha para ver Visão geral, Código, Histórico e testes. Rascunhos e novas versões são revisados no painel de detalhes antes de ativar.",
+      "control": "<b>Ative ou desative automações pela lista.</b> Abra uma linha para ver Geral, Código, Histórico e testes. Rascunhos e novas versões são revisados no painel de detalhes antes de ativar.",
       "safeStart": "<b>Revise as automações antes de ativá-las.</b> As novas começam como rascunho para você conferir o código e testar antes."
     }
   },

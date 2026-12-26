@@ -63,10 +63,10 @@
     "howText": "Verification instructions",
     "code": "Code",
     "savedVersion": "Saved version",
-    "liveVersion": "Live version",
+    "liveVersion": "Running version",
     "modelOrder": "AI priority order",
     "modelRow": "Model rules row",
-    "modelState": "Duration",
+    "modelState": "Effective period",
     "modelExpiry": "Active until",
     "modelTrial": "Trial reviewer",
     "modelReturnVersion": "Return version",
@@ -155,7 +155,7 @@
     "actor": "Changed by",
     "id": "ID",
     "project": "Project",
-    "liveVersion": "Live: {{version}}",
+    "liveVersion": "Running: {{version}}",
     "task": "Task",
     "affectedProjects": "Affects projects: {{projects}}",
     "affected": "Affects",
@@ -262,7 +262,7 @@
     "statusHint": {
       "changed-later": "A newer change exists for this item, so it is left untouched.",
       "unsupported": "This item was removed or cannot be undone from the app.",
-      "liveOnly": "Only the running version changed. Open the automation to turn it off or switch versions.",
+      "liveOnly": "Switching the running version cannot be undone from here. Open the automation to turn it off or switch versions.",
       "removeLiveAutomation": "This automation is active and cannot be deleted from here. Open the automation to turn it off first."
     }
   },
@@ -300,7 +300,7 @@
     "addPath": "Add",
     "removePath": "Take {{path}} out of this group",
     "pathNote": {
-      "git": "Earlier commits made by agents are shown too",
+      "git": "Commits made before you added it are shown too",
       "files": "Changes are recorded from when you add it",
       "missing": "Not there now; recording starts once it is created",
       "large": "It has many folders, so changes in some of them appear later"

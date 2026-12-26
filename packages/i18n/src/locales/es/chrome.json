@@ -33,7 +33,7 @@
   "howItWorks": {
     "button": "Roles",
     "child": "El responsable de una subtarea entrega su resultado al responsable de la tarea superior, no a ti.",
-    "coordinator": "La IA con la que interactúas en el cuadro de entrada. Convierte solicitudes en tareas y las asigna a un responsable.",
+    "coordinator": "La IA con la que interactúas en el cuadro de texto. Convierte solicitudes en tareas y las asigna a un responsable.",
     "hide": "Ocultar del menú",
     "hideHint": "Vuelve a mostrarlo desde {{settings}} → {{tab}}, en «{{name}}».",
     "member": "Un miembro asignado por el responsable cuando es necesario. Devuelve sus resultados al responsable.",
@@ -107,7 +107,7 @@
     "hostTight": "Este equipo tiene mucha carga",
     "migrationOpen": "Iniciar uso normal",
     "migrationOpenCancel": "Cancelar",
-    "migrationOpenConfirmBody": "Se reanudarán las escrituras, las automatizaciones y los Runs, y ya no podrás volver atrás con `npx alpacawork@0.2.0 migrate back`.",
+    "migrationOpenConfirmBody": "Se reanudarán las escrituras, las automatizaciones y las ejecuciones, y ya no podrás volver atrás con `npx alpacawork@0.2.0 migrate back`.",
     "migrationOpenConfirmTitle": "¿Iniciar el uso normal de este espacio de trabajo?",
     "migrationVerifying": "Verificando la migración",
     "migrationVerifyingDetail": "Solo lectura mientras verificas. Revisa tus tareas y entregables antes de empezar a usar normalmente. Si hay algún problema, ejecuta `npx alpacawork@0.2.0 migrate back` en una terminal para volver atrás.",

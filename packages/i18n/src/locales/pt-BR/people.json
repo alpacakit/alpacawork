@@ -34,17 +34,17 @@
       "asked": "solicitado",
       "directory_gone": "trabalho anterior encerrado",
       "handoff": "mudança de etapa",
-      "unresumable": "não foi possível retomar"
+      "unresumable": "não foi possível retomar a conversa"
     },
     "change": {
       "compacted": "Compactação",
-      "new": "Recomeço"
+      "new": "Nova conversa"
     },
     "compacted": "A conversa acabou de ser compactada. A próxima resposta dirá quanto está em uso.",
     "conversations": "Conversas desta tarefa",
     "cutLabel": "Tokens reduzidos por compactação (total)",
     "cutTokens": "{{tokens}} tokens",
-    "help": "Sobre compactações e recomeços",
+    "help": "Sobre compactações e novas conversas",
     "helpCompacted": "Quando uma conversa fica longa, a IA resume o que foi dito e continua com a versão curta.",
     "helpFigures": "A porcentagem indica quanto do limite da conversa estava em uso; o número à direita mostra os tokens reduzidos nessa compactação.",
     "helpNew": "O histórico da conversa anterior não é mantido; a nova conversa começa a partir dos registros da tarefa (o conteúdo da aba Contexto). Segundo um estudo, quando uma conversa perde o rumo, recomeçar com os pontos principais resumidos costuma dar resultados melhores.",

@@ -62,7 +62,7 @@
     "verdictOk": "OK",
     "verdictNg": "NG",
     "restart": "Refazer a partir daqui",
-    "restartPromptHeading": "Refaça o trabalho a partir da versão {{n}} de \"{{name}}\".",
+    "restartPromptHeading": "Refaça o trabalho a partir da versão {{n}} de “{{name}}”.",
     "restartPromptBoundCommits": "Commits vinculados na versão {{n}}:",
     "restartPromptCarried": "Commits e links trazidos de versões anteriores (podem não ter gerado os arquivos ou imagens desta versão):",
     "restartPromptCarriedFrom": "trazido da versão {{n}}",
@@ -315,7 +315,7 @@
     "allAnswered": "Você respondeu a tudo que aguardava revisão",
     "allAnsweredHeld": "Você respondeu a tudo que estava adiado",
     "autoSwipe": {
-      "hint": "Ativado: ao responder a uma pergunta ou a um relatório em “$t(tree:home.turn)”, o cartão sai da tela e você passa para a próxima tarefa. Desativado: ao enviar, você continua nesta tarefa, com o chat aberto.",
+      "hint": "Ativado: ao responder a uma pergunta ou a um relatório em “$t(tree:home.turn)”, o cartão sai da tela e você passa para a próxima tarefa. Desativado: ao enviar, você continua nesta tarefa, com o campo de mensagem aberto.",
       "label": "Avanço automático",
       "toastOff": "Avanço automático desativado",
       "toastOffDetail": "Ao enviar uma mensagem, você continua nesta tarefa",
@@ -425,7 +425,7 @@
     "copy": "Copiar",
     "empty": {
       "unassigned": {
-        "next": "Envie uma solicitação pelo campo de entrada para iniciar esta tarefa.",
+        "next": "Envie uma solicitação pelo campo de mensagem para iniciar esta tarefa.",
         "title": "Ainda não começou"
       }
     },
@@ -452,7 +452,7 @@
         "closed": {
           "expired": "Expirou quando o destinatário mudou",
           "invalidated": "De volta ao trabalho",
-          "stopped": "Encerrada quando a tarefa foi interrompida",
+          "stopped": "Encerrada quando a tarefa foi parada",
           "withdrawn": "Retirada sem resposta"
         },
         "confirmed": "{{who}} revisou · {{at}}",
@@ -569,7 +569,7 @@
       "askedBy": " (pedido de {{who}})",
       "directory_gone": " (o trabalho anterior foi encerrado)",
       "handoff": " (mudança de etapa)",
-      "unresumable": " (a anterior não podia continuar)"
+      "unresumable": " (não foi possível continuar a conversa anterior)"
     },
     "checklist": {
       "workTimeNote": "Inclui também outros trabalhos",
@@ -610,7 +610,7 @@
         "ok": "Aprovadas {{n}}"
       },
       "unchecked": "Não verificadas {{n}}",
-      "unread": "Não foi possível carregar a lista de verificações",
+      "unread": "Não foi possível carregar a lista de verificação",
       "turnView": {
         "targetSection": "↻ Resolver / reverificar ({{n}})",
         "addedSection": "+ Adicionadas ({{n}})",
@@ -697,7 +697,7 @@
       "previous": "Anterior",
       "previousReport": "Relatório das {{at}}",
       "status": "Status",
-      "usage": "Ferramentas usadas",
+      "usage": "Recursos usados",
       "compactionCount_many": "Conversa compactada {{count}} vezes"
     },
     "head": {
@@ -856,7 +856,7 @@
         "you": "Você parou"
       },
       "stoppedBeforeStart": "Interrompido antes de começar",
-      "timeout": "Parou ao atingir o tempo definido",
+      "timeout": "Parou ao atingir o limite de tempo de execução",
       "unconfirmed": "Não foi possível confirmar que o agente recebeu"
     },
     "skills": "Skills",
@@ -867,7 +867,7 @@
       "to": "Solicitação para {{task}}"
     },
     "stats": {
-      "checksUnrecorded": "Sem tempo registrado:",
+      "checksUnrecorded": "Sem tempo registrado: ",
       "cacheRead": "Leitura de cache",
       "cacheWrite": "Gravação de cache",
       "ended": "O tempo de trabalho e a contagem de execuções incluem execuções em andamento. Tokens, skills e MCP contam apenas as concluídas.",

@@ -132,7 +132,7 @@
     "reattachFiles_other": "Vuelve a adjuntar {{count}} archivos.",
     "reattachNamedFiles": "Vuelve a adjuntar {{names}}.",
     "refused": "No enviado ({{reason}})",
-    "refusedKept": "No enviado ({{reason}}). Sigue en el chat.",
+    "refusedKept": "No enviado ({{reason}}). Sigue en la conversación.",
     "refusedRestored": "No enviado ({{reason}}). Volvió al cuadro de texto.",
     "removeContext": "Quitar {{id}}",
     "removeTask": "Quitar {{id}}",
@@ -163,7 +163,7 @@
         "recovered": "se volvió a la IA principal",
         "unresumable": "no se pudo continuar la conversación anterior"
       },
-      "unknown": "No se sabe si se reinició el coordinador."
+      "unknown": "No se pudo confirmar si se reinició el coordinador."
     },
     "restore": "Restaurar el tamaño de la conversación",
     "retry": "Reenviar",
@@ -296,7 +296,7 @@
       "title": "Política"
     },
     "project_summary": {
-      "hint": "Una frase sobre para qué es este proyecto: el tipo de trabajo que va en él. Se muestra junto al nombre del proyecto en la lista, donde se lee para elegir en qué proyecto va una nueva petición, y va encima de la política del proyecto en las instrucciones de cada trabajo de este proyecto. Cómo se hace el trabajo va en la política del proyecto.",
+      "hint": "Una frase sobre para qué es este proyecto: el tipo de trabajo que va en él. Se muestra junto al nombre del proyecto en la lista, donde se lee para elegir en qué proyecto va una nueva solicitud, y va encima de la política del proyecto en las instrucciones de cada trabajo de este proyecto. Cómo se hace el trabajo va en la política del proyecto.",
       "title": "Resumen del proyecto"
     },
     "remaining": {
@@ -330,7 +330,7 @@
     "noMatches": "Ningún elemento coincide",
     "openProject": "Ver en la lista",
     "openTask": "Abrir",
-    "placeholder": "Pide trabajo o cambios de ajustes aquí",
+    "placeholder": "Pide trabajo o cambios de configuración aquí",
     "placeholderAutomation": "Instrucciones o preguntas para {{id}} (p. ej.: cambia el horario a las 8:30)",
     "placeholderAutomations": "Describe una automatización para crear o editar (p. ej.: crea una automatización para informar tareas pendientes de revisión cada mañana a las 9)",
     "placeholderResult": "Pide más o pregunta",
@@ -348,7 +348,7 @@
     "shrink": "Reducir el cuadro de texto",
     "skillLimitReached": "Este agente admite una skill por mensaje. Quita la skill seleccionada para elegir otra.",
     "skillReasons": {
-      "invocation": "Este agente no puede invocar skills por nombre desde el campo de entrada",
+      "invocation": "Este agente no puede invocar skills por nombre desde el cuadro de texto",
       "launch": "Este perfil de inicio no admite listas de skills",
       "limit": "La lista de skills supera el límite de lectura",
       "managed": "No se puede verificar la configuración de skills de la organización",
@@ -388,7 +388,7 @@
   },
   "run": {
     "cause": {
-      "agentUnavailable": "No se pudo arrancar el ejecutable de la IA. Continúa con otra IA, vuelve a intentarlo o detén el trabajo",
+      "agentUnavailable": "No se pudo arrancar el ejecutable de la IA. Continúa con otra IA, vuelve a intentarlo o detén la tarea",
       "modelCapacity": "El modelo estaba al límite de su capacidad, así que la ejecución falló. Sigue con la misma IA más tarde, sigue con otra IA, o detén la tarea",
       "modelLimit": "El agente alcanzó el límite de uso de su modelo, así que la ejecución falló. Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea",
       "sessionLimit": "El agente alcanzó su límite de uso de 5 horas, así que la ejecución falló. Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea",
@@ -430,7 +430,7 @@
       "depth": "Se alcanzó el límite de profundidad de las solicitudes. Revisa el resultado y envía una nueva instrucción si hace falta",
       "failed": "La ejecución del agente se detuvo con un error o terminó sin informe. Elige si seguir o detener",
       "limit_one": "Las ejecuciones automáticas se detuvieron en el límite ({{count}} en espera)",
-      "limit_many": "Los intercambios automáticos se detuvieron al llegar al límite ({{count}} en espera)",
+      "limit_many": "Las ejecuciones automáticas se detuvieron en el límite ({{count}} en espera)",
       "limit_other": "Las ejecuciones automáticas se detuvieron en el límite ({{count}} en espera)",
       "noProfile": "El agente de la tarea no tiene un perfil de inicio.",
       "notResumable": "La conversación anterior del agente no se puede continuar. Envía una instrucción para iniciar una conversación nueva",
@@ -547,7 +547,7 @@
       "historyUpdated": "Novedades en Historial",
       "close": "Cerrar {{name}}",
       "checklistTab": "Historial de comprobación",
-      "emptyCheck": "No se encontró el elemento",
+      "emptyCheck": "No se encontró el elemento de comprobación",
       "reopen_many": "Volver a abrir {{name}} ({{count}} pestañas)",
       "add": "Añadir pestaña",
       "shown": "Abierta",
@@ -557,7 +557,7 @@
       "scope": {
         "task": "Esta tarea"
       },
-      "wholeApp": "Toda la aplicación",
+      "wholeApp": "Toda la app",
       "opened": "Pestañas abiertas"
     },
     "page": {
@@ -568,7 +568,7 @@
       "pin": "Fijar panel",
       "unpin": "Desfijar"
     },
-    "emptyHint": "Selecciona una tarea de la lista para abrirla. Usa el campo inferior para escribir al coordinador en cualquier momento.",
+    "emptyHint": "Selecciona una tarea de la lista para abrirla. Usa el cuadro de texto inferior para escribir al coordinador en cualquier momento.",
     "chatHeightEdge": "Cambiar la altura de la conversación",
     "columnEdge": {
       "left": "Cambiar el ancho de la lista",

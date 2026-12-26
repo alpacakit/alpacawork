@@ -27,7 +27,7 @@
     "gitCommit": "Commit",
     "gitOpen": "Abrir los cambios en una pestaña",
     "gitUnavailable": "No hay cambios disponibles para esta versión.",
-    "itemList": "Elementos de la entrega",
+    "itemList": "Elementos del entregable",
     "itemTotal_one": "{{count}} elemento",
     "itemTotal_many": "{{count}} elementos",
     "itemTotal_other": "{{count}} elementos",
@@ -279,7 +279,7 @@
   "imageSlider": {
     "closeImage": "Cerrar imagen",
     "closeMedia": "Cerrar visor",
-    "controlsFailed": "No se pudieron cambiar los ajustes de reproducción. Vuelve a intentarlo.",
+    "controlsFailed": "No se pudo cambiar la configuración de reproducción. Vuelve a intentarlo.",
     "expandVideo": "Abrir el video en el visor",
     "fullScreen": "Pantalla completa",
     "fullScreenFailed": "No se pudo abrir la pantalla completa. Vuelve a intentarlo o abre el video original.",
@@ -315,7 +315,7 @@
     "allAnswered": "Ya respondiste todo lo que estaba por revisar",
     "allAnsweredHeld": "Ya respondiste todo lo que estaba en pausa",
     "autoSwipe": {
-      "hint": "Activado: al responder a una pregunta o a un informe de «$t(tree:home.turn)», la tarjeta se desliza y pasas a la siguiente tarea. Desactivado: al enviar, te quedas en esta tarea con el chat abierto.",
+      "hint": "Activado: al responder a una pregunta o a un informe de «$t(tree:home.turn)», la tarjeta se desliza y pasas a la siguiente tarea. Desactivado: al enviar, te quedas en esta tarea con el cuadro de texto abierto.",
       "label": "Avance automático",
       "toastOff": "Avance automático desactivado",
       "toastOffDetail": "Al enviar un mensaje te quedas en esta tarea",
@@ -411,7 +411,7 @@
     "refusedStop": "No se pudo detener <subject>«<title>{{title}}</title>»</subject>",
     "unknownDone": "No se pudo confirmar si se guardó el cambio de <subject>«<title>{{title}}</title>»</subject> a completada",
     "unknownHold": "No se pudo confirmar si se guardó la pausa de <subject>«<title>{{title}}</title>»</subject>",
-    "unknownRestore": "No se pudo confirmar si <subject>“<title>{{title}}</title>”</subject> volvió a quedar por revisar",
+    "unknownRestore": "No se pudo confirmar si <subject>«<title>{{title}}</title>»</subject> volvió a quedar por revisar",
     "unknownSend": "No se pudo confirmar si tu instrucción para <subject>«<title>{{title}}</title>»</subject> se entregó",
     "unknownStop": "No se pudo confirmar si se guardó la detención de <subject>«<title>{{title}}</title>»</subject>"
   },
@@ -425,7 +425,7 @@
     "copy": "Copiar",
     "empty": {
       "unassigned": {
-        "next": "Envía una solicitud desde el cuadro de entrada para iniciar esta tarea.",
+        "next": "Envía una solicitud desde el cuadro de texto para iniciar esta tarea.",
         "title": "Aún no ha empezado"
       }
     },
@@ -565,7 +565,7 @@
     "answerNotReceived": "Aún no se ha recibido",
     "because": {
       "another_ai": " (siguió otra IA)",
-      "asked": " (a petición)",
+      "asked": " (según la solicitud)",
       "askedBy": " (lo pidió: {{who}})",
       "directory_gone": " (se cerró el trabajo anterior)",
       "handoff": " (en un punto de corte)",
@@ -610,7 +610,7 @@
         "ok": "Aprobadas {{n}}"
       },
       "unchecked": "Sin comprobar {{n}}",
-      "unread": "No se pudo cargar la lista de comprobaciones",
+      "unread": "No se pudo cargar la lista de comprobación",
       "turnView": {
         "targetSection": "↻ Resolver / revisar ({{n}})",
         "addedSection": "+ Añadidas ({{n}})",
@@ -648,7 +648,7 @@
     "compacted": "Conversación compactada",
     "compactedBy": {
       "agent": " (por el agente)",
-      "asked": " (a petición)"
+      "asked": " (según la solicitud)"
     },
     "end": {
       "adopted": "Adoptado",
@@ -867,7 +867,7 @@
       "to": "Solicitud a {{task}}"
     },
     "stats": {
-      "checksUnrecorded": "Sin tiempo registrado:",
+      "checksUnrecorded": "Sin tiempo registrado: ",
       "cacheRead": "Lectura de caché",
       "cacheWrite": "Escritura de caché",
       "ended": "El tiempo de trabajo y el número de ejecuciones incluyen las ejecuciones en curso. Los tokens, skills y MCP cuentan solo las terminadas.",

@@ -82,7 +82,7 @@
     "unclear_request": "Unclear request"
   },
   "change": {
-    "failed": "Harness changes could not be read",
+    "failed": "Could not load Harness changes",
     "title": "Harness changes"
   },
   "chart": {
@@ -169,7 +169,7 @@
     "outcome": "Outcome",
     "periodCost": "Cost in period",
     "task": "Task",
-    "usedTitle": "{{name}}",
+    "usedTitle": "Tasks with {{name}}",
     "usedNote": "Tasks an AI worked on in this period, including those still in progress or finished later, and work after acceptance.",
     "acceptedCostNote": "What each task cost from its request to its first acceptance. Work after acceptance is not included.",
     "openPeriodCost": "See cost in the period",
@@ -215,7 +215,7 @@
     },
     "filters": "Filter",
     "info": {
-      "dimensions": "Accepted tasks and your fixes are counted by the main model of each task (by every item used for skill, tool and MCP). Launches, failures and tokens are counted by launch.",
+      "dimensions": "Accepted tasks and tasks with no fixes are counted by the main model of each task (by every item used for skill, tool and MCP). Launches, failures and tokens are counted by launch.",
       "revisions": "Deliverables of accepted tasks, as they stood when first accepted. Those without version records are left out.",
       "turns": "One instruction from you, up to the AI's reply, is one turn. A launch shared by several turns is counted once, on the day it started.",
       "activity": "Tasks accepted or stopped on each day. All recorded days are shown, whatever period is chosen.",
@@ -334,13 +334,13 @@
       "user": "Your decisions",
       "verdicts": "Total verdicts",
       "versionsAfterAcceptance": "Versions added after acceptance",
-      "wastedStalled": "Tokens on waiting or held tasks",
+      "wastedStalled": "Tokens on tasks awaiting review or on hold",
       "wastedStopped": "Tokens on stopped tasks",
       "withChoiceWithoutCorrection": "Question, no fix",
       "withCorrections": "Fix requested",
       "withdrawn": "Withdrawn",
       "withoutChoiceOrCorrection": "No question, no fix",
-      "withoutCorrection": "No fix",
+      "withoutCorrection": "No fixes",
       "withoutQuestionsOneSubmission": "No questions or approval requests, accepted first time",
       "withoutVersions": "No recorded versions",
       "zero": "0 times",
@@ -470,7 +470,7 @@
       "regressed": "Items that got NG again after an OK.",
       "rework": "Spent from the first NG to the last verdict, split evenly when one piece of work fixed several checks.",
       "changeUnclear": "The difference is too small for the number of cases to call it better or worse.",
-      "checkChange": "A stricter check lowers its own OKs, so its changes carry no good or bad colour.",
+      "checkChange": "A stricter check lowers its own OKs, so its changes carry no good or bad color.",
       "perFinished": "Launches of the interval divided by the tasks accepted or stopped in it. Pale under 10 tasks.",
       "wastedShare": "The share of tokens used on tasks that are stopped, waiting for review or on hold now.",
       "fix": "The result was kept and part of it corrected.",
@@ -512,7 +512,7 @@
     "repeated-failure": "Same failure again",
     "repeated-question": "Same question asked again",
     "rework": "Work done again",
-    "same-result": "Same result read again",
+    "same-result": "Repeated operation, same result",
     "same-test-same-commit": "Same test on the same checkout"
   },
   "same": "±0",
@@ -785,7 +785,7 @@
   "issues": {
     "share": "Share",
     "rework": "Cost to fix",
-    "weeks": "NG by week",
+    "weeks": "NG rate trend",
     "perInstruction": "{{total}} in total (the same item counts once per instruction)",
     "belowWhole": "Filters do not apply below this line.",
     "reasonsWhole": "Filters do not apply here.",
@@ -833,7 +833,7 @@
     "waiting": "Compared in about {{time}} ({{before}} before, {{after}} after)",
     "measure": {
       "first-check-ok": "First check OK",
-      "passed": "No fix",
+      "passed": "No fixes",
       "request-adopted": "Used without fixes",
       "automation-done": "Runs completed"
     },
