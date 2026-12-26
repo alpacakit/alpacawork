@@ -10,15 +10,12 @@ import { SettingSection } from "@/components/settings/SettingSection";
 import { SettingsActions, useDraftStatus } from "@/components/settings/SettingsActions";
 import { ChangeReasonField } from "@/components/settings/ChangeReasonField";
 import { Button } from "@/components/ui/button";
-import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
-import { Message } from "@/components/ui/message";
-import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { DEFAULT_SCHEMA, MAX_PROJECT_ALIAS_LENGTH, SCOPED_SETTING_KEYS } from "@alpacawork/contract";
 import { useFieldCatalog, useTaskSchema } from "@/data/fields";
-import { policyChanged as isPolicyChanged, usePolicies, type PolicyNotSaved } from "@/data/policies";
-import { useTask, useTaskView, useWorkspaceInfo } from "@/data/queries";
+import { policyChanged as isPolicyChanged, type PolicyNotSaved } from "@/data/policies";
+import { useWorkspaceInfo } from "@/data/queries";
 import type { WorkspaceInfo } from "@/data/types";
 import { Textarea } from "@/components/ui/textarea";
 import { ProjectArchiveSection } from "@/features/archive/ProjectArchiveSection";
@@ -26,13 +23,14 @@ import { FolderInput } from "@/features/forms/FolderInput";
 import { ProjectColorField } from "@/features/forms/ProjectColorField";
 import { SubmitButton } from "@/features/forms/server-form";
 import { SettingsSaveError } from "./SettingsSaveError";
-import { ancestorsOf } from "@/domain/tasks";
 import { SchemaFields } from "./SchemaFields";
 import { TabsContent } from "@/components/ui/tabs";
 import type { ProjectDialogTarget, ProjectTab } from "@/state/dialog-store";
+import { InheritedPolicies, PolicyVersusAgentsMd } from "./PolicyContext";
+import { PolicyRow } from "./PolicyRow";
 import { PolicyEditor, useShowPolicyProblem } from "./PolicyEditor";
 import { ProjectBehaviorRows, ProjectNotificationRows, scopedFieldId, useScopedSettingName } from "./ScopedSettings";
-import { draftSummary, unreadableLimits, type ProjectDraft } from "./settings-draft";
+import { unreadableLimits, type ProjectDraft } from "./settings-draft";
 import { useSettingsDraft } from "./settings-leave";
 import { useProjectSave, type Project } from "./use-project-save";
 
@@ -133,7 +131,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
         <ProjectLocationRow project={project} projects={projects} />
       </SettingList>
       <div className="mt-6" />
-      <ProjectPolicySection project={project} projects={projects} problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)} />
+      <ProjectPolicySection row={{ opened: focus === "policy" }} project={project} projects={projects} problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)} />
       {views ? <SchemaFields heading={fieldsHeading} fields={fields} own={draft.ownFields ?? false} views={views} inheritedFrom={inheritedFrom}
         inherited={inheritedFields}
         onChange={(next, own) => { form.setValue("fields", next, { shouldDirty: true }); form.setValue("ownFields", own, { shouldDirty: true }); }} />
@@ -220,26 +218,27 @@ export function ProjectLocationRow({ project, projects, rootHint, preview, stack
 }
 
 /** One free text: what to write is the person's own; the example only suggests what helps (how to work, what not to do). */
-export function ProjectPolicySection({ project, projects, note, unread, problem, onProblemSettled, short = false }: { project: Project; projects: WorkspaceInfo["projects"]; unread?: string;
+export function ProjectPolicySection({ project, projects, note, unread, problem, onProblemSettled, row }: { project: Project; projects: WorkspaceInfo["projects"]; unread?: string;
   /** Why the last save left the policy unsaved, until the policy saved elsewhere is taken in its place. */
   problem: PolicyNotSaved | null; onProblemSettled: () => void;
   /** Where it is read before the project has any inside it (setup), a note that names only this project's agents. */
   note?: string;
-  /** Setup's panel, which is short: the box starts lower. */
-  short?: boolean }) {
+  /** Where the policy is one of many settings, its box stands in a row that opens (from the start with `opened`). */
+  row?: { opened: boolean } }) {
   const { t } = useTranslation("panels");
   const { control, register, resetField } = useFormContext<ProjectDraft>();
   const policy = useWatch({ control, name: "policy" }) ?? "";
-  return <SettingSection id="project-policy-heading" title={t("project.policy")} note={note ?? t("project.policyNote")} spaced>
-    {/* Shown, not behind a hover, so a phone gets it too; the detail is an element so it starts its own line under the title. */}
-    <Message data-policy-vs-agents-md tone="info" size="band" className="rounded-box" title={t("project.policyVsAgentsMd.title")}
-      description={<>{t("project.policyVsAgentsMd.detail")}</>} />
+  const editor = <>
     <PolicyEditor key={unread === undefined ? "draft" : "unread"} id="project-policy" project={project.id} aria-labelledby="project-policy-heading"
       length={unread === undefined ? [...policy].length : null}
       problem={problem ?? undefined} onTakeSaved={() => { resetField("policy"); onProblemSettled(); }}
-      placeholder={unread ?? t("project.policyExample")} className={short ? "min-h-40" : "min-h-56"}
+      placeholder={unread ?? t("project.policyExample")}
       {...(unread === undefined ? register("policy") : { value: "", readOnly: true })} />
-    <InheritedLines project={project} projects={projects} />
+    <InheritedPolicies project={project} projects={projects} />
+  </>;
+  return <SettingSection id="project-policy-heading" title={t("project.policy")} note={note ?? t("project.policyNote")} spaced>
+    <PolicyVersusAgentsMd />
+    {row ? <SettingList><PolicyRow name={t("project.policyText")} length={[...policy].length} opened={row.opened} problem={problem}>{editor}</PolicyRow></SettingList> : editor}
   </SettingSection>;
 }
 
@@ -252,35 +251,3 @@ export function locationAbove(projects: WorkspaceInfo["projects"], parent: strin
   for (let at = projects.find(({ id }) => id === parent); at; at = projects.find(({ id }) => id === at!.parentId)) if (at.cwd) return at.cwd;
   return null;
 }
-
-/** What else this project's agents are given, folded: the global policy, then what each project above passes on, the nearest last. */
-function InheritedLines({ project, projects }: { project: Project; projects: WorkspaceInfo["projects"] }) {
-  const { t } = useTranslation("panels");
-  const { policyOf } = usePolicies(project.id);
-  const above = ancestorsOf(projects, project).reverse(), shared = policyOf(null)?.text ?? "";
-  if (!above.length && !shared) return null;
-  return <Disclosure className="mt-2 text-sm" data-project-inherited swap="" rowClassName="touch-target-y text-muted" summary={t("project.inherited")}>
-    {shared && <div className="mt-2" data-project-inherited-from="global">
-      <p className="m-0">{t("settings.policy.global")}</p>
-      <InheritedPolicy text={shared} />
-    </div>}
-    {above.map((each) => <AncestorContext key={each.id} project={each} policy={policyOf(each.id)?.text ?? ""} />)}
-  </Disclosure>;
-}
-
-/** What one project above passes on, as its agents are given it: its summary on one line, then its policy. */
-function AncestorContext({ project, policy }: { project: Project; policy: string }) {
-  const { t } = useTranslation("panels");
-  const task = useTask(project.id);
-  const { detail, query } = useTaskView(task);
-  if (!detail) return query.isError ? <ReadFailure what={t("project.inheritedError", { title: project.title })} error={query.error} className="mt-2" retry={() => void query.refetch()} /> : <RegionSkeleton shape="text" />;
-  const summary = draftSummary(detail.values.values);
-  return <div className="mt-2" data-project-inherited-from={project.id}>
-    <p className="m-0">{project.title}<span className="ml-2 text-soft tabular-nums">{project.id}</span></p>
-    {summary.trim() && <p dir="auto" data-project-inherited-summary className="m-0 mt-1 text-muted [overflow-wrap:anywhere]">{summary}</p>}
-    {policy && <InheritedPolicy text={policy} />}
-  </div>;
-}
-
-const InheritedPolicy = ({ text }: { text: string }) =>
-  <p dir="auto" className="m-0 mt-1 whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">{text}</p>;

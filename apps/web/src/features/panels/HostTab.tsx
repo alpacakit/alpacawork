@@ -1,24 +1,26 @@
 import { apiError, errorText } from "@/data/client";
 import { InlineAgentMark } from "@/components/ui/agent-mark";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { heaviestText, memoryFreePercent, type HostEpisode, type HostKind, type HostStatus } from "@alpacawork/contract";
 import { formatAutomationRunTitle, isAutomationRun, isCoordinatorRun, type RunRole } from "@alpacawork/contract/run";
 import { Icon } from "@/components/ui/icon";
-import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
+import { DisclosureBody } from "@/components/ui/disclosure";
 import { SettingList } from "@/components/settings/SettingList";
 import { SETTING_HEADING, SettingSection } from "@/components/settings/SettingSection";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SETTING_ROW_SIZE } from "@/components/settings/SettingRow";
+import { SettingLinkRow } from "@/components/settings/SettingLinkRow";
+import { SettingOpenRow } from "@/components/settings/SettingOpenRow";
 import { useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
-import { episodeReasons, formatGigabytes, formatPercent, formatVramCapacity, gpuModels, spanMinutes, sparkShape, type SparkPoint } from "@/domain/host";
+import { episodeReasons, formatGigabytes, formatPercent, formatVramCapacity, gpuModels, spanMinutes, sparkShape, usedPercent, type SparkPoint } from "@/domain/host";
 import { calendarDayOffset, formatCalendarDate, formatClock } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { ReadFailure } from "@/components/ui/loadable";
+import { SettingFailure } from "@/components/settings/SettingReadFailure";
 import { Message } from "@/components/ui/message";
 import { NewsList } from "@/components/ui/news-list";
 import { TextMark } from "@/components/ui/text-mark";
@@ -29,8 +31,16 @@ const HOUR = 3_600_000;
 const SAMPLE = 10_000;
 const iso = (at: number) => new Date(at).toISOString();
 
-/** Three tiles to a line where the page has room for a value and its whole beside it, else two. */
-const TILES = "grid grid-cols-3 gap-2 @max-[36rem]/host-tiles:grid-cols-2";
+/**
+ * How `count` tiles stand: three to a line where the page has room for a value and what is left beside it, else two.
+ * Four stand two by two at every width. A last line short of its tiles is filled by the last one.
+ */
+function tileLayout(count: number) {
+  const square = count === 4;
+  const wide = square || count % 3 === 0 ? "" : count % 3 === 1 ? "col-span-3" : "col-span-2";
+  const two = count % 2 === 1 ? "@max-[36rem]/host-tiles:col-span-2" : wide && "@max-[36rem]/host-tiles:col-span-1";
+  return { grid: cn("grid gap-2 @max-[36rem]/host-tiles:grid-cols-2", square ? "grid-cols-2" : "grid-cols-3"), last: cn(wide, two) };
+}
 
 /**
  * Settings > Resources: is this machine keeping up, what is heavy now, and when was it tight before.
@@ -40,7 +50,7 @@ export function HostTab() {
   const { t } = useTranslation("panels");
   const root = useWorkspaceInfo((info) => info.root);
   const status = useQuery({ ...resources.hostStatus(root), enabled: !!root });
-  if (status.isError && !status.data) return <ReadFailure what={t("host.loadError")} error={status.error} retry={() => void status.refetch()} />;
+  if (status.isError && !status.data) return <SettingFailure what={t("host.loadError")} error={status.error} retry={() => void status.refetch()} />;
   if (!status.data) return <HostPlaceholder />;
   if (!status.data.supported) return <Message tone="info" title={t("host.unsupported", { platform: status.data.platform })} description={t("host.unsupportedHint")} />;
   return <Measured status={status.data} />;
@@ -49,11 +59,12 @@ export function HostTab() {
 /** The tab still being read: its frames and headings as the read ones stand, its rows drawn as other settings lists' are. */
 function HostPlaceholder() {
   const { t } = useTranslation("panels");
+  const { grid } = tileLayout(4);
   return <div>
     {/* The room of how the PC stands and what it is. */}
     <div className="h-15" />
-    <div className="@container/host-tiles"><div className={TILES}>
-      {[0, 1, 2, 3].map(tile => <div key={tile} className={cn("h-23 rounded-box border border-line", tile === 3 && lastSpan(4))} />)}
+    <div className="@container/host-tiles"><div className={grid}>
+      {[0, 1, 2, 3].map(tile => <div key={tile} className="h-23 rounded-box border border-line" />)}
     </div></div>
     {[{ title: t("host.heavy"), rows: 2 }, { title: t("host.episodes"), rows: 1 }].map(({ title, rows }) => <div key={title} className="mt-8">
       <h2 className={cn("m-0", SETTING_HEADING)}>{title}</h2>
@@ -99,50 +110,35 @@ function Measured({ status }: { status: Measured }) {
   );
 }
 
-/**
- * The last frame widens over what its row leaves empty, three across where the page is wide and two where it is narrow: 4 frames
- * end a row of three with one, 5 with two; an odd count ends a row of two with one.
- */
-function lastSpan(count: number) {
-  const wide = count % 3 === 1 ? "col-span-3" : count % 3 === 2 ? "col-span-2" : "";
-  const two = count % 2 === 1 ? "@max-[36rem]/host-tiles:col-span-2" : wide ? "@max-[36rem]/host-tiles:col-span-1" : "";
-  return cn(wide, two);
-}
-
-/** The numbers, one small frame each: CPU, memory, each GPU, disk and the Runs. */
+/** The numbers, one small frame each: CPU, memory, each GPU, disk and the Runs. Every share is of what is in use. */
 function Tiles({ status, sample, now }: { status: Measured; sample: Sample; now: number }) {
   const { t, i18n } = useTranslation("panels");
   const locale = i18n.language;
-  const { limits, parallel } = status;
+  const { limits, parallel, history } = status;
   const tight = new Set<HostKind>(status.tight);
-  const window = { from: now - HOUR, to: now };
+  // From when it was first measured: a machine just started has no empty line before that.
+  const window = { from: Math.max(now - HOUR, history[0]?.at ?? now - HOUR), to: now };
   const gpus = sample.gpus;
+  const diskShare = (free: number) => 100 * (1 - free / sample.disk.totalBytes);
+  const left = (bytes: number) => t("host.free", { size: formatGigabytes(bytes, locale) });
+  const { grid, last } = tileLayout(gpus.length + 4);
   const tiles = [
     <Tile key="cpu" label={t("host.cpu")} value={formatPercent(sample.cpu, locale)} tight={tight.has("cpu")}
-      chart={<Spark points={status.history.map((point) => ({ at: point.at, value: point.cpu }))} window={window}
-        line={limits.cpu} tightBelow={false} step={SAMPLE} live tight={tight.has("cpu")} />} />,
-    <Tile key="memory" label={t("host.memory")} value={formatPercent(memoryFreePercent(sample.memory), locale)}
-      side={formatGigabytes(sample.memory.availableBytes, locale)} tight={tight.has("memory")}
-      chart={<Spark points={status.history.map((point) => ({ at: point.at, value: point.memoryFreePercent }))} window={window}
-        line={limits.memoryFreePercent} tightBelow step={SAMPLE} live tight={tight.has("memory")} />} />,
+      chart={<Chart points={history.map((point) => ({ at: point.at, value: point.cpu }))} window={window}
+        line={limits.cpu} step={SAMPLE} live tight={tight.has("cpu")} />} />,
+    <Tile key="memory" label={t("host.memory")} value={formatPercent(usedPercent(memoryFreePercent(sample.memory)), locale)}
+      side={left(sample.memory.availableBytes)} tight={tight.has("memory")}
+      chart={<Chart points={history.map((point) => ({ at: point.at, value: usedPercent(point.memoryFreePercent) }))} window={window}
+        line={usedPercent(limits.memoryFreePercent)!} step={SAMPLE} live tight={tight.has("memory")} />} />,
     ...gpus.map((gpu, index) => <GpuTile key={gpu.id} gpu={gpu} runs={sample.runs} label={gpus.length > 1 ? t("host.gpuNumbered", { index }) : t("host.gpu")} />),
-    <Tile key="disk" label={t("host.disk")} value={formatGigabytes(sample.disk.freeBytes, locale)} side={`/ ${formatGigabytes(sample.disk.totalBytes, locale)}`}
+    <Tile key="disk" label={t("host.disk")} value={formatPercent(diskShare(sample.disk.freeBytes), locale)} side={left(sample.disk.freeBytes)}
       tight={tight.has("disk")}
-      chart={<Bar share={100 * (1 - sample.disk.freeBytes / sample.disk.totalBytes)} tick={100 * (1 - limits.diskFreeBytes / sample.disk.totalBytes)}
-        tight={tight.has("disk")} className="mt-2" />} />,
-    <Tile key="runs" label={t("host.runs")} tight={false} className={lastSpan(gpus.length + 4)}
+      chart={<Bar share={diskShare(sample.disk.freeBytes)} tick={diskShare(limits.diskFreeBytes)} tight={tight.has("disk")} className="mt-2" />} />,
+    <Tile key="runs" label={t("host.runs")} tight={false} className={last}
       value={sample.runs.length} side={parallel !== null ? `/ ${parallel}` : undefined}
       chart={parallel !== null && <Bar share={100 * sample.runs.length / parallel} className="mt-2" />} />,
   ];
-  return (
-    // Three to a line where the page has room for a value and its whole beside it ("178 GB / 915 GB"), else two: asked of
-    // the page's width, which Settings' side list narrows on a computer as a phone's screen does.
-    <div className="@container/host-tiles">
-      <div className={TILES}>
-        {tiles}
-      </div>
-    </div>
-  );
+  return <div className="@container/host-tiles"><div className={grid}>{tiles}</div></div>;
 }
 
 /**
@@ -206,26 +202,34 @@ function Bar({ share, tick, tight = false, className }: { share: number; tick?: 
   );
 }
 
-const SPARK_WIDTH = 354;
+const CHART_WIDTH = 354;
 /**
- * A line over its window with what it has taken tinted, the limit dashed, and (`live`) a dot at the newest value;
- * drawn in the warning colour while its measure is `tight`.
+ * A line over its window with what it has taken tinted, the limit dashed, and (`live`) a dot at the newest value; drawn
+ * in the warning colour while its measure is `tight`. Under it, when it starts and ends and what the dashed line is.
  */
-function Spark({ points, window, line, tightBelow, step, height = 30, live = false, tight = false }: { points: readonly SparkPoint[];
-  window: { from: number; to: number }; line: number; tightBelow: boolean; step: number; height?: number; live?: boolean; tight?: boolean }) {
+function Chart({ points, window, line, step, name, height = 30, live = false, tight = false }: { points: readonly SparkPoint[];
+  window: { from: number; to: number }; line: number; step: number; name?: string; height?: number; live?: boolean; tight?: boolean }) {
+  const { t, i18n } = useTranslation("panels");
   const stroke = tight ? "stroke-warn" : "stroke-ink";
-  const shape = sparkShape(points, window, line, tightBelow, SPARK_WIDTH, height, step);
-  return (
-    <svg aria-hidden viewBox={`0 0 ${SPARK_WIDTH} ${height}`} preserveAspectRatio="none" className="block w-full overflow-visible" style={{ height }}>
+  const shape = sparkShape(points, window, line, CHART_WIDTH, height, step);
+  const [from, to] = [formatClock(iso(window.from)), formatClock(iso(window.to))];
+  return <>
+    <svg aria-hidden viewBox={`0 0 ${CHART_WIDTH} ${height}`} preserveAspectRatio="none" className="block w-full overflow-visible" style={{ height }}>
       {shape.bands.map((band, index) => <rect key={index} x={band.x} y={0} width={band.width} height={height} className="fill-strain" />)}
       {shape.areas.map((area, index) => <path key={index} d={area} className="fill-usage" />)}
-      <line x1={0} x2={SPARK_WIDTH} y1={height - 0.5} y2={height - 0.5} className="stroke-line" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-      <line x1={0} x2={SPARK_WIDTH} y1={shape.lineY} y2={shape.lineY} className="stroke-soft" strokeDasharray="2 4" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+      <line x1={0} x2={CHART_WIDTH} y1={height - 0.5} y2={height - 0.5} className="stroke-line" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+      <line x1={0} x2={CHART_WIDTH} y1={shape.lineY} y2={shape.lineY} className="stroke-soft" strokeDasharray="2 4" strokeWidth={1} vectorEffect="non-scaling-stroke" />
       {shape.paths.map((path, index) => <path key={index} d={path} fill="none" className={stroke} strokeWidth={1.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
       {live && shape.last && <line x1={shape.last.x} x2={shape.last.x} y1={shape.last.y} y2={shape.last.y} className={stroke} strokeWidth={5}
         strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
     </svg>
-  );
+    <div className="mt-0.5 flex justify-between gap-x-2 text-xs text-soft tabular-nums">
+      {/* Within one minute there is one time to say. */}
+      <span>{from !== to && from}</span>
+      <span className="min-w-0 truncate">{[name, t("host.line", { value: formatPercent(line, i18n.language) })].filter(Boolean).join(" · ")}</span>
+      <span>{to}</span>
+    </div>
+  </>;
 }
 
 /** A Run's name: coordinator and automation previews in the screen's language, otherwise the title supplied by the server. */
@@ -246,67 +250,69 @@ function runDetail(run: { model: string | null; role: RunRole }, heaviest: strin
   return { short: text(model.short), full: text(model.full), model: run.model };
 }
 
-/** A row of this tab pressed as a whole: its own grid, the body's size. */
-const PRESSED = "row-press text-left text-base";
+/** What a row takes, CPU then memory, each in a column of its own, so the numbers read down the rows. */
+function Numbers({ cpu, memory }: { cpu: ReactNode; memory: ReactNode }) {
+  return <span className="grid flex-none grid-cols-[3.25rem_4.5rem] gap-x-2 text-base text-ink tabular-nums *:flex *:justify-end *:whitespace-nowrap">
+    <span>{cpu}</span><span>{memory}</span></span>;
+}
+function Usage({ cpu, memory }: { cpu: number | null; memory: number | null }) {
+  const { i18n } = useTranslation("panels");
+  return <Numbers cpu={formatPercent(cpu, i18n.language)} memory={formatGigabytes(memory, i18n.language)} />;
+}
 
-/** One Run's row: its name, what it takes, and its second line; pressing it opens its Task. */
-function RunRow({ run, cpu, memory, detail, mark }: { run: { taskId: string | null; role: RunRole; title: string }; cpu: number | null; memory: number | null; detail: ReturnType<typeof runDetail>; mark?: string }) {
-  const { t, i18n } = useTranslation("panels");
+/** The room the mark at a pressed row's end takes, kept by a row that has none, so the numbers line up. */
+const NO_MARK = "me-6";
+
+type RowRun = { runId: string; taskId: string | null; role: RunRole; title: string };
+/** One Run's row: its name, what it takes, and its second line. A Run of a Task is pressed to open it. */
+function RunRow({ run, cpu, memory, detail }: { run: RowRun; cpu: number | null; memory: number | null; detail: { short: string; full: string; model: string | null } }) {
+  const { t } = useTranslation("panels");
   const openTask = useViewStore(state => state.openTask);
-  return (
-    <div>
-      <button type="button" data-host-run={mark} onClick={() => { if (run.taskId !== null) openTask(run.taskId, { reader: true }); }}
-        className={cn(SETTING_ROW_SIZE, PRESSED, "grid grid-cols-[minmax(0,1fr)_auto] content-center items-baseline gap-x-2")}>
-        <span className="truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
-        <span className="text-right tabular-nums">{formatPercent(cpu, i18n.language)} · {formatGigabytes(memory, i18n.language)}</span>
-        <span title={detail.full} aria-label={detail.full} className="mt-type-close col-span-2 truncate text-sm text-muted">{detail.model && <InlineAgentMark model={detail.model} />}{detail.short}</span>
-      </button>
-    </div>
-  );
+  const words = <span className="min-w-0 flex-1">
+    <span className="block truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
+    <span title={detail.full} aria-label={detail.full} className="mt-type-close block truncate text-sm text-muted">{detail.model && <InlineAgentMark model={detail.model} />}{detail.short}</span>
+  </span>;
+  const numbers = <Usage cpu={cpu} memory={memory} />;
+  const { taskId } = run;
+  return taskId === null
+    ? <div data-host-run={run.runId} className={cn(SETTING_ROW_SIZE, "row-inset flex items-center gap-3")}>{words}<span className={NO_MARK}>{numbers}</span></div>
+    : <SettingLinkRow data-host-run={run.runId} end={numbers} onClick={() => openTask(taskId, { reader: true })}>{words}</SettingLinkRow>;
 }
 
 /**
  * What takes the machine now, heaviest first: the three heaviest Runs and everything outside alpacawork in one order,
- * then the other Runs together. CPU and memory each keep a column, so the numbers read down the rows.
+ * then the other Runs together, opened to see each.
  */
 function Heavy({ sample, models }: { sample: Sample; models: readonly string[] }) {
-  const { t, i18n } = useTranslation("panels");
-  const openTask = useViewStore(state => state.openTask);
+  const { t } = useTranslation("panels");
+  const [open, setOpen] = useState(false);
+  const id = useId();
   const top = sample.runs.slice(0, 3), rest = sample.runs.slice(3);
   const sum = (key: "cpu" | "memoryBytes") => rest.some(run => run[key] === null) ? null : rest.reduce((total, run) => total + run[key]!, 0);
-  const columns = "grid-cols-[minmax(0,1fr)_3.25rem_4.5rem] items-baseline gap-x-2";
-  const row = cn("grid content-center text-left", SETTING_ROW_SIZE, columns);
-  const still = cn(row, "row-inset");
-  const numbers = (cpu: number | null, memory: number | null) => <>
-    <span className="text-right tabular-nums">{formatPercent(cpu, i18n.language)}</span>
-    <span className="text-right tabular-nums">{formatGigabytes(memory, i18n.language)}</span></>;
   const rows = [...top.map(run => ({ run, cpu: run.cpu, memory: run.memoryBytes })), { run: null, cpu: sample.outside.cpu, memory: sample.outside.memoryBytes }]
     .sort((a, b) => (b.cpu ?? -1) - (a.cpu ?? -1) || (b.memory ?? -1) - (a.memory ?? -1));
+  const runRow = (run: Sample["runs"][number]) => <RunRow key={run.runId} run={run} cpu={run.cpu} memory={run.memoryBytes}
+    detail={runDetail(run, heaviestText(run.heaviest), t("host.worker"), models)} />;
   return (
     <div className="mt-8">
-      <SettingSection id="host-heavy" title={t("host.heavy")}>
+      <SettingSection id="host-heavy" title={t("host.heavy")} note={t("host.heavyNote")}>
         {/* What the two columns of numbers are. */}
-        <div className={cn("row-inset grid py-2 text-xs text-muted", columns)}>
-          <span /><span className="text-right">{t("host.cpu")}</span><span className="text-right">{t("host.memoryColumn")}</span></div>
-        {rows.map(({ run }) => {
-          if (!run) return <div key="outside" data-host-outside className={still}>
-            <span>{t("host.outside")}</span>
-            {numbers(sample.outside.cpu, sample.outside.memoryBytes)}
+        <div className="row-inset flex justify-end py-2 [&_*]:text-xs [&_*]:text-muted"><span className={NO_MARK}><Numbers cpu={t("host.cpu")} memory={t("host.memory")} /></span></div>
+        {rows.map(({ run }) => run ? runRow(run) : <div key="outside" data-host-outside className={cn(SETTING_ROW_SIZE, "row-inset flex items-center gap-3")}>
+          <span className="min-w-0 flex-1">
+            <span className="block">{t("host.outside")}</span>
             {sample.outside.names.length > 0 &&
-              <span className="mt-type-close col-span-3 truncate text-sm text-muted">{t("host.outsideNames", { names: sample.outside.names.join(" · ") })}</span>}
-          </div>;
-          const detail = runDetail(run, heaviestText(run.heaviest), t("host.worker"), models);
-          return <div key={run.runId}>
-            <button type="button" data-host-run={run.runId} onClick={() => { if (run.taskId !== null) openTask(run.taskId, { reader: true }); }}
-              className={cn(row, PRESSED)}>
-              <span className="truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
-              {numbers(run.cpu, run.memoryBytes)}
-              <span title={detail.full} aria-label={detail.full} className="mt-type-close col-span-3 truncate text-sm text-muted">{detail.short}</span>
-            </button>
-          </div>;
-        })}
-        {rest.length > 0 && <div data-host-more className={cn(still, "text-sm text-muted")}>
-          <span>{t("host.moreRuns", { count: rest.length })}</span>{numbers(sum("cpu"), sum("memoryBytes"))}</div>}
+              <span className="mt-type-close block truncate text-sm text-muted">{t("host.outsideNames", { names: sample.outside.names.join(" · ") })}</span>}
+          </span>
+          <span className={NO_MARK}><Usage cpu={sample.outside.cpu} memory={sample.outside.memoryBytes} /></span>
+        </div>)}
+        {rest.length > 0 && <div data-host-more>
+          {/* The press at an opening row's end takes a little more room than a mark: the numbers are drawn back in line. */}
+          <SettingOpenRow control={<span className="-me-1 narrow:-me-1.5"><Usage cpu={sum("cpu")} memory={sum("memoryBytes")} /></span>}
+            toggle={{ open, onToggle: () => setOpen(!open), controls: id, label: t("host.moreRuns", { count: rest.length }) }}>
+            {t("host.moreRuns", { count: rest.length })}</SettingOpenRow>
+          <DisclosureBody id={id} open={open} release swap=""><SettingList className="ms-6">{rest.map(runRow)}</SettingList></DisclosureBody>
+        </div>}
       </SettingSection>
     </div>
   );
@@ -342,7 +348,7 @@ function Episodes({ episodes, now, limits, models, open, setOpen }: { episodes: 
 
 function Episode({ episode, now, limits, models, open, onToggle }: { episode: HostEpisode; now: number; limits: Limits; models: readonly string[]; open: boolean; onToggle: () => void }) {
   const { t, i18n } = useTranslation("panels");
-  const when = useWhen();
+  const when = useWhen(), id = useId();
   const span = episode.end === null ? t("host.ongoing", { from: when(episode.start, now) })
     : t("host.span", { from: when(episode.start, now), to: formatClock(iso(episode.end)), minutes: spanMinutes(episode.start, episode.end) });
   const reasons = episodeReasons(episode, i18n.language).map((reason) => reason.kind === "cpu" ? t("host.reasonCpu", { value: reason.value })
@@ -351,14 +357,12 @@ function Episode({ episode, now, limits, models, open, onToggle }: { episode: Ho
     ...episode.runs.slice(0, 3).map((run) => [run.taskId ?? runName(run, t), run.heaviest].filter(Boolean).join(" "))].join(" · ");
   return (
     <div data-host-episode={episode.id} data-motion-key={episode.id} data-motion-row="" className={cn(open && "pb-3")}>
-      <button type="button" aria-expanded={open} onClick={onToggle}
-        className={cn(SETTING_ROW_SIZE, PRESSED, "grid grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-2")}>
+      <SettingOpenRow toggle={{ open, onToggle, controls: id, label: span }}
+        note={<div className="mt-type-close truncate text-sm text-muted">
+          <span className={episode.end === null ? "text-warn" : "text-ink"}>{reasons}</span> · {who}</div>}>
         <span className="truncate whitespace-nowrap tabular-nums">{span}</span>
-        <span className="row-span-2 flex"><DisclosureChevron open={open} /></span>
-        <span className="mt-type-close truncate text-sm text-muted">
-          <span className={episode.end === null ? "text-warn" : "text-ink"}>{reasons}</span> · {who}</span>
-      </button>
-      <DisclosureBody open={open} release swap="">
+      </SettingOpenRow>
+      <DisclosureBody id={id} open={open} release swap="">
         <EpisodeDetail episode={episode} now={now} limits={limits} models={models} />
       </DisclosureBody>
     </div>
@@ -370,21 +374,19 @@ function EpisodeDetail({ episode, now, limits, models }: { episode: HostEpisode;
   const root = useWorkspaceInfo((info) => info.root);
   // Id 0 is an open episode the server could not record; it has no minute values.
   const minutes = useQuery({ ...resources.hostEpisode(root, episode.id, episode.end), enabled: !!root && episode.id > 0 });
-  // The line follows the first measure that was tight: CPU at its minute peaks, memory at its minute lows.
+  // The line follows the first measure that was tight: CPU at its minute peaks, memory at its minute peaks too.
   const kind = episode.kinds[0]!;
   const points: SparkPoint[] = (minutes.data?.minutes ?? []).map((row) => ({ at: row.at,
-    value: kind === "cpu" ? row.cpuMax : row.memoryFreeMin }));
+    value: kind === "cpu" ? row.cpuMax : usedPercent(row.memoryFreeMin) }));
   const end = episode.end ?? now;
   return (
     <div className="ms-6 mt-1">
       <div className="row-inset">
-      {kind !== "disk" && minutes.data && <>
-        <Spark points={points} window={{ from: minutes.data.from, to: minutes.data.to }} line={kind === "cpu" ? limits.cpu : limits.memoryFreePercent}
-          tightBelow={kind === "memory"} step={60_000} height={56} />
-        <div className="flex justify-between text-xs text-soft tabular-nums">
-          <span>{formatClock(iso(minutes.data.from))}</span><span>{kind === "cpu" ? t("host.lineCpu") : t("host.lineMemory")}</span><span>{formatClock(iso(minutes.data.to))}</span>
-        </div>
-      </>}
+      {kind === "disk" ? <p className="m-0 text-sm text-muted">{t("host.noDiskChart")}</p>
+        : minutes.data && (points.some(point => point.value !== null)
+          ? <Chart points={points} window={minutes.data} line={kind === "cpu" ? limits.cpu : usedPercent(limits.memoryFreePercent)!}
+            step={60_000} height={56} name={t(`host.${kind}`)} />
+          : <p className="m-0 text-sm text-muted">{t("host.minutesGone")}</p>)}
       <h3 id={`host-episode-${episode.id}`} className="mt-4 mb-1 text-sm font-normal">
         {t("host.episodeRuns")}<span className="mt-type-close block text-sm font-normal text-muted">{t("host.episodeRunsNote")}</span></h3>
       {!episode.runs.length && <Message tone="empty" size="line" icon="runningRuns" className="py-2" title={t("host.noRuns")} />}

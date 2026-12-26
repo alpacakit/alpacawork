@@ -17,7 +17,7 @@ export function hostPushEvent(episode: EpisodeDraft, sample: HostSample, languag
   const t = serverText(language);
   const parts = episode.kinds.map(kind => {
     if (kind === 'cpu') return t('server:hostAlert.cpu', { percent: Math.round(sample.cpu ?? 0), minutes: minutes(PRESSURE_LIMITS.cpu.tightFor) });
-    if (kind === 'memory') return t('server:hostAlert.memory', { percent: Math.round(memoryFreePercent(sample.memory)), minutes: minutes(PRESSURE_LIMITS.memory.tightFor) });
+    if (kind === 'memory') return t('server:hostAlert.memory', { percent: Math.round(100 - memoryFreePercent(sample.memory)), minutes: minutes(PRESSURE_LIMITS.memory.tightFor) });
     return t('server:hostAlert.disk', { gigabytes: Math.round(sample.disk.freeBytes / GB) });
   });
   const tasks = [...new Set([...sample.runs].sort((a, b) => (b.cpu ?? -1) - (a.cpu ?? -1))
