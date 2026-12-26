@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
 import type { checkListResultSchema } from "@alpacawork/contract";
@@ -9,11 +9,12 @@ import { ProjectTile } from "@/components/ui/project-tile";
 import { Seg } from "@/components/ui/tabs";
 import { SearchInput } from "@/components/ui/search-input";
 import { Icon } from "@/components/ui/icon";
-import { ReadFailure, useReadFailure, useWaited } from "@/components/ui/loadable";
+import { ReadFailure, useReadAppearance, useReadFailure, useWaited } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
-import { useCatalogCheck, useCheckFolder, type CheckScopeFilter } from "@/data/checks";
+import { pathTree, useCatalogCheck, useCatalogDrawable, useCheckFolder, type CheckScopeFilter } from "@/data/checks";
 import { ApiError } from "@/data/client";
+import { TAB_WAIT_MS } from "@/features/reader/deliverable-data";
 import { CheckFolderTag, Part } from "@/features/reader/turns/Checklist";
 import { followingGlobal } from "./check-registration";
 import { CheckRegistration } from "./CheckRegistration";
@@ -38,9 +39,6 @@ type CatalogState = {
   clearFocus: () => void;
 };
 
-/** A folder and its ancestors: opened on the way to a check's folder. */
-const pathTree = (path: string | null | undefined) =>
-  path ? path.split("/").map((_part, index, parts) => parts.slice(0, index + 1).join("/")) : [];
 /** The read a failure belongs to: a failure is kept only while the same search and scope are asked for again. */
 const readKey = (scope: CheckScopeFilter, text = "") => `${scope}\0${text}`;
 
@@ -67,6 +65,13 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   const missing = failure.error instanceof ApiError && failure.error.code === "not_found";
   const focusCheck = focus && focus !== "pending" ? focus.id : null;
   const scope = view.scope ?? "all";
+  // Opened at a check, the list is first drawn with it open at its place; browsing meanwhile takes the list as it is.
+  const [opening, setOpening] = useState(focus !== null);
+  const drawable = useCatalogDrawable(projectId, view, opening) || focus === null;
+  const waited = useWaited(!drawable, TAB_WAIT_MS);
+  const arrived = useReadAppearance(drawable || waited).shown;
+  // Let go only once the rows hold these reads themselves, so none is asked again.
+  useEffect(() => { if (arrived) setOpening(false); }, [arrived]);
   const clearFocus = useCallback(() => setFocus(null), []);
   const toggleFolder = useCallback((path: string) => setOpenFolders(current => {
     const next = new Set(current);
@@ -96,7 +101,7 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
           ["global", t("checkCatalog.scopeGlobal")],
           ["project", t("checkCatalog.scopeProject")],
         ]} onChange={next => { clearFocus(); onScopeChange(next === "all" ? undefined : next); }} />
-      <CheckFolder project={projectId} path="" text={text} scope={scope} state={state} top />
+      {arrived ? <CheckFolder project={projectId} path="" text={text} scope={scope} state={state} top /> : <RegionSkeleton shape="text" />}
     </div>
   </section>;
 }
@@ -199,7 +204,8 @@ function CheckRow({ project, check, state, flat, when, shown }: {
   const line = useReadLine(visible, face === "wait");
   const focusHere = visible && state.focusCheck === check.id;
   const row = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
+  // Before it is painted: the list never shows another place first.
+  useLayoutEffect(() => {
     const at = row.current;
     if (!focusHere || !at) return;
     // Only the list's own scroll moves: scrolling into view would move the window, or a phone's sheet, under the list too.

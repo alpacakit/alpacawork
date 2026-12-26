@@ -7,14 +7,19 @@ import { besideAddress, besideTab } from "./beside-tab";
 import { DeskReaderTab } from "./DeskReaderTab";
 import type { Entry } from "./desk-layout";
 import { closeDeskTab } from "./desk-tabs";
+import { TabPlace, useTabDrawable } from "./TaskTabs";
+import { tabOwner } from "./tab-kinds";
 
 /** The body of a tab opened over a face (`openedFaceTab`). */
 export function OpenedFaceTab({ desk, entry }: { desk: string; entry: Entry }) {
   const { id, ref } = entry;
   const close = () => closeDeskTab(desk, entry);
-  if (ref.kind === "automation-preview") return <AutomationPreview key={ref.id} automation={ref} close={close} />;
-  const beside = besideTab(besideAddress(ref));
-  return beside ? <BesidePane key={id} desk={desk} tab={beside} onClose={close} /> : <DeskReaderTab key={id} tab={ref} />;
+  const drawable = useTabDrawable(tabOwner("", ref), "", ref, null);
+  const beside = ref.kind === "automation-preview" ? null : besideTab(besideAddress(ref));
+  return <TabPlace id={id} within={desk} drawable={drawable}>
+    {ref.kind === "automation-preview" ? <AutomationPreview key={ref.id} automation={ref} close={close} />
+      : beside ? <BesidePane key={id} desk={desk} tab={beside} onClose={close} /> : <DeskReaderTab key={id} tab={ref} />}
+  </TabPlace>;
 }
 
 function AutomationPreview({ automation, close }: { automation: OpenAutomation; close: () => void }) {

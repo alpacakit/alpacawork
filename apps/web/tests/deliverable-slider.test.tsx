@@ -19,6 +19,9 @@ vi.mock("../src/features/reader/diff/diff-runtime", () => ({
   startPainting: () => {},
 }));
 
+// Pictures never load here, so none is waited for.
+vi.mock("@/features/reader/media-size", async original => ({ ...await original<object>(), mediaMeasured: () => true, measureMedia: async () => {} }));
+
 type PendingCall = { url: string; answer: (body: unknown, status?: number) => void; answerText: (text: string, status?: number) => void };
 
 function mockDeliverableTransport() {
@@ -695,12 +698,13 @@ describe("deliverable media slider", () => {
       asOf: null,
     }));
 
-    // Subject switcher shows both inspected deliverables.
-    await waitFor(() => expect(container.querySelectorAll("[data-check-subjects] button").length).toBe(2));
-    expect(container.querySelector('[data-check-subject="D1"]')?.getAttribute("aria-pressed")).toBe("true");
     await waitFor(() => expect(calls.some(c => c.url.includes("deliverable/get") && c.url.includes("id=D1") && !c.url.includes("from="))).toBe(true));
     await act(async () => calls.find(c => c.url.includes("deliverable/get") && c.url.includes("id=D1") && !c.url.includes("from="))!.answer(FRAME_D1_V2));
     await waitFor(() => expect(container.querySelector('[data-deliverable-stage="D1"][data-deliverable-embedded]')).not.toBeNull());
+
+    // Subject switcher shows both inspected deliverables.
+    await waitFor(() => expect(container.querySelectorAll("[data-check-subjects] button").length).toBe(2));
+    expect(container.querySelector('[data-check-subject="D1"]')?.getAttribute("aria-pressed")).toBe("true");
 
     // Switching to the second subject mounts the embedded DeliverableStage for D2.
     fireEvent.click(container.querySelector<HTMLButtonElement>('[data-check-subject="D2"]')!);

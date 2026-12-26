@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { keepPreviousData, useInfiniteQuery, useQuery, type QueryClient, type UseQueryOptions } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type QueryClient, type UseQueryOptions } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import type { z } from "zod";
 import {
@@ -30,6 +30,7 @@ import {
   type DeliverableMediaSlide,
 } from "./deliverable-view";
 import type { SliderImage } from "./ImageSlider";
+import { measureMedia, mediaMeasured } from "./media-size";
 
 export const historyPage = deliverableReadResult.options[1];
 export type HistoryRow = ReturnType<typeof historyPage.parse>[number];
@@ -227,13 +228,16 @@ export function resolveCachedDeliverableSlides(
     index => deliverableMediumId(key, occurrence, index));
 }
 
+/** Where a frame is read from. `reviews`: whether its own check results are drawn in it (not inside a check, which has its own). */
+type FrameSource = { root: string; queryClient: QueryClient; override?: DeliverableFrameOverride; reviews?: boolean };
+
 /**
  * The reads an embedded deliverable draws from that have not answered yet, as far as what is held tells: its frame,
  * then the comparison and the checks that frame calls for.
  */
 export function unansweredFrameReads(
   ref: ParsedDeliverableRef,
-  { root, queryClient, override }: { root: string; queryClient: QueryClient; override?: DeliverableFrameOverride },
+  { root, queryClient, override, reviews = true }: FrameSource,
 ) {
   if (!root) return [];
   const unanswered = <T,>(options: ReturnType<typeof deliverableReadOptions<T>>) =>
@@ -254,8 +258,51 @@ export function unansweredFrameReads(
       from: String(derived.base),
       to: String(derived.current.number),
     })) : [],
-    ...derived.needsChecks ? unanswered(deliverableReadOptions(root, deliverableChecks, deliverableChecksParams(ref.id), frameTask(data))) : [],
+    ...reviews && derived.needsChecks ? unanswered(deliverableReadOptions(root, deliverableChecks, deliverableChecksParams(ref.id), frameTask(data))) : [],
   ];
+}
+
+/** How long what is here waits for the deliverable frames in it: past this, the frames come after it. */
+export const FRAMES_WAIT_MS = 300;
+
+/**
+ * How long an opened tab waits to be drawn whole: past this, it is drawn as its parts arrive. Longer than the wait above,
+ * since its reads follow one another and the tab before it stands in its place meanwhile.
+ */
+export const TAB_WAIT_MS = 1_000;
+
+/** Whether a frame can be drawn whole: its reads are over, and the room of what it shows is known. */
+export const frameDrawable = (ref: ParsedDeliverableRef, from: FrameSource) =>
+  !unansweredFrameReads(ref, from).length && cachedFrameMedia(ref, from).every(mediaMeasured);
+
+/** Reads a frame until it can be drawn whole: its version, what that version calls for, then the size of what it shows. */
+export async function readFrame(
+  ref: ParsedDeliverableRef,
+  from: FrameSource,
+  wanted: () => boolean,
+  read: (options: ReturnType<typeof unansweredFrameReads>[number]) => Promise<unknown>,
+) {
+  for (let step = 0; step < 2 && wanted(); step++) await Promise.all(unansweredFrameReads(ref, from).map(read));
+  if (wanted()) await Promise.all(cachedFrameMedia(ref, from).map(measureMedia));
+}
+
+/** Whether what stands around this frame can be drawn with it: the frame is whole, or has been waited for long enough. */
+export function useFrameDrawable(ref: ParsedDeliverableRef | null, { reviews = true, compareWhole }: { reviews?: boolean; compareWhole?: boolean } = {}) {
+  const queryClient = useQueryClient(), root = useWorkspaceInfo(info => info.root);
+  const key = ref && JSON.stringify(ref);
+  const [over, setOver] = useState<string | null>(null);
+  const from = { root: root ?? "", queryClient, reviews, override: { compareWhole } };
+  const drawable = !ref || over === key || !!root && frameDrawable(ref, from);
+  useEffect(() => {
+    if (drawable || !ref || !root) return;
+    let current = true;
+    const done = () => { if (current) setOver(key); };
+    const timer = setTimeout(done, TAB_WAIT_MS);
+    void readFrame(ref, from, () => current, options =>
+      queryClient.prefetchQuery(options as Parameters<QueryClient["prefetchQuery"]>[0])).then(done);
+    return () => { current = false; clearTimeout(timer); };
+  }, [drawable, key, root, queryClient, reviews, compareWhole]);
+  return drawable;
 }
 
 /**

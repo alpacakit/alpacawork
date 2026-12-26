@@ -14,13 +14,13 @@ import { cn } from "@/lib/utils";
  * One wait policy for an initial resource or a missing part: fast reads never flash a placeholder. `pending` may name
  * what is waited for: the wait then counts afresh when another thing is waited for, unless it has already run out.
  */
-export function useWaited(pending: boolean | string) {
+export function useWaited(pending: boolean | string, wait = PLACEHOLDER_WAIT_MS) {
   const [waited, setWaited] = useState(false);
   useEffect(() => {
     if (!pending) { setWaited(false); return; }
-    const timer = setTimeout(() => setWaited(true), PLACEHOLDER_WAIT_MS);
+    const timer = setTimeout(() => setWaited(true), wait);
     return () => clearTimeout(timer);
-  }, [pending]);
+  }, [pending, wait]);
   return !!pending && waited;
 }
 
@@ -29,14 +29,14 @@ export function useWaited(pending: boolean | string) {
  * (useWaited). `ready` is what it can draw now (null while it cannot), `keyOf` names what that is of and `key` what the
  * place is on. `kept` is null once the wait ran out (`waited`): the next one's placeholder takes its place then, at full
  * (RegionSkeleton's `standing`). `busy`: what is
- * held is of another thing than the place is on. `drop`: nothing more is coming, so nothing is kept.
+ * held is of another thing than the place is on. `drop`: nothing more is coming, so nothing is kept. `wait`: how long.
  */
-export function useKeptWhileWaiting<T>(ready: T | null, key: string, keyOf: (value: T) => string, drop = false) {
+export function useKeptWhileWaiting<T>(ready: T | null, key: string, keyOf: (value: T) => string, { drop = false, wait }: { drop?: boolean; wait?: number } = {}) {
   const held = useRef(ready);
   if (ready !== null) held.current = ready;
   else if (drop) held.current = null;
   const busy = ready === null && held.current !== null && keyOf(held.current) !== key;
-  const waited = useWaited(busy && key);
+  const waited = useWaited(busy && key, wait);
   return { kept: waited ? null : held.current, held: held.current, busy, waited };
 }
 
@@ -127,7 +127,8 @@ export function useReadAppearance(ready: boolean, key?: string) {
   else if (!state.shown && ready) setState({ key, shown: true, enteredAt: reveal });
   else if (!ready && state.enteredAt !== null) setState({ ...state, enteredAt: null });
   return {
-    shown: state.shown,
+    // The pass that takes up another key is drawn again, but what it says is already of that key.
+    shown: state.key === key ? state.shown || ready : ready,
     className: state.enteredAt === reveal ? "motion-safe:animate-read-appearance" : undefined,
   };
 }

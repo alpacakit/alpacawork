@@ -5,8 +5,7 @@ import { userTurn } from '@alpacawork/contract';
 import { turnRecord, type TaskRowDTO } from '@alpacawork/contract/control';
 import { deliverableReference } from '@alpacawork/contract/report-media';
 import { markdownMedia } from '@/domain/markdown';
-import { cachedFrameMedia, unansweredFrameReads, type ParsedDeliverableRef } from '@/features/reader/deliverable-data';
-import { measureMedia, mediaMeasured } from '@/features/reader/media-size';
+import { FRAMES_WAIT_MS, frameDrawable, readFrame, type ParsedDeliverableRef } from '@/features/reader/deliverable-data';
 import { taskDeliverablesOptions } from './deliverables';
 import { historyWindow, type HistoryData, type HistoryWindow } from './history-window';
 import { readIndex, readQuery } from './read-model';
@@ -18,9 +17,6 @@ import { useConnection } from './connection';
 const OPENING_TURNS_PREFETCH_MAX = 8;
 // The deliverable frames of the report that stands open, as many as its first screens hold.
 const OPENING_FRAMES_PREFETCH_MAX = 4;
-
-// How long the opened Task's text, once here, waits for the frames in it: past this, the frames come after it.
-const FRAMES_WAIT_MS = 300;
 
 // Tasks read before anyone opens them (a new turn of the user's, the next card): how many at once, and how many wait.
 const AHEAD_READS_MAX = 2;
@@ -108,18 +104,14 @@ export function startReadScheduler(client: QueryClient): () => void {
     if (held === undefined || versionOf(held) !== version) void follow(opening, options, held !== undefined);
   };
   /** An embedded frame's reads (its version, then what that version calls for), then the size of what it shows. */
-  const followFrame = async (opening: Opening, ref: ParsedDeliverableRef) => {
-    const from = { root: opening.root, queryClient: client };
-    for (let step = 0; step < 2 && wanted(opening); step++)
-      await Promise.all(unansweredFrameReads(ref, from).map(options => follow(opening, options)));
-    if (wanted(opening)) await Promise.all(cachedFrameMedia(ref, from).map(measureMedia));
-  };
+  const followFrame = (opening: Opening, ref: ParsedDeliverableRef) =>
+    readFrame(ref, { root: opening.root, queryClient: client }, () => wanted(opening), options => follow(opening, options));
   /** Its text is here: nothing is waited for when its frames are too, and only so long when they are not. */
   const awaitFrames = (opening: Opening) => {
     const window = historyWindow(readQuery(client, resources.history(opening.root, opening.id).queryKey)?.state.data as HistoryData | undefined);
     if (opening.framed || !window) return;
     const from = { root: opening.root, queryClient: client };
-    opening.framed = openingFrames(window).every(ref => !unansweredFrameReads(ref, from).length && cachedFrameMedia(ref, from).every(mediaMeasured));
+    opening.framed = openingFrames(window).every(ref => frameDrawable(ref, from));
     if (!opening.framed) opening.giveUp ??= setTimeout(framed, FRAMES_WAIT_MS, opening);
   };
   const followView = (opening: Opening) => {
