@@ -2,8 +2,9 @@
 
 How to create, edit, test and run an automation, and what each role can do:
 
-- **Coordinator**: everything here. Only a person turns an automation on.
-- **Owner and member**: read any automation, write and preview its files, and test one of their own project unless an automation created their task. Saving one, running an enabled one now and turning one off are for the coordinator: when asked for one, tell the requester that the coordinator can do it.
+- **Only a person**: turn an automation on.
+- **Coordinator**: everything else here.
+- **Owner and member**: write and preview an automation's files, and test one of their own project unless an automation created their task. Saving one, running an enabled one now and turning one off are for the coordinator: when asked for one, tell the requester that the coordinator can do it.
 
 ## Create or edit an automation
 
@@ -40,7 +41,7 @@ A test run (`automation try`) uses the latest saved version, including a draft a
    - `docs` describes it.
    - `outsideEffects` lists the ways its program can act outside its context (network, files, processes). A preview does not hold these back, so when the list is not empty, do step 3 from `docs` before you preview.
 2. Preview it with `--run` (["Preview an automation"](#preview-an-automation)). The test acts on the task or data of the event you preview. When no recent event matches and you cannot write one, or the condition declines every event that suits, tell the requester.
-3. Write in the conversation what the run will create, send and call, then go on without waiting for a reply. If any of it is beyond what the request and `docs` lead them to expect, get an answer first; a member returns it to its owner.
+3. Write in the conversation what the run will create, send and call, then go on without waiting for a reply. If any of it is beyond what the request and `docs` lead the requester to expect, get an answer first; a member returns it to its owner.
 4. Start the test when `preview.outcome.state` is `done`: `alpacawork automation try --automation <id> --preview-hash <preview.hash>`. With any other state it is refused; tell the requester that state, and `preview.outcome.error` when there is one. If it is refused because a destination is not configured, tell the requester its name and how to register it (["Create or edit an automation"](#create-or-edit-an-automation), step 2).
 5. Read the run: `alpacawork automation run get --automation <id> --number <run.number>`. It has ended when `run.state` is neither `waiting` nor `running`. If it is still going when you must reply, give the run number and its state.
 6. Tell the requester how it ended (`run.state`, with `run.reason` or `run.error` when it is not `done`), its `run.summary`, and what `run.operations` created or sent.
@@ -49,9 +50,9 @@ A test run (`automation try`) uses the latest saved version, including a draft a
 
 When the user asks for it, `alpacawork automation run now --automation <id>` runs the enabled version once as in normal use, with the same real effects as a test, and counts toward the daily limit. Pass `--event` or `--event-file` unless it runs on a schedule. Say what it will do, start it, and report it as steps 5 and 6 of the test say. An owner or a member asked for one does not start a test in its place.
 
-## Who started a run
+## Read past runs
 
-`startedBy` of each run in `automation run list` and `automation run get` says who started a test or a run now: the user, the coordinator, or an AI with its task, role and Run. It is `null` when the trigger started the run.
+`alpacawork automation run list --automation <id>` lists the runs, newest first, each with its time (`at`), `state` and `startedBy`. `startedBy` says who started a test or a run now: the user, the coordinator, or an AI with its task, role and Run. It is `null` when the trigger started the run. For what one run did, read it as steps 5 and 6 of the test say.
 
 ## The screen's words in Japanese
 
