@@ -669,6 +669,35 @@ test('the coordinator starts a test run and a run now, and the run keeps the wor
   assert.deepEqual((await settled(run.number)).startedBy, { kind: 'user', quote: null, sourceRequest: null });
 });
 
+test('a skipped run someone started by hand stays apart from the skips its trigger caused', async t => {
+  const f = await fixture(t);
+  const signal = await f.enable(await f.create('Skips every run', bundle({ ...schedule, on: { event: 'signal' } }, `
+    /** Never act. */
+    export async function condition() { return { run: false, reason: 'Nothing to do' }; }
+    /** Unused. */
+    export async function run() { return { summary: 'Ran' }; }
+  `)));
+  const at = new Date().toISOString();
+  const event = { kind: 'signal', ref: 'by-hand', at, manual: true, count: 1, firstAt: at, lastAt: at, items: [] };
+  const byHand = () => f.request('run/now', { automation: signal.id, syntheticEvent: event });
+  const byTrigger = (key: string) => f.request('signal', { automation: signal.id, key });
+  const skips = async (total: number) => (await eventually(() => f.runs(signal.id), rows =>
+    rows.every(row => row.state === 'skipped') && rows.reduce((sum, row) => sum + row.count, 0) === total))
+    .map(row => [row.number, row.count]).sort(([a], [b]) => a! - b!);
+
+  await byHand();
+  await skips(1);
+  await byTrigger('first');
+  await skips(2);
+  await byHand();
+  await skips(3);
+  await byTrigger('second');
+  assert.deepEqual(await skips(4), [[1, 1], [2, 2], [3, 1]]);
+  const starters = await Promise.all([1, 2, 3].map(async number => automationProgramRunViewSchema.parse(
+    await f.request('run/get', undefined, { automation: signal.id, number: String(number) })).run.startedBy?.kind ?? null));
+  assert.deepEqual(starters, ['user', null, 'user']);
+});
+
 test('preview and trial reject versions saved with an older SDK contract', async t => {
   const f = await fixture(t);
   const saved = await f.create('Outdated SDK', summaryBundle(schedule, 'Ran'));

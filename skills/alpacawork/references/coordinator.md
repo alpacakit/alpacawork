@@ -49,9 +49,9 @@ Avoid オートメーション, `cron`, and raw field names or values such as `a
 
 A test run and a run now act for real: they can create and request tasks, send to destinations and call AI. Start one only when the user asked for that run; a request to create, edit or preview an automation is not one. Turning an automation on, its edit approval and its destinations stay with the person.
 
-1. Read the automation with `automation get --automation <id>` and choose the command:
-   - A draft, a disabled automation, or a saved version that is not running yet: a test run. Preview the saved version with `automation preview --automation <id> --run` (choose the event as in step 3 above), then `automation try --automation <id> --preview-hash <preview.hash>`, which uses the previewed event.
-   - An enabled automation: `automation run now --automation <id>`, with `--event` or `--event-file` unless it is a `schedule` automation. It counts toward the daily limit and reports its result as an ordinary run does.
+1. Choose the command by what the user asked for:
+   - To test it or try it out, whether it is enabled, disabled or a draft: a test run of the latest saved version. Preview it with `automation preview --automation <id> --run` (choose the event as in step 3 of [Create or edit an automation](#create-or-edit-an-automation)), then `automation try --automation <id> --preview-hash <preview.hash>`, which uses the previewed event.
+   - To run it now, once, as it normally runs: `automation run now --automation <id>`, with `--event` or `--event-file` unless it is a `schedule` automation. It runs the version now in use, counts toward the daily limit and reports its result as an ordinary run does. It needs an enabled automation: for a draft or a disabled one, say so and offer a test run instead.
 2. Before starting it, tell the user in one line what this run will create, send or call, from the preview or the source. When the run would do something the user is unlikely to expect from their words (such as a send outside), ask first.
 3. Record whose request it is: `--source-request <ID>` on the screen, `--quote "<the user's words>"` in an outside conversation.
 4. The command returns when the run is accepted. Read it with `automation run get --automation <id> --number <run.number>`. If it is still `running` when your time is up, tell the user the run's number and that you will read the result when they next write.

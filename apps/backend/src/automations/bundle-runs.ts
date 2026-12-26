@@ -263,7 +263,8 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
   failRunningOperations(db, key);
   const wroteFolder = db.prepare("SELECT name FROM automation_operations WHERE automation_id=? AND run_number=? AND outcome IN ('running','done')")
     .all(key.uuid, key.number).some(row => isFolderWrite(String(row.name)));
-  const day = outcome.state === 'skipped' && live && !wroteFolder
+  // A run someone started by hand keeps its own row, so whoever asked can read it by its number.
+  const day = outcome.state === 'skipped' && live && !wroteFolder && row.started_by === null
     ? automationLocalDay(bundleVersion(db, automation.uuid, String(row.digest)).config.timezone, now) : null;
   if (live && automation.activationEpoch === row.activation_epoch) {
     for (const phase of [...(outcome.resolveCondition ? ['condition'] : []), ...(outcome.state === 'done' ? ['run'] : [])]) {

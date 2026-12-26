@@ -2,7 +2,7 @@
 
 自分で TypeScript / JavaScript のプログラムを書いて、CLI から下書き登録・プレビュー・テスト・有効化・更新を行う手順です。各コマンドの全オプションは [CLI コマンド](../reference/cli.md)、`main.ts` の書式は [プログラムの書式](../reference/program.md) にあります。
 
-`try`・`enable`・送信先の登録（`destination set`）は、AI の実行や会話に紐づかない自分の端末から実行します。コマンドの出力は JSON です。
+`enable` と送信先の登録（`destination set`）は、AI の実行や会話に紐づかない自分の端末から実行します。`try` はコーディネーターに頼むこともできます。コマンドの出力は JSON です。
 
 ## 1. 型定義とひな形を書き出す
 
