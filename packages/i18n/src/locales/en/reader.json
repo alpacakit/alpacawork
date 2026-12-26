@@ -657,7 +657,7 @@
     },
     "flow": {
       "again": "Re-request",
-      "assignee": "Assigned to",
+      "assignee": "Agent",
       "compactionCount_one": "Conversation compacted once",
       "compactionCount_other": "Conversation compacted {{count}} times",
       "contextShare": " ({{before}}% → {{after}}% of the limit)",

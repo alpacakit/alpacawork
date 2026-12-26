@@ -636,7 +636,7 @@
     },
     "flow": {
       "again": "再次委托",
-      "assignee": "负责的 AI",
+      "assignee": "智能体",
       "compactionCount_other": "对话压缩 {{count}} 次",
       "contextShare": "（占上限的 {{before}}% → {{after}}%）",
       "continuation": "后续",
@@ -855,8 +855,8 @@
     "workUnread": "无法加载工作详情",
     "you": "你",
     "legend": {
-      "label": "负责的 AI、线条和符号的说明",
-      "seats": "负责的 AI",
+      "label": "智能体、线条和符号的说明",
+      "seats": "智能体",
       "lines": "线条和符号",
       "working": "工作的时间",
       "waiting": "等待的时间",

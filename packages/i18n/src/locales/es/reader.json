@@ -679,7 +679,7 @@
     },
     "flow": {
       "again": "Nueva solicitud",
-      "assignee": "Asignado",
+      "assignee": "Agente",
       "compactionCount_one": "Conversación compactada una vez",
       "compactionCount_other": "Conversación compactada {{count}} veces",
       "contextShare": " (del {{before}} % al {{after}} % del límite)",

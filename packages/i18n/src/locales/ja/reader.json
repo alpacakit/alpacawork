@@ -636,7 +636,7 @@
     },
     "flow": {
       "again": "再依頼",
-      "assignee": "担当",
+      "assignee": "エージェント",
       "compactionCount_other": "会話の圧縮{{count}}回",
       "contextShare": "（上限の {{before}}% → {{after}}%）",
       "continuation": "継続",
@@ -768,7 +768,7 @@
       "cancelled": "開始前に取り消されました",
       "failed": "実行中にエラーが発生しました",
       "launch": "エージェントを起動できませんでした",
-      "replaced": "担当を変更しました",
+      "replaced": "エージェントを変更しました",
       "stopped": {
         "child": "子タスクの責任者が停止しました",
         "coordinator": "コーディネーターが停止しました",
@@ -855,8 +855,8 @@
     "workUnread": "作業の詳細を読み込めませんでした",
     "you": "あなた",
     "legend": {
-      "label": "担当と線・記号の説明",
-      "seats": "担当",
+      "label": "エージェントと線・記号の説明",
+      "seats": "エージェント",
       "lines": "線と記号",
       "working": "動いていた時間",
       "waiting": "待っていた時間",
