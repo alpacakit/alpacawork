@@ -294,7 +294,7 @@ function roleNames(tag: string): string {
   if (!locale) return '';
   const t = serverText(locale);
   return ` The screen calls the coordinator "${t('server:hostAlert.coordinator')}", an owner "${t('server:roleName.owner')}", ` +
-    `a member "${t('server:roleName.member')}" and an agent of any role "${t('server:roleName.agent')}": use these names for them.`;
+    `a member "${t('server:roleName.member')}" and an agent of any role "${t('server:roleName.agent')}": when you write in this language, use these names for them.`;
 }
 export function createNoticeState(root: string) {
   const name = 'notice-state.json';

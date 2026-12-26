@@ -806,7 +806,7 @@
       "cancelled": "Cancelled before it started",
       "failed": "An error occurred while it ran",
       "launch": "The agent could not start",
-      "replaced": "the assigned agent was changed",
+      "replaced": "the owner was changed",
       "stopped": {
         "child": "The subtask's owner stopped it",
         "coordinator": "The coordinator stopped it",
@@ -905,7 +905,7 @@
     "workUnread": "Could not load work details",
     "you": "you",
     "legend": {
-      "label": "About the agents, lines and symbols",
+      "label": "About the people, agents, lines and symbols",
       "seats": "People and agents",
       "lines": "Lines and symbols",
       "working": "Time at work",

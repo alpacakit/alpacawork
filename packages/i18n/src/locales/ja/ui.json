@@ -415,7 +415,7 @@
     "retry": "同じ AI で続行",
     "stop": "中止",
     "switch": "別の AI で続行",
-    "taskSettings": "エージェントの AI 設定"
+    "taskSettings": "タスクの AI 設定"
   },
   "undo": {
     "offer": {

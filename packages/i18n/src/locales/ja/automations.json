@@ -39,7 +39,7 @@
   "ai": {
     "agent": "エージェントの実行: {{ai}}",
     "coordinator": "コーディネーターの実行: {{ai}}",
-    "ownerOrDefault": "割り当て済みの AI（いなければ {{ai}}）",
+    "ownerOrDefault": "タスクの責任者（いなければ {{ai}}）",
     "purpose": "{{purpose}}: {{ai}}",
     "taskRequest": "タスクへの依頼: {{ai}}"
   },

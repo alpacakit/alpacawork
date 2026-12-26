@@ -39,7 +39,7 @@
   "ai": {
     "agent": "智能体运行：{{ai}}",
     "coordinator": "协调员运行：{{ai}}",
-    "ownerOrDefault": "已分配的 AI（若无则用 {{ai}}）",
+    "ownerOrDefault": "任务负责人（若无则用 {{ai}}）",
     "purpose": "{{purpose}}：{{ai}}",
     "taskRequest": "任务委托：{{ai}}"
   },

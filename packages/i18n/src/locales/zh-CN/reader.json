@@ -768,7 +768,7 @@
       "cancelled": "开始前已取消",
       "failed": "运行中发生错误",
       "launch": "无法启动智能体",
-      "replaced": "已更换智能体",
+      "replaced": "已更换负责人",
       "stopped": {
         "child": "由子任务的负责人停止",
         "coordinator": "由协调员停止",
@@ -855,7 +855,7 @@
     "workUnread": "无法加载工作详情",
     "you": "你",
     "legend": {
-      "label": "智能体、线条和符号的说明",
+      "label": "人、智能体、线条和符号的说明",
       "seats": "人和智能体",
       "lines": "线条和符号",
       "working": "工作的时间",
