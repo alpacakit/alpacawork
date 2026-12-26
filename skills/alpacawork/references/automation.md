@@ -5,12 +5,12 @@ How to create, edit, test and run an automation, and what each role can do:
 - **Coordinator**: everything here.
 - **Owner and member**: the same for automations of their own project, except deleting, renaming, restoring an earlier version, creating a hook and stopping a run, which the coordinator does. In a task that an automation created, they only read and preview; anything else is refused.
 - **Only a person**:
-  - Register a destination. The coordinator can too, when the user sent its URL on the screen.
+  - Register a destination. The screen's coordinator can too, when the user sent it the URL (step 2 below).
   - Enable a version other than the one enabled last, while the automation's edit approval is `manual` (`automation.editApproval.effective`).
 
 When something asked for is beyond your role, tell the requester who can do it.
 
-`--expected-hash` takes `automation.hash` from the latest reply about the automation (`get`, `new`, `save` or `enable`).
+`--expected-hash` takes `automation.hash` from the latest reply about the automation.
 
 ## Create or edit an automation
 
@@ -28,8 +28,8 @@ When something asked for is beyond your role, tell the requester who can do it.
 3. Preview it as ["Preview an automation"](#preview-an-automation) says. Add `--run` to see the planned actions as well.
 4. Save with `alpacawork automation new --under <project> --name <name> --dir <directory> --reason "<why>"` (creates a draft; write `--name` in the user's language) or `alpacawork automation save --automation <id> --expected-hash <hash> --dir <directory> --reason "<why>"` (when the automation is on, its edit approval is `auto` and its destinations are registered, the new version runs from then on; otherwise it waits to be enabled and the running version stays in place). When the coordinator acts on a screen input, include `--source-request <ID>` from that input (["What arrives from the screen"](coordinator.md#what-arrives-from-the-screen)).
    - Check `automation.editStatus` in the response to see whether the saved version was `applied` or is `awaiting`, with the reason: `manual` (a person has to enable it, also when the automation is off), `not_running` (the automation is off) or `unapplied` (usually a missing destination). `missingDestinations` stays until the person registers the destination.
-   - For incoming HTTP on a `signal` automation, create its hook if asked (`automation hook new --automation <id> --expected-hash <hash>`). The person can copy its URL on the screen and use it within the VPN.
-5. Turn it on or off only when the request asks for it: `alpacawork automation enable --automation <id> --expected-hash <hash> --reason "<why>"` or `alpacawork automation disable --automation <id> --reason "<why>"`. Enabling is refused while a destination is missing.
+   - For incoming HTTP on a `signal` automation, the coordinator creates its hook if asked (`automation hook new --automation <id> --expected-hash <hash>`). The person can copy its URL on the screen and use it within the VPN.
+5. Turn it on (its latest saved version) or off only when the request asks for it: `alpacawork automation enable --automation <id> --expected-hash <hash> --reason "<why>"` or `alpacawork automation disable --automation <id> --reason "<why>"`. Enabling is refused while a destination is missing.
 6. Briefly say what the automation does, whether it is on, and its ID (`A<number>`) and name. When it is still off, offer to test it (["Test an automation"](#test-an-automation)) or turn it on; when only a person can turn it on, ask them to. If any destination is listed in `missingDestinations`, name it and ask the person to register it under Destinations on the screen (or via `automation destination set`) first. Use the screen's words for replies and refusals.
 
 ## Preview an automation
