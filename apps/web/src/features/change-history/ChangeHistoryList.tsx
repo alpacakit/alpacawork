@@ -5,6 +5,7 @@ import { DisclosureBody, DisclosureRow, MoreLine } from "@/components/ui/disclos
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure, useWaited } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
+import { NewsList } from "@/components/ui/news-list";
 import { readInk } from "@/components/ui/new-mark";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { DayHead } from "@/features/reader/DayHead";
@@ -19,6 +20,9 @@ import { RestoreDrawer } from "./RestoreDrawer";
 import { LIST_WIDTH } from "./widths";
 
 const ROWS = "m-0 flex list-none flex-col gap-0.5 p-0";
+
+/** A motion key holds no space (several names are split by one), which a line's name may (a path). */
+const motionKey = encodeURIComponent;
 
 /**
  * The changes of one read by day, newest first; one that is opened takes the list's place, and closing it gives the list
@@ -79,18 +83,20 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
 
   const requestRestore = useCallback((request: HistoryRestoreInput, anchor: HistoryEntry) => setRestore({ request, anchor }), []);
 
-  const rows = (day: ChangeHistoryDayGroup, lines: readonly HistoryLine[], partial: boolean, own = false) => lines.map((line) => {
+  /** One row by itself, not in a list of one, so that a row coming in above does not draw it anew. */
+  const row = (day: ChangeHistoryDayGroup, line: HistoryLine, partial: boolean, own = false) => {
     const key = `${day.dayKey}-${line.id}`;
-    return <li key={line.id}>
+    return <li key={line.id} data-motion-key={motionKey(key)} data-motion-row="">
       <LineRow line={line} data-change-key={key} changing={isChanging(line, today)} own={own} partial={partial} inTask={inTask} inAutomation={shownAutomation} onClick={() => {
         leftRef.current = { key, top: scroller()?.scrollTop ?? 0 };
         onOpen(line.entry.seq);
       }} />
     </li>;
-  });
-  const fold = (key: string, { icon, label, lines, children }: { icon?: IconName; label: string; lines: readonly HistoryLine[]; children: ReactNode }) => {
+  };
+  const rows = (day: ChangeHistoryDayGroup, lines: readonly HistoryLine[], partial: boolean, own = false) => lines.map((line) => row(day, line, partial, own));
+  const fold = (key: string, { icon, label, lines, children, row = true }: { icon?: IconName; label: string; lines: readonly HistoryLine[]; children: ReactNode; row?: boolean }) => {
     const open = pressed[key] ?? narrowed, unread = open ? 0 : lines.filter(isUnread).length;
-    return <li key={key} data-change-fold={key}>
+    return <li key={key} data-change-fold={key} data-motion-key={motionKey(key)} data-motion-row={row ? "" : undefined}>
       <DisclosureRow open={open} onClick={() => setPressed((prev) => ({ ...prev, [key]: !open }))}
         className="hang min-h-9 text-xs text-muted hover:bg-hover active:bg-press narrow:min-h-11">
         {/* Its words stand on the line of the titles around it. */}
@@ -102,26 +108,29 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
     </li>;
   };
 
-  const days = () => <div data-change-days className={cn("mx-auto flex flex-col gap-3 [--day-head:2rem]", LIST_WIDTH.column, dim && "opacity-50")}>
+  // Another read is another list: it takes the last one's place without moving.
+  const days = () => <NewsList key={JSON.stringify(listQuery.asked)} deps={[dayGroups]} data-change-days className={cn("mx-auto flex flex-col gap-3 [--day-head:2rem]", LIST_WIDTH.column, dim && "opacity-50")}>
     {dayGroups.map((day) => {
       const { dayKey, lines, ownLines } = day, all = [...lines, ...ownLines], unread = all.filter(isUnread).length, more = isDayBoundaryTruncated(dayGroups, dayKey, !!hasNextPage);
       return <section key={dayKey} data-day={dayKey} data-change-day={dayKey} aria-label={formatDayHeading(dayKey, day.sampleAt, i18n.language, t)}>
-        <DayHead at={day.sampleAt} today={today}>
+        <DayHead at={day.sampleAt} today={today} motionKey={motionKey(`day:${dayKey}`)}>
           {unread > 0 && <span data-change-day-unread className="ms-auto font-medium text-accent">{t(more ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
           <span data-change-day-count className={cn("font-normal text-soft", unread > 0 ? "ms-1" : "ms-auto")}>{t(more ? "day.countMore" : "day.count", { count: all.length })}</span>
         </DayHead>
         <ul className={cn("isolate mt-1", ROWS)}>
-          {chunkLines(lines, !narrowed && groupId === undefined).map((chunk) => chunk.kind === "line" ? rows(day, [chunk.line], more)
+          {chunkLines(lines, !narrowed && groupId === undefined).map((chunk) => chunk.kind === "line" ? row(day, chunk.line, more)
             : fold(`${dayKey}-${chunk.id}`, { icon: chunk.kind === "git" ? KIND_ICON.git : undefined,
               label: t(`${chunk.kind}.summary`, { count: chunk.lines.length }), lines: chunk.lines, children: rows(day, chunk.lines, more) }))}
-          {ownLines.length > 0 && fold(`${dayKey}-own`, { label: t("group.own", { count: ownLines.length }), lines: ownLines, children: rows(day, ownLines, more, true) })}
+          {/* Under the day's lines, where older ones of the day are read in: no row a new line is told by. */}
+          {ownLines.length > 0 && fold(`${dayKey}-own`, { label: t("group.own", { count: ownLines.length }), lines: ownLines, children: rows(day, ownLines, more, true), row: false })}
         </ul>
       </section>;
     })}
     {/* An older day or a later find never stops silently. */}
-    {hasNextPage && <MoreLine data-change-load-more open={false} disabled={waiting || isFetchingNextPage} label={t(isFetchingNextPage ? "list.loadingMore" : "list.loadMore")}
-      onClick={() => void fetchNextPage()} />}
-  </div>;
+    {/* Older changes come in under the last line: named after it, the button is placed anew under them. */}
+    {hasNextPage && <MoreLine data-motion-key={motionKey(`more:${last?.lines.at(-1)?.id ?? ""}`)} data-change-load-more open={false} disabled={waiting || isFetchingNextPage}
+      label={t(isFetchingNextPage ? "list.loadingMore" : "list.loadMore")} onClick={() => void fetchNextPage()} />}
+  </NewsList>;
 
   return (
     <div ref={rootRef} className="@container/changes pt-2">

@@ -5,6 +5,7 @@ import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
+import { NewsList } from "@/components/ui/news-list";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskLabel } from "@/components/ui/state-label";
 import { Tag } from "@/components/ui/tag";
@@ -250,31 +251,33 @@ function OtherRunsList({ taskId, automationId, runs, activeNumber }: {
       <h3 className="m-0 mb-1 text-xs font-semibold text-muted">
         {t("runTab.otherRuns", { task: taskId, count: runs.length })}
       </h3>
-      <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-        {[...runs].sort((a, b) => b.number - a.number).map((run) => {
-          const active = activeNumber === run.number;
-          const line = runLine(t, run);
-          return (
-            <li key={run.number}>
-              <button
-                type="button"
-                data-run-other={run.number}
-                data-active={active || undefined}
-                aria-current={active ? "true" : undefined}
-                onClick={() => { if (!active) openInboxAutomationRun(taskId, automationId, run.number); }}
-                className={cn(
-                  "hang flex min-h-(--control) min-w-0 cursor-pointer items-center gap-x-2 rounded-control py-1 text-left text-xs narrow:min-h-11",
-                  active ? "bg-tint text-ink" : "text-muted hover:bg-hover",
-                )}
-              >
-                <time className="flex-none tabular-nums" dateTime={run.at}>{formatLogTime(run.at, i18n.language)}</time>
-                <span className={cn("flex-none", run.state === "failed" && "font-semibold text-error")}>{outcomeWord(t, run)}</span>
-                <span className="min-w-0 flex-1 truncate">{line ?? t("runs.noLine")}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <NewsList key={`${taskId} ${automationId}`} deps={[runs]}>
+        <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+          {[...runs].sort((a, b) => b.number - a.number).map((run) => {
+            const active = activeNumber === run.number;
+            const line = runLine(t, run);
+            return (
+              <li key={run.number} data-motion-key={run.number} data-motion-row="">
+                <button
+                  type="button"
+                  data-run-other={run.number}
+                  data-active={active || undefined}
+                  aria-current={active ? "true" : undefined}
+                  onClick={() => { if (!active) openInboxAutomationRun(taskId, automationId, run.number); }}
+                  className={cn(
+                    "hang flex min-h-(--control) min-w-0 cursor-pointer items-center gap-x-2 rounded-control py-1 text-left text-xs narrow:min-h-11",
+                    active ? "bg-tint text-ink" : "text-muted hover:bg-hover",
+                  )}
+                >
+                  <time className="flex-none tabular-nums" dateTime={run.at}>{formatLogTime(run.at, i18n.language)}</time>
+                  <span className={cn("flex-none", run.state === "failed" && "font-semibold text-error")}>{outcomeWord(t, run)}</span>
+                  <span className="min-w-0 flex-1 truncate">{line ?? t("runs.noLine")}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </NewsList>
     </section>
   );
 }

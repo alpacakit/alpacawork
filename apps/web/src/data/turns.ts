@@ -89,6 +89,8 @@ export const turnResources = {
     queryKey: ['history-checklist-timeline', root, task, item, seq] as const,
     queryFn: ({ signal }) => api.request(`task/checklist/timeline?${new URLSearchParams({ task, item })}`, taskChecklistTimelineSchema, signal),
     staleTime: 0, refetchOnMount: 'always', retry: false,
+    // A new result changes the key: what was read of the same item stands until it is read again.
+    placeholderData: (previous, query) => query?.queryKey[2] === task && query.queryKey[3] === item ? previous : undefined,
   }),
 };
 
