@@ -177,7 +177,7 @@
       "program_disabled": "O programa de automação pediu para parar",
       "ai_unavailable": "A IA estava indisponível",
       "builtin_install": "Vem incluída no app",
-      "builtin_update": "Uma atualização do app mudou o conteúdo padrão",
+      "builtin_update": "Uma atualização mudou o conteúdo padrão",
       "builtin_language": "O idioma de exibição mudou",
       "builtin_enable": "Vem ativada por padrão",
       "auto_apply_edit": "Novas versões são aplicadas sem revisão"

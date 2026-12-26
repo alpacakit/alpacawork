@@ -165,7 +165,7 @@
       "program_disabled": "自動化のプログラムが停止を指定したため",
       "ai_unavailable": "AI を利用できないため",
       "builtin_install": "標準で付いてくる自動化のため",
-      "builtin_update": "アプリのアップデートで標準の内容が変わったため",
+      "builtin_update": "アップデートで標準の内容が変わったため",
       "builtin_language": "表示言語が切り替わったため",
       "builtin_enable": "標準で有効になる自動化のため",
       "auto_apply_edit": "新しい版を確認なしで使う設定のため"

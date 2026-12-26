@@ -33,8 +33,8 @@ type HistoryAction = HistoryEntry['action'];
 type PlanItem = HistoryRestorePlan['items'][number];
 
 /** The recorded rows, each with its task's present title, its mark while the reader has yet to open it, and why alpacawork made it, if it did so by itself. */
-const ENTRIES = '(SELECT c.*,(SELECT t.title FROM tasks t WHERE t.external_id=c.task) AS task_title,(SELECT u.mark FROM change_unread u WHERE u.seq=c.seq) AS unread,
-  (SELECT r.body FROM change_reasons r WHERE r.id=c.reason_id AND r.source=\'system\') AS system_reason FROM change_history c)';
+const ENTRIES = `(SELECT c.*,(SELECT t.title FROM tasks t WHERE t.external_id=c.task) AS task_title,(SELECT u.mark FROM change_unread u WHERE u.seq=c.seq) AS unread,
+  (SELECT r.body FROM change_reasons r WHERE r.id=c.reason_id AND r.source='system') AS system_reason FROM change_history c)`;
 
 function mapEntries(db: DatabaseSync, rows: readonly Row[]): HistoryEntry[] {
   const changes = checkChanges(db, rows);
