@@ -12,6 +12,18 @@ export type FilesPatchSummary = {
   removed: number;
 };
 
+function quoteGitPath(side: "a" | "b", path: string): string {
+  const full = `${side}/${path}`;
+  if (!/["\\\u0000-\u001f\u007f]/.test(full) && !full.includes(" b/")) return full;
+  const escaped = full
+    .replaceAll("\\", "\\\\")
+    .replaceAll('"', '\\"')
+    .replaceAll("\t", "\\t")
+    .replaceAll("\n", "\\n")
+    .replaceAll("\r", "\\r");
+  return `"${escaped}"`;
+}
+
 export function buildFilesPatch(
   oldFiles: ReadonlyMap<string, string>,
   newFiles: ReadonlyMap<string, string>,
@@ -22,18 +34,18 @@ export function buildFilesPatch(
   let removed = 0;
 
   for (const path of paths) {
+    const hasOld = oldFiles.has(path);
+    const hasNew = newFiles.has(path);
     const oldText = oldFiles.get(path) ?? "";
     const newText = newFiles.get(path) ?? "";
-    if (oldFiles.has(path) === newFiles.has(path) && oldText === newText) continue;
-    const raw = createTwoFilesPatch(
-      oldFiles.has(path) ? `a/${path}` : "/dev/null",
-      newFiles.has(path) ? `b/${path}` : "/dev/null",
-      oldText,
-      newText,
-    );
+    if (hasOld === hasNew && oldText === newText) continue;
+    const oldHeader = hasOld ? quoteGitPath("a", path) : "/dev/null";
+    const newHeader = hasNew ? quoteGitPath("b", path) : "/dev/null";
+    const raw = createTwoFilesPatch(oldHeader, newHeader, oldText, newText);
     const headerIndex = raw.indexOf("\n--- ");
     const body = headerIndex >= 0 ? raw.slice(headerIndex + 1) : raw;
-    chunks.push(`diff --git a/${path} b/${path}\n${body}`);
+    const modeLine = !hasOld ? "new file mode 100644\n" : !hasNew ? "deleted file mode 100644\n" : "";
+    chunks.push(`diff --git ${quoteGitPath("a", path)} ${quoteGitPath("b", path)}\n${modeLine}${body}`);
     for (const line of body.split("\n")) {
       if (line.startsWith("+") && !line.startsWith("+++ ")) added += 1;
       else if (line.startsWith("-") && !line.startsWith("--- ")) removed += 1;

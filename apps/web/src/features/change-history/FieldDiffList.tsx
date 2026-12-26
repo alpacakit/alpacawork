@@ -2,13 +2,14 @@ import type { HistoryValue } from "@alpacawork/contract";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
-import { DiffBlock } from "@/features/reader/diff/DiffBlock";
+import { UnifiedFileDiff } from "@/features/reader/diff/DiffPages";
 import { DiffLineCounts } from "@/features/reader/diff/DiffParts";
 import { TextDiff } from "@/features/reader/diff/TextDiff";
+import { readDiff } from "@/features/reader/diff/diff-files";
 import { buildTextDiff } from "@/features/reader/diff/text-diff";
 import { cn } from "@/lib/utils";
+import { useEmbeddedDiffLook } from "@/features/reader/diff/use-embedded-diff-look";
 import { buildCodeDiff, fieldLabel, resolveDiffValue } from "./format";
 import { DIFF_INS_CLASS, DIFF_DEL_CLASS, DIFF_FILE_HEAD } from "@/components/ui/diff-look";
 
@@ -255,41 +256,32 @@ function CodeDiffDisclosure({
   defaultOpen?: boolean;
 }) {
   const { t } = useTranslation("changes");
-  const [open, setOpen] = useState(defaultOpen);
   const diff = useMemo(() => buildCodeDiff(change.before, change.after), [change.before, change.after]);
-  const wholeOnly = change.before === null || change.after === null;
-  const lineCount = wholeOnly ? Math.max(diff.added, diff.removed) : 0;
-  const toggleText = wholeOnly
-    ? open ? t("diff.hideCode") : t("diff.showCode")
-    : open ? t("diff.hideCodeDiff") : t("diff.showCodeDiff");
+  const parsed = useMemo(() => (diff.patch ? readDiff(diff.patch) : null), [diff.patch]);
+  const files = parsed?.kind === "files" ? parsed.files : [];
+  const { showSource, actions } = useEmbeddedDiffLook(files);
+
+  if (!diff.patch || !parsed) {
+    return (
+      <div data-change-diff-row="code" className="rounded-box border border-line bg-surface px-3 py-2 text-xs text-soft">
+        <span className="me-2 font-semibold text-ink">{fieldLabel(t, "code")}</span>
+        {t("diff.empty")}
+      </div>
+    );
+  }
 
   return (
-    <div data-change-diff-row="code" className="frame-control-0 frame-lined overflow-hidden border-line bg-surface text-xs">
-      <DisclosureRow
-        data-change-code-toggle
-        open={open}
-        onClick={() => setOpen((current) => !current)}
-        className="min-h-9 w-full rounded-none px-3 py-2 text-xs text-muted transition-colors hover:bg-hover hover:text-ink focus-visible:rounded-inner active:bg-press narrow:min-h-11"
-      >
-        <span className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="font-semibold text-ink">{fieldLabel(t, "code")}</span>
-          {wholeOnly ? (
-            <span className="truncate text-muted tabular-nums">
-              {t("diff.codeLines", { count: lineCount })}
-            </span>
-          ) : (
-            <span className="shrink-0 font-medium">
-              <DiffLineCounts added={diff.added} deleted={diff.removed} />
-            </span>
-          )}
-        </span>
-        <span className="flex-none">{toggleText}</span>
-      </DisclosureRow>
-      <DisclosureBody open={open} release>
-        <div data-change-code-diff className="border-t border-line p-2">
-          {diff.patch ? <DiffBlock text={diff.patch} /> : <span className="text-soft">{t("diff.empty")}</span>}
-        </div>
-      </DisclosureBody>
+    <div data-change-diff-row="code" className="min-w-0">
+      <UnifiedFileDiff
+        diff={diff.patch}
+        parsedDiff={parsed}
+        split={false}
+        showSource={showSource}
+        collapsible
+        defaultOpen={defaultOpen}
+        headerLeading={<span className="font-semibold text-ink">{fieldLabel(t, "code")}</span>}
+        headerActions={actions}
+      />
     </div>
   );
 }
