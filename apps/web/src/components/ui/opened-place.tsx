@@ -13,6 +13,8 @@ type Place = Opened & {
  * A place that goes on from one opened thing to another (`id`) keeps the one it was on until the next is whole: the next
  * is drawn unseen over it meanwhile, and takes its place at once when nothing in it is waited for any more, or as it is
  * when TAB_WAIT_MS ran out. `within`: what both must stand in, a former one of another being dropped at once.
+ * The kept one is the element last given, so `children` are handed what the place is at (the address, the opened tab) as
+ * props or by a provider among them: read from a store in there, it would go on to the next one while still on screen.
  */
 export function OpenedPlace({ id, within, children, onShown }: Place) {
   const last = useRef<Opened>(null);
@@ -28,14 +30,14 @@ export function OpenedPlace({ id, within, children, onShown }: Place) {
     setShown(id);
   });
   return <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-    {[...kept ? [kept] : [], { id, children }].map(each => <Opening key={each.id} id={each.id} unseen={!!kept && each.id === id} onWhole={setShown}>
+    {[...kept ? [kept] : [], { id, children }].map(each => <Opening key={each.id} id={each.id} unseen={!!kept && each.id === id} left={each === kept} onWhole={setShown}>
       {each.children}
     </Opening>)}
   </div>;
 }
 
 /** One opening, from when it is put here until nothing in it is waited for: all its placeholders stand for that one wait. */
-function Opening({ id, unseen, onWhole, children }: { id: string; unseen: boolean; onWhole: (id: string) => void; children: ReactNode }) {
+function Opening({ id, unseen, left, onWhole, children }: { id: string; unseen: boolean; left: boolean; onWhole: (id: string) => void; children: ReactNode }) {
   // An opening inside another that is under way is part of its wait.
   const outerFrom = useContext(WaitFrom), outerWait = useContext(OpeningWait);
   const [began] = useState(() => outerFrom() ?? performance.now());
@@ -56,6 +58,7 @@ function Opening({ id, unseen, onWhole, children }: { id: string; unseen: boolea
     onWhole(id);
   });
   return <WaitFrom.Provider value={waitFrom}><OpeningWait.Provider value={wait}>
-    <div className={cn("flex min-h-0 min-w-0 flex-col", unseen ? "invisible absolute inset-0" : "flex-1")}>{children}</div>
+    {/* One already left is only looked at: what is typed or pressed in it would be lost with it. */}
+    <div inert={left} className={cn("flex min-h-0 min-w-0 flex-col", unseen ? "invisible absolute inset-0" : "flex-1")}>{children}</div>
   </OpeningWait.Provider></WaitFrom.Provider>;
 }

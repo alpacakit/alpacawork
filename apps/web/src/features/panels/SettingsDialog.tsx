@@ -19,10 +19,10 @@ import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { UpdateConfirmDialog, UpdateSettingsTab, useUpdateMarked, VersionLine } from "@/features/update/UpdateView";
 
-import { SettingsBar, SettingsBody, SettingsFooter } from "./SettingsFrame";
+import { SettingsBar, SettingsBody, SettingsFooter, useSettingsOpening } from "./SettingsFrame";
 
 export function SettingsDialog() {
-  const opening = useDialogStore(state => state.dialog);
+  const opening = useSettingsOpening();
   if (opening?.kind !== "settings") return null;
   return <>
     <SettingsDraftNavigation kind="settings"><SettingsTabs opening={opening} /></SettingsDraftNavigation>

@@ -85,37 +85,42 @@ export function openView(owner: string, path: string) {
   else state.setView(viewerAddress(owner, path));
 }
 
-/** The URL names the viewer's content, and its current browser entry keeps the place being read. */
-export function UrlViewer({ task, renderProse, onFollow }: Reading & { task: ComponentProps<typeof CheckCatalog>["task"] }) {
-  const address = useViewStore(state => state.view);
+type UrlViewing = Reading & { task: ComponentProps<typeof CheckCatalog>["task"] };
+
+/** What the URL names now, opened over the reader. */
+export function UrlViewer(props: UrlViewing) {
+  return <ViewerAt {...props} address={useViewStore(state => state.view)} entry={useViewerEntry()} />;
+}
+
+/** The viewer at `address`; `entry`, the browser entry it was opened by, keeps the place being read. */
+export function ViewerAt({ task, renderProse, onFollow, address, entry }: UrlViewing & {
+  address: string | null; entry: ReturnType<typeof useViewerEntry>;
+}) {
   const target = address ? viewerTarget(address) : null;
   const { t } = useTranslation("reader");
   if (!address) return null;
   if (target?.kind === "check-catalog") {
     const label = t("checkCatalog.title");
-    return <OpenViewer key={task.id} kind={target.kind} label={label}>
-      {() => <>
+    return <OpenViewer key={task.id} kind={target.kind} label={label} entry={entry}>
+      <>
         <ViewerHead desktop named title={label} />
         <CheckCatalog task={task} owner={target.task} view={target} />
-      </>}
+      </>
     </OpenViewer>;
   }
   if (target?.kind !== "file") return null;
-  return <OpenViewer key={task.id} kind={target.reads} label={t("viewer.label")}>
-    {entry => <FileViewer key={entry ?? address} target={target} reading={{ renderProse, onFollow }} desktop address={address} />}
+  return <OpenViewer key={task.id} kind={target.reads} label={t("viewer.label")} entry={entry}>
+    <FileViewer key={entry ?? address} target={target} reading={{ renderProse, onFollow }} desktop address={address} />
   </OpenViewer>;
 }
 
-function OpenViewer({ kind, label, children }: Omit<ComponentProps<typeof ViewerPanel>, "children"> & {
-  children: (entry: ReturnType<typeof useViewerEntry>) => ReactNode;
-}) {
+function OpenViewer({ kind, label, entry, children }: ComponentProps<typeof ViewerPanel> & { entry: ReturnType<typeof useViewerEntry> }) {
   const at = useSurfaceDocument();
-  const entry = useViewerEntry();
   const [opener] = useState(() => openerChain(at.activeElement));
   // An opener belongs to the frame, through content and responsive changes. A new surface can take focus first.
   useLayoutEffect(() => () => giveFocusBackLater(opener, at.defaultView), [at, opener]);
   return <ViewerPanel kind={kind} label={label}>
-    <ViewerEntryId value={entry}>{children(entry)}</ViewerEntryId>
+    <ViewerEntryId value={entry}>{children}</ViewerEntryId>
   </ViewerPanel>;
 }
 

@@ -3,6 +3,7 @@ import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { BackButton } from "@/components/ui/back-button";
 import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
+import { OpenedPlace } from "@/components/ui/opened-place";
 import { HEAD_ROW } from "@/components/ui/reading";
 import { FrameButton } from "@/features/reader/ReaderHeader";
 import { COLUMN } from "@/features/reader/reading-column";
@@ -14,12 +15,18 @@ import { focusOpeningForm, useOpeningFocus } from "@/lib/opening-focus";
 import { ScrollEdgeBox } from "@/lib/scroll-edge";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
-import { SETTINGS_TITLE, settingsSurfaceKind, useDialogBack, useDialogStore, type SettingsSurface, type SettingsTab } from "@/state/dialog-store";
+import { SETTINGS_TITLE, settingsSurfaceKind, useDialogStore, type OpenDialog, type SettingsSurface, type SettingsTab } from "@/state/dialog-store";
 import { useNarrow } from "@/state/view-store";
 import { SettingsPromptChips } from "./SettingsPromptChips";
 import { useSettingsGuidance } from "./settings-guidance";
 
-const Surface = createContext<{ kind: SettingsSurface; label: string }>({ kind: "settings", label: "" });
+/** One opening of the face: what was opened, and what its Back goes to. */
+const Surface = createContext<{ label: string; opening: OpenDialog | null; behind?: OpenDialog }>({ label: "", opening: null });
+/** What the page is opened at. Pages take it from here, not from the store, which is at the next one while they are kept. */
+export const useSettingsOpening = () => useContext(Surface).opening;
+
+/** Settings goes on from tab to tab as one opening; each opening of a project, or of Create project, is one of its own. */
+const openingId = (opening: OpenDialog | null) => opening?.kind === "project" ? `${opening.project ?? ""}:${opening.request}` : "settings";
 
 /**
  * The one face of the settings, a project's settings and Create project, in the page's column or, on a phone, its sheet.
@@ -27,7 +34,9 @@ const Surface = createContext<{ kind: SettingsSurface; label: string }>({ kind: 
  */
 export function SettingsFrame({ kind, children }: { kind: SettingsSurface; children: ReactNode }) {
   const { t } = useTranslation("panels");
-  const label = t(SETTINGS_TITLE[kind]);
+  const opening = useDialogStore(state => state.dialog), behind = useDialogStore(state => state.behind.at(-1));
+  // The one on screen: the one before stays until the opened one is read (OpenedPlace).
+  const [shown, setShown] = useState(kind);
   const narrow = useNarrow();
   const root = useRef<HTMLElement>(null);
   const { close } = useFace(root);
@@ -35,17 +44,19 @@ export function SettingsFrame({ kind, children }: { kind: SettingsSurface; child
   const leave = () => { close(); return settingsSurfaceKind(useDialogStore.getState().dialog) === null; };
   useCloseOnPhoneBack(true, close);
   // The sheet covers what opened it, so it takes the focus: itself, or the form's first field where something is made.
-  useOpeningFocus(kind, () => narrow ? () => {
-    if (kind === "create") return { complete: focusOpeningForm(root.current?.querySelector("form") ?? null), focus: () => {} };
+  useOpeningFocus(shown, () => narrow ? () => {
+    if (shown === "create") return { complete: focusOpeningForm(root.current?.querySelector("form") ?? null), focus: () => {} };
     root.current?.focus({ preventScroll: true });
     return { complete: true, focus: () => {} };
   } : null);
   return <TaskSheet on={narrow} whole={whole} onWhole={setWhole} onClose={leave} rising>
-    <section ref={root} tabIndex={narrow ? -1 : undefined} aria-label={label} data-settings-column
+    <section ref={root} tabIndex={narrow ? -1 : undefined} aria-label={t(SETTINGS_TITLE[shown])} data-settings-column
       className={narrow ? cn(SHEET_SURFACE, "outline-none pb-(--coordinator-foot) [:root[data-keyboard-up]_&:focus-within]:pb-0")
         : "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"}>
       <StandingGrip />
-      <Surface value={{ kind, label }}>{children}</Surface>
+      <OpenedPlace id={openingId(opening)} within="settings" onShown={() => setShown(kind)}>
+        <Surface value={{ label: t(SETTINGS_TITLE[kind]), opening, behind }}>{children}</Surface>
+      </OpenedPlace>
     </section>
   </TaskSheet>;
 }
@@ -75,9 +86,9 @@ function useFace(root: RefObject<HTMLElement | null>) {
 export function SettingsBar({ children }: { children?: ReactNode }) {
   const { t } = useTranslation();
   const close = useDialogStore(state => state.close);
-  const back = useDialogBack();
-  const behind = useDialogStore(state => state.behind.at(-1));
-  const { label } = useContext(Surface);
+  const goBack = useDialogStore(state => state.back);
+  const { label, behind } = useContext(Surface);
+  const back = behind && goBack;
   const sheet = useSheetControl();
   const backButton = back && <BackButton data-dialog-back onClick={back}
     label={behind?.kind === "settings" ? t("panels:settings.title") : t("dialog.back")} />;
@@ -108,7 +119,9 @@ export function SettingsBar({ children }: { children?: ReactNode }) {
 export function SettingsBody({ children, heading, description, examples, page, ...props }: ComponentProps<"div"> & {
   heading?: ReactNode; description?: string; examples?: boolean; page?: SettingsTab;
 }) {
-  const guidance = useSettingsGuidance(page);
+  const opening = useSettingsOpening();
+  // `page`: the tab on screen, where that may still be the one before the picked one.
+  const guidance = useSettingsGuidance(page && opening?.kind === "settings" ? { ...opening, tab: page } : opening);
   const hasExamples = Boolean(examples && guidance?.examples.length);
   return <ScrollEdgeBox tabIndex={0} data-sheet-scroll data-slot="settings-body" data-settings-face-scroll {...props} ref={useComposedRefs(props.ref, measureScrollGutter)}
     className={cn("relative min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-ee-surface scroll-gutter [--scroll-room:--spacing(5)] focus-visible:focus-inset narrow:rounded-none", props.className)}>

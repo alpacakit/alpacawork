@@ -138,7 +138,7 @@ export function deriveDeliverableFrame({
  * The pictures and videos an embedded deliverable shows, from already-cached React Query data.
  * Delegates view/title/check derivation to `deriveDeliverableFrame` (same single Owner as DeliverableFrame).
  */
-export function cachedFrameMedia(
+function cachedFrameMedia(
   ref: ParsedDeliverableRef,
   {
     caption,
@@ -235,7 +235,7 @@ type FrameSource = { root: string; queryClient: QueryClient; override?: Delivera
  * The reads an embedded deliverable draws from that have not answered yet, as far as what is held tells: its frame,
  * then the comparison and the checks that frame calls for.
  */
-export function unansweredFrameReads(
+function unansweredFrameReads(
   ref: ParsedDeliverableRef,
   { root, queryClient, override, reviews = true }: FrameSource,
 ) {

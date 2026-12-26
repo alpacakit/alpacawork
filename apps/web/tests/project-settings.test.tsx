@@ -379,6 +379,26 @@ test("a project opened from Settings' Projects goes back to that list with Back;
   expect(document.querySelector("[data-dialog-back]")).toBeNull();
 });
 
+test("Settings' Projects stay as they were until the project opened from there is read", async () => {
+  let answerView = () => {};
+  const read = new Promise<void>(resolve => { answerView = resolve; });
+  const reply = serve([refusal(404)]).getMockImplementation()!;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    if (String(url).includes("/api/task/view")) await read;
+    return reply(url, init);
+  });
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><SettingsHost /></TestWorkspace>);
+  act(() => useDialogStore.getState().open("settings", { tab: "projects" }));
+  fireEvent.click(await screen.findByRole("button", { name: /default/ }));
+  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project" }));
+  const kept = document.querySelector<HTMLElement>("[data-settings-column] [inert]")!;
+  expect(within(kept).getByRole("heading", { name: "Settings" })).toBeTruthy();
+  expect(within(kept).getByRole("tab", { name: "Projects", selected: true })).toBeTruthy();
+  await act(async () => answerView());
+  await waitFor(() => expect(kept.isConnected).toBe(false));
+  expect(body().value).toBe("# Goal");
+});
+
 test("the name menu opens the settings of the project in view", async () => {
   const value = tree({ tasks: [dto(), goal("# Goal\n", OPEN), project({ id: "P200", title: "Mobile rewrite", hash: OPEN })] });
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => refusal(404));

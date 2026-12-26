@@ -6,6 +6,7 @@ import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingGroupLabel } from "@/components/settings/SettingGroupLabel";
 import { SettingReadFailure } from "@/components/settings/SettingReadFailure";
 import { useReadFailure } from "@/components/ui/loadable";
+import { useHoldsOpening } from "@/components/ui/skeleton";
 import { currentSubscription, pushSupported, usePushDevices, useSubscribePush, useUnsubscribePush } from "@/data/push";
 import { formatNoticeTime } from "@/domain/time";
 import { desktopShell } from "@/lib/desktop-shell";
@@ -37,6 +38,8 @@ export function PushSection() {
   }, [web]);
   const devices = usePushDevices(supported);
   const devicesFailure = useReadFailure(devices);
+  // The row's hint, its button and the devices are one answer, read in two parts.
+  useHoldsOpening(supported && (own === undefined || !devices.data && !devicesFailure.failed));
   const subscribe = useSubscribePush();
   const unsubscribe = useUnsubscribePush();
   const busy = subscribe.isPending || unsubscribe.isPending;

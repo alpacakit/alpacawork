@@ -21,7 +21,7 @@ import { ProjectSettings } from "./ProjectSettings";
 import { SettingsDraftNavigation, useSettingsLeave } from "./settings-leave";
 import { SETTING_HEADING } from "@/components/settings/SettingSection";
 import { cn } from "@/lib/utils";
-import { SettingsBar, SettingsBody, SettingsFooter } from "./SettingsFrame";
+import { SettingsBar, SettingsBody, SettingsFooter, useSettingsOpening } from "./SettingsFrame";
 import type { Project } from "./use-project-save";
 
 /**
@@ -29,11 +29,11 @@ import type { Project } from "./use-project-save";
  * `project` is given, else that project's settings.
  */
 export function ProjectDialog() {
-  const opening = useDialogStore(state => state.dialog);
+  const opening = useSettingsOpening();
   if (opening?.kind !== "project") return null;
   return opening.project === undefined
-    ? <CreateProject key={opening.request} />
-    : <SettingsDraftNavigation kind="project" key={`${opening.project}:${opening.request}`}>
+    ? <CreateProject />
+    : <SettingsDraftNavigation kind="project">
         <EditProject id={opening.project} focus={opening.focus} />
       </SettingsDraftNavigation>;
 }

@@ -29,7 +29,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ReadFailure } from "@/components/ui/loadable";
 import { formatLogTime } from "@/domain/time";
 import { deliverableViewOf, type DeliverableView, viewerTarget } from "@/domain/viewer-target";
-import { DockedFileViewer, HeadTakes, SourceViewToggle, UrlViewer } from "@/features/reader/viewer/Viewer";
+import { DockedFileViewer, HeadTakes, SourceViewToggle, ViewerAt } from "@/features/reader/viewer/Viewer";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { FilesTab, type FilesTask } from "@/features/reader/files/FilesTab";
 import { iconForFile, useTabFile } from "./side-preview";
@@ -381,10 +381,14 @@ type TabBodyProps = {
 export function OpenTaskTabBody(props: TabBodyProps) {
   const { task, activeTab } = props;
   const fileEntry = useViewerEntry();
+  // The files tab stands at the URL: the folder it opens at, and what is opened over it.
+  const onFiles = useViewStore(state => activeTab.kind === "files" && state.reader.pane === "files");
+  const filesPath = useViewStore(state => onFiles && state.filePath?.taskId === task ? state.filePath.path : undefined);
+  const filesView = useViewStore(state => onFiles ? state.view : null);
   // Another point of the same check is the check's own to go on to (CheckStage).
   const point = activeTab.kind === "check-catalog" ? `${activeTab.check ?? ""}:${activeTab.path ?? ""}` : "";
   return <OpenedPlace id={`${task}:${tabId(activeTab)}:${point}`} within={task}>
-    <TabBody {...props} fileEntry={fileEntry} />
+    <TabBody {...props} fileEntry={fileEntry} filesPath={filesPath} filesView={filesView} />
   </OpenedPlace>;
 }
 
@@ -399,7 +403,9 @@ const TabBody = memo(function TabBody({
   onShowSource,
   inPanel = false,
   fileEntry,
-}: TabBodyProps & { fileEntry: ReturnType<typeof useViewerEntry> }) {
+  filesPath,
+  filesView,
+}: TabBodyProps & { fileEntry: ReturnType<typeof useViewerEntry>; filesPath?: string; filesView: string | null }) {
   const desk = useContext(DeskTabsContext);
   if (activeTab.kind === "file") {
     const { view } = tabAddress(task, activeTab);
@@ -463,7 +469,7 @@ const TabBody = memo(function TabBody({
   }
 
   if (activeTab.kind === "files") {
-    return files ? <FilesPane key={task} task={files} project={project} savedPath={activeTab.path} inPanel={inPanel} /> : <RegionSkeleton shape="reports" />;
+    return files ? <FilesPane key={task} task={files} project={project} path={filesPath ?? activeTab.path ?? ""} view={inPanel ? null : filesView} entry={fileEntry} /> : <RegionSkeleton shape="reports" />;
   }
 
   if (activeTab.kind === "context") {
@@ -575,10 +581,9 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
 }
 
 /** The list of the deliverables and the other files, and the file the URL opens over it. */
-function FilesPane({ task, project, savedPath, inPanel }: { task: FilesTask; project: string; savedPath?: string; inPanel: boolean }) {
-  const filePath = useViewStore((state) => state.filePath);
-  const ownsView = useViewStore((state) => state.reader.pane === "files");
-  const path = ownsView && filePath?.taskId === task.id ? filePath.path : savedPath ?? "";
+function FilesPane({ task, project, path, view, entry }: {
+  task: FilesTask; project: string; path: string; view: string | null; entry: ReturnType<typeof useViewerEntry>;
+}) {
   const content = useRef<HTMLDivElement>(null);
   const placing = useRef<string | null>(null);
   const { noteScroll } = useReaderRestoration(content, true, task.id, "files", path, task.id, true, fixedHeader, fixedHeader, placing);
@@ -595,7 +600,7 @@ function FilesPane({ task, project, savedPath, inPanel }: { task: FilesTask; pro
           </div>
         </div>
       </div>
-      {ownsView && !inPanel && <UrlViewer task={{ id: task.id, projectId: project }} renderProse={renderFileProse} onFollow={openTaskLink} />}
+      <ViewerAt task={{ id: task.id, projectId: project }} address={view} entry={entry} renderProse={renderFileProse} onFollow={openTaskLink} />
     </div>
   );
 }
