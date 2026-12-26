@@ -286,7 +286,9 @@ type GroupState = { bins: Bin[]; span: Days; bucket: Bucket; rows: RowSay[]; nar
   point: (at: number | null, row?: number, box?: Box) => void;
   /** Shows a day after a moment (the pointer passing on its way to the legend), unless anything else comes first. */
   pointSoon: (at: number, row: number) => void; cancel: () => void;
-  press: (at: number, row: number, part?: number) => void; chartOf: (row: number) => HTMLElement | null;
+  press: (at: number, row: number, part?: number) => void;
+  /** Whether a press there opens a list (`press`). */
+  opens: (at: number, row: number, part?: number) => boolean; chartOf: (row: number) => HTMLElement | null;
   partStyle: () => CSSProperties | undefined };
 const GroupContext = createContext<GroupState | null>(null);
 const MarksContext = createContext<SettingMarks | undefined>(undefined);
@@ -431,9 +433,12 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
   }, [pointed]);
   const listOf = (at: number, row: number) => rows[row]?.list?.(bins[at]!, at) ?? null;
   // A part of a stacked bar opens that part's tasks of the day; elsewhere the column opens the row's.
-  const press = (at: number, row: number, part?: number) => {
+  const pressed = (at: number, row: number, part?: number) => {
     const ofPart = part === undefined ? undefined : rows[row]?.parts?.(at)[part]?.list;
-    const list = ofPart ? ofPart(bins[at]!) : listOf(at, row);
+    return ofPart ? ofPart(bins[at]!) : listOf(at, row);
+  };
+  const press = (at: number, row: number, part?: number) => {
+    const list = pressed(at, row, part);
     if (list) { remember(at, row); close(); open(list); }
   };
   const shown = pointed && bins[pointed.at] && rows[pointed.row] ? pointed : null;
@@ -455,8 +460,8 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
     ...linesOf(rows[shown.row]!.line).map(line => `${line.name} ${line.value(shown.at)}`)].join(", ") : "";
   // What the charts are drawn from changes with their days and rows, not with the day pointed at; what acts reads the
   // latest of the group through `acts`, so the one value stays the same while a day is pointed at.
-  const acts = useRef({ point, pointSoon, press, openDay });
-  acts.current = { point, pointSoon, press, openDay };
+  const acts = useRef({ point, pointSoon, press, pressed, openDay });
+  acts.current = { point, pointSoon, press, pressed, openDay };
   const partStyle = (): CSSProperties | undefined => {
     const widths = self.current && measuredParts.get(self.current)?.widths;
     return widths ? { "--part-value": widths.value, "--part-share": widths.share } as CSSProperties : undefined;
@@ -465,7 +470,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
     pointedNow: () => now.current, cancel, chartOf: (row: number) => self.current?.querySelector<HTMLElement>(`[data-row="${row}"] [data-chart-row]`) ?? null,
     partStyle,
     point: (...args) => acts.current.point(...args), pointSoon: (...args) => acts.current.pointSoon(...args),
-    press: (...args) => acts.current.press(...args), openDay: list => acts.current.openDay(list) }), [bins, span, bucket, rows, narrow, stacked, names, cancel]);
+    press: (...args) => acts.current.press(...args), opens: (...args) => !!acts.current.pressed(...args), openDay: list => acts.current.openDay(list) }), [bins, span, bucket, rows, narrow, stacked, names, cancel]);
   const hover = useMemo<PointedState>(() => ({ hovered: passing ?? shown?.at ?? null, chosen: chosen < 0 ? null : chosen }), [passing, shown, chosen]);
   // Index chart `[data-bin]` nodes once per bin/content commit (excluding MarkStrip, which lights its own diamonds),
   // so following the pointer toggles only the previously and newly lit bin elements with zero querySelectorAll walks.
@@ -554,8 +559,12 @@ const Columns = memo(function Columns({ layer }: { layer: "back" | "front" }) {
       {group.bins.map((bin, at) => layer === "back"
         // The day whose list is open is boxed, so it stays apart from the day pointed at.
         ? <i key={bin.from} data-bin={at} className="block data-lit:bg-day-band data-chosen:outline data-chosen:outline-1 data-chosen:-outline-offset-1 data-chosen:outline-ink/50" />
-        : <span key={bin.from} data-day-column="" className="pointer-events-auto cursor-pointer"
-          onMouseMove={event => move(at, under(event.clientX, event.clientY, event.currentTarget).row, { x: event.clientX, y: event.clientY, time: event.timeStamp })}
+        : <span key={bin.from} data-day-column="" className="pointer-events-auto"
+          onMouseMove={event => {
+            const { row, part } = under(event.clientX, event.clientY, event.currentTarget);
+            event.currentTarget.style.cursor = group.opens(at, row, part) ? "pointer" : "";
+            move(at, row, { x: event.clientX, y: event.clientY, time: event.timeStamp });
+          }}
           onClick={event => { const { row, part } = under(event.clientX, event.clientY, event.currentTarget); if (row >= 0) group.press(at, row, part); }} />)}
     </div>
   </div>;

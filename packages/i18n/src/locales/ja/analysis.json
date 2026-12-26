@@ -614,6 +614,7 @@
   "trend": {
     "sendBackCost": "差し戻しによる追加（1件平均）",
     "costNote": "公開単価で換算",
+    "shownWeeks": "棒は直近{{count}}週",
     "tokensPerTask": "トークン（1件平均）",
     "compareModels": "「モデル」タブで比べる",
     "last7": "直近7日",

@@ -656,6 +656,7 @@
   "trend": {
     "sendBackCost": "Añadido por devoluciones (por tarea)",
     "costNote": "A precios públicos",
+    "shownWeeks": "Barras: últimas {{count}} semanas",
     "tokensPerTask": "Tokens (promedio por tarea)",
     "compareModels": "Comparar en la pestaña Modelos",
     "last7": "Últimos 7 días",

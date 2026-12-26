@@ -852,3 +852,22 @@ test("a list opened from a model says the model by its name", async () => {
   await waitFor(() => expect(view.container.textContent).toMatch(/claude・/));
   expect(view.container.textContent).not.toContain("[object");
 });
+
+test("days whose answer is kept from an earlier visit are shown and read again when they are chosen", async () => {
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  const stub = stubAnalysisFetch();
+  const data = screenData(), earlier = setup(data), later = setup(data);
+  const first = render(earlier.surface(data, { span: { period: "28d" } }));
+  await waitFor(() => expect(output(first, "core")).toBe("ready"));
+  for (const { queryKey, state } of earlier.client.getQueryCache().findAll({ queryKey: ["analysis-view"] }))
+    if (state.data !== undefined) later.client.setQueryData(queryKey, state.data);
+  first.unmount();
+  stub.accepted = 2;
+  const failed: unknown[] = [];
+  later.client.getQueryCache().subscribe(event => { if (event.type === "updated" && event.action.type === "error") failed.push(event.action.error); });
+  const view = render(later.surface(data, { span: { period: "7d" } }));
+  await waitFor(() => expect(output(view, "core")).toBe("ready"));
+  view.rerender(later.surface(data, { span: { period: "28d" } }));
+  await waitFor(() => expect([output(view, "core-period"), output(view, "core-accepted")]).toEqual(["2026-11-21", "2"]));
+  expect(failed).toEqual([]);
+});

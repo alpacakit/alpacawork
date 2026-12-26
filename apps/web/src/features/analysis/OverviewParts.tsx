@@ -143,7 +143,8 @@ export function MetricTrend({ name, head, daily, series, lines = [], kind = "pla
   kind?: Kind; headline?: ReactNode; info?: ReactNode; marks?: SettingMarks;
   /** It stands beside charts of other days: its own are said under its name. */
   dated?: boolean;
-  selection?: DrilldownSelection; open: OpenMetric; children?: ReactNode;
+  /** What a press on a day opens: every chart leads to its tasks. */
+  selection: DrilldownSelection; open: OpenMetric; children?: ReactNode;
 }) {
   const { t } = useTranslation("analysis");
   const bins = useMemo(() => daily.map(({ day }) => ({ from: day, to: day, complete: day < head.today })), [daily, head.today]);
@@ -162,7 +163,7 @@ export function MetricTrend({ name, head, daily, series, lines = [], kind = "pla
       list: item.selection && item.values[at] ? bin => dayDrill(item.selection!, bin.from, bin.to) : undefined,
     })),
     line: said.map(line => ({ name: line.name, color: line.color, value: at => written(line, line.values[at]) })),
-    list: (bin, at) => selection && (series.length ? total(at) : all[0]!.values[at] !== null) ? dayDrill(selection, bin.from, bin.to) : null,
+    list: (bin, at) => (series.length ? total(at) : all[0]!.values[at] !== null) ? dayDrill(selection, bin.from, bin.to) : null,
   };
   const group = <ChartGroup bins={bins} span={head.period} today={head.today} bucket="day" rows={[row]}
     open={entry => { if ("drill" in entry) open({ ...entry.drill, days: { from: entry.from, to: entry.to } }); }}>

@@ -635,6 +635,7 @@
   "trend": {
     "sendBackCost": "Added by send-backs (per task)",
     "costNote": "At public prices",
+    "shownWeeks": "Bars: the last {{count}} weeks",
     "tokensPerTask": "Tokens (avg. per task)",
     "compareModels": "Compare in the Models tab",
     "last7": "Last 7 days",

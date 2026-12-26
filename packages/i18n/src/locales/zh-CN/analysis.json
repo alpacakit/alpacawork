@@ -614,6 +614,7 @@
   "trend": {
     "sendBackCost": "退回带来的追加（单任务平均）",
     "costNote": "按公开单价换算",
+    "shownWeeks": "柱形为最近 {{count}} 周",
     "tokensPerTask": "令牌（单任务平均）",
     "compareModels": "在“模型”标签页比较",
     "last7": "最近7天",
