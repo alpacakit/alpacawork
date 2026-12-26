@@ -102,10 +102,6 @@
     min-height: 0;
     overflow: hidden;
   }
-  /* A column clips the handle on its edge: the keyboard's ring is drawn inside it. */
-  [data-inbox] [data-inbox-col-edge] {
-    @apply focus-inset;
-  }
 
   /* Role: header row. One height for the first row of every column, closed by one hairline that runs on across the
      list, the middle and the side column. */
