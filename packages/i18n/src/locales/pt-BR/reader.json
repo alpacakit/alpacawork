@@ -104,7 +104,7 @@
     "count_one": "{{count}} verificação",
     "count_many": "{{count}} verificações",
     "count_other": "{{count}} verificações",
-    "empty": "Nenhuma ainda. Uma IA registra uma verificação quando a mesma foi necessária em duas tarefas.",
+    "empty": "Nenhuma ainda. Peça a uma IA para registrar uma verificação e ela aparecerá aqui.",
     "noMatch": "Nenhuma verificação tem essas palavras.",
     "open": "Abrir a lista de verificações",
     "scope": "Verificações que {{project}} pode usar",

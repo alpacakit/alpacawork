@@ -10,7 +10,7 @@ Build it before the work it judges: at the start of the task, when a new require
 
 1. **Required checks.** Pick out every check that the user's words, the request and the project policy require, whether named by ID or written in words. Add a check with its source: `task checklist add K12 --source instruction` when the user's words or the request require it, `--source policy` when only the policy does. One `--source` applies to the whole call. `instruction` records the request your Run took in; when it took in more than one, name the one with `--because <ID>`.
 2. **Checks to reuse.** `checklist list` shows the top folders, each with when it is needed. Open only the fitting ones with `checklist list --under <folder>`, read a candidate with `checklist get K12` when its "when" is not enough, or search with `checklist list --text <part of the wording>`. Add every check whose "when" fits this task: `task checklist add K12 K31`. One whose "when" names a point, such as "before it is published", fits only the task that reaches that point.
-3. **No check to reuse.** Add a task-only item: `task checklist add --new --text "<state to reach>" --pass "<pass condition>" --how test|review|self [--command …] [--path <folder>] [--source …]`. Give `--path` the `checklist list` folder whose "when" fits it, so the user sees it under that folder with related checks; without one it is listed among the task-only checks. If the reply's `similarChecks` has the same check, add that ID and exclude the new item; if `similar` has the same item in another task, register the check (below).
+3. **No check to reuse.** Add a task-only item: `task checklist add --new --text "<state to reach>" --pass "<pass condition>" --how test|review|self [--command …] [--path <folder>] [--source …]`. Give `--path` the `checklist list` folder whose "when" fits it, so the user sees it under that folder with related checks; without one it is listed among the task-only checks. If the reply's `similarChecks` has the same check, add that ID and exclude the new item.
 
 When a check applies to specific deliverables, link them with `task checklist link <deliverable ID> --item <C ID>` (`--remove` to unlink).
 
@@ -25,22 +25,22 @@ When a check applies to specific deliverables, link them with `task checklist li
 
 ## Register a check to reuse
 
-Register a check when the user states a lasting rule that a result can be checked against, when the same check was needed in two tasks or requests (seen in `similar` or in the other task's checklist), or when its absence let a fault through, including the first fault the user finds that no check covers ([After a send-back or a fault the user found](#after-a-send-back-or-a-fault-the-user-found)). A check needed once stays task-only, and items already added stay as they are. Which rules become checks and which go to the project policy is in [Where lasting rules go](../SKILL.md#where-lasting-rules-go).
+Register a check only when the user asks you to register one or to keep a rule from now on that a result can be checked against. Any other check stays task-only, and items already added stay as they are. Which rules become checks and which go to the project policy is in [Where lasting rules go](../SKILL.md#where-lasting-rules-go).
 
 - Search first, and reuse an existing ID with the same meaning.
 - Register it with `checklist set --path <folder> --text … --when … --pass … --how … [--command …] --source-tasks <task IDs> [--source instruction] --expected-revision <your project's revision> --reason "<why>"`.
   - `--path`: the narrowest folder in `checklist list` whose "when" fits. Create one with `checklist folder set --reason "<why>"` only when none does. The check is stored in your project, also when the folder exists only in an ancestor or among the global checks.
   - `--when`: the kind of work the check fits, written so that a later owner can decide from it alone; not "every turn" or "every change". When the check is due at a point other than before the result is final, name that point too (for example "before it is published").
-  - `--source instruction`: only when the user asked you to register the check or stated the rule it holds. One you register on your own judgment goes without it, and the list marks it as registered on an AI's own judgment.
+  - `--source instruction`: records that the user asked for the check; without it, the list marks the check as registered on an AI's own judgment.
   - `--expected-revision`: your project's revision, and the global revision (`project: null`), are the `revision` values under `projects` in `checklist list`.
 
 ### Global checks
 
-The global checks act as the topmost parent of every project: `checklist list` reads your project, its ancestors and the global checks, not other projects. A check becomes global only by promotion. Promote without asking the user when the conditions below are met; the promotion shows as one line in the history, and a person undoes a wrong one.
+The global checks act as the topmost parent of every project: `checklist list` reads your project, its ancestors and the global checks, not other projects. A check becomes global only by promotion. Promote only when the user asks for a global check.
 
 - **The reply of `checklist set`.** `similar` lists matches you can read. If one is the same check: make yours follow it when it is global (below); when it is in your project or an ancestor, use its ID and ask a person or the coordinator to delete yours. `promotionCandidates` lists matches in other projects.
-- **Promote** when a candidate is the same check as yours: `checklist promote K12 K31 --text … --when … --pass … --fit K12@3="…" --fit K31@5="…" [--how …] [--path …] [--source instruction] --expected-revision <global revision> --reason "<why>"`. As with `checklist set`, pass `--source instruction` only when the user asked for the global check.
-  - Sources: one check per project, from two or more projects including yours, and not only a parent and its child (the child uses the parent's ID). Your check must already meet the registration rule above.
+- **Promote** checks that are the same: `checklist promote K12 K31 --text … --when … --pass … --fit K12@3="…" --fit K31@5="…" [--how …] [--path …] [--source instruction] --expected-revision <global revision> --reason "<why>"`. `--source instruction` means the same as in `checklist set`.
+  - Sources: one check per project, from two or more projects including yours, and not only a parent and its child (the child uses the parent's ID).
   - Write the text, "when" and pass condition so that they hold for every source, without losing what one required or widening "when". Each `--fit` gives the source's `revision` you read and one line on how that project verifies it. If a source changed, the error's `detail.check` shows it: compare again and rewrite that `--fit`.
   - `--how` and `--path` are needed when the sources differ; the path must be a folder of the global checks or of a source project.
 - **Follow** an existing global check with the same meaning: `checklist follow K77 --to K50 --how-text "<how your project verifies it>" --expected-revision <your project's revision> --reason "<why>"`. Until K77 follows it, put only your project's check on tasks. A project has at most one check following each global check.
@@ -97,7 +97,7 @@ A send-back is a `fix` or `redo` decision on your result, or an instruction that
 
 1. **Find the check.** Read the checklist of the task that made the result (a new task's request names it; otherwise find it with `task list --text`, and when a child made the result, read the child's too), and search `checklist list`.
 2. **Fix the check.**
-   - No check covers it: register one even the first time, written by the kind of failure rather than this case. If a similar check exists, rewrite it to cover this kind instead of adding another.
+   - No check covers it: leave the checks to reuse as they are; step 3 adds a task-only item.
    - The check was not on that task: when its "when" did not fit that task, fix the "when"; when it fit (or the check came later), leave it.
    - The check was on the task, but its OK note and evidence show it was not really checked: change its way to verify (`self` to `review` or `test`).
    - The check was checked, but the pass condition missed the fault: fix its pass condition.
