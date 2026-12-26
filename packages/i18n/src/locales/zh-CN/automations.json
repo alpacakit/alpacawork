@@ -24,17 +24,16 @@
     "auto": "无需确认",
     "followGlobal": "与全局相同（{{value}}）",
     "followProject": "与“{{project}}”相同（{{value}}）",
-    "globalHint": "当 AI 修改自动化或 alpacawork 更新带来新版本时，在你确认前仍会继续运行旧版本。即使关闭，新增权限或发送目标的版本仍需确认。",
+    "globalHint": "当 AI 修改自动化或 alpacawork 更新带来新版本时，在你确认前仍会继续运行旧版本。",
     "globalLabel": "确认自动化的新版本后再切换",
     "inherit": "与上级设置相同",
     "manual": "需先确认",
-    "permissionRequired": "此次修改新增了权限或发送目标，因此需要确认。",
     "projectLabel": "自动化新版本的确认方式",
     "rowLabel": "新版本确认",
     "globalDialogTitle": "要更改自动化新版本确认设置吗？",
     "dialogTitle": "要更改 {{id}}“{{name}}”的新版本确认设置吗？",
     "dialogConfirm": "更改",
-    "projectHint": "当 AI 修改自动化或 alpacawork 更新带来新版本时，在你确认前仍会继续运行旧版本。即使选择“无需确认”，新增权限或发送目标的版本仍需确认。"
+    "projectHint": "当 AI 修改自动化或 alpacawork 更新带来新版本时，在你确认前仍会继续运行旧版本。"
   },
   "ai": {
     "agent": "智能体运行：{{ai}}",

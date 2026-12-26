@@ -24,17 +24,16 @@
     "auto": "確認しない",
     "followGlobal": "全体と同じ（{{value}}）",
     "followProject": "「{{project}}」と同じ（{{value}}）",
-    "globalHint": "AI の修正や alpacawork のアップデートで自動化の新しい版ができたとき、あなたが確認するまで前の版のまま動かします。オフでも、使える権限や送信先が増える版は確認します。",
+    "globalHint": "AI の修正や alpacawork のアップデートで自動化の新しい版ができたとき、あなたが確認するまで前の版のまま動かします。",
     "globalLabel": "自動化の新しい版を確認してから切り替える",
     "inherit": "上の設定のまま",
     "manual": "確認する",
-    "permissionRequired": "使える権限や送信先が増えるため、確認が必要です。",
     "projectLabel": "自動化の新しい版の確認",
     "rowLabel": "新しい版の確認",
     "globalDialogTitle": "自動化の新しい版の確認設定を変更しますか？",
     "dialogTitle": "{{id}}「{{name}}」の新しい版の確認を変更しますか？",
     "dialogConfirm": "変更する",
-    "projectHint": "AI の修正や alpacawork のアップデートで自動化の新しい版ができたとき、あなたが確認するまで前の版のまま動かします。「確認しない」でも、使える権限や送信先が増える版は確認します。"
+    "projectHint": "AI の修正や alpacawork のアップデートで自動化の新しい版ができたとき、あなたが確認するまで前の版のまま動かします。"
   },
   "ai": {
     "agent": "エージェントの実行: {{ai}}",

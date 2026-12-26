@@ -74,7 +74,7 @@ const entry = {
 const run = {
   number: 1, version: 2, digest, activationRevision: 1,
   event: { ref: 'r1', manual: false, kind: 'signal', action: null },
-  mode: 'live', state: 'done', phase: null, at, lastAt: at, startedAt: at, phaseStartedAt: at, runStartedAt: at,
+  startedBy: null, mode: 'live', state: 'done', phase: null, at, lastAt: at, startedAt: at, phaseStartedAt: at, runStartedAt: at,
   finishedAt: at, count: 1, reasonKind: null, reason: null, condition: { run: true, reason: 'Accepted' },
   summary: 'Done', report: null, notify: false, delivery: null, error: null, operations: [], output: [],
 } as const;

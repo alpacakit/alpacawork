@@ -3,7 +3,7 @@ import type { AutomationMessageChange } from '@alpacawork/contract/automation';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
-  AUTOMATION_SDK_CONTRACT_VERSION, automationAddsAccess, automationBundleSchema, automationConfigSchema, automationIncludesAutomated, automationOnEvent, automationTriggers, closestIssues,
+  AUTOMATION_SDK_CONTRACT_VERSION, automationBundleSchema, automationConfigSchema, automationIncludesAutomated, automationOnEvent, automationTriggers, closestIssues,
   automationProgramDocsSchema, automationSavedPreviewSchema,
   type AutomationApprovalPolicy, type AutomationApprovalSource, type AutomationBundle,
   type AutomationConfig, type AutomationEditApproval, type AutomationEditStatus, type AutomationInheritedApproval,
@@ -23,7 +23,7 @@ import { bundleEventReader, startingBundlePosition } from './bundle-readers.js';
 import { requestBundleStop, settleBundleSignalReceipts } from './bundle-runs.js';
 import { AUTOMATION_AI_CALL_OPERATIONS_SQL, bundleProject, bundleRunScope } from './bundle-run-scope.js';
 import {
-  recordAutomationHistory, saveChangeReason, startChangeOperation, systemChangeReason,
+  normalizeHistoryActor, recordAutomationHistory, saveChangeReason, startChangeOperation, systemChangeReason,
 } from '../control/change-history-record.js';
 import { resolveScopedSettings } from '../control/scoped-settings.js';
 import { savedTimeZone } from '../receiver/person-state.js';
@@ -255,11 +255,10 @@ export function bundleRunnableVersion(db: DatabaseSync, root: string, uuid: stri
 type AutomationAcknowledgement = { readonly source: 'auto' };
 function recordChange(db: DatabaseSync, automation: BundleAutomation, kind: BundleChange, actor: BundleReviewer, at: string,
   message?: { id: string; badge: 'match' | 'mismatch' | 'no_badge' }, acknowledgement?: AutomationAcknowledgement) {
-  const actors = { main: 'coordinator', placement: 'coordinator', human: 'human', automation: 'automation', system: 'system' } as const;
   db.prepare(`INSERT INTO automation_changes(automation_id,revision,kind,actor,digest,acknowledgement,message_id,badge_match,at)
     VALUES (?,?,?,?,?,?,?,?,?)`)
     .run(automation.uuid, automation.revision, kind,
-      actors[actor.kind], automation.latest, acknowledgement === undefined ? null : JSON.stringify(acknowledgement), message?.id ?? null, message?.badge ?? null, at);
+      normalizeHistoryActor(actor), automation.latest, acknowledgement === undefined ? null : JSON.stringify(acknowledgement), message?.id ?? null, message?.badge ?? null, at);
   touch(db, { kind: 'automation', id: automation.id });
 }
 
@@ -414,38 +413,25 @@ export function resolveAutomationEditApproval(
   return { setting, effective, source, inherited };
 }
 
-export type BundleAccess = { coordinator: boolean; destinations: readonly string[] };
-
-export function configAccess(config: Pick<AutomationConfig, 'uses'>): BundleAccess {
-  return { coordinator: Boolean(config.uses?.coordinator), destinations: config.uses?.destinations ?? [] };
+/** Whether turning the latest version on opens the before-on band: it was never enabled, or a destination is missing. */
+export function bundleNeedsBeforeEnable(options: { latestEverEnabled: boolean; missingDestinations: readonly string[] }): boolean {
+  return !options.latestEverEnabled || options.missingDestinations.length > 0;
 }
 
-/** The version's facts as access facts, so views and stored configs use the same permission rule. */
-export function bundleAccessFromFacts(facts: Pick<AutomationVersion['facts'], 'coordinator' | 'outside'>): BundleAccess {
-  return { coordinator: Boolean(facts.coordinator), destinations: facts.outside.map(destination => destination.name) };
+/** The version enabled last, which is still the approved one while the automation is off. */
+function lastEnabledVersion(db: DatabaseSync, uuid: string): string | null {
+  const change = db.prepare(`SELECT digest FROM automation_changes
+    WHERE automation_id=? AND kind='enabled' ORDER BY revision DESC LIMIT 1`).get(uuid);
+  return change ? String(change.digest) : null;
 }
 
-/** Whether a saved version adds coordinator access or a destination over the running version; adding it needs a person. */
-export function bundleAddsAccess(live: BundleAccess | null, latest: BundleAccess): boolean {
-  return automationAddsAccess(live, latest);
-}
-
-/** Whether turning the latest version on requires the before-on confirmation band (unenabled version, missing destinations, or added access). */
-export function bundleNeedsBeforeEnable(options: {
-  latestEverEnabled: boolean;
-  missingDestinations: readonly string[];
-  addsAccess: boolean;
-}): boolean {
-  return !options.latestEverEnabled || options.missingDestinations.length > 0 || options.addsAccess;
-}
+const ENABLED_BY = { human: 'person', coordinator: 'coordinator', run: 'ai', system: 'system' } as const;
 
 /** The one projection of how the latest edit version stands for the screen. */
 export function bundleEditApplication(
   db: DatabaseSync,
   automation: Pick<BundleAutomation, 'uuid' | 'latest' | 'live'>,
   editApproval: AutomationApprovalPolicy,
-  latest: Pick<AutomationVersion, 'facts'>,
-  live: Pick<AutomationVersion, 'facts'> | null,
   lastEnabledDigest: string | null,
 ): AutomationEditStatus {
   const applied = automation.live ?? lastEnabledDigest;
@@ -456,13 +442,10 @@ export function bundleEditApplication(
     if (typeof change?.acknowledgement === 'string') {
       try { acknowledgement = JSON.parse(change.acknowledgement) as { source?: unknown }; } catch { acknowledgement = null; }
     }
-    const by = acknowledgement?.source === 'auto' ? 'auto' : change?.actor === 'system' ? 'system' : 'person';
-    return { state: 'applied', by };
+    return { state: 'applied', by: acknowledgement?.source === 'auto' ? 'auto' : ENABLED_BY[change!.actor as keyof typeof ENABLED_BY] };
   }
   if (editApproval.effective === 'manual') return { state: 'awaiting', reason: 'manual' };
   if (automation.live === null) return { state: 'awaiting', reason: 'not_running' };
-  if (bundleAddsAccess(live ? bundleAccessFromFacts(live.facts) : null, bundleAccessFromFacts(latest.facts)))
-    return { state: 'awaiting', reason: 'permission_change' };
   return { state: 'awaiting', reason: 'unapplied' };
 }
 
@@ -471,7 +454,6 @@ export function listedBundleVersions(db: DatabaseSync, root: string, uuids: stri
   const versions = new Map<string, Map<string, {
     savedAt: string;
     destinations: string[];
-    coordinator: boolean;
     view: AutomationListEntry['latest'];
   }>>();
   const rows = db.prepare(`SELECT a.id,v.digest,v.saved_at,v.config,json_extract(v.docs,'$.condition.summary') AS condition_summary,
@@ -487,7 +469,6 @@ export function listedBundleVersions(db: DatabaseSync, root: string, uuids: stri
     byDigest.set(String(row.digest), {
       savedAt: String(row.saved_at),
       destinations,
-      coordinator: Boolean(config.uses?.coordinator),
       view: {
         when: bundleWhen(config, row.condition_summary as string | null), timezone: config.timezone,
         hasCondition: Boolean(row.has_condition), hasTasks: (config.limits.tasksPerRun ?? 0) > 0,
@@ -666,9 +647,9 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       const version = bundleVersion(db, automation.uuid, automation.latest);
       const refusal = bundleEnableRefusal(db, root, automation, version, now);
       if (refusal) throw refusal;
-      const live = automation.live === null ? null : bundleVersion(db, automation.uuid, automation.live);
-      if (live && actor.kind !== 'human' && bundleAddsAccess(configAccess(live.config), configAccess(version.config)))
-        throw new Problem(PROBLEM_CODE.forbidden, 'A person must enable a version that adds permissions or destinations');
+      if ((actor.kind === 'main' || actor.kind === 'placement') && resolveAutomationEditApproval(db, automation).effective === 'manual'
+        && lastEnabledVersion(db, automation.uuid) !== automation.latest)
+        throw new Problem(PROBLEM_CODE.forbidden, 'Only a person enables a new version of this automation: its edit approval is manual');
       if (command.approvedBy === 'auto') {
         acknowledgement = { source: 'auto' };
       }
@@ -705,16 +686,13 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
 
 /**
  * The one synchronous automatic application path, on edit save and for a built-in release at start: applies the latest version to a currently
- * running automation only when the resolved approval policy is auto, the edit adds no access, and all enable
+ * running automation only when the resolved approval policy is auto, and all enable
  * preconditions hold. Otherwise leaves the running version active for a person to confirm.
  */
 export function bundleMaybeAutoApplyEdit(db: DatabaseSync, root: string, automation: BundleAutomation, now: Date): BundleAutomation {
   if (automation.deleted || automation.live === null || automation.live === automation.latest) return automation;
   if (resolveAutomationEditApproval(db, automation).effective !== 'auto') return automation;
-  const live = bundleVersion(db, automation.uuid, automation.live);
-  const latest = bundleVersion(db, automation.uuid, automation.latest);
-  if (bundleAddsAccess(configAccess(live.config), configAccess(latest.config))) return automation;
-  if (bundleEnableRefusal(db, root, automation, latest, now)) return automation;
+  if (bundleVersionEnableRefusal(db, root, automation, automation.latest, now)) return automation;
   return bundleLifecycle(db, root, automation, { kind: 'enabled', approvedBy: 'auto' },
     systemChangeReason(AUTOMATION_SYSTEM_REASONS.autoApplyEdit), { kind: 'system' }, now);
 }

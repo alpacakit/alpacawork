@@ -50,7 +50,7 @@ import { Sender } from "./SignalSender";
 import { TryDialog } from "./TryDialog";
 import { Fact, IntentLine, RunRow } from "./RunParts";
 import type { AutomationPane } from "./place";
-import { addsAccess, missingDestination, needsBefore, type Automation, type Doc, type Run, type Version } from "./shape";
+import { missingDestination, type Automation, type Doc, type Run, type Version } from "./shape";
 import { aiName, aiPills, builtinAbout, limitItems, reasonText, runWeight, statsDurationText, whenNotes, whenText } from "./words";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { UnifiedFileDiff } from "@/features/reader/diff/DiffPages";
@@ -183,7 +183,7 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
     });
     return () => cancelAnimationFrame(frame);
   }, [focusDestination, pane]);
-  const beforeOn = (reading === automation.latest.digest && (needsBefore(automation.latest, automation.live) || automation.needsBeforeEnable)) || !automation.everEnabled && !automation.enabled && !automation.disabledReason;
+  const beforeOn = (reading === automation.latest.digest && (missingDestination(automation.latest) || automation.needsBeforeEnable)) || !automation.everEnabled && !automation.enabled && !automation.disabledReason;
   const attention = automationAttention(automation);
   return <>
     <div data-head-title className={`relative mb-3 border-b border-line pb-1 ${COLUMN.title}`}>
@@ -355,7 +355,7 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
   useEffect(() => { setAlways(false); }, [automation.id, latest.digest, automation.editApproval.setting, automation.editApproval.effective]);
   const status = automation.editStatus;
   const approvalReason = status.state === "awaiting" ? status.reason : null;
-  const needsBand = needsBefore(latest, live);
+  const needsBand = missingDestination(latest);
   const [reason, setReason] = useState("");
   const [discarding, setDiscarding] = useState(false);
   const [discardReason, setDiscardReason] = useState("");
@@ -376,8 +376,6 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
     </VersionDiffEntry>
     {!needsBand && <ChangeReasonField id={`automation-switch-reason-${automation.id}`} className={BAND_REASON}
       value={reason} onChange={setReason} disabled={writeDisabled || busy} />}
-    {addsAccess(latest, live) &&
-      <p data-automation-why className="m-0 mb-1 text-sm text-muted">{t("approval.permissionRequired")}</p>}
     {approvalReason === "manual" && !needsBand && <label data-automation-always className="mb-1 flex items-center gap-2 text-sm narrow:min-h-8">
       <input type="checkbox" name="always-skip" checked={always} disabled={writeDisabled || busy}
         onChange={event => setAlways(event.target.checked)} />

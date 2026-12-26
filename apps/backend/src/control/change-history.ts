@@ -9,7 +9,7 @@ import {
   type HistorySummary, type HistorySummaryInput, type HistoryUnreadInput, type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
 } from '@alpacawork/contract';
 import {
-  bundleLimits, configAccess, bundleVersionSummaries, bundleWhen, readBundleAutomation, restoreBundleAutomation, runnableConfig, type SavedVersion,
+  bundleLimits, bundleVersionSummaries, bundleWhen, readBundleAutomation, restoreBundleAutomation, runnableConfig, type SavedVersion,
 } from '../automations/bundle-store.js';
 import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { calendar } from '../analysis/calendar.js';
@@ -298,7 +298,7 @@ function automationVersionValues(db: DatabaseSync, root: string, uuid: string, d
     JOIN automation_bundles b USING(digest) WHERE v.automation_id=? AND v.digest=?`).get(uuid, digest);
   if (!row) throw new Error(`Automation version is missing: ${digest}`);
   const config = runnableConfig(root, JSON.parse(String(row.config)) as SavedVersion['config']);
-  const ai = Object.values(config.uses?.ai ?? {}), { coordinator, destinations } = configAccess(config);
+  const ai = Object.values(config.uses?.ai ?? {}), coordinator = Boolean(config.uses?.coordinator), destinations = config.uses?.destinations ?? [];
   return {
     trigger: JSON.stringify({ when: bundleWhen(config, null), timezone: config.timezone }),
     condition: row.condition === null ? null : String(row.condition),

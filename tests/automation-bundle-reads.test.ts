@@ -48,7 +48,7 @@ async function fixture(t: TestContext, options: { destinations?: string[] } = {}
 function admit(db: DatabaseSync, root: string, automation: BundleAutomation, ref: string, date: string, mode: 'live' | 'trial' = 'live') {
   const at = when(date).toISOString();
   const event: ProgramAutomationEvent = { kind: 'signal', ref, at, manual: true, count: 1, firstAt: at, lastAt: at, items: [] };
-  return enqueueBundleRun(db, root, automation, automation.latest, event, mode, when(date));
+  return enqueueBundleRun(db, root, automation, automation.latest, event, mode, when(date), null, null, { kind: 'user' });
 }
 
 test('enabling names the same missing destinations shown before enabling', async t => {

@@ -28,17 +28,16 @@
     "auto": "Sem revisão",
     "followGlobal": "Usar global ({{value}})",
     "followProject": "“{{project}}” ({{value}})",
-    "globalHint": "Quando a IA edita uma automação ou uma atualização do alpacawork traz uma nova versão, a anterior continua em execução até você revisar a nova. Mesmo com esta opção desativada, versões que adicionam permissões ou destinos ainda exigem revisão.",
+    "globalHint": "Quando a IA edita uma automação ou uma atualização do alpacawork traz uma nova versão, a anterior continua em execução até você revisar a nova.",
     "globalLabel": "Revisar a nova versão das automações antes de trocar",
     "inherit": "Igual à configuração acima",
     "manual": "Revisar antes",
-    "permissionRequired": "Esta edição adiciona permissões ou destinos, por isso precisa de revisão.",
     "projectLabel": "Revisão da nova versão para automações",
     "rowLabel": "Revisão da nova versão",
     "globalDialogTitle": "Alterar a revisão de novas versões de automações?",
     "dialogTitle": "Alterar a revisão da nova versão de {{id}} “{{name}}”?",
     "dialogConfirm": "Alterar",
-    "projectHint": "Quando a IA edita uma automação ou uma atualização do alpacawork traz uma nova versão, a anterior continua em execução até você revisar a nova. Mesmo com “Sem revisão”, versões que adicionam permissões ou destinos ainda exigem revisão."
+    "projectHint": "Quando a IA edita uma automação ou uma atualização do alpacawork traz uma nova versão, a anterior continua em execução até você revisar a nova."
   },
   "ai": {
     "agent": "Execução de agente: {{ai}}",

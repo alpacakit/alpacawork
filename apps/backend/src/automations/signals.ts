@@ -8,13 +8,13 @@ import type { CommandInput } from '@alpacawork/contract/commands';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import { taskOrigin } from '@alpacawork/raw/task-log-schema';
-import { isAutomationCaller, type Caller } from '../control/authorize.js';
+import { isAutomationCaller, type Action, type Caller } from '../control/authorize.js';
 import { taskEventTail } from '../control/task-history.js';
 import { readTask } from '../control/task-store.js';
 import { eventActors } from './events.js';
 import { signalFilterMiss } from './bundle-events.js';
 import { appendBundleSignal, bundleLimit, enqueueBundleRun } from './bundle-runs.js';
-import { bundleVersion, readBundleAutomation, runnableConfig, type BundleAutomation } from './bundle-store.js';
+import { bundleVersion, runnableConfig, type BundleAutomation } from './bundle-store.js';
 
 const MINUTE_MS = 60_000;
 const MAX_TRIGGER_REQUESTS = { workspace: 60, automation: 12 };
@@ -99,11 +99,14 @@ export function canonicalTriggerJson(value: AutomationSignalData[string]): strin
   return JSON.stringify(value);
 }
 
-export function signalTarget(db: DatabaseSync, id: string, caller: Caller): string | null {
-  const { project } = readBundleAutomation(db, id);
+/**
+ * The project the command table decides on when someone makes, changes or starts an automation of `project`. A Run of a
+ * task an automation created does none of these, since its automation could then keep starting itself.
+ */
+export function automationTarget(db: DatabaseSync, project: string | null, caller: Caller, action: Action['name']): string | null {
   if (caller.kind === 'run' && taskOrigin(readTask(db, caller.taskId, 'none').meta.log))
-    throw new Problem(PROBLEM_CODE.forbidden, 'A Run of an automation-created task cannot send a signal',
-      { action: 'automation.signal' });
+    throw new Problem(PROBLEM_CODE.forbidden, 'A Run of an automation-created task cannot create, change or start an automation',
+      { action });
   return project;
 }
 

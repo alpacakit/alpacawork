@@ -97,8 +97,7 @@ test('automation configuration requires reasons from AI callers and records supp
   await optional('rename', { automation: id, expectedHash: view.hash, name: 'Renamed signal' }, 'updated');
   view = (await f.getAutomation(id)).automation;
   const beforeEnable = { counts: counts(), automation: automationRow(id) };
-  const enableByAi = await f.postAutoRaw('enable', { automation: id, expectedHash: view.hash }, coordinator);
-  assert.equal(enableByAi.status, 403);
+  await refused('enable', { automation: id, expectedHash: view.hash });
   assert.deepEqual({ counts: counts(), automation: automationRow(id) }, beforeEnable);
 
   const enabled = automationProgramViewResultSchema.parse(await optional('enable', {

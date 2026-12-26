@@ -95,7 +95,7 @@ const notForPeople: { file: string; why: string; messages: string[] }[] = [
   { file: 'apps/backend/src/control/check-catalog.ts', why: 'Answers `checklist` writes; a restore reports its own refusal.',
     messages: [`'A test check needs --command. Other checks have no test command.'`] },
   { file: 'apps/backend/src/automations/bundle-store.ts', why: 'A person is never refused.',
-    messages: [`'A person must enable a version that adds permissions or destinations'`] },
+    messages: [`'Only a person enables a new version of this automation: its edit approval is manual'`] },
   { file: 'packages/core/src/platform/windows-service.ts', why: 'Services are installed from a terminal.',
     messages: [`'Task Scheduler needs absolute launcher paths without quotes, percent signs, exclamation marks or control characters'`] },
   { file: 'packages/raw/src/control-document.ts', why: 'Only `task` commands write the analysis subject.',

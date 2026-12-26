@@ -26,17 +26,16 @@
     "auto": "No review",
     "followGlobal": "Use global ({{value}})",
     "followProject": "Use \"{{project}}\" ({{value}})",
-    "globalHint": "When AI edits an automation or an alpacawork update brings a new version, the previous version keeps running until you review the new one. Even when off, versions that add permissions or destinations still need review.",
+    "globalHint": "When AI edits an automation or an alpacawork update brings a new version, the previous version keeps running until you review the new one.",
     "globalLabel": "Review new versions of automations before switching",
     "inherit": "Same as parent setting",
     "manual": "Review first",
-    "permissionRequired": "This edit adds permissions or destinations, so it needs review.",
     "projectLabel": "New version review for automations",
     "rowLabel": "New version review",
     "globalDialogTitle": "Change how new versions of automations are reviewed?",
     "dialogTitle": "Change new version review for {{id}} \"{{name}}\"?",
     "dialogConfirm": "Change",
-    "projectHint": "When AI edits an automation or an alpacawork update brings a new version, the previous version keeps running until you review the new one. Even with \"No review\", versions that add permissions or destinations still need review."
+    "projectHint": "When AI edits an automation or an alpacawork update brings a new version, the previous version keeps running until you review the new one."
   },
   "ai": {
     "agent": "Agent run: {{ai}}",

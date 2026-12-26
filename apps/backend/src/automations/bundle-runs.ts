@@ -2,7 +2,7 @@ import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
   automationEventKindSchema, automationEventReferenceSchema, automationEvents, automationProgramRunCursorSchema, automationProgramRunSchema, automationRunSummarySchema, isAutomationAiCallOperation, type AutomationListEntry, type AutomationRunSummary, type AutomationEventKind, type AutomationProgramRun, type ProgramAutomationEvent, type AutomationConfig, type AutomationProgramView, type AutomationOperationRecordCode,
 } from '@alpacawork/contract/automation-program';
-import { problemSchema } from '@alpacawork/contract';
+import { problemSchema, runNumber, type RunId } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { effectiveTaskState, type TaskBaseState } from '@alpacawork/raw';
 import { addAutomationStats, touch } from '@alpacawork/db';
@@ -12,7 +12,7 @@ import { taskTreeIds } from '../control/task-store.js';
 import { folderSnapshotSchema, isFolderWrite, type FolderSnapshot, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
 import { operationErrorCode } from './bundle-ipc.js';
 import {
-  AUTOMATION_SYSTEM_REASONS, automationLocalDay, bundleAccessFromFacts, bundleAddsAccess, bundleEditApplication,
+  AUTOMATION_SYSTEM_REASONS, automationLocalDay, bundleEditApplication,
   bundleLifecycle, bundleMissingDestinations, bundleNeedsBeforeEnable, bundleVersion, bundleVersionView,
   listedBundleVersions, resolveAutomationEditApproval, runnableConfig, type BundleAutomation, type RunnableConfig,
 } from './bundle-store.js';
@@ -142,9 +142,18 @@ export function resolveBundleRunNumber(db: DatabaseSync, automationId: string, n
   throw new Error(`Automation run fold cycle for ${automationId}`);
 }
 
+/** Who starts a run by hand. A coordinator in an outside conversation has no Run. */
+export type RunStarter = { kind: 'user'; runId?: undefined } | { kind: 'coordinator'; runId?: RunId } | { kind: 'ai'; runId: RunId };
+
+/** The starter of the run `r` as JSON: the task and role are the ones of the Run that started it. */
+const runStarterSQL = `CASE r.started_by WHEN 'ai' THEN (SELECT json_object('kind','ai','runId','R'||s.id,'taskId',s.task_id,
+    'role',CASE s.record ->> '$.role' WHEN 'owner' THEN 'owner' ELSE 'member' END) FROM runs s WHERE s.id=r.started_by_run_id)
+  WHEN 'coordinator' THEN json_object('kind','coordinator','runId','R'||r.started_by_run_id)
+  WHEN 'user' THEN json_object('kind','user') END`;
+
 export function bundleRunRow(db: DatabaseSync, key: RunKey) {
   const number = resolveBundleRunNumber(db, key.uuid, key.number);
-  return db.prepare('SELECT * FROM automation_runs WHERE automation_id=? AND number=?').get(key.uuid, number);
+  return db.prepare(`SELECT r.*,${runStarterSQL} AS starter FROM automation_runs r WHERE r.automation_id=? AND r.number=?`).get(key.uuid, number);
 }
 
 export function readBundleEvent(db: DatabaseSync, key: RunKey): ProgramAutomationEvent | null {
@@ -189,11 +198,13 @@ export function runProject(db: DatabaseSync, automation: BundleAutomation, event
 }
 
 export function enqueueBundleRun(db: DatabaseSync, root: string, automation: BundleAutomation, digest: string, event: ProgramAutomationEvent,
-  mode: BundleMode, now: Date, refusal?: BundleRefusal | null, folderSnapshot: FolderSnapshot | null = null) {
+  mode: BundleMode, now: Date, refusal?: BundleRefusal | null, folderSnapshot: FolderSnapshot | null = null, starter: RunStarter | null = null) {
+  if (event.manual !== (starter !== null)) throw new Error('A run started by hand must name who started it');
   const number = nextRunNumber(db, automation), at = now.toISOString();
-  const row = db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_action,trigger_ref,task_id,manual,state,phase,at,last_at,project_task_id)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,'running','condition',?,?,?) RETURNING version`).get(automation.uuid, number, digest, automation.activationRevision, automation.activationEpoch,
-    mode, event.kind, eventReference(event).action, event.ref, 'task' in event ? event.task.id : null, +event.manual, at, at, runProject(db, automation, event))!;
+  const row = db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_action,trigger_ref,task_id,started_by,started_by_run_id,state,phase,at,last_at,project_task_id)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'running','condition',?,?,?) RETURNING version`).get(automation.uuid, number, digest, automation.activationRevision, automation.activationEpoch,
+    mode, event.kind, eventReference(event).action, event.ref, 'task' in event ? event.task.id : null,
+    starter?.kind ?? null, starter?.runId ? runNumber(starter.runId) : null, at, at, runProject(db, automation, event))!;
   persistEvent(db, { uuid: automation.uuid, number }, event, at, folderSnapshot);
   if (refusal) {
     const settled = settleBundleRun(db, root, automation, number, now, { state: 'skipped', ...refusal });
@@ -262,7 +273,8 @@ export function settleBundleRun(db: DatabaseSync, root: string, automation: Bund
   failRunningOperations(db, key);
   const wroteFolder = db.prepare("SELECT name FROM automation_operations WHERE automation_id=? AND run_number=? AND outcome IN ('running','done')")
     .all(key.uuid, key.number).some(row => isFolderWrite(String(row.name)));
-  const day = outcome.state === 'skipped' && live && !wroteFolder
+  // A run started by hand keeps its own row, so whoever asked can read it by its number.
+  const day = outcome.state === 'skipped' && live && !wroteFolder && row.started_by === null
     ? automationLocalDay(runnableConfig(root, bundleVersion(db, automation.uuid, String(row.digest)).config).timezone, now) : null;
   if (live && automation.activationEpoch === row.activation_epoch) {
     for (const phase of [...(outcome.resolveCondition ? ['condition'] : []), ...(outcome.state === 'done' ? ['run'] : [])]) {
@@ -415,7 +427,7 @@ export function operationViews(db: DatabaseSync, key: RunKey | { previewId: stri
 export function readBundleRun(db: DatabaseSync, automation: BundleAutomation, number: number, readProject: string | null = null): AutomationProgramRun {
   const resolved = resolveBundleRunNumber(db, automation.uuid, number);
   const key = { uuid: automation.uuid, number: resolved }, scope = bundleRunScope(readProject);
-  const row = db.prepare(`SELECT r.* FROM automation_runs r WHERE r.automation_id=? AND r.number=? AND ${scope.owned('r')}`)
+  const row = db.prepare(`SELECT r.*,${runStarterSQL} AS starter FROM automation_runs r WHERE r.automation_id=? AND r.number=? AND ${scope.owned('r')}`)
     .get(scope.params, key.uuid, key.number);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist', undefined,
     { reason: { kind: 'automation_run_does_not_exist' } });
@@ -435,12 +447,12 @@ export function bundleAdmissionView(db: DatabaseSync, automation: BundleAutomati
 export const eventReference = (event: ProgramAutomationEvent) => ({
   kind: event.kind, action: 'action' in event ? event.action : null, ref: event.ref, manual: event.manual });
 const storedReference = (row: DbRow) => automationEventReferenceSchema.parse({
-  kind: row.trigger_kind, action: row.trigger_action, ref: row.trigger_ref, manual: Boolean(row.manual) });
+  kind: row.trigger_kind, action: row.trigger_action, ref: row.trigger_ref, manual: row.started_by !== null });
 
 function runFields(row: DbRow) {
   return {
     number: row.number, digest: row.digest, version: row.version, activationRevision: row.activation_revision, mode: row.mode,
-    event: storedReference(row),
+    event: storedReference(row), startedBy: row.started_by === null ? null : JSON.parse(String(row.starter)),
     state: row.state, phase: row.phase, at: row.at, lastAt: row.last_at, count: row.count,
     startedAt: row.started_at, phaseStartedAt: row.phase_started_at, runStartedAt: row.run_started_at, finishedAt: row.finished_at,
     reasonKind: row.reason_kind, reason: row.reason, condition: json(row.condition_result, null), summary: row.summary,
@@ -570,7 +582,7 @@ export function bundleRunsPage(db: DatabaseSync, { automation, task, taskTree, s
     conditions = [];
     args = [...runArgs, limit + 1, ...ownerArgs, limit + 1];
   }
-  const rows = db.prepare(`${prefix} SELECT r.automation_id,r.number,r.digest,r.version,r.activation_revision,r.mode,r.trigger_kind,r.trigger_action,r.trigger_ref,r.manual,
+  const rows = db.prepare(`${prefix} SELECT r.automation_id,r.number,r.digest,r.version,r.activation_revision,r.mode,r.trigger_kind,r.trigger_action,r.trigger_ref,r.started_by,${runStarterSQL} AS starter,
     r.state,r.phase,r.at,r.last_at,r.count,r.started_at,r.phase_started_at,r.run_started_at,r.finished_at,r.reason_kind,r.reason,
     r.condition_result,r.summary,r.notify,r.delivery,r.error,a.external_id AS automation_external_id,a.number AS automation_number
     FROM ${from} ${conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''} ORDER BY ${order} LIMIT ?`).all(read.params, ...args);
@@ -767,7 +779,7 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   const day = recentBundleDays(db, ids, now, read).get(a.uuid)!;
   const base = bundleBaseView(a, state, latest.savedAt, read);
   const failedNumber = base.attention.find(item => item.kind === 'failed')?.run ?? null;
-  const rows = db.prepare(`SELECT automation_id,number,state,at,last_at,trigger_kind,trigger_action,trigger_ref,manual,digest,error
+  const rows = db.prepare(`SELECT automation_id,number,state,at,last_at,trigger_kind,trigger_action,trigger_ref,started_by,digest,error
     FROM automation_runs WHERE automation_id=? AND number IN (?,?)`).all(a.uuid, state.last_run_number ?? null, failedNumber);
   const details = runListDetails(db, rows.map(row => [a.uuid, row.number!]), 'overview', read);
   const run = rows.find(row => row.number === state.last_run_number);
@@ -778,11 +790,10 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   return {
     ...base, results: automationResults(db, ids, read).get(a.uuid)!, editApproval, latest, live,
     lastEnabledDigest,
-    editStatus: bundleEditApplication(db, a, editApproval, latest, live, lastEnabledDigest),
+    editStatus: bundleEditApplication(db, a, editApproval, lastEnabledDigest),
     needsBeforeEnable: bundleNeedsBeforeEnable({
       latestEverEnabled: Boolean(state.latest_ever_enabled) || a.live === a.latest,
       missingDestinations: latest.missingDestinations,
-      addsAccess: bundleAddsAccess(live ? bundleAccessFromFacts(live.facts) : null, bundleAccessFromFacts(latest.facts)),
     }),
     day: { ...day, arrivals: when.on[0]!.event === 'signal' ? day.arrivals : 0 },
     lastRun: run ? { ...lastRunSummary(run, details), event: storedReference(run) } : null,
@@ -806,7 +817,7 @@ export function bundleListEntries(db: DatabaseSync, root: string, automations: B
   const byOwner = new Map(lastRuns.map(row => [row.automation_id, row]));
   return automations.map(a => {
     const saved = versions.get(a.uuid)!;
-    const latest = saved.get(a.latest)!, liveEntry = a.live ? saved.get(a.live)! : null, live = liveEntry?.view ?? null;
+    const latest = saved.get(a.latest)!, live = a.live ? saved.get(a.live)!.view : null;
     const { when, timezone } = live ?? latest.view;
     const day = days.get(a.uuid)!;
     const state = states.get(a.uuid)!;
@@ -816,9 +827,6 @@ export function bundleListEntries(db: DatabaseSync, root: string, automations: B
       needsBeforeEnable: bundleNeedsBeforeEnable({
         latestEverEnabled: Boolean(state.latest_ever_enabled) || a.live === a.latest,
         missingDestinations,
-        addsAccess: bundleAddsAccess(liveEntry
-          ? { coordinator: liveEntry.coordinator, destinations: liveEntry.destinations }
-          : null, { coordinator: latest.coordinator, destinations: latest.destinations }),
       }),
       day: { ...day, arrivals: when.on[0]!.event === 'signal' ? day.arrivals : 0 },
       week: { operations: weekOperations(actions.get(a.uuid), weekDay(timezone, now)) },

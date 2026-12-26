@@ -322,33 +322,12 @@ test('built-in installation enables on first install, while updates follow edit 
   assert.notEqual(individualManual.latest, individualAuto.latest);
   assert.deepEqual(viewOf().editStatus, { state: 'awaiting', reason: 'manual' });
 
-  // Under global auto, adding coordinator permission stays awaiting approval even through the shared save owner.
-  flow.store(store => store.write(() => {
-    const db = store.connection;
-    const now = new Date();
-    const inherited = setBundleEditApproval(db, findGlobal(), null, 'Synthetic reset', human, now.toISOString());
-    const enabled = bundleLifecycle(db, flow.root, inherited, { kind: 'enabled' }, 'Synthetic enable', human, now);
-    const addedAccess = prepareAutomationVersion(flow.root, [{ path: 'main.ts', source: `
-      export const config = {
-        on: { event: 'request', where: { by: ['user', 'coordinator'] } },
-        limits: { perDay: 40, aiCallsPerDay: 40, tasksPerRun: 1, waitForPrevious: false },
-        uses: { coordinator: true },
-      };
-      /** Added coordinator permission. */
-      export async function run() { return { summary: 'needs person' }; }
-    ` }], now, false);
-    saveBundleAutomation(db, flow.root, enabled, addedAccess, system, now, systemChangeReason('synthetic_update'));
-  }));
-  const permPending = findGlobal();
-  assert.notEqual(permPending.latest, permPending.live);
-  assert.deepEqual(viewOf().editStatus, { state: 'awaiting', reason: 'permission_change' });
-
   // Disabled built-in remains disabled across system updates even under global auto.
   flow.store(store => store.write(() => {
     const db = store.connection;
     const now = new Date();
-    const restored = bundleLifecycle(db, flow.root, findGlobal(), { kind: 'restored', digest: individualManual.latest }, 'Synthetic restore', human, now);
-    bundleLifecycle(db, flow.root, restored, { kind: 'disabled' }, 'Synthetic disable', human, now);
+    const inherited = setBundleEditApproval(db, findGlobal(), null, 'Synthetic reset', human, now.toISOString());
+    bundleLifecycle(db, flow.root, inherited, { kind: 'disabled' }, 'Synthetic disable', human, now);
   }));
   await person.save({ language: 'en' }, person.get().revision);
   installBuiltins(flow.root);

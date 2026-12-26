@@ -188,9 +188,9 @@ test("the code tab can show a saved version and compare it with the running vers
   expect(text('[data-automation-source-diff] [data-line="add"]')).toContain("first()");
 });
 
-test("switching to a saved version makes it the latest and turns it on, unless it needs the person's look first", async () => {
+test("switching to a saved version makes it the latest and turns it on, unless a destination is missing", async () => {
   const live = version({ digest: "2".repeat(64) }), mine = version({ digest: "1".repeat(64) });
-  const wider = version({ digest: "3".repeat(64), facts: { ...live.facts, coordinator: true } });
+  const unready = version({ digest: "3".repeat(64), missingDestinations: ["team"] });
   const running = automation({ id: "A3", latest: live, live });
   const server = (latest: typeof live, on: typeof live, hash: string) => {
     const { schedule: _schedule, next: _next, ...rest } = running as typeof running & { schedule?: unknown; next?: unknown };
@@ -203,14 +203,14 @@ test("switching to a saved version makes it the latest and turns it on, unless i
   const sent: { act: string; body: unknown }[] = [];
   vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
     const { pathname } = new URL(path, "http://localhost");
-    if (pathname.endsWith("automation/versions")) return { versions: [live, mine, wider].map(({ digest, savedAt }, index) =>
+    if (pathname.endsWith("automation/versions")) return { versions: [live, mine, unready].map(({ digest, savedAt }, index) =>
       ({ digest, savedAt, savedBy: { kind: index ? "human" : "system" }, number: 3 - index, timeoutMinutes: 10, change: index ? null : "Counts twice as fast" })) };
     if (pathname.endsWith("automation/pull")) return { files: [{ path: "main.ts", source: "run()\n" }] };
     const act = pathname.split("/").at(-1)!;
     if (act !== "restore" && act !== "enable") return new Promise(() => {});
     sent.push({ act, body });
     if (act === "enable") return server(mine, mine, "e".repeat(64));
-    return (body as { version: string }).version === mine.digest ? server(mine, live, "d".repeat(64)) : server(wider, mine, "f".repeat(64));
+    return (body as { version: string }).version === mine.digest ? server(mine, live, "d".repeat(64)) : server(unready, mine, "f".repeat(64));
   });
   opened(running.id);
   windowOn(data, running.id);
@@ -230,7 +230,7 @@ test("switching to a saved version makes it the latest and turns it on, unless i
   ]);
   sent.length = 0;
   await waitFor(() => expect(document.querySelector("[data-automation-versions]")).not.toBeNull());
-  await switchTo(wider.digest);
+  await switchTo(unready.digest);
   expect(sent.map(call => call.act)).toEqual(["restore"]);
 });
 
@@ -875,7 +875,7 @@ test("checking always-skip and switching completes enable with the fresh hash an
   expect(sent[1]!.body).toEqual({ automation: "A34", expectedHash: afterApproval.hash, reason: "Allow auto switching" });
 });
 
-test("awaiting band hides the always-skip checkbox and shows the permission reason when access is added even if reason is manual", () => {
+test("awaiting band offers to skip later reviews only where review is what holds the version, also when it adds access", () => {
   const withoutCoord = version({ digest: "sha256:" + "1".repeat(64), facts: { ...version().facts, coordinator: false } });
   const withCoord = version({ digest: "sha256:" + "2".repeat(64), facts: { ...version().facts, coordinator: true } });
   const manualAddingAccess = automation({ id: "A35", name: "Edits", enabled: true, live: withoutCoord, latest: withCoord, awaitingEnable: true,
@@ -886,53 +886,36 @@ test("awaiting band hides the always-skip checkbox and shows the permission reas
       inherited: { value: "manual", source: { kind: "global" } },
     },
     editStatus: { state: "awaiting", reason: "manual" } });
-  const autoPermission = automation({ id: "A32", name: "Edits", enabled: true, live: withoutCoord, latest: withCoord, awaitingEnable: true,
+  const autoUnapplied = automation({ id: "A32", name: "Edits", enabled: true, live: withoutCoord, latest: withCoord, awaitingEnable: true,
     editApproval: {
       setting: "auto",
       effective: "auto",
       source: { kind: "automation" },
       inherited: { value: "manual", source: { kind: "global" } },
     },
-    editStatus: { state: "awaiting", reason: "permission_change" } });
-  const plainManual = automation({ id: "A36", name: "Edits", enabled: true, live: withoutCoord, latest: version({ digest: "sha256:" + "3".repeat(64), facts: { ...version().facts, coordinator: false } }), awaitingEnable: true,
-    editApproval: {
-      setting: null,
-      effective: "manual",
-      source: { kind: "global" },
-      inherited: { value: "manual", source: { kind: "global" } },
-    },
-    editStatus: { state: "awaiting", reason: "manual" } });
+    editStatus: { state: "awaiting", reason: "unapplied" } });
   const data = screenData();
-  seedAutomations(data, listOf([manualAddingAccess, autoPermission, plainManual]));
+  seedAutomations(data, listOf([manualAddingAccess, autoUnapplied]));
 
   opened("A35");
   const first = windowOn(data, "A35");
-  expect(document.querySelector("[data-automation-always]")).toBeNull();
-  expect(document.querySelector("[data-automation-why]")).not.toBeNull();
+  expect(document.querySelector("[data-automation-always]")).not.toBeNull();
   first.unmount();
 
   opened("A32");
-  const second = windowOn(data, "A32");
+  windowOn(data, "A32");
   expect(document.querySelector("[data-automation-always]")).toBeNull();
-  expect(document.querySelector("[data-automation-why]")).not.toBeNull();
-  second.unmount();
-
-  opened("A36");
-  windowOn(data, "A36");
-  expect(document.querySelector("[data-automation-always]")).not.toBeNull();
-  expect(document.querySelector("[data-automation-why]")).toBeNull();
 });
 
-test("BeforeOnBand shows coordinator access when uses.coordinator is declared and gates switching to a version that adds it", () => {
+test("BeforeOnBand shows coordinator access when uses.coordinator is declared", () => {
   const withoutCoord = version({ digest: "sha256:" + "1".repeat(64), facts: { ...version().facts, coordinator: false } });
   const withCoord = version({ digest: "sha256:" + "2".repeat(64), facts: { ...version().facts, coordinator: true } });
 
   const draftWithCoord = automation({ id: "A20", enabled: false, everEnabled: false, live: null, latest: withCoord });
   const draftWithoutCoord = automation({ id: "A21", enabled: false, everEnabled: false, live: null, latest: withoutCoord });
-  const upgrading = automation({ id: "A22", enabled: true, everEnabled: true, live: withoutCoord, latest: withCoord, awaitingEnable: true });
 
   const data = screenData();
-  seedAutomations(data, listOf([draftWithCoord, draftWithoutCoord, upgrading]));
+  seedAutomations(data, listOf([draftWithCoord, draftWithoutCoord]));
 
   opened("A20");
   const { unmount } = windowOn(data, "A20");
@@ -941,31 +924,8 @@ test("BeforeOnBand shows coordinator access when uses.coordinator is declared an
   unmount();
 
   opened("A21");
-  const second = windowOn(data, "A21");
+  windowOn(data, "A21");
   expect(document.querySelector('[data-automation-band="before-on"] [data-automation-coordinator-access]')).toBeNull();
-  second.unmount();
-
-  opened("A22");
-  windowOn(data, "A22");
-  expect(document.querySelector('[data-automation-band="awaiting"]')).not.toBeNull();
-  fireEvent.click(document.querySelector('[data-automation-band="awaiting"] [data-automation-band-act]')!);
-  expect(document.querySelector('[data-automation-band="before-on"] [data-automation-coordinator-access]')).not.toBeNull();
-});
-
-test("a version that adds a destination also gates switching through the before-on band", () => {
-  const facts = version().facts;
-  const without = version({ digest: "sha256:" + "1".repeat(64), facts: { ...facts, outside: [] } });
-  const withDestination = version({ digest: "sha256:" + "2".repeat(64),
-    facts: { ...facts, outside: [{ name: "alerts", host: "alerts.example.test", ready: true }] } });
-  const upgrading = automation({ id: "A24", enabled: true, everEnabled: true, live: without, latest: withDestination, awaitingEnable: true });
-  const data = screenData();
-  seedAutomations(data, listOf([upgrading]));
-  vi.spyOn(api, "request").mockImplementation(async () => new Promise(() => {}));
-  opened("A24");
-  windowOn(data, "A24");
-  expect(document.querySelector('[data-automation-band="awaiting"]')).not.toBeNull();
-  fireEvent.click(document.querySelector('[data-automation-band="awaiting"] [data-automation-band-act]')!);
-  expect(document.querySelector('[data-automation-band="before-on"]')).not.toBeNull();
 });
 
 test("list rows toggle on/off without opening detail, omit switches for drafts, and disable when AI is unavailable", async () => {
