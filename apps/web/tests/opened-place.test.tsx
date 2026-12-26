@@ -2,7 +2,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { useTabWaited } from "@/components/ui/loadable";
-import { OpenedPlace } from "@/components/ui/opened-place";
+import { OpenedPlace, useOpeningState } from "@/components/ui/opened-place";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 
 beforeEach(() => { vi.useFakeTimers(); });
@@ -63,4 +63,27 @@ test("what comes later into an opening waits only for the rest of that opening's
   expect(container.querySelector("p")!.textContent).toBe("wait");
   act(() => { vi.advanceTimersByTime(100); });
   expect(container.querySelector("p")!.textContent).toBe("as it is");
+});
+
+test("what an opening does to itself as it opens waits until it is on screen and the place has gone on to it", () => {
+  const did: string[] = [];
+  const Goes = ({ id }: { id: string }) => {
+    const shown = useOpeningState() === "shown";
+    useEffect(() => { if (shown) did.push(`focus ${id}`); }, [shown, id]);
+    return null;
+  };
+  const opening = (id: string, reads: number) => <OpenedPlace id={id} within="T1" onShown={() => did.push(`at ${id}`)}><Goes id={id} /><Tab id={id} first={reads} /></OpenedPlace>;
+  const { rerender } = render(opening("report", 0));
+  rerender(opening("check", 1));
+  expect(did).toEqual(["at report", "focus report"]);
+  left(0);
+  expect(did).toEqual(["at report", "focus report", "at check", "focus check"]);
+});
+
+test("a place with nothing before it shows one wait until the first opening is whole", () => {
+  const { container } = render(<OpenedPlace id="check" within="T1" waiting={<p>wait</p>}><Tab id="check" first={2} /></OpenedPlace>);
+  left(1);
+  expect(seen(container)).toBe("wait");
+  left(0);
+  expect(seen(container)).toBe("check words");
 });

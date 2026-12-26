@@ -38,8 +38,9 @@ export function PushSection() {
   }, [web]);
   const devices = usePushDevices(supported);
   const devicesFailure = useReadFailure(devices);
-  // The row's hint, its button and the devices are one answer, read in two parts.
-  useHoldsOpening(supported && (own === undefined || !devices.data && !devicesFailure.failed));
+  // The row's hint, its button and the devices are one answer, read in two parts. A page no worker runs for yet may never
+  // be told its subscription (currentSubscription), so that is not waited for.
+  useHoldsOpening(supported && (own === undefined && !!navigator.serviceWorker.controller || !devices.data && !devicesFailure.failed));
   const subscribe = useSubscribePush();
   const unsubscribe = useUnsubscribePush();
   const busy = subscribe.isPending || unsubscribe.isPending;

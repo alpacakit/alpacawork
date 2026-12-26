@@ -10,6 +10,7 @@ import { Seg } from "@/components/ui/tabs";
 import { SearchInput } from "@/components/ui/search-input";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure, useReadAppearance, useReadFailure, useTabWaited, useWaited } from "@/components/ui/loadable";
+import { useOpeningState } from "@/components/ui/opened-place";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
 import { pathTree, useCatalogCheck, useCatalogDrawable, useCheckFolder, type CheckScopeFilter } from "@/data/checks";
@@ -66,7 +67,7 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   const scope = view.scope ?? "all";
   // Opened at a check, the list is first drawn with it open at its place; browsing meanwhile takes the list as it is.
   const [opening, setOpening] = useState(focus !== null);
-  const drawable = useCatalogDrawable(projectId, view, opening) || focus === null;
+  const drawable = useCatalogDrawable(projectId, { check: focusCheck ?? view.check, folders: openFolders, scope }, opening) || focus === null;
   const waited = useTabWaited(!drawable);
   const arrived = useReadAppearance(drawable || waited).shown;
   // Let go only once the rows hold these reads themselves, so none is asked again.
@@ -203,9 +204,10 @@ function CheckRow({ project, check, state, flat, when, shown }: {
   const line = useReadLine(visible, face === "wait");
   const focusHere = visible && state.focusCheck === check.id;
   const row = useRef<HTMLButtonElement>(null);
+  const onScreen = useOpeningState() === "shown";
   useLayoutEffect(() => {
     const at = row.current;
-    if (!focusHere || !at) return;
+    if (!focusHere || !onScreen || !at) return;
     // Before it is painted, so the list never shows another place first; but once the whole drawing is laid out, as a
     // folder unfolding in it takes its height only after its rows are in, and until then the list cannot scroll that far.
     queueMicrotask(() => {
@@ -215,7 +217,7 @@ function CheckRow({ project, check, state, flat, when, shown }: {
       at.focus({ preventScroll: true });
       state.clearFocus();
     });
-  }, [focusHere, state.clearFocus]);
+  }, [focusHere, onScreen, state.clearFocus]);
   return <li data-check={check.id}>
     <button ref={row} type="button" aria-expanded={open} aria-busy={line.busy || undefined}
       onClick={() => state.toggleCheck(check.id)} className={CHECK_LINE}>

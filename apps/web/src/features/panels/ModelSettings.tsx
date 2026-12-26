@@ -32,6 +32,7 @@ import {
 } from '@/data/queries';
 import { intentKey, useWriteIntent } from '@/data/write-intent';
 import { Button } from '@/components/ui/button';
+import { useOpeningState } from '@/components/ui/opened-place';
 import { DisclosureBody, DisclosureChevron, TreeDisclosureChevron } from '@/components/ui/disclosure';
 import { Icon } from '@/components/ui/icon';
 import { FieldError, FieldHint } from '@/components/ui/field';
@@ -396,6 +397,7 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
     select(key.target);
     showDefinition(false);
   };
+  const shown = useOpeningState() === 'shown';
   const visit = (key: ModelRuleKey, field?: string) => {
     // A rule of another scope has no row here; what names it says where it is.
     if (key.project !== scope) return;
@@ -411,7 +413,7 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
     if (focus) visit(modelOrderKey(null, null, null, focus === 'coordinator'), 'heading');
   }, [focus, request]);
   useEffect(() => {
-    if (!jump || !editor) return;
+    if (!jump || !editor || !shown) return;
     const block = Array.from(top.current?.querySelectorAll<HTMLElement>('[data-rule]') ?? []).find(
       (el) => el.dataset.rule === modelRuleId(jump.key),
     );
@@ -442,7 +444,7 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
     if (more && (jump.field === 'expiryError' || jump.field === 'reviewerError')) { more.click(); afterPaint(reach); }
     else reach();
     go(undefined);
-  }, [jump, editor]);
+  }, [jump, editor, shown]);
   useEffect(() => {
     if (!removalFocus) return;
     const button = [...top.current?.querySelectorAll<HTMLButtonElement>('[data-model-undo], [data-model-order]') ?? []]

@@ -14,8 +14,8 @@ export function OpenedFaceTab({ desk, entry }: { desk: string; entry: Entry }) {
   const { id, ref } = entry;
   const close = () => closeDeskTab(desk, entry);
   const beside = ref.kind === "automation-preview" ? null : besideTab(besideAddress(ref));
-  return <OpenedPlace id={ref.kind === "automation-preview" ? `${id}:${ref.id}` : id} within={desk}>
-    {ref.kind === "automation-preview" ? <AutomationPreview key={ref.id} automation={ref} close={close} />
+  return <OpenedPlace id={id} within={desk}>
+    {ref.kind === "automation-preview" ? <AutomationPreview key={id} automation={ref} close={close} />
       : beside ? <BesidePane key={id} desk={desk} tab={beside} onClose={close} /> : <DeskReaderTab key={id} tab={ref} />}
   </OpenedPlace>;
 }

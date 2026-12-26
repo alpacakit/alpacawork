@@ -1,7 +1,5 @@
 import { UrlViewer } from "./viewer/Viewer";
-import { useAutomation } from "@/features/automations/home-data";
 import { LazyAutomationWindow } from "@/features/automations/lazy";
-import type { OpenAutomation } from "@/features/automations/place";
 import { endTime } from '@/features/telemetry/count';
 import { useObserveRead } from "@/state/read-store";
 import { useAnswerCueLifetime } from "./answer-cue";
@@ -37,7 +35,7 @@ import { shownCatalog } from "@/domain/field-display";
 import { Message } from "@/components/ui/message";
 import { Button } from "@/components/ui/button";
 import { problemText } from "@/features/forms/problem-text";
-import { Loadable, ReadFailure, ReadNote, ReadRetryContext, TAB_WAIT_MS, useKeptWhileWaiting } from "@/components/ui/loadable";
+import { Loadable, ReadFailure, ReadNote, ReadRetryContext, useKeptWhileWaiting } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
 import { useOfflineShown } from "@/data/reach";
 import { useOpeningWait } from "@/data/read-scheduler";
@@ -97,24 +95,16 @@ type ReaderTaskTab = { owner: string };
 export function Reader({ mode, chrome = "history", inline, children, deskHistory, taskTab }: {
   mode: ReaderMode; chrome?: ReaderChrome; inline?: ReaderInline; children?: ReactNode; deskHistory?: { showUrlViewer: boolean }; taskTab?: ReaderTaskTab;
 }) {
-  const automation = useViewStore((state) => taskTab ? null : state.automation);
+  const automation = useViewStore((state) => taskTab ? null : state.automation?.id ?? null);
   const whole = useViewStore((state) => state.reader.whole === true);
   // An automation open stands in the same window a task does (its frame, width, Expand and ×), with its own head.
   const sheet = mode === "sheet";
   return <div data-inbox-center className={sheet ? "contents" : "relative flex min-h-0 min-w-0 flex-1 flex-col"}>
     {automation
-      ? <ReaderFrame sheet={sheet} whole={whole}><OpenedAutomation opened={automation} mode={mode} /></ReaderFrame>
+      ? <ReaderFrame sheet={sheet} whole={whole}><LazyAutomationWindow id={automation} mode={mode} /></ReaderFrame>
       : <TaskReader mode={mode} chrome={chrome} inline={inline} deskHistory={deskHistory} taskTab={taskTab} />}
     {children}
   </div>;
-}
-
-/** Going on from one automation to another keeps the former until the next is read, as TaskReader keeps a task's column. */
-function OpenedAutomation({ opened, mode }: { opened: OpenAutomation; mode: ReaderMode }) {
-  const read = useAutomation(opened.id);
-  const { kept, busy, waited } = useKeptWhileWaiting(read.data ? opened : null, opened.id, each => each.id, { drop: read.isError, wait: TAB_WAIT_MS });
-  const shown = busy && kept || opened;
-  return <LazyAutomationWindow key={shown.id} id={shown.id} pane={shown.pane} waited={waited} mode={mode} />;
 }
 
 function TaskReader({ mode, chrome, inline, deskHistory, taskTab }: {

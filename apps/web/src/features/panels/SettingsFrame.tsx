@@ -1,9 +1,10 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { useComposedRefs } from "radix-ui/internal";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { BackButton } from "@/components/ui/back-button";
 import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
-import { OpenedPlace } from "@/components/ui/opened-place";
+import { OpenedPlace, useOpeningState } from "@/components/ui/opened-place";
 import { HEAD_ROW } from "@/components/ui/reading";
 import { FrameButton } from "@/features/reader/ReaderHeader";
 import { COLUMN } from "@/features/reader/reading-column";
@@ -20,8 +21,8 @@ import { useNarrow } from "@/state/view-store";
 import { SettingsPromptChips } from "./SettingsPromptChips";
 import { useSettingsGuidance } from "./settings-guidance";
 
-/** One opening of the face: what was opened, and what its Back goes to. */
-const Surface = createContext<{ label: string; opening: OpenDialog | null; behind?: OpenDialog }>({ label: "", opening: null });
+/** One opening of the face: what was opened, what its Back goes to, and where the face's head stands. */
+const Surface = createContext<{ label: string; opening: OpenDialog | null; behind?: OpenDialog; head: HTMLElement | null }>({ label: "", opening: null, head: null });
 /** What the page is opened at. Pages take it from here, not from the store, which is at the next one while they are kept. */
 export const useSettingsOpening = () => useContext(Surface).opening;
 
@@ -37,6 +38,7 @@ export function SettingsFrame({ kind, children }: { kind: SettingsSurface; child
   const opening = useDialogStore(state => state.dialog), behind = useDialogStore(state => state.behind.at(-1));
   // The one on screen: the one before stays until the opened one is read (OpenedPlace).
   const [shown, setShown] = useState(kind);
+  const [head, setHead] = useState<HTMLElement | null>(null);
   const narrow = useNarrow();
   const root = useRef<HTMLElement>(null);
   const { close } = useFace(root);
@@ -54,8 +56,9 @@ export function SettingsFrame({ kind, children }: { kind: SettingsSurface; child
       className={narrow ? cn(SHEET_SURFACE, "outline-none pb-(--coordinator-foot) [:root[data-keyboard-up]_&:focus-within]:pb-0")
         : "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"}>
       <StandingGrip />
+      <div ref={setHead} className="contents" />
       <OpenedPlace id={openingId(opening)} within="settings" onShown={() => setShown(kind)}>
-        <Surface value={{ label: t(SETTINGS_TITLE[kind]), opening, behind }}>{children}</Surface>
+        <Surface value={{ label: t(SETTINGS_TITLE[kind]), opening, behind, head }}>{children}</Surface>
       </OpenedPlace>
     </section>
   </TaskSheet>;
@@ -82,31 +85,37 @@ function useFace(root: RefObject<HTMLElement | null>) {
   return { close };
 }
 
-/** The face's head: its name, the way back and its close; `children` are the tabs. A phone's sheet is moved by its first row. */
+/**
+ * The face's head: its name, the way back and its close; `children` are the tabs. A phone's sheet is moved by its first row.
+ * It stands over the place the pages are kept in, so it is the opened page's from the press on, and its close and tabs work
+ * while the page before is still on screen under it.
+ */
 export function SettingsBar({ children }: { children?: ReactNode }) {
   const { t } = useTranslation();
   const close = useDialogStore(state => state.close);
   const goBack = useDialogStore(state => state.back);
-  const { label, behind } = useContext(Surface);
+  const { label, behind, head } = useContext(Surface);
+  const left = useOpeningState() === "left";
   const back = behind && goBack;
   const sheet = useSheetControl();
   const backButton = back && <BackButton data-dialog-back onClick={back}
     label={behind?.kind === "settings" ? t("panels:settings.title") : t("dialog.back")} />;
   const closeButton = <FrameButton icon="close" label={t("translation:dialog.close")} onPress={close} />;
-  if (sheet) return <header className="flex-none border-b border-line">
+  if (!head || left) return null;
+  if (sheet) return createPortal(<header className="flex-none border-b border-line">
     <div {...sheet.grip} className={cn("flex min-w-0 items-center pe-2", back ? "ps-3" : "ps-5", HEAD_ROW)}>
       {backButton}
       <h1 className="m-0 min-w-0 flex-1 cap-truncate text-md font-semibold text-ink">{label}</h1>
       {closeButton}
     </div>
     {children && <div className="flex px-3">{children}</div>}
-  </header>;
-  return <header data-inbox-tabbar className="flex min-w-0 gap-2 px-3">
+  </header>, head);
+  return createPortal(<header data-inbox-tabbar className="flex min-w-0 gap-2 px-3">
     {backButton}
     <h1 className={cn("m-0 flex-none px-1 text-sm font-semibold text-ink", children && "border-e border-line pe-3")}>{label}</h1>
     {children}
     <span className="ms-auto flex flex-none">{closeButton}</span>
-  </header>;
+  </header>, head);
 }
 
 /**

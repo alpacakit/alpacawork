@@ -37,7 +37,6 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const [modelsSaved, setModelsSaved] = useState(false);
   const [policyActions, setPolicyActions] = useState<HTMLDivElement | null>(null);
   const [snippetActions, setSnippetActions] = useState<HTMLDivElement | null>(null);
-  const focusNotifications = focus === "notifications";
   const focusStack = focus === "tasksAi" ? "tasks" : focus === "coordinatorAi" ? "coordinator" : undefined;
   const { t, i18n } = useTranslation("panels");
   const { t: setup } = useTranslation("setup");
@@ -64,14 +63,11 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const [list, setList] = useState<HTMLDivElement | null>(null);
   const tabsMore = useScrollMore(list);
   const body = useRef<HTMLDivElement>(null);
-  const focusedRequest = useRef<number | undefined>(undefined);
-  useEffect(() => { if (body.current) body.current.scrollTop = 0; }, [shown]);
-  useEffect(() => {
-    if (focusNotifications && shown === "notifications" && request !== undefined && focusedRequest.current !== request) {
-      focusedRequest.current = request;
-      body.current?.querySelector<HTMLElement>("#settings-notifications")?.focus();
-    }
-  }, [focusNotifications, request, shown]);
+  // Each page starts at its top; what it was opened at is gone to after that (useOpeningState).
+  const goOn = () => {
+    if (body.current) body.current.scrollTop = 0;
+    setShown(tab);
+  };
   useEffect(() => {
     const active = list?.querySelector('[data-state="active"]');
     if (!list || !active) return;
@@ -94,7 +90,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
     models: <ModelSettings actions={modelActions} saved={modelsSaved} onSaved={setModelsSaved} focus={focusStack} request={request} />,
     snippets: <SnippetsTab actions={snippetActions} />,
     skills: <SkillsSettingsTab />,
-    notifications: <NotificationSettingsTab />,
+    notifications: <NotificationSettingsTab focus={focus === "notifications"} request={request} />,
     policy: <PolicySettingsTab actions={policyActions} />,
     projects: <ProjectsSettingsTab />,
     apps: <AppGuideTab />,
@@ -114,7 +110,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
           <VersionLine />
         </GeneralSettingsTab>
       </TabsContent>
-      <OpenedPlace id={tab} within="settings" onShown={() => setShown(tab)}>
+      <OpenedPlace id={tab} within="settings" onShown={goOn}>
         {pages[tab] && <TabsContent value={tab} forceMount>{pages[tab]}</TabsContent>}
       </OpenedPlace>
   </>;

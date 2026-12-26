@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
+import { useOpeningState } from "@/components/ui/opened-place";
 import { ViewToggle } from "@/components/ui/view-toggle";
 import { CopyButton, CopyMark, useCopy } from "@/components/ui/copy-button";
 import { Icon } from "@/components/ui/icon";
@@ -564,7 +565,8 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
   // Start its colour worker as the pages open; text is readable while its colours arrive.
   useEffect(() => { void import("../diff/diff-runtime").then(runtime => runtime.startPainting()); }, []);
   // Opened on a computer, the keys go to what is read: the arrows and space scroll it.
-  useEffect(() => { if (desktop) body.current?.focus({ preventScroll: true }); }, [desktop]);
+  const shown = useOpeningState() === "shown";
+  useEffect(() => { if (desktop && shown) body.current?.focus({ preventScroll: true }); }, [desktop, shown]);
   /**
    * Where it starts on a computer: the first page not yet read at the top, once it is drawn. Pages laid out only as
    * they come near (content-visibility) take their height once drawn, so it is aligned again a few frames after, until a

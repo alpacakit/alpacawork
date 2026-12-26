@@ -379,7 +379,7 @@ test("a project opened from Settings' Projects goes back to that list with Back;
   expect(document.querySelector("[data-dialog-back]")).toBeNull();
 });
 
-test("Settings' Projects stay as they were until the project opened from there is read", async () => {
+test("Settings' Projects stay under the opened project's head until it is read, and it can be closed meanwhile", async () => {
   let answerView = () => {};
   const read = new Promise<void>(resolve => { answerView = resolve; });
   const reply = serve([refusal(404)]).getMockImplementation()!;
@@ -388,12 +388,20 @@ test("Settings' Projects stay as they were until the project opened from there i
     return reply(url, init);
   });
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><SettingsHost /></TestWorkspace>);
-  act(() => useDialogStore.getState().open("settings", { tab: "projects" }));
-  fireEvent.click(await screen.findByRole("button", { name: /default/ }));
-  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project" }));
-  const kept = document.querySelector<HTMLElement>("[data-settings-column] [inert]")!;
-  expect(within(kept).getByRole("heading", { name: "Settings" })).toBeTruthy();
-  expect(within(kept).getByRole("tab", { name: "Projects", selected: true })).toBeTruthy();
+  const go = async () => {
+    act(() => useDialogStore.getState().open("settings", { tab: "projects" }));
+    fireEvent.click(await screen.findByRole("button", { name: /default/ }));
+    await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project" }));
+    const kept = document.querySelector<HTMLElement>("[data-settings-column] [inert]")!;
+    expect(kept.querySelector(`[data-project-row]`)).toBeTruthy();
+    const names = screen.getAllByRole("heading", { level: 1 });
+    expect(names.map(name => [name.textContent, !!name.closest("[inert]")])).toEqual([["Project settings", false]]);
+    return kept;
+  };
+  await go();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(useDialogStore.getState().dialog).toBeNull());
+  const kept = await go();
   await act(async () => answerView());
   await waitFor(() => expect(kept.isConnected).toBe(false));
   expect(body().value).toBe("# Goal");

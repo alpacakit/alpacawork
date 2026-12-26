@@ -55,15 +55,12 @@ export const pathTree = (path: string | null | undefined) =>
 const over = (read: UseQueryResult) => read.data !== undefined || read.isError || read.fetchStatus === 'paused';
 
 /**
- * Whether the list can be drawn as it opens at `check` or `path`: the check, the folders on the way to it and what they
- * hold are all here (or could not be read), so it is drawn open at its place rather than unfolded read by read.
+ * Whether the list can be drawn as it opens with `folders` open, at `check`: they and what they hold are all here (or
+ * could not be read), so it is drawn open at its place rather than unfolded read by read.
  */
-export function useCatalogDrawable(project: string, { check = '', path, scope = 'all' }: { check?: string; path?: string; scope?: CheckScopeFilter }, enabled = true) {
+export function useCatalogDrawable(project: string, { check = '', folders, scope }: { check?: string; folders: Iterable<string>; scope: CheckScopeFilter }, enabled = true) {
   const root = useWorkspaceInfo(info => info.root), on = enabled && !!project;
-  const target = useCatalogCheck(project, check, on && !!check);
-  const replacement = target.data?.replacement;
-  const detail = useCatalogCheck(project, replacement?.id ?? '', on && !!replacement);
-  const paths = on ? [...new Set(['', ...pathTree(path), ...pathTree((replacement ?? target.data?.check)?.path)])] : [];
-  const folders = useQueries({ queries: paths.map(under => ({ ...folderOptions(root, project, under, '', scope), enabled: !!root })) });
-  return !enabled || !!project && (!check || over(target)) && (!replacement || over(detail)) && folders.every(over);
+  const detail = useCatalogCheck(project, check, on && !!check);
+  const reads = useQueries({ queries: (on ? ['', ...folders] : []).map(under => ({ ...folderOptions(root, project, under, '', scope), enabled: !!root })) });
+  return !enabled || !!project && (!check || over(detail)) && reads.every(over);
 }

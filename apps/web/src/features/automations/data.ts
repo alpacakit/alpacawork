@@ -94,12 +94,12 @@ export function useAutomationChangeVersion(id: string) {
 }
 
 /** The latest runs of one automation, newest first. */
-export function useAutomationRuns(id: string) {
+export function useAutomationRuns(id: string | null) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
   const made = useMadeTasks(id);
-  return useQuery<Run[]>({ queryKey: ["automation-runs", root, id, version, made], enabled: !!root, staleTime: Infinity,
+  return useQuery<Run[]>({ queryKey: ["automation-runs", root, id, version, made], enabled: !!root && !!id, staleTime: Infinity,
     placeholderData: (previous, query) => query?.queryKey[2] === id ? previous : undefined,
-    queryFn: ({ signal }) => readRuns(id, RUNS_SHOWN, signal) });
+    queryFn: ({ signal }) => readRuns(id!, RUNS_SHOWN, signal) });
 }
 /**
  * The changes of a scope that belongs to one automation: read again when the automation or a task it created moves.
