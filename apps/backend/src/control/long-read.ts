@@ -70,7 +70,8 @@ function inTurn(root: string, read: LongRead): Promise<unknown> {
 export const taskList = (root: string, options: ListArgs[1], scope: ListArgs[2]) => options.text && options.in?.length
   ? inTurn(root, { kind: 'list', options, scope }) as ReturnType<typeof readTaskListView> : readTaskListView(root, options, scope);
 
-/** `task get`: usage and open obligations add up other Tasks' Runs and Requests. */
+/** `task get`: these go through other Tasks' Runs, Requests or History. */
+const THROUGH_OTHERS: ReadonlySet<string> = new Set(['usage', 'openObligations', 'estimateExamples']);
 export const taskGet = (root: string, task: ViewArgs[1], options: ViewArgs[2], scope: ViewArgs[3]) =>
-  options.include?.some(key => key === 'usage' || key === 'openObligations')
+  options.include?.some(key => THROUGH_OTHERS.has(key))
     ? inTurn(root, { kind: 'view', task, options, scope }) as ReturnType<typeof readTaskView> : readTaskView(root, task, options, scope);

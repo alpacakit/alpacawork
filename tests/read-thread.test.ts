@@ -282,7 +282,7 @@ test('reads through every Run, History or file share a thread apart from the mai
   assert.equal(threads, 0, 'a search of the Tasks\' own words stays');
   const found = await read('task/list?text=zebra&in=history&in=runs&in=files&in=work');
   assert.deepEqual([found.status, found.body.errors, found.body.tasks.at(-1)?.id], [200, [], task], 'reads files beside serve\'s writer');
-  for (const part of ['usage', 'openObligations']) {
+  for (const part of ['usage', 'openObligations', 'estimateExamples']) {
     const { status, body } = await read(`task/get?task=${task}&include=${part}`);
     assert.deepEqual([status, body.errors, part in body], [200, [], true], part);
   }
