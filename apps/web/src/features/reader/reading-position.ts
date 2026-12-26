@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { onArrival, registerFoldAnchor, syncFoldsToPinnedRow } from "@/components/ui/disclosure";
 import { settleFolds } from "@/components/ui/fold-motion";
-import { glideReading, type Held } from "@/lib/motion";
+import { glideReading, type Held, type Put } from "@/lib/motion";
 import { layoutTop } from "@/lib/reading-scroll";
 import { flushScroll, hasPendingScroll, scheduleFrame, subscribeScroll } from "@/lib/scroll-hub";
 import { observeSubtree } from "./observe-subtree";
@@ -69,15 +69,44 @@ export function writeReadingScroll(area: HTMLElement, top: number): void {
   if (col) col.top = area.scrollTop;
 }
 
+/** Each reading column's question whether what is drawn now brings a new record to be read from its start (askArrival). */
+const arrivalIn = new WeakMap<HTMLElement, () => void>();
+
+/**
+ * Has `ask` asked before `area` picks a row to hold or moves for one. Layout effects of what a change draws, a disclosure's
+ * among them, run before the effects of what knows a new record came with it, so the column asks at each of them: `ask`
+ * answers once for a record, from where the column stands before it moves, and where the record is to be read from its
+ * start puts the column there (readFrom). Returns the way to stop.
+ */
+export function askArrival(area: HTMLElement, ask: () => void): () => void {
+  arrivalIn.set(area, ask);
+  return () => { if (arrivalIn.get(area) === ask) arrivalIn.delete(area); };
+}
+
+/** How far each reading column was put on (readFrom) in this frame, until what draws its rows has taken it. */
+const putIn = new WeakMap<HTMLElement, Put>();
+
 /**
  * Puts the column at `top` as a change is drawn, holding none of the rows it held: what arrived is read from there, as
- * from the column's top. Returns how far that scrolled it.
+ * from the column's top. How far that scrolled it is kept for this frame (takePut).
  */
-export function readFrom(area: HTMLElement, top: number): number {
+export function readFrom(area: HTMLElement, top: number): void {
   const was = area.scrollTop;
   columnsIn.get(area)?.clearState?.();
   writeReadingScroll(area, top);
-  return area.scrollTop - was;
+  const put = { scrolled: area.scrollTop - was };
+  putIn.set(area, put);
+  requestAnimationFrame(() => { if (putIn.get(area) === put) putIn.delete(area); });
+}
+
+/**
+ * How far the column was just put on, for what draws its rows to move them from where they were seen before that; once.
+ * The rows may learn of the change after the column was put: from what is drawn, when no row came or went.
+ */
+export function takePut(area: HTMLElement): Put | null {
+  const put = putIn.get(area) ?? null;
+  putIn.delete(area);
+  return put;
 }
 
 /**
@@ -644,7 +673,9 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     };
     // The row or opened report the column holds where it stands as what is drawn now is settled, if any. An explicit jump
     // can set scrollTop before its scroll event arrives: it has priority over the rows held before it.
+    const arrive = () => arrivalIn.get(area)?.();
     const holding = () => {
+      arrive();
       const top = area.scrollTop;
       if (placing.current || explicitMoves > 0) return null;
       if (top !== col.top) {
@@ -664,7 +695,8 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         const relocated = anchors.some(each => each.handoffOnly && !live(each.row)) ? holding() : null;
         if (!relocated) { scheduleHandoffSync(); return; }
       }
-      const top = area.scrollTop, anchor = holding();
+      // Picked first: what arrived may put the column elsewhere as it is asked.
+      const anchor = holding(), top = area.scrollTop;
       if (!anchor) {
         if (!explicitMoves && top < col.top) {
           const snapshot = { top: col.top, to: top, anchors: [...anchors] };
@@ -711,7 +743,10 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     const scrolled = (top: number) => {
       if (col.cancelReset) return;
       if (top === col.top) return;
-      if (top < col.top && hasClampHeldAnchor() && holding()) { settle(); return; }
+      if (top < col.top && hasClampHeldAnchor()) {
+        if (holding()) { settle(); return; }
+        top = area.scrollTop;
+      }
       if (dropped && dropped.to !== top) dropped = null;
       remember(top);
     };
@@ -738,6 +773,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       active: () => !placing.current && explicitMoves === 0 && (col.top > 0 || dropped !== null),
       apply: restored => {
         if (placing.current || explicitMoves > 0 || restored <= 0) return;
+        arrive();
         const top = area.scrollTop;
         const prior = dropped && dropped.to === top ? dropped : null;
         const was = prior ? prior.top : col.top;
@@ -840,7 +876,10 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     // Sole owner of which row stays pinned in this column and synchronous scroll settlement whenever a disclosure
     // commits a layout height change (opening immediately or closing upon completion).
     col.stopFoldAnchor?.();
-    const pinnedRow = () => (pressed && live(pressed) ? pressed : holding()?.row ?? null);
+    const pinnedRow = () => {
+      arrive();
+      return pressed && live(pressed) ? pressed : holding()?.row ?? null;
+    };
     // A close leaves less under the held row. It stays where it is as far as the room lent under the end reaches
     // (floorFor); the column goes the rest of the way along the fold's curve.
     const footScroll = {

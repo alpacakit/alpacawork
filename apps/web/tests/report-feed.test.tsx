@@ -39,7 +39,7 @@ const runSteps = vi.hoisted(() => ({ of: (_run: string): Promise<unknown> => new
 vi.mock("../src/data/run-steps", () => ({ readRunSteps: (run: string) => runSteps.of(run), readRunStep: () => new Promise(() => {}) }));
 vi.mock("../src/features/reader/scroll-report", () => ({
   scrollReport: (target: HTMLElement, block: string, landed?: () => void) => { jump.to(target, block); landed?.(); },
-  startOf: () => 60,
+  startOf: (area: HTMLElement, target: HTMLElement) => Math.max(0, area.scrollTop + target.getBoundingClientRect().top - area.getBoundingClientRect().top),
 }));
 
 beforeAll(() => {
@@ -603,6 +603,108 @@ test.each([
     jump.to = () => {};
     fetcher.mockRestore();
   }
+});
+
+/**
+ * A column 300px high, read `top` px down, whose History's rows (the working card's among them) stand 100px each in the
+ * order they are drawn. The new report stands at a stand-in height until it is drawn near, and the list's own marking is
+ * left out: the column can be asked before it, by a disclosure laying out. Returns the rows' moves as they set out: each row's key and how far above where it lands it
+ * starts, and how far down the column each then stands (`drawnAt`).
+ */
+function rowsColumn(top: number) {
+  let area: HTMLElement | null = null;
+  const observer = globalThis.IntersectionObserver;
+  Reflect.set(globalThis, "IntersectionObserver", undefined);
+  onTestFinished(() => { Reflect.set(globalThis, "IntersectionObserver", observer); });
+  // Found by the document: the list is first measured before the column's ref is set.
+  const rows = () => [...document.querySelectorAll<HTMLElement>("[data-reader-content] :is(ol > li, li[data-report-key])")]
+    .filter(row => !row.querySelector("li[data-report-key]"));
+  const place = (element: Element) => rows().indexOf(element as HTMLElement);
+  const tall = (element: Element) => element.matches('[data-report-key="log:T1:Lnew"]:not([data-near])') ? 10 : 100;
+  const standsAt = (element: Element) => rows().slice(0, Math.max(0, place(element))).reduce((sum, row) => sum + tall(row), 0);
+  const own = Object.getOwnPropertyDescriptors(HTMLElement.prototype);
+  Object.defineProperties(HTMLElement.prototype, {
+    offsetTop: { configurable: true, get(this: HTMLElement) { return standsAt(this); } },
+    offsetHeight: { configurable: true, get(this: HTMLElement) { return place(this) < 0 ? 0 : tall(this); } },
+  });
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this.matches("[data-reader-content]")) return new DOMRect(0, 0, 390, 300);
+    return new DOMRect(0, standsAt(this) - (area?.scrollTop ?? 0), 390, place(this) < 0 ? rows().length * 100 : tall(this));
+  });
+  const moves = new Map<string, number>(), animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: Element, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    const from = /translateY\((-?[\d.]+)px/.exec(String(frames[0]?.transform))?.[1];
+    const key = this.getAttribute("data-report-key");
+    if (key && from !== undefined) moves.set(key, Number.parseFloat(from));
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  onTestFinished(() => {
+    Element.prototype.animate = animate;
+    for (const name of ["offsetTop", "offsetHeight"] as const) {
+      if (own[name]) Object.defineProperty(HTMLElement.prototype, name, own[name]!);
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+    }
+    vi.restoreAllMocks();
+  });
+  let scrollTop = top;
+  return {
+    ref: (element: HTMLDivElement | null) => {
+      if (!element) return;
+      area = element;
+      Object.defineProperties(element, {
+        scrollTop: { configurable: true, get: () => scrollTop, set: (value: number) => { scrollTop = Math.max(0, value); } },
+        clientHeight: { configurable: true, value: 300 },
+        scrollHeight: { configurable: true, get: () => rows().length * 100 + 400 },
+      });
+    },
+    moves,
+    drawnAt: (key: string) => { const row = area!.querySelector(`li[data-report-key="${key}"]`)!; return standsAt(row) - scrollTop; },
+  };
+}
+
+test.each([
+  ["as the Run that asks for your review ends, the report already there", 1, true],
+  ["past the rows History draws first", 18, false],
+])("a new turn whose place is in view moves the column once, to its start, and its rows from where they were seen: %s", async (_, older, working) => {
+  queryClient.clear();
+  onTestFinished(() => queryClient.clear());
+  const earlier = Array.from({ length: older }, (__, index) => ({ id: `L${index + 1}`, kind: "comment" as const,
+    at: `2026-10-10T09:${String(59 - index).padStart(2, "0")}:00Z`, title: `Earlier report ${index + 1}`, summary: "Words" }));
+  const reported = { id: "Lnew", kind: "review" as const, at: "2026-10-10T11:00:00Z", state: "waiting" as const, title: "Done", summary: "A long body" };
+  const column = rowsColumn(60);
+  const feed = (after: boolean) => {
+    const running = working && !after;
+    const data = screenData(tree({ tasks: [taskFixture({ state: after ? "waiting" : "doing", ball: after ? userBall("review", "Lnew", at) : null })],
+      placements: running ? [workingPlacement("P1")] : [idle()], runs: running ? [run("R1", { state: "running", endedAt: null })] : [],
+      history: { T1: historyFixture(working || after ? [reported, ...earlier] : earlier) } }));
+    return <TestWorkspace data={data}><div data-reader-content ref={column.ref}>
+      <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></div></TestWorkspace>;
+  };
+  const scroll = vi.fn();
+  jump.to = scroll;
+  onTestFinished(() => { jump.to = () => {}; });
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  onTestFinished(() => fetcher.mockRestore());
+  const view = render(feed(false));
+  await waitFor(() => expect(document.querySelectorAll("li[data-report-key]").length).toBe(working ? older + 1 : older));
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  now += 2000;
+  // The row read at the column's top before the change: where it stood on the screen.
+  const read = "log:T1:L1", seen = column.drawnAt(read);
+  // The row History drew last: the one a limit left as it was would take off.
+  const oldest = document.querySelector(`li[data-report-key="log:T1:L${older}"]`)!;
+  view.rerender(feed(true));
+  await waitFor(() => expect(document.querySelector('li[data-report-key="log:T1:Lnew"]')).not.toBeNull());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  // Not held where it was, which would carry the new report's start above the view and bring it in by the column alone.
+  expect(column.drawnAt("log:T1:Lnew")).toBe(0);
+  expect(scroll).not.toHaveBeenCalled();
+  // Every move the list was not told of would start this row somewhere it never stood.
+  expect(column.drawnAt(read) + (column.moves.get(read) ?? 0)).toBe(seen);
+  // No row drawn is taken off, even for a frame, as History grows past what it draws first.
+  expect(oldest.isConnected).toBe(true);
 });
 
 test("a collapsed report thumbnail uses the same image path rule as the description", () => {

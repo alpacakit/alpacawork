@@ -2695,7 +2695,7 @@ function pictureOf(item: HTMLElement): HTMLElement {
  * running. */
 /** `column`: where a column keeping what is read stood then (`ColumnSeen`). */
 type Painted = { frame: number; column: ColumnSeen; known: Map<string, HTMLElement>; was: Map<string, Spot> | null; width: number; tall: number; offsets: Map<string, number>; underWay: Map<string, UnderWay>;
-  hidden: Map<string, number>; revealing: Map<string, Reveal & { started: Animation["startTime"] }> };
+  hidden: Map<string, number>; revealing: Map<string, Reveal & { started: Animation["startTime"] }>; put?: number };
 /** An item still showing its new part: the key of the item under it, and the box's frames, as it runs. */
 type Reveal = { item: HTMLElement; box: HTMLElement; /** How far a ground shrunk (its foot, `footUnder`), or 0. */ shrunk: number; under: string; frames: Keyframe[]; timing: KeyframeAnimationOptions; animation: Animation;
   /** A lifted box's way back for what it holds (`liftDrawn`): its frames, and each child's run of them, with the box's cut. */
@@ -3325,6 +3325,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       : painted.current?.frame === frame
         ? painted.current
         : (painted.current = { frame, column, known: prevKnown, was: spots.current, width: width.current, tall, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn });
+    // How far the column was put on in this frame (`Put`): every change of the frame starts from before that.
+    snap.put = (snap.put ?? 0) + put;
     // Do not retain stale pre-height-change coordinates in painted.current for a subsequent change in the same frame.
     if (hadDirtyHeight) painted.current = null;
     // What was there, and where, is what the last painted frame showed: a change drawn twice before it is painted brings
@@ -3358,7 +3360,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         const view = host.getBoundingClientRect().top + host.clientTop + (parseFloat(getComputedStyle(host).scrollPaddingTop) || 0) - base;
         return seenAfterScroll(painting, now, kept - (startIn(host, base) - snap.column.start), view);
       }
-      if (put) return new Map([...painting].map(([key, spot]) => [key, { ...spot, top: spot.top + put }]));
+      const on = snap.put;
+      if (on) return new Map([...painting].map(([key, spot]) => [key, { ...spot, top: spot.top + on }]));
       if (stillKey === undefined) {
         // Nothing holds a row: the list is to stand where it was seen, the clamp given back (`carryBack`). The scroller
         // does not anchor, so clamping at its end is the only scrolling layout does, and it leaves the scroller at that

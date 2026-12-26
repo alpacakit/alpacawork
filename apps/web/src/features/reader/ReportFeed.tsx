@@ -15,7 +15,7 @@ import { markdownMedia, markdownMediumId, parseDeliverableMediumId } from "@/dom
 import { decideOf } from "@/domain/questions";
 /* Hallmark · component: report feed · genre: modern-minimal · theme: existing app tokens
  */
-import { createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode, useDeferredValue } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode, useDeferredValue } from "react";
 import { TaskSetupNotice, TaskSetupQuestionContext } from "./TurnReason";
 import { followAway, followReference, noteReaderRows, readerHistoryPosition } from "@/state/reader-position";
 import { HandedLine, useHandOver } from "@/components/ui/hand-over";
@@ -64,7 +64,7 @@ import { sameForFeed } from "@/domain/people";
 import { reportCopy, taskCopy, textClip } from "@/lib/clipboard";
 import { finishedBy } from "@/domain/tasks";
 import { eventKey, logKey, type HistoryEvent } from "@/domain/history";
-import { duration, reducedMotion, useFadeIn, newsAbove, useListMotion, type Put } from "@/lib/motion";
+import { duration, reducedMotion, useFadeIn, newsAbove, useListMotion } from "@/lib/motion";
 import { pickVisibleCandidates } from "@/lib/visible-rows";
 import { useHistoryEvent } from "@/state/history-event";
 import { useDialogStore } from "@/state/dialog-store";
@@ -82,7 +82,7 @@ import {
 import { splitAutomationInputNote } from "@alpacawork/contract/automation";
 import { HandedInput } from "@/features/automations/RunInput";
 import { fenceLabel } from "./embeds";
-import { useNearRows } from "./near-rows";
+import { drawNear, useNearRows } from "./near-rows";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
 import { ReplySlip, TaskSlip } from "@/features/coordinator/HandoffLines";
@@ -112,7 +112,7 @@ import { AgentNames, DayBase, FeedWords, historyRecordHeading, Today, useFeedClo
 import { lightRow, scrollReport, startOf } from "./scroll-report";
 import { openInboxCheck, shownHistoryMove, useInboxStore } from "@/features/inbox/state";
 import { cancelWorkAfterSend, showWorkAfterSend } from "./work-after-send";
-import { heldReport, keepPressedRow, readFrom, restoreClampedScroll } from "./reading-position";
+import { askArrival, heldReport, keepPressedRow, readFrom, restoreClampedScroll, takePut } from "./reading-position";
 import { readerEventElement } from "./reader-event";
 import { useSurfaceReveal } from "@/components/ui/preserved-surface";
 import { DisclosureBody, DisclosureChevron, DisclosureRow, MORE_LINE, onArrival } from "@/components/ui/disclosure";
@@ -848,35 +848,45 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   // the first paint and before list motion measures them.
   useNearRows(feedList);
   // A new turn of the person's on this Task (a report or a question its ball now waits on) is read from its start, and is
-  // seen coming by one motion. Where its place is in view (at the column's top, or a little below it), the rows move as
-  // at the top, and the column, holding no row, is first put at the new record's start if that is above the view. Read
-  // further below, the reading position would hold the row in view (reading-position) and the record would come in above
-  // the screen: the column travels to its start, and that travel is the one thing seen moving: what opens or closes with
-  // the change stands as it ends, and no row glides until the column lands. The turn the feed was first drawn with is not
-  // new: opening the Task places the column by its own rules. The turn is followed as its rows are drawn, whatever else
-  // History is still reading.
+  // seen coming by one motion. Where its place is in view (at the column's top, or a little below it), the column is first
+  // put at the new record's start if that is above the view, holding none of its rows, and they move as at the top. Read
+  // further below, the reading position holds the row in view and the record comes in above the screen: the column then
+  // travels to its start, and that travel is the one thing seen moving: what opens or closes with the change stands as it
+  // ends, and no row glides until the column lands. The turn the feed was first drawn with is not new: opening the Task
+  // places the column by its own rules. A turn is answered as soon as its row is drawn, whatever else is still to be read
+  // or drawn: the column asks before it moves for anything else (askArrival), since the disclosures a change draws lay out
+  // before this component's effects run.
   const turnKey = rows.find(row => row.report.currentWait)?.key ?? null;
+  const currentTurn = useRef(turnKey);
+  // In place before any layout effect of this change.
+  useInsertionEffect(() => { currentTurn.current = turnKey; }, [turnKey]);
   const drawnTurn = useRef<string | null | undefined>(undefined);
-  const rowsDrawn = !!pages && !catchingUp;
-  const newTurn = () => rowsDrawn && drawnTurn.current !== undefined && turnKey !== null && turnKey !== drawnTurn.current;
-  // Decided once a turn, as its rows are first drawn, for the list's motion and the travel alike.
-  const arrival = useRef<{ travel: HTMLElement | null; put: Put | null } | null>(null);
-  const arrive = () => {
-    if (!newTurn()) return null;
-    if (arrival.current) return arrival.current;
-    const row = feedList.current?.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(turnKey!)}"]`);
+  // Decided once a turn, from where the column stands before it moves, for the column, the list's motion and the travel alike.
+  const arrival = useRef<{ turn: string; travel: HTMLElement | null } | null>(null);
+  const arrive = useCallback(() => {
+    const turn = currentTurn.current;
+    if (drawnTurn.current === undefined || turn === null || turn === drawnTurn.current) return null;
+    if (arrival.current?.turn === turn) return arrival.current;
+    const row = feedList.current?.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(turn)}"]`);
     const area = row?.closest<HTMLElement>("[data-reader-content]");
     if (!row || !area) return null;
-    if (area.scrollTop <= 0) return arrival.current = { travel: null, put: null };
+    // It may be asked before the list's rows are marked near (useNearRows).
+    drawNear(row);
+    if (area.scrollTop <= 0) return arrival.current = { turn, travel: null };
     const view = area.getBoundingClientRect(), place = row.getBoundingClientRect();
-    if (place.bottom <= view.top || place.top >= view.bottom) return arrival.current = { travel: row, put: null };
-    return arrival.current = { travel: null, put: { scrolled: readFrom(area, Math.min(area.scrollTop, startOf(area, row))) } };
-  };
+    if (place.bottom <= view.top || place.top >= view.bottom) return arrival.current = { turn, travel: row };
+    readFrom(area, Math.min(area.scrollTop, startOf(area, row)));
+    return arrival.current = { turn, travel: null };
+  }, []);
+  useLayoutEffect(() => {
+    const area = feedList.current?.closest<HTMLElement>("[data-reader-content]");
+    if (area) return askArrival(area, arrive);
+  }, [arrive]);
   const travelling = useRef(false);
   const motionKeys = useMemo(() => shown.map(report => report.key).join(" "), [shown]);
   useListMotion(feedList, [motionKeys, today],
     newsAbove,
-    list => { const area = list.closest<HTMLElement>("[data-reader-content]"); return arrive()?.put ?? (area && heldReport(area)); },
+    list => { const area = list.closest<HTMLElement>("[data-reader-content]"); arrive(); return area && (takePut(area) ?? heldReport(area)); },
     // The rows read and draw their own facts (the working row, a report's words), past what `deps` say.
     {
       watchesDrawing: true,
@@ -897,18 +907,22 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   // exhausted only by a successful read; retained pages cannot complete that lookup on their own.
   // Before the paint, and after list motion and every disclosure has set out on the change.
   useLayoutEffect(() => {
-    if (!rowsDrawn) return;
-    const changed = newTurn(), row = arrive()?.travel;
+    if (!pages) return;
+    const changed = drawnTurn.current !== undefined && turnKey !== null && turnKey !== drawnTurn.current, answer = arrive();
+    // Its row still to be drawn: answered once it is.
+    if (changed && !answer && partial) return;
     drawnTurn.current = turnKey;
     arrival.current = null;
     if (!changed) return;
     cancelWorkAfterSend();
+    const row = answer?.travel;
     if (!row) return;
     for (const animation of feedList.current!.getAnimations?.({ subtree: true }) ?? [])
       if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
     scrollReport(row, "start", () => { travelling.current = false; });
     travelling.current = true;
-  }, [turnKey, rowsDrawn]);
+  }, [turnKey, !!pages, placeLimit]);
+  const rowsDrawn = !!pages && !catchingUp;
   const newest = pages?.[0]?.events, ownRuns = people.runsByTask.get(task.id);
   useEffect(() => {
     if (rowsDrawn) showWorkAfterSend(task.id, newest, ownRuns, feedList.current);
