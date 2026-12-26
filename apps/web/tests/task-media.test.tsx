@@ -248,3 +248,16 @@ test("a body's video takes the player's keys while the focus is in it, and leave
   fireEvent.keyDown(screen.getByLabelText("note"), { key: "f" });
   expect(open).toHaveBeenCalledTimes(1);
 });
+
+test("the info mark lists the keys as they work here: the arrows move in a body's video, and with Shift where they move between items", async () => {
+  const listed = async () => {
+    fireEvent.pointerEnter(screen.getByRole("button", { name: "Keyboard shortcuts" }), { pointerType: "mouse" });
+    const card = await waitFor(() => { const found = document.querySelector("[data-video-keys-card]"); expect(found).toBeTruthy(); return found!; });
+    return [...card.querySelectorAll("dt")].map(name => `${name.textContent}: ${[...name.nextElementSibling!.children].map(key => key.textContent).join(" ")}`);
+  };
+  render(<TaskVideo src="keys-body.webm" />); metadata();
+  expect(await listed()).toContain("Back / forward 5 s: ← →");
+  cleanup();
+  render(<TaskVideo viewer paged src="keys-viewer.webm" />); metadata(element(), 10);
+  expect(await listed()).toEqual(expect.arrayContaining(["Back / forward 1 s: Shift ← →", "Previous / next item: ← →"]));
+});

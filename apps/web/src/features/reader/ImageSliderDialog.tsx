@@ -8,6 +8,7 @@ import EmblaCarousel, { type EmblaCarouselType } from "embla-carousel";
 import { WheelGesturesPlugin } from "embla-carousel-wheel-gestures";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { PopoverOver } from "@/components/ui/popover";
 import { isComposingKey } from "@/components/ui/composing";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { useSurfaceDocument } from "@/lib/surface";
@@ -42,6 +43,8 @@ const canDrag = (embla: EmblaCarouselType, event: MouseEvent | TouchEvent) => {
 };
 /** ‹ and › on a phone held sideways: over the edge of the items beside the picture. */
 const pagerBeside = "low:z-1 low:row-start-2 low:mx-3 low:size-12 low:self-center low:border low:border-white/25 low:bg-scrim/70 low:hover:bg-scrim low:disabled:opacity-0";
+/** Drawn in the viewer's layer after it, so over it. */
+const overViewer = { layer: "z-(--layer-image-viewer)", escape: ESCAPE_LAYER.image + 1 };
 const instant = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** One image viewing surface for reports and Task files. Embla moves the slides; `active` follows its selection. */
@@ -184,7 +187,7 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
   // An image a tab can show opens there; any other file, or one that failed here, saves its original.
   const link: FileLink = image.showable !== false && !brokenSrc.has(image.src) && showsInTab(image.path) ? { href: image.src, saves: false } : savedFileLink(image.src);
   // Embla swallows the click that ends a drag, so a click reaching here is a tap on the backdrop.
-  return createPortal(<div ref={leaving.ref} data-image-slider-modal className="screen-cover fixed inset-0 z-(--layer-image-viewer) flex animate-fade items-center justify-center bg-scrim text-white"
+  return createPortal(<PopoverOver.Provider value={overViewer}><div ref={leaving.ref} data-image-slider-modal className="screen-cover fixed inset-0 z-(--layer-image-viewer) flex animate-fade items-center justify-center bg-scrim text-white"
     onClick={event => {
       event.stopPropagation();
       if (!within(event.target, "button,a,video,audio,[data-video-controls],[data-video-poster],[data-image-slider-details],[data-image-slider-large],[data-image-slider-neighbor],[data-image-slider-pager]")) close();
@@ -270,7 +273,7 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
           className={cn(viewerButton, pagerBeside, "low:col-start-3 low:justify-self-start")}><Icon name="right" /></Button>
       </div>}
     </div>
-  </div>, container ?? at.body);
+  </div></PopoverOver.Provider>, container ?? at.body);
 }
 
 /**

@@ -1,8 +1,9 @@
 import type { CSSProperties, PointerEvent } from "react";
-import { useMemo } from "react";
+import { Fragment, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { Tip } from "@/components/ui/tip";
 import { isComposingKey } from "@/components/ui/composing";
 import { cn } from "@/lib/utils";
 import { durationText } from "@/lib/media-time";
@@ -74,6 +75,33 @@ export function mediaKey(event: KeyboardEvent, media: HTMLMediaElement,
   return true;
 }
 
+/** Opened by the pointer, the card leaves the focus where it was, so the keys it names work while it is read. */
+const keepFocus = (event: Event) => { if (document.documentElement.dataset.input !== "keyboard") event.preventDefault(); };
+
+/** An info mark whose card lists the keys `mediaKey` takes here. Not on a touch screen, which has no keys to press. */
+function VideoKeys({ viewer, paged, duration, grow, className }: { viewer: boolean; paged: boolean; duration: number | undefined; grow: string; className?: string }) {
+  const { t } = useTranslation("reader");
+  const rows: [string, string[]][] = [
+    [t("imageSlider.keys.play"), ["Space", "K"]],
+    [t("imageSlider.keys.seek", { seconds: seekStep(duration ?? Infinity) }), paged ? ["Shift", "←", "→"] : ["←", "→"]],
+    ...paged ? [[t("imageSlider.keys.move"), ["←", "→"]] as [string, string[]]] : [],
+    [t("imageSlider.mute"), ["M"]],
+    [t("imageSlider.speed"), ["<", ">"]],
+    [grow, ["F"]],
+    ...viewer ? [[t("imageSlider.closeMedia"), ["Esc"]] as [string, string[]]] : [],
+  ];
+  return <Tip hover side="top" heading={t("imageSlider.keys.title")} onOpenAutoFocus={keepFocus} onCloseAutoFocus={keepFocus} data-video-keys-card
+    className="w-72 p-3" body={<>
+      <dl className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 text-xs">
+        {rows.map(([label, keys]) => <Fragment key={label}><dt>{label}</dt>
+          <dd className="m-0 flex justify-end gap-1">{keys.map(key => <kbd key={key} className="min-w-5 rounded-control border border-line px-1 text-center font-sans text-xs text-muted">{key}</kbd>)}</dd></Fragment>)}
+      </dl>
+      {!viewer && <p className="mt-2 text-xs text-muted">{t("imageSlider.keys.when")}</p>}
+    </>}>
+    <Button type="button" variant="quiet" size="icon" data-video-keys aria-label={t("imageSlider.keys.title")} className={className}><Icon name="info" /></Button>
+  </Tip>;
+}
+
 /**
  * Every Task video's one speed control: the OS menu, so a phone opens its own large picker. Closed, it says the speed
  * the video plays at; a speed set elsewhere (the browser's full-screen menu) is shown as one more choice.
@@ -95,7 +123,7 @@ function VideoSpeed({ speed, choose, className }: { speed: number; choose: (spee
  * A Task video's row, under its picture so that nothing covers what was recorded: the same in a body and in the viewer.
  * As wide as the picture, and wide enough to drag the seek under a narrow one. Only a view: each control calls the video, and draws what it read.
  */
-export function VideoControls({ look, act, grow, viewer }: { look: VideoControlsLook; act: VideoControlsActs; grow: VideoGrow; viewer: boolean }) {
+export function VideoControls({ look, act, grow, viewer, paged }: { look: VideoControlsLook; act: VideoControlsActs; grow: VideoGrow; viewer: boolean; paged: boolean }) {
   const { t } = useTranslation("reader");
   const known = look.duration !== undefined;
   const time = known ? Math.min(look.time, look.duration!) : look.time;
@@ -130,6 +158,7 @@ export function VideoControls({ look, act, grow, viewer }: { look: VideoControls
       onPointerDown={focusRange} onChange={event => act.setVolume(Number(event.currentTarget.value))} className="media-range mr-1 w-20 flex-none tightrow:hidden low:hidden" />}
     <VideoSpeed speed={look.speed} choose={act.setSpeed} className={cn("flex-none px-1",
       viewer ? "min-h-11 min-w-11 rounded-full hover:bg-white/10 focus-visible:outline-white" : "h-(--control) min-w-10 rounded-control text-muted hover:bg-hover hover:text-ink")} />
+    <VideoKeys viewer={viewer} paged={paged} duration={look.duration} grow={grow.label} className={cn("text-current pointer-coarse:hidden", face)} />
     <Button type="button" variant="quiet" size="icon" data-video-grow {...grow.props} {...named(grow.label, "F")} onClick={grow.act} className={cn("text-current", face)}>
       <Icon name="expand" /></Button>
   </div>;

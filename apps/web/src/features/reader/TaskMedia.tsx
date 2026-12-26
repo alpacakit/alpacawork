@@ -361,7 +361,7 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
       event.preventDefault();
       frame.current?.focus({ preventScroll: true });
     }}>{player}
-    <VideoControls viewer={viewer} look={look} act={{ ...act, setSpeed: speed => { act.setSpeed(speed);
+    <VideoControls viewer={viewer} paged={paged} look={look} act={{ ...act, setSpeed: speed => { act.setSpeed(speed);
       // Picked with the pointer, the choice is over; the keyboard may still be going through the speeds.
       if (document.documentElement.dataset.input !== "keyboard") frame.current?.focus({ preventScroll: true }); } }}
       grow={expand ? { label: t("imageSlider.expandVideo"), act: open, props: expand.props } : { label: t("imageSlider.fullScreen"), act: grow }} />

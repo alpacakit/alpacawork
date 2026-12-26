@@ -251,6 +251,13 @@
     "expandVideo": "在查看器中打开视频",
     "fullScreen": "全屏",
     "fullScreenFailed": "无法进入全屏。请重试，或打开原视频。",
+    "keys": {
+      "move": "上一项 / 下一项",
+      "play": "播放 / 暂停",
+      "seek": "后退 / 前进 {{seconds}} 秒",
+      "title": "键盘快捷键",
+      "when": "点击视频或其控制栏后即可使用。"
+    },
     "mute": "静音",
     "nextImage": "下一张图片",
     "nextMedia": "下一项",
