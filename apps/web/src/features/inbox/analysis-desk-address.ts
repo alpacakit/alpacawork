@@ -1,6 +1,6 @@
 import { analysisLayer, belowLayer, layerOn, type AnalysisLayer, type AnalysisPlace } from "@/features/analysis/place";
-import { useViewStore } from "@/state/view-store";
-import { addressLinkedReaderTab } from "./desk-reader-address";
+import { useViewStore, type Navigation } from "@/state/view-store";
+import { addressOpenedTab, closeOpenedTab, openedFaceTab } from "./desk-reader-address";
 import type { TabRef } from "./tab-kinds";
 
 export const ANALYSIS_DESK = "analysis";
@@ -17,14 +17,17 @@ export function analysisLayerTabs(place: AnalysisPlace): TabRef[] {
   ];
 }
 
+export const analysisDeskTab = (navigation: Navigation): TabRef => openedFaceTab(navigation)
+  ?? (navigation.analysis && analysisLayerTabs(navigation.analysis).at(-1)) ?? { kind: "analysis" };
+
 export function addressAnalysisTab(tab?: TabRef) {
   const state = useViewStore.getState();
   if (!state.analysis) return;
   if (!tab || tab.kind === "analysis" || "place" in tab) {
-    if (state.reader.open) state.closeReader();
+    closeOpenedTab();
     const place = tab && "place" in tab ? layerOn(state.analysis, tab.place) : belowLayer(state.analysis, 0);
     state.showAnalysis(place);
     return;
   }
-  addressLinkedReaderTab(tab);
+  addressOpenedTab(tab);
 }

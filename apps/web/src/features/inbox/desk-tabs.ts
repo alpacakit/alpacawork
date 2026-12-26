@@ -11,10 +11,10 @@ import { faceOf, isNarrow, readerOn, screenNavigation, useViewStore, type Naviga
 import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, deskFromStep, deskStepOf, emptyTabs, maxLastUsed, moveTab, openTab, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, toggleMaximize, trimSplits, visibleSlots, type DeskStep, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
 import { analysisDeskLayout, deskLayout, resourceDeskLayout } from "./desk-preferences";
 import { analysisRightPin, faceRightPin, rightPin } from "./preferences";
-import { ANALYSIS_DESK, addressAnalysisTab, analysisLayerTabs } from "./analysis-desk-address";
-import { linkedReaderTab } from "./desk-reader-address";
+import { ANALYSIS_DESK, addressAnalysisTab, analysisDeskTab, analysisLayerTabs } from "./analysis-desk-address";
+import { openedFaceTab } from "./desk-reader-address";
 import { addressResourceDeskTab, faceDesk, isResourceDesk, resourceDeskTab, type ResourceDeskKind } from "./resource-desk-address";
-import { isFixedKind, tabAddress, tabFromView, tabId, tabOwner, type Column, type Kind, type Slot, type TabRef } from "./tab-kinds";
+import { isFaceDeskKind, isFixedKind, tabAddress, tabFromView, tabId, tabOwner, type Column, type Kind, type Slot, type TabRef } from "./tab-kinds";
 
 /** `last` is the desk last shown, whose shared tabs the next task takes over, also across the app's other faces. */
 type DeskState = { tasks: Record<string, TaskTabs>; last?: string; rightVisible: boolean; rightPeek: boolean; peekRequest?: object };
@@ -31,7 +31,6 @@ const resourceDeskModel = (key: ResourceDeskKind) => ({
   defaults: () => defaultResourceLayout(key), canOpenRight: true, pin: faceRightPin(key),
 });
 const resourceDesks = { automations: resourceDeskModel("automations"), changes: resourceDeskModel("changes") };
-export const isFaceDesk = (key: string | null) => key === ANALYSIS_DESK || isResourceDesk(key);
 export const deskModel = (key: string | null) =>
   isResourceDesk(key) ? resourceDesks[key] : key === ANALYSIS_DESK ? analysisDesk : taskDesk;
 export const DeskTabsContext = createContext<string | null>(null);
@@ -192,7 +191,7 @@ export function closeDeskTab(task: string, tab: Entry) {
 }
 
 function urlTabId(task: string) {
-  if (isFaceDesk(task)) {
+  if (isFaceDeskKind(task)) {
     const ref = deskAddress(screenNavigation(), task);
     return ref && tabId(ref);
   }
@@ -342,14 +341,13 @@ const taskAddress = ({ pane, view, path, event }: Navigation, task: string) =>
 function deskAddress(navigation: Navigation, key: string): TabRef | null {
   if (isResourceDesk(key)) return resourceDeskTab(navigation, key);
   if (key !== ANALYSIS_DESK) return taskAddress(navigation, key);
-  return linkedReaderTab(navigation)
-    ?? (navigation.analysis && analysisLayerTabs(navigation.analysis).at(-1)) ?? { kind: "analysis" };
+  return analysisDeskTab(navigation);
 }
 
 export function closeFaceReaderTab(): boolean {
   const navigation = screenNavigation();
   const key = deskTask(navigation);
-  if (!key || !isFaceDesk(key)) return false;
+  if (!key || !isFaceDeskKind(key)) return false;
   const ref = deskAddress(navigation, key);
   return !!ref && closeDeskTabById(key, tabId(ref));
 }
@@ -387,7 +385,7 @@ export function showDesk(navigation: Navigation, step?: DeskStep) {
   const restored = deskFromStep(nextLayout, tasks[task] ?? emptyTabs, saved, layers.length ? null : ref, { ...options, now: tick });
   syncTick(restored.open);
   const tabs = layers.length
-    ? [...layers, ...(ref && linkedReaderTab(navigation) ? [ref] : [])]
+    ? [...layers, ...(ref && openedFaceTab(navigation) ? [ref] : [])]
       .reduce((current, layer) => openTab(nextLayout, current, layer, { ...options, now: ++tick }).tabs, restored)
     : restored;
   const at = !hasStep && ref ? tabs.open.find(tab => tab.id === tabId(ref))?.at : undefined;
@@ -409,15 +407,15 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   if (last !== task) store.setState({ last: task });
   let layout = preferences.get();
   let tabs = tasks[task] ?? emptyTabs;
-  if (last && last !== task && !isFaceDesk(task)) tabs = switchTask(layout, tasks[last] ?? emptyTabs, tabs);
+  if (last && last !== task && !isFaceDeskKind(task)) tabs = switchTask(layout, tasks[last] ?? emptyTabs, tabs);
   const destination = deskAddress(after, task);
   // Navigation can update one pane's reading position while the address still names a tab in another pane.
   const ref = !sameTask || linked || opening || JSON.stringify(destination) !== JSON.stringify(deskAddress(before, task))
     ? destination : null;
   let at: Slot | undefined;
   if (ref && (canOpenRight || sameTask || !previous || linked || after.view !== null || after.event)) {
-    // Linked reader tabs use their source on every desk. A face's own layers use their layout homes.
-    const source = sameTask && (!isFaceDesk(task) || readerOn(after)) ? fromSlot ?? undefined : undefined;
+    // Tabs opened over a face use their source, as a task's do. A face's own layers use their layout homes.
+    const source = sameTask && (!isFaceDeskKind(task) || openedFaceTab(after)) ? fromSlot ?? undefined : undefined;
     const options = { from: source, at: opening?.at, rightVisible: canOpenRight || rightVisible };
     const id = tabId(ref);
     const selected = showingTab(layout, tabs, true, tab => tabId(tab) === id);
@@ -453,7 +451,7 @@ export function useVisibleTaskTab<T>(task: string | null | undefined, select: (r
   const desk = useContext(DeskTabsContext);
   const { store, preferences } = deskModel(desk);
   const reader = useViewStore(useShallow((state): { value?: T; host?: "files" | "history" } => {
-    if (isFaceDesk(desk) || !task || state.selected !== task) return {};
+    if (isFaceDeskKind(desk) || !task || state.selected !== task) return {};
     const tab = tabFromView(task, state.reader.pane, state.view);
     const target = state.view && viewerTarget(state.view);
     const file = target && target.kind === "file" && target.owner === task

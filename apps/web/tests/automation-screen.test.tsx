@@ -1181,7 +1181,7 @@ test("an automation's changes open what they are about, never the automation alr
   fireEvent.click(document.querySelector('[data-change-line="2"]')!);
   await waitFor(() => expect(document.querySelector('[data-change-open-target="2"]')).not.toBeNull());
   fireEvent.click(document.querySelector('[data-change-open-target="2"]')!);
-  expect(useViewStore.getState().changes?.view).toContain(draft.id);
+  expect(useViewStore.getState().beside).toContain(draft.id);
   const read = lists.length;
   view.rerender(shown({ ...data, info: { ...data.info, automationsVersion: "1" } }));
   await waitFor(() => expect(lists.length).toBeGreaterThan(read));

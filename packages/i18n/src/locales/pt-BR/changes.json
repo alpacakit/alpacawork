@@ -6,8 +6,7 @@
     "global": "Global"
   },
   "tabs": {
-    "backToTimeline": "Voltar às alterações",
-    "label": "Abas do histórico de alterações"
+    "backToTimeline": "Voltar às alterações"
   },
   "kind": {
     "check": "Verificação",
