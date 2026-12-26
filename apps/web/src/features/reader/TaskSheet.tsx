@@ -8,6 +8,9 @@ import { useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { useNarrow } from "@/state/view-store";
 import { unnameReader } from "./reader-copy";
 
+/** The sheet stays under the bar, at its whole height too. */
+const MOST_HEIGHT = "calc(100dvh - var(--bar-h, 0px))";
+
 /**
  * The one sheet of the phone's page (a task, an automation, the settings): the same at every height, whole only when
  * pulled to the top, always under the bar and behind the coordinator's input. It remembers its height and makes room in
@@ -33,7 +36,7 @@ export function TaskSheet({ whole, onWhole, onClose, rising, on = true, children
   }, [height, whole, on]);
   const control = useMemo(() => on ? { frame, grip, toggleWhole, whole } : null, [on, frame, grip, toggleWhole, whole]);
   return <SheetControlContext value={control}>
-    <BottomSheetFrame ref={frame} whole={whole} on={on} data-task-sheet={on ? "" : undefined} style={on ? { zIndex: 20, maxHeight: "calc(100dvh - var(--bar-h, 0px))", ...(height !== null && { "--sheet-rest": `${height}px` }) } as CSSProperties : undefined}>{children}</BottomSheetFrame>
+    <BottomSheetFrame ref={frame} whole={whole} on={on} data-task-sheet={on ? "" : undefined} style={on ? { zIndex: 20, maxHeight: MOST_HEIGHT, ...(height !== null && { "--sheet-rest": `min(${height}px, ${MOST_HEIGHT})` }) } as CSSProperties : undefined}>{children}</BottomSheetFrame>
   </SheetControlContext>;
 }
 
