@@ -3357,11 +3357,12 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         // container itself completely still so neither a glide nor a foot clip disturbs the text being read.
         const moves = !hadDirtyHeight && !(item === still && internalHold) && !to.stuck && !from.stuck && Math.abs(by) >= 1, anew = from.item !== item;
         const cut = moves && anew && cutAway(holderOf(item) ?? root, item, to.top + screen + by, to.height);
-        // Further than a screen it fades where it was seen, unless what came in above only pushed it down (no row passes
-        // it): it goes out of view with that, as it would not lie over what came in.
-        const near = Math.abs(by) < window.innerHeight || by < 0 && seen(from.top) && !items.some(other => {
-          const before = was.get(cameFrom(other) ?? "");
-          return before && before.top > from.top + 0.5 && now.get(keysOf(other)[0]!)!.top < to.top - 0.5;
+        // Further than a screen it fades where it was seen, unless one arrival above is most of what pushed it down: that
+        // one unfolds as what is under it goes, so the two move together rather than one being drawn over the other.
+        const near = Math.abs(by) < window.innerHeight || by < 0 && seen(from.top) && items.some(other => {
+          if (existed(other)) return false;
+          const came = now.get(keysOf(other)[0]!)!;
+          return came.top < to.top && came.height * 2 > -by;
         });
         const glides = moves && !cut && near && (seen(from.top) || seen(to.top));
         ways.set(item, { key, from, to, top, by, off: taken + (glides ? by : 0), moves, anew, cut, glides });

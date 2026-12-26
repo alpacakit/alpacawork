@@ -1125,6 +1125,56 @@ test("a list carried by a flow glide of the same frame goes on its clock and cur
   expect(made.map(({ startTime }) => startTime)).toEqual([10016]);
 });
 
+test("the row under a body that unfolds goes one way: not moved again for a fold not yet drawn, and on the fold's clock", () => {
+  const { at } = stubMotion();
+  // Rows are 30px unless told taller; "b" is drawn off its place by the fold's glide. Animations are read back under a box
+  // as a browser does, on the element they run on.
+  let glided = 0;
+  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+    const tall = (each: Element) => Number(each.getAttribute("data-tall") ?? 30);
+    const before = this.hasAttribute("data-motion-key") ? [...this.parentElement!.children].slice(0, [...this.parentElement!.children].indexOf(this)) : [];
+    const top = before.reduce((sum, each) => sum + tall(each), 0) + (this.getAttribute("data-motion-key") === "b" ? glided : 0);
+    return { top, bottom: top + tall(this), height: tall(this), left: 0, right: 0, width: 0, x: 0, y: top, toJSON() {} } as DOMRect;
+  });
+  vi.stubGlobal("KeyframeEffect", class {});
+  const running: { target: Element; id?: string }[] = [], moves: [string, unknown, unknown][] = [];
+  const animate = Element.prototype.animate, getAnimations = Element.prototype.getAnimations;
+  onTestFinished(() => { Element.prototype.animate = animate; Element.prototype.getAnimations = getAnimations; });
+  Element.prototype.getAnimations = function (this: Element, options?: { subtree?: boolean }) {
+    return running.filter(each => options?.subtree ? this.contains(each.target) : this === each.target) as unknown as Animation[];
+  };
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    const animation = { target: this as Element, id: timing.id, startTime: null, pending: true, playState: "running", cancel() {},
+      finished: new Promise(() => {}), ready: new Promise(() => {}),
+      effect: { target: this, getTiming: () => timing, getComputedTiming: () => ({ progress: 0 }) } };
+    running.push(animation);
+    if (frames[0]!.transform && timing.id !== "fold-clip") moves.push([this.dataset.motionKey!, timing.duration, timing.easing]);
+    return animation as unknown as Animation;
+  } as unknown as Element["animate"];
+  function Rows({ rows, tall }: { rows: string[]; tall: number }) {
+    const box = useRef<HTMLDivElement>(null);
+    useListMotion(box, [rows.join(), tall]);
+    return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} data-tall={row === "a" ? tall : 30} />)}</div>;
+  }
+  const { container, rerender } = render(<Rows rows={["a", "b"]} tall={30} />);
+  at(4000);
+  // "a" unfolds by 30px: the fold glides "b" down, and the list only hears of it a frame later, before it is drawn.
+  glideFlowAround(container.querySelector<HTMLElement>('[data-motion-key="a"]')!, { from: -30, to: 0 }, { duration: 320, easing: "linear" });
+  moves.splice(0);
+  at(4016);
+  glided = -30;
+  rerender(<Rows rows={["a", "b"]} tall={60} />);
+  expect(moves).toEqual([]);
+  glided = 0;
+  // A row leaving while a disclosure in the list waits to unfold: what moves up goes over its time and curve.
+  running.length = 0; at(8000);
+  rerender(<Rows rows={["a", "b", "c"]} tall={60} />);
+  running.length = 0; moves.splice(0); at(9000);
+  container.querySelector('[data-motion-key="a"]')!.animate([{ opacity: 1 }], { id: "fold-clip", duration: 320, easing: "linear" });
+  rerender(<Rows rows={["a", "c"]} tall={60} />);
+  expect(moves).toEqual([["c", 320, "linear"]]);
+});
+
 /** Cards of rows: a card is a 30px heading over its rows, 30px each, and both cards and rows are the list's items. */
 function Cards({ cards }: { cards: Record<string, string[]> }) {
   const box = useRef<HTMLDivElement>(null);
