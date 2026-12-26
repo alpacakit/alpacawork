@@ -203,15 +203,18 @@ function CheckRow({ project, check, state, flat, when, shown }: {
   const line = useReadLine(visible, face === "wait");
   const focusHere = visible && state.focusCheck === check.id;
   const row = useRef<HTMLButtonElement>(null);
-  // Before it is painted: the list never shows another place first.
   useLayoutEffect(() => {
     const at = row.current;
     if (!focusHere || !at) return;
-    // Only the list's own scroll moves: scrolling into view would move the window, or a phone's sheet, under the list too.
-    const box = at.closest("[data-check-catalog-scroll]");
-    if (box) box.scrollTop += at.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
-    at.focus({ preventScroll: true });
-    state.clearFocus();
+    // Before it is painted, so the list never shows another place first; but once the whole drawing is laid out, as a
+    // folder unfolding in it takes its height only after its rows are in, and until then the list cannot scroll that far.
+    queueMicrotask(() => {
+      // Only the list's own scroll moves: scrolling into view would move the window, or a phone's sheet, under the list too.
+      const box = at.closest("[data-check-catalog-scroll]");
+      if (box) box.scrollTop += at.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
+      at.focus({ preventScroll: true });
+      state.clearFocus();
+    });
   }, [focusHere, state.clearFocus]);
   return <li data-check={check.id}>
     <button ref={row} type="button" aria-expanded={open} aria-busy={line.busy || undefined}
