@@ -314,7 +314,9 @@ const TOUR_STEPS: Record<GuideTour, readonly GuideEntry[]> = {
       { id: "automation-about", part: "about", side: "left", align: "start", next: true, say: t => t("tree:guide.tour.automationAbout") },
       { id: "automation-on", part: "turnOn", side: "bottom", align: "start", next: true, completed: f => f.enabled,
         say: t => t("tree:guide.tour.automationOn") },
-      { id: "automation-end", part: "input", ...AT_INPUT, align: "end", when: () => true, say: t => t("tree:guide.tour.automationEnd") },
+      // The automation stands open, and a phone's sheet of it fills the screen: the balloon stays by the input, over it.
+      { id: "automation-end", part: "input", ...AT_INPUT, clear: ["foot", "overInput", "panel"], align: "end", when: () => true,
+        say: t => t("tree:guide.tour.automationEnd") },
     ],
   }),
 };
