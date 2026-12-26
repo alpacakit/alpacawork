@@ -34,6 +34,13 @@ export type FoldAnchorHost = {
    * held by `keepRow`. Otherwise a fold moves its whole height.
    */
   foldsWhereSeen: boolean;
+  /**
+   * A close above the pinned row is carried along its move by `footScroll`, the flow after it gliding as ever, rather
+   * than the flow standing while the whole height is taken back as it goes.
+   */
+  takesAlong?: boolean;
+  /** Told of a closing body before the pinned row is asked for: nothing past `from` px into it is to be pinned. */
+  leaveOut?: (body: HTMLElement, from: number) => () => void;
   /** Synchronously settles scrollTop right after a fold commits a layout height change. */
   onHeightCommit: () => void;
   /**
@@ -331,6 +338,8 @@ export function startFold({
   const anchor = findFoldAnchor(body);
   // Which way the height goes, not which way the row turns: a heading that gives way to a taller line grows as it closes.
   const grows = to > from;
+  // Closing to a height it keeps (`finalHeight`), what it will not show is on its way out.
+  const done = finalHeight ? anchor?.host.leaveOut?.(body, to) : undefined;
   const scrollRoot = findScrollContainer(body, anchor?.scope);
   // The part of the screen this fold keeps to, when its scrollport's owner asks for one.
   const seen = anchor?.host.foldsWhereSeen ? flowView(body, anchor.scope, scrollRoot) : null;
@@ -341,12 +350,13 @@ export function startFold({
   if (kept) anchor?.host.keepRow(kept);
   if (!carries && Math.abs(to - from) < 1 || landsOutOfView || reducedMotion() || typeof clip.animate !== "function" || typeof held.animate !== "function" || body.ownerDocument.hidden || !body.isConnected) {
     body.style.height = finalHeight;
+    done?.();
     anchor?.host.onHeightCommit();
     return null;
   }
 
   const pinned = anchor?.host.pinnedRow() ?? null;
-  const pinnedBelow = !!pinned && isBelow(body, pinned);
+  const pinnedBelow = !!pinned && isBelow(body, pinned) && (grows || !anchor?.host.takesAlong);
 
   // Keep layout at the height this move was measured against. The content can resize before its observer retargets
   // the fold, but the clip, surface and following rows must keep the same reference height until then.
@@ -368,6 +378,7 @@ export function startFold({
     trackOwnHeight(body, null);
     body.style.marginTop = "";
     body.style.height = finalHeight;
+    done?.();
     anchor?.host.onHeightCommit();
     return null;
   }
@@ -431,6 +442,7 @@ export function startFold({
       if (activeFolds.get(body) === session) activeFolds.delete(body);
       trackOwnHeight(body, null);
       body.style.marginTop = "";
+      done?.();
       for (const anim of session.animations) {
         anim.cancel();
       }
@@ -486,7 +498,10 @@ function findFoldAnchor(element: HTMLElement): { scope: HTMLElement; host: FoldA
 /** A column whose reading is kept answers for its folds where no reader does: what is read below one holds still. */
 function keptColumn(column: HTMLElement): FoldAnchorHost | null {
   const keeper = readingKeeper(column);
-  return keeper ? { pinnedRow: keeper.first, keepRow: () => {}, foldsWhereSeen: false, onHeightCommit: keeper.keep } : null;
+  return keeper ? {
+    pinnedRow: keeper.first, keepRow: () => {}, foldsWhereSeen: false, onHeightCommit: keeper.keep,
+    leaveOut: keeper.leaveOut, takesAlong: true, footScroll: { lost: keeper.lost, moveTo: keeper.along },
+  } : null;
 }
 
 function isBelow(body: HTMLElement, target: HTMLElement): boolean {

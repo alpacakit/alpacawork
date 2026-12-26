@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { checkItemHistory, deliverablePartPath, type TaskChecklistView } from "@alpacawork/contract";
+import { checkItemHistory, deliverablePartPath, type TaskChecklistTimeline, type TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { NewsList } from "@/components/ui/news-list";
@@ -112,10 +112,16 @@ export function CheckStage({
     () => checklistItem ? resultSkillNames(checklistItem, timelineRead.data) : new Map<number, string[]>(),
     [checklistItem, timelineRead.data],
   );
-  const activeSkills = detailReady && activeEntry ? skillNamesBySeq.get(activeEntry.verdict.seq) ?? [] : [];
-  const activeRun = !timelineRead.isError && activeRunId
-    ? timelineRead.data?.runs[activeRunId] ?? null
-    : null;
+  // A new result arrives before what was done for it is read: what the details show stands until that is, rather than
+  // their rows leaving and coming back.
+  const unread = !timelineRead.isError && !!activeEntry
+    && (timelineRead.isPlaceholderData || activeEntry.verdict.seq > (checklistItem?.events.at(-1)?.seq ?? 0));
+  const shownWork = useRef<{ run: TaskChecklistTimeline["runs"][string] | null; skills: string[] }>({ run: null, skills: [] });
+  const work = unread ? shownWork.current : {
+    run: !timelineRead.isError && activeRunId ? timelineRead.data?.runs[activeRunId] ?? null : null,
+    skills: activeEntry ? skillNamesBySeq.get(activeEntry.verdict.seq) ?? [] : [],
+  };
+  if (detailReady) shownWork.current = work;
 
   const pairedComparison = useMemo(() => {
     if (!activeEntry) return null;
@@ -494,12 +500,12 @@ export function CheckStage({
                       <dt>{t("turns.checklist.howLabel")}</dt>
                       <dd><CheckVerification check={checklistItem} t={t} /></dd>
                       <CheckSourceMeta item={checklistItem} scope={projectId ? { task: target.task, project: projectId } : null} t={t} />
-                      {activeRun && <TurnWordsScope><RunWorkMetaRows run={activeRun} timeNote={t("turns.checklist.workTimeNote")} /></TurnWordsScope>}
+                      {work.run && <TurnWordsScope><RunWorkMetaRows run={work.run} timeNote={t("turns.checklist.workTimeNote")} /></TurnWordsScope>}
                     </SummaryGrid>
                     {!!activeEntry && !!activeRunId && timelineRead.isError && (
                       <ReadFailure className="mb-2" error={timelineRead.error} what={t("turns.checklist.timeline.unread")} retry={() => timelineRead.refetch()} />
                     )}
-                    <TurnWordsScope><ResultSkills names={activeSkills} className="mb-2" /></TurnWordsScope>
+                    <TurnWordsScope><ResultSkills names={work.skills} className="mb-2" /></TurnWordsScope>
                   </div>
                 )}
               </>

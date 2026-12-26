@@ -1,4 +1,4 @@
-import { keepScroll, subscribeScroll } from "./scroll-hub";
+import { keepScroll, scrollLost, subscribeScroll } from "./scroll-hub";
 
 /**
  * The one owner of the reading position of a column scrolled below its top: what is first in view stays where it stands
@@ -12,6 +12,18 @@ export type ReadingKeeper = {
   first: () => HTMLElement | null;
   /** Scrolls by as much as what is read has moved down the column. For a change to call before it reads any places. */
   keep: () => void;
+  /**
+   * What is more than `from` px into `body` is on its way out: nothing is read in it until the returned call, made as the
+   * body is laid out at its new height, or as it is not to shrink after all.
+   */
+  leaveOut: (body: Element, from: number) => () => void;
+  /**
+   * How far back the scroller is still to go once `body`, which is closing, is `shrink` px shorter: what is read below it
+   * stays where it stands, and the column does not end above its foot.
+   */
+  lost: (body: Element, shrink: number) => number;
+  /** Takes the scroller along a move to `top`, ahead of the layout: the `keep` after what left has gone counts it. */
+  along: (top: number) => void;
   /** Takes the column as it next stands: what the hand rearranges goes where it was put. */
   forget: () => void;
   release: () => void;
@@ -59,7 +71,7 @@ function laidAt(seeing: Look, column: HTMLElement, node: Element): Laid {
  * What is read in `node` within `view`, as it comes: what starts in view, looked for inside what reaches over its top;
  * words reaching over it with nothing starting in view inside are read themselves (a long paragraph).
  */
-function readIn(seeing: Look, node: Element, view: { top: number; bottom: number }, found: Element[]): void {
+function readIn(seeing: Look, node: Element, view: { top: number; bottom: number }, gone: (node: Element, top: number) => boolean, found: Element[]): void {
   // One to a line: what stands side by side moves as one, and would leave no room for what is below.
   const take = (each: Element, top: number) => {
     const last = found.at(-1);
@@ -68,7 +80,7 @@ function readIn(seeing: Look, node: Element, view: { top: number; bottom: number
   for (const child of node.children) {
     if (found.length >= REMEMBERED) return;
     const { top, bottom, height } = seeing.box(child);
-    if (height && (bottom <= view.top || top >= view.bottom)) continue;
+    if (height && (bottom <= view.top || top >= view.bottom) || gone(child, top)) continue;
     const { position, display } = seeing.style(child);
     if (position === "fixed" || position === "absolute" || (!height && display !== "contents")) continue;
     // Held at the top, it stays whatever moves under it, and what it covers is not read.
@@ -78,7 +90,7 @@ function readIn(seeing: Look, node: Element, view: { top: number; bottom: number
     }
     if (height && top >= view.top - 0.5) { take(child, top); continue; }
     const before = found.length;
-    readIn(seeing, child, view, found);
+    readIn(seeing, child, view, gone, found);
     const worded = !child.firstElementChild || [...child.childNodes].some(each => each.nodeType === Node.TEXT_NODE && each.textContent!.trim());
     if (height && worded && found.length === before) take(child, top);
   }
@@ -111,7 +123,13 @@ function traded(seeing: Look, column: HTMLElement, was: Seen, is: Laid): number 
 function watch(column: HTMLElement): ReadingKeeper & { users: number } {
   // What was in view as the column was last seen, and where it was scrolled to then.
   let seen: Seen[] = [], scrolled = 0;
-  const see = () => {
+  // What is on its way out of the column (`leaveOut`), and how far back the scroller has been taken for it.
+  const leaving = new Map<Element, number>();
+  let ahead = 0;
+  /** A line as it now stands, with what is around it. */
+  const note = (seeing: Look, node: Element): Seen =>
+    ({ ...laidAt(seeing, column, node), above: beside(seeing, column, node, "above"), below: beside(seeing, column, node, "below") });
+  const read = () => {
     // Not drawn, it has no places: what was seen stands until it is.
     if (!column.getClientRects().length) return;
     scrolled = column.scrollTop;
@@ -121,11 +139,26 @@ function watch(column: HTMLElement): ReadingKeeper & { users: number } {
     const seeing = look(), box = seeing.box(column);
     const covered = Number.parseFloat(getComputedStyle(column).scrollPaddingTop) || 0;
     const found: Element[] = [];
-    readIn(seeing, column, { top: box.top + column.clientTop + covered, bottom: box.bottom }, found);
-    seen = found.map(node => ({ ...laidAt(seeing, column, node), above: beside(seeing, column, node, "above"), below: beside(seeing, column, node, "below") }));
+    const gone = (node: Element, top: number) =>
+      [...leaving].some(([body, from]) => body.contains(node) && top >= seeing.box(body).top + from - 0.5);
+    readIn(seeing, column, { top: box.top + column.clientTop + covered, bottom: box.bottom }, gone, found);
+    seen = found.map(node => note(seeing, node));
   };
+  const see = () => {
+    if (!leaving.size || !seen.length) return read();
+    // What is read is the same from when something set off until it has gone: the scroller taken along brings lines
+    // into view that are not the ones being held.
+    if (!column.getClientRects().length) return;
+    scrolled = column.scrollTop;
+    const seeing = look();
+    seen = seen.filter(was => column.contains(was.node) && was.node.getClientRects().length).map(was => note(seeing, was.node));
+  };
+  const first = () => (seen.find(each => column.contains(each.node) && each.node.getClientRects().length)?.node as HTMLElement | undefined) ?? null;
   const keep = () => {
     const at = column.scrollTop;
+    // What the scroller was taken back ahead of the layout is counted once what it was taken back for has gone.
+    const taken = leaving.size ? 0 : ahead;
+    if (!leaving.size) ahead = 0;
     if (at > 0 && column.getClientRects().length) {
       // The first of those that traded the fewest places: what moved by itself is not followed.
       let off = 0, fewest = Infinity;
@@ -138,6 +171,7 @@ function watch(column: HTMLElement): ReadingKeeper & { users: number } {
         if (trades < fewest) [off, fewest] = [is.top - was.top, trades];
         if (!fewest) break;
       }
+      if (fewest < Infinity) off += taken;
       if (Math.abs(off) >= 0.5) {
         // Held at its end by its content having grown shorter, it is kept from where it was seen.
         const from = scrolled > at && at >= column.scrollHeight - column.clientHeight - 1 ? scrolled : at;
@@ -163,8 +197,24 @@ function watch(column: HTMLElement): ReadingKeeper & { users: number } {
 
   const keeper = {
     column,
-    first: () => (seen.find(each => column.contains(each.node) && each.node.getClientRects().length)?.node as HTMLElement | undefined) ?? null,
+    first,
     keep,
+    leaveOut: (body: Element, from: number) => {
+      leaving.set(body, from);
+      read();
+      return () => { leaving.delete(body); };
+    },
+    lost: (body: Element, shrink: number) => {
+      const held = first();
+      const below = !!held && !body.contains(held) && !!(body.compareDocumentPosition(held) & Node.DOCUMENT_POSITION_FOLLOWING);
+      return Math.max(scrollLost(column, shrink), below ? Math.min(column.scrollTop, shrink - ahead) : 0);
+    },
+    along: (top: number) => {
+      const was = column.scrollTop;
+      keepScroll(column, top);
+      ahead += Math.max(0, was - column.scrollTop);
+      scrolled = column.scrollTop;
+    },
     forget: () => { seen = []; },
     users: 0,
     release: () => {

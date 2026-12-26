@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test, vi, onTestFinished } from "vitest";
 import { DisclosureBody, registerFoldAnchor } from "@/components/ui/disclosure";
 import { HandedLine, useHandOver } from "@/components/ui/hand-over";
@@ -491,31 +491,33 @@ test("a close near the foot of its scroller scrolls back along the move rather t
   expect(at(1000)).toBe(100);
 });
 
-// The row under it slid up out of place while the list's keeper, which reads where things are laid out, saw nothing
-// move, and was put back once the fold ended.
-test("a close above what is read in a kept column moves neither what is read nor the scroller until the height goes", async () => {
-  let now = 0, scrollTop = 200;
+// Read from a row inside what closes, the line below it was not held while it moved: it slid up with the close and was
+// put back in one frame at its end.
+test("a close in a kept column takes the scroller along, so what is read below it stays while it moves", async () => {
+  let now = 0, scrollTop = 310;
   const frames: FrameRequestCallback[] = [];
   const { recorded } = installWaapiHarness(() => now);
   vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frames.push(frame));
   vi.stubGlobal("cancelAnimationFrame", () => {});
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   vi.spyOn(performance, "now").mockImplementation(() => now);
-  // A 200px body, the 40px line read, and 160px more, in a column 100px tall.
+  // 200px, then a body of five 40px rows, the 40px line pressed, and more, in a column 100px tall.
   let body: HTMLElement | null = null;
   const tall = () => body?.style.height ? Number.parseFloat(body.style.height) || 0 : 200;
-  const at = () => Math.max(0, Math.min(scrollTop, tall() + 100));
-  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(() => at());
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(() => scrollTop);
   vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation((value: number) => { scrollTop = value; });
-  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => tall() + 200);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => tall() + 600);
   vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 100);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => 200);
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     if (this.tagName === "SECTION") return new DOMRect(0, 0, 300, 100);
-    return this.tagName === "H3" ? new DOMRect(0, tall() - at(), 300, 40) : new DOMRect(0, -at(), 300, tall());
+    if (this.tagName === "HEADER") return new DOMRect(0, -scrollTop, 300, 200);
+    if (this.tagName === "H3") return new DOMRect(0, 200 + tall() - scrollTop, 300, 40);
+    if (this.tagName === "P") return new DOMRect(0, 200 + 40 * [...this.parentElement!.children].indexOf(this) - scrollTop, 300, 40);
+    return new DOMRect(0, 200 - scrollTop, 300, tall());
   });
   vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList);
-  const page = (open: boolean) => <section style={{ overflowY: "auto" }}><DisclosureBody open={open}><p>rows</p></DisclosureBody><h3>read</h3></section>;
+  const page = (open: boolean) => <section style={{ overflowY: "auto" }}><header /><DisclosureBody open={open}>{Array.from({ length: 5 }, (_, at) => <p key={at}>row</p>)}</DisclosureBody><h3>pressed</h3></section>;
   const view = render(page(true));
   body = view.container.querySelector<HTMLElement>("[data-disclosure-body]")!;
   const keeper = keepReading(view.container.querySelector("section")!);
@@ -524,10 +526,15 @@ test("a close above what is read in a kept column moves neither what is read nor
   view.rerender(page(false));
   now = 100;
   act(() => { for (const frame of frames.splice(0)) frame(now); });
-  expect(recorded.filter(entry => entry.target.tagName === "H3")).toEqual([]);
-  expect(scrollTop).toBe(200);
+  // What follows glides up as the scroller goes back, so the two cancel out for it.
+  expect(recorded.filter(entry => entry.target.tagName === "H3").length).toBeGreaterThan(0);
+  // Far enough back that what stands above the body is in view, and the column says it has been scrolled.
+  expect(scrollTop).toBeLessThan(200);
+  expect(scrollTop).toBeGreaterThan(110);
+  fireEvent.scroll(view.container.querySelector("section")!);
+  act(() => { for (const frame of frames.splice(0)) frame(now); });
   await act(async () => { for (const entry of recorded) entry.finish(); });
-  expect(scrollTop).toBe(0);
+  expect(scrollTop).toBe(110);
 });
 
 function Rows({ name, rows }: { name: string; rows: number }) {
