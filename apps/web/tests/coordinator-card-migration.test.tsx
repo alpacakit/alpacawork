@@ -168,3 +168,22 @@ for (const phone of [false, true]) test(`a tap away and a send take the coordina
     expect(useConversation.getState()).toMatchObject({ open: !phone, expanded: false });
   } finally { list.remove(); Element.prototype.getAnimations = animations; narrow.restore(); }
 });
+
+// The keyboard is closed by tapping the list, whose rows would otherwise open under the finger.
+test('with a phone\'s keyboard up, the first tap on the list only puts the input down with its words; the next opens the row', async () => {
+  const narrow = narrowScreen(true), animations = Element.prototype.getAnimations;
+  Element.prototype.getAnimations = () => [];
+  const list = document.body.appendChild(document.createElement('div')); list.setAttribute('data-inbox-list-scroll', '');
+  const row = list.appendChild(document.createElement('button')), opened = vi.fn(); row.addEventListener('click', opened);
+  try {
+    mount(); await write(); await input('Half a request');
+    document.documentElement.setAttribute('data-keyboard-up', '');
+    await tapOn(row);
+    expect(opened).not.toHaveBeenCalled();
+    expect(useConversation.getState().open).toBe(false);
+    expect(document.querySelector('[data-coordinator-card]')?.textContent).toContain('Half a request');
+    document.documentElement.removeAttribute('data-keyboard-up');
+    await tapOn(row);
+    expect(opened).toHaveBeenCalledOnce();
+  } finally { document.documentElement.removeAttribute('data-keyboard-up'); list.remove(); Element.prototype.getAnimations = animations; narrow.restore(); }
+});

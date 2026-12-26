@@ -34,6 +34,7 @@
     "clearFailed": "Could not clear the conversation.",
     "clearingHint": "Clearing the conversation",
     "clearUnknown": "Could not confirm whether the conversation was cleared.",
+    "closeKeyboard": "Close the keyboard",
     "completeHint": "Mark {{id}} as done",
     "conflict": "different content already arrived under the same ID",
     "context": {

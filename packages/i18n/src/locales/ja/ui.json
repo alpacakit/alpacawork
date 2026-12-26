@@ -34,6 +34,7 @@
     "clearFailed": "会話を削除できませんでした。",
     "clearingHint": "会話を削除中",
     "clearUnknown": "会話を削除できたか確認できません。",
+    "closeKeyboard": "キーボードを閉じる",
     "completeHint": "{{id}} を完了にします",
     "conflict": "同じ ID で別の内容が届いています",
     "context": {

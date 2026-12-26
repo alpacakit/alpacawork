@@ -20,7 +20,8 @@ const sameSelection = (one: Selected, other: Selected) => !!one && !!other && on
  * A tap on what the coordinator stands over (a list, a task's report) is a wish to see it: the coordinator goes one
  * step down, as Esc takes it (`away`): the conversation open, it folds and the input under it stays as it is (its
  * words, files, task, sending and recording); folded, the input goes down to its one line with its words kept. The
- * tap goes on to what it is on, as it would without the coordinator (nothing is laid over the screen to catch it).
+ * tap goes on to what it is on, as it would without the coordinator (nothing is laid over the screen to catch it),
+ * unless `spends` says at the press that a tap there only puts the coordinator down: its click then reaches nothing else.
  * Only a tap counts: let go where it was pressed, soon, by the one finger or the mouse's main button, not taken by the
  * browser meanwhile, and selecting nothing (a short drag over words selects them within a finger's slop). A finger
  * that scrolls, swipes or pulls, a press held to select words, a key's click, and a press that starts in the
@@ -40,9 +41,9 @@ const sameSelection = (one: Selected, other: Selected) => !!one && !!other && on
  * `layer` (a surface over that one keeps the press) and the document it is drawn in (`at`, its own window too).
  */
 export function useFoldOnPressAway(on: boolean, within: (node: Node) => boolean, away: (turned: boolean) => void,
-  { layer = ESCAPE_LAYER.coordinator, at = document }: { layer?: number; at?: Document } = {}) {
-  const latest = useRef({ within, away });
-  latest.current = { within, away };
+  { layer = ESCAPE_LAYER.coordinator, at = document, spends }: { layer?: number; at?: Document; spends?: (target: Element) => boolean } = {}) {
+  const latest = useRef({ within, away, spends });
+  latest.current = { within, away, spends };
   useEffect(() => {
     if (!on) return;
     // The press now (or just let go, for its click), and whether it began on what the conversation stands over.
@@ -50,12 +51,14 @@ export function useFoldOnPressAway(on: boolean, within: (node: Node) => boolean,
     let pending: (() => void) | undefined;
     const isAway = (target: EventTarget | null) => target instanceof Element && !latest.current.within(target)
       && !target.closest(`${OVER_FOOT}, ${INPUT_OWN}, [data-toaster]`) && !escapeLayerOver(layer, target.ownerDocument);
-    let press: { id: number; x: number; y: number; at: number; away: boolean; up: boolean; selected: Selected; kept: HTMLElement | null } | null = null;
+    let press: { id: number; x: number; y: number; at: number; away: boolean; spent: boolean; up: boolean; selected: Selected; kept: HTMLElement | null } | null = null;
     const down = (event: PointerEvent) => {
       // A second finger makes it no tap (a pinch), and its own press is none either.
       if (!event.isPrimary || event.button !== 0) { press = null; return; }
       const target = event.target;
       press = { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, away: isAway(target), up: false,
+        // Asked at the press: by the click the focus may have left the input, and its keyboard with it.
+        spent: target instanceof Element && !!latest.current.spends?.(target),
         selected: selected(target),
         kept: event.pointerType === "mouse" || !(target instanceof Element) ? null : target.closest<HTMLElement>(BROWSER_CONTROLS) };
     };
@@ -92,7 +95,9 @@ export function useFoldOnPressAway(on: boolean, within: (node: Node) => boolean,
     const click = (event: MouseEvent) => {
       const was = press;
       press = null;
-      if (was?.away && was.up && event.detail !== 0 && tapped(was, event)) away();
+      if (!was?.away || !was.up || event.detail === 0 || !tapped(was, event)) return;
+      if (was.spent) { event.preventDefault(); event.stopPropagation(); }
+      away();
     };
     const away = () => {
       pending?.();
@@ -105,7 +110,7 @@ export function useFoldOnPressAway(on: boolean, within: (node: Node) => boolean,
     };
     const listeners = [["pointerdown", down], ["pointermove", move], ["pointerup", up], ["pointercancel", lost], ["click", click],
       ["play", operated], ["volumechange", operated]] as const;
-    for (const [type, listener] of listeners) at.addEventListener(type, listener as EventListener, { capture: true, passive: true });
+    for (const [type, listener] of listeners) at.addEventListener(type, listener as EventListener, { capture: true, passive: type !== "click" });
     return () => {
       pending?.();
       for (const [type, listener] of listeners) at.removeEventListener(type, listener as EventListener, { capture: true });

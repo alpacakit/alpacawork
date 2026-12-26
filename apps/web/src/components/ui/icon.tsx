@@ -75,6 +75,7 @@ const paths = {
   left: <path d="m15 5-7 7 7 7" />,
   latest: <path d="m6.5 5 7 7-7 7M17.5 5v14" />,
   down: <path d="m5 9 7 7 7-7" />,
+  keyboardDown: <><rect x="3" y="3.5" width="18" height="11.5" rx="2" /><path d="M7 7.5h.01M10.33 7.5h.01M13.67 7.5h.01M17 7.5h.01M8.5 11.25h7M9 18.5l3 3 3-3" /></>,
   up: <path d="m5 15 7-7 7 7" />,
   /** Load the page again (the gear's mark once a new version runs). */
   reload: <path d="M18.5 12A6.5 6.5 0 1 1 16.6 7.4M18.5 4.5v3.5H15" />,

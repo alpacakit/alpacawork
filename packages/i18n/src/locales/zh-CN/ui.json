@@ -34,6 +34,7 @@
     "clearFailed": "无法清空对话。",
     "clearingHint": "正在清空对话",
     "clearUnknown": "无法确认对话是否已清空。",
+    "closeKeyboard": "收起键盘",
     "completeHint": "将 {{id}} 标记为已完成",
     "conflict": "同一 ID 下已收到不同的内容",
     "context": {

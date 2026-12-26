@@ -1334,6 +1334,8 @@ export function useWidthMove(box: RefObject<HTMLElement | null>, words: string) 
       : { delay: duration("sweep") - duration("fast"), duration: duration("unfold"), easing: easing("in-out") } };
     const radius = getComputedStyle(element).borderRadius;
     // Only its width is what changed here: a line on its way elsewhere is moved by what moves it.
+    // A frame still on its way was measured where the line stood then, so only the width it was seen at is kept.
+    stopClipBox(element);
     clipFramedBox(element, { left: now.left, top: now.top, width: seen, height: now.height }, now, { ...timing, fromRadius: radius, toRadius: radius });
     for (const item of after(element)) {
       const from = was.items.get(item), to = item.getBoundingClientRect(), by = from ? from.left - was.box.left - (to.left - now.left) : 0;

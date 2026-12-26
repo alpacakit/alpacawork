@@ -34,7 +34,7 @@ import { useCoordinatorLaunch } from './coordinator-launch';
 import { useConversationReading } from "./read-boundary";
 import { scrollThreadToEnd, useThreadPosition } from './thread-position';
 import { ToLatest } from './ToLatest';
-import { RowReturns, TaskActionSlot, conversationTool, markTool, useRowWords } from "./task-action-slot";
+import { RowReturns, TaskActionSlot, conversationTool, markTool, quietTool, useRowWords } from "./task-action-slot";
 import { ReplyReturn } from './ReplyReturn';
 import { ParkedReturn } from './ParkedReturn';
 import { ThreadQueue } from "./ThreadQueue";
@@ -131,6 +131,21 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
 });
 
 /**
+ * Closes a phone's keyboard, at the right end of the row over the input, only while the keyboard is up. The
+ * conversation open, it stays as it is read; folded, the input goes down to its one line with its words kept.
+ */
+function KeyboardClose() {
+  const { t } = useTranslation("ui");
+  // Its press leaves the focus in the input: taken at the press, the keyboard and this button would go before its click.
+  return <button type="button" data-keyboard-close aria-label={t("coordinatorCard.closeKeyboard")} title={t("coordinatorCard.closeKeyboard")}
+    onMouseDown={event => event.preventDefault()} onClick={() => {
+      const { expanded, setOpen } = useConversation.getState();
+      if (expanded) (document.activeElement as HTMLElement | null)?.blur(); else setOpen(false);
+    }}
+    className={cn(quietTool, markTool, "pointer-events-auto ml-auto hidden w-11 text-ink [[data-task-action-slot]:not(:empty)~&]:ml-0 [:root[data-keyboard-up]_&]:inline-flex")}><Icon name="keyboardDown" className="size-5" /></button>;
+}
+
+/**
  * At the end of the conversation: the way back to a reply, a parked return, and the
  * task actions (TaskActionSlot). One line while it holds them all, the actions giving up words first; a way back the
  * line cannot hold whole stands above it (useRowWords).
@@ -139,12 +154,13 @@ function ThreadEnd({ area, active, phone }: { area: React.RefObject<HTMLDivEleme
   const row = useRef<HTMLDivElement>(null);
   const tools = useRef<HTMLDivElement>(null);
   useRowWords(row, tools, active, phone);
-  return <div ref={row} data-coordinator-end className="flex items-center gap-2 whitespace-nowrap p-(--foot-inset) data-[row-split]:flex-wrap narrow:pt-1 narrow:pl-2 [&:not(:has(button))]:hidden">
+  return <div ref={row} data-coordinator-end className="flex items-center gap-2 whitespace-nowrap p-(--foot-inset) data-[row-split]:flex-wrap narrow:pt-1 narrow:pl-2 [&:not(:has(button))]:hidden [:root[data-keyboard-up]_&:has([data-keyboard-close])]:flex">
     {active && <ToLatest area={area} />}
     <RowReturns><ReplyReturn /><ParkedReturn /></RowReturns>
     <div ref={tools} className="ml-auto flex min-w-0 items-center justify-end gap-2">
       {active && <TaskActionSlot />}
     </div>
+    {active && phone && <KeyboardClose />}
   </div>;
 }
 
@@ -412,7 +428,9 @@ function Card({ column, foldedAccessory }: CardProps) {
   }), [own]);
   // A tap on what it stands over (the list, a task's report) takes it one step down too, where it goes down by itself.
   useFoldOnPressAway(up, node => [card.current, ground.current, panel.current, entrance.current, drawn.foot, drawn.body, drawn.end]
-    .some(surface => surface?.contains(node)), turned => stepDown("tap", turned));
+    .some(surface => surface?.contains(node)), turned => stepDown("tap", turned),
+    // With a phone's keyboard up, a tap on the list is for closing it: the row under the finger does not open.
+    { spends: target => mode === "viewport" && document.documentElement.hasAttribute("data-keyboard-up") && !!target.closest("[data-inbox-list-scroll]") });
   // The same input and sender survive folding the conversation: a report swipe uses that sender too.
   const footer = createPortal(<SurfaceDocument value={own?.document ?? null}>
     <CoordinatorFooter /></SurfaceDocument>, drawn.foot, "coordinator-footer");
@@ -484,6 +502,7 @@ function Card({ column, foldedAccessory }: CardProps) {
         {folded && !soon && <RowReturns><ParkedReturn folded /></RowReturns>}
         {folded && foldedAccessory}
         {folded && <TaskActionSlot ref={foldTools} className="ml-auto" />}
+        {folded && mode === "viewport" && open && <KeyboardClose />}
       </div>
     </div>
     {own ? createPortal(<div data-coordinator-card data-inbox-controls data-coordinator-own-window aria-label={t("coordinatorCard.title")}
@@ -505,8 +524,7 @@ function Card({ column, foldedAccessory }: CardProps) {
         className={cn("pointer-events-none z-(--layer-coordinator-input) flex flex-col text-base text-ink *:pointer-events-auto [&_[data-one-input-area]]:border-0 [&_[data-one-input-area]]:bg-transparent [&_[data-one-input-area]]:p-0",
           mode === "viewport"
             ? cn(COORDINATOR_VIEWPORT_FOOT,
-              // The folded conversation's one line floats over what scrolls: that fades into the foot's ground
-              // under it, so no cut line shows between it and the input. Presses pass through the fade.
+              // What scrolls fades into the input's ground, so no cut line shows over it. Presses pass through the fade.
               !expanded && COORDINATOR_VIEWPORT_FADE)
             : COORDINATOR_COLUMN_SLOT)}>
         {/* The composer keeps its draft and sender while the folded controls stand in their row above it. */}

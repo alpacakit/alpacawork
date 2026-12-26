@@ -34,6 +34,7 @@
     "clearFailed": "Não foi possível limpar a conversa.",
     "clearingHint": "Limpando a conversa",
     "clearUnknown": "Não foi possível confirmar se a conversa foi limpa.",
+    "closeKeyboard": "Fechar o teclado",
     "completeHint": "Marcar {{id}} como concluída",
     "conflict": "já chegou um conteúdo diferente com o mesmo ID",
     "context": {
