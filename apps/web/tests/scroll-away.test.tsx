@@ -2,6 +2,7 @@ import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { watchScrollAway } from '../src/lib/scroll-away';
 import { READING_THRESHOLD } from '../src/lib/reading-scroll';
 import { flushScroll } from '../src/lib/scroll-hub';
+import { readFrom } from '../src/features/reader/reading-position';
 
 afterEach(() => document.body.replaceChildren());
 function fixture(delegated = false) {
@@ -187,6 +188,18 @@ test('restoring a saved position resets the baseline and shows the layer, withou
   expect(hidden).toBe(false);
   area.scrollTop += READING_THRESHOLD; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(hidden).toBe(false);
   area.scrollTop++; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(hidden).toBe(true);
+});
+
+test('a column put on to a new record is not read back up: a hidden header stays off what arrived', () => {
+  const f = fixture();
+  f.scroll(450); expect(f.hidden()).toBe(true);
+  // The record starts above the view, past a finger's tremble.
+  readFrom(f.area, 169);
+  f.area.dispatchEvent(new Event('scroll')); flushScroll(f.area);
+  expect(f.area.scrollTop).toBe(169);
+  expect(f.hidden()).toBe(true);
+  // From there the reader's own steps count as before.
+  f.scroll(169 - READING_THRESHOLD - 1); expect(f.hidden()).toBe(false);
 });
 
 test('layout compensation rebases direction without revealing a hidden header', () => {

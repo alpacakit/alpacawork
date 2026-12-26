@@ -3,7 +3,7 @@ import { onArrival, registerFoldAnchor, syncFoldsToPinnedRow } from "@/component
 import { settleFolds } from "@/components/ui/fold-motion";
 import { glideReading, type Held, type Put } from "@/lib/motion";
 import { layoutTop } from "@/lib/reading-scroll";
-import { flushScroll, hasPendingScroll, scheduleFrame, subscribeScroll } from "@/lib/scroll-hub";
+import { flushScroll, hasPendingScroll, keepScroll, scheduleFrame, subscribeScroll } from "@/lib/scroll-hub";
 import { observeSubtree } from "./observe-subtree";
 
 /** Each reading column's way to hold the row a person pressed (keepPressedRow), while its position is owned here. */
@@ -88,12 +88,14 @@ const putIn = new WeakMap<HTMLElement, Put>();
 
 /**
  * Puts the column at `top` as a change is drawn, holding none of the rows it held: what arrived is read from there, as
- * from the column's top. How far that scrolled it is kept for this frame (takePut).
+ * from the column's top. It is no step of reading (keepScroll): a phone's header the reader has read past stays away
+ * rather than come back over what arrived. How far that scrolled it is kept for this frame (takePut).
  */
 export function readFrom(area: HTMLElement, top: number): void {
   const was = area.scrollTop;
   columnsIn.get(area)?.clearState?.();
   writeReadingScroll(area, top);
+  keepScroll(area, area.scrollTop, was);
   const put = { scrolled: area.scrollTop - was };
   putIn.set(area, put);
   requestAnimationFrame(() => { if (putIn.get(area) === put) putIn.delete(area); });
