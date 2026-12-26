@@ -25,6 +25,19 @@ test('an ordinary owner instruction invalidates the estimate in its frozen launc
   assert.match(h.store.getText(request.runId)!.prompt, /is void with this request/);
 });
 
+test('a request to a member leaves other finished Tasks\' History unread', async t => {
+  const h = await handlingFixture(t), first = await h.human();
+  await h.start(first.runId);
+  const other = (await h.commands.create({ parentId: h.project, userRequested: false, tasks: [{ title: 'Finished' }] })).tasks[0]!;
+  // Estimate examples decode the History of every handed-off Task; this one cannot be decoded.
+  const id = 'broken-handoff';
+  h.store.connection.prepare(`INSERT INTO task_log(id,task_id,ordinal,entry)
+    SELECT ?,t.id,1+(SELECT coalesce(max(ordinal),0) FROM task_log WHERE task_id=t.id),? FROM tasks t WHERE t.external_id=?`)
+    .run(id, JSON.stringify({ id, kind: 'invalid-history-kind', at: '2026-11-01T00:00:00.000Z', toState: 'done' }), other.id);
+  const request = await h.delegate(first.runId);
+  assert.doesNotMatch(h.store.getText(request.runId)!.prompt, /Estimate examples/);
+});
+
 test('authorized HTTP member delegation preserves the owner estimate through the return and completion', { timeout: 60000 }, async t => {
   const h = await handlingFixture(t), first = await h.human();
   await h.start(first.runId);
