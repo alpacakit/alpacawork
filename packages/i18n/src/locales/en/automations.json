@@ -709,7 +709,7 @@
     "placeholder": "Search"
   },
   "stats": {
-    "calls": "Runs so far",
+    "calls": "Total runs",
     "duration": "Total time",
     "tokens": "Total tokens",
     "underSecond": "<1s",

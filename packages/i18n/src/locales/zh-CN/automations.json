@@ -675,7 +675,7 @@
     "placeholder": "搜索"
   },
   "stats": {
-    "calls": "累计运行",
+    "calls": "总运行次数",
     "duration": "总运行时间",
     "tokens": "总令牌数",
     "underSecond": "不足 1 秒",
