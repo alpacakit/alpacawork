@@ -2,13 +2,15 @@ import { TASK_ID_PATTERN, parseTaskId } from "@alpacawork/contract";
 import { deliverableReference, type DeliverableReference } from "@alpacawork/contract/report-media";
 
 type DeliverableEntity = { kind: "deliverable"; text: string } & DeliverableReference;
-export type EntityReference = DeliverableEntity | { kind: "task" | "check"; id: string };
+export type EntityReference = DeliverableEntity | { kind: "task" | "check" | "automation"; id: string };
 
 const NUMBER = "[1-9][0-9]{0,8}";
 const CHECK = 'K' + NUMBER;
+const AUTOMATION = 'A' + NUMBER;
 const DELIVERABLE = 'D' + NUMBER + '(?:@' + NUMBER + '(?:\\.\\.' + NUMBER + ')?)?';
-const ENTITY = '(?:' + [TASK_ID_PATTERN, DELIVERABLE, CHECK].join('|') + ')';
+const ENTITY = '(?:' + [TASK_ID_PATTERN, DELIVERABLE, CHECK, AUTOMATION].join('|') + ')';
 const checkId = new RegExp('^' + CHECK + '$');
+const automationId = new RegExp('^' + AUTOMATION + '$');
 const deliverableId = new RegExp('^' + DELIVERABLE + '$');
 
 export const isDeliverableReferenceText = (text: string) => deliverableId.test(text);
@@ -17,6 +19,7 @@ export const isDeliverableReferenceText = (text: string) => deliverableId.test(t
 export function parseEntityReference(written: string): EntityReference | null {
   if (parseTaskId(written)) return { kind: "task", id: written };
   if (checkId.test(written)) return { kind: "check", id: written };
+  if (automationId.test(written)) return { kind: "automation", id: written };
   const scheme = "deliverable:";
   const href = isDeliverableReferenceText(written) ? scheme + written : written;
   const ref = deliverableReference(href);
