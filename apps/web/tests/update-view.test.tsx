@@ -16,7 +16,7 @@ import { UpdateCard, UpdateConfirmDialog, UpdateMark, VersionLine, useGearLabel 
 import { APP_VERSION } from "../src/lib/app-version";
 
 const managed = (phase: UpdatePhase, automatic = false, checkOverdue = false) =>
-  ({ kind: "managed", phase, automatic, checkOverdue, completion: null } as const satisfies UpdateStatus);
+  ({ kind: "managed", phase, automatic, checkOverdue, checkedAt: null, completion: null } as const satisfies UpdateStatus);
 const offered = { candidateId: "c1", version: "0.10.0", runs: 0, requiresNoRuns: false };
 const available = (extra: Partial<typeof offered> = {}) => managed({ kind: "available", ...offered, ...extra });
 const phase = () => state.status.kind === "managed" ? state.status.phase : undefined;
@@ -95,6 +95,14 @@ test("automatic waiting offers Update now or Stop instructions, with an explanat
   expect(screen.getByText(update("card.overdue"))).toBeTruthy();
   expect(screen.getByRole("button", { name: update("copyPause") })).toBeTruthy();
   expect(screen.queryByRole("button", { name: update("startNow") })).toBeNull();
+});
+
+test("the latest running can be checked for a newer one, and says when it last was", () => {
+  state.status = { ...managed({ kind: "current" }), checkedAt: "2020-01-02T03:04:00Z" };
+  const { container } = render(<Places />);
+  expect(container.querySelector("[data-update-card]")?.textContent).toMatch(/01\/0[23]/);
+  fireEvent.click(screen.getByRole("button", { name: update("checkNow") }));
+  expect(checkForUpdate).toHaveBeenCalledOnce();
 });
 
 test("the prolonged check failure appears within the card with Check now and leaves the gear clear", () => {

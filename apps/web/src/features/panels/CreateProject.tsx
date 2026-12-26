@@ -105,7 +105,7 @@ export function CreateProject() {
           </NativeSelect>}
         </FormField>
         <FormField form={form} name="cwd" id="project-cwd" label={t("project.cwd")}
-          hint={above ? t("project.locationInherits", { path: above }) : t("project.locationRoot", { path: root })}>
+          hint={above ? t("project.locationInherits", { path: above }) : t("project.locationRoot")}>
           {(field) => <FolderInput {...field} value={field.value ?? ""} />}
         </FormField>
       </FormContents>

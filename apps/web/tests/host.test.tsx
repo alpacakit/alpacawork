@@ -3,7 +3,7 @@ import { act, render, screen, cleanup, fireEvent, waitFor, within } from "@testi
 import { startI18n, i18n } from "@alpacawork/i18n";
 import type { HostEpisodeMinutes, HostStatus } from "@alpacawork/contract";
 import { api } from "../src/data/resources";
-import { formatGigabytes, formatPercent, sparkShape } from "../src/domain/host";
+import { episodeWork, formatGigabytes, formatPercent, keepOrder, sparkShape } from "../src/domain/host";
 import { HostTab } from "../src/features/panels/HostTab";
 import { WorkspaceNotice } from "../src/features/chrome/WorkspaceNotice";
 import { useConnection } from "../src/data/connection";
@@ -42,6 +42,19 @@ test("numbers keep small shares readable and lines break where a value is missin
   expect(shape.bands).toHaveLength(1);
 });
 
+test("a stretch lists a Task once with the most its Runs took, from the first to the last of them", () => {
+  const seen = (runId: string, taskId: string | null, cpuPeak: number, memoryPeakBytes: number, firstSeen: number, lastSeen: number) =>
+    ({ ...status.supported && status.episodes[0]!.runs[0]!, runId, taskId, cpuPeak, memoryPeakBytes, firstSeen, lastSeen }) as never;
+  const work = episodeWork([seen("R1", "T1", 40, 1, 20, 30), seen("R2", null, 30, 5, 10, 40), seen("R3", "T1", 20, 9, 10, 25), seen("R4", null, 5, 1, 10, 40)]);
+  expect(work.map(({ runId, count, cpuPeak, memoryPeakBytes, firstSeen, lastSeen }) => [runId, count, cpuPeak, memoryPeakBytes, firstSeen, lastSeen]))
+    .toEqual([["R1", 2, 40, 9, 10, 30], ["R2", 1, 30, 5, 10, 40], ["R4", 1, 5, 1, 10, 40]]);
+});
+
+test("rows held under the pointer keep their places while Runs end, begin and change weight", () => {
+  expect(keepOrder({ top: ["R1", "outside", "R2"], rest: ["R3"] }, { top: ["R4", "R3", "R2", "outside"], rest: [] }))
+    .toEqual({ top: ["outside", "R2"], rest: ["R3", "R4"] });
+});
+
 test("the tab shows this machine, the heaviest Runs with a way to their Task, and opens a past episode", async () => {
   const minutes: HostEpisodeMinutes = { from: now - 4_200_000, to: now - 2_400_000,
     minutes: [{ at: now - 3_600_000, cpuAverage: 95, cpuMax: 99, memoryFreeAverage: 40, memoryFreeMin: 39 }] };
@@ -53,7 +66,7 @@ test("the tab shows this machine, the heaviest Runs with a way to their Task, an
   const rows = [...heavy.querySelectorAll("[data-host-run], [data-host-outside], [data-host-more]")].map(row => (row as HTMLElement).dataset.hostRun ?? (row.matches("[data-host-outside]") ? "outside" : "more"));
   expect(rows, "heaviest first, with what runs outside alpacawork in the same order")
     .toEqual(["R1", "outside", "R2", "R3", "more"]);
-  const more = within(heavy).getByRole("button", { name: i18n.t("panels:host.moreRuns", { count: 2 }) });
+  const more = within(heavy).getByRole("button", { name: i18n.t("panels:host.more", { count: 2 }) });
   fireEvent.click(more);
   expect([...heavy.querySelectorAll("[data-host-more] [data-host-run]")], "the rest are listed in place").toHaveLength(2);
   expect(screen.getByText(`opus · ${i18n.t("panels:host.worker")}`)).toBeTruthy();
@@ -65,7 +78,7 @@ test("the tab shows this machine, the heaviest Runs with a way to their Task, an
   await waitFor(() => expect(request).toHaveBeenCalledWith("host/episode?id=7", expect.anything(), expect.anything()));
   const detail = document.getElementById(episode.getAttribute("aria-controls")!)!;
   expect(within(detail).getByText(i18n.t("panels:host.episodeRuns"))).toBeTruthy();
-  expect(within(detail).getByText(`opus · vitest ×4 · ${i18n.t("panels:host.whole", { minutes: 10 })}`)).toBeTruthy();
+  expect(within(detail).getByText(`opus · ${i18n.t("panels:host.whole", { minutes: 10 })} · vitest ×4`)).toBeTruthy();
 
   useDialogStore.getState().open("settings", { tab: "host" });
   fireEvent.click(within(heavy).getByText("Task 1", { selector: "[data-host-run] span" }));

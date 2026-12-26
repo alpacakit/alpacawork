@@ -73,13 +73,14 @@ export function SkillsSettingsTab() {
   const { place } = skills.data;
   // The server's last job, finished too: a failure outlives reopening the page.
   const job: SkillJob | null = install.phase === "running" || install.phase === "finished" ? install.job : skills.data.job ?? null;
+  const busy = install.phase === "running" || install.phase === "sending" || !!server;
   const view = deriveSkillsSettingsView({
     offers: SKILL_OFFERS,
     statuses: skills.data.skills,
     latest: latest.data?.skills ?? null,
     job,
     sending: install.phase === "sending" ? install.asked : null,
-    busy: install.phase === "running" || install.phase === "sending" || !!server,
+    busy,
     kept,
   });
 
@@ -107,13 +108,13 @@ export function SkillsSettingsTab() {
       if (rows.length === 0 && !progress) return null;
       return <SettingSection key={group} id={`settings-skills-${group}`}
         title={t(`settings.skills.groups.${group}`)}
-        action={bulk?.kind === "available" && bulk.count > 1 && <Button data-skills-update-all disabled={bulk.disabled}
+        action={bulk?.kind === "available" && bulk.count > 1 && <Button data-skills-update-all disabled={bulk.disabled} title={bulk.disabled ? t("settings.skills.busy") : undefined}
           onClick={() => update(bulk.names)}>{t("settings.skills.updateAll")}</Button>}>
         {progress && <SkillsBulkBar bulk={progress} onRun={update} />}
-        {rows.map(row => <SkillRow key={row.offer.name} row={row} place={place} checking={latest.isPending} onPress={() => press(row)} />)}
+        {rows.map(row => <SkillRow key={row.offer.name} row={row} place={place} checking={latest.isPending} busy={busy} onPress={() => press(row)} />)}
       </SettingSection>;
     })}
-    <p className="mt-3 mb-0 text-xs text-soft [overflow-wrap:anywhere] [word-break:auto-phrase]">{setup("skills.where", { place })}</p>
+    <FieldHint className="mt-3 [overflow-wrap:anywhere]">{setup("skills.where", { place })}</FieldHint>
     {replacing && <ReplaceDialog press={replacing.press} folder={`${place}/${replacing.name}`} title={setup(`skills.items.${replacing.name}.title`)}
       onClose={() => setReplacing(null)} onConfirm={() => { setReplacing(null); run([replacing.name], replacing.press); }} />}
   </div>;
@@ -144,7 +145,7 @@ function ReplaceDialog({ press, folder, title, onClose, onConfirm }: { press: Re
  * One skill: its name, which skill it is and how it stands, what it does where that is read to choose it, and its
  * press. The rest opens under it.
  */
-function SkillRow({ row, place, checking, onPress }: { row: SkillRowView; place: string; checking: boolean; onPress: () => void }) {
+function SkillRow({ row, place, checking, busy, onPress }: { row: SkillRowView; place: string; checking: boolean; busy: boolean; onPress: () => void }) {
   const { t } = useTranslation("panels");
   const { t: setup } = useTranslation("setup");
   const [open, setOpen] = useState(false);
@@ -153,7 +154,7 @@ function SkillRow({ row, place, checking, onPress }: { row: SkillRowView; place:
   const reason = failed && (press !== "install" && (failed.reason === "npm" || failed.reason === "other" || failed.reason === "timeout")
     ? t(`settings.skills.updateReason.${failed.reason}`) : setup(`skills.reason.${failed.reason}`));
   return <div data-settings-skill={offer.name} data-skill-state={state}>
-    <SettingOpenRow drop={row.action.kind !== "none"} control={<RowControl row={row} onPress={onPress} />}
+    <SettingOpenRow drop={row.action.kind !== "none"} control={<RowControl row={row} busy={busy} onPress={onPress} />}
       toggle={{ open, onToggle: () => setOpen(value => !value), controls: body,
         label: t(open ? "settings.skills.details.close" : "settings.skills.details.open", { name: title }) }}
       note={<>
@@ -163,10 +164,10 @@ function SkillRow({ row, place, checking, onPress }: { row: SkillRowView; place:
         </span></FieldHint>
         {group === "install" && <FieldHint className="mt-type-close">{setup(`skills.items.${offer.name}.what`)}</FieldHint>}
         {/* Installing runs at once, so what else it puts on the PC is said before the press. */}
-        {group === "install" && "tool" in offer && <FieldHint className="mt-type-close text-xs text-soft"><SkillToolNote offer={offer} /></FieldHint>}
+        {group === "install" && "tool" in offer && <FieldHint className="mt-type-close"><SkillToolNote offer={offer} /></FieldHint>}
         {failed && <FieldError className="mt-type-close"><span className="block [overflow-wrap:anywhere] [word-break:auto-phrase]">
           {incompleteUpdate ? t("settings.skills.updateFailedIncomplete", { reason }) : t(`settings.skills.press.${press}.failed`, { reason })}
-          {failed.reason === "other" && failed.detail && <span className="block text-xs text-soft">{failed.detail}</span>}
+          {failed.reason === "other" && failed.detail && <span className="block text-muted">{failed.detail}</span>}
         </span></FieldError>}
       </>}>
       <SkillOfferTitle offer={offer} />
@@ -183,8 +184,8 @@ function SkillDetails({ row: { offer, group, status, state, latestAt }, place }:
   const { t: setup } = useTranslation("setup");
   const day = useDay(), described = group === "install";
   const words = [!described && setup(`skills.items.${offer.name}.what`), hasMore(offer.name) && setup(`skills.items.${offer.name}.more`)];
-  return <div className="row-inset pb-3 text-sm text-muted">
-    {words.map((text, at) => text && <p key={at} className="m-0 mb-2 max-w-prose [word-break:auto-phrase]">{text}</p>)}
+  return <div className="row-inset pt-2 pb-3 text-sm text-muted">
+    {words.map((text, at) => text && <p key={at} className="m-0 mb-2 [word-break:auto-phrase]">{text}</p>)}
     <SummaryGrid stackOnNarrow className="my-0 gap-y-1.5">
       {offer.from.kind === "repo" && <>
         <dt>{t("settings.skills.details.source")}</dt>
@@ -198,6 +199,7 @@ function SkillDetails({ row: { offer, group, status, state, latestAt }, place }:
       </>}
       {offer.from.kind === "bundled" && state === "absent" && <><dt>{t("settings.skills.details.update")}</dt><dd>{t("settings.skills.standing.withApp")}</dd></>}
       {!described && "tool" in offer && <><dt>{t("settings.skills.details.tool")}</dt><dd><SkillToolNote offer={offer} /></dd></>}
+      {offer.beta && <><dt>{t("ui:beta")}</dt><dd className="[word-break:auto-phrase]">{t("ui:betaNote")}</dd></>}
       {(status.installed || offer.from.kind === "bundled") && <><dt>{t("settings.skills.details.remove")}</dt>
         <dd className="[word-break:auto-phrase]"><Removal row={{ offer, status }} place={place} /></dd></>}
     </SummaryGrid>
@@ -240,7 +242,7 @@ function SkillsBulkBar({ bulk, onRun }: { bulk: BulkProgress; onRun: (names: Ski
 }
 
 /** A row's press, or what runs on it. Its button is outlined: only the bulk update is filled. */
-function RowControl({ row: { action, press, state }, onPress }: { row: SkillRowView; onPress: () => void }) {
+function RowControl({ row: { action, press, state }, busy, onPress }: { row: SkillRowView; busy: boolean; onPress: () => void }) {
   const { t } = useTranslation("panels");
   if (action.kind === "none") {
     return state === "current" && <span className="inline-flex shrink-0 items-baseline gap-1 text-sm font-medium whitespace-nowrap text-done">
@@ -260,6 +262,7 @@ function RowControl({ row: { action, press, state }, onPress }: { row: SkillRowV
     </span>;
   }
   return <Button data-skill-action variant="outline" className="shrink-0" disabled={action.disabled}
+    title={action.disabled && busy ? t("settings.skills.busy") : undefined}
     onClick={onPress}>{action.kind === "retry" ? t("settings.skills.retry") : t(`settings.skills.press.${press}.label`)}</Button>;
 }
 

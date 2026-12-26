@@ -186,10 +186,10 @@ test("a staged automatic operation still asks for confirmation after automatic u
 });
 
 test("the automatic toggle and check publish their status with a workspace write basis", async () => {
-  calls.status = { kind: "managed", automatic: true, phase: { kind: "preparing", version: "0.10.0" }, checkOverdue: true, completion: null };
+  calls.status = { kind: "managed", automatic: true, phase: { kind: "preparing", version: "0.10.0" }, checkOverdue: true, checkedAt: null, completion: null };
   await setAutomaticUpdate(true);
   expect(queryClient.getQueryData(updateStatusQuery.queryKey)).toEqual(calls.status);
-  calls.status = { kind: "managed", automatic: true, phase: { kind: "current" }, checkOverdue: false, completion: null };
+  calls.status = { kind: "managed", automatic: true, phase: { kind: "current" }, checkOverdue: false, checkedAt: null, completion: null };
   await Promise.all([checkForUpdate(), checkForUpdate()]);
   expect(queryClient.getQueryData(updateStatusQuery.queryKey)).toEqual(calls.status);
   expect(calls.requests).toEqual([

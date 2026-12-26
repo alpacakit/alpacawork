@@ -17,7 +17,8 @@ import { FirstRunCommandFailure, runFirstRunCommand, type FirstRunCommand } from
 import { InstalledRepositorySkillVersions, RepositorySkillVersions } from './repository-skill-versions.js';
 
 const SKILLS_PACKAGE = 'skills@1.8.1';
-class ToolStepFailure extends Error {}
+/** Its message is the row's own words, in the screen's language. */
+class WordedFailure extends Error {}
 const sourceUrl = (repo: string) => `https://github.com/${repo}.git`;
 export function skillInstallCommand(raw: unknown, sha?: string): string[] {
   const name = parseInput(skillNameSchema, raw);
@@ -42,6 +43,7 @@ export class FirstRunSkills {
     this.repositoryVersions = new RepositorySkillVersions(input.fetchCommit);
     this.installedVersions = new InstalledRepositorySkillVersions(this.root);
   }
+  private words() { return serverText(this.input.locale?.() ?? defaultUiLocale); }
   private placed(name: string) {
     try { return !!statSync(join(this.root, name, 'SKILL.md'), { throwIfNoEntry: false })?.isFile(); }
     catch (error) { if (hasCode(error, 'ELOOP') || hasCode(error, 'ENOTDIR')) return false; throw error; }
@@ -100,9 +102,10 @@ export class FirstRunSkills {
     this.request = opId ? { opId, asked } : undefined;
     const response = { job: structuredClone(this.job) };
     this.work = this.perform(this.job).catch(() => {
+      const detail = this.words()('server:setup.skills.locked');
       for (let at = 0; at < this.job!.items.length; at++) {
         const item = this.job!.items[at]!;
-        if (item.state !== 'done' && item.state !== 'failed') this.job!.items[at] = { name: item.name, state: 'failed', reason: 'other', detail: 'Skill installation could not acquire or use the shared installation lock.' };
+        if (item.state !== 'done' && item.state !== 'failed') this.job!.items[at] = { name: item.name, state: 'failed', reason: 'other', detail };
       }
       this.job!.finished = true;
     });
@@ -119,11 +122,11 @@ export class FirstRunSkills {
         try {
           if (this.abort.signal.aborted) throw new FirstRunCommandFailure('timeout');
           if (this.linkStatus(name) === 'conflict') {
-            job.items[at] = { name, state: 'failed', reason: 'link_conflict', detail: 'The Claude Code skill path contains other content. It was preserved.' }; continue;
+            job.items[at] = { name, state: 'failed', reason: 'link_conflict' }; continue;
           }
           const placed = this.placed(name), replaces = job.press === 'update' || job.press === 'takeOver';
           if (!placed && !replaces && this.occupied(name)) {
-            job.items[at] = { name, state: 'failed', reason: 'folder_in_use', detail: 'The skill folder holds other files and no SKILL.md. They were preserved.' }; continue;
+            job.items[at] = { name, state: 'failed', reason: 'folder_in_use' }; continue;
           }
           const repository = REPOSITORY_SKILL_OFFERS.find(offer => offer.name === name);
           if (repository && placed && !replaces) {
@@ -148,27 +151,26 @@ export class FirstRunSkills {
             const bundled = BUNDLED_SKILL_NAMES.find(each => each === name);
             if (bundled && (!session.current?.receipt.skills.some(skill => skill.name === 'alpacawork') ||
               !statSync(join(this.root, 'alpacawork/SKILL.md'), { throwIfNoEntry: false })?.isFile())) {
-              const t = serverText(this.input.locale?.() ?? defaultUiLocale);
-              job.items[at] = { name, state: 'failed', reason: 'other', detail: t('server:setup.skills.baseMissing') }; continue;
+              throw new WordedFailure(this.words()('server:setup.skills.baseMissing'));
             }
             if (bundled) await new ManagedSkillsWriter({ root: this.root }).install({ version: 2,
               operationId: randomUUID(), release: this.input.release ?? appRoot(import.meta.url), intent: { place: [bundled], remove: [] } }, session);
           }
-          if (!this.placed(name)) throw new Error('The installer did not place the selected skill files. Try again or deselect this skill.');
+          if (!this.placed(name)) throw new WordedFailure(this.words()('server:setup.skills.notPlaced'));
           syncAgentSkillLinks(this.root, { place: [name], remove: [] }, detectSetupAgents(platform.user.home(this.env), this.env));
           if (this.linkStatus(name) === 'conflict' || this.linkStatus(name) === 'missing')
-            job.items[at] = { name, state: 'failed', reason: 'link_conflict', detail: 'The Claude Code skill link could not be created.' };
+            job.items[at] = { name, state: 'failed', reason: 'link_conflict' };
           else {
             if (installedAt) this.installedVersions.record(...installedAt);
             job.items[at] = { name, state: 'done' };
           }
         } catch (error) {
-          if (error instanceof ToolStepFailure) { job.items[at] = { name, state: 'failed', reason: 'other', detail: error.message }; continue; }
-          const detail = error instanceof FirstRunCommandFailure ? error.kind === 'missing' ? 'npx is not installed or is not on the server PATH.'
-            : error.kind === 'timeout' ? 'The installer exceeded its deadline or the server stopped.' : 'The installer exited unsuccessfully. Check npm and authenticated access to the skill source.'
-            : redactSecrets(error instanceof Error ? `${error.message}${error.cause instanceof Error ? ': ' + error.cause.message : ''}` : String(error));
-          job.items[at] = { name, state: 'failed', reason: error instanceof FirstRunCommandFailure
-            ? error.kind === 'timeout' ? 'timeout' : 'npm' : 'other', detail: detail.slice(0, 4000) };
+          if (error instanceof FirstRunCommandFailure) {
+            job.items[at] = { name, state: 'failed', reason: error.kind === 'timeout' ? 'timeout' : 'npm' }; continue;
+          }
+          const detail = error instanceof WordedFailure ? error.message : this.words()('server:setup.skills.error',
+            { message: redactSecrets(error instanceof Error ? `${error.message}${error.cause instanceof Error ? ': ' + error.cause.message : ''}` : String(error)) });
+          job.items[at] = { name, state: 'failed', reason: 'other', detail: detail.slice(0, 4000) };
         }
       }
     }, { signal: this.abort.signal });
@@ -179,15 +181,15 @@ export class FirstRunSkills {
    * it drives. A failure names the step, since the screen's words for npm and GitHub do not fit it.
    */
   private async prepareTool(tool: SkillTool) {
-    const step = `npm install --global ${tool.npm}`;
+    const step = `npm install --global ${tool.npm}`, t = this.words();
     try { await (this.input.run ?? runFirstRunCommand)('npm', ['install', '--global', tool.npm], { env: this.env, signal: this.abort.signal, timeout: 300_000 }); }
     catch (error) {
       if (!(error instanceof FirstRunCommandFailure)) throw error;
-      throw new ToolStepFailure(error.kind === 'missing' ? `${step}: npm is not installed or is not on the server PATH.`
-        : error.kind === 'timeout' ? `${step}: exceeded its deadline or the server stopped.` : `${step}: exited unsuccessfully.`);
+      throw new WordedFailure(t(error.kind === 'missing' ? 'server:setup.skills.toolNoNpm'
+        : error.kind === 'timeout' ? 'server:setup.skills.toolTimeout' : 'server:setup.skills.toolFailed', { step }));
     }
     if (executableCandidates(tool.command, platform.commands.path(this.env), platform.user.home(this.env)).length === 0)
-      throw new ToolStepFailure(`${step}: the ${tool.command} command is not on the server PATH afterwards. Check where npm installs global commands.`);
+      throw new WordedFailure(t('server:setup.skills.toolMissing', { step, command: tool.command }));
   }
   async close() { this.abort.abort(); await this.work; }
 }

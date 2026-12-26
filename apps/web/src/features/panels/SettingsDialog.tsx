@@ -38,7 +38,6 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const [snippetActions, setSnippetActions] = useState<HTMLDivElement | null>(null);
   const focusStack = focus === "tasksAi" ? "tasks" : focus === "coordinatorAi" ? "coordinator" : undefined;
   const { t, i18n } = useTranslation("panels");
-  const { t: setup } = useTranslation("setup");
   const coarsePointer = useCoarsePointer();
   const updateMarked = useUpdateMarked();
   const setTab = useDialogStore(state => state.showSettingsTab);
@@ -55,7 +54,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
     ai: t("settings.server.aiNote"),
     models: t("models.lead"),
     snippets: t("settings.snippets.lead", { mark: SNIPPET_MARK }),
-    skills: setup("skills.lead"),
+    skills: t("settings.skills.lead"),
     notifications: t("settings.personal.pushScope"),
     general: t("settings.scope.server"),
   };

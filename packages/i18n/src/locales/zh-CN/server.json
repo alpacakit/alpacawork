@@ -39,9 +39,9 @@
     "coordinator": "协调员",
     "cpu": "CPU 占用 {{percent}}% 已持续 {{minutes}} 分钟",
     "disk": "磁盘可用空间 {{gigabytes}} GB",
-    "heaviest_other": "负载最高：{{tasks}}（{{count}} 次运行）",
+    "heaviest_other": "负载最高：{{tasks}}（{{count}} 个智能体）",
     "memory": "内存占用 {{percent}}% 已持续 {{minutes}} 分钟",
-    "noRuns": "没有进行中的运行",
+    "noRuns": "没有运行中的智能体",
     "partSeparator": "；",
     "taskSeparator": "、",
     "title": "电脑负载过高"
@@ -172,7 +172,14 @@
       "replace": "覆盖"
     },
     "skills": {
-      "baseMissing": "未找到 alpacawork 技能。请使用与此服务器相同的 HOME 运行 alpacawork setup，然后重试。"
+      "baseMissing": "未找到 alpacawork 技能。请使用与此服务器相同的 HOME 运行 alpacawork setup，然后重试。",
+      "locked": "技能文件夹中有其他处理正在进行。请稍后重试。",
+      "notPlaced": "安装程序已结束，但未放置技能文件。",
+      "error": "错误内容：{{message}}",
+      "toolNoNpm": "{{step}}: 此服务器上找不到 npm。",
+      "toolTimeout": "{{step}}: 未在规定时间内完成。",
+      "toolFailed": "{{step}}: 因错误而结束。",
+      "toolMissing": "{{step}}: 已完成，但此服务器找不到 {{command}} 命令。请检查 npm 全局命令的安装位置。"
     },
     "skillWriteFailed": "无法覆盖技能。请解决日志中显示的原因，然后再次运行 alpacawork setup。",
     "startFailure": {

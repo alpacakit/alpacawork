@@ -7,6 +7,7 @@ import { useConnection } from './connection';
 import { readIndex, subscribeReads } from './read-model';
 
 const api = createApi();
+const NEW_URL_MS = 5_000;
 
 /** Only serve's published publicUrl may become a phone link; this read is never persisted. */
 export function useMobileAccess() {
@@ -22,6 +23,8 @@ export function useMobileAccess() {
     enabled,
     staleTime: 0,
     refetchOnMount: 'always',
+    // The URL is made outside this screen, while its steps are read here: read again until there is one.
+    refetchInterval: ({ state }) => state.data?.status === 'serving' && !state.data.publicUrl ? NEW_URL_MS : false,
   });
   // Query normally retains its last success during refetch/failure. A QR is an action on this serve,
   // so `data` is only the current successful read, including when a dialog mounts over a cached result. `last` is the
