@@ -274,7 +274,7 @@ function RunRow({ run, cpu, memory, detail, past = false }: { run: RowRun; past?
   const openTask = useViewStore(state => state.openTask);
   const words = <span className="min-w-0 flex-1">
     <span className="block truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
-    <span title={detail.full} aria-label={detail.full} className={cn("mt-type-close block truncate text-sm text-muted", past && "narrow:whitespace-normal")}>{detail.model && <InlineAgentMark model={detail.model} />}{detail.short}</span>
+    <span title={detail.full} aria-label={detail.full} className={cn("mt-type-close block truncate text-sm text-muted", past && "narrow:whitespace-normal narrow:break-keep")}>{detail.model && <InlineAgentMark model={detail.model} />}{detail.short}</span>
   </span>;
   const numbers = <Usage cpu={cpu} memory={memory} />;
   const { taskId } = run;
