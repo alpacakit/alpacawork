@@ -112,9 +112,11 @@ test("widgetsOf counts a card once for the strip, its name and its heading, and 
   const noneChecked = widgetsOf(baseFacts({ checklist: checklistView(["unchecked", "unchecked", "unchecked"]) }));
   expect(noneChecked.find((w) => w.key === "checklist")?.figure).toEqual({ value: "0/3", says: [{ of: "ok", n: "0/3" }] });
 
-  // A started task with 0 checks still shows its checklist card (without "done" tone); unstarted tasks and projects omit it.
+  // A started task with 0 checks still shows its checklist card, which counts nothing; unstarted tasks and projects omit it.
   const zeroWithTurns = widgetsOf(baseFacts({ checklist: EMPTY_CHECKLIST, hasTurns: true }));
-  expect(zeroWithTurns.find((w) => w.key === "checklist")?.figure).toEqual({ value: "0/0", says: [{ of: "ok", n: "0/0" }] });
+  const none = zeroWithTurns.find((w) => w.key === "checklist");
+  expect(none).toBeDefined();
+  expect(none?.figure).toBeUndefined();
   expect(widgetsOf(baseFacts({ checklist: EMPTY_CHECKLIST, hasTurns: false })).some((w) => w.key === "checklist")).toBe(false);
   const projectTask = screenData(tree({ tasks: [dto({ id: "P1", kind: "project" })] })).tasks[0]!;
   expect(widgetsOf(baseFacts({ task: projectTask, checklist: EMPTY_CHECKLIST, hasTurns: true })).some((w) => w.key === "checklist")).toBe(false);

@@ -40,12 +40,13 @@ const counted = (of: Counted, n: number): FigureWord[] => n > 0 ? [{ of, n: capC
 function pressing(counts: readonly [n: number, tone: NonNullable<Figure["tone"]>][], done: number, total: number): Omit<Figure, "says"> {
   const first = counts.find(([n]) => n > 0);
   if (first) return { value: capCount(first[0]), tone: first[1] };
-  return { value: `${capCount(done)}/${capCount(total)}`, ...(total > 0 && done === total && { tone: "done" as const }) };
+  return { value: `${capCount(done)}/${capCount(total)}`, ...(done === total && { tone: "done" as const }) };
 }
 
-/** Failed checks, else how many of all have passed. */
-export function checkFigure({ ok, ng, unchecked }: Pick<ChecklistSummary, "ok" | "ng" | "unchecked">): Figure {
+/** Failed checks, else how many of all have passed; nothing where there is none, as the card says so itself. */
+export function checkFigure({ ok, ng, unchecked }: Pick<ChecklistSummary, "ok" | "ng" | "unchecked">): Figure | undefined {
   const total = ok + ng + unchecked;
+  if (total === 0) return undefined;
   return { ...pressing([[ng, "ng"]], ok, total), says: [{ of: "ok", n: `${capCount(ok)}/${capCount(total)}` }, ...counted("ng", ng)] };
 }
 

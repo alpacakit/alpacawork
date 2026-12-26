@@ -1,7 +1,7 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
-import { closeTab, defaultAnalysisLayout, defaultLayout, drawnDesk, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
+import { closeTab, defaultAnalysisLayout, defaultLayout, deskFromStep, deskStepOf, drawnDesk, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
 import { analysisDeskLayout, deskLayout } from "@/features/inbox/desk-preferences";
 import { activateDeskTab, closeDeskTab, deskModel, moveDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
@@ -196,6 +196,13 @@ test("arranging tabs in one column changes their order there, and a wider window
   const split = moveTab(first.layout, first.tasks, "T1", "deliverable:D3", { column: "center", split: "bottom" }, true);
   expect([ids(split, "center.top", true), ids(split, "center.bottom", true)]).toEqual([["D5", "history", "D2", "D4", "D1"], ["D3"]]);
   expect(ids(split, "right.top", false)).toEqual(["D5", "D4"]);
+  const joined = moveTab(split.layout, split.tasks, "T1", "deliverable:D3", { column: "center", merge: true }, true);
+  expect(ids(joined, "center.top", true)).toEqual(["D5", "history", "D2", "D4", "D1", "D3"]);
+
+  // Back to a step with another tab in front
+  const step = { ...deskStepOf(joined.layout, "T1", joined.tasks.T1!), front: "deliverable:D3" };
+  const back = { layout: joined.layout, tasks: { T1: deskFromStep(joined.layout, joined.tasks.T1!, step, null, {}) } };
+  expect(ids(back, "center.top", true)).toEqual(["D5", "history", "D2", "D4", "D1", "D3"]);
 });
 
 test("the lower split target creates a pane when the bottom slot fills the column", () => {

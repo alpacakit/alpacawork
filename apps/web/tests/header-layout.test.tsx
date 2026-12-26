@@ -125,7 +125,12 @@ test("< > gives way to the project name, and only where folding it makes the nam
       expect(shown.showHistoryInline || shown.projectLabel !== null).toBe(true);
     }
   }
-  // The list beside two columns in a 1200px window (308px, content 284px)
+  // The narrowest list a person can have (296px, about 278px inside), whatever its limits show
+  for (const count of [1, 2] as const) {
+    expect(desktop(278, { hasHistory: true, limits: { kind: "rings", count }, project: single(168) }))
+      .toMatchObject({ projectLabel: "Name", showHistoryInline: false, limitsRingCount: 1 });
+  }
+  // The list beside two columns in a 1200px window
   const noLimits = { hasHistory: true, limits: { kind: "none" as const }, project: single(168) };
   expect(desktop(284, noLimits)).toMatchObject({ projectLabel: "Name", showHistoryInline: false });
   expect(desktop(320, noLimits)).toMatchObject({ projectLabel: "Name", showHistoryInline: true });

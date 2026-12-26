@@ -246,31 +246,35 @@ function actionsTotalWidth(
   return spec.sectionGap + parts.reduce((sum, part) => sum + part, 0) + internalGaps;
 }
 
-function chooseDesktopMode(input: HeaderLayoutInput, spec: HeaderSpec): HeaderMode {
-  const { width, hasHistory, offline, limits, project } = input;
-  const overhead = projectLabelOverhead(project.kind, spec);
-  // Never keep secondary views inline at the cost of collapsing a readable project name down to mark-only:
-  // require enough heading room for the configured short/full label, the single-project truncation floor, or the
-  // whole of "All projects", which is never cut.
-  const minTextRoom = project.shortWidth !== undefined
+/** The room a project's name takes to be read: its shortest label, the single-project truncation floor, or the whole of
+ *  "All projects", which is never cut. */
+function readableHeadingWidth({ project }: HeaderLayoutInput, spec: HeaderSpec): number {
+  const text = project.shortWidth !== undefined
     ? Math.min(project.fullWidth, project.shortWidth)
     : project.kind === "all" ? project.fullWidth : Math.min(project.fullWidth, PROJECT_LABEL_TRUNCATE_MIN);
-  const fullHeadingNeed = Math.max(spec.fullModeHeadingFloor, overhead + minTextRoom);
+  return projectLabelOverhead(project.kind, spec) + text;
+}
 
-  const fullRemaining = width - actionsTotalWidth("full", "desktop", hasHistory, offline, limits, spec);
-  if (fullRemaining >= fullHeadingNeed) {
-    return "full";
-  }
+/** The desktop header's form, and the room its heading keeps from the status marks. */
+function chooseDesktopMode(input: HeaderLayoutInput, spec: HeaderSpec): { mode: HeaderMode; heading: number } {
+  const { width, hasHistory, offline, limits } = input;
+  const named = readableHeadingWidth(input, spec);
+  const besideActions = (mode: HeaderMode, shown: HeaderLimitsMetric) =>
+    width - actionsTotalWidth(mode, "desktop", hasHistory, offline, shown, spec);
 
-  if (!hasHistory) return "fold-views";
+  // Never keep secondary views inline at the cost of the project's name.
+  if (besideActions("full", limits) >= Math.max(spec.fullModeHeadingFloor, named)) return { mode: "full", heading: named };
 
-  // The views folded, `< >` gives way only where that makes the name readable: the name says where the list is, and
-  // `< >` is still one press away in `⋯`. In a column too narrow for the name either way, `< >` uses the room.
-  const besideHistory = width - actionsTotalWidth("fold-views", "desktop", true, offline, limits, spec);
-  const withoutHistory = width - actionsTotalWidth("fold-all", "desktop", true, offline, limits, spec);
-  const nameNeed = overhead + minTextRoom;
-  if (besideHistory >= nameNeed) return "fold-views";
-  return withoutHistory < nameNeed && besideHistory >= projectMarkOnlyWidth(spec) ? "fold-views" : "fold-all";
+  // The views folded, `< >` and then the second limits ring give way, only where that makes the name readable: it says
+  // where the list is, `< >` is one press away in `⋯`, and the first ring opens both limits. In a column too narrow for
+  // the name either way, they use the room.
+  const beside = besideActions("fold-views", limits);
+  if (beside >= named) return { mode: "fold-views", heading: named };
+  const primary: HeaderLimitsMetric = limits.kind === "rings" && limits.count > 1 ? { kind: "rings", count: 1 } : limits;
+  const folded: HeaderMode = hasHistory ? "fold-all" : "fold-views";
+  if (besideActions(folded, primary) >= named) return { mode: folded, heading: named };
+  const mark = projectMarkOnlyWidth(spec);
+  return { mode: beside >= mark ? "fold-views" : folded, heading: mark };
 }
 
 function chooseStoppedForm(
@@ -433,7 +437,7 @@ export function resolveHeaderLayout(input: HeaderLayoutInput): HeaderLayout {
   const spec = headerSpec(input.surface, input.coarse ?? false);
   if (input.searchOpen) return resolveSearchHeaderLayout(input, spec);
 
-  const mode: HeaderMode = input.surface === "phone" ? "full" : chooseDesktopMode(input, spec);
+  const { mode, heading } = input.surface === "phone" ? { mode: "full" as const, heading: 0 } : chooseDesktopMode(input, spec);
   const isDesktop = input.surface === "desktop";
   const showHistoryInline = input.hasHistory && (!isDesktop || mode !== "fold-all");
   const fullRings = fullLimitsRingCount(input.limits);
@@ -444,7 +448,7 @@ export function resolveHeaderLayout(input: HeaderLayoutInput): HeaderLayout {
   let showOfflineInline = input.offline;
   if (isDesktop && mode !== "full") {
     const historyReserve = showHistoryInline ? historyWidth(spec) + spec.actionsGap : 0;
-    const fixed = projectMarkOnlyWidth(spec) + spec.sectionGap + historyReserve + trailingWidth(mode, "desktop", spec);
+    const fixed = heading + spec.sectionGap + historyReserve + trailingWidth(mode, "desktop", spec);
     const fitted = fitStatusCluster(Math.max(0, input.width - fixed), input.offline, fullRings, spec);
     limitsRingCount = fitted.limitsRingCount;
     showOfflineInline = fitted.showOfflineInline;

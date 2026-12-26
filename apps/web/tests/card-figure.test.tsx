@@ -6,7 +6,7 @@ test("the strip says what needs the reader, and only without any how far a card 
   expect(checkFigure({ ok: 3, ng: 2, unchecked: 1 })).toMatchObject({ value: "2", tone: "ng" });
   expect(checkFigure({ ok: 3, ng: 0, unchecked: 1 })).toEqual({ value: "3/4", says: [{ of: "ok", n: "3/4" }] });
   expect(checkFigure({ ok: 4, ng: 0, unchecked: 0 })).toMatchObject({ value: "4/4", tone: "done" });
-  expect(checkFigure({ ok: 0, ng: 0, unchecked: 0 })).toEqual({ value: "0/0", says: [{ of: "ok", n: "0/0" }] });
+  expect(checkFigure({ ok: 0, ng: 0, unchecked: 0 })).toBeUndefined();
 
   const progress = { done: 1, total: 5 };
   expect(childFigure(progress, 1, 2)).toMatchObject({ value: "1", tone: "ng", says: [{ of: "children", ...progress }, { of: "failed", n: "1" }, { of: "turn", n: "2" }] });
@@ -30,11 +30,11 @@ test("a work time is short enough for the strip", () => {
 
 test("as the window narrows a pinned Overview goes back to its strip first, then the desk to one column", () => {
   const at = (room: number, two = true) => fitColumns(room, { two, overview: true, pinned: true });
-  expect(at(1344)).toEqual({ oneColumn: false, placement: "pinned" });
-  expect(at(1343)).toEqual({ oneColumn: false, placement: "compact" });
-  expect(at(1108)).toEqual({ oneColumn: false, placement: "compact" });
-  expect(at(1107)).toEqual({ oneColumn: true, placement: "compact" });
+  expect(at(1400)).toEqual({ oneColumn: false, placement: "pinned" });
+  expect(at(1399)).toEqual({ oneColumn: false, placement: "compact" });
+  expect(at(1164)).toEqual({ oneColumn: false, placement: "compact" });
+  expect(at(1163)).toEqual({ oneColumn: true, placement: "compact" });
   // With nothing opened beside History, the Overview stays pinned in a narrower window.
-  expect(at(936, false).placement).toBe("pinned");
-  expect(fitColumns(1056, { two: true, overview: false, pinned: false }).oneColumn).toBe(false);
+  expect(at(992, false).placement).toBe("pinned");
+  expect(fitColumns(1112, { two: true, overview: false, pinned: false }).oneColumn).toBe(false);
 });
