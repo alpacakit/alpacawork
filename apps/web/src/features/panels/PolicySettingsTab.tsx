@@ -37,9 +37,9 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
   const status = useDraftStatus();
-  // The first policy the last save refused: its row opens and its box is brought into view.
-  const [refused, setRefused] = useState<{ project: string | null } | null>(null);
-  useShowPolicyProblem(refused && `policy-${policyKey(refused.project)}`, refused);
+  // The policies the last save refused, in the order shown: each one's row opens, and the first box is brought into view.
+  const [refused, setRefused] = useState<readonly (string | null)[]>([]);
+  useShowPolicyProblem(refused.length ? `policy-${policyKey(refused[0]!)}` : null, refused);
   const changed = [null, ...projects.map(({ id }) => id)].flatMap(project => {
     const draft = drafts[policyKey(project)];
     return draft && policyChanged(draft.over.text, draft.text) ? [{ project, draft }] : [];
@@ -53,7 +53,8 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
 
   const submit = async () => {
     setSaving(true);
-    let failed = false, first: { project: string | null } | null = null;
+    let failed = false;
+    const kept: (string | null)[] = [];
     for (const { project, draft } of changed) {
       try {
         await save({ project, text: draft.text, expectedRevision: draft.over.revision, reason });
@@ -61,14 +62,14 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
       } catch (error) {
         failed = true;
         if (!(error instanceof PolicyNotSaved) && isAppFailure(error)) { notify.failure(error, { about: "save policy" }); break; }
-        first ??= { project };
+        kept.push(project);
         // What is typed stays; over a policy saved elsewhere meanwhile, saving again goes over that one.
         put(project, error instanceof PolicyNotSaved ? { ...draft, over: error.current ?? draft.over, problem: error }
           : { ...draft, problem: problemText(error) });
       }
     }
     setSaving(false);
-    setRefused(first);
+    setRefused(kept);
     if (!failed) setReason("");
   };
 
@@ -107,7 +108,7 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
           const { id, title, color, depth } = project, policy = policyOf(id);
           // Made since the policies were read: its own come with the read under way.
           return policy && <div key={id} data-policy-project={id}>
-            <PolicyRow title={title} length={[...textOf(policy)].length} problem={refused?.project === id && refused}
+            <PolicyRow title={title} length={[...textOf(policy)].length} problem={refused.includes(id) && refused}
               name={<span id={`policy-${id}-name`} className="flex min-w-0 items-center gap-3" style={depth ? { paddingInlineStart: `${depth * 1.5}rem` } : undefined}>
                 <ProjectTile name={title} color={color} size={24} />
                 <span dir="auto" title={title} className="min-w-0 cap-truncate">{title}</span>

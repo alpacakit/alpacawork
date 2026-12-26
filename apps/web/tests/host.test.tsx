@@ -45,9 +45,16 @@ test("numbers keep small shares readable and lines break where a value is missin
 test("a stretch lists a Task once with the most its Runs took, from the first to the last of them", () => {
   const seen = (runId: string, taskId: string | null, cpuPeak: number, memoryPeakBytes: number, firstSeen: number, lastSeen: number) =>
     ({ ...status.supported && status.episodes[0]!.runs[0]!, runId, taskId, cpuPeak, memoryPeakBytes, firstSeen, lastSeen }) as never;
-  const work = episodeWork([seen("R1", "T1", 40, 1, 20, 30), seen("R2", null, 30, 5, 10, 40), seen("R3", "T1", 20, 9, 10, 25), seen("R4", null, 5, 1, 10, 40)]);
+  const work = episodeWork({ start: 10, runs: [seen("R1", "T1", 40, 1, 20, 30), seen("R2", null, 30, 5, 10, 40), seen("R3", "T1", 20, 9, 10, 25), seen("R4", null, 5, 1, 10, 40)] }, 40);
   expect(work.map(({ runId, count, cpuPeak, memoryPeakBytes, firstSeen, lastSeen }) => [runId, count, cpuPeak, memoryPeakBytes, firstSeen, lastSeen]))
     .toEqual([["R1", 2, 40, 9, 10, 30], ["R2", 1, 30, 5, 10, 40], ["R4", 1, 5, 1, 10, 40]]);
+});
+
+test("a Task was at work throughout a stretch only when no time passed between its Runs", () => {
+  const seen = (runId: string, taskId: string, firstSeen: number, lastSeen: number) =>
+    ({ ...status.supported && status.episodes[0]!.runs[0]!, runId, taskId, firstSeen, lastSeen }) as never;
+  const runs = [seen("R2", "T1", 310_100, 600_000), seen("R1", "T1", 0, 300_000), seen("R4", "T2", 480_000, 600_000), seen("R3", "T2", 0, 120_000)];
+  expect(episodeWork({ start: 0, runs }, 600_000).map(({ taskId, whole }) => [taskId, whole])).toEqual([["T1", true], ["T2", false]]);
 });
 
 test("rows held under the pointer keep their places while Runs end, begin and change weight", () => {

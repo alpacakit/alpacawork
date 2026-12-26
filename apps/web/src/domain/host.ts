@@ -29,18 +29,30 @@ export const spanMinutes = (from: number, to: number) => Math.max(1, Math.round(
 
 type EpisodeRun = HostEpisode["runs"][number];
 const larger = (a: number | null, b: number | null) => a === null ? b : b === null ? a : Math.max(a, b);
+/** How often this machine is measured, which is when Runs are seen. */
+export const SAMPLE = 10_000;
+/** Whether some Run was seen at every measure from `from` to `to`; a measure may come late by half a step. */
+function seenThroughout(runs: readonly EpisodeRun[], from: number, to: number): boolean {
+  let until = from;
+  for (const run of [...runs].sort((a, b) => a.firstSeen - b.firstSeen)) {
+    if (run.firstSeen > until + 1.5 * SAMPLE) return false;
+    until = Math.max(until, run.lastSeen);
+  }
+  return until >= to - 1.5 * SAMPLE;
+}
 /**
  * The Runs of a stretch by what they worked on: a Task once, however many of its Runs came and went, under the name
- * and command of its heaviest; a Run without a Task by itself. `runs` come heaviest first, and so do these.
+ * and command of its heaviest; a Run without a Task by itself. `runs` come heaviest first, and so do these. `whole`
+ * is work seen from the stretch's start to its end with no time between its Runs.
  */
-export function episodeWork(runs: readonly EpisodeRun[]): (EpisodeRun & { count: number })[] {
+export function episodeWork({ runs, start }: Pick<HostEpisode, "runs" | "start">, end: number): (EpisodeRun & { count: number; whole: boolean })[] {
   const work = new Map<string, EpisodeRun & { count: number }>();
   for (const run of runs) {
     const key = run.taskId ?? run.runId, seen = work.get(key);
     work.set(key, seen ? { ...seen, count: seen.count + 1, memoryPeakBytes: larger(seen.memoryPeakBytes, run.memoryPeakBytes),
       firstSeen: Math.min(seen.firstSeen, run.firstSeen), lastSeen: Math.max(seen.lastSeen, run.lastSeen) } : { ...run, count: 1 });
   }
-  return [...work.values()];
+  return [...work].map(([key, each]) => ({ ...each, whole: seenThroughout(runs.filter(run => (run.taskId ?? run.runId) === key), start, end) }));
 }
 
 /** The rows of the load breakdown, by key: the heaviest and what runs outside alpacawork (`OUTSIDE`), then the rest. */

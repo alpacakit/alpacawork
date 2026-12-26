@@ -21,6 +21,8 @@ test('review/confirm/replay/cancel use one record; edits are accepted and consum
  // A periodic check that observes the same release again keeps the offer a person may be reviewing.
  offer(f,'observed-again');assert.equal(read().offer.candidateId,'fixed');
  await f.start();
+ // npm gives no answer here: the press says so instead of passing for a check.
+ assert.equal((await f.call('/api/update/check',{})).status,503);
  assert.deepEqual(ok(await f.call('/api/update/review')),{kind:'unavailable'});
  const bytes=readFileSync(record),review=ok(await f.call('/api/update/review?candidateId=fixed'));
  assert.equal(review.kind,'ready');assert.deepEqual(readFileSync(record),bytes);

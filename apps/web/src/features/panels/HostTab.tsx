@@ -15,7 +15,7 @@ import { SettingLinkRow } from "@/components/settings/SettingLinkRow";
 import { SettingOpenRow } from "@/components/settings/SettingOpenRow";
 import { useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
-import { episodeReasons, episodeWork, formatGigabytes, formatPercent, formatVramCapacity, gpuModels, heavyOrder, keepOrder, OUTSIDE, spanMinutes, sparkShape, usedPercent, type HeavyOrder, type SparkPoint } from "@/domain/host";
+import { episodeReasons, episodeWork, formatGigabytes, formatPercent, formatVramCapacity, gpuModels, heavyOrder, keepOrder, OUTSIDE, SAMPLE, spanMinutes, sparkShape, usedPercent, type HeavyOrder, type SparkPoint } from "@/domain/host";
 import { calendarDayOffset, formatCalendarDate, formatClock } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
@@ -28,7 +28,6 @@ import { modelLabel } from "@/domain/agent-label";
 
 type Measured = Extract<HostStatus, { supported: true }>;
 const HOUR = 3_600_000;
-const SAMPLE = 10_000;
 const iso = (at: number) => new Date(at).toISOString();
 
 /**
@@ -365,7 +364,7 @@ function Episode({ episode, now, limits, models, open, onToggle }: { episode: Ho
   const reasons = episodeReasons(episode, i18n.language).map((reason) => reason.kind === "cpu" ? t("host.reasonCpu", { value: reason.value })
     : reason.kind === "memory" ? t("host.reasonMemory", { value: reason.value }) : t("host.reasonDisk", { value: reason.value })).join(" · ");
   const who = [t("host.runCount", { count: episode.runs.length }),
-    ...episodeWork(episode.runs).slice(0, 3).map((run) => [run.taskId ?? runName(run, t), run.heaviest].filter(Boolean).join(" "))].join(" · ");
+    ...episodeWork(episode, episode.end ?? now).slice(0, 3).map((run) => [run.taskId ?? runName(run, t), run.heaviest].filter(Boolean).join(" "))].join(" · ");
   return (
     <div data-host-episode={episode.id} data-motion-key={episode.id} data-motion-row="" className={cn(open && "pb-3")}>
       <SettingOpenRow toggle={{ open, onToggle, controls: id, label: span }}
@@ -392,10 +391,9 @@ function EpisodeDetail({ episode, now, limits, models }: { episode: HostEpisode;
   const points: SparkPoint[] = (minutes.data?.minutes ?? []).map((row) => ({ at: row.at,
     value: kind === "cpu" ? row.cpuMax : usedPercent(row.memoryFreeMin) }));
   const end = episode.end ?? now;
-  const work = episodeWork(episode.runs);
+  const work = episodeWork(episode, end);
   const row = (run: (typeof work)[number]) => {
-    const whole = run.firstSeen <= episode.start + SAMPLE && run.lastSeen >= end - SAMPLE;
-    const presence = whole ? t("host.whole", { minutes: spanMinutes(episode.start, end) }) : t("host.from", { time: formatClock(iso(run.firstSeen)) });
+    const presence = run.whole ? t("host.whole", { minutes: spanMinutes(episode.start, end) }) : t("host.from", { time: formatClock(iso(run.firstSeen)) });
     // A Task's Runs in one row: how many there were says more than which of them was a member.
     const who = run.count > 1 ? t("host.runCount", { count: run.count }) : run.role === "worker" ? t("host.worker") : "";
     return <RunRow key={run.runId} past run={run} cpu={run.cpuPeak} memory={run.memoryPeakBytes}
