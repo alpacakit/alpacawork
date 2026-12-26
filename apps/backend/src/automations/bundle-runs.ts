@@ -786,10 +786,12 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   const failedRun = rows.find(row => row.number === failedNumber);
   const failure = details.get(runKey(a.uuid, failedNumber));
   const lastEnabledDigest = typeof state.last_enabled_digest === 'string' ? state.last_enabled_digest : null;
+  const lastEnabled = lastEnabledDigest === null ? null
+    : [latest, live].find(version => version?.digest === lastEnabledDigest) ?? bundleVersion(db, a.uuid, lastEnabledDigest);
   const editApproval = resolveAutomationEditApproval(db, a);
   return {
     ...base, results: automationResults(db, ids, read).get(a.uuid)!, editApproval, latest, live,
-    lastEnabledDigest,
+    lastEnabled: lastEnabled && { digest: lastEnabled.digest, docs: lastEnabled.docs },
     editStatus: bundleEditApplication(db, a, editApproval, lastEnabledDigest),
     needsBeforeEnable: bundleNeedsBeforeEnable({
       latestEverEnabled: Boolean(state.latest_ever_enabled) || a.live === a.latest,

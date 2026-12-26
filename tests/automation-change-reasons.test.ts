@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import type { HistoryUndoState } from '@alpacawork/contract';
 import { postScopedSettings } from './helpers/scoped-settings.ts';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -159,7 +160,7 @@ test('automation configuration requires reasons from AI callers and records supp
     for (const seq of db.prepare(`SELECT h.seq FROM change_history h JOIN change_reasons r ON r.id=h.reason_id
       JOIN change_operations o ON o.id=r.operation_id WHERE o.kind IN ('automation/approval/set','scoped-settings/set') ORDER BY h.seq`).all()) {
       const detail = readChangeHistory(db, f.root, Number(seq.seq), () => true);
-      assert.equal(detail.canUndo, false, `approval history entry ${seq.seq} must not offer undo`);
+      assert.equal(detail.undo, 'settings', `approval history entry ${seq.seq} is not undone here`);
     }
   });
   // Human callers may omit a reason on approval settings as well.
@@ -168,8 +169,8 @@ test('automation configuration requires reasons from AI callers and records supp
     const latestGlobal = listChangeHistory(db, { kind: 'automation-approval', target: 'global', limit: 1 }).entries[0]!;
     const detail = readChangeHistory(db, f.root, latestGlobal.seq, () => true);
     assert.deepEqual(detail.reason, { status: 'missing' });
-    assert.equal(detail.canUndo, false);
-    assert.equal(detail.canRestorePoint, false);
+    assert.equal(detail.undo, 'settings');
+    assert.equal(detail.laterRestorable, undefined);
   });
   view = (await f.getAutomation(id)).automation;
 
@@ -190,19 +191,16 @@ test('automation configuration requires reasons from AI callers and records supp
   ]);
 });
 
-test('canUndo and canRestorePoint match selectable restore items across approval and version sequences', async t => {
+test('what a change says can be restored matches the restore plan across approval and version sequences', async t => {
   const f = await automationServerFixture(t);
-  const assertMatchesPlan = (seq: number, label: string, expected: { canUndo: boolean; canRestorePoint: boolean }) => {
+  const assertMatchesPlan = (seq: number, label: string, expected: { undo: HistoryUndoState; later: number | undefined }) => {
     f.store(({ connection: db }) => {
       const detail = readChangeHistory(db, f.root, seq, () => true);
       const undoItems = planChangeRestore(db, f.root, { seq, mode: 'undo' }).items;
       const pointItems = planChangeRestore(db, f.root, { seq, mode: 'point' }).items;
-      const undoReady = undoItems.some(item => item.status === 'ready');
-      const pointReady = pointItems.some(item => item.status === 'ready');
-      assert.equal(detail.canUndo, undoReady, `${label}: canUndo must match selectable undo items`);
-      assert.equal(detail.canRestorePoint, pointReady, `${label}: canRestorePoint must match selectable point items`);
-      assert.equal(detail.canUndo, expected.canUndo, `${label}: unexpected canUndo`);
-      assert.equal(detail.canRestorePoint, expected.canRestorePoint, `${label}: unexpected canRestorePoint`);
+      assert.equal(detail.undo === 'ready', undoItems.some(item => item.status === 'ready'), `${label}: undo must match the plan`);
+      assert.equal(detail.laterRestorable ?? 0, pointItems.filter(item => item.status === 'ready').length, `${label}: the count must match the plan`);
+      assert.deepEqual({ undo: detail.undo, later: detail.laterRestorable }, expected, label);
     });
   };
   const latestSeq = (filter: { kind: 'automation-approval' | 'automation'; target: string }) =>
@@ -213,20 +211,20 @@ test('canUndo and canRestorePoint match selectable restore items across approval
     assert.equal((await postScopedSettings(f.server.url, { 'automations.edit_approval': approval }, project ? { project } : {})).status, 200);
   await scoped('manual');
   const globalFirst = latestSeq({ kind: 'automation-approval', target: 'global' });
-  assertMatchesPlan(globalFirst, 'global approval alone', { canUndo: false, canRestorePoint: false });
+  assertMatchesPlan(globalFirst, 'global approval alone', { undo: 'settings', later: undefined });
   await scoped('auto');
   const globalSecond = latestSeq({ kind: 'automation-approval', target: 'global' });
-  assertMatchesPlan(globalFirst, 'global approval after another approval change', { canUndo: false, canRestorePoint: false });
-  assertMatchesPlan(globalSecond, 'global approval latest', { canUndo: false, canRestorePoint: false });
+  assertMatchesPlan(globalFirst, 'global approval after another approval change', { undo: 'settings', later: 0 });
+  assertMatchesPlan(globalSecond, 'global approval latest', { undo: 'settings', later: undefined });
 
   await scoped('manual');
   await scoped('manual', f.project);
   const projectFirst = latestSeq({ kind: 'automation-approval', target: f.project });
-  assertMatchesPlan(projectFirst, 'project approval alone', { canUndo: false, canRestorePoint: false });
+  assertMatchesPlan(projectFirst, 'project approval alone', { undo: 'settings', later: undefined });
   await scoped(null, f.project);
   const projectSecond = latestSeq({ kind: 'automation-approval', target: f.project });
-  assertMatchesPlan(projectFirst, 'project approval after another approval change', { canUndo: false, canRestorePoint: false });
-  assertMatchesPlan(projectSecond, 'project approval latest', { canUndo: false, canRestorePoint: false });
+  assertMatchesPlan(projectFirst, 'project approval after another approval change', { undo: 'settings', later: 0 });
+  assertMatchesPlan(projectSecond, 'project approval latest', { undo: 'settings', later: undefined });
 
   // 2. Individual approval-only changes (alone, then changed again).
   const created = automationProgramSaveResultSchema.parse(await f.postAuto('new', {
@@ -239,12 +237,12 @@ test('canUndo and canRestorePoint match selectable restore items across approval
 
   await f.postAuto('approval/set', { automation: id, expectedHash: view.hash, approval: 'auto' });
   const individualFirst = latestSeq({ kind: 'automation', target: id });
-  assertMatchesPlan(individualFirst, 'individual approval alone', { canUndo: false, canRestorePoint: false });
+  assertMatchesPlan(individualFirst, 'individual approval alone', { undo: 'settings', later: undefined });
   view = (await f.getAutomation(id)).automation;
   await f.postAuto('approval/set', { automation: id, expectedHash: view.hash, approval: 'manual' });
   const individualSecond = latestSeq({ kind: 'automation', target: id });
-  assertMatchesPlan(individualFirst, 'individual approval after another approval change', { canUndo: false, canRestorePoint: false });
-  assertMatchesPlan(individualSecond, 'individual approval latest', { canUndo: false, canRestorePoint: false });
+  assertMatchesPlan(individualFirst, 'individual approval after another approval change', { undo: 'settings', later: 0 });
+  assertMatchesPlan(individualSecond, 'individual approval latest', { undo: 'settings', later: undefined });
 
   // 3. Check-and-switch flow (save v2 -> set auto -> enable v2).
   view = (await f.getAutomation(id)).automation;
@@ -257,8 +255,8 @@ test('canUndo and canRestorePoint match selectable restore items across approval
     automation: id, expectedHash: afterApproval.automation.hash,
   })).automation;
   const switchEnableSeq = latestSeq({ kind: 'automation', target: id });
-  assertMatchesPlan(switchApprovalSeq, 'check-and-switch approval entry', { canUndo: false, canRestorePoint: false });
-  assertMatchesPlan(switchEnableSeq, 'check-and-switch enable entry', { canUndo: false, canRestorePoint: false });
+  assertMatchesPlan(switchApprovalSeq, 'check-and-switch approval entry', { undo: 'settings', later: 0 });
+  assertMatchesPlan(switchEnableSeq, 'check-and-switch enable entry', { undo: 'live-version', later: undefined });
 
   // 4. Revert individual setting to inherit, then save v3 (reproduction of dead undo button).
   await f.postAuto('approval/set', { automation: id, expectedHash: view.hash, approval: 'inherit' });
@@ -267,13 +265,8 @@ test('canUndo and canRestorePoint match selectable restore items across approval
   await f.postAuto('save', { automation: id, expectedHash: view.hash, files: files('v3') });
   const saveV3Seq = latestSeq({ kind: 'automation', target: id });
 
-  assertMatchesPlan(revertInheritSeq, 'revert to inherit after later v3 save', { canUndo: false, canRestorePoint: true });
-  assertMatchesPlan(switchApprovalSeq, 'check-and-switch approval after later v3 save', { canUndo: false, canRestorePoint: true });
-  assertMatchesPlan(switchEnableSeq, 'check-and-switch enable after later v3 save', { canUndo: false, canRestorePoint: true });
-  assertMatchesPlan(saveV3Seq, 'non-approval latest v3 save', { canUndo: true, canRestorePoint: false });
-  f.store(({ connection: db }) => {
-    const undoPlan = planChangeRestore(db, f.root, { seq: revertInheritSeq, mode: 'undo' });
-    assert.equal(undoPlan.items.length, 1);
-    assert.equal(undoPlan.items[0]!.status, 'changed-later');
-  });
+  assertMatchesPlan(revertInheritSeq, 'revert to inherit after later v3 save', { undo: 'settings', later: 1 });
+  assertMatchesPlan(switchApprovalSeq, 'check-and-switch approval after later v3 save', { undo: 'settings', later: 1 });
+  assertMatchesPlan(switchEnableSeq, 'check-and-switch enable after later v3 save', { undo: 'live-version', later: 1 });
+  assertMatchesPlan(saveV3Seq, 'non-approval latest v3 save', { undo: 'ready', later: undefined });
 });

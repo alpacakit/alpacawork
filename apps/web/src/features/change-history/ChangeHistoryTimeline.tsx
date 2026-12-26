@@ -2,9 +2,10 @@ import { GLOBAL_POLICY } from "@alpacawork/contract";
 import { useComposedRefs } from "radix-ui/internal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
+import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { DetailBar, PaneBar } from "@/components/ui/detail-bar";
 import { GearButton } from "@/components/ui/gear-button";
+import { Icon } from "@/components/ui/icon";
 import { SearchInput } from "@/components/ui/search-input";
 import { Tip } from "@/components/ui/tip";
 import { useProjects, useWriteDisabled } from "@/data/queries";
@@ -12,18 +13,22 @@ import { useCachedAutomationList } from "@/features/automations/home-data";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
 import { useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
 import { isAgentView } from "@/lib/agent-view";
+import { textClip, writeClip } from "@/lib/clipboard";
 import { navigate } from "@/lib/history";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
+import { screenLink } from "@/state/screen-settings";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { ChangeDayFilter, ChangeViewFilter } from "./ChangeFilters";
 import { ChangeHistoryList } from "./ChangeHistoryList";
+import { ChangeSteps } from "./ChangeSteps";
 import { useChangeGroups, useChangeHistoryList, useProjectNames, useReadAllChanges } from "./data";
 import { groupName, historyEntryTitle } from "./format";
 import { groupEntriesByDay, listedForTask } from "./grouping";
 import { openChangeHistory } from "./open";
-import { changeHistoryPlace, isOneDay, type ChangeHistoryPlace } from "./place";
+import { changeHistoryPlace, changeHistoryValues, isOneDay, type ChangeHistoryPlace } from "./place";
+import { useDetailEscape } from "./use-detail-escape";
 import { DETAIL_WIDTH, LIST_WIDTH } from "./widths";
 
 /**
@@ -31,7 +36,9 @@ import { DETAIL_WIDTH, LIST_WIDTH } from "./widths";
  * face draws it whole; a tab beside another content (`beside`) has less width and leads to the face, and beside a task
  * it can show that task's alone.
  */
-export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
+export function ChangeHistoryTimeline({ place, update, onOpenView, current, beside }: {
+  /** Whether a key is meant for it. */
+  current: boolean;
   place: ChangeHistoryPlace;
   update: (patch: Partial<ChangeHistoryPlace>) => void;
   onOpenView: (view: string) => void;
@@ -93,8 +100,9 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
     })}>{t("list.readAll")}</Button>;
   // With nothing for it to do, a press says why.
   const readAllButton = nothingToRead ? <Tip hover body={nothingToRead}>{readAllPress}</Tip> : readAllPress;
-  const wholeScreen = beside && <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace(task ? { group: place.group, kind: place.kind } : { ...place, seq: undefined }))} />;
+  const wholeScreen = beside && <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace(task ? { group: place.group, kind: place.kind, seq: place.seq } : place))} />;
   const isFiltered = Boolean(asked.q || asked.kind || asked.target || asked.day);
+  const narrowed = isFiltered || !!taskTree;
   const attachScroll = useViewerScroll(useViewerReading());
   const scrollRef = useRef<HTMLDivElement>(null);
   const timelineRef = useComposedRefs<HTMLDivElement>(scrollRef, attachScroll, measureScrollGutter);
@@ -142,6 +150,11 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
     {readAllButton}
   </div>;
   const back = () => navigate(() => update({ seq: undefined }), { write: { closes: "chSeq" } });
+  useDetailEscape(current && place.seq !== undefined, back);
+  // One step back still leads to the list, however many were read on from it.
+  const step = (seq: number) => navigate(() => update({ seq }), { write: "over" });
+  /** The address of the opened change alone, without what stands around it here. */
+  const copyLink = () => void writeClip(textClip(new URL(screenLink(Object.fromEntries(changeHistoryValues({ group: place.group, seq: place.seq }))), location.origin).href));
 
   return (
     <>
@@ -149,7 +162,15 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
           frame stands where a row's ground does: --hang outside the words' line. */}
       <PaneBar>
         <div className={cn("mx-auto flex flex-col gap-2", (place.seq ? DETAIL_WIDTH : LIST_WIDTH).band)}>
-          {place.seq ? <DetailBar back={t("list.back")} onBack={back}>{wholeScreen}</DetailBar> : <>
+          {place.seq ? <DetailBar back={t("list.back")} onBack={back}>
+            <div className={cn("flex flex-none items-center", HEAD_MARK_GAP)}>
+              <ChangeSteps dayGroups={dayGroups} narrowed={narrowed} group={asked.group} seq={place.seq} onStep={step} />
+              <Button type="button" variant="quiet" size="icon" data-change-copy-link aria-label={t("reader:files.copyLink")} title={t("reader:files.copyLink")} onClick={copyLink}>
+                <Icon name="copy" className="size-4" />
+              </Button>
+              {wholeScreen}
+            </div>
+          </DetailBar> : <>
           {/* Active item scope banner when navigated from Check / Automation / Project Policy */}
           {place.target && scopedTargetLabel && (
             <div
@@ -196,8 +217,10 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
           openSeq={place.seq ?? null}
           onOpen={openChange}
           onOpenView={onOpenView}
-          narrowed={isFiltered || !!taskTree}
+          narrowed={narrowed}
+          shownTarget={asked.target}
           inTask={taskTree}
+          taskChoice={beside?.choice}
           oneDay={isOneDay(asked.day)}
           empty={isFiltered
             ? { title: t("empty.filteredTitle"), description: asked.q && t("empty.filteredBody"), action: { label: t("filters.clear"), run: clearAllFilters } }

@@ -1,12 +1,13 @@
 import { exclusionText } from "@/domain/model-exclusion";
 import { GLOBAL_POLICY, isCommitRef, modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema } from "@alpacawork/contract";
-import type { ChangeGroup, ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryMaker, HistoryRestorePlan, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
+import type { ChangeGroup, ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryMaker, HistoryRestorePlan, HistoryUndoState, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
 import { automationBundleSchema } from "@alpacawork/contract/automation-program";
 import { i18n } from "@alpacawork/i18n";
 import type { TFunction } from "i18next";
 import { z } from "zod";
 import type { IconName } from "@/components/ui/icon";
-import { formatCalendarDate, formatClock } from "@/domain/time";
+import { capitalized, dayHeading } from "@/domain/day-clock";
+import { calendarDayOffset, formatCalendarDate, formatClock } from "@/domain/time";
 import { factsSchema } from "@/features/automations/shape";
 import { limitItems, whenNotes, whenText } from "@/features/automations/words";
 import { buildFilesPatch, type FilesPatchSummary } from "@/features/reader/diff/text-diff";
@@ -178,7 +179,28 @@ export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "ent
 
 /** What kind of thing an entry is about, as a line's words name it. */
 export const thingName = (t: TFunction<"changes">, { target }: Pick<HistoryEntry, "target">): string =>
-  t(`line.thing.${target.kind === "check" && target.id.startsWith("/") ? "checkFolder" : target.kind}`);
+  t(`line.thing.${isCheckFolder(target) ? "checkFolder" : target.kind}`);
+
+/** A folder of the check catalog is recorded with its path as the target ID. */
+export const isCheckFolder = ({ kind, id }: HistoryEntry["target"]): boolean => kind === "check" && id.startsWith("/");
+
+/**
+ * The fields worth reading under an entry's title: a value that only came or only went goes unsaid where the title
+ * gives it already. `placed`: the folder stands beside the title too, and goes unsaid with it.
+ */
+export function valuesBesideTitle(changes: readonly HistoryValue[], { target, title, check }: HistoryEntry, placed: boolean): HistoryValue[] {
+  const oneSided = ({ before, after }: HistoryValue) => before === null || after === null;
+  const isTitle = (change: HistoryValue) => oneSided(change) && (change.before ?? change.after) === title;
+  const placeSaid = placed && (isCheckFolder(target) || !!check?.folder && changes.some(isTitle));
+  return changes.filter((change) => !isTitle(change) && !(placeSaid && change.label === "path" && oneSided(change)));
+}
+
+/** The projects a change reaches as they stand now, by name: one that is archived or gone is no longer reached. */
+export const projectsNow = (ids: readonly string[] | undefined, names: ReadonlyMap<string, string>): string[] =>
+  (ids ?? []).flatMap((id) => names.get(id) ?? []);
+
+/** Why a change, or a setting of a restore, cannot be put back from here. */
+export const undoBlocked = (t: TFunction<"changes">, state: Exclude<HistoryUndoState, "ready">): string => t(`restore.blocked.${state}`);
 
 export const reasonText = (t: TFunction<"changes">, { source, text }: { source: "user" | "system"; text: string }): string =>
   source === "system" ? t(`detail.systemReasons.${text}`, { defaultValue: t("detail.systemReason") }) : text;
@@ -203,6 +225,12 @@ export function fieldLabel(t: TFunction<"changes">, label: HistoryValue["label"]
 
 export function formatEntryClock(atMs: number): string {
   return formatClock(new Date(atMs).toISOString());
+}
+
+/** When an opened change was made, away from the days of the list: today by that word, another day with its weekday. */
+export function formatOpenedTime(at: number, now: number, language: string): string {
+  const clock = formatEntryClock(at), words = i18n.getFixedT(language, "people");
+  return calendarDayOffset(at, now) === 0 ? capitalized(words("clock.today", { clock })) : `${dayHeading(at, now, words, language).date} ${clock}`;
 }
 
 export function formatDayHeading(dayKey: string, sampleAtMs: number, language: string, t: TFunction<"changes">, nowMs = Date.now()): string {

@@ -296,6 +296,10 @@ function checklistPart(checklist: StartTextInput['checklist'], review: StartText
   };
 }
 
+/** Only an owner about to estimate is shown examples: in a new conversation, or when this request voids its estimate. */
+export const showsEstimateExamples = (responsible: boolean, mode: StartTextInput['mode'], voidsEstimate: boolean) =>
+  responsible && (mode === 'new' || voidsEstimate);
+
 export function startText({ source, taskId, responsible, mode, at, body, condition, voidsEstimate = false, since,
   carried, openObligations, observedChildren, childVersions, previousChildren, heldSnapshot, onSnapshotSupplied,
   author, written, checklist, review, deliverables }: StartTextInput): string {
@@ -339,7 +343,7 @@ export function startText({ source, taskId, responsible, mode, at, body, conditi
       !source.errors.length ? onSnapshotSupplied : undefined),
     childrenPart(source, taskId, sinceAt, childVersions, observedChildren, previousChildren),
     parent && taskPart(source, parent, 'Parent task'),
-    condition && (!continued || voidsEstimate) ? examplesPart(source, taskId, condition, voidsEstimate) : null]);
+    condition && showsEstimateExamples(responsible, mode, voidsEstimate) ? examplesPart(source, taskId, condition, voidsEstimate) : null]);
   return head + projects + original + own + above + changes + kept + questions + obligations + examples + deliverableText + checklistText + message + guide;
 }
 

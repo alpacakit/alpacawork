@@ -88,10 +88,11 @@ export function EntryFiles({ entry, group, times = false }: {
     return <ReadFailure what={t("detail.filesFailed")} error={query.error} retry={() => void query.refetch()} />;
   if (!query.data) return <RegionSkeleton shape="rows" />;
   const { files, more, excluded } = query.data;
-  if (!times && files.length === 0 && more === 0 && excluded === 0) return null;
+  const timed = times && saysTimes([entry], query.data.times);
+  if (!timed && files.length === 0 && more === 0 && excluded === 0) return null;
   return (
     <div data-change-files={entry.seq} className="flex min-w-0 flex-col gap-2">
-      {times && <div className="flex min-w-0 items-baseline gap-4 text-xs">
+      {timed && <div className="flex min-w-0 items-baseline gap-4 text-xs">
         {severalMakers([entry]) && <FromLabel did="changed" />}
         <ChangeTimes entries={[entry]} times={query.data.times} />
       </div>}
@@ -108,7 +109,7 @@ export function EntryFiles({ entry, group, times = false }: {
             if (!changed?.withheld) return undefined;
             return <Message tone="info" size="line" className="px-pane" title={t(`detail.withheld.${changed.withheld}`)} />;
           }}
-          renderFileFooter={(file) => {
+          renderFileActions={(file) => {
             const changed = byKey.get(file.key);
             return changed ? <ExcludeButton path={changed.path} holds="file" /> : null;
           }}
@@ -126,7 +127,7 @@ export function ExcludeButton({ path, holds }: { path: string; holds: "file" | "
   const edit = useChangeExclusionsEdit(), rule = exclusionRule(path, holds);
   const exclude = () => edit.mutate({ rule }, { onSuccess: ({ rules, revision }) => {
     const lines = rules.split("\n");
-    offerBack("change-excluded", "success", t("exclusions.done", { name: path.split("/").at(-1) }), t("exclusions.undo"),
+    offerBack("change-excluded", "success", t("exclusions.done", { name: path.split("/").at(-1), place: t("group.settings"), setting: t("exclusions.title") }), t("exclusions.undo"),
       () => edit.mutate({ rules: lines.filter((_, at) => at !== lines.lastIndexOf(rule)).join("\n"), expectedRevision: revision }));
   } });
   return <Button type="button" variant="quiet" size="note" data-change-exclude={path} className="-ms-2 flex-none self-start" disabled={edit.isPending} onClick={exclude}>
@@ -134,15 +135,29 @@ export function ExcludeButton({ path, holds }: { path: string; holds: "file" | "
   </Button>;
 }
 
+/** The times of what one maker did in a row, and that maker where there are others, or why where alpacawork did it. */
+export function TurnBy({ at, maker }: { at: readonly number[]; maker?: LineMaker }) {
+  return <>
+    {at.map((each, index) => <span key={`${each}-${index}`} className="flex-none tabular-nums">{formatEntryClock(each)}</span>)}
+    {maker && <span className="flex min-w-2/5 flex-1 basis-0 items-baseline gap-2">{maker.by === "app" && <FromLabel did="reason" />}<Maker maker={maker} linked /></span>}
+  </>;
+}
+
 type Times = readonly HistoryFiles["times"][number][];
 const whyOf = (maker: LineMaker) => maker.by === "app" ? maker.why : null;
+
+const timesOf = (entries: readonly HistoryEntry[], times: Times): Times => times.length > 0 ? times : entries;
+const isUncommitted = (entries: readonly HistoryEntry[]) => entries.at(-1)?.action === "uncommitted";
+
+/** Whether the times say more than the one time over the title. */
+const saysTimes = (entries: readonly HistoryEntry[], times: Times) => timesOf(entries, times).length > 1 || severalMakers(entries) || isUncommitted(entries);
 
 /** When the entries changed, oldest first, and by whom, or why where alpacawork did it: those made alike in a row share its words. */
 export function ChangeTimes({ entries, times }: { entries: readonly HistoryEntry[]; times: Times }) {
   const { t } = useTranslation("changes");
-  const all: Times = times.length > 0 ? times : entries, [whole, setWhole] = useState(false);
-  const uncommitted = entries.at(-1)?.action === "uncommitted", named = severalMakers(entries);
-  if (all.length === 1 && !named && !uncommitted) return null;
+  const all = timesOf(entries, times), [whole, setWhole] = useState(false);
+  const uncommitted = isUncommitted(entries), named = severalMakers(entries);
+  if (!saysTimes(entries, times)) return null;
   const turns: { maker: LineMaker; times: Times[number][] }[] = [];
   for (const time of whole ? all : all.slice(-TIMES)) {
     const last = turns.at(-1), maker = makerAt(entries, time);
@@ -151,8 +166,7 @@ export function ChangeTimes({ entries, times }: { entries: readonly HistoryEntry
   return <ul data-change-times className="m-0 min-w-0 flex-1 list-none p-0 text-xs text-muted">
     {all.length > TIMES && <li><MoreLine data-change-earlier-times label={t("detail.earlierTimes", { count: all.length - TIMES })} open={whole} onClick={() => setWhole(!whole)} /></li>}
     {turns.map(({ maker, times: made }, index) => <li key={`${made[0]!.at}-${index}`} className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-0.5">
-      {made.map(({ at }, each) => <span key={`${at}-${each}`} className="flex-none tabular-nums">{formatEntryClock(at)}</span>)}
-      {named && <span className="flex min-w-2/5 flex-1 basis-0 items-baseline gap-2">{maker.by === "app" && <FromLabel did="reason" />}<Maker maker={maker} linked /></span>}
+      <TurnBy at={made.map(({ at }) => at)} maker={named ? maker : undefined} />
       {index === turns.length - 1 && uncommitted && <span className="flex-none">{t("action.uncommitted")}</span>}
     </li>)}
   </ul>;

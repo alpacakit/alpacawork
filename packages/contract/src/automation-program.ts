@@ -1655,7 +1655,8 @@ export const automationProgramViewSchema = z.strictObject({
   disabledReason: z.string().nullable().describe('Reason the automation was automatically disabled, or null if none.'),
   latest: automationVersionSchema.describe('Latest saved version.'),
   live: automationVersionSchema.nullable().describe('Currently enabled version, or null when not enabled.'),
-  lastEnabledDigest: digestSchema.nullable().describe('Digest of the most recently enabled version, or null when never enabled.'),
+  lastEnabled: automationVersionSchema.pick({ digest: true, docs: true }).nullable()
+    .describe('Most recently enabled version, also while the automation is off, or null when never enabled.'),
   awaitingEnable: z.boolean().describe('Whether a newer saved version is waiting to be enabled.'),
   everEnabled: z.boolean().describe('Whether the automation has ever been enabled.'),
   needsBeforeEnable: z.boolean().describe('Whether enabling the latest saved version requires the before-enable confirmation band.'),

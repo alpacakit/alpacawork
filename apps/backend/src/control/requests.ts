@@ -28,7 +28,7 @@ import { readTaskContexts } from './task-context.js';
 import { TaskTransition } from './task-transition.js';
 import { ReturnLifecycle } from './return-lifecycle.js';
 import { returnLinesOf } from './return-lines.js';
-import { requestAuthor, requestBodyFits, startText } from './start-text.js';
+import { requestAuthor, requestBodyFits, showsEstimateExamples, startText } from './start-text.js';
 import { databaseEstimateExamples } from './estimate-examples.js';
 import { assertRotationResolved, continuationSessionUnavailable, conversationForRequest, handoffForRequest, rotationForRequest, suppliedSnapshotForRequest } from './conversation-context.js';
 import { requestCompaction } from '../runs/compactions.js';
@@ -406,8 +406,12 @@ export class RequestService {
           // What changed below since the conversation's previous Request; a new conversation starts from nothing.
           const lastRun = mode === 'continue' ? runs.at(-1) : undefined;
           const since = lastRun ? requestsById.get(lastRun.requestId)?.submittedAt ?? null : null;
-          // The start text shows the records this admission decided on, before its own Run exists.
-          const estimateExamples = databaseEstimateExamples(this.root, db, { agent: profile, values: launch.launch.values }, project);
+          const voidsEstimate = startsEstimateRound(request, { role: placement.responsible ? 'owner' : 'worker' });
+          // The start text shows the records this admission decided on: read before this Request, which has no Run yet, is
+          // logged. Only for a text that shows them, since few examples of a condition mean reading every finished Task's History.
+          const condition = { agent: profile, values: launch.launch.values };
+          const estimateExamples = showsEstimateExamples(placement.responsible, mode, voidsEstimate)
+            ? databaseEstimateExamples(this.root, db, condition, project) : undefined;
           const admitted = new TaskTransition().appendRequestReference({ store: store!, runs: tx }, task.id, request.id, input);
           const admittedTasks = snapshot.tasks.map(item => item.id === task.id ? admitted : item);
           const body = context.purpose === 'instruction' && context.answersQuestion
@@ -428,12 +432,11 @@ export class RequestService {
             review: input.review, source: { tasks: controlSnapshotView({ ...snapshot, tasks: admittedTasks }).tasks,
             tree: admittedTree, contexts: readTaskContexts(db, admittedTree),
             policies: readPolicies(db, admittedTree.projects(task.id).map(project => project.id)), runRecords: allRuns, errors: [],
-            estimates: () => estimateExamples }, taskId: task.id,
+            ...(estimateExamples && { estimates: () => estimateExamples }) }, taskId: task.id,
           responsible: placement.responsible, mode,
           author: requestAuthor(context.purpose, author.kind, placement.responsible), written: writingTimes(db, author),
           at: request.submittedAt.replace(/\.\d{3}Z$/, 'Z'), body,
-          condition: { agent: profile, values: launch.launch.values },
-          voidsEstimate: startsEstimateRound(request, { role: placement.responsible ? 'owner' : 'worker' }), since,
+          condition, voidsEstimate, since,
           carried: returnLinesOf(lifecycle, carriedRows),
           ...(needsOpenWork ? { openObligations } : {}),
           ...(placement.responsible ? { observedChildren: children, childVersions: handoff?.checkpoint.children,

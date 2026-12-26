@@ -142,7 +142,9 @@
     "back": "Todas as alterações",
     "readAll": "Marcar tudo como lido",
     "readAllNarrowed": "Indisponível enquanto uma busca ou data filtra a lista",
-    "readAllNone": "Não há nada não lido"
+    "readAllNone": "Não há nada não lido",
+    "above": "Alteração acima na lista",
+    "below": "Alteração abaixo na lista"
   },
   "reason": {
     "label": "Motivo da alteração (opcional)",
@@ -163,11 +165,8 @@
     "project": "Projeto",
     "liveVersion": "Versão ativa: {{version}}",
     "task": "Tarefa",
-    "affectedProjects": "Projetos afetados: {{projects}}",
-    "affected": "Afeta",
-    "relatedTitle_one": "{{count}} registro relacionado na mesma tarefa",
-    "relatedTitle_many": "{{count}} registros relacionados na mesma tarefa",
-    "relatedTitle_other": "{{count}} registros relacionados na mesma tarefa",
+    "affectedProjects": "Afeta agora: {{projects}}",
+    "affected": "Afeta agora",
     "reason": "Motivo da alteração",
     "systemReason": "O app alterou automaticamente",
     "systemReasons": {
@@ -182,12 +181,12 @@
       "builtin_enable": "Vem ativada por padrão",
       "auto_apply_edit": "Novas versões são aplicadas sem revisão"
     },
-    "reasonEmpty": "Não registrado",
+    "reasonEmpty": "Nenhum motivo foi informado",
     "reasonRestricted": "Motivo da alteração oculto por restrições de acesso",
     "sameOperationTitle": "Alterado na mesma operação",
     "appliesTo": "Aplica-se a",
     "openModelSettings": "Abrir configurações de modelos",
-    "openCheck": "Abrir verificação",
+    "openCheck": "Abrir a verificação atual",
     "openAutomation": "Abrir automação",
     "openPolicySettings": "Abrir configurações de política",
     "openProjectSettings": "Abrir configurações do projeto",
@@ -212,7 +211,13 @@
     "excluded_one": "{{count}} arquivo não aparece (definido em “{{setting}}”, nas “{{place}}”)",
     "excluded_many": "{{count}} arquivos não aparecem (definido em “{{setting}}”, nas “{{place}}”)",
     "excluded_other": "{{count}} arquivos não aparecem (definido em “{{setting}}”, nas “{{place}}”)",
-    "dayHint": "Para desfazer uma alteração, escolha uma delas acima."
+    "dayHint": "Para desfazer uma alteração, escolha uma delas acima",
+    "checkGone": "Esta verificação foi excluída",
+    "automationGone": "Esta automação foi excluída",
+    "projectGone": "Este projeto foi excluído",
+    "relatedTitle": "Outras alterações da mesma tarefa nesta lista",
+    "reasonFiles": "Alterações de arquivos não registram um motivo",
+    "openFolder": "Abrir pasta"
   },
   "diff": {
     "empty": "(nenhum)",
@@ -221,9 +226,9 @@
   },
   "restore": {
     "titleUndo": "Desfazer esta alteração",
-    "titlePoint": "Desfazer as alterações posteriores",
-    "subtitleUndo": "Desfaz a alteração de {{title}} ({{time}}).",
-    "subtitlePoint": "Desfaz as alterações de configuração feitas depois de {{title}} ({{time}}).",
+    "titlePoint": "Desfazer as configurações alteradas depois",
+    "subtitleUndo": "Desfaz a alteração de “{{title}}” ({{time}}).",
+    "subtitlePoint": "Desfaz as alterações de configuração feitas depois de “{{title}}” ({{time}}).",
     "conflictTitle": "As configurações mudaram durante a revisão",
     "conflictBody": "O que será desfeito foi recalculado com os valores mais recentes. Revise antes de aplicar.",
     "applyFailed": "Não foi possível desfazer as alterações",
@@ -233,10 +238,9 @@
     "nothingTitle": "Nada para desfazer",
     "nothingBody": "Esta seleção não tem alterações de configuração que possam ser desfeitas aqui.",
     "itemsHeading": "Configurações do app a desfazer",
-    "current": "Atual",
-    "afterRestore": "Depois de desfazer",
-    "pointSelectHint": "Selecione as configurações que deseja desfazer. Alterações feitas por você e alterações menores começam desmarcadas.",
-    "noneSelectedSummary": "Selecione configurações para desfazer",
+    "current": "Vermelho: atual",
+    "afterRestore": "Verde: depois de desfazer",
+    "pointSelectHint": "Selecione as configurações que deseja desfazer",
     "automationSavedOnlyNote": "Desfaz apenas a alteração da versão salva. A versão ativa ({{version}}) não muda.",
     "effect": {
       "removeTag": "Remove item",
@@ -264,14 +268,25 @@
     "done_many": "Alterações de {{count}} configurações desfeitas",
     "done_other": "Alterações de {{count}} configurações desfeitas",
     "status": {
-      "changed-later": "Alterado depois",
-      "unsupported": "Não pode ser desfeita"
+      "blocked": "Não pode ser desfeita",
+      "changedLater": "Alterado depois"
     },
-    "statusHint": {
-      "changed-later": "Há uma alteração mais recente para este item, por isso ele permanece inalterado.",
-      "unsupported": "Este item foi removido ou não pode ser desfeito pelo app.",
-      "liveOnly": "Não é possível desfazer a troca da versão ativa por aqui. Abra a automação para desativá-la ou trocar de versão.",
-      "removeLiveAutomation": "Esta automação está ativa e não pode ser excluída por aqui. Abra a automação para desativá-la primeiro."
+    "titlePointCount_one": "Desfazer as configurações alteradas depois ({{count}})",
+    "titlePointCount_many": "Desfazer as configurações alteradas depois ({{count}})",
+    "titlePointCount_other": "Desfazer as configurações alteradas depois ({{count}})",
+    "pointNone": "Nenhuma das alterações de configuração posteriores pode ser desfeita por aqui",
+    "pointInTask": "Para voltar a este ponto, desative “{{only}}”",
+    "blocked": {
+      "changed-later": "Há uma alteração mais recente, por isso esta não pode ser desfeita sozinha",
+      "builtin-automation": "Uma automação padrão não pode ser excluída, por isso não é possível desfazer por aqui. Se não a usa, abra a automação e desative-a",
+      "live-automation": "Esta automação está ativa, por isso não pode ser excluída por aqui. Abra a automação, desative-a e depois exclua",
+      "live-version": "A troca da versão ativa não pode ser desfeita por aqui. Abra a automação para desativá-la ou trocar de versão",
+      "project-gone": "Este projeto não está mais em uso, por isso esta alteração não pode ser desfeita",
+      "catalog-conflict": "Isto não combina mais com as verificações atuais, por isso não pode ser desfeito. Edite na lista de verificações",
+      "files": "Alterações de arquivos não podem ser desfeitas por aqui. Edite o arquivo",
+      "folder": "Alterações de pastas não podem ser desfeitas por aqui. Edite a pasta na lista de verificações",
+      "settings": "Esta configuração não pode ser desfeita por aqui. Altere-a nas configurações",
+      "unchanged": "A configuração já está igual a antes desta alteração"
     }
   },
   "git": {
@@ -406,7 +421,7 @@
       "file": "Ocultar as alterações deste arquivo",
       "folder": "Ocultar as alterações desta skill"
     },
-    "done": "As alterações de {{name}} não aparecem mais",
+    "done": "{{name}} foi adicionado a “{{setting}}” em “{{place}}”",
     "undo": "Desfazer",
     "unsaved": {
       "changed": "As regras foram alteradas antes em outro lugar, então o que você digitou ainda não foi salvo.",
@@ -418,5 +433,10 @@
     "savedNow": "Regras salvas atualmente",
     "savedEmpty": "Não há nada escrito",
     "takeSaved": "Descartar o que digitei e usar as regras salvas"
+  },
+  "versionHelp": {
+    "about": "Sobre “{{name}}”",
+    "savedVersion": "A última versão salva. Ela não é usada nas execuções até você torná-la a versão ativa.",
+    "liveVersion": "A versão usada nas execuções."
   }
 }

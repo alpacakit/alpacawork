@@ -100,7 +100,7 @@ export function deskFromStep(layout: DeskArrangement, current: TaskTabs, step: D
     const at = id && placements.get(id);
     if (at && (at === from || !tabs.shown[at])) tabs.shown[at] = id;
   }
-  if (step.front !== undefined && frontOf(layout, tabs)?.id !== step.front) {
+  if (step.front !== undefined && latest(shownIn(layout, tabs, slots))?.id !== step.front) {
     const lastUsed = Math.max(finiteLastUsed(options.now), maxLastUsed(open)) + 1;
     tabs = { ...tabs, open: tabsOf(layout, tabs).map(tab => tab.id === step.front ? { ...tab, lastUsed } : tab) };
   }

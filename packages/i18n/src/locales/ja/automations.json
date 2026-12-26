@@ -51,7 +51,6 @@
   "band": {
     "aiUnavailable": "{{ai}} を利用できませんでした。",
     "awaitingTitle": "新しい版があります（{{time}}）",
-    "beforeNewTitle": "新しい版を有効にする前に",
     "beforeTitle": "有効にする前に",
     "checkAi": "AI の設定を確認するか、別の AI に変更してください。",
     "checkDelivery": "再実行する前に、送信先に届いているか確認してください。",

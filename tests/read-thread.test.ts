@@ -10,6 +10,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import type { Worker } from 'node:worker_threads';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { tryLock, unlock } from '@alpacawork/core';
 import { controlDatabasePath } from '@alpacawork/db';
@@ -263,4 +264,31 @@ test('a serve returns a database in rollback mode to WAL', async t => {
   const after = new DatabaseSync(file, { readOnly: true });
   assert.equal(after.prepare('PRAGMA journal_mode').get()!.journal_mode, 'wal');
   after.close();
+});
+
+test('reads through every Run, History or file share a thread apart from the main one and answer as a direct read does', async t => {
+  const { root, server, task } = await serve(t);
+  mkdirSync(join(root, 'tasks', task, 'work'), { recursive: true });
+  writeFileSync(join(root, 'tasks', task, 'work', 'note.md'), 'A zebra crosses');
+  let threads = 0;
+  const started = (worker: Worker) => { if (worker.threadName === 'long-read') threads++; };
+  process.on('worker', started);
+  t.after(() => { process.off('worker', started); });
+  const read = async (path: string) => {
+    const answer = await fetch(new URL(`/api/commands/${path}`, server.url), { headers: CLI });
+    return { status: answer.status, body: await answer.json() as { tasks: { id: string }[]; errors: unknown[]; error: { code: string } } };
+  };
+  await read('task/list?text=zebra');
+  assert.equal(threads, 0, 'a search of the Tasks\' own words stays');
+  await read(`task/get?task=${task}&include=estimateExamples`);
+  assert.equal(threads, 1, 'estimate examples start the thread by themselves');
+  for (const part of ['usage', 'openObligations', 'estimateExamples']) {
+    const { status, body } = await read(`task/get?task=${task}&include=${part}`);
+    assert.deepEqual([status, body.errors, part in body], [200, [], true], part);
+  }
+  const found = await read('task/list?text=zebra&in=history&in=runs&in=files&in=work');
+  assert.deepEqual([found.status, found.body.errors, found.body.tasks.at(-1)?.id], [200, [], task], 'reads files beside serve\'s writer');
+  const refused = await read('task/list?text=zebra&in=files&cursor=broken');
+  assert.deepEqual([refused.status, refused.body.error.code], [400, 'invalid_input'], 'a refusal crosses the thread as it is');
+  assert.equal(threads, 1);
 });

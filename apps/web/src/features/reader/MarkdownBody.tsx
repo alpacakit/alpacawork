@@ -16,6 +16,7 @@ import { Icon } from "@/components/ui/icon";
 import { fenceKind, fileKind, reportEmbed } from "@alpacawork/contract";
 import type { TaskDetail } from "@/data/types";
 
+import { splitText } from "./split-text";
 import { entityReferences, parseEntityReference } from "@/domain/entity-references";
 import { useTaskExists, useWorkspaceInfo } from "@/data/queries";
 import { savedFileLink, taskFilesLink } from "@/data/task-file-url";
@@ -24,7 +25,7 @@ import { mediaKind } from "@/domain/task-files";
 import { ExpandableTaskVideo, mediaUnavailable, TaskAudio, VideoPoster } from "./TaskMedia";
 import { BARE_PATH, type LocalTarget } from "@/domain/local-path";
 import { VOID_TAGS, addressTarget, codeTarget, nodeReading, pathTarget, writtenTarget, type Reading, type ReferenceScope } from "@/domain/file-references";
-import { bareUrls, webTarget, type FoundUrl } from "@/domain/web-link";
+import { bareUrls, webTarget } from "@/domain/web-link";
 import { openScreenLink, type FollowLink } from "@/state/bootstrap";
 import { fileOpeningInReader } from "@/state/view-store";
 import { textClip, writeClip } from "@/lib/clipboard";
@@ -519,7 +520,7 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
       }}>{name}<OpensHereMark /></a>;
   };
   // Words outside code read their character references (&amp;, &middot;) as GitHub does.
-  const references = (value: string) => split(value, entityReferences, written => reference(written), decodeEntities);
+  const references = (value: string) => splitText(value, entityReferences, written => reference(written), decodeEntities);
   /** Where a written link leads, a Markdown one or an HTML one alike; `label` empty shows the address's own name. */
   const linkTo = (href: string, label: ReactNode, mediaId?: string): ReactNode => {
     const published = files?.find(file => file.path === href);
@@ -546,11 +547,11 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
   /** An HTML image's address, found as Markdown's image is: a Task's or a published file. A web image is not fetched
    * (no request leaves the screen for what a text names), so its words show instead. */
   const imageSrc = (src: string) => imageSource(imageTarget(src, scope))?.src ?? null;
-  const paths = (value: string) => split(value, BARE_PATH, (path) => {
+  const paths = (value: string) => splitText(value, BARE_PATH, (path) => {
     const target = pathTarget(path, scope);
     return target ? place(target, null) : path;
   }, references);
-  const urls = (value: string) => split(value, bareUrls, (href) => web(href, null), paths);
+  const urls = (value: string) => splitText(value, bareUrls, (href) => web(href, null), paths);
   /** A Markdown link or image, `label` its drawn words (HTML in it included). */
   const link = (node: Extract<InlineNode, { kind: "link" }>, label: ReactNode) => {
     const { image, href } = node;
@@ -697,33 +698,6 @@ function HtmlImage({ src, alt, width, height, align, title }: { src: string | nu
   if (!src || broken) return alt ? <span className="text-sm text-muted">{alt}</span> : null;
   return <img src={src} alt={alt} title={title} width={width} height={height} {...{ align }} loading="lazy"
     onError={() => setBroken(true)} className="inline max-w-full align-middle" />;
-}
-
-/**
- * Cut `text` at each match of `pattern` (global, one capture group) or each piece `pattern` finds: matches
- * go through `match`, the text between them through `rest` (as is by default).
- * Each piece is keyed by where it starts, so nested pieces never share a key.
- */
-function split(
-  text: string,
-  pattern: RegExp | ((text: string) => FoundUrl[]),
-  match: (captured: string, at: number) => ReactNode,
-  rest: (between: string, at: number) => ReactNode = (between) => between,
-): ReactNode[] {
-  const nodes: ReactNode[] = [];
-  let last = 0;
-  const between = (end: number) => {
-    if (end > last) nodes.push(<Fragment key={`t${last}`}>{rest(text.slice(last, end), last)}</Fragment>);
-  };
-  const pieces = typeof pattern === "function" ? pattern(text)
-    : Array.from(text.matchAll(pattern), found => ({ index: found.index, length: found[0].length, captured: (found[1] ?? found[2])! }));
-  for (const found of pieces) {
-    between(found.index);
-    nodes.push(<Fragment key={`m${found.index}`}>{match(found.captured, found.index)}</Fragment>);
-    last = found.index + found.length;
-  }
-  between(text.length);
-  return nodes;
 }
 
 /** A published file cleaned away: its name, said to be removed, in the words' place. */

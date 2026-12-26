@@ -1,5 +1,5 @@
 import type { HistoryEntry, HistoryRestoreInput, HistoryRestorePlan } from "@alpacawork/contract";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DialogBody, DialogCloseButton, DialogTitle, Drawer, DrawerContent } from "@/components/ui/dialog";
@@ -7,6 +7,7 @@ import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
+import { ITEM_LABEL } from "@/components/ui/summary-grid";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/tag";
 import { ChangeReasonField, changeReasonText } from "@/components/settings/ChangeReasonField";
@@ -22,9 +23,12 @@ import {
   formatVersionNumber,
   historyEntryTitle,
   kindLabel,
+  projectsNow,
   refsBesideTitle,
   restoreItemEffect,
   targetOpenIcon,
+  undoBlocked,
+  valuesBesideTitle,
 } from "./format";
 import { isRestoreConflict, linesAcrossDays } from "./grouping";
 import { GitRefName } from "./LineRow";
@@ -32,7 +36,7 @@ import { GitRefName } from "./LineRow";
 type PlanItem = HistoryRestorePlan["items"][number];
 
 /** The drawer's sections share one heading and one list of rows parted by lines. */
-const SECTION_HEAD = "m-0 text-xs font-semibold text-muted";
+const SECTION_HEAD = cn("m-0", ITEM_LABEL);
 const SECTION_LIST = "m-0 list-none divide-y divide-line p-0";
 
 export function RestoreDrawer({
@@ -41,7 +45,6 @@ export function RestoreDrawer({
   onClose,
   onOpenView,
   shownAutomation,
-  onRestored,
 }: {
   request: HistoryRestoreInput | null;
   anchorEntry: HistoryEntry | null;
@@ -49,7 +52,6 @@ export function RestoreDrawer({
   onOpenView: (view: string) => void;
   /** The automation already open around the drawer. */
   shownAutomation?: string;
-  onRestored: (restoredSeqs: number[]) => void;
 }) {
   const { t, i18n } = useTranslation("changes");
   const open = request !== null;
@@ -65,13 +67,14 @@ export function RestoreDrawer({
 
   const plan = planQuery.data;
 
-  // Reset selections whenever a fresh restore plan (new token) arrives.
+  // A fresh plan starts over: the one change to undo is chosen, but what else changed since a point is for the reader to
+  // choose, as most of it has nothing to do with the change they came from.
   useEffect(() => {
     if (!plan) return;
     setSelectedSeqs(
       new Set(
         plan.items
-          .filter((item) => item.status === "ready" && item.selected)
+          .filter((item) => item.status === "ready" && plan.request.mode === "undo")
           .map((item) => item.entry.seq),
       ),
     );
@@ -128,7 +131,6 @@ export function RestoreDrawer({
       {
         onSuccess: (result) => {
           notify.success(t("restore.done", { count: result.restored.length }));
-          onRestored(result.restored);
           onClose();
         },
         onError: (error) => {
@@ -226,9 +228,9 @@ export function RestoreDrawer({
                 <section aria-label={t("restore.itemsHeading")}>
                   <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
                     <h3 className={SECTION_HEAD}>{t("restore.itemsHeading")}</h3>
-                    <span className="text-xs text-soft tabular-nums">
+                    {allItems.length > 1 && <span className="text-xs text-soft tabular-nums">
                       {t("restore.selectableCount", { count: selectableItems.length })}
-                    </span>
+                    </span>}
                   </div>
 
                   {needsSelectionHint && (
@@ -272,12 +274,13 @@ export function RestoreDrawer({
                     {linesAcrossDays(plan.git).map((line) => (
                       <li key={line.id} className="py-2 text-xs">
                         <span className="block text-sm font-medium text-ink [overflow-wrap:anywhere]">
-                          {historyEntryTitle(line.entry, t, projectNames)}
+                          {line.entry.taskTitle === null ? <GitRefLink entry={line.entry}>{historyEntryTitle(line.entry, t, projectNames)}</GitRefLink>
+                            : historyEntryTitle(line.entry, t, projectNames)}
                         </span>
                         {/* Each one is named: these are what the reader goes on to look up in Git. */}
                         <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-muted tabular-nums">
                           <span>{formatLogTime(new Date(line.at).toISOString(), i18n.language)}</span>
-                          {refsBesideTitle(line).map((ref) => <span key={ref.seq}><GitRefName entry={ref} /></span>)}
+                          {refsBesideTitle(line).map((ref) => <GitRefLink key={ref.seq} entry={ref}><GitRefName entry={ref} /></GitRefLink>)}
                         </span>
                       </li>
                     ))}
@@ -294,39 +297,42 @@ export function RestoreDrawer({
             <ChangeReasonField id={`change-restore-reason-${request.seq}`} value={reason} onChange={setReason}
               disabled={apply.isPending} />
           )}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span aria-live="polite" className="text-xs font-medium text-muted">{needsSelectionHint && t("restore.noneSelectedSummary")}</span>
-            <div className="ms-auto flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={apply.isPending}
-                onClick={onClose}
-              >
-                {t("restore.cancel")}
-              </Button>
-              <Button
-                type="button"
-                data-change-restore-submit
-                disabled={
-                  !plan ||
-                  planQuery.isFetching ||
-                  chosenItems.length === 0 ||
-                  writeDisabled ||
-                  apply.isPending
-                }
-                onClick={submitRestore}
-              >
-                {apply.isPending
-                  ? t("restore.submitting")
-                  : t("restore.submit", { count: chosenItems.length })}
-              </Button>
-            </div>
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={apply.isPending}
+              onClick={onClose}
+            >
+              {t("restore.cancel")}
+            </Button>
+            <Button
+              type="button"
+              data-change-restore-submit
+              disabled={
+                !plan ||
+                planQuery.isFetching ||
+                chosenItems.length === 0 ||
+                writeDisabled ||
+                apply.isPending
+              }
+              onClick={submitRestore}
+            >
+              {apply.isPending
+                ? t("restore.submitting")
+                : t("restore.submit", { count: chosenItems.length })}
+            </Button>
           </div>
         </footer>
       </DrawerContent>
     </Drawer>
   );
+}
+
+/** A reference in Git, which is put back there: its name leads to its page where it has one. */
+function GitRefLink({ entry, children }: { entry: HistoryEntry; children: ReactNode }) {
+  return /^https:\/\//.test(entry.target.id)
+    ? <a href={entry.target.id} target="_blank" rel="noreferrer" className="inline-link touch-target">{children}</a> : <span>{children}</span>;
 }
 
 function RestoreItemRow({
@@ -345,16 +351,8 @@ function RestoreItemRow({
   const { t, i18n } = useTranslation("changes");
   const selectable = item.status === "ready";
   const effect = restoreItemEffect(item);
-  const liveOnly =
-    item.status === "unsupported" &&
-    item.entry.target.kind === "automation" &&
-    item.changes.some((change) => change.label === "liveVersion");
-  const blockedLiveRemoval =
-    item.status === "unsupported" &&
-    item.entry.target.kind === "automation" &&
-    effect === "remove" &&
-    Boolean(item.liveVersion);
-  const affectedNames = (item.affectedProjects ?? []).map((id) => projectNames.get(id) ?? id);
+  const changes = valuesBesideTitle(item.changes, item.entry, false);
+  const affectedNames = projectsNow(item.affectedProjects, projectNames);
 
   const effectTag =
     effect === "remove"
@@ -375,12 +373,6 @@ function RestoreItemRow({
         : effect === "recreate"
           ? t("restore.effect.recreate")
           : null;
-
-  const unsupportedHint = liveOnly
-    ? t("restore.statusHint.liveOnly")
-    : blockedLiveRemoval
-      ? t("restore.statusHint.removeLiveAutomation")
-      : t(`restore.statusHint.${item.status}`);
 
   return (
     <li
@@ -413,7 +405,7 @@ function RestoreItemRow({
               {effectTag && <Tag data-restore-effect-tag={effect}>{effectTag}</Tag>}
               {!selectable && (
                 <Tag data-restore-status-tag={item.status}>
-                  {t(`restore.status.${item.status}`)}
+                  {t(item.status === "changed-later" ? "restore.status.changedLater" : "restore.status.blocked")}
                 </Tag>
               )}
             </div>
@@ -446,14 +438,14 @@ function RestoreItemRow({
             </p>
           )}
 
-          {!selectable && (
+          {item.status !== "ready" && (
             <p data-restore-status-hint className="m-0 text-muted">
-              {unsupportedHint}
+              {undoBlocked(t, item.status)}
             </p>
           )}
 
-          {item.changes.length > 0 && (
-            <FieldDiffList changes={item.changes} variant="restore" />
+          {changes.length > 0 && (
+            <FieldDiffList changes={changes} variant="restore" />
           )}
 
           {affectedNames.length > 0 && (
@@ -462,7 +454,7 @@ function RestoreItemRow({
             </p>
           )}
 
-          {(liveOnly || blockedLiveRemoval) && onOpenAutomation && (
+          {item.entry.target.kind === "automation" && !selectable && item.status !== "changed-later" && onOpenAutomation && (
             <Button
               type="button"
               variant="quiet"

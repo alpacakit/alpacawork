@@ -765,7 +765,7 @@ test('needsBeforeEnable stays consistent across list and detail through pause, r
   const pausedWithNewer = await f.edit('disable', { automation: updated.id, reason: 'Synthetic disable' });
   assert.equal(pausedWithNewer.needsBeforeEnable, true);
   assert.equal(pausedWithNewer.awaitingEnable, true);
-  assert.equal(pausedWithNewer.lastEnabledDigest, enabled.latest.digest);
+  assert.deepEqual(pausedWithNewer.lastEnabled, { digest: enabled.latest.digest, docs: enabled.latest.docs });
   assert.equal(pausedWithNewer.attention.some(item => item.kind === 'awaiting_enable'), false);
   const listedPaused = await listEntry(pausedWithNewer.id);
   assert.equal(listedPaused?.needsBeforeEnable, true);

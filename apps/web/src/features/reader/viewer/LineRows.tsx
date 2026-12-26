@@ -22,7 +22,8 @@ export type Line = {
 /** A band across the rows: a hunk's start, or an interactive fold band when `onClick` is provided. */
 export type Band = { kind: "band"; id: string; content: ReactNode; onClick?: () => void };
 
-const SIGN = { add: "+", del: "−", change: "~" } as const;
+/** A line changed within itself has none: its own words say what went and what came. */
+const SIGN = { add: "+", del: "−" } as const;
 const GROUND = { add: "bg-diff-add", del: "bg-diff-del" } as const;
 /** A changed row's number and +/−, a step deeper than its letters' ground, so a run of changes reads down the edge. */
 const EDGE = { add: "bg-diff-add-number", del: "bg-diff-del-number" } as const;
@@ -34,7 +35,7 @@ const BAND_LINE = `${BAND_BASE} px-(--pad)`;
 const BAND_SIDE = `${BAND_BASE} px-pane`;
 const BAND_INTERACTIVE = cn(
   BAND_LINE,
-  "group flex w-full cursor-pointer items-center gap-1.5 bg-bg py-2 text-left text-muted transition-colors last:border-b-0 hover:bg-hover hover:text-ink active:bg-press focus-inset narrow:min-h-10",
+  "group flex w-full cursor-pointer items-center gap-1.5 bg-bg py-2 text-left text-ink transition-colors last:border-b-0 hover:bg-hover active:bg-press focus-inset narrow:min-h-10",
 );
 
 export type DiffSigns = "gutter" | "patch";
@@ -129,6 +130,7 @@ export function LineRows({
           type="button"
           data-line-band=""
           data-line-band-id={row.id}
+          aria-expanded={false}
           onClick={row.onClick}
           className={BAND_INTERACTIVE}
         >
@@ -140,7 +142,7 @@ export function LineRows({
     }
     const { tone } = row;
     const diffTone = tone === "add" || tone === "del" ? tone : undefined;
-    const signColour = tone === "add" ? "text-done" : tone === "del" ? "text-error" : tone === "change" ? "text-muted" : undefined;
+    const signColour = tone === "add" ? "text-done" : tone === "del" ? "text-error" : undefined;
     return <div
       key={row.id}
       tabIndex={row.focusable ? -1 : undefined}
@@ -156,7 +158,7 @@ export function LineRows({
       {tone !== "raw" && <>
         {row.numbers.map((number, i) => <span key={i} className={cn(NUMBER, "py-(--row-py)", diffTone && EDGE[diffTone], i < columns - narrowColumns && "narrow:hidden")}>{number}</span>)}
         {gutter && <span aria-hidden="true" className={cn("select-none py-(--row-py) text-center font-mono", columns === 0 ? "ps-(--pad)" : narrowColumns === 0 && "narrow:ps-(--pad)", diffTone && EDGE[diffTone],
-          signColour)}>{tone && SIGN[tone]}</span>}
+          signColour)}>{diffTone && SIGN[diffTone]}</span>}
       </>}
       <span className={cn("min-w-0 py-(--row-py) pe-(--pad)", tone === "raw" ? "col-span-full ps-(--pad)" : !columns && !gutter ? "ps-(--pad)" : patch && columns > 0 && "ps-2",
         wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}>
