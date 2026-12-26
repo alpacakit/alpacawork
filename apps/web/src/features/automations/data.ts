@@ -22,7 +22,7 @@ import type { Task } from "@/data/types";
 import { useChangeHistorySummary, type ChangeHistoryScope } from "@/features/change-history/data";
 import { useViewStore } from "@/state/view-store";
 import { listRowFromAutomation, toAutomation, toPreview, toRunDetail, toRunSummary } from "./adapt";
-import type { Automation, AutomationList, Run } from "./shape";
+import { needsBefore, type Automation, type AutomationList, type Run } from "./shape";
 import {
   madeTasksKey,
   useAutomation,
@@ -193,8 +193,8 @@ export function useAutomationVersions({ id, hash }: Automation) {
   const root = useWorkspaceInfo(info => info.root);
   return useQuery({ queryKey: ["automation-versions", root, id, hash], enabled: !!root, staleTime: Infinity,
     queryFn: ({ signal }) => api.request(`${commandRoute("automation/versions")}?automation=${encodeURIComponent(id)}`, automationVersionsResultSchema, signal)
-      .then(({ versions }) => versions.map(({ digest, savedAt, savedBy, number, timeoutMinutes }) => ({
-        digest, savedAt, builtin: (savedBy as { kind?: unknown } | null)?.kind === "system", number, timeoutMinutes,
+      .then(({ versions }) => versions.map(({ digest, savedAt, savedBy, number, timeoutMinutes, change }) => ({
+        digest, savedAt, builtin: (savedBy as { kind?: unknown } | null)?.kind === "system", number, timeoutMinutes, change,
       }))) });
 }
 
@@ -213,10 +213,10 @@ function rereadAutomations(client: ReturnType<typeof useQueryClient>, root: stri
 
 /**
  * What a person does to an automation from this screen. Turning on takes the latest version; dropping a new version puts
- * back the one running. Making its receiving URL and making it anew answer the automation, never the URL.
+ * back the one running. Switching makes a saved version the latest, and turns it on where one runs. Making its receiving URL and making it anew answer the automation, never the URL.
  */
-export type AutomationAct = "enable" | "enable-without-review" | "disable" | "delete" | "discard" | "hook-create" | "hook-rotate" | "approval";
-const ACT_COMMAND: Record<Exclude<AutomationAct, "enable-without-review">, string> = { enable: "enable", disable: "disable", delete: "delete", discard: "restore", "hook-create": "hook/new", "hook-rotate": "hook/rotate", approval: "approval/set" };
+export type AutomationAct = "enable" | "enable-without-review" | "switch" | "disable" | "delete" | "discard" | "hook-create" | "hook-rotate" | "approval";
+const ACT_COMMAND: Record<Exclude<AutomationAct, "enable-without-review" | "switch">, string> = { enable: "enable", disable: "disable", delete: "delete", discard: "restore", "hook-create": "hook/new", "hook-rotate": "hook/rotate", approval: "approval/set" };
 
 /** Whether a mutation affecting this automation (approval change, switch, discard, etc.) is currently in flight. */
 export function useAutomationBusy(id: string): boolean {
@@ -292,9 +292,11 @@ export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
   return useMutation({ mutationKey: ["automation-act", root], meta: errorToast === false ? { errorToast } : undefined, onError: error => {
     // Refused because it changed since it was read: what it is now is read at once, to act on again.
     if (error instanceof ApiError && error.retry === "reread") rereadAutomations(client, root);
-  }, mutationFn: async ({ act, automation, approval, reason }: { act: AutomationAct; automation: Pick<Automation, "id" | "hash"> & { live?: { digest?: string } | null }; approval?: AutomationApprovalSettingInput; reason?: string }) => {
+  }, mutationFn: async ({ act, automation, approval, version, reason }: { act: AutomationAct; automation: Pick<Automation, "id" | "hash"> & { live?: { digest?: string } | null }; approval?: AutomationApprovalSettingInput; version?: string; reason?: string }) => {
     const changing = act !== "hook-create" && act !== "hook-rotate";
     const trimmedReason = changeReason(reason);
+    const enable = async (expectedHash: string) => storeSaved(await api.request(commandRoute("automation/enable"), automationProgramViewResultSchema,
+      undefined, { automation: automation.id, expectedHash, reason: trimmedReason }, crypto.randomUUID(), workspaceWriteBasis()));
     // Save "no review" first, update cached state immediately, then enable with the fresh hash and the same reason.
     if (act === "enable-without-review") {
       const approvalAnswer = await api.request(
@@ -305,17 +307,13 @@ export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
         crypto.randomUUID(),
         workspaceWriteBasis(),
       );
-      const updated = storeSaved(approvalAnswer);
-      const nextHash = updated?.hash ?? automation.hash;
-      const enableAnswer = await api.request(
-        commandRoute("automation/enable"),
-        automationProgramViewResultSchema,
-        undefined,
-        { automation: automation.id, expectedHash: nextHash, reason: trimmedReason },
-        crypto.randomUUID(),
-        workspaceWriteBasis(),
-      );
-      return storeSaved(enableAnswer);
+      return enable(storeSaved(approvalAnswer)?.hash ?? automation.hash);
+    }
+    if (act === "switch") {
+      const restored = storeSaved(await api.request(commandRoute("automation/restore"), automationProgramViewResultSchema, undefined,
+        { automation: automation.id, expectedHash: automation.hash, version, reason: trimmedReason }, crypto.randomUUID(), workspaceWriteBasis()));
+      // One that needs the person's look first (it adds access, or a destination is missing) waits in the band that shows it.
+      return restored?.live && !needsBefore(restored.latest, restored.live) ? enable(restored.hash) : restored;
     }
     const body = act === "disable"
       ? { automation: automation.id, ...changing ? { reason: trimmedReason } : {} }
