@@ -2,8 +2,8 @@ import { turnResources } from "../src/data/turns";
 import { createRef, Profiler, useState } from "react";
 import { foldsOpen } from "../src/features/tree/section-fold";
 import { InboxDesk } from "@/features/inbox/CenterWorkspace";
-import { useDeskShape } from "@/features/inbox/DeskWorkspace";
-import { moveDeskTab, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
+import { useDesk, useDeskShape } from "@/features/inbox/DeskWorkspace";
+import { deskModel, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { deskLayout } from "@/features/inbox/desk-preferences";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
@@ -21,7 +21,7 @@ import { useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { queryClient } from "@/data/query-client";
 import { resources } from "@/data/resources";
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
-import { expect,test,vi } from "vitest";
+import { afterEach,expect,test,vi } from "vitest";
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { historyCursor } from "@alpacawork/contract";
 import { HISTORY_WINDOW_MAX } from "@alpacawork/contract/control";
@@ -33,7 +33,7 @@ import { indexTasks,type TaskIndex } from "@/domain/tasks";
 import { relatedListsOf } from "@/features/reader/related-lists";
 import { ChatHeightEdge, useChatHeightStyle } from "@/features/inbox/chat-height";
 import { EMPTY_CHECKLIST } from "@/features/reader/turns/turn-checks";
-import { filesBeyondRows,showsFilesEntry,stripButtonLabel,widgetsOf,type WidgetFacts } from "@/features/inbox/RightPanel";
+import { countedLabel,filesBeyondRows,showsFilesEntry,widgetsOf,type WidgetFacts } from "@/features/inbox/RightPanel";
 import { deliverablesOf } from "@/features/inbox/side-shared";
 import { TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { HomeTaskList } from "@/features/inbox/HomeTaskList";
@@ -44,10 +44,14 @@ import { useFocusedRun } from "../src/features/automations/open";
 import { Workbench } from "../src/features/shell/Workbench";
 import { dto, historyFixture, homeFixture, narrowScreen, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
-function TestInboxDesk({ placement = "strip" }: { placement?: "strip" | "pinned" }) {
-  useDeskPlacement("T1", placement === "pinned");
+afterEach(() => {
+  for (const face of ["automations", "changes"]) deskModel(face).store.setState(deskModel(face).store.getInitialState(), true);
+});
+
+function TestInboxDesk({ placement = "strip", oneColumn = false }: { placement?: "strip" | "pinned"; oneColumn?: boolean }) {
+  useDeskPlacement("T1", oneColumn);
   useUrlBootstrap();
-  return <InboxDesk placement={placement} {...useDeskShape("T1")} />;
+  return <InboxDesk placement={placement} {...useDeskShape(useDesk("T1"), oneColumn)} />;
 }
 
 function startDeskAtTask() {
@@ -98,20 +102,21 @@ function baseFacts(overrides: Partial<WidgetFacts> = {}): WidgetFacts {
   };
 }
 
-test("widgetsOf derives checklist strip brief for all OK, some NG, none checked, and caps counts above 99", () => {
+test("widgetsOf counts a card once for the strip, its name and its heading, and caps counts above 99", () => {
   const allOk = widgetsOf(baseFacts({ checklist: checklistView(["ok", "ok", "ok", "excluded"]) }));
-  expect(allOk.find((w) => w.key === "checklist")?.brief).toEqual({ value: "3/3", tone: "done" });
+  expect(allOk.find((w) => w.key === "checklist")?.figure).toEqual({ value: "3/3", tone: "done", says: [{ of: "ok", n: "3/3" }] });
 
   const someNg = widgetsOf(baseFacts({ checklist: checklistView(["ok", "ok", "ng"]) }));
-  expect(someNg.find((w) => w.key === "checklist")?.brief).toEqual({ value: "2/3", tone: "ng", ng: 1 });
+  expect(someNg.find((w) => w.key === "checklist")?.figure).toEqual({ value: "1", tone: "ng", says: [{ of: "ok", n: "2/3" }, { of: "ng", n: "1" }] });
 
   const noneChecked = widgetsOf(baseFacts({ checklist: checklistView(["unchecked", "unchecked", "unchecked"]) }));
-  expect(noneChecked.find((w) => w.key === "checklist")?.brief).toEqual({ value: "0/3" });
+  expect(noneChecked.find((w) => w.key === "checklist")?.figure).toEqual({ value: "0/3", says: [{ of: "ok", n: "0/3" }] });
 
-  // A started task with 0 checks still shows its checklist card (without "done" tone); unstarted tasks and projects omit it.
+  // A started task with 0 checks still shows its checklist card, which counts nothing; unstarted tasks and projects omit it.
   const zeroWithTurns = widgetsOf(baseFacts({ checklist: EMPTY_CHECKLIST, hasTurns: true }));
-  expect(zeroWithTurns.find((w) => w.key === "checklist")?.brief).toEqual({ value: "0/0" });
-  expect(zeroWithTurns.find((w) => w.key === "checklist")?.gist?.tally).toEqual({ ok: "0/0", ng: 0 });
+  const none = zeroWithTurns.find((w) => w.key === "checklist");
+  expect(none).toBeDefined();
+  expect(none?.figure).toBeUndefined();
   expect(widgetsOf(baseFacts({ checklist: EMPTY_CHECKLIST, hasTurns: false })).some((w) => w.key === "checklist")).toBe(false);
   const projectTask = screenData(tree({ tasks: [dto({ id: "P1", kind: "project" })] })).tasks[0]!;
   expect(widgetsOf(baseFacts({ task: projectTask, checklist: EMPTY_CHECKLIST, hasTurns: true })).some((w) => w.key === "checklist")).toBe(false);
@@ -126,8 +131,8 @@ test("widgetsOf derives checklist strip brief for all OK, some NG, none checked,
       hasStats: true,
     }),
   );
-  expect(over.find((w) => w.key === "artifacts")?.brief).toEqual({ value: "99+" });
-  expect(over.find((w) => w.key === "stats")?.brief).toBeUndefined();
+  expect(over.find((w) => w.key === "artifacts")?.figure?.value).toBe("99+");
+  expect(over.find((w) => w.key === "stats")?.figure).toBeUndefined();
 });
 
 test("the task tree's children figure is the server's count, and absent for a task without children", () => {
@@ -138,21 +143,19 @@ test("the task tree's children figure is the server's count, and absent for a ta
     return baseFacts({ task, index, lists: relatedListsOf(task, index) });
   };
   const count = (live: number, done: number) => ({ live, finished: done, below: live + done, states: { done } }) as NonNullable<TaskIndex["childCounts"]>[string];
-  const t = ((key: string, opts?: Record<string, unknown>) => `${key} ${opts?.done ?? ""}/${opts?.n ?? ""}`.trim()) as Parameters<typeof stripButtonLabel>[1];
+  const t = ((key: string, opts?: Record<string, unknown>) => `${key} ${opts?.done ?? ""}/${opts?.n ?? ""}`.trim()) as Parameters<typeof countedLabel>[2];
 
   // Two children in the list, but the server says one more is finished: the figure follows the server.
   const parent = widgetsOf(facts("T1", { T1: count(2, 1) })).find((w) => w.key === "family")!;
-  expect(parent.progress).toEqual({ done: 1, total: 3 });
-  expect(parent.brief).toEqual({ value: "1/3" });
-  expect(stripButtonLabel(parent, t)).toContain("1/3");
+  expect(parent.figure).toMatchObject({ value: "1/3" });
+  expect(countedLabel(parent, parent.figure, t)).toContain("1/3");
 
   const allDone = widgetsOf(facts("T1", { T1: count(0, 2) })).find((w) => w.key === "family")!;
-  expect(allDone.brief).toEqual({ value: "2/2", tone: "done" });
+  expect(allDone.figure).toMatchObject({ value: "2/2", tone: "done" });
 
   // A child has a tree to show, and no figure of its own.
   const leaf = widgetsOf(facts("T2", { T1: count(2, 0) })).find((w) => w.key === "family")!;
-  expect(leaf.progress).toBeUndefined();
-  expect(leaf.brief).toBeUndefined();
+  expect(leaf.figure).toBeUndefined();
 
   // A task alone has no tree card.
   expect(widgetsOf(baseFacts()).some((w) => w.key === "family")).toBe(false);
@@ -164,7 +167,6 @@ test("a folded card names what needs attention first, two at most, or its newest
 
   // Checks: how they divide, and the failed ones; with none failed the bar says it all.
   const checks = gistOf({ checklist: checklistView(["ok", "ng", "unchecked", "ng", "ng", "excluded"]) }, "checklist");
-  expect(checks.tally).toEqual({ ok: "1/5", ng: 3 });
   expect(checks.bar).toEqual([{ tone: "ok", share: 1 }, { tone: "ng", share: 3 }, { tone: "unchecked", share: 1 }]);
   expect(named(checks)).toEqual(["c2", "c4"]);
   expect(gistOf({ checklist: checklistView(["ok", "unchecked"]) }, "checklist").lines).toEqual([]);
@@ -319,7 +321,7 @@ test("opening a patch or a gallery in History leaves the reader in control", asy
   seedAutomations(data, listOf([]));
   useViewStore.getState().openTask("T1", { reader: true });
   function HistoryDesk() {
-    return <InboxDesk placement="strip" {...useDeskShape("T1")} />;
+    return <InboxDesk placement="strip" {...useDeskShape(useDesk("T1"), false)} />;
   }
   const view = render(<TestWorkspace data={data}><TooltipProvider><HistoryDesk /></TooltipProvider></TestWorkspace>);
   try {
@@ -398,9 +400,6 @@ test("Overview offers a jump to History while the URL still names a file on the 
     });
     fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
     act(() => openInboxFile("T1", "notes.md"));
-    act(() => moveDeskTab("T1", "file:notes.md", { column: "right", split: "bottom" }));
-    const overview = view.container.querySelector('[data-desk-tab="overview"] [role="tab"]')!;
-    fireEvent.click(overview);
     expect(useViewStore.getState().view).toBe("T1/notes.md");
     const gears = () => [...view.container.querySelectorAll("[data-check-catalog-open]")].filter(gear => !gear.closest(".invisible"));
     expect(gears()).toHaveLength(1);
@@ -575,7 +574,7 @@ test("the Overview link generated on desktop opens the same task's Overview on a
         }));
         const details = mobile.container.querySelector<HTMLElement>("[data-phone-details]")!;
         expect(details).toBeTruthy();
-        expect(details.querySelector("[data-phone-switch]")?.getAttribute("aria-current")).toBe("page");
+        expect(mobile.container.querySelector("[data-phone-switch]")?.getAttribute("aria-current")).toBe("page");
         await waitFor(() => expect(details.querySelector("[data-widget-right] [data-inbox-widget='context']")).toBeTruthy());
       } finally { mobile.unmount(); }
     } finally { phone.restore(); }
@@ -856,7 +855,7 @@ test("leaving History suspends hidden live feed updates while keeping TaskAction
   startDeskAtTask();
   const view = render(
     <TestWorkspace data={makeData("step-initial")}>
-      <TooltipProvider><TestInboxDesk /></TooltipProvider>
+      <TooltipProvider><TestInboxDesk oneColumn /></TooltipProvider>
     </TestWorkspace>,
   );
   try {
@@ -875,7 +874,7 @@ test("leaving History suspends hidden live feed updates while keeping TaskAction
     act(() => {
       view.rerender(
         <TestWorkspace data={makeData("step-while-hidden")}>
-          <TooltipProvider><TestInboxDesk /></TooltipProvider>
+          <TooltipProvider><TestInboxDesk oneColumn /></TooltipProvider>
         </TestWorkspace>,
       );
     });

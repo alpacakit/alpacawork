@@ -10,7 +10,7 @@ import { workTimeWords } from "@/domain/work-time-words";
 import { useConnection } from "@/data/connection";
 import { useOfflineShown } from "@/data/reach";
 import { useFadeIn } from "@/lib/motion";
-import { useNow } from "@/state/clock";
+import { useClockValue } from "@/state/clock";
 import { runModelLabel } from "@/domain/agent-label";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { tokenText } from "@/domain/tokens";
@@ -80,17 +80,15 @@ export function ModelShares({ models }: { models: TaskRunStats["models"] }) {
 /** Work time from the stats record's ended total plus any still-running start timestamps, ticking only while live. */
 export function LiveWorkTime({ ms, runningSince }: { ms: number; runningSince: readonly number[] }) {
   const { t } = useTranslation("tree");
-  if (!runningSince.length) return <>{workTimeWords(ms, t)}</>;
-  return <TickingWorkTime ms={ms} runningSince={runningSince} />;
+  return <>{workTimeWords(useLiveWorkTime(ms, runningSince), t)}</>;
 }
 
-function TickingWorkTime({ ms, runningSince }: { ms: number; runningSince: readonly number[] }) {
-  const { t } = useTranslation("tree");
-  const ticking = useNow();
+/** The work time as it stands now; it is drawn again on the clock's ticks only while something runs. */
+export function useLiveWorkTime(ms: number, runningSince: readonly number[]) {
+  const ticking = useClockValue(now => runningSince.length ? now : 0);
   // Out of reach it stands at what was last received, as the list row's clock does.
   const offline = useOfflineShown(), receivedAt = useConnection(state => offline ? state.lastReceivedAt : null);
-  const now = offline ? receivedAt ?? 0 : ticking;
-  return <>{workTimeWords(liveWorkTimeMs(ms, runningSince, now), t)}</>;
+  return runningSince.length ? liveWorkTimeMs(ms, runningSince, offline ? receivedAt ?? 0 : ticking) : ms;
 }
 
 /** `checksOf`: the Task whose check times stand among the figures. Checks of the Tasks under it are not added up. */

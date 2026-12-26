@@ -323,12 +323,12 @@ const SHAPES = {
       <Bar className="h-3.5 w-56" />
     </div>
   </div>,
-  // Phone bottom sheet before a URL-addressed task is known: grip, 44px header (+1px hairline), title, 44px unified tab strip, reports.
+  // Phone bottom sheet before a URL-addressed task is known: grip, 44px header, 44px tab row (+1px hairline), title, reports.
   sheetReader: () => <>
     <div className="flex h-3 flex-none items-end justify-center">
       <Bar className="h-1 w-9 rounded-control" />
     </div>
-    <div className="flex-none border-b border-transparent px-3">
+    <div className="flex-none px-3">
       <div className="flex min-h-11 items-center gap-2">
         <Bar className="h-3.5 w-12" />
         <Bar className="size-4 rounded-mark" />
@@ -340,22 +340,22 @@ const SHAPES = {
         </div>
       </div>
     </div>
-    <div className="flex-none px-3">
-      <div className="mb-1 flex h-[calc(var(--text-lg)*var(--text-lg--line-height))] items-center">
-        <Bar className="h-5 w-4/5" />
-      </div>
-      <div data-phone-nav>
-        <div className="flex min-h-(--header-h) items-center gap-2">
-          <div className="flex h-8 items-center gap-1 px-2">
-            <Bar className="size-4 flex-none rounded-mark" />
-            <Bar className="h-3.5 w-8" />
-          </div>
-          <div className="flex h-8 items-center gap-1 px-2">
-            <Bar className="size-4 flex-none rounded-mark" />
-            <Bar className="h-3.5 w-8" />
-          </div>
-          <Bar className="ms-auto h-3 w-16" />
+    <div data-phone-nav>
+      <div className="flex min-h-(--header-h) items-center gap-2">
+        <div className="flex h-8 items-center gap-1 px-2">
+          <Bar className="size-4 flex-none rounded-mark" />
+          <Bar className="h-3.5 w-8" />
         </div>
+        <div className="flex h-8 items-center gap-1 px-2">
+          <Bar className="size-4 flex-none rounded-mark" />
+          <Bar className="h-3.5 w-8" />
+        </div>
+        <Bar className="ms-auto h-3 w-16" />
+      </div>
+    </div>
+    <div className="flex-none border-b border-line px-3 pb-1">
+      <div className="flex h-[calc(var(--text-lg)*var(--text-lg--line-height))] items-center">
+        <Bar className="h-5 w-4/5" />
       </div>
     </div>
     <div className="min-h-0 flex-1 overflow-hidden px-3 py-2">{SHAPES.reports()}</div>

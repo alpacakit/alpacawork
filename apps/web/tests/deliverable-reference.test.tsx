@@ -54,7 +54,6 @@ test("a history reference only links to a tab showing the same version and view"
   const open = vi.spyOn(inbox, "openInboxDeliverable").mockImplementation(() => {});
   const target = { kind: "deliverable", id, version: 2, mode: "compare", against: 1, part: "Details" } as const;
   act(() => {
-    deskModel(ANALYSIS_DESK).store.setState({ rightVisible: true });
     openDeskTab(ANALYSIS_DESK, { kind: "deliverable", deliverableId: id, owner,
       version: target.version, mode: target.mode, against: target.against, part: target.part });
   });

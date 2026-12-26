@@ -7,22 +7,21 @@ import { FieldDiffList } from "@/features/change-history/FieldDiffList";
 import { formatActor } from "@/features/change-history/format";
 import { useViewStore } from "@/state/view-store";
 import { useChangeTitle } from "./change-words";
-import { useChangeList, useChangeResult } from "./data";
+import { useChangeResult, useChangesOf } from "./data";
 import { PageTail, TaskLink } from "./DetailRows";
 import { format, instant, waitDuration } from "./format";
 import { KeptDisclosure, useKept } from "./kept";
 import { setFilters } from "./open";
 import { LinkButton, Rate, SectionSkeleton, SubTitle } from "./OverviewParts";
 import { cn } from "@/lib/utils";
-import { OpenMark, PRESS_ROW, ReadPart, useReadSet } from "./parts";
+import { OpenMark, PRESS_ROW, ReadPart } from "./parts";
 import type { Span } from "./place";
 
 /** The changes of one setting in the days, each opened in its place. */
 export function ChangesOf({ project, span, kind, target }: { project: string | null; span: Span; kind: SettingKind; target: string }) {
   const { t } = useTranslation("analysis");
-  const read = useChangeList(project, span, { kind, target, limit: "10" });
-  const set = useReadSet("changesOf", [read]);
-  return <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisRows" />}>{([data]) => {
+  const read = useChangesOf(project, span, kind, target);
+  return <ReadPart reads={[read]} skeleton={<SectionSkeleton shape="analysisRows" />}>{([data]) => {
     const pages = (data as NonNullable<typeof read.data>).pages;
     const { total, head } = pages[0]!, changes = pages.flatMap(page => page.changes);
     return total ? <><ChangeLines sameSetting changes={changes} zone={head.timeZone} /><PageTail query={read} total={total} shown={changes.length} /></>
@@ -89,7 +88,6 @@ function ChangeDetail({ change, zone }: { change: ChangeResult; zone: string }) 
   const { t } = useTranslation("analysis"), { t: words } = useTranslation("changes");
   const project = useViewStore(state => state.project);
   const read = useChangeResult(project, change.id);
-  const set = useReadSet("change", [read]);
   const windows = change.measures.flatMap(({ id, comparison }) => "before" in comparison ? [{ id, sides: [["before", comparison.before], ["after", comparison.after]] as const }] : []);
   return <div className="text-sm">
     {windows.map(({ id, sides }) => {
@@ -103,7 +101,7 @@ function ChangeDetail({ change, zone }: { change: ChangeResult; zone: string }) 
           {NOT_COUNTED.map(key => sides.some(([, side]) => side && side[key] > 0) && line(key, t(`changes.notCounted.${key}`), side => side[key]))}</tbody>
       </table>;
     })}
-    <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisRows" />}>{([data]) => {
+    <ReadPart reads={[read]} skeleton={<SectionSkeleton shape="analysisRows" />}>{([data]) => {
       const { editChanges, otherChanges } = (data as NonNullable<typeof read.data>).pages[0]!;
       return <>
         <SubTitle className="mt-4">{t("changes.what")}</SubTitle>

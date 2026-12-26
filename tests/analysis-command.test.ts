@@ -1249,6 +1249,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
         // Tokens are told without a price too: the used list of the same days holds as many.
         const { rows: used } = await read<AnalysisUnitList>('list', { ...base, set: 'used', value: 'tokens' });
         assert.equal(spent.tokens.total, used.reduce((sum, row) => sum + row.value!, 0));
+        assert.equal(spent.totals.day.reduce((sum, day) => sum + day.tokens, 0), spent.tokens.total);
         for (const model of spent.tokens.models) assert.equal(model.daily.reduce((sum, day) => sum + day, 0), model.total, model.model);
         // Work no Run made has no model to stand under in the comparison.
         const unmade = analysisUsageDimensionsViewSchema.parse(await read('usage', { ...base, view: 'dimensions', by: 'model' })).rows

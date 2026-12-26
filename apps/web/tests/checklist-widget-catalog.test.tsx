@@ -15,8 +15,8 @@ const checklist = { summary, senders: {}, groups: [{ path: null, summary, items:
   id: "C1", text: "The checklist check", pass: "pass", how: "self", path: null, source: { kind: "none" },
   version: 1, generation: 1, status: "unchecked", ngs: 0, events: [],
 }] }] } as unknown as TaskChecklistView;
-const card = { key: "checklist", icon: "checks", rows: [], rest: [], folded: [], brief: { value: "0/1" },
-  gist: { tally: { ok: "0/1", ng: 0 }, lines: [] }, summary: { lines: [], rest: [] } };
+const card = { key: "checklist", icon: "checks", rows: [], rest: [], folded: [], figure: { value: "0/1", says: [{ of: "ok", n: "0/1" }] },
+  gist: { lines: [] }, summary: { lines: [], rest: [] } };
 
 function renderWidgets(phone = false, one: object = card, failures = {}) {
   return render(<QueryClientProvider client={new QueryClient()}>

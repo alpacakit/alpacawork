@@ -8,7 +8,7 @@ import { useCompare } from "./data";
 import type { TabProps } from "./DetailFigures";
 import { duration, format, partOf } from "./format";
 import { Figure, Meanings, Rate, SectionSkeleton, Uncounted } from "./OverviewParts";
-import { ReadPart, useReadSet, Value } from "./parts";
+import { ReadPart, Value } from "./parts";
 
 /** Whether a skill helps: the work it was read for beside the work it was not, and what changed in it. */
 export function SkillTab({ project, span, filters }: TabProps) {
@@ -17,15 +17,16 @@ export function SkillTab({ project, span, filters }: TabProps) {
   const same = { by: "skill" as const, size, folder, model, check };
   // With none chosen, the skill used most is shown.
   const first = useCompare(project, span, filters.skill ? null : { ...same, limit: "1" });
-  const skill = filters.skill ?? pagesOf(first.data ?? { pages: [] }, "skill")[0]?.rows[0]?.key;
+  const used = pagesOf(first.data ?? { pages: [] }, "skill")[0]?.rows[0]?.key;
+  // Until that is known for these conditions, the detail of the one before is read beside it: mostly it is the same one.
+  const skill = filters.skill ?? used;
   const read = useCompare(project, span, skill ? { ...same, key: skill } : null);
-  const set = useReadSet("skill", [skill ? read : first]);
   const names = ["size", "folder", "model", "check"] as const, filtered = isNarrowed(names, filters);
   // With no skill on record and nothing held still, there is nothing to choose either.
   const none = !skill && !filtered && first.data && !first.isPlaceholderData;
   return <>
-    {!none && <FilterBar names={["skill", ...names]} project={project} span={span} filters={{ ...filters, skill }} required="skill" />}
-    <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
+    {!none && <FilterBar names={["skill", ...names]} required="skill" drawn={used} />}
+    <ReadPart reads={!skill ? [first] : filters.skill ? [read] : [read, first]} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
       const { rows: [row], detail, counted } = pagesOf(data, "skill")[0]!;
       return row ? <SkillUse row={row} models={detail?.by === "skill" ? detail.models : []} counted={counted} byItem={!!check} oneModel={!!model} />
         : <NoRecord filtered={filtered} span={span}>{counted.skillsUnknown > 0 ? t("skills.unknown", { count: counted.skillsUnknown }) : undefined}</NoRecord>;

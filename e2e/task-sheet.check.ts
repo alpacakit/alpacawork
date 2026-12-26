@@ -136,8 +136,8 @@ test("a task's link opened straight on a phone has the list's step under it: × 
   await followReference(page);
   await page.goBack();
   await expect(shown(page)).toHaveText("T111");
-  // Back returns to the Context it was followed from; folded away, the sheet's own × is in reach.
-  await page.locator("[data-phone-panel-close]").tap();
+  // Back returns to the Context it was followed from; with History in its row the sheet's own × is in reach.
+  await page.locator('[data-viewer-dock-sheet][data-open] [data-reader-entry="task"]').tap();
   await expect(inContext(page)).toHaveCount(0);
   await reader(page).getByRole("button", { name: "Close details" }).tap();
   await expect(reader(page)).toHaveCount(0);

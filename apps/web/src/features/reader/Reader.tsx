@@ -5,7 +5,7 @@ import { useObserveRead } from "@/state/read-store";
 import { useAnswerCueLifetime } from "./answer-cue";
 import { ReaderSwipe } from './swipe-answer';
 import { CardBehind, CardCover } from './next-card';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { openTaskLink } from "@/state/bootstrap";
@@ -83,10 +83,11 @@ export type ReaderInline = {
   /** Inline content whose folds keep their place within the visible scroll range. */
   foldFlow?: RefObject<HTMLElement | null>;
   /**
-   * Renders the inline tab row and body under the task title. `reading` is the task's reading line (TaskReadingLine)
-   * while an inline view is shown: the tab row is then the head's last row, so the line goes along its bottom edge.
+   * Renders the inline body under the task title, and its tab row into `head`, the end of the reader's head: the row
+   * leaves and comes back with the head. `reading` is the task's reading line (TaskReadingLine) while an inline view is
+   * shown, for the row's bottom edge.
    */
-  render: (task: Task, reading: ReactNode) => ReactNode;
+  render: (task: Task, reading: ReactNode, head: HTMLElement | null) => ReactNode;
 };
 
 type ReaderTaskTab = { owner: string };
@@ -324,12 +325,14 @@ function ReaderSurface({
   const drawable = written || unavailable && !reports && !view.isFetching || !initialPending && (!!reports || view.isError);
   const before = useKeptWhileWaiting(drawable ? column : null, opening, each => each.opening);
   const shownColumn = before.busy && before.kept || column;
-  // An inline view puts the task's reading line under its tab row, which ends the head while that view is shown.
+  const [inlineHead, setInlineHead] = useState<HTMLElement | null>(null);
+  // An inline view puts the task's reading line under its tab row.
   const reading = <TaskReadingLine key={task.id} taskId={task.id} pane="task" />;
 
   return <div ref={readArea} data-reading-header="shown" className="reader-reading relative flex min-h-0 flex-1 flex-col">
     <div ref={headerLayer} data-reader-header="shown" data-input-view={task.id} className="reader-heading relative flex-none bg-surface narrow:absolute narrow:inset-x-0 narrow:top-0 narrow:z-1">
       <StandingGrip />{header}
+      {inline && <div ref={setInlineHead} className="relative" />}
       <ResponsibleSection task={task} /><MoveSection task={task} />
       {historyShown && history.positioned && !historyWindowRefused(history.error) && <div className="flex justify-end px-pane">
         <Button type="button" variant="quiet" onClick={() => useInboxStore.getState().moveHistoryTo(task.id, { kind: 'latest' })}>
@@ -343,10 +346,10 @@ function ReaderSurface({
         onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
         className="min-h-0 flex-1 overflow-auto py-2 text-base scroll-gutter [overflow-wrap:anywhere] narrow:pt-[calc(var(--reader-header-h,0px)+--spacing(2))]">
         {/* The title scrolls with what the reader shows. */}
-        {/* In a desk pane the title has more room under it. The phone's details (`inline`) draw the line under their own tabs. */}
-        <div data-head-title className={`relative -mt-2 mb-2 border-b border-line pb-1 in-data-inbox-center-pane:pb-3 has-data-phone-details:border-b-0 has-data-phone-details:pb-0 has-data-[phone-reading=inline]:mb-0 ${COLUMN.title}`}>
+        {/* In a desk pane the title has more room under it. */}
+        <div data-head-title className={`relative -mt-2 mb-2 narrow:mt-0 border-b border-line pb-1 in-data-inbox-center-pane:pb-3 ${COLUMN.title}`}>
           <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />
-          {inline?.render(task, inlinePlace && reading)}
+          {inline?.render(task, inlinePlace && reading, inlineHead)}
           {!inlinePlace && notes}
           <span data-reader-divider aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full" />{!inlinePlace && reading}
         </div>

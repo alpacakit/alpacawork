@@ -10,6 +10,7 @@ import { costColumn, heading, listCount, listMeasure, listTitle, showsDays, wait
 import { ReadPart, rowName, Square } from "./parts";
 import type { ListRow } from "./contract";
 import type { AnalysisPlace, ListPlace, Span } from "./place";
+import { Swap, WaitFor } from "./swap";
 import { TaskList, useArranged } from "./TaskList";
 
 export { CheckPane } from "./CheckPane";
@@ -20,8 +21,15 @@ export { CardPane } from "./ShareCard";
 const OUTCOME = { passed: "bg-done", reworked: "bg-reworked", stopped: "bg-stopped" } as const;
 const outcomeWord = (row: ListRow, say: (key: string) => string) => say(`outcome.${row.outcome ?? "none"}`);
 
+type ListProps = { place: AnalysisPlace; project: string | null; days: { from: string; to: string } | null };
+
 /** The tasks of one number: how many, for which days, and each task with its own value for it, most first. */
-export function ListPane({ place, project, days }: { place: AnalysisPlace; project: string | null; days: { from: string; to: string } | null }) {
+export function ListPane({ place, project, days }: ListProps) {
+  return <Swap choice={{ project, span: place.span, filters: {}, list: place.list }}>{({ project, span, list }) =>
+    <ListBody place={{ ...place, span, list }} project={project} days={days} />}</Swap>;
+}
+
+function ListBody({ place, project, days }: ListProps) {
   const { t } = useTranslation("analysis");
   const list = place.list!;
   const arranged = useArranged();
@@ -40,7 +48,7 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
   const filter = [list.filter?.model, list.filter?.effort && (list.filter.effort === EFFORT_NONE ? `${t("usage.launchEffort")} ${t("usage.effortNone")}` : `${t("usage.launchEffort")} ${list.filter.effort}`)]
     .filter(Boolean).join(t("sep"));
   // Until its first page has come, the list stands as every part does (ReadPart): its shape, its failure, or offline.
-  if (!first) return <ReadPart set={{ data: null, current: false, reads: [query] }} skeleton={<RegionSkeleton shape="analysisList" />}>{() => null}</ReadPart>;
+  if (!first) return <ReadPart reads={[query]} skeleton={<RegionSkeleton shape="analysisList" />}>{() => null}</ReadPart>;
   // A list of a chart's bin says its days and what it lists on one line; a number's list says its span under it.
   // A waiting list describes its snapshot in the subtitle, whether opened from a number or a bin.
   const waiting = list.set === "waitingForUser";
@@ -64,6 +72,7 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
       cost={list.value === "cost" ? null : costColumn(list.set === "used")}
       amount={{ label: measure?.column ?? t("list.outcome"), sorted: !!measure, cell: row => measure ? row.value === null ? "—" : measure.write(row.value)
         : <span className="inline-flex items-center font-normal text-muted">{row.outcome && <Square className={OUTCOME[row.outcome]} />}{outcomeWord(row, t)}</span> }} />
+    <WaitFor reads={[query]} />
   </div>;
 }
 
