@@ -203,11 +203,11 @@ export function useChangeDates(project: string | null, span: Span, kind: readonl
   useEffect(() => { if (hasNextPage && !isFetching && !isError && !isPlaceholderData) void fetchNextPage(); },
     [hasNextPage, isFetching, isError, isPlaceholderData, fetchNextPage, data]);
   const whole = useMemo(() => data && !hasNextPage
-    ? { head: data.pages[0]!.head, historyFrom: data.pages[0]!.historyFrom, changes: data.pages.flatMap(page => page.changes) } : undefined, [data, hasNextPage]);
+    ? { head: data.pages[0]!.head, changes: data.pages.flatMap(page => page.changes) } : undefined, [data, hasNextPage]);
   return { data: whole, isPlaceholderData, isError: isError || isFetchNextPageError, error,
     refetch: () => isFetchNextPageError ? fetchNextPage() : refetch() };
 }
-type AllChanges = Pick<ChangeDatesView, "head" | "historyFrom" | "changes">;
+type AllChanges = Pick<ChangeDatesView, "head" | "changes">;
 
 /** One change: what it changed, and the work counted before and after it. */
 export function useChangeResult(project: string | null, change: string | null) {

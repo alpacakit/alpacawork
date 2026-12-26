@@ -510,14 +510,14 @@ test("a check's detail keeps what its filters do not count when they leave no ta
   const data = screenData();
   const place = { ...analysisHome(), check: "K42", filters: { size: "small" } };
   useViewStore.setState({ navigationReady: true, project: "P100", analysis: place });
-  cleanups.push(() => useViewStore.setState({ project: null, analysis: null, changes: null }));
+  cleanups.push(() => useViewStore.setState({ project: null, analysis: null, beside: null }));
   const view = render(<Surface client={makeClient()} store={createWorkspaceStore(data)} data={data}><AnalysisLayerPane place={place} project="P100" /></Surface>);
   await waitFor(() => expect(view.getByText(i18n.t("analysis:empty.filtered"))).toBeTruthy());
   expect(view.getByText(i18n.t("analysis:overview.row.checkTurns"))).toBeTruthy();
   expect(view.getByText(i18n.t("analysis:issues.belowWhole"))).toBeTruthy();
   act(() => view.getByRole("button", { name: i18n.t("analysis:issues.pass") }).click());
   act(() => view.getByRole("button", { name: i18n.t("analysis:issues.catalog") }).click());
-  expect(useViewStore.getState().changes).toMatchObject({ target: "K42", view: "check-catalog:P100/K42" });
+  expect(useViewStore.getState()).toMatchObject({ analysis: { check: "K42" }, changes: null, beside: "check-catalog:P100/K42" });
 });
 
 test("a read dropped because the connection was not up yet is made once it is, though nothing has changed since", async () => {
@@ -610,7 +610,7 @@ test("a period with more changes than one page holds has all of them", async () 
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://fixture"), next = url.searchParams.has("cursor");
     return Response.json({ head: { ...headOf("7d"), scope: "subtree", generatedAt: at }, total: 101, cursor: next ? null : "page-2",
-      historyFrom: null, changes: next ? [change(100)] : Array.from({ length: 100 }, (_, at) => change(at)) });
+      changes: next ? [change(100)] : Array.from({ length: 100 }, (_, at) => change(at)) });
   }));
   const data = screenData(), client = makeClient(), store = createWorkspaceStore(data);
   function Count() { return <output>{useChangeDates(null, { period: "7d" }, ["policy"]).data?.changes.length}</output>; }

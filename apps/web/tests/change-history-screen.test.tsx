@@ -14,7 +14,7 @@ import { EntryFiles } from "../src/features/change-history/EntryFiles";
 import { GroupRows } from "../src/features/change-history/GroupRows";
 import { ChangeHistoryRowDetail } from "../src/features/change-history/ChangeHistoryRowDetail";
 import { restoreAttemptKey } from "../src/features/change-history/data";
-import { openItemChangeHistory } from "../src/features/change-history/open";
+import { openChangeHistory } from "../src/features/change-history/open";
 import { deskModel } from "../src/features/inbox/desk-tabs";
 import { usePhoneTabs } from "../src/features/inbox/phone-tabs";
 import { Toaster } from "../src/components/ui/toaster";
@@ -554,7 +554,7 @@ describe("ChangeHistoryFace screen behavior", () => {
 
     // Opening check K18 in a separate tab inside Change History.
     fireEvent.click(document.querySelector('[data-change-open-target="105"]')!);
-    await waitFor(() => expect(document.querySelector('[data-change-detail-tab="check-catalog"]')).toBeTruthy());
+    await waitFor(() => expect(document.querySelector('[data-beside-tab="check-catalog"]')).toBeTruthy());
 
     // The workspace keeps the opened change mounted when a linked tab opens.
     expect(document.querySelector('[data-change-detail="105"]')).toBeTruthy();
@@ -673,7 +673,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(applyCount).toBe(2);
   });
 
-  test("openItemChangeHistory narrows scope and allows returning to all items", async () => {
+  test("the history of one item narrows scope and allows returning to all items", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
       jsonResponse({ entries: sampleEntries.slice(0, 1), nextBefore: null, through: null }),
     );
@@ -685,7 +685,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     );
 
     act(() => {
-      openItemChangeHistory({ kind: "check", target: "K18", project: "P1" });
+      openChangeHistory({ kind: "check", target: "K18" });
     });
 
     await waitFor(() =>

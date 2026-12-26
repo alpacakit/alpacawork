@@ -6,8 +6,7 @@
     "global": "全体"
   },
   "tabs": {
-    "backToTimeline": "変更履歴へ戻る",
-    "label": "変更履歴のタブ"
+    "backToTimeline": "変更履歴へ戻る"
   },
   "kind": {
     "check": "チェック",

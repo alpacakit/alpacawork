@@ -6,8 +6,7 @@
     "global": "全局"
   },
   "tabs": {
-    "backToTimeline": "返回更改记录",
-    "label": "变更历史标签页"
+    "backToTimeline": "返回更改记录"
   },
   "kind": {
     "check": "检查",

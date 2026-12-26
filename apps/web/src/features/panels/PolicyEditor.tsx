@@ -6,7 +6,8 @@ import { FieldError, FieldHint } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { Textarea } from "@/components/ui/textarea";
 import type { PolicyNotSaved } from "@/data/policies";
-import { openItemChangeHistory } from "@/features/change-history/open";
+import { openChangeHistory } from "@/features/change-history/open";
+import { changeHistoryPlace } from "@/features/change-history/place";
 import { SavedElsewhere } from "@/features/forms/SavedElsewhere";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +28,7 @@ export function PolicyEditor({ id, project, length, problem, onTakeSaved, classN
     <Textarea id={id} dir="auto" aria-invalid={!!problem} aria-describedby={problem ? policyProblemId(id) : length === null ? undefined : `${id}-count`} className={cn("whitespace-pre-wrap", className)} {...field} />
     <div className="flex items-center justify-between gap-2">
       {length !== null && <Button type="button" variant="ref" data-policy-change-history={policyKey(project)} className="gap-1.5 text-xs narrow:min-h-11"
-        onClick={() => openItemChangeHistory({ kind: "policy", target: policyKey(project), project })}>
+        onClick={() => openChangeHistory(changeHistoryPlace({ kind: "policy", target: policyKey(project) }))}>
         <Icon name="history" className="size-3.5" />
         <span>{t("changes:openItemHistory")}</span>
       </Button>}
