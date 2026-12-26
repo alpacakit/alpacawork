@@ -2195,6 +2195,16 @@ const disclosureLeader = (root: HTMLElement) => {
     leader = at.getAnimations?.().find(each => (each.id === FOLD_CLIP_ID || flowGlides.has(each)) && each.startTime === null);
   return leader;
 };
+/** The time and curve of the longest disclosure fold in `root` still waiting for its clock. */
+const longestFold = (root: HTMLElement) => {
+  let pace: { duration: number; easing: string | undefined } | undefined;
+  for (const each of root.getAnimations?.({ subtree: true }) ?? []) {
+    if (each.id !== FOLD_CLIP_ID || each.startTime !== null) continue;
+    const { duration, easing } = each.effect!.getTiming();
+    if (!pace || Number(duration) > pace.duration) pace = { duration: Number(duration), easing };
+  }
+  return pace;
+};
 /** Puts what was drawn before its clock was known on its leader's (`disclosureLeader`), once that has one. */
 const followDisclosure = (leader: Animation | undefined, animations: readonly Animation[]) => {
   const followers = animations.filter(each => each.startTime === null);
@@ -3326,7 +3336,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       const arriving: HTMLElement[] = [], glides: [HTMLElement, number, UnderWay | null][] = [], grows: [HTMLElement, number, string][] = [];
       const leaving: [HTMLElement, Spot][] = [];
       // Grown, it shows its new part as the items under it make room; shrunk, its ground (if any) closes up with them.
-      const grow = (item: HTMLElement, by: number) => { if ((by >= 1 || (by <= -1 && groundOf(item))) && Math.abs(by) < window.innerHeight) grows.push([item, by, keysOf(item)[0]!]); };
+      // What grows shows its new part as what is under it moves off it, however tall; a foot drawn on past a shrunk
+      // ground is kept to less than a screen.
+      const grow = (item: HTMLElement, by: number) => { if (by >= 1 || (by <= -1 && -by < window.innerHeight && groundOf(item))) grows.push([item, by, keysOf(item)[0]!]); };
       // How an item that was here before gets from where it was drawn to its place; it glides when it can be seen on the
       // way: within a screen, and not cut away by the disclosure it now stands in (drawn anew in another part of the list).
       // What it stands in takes it along, so its own move is the rest of its way (`by`); `off` is the whole of it.
@@ -3345,7 +3357,13 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         // container itself completely still so neither a glide nor a foot clip disturbs the text being read.
         const moves = !hadDirtyHeight && !(item === still && internalHold) && !to.stuck && !from.stuck && Math.abs(by) >= 1, anew = from.item !== item;
         const cut = moves && anew && cutAway(holderOf(item) ?? root, item, to.top + screen + by, to.height);
-        const glides = moves && !cut && Math.abs(by) < window.innerHeight && (seen(from.top) || seen(to.top));
+        // Further than a screen it fades where it was seen, unless what came in above only pushed it down (no row passes
+        // it): it goes out of view with that, as it would not lie over what came in.
+        const near = Math.abs(by) < window.innerHeight || by < 0 && seen(from.top) && !items.some(other => {
+          const before = was.get(cameFrom(other) ?? "");
+          return before && before.top > from.top + 0.5 && now.get(keysOf(other)[0]!)!.top < to.top - 0.5;
+        });
+        const glides = moves && !cut && near && (seen(from.top) || seen(to.top));
         ways.set(item, { key, from, to, top, by, off: taken + (glides ? by : 0), moves, anew, cut, glides });
       }
       // Where those drawn anew in another part of the list hold or take their place without gliding: a glide from one
@@ -3467,6 +3485,10 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       const ground = groundOf(item);
       return [item, footDrawn(ground ?? item, ground !== null, grown)] as const;
     }));
+    // One change, one clock: with a disclosure folding in it, the list moves over that fold's time and curve too, so an
+    // item both of them move goes one way.
+    const pace = carried ? undefined : longestFold(root);
+    if (pace) Object.assign(timing, pace);
     for (const [item, by, on] of glides) move(moves, item, { by, on }, timing, since, levels.get(item), flows.get(item)?.glides);
     for (const [body, rows] of cut) {
       body.setAttribute(CLOSING_UP, "");

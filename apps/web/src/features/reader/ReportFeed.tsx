@@ -1380,6 +1380,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   // Opening a waiting question folds its foot away with the body, rather than dropping it at once: the answer place
   // stays first on a phone, and the head moves by the same motion as the body. Every other row keeps the foot open.
   const footFolded = open && !!report.question;
+  const takesFoot = report.kind === "report" || report.kind === "review" || report.kind === "question";
   const openCheck = (itemId: string, seq?: number) => openInboxCheck(task.id, itemId, seq);
   const ground = rowGround(row);
   const framed = ground === "turn-past" || ground === "turn-waiting";
@@ -1467,7 +1468,9 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
       {/* The place to answer, open below, says it waits: the words would push the first choice off a phone's screen. How
           it ended comes first and is never cut for the figures: where both do not fit, the figures go to a line of their own.
           Opening a waiting question folds this line with the record (footFolded); elsewhere the foot stays visible. */}
-      {(ended || headFigures) && <DisclosureBody open={!footFolded} swap={opens ? (open ? "open" : "closed") : undefined} className="col-span-4 col-start-1">
+      {/* A report or a question stands ready to take that line while it is shown (a review begins to wait once its Run
+          has ended): the line unfolds, so what stands under it slides down rather than jumping. */}
+      {(ended || headFigures || takesFoot) && <DisclosureBody open={!footFolded && !!(ended || headFigures)} swap={opens ? (open ? "open" : "closed") : undefined} className="col-span-4 col-start-1">
         <span data-row-foot className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs">
           {ended && <RowEnd outcome={ended} />}{headFigures && <TurnFigures span={headFigures} end={report} />}</span></DisclosureBody>}
     </div>
