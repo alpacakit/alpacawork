@@ -562,11 +562,11 @@ test('a link once known stays, one merge has one entry, and a Run keeps a commit
   store.write(db => recordFileChanges(db, batch(second)));
   assert.equal(store.connection.prepare('SELECT remote FROM git_refs WHERE ref=?').get(second)!.remote, 'https://github.com/acme/app.git');
 
-  // Amending one of two commits with the same difference takes that one's place alone; one a rebase renamed is known by its difference.
-  const amended = (sha: string, previous: string, patchId: string) => { const next = batch(sha); Object.assign(next.commits[0]!, { patchId: 'patch of ' + sha[0], replaces: { sha: previous, patchId } }); return next; };
-  const [third, fourth] = ['c', 'd'].map(letter => letter.repeat(40)) as [string, string];
-  store.write(db => recordFileChanges(db, amended(third, second, 'patch')));
+  // Amending a commit takes its place alone, whatever else holds the same difference and whoever tells it first.
+  const [third, fourth, unknown] = ['c', 'd', 'e'].map(letter => letter.repeat(40)) as [string, string, string];
+  const amended = (sha: string, previous: string) => { const next = batch(sha); Object.assign(next.commits[0]!, { patchId: `patch of ${sha[0]}`, replaces: previous }); return next; };
+  store.write(db => recordFileChanges(db, amended(third, second)));
   assert.deepEqual(shown(), [first, pull, third]);
-  store.write(db => recordFileChanges(db, amended(fourth, 'e'.repeat(40), 'patch of c')));
-  assert.deepEqual(shown(), [first, pull, fourth]);
+  store.write(db => recordFileChanges(db, amended(fourth, unknown)));
+  assert.deepEqual(shown(), [first, pull, third, fourth]);
 });

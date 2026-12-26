@@ -147,7 +147,7 @@ const REMOTE = ['remote', 'get-url', 'origin'] as const;
 export const remoteOf = (dir: string): Promise<string | null> => git(dir, REMOTE).then(address => hostedAt(address.toString('utf8')), () => null);
 export const remoteNow = (dir: string): string | null => hostedAt(gitNow(dir, REMOTE) ?? '');
 
-export type PullRequestMerge = { repository: string; number: string; url: string; sha: string; at: number };
+export type PullRequestMerge = { number: string; url: string; sha: string; at: number };
 /** A merge is a commit GitHub itself made on a branch of the remote: anyone may write a pull request's number in a subject. */
 const mergeLog = (since: number) =>
   ['log', '--remotes=origin', '--committer=<noreply@github.com>', `--since=${new Date(since).toISOString()}`, '--format=%H %ct %s'];
@@ -159,24 +159,24 @@ function mergesIn(log: string, remote: string | null): PullRequestMerge[] {
     const number = (/\(#([1-9]\d*)\)$/.exec(subject) ?? /^Merge pull request #([1-9]\d*) /.exec(subject))?.[1];
     if (!number) continue;
     const at = Number(seconds) * 1000, held = merges.get(number);
-    if (!held || at < held.at) merges.set(number, { repository, number, url: `https://github.com/${repository}/pull/${number}`, sha: sha!, at });
+    if (!held || at < held.at) merges.set(number, { number, url: `https://github.com/${repository}/pull/${number}`, sha: sha!, at });
   }
   return [...merges.values()];
 }
-/** Changes whenever a fetch or push moves a remote branch: Git replaces a file in the branch's folder, or the packed ones. */
-export function remoteStamp(common: string): string {
-  const changed = (path: string) => { try { return statSync(path).mtimeMs; } catch { return 0; } }, origin = join(common, 'refs', 'remotes', 'origin');
-  let folders: string[] = [];
-  try { folders = readdirSync(origin, { withFileTypes: true, recursive: true }).filter(entry => entry.isDirectory()).map(entry => join(entry.parentPath, entry.name)); }
-  catch { /* None is loose. */ }
-  return [join(common, 'packed-refs'), join(common, 'reftable'), origin, ...folders].map(changed).join();
+/** When something was last fetched into a repository, by any of its work copies, or one of them was added or removed. */
+export function lastFetch(common: string): number {
+  const changed = (path: string) => { try { return statSync(path).mtimeMs; } catch { return 0; } }, copies = join(common, 'worktrees');
+  let names: string[] = [];
+  try { names = readdirSync(copies); } catch { /* It has no other work copy. */ }
+  return Math.max(changed(copies), ...[common, ...names.map(name => join(copies, name))].map(dir => changed(join(dir, 'FETCH_HEAD'))));
 }
 /** The pull requests merged into the remote's branches, as last fetched. */
 export const pullRequestMerges = (dir: string, since: number): Promise<PullRequestMerge[]> =>
   git(dir, mergeLog(since)).then(async log => log.length ? mergesIn(log.toString('utf8'), await remoteOf(dir)) : [], () => []);
-export function pullRequestMergesNow(dir: string, since: number): PullRequestMerge[] {
-  const log = gitNow(dir, mergeLog(since));
-  return log ? mergesIn(log, remoteNow(dir)) : [];
+/** The same at once; null when Git fails. */
+export function pullRequestMergesNow(dir: string, since: number): PullRequestMerge[] | null {
+  const log = gitNow(dir, mergeLog(since)), remote = log && remoteNow(dir);
+  return log === '' ? [] : log && remote ? mergesIn(log, remote) : null;
 }
 
 /** The bytes each `<commit>:<path>` holds; null where it holds no file, and undefined where it is too large to show. */

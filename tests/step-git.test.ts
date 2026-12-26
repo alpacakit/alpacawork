@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { mergesAsked } from '@alpacawork/backend/test-dist/runs/merge-commands.js';
 import { StepGitReader } from '@alpacawork/backend/test-dist/runs/step-git.js';
 
 // The reader asks Git as the server does: this computer's own settings may rewrite an address.
@@ -34,6 +33,7 @@ function scene(t: TestContext) {
     const sha = gitAs(by)(seconds, '-C', repo, 'commit-tree', '-m', subject, 'HEAD^{tree}', '-p',
       git(seconds, '-C', repo, 'for-each-ref', '--format=%(objectname)', 'refs/remotes/origin/main') || 'HEAD');
     git(seconds, '-C', repo, 'update-ref', 'refs/remotes/origin/main', sha);
+    writeFileSync(join(repo, '.git', 'FETCH_HEAD'), sha);
     return sha;
   };
   const reader = new StepGitReader(base, []);
@@ -61,6 +61,7 @@ test('a commit is found however the command is written and wherever it goes, by 
     [`out=$(cd '${side}' && git commit -m five)`, side, 'side'],
     ['git -C app status; git -C side commit -q -m six', side, 'side'],
     ['git -C app -C ../side commit -q -m seven', side, 'side'],
+    ['git -C app  -c user.name=Synthetic \\\n -C ../side commit -q -m eight', side, 'side'],
   ] as const) {
     seconds += 100;
     const found = step(seconds, seconds + 2, script, () => { sha = commit(dir, seconds + 1, `Subject ${seconds}`); });
@@ -88,28 +89,43 @@ test('a commit another made, or made at another time, is not the step\'s', t => 
   assert.equal(step(300, 302, `cd ${repo} && git status`, () => commit(repo, 301, 'By another')), undefined);
 });
 
-test('each merge is read from its own command, whatever else the script names', () => {
-  const PR = '"$PR"';
-  for (const [script, ...asked] of [
-    ['gh api repos/cli/cli/releases/latest; gh pr merge 15 --squash', [undefined, '15']],
-    ['gh pr merge --squash --body "see https://github.com/acme/other/pull/3; gh" 15 && gh run list -R acme/tools', [undefined, '15']],
-    ['gh pr merge 15 -R Acme/Other; gh pr merge 16', ['acme/other', '15'], [undefined, '16']],
-    ['gh pr merge -Racme/other 15 | cat', ['acme/other', '15']],
-    ['gh pr merge "15" --repo=github.com/acme/other', ['acme/other', '15']],
-    ['GH_REPO=acme/other timeout 60 gh pr merge 15; gh pr merge 16', ['acme/other', '15'], [undefined, '16']],
-    ['export GH_REPO="acme/other"\ngh pr merge 15', ['acme/other', '15']],
-    ['gh pr merge \\\n  --subject \'Fix 9 rows\' \\\n  15', [undefined, '15']],
-    ['gh pr merge https://github.com/acme/other/pull/15 --squash', ['acme/other', '15']],
-    ['out=$(gh pr merge 15 --squash 2>&1)', [undefined, '15']],
-    ["bash -c 'cd app && gh pr merge 15'", [undefined, '15']],
-    [`for PR in 15 16; do gh pr merge ${PR} -R "$REPO"; done`, [null, null]],
-    ['gh pr merge --squash --delete-branch', [undefined, undefined]],
-    ['gh api -X PUT repos/acme/other/pulls/15/merge -f merge_method=squash', ['acme/other', '15']],
-    ['gh api --method PUT "repos/$REPO/pulls/$PR/merge"', [null, null]],
-    ['gh api "repos/{owner}/{repo}/pulls/15/merge" -XPUT', [undefined, '15']],
-    ['gh api repos/acme/app/pulls/15/merge; gh pr view 15; gh pr checks 15 --watch'],
-  ] as [string, ...[string | null | undefined, string | null | undefined][]][])
-    assert.deepEqual(mergesAsked(script).map(({ repository, number }) => [repository, number]), asked, script);
+test('a merge is found however its command is written, and its number told from the other numbers there', t => {
+  const { base, repo, mergedThere } = scene(t);
+  let seconds = 0;
+  for (const [script, ...mine] of [
+    ['gh api repos/cli/cli/releases/latest; gh pr merge 21 --squash && gh run list -R acme/tools', 21],
+    ['gh pr merge --squash --body "see https://github.com/acme/other/pull/3; done" 21', 21],
+    ['gh -R acme/app pr merge 21', 21], ['gh \\\n  pr merge \\\n  21', 21], ['gh pr merge -dR acme/app 21', 21],
+    ['GH_REPO=acme/app timeout 60 gh pr merge "21" # not 220', 21],
+    ['out=$(gh pr merge 21 --squash 2>&1)', 21], ["bash -c 'gh pr merge 21'", 21],
+    ['gh api --method PUT "repos/{owner}/{repo}/pulls/21/merge"', 21],
+    ['for PR in 21 22; do gh pr merge "$PR" -R "$REPO"; done', 21, 22],
+    // A number of an option, a redirection or a name is none; of two merges then, nothing says which.
+    ['gh pr merge --squash 2>&1 | head -21'], ['gh pr merge fix-21'], ['gh pr merge v1.21'],
+  ] as [string, ...number[]][]) {
+    seconds += 1000;
+    const reader = new StepGitReader(base, []);
+    reader.started('a', { script: `cd ${repo}; ${script}; git fetch`, cwd: null }, at(seconds));
+    for (const number of [21, 22]) mergedThere(seconds + 5, `Change (#${number})`);
+    assert.deepEqual(reader.ended('a', at(seconds + 10), false)?.merged.map(item => item.url).sort() ?? [], mine.map(pull), script);
+  }
+});
+
+test('a repository is read for merges only after a fetch, and again when Git failed', t => {
+  const { repo, mergedThere, step } = scene(t), fetched = join(repo, '.git', 'FETCH_HEAD'), config = join(repo, '.git', 'config');
+  const look = (seconds: number) => step(seconds, seconds + 1, 'git status')?.merged.map(item => item.url);
+  writeFileSync(fetched, '');
+  utimesSync(fetched, 1, 1);
+  step(100, 105, `cd ${repo} && gh pr merge 7`);
+  mergedThere(102, 'Add a page (#7)');
+  utimesSync(fetched, 1, 1);
+  assert.equal(look(200), undefined, 'nothing was fetched since');
+  utimesSync(fetched, new Date(), new Date());
+  const kept = readFileSync(config);
+  writeFileSync(config, 'broken');
+  assert.equal(look(300), undefined);
+  writeFileSync(config, kept);
+  assert.deepEqual(look(400), [pull(7)]);
 });
 
 test('a merge that prints nothing is found once the main branch is fetched, in the same step or a later one', t => {
@@ -141,9 +157,7 @@ test('a pull request another merged is not the step\'s', t => {
     'of two, nothing says which');
   assert.equal(step(7000, 7010, `cd ${repo} && gh pr merge 14 --auto && git fetch`, () => mergedThere(7005, 'Written on a branch (#14)', 'fixture@example.invalid')), undefined,
     'a commit GitHub did not make merges nothing');
-  assert.equal(step(8000, 8010, `cd ${repo} && gh pr merge 15 -R acme/other; git fetch`, () => mergedThere(8005, 'The same number here (#15)')), undefined);
-  assert.deepEqual(step(9000, 9010, `cd ${repo} && gh pr merge 16 -R acme/other; gh pr merge 17; git fetch`, () => { mergedThere(9004, 'By another (#16)'); mergedThere(9005, 'Mine (#17)'); })
-    ?.merged.map(item => item.url), [pull(17)]);
+  assert.equal(step(8000, 8010, `cd ${repo} && gh pr merge feature -R acme/other; git fetch`, () => mergedThere(8005, 'By another (#15)')), undefined);
 });
 
 test('a restarted manager does not tell again what the journal holds, and a folder outside Git is passed over', t => {

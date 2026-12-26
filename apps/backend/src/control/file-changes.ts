@@ -14,7 +14,7 @@ export type FoundFiles = { kind: 'skill' | 'file'; path: string; title: string; 
   files: { path: string; before: string | null; after: string | null }[] };
 export type FoundCommit = { copy: string; repository: string; remote: string | null; sha: string; subject: string; at: number; files: string[]; patchId: string | null; writer: Writer | null;
   /** Whether it changed a watched place; one that does not is only told so that the commit it replaces goes. */
-  touched: boolean; project: string | null; replaces: { sha: string; patchId: string | null } | null };
+  touched: boolean; project: string | null; replaces: string | null };
 export type FoundState = { copy: string; place: string; target: string; title: string; project: string | null;
   /** Each uncommitted file, by its path in the copy, with the stamp it had. */ state: Record<string, string>;
   /** The files the row shows. */ files: string[];

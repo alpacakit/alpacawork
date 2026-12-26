@@ -8,9 +8,8 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { RUN_STEP_TEXT_LIMIT, clipRunText, type StepGit, type StepJournalEntry } from '@alpacawork/contract/run';
 import { platform } from '@alpacawork/core';
-import { loggedCommits, pullRequestMergesNow, remoteNow, remoteStamp, type PullRequestMerge } from '../changes/git.js';
+import { lastFetch, loggedCommits, pullRequestMergesNow, remoteNow, type PullRequestMerge } from '../changes/git.js';
 import { realPath, workCopyOf, type WorkCopy } from '../changes/places.js';
-import { mergesAsked, type MergeAsked } from './merge-commands.js';
 
 export type Shell = { script: string | null; cwd: string | null };
 
@@ -20,6 +19,8 @@ const EARLY = 2_000, LATE = 1_000;
 const REMOTE_CLOCK = 10_000;
 /** How long a merge is looked for after its step: the Run fetches when it next needs the main branch. */
 const MERGE_WAIT = 30 * 60_000;
+/** Git marks a fetch before it has moved every branch. */
+const FETCH_SETTLES = 2_000;
 const PLACES = 100;
 
 /** Whether a script can make a commit; one that was cut may. */
@@ -28,11 +29,11 @@ export const mayCommit = (script: string | null) => script === null || /\bgit\b/
 const unquoted = (word: string) => word.replace(/^(["'])(.*)\1$/, '$2');
 /** Where a script goes with `cd`, and what it names for one command alone with `-C`, where each goes on from the one before. */
 function moves(script: string): { how: 'cd' | '-C' | 'then -C'; path: string }[] {
-  let end = -1;
+  let end = 0, last = '';
   return [...script.matchAll(/(\bcd|\s-C)\s+(?:--\s+)?("[^"\n]+"|'[^'\n]+'|[^\s;|&)]+)/g)].map(({ 0: all, 1: how, 2: word, index }) => {
-    const follows = index === end;
-    end = how === 'cd' ? -1 : index + all.length;
-    return { how: how === 'cd' ? 'cd' : follows ? 'then -C' : '-C', path: unquoted(word!) };
+    const sameCommand = last === '-C' && !/[;|&\n]/.test(script.slice(end, index).replace(/\\\n/g, ' '));
+    last = how === 'cd' ? 'cd' : '-C'; end = index + all.length;
+    return { how: last === 'cd' ? 'cd' : sameCommand ? 'then -C' : '-C', path: unquoted(word!) };
   });
 }
 /** A path only the shell can work out. */
@@ -75,20 +76,22 @@ function branchOf(copy: WorkCopy): string | null {
   try { return /^ref: refs\/heads\/(.+)$/m.exec(readFileSync(join(copy.gitDir, 'HEAD'), 'utf8'))?.[1] ?? null; } catch { return null; }
 }
 
-type Merge = MergeAsked & {
-  from: number; until: number; expires: number; copies: WorkCopy[]; failed: boolean;
-  /** What the command leaves to the shell is looked for among what its script holds. */
-  script: string;
-};
-const oneOnly = (merges: PullRequestMerge[]) => new Set(merges.map(({ url }) => url)).size === 1 ? merges : [];
-/** Which of the merges seen the command asked for. */
-function askedFor({ repository, number, from, until, failed, script }: Merge, seen: PullRequestMerge[]): PullRequestMerge[] {
-  const here = seen.filter(merge => merge.at >= from && merge.at <= until
-    && (repository === undefined || (repository === null ? script.toLowerCase().includes(merge.repository) : merge.repository === repository)));
-  if (number) return here.filter(merge => merge.number === number);
-  const held = number === null ? here.filter(merge => new RegExp(`(?<![\\w.])${merge.number}(?![\\w.])`).test(script)) : [];
-  // Where nothing says which, it is the only one there is to see.
-  return held.length || failed ? held : oneOnly(here);
+/** A step that asked GitHub to merge, and the repositories it worked in. */
+type Merge = { script: string; from: number; to: number; until: number; expires: number; repositories: string[]; unnamed: boolean };
+const command = (script: string) => script.replace(/\\\r?\n/g, ' ');
+/** Its commands that ask GitHub for a merge, by `gh pr merge` or the API. */
+const mergeCommands = (script: string) => command(script).match(/\bgh\b[^\n;|&]*\bmerge\b[^\n;|&]*/g) ?? [];
+/** Whether a text holds a number by itself: not an option's, a redirection's, or a part of a version or a name. */
+const holds = (text: string, number: string) => new RegExp(`(?<![\\w&<>-]|\\d\\.)${number}(?!\\.?\\w|[<>-])`).test(text);
+/**
+ * Which of the merges seen the step made. A pull request is merged once, so one merged in those seconds whose number the
+ * script holds is the one it asked for, however the command is written. Where the command names none, it is the only one.
+ */
+function madeBy({ script, from, to, until, unnamed }: Merge, seen: PullRequestMerge[]): PullRequestMerge[] {
+  const then = seen.filter(({ at }) => at >= from && at <= until), held = then.filter(({ number }) => holds(script, number));
+  if (held.length || !unnamed) return held;
+  const only = then.filter(({ at }) => at <= to);
+  return only.length === 1 ? only : [];
 }
 
 export class StepGitReader {
@@ -98,8 +101,8 @@ export class StepGitReader {
   private last: string | undefined;
   private readonly known = new Set<string>();
   private merges: Merge[] = [];
-  /** How each repository's remote branches stood when they were last read for the merges waited for. */
-  private readonly read = new Map<string, string>();
+  /** When each repository was last read for the merges waited for. */
+  private readonly read = new Map<string, number>();
 
   /** `kept`: what the journal holds already, from a manager before this one. */
   constructor(private readonly cwd: string, kept: Iterable<StepJournalEntry>) {
@@ -121,11 +124,12 @@ export class StepGitReader {
   private take(step: string, to: number, failed: boolean) {
     const ran = this.running.get(step);
     this.running.delete(step);
-    if (ran?.shell.script) {
-      const { shell: { script }, places, from } = ran, asked = mergesAsked(script), copies = asked.length ? copiesAt(places) : [];
-      const until = /--auto\b/.test(script) && !failed ? Infinity : to + REMOTE_CLOCK;
-      for (const merge of asked) this.merges.push({ ...merge, from: from - REMOTE_CLOCK, until, expires: to + MERGE_WAIT, copies, failed, script });
-      if (asked.length) this.read.clear();
+    const script = ran?.shell.script ?? '', asked = mergeCommands(script);
+    if (ran && asked.length) {
+      const end = to + REMOTE_CLOCK, unnamed = !failed && !/\bGH_REPO=/.test(script) && asked.some(text => !holds(text, '\\d+') && !/\s(?:-R|--repo)/.test(text));
+      this.merges.push({ script: command(script), from: ran.from - REMOTE_CLOCK, to: end, until: !failed && asked.some(text => /\s--auto\b/.test(text)) ? Infinity : end,
+        expires: to + MERGE_WAIT, repositories: [...new Set(copiesAt(ran.places).map(({ common }) => common))], unnamed });
+      this.read.clear();
     }
     return ran;
   }
@@ -156,21 +160,19 @@ export class StepGitReader {
   private merged(now: number): StepGit['merged'] {
     this.merges = this.merges.filter(({ expires }) => expires >= now);
     if (!this.merges.length) return [];
-    // The oldest merge waited for sets how far back a repository is read, once, and only after something was fetched.
-    const since = Math.min(...this.merges.map(({ from }) => from)), seen = new Map<string, PullRequestMerge[]>();
-    for (const common of new Set(this.merges.flatMap(({ copies }) => copies.map(copy => copy.common)))) {
-      const stamp = remoteStamp(common);
-      if (this.read.get(common) === stamp) continue;
-      this.read.set(common, stamp);
-      seen.set(common, pullRequestMergesNow(common, since));
-    }
-    const fresh = new Map<string, StepGit['merged'][number]>();
-    this.merges = this.merges.filter(merge => {
-      const mine = askedFor(merge, [...new Set(merge.copies.map(({ common }) => common))].flatMap(common => seen.get(common) ?? []));
-      for (const { url, sha, at } of mine) if (!this.known.has(url)) fresh.set(url, { url, sha, at: new Date(at).toISOString() });
-      // A variable may name several in turn.
-      return merge.number === null || !mine.length;
-    });
+    const since = Math.min(...this.merges.map(({ from }) => from)), fresh = new Map<string, StepGit['merged'][number]>();
+    const seen = new Map([...new Set(this.merges.flatMap(({ repositories }) => repositories))].map(common => [common, this.fetchedMerges(common, since)]));
+    for (const merge of this.merges)
+      for (const { url, sha, at } of madeBy(merge, merge.repositories.flatMap(common => seen.get(common)!)))
+        if (!this.known.has(url)) fresh.set(url, { url, sha, at: new Date(at).toISOString() });
     return [...fresh.values()];
+  }
+  /** A repository's merges, where a fetch may have brought some since it was last read. One Git fails to read is read again. */
+  private fetchedMerges(common: string, since: number): PullRequestMerge[] {
+    const now = Date.now();
+    if (lastFetch(common) + FETCH_SETTLES < (this.read.get(common) ?? 0)) return [];
+    const merges = pullRequestMergesNow(common, since);
+    if (merges) this.read.set(common, now);
+    return merges ?? [];
   }
 }

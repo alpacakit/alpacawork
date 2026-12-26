@@ -32,20 +32,11 @@ export function saveGitRef(db: DatabaseSync, { ref, remote, mergeSha, repo, patc
 export const isReplaced = (db: DatabaseSync, ref: string): boolean =>
   db.prepare('SELECT 1 FROM git_refs WHERE ref=? AND replaced_by IS NOT NULL').get(ref) !== undefined;
 
-function markReplaced(db: DatabaseSync, ref: string, by: string): void {
-  db.prepare('INSERT INTO git_refs(ref,replaced_by) VALUES (?,?) ON CONFLICT(ref) DO UPDATE SET replaced_by=excluded.replaced_by').run(ref, by);
-}
-
 /**
- * `ref` took the place of an amended commit, whose entry goes. A rebase before that gave the commit a SHA nothing is known
- * of; its entry is then the one that holds the same difference, where there is one alone. `keepRuns`: an agent's own record
- * of it stays, when nothing will record the new one.
+ * `ref` took the place of an amended commit, whose entry goes. `keepRuns`: an agent's own record of it stays, when nothing
+ * will record the new one.
  */
-export function replaceCommit(db: DatabaseSync, previous: { sha: string; patchId?: string | null }, ref: string, keepRuns = false): void {
-  const known = db.prepare('SELECT 1 FROM git_refs WHERE ref=?').get(previous.sha);
-  const same = known ? [] : db.prepare('SELECT ref FROM git_refs WHERE replaced_by IS NULL AND ref<>? AND patch_id=? LIMIT 2').all(ref, previous.patchId ?? null);
-  for (const sha of [previous.sha, ...same.length === 1 ? [String(same[0]!.ref)] : []]) {
-    db.prepare(`DELETE FROM change_history WHERE action='committed' AND target_id=?${keepRuns ? ' AND run_id IS NULL' : ''}`).run(sha);
-    markReplaced(db, sha, ref);
-  }
+export function replaceCommit(db: DatabaseSync, previous: string, ref: string, keepRuns = false): void {
+  db.prepare(`DELETE FROM change_history WHERE action='committed' AND target_id=?${keepRuns ? ' AND run_id IS NULL' : ''}`).run(previous);
+  db.prepare('INSERT INTO git_refs(ref,replaced_by) VALUES (?,?) ON CONFLICT(ref) DO UPDATE SET replaced_by=excluded.replaced_by').run(previous, ref);
 }
