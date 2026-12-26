@@ -511,14 +511,14 @@ test("a check's detail keeps what its filters do not count when they leave no ta
   const data = screenData();
   const place = { ...analysisHome(), check: "K42", filters: { size: "small" } };
   useViewStore.setState({ navigationReady: true, project: "P100", analysis: place });
-  cleanups.push(() => useViewStore.setState({ project: null, analysis: null, changes: null }));
+  cleanups.push(() => useViewStore.setState({ project: null, analysis: null, beside: null }));
   const view = render(<Surface client={makeClient()} store={createWorkspaceStore(data)} data={data}><AnalysisLayerPane place={place} project="P100" /></Surface>);
   await waitFor(() => expect(view.getByText(i18n.t("analysis:empty.filtered"))).toBeTruthy());
   expect(view.getByText(i18n.t("analysis:overview.row.checkTurns"))).toBeTruthy();
   expect(view.getByText(i18n.t("analysis:issues.belowWhole"))).toBeTruthy();
   act(() => view.getByRole("button", { name: i18n.t("analysis:issues.pass") }).click());
   act(() => view.getByRole("button", { name: i18n.t("analysis:issues.catalog") }).click());
-  expect(useViewStore.getState().changes).toMatchObject({ target: "K42", view: "check-catalog:P100/K42" });
+  expect(useViewStore.getState()).toMatchObject({ analysis: { check: "K42" }, changes: null, beside: "check-catalog:P100/K42" });
 });
 
 test("a read dropped because the connection was not up yet is made once it is, though nothing has changed since", async () => {

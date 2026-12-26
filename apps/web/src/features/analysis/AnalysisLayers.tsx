@@ -81,7 +81,7 @@ export function AnalysisLayers({ place, project, days }: {
   const closeAt = depth - 1;
   const closeTopLayer = useCallback(() => closeAnalysisLayer(closeAt), [closeAt]);
   const content = useLazyModule(layersModule);
-  const reading = useViewStore(state => storedReaderAddress(state) !== null);
+  const reading = useViewStore(state => storedReaderAddress(state) !== null || state.beside !== null);
   useEffect(() => {
     if (!open || reading) return;
     const key = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); closeTopLayer(); } };
