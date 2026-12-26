@@ -182,6 +182,8 @@
     "task": "Tarefa",
     "usedTitle": "{{name}}",
     "usedNote": "Tarefas em que uma IA trabalhou neste período, inclusive as em andamento ou concluídas depois, e o trabalho posterior à aceitação.",
+    "acceptedCostNote": "O custo de cada tarefa do pedido até a primeira aceitação. Não inclui o trabalho posterior.",
+    "openPeriodCost": "Ver o custo no período",
     "search": "Buscar por ID ou título",
     "versions_one": "{{count}} versão",
     "versions_other": "{{count}} versões",

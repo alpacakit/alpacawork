@@ -24,9 +24,9 @@ import { useCore, useRework, useTasksCost } from "./data";
 import { daysBetween, shortSpan, spanLabel } from "./format";
 import { KeptIn, useKeptScroll } from "./kept";
 import { AnalysisLiveProvider } from "./live";
-import { showFace } from "./open";
+import { openLayer, showFace } from "./open";
 import { PointerTip, ReadPart, useReadSet } from "./parts";
-import { ANALYSIS_TABS, analysisFace, cardSpanOf, normalizeDrill, PERIODS, spanNow, stepChosen, type AnalysisPlace, type CompareFilters, type Period, type Span } from "./place";
+import { ANALYSIS_TABS, cardSpanOf, normalizeDrill, PERIODS, spanNow, stepChosen, type AnalysisPlace, type CompareFilters, type Period, type Span } from "./place";
 import { SectionSkeleton } from "./OverviewParts";
 
 type Props = { place: AnalysisPlace; mode: ReaderMode };
@@ -36,11 +36,6 @@ export function AnalysisView(props: Props) {
 }
 
 const NO_FILTERS: CompareFilters = {};
-/** Opens one layer over the face now shown, whatever was open over it. */
-function openLayer(layer: Partial<Pick<AnalysisPlace, "list" | "check" | "drill">>) {
-  const { analysis, showAnalysis } = useViewStore.getState();
-  if (analysis) showAnalysis({ ...analysisFace(analysis), ...layer });
-}
 const OPEN: Pick<AnalysisDetailProps, "open" | "openList"> = { open: selection => openLayer({ drill: normalizeDrill(selection) }), openList: list => openLayer({ list }) };
 const openCheck = (check: string) => openLayer({ check });
 

@@ -162,6 +162,8 @@
     "task": "タスク",
     "usedTitle": "{{name}}のタスク",
     "usedNote": "この期間に AI が動いたタスクです。作業中のタスク、期間の後に終わったタスク、受け入れた後の作業も含みます。",
+    "acceptedCostNote": "依頼から最初の受け入れまでの金額です。受け入れた後の作業は含みません。",
+    "openPeriodCost": "期間内の金額で見る",
     "search": "ID か題で検索",
     "versions_other": "{{count}}版"
   },

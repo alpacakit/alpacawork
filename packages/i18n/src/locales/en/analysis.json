@@ -172,6 +172,8 @@
     "task": "Task",
     "usedTitle": "{{name}}",
     "usedNote": "Tasks an AI worked on in this period, including those still in progress or finished later, and work after acceptance.",
+    "acceptedCostNote": "What each task cost from its request to its first acceptance. Work after acceptance is not included.",
+    "openPeriodCost": "See cost in the period",
     "search": "Search by ID or title",
     "versions_one": "{{count}} version",
     "versions_other": "{{count}} versions"

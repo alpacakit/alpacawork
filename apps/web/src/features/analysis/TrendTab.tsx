@@ -87,7 +87,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
       })}
     </MetricTrend>
     <LayerTitle name="cost">{t("trend.costNote")}</LayerTitle>
-    <MetricTrend name="cost" head={head} daily={cost.daily} open={open} selection={accepted()} kind="money" marks={marks} series={roles}
+    <MetricTrend name="cost" head={head} daily={cost.daily} open={open} selection={accepted("cost")} kind="money" marks={marks} series={roles}
       lines={[{ scale: "money", lines: [{ name: metric("rollingMedian"), told: true, values: cost.daily.map(point => point.rolling7), format: usd }] }]}
       info={<><Meanings of={[...roleNames.map((role, at) => ({ key: role, color: roleColors[at]!, name: t(`compare.role.${role}`) })), { key: "costMedian", name: metric("rollingMedian") }]} />
         <CostGaps unpriced={spent.unpriced} unrecorded={spent.unrecorded} />
@@ -189,7 +189,7 @@ function LeadFigures({ core, cost, open }: Pick<Props, "core" | "cost" | "open">
       value={<Value kind="percent" value={value.withoutChoiceOrCorrectionRate.value} big onOpen={value.withoutChoiceOrCorrectionRate.numerator ? choose("withoutChoiceOrCorrection") : undefined} />}
       note={partOf(value.withoutChoiceOrCorrectionRate.numerator, value.accepted)} />
     <Lead name={named("costMedian", t("trend.costMedian"))} compare={compared("money", cost.daily.at(-1)?.rolling7, cost.weekBefore)}
-      value={<Value kind="money" value={spent.median} big onOpen={choose()} />} note={format("tasks", spent.accepted - spent.unpriced)} />
+      value={<Value kind="money" value={spent.median} big onOpen={choose("cost")} />} note={format("tasks", spent.accepted - spent.unpriced)} />
     <Lead name={named("aiMsAverage")} compare={compared("hours", week?.aiMsPerTask.value, core.weekBefore.aiMsPerTask.value)}
       value={<Value kind="hours" value={value.time.aiMs.perTask} big onOpen={choose("aiMs")} />} note={format("tasks", value.accepted)} />
   </Leads>;
@@ -218,8 +218,8 @@ function ModelCostRow({ view, openList }: { view: CostUsageView; openList: Analy
     {/* One week's shares are read as lengths from one line; weeks side by side as stacks. */}
     {view.weeks.length === 1 && <BarList items={items.map(item => ({ key: item.name, label: item.name, value: item.total, color: item.color,
       text: <>{usd(item.total)}<small className="ms-1.5 min-w-[4ch] text-xs font-normal text-soft">{shareOf(item.total, view.total)}</small></> }))} />}
-    {/* A long period is answered with its last weeks only, while the total beside them is the whole period's. */}
-    {view.weeks.length > 1 && view.weeks[0]!.from > view.head.period.from && <p className="mb-1 text-xs text-soft">{t("trend.shownWeeks", { count: view.weeks.length })}</p>}
+    {/* A long period is answered with its last weeks only, while the total beside them is the whole period's: half a cent apart is rounding. */}
+    {view.weeks.length > 1 && view.total - view.models.reduce((sum, { weeks }) => sum + weeks.reduce((all, cost) => all + cost, 0), 0) > 0.005 && <p className="mb-1 text-xs text-soft">{t("trend.shownWeeks", { count: view.weeks.length })}</p>}
     {view.weeks.length > 1 && <div className="grid auto-cols-[minmax(0,1fr)] grid-flow-col gap-x-2 narrow:gap-x-1">
       {view.weeks.map((week, at) => {
         const total = items.reduce((sum, item) => sum + item.weeks[at]!, 0);

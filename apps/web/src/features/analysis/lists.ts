@@ -58,7 +58,9 @@ export function listTitle(list: ListPlace): string {
   return word({ passed: "tasks.passed", reworked: "tasks.reworked", stopped: "tasks.stopped", accepted: "tasks.accepted", finished: "tasks.finished", used: "usage.tasks" }[list.set]);
 }
 /** The amounts a drill-down's tasks are told by, where its number is one: what of a row, and how it is written. */
-const DRILL_AMOUNTS: Record<string, { of: "tokens" | "runMs"; format: Kind | ((amount: number) => string) }> = {
+type DrillAmount = { of: "tokens" | "runMs" | "cost"; format: Kind | ((amount: number) => string); name?: string; column?: string };
+const DRILL_AMOUNTS: Record<string, DrillAmount> = {
+  cost: { of: "cost", format: "money", name: "compare.cost", column: "compare.costOne" },
   tokens: { of: "tokens", format: "tokens" }, firstTokens: { of: "tokens", format: "tokens" }, laterTokens: { of: "tokens", format: "tokens" },
   aiMs: { of: "runMs", format: duration }, thisTaskWaitMs: { of: "runMs", format: duration },
 };
@@ -69,7 +71,7 @@ export function drillWords({ source, check, metric, facet, cause, decisionBy, de
   const whole = word(`overview.source.${source}`);
   const named = facet && facetWord(source, facet);
   // "Once" says nothing of what it counts by itself.
-  const own = named && (source === "multipleSendBacks" ? `${whole} ${named}` : DRILL_AMOUNTS[facet] ? word("list.usedTitle", { name: named }) : named);
+  const own = named && (source === "multipleSendBacks" ? `${whole} ${named}` : DRILL_AMOUNTS[facet] ? word("list.usedTitle", { name: DRILL_AMOUNTS[facet].name ? word(DRILL_AMOUNTS[facet].name) : named }) : named);
   const [title, ...rest] = [decisionAspect && word(`aspect.${decisionAspect}`), decisionCause && word(`cause.${decisionCause}`), decisionCode && word(`overview.decision.${decisionCode}`),
     cause && word(`overview.failure.${cause}`), own, metric && word(`overview.metric.${metric}`)].filter(each => !!each) as string[];
   return title === undefined ? { title: whole, about: check ? [check] : [] }
@@ -79,9 +81,9 @@ export function drillWords({ source, check, metric, facet, cause, decisionBy, de
 /** The sources whose records are times something happened; the others count things. */
 const TIMES: ReadonlySet<DrillSource> = new Set(["decisions", "multipleSendBacks", "runFailures", "launches", "turnActivity"]);
 /** The column of a drill-down's tasks: the amount pressed, else how many records of each task it counts; none where each task counts once. */
-export function drillMeasure({ source, facet }: DrillPlace): { column: string; write: (row: { count: number; tokens: number | null; runMs: number | null }) => string; amount: boolean } | null {
+export function drillMeasure({ source, facet }: DrillPlace): { column: string; write: (row: { count: number; tokens: number | null; runMs: number | null; cost: number | null }) => string; amount: boolean } | null {
   const amount = facet && DRILL_AMOUNTS[facet];
-  if (amount) return { column: facetWord(source, facet), amount: true, write: row => {
+  if (amount) return { column: amount.column ? word(amount.column) : facetWord(source, facet), amount: true, write: row => {
     const value = row[amount.of];
     return value === null ? "—" : typeof amount.format === "function" ? amount.format(value) : format(amount.format, value);
   } };

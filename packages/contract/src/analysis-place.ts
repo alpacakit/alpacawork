@@ -86,7 +86,7 @@ export const analysisDrillSources: Record<DrillSource, {
   multipleRevisions: { set: 'accepted', tabs: ['tasks', 'deliverables'], facets: ANALYSIS_REVISION_CATEGORIES },
   runFailures: { set: 'used', tabs: ['tasks', 'runs'], runFilters: true, axis: true, facets: ANALYSIS_LAUNCH_STATES },
   acceptance: { set: 'accepted', tabs: ['tasks'], facets: [
-    ...ANALYSIS_ACCEPTANCE_CATEGORIES, 'withoutCorrection', 'withoutQuestionsOneSubmission', 'tokens', 'firstTokens', 'laterTokens', 'aiMs', 'thisTaskWaitMs',
+    ...ANALYSIS_ACCEPTANCE_CATEGORIES, 'withoutCorrection', 'withoutQuestionsOneSubmission', 'cost', 'tokens', 'firstTokens', 'laterTokens', 'aiMs', 'thisTaskWaitMs',
   ] },
   questions: { set: 'accepted', tabs: ['tasks'], facets: ['answered', 'normal', 'corrected', 'replaced', 'withdrawn', 'open'] },
   recommendations: { set: 'accepted', tabs: ['tasks'], facets: ['matched', 'identified', 'all', 'unidentified'] },

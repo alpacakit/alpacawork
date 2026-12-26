@@ -162,6 +162,8 @@
     "task": "任务",
     "usedTitle": "{{name}} 的任务",
     "usedNote": "此期间 AI 处理过的任务，也包含进行中或在期间之后完成的任务，以及验收后的工作。",
+    "acceptedCostNote": "从提出请求到首次验收的金额，不包含验收后的工作。",
+    "openPeriodCost": "按期间内金额查看",
     "search": "按 ID 或标题搜索",
     "versions_other": "{{count}} 个版本"
   },

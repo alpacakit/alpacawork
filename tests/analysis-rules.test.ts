@@ -735,6 +735,12 @@ test('first acceptance separates merge follow-ups, explicit send-backs and quest
     assert.deepEqual(tokenList.rows.map(row => row.tokens), [90, 20]);
     assert.equal(tokenList.matches, 2);
   }
+  const costs = new Map([[once, 3], [twice, 7]]);
+  const costList = await acceptedTaskDrilldown(head, analysisListInput.parse({
+    from: day, to: day, view: 'drilldown', set: 'accepted', source: 'acceptance', facet: 'cost',
+  }), [once, twice], () => { throw new Error('Cost lists must not compute waits'); },
+  { unitOf: id => [once, twice].find(({ node }) => node.id === id), costOf: ({ unit }) => costs.get(unit!) ?? null }, new Slices());
+  assert.deepEqual(costList.tab === 'tasks' && costList.rows.map(row => row.cost), [7, 3], 'the most costly first');
   assert.deepEqual([questions.closed, questions.normal, questions.replaced.questions, questions.withdrawn], [5, 1, 1, 1]);
   assert.deepEqual(questions.corrected, { questions: 2, tasks: 2, direct: 1, relayed: 1, unknownSource: 0, accept: 2, choose: 0 });
   assert.deepEqual(questions.response, { count: 3, medianMs: 4, within30Minutes: 3, within30MinutesMedianMs: 4 });

@@ -40,8 +40,8 @@ export function accumulateTask(rows: Map<string, CountedTask>, task: string, tit
 }
 
 /** What a drill-down's tasks are counted by: the amount its facet names, else how many records of each matched. */
-const countedBy = (row: CountedTask, facet: string | undefined) => facet && tokenFacets.has(facet) ? row.tokens
-  : facet && timeFacets.has(facet) ? row.runMs : row.count;
+const countedBy = (row: CountedTask, facet: string | undefined, cost: () => number | null) => facet === 'cost' ? cost()
+  : facet && tokenFacets.has(facet) ? row.tokens : facet && timeFacets.has(facet) ? row.runMs : row.count;
 
 export async function taskDrillPage(head: AnalysisHead, input: AnalysisListInput, rows: Iterable<CountedTask>,
   { unitOf, costOf }: TaskReading, slices: Slices) {
@@ -49,7 +49,8 @@ export async function taskDrillPage(head: AnalysisHead, input: AnalysisListInput
   const listed = [];
   for (const row of rows) {
     matches += row.count;
-    listed.push({ id: row.task, title: row.title, value: countedBy(row, input.facet), unit: unitOf(row.task), runs: row.runs, row });
+    const unit = unitOf(row.task), { runs } = row;
+    listed.push({ id: row.task, title: row.title, value: countedBy(row, input.facet, () => costOf({ unit, runs })), unit, runs, row });
   }
   const ordered = searchTasks(await orderTasks(listed, input.order, costOf, slices), input.text);
   return { tab: 'tasks' as const, matches, ...drillPageOf(head, input, ordered, ({ id }) => id,
@@ -61,7 +62,7 @@ function taskMetric(unit: Unit, input: AnalysisListInput): number {
   if (source === 'acceptance') {
     const category = acceptanceOf(unit);
     if (facet === 'withoutCorrection') return Number(withoutCorrection(category));
-    if (facet && (tokenFacets.has(facet) || timeFacets.has(facet))) return 1;
+    if (facet && (facet === 'cost' || tokenFacets.has(facet) || timeFacets.has(facet))) return 1;
     if (facet === 'withoutQuestionsOneSubmission') return Number(withoutQuestionsOneSubmission(unit));
     return Number(!facet || facet === category);
   }
