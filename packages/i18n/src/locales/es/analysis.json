@@ -230,7 +230,7 @@
       "revisions": "Entregables de las tareas aceptadas, tal como estaban al aceptarlas por primera vez. Se excluyen los que no tienen registro de versiones.",
       "turns": "Un turno va de una instrucción tuya a la respuesta de la IA. Un arranque compartido por varios turnos se cuenta una vez, el día en que empezó.",
       "activity": "Tareas aceptadas o detenidas cada día. Se muestran todos los días registrados, sea cual sea el período.",
-      "cost": "Calculado con precios públicos. Las revisiones se distinguen desde el 4 de diciembre; antes cuentan en «Miembros (otro trabajo)».",
+      "cost": "Los tokens al precio de cada modelo (el de tu configuración o, si no hay, el público). Las revisiones se distinguen desde el 4 de diciembre; antes cuentan en «Miembros (otro trabajo)».",
       "modelCost": "Toda la IA iniciada en el período, incluidas las tareas aún no aceptadas.",
       "rules": "Arranques desde que rige la regla actual, con el modelo que indica. Abre una fila para ver también los modelos indicados en la solicitud.",
       "models": "Cada tarea cuenta para el modelo con más salida, sin contar las revisiones.",
@@ -467,7 +467,7 @@
       "measured": "Arranques que dejaron registro de los tokens usados.",
       "wastedStopped": "Usados en tareas que ahora están detenidas.",
       "relative": "El coste frente a trabajos del mismo tamaño (por número de comprobaciones), cuya mediana es 1×. Menos de 1× es más barato de lo habitual. No incluye trabajos hasta el 3 de diciembre, sin tamaño registrado.",
-      "costOne": "Lo que costó una tarea aceptada en el período, desde la solicitud hasta la aceptación: los tokens de toda la IA que trabajó en ella, incluidas las subtareas, al precio de cada modelo (el de tu configuración o, si no hay, el público). Se muestra la mediana.",
+      "costOne": "Lo que costó una tarea aceptada en el período, desde la solicitud hasta la aceptación: los tokens de toda la IA que trabajó en ella, incluidas las subtareas, al precio de cada modelo (el de tu configuración o, si no hay, el público). Se muestra la mediana, también de los tokens.",
       "costRun": "La mediana de un arranque de esa IA.",
       "tags": "Comparado con el modelo de referencia; abre una fila para cambiarlo. Sin etiqueta significa sin diferencia clara, no que sean iguales. Los costes se comparan entre tareas del mismo tamaño. Con menos de 10 tareas no se compara.",
       "adopted": "Con qué frecuencia la IA que lo pidió usó la respuesta sin corregirla ni rehacerla. No se muestra en las revisiones: recibirlas no indica que fueran correctas.",
@@ -485,9 +485,9 @@
       "wastedShare": "Proporción de tokens usados en tareas ahora detenidas, por revisar o en pausa.",
       "fix": "Se conservó el resultado y se corrigió una parte.",
       "redo": "Se repitió el trabajo y se reemplazó el resultado.",
-      "costOneItem": "Lo que costó una tarea con la comprobación elegida hasta el último veredicto de esta: los tokens de toda la IA que trabajó en ella hasta entonces, al precio de cada modelo (el de tu configuración o, si no hay, el público). Se muestra la mediana.",
+      "costOneItem": "Lo que costó una tarea con la comprobación elegida hasta el último veredicto de esta: los tokens de toda la IA que trabajó en ella hasta entonces, sin las subtareas, al precio de cada modelo (el de tu configuración o, si no hay, el público). Se muestra la mediana, también de los tokens.",
       "spentTokens": "El número tenue bajo cada coste: entrada, caché y salida juntas, sin lo que no tiene precio conocido.",
-      "sideTags": "Cómo queda el lado que usó la skill frente al que no. Palabras como «mejor» o «mayor» solo aparecen si la diferencia es clara; los costes se comparan entre tareas del mismo tamaño. Con menos de 10 tareas en un lado dice «pocas tareas»."
+      "costTags": "Compara los costes entre tareas del mismo tamaño de trabajo (número de comprobaciones). Como deja fuera las diferencias de tamaño, puede no coincidir con la diferencia entre los dos costes por tarea."
     }
   },
   "period": {
@@ -659,7 +659,7 @@
   },
   "trend": {
     "sendBackCost": "Añadido por devoluciones (por tarea)",
-    "costNote": "A precios públicos",
+    "costNote": "Al precio de cada modelo",
     "shownWeeks": "Barras: últimas {{count}} semanas",
     "tokensPerTask": "Tokens (promedio por tarea)",
     "compareModels": "Comparar en la pestaña Modelos",
@@ -687,6 +687,7 @@
     "base": "Referencia",
     "setBase": "Usar como referencia",
     "tags": "Etiquetas",
+    "costTags": "«mayor» y «menor»",
     "own": "Parte del coste total usada por este modelo: {{share}}",
     "makers": "Modelo creador",
     "reviewers": "Modelo revisor",

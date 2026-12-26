@@ -418,7 +418,7 @@ export const analysisTasksCostViewSchema = z.strictObject({
 });
 export type AnalysisTasksCostView = z.infer<typeof analysisTasksCostViewSchema>;
 
-/** What Runs used: their tokens, both cache counters included, and those tokens at public prices. */
+/** What Runs used: their tokens, both cache counters included, and those tokens at model prices. */
 const spent = z.strictObject({ cost: dollars, tokens: count });
 const spentPart = z.strictObject({ roles: z.strictObject({ owner: spent, worker: spent, reviewer: spent }), total: spent });
 /**

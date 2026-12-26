@@ -1,4 +1,4 @@
-/** What the period's work cost at public prices: the accepted tasks one by one, and every Run by its model. */
+/** What the period's work cost at model prices: the accepted tasks one by one, and every Run by its model. */
 import { addAnalysisDays, type AnalysisHead, type AnalysisTasksCostView, type AnalysisUsageCostView } from '@alpacawork/contract/analysis';
 import { acceptedLaunches, type AcceptedUnit } from './accepted-selection.js';
 import { inDays } from './calendar.js';

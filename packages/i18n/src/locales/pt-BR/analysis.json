@@ -230,7 +230,7 @@
       "revisions": "Entregáveis das tarefas aceitas, como estavam na primeira aceitação. Os sem registro de versões ficam de fora.",
       "turns": "Um turno vai de uma instrução sua à resposta da IA. Um início compartilhado por vários turnos conta uma vez, no dia em que começou.",
       "activity": "Tarefas aceitas ou paradas em cada dia. Todos os dias registrados aparecem, seja qual for o período.",
-      "cost": "Calculado com preços públicos. As revisões se distinguem desde 4 de dezembro; antes contam em “Membros (outro trabalho)”.",
+      "cost": "Os tokens ao preço de cada modelo (o das suas configurações ou, se não houver, o público). As revisões se distinguem desde 4 de dezembro; antes contam em “Membros (outro trabalho)”.",
       "modelCost": "Toda a IA iniciada no período, inclusive tarefas ainda não aceitas.",
       "rules": "Inícios desde que a regra atual vale, no modelo que ela indica. Abra uma linha para ver também os modelos indicados no pedido.",
       "models": "Cada tarefa conta para o modelo com mais saída, sem contar as revisões.",
@@ -467,7 +467,7 @@
       "measured": "Inícios que deixaram registro dos tokens usados.",
       "wastedStopped": "Usados em tarefas que agora estão paradas.",
       "relative": "O custo frente a trabalhos do mesmo tamanho (pelo número de verificações), cuja mediana é 1×. Abaixo de 1× é mais barato que o normal. Não inclui trabalhos até 3 de dezembro, sem tamanho registrado.",
-      "costOne": "O que custou uma tarefa aceita no período, do pedido à aceitação: os tokens de toda a IA que trabalhou nela, incluindo as subtarefas, ao preço de cada modelo (o das suas configurações ou, se não houver, o público). Mostra-se a mediana.",
+      "costOne": "O que custou uma tarefa aceita no período, do pedido à aceitação: os tokens de toda a IA que trabalhou nela, incluindo as subtarefas, ao preço de cada modelo (o das suas configurações ou, se não houver, o público). Mostra-se a mediana, também dos tokens.",
       "costRun": "A mediana de um início dessa IA.",
       "tags": "Comparado com o modelo de referência; abra uma linha para trocá-lo. Sem rótulo significa sem diferença clara, não que sejam iguais. Os custos são comparados entre tarefas do mesmo tamanho. Com menos de 10 tarefas não se compara.",
       "adopted": "Com que frequência a IA que pediu usou a resposta sem corrigir nem refazer. Não aparece nas revisões: recebê-las não mostra que estavam certas.",
@@ -485,9 +485,9 @@
       "wastedShare": "Proporção de tokens usados em tarefas agora paradas, em revisão ou adiadas.",
       "fix": "O resultado foi mantido e uma parte corrigida.",
       "redo": "O trabalho foi refeito e o resultado substituído.",
-      "costOneItem": "O que custou uma tarefa com a verificação escolhida até o último veredito dela: os tokens de toda a IA que trabalhou nela até então, ao preço de cada modelo (o das suas configurações ou, se não houver, o público). Mostra-se a mediana.",
+      "costOneItem": "O que custou uma tarefa com a verificação escolhida até o último veredito dela: os tokens de toda a IA que trabalhou nela até então, sem as subtarefas, ao preço de cada modelo (o das suas configurações ou, se não houver, o público). Mostra-se a mediana, também dos tokens.",
       "spentTokens": "O número esmaecido sob cada custo: entrada, cache e saída juntos, sem o que não tem preço conhecido.",
-      "sideTags": "Como fica o lado que usou a skill em relação ao que não usou. Palavras como “melhor” ou “maior” só aparecem quando a diferença é clara; os custos são comparados entre tarefas do mesmo tamanho. Com menos de 10 tarefas em um lado, aparece “poucas tarefas”."
+      "costTags": "Compara os custos entre tarefas do mesmo tamanho de trabalho (número de verificações). Como deixa de fora as diferenças de tamanho, pode não coincidir com a diferença entre os dois custos por tarefa."
     }
   },
   "period": {
@@ -659,7 +659,7 @@
   },
   "trend": {
     "sendBackCost": "Acrescentado por devoluções (por tarefa)",
-    "costNote": "A preços públicos",
+    "costNote": "Ao preço de cada modelo",
     "shownWeeks": "Barras: últimas {{count}} semanas",
     "tokensPerTask": "Tokens (média por tarefa)",
     "compareModels": "Comparar na aba Modelos",
@@ -687,6 +687,7 @@
     "base": "Referência",
     "setBase": "Usar como referência",
     "tags": "Rótulos",
+    "costTags": "“maior” e “menor”",
     "own": "Parte do custo total usada por este modelo: {{share}}",
     "makers": "Modelo criador",
     "reviewers": "Modelo revisor",

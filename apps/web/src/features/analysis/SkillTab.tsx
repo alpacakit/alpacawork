@@ -49,7 +49,7 @@ function SkillUse({ row, models, counted, byItem, oneModel }: {
   ];
   return <>
     <Section name="skillUse" info={<><Meanings of={[{ key: "used", name: t("skills.used") }, { key: byItem ? "firstOk" : "withoutCorrection", name: good }, { key: byItem ? "costOneItem" : "costOne", name: t("compare.costOne") },
-      { key: "spentTokens", name: t("overview.metric.tokens") }, { key: "sideTags", name: t("compare.tags") }]} /><CostGaps {...counted} /></>} note={counted.skillsUnknown > 0 ? t("skills.unknown", { count: counted.skillsUnknown }) : undefined}>
+      { key: "spentTokens", name: t("overview.metric.tokens") }, { key: "costTags", name: t("compare.costTags") }]} /><CostGaps {...counted} /></>} note={counted.skillsUnknown > 0 ? t("skills.unknown", { count: counted.skillsUnknown }) : undefined}>
       <p className="mb-3 flex flex-wrap gap-x-4 gap-y-2 text-sm">
         <span className="flex items-center gap-2">{good}<QualityTag value={row.quality} /></span>
         <span className="flex items-center gap-2">{t("compare.costOne")}<CostTag value={row.costDifference} /></span></p>

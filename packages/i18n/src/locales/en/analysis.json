@@ -219,7 +219,7 @@
       "revisions": "Deliverables of accepted tasks, as they stood when first accepted. Those without version records are left out.",
       "turns": "One instruction from you, up to the AI’s reply, is one turn. A launch shared by several turns is counted once, on the day it started.",
       "activity": "Tasks accepted or stopped on each day. All recorded days are shown, whatever period is chosen.",
-      "cost": "Converted at public prices. Reviews can be told apart from December 4; before that they count under “Members (other work)”.",
+      "cost": "Tokens at each model's price (yours from the settings, otherwise the public one). Reviews can be told apart from December 4; before that they count under “Members (other work)”.",
       "modelCost": "Every AI started in the period. It includes tasks not accepted yet.",
       "rules": "Launches since the current rule took effect, on the model it names. Open a row to also see the models a request named.",
       "models": "Each task counts for the model that produced the most output, reviews aside.",
@@ -456,7 +456,7 @@
       "measured": "Launches that left a record of the tokens they used.",
       "wastedStopped": "Used by launches of tasks that are stopped now.",
       "relative": "The cost against work of the same size (by its number of checks), whose median is 1×. Below 1× is cheaper than usual. Work up to December 3 is left out: its size was not recorded.",
-      "costOne": "What one task accepted in the period cost from request to acceptance: the tokens of every AI on it, child tasks included, at each model's price (yours from the settings, otherwise the public one). The median is shown.",
+      "costOne": "What one task accepted in the period cost from request to acceptance: the tokens of every AI on it, child tasks included, at each model's price (yours from the settings, otherwise the public one). The median is shown, for the tokens too.",
       "costRun": "The median of one launch of that AI.",
       "tags": "Compared with the baseline model; open a row to change it. No label means no clear difference, which is not the same as equal. Costs are compared between tasks of the same size. Not compared under 10 tasks.",
       "adopted": "How often the AI that asked used the reply without a fix or a redo. Not shown for reviews, since receiving one does not show that it was right.",
@@ -474,9 +474,9 @@
       "wastedShare": "The share of tokens used on tasks that are stopped, waiting for review or on hold now.",
       "fix": "The result was kept and part of it corrected.",
       "redo": "The work was done again and the result replaced.",
-      "costOneItem": "What one task with the chosen check cost up to that check's last verdict: the tokens of every AI that worked on it until then, at each model's price (yours from the settings, otherwise the public one). The median is shown.",
+      "costOneItem": "What one task with the chosen check cost up to that check's last verdict: the tokens of every AI that worked on it until then, child tasks left out, at each model's price (yours from the settings, otherwise the public one). The median is shown, for the tokens too.",
       "spentTokens": "The faint number under each cost: input, cache and output together, leaving out what has no known price.",
-      "sideTags": "How the side that used the skill compares with the side that did not. Words such as “better” or “higher” appear only for a clear difference; costs are compared between tasks of the same size. Under 10 tasks on either side reads “too few tasks”."
+      "costTags": "Costs compared between tasks of the same work size (number of checks). Because differences in size are left out, this may not match the gap between the two costs per task."
     }
   },
   "period": {
@@ -638,7 +638,7 @@
   },
   "trend": {
     "sendBackCost": "Added by send-backs (per task)",
-    "costNote": "At public prices",
+    "costNote": "At model prices",
     "shownWeeks": "Bars: the last {{count}} weeks",
     "tokensPerTask": "Tokens (avg. per task)",
     "compareModels": "Compare in the Models tab",
@@ -666,6 +666,7 @@
     "base": "Baseline",
     "setBase": "Use as baseline",
     "tags": "Labels",
+    "costTags": "“higher” and “lower”",
     "own": "Share of the total cost used by this model: {{share}}",
     "makers": "Maker model",
     "reviewers": "Reviewer model",

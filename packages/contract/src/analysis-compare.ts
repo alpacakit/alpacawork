@@ -61,7 +61,7 @@ export type AnalysisCostTag = z.infer<typeof analysisCostTagSchema>;
 /** Pieces of work counted together. `good`: accepted without a correction or, under one check, OK at the first verdict. */
 const side = z.strictObject({
   count, good: count,
-  /** Median cost of one, in dollars at public prices, over the `priced` ones. */
+  /** Median cost of one, in dollars at model prices, over the `priced` ones. */
   cost: money.nullable(), priced: count,
   /** Median tokens of one, both cache counters included, over the same `priced` ones. */
   tokens: money.nullable(),
