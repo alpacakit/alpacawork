@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
@@ -15,9 +15,8 @@ const onHeading = (target: EventTarget) => target instanceof Element && !!target
  * The Overview's cards one over another, each moved by its heading: dragged, or with Alt and an arrow key while the
  * focus is on it. What a card shows is not drawn again while one is dragged.
  */
-export function OverviewStack({ cards }: { cards: readonly StackedCard[] }) {
+export function OverviewStack({ list, cards }: { list: RefObject<HTMLUListElement | null>; cards: readonly StackedCard[] }) {
   const { t } = useTranslation("ui");
-  const list = useRef<HTMLUListElement>(null);
   const [moved, setMoved] = useState("");
   const move = (id: string, to: number) => {
     const card = cards.find(({ key }) => key === id);

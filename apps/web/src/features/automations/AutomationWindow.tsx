@@ -19,6 +19,7 @@ import { Seg, TAB, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
 import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { inlineNodes, nodeWords } from "@/domain/markdown";
 import { groupOf } from "@/domain/automations";
+import { useGivenUp } from "@/lib/line-room";
 import { cn } from "@/lib/utils";
 import { syncScrolled, watchScrollEdge } from "@/lib/scroll-edge";
 import type { Task } from "@/data/types";
@@ -221,15 +222,17 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
  * How it stands. `banded`: a band of the first tab says a new version waits. No tag says it again, on any tab: one
  * that came and went with the tabs would move them. `numbered`: no head
  * above says its number. A draft has no switch: it is turned on from its band. One line at every width and in every
- * language, so the tabs under it stand still from one automation to the next: the trial gives up its word first, then
- * the choice of results is cut.
+ * language, so the tabs under it stand still from one automation to the next. Where not all of it fits, words that are
+ * said elsewhere too are given up one at a time, and only then is the choice of results cut.
  */
 function AutomationMetaTags({ automation, numbered, draft, banded, onRead, onTry }: {
   automation: Automation; numbered: boolean; draft: boolean; banded: boolean; onRead: () => void; onTry: () => void;
 }) {
-  const { t } = useTranslation("automations");
+  const { t, i18n } = useTranslation("automations");
   const showAwaiting = !draft && !banded && automation.awaitingEnable;
-  return <div data-automation-meta className="@container mb-2 narrow:pt-2"><div className="flex min-h-control-sm items-center gap-2">
+  const line = useRef<HTMLDivElement>(null);
+  const given = useGivenUp(line, 4, [i18n.language, automation.id, automation.enabled, automation.results.choice, showAwaiting, draft, numbered].join());
+  return <div ref={line} data-automation-meta className="mb-2 flex min-h-control-sm items-center gap-2 narrow:mt-2">
     <div className="flex min-w-0 flex-1 items-center gap-1">
       {numbered && <span data-automation-id className="flex flex-none items-center gap-1.5 text-xs font-medium text-ink tabular-nums">
         <AutomationNumber id={automation.id} automation={automation} />
@@ -237,20 +240,20 @@ function AutomationMetaTags({ automation, numbered, draft, banded, onRead, onTry
       {draft
         ? <AutomationMark automation={automation} awaitingSaid={banded} />
         : <>
-          <AutomationToggle automation={automation} variant="detail" onNeedSetup={onRead} />
-          <ResultChoice automation={automation} />
+          <AutomationToggle automation={automation} variant="detail" brief={given > 3} onNeedSetup={onRead} />
+          <ResultChoice automation={automation} brief={given > 2} />
           {showAwaiting && <Tag data-automation-mark="awaiting" className="flex-none text-turn">{t("mark.awaiting")}</Tag>}
         </>}
       {/* The number's globe says it already. */}
       {automation.project === null && !numbered && <Tag data-automation-mark="global" className="flex-none">{t("scope.global")}</Tag>}
-      {/* The first tab opens with the same words, so a narrow line leaves the room to the choice. */}
-      {automation.builtin && <span className="flex flex-none @max-[30rem]:hidden"><BuiltinMark /></span>}
+      {/* The first tab opens with the same words. */}
+      {automation.builtin && given < 2 && <span className="flex flex-none"><BuiltinMark /></span>}
     </div>
     {/* A trial needs no turning on: it keeps this corner in every state. */}
     <Button variant="outline" size="small" data-automation-try className="touch-target flex-none" aria-label={t("try.open")} title={t("try.open")} onClick={onTry}>
-      <Icon name="trial" className="size-4" /><span className="@max-[27rem]:hidden">{t("try.open")}</span>
+      <Icon name="trial" className="size-4" />{given < 1 && t("try.open")}
     </Button>
-  </div></div>;
+  </div>;
 }
 
 const PANES = ["about", "log", "code", "changes"] as const satisfies readonly AutomationPane[];

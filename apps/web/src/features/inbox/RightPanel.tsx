@@ -1,5 +1,5 @@
 import { NewDot, readInk, UnreadWord } from "@/components/ui/new-mark";
-import { Fragment, memo, useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
@@ -34,6 +34,7 @@ import { tries, useTaskTurnChecks, type TurnBoundary } from "@/features/reader/t
 import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
 import { useDeviceValue } from "@/lib/device-storage";
+import { useGivenUp } from "@/lib/line-room";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
@@ -679,7 +680,7 @@ export const Widgets = memo(function Widgets({
   loadingOlderTurns,
   arrived,
 }: OverviewContent & { arrived: Arrived; phone?: boolean }) {
-  const { t } = useTranslation(["ui", "reader"]);
+  const { t, i18n } = useTranslation(["ui", "reader"]);
   const filled = offered.filter((card) => !card.empty);
   // The phone folds every card already and has no way to add one, so it shows each the task has something for.
   const widgets = phone ? filled : inView;
@@ -694,9 +695,13 @@ export const Widgets = memo(function Widgets({
     else editGroup({ id: group, input: { widget: on } });
   };
 
+  const stack = useRef<HTMLUListElement>(null);
+  // Beside a name it would cut, a card's toggle stands under it, and then every card's does: they are one column.
+  const below = useGivenUp(stack, phone ? 0 : 1, [i18n.language, ...widgets.map((card) => cardLabel(card, t))].join(), "[data-widget-caption]:has([data-only-this-task]) .truncate") > 0;
+
   const draw = (card: Widget, label: string) => {
     const group = groupOfCard(card.key);
-    const appWide = { taskId: task.id, card, label, phone };
+    const appWide = { taskId: task.id, card, label, phone, actionBelow: below };
     if (group !== undefined) return <AppWideCard {...appWide} action={<OnlyThisTask content={groupTabPlace(group)} />} gear={<ChangesCardGear group={group} />}>
       <GroupRows task={task.id} group={group} onOpen={(seq) => openInboxGroup(task.id, group, seq)} />
     </AppWideCard>;
@@ -773,7 +778,7 @@ export const Widgets = memo(function Widgets({
   const nothing = !filled.length && !widgets.length && !files && <p className={cn(EMPTY_NOTE, phone && "px-0")}>{t("inbox.widgets.nothing")}</p>;
   if (phone) return <>{cards.map(({ key, node }) => <Fragment key={key}>{node}</Fragment>)}{files}{nothing}</>;
   return <>
-    <OverviewStack cards={cards} />
+    <OverviewStack list={stack} cards={cards} />
     {files}
     {nothing}
     <CardChooser cards={offered.map((card) => ({ key: card.key, label: cardLabel(card, t) }))} shown={new Set(widgets.map(({ key }) => key))} onShow={showInView} />
@@ -845,8 +850,8 @@ const emptyGuide = (key: TaskCardKey, task: Task, t: Words): string =>
   t(key === "context" && task.kind === "project" ? "inbox.widgets.guide.projectContext" : `inbox.widgets.guide.${key}`);
 
 /** A card of what the whole app shares, with its marks: one group of the change history, the change history or the automations. */
-function AppWideCard({ taskId, card, label, phone, action, gear, children }: { taskId: string; card: Widget; label: string; phone?: boolean; action: ReactNode; gear: ReactNode; children: ReactNode }) {
-  if (!phone) return <DeskCard taskId={taskId} card={card} label={label} action={action} gear={gear}>{children}</DeskCard>;
+function AppWideCard({ taskId, card, label, phone, action, actionBelow, gear, children }: { taskId: string; card: Widget; label: string; phone?: boolean; action: ReactNode; actionBelow: boolean; gear: ReactNode; children: ReactNode }) {
+  if (!phone) return <DeskCard taskId={taskId} card={card} label={label} action={action} actionBelow={actionBelow} gear={gear}>{children}</DeskCard>;
   const openTab = () => opensOf(card.key)!.open(taskId);
   return <PhoneSection card={card} label={label} onPress={openTab} action={<span className="flex items-center gap-3">{action}
     {/* The arrow is narrower than the gear, and so is its button: what is seen of the marks stands evenly. */}
@@ -1345,6 +1350,8 @@ type SectionProps = {
   fresh?: boolean;
   unlisted?: boolean;
   action?: ReactNode;
+  /** The action stands at the head of what it narrows, not beside the name. */
+  actionBelow?: boolean;
   /** The gear to the settings of what it shows. */
   gear?: ReactNode;
   /** What a press on the body opens where nothing it shows opens something of its own. On a computer, the card's tab unless given. */
@@ -1358,7 +1365,7 @@ type SectionProps = {
  * card to that line and back, for every task (overview-layout.ts). The tab that has all of it opens from a mark of its
  * own beside it; a card that is only its heading has nothing to fold, so there the whole line opens the tab.
  */
-function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, action, gear, onPress, children }: SectionProps) {
+function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, action, actionBelow, gear, onPress, children }: SectionProps) {
   const { t } = useTranslation("ui");
   const id = useId();
   const kept = useCardFolded(card.key);
@@ -1403,7 +1410,7 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
   const fold = () => overviewLayout.set(foldCard(overviewLayout.get(), card.key));
   const press = children ? fold : openTab;
   return (
-    <section data-inbox-widget={card.key} data-fold-surface="" aria-label={label} tabIndex={-1} className={cn("@container flex flex-col", GEAR_GIVES_WAY)}>
+    <section data-inbox-widget={card.key} data-fold-surface="" aria-label={label} tabIndex={-1} className={cn("flex flex-col", GEAR_GIVES_WAY)}>
       <div data-widget-caption className="grid flex-none items-center">
         {press ? (
           <button type="button" data-widget-heading {...(children ? { "aria-expanded": !folded, "aria-controls": id } : { "data-widget-open": card.key })}
@@ -1411,11 +1418,11 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
             {line}
           </button>
         ) : <span data-widget-heading className="grid grid-cols-subgrid items-center">{line}</span>}
-        {(action || gear || tabMark) && (
+        {((!actionBelow && action) || gear || tabMark) && (
           // What is seen of the marks stands evenly, about 12px apart (20px for a finger). An icon's face has room round
           // it, so the gap stands only beside what has none: the framed button and the chevron. A press on it is the heading's.
           <span data-widget-caption-action className="pointer-events-none flex flex-none items-center gap-1.5 pointer-coarse:me-1 pointer-coarse:gap-3 [&_button]:pointer-events-auto">
-            {action && <span className="flex @max-[18rem]:hidden">{action}</span>}
+            {!actionBelow && action}
             {(gear || tabMark) && (
               <span className="flex [&_button]:size-6 pointer-coarse:[&_button]:size-8">
                 {gear}
@@ -1433,8 +1440,7 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
       {children && (
         <DisclosureBody id={id} open={!folded}>
           <PressedBody label={label} onPress={onPress ?? openTab} opensTab={!onPress}>
-            {/* A narrow heading has no room for the name beside a toggle: there it stands at the head of what it narrows. */}
-            {action && <div className="hidden pb-2 @max-[18rem]:flex">{action}</div>}
+            {actionBelow && action && <div className="flex pb-2">{action}</div>}
             {children}
           </PressedBody>
         </DisclosureBody>

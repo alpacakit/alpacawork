@@ -13,7 +13,7 @@ import { useResultChoice } from "./data";
 import type { Automation } from "./shape";
 
 /** How this automation tells its results: the choice in effect, and what each choice does. */
-export function ResultChoice({ automation }: { automation: Pick<Automation, "id" | "results"> }) {
+export function ResultChoice({ automation, brief }: { automation: Pick<Automation, "id" | "results">; /** The choice alone, without the word before it. */ brief: boolean }) {
   const { t } = useTranslation("automations");
   const [open, setOpen] = useState(false);
   const save = useResultChoice(automation.id);
@@ -29,8 +29,7 @@ export function ResultChoice({ automation }: { automation: Pick<Automation, "id"
     <PopoverTrigger asChild>
       <Button type="button" variant="quiet" size="note" aria-haspopup="menu" data-automation-result-choice={choice} disabled={writeDisabled || save.isPending}
         aria-label={`${t("results.choice.button")} ${name}`} title={`${t("results.choice.label")}: ${name}`} className="min-w-0 pe-1">
-        {/* The choice in effect is what is read here: a narrow line gives up the word before it, not the choice. */}
-        <span className="flex-none @max-[24rem]:hidden">{t("results.choice.button")}</span>
+        {!brief && <span className="flex-none">{t("results.choice.button")}</span>}
         <span className="truncate">{name}</span>
         <Icon name="down" aria-hidden className="size-3 flex-none" />
       </Button>

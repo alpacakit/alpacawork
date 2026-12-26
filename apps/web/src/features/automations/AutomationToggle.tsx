@@ -29,9 +29,11 @@ export const canToggleInRow = (automation: Pick<Automation, "enabled" | "everEna
  * comes from the server's `needsBeforeEnable` flag (with typed error fallback if state changed concurrently).
  * Every manual switch asks for the change reason in a confirmation dialog; setup bands ask there instead.
  */
-export function AutomationToggle({ automation, variant, onNeedSetup }: {
+export function AutomationToggle({ automation, variant, brief, onNeedSetup }: {
   automation: ToggleableAutomation;
   variant: "row" | "detail";
+  /** The switch alone, without the word after it. */
+  brief?: boolean;
   onNeedSetup?: () => void;
 }) {
   const { t } = useTranslation("automations");
@@ -137,17 +139,17 @@ export function AutomationToggle({ automation, variant, onNeedSetup }: {
       onClick={event => event.stopPropagation()}
       onCheckedChange={handleCheckedChange}
     />
-    <label
+    {!brief && <label
       htmlFor={switchId}
       onClick={event => event.stopPropagation()}
       className={cn(
-        "select-none text-xs font-medium @max-[22rem]:hidden",
+        "select-none text-xs font-medium",
         disabled ? "cursor-not-allowed text-muted" : "cursor-pointer",
         !disabled && (on ? "text-ink" : "text-muted"),
       )}
     >
       {t(on ? "mark.on" : "mark.off")}
-    </label>
+    </label>}
     {dialog}
   </div>;
 }

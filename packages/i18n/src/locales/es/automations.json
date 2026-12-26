@@ -801,7 +801,7 @@
       "urgentHint": "Los resultados urgentes llegan al teléfono; los demás esperan en la pestaña Automatizaciones",
       "list": "No avisar",
       "listHint": "Los resultados urgentes también esperan en la pestaña Automatizaciones",
-      "history": "Fuera de lista",
+      "history": "Fuera de la lista",
       "historyHint": "Los resultados quedan solo en el historial de ejecuciones",
       "always": "Los fallos y las tareas pendientes de tu revisión te avisan elijas lo que elijas",
       "saved": "Avisos: {{choice}}. Guardado."
