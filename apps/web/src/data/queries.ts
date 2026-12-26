@@ -1,8 +1,8 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
-import { readExecution, readPageFailed, requestOlder } from './read-demand';
+import { readDemandReady, readExecution, readPageFailed, requestOlder } from './read-demand';
 import { isPositionedHistory, type HistoryData } from './history-window';
 import { getReadProof, listedRun, readQuery, readIndex, serverReadFacts, isWrittenRead, readerPresentation, taskReadState, type TaskRead, meetsRequiredVersion, subscribeReads, readOnce } from './read-model';
-import { fetchAcceptedResource, ensureReadAnchor, readerTaskRow, readState, recoverReads } from './resources';
+import { admitsReadDemand, fetchAcceptedResource, ensureReadAnchor, readerTaskRow, readState, recoverReads } from './resources';
 import type { ReadAssessment } from './read-model';
 import { sendDirectIntent } from "./direct-write";
 import { bindIntentTransport, intentKey } from "./write-intent";
@@ -680,16 +680,22 @@ export function useReadState(key: QueryKey): ReadView {
     return { assessment: state.assessment, error: state.error, fetching, retry: () => void readState(client, key).retry?.().catch(() => {}) };
   }, (a, b) => sameAssessment(a.assessment, b.assessment) && a.error === b.error && a.fetching === b.fetching, [hash]);
 }
-/** Only a full read replacing an older History window hands off working rows. */
-export function useHistoryReplacingWindow(root: string, id: string): boolean {
+/**
+ * Whether the History the Task's record now asks for is still on its way: what is held is behind, and a read that
+ * replaces it is under way, or asked for and about to start (reads of a History that keeps changing are spaced).
+ * A read that failed, was given up or cannot start is not on its way.
+ */
+export function useHistoryOnItsWay(root: string, id: string): boolean {
   const client = useQueryClient(), key = resources.history(root, id).queryKey;
   return useCacheSnapshot(() => {
     const query = readQuery(client, key);
-    if (query?.state.fetchStatus !== "fetching" || readExecution(query)?.plan.kind !== "full") return false;
-    const index = readIndex(client), proof = getReadProof(query);
-    return !!index && !!proof && meetsRequiredVersion(index, key, proof.sourcePv) === false;
+    const index = readIndex(client), proof = query && getReadProof(query);
+    if (!query || !index || !proof || meetsRequiredVersion(index, key, proof.sourcePv) !== false) return false;
+    if (query.state.fetchStatus === "fetching") return readExecution(query)?.plan.kind === "full";
+    return query.state.fetchStatus === "idle" && readDemandReady(query) && admitsReadDemand(client, key, query);
   }, Object.is, [root, id]);
 }
+
 /** Only a read's current error: callers that act on failures or release holds do not redraw on fetch or proof churn. */
 export function useReadError(key: QueryKey): unknown {
   const client = useQueryClient();

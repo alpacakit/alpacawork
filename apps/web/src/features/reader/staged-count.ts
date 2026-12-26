@@ -41,7 +41,8 @@ export function useStagedCount({
   const base = state.key === resetKey ? state.limit : all ? Infinity : Math.max(initial, minimum);
   const floor = Math.max(base, minimum);
   const flushed = all || (Number.isFinite(floor) && needsAll?.(floor) === true);
-  const limit = flushed ? Infinity : floor;
+  // Everything is drawn: room for a chunk more is kept, so that what arrives next takes nothing drawn off the page.
+  const limit = flushed ? Infinity : active && total > 0 && total <= floor ? Math.max(floor, total + chunk) : floor;
   if (state.key !== resetKey || state.limit !== limit) {
     setState({ key: resetKey, limit });
   }

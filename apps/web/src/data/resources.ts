@@ -990,7 +990,7 @@ export async function ensureReadAnchor(client: QueryClient) {
 }
 
 /** Automatic demand is qualified at execution too: refusal or a scope cut can follow its notification. */
-function admitsReadDemand(client: QueryClient, key: QueryKey, query: Query | undefined) {
+export function admitsReadDemand(client: QueryClient, key: QueryKey, query: Query | undefined) {
   return (!query || !readRefused(query) || readRecoveryPending(query)) && admitsRead(client, key, captureReadBoundary(client));
 }
 /** A feature reports lost work; the existing demand observer decides whether and when to fetch. */

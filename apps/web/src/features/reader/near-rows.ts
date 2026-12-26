@@ -173,6 +173,10 @@ export function watchNearRows(feed: HTMLElement, root: HTMLElement | null) {
   };
 }
 
+/** Has `row` drawn at its own height now, for what measures a new row before the list has looked at it: until it is marked
+ * near it stands at its stand-in height. The observer takes the mark back where the row is far off. */
+export const drawNear = (row: HTMLElement) => row.setAttribute("data-near", "");
+
 /** The History's rows, marked near in the reading column (watchNearRows). */
 export function useNearRows(list: RefObject<HTMLElement | null>) {
   const syncRef = useRef<(() => void) | null>(null);

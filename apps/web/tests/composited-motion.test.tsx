@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { render, renderHook } from "@testing-library/react";
+import { act, render, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { clipFramedBox, flipTranslateY, glideFlowAround, glideFramedBox, growBack, growOut, shapeOf, useListMotion, useWidthMove } from "@/lib/motion";
 import { flushFrame } from "@/lib/scroll-hub";
@@ -501,8 +501,10 @@ describe("motion rules", () => {
     }
   });
 
-  test("useListMotion stops a surface's glide of what stands after it once the surface leaves, so it is not moved twice", () => {
+  test("useListMotion stops a surface's glide of what stands after it once the surface leaves, so it is not moved twice", async () => {
     const spy = installAnimateSpy(false);
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
     try {
       let bodyHeight = 110;
       function Feed({ version, working }: { version: number; working: boolean }) {
@@ -534,7 +536,9 @@ describe("motion rules", () => {
       const glide = spy.calls.find(call => call.target === next && call.frames.some(frame => "translate" in frame))!;
       expect(glide.playState).toBe("running");
 
-      view.rerender(<Feed version={3} working={false} />);
+      // The surface leaves with nothing the list is told of: only the change to what it holds says so.
+      now += 2000;
+      await act(async () => view.rerender(<Feed version={2} working={false} />));
       expect(glide.playState).toBe("idle");
     } finally {
       spy.restore();

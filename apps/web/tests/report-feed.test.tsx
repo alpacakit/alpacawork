@@ -13,6 +13,7 @@ import { answersIn,documentSchema } from "../src/features/coordinator/editor/doc
 import { useViewStore } from "../src/state/view-store";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import { useDialogStore } from "../src/state/dialog-store";
+import { intentKey, useWriteIntentStore, type WriteIntent } from "../src/data/write-intent";
 import { Reader } from "../src/features/reader/Reader";
 import { useHistoryEvent } from "../src/state/history-event";
 import { TaskAbout } from "../src/features/reader/TaskAbout";
@@ -38,6 +39,7 @@ const runSteps = vi.hoisted(() => ({ of: (_run: string): Promise<unknown> => new
 vi.mock("../src/data/run-steps", () => ({ readRunSteps: (run: string) => runSteps.of(run), readRunStep: () => new Promise(() => {}) }));
 vi.mock("../src/features/reader/scroll-report", () => ({
   scrollReport: (target: HTMLElement, block: string, landed?: () => void) => { jump.to(target, block); landed?.(); },
+  startOf: (area: HTMLElement, target: HTMLElement) => Math.max(0, area.scrollTop + target.getBoundingClientRect().top - area.getBoundingClientRect().top),
 }));
 
 beforeAll(() => {
@@ -196,6 +198,75 @@ test("a Run still working shows its latest note while History catches up with a 
   expect(secondNote()).toBe("Found the mismatch");
 });
 
+test.each(["is read", "fails"])("a Task's new state waits for the History read on its way and is drawn with it, once that read %s", async outcome => {
+  queryClient.clear();
+  onTestFinished(() => queryClient.clear());
+  const events = historyFixture([{ id: "Lreview", kind: "review", state: "waiting", title: "Done" }]);
+  const data = screenData(tree({ placements: [workingPlacement("P1")], history: { T1: events },
+    runs: [run("R1", { state: "running", endedAt: null })] }));
+  const index = indexOf(tree({ placements: [workingPlacement("P1")], runs: [run("R1", { state: "running", endedAt: null })] }));
+  let reply: ((answer: Response) => void) | undefined;
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(input => String(input).includes("/api/task/history")
+    ? new Promise(resolve => { reply = resolve; }) : new Promise(() => {}));
+  onTestFinished(() => fetch.mockRestore());
+  const card = () => document.querySelector("[data-working-row]");
+  const waiting = () => document.querySelector('[data-report-key="log:T1:Lreview"] [data-rail-line].bg-current');
+  const drawn: string[] = [];
+  const view = (task: (typeof data.tasks)[number]) => <TestWorkspace data={data}>
+    <Profiler id="history" onRender={() => drawn.push(`${!!card()} ${!!waiting()}`)}>
+      <LiveReportFeed task={task} people={data.people} onFollow={() => {}} />
+    </Profiler>
+  </TestWorkspace>;
+  const screenOf = render(view(data.tasks[0]!));
+  expect(card()).not.toBeNull();
+  expect(waiting()).toBeNull();
+
+  // The Run ends and the Task becomes the person's turn; History is told after.
+  const patch = serverPatch(index, [], { view: ["T1"], history: ["T1"] });
+  patch.runs.remove = ["R1"];
+  act(() => {
+    receivePatch(queryClient, patch);
+    screenOf.rerender(view({ ...data.tasks[0]!, state: "waiting", ball: userBall("review", "Lreview", at), hash: "b".repeat(64) }));
+  });
+  await waitFor(() => expect(reply).toBeDefined());
+  expect(card()).not.toBeNull();
+  expect(waiting()).toBeNull();
+
+  reply!(outcome === "fails" ? new Response("{}", { status: 400 }) : new Response(snapshotJson({ generation: index.generation,
+    sourcePv: patch.sourcePv, events, live: null, oldestKey: historyCursor(events[0]!), hasOlder: false })));
+  await waitFor(() => expect(waiting()).not.toBeNull());
+  expect(card()).toBeNull();
+  // Never one without the other.
+  expect(drawn).not.toContain("true true");
+  expect(drawn).not.toContain("false false");
+});
+
+test("a Task's new state after the person's own write is drawn without waiting for History", async () => {
+  queryClient.clear();
+  onTestFinished(() => { queryClient.clear(); useWriteIntentStore.setState({ entries: {} }); });
+  const events = historyFixture([{ id: "Lreview", kind: "review", state: "waiting", title: "Done" }]);
+  const data = screenData(tree({ history: { T1: events } })), index = indexOf(tree({}));
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  onTestFinished(() => fetch.mockRestore());
+  const waiting = () => document.querySelector('[data-report-key="log:T1:Lreview"] [data-rail-line].bg-current');
+  const view = (task: (typeof data.tasks)[number]) => <TestWorkspace data={data}>
+    <LiveReportFeed task={task} people={data.people} onFollow={() => {}} />
+  </TestWorkspace>;
+  const screenOf = render(view(data.tasks[0]!));
+  expect(waiting()).toBeNull();
+
+  // The write goes out and is answered; the record it changed arrives, History not yet.
+  const key = intentKey(index.root, "task/report", "T1");
+  act(() => useWriteIntentStore.setState({ entries: { [key]: { status: "pending" } as WriteIntent } }));
+  act(() => useWriteIntentStore.setState({ entries: {} }));
+  act(() => {
+    receivePatch(queryClient, serverPatch(index, [], { view: ["T1"], history: ["T1"] }));
+    screenOf.rerender(view({ ...data.tasks[0]!, state: "waiting", ball: userBall("review", "Lreview", at), hash: "b".repeat(64) }));
+  });
+  await waitFor(() => expect(fetch).toHaveBeenCalled());
+  expect(waiting()).not.toBeNull();
+});
+
 /** For one test; the language goes back after it. */
 async function inEnglish() {
   const was = i18n.language;
@@ -314,6 +385,25 @@ test("what the Coordinator passed on with no reply to tell it yet stands on the 
   const reply = await waitFor(() => document.querySelector<HTMLElement>('[data-reply-of$=":D4"]')!);
   expect(document.querySelector('[data-report-key$=":R4"]')).toBeNull();
   expect(reply.querySelector("[data-row-slips] [data-slip-records$=':R4'] button[aria-expanded]")?.textContent).toBe("Request sent to owner");
+});
+
+test("a reply's words arriving on a row that holds only its slips open there, rather than cover the slips at once", async () => {
+  const turn = (part: "ask" | "covered") => ({ key: "D4", part });
+  const data = (summary?: string) => screenData(tree({ tasks: [dto()], history: { T1: historyFixture([
+    { id: "R4", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D4", turn: turn("covered"), title: "Show nothing for an empty search" },
+    { id: "D4", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", ...(summary && { summary }), turn: turn("ask") },
+    // A later turn, so this reply is drawn closed.
+    { id: "D5", kind: "dialogue", at: "2026-09-24T16:00:00Z", title: "And the next one", summary: "Done.", turn: { key: "D5", part: "ask" } }]) } }));
+  const feed = (of: ReturnType<typeof data>) => <TestWorkspace data={of}><ReportFeed task={of.tasks[0]!} people={of.people} onFollow={() => {}} /></TestWorkspace>;
+  const view = render(feed(data()));
+  const reply = await waitFor(() => document.querySelector<HTMLElement>('[data-reply-of$=":D4"]')!);
+  expect(reply.querySelector("[data-row-words]")).toBeNull();
+  const written = data("I asked the Task.");
+  act(() => { written.seed(); });
+  view.rerender(feed(written));
+  await waitFor(() => expect(document.querySelector('[data-reply-of$=":D4"] [data-row-words]')).not.toBeNull());
+  // The fold that opens a body is what takes the slips under it along.
+  expect(document.querySelector('[data-reply-of$=":D4"] [data-row-words]')!.closest("[data-disclosure-body]")).not.toBeNull();
 });
 
 test("an address naming what the Coordinator passed on lands on its reply's slip, opened", async () => {
@@ -467,29 +557,154 @@ test("jumping to an older report scrolls after the open card has finished shrink
   }
 });
 
-test("a new report that is the user's turn, arriving while the column is read below its top and History is still reading, is brought to its heading", async () => {
+test.each([
+  ["out of view, is brought to its heading by the column alone", 400, -1000, { travels: true, rowsMove: false }],
+  ["in view, is shown by the rows moving as at the top", 18, 40, { travels: false, rowsMove: true }],
+])("a new report that is the user's turn, arriving while the column is read below its top and History is still reading, its place %s", async (_, top, place, expected) => {
   const asked = { id: "Lask", kind: "question" as const, open: false, at: "2026-10-10T10:00:00Z", title: "Which font?", summary: "A or B" };
   const reported = { id: "Lreport", kind: "review" as const, at: "2026-10-10T11:00:00Z", state: "waiting" as const, title: "Done", summary: "A long body" };
   const feed = (events: Parameters<typeof historyFixture>[0], ball: ReturnType<typeof userBall> | null) => {
     const data = screenData(tree({ tasks: [taskFixture({ state: ball ? "waiting" : "doing", ball })], placements: [idle()], history: { T1: historyFixture(events) } }));
-    return <TestWorkspace data={data}><div data-reader-content ref={area => { if (area) Object.defineProperty(area, "scrollTop", { value: 400, configurable: true }); }}>
+    return <TestWorkspace data={data}><div data-reader-content ref={area => { if (area) Object.defineProperty(area, "scrollTop", { value: top, writable: true, configurable: true }); }}>
       <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></div></TestWorkspace>;
   };
   const scroll = vi.fn();
   jump.to = scroll;
+  // The report's row stands where the case says, over the question's, in a column 300px high; the list has settled.
+  let now = 0, rowsMove = false;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this.matches("[data-reader-content]")) return new DOMRect(0, 0, 390, 300);
+    const key = this.getAttribute("data-report-key"), arrived = !!document.querySelector('[data-report-key="log:T1:Lreport"]');
+    if (key === "log:T1:Lreport") return new DOMRect(0, place, 390, 80);
+    if (key === "log:T1:Lask") return new DOMRect(0, arrived ? 140 : 40, 390, 80);
+    return new DOMRect(0, 0, 390, key ? 80 : 600);
+  });
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: Element, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    if (frames[0]?.transform && this.getAttribute("data-report-key") === "log:T1:Lask") rowsMove = true;
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
   // History is read again and that read never ends: what the feed draws meanwhile is what it holds.
   const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
   try {
     const view = render(feed([asked], null));
     await waitFor(() => expect(document.querySelector('[data-report-key="log:T1:Lask"]')).not.toBeNull());
+    now += 2000;
     act(() => { void queryClient.invalidateQueries({ queryKey: ["task-history"] }); });
     view.rerender(feed([reported, asked], userBall("review", "Lreport", at)));
-    // The column goes to the start of the report's row: its heading, at the top of what is read.
-    await waitFor(() => expect(scroll).toHaveBeenCalledWith(document.querySelector('li[data-report-key="log:T1:Lreport"]'), "start"));
+    await waitFor(() => expect(document.querySelector('[data-report-key="log:T1:Lreport"]')).not.toBeNull());
+    if (expected.travels) await waitFor(() => expect(scroll).toHaveBeenCalledWith(document.querySelector('li[data-report-key="log:T1:Lreport"]'), "start"));
+    else expect(scroll).not.toHaveBeenCalled();
+    expect(rowsMove).toBe(expected.rowsMove);
   } finally {
+    Element.prototype.animate = animate;
+    vi.restoreAllMocks();
     jump.to = () => {};
     fetcher.mockRestore();
   }
+});
+
+/**
+ * A column 300px high, read `top` px down, whose History's rows (the working card's among them) stand 100px each in the
+ * order they are drawn. The new report stands at a stand-in height until it is drawn near, and the list's own marking is
+ * left out: the column can be asked before it, by a disclosure laying out. Returns the rows' moves as they set out: each row's key and how far above where it lands it
+ * starts, and how far down the column each then stands (`drawnAt`).
+ */
+function rowsColumn(top: number) {
+  let area: HTMLElement | null = null;
+  const observer = globalThis.IntersectionObserver;
+  Reflect.set(globalThis, "IntersectionObserver", undefined);
+  onTestFinished(() => { Reflect.set(globalThis, "IntersectionObserver", observer); });
+  // Found by the document: the list is first measured before the column's ref is set.
+  const rows = () => [...document.querySelectorAll<HTMLElement>("[data-reader-content] :is(ol > li, li[data-report-key])")]
+    .filter(row => !row.querySelector("li[data-report-key]"));
+  const place = (element: Element) => rows().indexOf(element as HTMLElement);
+  const tall = (element: Element) => element.matches('[data-report-key="log:T1:Lnew"]:not([data-near])') ? 10 : 100;
+  const standsAt = (element: Element) => rows().slice(0, Math.max(0, place(element))).reduce((sum, row) => sum + tall(row), 0);
+  const own = Object.getOwnPropertyDescriptors(HTMLElement.prototype);
+  Object.defineProperties(HTMLElement.prototype, {
+    offsetTop: { configurable: true, get(this: HTMLElement) { return standsAt(this); } },
+    offsetHeight: { configurable: true, get(this: HTMLElement) { return place(this) < 0 ? 0 : tall(this); } },
+  });
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this.matches("[data-reader-content]")) return new DOMRect(0, 0, 390, 300);
+    return new DOMRect(0, standsAt(this) - (area?.scrollTop ?? 0), 390, place(this) < 0 ? rows().length * 100 : tall(this));
+  });
+  const moves = new Map<string, number>(), animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: Element, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    const from = /translateY\((-?[\d.]+)px/.exec(String(frames[0]?.transform))?.[1];
+    const key = this.getAttribute("data-report-key");
+    if (key && from !== undefined) moves.set(key, Number.parseFloat(from));
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  onTestFinished(() => {
+    Element.prototype.animate = animate;
+    for (const name of ["offsetTop", "offsetHeight"] as const) {
+      if (own[name]) Object.defineProperty(HTMLElement.prototype, name, own[name]!);
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+    }
+    vi.restoreAllMocks();
+  });
+  let scrollTop = top;
+  return {
+    ref: (element: HTMLDivElement | null) => {
+      if (!element) return;
+      area = element;
+      Object.defineProperties(element, {
+        scrollTop: { configurable: true, get: () => scrollTop, set: (value: number) => { scrollTop = Math.max(0, value); } },
+        clientHeight: { configurable: true, value: 300 },
+        scrollHeight: { configurable: true, get: () => rows().length * 100 + 400 },
+      });
+    },
+    moves,
+    drawnAt: (key: string) => { const row = area!.querySelector(`li[data-report-key="${key}"]`)!; return standsAt(row) - scrollTop; },
+  };
+}
+
+test.each([
+  ["as the Run that asks for your review ends, the report already there", 1, true],
+  ["past the rows History draws first", 18, false],
+])("a new turn whose place is in view moves the column once, to its start, and its rows from where they were seen: %s", async (_, older, working) => {
+  queryClient.clear();
+  onTestFinished(() => queryClient.clear());
+  const earlier = Array.from({ length: older }, (__, index) => ({ id: `L${index + 1}`, kind: "comment" as const,
+    at: `2026-10-10T09:${String(59 - index).padStart(2, "0")}:00Z`, title: `Earlier report ${index + 1}`, summary: "Words" }));
+  const reported = { id: "Lnew", kind: "review" as const, at: "2026-10-10T11:00:00Z", state: "waiting" as const, title: "Done", summary: "A long body" };
+  const column = rowsColumn(60);
+  const feed = (after: boolean) => {
+    const running = working && !after;
+    const data = screenData(tree({ tasks: [taskFixture({ state: after ? "waiting" : "doing", ball: after ? userBall("review", "Lnew", at) : null })],
+      placements: running ? [workingPlacement("P1")] : [idle()], runs: running ? [run("R1", { state: "running", endedAt: null })] : [],
+      history: { T1: historyFixture(working || after ? [reported, ...earlier] : earlier) } }));
+    return <TestWorkspace data={data}><div data-reader-content ref={column.ref}>
+      <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></div></TestWorkspace>;
+  };
+  const scroll = vi.fn();
+  jump.to = scroll;
+  onTestFinished(() => { jump.to = () => {}; });
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  onTestFinished(() => fetcher.mockRestore());
+  const view = render(feed(false));
+  await waitFor(() => expect(document.querySelectorAll("li[data-report-key]").length).toBe(working ? older + 1 : older));
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  now += 2000;
+  // The row read at the column's top before the change: where it stood on the screen.
+  const read = "log:T1:L1", seen = column.drawnAt(read);
+  // The row History drew last: the one a limit left as it was would take off.
+  const oldest = document.querySelector(`li[data-report-key="log:T1:L${older}"]`)!;
+  view.rerender(feed(true));
+  await waitFor(() => expect(document.querySelector('li[data-report-key="log:T1:Lnew"]')).not.toBeNull());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  // Not held where it was, which would carry the new report's start above the view and bring it in by the column alone.
+  expect(column.drawnAt("log:T1:Lnew")).toBe(0);
+  expect(scroll).not.toHaveBeenCalled();
+  // Every move the list was not told of would start this row somewhere it never stood.
+  expect(column.drawnAt(read) + (column.moves.get(read) ?? 0)).toBe(seen);
+  // No row drawn is taken off, even for a frame, as History grows past what it draws first.
+  expect(oldest.isConnected).toBe(true);
 });
 
 test("a collapsed report thumbnail uses the same image path rule as the description", () => {

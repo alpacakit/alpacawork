@@ -259,7 +259,9 @@ export type RailPlace = { hands: boolean } & ({ part: "record"; row: HistoryRow;
 
 /** A record this Task's turn waits on you for: its own question to you, or the question or review its ball waits on. */
 export const waitsOnYou = (row: HistoryRow) => !!row.report.currentWait || !!row.report.userQuestion;
-
+/** A report waiting for your review: the submission the Task's ball waits on. */
+export const isWaitingReview = ({ report }: HistoryRow) =>
+  !!report.currentWait && (report.kind === "review" || (report.kind === "report" && report.set === "done"));
 /**
  * The turn that holds a record, by its key: rows are made again whenever what names them changes, while a turn whose
  * rows read the same keeps the ones it was drawn with (feedTurns).

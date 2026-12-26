@@ -12,10 +12,10 @@ afterEach(() => {
   for (const layer of document.querySelectorAll("[data-motion-gone]")) layer.remove();
 });
 
-function List({ rows }: { rows: string[] }) {
+function List({ rows, contain }: { rows: string[]; contain?: string }) {
   const box = useRef<HTMLDivElement>(null);
   useListMotion(box, [rows.join()]);
-  return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>;
+  return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} style={{ contain }}><span /></div>)}</div>;
 }
 /** A list in a column whose width is drawn as told (a scrollbar coming and going). */
 function Column({ rows, wide }: { rows: string[]; wide: number }) {
@@ -45,7 +45,7 @@ function stubMotion() {
     let ready!: () => void;
     return Object.assign(move, { playState: "running", cancel() {}, finished: new Promise(() => {}),
       ready: new Promise<void>(resolve => { ready = resolve; }), drawn: (time: number) => { move.startTime = time; ready(); },
-      effect: { getTiming: () => timing, getComputedTiming: () => ({ progress: 0.5 }) } }) as unknown as Animation;
+      effect: { target: this, getTiming: () => timing, getComputedTiming: () => ({ progress: 0.5 }) } }) as unknown as Animation;
   } as unknown as Element["animate"];
   return { moves, at: (time: number) => { now = time; } };
 }
@@ -63,6 +63,22 @@ test("a row on its way keeps its one move when another change leaves where it la
   rerender(<List rows={["b", "d", "e"]} />);
   expect(moves.find(({ key }) => key === "b")).toMatchObject({ from: "translateY(30px)", startTime: 2000 });
   expect(moves.find(({ key }) => key === "d")).toMatchObject({ from: "translateY(45px)", startTime: null });
+});
+
+test("a move the page has no clock for yet runs on when a change takes its row further", () => {
+  const { moves, at } = stubMotion();
+  const { rerender } = render(<List rows={["a", "b", "c"]} />);
+  at(2000);
+  rerender(<List rows={["b", "c"]} />);
+  const first = moves.splice(0).find(({ key }) => key === "c")!;
+  const cancelled = vi.spyOn(first as unknown as Animation, "cancel");
+  // Busy, the page is not told when the compositor started it, though it may be drawn well on: ended and made again
+  // from what the page reads, it would jump back to where it began.
+  at(2100);
+  rerender(<List rows={["c"]} />);
+  expect(cancelled).not.toHaveBeenCalled();
+  // Only what this change adds is laid on it.
+  expect(moves.filter(({ key }) => key === "c").map(({ from }) => from)).toEqual(["translateY(30px)"]);
 });
 
 test("changes drawn before a frame is painted move the rows from where the painted frame showed them", () => {
@@ -442,6 +458,56 @@ test("an arriving row's reveal reaches only a little past its top and sides: a c
 });
 
 
+test("a row that clips itself opens by moving over what it holds, not by a clip edge that trails the rows under it", () => {
+  const { at } = stubMotion();
+  const drawn: Keyframe[][] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    drawn.push(frames);
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const { rerender } = render(<List rows={["a", "b"]} contain="paint" />);
+  at(2000);
+  rerender(<List rows={["new", "a", "b"]} contain="paint" />);
+  expect(drawn.some(frames => frames.some(frame => frame.translate !== undefined))).toBe(true);
+  // A cut there may be, at the same place on every frame: its own, for when the row's containment is taken off.
+  const cuts = drawn.filter(frames => frames.some(frame => frame.clipPath !== undefined));
+  expect(cuts.length).toBeGreaterThan(0);
+  for (const frames of cuts) expect(new Set(frames.map(frame => frame.clipPath)).size).toBe(1);
+});
+
+test("a place read again while a row is still opening stays the row's own, so the next change does not move it from where it was drawn", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => { vi.useRealTimers(); });
+  const { moves, at } = stubMotion();
+  // How far above its place the opening row is drawn.
+  let lift = 0;
+  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+    const row = this.getAttribute("data-motion-key");
+    const top = row === null ? 0 : [...this.parentElement!.children].indexOf(this) * 30 - (row === "new" ? lift : 0);
+    return { top, bottom: top + 30, height: 30, left: 0, right: 0, width: 0, x: 0, y: top, toJSON() {} } as DOMRect;
+  });
+  const computed = window.getComputedStyle;
+  vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+    const style = computed.call(window, element, pseudo);
+    if (lift && element.getAttribute("data-motion-key") === "new") Object.defineProperty(style, "translate", { value: `0px ${-lift}px` });
+    return style;
+  });
+  const { container, rerender } = render(<List rows={["a", "b"]} contain="paint" />);
+  at(2000);
+  rerender(<List rows={["new", "a", "b"]} contain="paint" />);
+  lift = 20;
+  fireEvent.scroll(container.firstElementChild!);
+  act(() => { vi.advanceTimersByTime(200); });
+  lift = 0;
+  moves.splice(0);
+  at(3000);
+  rerender(<List rows={["new", "a"]} contain="paint" />);
+  // No further than the little its own fade in (6px) leaves in these stubbed places, not the 20px it was lifted by.
+  const moved = moves.filter(({ key }) => key === "new").map(({ from }) => Math.abs(Number.parseFloat(from.slice("translateY(".length))));
+  expect(moved.filter(by => by > 6)).toEqual([]);
+});
+
 test("a row that goes fades in the list's box, placed against it, so whatever moves the list moves it too", () => {
   const { at } = stubMotion();
   const { container, rerender } = render(<List rows={["a", "b", "c"]} />);
@@ -783,6 +849,51 @@ test("a row arriving under a card at the same time is neither held behind an emp
   next({ tall: 130 });
   next({ tall: 30, news: true });
   expect(move("foot", "transform")).toBeUndefined();
+});
+
+/** A card that hands its place to a taller row, over a row that the change pushes down. */
+function Handoff({ done }: { done: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [done]);
+  return <div ref={box}>
+    {done ? <div key="report" data-motion-key="report"><div data-fold-surface=""><p>words</p></div></div>
+      : <div key="card" data-motion-key="card" style={{ position: "relative" }}><div data-motion-ground>work</div></div>}
+    <div data-motion-key="row" />
+  </div>;
+}
+
+test("a row taking a card's place shows its surface at once and only its words later, over a card that fades unfolded", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  let pushed = 30, now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const [top, height] = this.matches("[data-motion-key=row]") ? [pushed, 30] : this.matches("[data-motion-key]") ? [0, pushed] : [0, 0];
+    return { top, bottom: top + height, height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON() {} } as DOMRect;
+  });
+  const drawn: { on: Element; frames: Keyframe[]; timing: KeyframeAnimationOptions }[] = [];
+  const animate = Element.prototype.animate;
+  onTestFinished(() => { Element.prototype.animate = animate; });
+  Element.prototype.animate = function (this: Element, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    drawn.push({ on: this, frames, timing });
+    return { playState: "running", startTime: null, cancel() {}, finished: new Promise(() => {}),
+      effect: { getTiming: () => timing, getComputedTiming: () => ({ progress: 0 }) } } as unknown as Animation;
+  } as Element["animate"];
+  const view = render(<Handoff done={false} />);
+  drawn.splice(0);
+  pushed = 100;
+  now += 2000;
+  view.rerender(<Handoff done />);
+  const faded = drawn.filter(each => each.frames[0]!.opacity === 0).map(each => each.on);
+  expect(faded).toContain(view.container.querySelector("p"));
+  // They begin before the card going has faded out, so no frame has neither.
+  const coming = drawn.find(each => each.on === view.container.querySelector("p"))!;
+  const going = drawn.find(each => each.frames[0]!.opacity === 1 && each.frames.at(-1)!.opacity === 0)!;
+  expect(Number(coming.timing.delay)).toBeLessThan(Number(going.timing.duration));
+  expect(faded.filter(on => on.matches("[data-motion-key=report], [data-fold-surface]"))).toEqual([]);
+  // The card's picture stays where it stands: nothing under it closes up.
+  const lifts = drawn.flatMap(each => each.frames.flatMap(frame => frame.translate ?? []));
+  expect(lifts.length).toBeGreaterThan(0);
+  expect(new Set(lifts)).toEqual(new Set(["0px 0px"]));
 });
 
 test("continuous ResizeObserver ticks during a height transition skip per-frame measurement and settle once on transitionend", () => {
@@ -1148,6 +1259,56 @@ test("a list carried by a flow glide of the same frame goes on its clock and cur
   folding.rerender(card(["a", "c"]));
   await act(async () => { (fold as unknown as { drawn(time: number): void }).drawn(10016); });
   expect(made.map(({ startTime }) => startTime)).toEqual([10016]);
+});
+
+test("the row under a body that unfolds goes one way: not moved again for a fold not yet drawn, and on the fold's clock", () => {
+  const { at } = stubMotion();
+  // Rows are 30px unless told taller; "b" is drawn off its place by the fold's glide. Animations are read back under a box
+  // as a browser does, on the element they run on.
+  let glided = 0;
+  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+    const tall = (each: Element) => Number(each.getAttribute("data-tall") ?? 30);
+    const before = this.hasAttribute("data-motion-key") ? [...this.parentElement!.children].slice(0, [...this.parentElement!.children].indexOf(this)) : [];
+    const top = before.reduce((sum, each) => sum + tall(each), 0) + (this.getAttribute("data-motion-key") === "b" ? glided : 0);
+    return { top, bottom: top + tall(this), height: tall(this), left: 0, right: 0, width: 0, x: 0, y: top, toJSON() {} } as DOMRect;
+  });
+  vi.stubGlobal("KeyframeEffect", class {});
+  const running: { target: Element; id?: string }[] = [], moves: [string, unknown, unknown][] = [];
+  const animate = Element.prototype.animate, getAnimations = Element.prototype.getAnimations;
+  onTestFinished(() => { Element.prototype.animate = animate; Element.prototype.getAnimations = getAnimations; });
+  Element.prototype.getAnimations = function (this: Element, options?: { subtree?: boolean }) {
+    return running.filter(each => options?.subtree ? this.contains(each.target) : this === each.target) as unknown as Animation[];
+  };
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    const animation = { target: this as Element, id: timing.id, startTime: null, pending: true, playState: "running", cancel() {},
+      finished: new Promise(() => {}), ready: new Promise(() => {}),
+      effect: { target: this, getTiming: () => timing, getComputedTiming: () => ({ progress: 0 }) } };
+    running.push(animation);
+    if (frames[0]!.transform && timing.id !== "fold-clip") moves.push([this.dataset.motionKey!, timing.duration, timing.easing]);
+    return animation as unknown as Animation;
+  } as unknown as Element["animate"];
+  function Rows({ rows, tall }: { rows: string[]; tall: number }) {
+    const box = useRef<HTMLDivElement>(null);
+    useListMotion(box, [rows.join(), tall]);
+    return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} data-tall={row === "a" ? tall : 30} />)}</div>;
+  }
+  const { container, rerender } = render(<Rows rows={["a", "b"]} tall={30} />);
+  at(4000);
+  // "a" unfolds by 30px: the fold glides "b" down, and the list only hears of it a frame later, before it is drawn.
+  glideFlowAround(container.querySelector<HTMLElement>('[data-motion-key="a"]')!, { from: -30, to: 0 }, { duration: 320, easing: "linear" });
+  moves.splice(0);
+  at(4016);
+  glided = -30;
+  rerender(<Rows rows={["a", "b"]} tall={60} />);
+  expect(moves).toEqual([]);
+  glided = 0;
+  // A row leaving while a disclosure in the list waits to unfold: what moves up goes over its time and curve.
+  running.length = 0; at(8000);
+  rerender(<Rows rows={["a", "b", "c"]} tall={60} />);
+  running.length = 0; moves.splice(0); at(9000);
+  container.querySelector('[data-motion-key="a"]')!.animate([{ opacity: 1 }], { id: "fold-clip", duration: 320, easing: "linear" });
+  rerender(<Rows rows={["a", "c"]} tall={60} />);
+  expect(moves).toEqual([["c", 320, "linear"]]);
 });
 
 /** Cards of rows: a card is a 30px heading over its rows, 30px each, and both cards and rows are the list's items. */
