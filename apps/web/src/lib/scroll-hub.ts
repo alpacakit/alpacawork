@@ -175,6 +175,47 @@ export function keepScroll(scroller: HTMLElement, top: number, from = scroller.s
   carriedTo.set(scroller, scroller.scrollTop);
 }
 
+/** What tells that the hand has taken a scroll over. */
+const HAND = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+/** The frames in a row a smooth scroll may stand short of its place before it is taken to be over. */
+const STOOD_FRAMES = 30;
+const headed = new WeakMap<HTMLElement, () => void>();
+
+/**
+ * Scrolls `scroller` to where `to` says a thing stands in it, and lands on it. A smooth scroll is aimed at one place and
+ * any write by a script calls it off, so it is aimed again when the place moves (what is above it grew or shrank) and
+ * when what is read was kept meanwhile (`keepScroll`). The hand takes it over.
+ */
+export function scrollToward(scroller: HTMLElement, to: () => number, behavior: ScrollBehavior): void {
+  headed.get(scroller)?.();
+  let aim = to(), kept = keptScroll(scroller), at = scroller.scrollTop, stood = 0;
+  scroller.scrollTo({ top: aim, behavior });
+  if (behavior !== "smooth") return;
+  const key = {};
+  let cancel = () => {};
+  const stop = () => {
+    cancel();
+    headed.delete(scroller);
+    for (const type of HAND) scroller.removeEventListener(type, stop);
+  };
+  const follow = () => {
+    const now = to();
+    if (Math.abs(now - aim) >= 1 || keptScroll(scroller) !== kept) {
+      [aim, kept, stood] = [now, keptScroll(scroller), 0];
+      scroller.scrollTo({ top: aim, behavior });
+    } else {
+      stood = scroller.scrollTop === at ? stood + 1 : 0;
+      const end = Math.min(aim, scroller.scrollHeight - scroller.clientHeight);
+      if (Math.abs(scroller.scrollTop - end) < 1 || stood > STOOD_FRAMES) { stop(); return; }
+    }
+    at = scroller.scrollTop;
+    cancel = scheduleFrame(key, "write", follow);
+  };
+  headed.set(scroller, stop);
+  for (const type of HAND) scroller.addEventListener(type, stop, { passive: true });
+  cancel = scheduleFrame(key, "write", follow);
+}
+
 /**
  * Calls `moved` each time `scroller` is scrolled by other than a carry (`carryScroll`, `keepScroll`), as by hand, with
  * how far back (up) all that has taken it since now. Returns a way to stop watching.
