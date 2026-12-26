@@ -124,6 +124,11 @@
     padding-block-end: --spacing(1);
   }
 
+  /* Words have no such room of their own: what stands under them equals what stands over the next heading. */
+  [data-phone-details] [data-inbox-widget] :is([data-card-words], [data-read-failure]) {
+    margin-block-end: --spacing(2);
+  }
+
   [data-phone-details] [data-inbox-widget="context"] {
     min-height: var(--header-h);
     height: auto;
@@ -146,6 +151,11 @@
   [data-phone-details] [data-inbox-widget="stats"] [data-widget-caption],
   [data-phone-details] [data-inbox-widget="checklist"] [data-widget-caption] {
     margin-bottom: 0;
+  }
+
+  /* Words, and the choice over a policy's, bring no room above them as rows do. A day's words stand under the day. */
+  [data-phone-details] section:is([data-inbox-widget="policy"], :has([data-card-guide], [data-read-failure]):not(:has([data-group-day]))) > [data-widget-caption] {
+    margin-bottom: --spacing(2);
   }
 
   /* Role: folding section. Folded it is its heading over its gist, and the heading's press covers the whole section, so
