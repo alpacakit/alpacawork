@@ -62,7 +62,7 @@ export class FirstRunSkills {
   }
   /**
    * The skills an update of alpacawork replaces: those its installation record lists. A damaged record lists none, as
-   * an update refuses to run on it too; the skills stay readable, and a press that needs the record says what is wrong.
+   * an update refuses to run on it too, and the skills stay readable.
    */
   private recorded(): ReadonlySet<string> {
     if (!statSync(this.root, { throwIfNoEntry: false })) return new Set();

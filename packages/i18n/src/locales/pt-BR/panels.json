@@ -1068,7 +1068,7 @@
       "appSkill": "A skill para usar o alpacawork",
       "handEdits": "Se você editou alguma dessas skills manualmente, a nova versão substitui suas edições.",
       "targets": "Itens atualizados",
-      "targetsNote": "O alpacawork e as skills desta lista são atualizados juntos para a nova versão. Atualize as demais em Configurações, em “Skills recomendadas”."
+      "targetsNote": "O alpacawork e as skills desta lista são atualizados juntos para a nova versão. Atualize as demais skills recomendadas em Configurações, em “Skills recomendadas”."
     },
     "pauseInstruction": "Atualizando o alpacawork para a versão {{version}}. Adie as tarefas que têm agentes em execução e peça a esses agentes que parem em um ponto seguro. Pare os agentes que não podem receber instruções enquanto trabalham.",
     "reload": "Recarregar",

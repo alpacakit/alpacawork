@@ -1032,7 +1032,7 @@
       "appSkill": "使用 alpacawork 的技能",
       "handEdits": "如果你手动修改过这些技能，新版本会覆盖你的修改。",
       "targets": "更新内容",
-      "targetsNote": "alpacawork 和此处列出的技能将一同更新至新版本。其他技能请在设置的“推荐技能”中更新。"
+      "targetsNote": "alpacawork 和此处列出的技能将一同更新至新版本。其他推荐技能请在设置的“推荐技能”中更新。"
     },
     "pauseInstruction": "即将把 alpacawork 更新到 {{version}}。请搁置有智能体运行中的任务，并通知运行中的智能体在合适节点停止。请停止无法在运行中接收指示的智能体。",
     "reload": "重新加载",
