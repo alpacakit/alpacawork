@@ -19,8 +19,8 @@
     "file": "ファイル"
   },
   "action": {
-    "created": "追加",
-    "updated": "変更",
+    "created": "作成",
+    "updated": "更新",
     "removed": "削除",
     "restored": "戻した",
     "activated": "有効化",
@@ -75,12 +75,6 @@
     "coordinator": "コーディネーターの権限"
   },
   "maker": {
-    "unknown": "不明な担当",
-    "user": "あなた",
-    "coordinator": "コーディネーター",
-    "run": "担当 AI",
-    "automation": "自動化",
-    "deploy": "alpacawork のアップデート",
     "more": "ほか{{others}}名"
   },
   "actor": {
@@ -143,7 +137,8 @@
     "body": "チェック、自動化、方針、モデル表、スキル、追加したファイル、Git の変更がここに時系列で記録されます。",
     "filteredTitle": "条件に合う変更が見つかりません",
     "filteredBody": "タイトル・番号・タスク名・ブランチ名で探しました。",
-    "task": "このタスクと配下の変更は、まだ記録されていません"
+    "task": "このタスクに紐づく変更はありません。",
+    "taskGroup": "このタスクに紐づく{{name}}の変更はありません。"
   },
   "detail": {
     "failed": "変更の詳細を読み込めませんでした",
@@ -182,7 +177,6 @@
     "openOnGitHub": "GitHub で開く",
     "openOnHost": "{{host}} で開く",
     "gitRefs": "このタスクの PR とコミット",
-    "at": "時刻",
     "day": "1日分",
     "updates": "変更",
     "filesFailed": "差分を読み込めませんでした",
@@ -253,6 +247,8 @@
     }
   },
   "git": {
+    "besides": "ほか {{refs}}",
+    "commit": "コミット {{id}}",
     "pulls_other": "PR {{count}}件",
     "commits_other": "コミット {{count}}件",
     "summary_other": "Git の変更 {{count}}件"
@@ -301,22 +297,36 @@
     "autosave": "変えるとすぐ保存されます。"
   },
   "card": {
-    "empty": "変更はありません",
+    "all": "すべて見る",
+    "empty": "変更はありません。",
     "more_other": "ほか {{count}}件",
     "git_other": "PR・コミット {{count}}件"
   },
   "line": {
     "policyOf": "{{name}} の方針",
     "modelOf": "{{name}}のモデル",
-    "removed": "削除",
-    "added": "追加",
-    "changed": "変更",
-    "pull": "PR",
-    "commit": "コミット",
-    "model": "モデル",
     "unread": "未読",
-    "told": "<who/> が<did/>",
-    "times_other": "{{count}}回"
+    "globalPolicy": "グローバル",
+    "thing": {
+      "check": "チェック",
+      "checkFolder": "チェックのフォルダ",
+      "automation": "自動化",
+      "policy": "方針",
+      "model-rule": "モデル表",
+      "automation-approval": "自動化の確認設定",
+      "skill": "スキル",
+      "file": "ファイル"
+    },
+    "what": {
+      "created": "{{thing}}の作成",
+      "updated": "{{thing}}の更新",
+      "removed": "{{thing}}の削除",
+      "restored": "{{thing}}の変更を戻した",
+      "activated": "{{thing}}の有効化",
+      "deactivated": "{{thing}}の停止",
+      "changing": "{{thing}}を更新中"
+    },
+    "times_other": "変更{{count}}回"
   },
   "openScreen": "変更履歴の画面を開く",
   "exclusions": {

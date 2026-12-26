@@ -306,7 +306,7 @@
     "detailFailed": "无法加载此次运行的详情",
     "didFor": "执行内容",
     "didNothing": "无",
-    "empty": "暂无运行记录",
+    "empty": "暂无运行记录。",
     "error": "错误",
     "failed": "无法加载自动化的运行历史",
     "folded_other": "（{{count}} 次）",
@@ -744,10 +744,10 @@
     "ofRun_other": "本次运行的变更 {{count}} 项"
   },
   "taskTab": {
-    "empty": "没有与此任务及子任务相关的自动化",
+    "empty": "没有与此任务相关的自动化。",
     "back": "自动化列表",
     "latestRuns": "最近运行",
-    "noRuns": "此任务没有运行记录"
+    "noRuns": "没有与此任务相关的运行记录。"
   },
   "openScreen": "打开自动化页面"
 }

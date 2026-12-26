@@ -19,12 +19,12 @@
     "file": "Arquivo"
   },
   "action": {
-    "created": "Adicionado",
-    "updated": "Alterado",
-    "removed": "Removido",
+    "created": "Criação",
+    "updated": "Atualização",
+    "removed": "Remoção",
     "restored": "Alteração desfeita",
-    "activated": "Ativado",
-    "deactivated": "Desativado",
+    "activated": "Ativação",
+    "deactivated": "Desativação",
     "referenced": "Referenciado",
     "committed": "Confirmado",
     "merged": "Mesclado",
@@ -75,12 +75,6 @@
     "coordinator": "Acesso de coordenador"
   },
   "maker": {
-    "unknown": "uma origem desconhecida",
-    "user": "você",
-    "coordinator": "o coordenador",
-    "run": "um agente",
-    "automation": "uma automação",
-    "deploy": "uma atualização do alpacawork",
     "more": "mais {{others}}"
   },
   "actor": {
@@ -153,7 +147,8 @@
     "body": "Alterações em verificações, automações, políticas, regras de modelos, skills, nos arquivos que você adicionar e em referências do Git aparecerão aqui.",
     "filteredTitle": "Nenhuma alteração correspondente",
     "filteredBody": "A busca olhou títulos, IDs, nomes de tarefas e de branches.",
-    "task": "Nenhuma alteração registrada ainda nesta tarefa nem nas tarefas abaixo"
+    "task": "Nenhuma alteração vinculada a esta tarefa.",
+    "taskGroup": "Nenhuma alteração de {{name}} vinculada a esta tarefa."
   },
   "detail": {
     "failed": "Não foi possível carregar os detalhes da alteração",
@@ -194,7 +189,6 @@
     "openOnGitHub": "Abrir no GitHub",
     "openOnHost": "Abrir em {{host}}",
     "gitRefs": "PRs e commits desta tarefa",
-    "at": "Hora",
     "day": "Dia inteiro",
     "updates": "Alterações",
     "filesFailed": "Não foi possível carregar as diferenças",
@@ -281,6 +275,8 @@
     }
   },
   "git": {
+    "besides": "e {{refs}}",
+    "commit": "Commit {{id}}",
     "pulls_one": "{{count}} PR",
     "pulls_many": "{{count}} PRs",
     "pulls_other": "{{count}} PRs",
@@ -339,7 +335,8 @@
     "autosave": "As alterações são salvas na hora."
   },
   "card": {
-    "empty": "Nenhuma alteração",
+    "all": "Ver tudo",
+    "empty": "Nenhuma alteração.",
     "more_one": "Mais {{count}}",
     "more_many": "Mais {{count}}",
     "more_other": "Mais {{count}}",
@@ -350,17 +347,30 @@
   "line": {
     "policyOf": "Política de {{name}}",
     "modelOf": "Modelos: {{name}}",
-    "removed": "Removido",
-    "added": "Adicionado",
-    "changed": "Alterado",
-    "pull": "PR",
-    "commit": "Commit",
-    "model": "Modelos",
     "unread": "Não lido",
-    "told": "<did/> por <who/>",
-    "times_one": "{{count}} vez",
-    "times_many": "{{count}} vezes",
-    "times_other": "{{count}} vezes"
+    "globalPolicy": "Global",
+    "thing": {
+      "check": "verificação",
+      "checkFolder": "pasta de verificações",
+      "automation": "automação",
+      "policy": "política",
+      "model-rule": "regras de modelos",
+      "automation-approval": "revisão de automações",
+      "skill": "skill",
+      "file": "arquivo"
+    },
+    "what": {
+      "created": "Criação de {{thing}}",
+      "updated": "Atualização de {{thing}}",
+      "removed": "Remoção de {{thing}}",
+      "restored": "Alteração desfeita em {{thing}}",
+      "activated": "Ativação de {{thing}}",
+      "deactivated": "Desativação de {{thing}}",
+      "changing": "Atualizando {{thing}}"
+    },
+    "times_one": "{{count}} alteração",
+    "times_many": "{{count}} alterações",
+    "times_other": "{{count}} alterações"
   },
   "openScreen": "Abrir a tela do histórico de alterações",
   "exclusions": {

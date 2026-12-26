@@ -7,6 +7,9 @@ import { useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
 import { WorkspaceContext, createWorkspaceStore } from "../src/data/workspace-store";
 import { formatClock } from "../src/domain/time";
+import { updateTabPlace } from "@/features/change-history/tab-places";
+import { onlyThisTask, showOnlyThisTask } from "@/features/inbox/OnlyThisTask";
+import { ChangesCardBody } from "@/features/change-history/ChangesCard";
 import { TaskChangesTab } from "@/features/change-history/TaskChangesTab";
 import { ChangeHistoryFace } from "../src/features/change-history/ChangeHistoryFace";
 import { ChangeGroupSettings } from "../src/features/change-history/ChangeGroupSettings";
@@ -216,6 +219,44 @@ describe("ChangeHistoryFace screen behavior", () => {
     openChange(105);
     await waitFor(() => expect(document.querySelector('[data-change-restore-undo="105"]')).toBeTruthy());
     expect(document.querySelector("[data-change-restore-point]")).toBeNull();
+  });
+
+  test("narrowing to the task leaves the kind and the search as they were chosen", async () => {
+    const asked: URLSearchParams[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost");
+      if (url.pathname.endsWith("/api/change-history")) asked.push(url.searchParams);
+      return jsonResponse({ entries: sampleEntries, nextBefore: null, through: null });
+    });
+    updateTabPlace("T1", "changes", { kind: "check", q: "phone", seq: undefined });
+    render(<TestWorkspace data={makeWorkspace()}><TaskChangesTab task="T1" /></TestWorkspace>);
+    const last = () => ({ kind: asked.at(-1)?.get("kind"), q: asked.at(-1)?.get("q"), task: asked.at(-1)?.get("taskTree") });
+    const only = onlyThisTask("changes");
+    await waitFor(() => expect(last()).toEqual({ kind: "check", q: "phone", task: only ? "T1" : null }));
+    fireEvent.click(document.querySelector("[data-only-this-task]")!);
+    await waitFor(() => expect(last()).toEqual({ kind: "check", q: "phone", task: only ? null : "T1" }));
+    updateTabPlace("T1", "changes", { kind: undefined, q: undefined });
+  });
+
+  test.each([["settings", ["K1", "K2", "K3"], ["K4", "K5"]], ["git", ["#1", "#2", "#3"], ["#4", "#5"]]])("an Overview card shows the latest three %s and unfolds the others in place", async (kind, first, rest) => {
+    const entries = Array.from({ length: 5 }, (_, index): HistoryEntry[] => {
+      const base = { ...sampleEntries[0]!, at: nowOffset(0, index + 1), task: "T1" }, number = index + 1;
+      const work: HistoryEntry = { ...base, seq: 100 - index * 2, target: { kind: "git", id: `https://github.com/example/app/pull/${number}` }, title: `PR #${number}`, action: "merged" };
+      return kind === "git" ? [work] : [work, { ...base, seq: 99 - index * 2, target: { kind: "check", id: `K${number}` }, title: `Rule K${number}` }];
+    }).flat();
+    const settings = entries.filter((entry) => entry.target.kind !== "git");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost");
+      if (url.pathname.endsWith("/summary")) return jsonResponse({ lines: entries.length, settings: settings.length, git: 5, latest: settings.slice(0, 3) });
+      const asked = url.searchParams.get("kind");
+      return jsonResponse({ entries: entries.filter((entry) => !asked || entry.target.kind === asked), nextBefore: null, through: null });
+    });
+    showOnlyThisTask("changes", true);
+    render(<TestWorkspace data={makeWorkspace()}><ChangesCardBody task="T1" /></TestWorkspace>);
+    const rows = () => [...document.querySelectorAll("[data-change-line]")].map((row) => /K\d|#\d/.exec(row.textContent)?.[0]);
+    await waitFor(() => expect(rows()).toEqual(first));
+    fireEvent.click(document.querySelector("[data-widget-more]")!);
+    await waitFor(() => expect(rows()).toEqual([...first, ...rest]));
   });
 
   test("an opened day stands while a new change is read, and says when one cannot be", async () => {
@@ -1274,7 +1315,7 @@ describe("ChangeHistoryFace screen behavior", () => {
       </TestWorkspace>,
     );
     await waitFor(() => expect(document.querySelector('[data-change-line="201"]')).toBeTruthy());
-    expect(document.querySelector('[data-change-line="204"]')?.textContent).toContain("Models");
+    expect(document.querySelector('[data-change-line="204"]')?.textContent).toContain("Model rules updated");
     // Reasons stay out of the timeline rows.
     expect(document.querySelector("[data-change-timeline-scroll]")?.textContent).not.toContain("Keep the old procedure");
 

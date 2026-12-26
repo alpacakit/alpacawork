@@ -328,7 +328,7 @@
     "detailFailed": "Não foi possível carregar os detalhes desta execução",
     "didFor": "Ações",
     "didNothing": "Nada",
-    "empty": "Nenhuma execução",
+    "empty": "Nenhuma execução ainda.",
     "error": "Erro",
     "failed": "Não foi possível carregar as execuções da automação",
     "folded_many": " ({{count}} vezes)",
@@ -820,10 +820,10 @@
     "ofRun_other": "{{count}} alterações desta execução"
   },
   "taskTab": {
-    "empty": "Nenhuma automação está relacionada a esta tarefa nem às tarefas abaixo",
+    "empty": "Nenhuma automação vinculada a esta tarefa.",
     "back": "Todas as automações",
     "latestRuns": "Últimas execuções",
-    "noRuns": "Nenhuma execução nesta tarefa"
+    "noRuns": "Nenhuma execução vinculada a esta tarefa."
   },
   "openScreen": "Abrir a tela de automações"
 }

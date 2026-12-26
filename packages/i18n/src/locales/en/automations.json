@@ -317,7 +317,7 @@
     "detailFailed": "Could not load details for this run",
     "didFor": "Actions",
     "didNothing": "None",
-    "empty": "No runs yet",
+    "empty": "No runs yet.",
     "error": "Error",
     "failed": "Could not load the automation's runs",
     "folded_one": " ({{count}} time)",
@@ -782,10 +782,10 @@
     "ofRun_other": "{{count}} changes from this run"
   },
   "taskTab": {
-    "empty": "No automations are related to this task or the tasks below it",
+    "empty": "No automations are linked to this task.",
     "back": "All automations",
     "latestRuns": "Latest runs",
-    "noRuns": "No runs on this task"
+    "noRuns": "No runs are linked to this task."
   },
   "openScreen": "Open the automations screen"
 }

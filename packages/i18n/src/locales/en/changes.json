@@ -19,8 +19,8 @@
     "file": "File"
   },
   "action": {
-    "created": "Added",
-    "updated": "Changed",
+    "created": "Created",
+    "updated": "Updated",
     "removed": "Removed",
     "restored": "Change undone",
     "activated": "Activated",
@@ -75,12 +75,6 @@
     "coordinator": "Coordinator access"
   },
   "maker": {
-    "unknown": "an unknown source",
-    "user": "you",
-    "coordinator": "the coordinator",
-    "run": "an agent",
-    "automation": "an automation",
-    "deploy": "an alpacawork update",
     "more": "+{{others}} more"
   },
   "actor": {
@@ -148,7 +142,8 @@
     "body": "Changes to checks, automations, policies, model rules, skills, the files you add, and Git references will appear here.",
     "filteredTitle": "No matching changes",
     "filteredBody": "Searched titles, IDs, task names and branch names.",
-    "task": "No changes recorded yet for this task or the tasks below it"
+    "task": "No changes are linked to this task.",
+    "taskGroup": "No {{name}} changes are linked to this task."
   },
   "detail": {
     "failed": "Could not load change details",
@@ -188,7 +183,6 @@
     "openOnGitHub": "Open on GitHub",
     "openOnHost": "Open on {{host}}",
     "gitRefs": "Pull requests and commits of this task",
-    "at": "Time",
     "day": "Whole day",
     "updates": "Changes",
     "filesFailed": "Could not load the differences",
@@ -267,6 +261,8 @@
     }
   },
   "git": {
+    "besides": "and {{refs}}",
+    "commit": "Commit {{id}}",
     "pulls_one": "{{count}} PR",
     "pulls_other": "{{count}} PRs",
     "commits_one": "{{count}} commit",
@@ -320,7 +316,8 @@
     "autosave": "Changes are saved as you make them."
   },
   "card": {
-    "empty": "No changes",
+    "all": "See all",
+    "empty": "No changes.",
     "more_one": "{{count}} more",
     "more_other": "{{count}} more",
     "git_one": "{{count}} PR or commit",
@@ -329,16 +326,29 @@
   "line": {
     "policyOf": "Policy of {{name}}",
     "modelOf": "Models: {{name}}",
-    "removed": "Removed",
-    "added": "Added",
-    "changed": "Changed",
-    "pull": "PR",
-    "commit": "Commit",
-    "model": "Models",
     "unread": "Unread",
-    "told": "<did/> by <who/>",
-    "times_one": "{{count}} time",
-    "times_other": "{{count}} times"
+    "globalPolicy": "Global",
+    "thing": {
+      "check": "Check",
+      "checkFolder": "Check folder",
+      "automation": "Automation",
+      "policy": "Policy",
+      "model-rule": "Model rules",
+      "automation-approval": "Automation review policy",
+      "skill": "Skill",
+      "file": "File"
+    },
+    "what": {
+      "created": "{{thing}} created",
+      "updated": "{{thing}} updated",
+      "removed": "{{thing}} removed",
+      "restored": "{{thing}} change undone",
+      "activated": "{{thing}} activated",
+      "deactivated": "{{thing}} deactivated",
+      "changing": "{{thing}} changing"
+    },
+    "times_one": "{{count}} change",
+    "times_other": "{{count}} changes"
   },
   "openScreen": "Open the change history screen",
   "exclusions": {

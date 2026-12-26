@@ -19,12 +19,12 @@
     "file": "Archivo"
   },
   "action": {
-    "created": "Añadido",
-    "updated": "Cambiado",
-    "removed": "Eliminado",
+    "created": "Creación",
+    "updated": "Actualización",
+    "removed": "Eliminación",
     "restored": "Cambio deshecho",
-    "activated": "Activado",
-    "deactivated": "Desactivado",
+    "activated": "Activación",
+    "deactivated": "Desactivación",
     "referenced": "Referenciado",
     "committed": "Confirmado",
     "merged": "Fusionado",
@@ -75,12 +75,6 @@
     "coordinator": "Acceso como coordinador"
   },
   "maker": {
-    "unknown": "un origen desconocido",
-    "user": "ti",
-    "coordinator": "el coordinador",
-    "run": "un agente",
-    "automation": "una automatización",
-    "deploy": "una actualización de alpacawork",
     "more": "+{{others}} más"
   },
   "actor": {
@@ -153,7 +147,8 @@
     "body": "Los cambios en comprobaciones, automatizaciones, políticas, reglas de modelos, skills, los archivos que añadas y referencias de Git aparecerán aquí.",
     "filteredTitle": "No hay cambios que coincidan",
     "filteredBody": "Se buscó en títulos, ID, nombres de tareas y ramas.",
-    "task": "Aún no hay cambios registrados en esta tarea ni en sus subtareas"
+    "task": "No hay cambios vinculados a esta tarea.",
+    "taskGroup": "No hay cambios de {{name}} vinculados a esta tarea."
   },
   "detail": {
     "failed": "No se pudieron cargar los detalles del cambio",
@@ -194,7 +189,6 @@
     "openOnGitHub": "Abrir en GitHub",
     "openOnHost": "Abrir en {{host}}",
     "gitRefs": "PR y commits de esta tarea",
-    "at": "Hora",
     "day": "Todo el día",
     "updates": "Cambios",
     "filesFailed": "No se pudieron cargar las diferencias",
@@ -281,6 +275,8 @@
     }
   },
   "git": {
+    "besides": "y {{refs}}",
+    "commit": "Commit {{id}}",
     "pulls_one": "{{count}} PR",
     "pulls_many": "{{count}} PR",
     "pulls_other": "{{count}} PR",
@@ -339,7 +335,8 @@
     "autosave": "Los cambios se guardan al hacerlos."
   },
   "card": {
-    "empty": "Sin cambios",
+    "all": "Ver todo",
+    "empty": "No hay cambios.",
     "more_one": "{{count}} más",
     "more_many": "{{count}} más",
     "more_other": "{{count}} más",
@@ -349,18 +346,31 @@
   },
   "line": {
     "policyOf": "Política de {{name}}",
-    "modelOf": "Modelos de {{name}}",
-    "removed": "Eliminado",
-    "added": "Añadido",
-    "changed": "Cambiado",
-    "pull": "PR",
-    "commit": "Commit",
-    "model": "Modelos",
+    "modelOf": "Modelos: {{name}}",
     "unread": "Sin leer",
-    "told": "<did/> por <who/>",
-    "times_one": "{{count}} vez",
-    "times_many": "{{count}} veces",
-    "times_other": "{{count}} veces"
+    "globalPolicy": "Global",
+    "thing": {
+      "check": "comprobación",
+      "checkFolder": "carpeta de comprobaciones",
+      "automation": "automatización",
+      "policy": "política",
+      "model-rule": "reglas de modelos",
+      "automation-approval": "revisión de automatizaciones",
+      "skill": "skill",
+      "file": "archivo"
+    },
+    "what": {
+      "created": "Creación de {{thing}}",
+      "updated": "Actualización de {{thing}}",
+      "removed": "Eliminación de {{thing}}",
+      "restored": "Cambio deshecho en {{thing}}",
+      "activated": "Activación de {{thing}}",
+      "deactivated": "Desactivación de {{thing}}",
+      "changing": "Actualizando {{thing}}"
+    },
+    "times_one": "{{count}} cambio",
+    "times_many": "{{count}} cambios",
+    "times_other": "{{count}} cambios"
   },
   "openScreen": "Abrir la pantalla del historial de cambios",
   "exclusions": {

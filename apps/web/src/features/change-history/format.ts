@@ -1,5 +1,5 @@
 import { exclusionText } from "@/domain/model-exclusion";
-import { GLOBAL_POLICY, modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema } from "@alpacawork/contract";
+import { GLOBAL_POLICY, isCommitRef, modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema } from "@alpacawork/contract";
 import type { ChangeGroup, ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryMaker, HistoryRestorePlan, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
 import { automationBundleSchema } from "@alpacawork/contract/automation-program";
 import { i18n } from "@alpacawork/i18n";
@@ -51,18 +51,32 @@ export function modelRuleTargetLabel(
   return [project, row, target].filter(Boolean).join(" › ");
 }
 
-/** Readable target name for history rows, translating scope-level entries and resolving project titles. */
+/** What an entry is about where its kind stands beside the name ("alpacawork", "Policy updated"); alone it is `historyEntryTitle`. */
+export function historyEntryName(entry: NamedEntry, t: TFunction<"changes">, projects: ReadonlyMap<string, string>): string {
+  if (entry.target.kind === "policy") return entry.target.id === GLOBAL_POLICY ? t("line.globalPolicy") : entry.title;
+  if (entry.target.kind === "model-rule") return modelRuleName(entry, t);
+  return historyEntryTitle(entry, t, projects);
+}
+
+type NamedEntry = Pick<HistoryEntry, "target" | "project" | "title" | "taskTitle">;
+
+function modelRuleName({ target, title }: NamedEntry, t: TFunction<"changes">): string {
+  const key = modelRuleKeySchema.parse(JSON.parse(target.id));
+  return key.kind === "row" || key.work !== null ? title : t(key.coordinator ? "panels:models.coordinator" : "panels:models.default");
+}
+
+/** The name of what an entry is about, standing alone: it says its kind where the name by itself would be taken for another thing. */
 export function historyEntryTitle(
-  entry: Pick<HistoryEntry, "target" | "project" | "title" | "taskTitle">,
+  entry: NamedEntry,
   t: TFunction<"changes">,
   projects: ReadonlyMap<string, string>,
 ): string {
-  if (entry.target.kind === "git") return entry.taskTitle ?? entry.title;
+  // A bare SHA does not say it is one.
+  if (entry.target.kind === "git") return entry.taskTitle ?? (isCommitRef(entry.target.id) ? t("git.commit", { id: entry.title }) : entry.title);
   if (entry.target.kind === "policy") return entry.target.id === GLOBAL_POLICY ? t("panels:settings.policy.global") : t("line.policyOf", { name: entry.title });
   if (entry.target.kind === "model-rule") {
-    const key = modelRuleKeySchema.parse(JSON.parse(entry.target.id));
-    if (key.kind === "row") return entry.title;
-    return t("line.modelOf", { name: key.work !== null ? entry.title : t(key.coordinator ? "panels:models.coordinator" : "panels:models.default") });
+    const key = modelRuleKeySchema.parse(JSON.parse(entry.target.id)), name = modelRuleName(entry, t);
+    return key.kind === "row" ? name : t("line.modelOf", { name });
   }
   if (entry.target.kind === "automation-approval") {
     if (entry.target.id === "global" || entry.project === null) return t("scope.global");
@@ -101,7 +115,7 @@ const lineDeeds = (entries: readonly HistoryEntry[]): Deed[] => entries.flatMap(
 
 /** What a line's changes came to: whether the thing came, went or changed, and who did that. */
 export type LineEffect = {
-  /** In one word, which reads as what `by` did; for Git, its references and files. */
+  /** The kind of thing and what became of it, read on from its name ("alpacawork", "Skill updated"); for Git, its references and files. */
   did: string;
   tone: "added" | "removed" | "changed" | "plain";
   /** Of several who did it, an automation, as its changes come unasked. */
@@ -117,8 +131,11 @@ function lineFiles({ entries, refs }: Pick<HistoryLine, "entries" | "refs">): nu
 export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs" | "entries">): LineEffect {
   const { entry, entries } = line;
   if (entry.target.kind === "git") {
-    const files = lineFiles(line), text = [gitRefsLabel(t, refsBesideTitle(line)), files !== null && t("live.files", { count: files })].filter(Boolean).join(" · ");
-    return { did: text, tone: "plain", by: entry };
+    // Of several references each may have come to something else, and a commit says itself what was done.
+    const files = lineFiles(line), done = line.refs.length === 1 && gitForm(entry) === "pull" && entry.action !== "referenced" && actionLabel(t, entry.action);
+    const beside = gitRefsLabel(t, refsBesideTitle(line));
+    const text = [beside && !entry.taskTitle ? t("git.besides", { refs: beside }) : beside, done, files !== null && t("live.files", { count: files })].filter(Boolean).join(" · ");
+    return { did: text || kindLabel(t, "git"), tone: "plain", by: entry };
   }
   // What a line's day came to: gone at its end, else new if it began that day.
   const deeds = lineDeeds(entries);
@@ -127,16 +144,13 @@ export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "ent
   const apart = action !== "removed" && action !== "created" && deeds.some((deed) => deed.action !== action && !sameMaker(deed.maker, entry));
   const makers = deeds.flatMap((deed) => apart || deed.action === action ? [deed.maker] : []), by = makers.find(({ madeBy }) => madeBy) ?? makers[0]!;
   const said = (did: string, tone: LineEffect["tone"]): LineEffect => ({ did, tone, by });
-  if (action === "removed") return said(t("line.removed"), "removed");
-  if (action === "created") return said(t("line.added"), "added");
-  return said(apart || action === "updated" ? t("line.changed") : actionLabel(t, action), "changed");
+  const deed = apart ? "updated" : action;
+  return said(t(`line.what.${deed}`, { thing: thingName(t, entry) }), deed === "removed" ? "removed" : deed === "created" ? "added" : "changed");
 }
 
-/** The words beside a line's mark: the kind of thing it is, and the folder a check is in. */
-export function lineKindName(t: TFunction<"changes">, entry: Pick<HistoryEntry, "target" | "action" | "check">): string {
-  if (entry.target.kind === "git") return t(gitForm(entry) === "pull" ? "line.pull" : "line.commit");
-  return [t(entry.target.kind === "model-rule" ? "line.model" : `kind.${entry.target.kind}`), entry.check?.folder].filter(Boolean).join(" · ");
-}
+/** What kind of thing an entry is about, as a line's words name it. */
+export const thingName = (t: TFunction<"changes">, { target }: Pick<HistoryEntry, "target">): string =>
+  t(`line.thing.${target.kind === "check" && target.id.startsWith("/") ? "checkFolder" : target.kind}`);
 
 export const reasonText = (t: TFunction<"changes">, { source, text }: { source: "user" | "system"; text: string }): string =>
   source === "system" ? t(`detail.systemReasons.${text}`, { defaultValue: t("detail.systemReason") }) : text;
@@ -347,13 +361,13 @@ export function lineMakers({ entry, entries }: Pick<HistoryLine, "entry" | "entr
   return { doer, others: [...others.values()] };
 }
 
-/** A person, an AI or alpacawork itself: on its own, or as the maker in the sentence "line.told". */
-export function formatActor(actor: string | null, t: TFunction<"changes">, form: "actor" | "maker" = "actor"): string {
+/** A person, an AI or alpacawork itself. */
+export function formatActor(actor: string | null, t: TFunction<"changes">): string {
   switch (actor) {
-    case null: return t(`${form}.unknown`);
-    case "human": return t(`${form}.user`);
+    case null: return t("actor.unknown");
+    case "human": return t("actor.user");
     case "system": return "alpacawork";
-    case "user": case "run": case "coordinator": case "automation": case "deploy": return t(`${form}.${actor}`);
+    case "user": case "run": case "coordinator": case "automation": case "deploy": return t(`actor.${actor}`);
     default: return actor;
   }
 }
