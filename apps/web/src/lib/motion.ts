@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type DependencyList, type
 import { STYLE_ATTRIBUTES_META, extractStyleAttributes } from "./style-attributes";
 import { drawnNow, pickVisibleCandidates } from "./visible-rows";
 import { layoutTop } from "./reading-scroll";
-import { SCROLL_LEAD, afterDrawn, carryScroll, keptScroll, onHandScroll, scrollLost } from "./scroll-hub";
+import { afterDrawn, carryScroll, keptScroll, onHandScroll, scrollLost } from "./scroll-hub";
 import { keepReading, type ReadingKeeper } from "./keep-reading";
 
 /**
@@ -2131,7 +2131,7 @@ const carryBack = (root: HTMLElement, lost: number, timing: KeyframeAnimationOpt
   const to = scroller.scrollTop;
   moveTo(to + lost);
   const pace = on?.timing ?? timing;
-  const clock = root.animate([{}, {}], { ...pace, delay: Number(pace.delay ?? 0) - SCROLL_LEAD, id: CARRY_ID });
+  const clock = root.animate([{}, {}], { ...pace, id: CARRY_ID });
   if (on && on.started !== null) clock.startTime = on.started;
   let kept = true;
   const letGo = () => { if (kept) root.style.minHeight = saved; kept = false; };
@@ -3159,8 +3159,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       if (Math.abs(scrollPosition(root) - hold.scrolled) < 1) return;
       hold.until = 0;
       for (const each of root.getAnimations({ subtree: true })) {
-        // A scroll's clock runs a frame ahead of the moves it goes with.
-        const delay = Number(each.effect?.getTiming().delay) + (each.id === CARRY_ID ? SCROLL_LEAD : 0);
+        const delay = Number(each.effect?.getTiming().delay);
         if (hold.waits.has(delay) && Number(each.currentTime) < delay) each.currentTime = delay;
       }
     };

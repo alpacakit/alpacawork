@@ -155,12 +155,6 @@ export function afterDrawn(task: (lead: number) => void, moves: readonly Animati
 export const scrollLost = (scroller: Element, shrink: number): number =>
   scroller.scrollTop - Math.max(0, scroller.scrollHeight - shrink - scroller.clientHeight);
 
-/**
- * How far ahead of its move, in ms, a scroll is carried. A scroll written in a frame is drawn a frame after what the
- * compositor moves in it: written for where the move will be then, the two stand still against each other.
- */
-export const SCROLL_LEAD = 1000 / 60;
-
 /** The carries under way on each scroller. */
 const carries = new WeakMap<Element, Set<{ shrink: number; done: number; live: () => boolean }>>();
 /** Where each watched scroller was left: where it stood as the watch began, or where a carry or a hand has it since. */
