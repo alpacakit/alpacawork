@@ -9,6 +9,7 @@ import { useWorkspaceInfo } from "@/data/queries";
 import type { Task } from "@/data/types";
 import { ancestorsOf } from "@/domain/tasks";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
+import { CardGuide } from "./CardGuide";
 import { glanceOf } from "./glance";
 
 type PolicyTask = Pick<Task, "id" | "kind" | "projectId">;
@@ -36,7 +37,7 @@ function useCardPolicies(task: PolicyTask) {
 
 /** One of the policies at a glance, and the choice of which. */
 export function PolicyCardBody({ task }: { task: PolicyTask }) {
-  const { t } = useTranslation(["panels", "reader"]);
+  const { t } = useTranslation(["panels", "reader", "ui"]);
   const { query, policies, shown } = useCardPolicies(task);
   if (query.error && !query.data) return <ReadFailure what={t("settings.policy.loadError")} error={query.error} retry={() => void query.refetch()} />;
   return <div className="flex flex-col items-start gap-1.5">
@@ -45,14 +46,22 @@ export function PolicyCardBody({ task }: { task: PolicyTask }) {
       items={policies.map(({ key, project }) => [key, project ? project.alias?.trim() || project.title : t("reader:checkCatalog.scopeGlobal")])} />
     {/* Two lines of room for each, so what is under the card stays where it is. */}
     {shown.text === undefined ? <div className="h-[2lh] w-full overflow-hidden text-sm"><RegionSkeleton shape="text" rows={2} /></div>
-      : <p dir="auto" data-policy-glance className="m-0 line-clamp-2 min-h-[2lh] wrap-anywhere text-sm text-muted">{shown.text ? glanceOf(shown.text) : t("settings.policy.savedEmpty")}</p>}
+      : shown.text ? <p dir="auto" data-policy-glance className="m-0 line-clamp-2 min-h-[2lh] wrap-anywhere text-sm text-muted">{glanceOf(shown.text)}</p>
+        : <CardGuide say={t("ui:inbox.widgets.guide.policy")} onSetUp={() => openPolicy(shown.project?.id)} />}
   </div>;
+}
+
+const openPolicy = (project: string | undefined) => project ? useDialogStore.getState().openProject(project, "policy") : openSettings("policy");
+
+/** Opens where the policy the card shows is read whole and changed. */
+export function useOpenShownPolicy(task: PolicyTask) {
+  const { shown: { project } } = useCardPolicies(task);
+  return () => openPolicy(project?.id);
 }
 
 /** Leads to where the policy shown is read whole and changed. */
 export function PolicyCardGear({ task }: { task: PolicyTask }) {
   const { t } = useTranslation("changes");
-  const { shown: { project } } = useCardPolicies(task);
-  return <GearButton data-policy-settings label={t("detail.openPolicySettings")}
-    onClick={() => project ? useDialogStore.getState().openProject(project.id, "policy") : openSettings("policy")} />;
+  const open = useOpenShownPolicy(task);
+  return <GearButton data-policy-settings label={t("detail.openPolicySettings")} onClick={open} />;
 }

@@ -595,8 +595,20 @@
       },
       "moved": "{{name}} pasó a la posición {{place}}",
       "choose": "Añadir o quitar secciones",
-      "empty": "Sin contenido",
-      "open": "Abrir {{name}}"
+      "open": "Abrir {{name}}",
+      "setUp": "Configurar",
+      "guide": {
+        "policy": "Escribe las reglas que la IA debe seguir siempre.",
+        "automations": "Inicia trabajo de la IA a una hora fija o cuando ocurre algo.",
+        "checklist": "Condiciones que debe cumplir el resultado. La IA las comprueba antes de terminar.",
+        "projectContext": "Un resumen de este proyecto, que leen las IA que trabajan en él.",
+        "context": "Aquí aparecen el objetivo y el contexto que escribe la IA.",
+        "artifacts": "Aquí aparecen las pantallas y los documentos que crea la IA.",
+        "family": "Cuando el trabajo se divide, las subtareas aparecen aquí.",
+        "dependencies": "Pide «empieza después de T12» y aquí aparecerán las tareas que espera.",
+        "stats": "Aquí aparecen el tiempo y los tokens que usa el trabajo.",
+        "changes": "Aquí se registran los cambios de políticas y ajustes."
+      }
     },
     "side": "Resumen",
     "history": "Historial",

@@ -41,7 +41,9 @@ import { openTaskLink } from "@/state/bootstrap";
 import { iconForFile } from "./side-preview";
 import { useSideTaskData, type DeliverableSummary, type SideDeliverable } from "./side-shared";
 import { ContextSettings } from "@/features/reader/TaskAbout";
-import { PolicyCardBody, PolicyCardGear } from "./PolicyCard";
+import { CardGuide } from "./CardGuide";
+import { PolicyCardBody, PolicyCardGear, useOpenShownPolicy } from "./PolicyCard";
+import { useDialogStore } from "@/state/dialog-store";
 import { glanceOf } from "./glance";
 import { CheckCatalogButton, CheckFolderTag, countChecks } from "@/features/reader/turns/Checklist";
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
@@ -63,6 +65,7 @@ import {
   addInboxTab,
   openInboxChanges,
   openInboxCheck,
+  openInboxCheckCatalog,
   openInboxDeliverable,
   openInboxFile,
   openInboxFiles,
@@ -700,14 +703,14 @@ export const Widgets = memo(function Widgets({
     if (card.key === "changes") return <AppWideCard {...appWide} action={<OnlyThisTask content="changes" />} gear={<ChangesCardGear />}><ChangesCardBody task={task.id} /></AppWideCard>;
     if (card.key === "automations") return <AppWideCard {...appWide} action={<OnlyThisTask content="automations" />} gear={<AutomationsCardGear />}><AutomationsCardBody task={task.id} /></AppWideCard>;
     if (card.key === "policy") {
-      const gear = <PolicyCardGear task={task} />, body = <PolicyCardBody task={task} />;
-      return phone ? <PhoneSection card={card} label={label} action={gear}>{body}</PhoneSection> : <DeskCard taskId={task.id} card={card} label={label} gear={gear}>{body}</DeskCard>;
+      return <PolicyWidgetCard task={task} card={card} label={label} phone={phone} />;
     }
-    if (card.empty) {
-      const error = failures[card.key];
-      return <DeskCard taskId={task.id} card={card} label={label} count={error ? undefined : t("inbox.widgets.empty")}>
-        {error ? <ReadFailure error={error} /> : null}
-      </DeskCard>;
+    // A task at work has its checks' card before it has a check.
+    if (card.empty || card.key === "checklist" && !countChecks(checklist!.summary)) {
+      const error = failures[card.key], { gear, onSetUp } = setUpOf(card.key, task);
+      const body = error ? <ReadFailure error={error} /> : <CardGuide say={emptyGuide(card.key as TaskCardKey, task, t)} onSetUp={onSetUp} />;
+      return phone ? <PhoneSection card={{ key: card.key, icon: card.icon }} label={label} action={gear}>{body}</PhoneSection>
+        : <DeskCard taskId={task.id} card={card} label={label} gear={gear}>{body}</DeskCard>;
     }
     if (card.key === "family") {
       const root = lists?.family?.root;
@@ -818,11 +821,27 @@ const ContextWidgetCard = memo(function ContextWidgetCard({ task, detail, card, 
   }
   const about = [detail?.values.values.goal, detail?.values.context].find((text): text is string => typeof text === "string" && !!text.trim());
   return (
-    <DeskCard taskId={task.id} card={card} label={label} pressed gear={<ContextSettings task={task} />}>
+    <DeskCard taskId={task.id} card={card} label={label} gear={<ContextSettings task={task} />}>
       {about && <p dir="auto" className="m-0 line-clamp-2 wrap-anywhere text-sm text-muted">{glanceOf(about)}</p>}
     </DeskCard>
   );
 });
+
+function PolicyWidgetCard({ task, card, label, phone }: { task: Task; card: Widget; label: string; phone?: boolean }) {
+  const section = { card, label, onPress: useOpenShownPolicy(task) };
+  const gear = <PolicyCardGear task={task} />, body = <PolicyCardBody task={task} />;
+  return phone ? <PhoneSection {...section} action={gear}>{body}</PhoneSection> : <DeskCard {...section} taskId={task.id} gear={gear}>{body}</DeskCard>;
+}
+
+/** Where the reader sets up what an empty card is to show. The other cards fill from the agents' work. */
+function setUpOf(key: InboxSectionKey, task: Task): { gear?: ReactNode; onSetUp?: () => void } {
+  if (key === "checklist") return { gear: <CheckCatalogButton taskId={task.id} />, onSetUp: () => openInboxCheckCatalog(task.id) };
+  if (key === "context" && task.kind === "project") return { gear: <ContextSettings task={task} />, onSetUp: () => useDialogStore.getState().openProject(task.id) };
+  return {};
+}
+
+const emptyGuide = (key: TaskCardKey, task: Task, t: Words): string =>
+  t(key === "context" && task.kind === "project" ? "inbox.widgets.guide.projectContext" : `inbox.widgets.guide.${key}`);
 
 /** A card of what the whole app shares, with its marks: one group of the change history, the change history or the automations. */
 function AppWideCard({ taskId, card, label, phone, action, gear, children }: { taskId: string; card: Widget; label: string; phone?: boolean; action: ReactNode; gear: ReactNode; children: ReactNode }) {
@@ -1098,12 +1117,12 @@ function SummaryCard({ taskId, card, label, arrived }: { taskId: string; card: W
   const lines = [...summary.lines, ...summary.rest];
   const news = [...card.rows, ...card.rest, ...card.folded].filter((item) => arrived(card.key, item.key));
   const checks = card.key === "checklist";
-  const count = checks ? (summary.bar?.length ? saidOf(card.figure, "ok", t) : t("inbox.widgets.empty")) : card.count;
+  const count = checks ? saidOf(card.figure, "ok", t) : card.count;
   return (
     <DeskCard taskId={taskId} card={card} label={label} count={count} ng={saidOf(card.figure, "ng", t)}
       fresh={news.length > 0} unlisted={news.some(({ key }) => !lines.some(({ item }) => item.key === key))}
       gear={checks && <CheckCatalogButton taskId={taskId} />}>
-      {(!!summary.bar?.length || lines.length > 0) && <SummaryLines taskId={taskId} summary={summary} arrived={(key) => arrived(card.key, key)} />}
+      <SummaryLines taskId={taskId} summary={summary} arrived={(key) => arrived(card.key, key)} />
     </DeskCard>
   );
 }
@@ -1354,8 +1373,8 @@ type SectionProps = {
   action?: ReactNode;
   /** The gear to the settings of what it shows. While a tab with that gear stands beside, the card's own gives way. */
   gear?: ReactNode;
-  /** What it shows leads nowhere of its own, so a press anywhere on it opens the card's tab. */
-  pressed?: boolean;
+  /** What a press on the body opens where nothing it shows opens something of its own. On a computer, the card's tab unless given. */
+  onPress?: () => void;
   /** Without any, the card is its heading. */
   children?: ReactNode;
 };
@@ -1365,7 +1384,7 @@ type SectionProps = {
  * card to that line and back, for every task (overview-layout.ts). The tab that has all of it opens from a mark of its
  * own beside it; a card that is only its heading has nothing to fold, so there the whole line opens the tab.
  */
-function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, action, gear, pressed, children }: SectionProps) {
+function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, action, gear, onPress, children }: SectionProps) {
   const { t } = useTranslation("ui");
   const id = useId();
   const kept = useCardFolded(card.key);
@@ -1441,14 +1460,23 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
       </div>
       {children && (
         <DisclosureBody id={id} open={!folded}>
-          <div data-widget-body className={cn("flex flex-col", pressed && "relative isolate")}>
-            {pressed && <button type="button" data-widget-body-open aria-label={t("inbox.widgets.open", { name: label })} onClick={openTab}
-              className="focus-inset absolute -inset-x-2 -inset-y-1 -z-1 cursor-pointer rounded-control hover:bg-hover active:bg-press" />}
-            {pressed ? <div className="pointer-events-none">{children}</div> : children}
-          </div>
+          <PressedBody label={label} onPress={onPress ?? openTab} opensTab={!onPress}>{children}</PressedBody>
         </DisclosureBody>
       )}
     </section>
+  );
+}
+
+/** A card's body: a press on it opens what the card is of, and a press on something in it that opens, that. */
+function PressedBody({ label, onPress, opensTab, children }: { label: string; onPress: (() => void) | undefined; opensTab?: boolean; children: ReactNode }) {
+  const { t } = useTranslation("ui");
+  return (
+    <div data-widget-body className={cn("flex flex-col", onPress && "relative isolate")}>
+      {/* The guide of an empty card is a press of its own. */}
+      {onPress && <button type="button" {...(opensTab && { "data-widget-body-open": true })} aria-label={t("inbox.widgets.open", { name: label })} onClick={onPress}
+        className="focus-inset absolute -inset-x-2 -inset-y-1 -z-1 cursor-pointer rounded-control hover:bg-hover active:bg-press [&:has(+*_[data-card-set-up])]:hidden" />}
+      {onPress ? <div className="pointer-events-none [&_:is(a,button)]:pointer-events-auto">{children}</div> : children}
+    </div>
   );
 }
 
@@ -1456,7 +1484,7 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
  * On a phone a card with a gist stands folded to it: pressed anywhere it unfolds in place to what it lists, and its
  * heading folds it back.
  */
-function PhoneSection({ card, label, count, unread, action, children }: Pick<SectionProps, "card" | "label" | "count" | "action" | "children"> & {
+function PhoneSection({ card, label, count, unread, action, onPress, children }: Pick<SectionProps, "card" | "label" | "count" | "action" | "onPress" | "children"> & {
   /** The keys of its unread records, for a card that tells them from the read ones. */
   unread?: readonly string[];
 }) {
@@ -1466,7 +1494,7 @@ function PhoneSection({ card, label, count, unread, action, children }: Pick<Sec
     return (
       <section data-inbox-widget={card.key} aria-label={label} tabIndex={-1} className="flex flex-col">
         <Caption icon={card.icon} label={label} count={count} action={action} />
-        {children}
+        {onPress ? <PressedBody label={label} onPress={onPress}>{children}</PressedBody> : children}
       </section>
     );
   }
@@ -1897,7 +1925,7 @@ export const StatsCard = memo(function StatsCard({
     </div>
   );
   return (
-    <DeskCard taskId={taskId} card={STATS} label={label} count={hasChildren ? t("turns.stats.self") : undefined} pressed={!!stats}
+    <DeskCard taskId={taskId} card={STATS} label={label} count={hasChildren ? t("turns.stats.self") : undefined}
       brief={<span data-widget-caption-count className="min-w-0 truncate tabular-nums">{inLine}</span>}>
       <dl className="m-0 flex flex-wrap items-baseline gap-x-4">
         {figure(t("turns.columns.time"), worked)}

@@ -561,8 +561,20 @@
       },
       "moved": "{{name}}已移到第 {{place}} 位",
       "choose": "添加或移除栏目",
-      "empty": "暂无内容",
-      "open": "打开{{name}}"
+      "open": "打开{{name}}",
+      "setUp": "设置",
+      "guide": {
+        "policy": "写下希望 AI 每次都遵守的规则。",
+        "automations": "在设定的时间或事件发生时，自动开始 AI 的工作。",
+        "checklist": "成果需要满足的条件，AI 会在完成前逐一确认。",
+        "projectContext": "此项目的概要，参与工作的 AI 会阅读。",
+        "context": "AI 写下的目的和背景会显示在这里。",
+        "artifacts": "AI 制作的页面和文档会显示在这里。",
+        "family": "工作拆分后，子任务会显示在这里。",
+        "dependencies": "提出“在 T12 之后开始”，等待的任务就会显示在这里。",
+        "stats": "工作所用的时间和 Token 会显示在这里。",
+        "changes": "准则和设置的更改会记录在这里。"
+      }
     },
     "side": "概览",
     "history": "历史",
