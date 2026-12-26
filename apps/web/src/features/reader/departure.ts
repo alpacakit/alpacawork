@@ -75,6 +75,16 @@ function takeOver(card: HTMLElement) {
 }
 
 /**
+ * Times `animations` from the next frame, by the page itself. Left to the compositor, their start is not told here while
+ * the next card is being drawn: the time line reads as not begun, and a copy of what moves would set off again.
+ */
+function timeFromNextFrame(animations: Animation[], wanted: () => boolean) {
+  requestAnimationFrame(at => {
+    if (wanted()) for (const each of animations) if (!each.currentTime && each.playState !== "paused" && each.playState !== "idle") each.startTime ??= at;
+  });
+}
+
+/**
  * Sends a card a finger has let go of on its way at once, as its departure then carries on (flyAway): answering and
  * copying it take longer than a frame on a phone, and it would stand where it was let go meanwhile. `veil` lies on it
  * and goes with it; `sheet`, of the stand-in behind, comes nearer as it goes. Returns what stops this for a card that
@@ -89,9 +99,7 @@ export function setOff(card: HTMLElement, answer: Answer, veil: HTMLElement | nu
     { transform: behindTransform(1) }], { duration: duration("fling"), easing: "linear", fill: "forwards" }));
   for (const each of running) void each.finished.catch(() => {});
   const begun = setting = { card, running };
-  // Timed by the page from this frame on. Left to the compositor, the start is not told here before the card is copied,
-  // and the copy would set off again from where the finger let go.
-  requestAnimationFrame(at => { if (setting === begun) for (const each of running) each.startTime = at; });
+  timeFromNextFrame(running, () => setting === begun);
   return () => {
     if (setting !== begun) return null;
     const at = poseOf(card).carried;
@@ -282,9 +290,12 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   const goAhead = () => {
     if (!held || removed) return;
     held = false;
-    const at = Math.min(now(), go);
-    if (now() > go) clock.currentTime = go;
-    for (const each of resting) { each.currentTime = at; each.play(); }
+    // The time line starts over from `go` if the drawing took it past that. Counted on the page's clock: the animations'
+    // own still says when the last frame was, from before the drawing.
+    const started = clock.startTime == null ? performance.now() - now() : Number(clock.startTime);
+    const from = Math.max(started, performance.now() - go);
+    clock.startTime = from;
+    for (const each of resting) { each.play(); each.startTime = from; }
     follow();
     // One that ran out during the drawing has just been moved back: its end is still to come.
     void clock.finished.then(remove, () => {});
@@ -363,6 +374,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   window.addEventListener('pagehide', remove);
   flying = flight;
   follow();
+  timeFromNextFrame(running, () => !removed);
   // A frame's callbacks run before it is painted; a task queued from them runs after.
   requestAnimationFrame(() => setTimeout(show, Math.max(0, drawnBy - now())));
   void clock.ready?.then(() => { if (!removed && flying === flight) follow(); }, () => {});
