@@ -8,7 +8,9 @@ import { cn } from "@/lib/utils";
 import { TOURS, conversationRequest, firstGuideRead, type GuideId, type GuideTour } from "./guide-definition";
 import { askOnHome, guideStages, startTour } from "./guide-state";
 
-export type LearnRow = { key: string; title: string; lead: string; done?: boolean; actions: { label: string; run: () => void }[] };
+type LearnAction = { label: string; run: () => void };
+/** `also` is a second way into the same thing, offered as a link under the row's line. */
+export type LearnRow = { key: string; title: string; lead: string; done?: boolean; action: LearnAction; also?: LearnAction };
 
 /** A walkthrough read to its end on this browser. */
 export const useDone = (guide: GuideId) => {
@@ -33,28 +35,27 @@ export function useFeatureRows(before: () => void = () => {}): LearnRow[] {
   // TOURS is fixed, so these are the same hooks every render.
   return TOURS.map(tour => {
     const [title, lead] = words[tour];
-    const tryIt = { label: t("howItWorks.try"), run: () => { before(); startTour(tour, t as TFunction); } };
+    const action = { label: t("howItWorks.try"), run: () => { before(); startTour(tour, t as TFunction); } };
     // Checks can also be found in the person's past conversations, where this PC has any.
-    const find = tour === "checks" && conversations ? [{ label: t("panels:settings.checks.fromConversations"),
-      run: () => { before(); askOnHome(conversationRequest(t as TFunction)); } }] : [];
-    return { key: tour, title, lead, done: useDone(tour), actions: [...find, tryIt] };
+    const also = tour === "checks" && conversations ? { label: t("panels:settings.checks.fromConversations"),
+      run: () => { before(); askOnHome(conversationRequest(t as TFunction)); } } : undefined;
+    return { key: tour, title, lead, done: useDone(tour), action, also };
   });
 }
 
-/** Rows of things to learn: each one's name (marked once done), a line about it, and its buttons. */
+/** Rows of things to learn: each one's name (marked once done), a line about it, and its button. */
 export function LearnList({ rows, primary }: { rows: readonly LearnRow[]; primary?: string }) {
   const { t } = useTranslation("chrome");
   return <ul className="m-0 list-none divide-y divide-line p-0">
     {rows.map(row => <li key={row.key} data-how-to-row={row.key} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5 first:pt-0">
-      <span className="flex min-w-48 flex-1 flex-col gap-0.5">
+      <span className="flex min-w-48 flex-1 flex-col items-start gap-0.5">
         <span className="flex items-center gap-2 font-semibold">{row.title}
           {row.done && <Tag data-how-to-done tone="ok-tint">{t("howItWorks.done")}</Tag>}</span>
         <span className="text-muted [word-break:auto-phrase]">{row.lead}</span>
+        {row.also && <Button variant="ref" data-how-to-also className="touch-target-y" onClick={row.also.run}>{row.also.label}</Button>}
       </span>
-      <span className="ms-auto flex flex-wrap justify-end gap-2">
-        {row.actions.map((action, at) => <Button key={action.label} data-how-to-action={action.label} onClick={action.run}
-          variant={at < row.actions.length - 1 ? "quiet" : row.key === primary ? "primary" : "outline"}>{action.label}</Button>)}
-      </span>
+      <Button data-how-to-action className="ms-auto" variant={row.key === primary ? "primary" : "outline"}
+        onClick={row.action.run}>{row.action.label}</Button>
     </li>)}
   </ul>;
 }

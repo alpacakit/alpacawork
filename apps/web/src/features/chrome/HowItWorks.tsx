@@ -38,12 +38,12 @@ export function HowItWorksPopup({ anchorRef, align = "end", onClose }: {
   const open = t("howItWorks.open");
   const rows: LearnRow[] = [
     ...computer ? [{ key: "request", title: t("howItWorks.request"), lead: t("howItWorks.requestLead"), done: requestDone,
-      actions: [{ label: t("howItWorks.try"), run: () => { onClose(); restartGuide(); } }] }] : [],
+      action: { label: t("howItWorks.try"), run: () => { onClose(); restartGuide(); } } }] : [],
     ...features,
     { key: "snippets", title: t("howItWorks.snippets"), lead: t("howItWorks.snippetsLead", { mark: SNIPPET_MARK }),
-      actions: [{ label: open, run: () => { onClose(); openSettings("snippets"); } }] },
+      action: { label: open, run: () => { onClose(); openSettings("snippets"); } } },
     { key: "roles", title: t("howItWorks.title"), lead: t("howItWorks.rolesLead"),
-      actions: [{ label: open, run: () => setRoles(true) }] },
+      action: { label: open, run: () => setRoles(true) } },
   ];
   const name = (role: "coordinator" | "self" | "member") => t(`reader:reportFeed.row.tag.${role}`);
   // Each written out, so the extractor reads the keys.

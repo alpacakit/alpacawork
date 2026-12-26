@@ -62,7 +62,7 @@ export const PARTS = {
   evidence: "[data-verdict-note]",
   /** In settings: the policy of the project a tour wrote (`{made}` is its ID), and the model order it changed. */
   madePolicy: '[data-policy-project="{made}"]',
-  madeOrder: "[data-model-order='{made}']",
+  madeOrder: "[data-model-row]:has([data-model-order='{made}'])",
 } as const;
 export type GuidePart = keyof typeof PARTS;
 /** What a row awaiting the person awaits (its `data-row-turn`): an answer to a question, or anything else (a report). */
@@ -290,7 +290,7 @@ const TOUR_STEPS: Record<GuideTour, readonly GuideEntry[]> = {
     request: TOUR_REQUESTS.model,
     wait: t => t("tree:guide.tour.modelWait"),
     open: { part: "settings", side: "bottom", align: "start", say: t => t("tree:guide.tour.modelOpen"), run: () => openSettings("models") },
-    looks: [{ id: "model-set", part: "madeOrder", side: "left", align: "start", say: t => t("tree:guide.tour.modelSet") }],
+    looks: [{ id: "model-set", part: "madeOrder", side: "bottom", align: "end", say: t => t("tree:guide.tour.modelSet") }],
   }),
   checks: tour("checks", {
     request: TOUR_REQUESTS.checks,

@@ -97,7 +97,7 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
         secondary={isFiltering(place, query) ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
       : place.tab === "calendar" ? <AutomationCalendar scheduled={shown} /> : <>
         {/* Over the list: under it, a phone would not show it without scrolling. */}
-        {noCustom && !isFiltering(place, query) && <AutomationsEmpty compact />}
+        {noCustom && !isFiltering(place, query) && <AutomationsEmpty />}
         <AutomationGroups groups={groups} trigger={section} compact={compact} onOpen={openAutomation} />
       </>}
   </div>;
@@ -121,7 +121,7 @@ function AutomationGroups({ groups, trigger, compact, onOpen }: {
 
 const EMPTY_EXAMPLES = ["schedule", "state", "signal"] as const;
 
-function AutomationsEmpty({ compact = false }: { compact?: boolean }) {
+function AutomationsEmpty() {
   const { t, i18n } = useTranslation("automations");
   const { t: tree } = useTranslation("tree");
   const writeDisabled = useWriteDisabled();
@@ -133,7 +133,7 @@ function AutomationsEmpty({ compact = false }: { compact?: boolean }) {
     return { name: kind, label: words, words };
   });
   const box = "flex min-w-0 flex-1 flex-col gap-2 rounded-inner bg-raised p-3";
-  return <div data-automation-empty data-motion-key="empty" className={cn("w-full", compact ? "pb-4" : "py-4")}>
+  return <div data-automation-empty data-motion-key="empty" className="w-full py-4">
     <FeatureEmpty lead={t("empty.lead")} exampleMark={t("empty.example")} onPick={exampleInDraft}
       asks={writeDisabled ? undefined : { title: t("empty.examplesTitle"), examples: asks }}
       example={<div className="flex items-stretch gap-2 narrow:flex-col narrow:items-stretch">
