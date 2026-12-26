@@ -216,6 +216,29 @@ test("rows below one of many parts are still told apart when the row beside them
   expect(scrollTop).toBe(10);
 });
 
+test("in a long column the first row below a head held at its top stays, as a row comes in just above it", () => {
+  const column = document.body.appendChild(document.createElement("div"));
+  column.innerHTML = `<div style="position: sticky">head</div>${"<div>row</div>".repeat(40)}`;
+  const head = column.firstElementChild!;
+  let scrollTop = 800;
+  Object.defineProperties(column, {
+    scrollTop: { get: () => scrollTop, set: (value: number) => { scrollTop = value; } },
+    scrollHeight: { value: 2000 }, clientHeight: { value: 100 },
+  });
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList);
+  // A 30px head over rows 40px tall: the twentieth row is wholly under it, and the next is the first read.
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this === column) return new DOMRect(0, 0, 300, 100);
+    if (this === head) return new DOMRect(0, 0, 300, 30);
+    return new DOMRect(0, 30 + ([...column.children].indexOf(this) - 1) * 40 - scrollTop, 300, 40);
+  });
+  const keeper = keepReading(column);
+  onTestFinished(() => { keeper.release(); column.remove(); });
+  column.insertBefore(document.createElement("div"), column.children[21]!);
+  keeper.keep();
+  expect(scrollTop).toBe(840);
+});
+
 test("a row arriving where a row went appears as that fades, so the place is never drawn empty", () => {
   const { at } = stubMotion();
   const fades: [string, number][] = [];
