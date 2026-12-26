@@ -39,7 +39,7 @@ export function ModelTokens({ view: { head, tokens }, openList }: { view: CostUs
               {row === shown.length - 1 && <DayAxis />}</div>
             <button type="button" onClick={() => openList(listOf(item.model))} className={cn("self-center py-1 text-start text-sm", PRESS_ROW)}>
               <span className="flex flex-wrap items-baseline justify-between gap-x-2"><span className="text-xs text-soft">{t("trend.perTaskAverage")}</span>
-                <span className="inline-flex items-baseline gap-0.5 whitespace-nowrap"><b className="font-medium text-ink tabular-nums">{format("tokens", perTask(item))}</b><Aside>{format("tasks", item.tasks)}</Aside><OpenMark /></span></span>
+                <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap"><b className="font-medium text-ink tabular-nums">{format("tokens", perTask(item))}</b><Aside>{format("tasks", item.tasks)}</Aside><OpenMark /></span></span>
               <span className="mt-1 block h-1.5"><i style={{ width: `${perTask(item) / most * 100}%` }} className={cn("block h-full rounded-e-mark", colors.total)} /></span>
             </button>
           </div>

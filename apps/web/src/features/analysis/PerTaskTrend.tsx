@@ -14,7 +14,7 @@ import type { Bucket } from "./contract";
 import { ANALYSIS_GRID_BODY } from "@/components/ui/skeleton";
 
 type Point = CostTasksView["perTask"]["day"][number];
-type Metric = { name: string; kind: Kind & ("money" | "hours" | "tokens" | "percent"); color: string; line?: string; facet: string;
+type Metric = { name: string; kind: Kind & ("money" | "hours" | "tokens" | "percent"); color: string; facet: string;
   read: (point: Point) => number | null; write: (value: number) => string };
 
 /** Up to this many points stand as bars, each with its amount and its days over it; more of them as a line. */
@@ -53,7 +53,7 @@ function PerTaskCharts({ cost: { head, perTask, counts }, costliest, bucket, ope
     { name: t("overview.layer.cost"), kind: "money", color: colors.total, facet: "cost", read: point => point.cost, write: value => format("money", value) },
     { name: t("overview.metric.aiMs"), kind: "hours", color: colors.total, facet: "aiMs", read: point => point.aiMs, write: duration },
     { name: t("overview.metric.tokens"), kind: "tokens", color: colors.total, facet: "tokens", read: point => point.tokens, write: value => format("tokens", value) },
-    { name: t("overview.metric.withoutCorrection"), kind: "percent", color: colors.good, line: "var(--color-done)", facet: "withoutCorrection",
+    { name: t("overview.metric.withoutCorrection"), kind: "percent", color: colors.good, facet: "withoutCorrection",
       read: point => point.accepted ? point.withoutCorrection / point.accepted : null, write: share },
   ];
   const colours = modelColors(costliest);
@@ -109,11 +109,11 @@ function PerTaskCharts({ cost: { head, perTask, counts }, costliest, bucket, ope
 const hoursGap = (now: number, before: number) => Math.abs(now - before) < 59.5 * 60_000 && Math.round((now - before) / 60_000)
   ? `${now > before ? "+" : "−"}${duration(Math.abs(now - before))}` : delta("hours", now, before);
 
-function MetricChart({ metric: { name, kind, color, line, read }, row, points, few }: { metric: Metric; row: number; points: readonly Point[]; few: boolean }) {
+function MetricChart({ metric: { kind, color, read }, row, points, few }: { metric: Metric; row: number; points: readonly Point[]; few: boolean }) {
   const { t } = useTranslation("analysis");
   const values = points.map(read), most = Math.max(...values.map(value => value ?? 0));
   const scale = useScale(most, kind === "hours" ? 3_600_000 : 1, kind === "hours" ? t("unit.hours") : "", false);
   return few ? <BarChart row={row} height="h-14" values={at => [[color, values[at] ?? 0]]}
     scale={kind === "percent" ? { top: 1, label: "100%" } : kind === "hours" ? scale : { ...scale, label: format(kind, scale.top) }} />
-    : <LineLanes row={row} height="h-16" lanes={[{ scale: kind, top: kind === "percent" ? 1 : undefined, lines: [{ label: name, color: line, values }] }]} />;
+    : <LineLanes row={row} height="h-16" lanes={[{ scale: kind, top: kind === "percent" ? 1 : undefined, lines: [{ label: "", color: `var(--${color.replace(/^bg-/, "")})`, values }] }]} />;
 }

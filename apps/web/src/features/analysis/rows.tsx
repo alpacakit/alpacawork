@@ -839,7 +839,7 @@ function Amounts({ row, shares }: { row: number; shares: number[] }) {
   const group = useGroup();
   return <div aria-hidden className="pointer-events-none absolute inset-0 grid auto-cols-[minmax(0,1fr)] grid-flow-col text-center text-xs whitespace-nowrap tabular-nums">
     {group.bins.map((bin, at) => <span key={bin.from} className="relative min-w-0">
-      {shares[at]! > 0 && <span style={{ bottom: `${shares[at]! * 100}%` }} className="absolute inset-x-0 text-muted">{group.rows[row]?.total(at)}</span>}
+      {shares[at]! > 0 && <span style={{ bottom: `${shares[at]! * 100}%` }} className="absolute inset-x-0 text-muted"><span className="bg-surface px-0.5">{group.rows[row]?.total(at)}</span></span>}
     </span>)}
   </div>;
 }
@@ -854,7 +854,7 @@ function CutAmounts({ row, cut }: { row: number; cut: number[] }) {
   });
 }
 
-/** A line: its name, values (null bins break it), colour, and the points resting on too few to lean on. */
+/** A line: its name ("" where the row's own name says it), values (null bins break it), colour, and the points resting on too few to lean on. */
 export type DrawnLine = { label: string; values: (number | null)[]; color?: string; faint?: (at: number) => boolean };
 /** Lines read against each other, on one scale: its top where it is not theirs to set (a share's whole). */
 export type Lane = { scale: LineScale; top?: number; lines: DrawnLine[] };
@@ -910,7 +910,7 @@ function LineChart({ row, height, scale, top: given, lines, follow }: Lane & { r
   const { box, density } = useDensity();
   const inSpan = (at: number) => lit(group.bins[at]!, group.span);
   const top = given ?? Math.max(...lines.map(({ values, faint }) => lineTop(scale, values, at => !faint?.(at), inSpan)));
-  return <div ref={box}><Frame row={row} scale={lineLabel(scale, top)} lines={lines} height={height} follow={follow}>
+  return <div ref={box}><Frame row={row} scale={lineLabel(scale, top)} lines={lines.filter(({ label }) => label)} height={height} follow={follow}>
     <Bins row={row} drawn={[]} />
     {lines.map((line, index) => <Line key={index} {...line} top={top} points={density === "points" || density === "roomy"} />)}
   </Frame></div>;
