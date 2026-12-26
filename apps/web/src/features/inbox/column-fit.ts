@@ -3,7 +3,7 @@ const LIST_MIN = 296; // its header still names the project beside a usage limit
 export const COLUMN_MIN = 400;
 const OVERVIEW_MIN = 280;
 const STRIP = 44;
-const GAP = 8;
+export const GAP = 8;
 
 /** The figures as workbench.css reads them, set on <main>. */
 export const columnMeasures = {
