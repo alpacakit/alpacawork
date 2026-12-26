@@ -50,9 +50,9 @@ export const skillJobItemSchema = z.discriminatedUnion('state', [
 ]);
 const uniqueNames = <T extends { name: SkillName }>(items: T[]) => new Set(items.map(item => item.name)).size === items.length;
 /**
- * What a person pressed: put it on this PC, link it to Claude Code, bring it up to date, or replace bundled files placed
- * by hand and record them, so updates of alpacawork reach them from then on. Bundled files already there stay as they
- * are for every press but the last. The job keeps it, since what a job leaves half done does not tell what was asked.
+ * What a person pressed: put it on this PC, link it to Claude Code, bring one fetched from GitHub up to date, or replace
+ * bundled files placed by hand and record them, so updates of alpacawork reach them from then on. Only the last two
+ * replace files already there; the first two add what is missing beside them. The job keeps it, since what a job leaves half done does not tell what was asked.
  */
 export const skillPressSchema = z.enum(['install', 'connect', 'update', 'takeOver']);
 export type SkillPress = z.infer<typeof skillPressSchema>;

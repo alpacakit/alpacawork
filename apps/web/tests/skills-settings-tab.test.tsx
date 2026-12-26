@@ -234,10 +234,10 @@ test("asks before replacing a skill placed by hand, and sends the take-over only
   fireEvent.click(await press());
   const dialog = await screen.findByRole("dialog");
   expect(dialog.textContent).toContain("/home/user/.agents/skills/alpacawork-modelpickoptimizer");
-  fireEvent.click(within(dialog).getByRole("button", { name: i18n.t("panels:settings.skills.takeOver.cancel") }));
+  fireEvent.click(within(dialog).getByRole("button", { name: i18n.t("panels:settings.skills.replace.cancel") }));
   expect(posted).toEqual([]);
   fireEvent.click(await press());
-  fireEvent.click(await screen.findByRole("button", { name: i18n.t("panels:settings.skills.takeOver.confirm") }));
+  fireEvent.click(await screen.findByRole("button", { name: i18n.t("panels:settings.skills.replace.takeOver.confirm") }));
   await waitFor(() => expect(posted).toEqual([{ press: "takeOver", names: ["alpacawork-modelpickoptimizer"] }]));
   await waitFor(() => expect(screen.queryByRole("button", { name: i18n.t("panels:settings.skills.press.takeOver.label") })).toBeNull());
 });

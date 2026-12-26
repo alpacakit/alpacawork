@@ -766,12 +766,20 @@
         "putBack": "フォルダを消しても、次の更新でまた置かれます。",
         "folders": "消すときは、次のフォルダを消します。"
       },
-      "takeOver": {
-        "title": "「{{name}}」を更新の対象に入れますか？",
-        "body": "alpacawork を更新すると、このスキルも一緒に新しくなります。入れた後は、このスキルだけを外すことはできません。",
-        "replaces": "<folder>{{folder}}</folder> の中身を、alpacawork に付属する物に置き換えます。手で直した内容は消えます。",
+      "replace": {
         "cancel": "キャンセル",
-        "confirm": "置き換えて入れる"
+        "takeOver": {
+          "title": "「{{name}}」を更新の対象に入れますか？",
+          "body": "alpacawork を更新すると、このスキルも一緒に新しくなります。入れた後は、このスキルだけを外すことはできません。",
+          "replaces": "<folder>{{folder}}</folder> の中身を、alpacawork に付属する物に置き換えます。手で直した内容は消えます。",
+          "confirm": "置き換えて入れる"
+        },
+        "update": {
+          "title": "「{{name}}」を更新しますか？",
+          "body": "このスキルを入れた時の記録がないため、手で直した内容があるかどうかは分かりません。",
+          "replaces": "<folder>{{folder}}</folder> の中身を、GitHub の最新版に置き換えます。手で直した内容は消えます。",
+          "confirm": "置き換えて更新"
+        }
       }
     },
     "snippets": {

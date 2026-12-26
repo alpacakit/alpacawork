@@ -137,7 +137,7 @@ test('listing skills never starts commands, including concurrent reads during an
 });
 
 
-test('a Claude skills folder linked to the shared root exposes the reinstalled skill', async t => {
+test('a Claude skills folder linked to the shared root exposes the updated skill', async t => {
   const f = await fixture(t); mkdirSync(join(f.root, 'agent-browser'), { recursive: true });
   const skill = join(f.root, 'agent-browser/SKILL.md');
   writeFileSync(skill, 'existing');
@@ -145,7 +145,7 @@ test('a Claude skills folder linked to the shared root exposes the reinstalled s
   const service = new FirstRunSkills({ ...f, run: async () => { writeFileSync(skill, 'updated'); return ''; } });
   t.after(() => service.close());
   assert.equal((await service.status()).skills.find(skill => skill.name === 'agent-browser')?.claudeLink, 'ok');
-  service.install({ press: 'install', names: ['agent-browser'] });
+  service.install({ press: 'update', names: ['agent-browser'] });
   assert.equal((await settled(service)).job?.items[0]?.state, 'done');
   assert.equal(readFileSync(join(f.home, '.claude/skills/agent-browser/SKILL.md'), 'utf8'), 'updated');
 });
@@ -219,16 +219,16 @@ test('a skill that drives a command installs the command first and counts as ins
   assert.deepEqual(calls, ['npm install --global agent-browser', 'npx agent-browser']);
   assert.equal((await browser()).installedAt, '2026-12-01T00:00:00Z');
   // An update whose command step stops leaves no version, so Settings offers it again, and the row names the step.
-  npmFails = true; service.install({ press: 'install', names: ['agent-browser'] });
+  npmFails = true; service.install({ press: 'update', names: ['agent-browser'] });
   const stopped = (await settled(service)).job!.items[0]!;
   assert.ok(stopped.state === 'failed' && stopped.detail?.startsWith('npm install --global agent-browser:'));
   assert.equal((await browser()).installedAt, null);
   npmFails = false;
   // An installer that fails after placing the files records no version either: the date waits until the row is done.
-  npxFailsAfterPlacing = true; service.install({ press: 'install', names: ['agent-browser'] });
+  npxFailsAfterPlacing = true; service.install({ press: 'update', names: ['agent-browser'] });
   assert.equal((await settled(service)).job!.items[0]!.state, 'failed');
   assert.equal((await browser()).installedAt, null);
-  npxFailsAfterPlacing = false; service.install({ press: 'install', names: ['agent-browser'] });
+  npxFailsAfterPlacing = false; service.install({ press: 'update', names: ['agent-browser'] });
   assert.equal((await settled(service)).job!.items[0]!.state, 'done');
   assert.equal((await browser()).installedAt, '2026-12-01T00:00:00Z');
   rmSync(join(bin, 'agent-browser'));
@@ -260,4 +260,30 @@ test('files placed by hand stay out of the app\'s updates until they are taken o
   // A damaged installation record leaves the list readable.
   writeFileSync(join(f.root, '.alpacawork/installed.json'), '{');
   assert.equal((await read()).updatesWithApp, false);
+});
+
+test('installing or reconnecting a GitHub skill keeps the files already there; a failed first install leaves none', async t => {
+  const f = await fixture(t); mkdirSync(join(f.home, '.claude'));
+  const file = join(f.root, 'agent-browser/SKILL.md'), tools = join(f.base, 'tools'), calls: string[] = [];
+  mkdirSync(join(f.root, 'agent-browser')); writeFileSync(file, 'edited by hand');
+  const service = new FirstRunSkills({ ...f, run: async (command, args) => {
+    calls.push(command);
+    if (command === 'npm') { writeFileSync(join(tools, args.at(-1)!), '#!/bin/sh\n', { mode: 0o700 }); return ''; }
+    const name = args[args.indexOf('--skill') + 1]!;
+    mkdirSync(join(f.root, name), { recursive: true }); writeFileSync(join(f.root, name, 'SKILL.md'), 'half');
+    throw new FirstRunCommandFailure('exit');
+  } });
+  t.after(() => service.close());
+  const read = async () => (await service.status()).skills.find(skill => skill.name === 'agent-browser')!;
+  service.install({ press: 'connect', names: ['agent-browser'] });
+  assert.equal((await settled(service)).job!.items[0]!.state, 'done');
+  assert.deepEqual([(await read()).claudeLink, readFileSync(file, 'utf8'), calls], ['ok', 'edited by hand', []]);
+  // Without its command it reads as not installed, though its files are there.
+  rmSync(join(tools, 'agent-browser')); assert.equal((await read()).installed, false);
+  service.install({ press: 'install', names: ['agent-browser'] });
+  assert.equal((await settled(service)).job!.items[0]!.state, 'done');
+  assert.deepEqual([(await read()).installed, readFileSync(file, 'utf8'), calls], [true, 'edited by hand', ['npm']]);
+  service.install({ press: 'install', names: ['agent-desktop'] });
+  assert.equal((await settled(service)).job!.items[0]!.state, 'failed');
+  assert.equal(lstatSync(join(f.root, 'agent-desktop'), { throwIfNoEntry: false }), undefined);
 });

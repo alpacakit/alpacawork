@@ -766,12 +766,20 @@
         "putBack": "即使删除文件夹，下次更新时也会重新放回。",
         "folders": "要移除时，请删除："
       },
-      "takeOver": {
-        "title": "要将“{{name}}”纳入更新吗？",
-        "body": "更新 alpacawork 时，此技能也会一起更新。纳入后，无法单独移除此技能。",
-        "replaces": "<folder>{{folder}}</folder> 的内容将替换为 alpacawork 附带的版本。您在其中所做的修改会丢失。",
+      "replace": {
         "cancel": "取消",
-        "confirm": "替换并纳入"
+        "takeOver": {
+          "title": "要将“{{name}}”纳入更新吗？",
+          "body": "更新 alpacawork 时，此技能也会一起更新。纳入后，无法单独移除此技能。",
+          "replaces": "<folder>{{folder}}</folder> 的内容将替换为 alpacawork 附带的版本。您在其中所做的修改会丢失。",
+          "confirm": "替换并纳入"
+        },
+        "update": {
+          "title": "要更新“{{name}}”吗？",
+          "body": "没有此技能的安装记录，因此 alpacawork 无法判断您是否修改过它。",
+          "replaces": "<folder>{{folder}}</folder> 的内容将替换为 GitHub 上的最新版本。您在其中所做的修改会丢失。",
+          "confirm": "替换并更新"
+        }
       }
     },
     "snippets": {

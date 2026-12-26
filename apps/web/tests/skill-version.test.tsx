@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SKILL_OFFERS, type SkillJob, type SkillName, type SkillStatus } from "@alpacawork/contract";
-import { deriveSkillsSettingsView, skillState } from "@/domain/skill-version";
+import { asksToReplace, deriveSkillsSettingsView, skillState } from "@/domain/skill-version";
 
 const OLD = "2026-11-02T00:00:00Z";
 const NEW = "2026-11-20T00:00:00Z";
@@ -47,6 +47,14 @@ describe("deriveSkillsSettingsView", () => {
     expect(row("alpacawork-modelpickoptimizer")).toMatchObject({ group: "installed", press: "takeOver", action: { kind: "press" } });
     expect(row("alpacawork-betterquality")).toMatchObject({ group: "installed", action: { kind: "none" } });
     expect(row("alpacawork-betterreport")).toMatchObject({ group: "install", press: "install", action: { kind: "press" } });
+  });
+
+  it("asks before a press that replaces files whose install is not recorded, but not to try a stopped update again", () => {
+    const unrecorded = { "agent-desktop": { installedAt: null }, "alpacawork-modelpickoptimizer": { updatesWithApp: false }, "alpacawork-betterquality": { claudeLink: "missing" } } as const;
+    const { rows } = view(unrecorded);
+    expect(rows.filter(asksToReplace).map(row => row.offer.name)).toEqual(["agent-desktop", "alpacawork-modelpickoptimizer"]);
+    const stopped = view(unrecorded, { job: job(true, { name: "agent-desktop", state: "failed", reason: "timeout" }) });
+    expect(asksToReplace(stopped.row("agent-desktop"))).toBe(false);
   });
 
   it("offers no press while another item is in the way, and does not repeat it as a failure", () => {

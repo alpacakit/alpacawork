@@ -776,12 +776,20 @@
         "putBack": "If you delete its folder, the next update puts it back.",
         "folders": "To remove it, delete:"
       },
-      "takeOver": {
-        "title": "Include “{{name}}” in updates?",
-        "body": "Updating alpacawork will then update this skill too. Once included, it cannot be removed on its own.",
-        "replaces": "The contents of <folder>{{folder}}</folder> are replaced with the version that comes with alpacawork. Any edits you made there are lost.",
+      "replace": {
         "cancel": "Cancel",
-        "confirm": "Replace and include"
+        "takeOver": {
+          "title": "Include “{{name}}” in updates?",
+          "body": "Updating alpacawork will then update this skill too. Once included, it cannot be removed on its own.",
+          "replaces": "The contents of <folder>{{folder}}</folder> are replaced with the version that comes with alpacawork. Any edits you made there are lost.",
+          "confirm": "Replace and include"
+        },
+        "update": {
+          "title": "Update “{{name}}”?",
+          "body": "alpacawork has no record of installing this skill, so it cannot tell whether you have edited it.",
+          "replaces": "The contents of <folder>{{folder}}</folder> are replaced with the latest version from GitHub. Any edits you made there are lost.",
+          "confirm": "Replace and update"
+        }
       }
     },
     "snippets": {

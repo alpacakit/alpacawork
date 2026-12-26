@@ -786,12 +786,20 @@
         "putBack": "Si eliminas su carpeta, la próxima actualización la vuelve a colocar.",
         "folders": "Para quitarla, elimina:"
       },
-      "takeOver": {
-        "title": "¿Incluir «{{name}}» en las actualizaciones?",
-        "body": "Al actualizar alpacawork, esta skill también se actualizará. Una vez incluida, no se puede quitar por separado.",
-        "replaces": "El contenido de <folder>{{folder}}</folder> se sustituye por la versión que viene con alpacawork. Los cambios que hayas hecho ahí se pierden.",
+      "replace": {
         "cancel": "Cancelar",
-        "confirm": "Sustituir e incluir"
+        "takeOver": {
+          "title": "¿Incluir «{{name}}» en las actualizaciones?",
+          "body": "Al actualizar alpacawork, esta skill también se actualizará. Una vez incluida, no se puede quitar por separado.",
+          "replaces": "El contenido de <folder>{{folder}}</folder> se sustituye por la versión que viene con alpacawork. Los cambios que hayas hecho ahí se pierden.",
+          "confirm": "Sustituir e incluir"
+        },
+        "update": {
+          "title": "¿Actualizar «{{name}}»?",
+          "body": "No consta la instalación de esta skill, así que alpacawork no puede saber si la has modificado.",
+          "replaces": "El contenido de <folder>{{folder}}</folder> se sustituye por la última versión de GitHub. Los cambios que hayas hecho ahí se pierden.",
+          "confirm": "Sustituir y actualizar"
+        }
       }
     },
     "snippets": {

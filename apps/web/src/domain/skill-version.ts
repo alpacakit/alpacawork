@@ -39,6 +39,13 @@ const PRESS: Record<SkillState, SkillPress | null> = {
   apart: "takeOver", withApp: null,
 };
 
+/**
+ * The press that replaces files which may be the person's own, so it asks first: a take-over, or an update of files whose
+ * install is not recorded. One that stopped halfway was asked about, or was replacing recorded files.
+ */
+export const asksToReplace = (row: SkillRowView): row is SkillRowView & { press: "takeOver" | "update" } =>
+  row.press === "takeOver" || row.press === "update" && row.state === "undated" && !row.incompleteUpdate;
+
 export type SkillFailureReason = Extract<SkillJob["items"][number], { state: "failed" }>["reason"];
 export type SkillRowFailure = { reason: SkillFailureReason; detail?: string };
 export type SkillRowAction =

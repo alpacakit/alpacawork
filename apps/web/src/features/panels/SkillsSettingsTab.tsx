@@ -15,7 +15,7 @@ import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { useSkillInstall, useSkillLatest, useSkills } from "@/data/skills";
 import { formatCalendarDate } from "@/domain/time";
-import { deriveSkillsSettingsView, type SkillBulkView, type SkillGroup, type SkillRowView } from "@/domain/skill-version";
+import { asksToReplace, deriveSkillsSettingsView, type SkillBulkView, type SkillGroup, type SkillRowView } from "@/domain/skill-version";
 import { SettingOpenRow } from "@/components/settings/SettingOpenRow";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SETTING_ROW_SIZE } from "@/components/settings/SettingRow";
@@ -36,8 +36,8 @@ const BULK_MARK: Record<BulkProgress["kind"], { icon: IconName; className: strin
 
 /**
  * The skills setup offers, here to install one or bring them up to date at any time, grouped by what a person comes
- * for; a group with nothing in it is not shown. A press runs at once, except the one that replaces files placed by
- * hand, which asks first; nothing waits for a save.
+ * for; a group with nothing in it is not shown. A press runs at once, except one that replaces files which
+ * may be the person's own, which asks first; nothing waits for a save.
  */
 export function SkillsSettingsTab() {
   const { t } = useTranslation("panels");
@@ -49,7 +49,7 @@ export function SkillsSettingsTab() {
   const started = useRef(false);
   const notifiedJobId = useRef<string | null>(null);
   const [kept, setKept] = useState<ReadonlyMap<SkillName, SkillGroup>>(new Map());
-  const [takingOver, setTakingOver] = useState<SkillName | null>(null);
+  const [replacing, setReplacing] = useState<Replacing | null>(null);
 
   // An install still running when the page opens (started elsewhere, or before it was closed) is followed, not offered again.
   const server = skills.data?.job && !skills.data.job.finished ? skills.data.job : null;
@@ -90,7 +90,10 @@ export function SkillsSettingsTab() {
       .map(row => [row.offer.name, row.group] as const)]));
     void start({ press, names });
   };
-  const press = ({ offer, press }: SkillRowView) => { if (press === "takeOver") setTakingOver(offer.name); else if (press) run([offer.name], press); };
+  const press = (row: SkillRowView) => {
+    if (asksToReplace(row)) setReplacing({ name: row.offer.name, press: row.press });
+    else if (row.press) run([row.offer.name], row.press);
+  };
   const update = (names: SkillName[]) => run(names, "update");
 
   return <div data-settings-skills>
@@ -112,24 +115,26 @@ export function SkillsSettingsTab() {
       </SettingSection>;
     })}
     <p className="mt-3 mb-0 text-xs text-soft [overflow-wrap:anywhere] [word-break:auto-phrase]">{setup("skills.where", { place })}</p>
-    {takingOver && <TakeOverDialog folder={`${place}/${takingOver}`} title={setup(`skills.items.${takingOver}.title`)}
-      onClose={() => setTakingOver(null)} onConfirm={() => { setTakingOver(null); run([takingOver], "takeOver"); }} />}
+    {replacing && <ReplaceDialog press={replacing.press} folder={`${place}/${replacing.name}`} title={setup(`skills.items.${replacing.name}.title`)}
+      onClose={() => setReplacing(null)} onConfirm={() => { setReplacing(null); run([replacing.name], replacing.press); }} />}
   </div>;
 }
 
-/** Asks before a skill placed by hand is replaced: which folder's content goes, and what follows from it. */
-function TakeOverDialog({ folder, title, onClose, onConfirm }: { folder: string; title: string; onClose: () => void; onConfirm: () => void }) {
+type Replacing = { name: SkillName; press: "takeOver" | "update" };
+
+/** Asks before files that may be the person's own are replaced: which folder's content goes, and what follows from it. */
+function ReplaceDialog({ press, folder, title, onClose, onConfirm }: { press: Replacing["press"]; folder: string; title: string; onClose: () => void; onConfirm: () => void }) {
   const { t } = useTranslation("panels");
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent data-skill-take-over>
-      <DialogHeading title={<span className="[word-break:auto-phrase]">{t("settings.skills.takeOver.title", { name: title })}</span>} />
+    <DialogContent data-skill-replace={press}>
+      <DialogHeading title={<span className="[word-break:auto-phrase]">{t(`settings.skills.replace.${press}.title`, { name: title })}</span>} />
       <DialogBody>
-        <p className="m-0 text-sm text-muted [word-break:auto-phrase]">{t("settings.skills.takeOver.body")}</p>
-        <ConsequenceNote><Trans t={t} i18nKey="settings.skills.takeOver.replaces" values={{ folder }}
+        <p className="m-0 text-sm text-muted [word-break:auto-phrase]">{t(`settings.skills.replace.${press}.body`)}</p>
+        <ConsequenceNote><Trans t={t} i18nKey={`settings.skills.replace.${press}.replaces`} values={{ folder }}
           components={{ folder: <code className="font-mono [overflow-wrap:anywhere]" /> }} /></ConsequenceNote>
         <DialogFooter>
-          <DialogClose asChild><Button variant="outline">{t("settings.skills.takeOver.cancel")}</Button></DialogClose>
-          <Button data-skill-take-over-confirm onClick={onConfirm}>{t("settings.skills.takeOver.confirm")}</Button>
+          <DialogClose asChild><Button variant="outline">{t("settings.skills.replace.cancel")}</Button></DialogClose>
+          <Button data-skill-replace-confirm onClick={onConfirm}>{t(`settings.skills.replace.${press}.confirm`)}</Button>
         </DialogFooter>
       </DialogBody>
     </DialogContent>

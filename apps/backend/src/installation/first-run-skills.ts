@@ -1,7 +1,7 @@
 /** One screen installation job, using the same root-scoped lock as deploy and skills update. */
 import { defaultUiLocale } from '@alpacawork/core/ui-language';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, statSync } from 'node:fs';
+import { mkdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { REPOSITORY_SKILL_OFFERS, SKILL_OFFERS, skillInstallRequestSchema, skillNameSchema, skillTool, type RepositorySkillOffer, type SkillInstallRequest, type SkillJob, type SkillName, type SkillTool, type SkillStatus, type SkillsResponse } from '@alpacawork/contract';
@@ -117,14 +117,23 @@ export class FirstRunSkills {
             job.items[at] = { name, state: 'failed', reason: 'link_conflict', detail: 'The Claude Code skill path contains other content. It was preserved.' }; continue;
           }
           const repository = REPOSITORY_SKILL_OFFERS.find(offer => offer.name === name);
-          if (repository) {
+          const placed = this.placed(name);
+          if (repository && job.press !== 'update' && placed) {
+            // Its files may carry the person's own edits, so only what is missing beside them is added.
+            if (tool && !this.installed(name)) await this.prepareTool(tool);
+          } else if (repository) {
             // A stopped or failed step may have replaced some files. Do not publish the old date for those files,
             // so Settings offers the update again.
             if (this.installedVersions.read()[repository.name]) this.installedVersions.record(repository.name, null);
             if (tool) await this.prepareTool(tool);
             const revision = await this.repositoryVersions.refresh(repository);
             if (this.abort.signal.aborted) throw new FirstRunCommandFailure('timeout');
-            await (this.input.run ?? runFirstRunCommand)('npx', skillInstallCommand(name, revision?.sha), { env: this.env, signal: this.abort.signal, timeout: 90_000 });
+            try { await (this.input.run ?? runFirstRunCommand)('npx', skillInstallCommand(name, revision?.sha), { env: this.env, signal: this.abort.signal, timeout: 90_000 }); }
+            catch (error) {
+              // What a failed first install left would pass for a person's own files and be kept by the next one.
+              if (!placed && this.placed(name)) rmSync(join(this.root, name), { recursive: true, force: true });
+              throw error;
+            }
             installedAt = [repository.name, revision?.date ?? null];
           } else if (job.press === 'takeOver' || !this.installed(name)) {
             // An offer this release carries is copied from it, after the alpacawork skill it adds to.
