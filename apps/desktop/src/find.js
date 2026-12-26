@@ -30,6 +30,8 @@ shell.onResult(result => {
 });
 
 query.addEventListener('input', () => shell.search(query.value));
+// Pressing a button leaves the keyboard in the field, so typing can go on.
+form.addEventListener('mousedown', event => { if (event.target !== query) event.preventDefault(); });
 form.addEventListener('submit', event => event.preventDefault());
 window.addEventListener('keydown', event => {
   // Enter and Escape also settle or cancel an input method's conversion.

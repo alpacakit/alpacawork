@@ -429,8 +429,9 @@ progress::-webkit-progress-value {
   border: 0;
   border-radius: 0;
   outline: none;
-  background: none;
 }
+
+.find-bar input, .find-bar input:not(:disabled):hover { background: none; }
 
 .find-bar output {
   padding-inline: var(--space-related);
