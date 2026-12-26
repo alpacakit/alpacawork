@@ -7,7 +7,7 @@ import { isNarrow, readerFocusReturn, stepMoved, useViewStore, type Navigation, 
 import { readOpenAutomation } from "@/features/automations/place";
 import { analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
 import { readBeside } from "@/features/inbox/beside-tab";
-import { leaveDialog, useDialogStore } from "./dialog-store";
+import { leaveDialog, settingsMoved, useDialogStore } from "./dialog-store";
 
 const HISTORY_KEY = "alpacaworkNavigation";
 /**
@@ -34,8 +34,8 @@ export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: bool
 type ViewerEntry = { id: string; position?: ViewerPosition };
 export type HistoryEntry = { [HISTORY_KEY]: 1; desk?: DeskStep; readerPosition?: ReaderPosition; viewer?: ViewerEntry;
   turnSequence?: boolean; opened?: Opened[];
-  /** The page of the settings this step was opened from (the URL's `settings`), where it shows another one. */
-  settingsBehind?: string };
+  /** The page of the settings the open one was opened from: its address (the URL's `settings`) and its step's entry key. */
+  settingsBehind?: { address: string; key: string | null } };
 /**
  * The step the browser stands on, when alpacawork wrote it. A step outlives a reload, so another build may have written
  * it (an update, or the offline copy): a tab of a kind this build lacks is left out.
@@ -183,7 +183,10 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
     if (push && surfacesOver(was, depth) === surfacesOver(now, depth)) return { key: null, here: false };
     return push ? { key: here, here: true } : { key: here, here: false };
   });
-  const settingsBehind = !after.has("settings") ? undefined : push ? before.get("settings") ?? undefined : previous?.settingsBehind;
+  // Only a move to another page of the settings has one behind it; any other step taken with them open keeps it.
+  const from = before.get("settings"), to = after.get("settings");
+  const settingsBehind = to === null ? undefined : !push || !settingsMoved(from, to) ? previous?.settingsBehind
+    : from === null ? undefined : { address: from, key: here };
   const step = { ...entry, opened, viewer, settingsBehind };
   if (push) pushStep(step, url);
   else replaceStep(step, url);
@@ -245,11 +248,15 @@ export function closeBeside() {
 }
 
 /** The page of the settings the open one was opened from, as the URL names it; null when it was opened on its own. */
-export const settingsBehind = () => currentEntry()?.settingsBehind ?? null;
-/** One step back in the settings (their Back, Esc): the page the open one was opened from, or out of them. */
+export const settingsBehind = () => currentEntry()?.settingsBehind?.address ?? null;
+/** Back in the settings (their Back, Esc): to the page the open one was opened from, past every step taken since, or out of them. */
 export function backInSettings() {
-  if (settingsBehind() === null) useDialogStore.getState().close();
-  else leaveDialog(goBack);
+  if (settingsBehind() === null) { useDialogStore.getState().close(); return; }
+  leaveDialog(() => navigate(() => {
+    const key = currentEntry()?.settingsBehind?.key;
+    if (key) traverse(key, undefined, goBack);
+    else goBack();
+  }, { write: "over" }));
 }
 
 /**

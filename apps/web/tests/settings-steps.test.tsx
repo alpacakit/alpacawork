@@ -1,8 +1,9 @@
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { SettingsBody } from "@/features/panels/SettingsFrame";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { guardDialogLeave, openSettings, openSettingsAddress, useDialogStore } from "@/state/dialog-store";
-import { backInSettings } from "@/state/history-step";
+import { backInSettings, settingsBehind } from "@/state/history-step";
 import { useViewStore } from "@/state/view-store";
 import { dto, screenData, TestWorkspace, tree } from "./fixtures";
 import { fakeNavigation, sessionHistory } from "./navigation-fake";
@@ -81,4 +82,38 @@ test("Back asks before it leaves unsaved changes: kept, the page and its address
   release();
   act(() => discard!());
   await shown("projects");
+});
+
+test("a step taken in the list beside the settings is no page of theirs: Back passes it", async () => {
+  stand();
+  act(() => openSettings("policy"));
+  act(() => useViewStore.getState().setList("other"));
+  expect(settingsBehind()).toBeNull();
+  act(() => dialogs().showSettingsTab("projects"));
+  act(() => dialogs().openProject("P100"));
+  await shown("P100");
+  act(() => useViewStore.getState().setList("inbox"));
+  await shown("P100");
+  act(backInSettings);
+  await shown("projects");
+  act(backInSettings);
+  await shown(null);
+});
+
+test("a page is put back where it was read once its content is tall enough, and being cut short meanwhile is not noted", () => {
+  let grow = () => {}, room = 1000;
+  vi.stubGlobal("ResizeObserver", class { constructor(grown: () => void) { grow = grown; } observe() {} disconnect() { grow = () => {}; } });
+  const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [] }))}><SettingsBody>page</SettingsBody></TestWorkspace>);
+  const box = container.querySelector<HTMLElement>("[data-settings-face-scroll]")!;
+  let top = 0;
+  Object.defineProperty(box, "scrollTop", { get: () => top, set: (to: number) => { top = Math.min(to, room); fireEvent.scroll(box); } });
+  act(() => openSettings("policy"));
+  act(() => { box.scrollTop = 250; });
+  const visit = () => { act(() => dialogs().showSettingsTab("host")); expect(top).toBe(0); room = 40; act(() => dialogs().showSettingsTab("policy")); };
+  visit();
+  expect(top).toBe(40);
+  visit();
+  room = 1000;
+  act(() => grow());
+  expect(top).toBe(250);
 });

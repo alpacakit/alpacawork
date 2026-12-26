@@ -17,6 +17,7 @@ import { SETTINGS_TITLE, settingsAddress, settingsAt, settingsSurfaceKind, useDi
 import { backInSettings, settingsBehind, subscribeStep } from "@/state/history-step";
 import { useNarrow } from "@/state/view-store";
 import { SettingsPromptChips } from "./SettingsPromptChips";
+import { onReadingMove } from "@/features/reader/reading-move";
 import { useSettingsGuidance } from "./settings-guidance";
 
 const Surface = createContext<{ label: string; read: Map<string, number> }>({ label: "", read: new Map() });
@@ -98,6 +99,33 @@ export function SettingsBar({ children }: { children?: ReactNode }) {
 }
 
 /**
+ * Puts each page back where it was read, again as its content arrives, until it stands there or the person moves on.
+ * Meanwhile no scroll is noted: a page still short is cut to its end by the browser, which is no place the person read.
+ * An opening at one part of a page (`focus`) goes to that part instead.
+ */
+function usePageScroll(box: RefObject<HTMLElement | null>) {
+  const { read } = useContext(Surface);
+  const page = useDialogStore(state => settingsAddress(state.dialog));
+  const toPart = useDialogStore(state => !!state.dialog && "focus" in state.dialog && !!state.dialog.focus);
+  useLayoutEffect(() => {
+    const area = box.current;
+    if (!area || !page) return;
+    const top = read.get(page) ?? 0;
+    const put = () => { area.scrollTop = top; placing = Math.abs(area.scrollTop - top) > 1; if (!placing) sizes.disconnect(); };
+    const sizes = new ResizeObserver(put);
+    let placing = !toPart;
+    if (placing) {
+      for (const child of area.children) sizes.observe(child);
+      put();
+    }
+    const note = () => { if (!placing) read.set(page, area.scrollTop); };
+    area.addEventListener("scroll", note, { passive: true });
+    const stop = onReadingMove(area, () => { placing = false; sizes.disconnect(); });
+    return () => { area.removeEventListener("scroll", note); stop(); sizes.disconnect(); };
+  }, [box, page, read, toPart]);
+}
+
+/**
  * A page's head (its name, what it is, then words to ask an agent) is drawn here alone, over its body.
  * The scrolling box fills a pane that clips, so its focus ring is drawn inside it, round its corner.
  * It is the containing block of everything it scrolls (`relative`). Without it an absolute box inside, such as
@@ -109,12 +137,9 @@ export function SettingsBody({ children, heading, description, examples, ...prop
 }) {
   const guidance = useSettingsGuidance();
   const hasExamples = Boolean(examples && guidance?.examples.length);
-  const { read } = useContext(Surface);
-  const page = useDialogStore(state => settingsAddress(state.dialog));
   const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { if (page && box.current) box.current.scrollTop = read.get(page) ?? 0; }, [page, read]);
+  usePageScroll(box);
   return <ScrollEdgeBox tabIndex={0} data-sheet-scroll data-slot="settings-body" data-settings-face-scroll {...props} ref={useComposedRefs(box, props.ref, measureScrollGutter)}
-    onScroll={event => { if (page) read.set(page, event.currentTarget.scrollTop); }}
     className={cn("relative min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-ee-surface scroll-gutter [--scroll-room:--spacing(5)] focus-visible:focus-inset narrow:rounded-none", props.className)}>
     <div className={cn(COLUMN.body, "py-6 narrow:py-5")}>
       {heading && <h2 className={cn("m-0 text-lg font-semibold text-ink", !description && !hasExamples && "mb-6")}>{heading}</h2>}
