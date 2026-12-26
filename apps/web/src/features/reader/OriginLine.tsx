@@ -3,7 +3,6 @@ import { Icon } from "@/components/ui/icon";
 import type { Task, TaskDetail } from "@/data/types";
 import { openInboxAutomationRun } from "@/features/inbox/state";
 import { useAutomation } from "@/features/automations/home-data";
-import { TextMark } from "@/components/ui/text-mark";
 import { AutoTag } from "@/features/tree/MadeByMark";
 
 /**
@@ -20,12 +19,12 @@ export function OriginLine({ task, detail }: { task: Task; detail: TaskDetail | 
   return <button type="button" data-task-origin={origin.automationId} disabled={deleted} aria-label={deleted ? undefined : t("origin.open", { id: origin.automationId })}
     title={t(origin.trial ? "origin.trialTip" : "origin.tip", { id: origin.automationId, name: origin.name })}
     onClick={() => openInboxAutomationRun(task.id, origin.automationId, origin.runNumber)}
-    className="touch-target-y mb-1 flex max-w-full items-baseline gap-1.5 rounded-control text-start text-sm whitespace-nowrap text-muted enabled:hover:text-ink disabled:cursor-default">
+    className="touch-target-y mb-1 flex max-w-full items-center gap-1.5 rounded-control text-start text-sm whitespace-nowrap text-muted enabled:hover:text-ink disabled:cursor-default">
     <AutoTag trial={origin.trial === true} />
-    <span className="min-w-0 truncate"><span className="tabular-nums">{origin.automationId}</span> {origin.name}</span>
-    {!origin.trial && <span className="flex-none tabular-nums text-soft">{t("origin.run", { number: origin.runNumber })}</span>}
+    <span className="min-w-0 cap-truncate"><span className="tabular-nums">{origin.automationId}</span> {origin.name}</span>
+    {!origin.trial && <span className="flex-none cap-box tabular-nums text-soft">{t("origin.run", { number: origin.runNumber })}</span>}
     {/* The arrow's drawing starts inside its square, so it is drawn in to stand as far from the words as they do from each other. */}
-    {deleted ? <span className="flex-none text-soft">{t("origin.deleted")}</span>
-      : <TextMark className="-ms-1"><Icon name="right" className="size-3.5" /></TextMark>}
+    {deleted ? <span className="flex-none cap-box text-soft">{t("origin.deleted")}</span>
+      : <Icon name="right" className="-ms-1 size-3.5 flex-none" />}
   </button>;
 }

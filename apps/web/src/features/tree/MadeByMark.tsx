@@ -9,21 +9,10 @@ import { cn } from "@/lib/utils";
 /** "Auto" ("Trial" for a trial run): the mark of what an automation made, the same on a list's row and under the open task's title. */
 export function AutoTag({ trial, className, ...props }: Omit<ComponentProps<typeof Tag>, "tone" | "children"> & { trial: boolean }) {
   const { t } = useTranslation("automations");
-  return (
-    <Tag
-      {...props}
-      className={cn(
-        "items-baseline gap-0.5 pl-1 pr-1.5 font-medium",
-        trial
-          ? "border-trial-badge-line bg-trial-badge text-accent"
-          : "border-auto-badge-line bg-auto-badge text-auto",
-        className,
-      )}
-    >
-      <TextMark><Icon name="automation" className="size-3" /></TextMark>
-      {t(trial ? "origin.trial" : "origin.chip")}
-    </Tag>
-  );
+  return <Tag {...props} tone="filled" className={cn("h-5 gap-0.5 pl-1", className)}>
+    <TextMark><Icon name="automation" className="size-3" /></TextMark>
+    <span className="cap-box">{t(trial ? "origin.trial" : "origin.chip")}</span>
+  </Tag>;
 }
 
 /**
