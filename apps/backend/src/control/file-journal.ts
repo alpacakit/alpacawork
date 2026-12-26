@@ -254,7 +254,8 @@ export class FileJournal {
   }
   /** Reuse a connection, never an availability snapshot: each file gets the normal fresh read transaction. */
   withFileReads<T>(read: (available: <Value>(path: string, read: () => Value) => Value) => T): T {
-    const store = this.store();
+    // Read-only, so a thread beside serve's writer may read files too.
+    const store = new ControlStore(this.root, { busyTimeoutMs: 10_000 }, true);
     try {
       const reservations = reservedPaths(store.connection);
       return read((path, operation) => {

@@ -71,7 +71,7 @@ import { decideTask } from './control/task-decide.js';
 import { TaskRequestService } from './control/task-request.js';
 import { answer, comment } from './control/task-questions.js';
 import { replyQuestion } from './control/question-rules.js';
-import { readTaskListView, readTaskView } from './control/task-views.js';
+import { taskGet, taskList } from './control/long-read.js';
 import { readRunList } from './control/run-list.js';
 import { chooseFolder, listFolders, makeFolder } from './control/folders.js';
 import { localManagementClaim, resolveCaller } from './control/credentials.js';
@@ -728,14 +728,14 @@ export const taskCommands = {
   'task/get': {
     run: async (root, input, context) => {
       const { readScope } = authorizeRead(root, context, { name: 'task.read' }, input.task);
-      return readTaskView(root, input.task, { log: input.log, runs: input.runs, question: input.question, include: input.include }, readScope);
+      return taskGet(root, input.task, { log: input.log, runs: input.runs, question: input.question, include: input.include }, readScope);
     },
     readThread: ({ include }) => !include?.some(key => ['files', 'usage', 'openObligations', 'estimateExamples'].includes(key)),
   },
   'task/list': {
     run: async (root, input, context) => {
       const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
-      return readTaskListView(root, { under: input.under, depth: input.depth, text: input.text, in: input.in, limit: input.limit, cursor: input.cursor, state: input.state,
+      return taskList(root, { under: input.under, depth: input.depth, text: input.text, in: input.in, limit: input.limit, cursor: input.cursor, state: input.state,
         all: input.all === true, kind: input.kind }, readScope);
     },
     readThread: ({ text, in: places }) => !text && !places?.length,
