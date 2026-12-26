@@ -24,7 +24,7 @@
     "auto": "无需确认",
     "followGlobal": "与全局相同（{{value}}）",
     "followProject": "与“{{project}}”相同（{{value}}）",
-    "globalHint": "当 AI 修改自动化时，在你确认前仍会继续运行旧版本。即使关闭，新增权限或发送目标的修改仍需确认。",
+    "globalHint": "当 AI 修改自动化或 alpacawork 更新带来新版本时，在你确认前仍会继续运行旧版本。即使关闭，新增权限或发送目标的版本仍需确认。",
     "globalLabel": "确认自动化的新版本后再切换",
     "inherit": "与上级设置相同",
     "manual": "需先确认",
@@ -34,7 +34,7 @@
     "globalDialogTitle": "要更改自动化新版本确认设置吗？",
     "dialogTitle": "要更改 {{id}}“{{name}}”的新版本确认设置吗？",
     "dialogConfirm": "更改",
-    "projectHint": "当 AI 修改自动化时，在你确认前仍会继续运行旧版本。即使选择“无需确认”，新增权限或发送目标的修改仍需确认。"
+    "projectHint": "当 AI 修改自动化或 alpacawork 更新带来新版本时，在你确认前仍会继续运行旧版本。即使选择“无需确认”，新增权限或发送目标的版本仍需确认。"
   },
   "ai": {
     "agent": "智能体运行：{{ai}}",
@@ -101,7 +101,12 @@
     "running": "运行中",
     "versionNumber": "第 {{number}} 版",
     "versions": "切换版本",
-    "versionsFailed": "无法加载版本列表"
+    "versionsFailed": "无法加载版本列表",
+    "change": "变更内容：{{text}}",
+    "switch": "切换",
+    "switchTitle": "要切换到第 {{number}} 版吗？",
+    "switchTo": "切换到此版本",
+    "next": "开启后运行"
   },
   "colon": "：",
   "delete": "删除",
@@ -563,7 +568,8 @@
     "about": "此自动化内置于 alpacawork。",
     "notice": "已添加内置自动化“从重复指示中提议规则”。",
     "dismiss": "关闭",
-    "changed": "更新会保留你的修改。如需还原，请选择由 alpacawork 保存的版本并还原。",
+    "changed": "此自动化的代码已被修改。alpacawork 更新带来的新版本不包含你的修改。修改过的版本会保留在“代码”中，可随时切换回来。",
+    "edited": "已修改",
     "configureAi": "在 AI 设置中启用智能体后，再开启此自动化。",
     "instructionLessonsAbout": "内置自动化，用于发现指示中反复出现的规则，并提议将其添加到项目准则或检查清单。"
   },

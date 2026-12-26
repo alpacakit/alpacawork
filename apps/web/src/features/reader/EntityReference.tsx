@@ -2,7 +2,7 @@ import { useQuery, useQueryClient, type QueryKey, type UseQueryOptions } from "@
 import { useTranslation } from "react-i18next";
 import { deliverableFrame } from "@alpacawork/contract";
 import type { CatalogCheck } from "@alpacawork/contract";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { ComponentProps, KeyboardEvent, ReactNode, RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { OpensHereMark } from "@/components/ui/text-mark";
@@ -17,11 +17,15 @@ import { cn } from "@/lib/utils";
 import type { FollowLink } from "@/state/bootstrap";
 import { followReference } from "@/state/reader-position";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
+import { AutomationMark } from "../automations/AutomationMark";
+import { useAutomationList } from "../automations/home-data";
+import type { ListedAutomation } from "../automations/shape";
+import { whenText } from "../automations/words";
 import { ReferenceCard, ReferenceCardBody, ReferenceOpenButton, useReferenceCardOn, type ReferenceCardSurface } from "../coordinator/ReferenceCard";
 import { useTaskCardOn } from "../coordinator/TaskCard";
 import { deskSourceSlot } from "../inbox/desk-tabs";
 import type { Slot } from "../inbox/tab-kinds";
-import { openInboxCheckCatalog, openInboxDeliverable } from "../inbox/state";
+import { openAutomationBeside, openInboxCheckCatalog, openInboxDeliverable } from "../inbox/state";
 import { CheckFolderTag } from "./turns/Checklist";
 import { deliverableReadOptions } from "@/data/deliverables";
 
@@ -34,6 +38,7 @@ type Place = {
 export function EntityReference({ reference, label, ...place }: Place & { reference: Reference; label?: ReactNode }) {
   if (reference.kind === "deliverable") return <DeliverableReference reference={reference} place={place} label={label} />;
   if (reference.kind === "check") return <CheckReference id={reference.id} place={place} label={label} />;
+  if (reference.kind === "automation") return <AutomationReference id={reference.id} label={label ?? reference.id} />;
   return <TaskReference id={reference.id} label={label ?? reference.id} onFollow={place.onFollow} />;
 }
 
@@ -107,6 +112,30 @@ function CheckReference({ id, place, label }: { id: string; place: Place; label?
     }} />;
 }
 
+/**
+ * An automation's number is also an everyday word (A4 paper, plan A1), so only one that names an automation is a link.
+ * The list of automations is small and already read for the screen's own marks, so its row tells which, and fills the card.
+ */
+function AutomationReference({ id, label }: { id: string; label: ReactNode }) {
+  const automation = useAutomationList().data?.automations.find(each => each.id === id);
+  return automation ? <ListedAutomationReference automation={automation} label={label} /> : label;
+}
+
+function ListedAutomationReference({ automation, label }: { automation: ListedAutomation; label: ReactNode }) {
+  const { t } = useTranslation("automations");
+  const { id, name } = automation;
+  const open = (from: HTMLElement | null) => openAutomationBeside(id, { fromSlot: deskSourceSlot(from) });
+  const { anchor, trigger, card } = useReferenceCardOn<HTMLElement>(from => () => open(from), surface => {
+    const { when, timezone } = automation.live ?? automation.latest;
+    return <ReferenceCard {...surface} name={id}
+      header={<><Icon name="play" className="size-3.5 flex-none" /><span>{id}</span><AutomationMark automation={automation} /></>}
+      action={<ReferenceOpenButton kind="automation" open={() => { surface.close(); open(surface.anchor.current); }} />}>
+      <Summary title={name} detail={whenText(t, when, timezone)} />
+    </ReferenceCard>;
+  });
+  return <><ReferenceName anchor={anchor} kind="automation" name={id} {...trigger}>{label}</ReferenceName>{card}</>;
+}
+
 function Summary({ title, detail, dropped }: { title: string; detail: string; dropped?: boolean }) {
   return <><strong className={cn("mt-1 block wrap-anywhere", dropped && "line-through opacity-60")}>{title}</strong>
     {detail && <div className="mt-1 line-clamp-2 whitespace-pre-line wrap-anywhere text-muted">{detail}</div>}</>;
@@ -138,10 +167,18 @@ function ReadReference<T, Key extends QueryKey>({ label, opens = false, canPrevi
     }
     return client.fetchQuery(options).then(resolve, () => undefined);
   }, surface => <ReadReferenceCard {...props} surface={surface} />, { opens, canPreview });
-  // The name folds with the sentence, its mark after the last letter: `inline` in place of the button's box, on a span
-  // because a <button> is laid out as a box whatever its display.
-  return <><Button asChild variant="ref" className="inline"><span ref={anchor} role="button" tabIndex={0} {...{ [`data-${kind}-reference`]: name }} {...trigger}
-    onKeyDown={pressByKey}>{label ?? name}{opens && <OpensHereMark />}</span></Button>{card}</>;
+  return <><ReferenceName anchor={anchor} kind={kind} name={name} {...trigger}>{label ?? name}{opens && <OpensHereMark />}</ReferenceName>{card}</>;
+}
+
+/**
+ * The name folds with the sentence, its mark after the last letter: `inline` in place of the button's box, on a span
+ * because a <button> is laid out as a box whatever its display.
+ */
+function ReferenceName({ anchor, kind, name, children, ...trigger }: Omit<ComponentProps<"span">, "ref"> & {
+  anchor: RefObject<HTMLElement | null>; kind: "deliverable" | "check" | "automation"; name: string;
+}) {
+  return <Button asChild variant="ref" className="inline"><span ref={anchor} role="button" tabIndex={0} {...{ [`data-${kind}-reference`]: name }} {...trigger}
+    onKeyDown={pressByKey}>{children}</span></Button>;
 }
 
 /** Enter and Space press a reference as they press a button. */

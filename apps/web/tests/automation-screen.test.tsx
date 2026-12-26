@@ -140,7 +140,7 @@ test("the code tab can show a saved version and compare it with the running vers
   vi.spyOn(api, "request").mockImplementation(async (path: string) => {
     const route = new URL(path, "http://localhost");
     if (route.pathname.endsWith("automation/versions")) return { versions: [latest, live, old].map(({ digest, savedAt, savedBy, facts }, index) =>
-      ({ digest, savedAt, savedBy, number: 3 - index, timeoutMinutes: facts.limits.timeoutMinutes })) };
+      ({ digest, savedAt, savedBy, number: 3 - index, timeoutMinutes: facts.limits.timeoutMinutes, change: null })) };
     if (route.pathname.endsWith("automation/pull")) return { files: [{ path: "main.ts", source: sources.get(route.searchParams.get("version")!) }] };
     return new Promise(() => {});
   });
@@ -157,6 +157,52 @@ test("the code tab can show a saved version and compare it with the running vers
   fireEvent.click(document.querySelector("[data-automation-compare]")!);
   await waitFor(() => expect(text('[data-automation-source-diff] [data-line="del"]')).toContain("running()"));
   expect(text('[data-automation-source-diff] [data-line="add"]')).toContain("first()");
+});
+
+test("switching to a saved version makes it the latest and turns it on, unless it needs the person's look first", async () => {
+  const live = version({ digest: "2".repeat(64) }), mine = version({ digest: "1".repeat(64) });
+  const wider = version({ digest: "3".repeat(64), facts: { ...live.facts, coordinator: true } });
+  const running = automation({ id: "A3", latest: live, live });
+  const server = (latest: typeof live, on: typeof live, hash: string) => {
+    const { schedule: _schedule, next: _next, ...rest } = running as typeof running & { schedule?: unknown; next?: unknown };
+    const side = (item: typeof live) => ({ ...item, savedBy: { kind: "human" }, sourceRequest: null, outsideEffects: [], preview: null });
+    return { automation: { ...rest, builtin: null, hash, latest: side(latest), live: side(on), lastEnabledDigest: on.digest,
+      hook: { exists: false }, pendingSignal: null, lastRun: null, nextAt: null, failureDetails: null } };
+  };
+  const data = screenData();
+  seedAutomations(data, listOf([running]));
+  const sent: { act: string; body: unknown }[] = [];
+  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
+    const { pathname } = new URL(path, "http://localhost");
+    if (pathname.endsWith("automation/versions")) return { versions: [live, mine, wider].map(({ digest, savedAt }, index) =>
+      ({ digest, savedAt, savedBy: { kind: index ? "human" : "system" }, number: 3 - index, timeoutMinutes: 10, change: index ? null : "Counts twice as fast" })) };
+    if (pathname.endsWith("automation/pull")) return { files: [{ path: "main.ts", source: "run()\n" }] };
+    const act = pathname.split("/").at(-1)!;
+    if (act !== "restore" && act !== "enable") return new Promise(() => {});
+    sent.push({ act, body });
+    if (act === "enable") return server(mine, mine, "e".repeat(64));
+    return (body as { version: string }).version === mine.digest ? server(mine, live, "d".repeat(64)) : server(wider, mine, "f".repeat(64));
+  });
+  opened(running.id);
+  windowOn(data, running.id);
+  fireEvent.click(document.querySelector('[data-automation-pane="code"]')!);
+  await waitFor(() => expect(text("[data-version-change]")).toContain("Counts twice as fast"));
+  expect(document.querySelector("[data-automation-switch]")).toBeNull();
+  const switchTo = async (digest: string) => {
+    fireEvent.change(document.querySelector("[data-automation-versions]")!, { target: { value: digest } });
+    fireEvent.click(document.querySelector("[data-automation-switch]")!);
+    fireEvent.click(document.querySelector("[data-automation-switch-yes]")!);
+    await waitFor(() => expect(document.querySelector("[data-automation-switch-yes]")).toBeNull());
+  };
+  await switchTo(mine.digest);
+  expect(sent).toEqual([
+    { act: "restore", body: { automation: "A3", expectedHash: running.hash, version: mine.digest, reason: "" } },
+    { act: "enable", body: { automation: "A3", expectedHash: "d".repeat(64), reason: "" } },
+  ]);
+  sent.length = 0;
+  await waitFor(() => expect(document.querySelector("[data-automation-versions]")).not.toBeNull());
+  await switchTo(wider.digest);
+  expect(sent.map(call => call.act)).toEqual(["restore"]);
 });
 
 test("selecting a trial event shows what will happen and confirms the exact preview", async () => {
@@ -573,11 +619,11 @@ test("approvalChoices includes the inherited source and effective value for glob
   const globalDefault = approvalChoices(t, null, projects);
   expect(globalDefault.map(([value]) => value)).toEqual(["inherit", "manual", "auto"]);
   expect(globalDefault[0]![1]).toMatch(/global/i);
-  expect(globalDefault[0]![1]).toContain(manual);
+  expect(globalDefault[0]![1]).toContain(auto);
 
-  const globalAuto = approvalChoices(t, { value: "auto", source: { kind: "global" } }, projects);
-  expect(globalAuto[0]![1]).toMatch(/global/i);
-  expect(globalAuto[0]![1]).toContain(auto);
+  const globalManual = approvalChoices(t, { value: "manual", source: { kind: "global" } }, projects);
+  expect(globalManual[0]![1]).toMatch(/global/i);
+  expect(globalManual[0]![1]).toContain(manual);
 
   const projectManual = approvalChoices(t, { value: "manual", source: { kind: "project", project: "P2" } }, projects);
   expect(projectManual[0]![1]).toContain(shortenProjectName(projects[1]!.title));

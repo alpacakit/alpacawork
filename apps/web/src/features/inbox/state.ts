@@ -340,9 +340,9 @@ export function openChangesBeside(place: ChangeHistoryPlace) {
 }
 
 /** Opens an automation beside what is on screen: as a tab of the task read, or else in the reader's window. */
-export function openAutomationBeside(id: string) {
+export function openAutomationBeside(id: string, options?: OpenItemOptions) {
   const task = hostTask();
-  if (task) openItem(task, itemTab({ kind: "automation", automationId: id }));
+  if (task) openItem(task, itemTab({ kind: "automation", automationId: id }), null, undefined, options);
   else openAutomation(id);
 }
 

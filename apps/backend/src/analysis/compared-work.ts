@@ -10,7 +10,7 @@ import { workSize } from './comparison.js';
 import { acceptanceOf, coreAiMs, withoutCorrection } from './core-metrics.js';
 import { accumulatorAt } from './daily-metrics.js';
 import type { AnalysisFacts, FactLaunch } from './facts.js';
-import { runCost, totalCost, usageUnrecorded, type RatesOf } from './run-cost.js';
+import { runCost, totalCost, usageUnrecorded, usedTokens, type RatesOf } from './run-cost.js';
 import type { Slices } from './slices.js';
 import { usageIdentity, modelKeyOf } from './usage-axes.js';
 
@@ -26,7 +26,7 @@ export type RunReading = {
 export type UnitIdentity = { task: string; title: string; requestedAt: number; day: string };
 /** One piece of work compared: a whole accepted task or, under one check, one item of it. */
 export type Work = {
-  unit: UnitIdentity; good: boolean; cost: number | null; unrecorded: boolean; size: AnalysisWorkSize | null; aiMs: number;
+  unit: UnitIdentity; good: boolean; cost: number | null; tokens: number; unrecorded: boolean; size: AnalysisWorkSize | null; aiMs: number;
   /** The top folders of the checks it was judged by. */
   folders: ReadonlySet<string>;
   /** The model that made it; null when no Run made anything. */
@@ -88,6 +88,7 @@ export class RunFigures {
   }
   unrecorded(runs: readonly FactLaunch[]) { return runs.some(usageUnrecorded); }
   total(runs: readonly FactLaunch[]) { return totalCost(runs.map(run => this.cost(run))); }
+  tokens(runs: readonly FactLaunch[]) { return runs.reduce((sum, run) => sum + usedTokens(run), 0); }
   /** The model that wrote the most among the Runs that did not judge. */
   maker(runs: readonly FactLaunch[]) {
     const [run] = makerRuns(runs, this.judges, this.reading.models);
@@ -137,7 +138,7 @@ export async function comparedUnits(accepted: readonly (AcceptedUnit & { day: st
       .flatMap(check => check.excluded ? [] : [{ task, check }]));
     const work: Work = {
       unit: { task: unit.node.id, title: unit.node.title, requestedAt: Date.parse(unit.outcome.requestedAt), day },
-      good: withoutCorrection(acceptanceOf(unit)), cost: figures.total(runs), unrecorded: figures.unrecorded(runs), aiMs: coreAiMs(unit),
+      good: withoutCorrection(acceptanceOf(unit)), cost: figures.total(runs), tokens: figures.tokens(runs), unrecorded: figures.unrecorded(runs), aiMs: coreAiMs(unit),
       size: at < since ? null : workSize(records.length), maker: figures.maker(runs), ...figures.skills(runs),
       folders: foldersOf(records.map(({ check }) => check)),
     };
@@ -158,7 +159,7 @@ function itemsOf({ unit, size }: Work, launches: readonly FactLaunch[], records:
     const { ng, regressed, repeated } = judgmentPattern(judged);
     return { fixing: failed ? until.filter(run => run.started >= failed.at) : [], item: {
       unit, key: check.key, label: check.label, folder: check.category, review: check.how === 'review', task, judged, ng, regressed, repeated, rework: 0,
-      good: first.ok, cost: figures.total(until), unrecorded: figures.unrecorded(until), size, folders: foldersOf([check]), aiMs: runMs(until, last),
+      good: first.ok, cost: figures.total(until), tokens: figures.tokens(until), unrecorded: figures.unrecorded(until), size, folders: foldersOf([check]), aiMs: runMs(until, last),
       maker: figures.maker(before), ...figures.skills(before) } satisfies WorkItem };
   });
   // Runs that fixed several checks at once are shared evenly by them, so that the checks' costs add up to what was spent.

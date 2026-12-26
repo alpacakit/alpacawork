@@ -68,7 +68,7 @@
     "modelRow": "工作行",
     "modelState": "有效期",
     "modelExpiry": "到期时间",
-    "modelTrial": "试用检查人",
+    "modelTrial": "试用审查人",
     "modelReturnVersion": "恢复版本",
     "editApproval": "新版本确认",
     "ai": "AI",

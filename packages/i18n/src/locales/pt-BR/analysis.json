@@ -230,7 +230,7 @@
       "revisions": "Entregáveis das tarefas aceitas, como estavam na primeira aceitação. Os sem registro de versões ficam de fora.",
       "turns": "Um turno vai de uma instrução sua à resposta da IA. Um início compartilhado por vários turnos conta uma vez, no dia em que começou.",
       "activity": "Tarefas aceitas ou paradas em cada dia. Todos os dias registrados aparecem, seja qual for o período.",
-      "cost": "Calculado com preços públicos. As revisões se distinguem desde 4 de dezembro; antes contam como membros.",
+      "cost": "Os tokens ao preço de cada modelo (o das suas configurações ou, se não houver, o público). As revisões se distinguem desde 4 de dezembro; antes contam em “Membros (outro trabalho)”.",
       "modelCost": "Toda a IA iniciada no período, inclusive tarefas ainda não aceitas.",
       "rules": "Inícios desde que a regra atual vale, no modelo que ela indica. Abra uma linha para ver também os modelos indicados no pedido.",
       "models": "Cada tarefa conta para o modelo com mais saída, sem contar as revisões.",
@@ -248,7 +248,9 @@
       "skillModels": "Compara, dentro do mesmo modelo, as tarefas que usaram a skill e as que não usaram, sem misturar diferenças entre modelos.",
       "skillChanges": "Mudanças nesta skill no período, com os resultados antes e depois. Abra uma linha para ver o que mudou.",
       "checkChanges": "Mudanças nesta verificação no período, com os resultados antes e depois. Abra uma linha para ver o que mudou.",
-      "modelSpend": "Toda a IA iniciada no período, inclusive tarefas ainda não aceitas. Um azul mais escuro é um valor maior."
+      "modelSpend": "Toda a IA iniciada no período, inclusive tarefas ainda não aceitas. Um azul mais escuro é um valor maior.",
+      "perTaskModels": "O custo de cada tarefa dividido por modelo e depois a média entre as tarefas, para que uma tarefa grande não pese mais que uma pequena.",
+      "modelTokens": "Toda a IA iniciada no período, inclusive tarefas ainda não aceitas e tokens lidos do cache. A média é o que o modelo usou no período, dividido pelas tarefas em que trabalhou nele; o que usou fora do período não conta."
     },
     "infoLabel": "Abrir explicação de {{name}}",
     "layer": {
@@ -256,13 +258,13 @@
       "cost": "Custo",
       "time": "Tempo",
       "questions": "Perguntas",
-      "usage": "Uso"
+      "usage": "Uso",
+      "perTask": "Evolução por tarefa"
     },
     "metric": {
       "accepted": "Aceitas",
       "ai": "Decisões da IA",
       "aiMs": "Tempo de trabalho da IA",
-      "aiMsAverage": "Tempo da IA (média)",
       "aiMsTotal": "Tempo de trabalho da IA",
       "all": "Adesão à recomendação (incl. desconhecidas)",
       "answered": "Respondidas",
@@ -354,9 +356,7 @@
       "withoutQuestionsOneSubmission": "Sem nenhuma pergunta, aceita de primeira",
       "withoutVersions": "Sem versões registradas",
       "zero": "0 vezes",
-      "rollingAiMs": "Trabalho da IA por tarefa (média de 7 dias)",
       "rollingWait": "À sua espera por tarefa (média de 7 dias)",
-      "rollingMedian": "Custo por tarefa (mediana de 7 dias)",
       "quickResponseMedian": "Mediana de resposta (até 30 min)",
       "multipleTokenShare": "Tokens adicionais por 2 ou mais devoluções",
       "multipleAiShare": "Tempo adicional por 2 ou mais devoluções",
@@ -370,7 +370,8 @@
       "withSubject": "Versão alvo registrada",
       "extraTokens": "Total de tokens adicionais",
       "extraTime": "Total de tempo adicional da IA",
-      "withoutHistory": "Não contadas: sem registro de versões"
+      "withoutHistory": "Não contadas: sem registro de versões",
+      "aiMsMedian": "Tempo da IA (mediana)"
     },
     "noFirstViewed": "O horário em que você abriu a pergunta não é registrado, então o tempo é medido da criação até a resposta.",
     "questionCorrection": {
@@ -410,7 +411,9 @@
       "sendBacks": "Devoluções",
       "tokens": "Tokens por tarefa",
       "checkBy": "De onde vêm os NG",
-      "modelSpend": "Detalhamento do custo por modelo"
+      "modelSpend": "Detalhamento por modelo",
+      "perTaskModels": "Parte do custo por modelo",
+      "modelTokens": "Tokens por modelo"
     },
     "runState": {
       "cancelled": "Cancelada",
@@ -453,10 +456,9 @@
       "withoutQuestionsOneSubmission": "Sem nenhuma pergunta e aceitas no primeiro relatório.",
       "rolling7": "A média dos 7 dias até esse dia.",
       "costMedian": "O valor central ao ordenar as tarefas por custo: uma tarefa muito cara quase não o altera.",
-      "owner": "A IA responsável pela tarefa.",
-      "worker": "IAs às quais o responsável pediu trabalho.",
-      "reviewer": "IAs que revisaram o resultado.",
-      "aiMsAverage": "O tempo médio em que a IA esteve em execução por tarefa aceita.",
+      "owner": "A IA responsável pela tarefa, incluindo as próprias verificações do resultado.",
+      "worker": "IAs às quais o responsável pediu trabalho. Também contam aqui as revisões respondidas só por escrito, sem veredito na lista de verificação.",
+      "reviewer": "IAs membro que deram OK ou NG a um item de revisão da lista de verificação, mesmo sendo do mesmo modelo que fez o trabalho.",
       "aiMsTotal": "O tempo em que a IA esteve em execução.",
       "thisTaskWaitMs": "O tempo à espera da sua revisão ou resposta. Não inclui quando você estava fora (30 minutos ou mais sem ação) nem em outras tarefas.",
       "replaced": "Você enviou uma nova instrução em vez de responder.",
@@ -467,7 +469,7 @@
       "measured": "Inícios que deixaram registro dos tokens usados.",
       "wastedStopped": "Usados em tarefas que agora estão paradas.",
       "relative": "O custo frente a trabalhos do mesmo tamanho (pelo número de verificações), cuja mediana é 1×. Abaixo de 1× é mais barato que o normal. Não inclui trabalhos até 3 de dezembro, sem tamanho registrado.",
-      "costOne": "A mediana por tarefa, com toda a IA que trabalhou nela.",
+      "costOne": "O que custou uma tarefa aceita no período, do pedido à aceitação: os tokens de toda a IA que trabalhou nela, incluindo as subtarefas, ao preço de cada modelo (o das suas configurações ou, se não houver, o público). Mostra-se a mediana.",
       "costRun": "A mediana de um início dessa IA.",
       "tags": "Comparado com o modelo de referência; abra uma linha para trocá-lo. Sem rótulo significa sem diferença clara, não que sejam iguais. Com menos de 10 tarefas não se compara.",
       "adopted": "Com que frequência a IA que pediu usou a resposta sem corrigir nem refazer. Não aparece nas revisões: recebê-las não mostra que estavam certas.",
@@ -484,7 +486,12 @@
       "perFinished": "Tokens, tempo ou inícios do intervalo divididos pelas tarefas aceitas ou paradas nele. Esmaecido com menos de 10 tarefas.",
       "wastedShare": "Proporção de tokens usados em tarefas agora paradas, em revisão ou adiadas.",
       "fix": "O resultado foi mantido e uma parte corrigida.",
-      "redo": "O trabalho foi refeito e o resultado substituído."
+      "redo": "O trabalho foi refeito e o resultado substituído.",
+      "aiMsMedian": "O valor central do tempo em que a IA esteve em execução por tarefa aceita.",
+      "costOneItem": "O que custou uma tarefa com a verificação escolhida até o último veredito dela: os tokens de toda a IA que trabalhou nela até então, sem as subtarefas, ao preço de cada modelo (o das suas configurações ou, se não houver, o público). Mostra-se a mediana.",
+      "spentTokens": "O número esmaecido sob cada custo: entrada, cache e saída juntos, sem o que não tem preço conhecido.",
+      "medianTokens": "O número esmaecido sob cada custo: a mediana de entrada, cache e saída juntos de uma tarefa, sem o que não tem preço conhecido.",
+      "costTags": "Compara os custos entre tarefas do mesmo tamanho de trabalho (número de verificações). Como deixa de fora as diferenças de tamanho, pode não coincidir com a diferença entre os dois custos por tarefa."
     }
   },
   "period": {
@@ -656,25 +663,35 @@
   },
   "trend": {
     "sendBackCost": "Acrescentado por devoluções (por tarefa)",
-    "costNote": "A preços públicos",
+    "costNote": "Ao preço de cada modelo",
     "shownWeeks": "Barras: últimas {{count}} semanas",
     "tokensPerTask": "Tokens (média por tarefa)",
     "compareModels": "Comparar na aba Modelos",
     "last7": "Últimos 7 dias",
     "costMedian": "Custo por tarefa (mediana)",
-    "until7": "7 dias até {{day}}"
+    "until7": "7 dias até {{day}}",
+    "perTaskNote": "Tarefas aceitas. Custo, tempo e tokens: mediana por tarefa",
+    "perTaskNoteDay": "Cada dia abrange as tarefas aceitas nos 7 dias até ele. Custo, tempo e tokens: mediana por tarefa",
+    "previousWeek": "Semana anterior",
+    "previousMonth": "Mês anterior",
+    "gapFrom": "Mudança em relação a: {{before}}",
+    "perTaskAverage": "Média por tarefa",
+    "fewerModels": "Mostrar só os principais",
+    "moreModels_one": "Mostrar mais {{count}} modelo",
+    "moreModels_many": "Mostrar mais {{count}} modelos",
+    "moreModels_other": "Mostrar mais {{count}} modelos"
   },
   "compare": {
     "role": {
       "owner": "Responsável",
-      "worker": "Membro",
-      "reviewer": "Revisor"
+      "worker": "Outro trabalho",
+      "reviewer": "Revisões"
     },
     "total": "Total",
     "any": "Todos",
     "search": "Buscar",
     "noChoice": "Nada encontrado",
-    "sinceRule": "Desde a mudança de regras de {{at}}",
+    "sinceRule": "Após a mudança das regras de modelos em {{at}}",
     "dotSize": "Tamanho do ponto: tarefas",
     "times": "×",
     "quality": "Qualidade",
@@ -684,6 +701,7 @@
     "base": "Referência",
     "setBase": "Usar como referência",
     "tags": "Rótulos",
+    "costTags": "“maior” e “menor”",
     "own": "Parte do custo total usada por este modelo: {{share}}",
     "makers": "Modelo criador",
     "reviewers": "Modelo revisor",
@@ -696,9 +714,9 @@
     "of_one": "{{count}} tarefa",
     "of_many": "{{count}} tarefas",
     "of_other": "{{count}} tarefas",
-    "afterRules_one": "Desde a mudança de regras ({{at}}): {{count}} tarefa, {{share}}, {{cost}}",
-    "afterRules_many": "Desde a mudança de regras ({{at}}): {{count}} tarefas, {{share}}, {{cost}}",
-    "afterRules_other": "Desde a mudança de regras ({{at}}): {{count}} tarefas, {{share}}, {{cost}}",
+    "afterRules_one": "Após a mudança das regras de modelos ({{at}}): {{count}} tarefa, {{share}}, {{cost}}",
+    "afterRules_many": "Após a mudança das regras de modelos ({{at}}): {{count}} tarefas, {{share}}, {{cost}}",
+    "afterRules_other": "Após a mudança das regras de modelos ({{at}}): {{count}} tarefas, {{share}}, {{cost}}",
     "few_one": "{{count}} modelo com menos de 10 tarefas",
     "few_many": "{{count}} modelos com menos de 10 tarefas",
     "few_other": "{{count}} modelos com menos de 10 tarefas",
@@ -745,8 +763,15 @@
     "baseNote_one": "{{count}} tarefa comparada · referência: {{model}}",
     "baseNote_many": "{{count}} tarefas comparadas · referência: {{model}}",
     "baseNote_other": "{{count}} tarefas comparadas · referência: {{model}}",
-    "checkOnly": "Enquanto houver uma verificação escolhida, os resultados das regras de modelos e o detalhamento do custo por modelo não aparecem.",
-    "openRow": "Abrir a linha na tabela"
+    "checkOnly": "Enquanto houver uma verificação escolhida, os resultados das regras de modelos e o detalhamento por modelo não aparecem.",
+    "openRow": "Abrir a linha na tabela",
+    "members": "Membros",
+    "roleWhole": {
+      "owner": "Responsável",
+      "worker": "Membros (outro trabalho)",
+      "reviewer": "Membros (revisões)"
+    },
+    "tokens": "{{tokens}} tokens"
   },
   "rules": {
     "work": "Tipo de trabalho",
@@ -756,7 +781,7 @@
     "order": "{{first}} (reserva: {{others}})",
     "join": ", ",
     "onlySize": "A esta tabela só se aplica o filtro de tamanho.",
-    "changes": "Ver as mudanças de regras na aba Mudanças",
+    "changes": "Ver as mudanças das regras de modelos na aba Mudanças",
     "costOne": "Custo por início (mediana)",
     "named": "Indicado no pedido",
     "tasks_one": "{{count}} tarefa",
@@ -815,7 +840,7 @@
       "check": "Verificação",
       "automation": "Automação",
       "skill": "Skill",
-      "model-rule": "Regra de modelo"
+      "model-rule": "Regras de modelos"
     },
     "edits_one": "{{count}} edição comparada",
     "edits_many": "{{count}} edições comparadas juntas",

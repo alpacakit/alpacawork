@@ -9,7 +9,7 @@ import {
   analysisTasksWaitingViewSchema, analysisTurnsActivityViewSchema, analysisTurnsViewSchema, analysisUnitListSchema,
   analysisUsageBreakdownViewSchema, analysisUsageChoicesViewSchema, analysisUsageDimensionsViewSchema,
   analysisUsageHistoryBreakdownViewSchema, analysisUsageOperationsViewSchema, analysisUsageViewSchema,
-  type AnalysisDrilldownView, type AnalysisTasksCoreView,
+  type AnalysisDrilldownView, type AnalysisTasksCoreView, type AnalysisTasksCostView,
 } from "@alpacawork/contract/analysis";
 import { api, receiveFullIndex, recoverReads } from "../src/data/resources";
 import { useConnection } from "../src/data/connection";
@@ -67,7 +67,7 @@ const corePayload = (period: string): AnalysisTasksCoreView => ({
     tokens: { first: average, later: average, total: average },
     time: { aiMs: average, thisTaskWaitMs: average, awayWaitMs: 0, otherTasksWaitMs: 0 } }, previous: null },
   activeWork: [], daily: [], weekBefore: { withoutCorrection: fraction, withoutChoiceOrCorrection: fraction, tokensPerTask: fraction,
-    aiMsPerTask: fraction, thisTaskWaitMsPerTask: fraction },
+    thisTaskWaitMsPerTask: fraction },
 });
 const waitingPayload = (period: string) => ({
   head: headOf(period), waitingForUser: { review: 0, answer: 0 },
@@ -101,7 +101,11 @@ const tasksFullPayload = (period: string) => ({
   ever: null, breakdown: null, activeWork: [],
   unfinished: { tasks: 0, time: { review: 0, answer: 0 }, waits: { away: 0, otherTasks: 0, thisTask: 0 } },
 });
-const usageCostPayload = (period: string) => ({ head: headOf(period), total: 0, unpriced: 0, unrecorded: 0, models: [], weeks: [] });
+const usageCostPayload = (period: string) => ({ head: headOf(period), total: { cost: 0, tokens: 0 }, unpriced: 0, unrecorded: 0, models: [], weeks: [],
+  tokens: { total: 0, models: [] } });
+const tasksCostPayload = (period: string): AnalysisTasksCostView => ({ head: headOf(period), daily: [], aiMsMedian: null,
+  counts: { value: { accepted: 0, unpriced: 0, unrecorded: 0, median: null, roles: { owner: 0, worker: 0, reviewer: 0 } }, previous: null },
+  perTask: { models: [], day: [], week: [], month: [] } });
 const unitListPayload = (period: string) => ({ head: headOf(period), total: 0, rows: [], cursor: null });
 
 type Ask = { url: URL; view: string | null; path: string };
@@ -742,6 +746,7 @@ test("UsageHistoryDetails loads additional model and effort choices on demand wi
     const view = url.searchParams.get("view");
     const by = url.searchParams.get("by");
     const cursor = url.searchParams.get("cursor");
+    if (url.pathname.endsWith("/analysis/tasks") && view === "cost") return Response.json(tasksCostPayload("7d"));
     if (url.pathname.endsWith("/analysis/tasks")) {
       const base = tasksFullPayload("7d");
       return Response.json({

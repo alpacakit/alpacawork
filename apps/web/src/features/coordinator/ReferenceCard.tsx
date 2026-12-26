@@ -78,7 +78,7 @@ export function ReferenceCardBody({ error, retry, pending, children }: {
     : <>{children}<PendingRegion pending={pending} shape="title" /></>;
 }
 
-export function ReferenceOpenButton({ kind, open }: { kind: "task" | "deliverable" | "check"; open: () => void }) {
+export function ReferenceOpenButton({ kind, open }: { kind: "task" | "deliverable" | "check" | "automation"; open: () => void }) {
   const { t } = useTranslation("ui");
   return <Button type="button" variant="outline" size="small" {...{ [`data-${kind}-card-open`]: "" }}
     onClick={open}>{t("input.openTask")}</Button>;

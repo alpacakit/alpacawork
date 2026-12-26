@@ -150,12 +150,14 @@ export function listBundleAutomations(db: DatabaseSync, project: string | null, 
   return db.prepare(sql + ' ORDER BY number').all(args).map(decodeAutomation);
 }
 
+/** A built-in automation, the version an update last saved to it, and whether a person gave it its name. */
 export function readBuiltinAutomation(db: DatabaseSync, project: string | null, builtin: string) {
-  const row = db.prepare(`SELECT a.*,p.external_id AS project,json_extract(v.saved_by,'$.kind')='system' AS system_version
-    FROM automations a LEFT JOIN tasks p ON p.id=a.project_task_id
-    JOIN automation_versions v ON v.automation_id=a.id AND v.digest=a.latest_digest
-    WHERE (? IS NULL AND a.project_task_id IS NULL OR p.external_id=?) AND a.builtin=? AND a.deleted=0`).get(project, project, builtin);
-  return row ? { ...decodeAutomation(row), systemVersion: row.system_version === 1 } : null;
+  const row = db.prepare(`SELECT a.*,p.external_id AS project,
+    EXISTS(SELECT 1 FROM automation_changes c WHERE c.automation_id=a.id AND c.kind='renamed') AS renamed,
+    (SELECT c.digest FROM automation_changes c WHERE c.automation_id=a.id AND c.actor='system' AND c.kind IN ('created','saved')
+      ORDER BY c.revision DESC LIMIT 1) AS shipped_digest
+    ${automationFrom} WHERE (? IS NULL AND a.project_task_id IS NULL OR p.external_id=?) AND a.builtin=? AND a.deleted=0`).get(project, project, builtin);
+  return row ? { ...decodeAutomation(row), renamed: row.renamed === 1, shipped: row.shipped_digest as string | null } : null;
 }
 
 export function activeBundlePrograms(db: DatabaseSync) {
@@ -182,13 +184,14 @@ export function editableBundleAutomation(db: DatabaseSync, id: string, hash: str
   return automation;
 }
 
-function insertVersion(db: DatabaseSync, uuid: string, bundle: PreparedAutomationVersion, now: string, actor: BundleReviewer): boolean {
+function insertVersion(db: DatabaseSync, uuid: string, bundle: PreparedAutomationVersion, now: string, actor: BundleReviewer,
+  change: string | null = null): boolean {
   db.prepare('INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,?,?) ON CONFLICT(digest) DO NOTHING')
     .run(bundle.digest, bundle.contractVersion, JSON.stringify(bundle.files));
-  return !!db.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch)
-    VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(automation_id,digest) DO NOTHING`)
+  return !!db.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch,change)
+    VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(automation_id,digest) DO UPDATE SET change=excluded.change WHERE excluded.change IS NOT NULL`)
     .run(uuid, bundle.digest, now, JSON.stringify(actor), JSON.stringify(bundle.config),
-      JSON.stringify(bundle.docs), JSON.stringify(bundle.parts), JSON.stringify(bundle.aiUses), +bundle.directFetch).changes;
+      JSON.stringify(bundle.docs), JSON.stringify(bundle.parts), JSON.stringify(bundle.aiUses), +bundle.directFetch, change).changes;
 }
 
 export function bundleVersion(db: DatabaseSync, uuid: string, digest: string): SavedVersion {
@@ -301,12 +304,17 @@ export function createBundleAutomation(db: DatabaseSync, project: string | null,
   return { automation, inserted: true };
 }
 
+/**
+ * Save a version as the latest. One an alpacawork update ships (`shipped`) is recorded even where its content is the latest
+ * already: that record is what tells the next start that this release has arrived (readBuiltinAutomation).
+ */
 export function saveBundleAutomation(db: DatabaseSync, root: string, automation: BundleAutomation, bundle: PreparedAutomationVersion,
-  actor: BundleReviewer, now: Date, reason: AutomationChangeReason, message?: Parameters<typeof recordChange>[5], name?: string) {
+  actor: BundleReviewer, now: Date, reason: AutomationChangeReason, message?: Parameters<typeof recordChange>[5],
+  shipped?: { name: string; change: string | null }) {
   const at = now.toISOString();
-  const inserted = insertVersion(db, automation.uuid, bundle, at, actor);
-  const values = { ...automation, name: name ?? automation.name, latest: bundle.digest };
-  if (values.latest === automation.latest && values.name === automation.name) return { automation, inserted };
+  const inserted = insertVersion(db, automation.uuid, bundle, at, actor, shipped?.change);
+  const values = { ...automation, name: shipped?.name ?? automation.name, latest: bundle.digest };
+  if (!shipped && values.latest === automation.latest) return { automation, inserted };
   const saved = writeBundleSettings(db, automation, values, { kind: 'saved', actor, at, message, reason });
   const updated = values.latest !== automation.latest
     ? bundleMaybeAutoApplyEdit(db, root, saved.automation, now)
@@ -374,12 +382,13 @@ export function bundleLimits({ limits, timezone }: SavedVersion['config']): Auto
 }
 
 export function bundleVersionSummaries(db: DatabaseSync, uuid: string) {
-  const rows = db.prepare(`SELECT digest,saved_at,saved_by,json_extract(config,'$.limits.timeoutMinutes') AS timeout_minutes
+  const rows = db.prepare(`SELECT digest,saved_at,saved_by,change,json_extract(config,'$.limits.timeoutMinutes') AS timeout_minutes
     FROM automation_versions WHERE automation_id=? ORDER BY saved_at DESC,digest`).all(uuid);
   return rows.map((row, index) => ({
     number: rows.length - index,
     digest: String(row.digest), savedAt: String(row.saved_at), savedBy: JSON.parse(String(row.saved_by)),
     timeoutMinutes: Number(row.timeout_minutes ?? DEFAULT_TIMEOUT_MINUTES),
+    change: row.change as string | null,
   }));
 }
 
@@ -685,11 +694,11 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
 }
 
 /**
- * The one synchronous automatic application path on edit save: applies the newly saved edit to a currently
+ * The one synchronous automatic application path, on edit save and for a built-in release at start: applies the latest version to a currently
  * running automation only when the resolved approval policy is auto, the edit adds no access, and all enable
  * preconditions hold. Otherwise leaves the running version active for a person to confirm.
  */
-function bundleMaybeAutoApplyEdit(db: DatabaseSync, root: string, automation: BundleAutomation, now: Date): BundleAutomation {
+export function bundleMaybeAutoApplyEdit(db: DatabaseSync, root: string, automation: BundleAutomation, now: Date): BundleAutomation {
   if (automation.deleted || automation.live === null || automation.live === automation.latest) return automation;
   if (resolveAutomationEditApproval(db, automation).effective !== 'auto') return automation;
   const live = bundleVersion(db, automation.uuid, automation.live);

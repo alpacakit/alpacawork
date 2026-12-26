@@ -28,7 +28,7 @@
   "main": "dist/main.js",
   "desktopName": "com.alpacakit.alpacawork.desktop",
   "scripts": {
-    "build": "vite build && vite build --mode server-page && vite build --mode onboarding",
+    "build": "vite build && vite build --mode server-page && vite build --mode onboarding && vite build --mode find-bar-page",
     "start": "pnpm build && electron .",
     "test": "node --test tests/*.test.js",
     "package": "pnpm --workspace-root build:packages && pnpm build && electron-builder --config electron-builder.config.mjs --publish never"
