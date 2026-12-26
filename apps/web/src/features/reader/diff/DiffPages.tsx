@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useDeferredValue, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { fileKind } from "@alpacawork/contract";
 import { summarizeDiffFiles, type DiffSummary, commitTitle, parseReportDiff, pinnedDiffCommand, type ReportDiff, type ReportDiffCommits } from "@alpacawork/contract/report-diff";
@@ -57,6 +57,8 @@ function diffFilePage(file: DiffEntry) {
 
 /** Keep the file's last laid-out height when its rows are outside the reading area. */
 export const OFFSCREEN_DIFF_BODY = "[contain-intrinsic-block-size:auto_480px] [content-visibility:auto]";
+/** The same height for a body whose rows are not made yet, so nothing moves when they come. */
+const UNDRAWN_DIFF_BODY = "h-[480px]";
 
 function TooLarge({ name }: { name: string }) {
   const { t } = useTranslation("reader");
@@ -146,6 +148,16 @@ export function UnifiedFileDiff({
 }
 
 const EMPTY_NEEDLES: readonly string[] = [];
+
+/** The lines of patch drawn with the diff itself: more than one screen holds. */
+const FIRST_LINES = 120;
+
+/** How many files, from the first, hold the lines the reader meets when the diff opens. */
+function firstFiles(files: readonly DiffEntry[]): number {
+  let lines = 0;
+  const last = files.findIndex(file => (lines += file.patch?.split("\n").length ?? 0) >= FIRST_LINES);
+  return last < 0 ? files.length : last + 1;
+}
 
 function initialNavigation(scopeKey: string, files: readonly DiffEntry[]) {
   return { scopeKey, files, closed: new Set<string>(), listed: false };
@@ -305,11 +317,9 @@ const UnifiedFiles = memo(function UnifiedFiles({
           "[&>section:has(~section>[data-diff-file-head]:focus)]:[overflow-anchor:none]",
           !full && "max-h-[min(70vh,32rem)] overflow-auto",
         )}>
-          {files.map(file => (
-            <DiffFileSection key={file.key} file={file} multiple={multiple} expanded={!closed.has(file.key)} toggle={toggle}
-              renderProse={renderProse} look={look} textHighlight={textHighlight} needles={needles}
-              renderFileBody={renderFileBody} renderFileFooter={renderFileFooter} />
-          ))}
+          <DiffFileSections files={files} closed={closed} multiple={multiple} toggle={toggle}
+            renderProse={renderProse} look={look} textHighlight={textHighlight} needles={needles}
+            renderFileBody={renderFileBody} renderFileFooter={renderFileFooter} />
         </div>
       </DisclosureBody>
     </div>
@@ -331,10 +341,25 @@ const FileJumpList = memo(function FileJumpList({ id, files, jump }: {
   </ul>;
 });
 
-const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded, toggle, renderProse, look, textHighlight, needles, renderFileBody, renderFileFooter }: {
+/**
+ * Every file of an open diff. A long one makes thousands of rows: the first files come as it opens, the rest in a render
+ * that gives way to input.
+ */
+function DiffFileSections({ files, closed, ...section }: {
+  files: readonly DiffEntry[];
+  closed: ReadonlySet<string>;
+} & Omit<ComponentProps<typeof DiffFileSection>, "file" | "expanded" | "drawn">) {
+  const first = useMemo(() => firstFiles(files), [files]);
+  const drawn = useDeferredValue(files.length, first);
+  return files.map((file, i) => <DiffFileSection key={file.key} file={file} expanded={!closed.has(file.key)} drawn={i < drawn} {...section} />);
+}
+
+const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded, drawn, toggle, renderProse, look, textHighlight, needles, renderFileBody, renderFileFooter }: {
   file: DiffEntry;
   multiple: boolean;
   expanded: boolean;
+  /** Whether its rows are made; until then their place is held. */
+  drawn: boolean;
   toggle: (key: string) => void;
   renderProse: (text: string) => ReactNode;
   look: Look;
@@ -358,13 +383,13 @@ const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded
         {heading}
       </DisclosureRow>
     ) : <div data-diff-file-head="" className={headClass}>{heading}</div>}
-    <DisclosureBody open={expanded} release><div className={cn(
+    <DisclosureBody open={expanded} release>{!drawn && file.patch ? <div className={UNDRAWN_DIFF_BODY} /> : <div className={cn(
       "py-3 has-[>[data-line-rows]:first-child]:pt-0 has-[>[data-line-rows]:last-child]:pb-0",
       file.patch && OFFSCREEN_DIFF_BODY,
     )}>
       {customBody !== undefined ? customBody : <FileChanges file={file} renderProse={renderProse} look={look} textHighlight={textHighlight} needles={needles} />}
       {footer && <div className="px-pane pt-2">{footer}</div>}
-    </div></DisclosureBody>
+    </div>}</DisclosureBody>
   </section>;
 });
 

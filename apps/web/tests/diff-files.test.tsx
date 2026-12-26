@@ -1,3 +1,4 @@
+import { renderToStaticMarkup } from "react-dom/server";
 import { summarizeDiffFiles } from "@alpacawork/contract/report-diff";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -331,4 +332,13 @@ test("side by side, a changed line stands beside the line in its place, and line
     { kind: "pair", left: null, right: 6 },
     { kind: "pair", left: 7, right: 7 },
   ]);
+});
+
+test("a long diff opens with the rows of its first files, and the others follow", () => {
+  const long = Array.from({ length: 6 }, (_, i) => patchOf(`src/part-${i}.ts`, Array.from({ length: 80 }, (_, line) => `+const v${line} = ${i};`))).join("");
+  const diff = <TestWorkspace data={screenData()}><UnifiedFileDiff onFollow={() => {}} diff={long} fileName="long.diff" split={false} showSource full /></TestWorkspace>;
+  const drawn = (html: string) => html.split("data-line-rows=").length - 1;
+  // The markup of the first render alone, before React goes on with the rest.
+  expect(drawn(renderToStaticMarkup(diff))).toBe(2);
+  expect(drawn(render(diff).container.innerHTML)).toBe(6);
 });
