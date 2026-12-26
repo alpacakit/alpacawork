@@ -529,6 +529,7 @@
     "previewAi": "检查时会使用 AI，可能产生费用。",
     "previewCost": "检查时会使用 AI，预计花费 ${{usd}}。",
     "previewFailed": "无法检查将执行的操作。",
+    "realEffects": "即使是试运行，执行后也会实际进行上述处理。",
     "scheduleNow": "现在立即试运行一次，无需等待预定时间。",
     "startFailed": "无法开始试运行。",
     "which": "测试事件",

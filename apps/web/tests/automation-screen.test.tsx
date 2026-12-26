@@ -242,6 +242,7 @@ test("selecting a trial event shows what will happen and confirms the exact prev
   ]);
   const execute = document.querySelector<HTMLButtonElement>("[data-automation-try-do]")!;
   expect(execute.textContent).toContain("write to the automation folder (automations/A2)");
+  expect(document.querySelector("[data-automation-try-real]")).not.toBeNull();
   const writes = () => sent.filter(call => call.path.endsWith("automation/try"));
   const reads = () => sent.filter(call => /automation\/(list|get|run\/list)\?/.test(call.path));
   const before = reads().length;
@@ -407,6 +408,14 @@ test("a scheduled automation previews a run now without asking for an event", as
   fireEvent.click(document.querySelector("[data-automation-try]")!);
   await waitFor(() => expect(sent).toEqual([{ automation: "A4", trial: true, version: clocked.latest.digest }]));
   expect(document.querySelector("[data-automation-try-event], [data-automation-try-write]")).toBeNull();
+});
+
+test("a draft opened as a tab offers its trial", async () => {
+  const data = screenData();
+  seedAutomations(data, listOf([draft]));
+  render(<TestWorkspace data={data}><AutomationWindow id={draft.id} mode="embedded" inTab /></TestWorkspace>);
+  fireEvent.click(document.querySelector("[data-automation-try]")!);
+  expect(document.querySelector("[data-automation-try-dialog]")).not.toBeNull();
 });
 
 test("direct outside effects are listed in the before-on band", () => {

@@ -144,6 +144,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
             : declined ? <p data-automation-try-blocked="condition" className="m-0">{t("try.declined")}</p>
             : directEffects ? <p data-automation-try-blocked="program" className="m-0">{t("try.directEffects")}</p>
             : (read.data?.trial.dailyLimit ?? candidates.data?.trial.dailyLimit) && <p className="m-0">{t("try.dailyLimit", { limit: facts.limits.perDay })}</p>}
+          {ready && effects.length > 0 && <p data-automation-try-real className="m-0">{t("try.realEffects")}</p>}
           {go.checking ? <p role="status" className="m-0 text-error">{t("forms:writeFailure.operationUnconfirmed")}</p>
             : go.error && !trialPreviewExpired(go.error) && <p role="status" className="m-0 text-error">{t("try.startFailed")}</p>}
         </div>

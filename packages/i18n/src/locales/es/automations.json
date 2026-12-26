@@ -583,6 +583,7 @@
     "previewAi": "La comprobación usa IA y puede tener un coste.",
     "previewCost": "La comprobación usa IA y cuesta unos ${{usd}}.",
     "previewFailed": "No se pudo comprobar qué ocurrirá.",
+    "realEffects": "Aunque sea una prueba, al ejecutar se realizan de verdad las acciones anteriores.",
     "scheduleNow": "La prueba se ejecutará una vez ahora, antes de la hora programada.",
     "startFailed": "No se pudo iniciar la prueba.",
     "which": "Evento de prueba",

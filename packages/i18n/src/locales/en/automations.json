@@ -556,6 +556,7 @@
     "previewAi": "Checking uses AI and may incur a charge.",
     "previewCost": "Checking uses AI and costs about ${{usd}}.",
     "previewFailed": "Could not check planned actions.",
+    "realEffects": "Even in a trial, Run carries out the actions above for real.",
     "scheduleNow": "This trial runs once now, ahead of the scheduled time.",
     "startFailed": "Could not start the trial.",
     "which": "Event to test",
