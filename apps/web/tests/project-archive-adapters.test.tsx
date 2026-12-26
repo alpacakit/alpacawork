@@ -1,5 +1,5 @@
 import { beforeAll, afterEach, beforeEach, test, expect, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { startI18n, i18n } from '@alpacawork/i18n';
 import { queryClient } from '../src/data/query-client';
 import { ProjectArchiveSection } from '../src/features/archive/ProjectArchiveSection';
@@ -35,7 +35,7 @@ test('project archive cannot send while dirty or saving; saved hash and callback
   expect(JSON.parse(String(sent[1]?.body))).toMatchObject({ task: project.id, expectedTaskHash: project.hash });
 });
 
-test('the projects tab lists every project, marks the archived ones, and opens each one\'s settings, where an archived one is restored from the catalog read', async () => {
+test('the projects tab lists every project, the archived ones apart, and opens each one\'s settings, where an archived one is restored from the catalog read', async () => {
   const source = tree({ tasks: [] }), listed = source.tasks.find(task => task.kind === 'project')!, data = screenData(source), hash = 'c'.repeat(64);
   const target = { id: 'P200', title: 'Archived fixture', color: '#39659b', hash };
   const catalog = { revision: 'a'.repeat(64), projects: [{ ...target, parentId: null, lifecycle: 'archived',
@@ -46,10 +46,11 @@ test('the projects tab lists every project, marks the archived ones, and opens e
   render(<TestWorkspace data={data}><ProjectsSettingsTab /><SettingsHost /></TestWorkspace>);
   const row = (id: string) => document.querySelector(`[data-project-row="${id}"]`)!;
   await waitFor(() => expect(row(target.id)).toBeTruthy());
-  expect(row(listed.id).querySelector('[data-shelf-mark]')).toBeNull();
-  expect(row(target.id).querySelector('[data-shelf-mark="archived"]')?.textContent).toBe('Archived');
+  const archived = screen.getByRole('region', { name: 'Archived' });
+  expect(archived.contains(row(target.id))).toBe(true);
+  expect(archived.contains(row(listed.id))).toBe(false);
   fireEvent.click(row(listed.id).querySelector('button')!);
-  await within(await screen.findByRole('region')).findByRole('heading', { name: new RegExp(listed.title) });
+  await screen.findByRole('heading', { name: new RegExp(listed.title) });
   fireEvent.click(row(target.id).querySelector('button')!);
   const restore = await screen.findByRole('button', { name: 'Restore' });
   await waitFor(() => expect((restore as HTMLButtonElement).disabled).toBe(false)); fireEvent.click(restore);

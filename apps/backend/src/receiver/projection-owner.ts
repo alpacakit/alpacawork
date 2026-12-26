@@ -5,6 +5,7 @@ import { retryDelay } from './retry-delay.js';
 import { structuralFallback } from './projection-fallback.js';
 import { controlSchemaDifference, controlSchemaFingerprint, ControlStore, controlWriteMark, openReadPointObserver, recordSequence, sameWriteMark, shippedControlSchemaFingerprint, type ChangeKey, type ChangeLog, type ChangeSeq, type ReadPointMarks, type ReadPointObserver, type WriteMark } from '@alpacawork/db';
 import { deepFreeze, faultReason, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { PROJECT_SUMMARY } from '@alpacawork/contract';
 import { livePlacementOf, liveRunOf, type IndexPatchDTO, type LiveTurnStartDTO, type ProjectedIndexDTO, type ProjectionVersion, type RequiredPvDTO } from '@alpacawork/contract/control';
 import { runPresentationParts } from './projection-contract.js';
 import { FACETS, type TaskDerived, type PublishedFrame, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution } from './projection-contract.js';
@@ -32,6 +33,7 @@ import { finishRecordsAsync, type RecordWork } from './record-work.js';
 import { controlTaskView } from '../control/task-dto.js';
 import { scopedRevisions } from '../control/scoped-settings.js';
 import { readPolicyRevisions } from '../control/policies.js';
+import { projectSummary } from '../control/project-settings.js';
 
 export type ProjectionMeta = Required<IndexPatchDTO['meta']>;
 export type PersonalProjection = Pick<ProjectionMeta, 'person' | 'presence' | 'host' | 'coordinatorWork'> & { errors?: ProjectionMeta['errors']; migrationVerify?: boolean };
@@ -50,6 +52,8 @@ export interface ProjectionOptions {
   accepting?(): boolean;
   readOnly?(): boolean;
 }
+/** What the index shows of a project's own values. */
+const projectValues = new Set(['task'] as const);
 const emptyRequired = (): RequiredPvDTO => ({ view: {}, files: {}, history: {}, page: {}, search: {} });
 const emptyPatch = (): IndexPatchDTO['requiredPv'] => ({ view: { upsert: {}, remove: [] }, files: { upsert: {}, remove: [] }, history: { upsert: {}, remove: [] },
   page: { upsert: {}, remove: [] }, search: { upsert: {}, remove: [] } });
@@ -660,7 +664,8 @@ export class ProjectionOwner {
         return left.length - right.length;
       }).flatMap(project => {
         const usable = readable.summary(project.id);
-        return usable ? [{ id: project.id, title: usable.title, ...(usable.alias !== undefined ? { alias: usable.alias } : {}), parentId: usable.parentId,
+        const summary = projectSummary(readable.recordParts(project.id, projectValues)?.task.values[PROJECT_SUMMARY]);
+        return usable ? [{ id: project.id, title: usable.title, ...(usable.alias !== undefined ? { alias: usable.alias } : {}), ...(summary ? { summary } : {}), parentId: usable.parentId,
           depth: readable.ancestors(project.id).length, color: usable.color!, cwd: this.locations[project.id] || null, counts: aggregate.menu(project.id) }] : [];
       });
     const taskEdits = [...changeKeys.filter(key => key.kind === 'task').map(key => key.id), ...reloadTasks];

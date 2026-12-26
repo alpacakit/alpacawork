@@ -6,6 +6,7 @@ import { Field, FieldError, FieldHint } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
+import { SummaryGrid } from "@/components/ui/summary-grid";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorText } from "@/data/client";
 import { focusSoon } from "@/lib/focus-soon";
@@ -25,7 +26,7 @@ const kindOf = (def: FieldDef): Kind => def.type === "text" ? (def.many ? "list"
 /**
  * One field's definition to read or put right: its title, kind, limits and how to write it. It is the workspace's,
  * shared by every project that uses it, so it is saved here at once (`field set`), apart from the project's save.
- * A shipped field's definition is the app's: it reads in the reader's language and only `required` changes.
+ * A shipped field's definition is the app's: it is read as words, in the reader's language, and only `required` changes.
  */
 export function FieldDefEditor({ view, onSaved, onCancel }: { view: FieldView | null; onSaved: (def: FieldDef) => void; onCancel?: () => void }) {
   const { t } = useTranslation("panels");
@@ -78,46 +79,54 @@ export function FieldDefEditor({ view, onSaved, onCancel }: { view: FieldView | 
         : !shipped && <FieldHint className="mt-0">{t("fields.def.shared")}</FieldHint>}
     </div>
     <fieldset disabled={save.isPending} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
-      <div className="grid grid-cols-2 gap-x-3 gap-y-4 narrow:grid-cols-1">
-        <Field label={t("fields.def.title")} htmlFor={id("title")}>
-          <Input id={id("title")} disabled={shipped} maxLength={FIELD_LIMITS.title} value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} />
-        </Field>
-        {creating ? <Field label={t("fields.def.id")} htmlFor={id("id")} hint={t("fields.def.idHint")}>
-          <Input id={id("id")} maxLength={40} value={draft.id} aria-invalid={idInvalid || !!idProblem}
-            onChange={event => { setDraft({ ...draft, id: event.target.value }); setIdProblem(null); }} />
-          {(idProblem || idInvalid) && <FieldError className="mt-0" data-field-id-problem>{idProblem ?? t("fields.def.idInvalid")}</FieldError>}
-        </Field> : <Field label={t("fields.def.id")} htmlFor={id("id")}>
-          <span id={id("id")} className="py-1.5 font-mono text-sm text-muted">{draft.id}</span>
-        </Field>}
-        <Field label={t("fields.def.kind")} htmlFor={id("kind")}>
-          <NativeSelect id={id("kind")} variant="field" value={kind} disabled={shipped} onChange={event => setKind(event.target.value as "text" | "list")}>
-            <option value="text">{t("fields.kind.text")}</option>
-            <option value="list">{t("fields.kind.list")}</option>
-            {/* A field group already made keeps its kind shown; it is not offered for a new choice. */}
-            {kind === "schema" && <option value="schema">{t("fields.kind.schema")}</option>}
-            {kind === "schemaList" && <option value="schemaList">{t("fields.kind.schemaList")}</option>}
-          </NativeSelect>
-        </Field>
-        <div className="flex gap-3">
-          {draft.type === "text" && <Field label={t("fields.def.maxChars")} htmlFor={id("chars")} className="flex-1">
-            <Input id={id("chars")} type="number" disabled={shipped} min={1} max={FIELD_LIMITS.chars} value={draft.maxChars ?? ""}
-              onChange={event => setDraft({ ...draft, maxChars: Number(event.target.value) || null })} />
+      {shipped ? <SummaryGrid stackOnNarrow className="my-0 text-sm">
+        <dt>{t("fields.def.id")}</dt><dd className="font-mono">{draft.id}</dd>
+        <dt>{t("fields.def.kind")}</dt><dd>{t(`fields.kind.${kind}`)}</dd>
+        {note && <><dt>{t("fields.def.size")}</dt><dd data-field-size>{note}</dd></>}
+        {draft.type === "schema" && <><dt>{t("fields.def.members")}</dt><dd className="font-mono">{draft.members.join(", ")}</dd></>}
+        <dt>{t("fields.def.hint")}</dt><dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{draft.hint}</dd>
+      </SummaryGrid> : <>
+        <div className="grid grid-cols-2 gap-x-3 gap-y-4 narrow:grid-cols-1">
+          <Field label={t("fields.def.title")} htmlFor={id("title")}>
+            <Input id={id("title")} maxLength={FIELD_LIMITS.title} value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} />
+          </Field>
+          {creating ? <Field label={t("fields.def.id")} htmlFor={id("id")} hint={t("fields.def.idHint")}>
+            <Input id={id("id")} maxLength={40} value={draft.id} aria-invalid={idInvalid || !!idProblem}
+              onChange={event => { setDraft({ ...draft, id: event.target.value }); setIdProblem(null); }} />
+            {(idProblem || idInvalid) && <FieldError className="mt-0" data-field-id-problem>{idProblem ?? t("fields.def.idInvalid")}</FieldError>}
+          </Field> : <Field label={t("fields.def.id")} htmlFor={id("id")}>
+            <span id={id("id")} className="py-1.5 font-mono text-sm text-muted">{draft.id}</span>
           </Field>}
-          {draft.many && <Field label={t("fields.def.maxItems")} htmlFor={id("items")} className="flex-1">
-            <Input id={id("items")} type="number" disabled={shipped} min={1} max={FIELD_LIMITS.items} value={draft.maxItems ?? ""}
-              onChange={event => setDraft({ ...draft, maxItems: Number(event.target.value) || null })} />
-          </Field>}
+          <Field label={t("fields.def.kind")} htmlFor={id("kind")}>
+            <NativeSelect id={id("kind")} variant="field" value={kind} onChange={event => setKind(event.target.value as "text" | "list")}>
+              <option value="text">{t("fields.kind.text")}</option>
+              <option value="list">{t("fields.kind.list")}</option>
+              {/* A field group already made keeps its kind shown; it is not offered for a new choice. */}
+              {kind === "schema" && <option value="schema">{t("fields.kind.schema")}</option>}
+              {kind === "schemaList" && <option value="schemaList">{t("fields.kind.schemaList")}</option>}
+            </NativeSelect>
+          </Field>
+          <div className="flex gap-3">
+            {draft.type === "text" && <Field label={t("fields.def.maxChars")} htmlFor={id("chars")} className="flex-1">
+              <Input id={id("chars")} type="number" min={1} max={FIELD_LIMITS.chars} value={draft.maxChars ?? ""}
+                onChange={event => setDraft({ ...draft, maxChars: Number(event.target.value) || null })} />
+            </Field>}
+            {draft.many && <Field label={t("fields.def.maxItems")} htmlFor={id("items")} className="flex-1">
+              <Input id={id("items")} type="number" min={1} max={FIELD_LIMITS.items} value={draft.maxItems ?? ""}
+                onChange={event => setDraft({ ...draft, maxItems: Number(event.target.value) || null })} />
+            </Field>}
+          </div>
         </div>
-      </div>
-      {note && <FieldHint className="mt-0" data-field-size>{t("fields.def.sizeHelp", { note, limits })}</FieldHint>}
-      {draft.type === "schema" && <Field label={t("fields.def.members")} htmlFor={id("members")} hint={t("fields.def.membersHint")}>
-        <Input id={id("members")} className="font-mono" value={draft.members.join(", ")} disabled={shipped}
-          onChange={event => setDraft({ ...draft, members: event.target.value.split(/[\s,]+/).filter(Boolean) })} />
-      </Field>}
-      <Field label={t("fields.def.hint")} htmlFor={id("hint")} hint={t("fields.def.hintHelp")}>
-        <Textarea id={id("hint")} disabled={shipped} maxLength={FIELD_LIMITS.hint} className="min-h-16" value={draft.hint}
-          onChange={event => setDraft({ ...draft, hint: event.target.value })} />
-      </Field>
+        {note && <FieldHint className="mt-0" data-field-size>{t("fields.def.sizeHelp", { note, limits })}</FieldHint>}
+        {draft.type === "schema" && <Field label={t("fields.def.members")} htmlFor={id("members")} hint={t("fields.def.membersHint")}>
+          <Input id={id("members")} className="font-mono" value={draft.members.join(", ")}
+            onChange={event => setDraft({ ...draft, members: event.target.value.split(/[\s,]+/).filter(Boolean) })} />
+        </Field>}
+        <Field label={t("fields.def.hint")} htmlFor={id("hint")} hint={t("fields.def.hintHelp")}>
+          <Textarea id={id("hint")} maxLength={FIELD_LIMITS.hint} className="min-h-16" value={draft.hint}
+            onChange={event => setDraft({ ...draft, hint: event.target.value })} />
+        </Field>
+      </>}
       {/* Whether finishing waits for this field: the server refuses a done report while it is empty. */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">

@@ -181,7 +181,8 @@
       "insideDeleted": "Dentro de un proyecto eliminado.",
       "restore": "Restaurar",
       "restoring": "Restaurando…",
-      "loadError": "No se pudieron cargar los proyectos archivados."
+      "loadError": "No se pudieron cargar los proyectos archivados.",
+      "heading": "Archivados"
     },
     "notice": {
       "archived": "Archivado",
@@ -208,6 +209,7 @@
     "section": {
       "action": "Archivar…",
       "dirty": "Primero guarda o descarta tus cambios.",
+      "heading": "Archivar",
       "note": "Lo quita de la lista, junto con todo lo que contiene. Los registros, los archivos y el código se conservan.",
       "title": "Archivar proyecto"
     }
@@ -299,7 +301,8 @@
       "sharedNew": "Otros proyectos también pueden añadir el campo que crees.",
       "shipped": "Este campo viene con la app, así que solo se puede cambiar si es obligatorio. Para usar otro texto u otros tamaños, añade un campo propio.",
       "sizeHelp": "Las instrucciones de redacción que reciben los agentes empiezan por este tamaño: «{{note}}». Se puede guardar hasta un 30% más, aproximadamente ({{limits}}).",
-      "title": "Título"
+      "title": "Título",
+      "size": "Extensión recomendada"
     },
     "inheritDefault": "Volver a la lista estándar de la app",
     "inheritFrom": "Volver a la lista de {{project}}",
@@ -313,9 +316,9 @@
     },
     "own": "Campos propios de este proyecto. Los proyectos que contiene también los usan.",
     "remove": "Quitar",
-    "removeHint": "Quitar (lo escrito se conserva y vuelve si añades el campo de nuevo)",
     "system": "Todos los proyectos necesitan este campo, así que no se puede quitar",
-    "loadError": "No se pudieron cargar los campos."
+    "loadError": "No se pudieron cargar los campos.",
+    "removeKeeps": "Al quitarlo, lo que ya se escribió se conserva y vuelve a mostrarse si añades el campo de nuevo."
   },
   "host": {
     "automationPreview": "Vista previa de automatización",
@@ -613,7 +616,7 @@
       "pushReview": "Cuando una tarea queda por revisar",
       "pushScope": "Las opciones y los horarios de las notificaciones se guardan automáticamente y se aplican a todos los dispositivos registrados.",
       "pushStopped": "Cuando una tarea se detiene",
-      "pushTiming": "No molestar",
+      "pushTiming": "Cuándo enviarlas",
       "quiet": "Horas de silencio diarias",
       "quietFrom": "Hora de inicio",
       "quietHelp": "Cuando terminan, todo lo que siga pendiente se envía en una sola notificación.",
@@ -628,7 +631,7 @@
       "timezone": "Zona horaria",
       "timezoneHelp": "Para los horarios de las automatizaciones, los límites diarios y las horas de silencio. Una automatización cuyo código indica una zona horaria usa la suya.",
       "pushEventsNote": "Valores predeterminados para todos los proyectos. Cada proyecto puede cambiarlos en su configuración → Notificaciones.",
-      "pushThisPc": "Este equipo"
+      "pushHostHelp": "Igual para todos los proyectos."
     },
     "policy": {
       "changedElsewhere": "Esta política se cambió en otro lugar. Guarda de nuevo para reemplazarla con lo que escribiste.",
@@ -743,7 +746,6 @@
       "details": {
         "open": "Mostrar los detalles de {{name}}",
         "close": "Ocultar los detalles de {{name}}",
-        "name": "Nombre de la skill",
         "source": "Origen",
         "version": "Versión",
         "tool": "Herramienta adicional",
@@ -1084,6 +1086,7 @@
       "app": "alpacawork (la app)",
       "appSkill": "La skill para usar alpacawork",
       "handEdits": "Si editaste manualmente alguna de estas skills, la nueva versión reemplaza tus cambios.",
+      "state": "Estado actual",
       "targets": "Elementos a actualizar",
       "targetsNote": "alpacawork y las skills de esta lista se actualizan juntos a la nueva versión. Actualiza las demás skills recomendadas en Configuración, en «Skills recomendadas»."
     },
