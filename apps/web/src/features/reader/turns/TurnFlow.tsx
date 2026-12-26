@@ -290,7 +290,7 @@ function LaneMarks({ columns, narrow, focus, setAttention, interactive, selected
         onPointerLeave={narrow ? undefined : () => setAttention(null)}>
         {inner}
       </span>;
-      return <button key={seat.key} type="button" className="flow-seat row-ground absolute focus-inset text-micro hover:[--row-ground:var(--hover)] active:[--row-ground:var(--press)] aria-pressed:[--row-ground:var(--tint)] data-lane-matched:[--row-ground:var(--tint)]" style={at} data-lane-mark-of={seat.key} data-live={!!since || undefined}
+      return <button key={seat.key} type="button" className="flow-seat row-lit absolute text-micro active:[--row-ground:var(--press)] aria-pressed:[--row-ground:var(--tint)] data-lane-matched:[--row-ground:var(--tint)]" style={at} data-lane-mark-of={seat.key} data-live={!!since || undefined}
         data-lane-matched={matched || undefined} aria-pressed={picked} aria-label={t(picked ? "turns.filter.clearParticipant" : "turns.filter.byParticipant", { name: label })} title={description}
         onClick={() => onChoose(picked ? null : seat.key)}
         onPointerEnter={event => { if (event.pointerType !== "touch") setAttention({ seat: seat.key }); }}

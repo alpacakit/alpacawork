@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
@@ -181,6 +182,7 @@ function CheckItemRow({
   tookMs,
   freshSeq,
   unread,
+  lined,
   onSelect,
 }: {
   id: string;
@@ -195,6 +197,8 @@ function CheckItemRow({
   freshSeq?: number;
   /** Undefined where the list does not say it. */
   unread?: boolean;
+  /** It stands in a list with lines between its rows. */
+  lined?: boolean;
   onSelect: () => void;
 }) {
   const { t } = useTurnWords();
@@ -214,7 +218,7 @@ function CheckItemRow({
         data-turn-check-fresh-seq={freshSeq}
         title={t("turns.checklist.turnView.openCheck", { id })}
         onClick={onSelect}
-        className="group/row focus-inset grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 rounded-inner px-2 py-2 text-left hover:bg-(--hover)"
+        className={cn("group/row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 px-2 py-2 text-left", lined ? "row-lit" : "focus-inset rounded-inner hover:bg-(--hover)")}
       >
         <span className={`flex items-center self-start text-xs ${CHECK_TONE[status]}`}>
           <CapCentred className="min-h-lh">
@@ -758,6 +762,7 @@ function EarlierChecks({
               path={item.path}
               sender={senderForEvent(standingAt(item), senders)}
               unread={unread?.(item.id)}
+              lined
               onSelect={() => onSelectItem(item.id)}
             />
           ))}

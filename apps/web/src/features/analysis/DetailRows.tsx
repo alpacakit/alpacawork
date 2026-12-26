@@ -14,7 +14,7 @@ import { navigate } from "@/lib/history";
 import { cn } from "@/lib/utils";
 import { isNarrow, useViewStore } from "@/state/view-store";
 import { instant } from "./format";
-import { LINE, OpenMark, PRESS_ROW } from "./parts";
+import { LINE, LINED_ROW, OpenMark, PRESS_ROW } from "./parts";
 import { normalizeDrill, type AnalysisPlace, type DrilldownSelection } from "./place";
 
 export function detailDrill(place: AnalysisPlace, selection: DrilldownSelection) {
@@ -47,7 +47,7 @@ export const RowId = ({ id }: { id: string }) => <TaskId id={id} className="min-
 export function ItemRow({ id, title, note, quiet, children, onOpen, task }: { id: ReactNode; title?: string; note?: ReactNode; quiet?: boolean; children?: ReactNode;
   onOpen: (row: HTMLButtonElement) => void; task?: string }) {
   return <button type="button" data-unit-row={task} onClick={event => onOpen(event.currentTarget)}
-    className={cn("flex items-baseline gap-x-2", quiet ? cn("text-xs text-soft", LINE) : "min-h-10 py-2", PRESS_ROW)}>
+    className={cn("flex items-baseline gap-x-2", quiet ? cn("text-xs text-soft", LINE, PRESS_ROW) : cn("min-h-10 py-2", LINED_ROW))}>
     {id}
     {title && <span className="min-w-0 flex-1 break-words"><span dir="auto" className={cn("block", quiet && "truncate")}>{title}</span>{note && <span className="block text-xs text-soft">{note}</span>}</span>}{children}<span className="ms-auto"><OpenMark /></span>
   </button>;

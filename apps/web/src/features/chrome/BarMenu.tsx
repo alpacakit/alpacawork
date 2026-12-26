@@ -59,8 +59,8 @@ export function BarMenu({ open, onOpenChange, present, triggerRef }: {
             ))}
           </div>
         )}
-        <div role="menu" aria-label={t("projects.menu")} onKeyDown={moveMenuFocus} className="flex min-h-0 flex-1 flex-col px-1 pb-1">
-          <div className="-mx-1 flex min-h-0 flex-1 flex-col border-t border-line px-1 pt-1">
+        <div role="menu" aria-label={t("projects.menu")} onKeyDown={moveMenuFocus} className="flex min-h-0 flex-1 flex-col">
+          <div className="flex min-h-0 flex-1 flex-col border-t border-line p-1">
             {ready ? <ProjectChoices onDone={close} focusBack={triggerRef} /> : <RegionSkeleton shape="rows" className="px-2 py-1" />}
           </div>
           {rows}

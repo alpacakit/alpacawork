@@ -180,9 +180,9 @@ function DesktopMenu({ open, setOpen, trigger }: { open: boolean; setOpen: (open
     search: () => { countUse("search"); openSearchAndFocus(close, "tasks"); },
     searchLabel: t("toolbar.searchLabel"), searchKey: `${commandKey()}K` });
   return <>
-    {open && <Popup open onOpenChange={setOpen} label={t("projects.menu")} pad="menu" className="w-80" anchorRef={trigger}>
+    {open && <Popup open onOpenChange={setOpen} label={t("projects.menu")} pad="groups" className="w-80" anchorRef={trigger}>
       <div role="menu" aria-label={t("projects.menu")} onKeyDown={moveMenuFocus}>
-        <ProjectChoices onDone={close} focusBack={trigger} />
+        <div className="p-1"><ProjectChoices onDone={close} focusBack={trigger} /></div>
         {rows}
       </div>
     </Popup>}

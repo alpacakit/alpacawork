@@ -178,7 +178,7 @@ function DeliverableRow({ taskId, item }: { taskId: string; item: NonNullable<Re
   const { value: shown, close } = useTabRow(taskId, ref => ref.kind === "deliverable" && ref.deliverableId === item.id ? true : undefined);
   const ng = item.verdict_summary?.ng ?? 0;
   const hasThumb = item.latest !== null && !!item.thumbnail;
-  return <button type="button" aria-current={shown || undefined} data-deliverable-pick={item.id} className="hang group grid cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-control row-ground py-3 text-left hover:[--row-ground:var(--hover)] aria-[current=true]:[--row-ground:var(--tint)]"
+  return <button type="button" aria-current={shown || undefined} data-deliverable-pick={item.id} className="hang row-lit group grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 py-3 text-left aria-[current=true]:[--row-ground:var(--tint)]"
     onClick={() => shown ? close() : openInboxDeliverable(taskId, item.id)}>
     <span className="grid aspect-[4/3] w-[4.5rem] flex-none place-items-center overflow-hidden rounded-control border border-line bg-well text-xs font-semibold text-muted">
       {hasThumb ? <img className="size-full object-cover" alt="" loading="lazy"

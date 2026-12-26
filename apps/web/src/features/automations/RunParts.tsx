@@ -14,7 +14,7 @@ import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { followTask } from "@/features/coordinator/follow-task";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import type { FollowLink } from "@/state/bootstrap";
-import { LIST_ROW, ROW_COVER } from "./AutomationMark";
+import { LIST_BOX, LIST_GROUND, ROW_COVER } from "./AutomationMark";
 import { useAutomationChangeSummary, useMadeTaskLook, useRunDetail, useRunStop } from "./data";
 import { noteOpenedRun } from "./open";
 import { presentRunDetail } from "./run-presentation";
@@ -94,8 +94,8 @@ export function RunRow({ automation, run, facts, autoOpen = false, onShowChanges
   }, [autoOpen]);
   const line = runLine(t, run) ?? outcomeWord(t, run);
   return <li data-automation-run={run.number} data-run-state={run.state}
-    className={LIST_ROW}>
-    <div ref={headRef} className="relative grid grid-cols-[var(--lead)_minmax(0,1fr)_auto_auto] items-center gap-x-2 py-2 text-sm">
+    className={LIST_BOX}>
+    <div ref={headRef} className={cn(LIST_GROUND, "grid grid-cols-[var(--lead)_minmax(0,1fr)_auto_auto] items-center gap-x-2 py-2 text-sm")}>
       <RunMark run={run} />
       <button type="button" data-automation-run-open aria-expanded={open} onClick={() => setOpen(!open)}
         className={cn("block min-w-0 text-start", ROW_COVER)}>

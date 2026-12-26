@@ -14,7 +14,7 @@ import { KeptDisclosure, useKept } from "./kept";
 import { setFilters } from "./open";
 import { LinkButton, Rate, SectionSkeleton, SubTitle } from "./OverviewParts";
 import { cn } from "@/lib/utils";
-import { OpenMark, PRESS_ROW, ReadPart } from "./parts";
+import { LINED_ROW, OpenMark, PRESS_ROW, ReadPart } from "./parts";
 import type { Span } from "./place";
 
 /** The changes of one setting in the days, each opened in its place. */
@@ -42,7 +42,7 @@ function ChangeLine({ change, zone, named, initial }: { change: ChangeResult; zo
   const id = useId(), reason = saidReason(change)?.reason;
   return <li className="border-t border-line first:border-t-0">
     <button type="button" data-change={change.id} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
-      className={cn("block py-2", PRESS_ROW)}>
+      className={cn("block py-2", LINED_ROW)}>
       <span className="flex justify-between gap-2 text-xs text-soft"><span>{instant(change.lastAt, zone)}{named && <span className="ms-3">{t(`changes.kind.${change.kind}`)}</span>}
         {change.edits.length > 1 && <span className="ms-3">{t("changes.edits", { count: change.edits.length })}</span>}</span><InlineDisclosureMark open={open} /></span>
       {named && <span dir="auto" className="block font-medium [overflow-wrap:anywhere]">{title(change)}</span>}
