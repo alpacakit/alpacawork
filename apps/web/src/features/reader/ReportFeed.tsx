@@ -1364,8 +1364,17 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   const all = closedSaysAll(row, words, !!(received || elsewhere.length), !!frozen);
   // A Run's end and a failure say their reason whole, on as many lines as it takes: never cut, never measured.
   const uncut = report.kind === "run_end" || report.kind === "error";
+  // An instruction's attached files: its first picture beside the closed row; all of them as cards when open.
+  const sent = request && report.description ? splitAttachments(report.description, taskFileUrl(home, "")) : null;
+  const held = (name: string) => home === task.id ? task.files.find(file => file.name === name) : undefined;
+  const sentPicture = sent?.files.find(file => file.media);
+  const media = request ? sentPicture?.path && held(sentPicture.path)?.name : firstReportMedia(report.description ?? "") ?? undefined;
+  const shownMedia = media && (home !== task.id || isMedia(media) && held(media)) ? media : null;
+  // Empty words make no line: nothing to measure, and nothing to hand over when a row gains its words open (a reply
+  // arriving).
+  const hasLine = !!words || !!shownMedia || !!sent?.files.length;
   const [fits, setFits] = useState<boolean | null>(null);
-  const waits = all && !uncut && fits === null, opens = !(all && (uncut || fits === true));
+  const waits = all && !uncut && hasLine && fits === null, opens = !(all && (uncut || !hasLine || fits === true));
   const open = wanted && opens && !waits;
   // Latch before committing: closed rows skip building body elements until first opened, matching DisclosureBody's `seen`.
   const [everOpened, setEverOpened] = useState(open);
@@ -1409,12 +1418,6 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   // stand in ink at rest, so a glance down the column follows what you said; the rest wait in a lighter ink until pointed at.
   const strong = yours || report.kind === "urgent";
   const faint = same || report.released;
-  // An instruction's attached files: its first picture beside the closed row; all of them as cards when open.
-  const sent = request && report.description ? splitAttachments(report.description, taskFileUrl(home, "")) : null;
-  const held = (name: string) => home === task.id ? task.files.find(file => file.name === name) : undefined;
-  const sentPicture = sent?.files.find(file => file.media);
-  const media = request ? sentPicture?.path && held(sentPicture.path)?.name : firstReportMedia(report.description ?? "") ?? undefined;
-  const shownMedia = media && (home !== task.id || isMedia(media) && held(media)) ? media : null;
   const copy = opens && (report.note?.description
     ? () => reportCopy(report.note!.title, report.note!.description)
     : recordCopy(report));
@@ -1422,7 +1425,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   const wordsId = useId(), headingId = useId();
   // The closed row's line: its words, up to two lines, with its first picture and how many files it carries. One type for
   // every row's words, its body's own, so they stay as they are drawn when it opens.
-  const hasThumb = !!shownMedia, hasLine = words !== null;
+  const hasThumb = !!shownMedia;
   const closedLine = hasLine && <HandedLine hand={hand} className="col-span-4 col-start-1 grid grid-cols-subgrid">
     <span ref={hand.line} className="col-span-4 grid grid-cols-subgrid items-baseline">
       <span data-row-said-lines className={`${hasThumb ? "col-span-2" : "col-span-4"} col-start-1 mt-0.5 block min-w-0 overflow-y-clip`}>
@@ -1513,7 +1516,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
     {/* Under the reply, closed or open, what was passed on of your words, one slip for each Task as the conversation
         has: each opens what the Task was told under itself. A jump to one of those records lands on its slip
         (readerEventElement), which History opens as it does a row. */}
-    {handed.length > 0 && <ReplySlips handed={handed} open={slipsOpen} onToggle={onSlip} task={task} context={context} />}</ReaderCardFrame>
+    {handed.length > 0 && <ReplySlips of={report.key} handed={handed} open={slipsOpen} onToggle={onSlip} task={task} context={context} />}</ReaderCardFrame>
   </article>
     {/* How the turn's result was taken stands under the record it was taken on, its words on the record's own left
         edge (HISTORY_INSET): outside the record, so pointing at it does not point at the record, and a ground's room below it
@@ -1546,12 +1549,13 @@ function TakenRecordRowLead({ taskId, verdicts, ...rest }: Omit<RecordRowLeadPro
  * is where each of its records lands (`data-slip-records`); open, it is the place of its newest record, and each other
  * record's words the place of their own (`data-folded-report`). They are the last thing in the reply's row, so the room
  * under them is the row's own (padding, inside its ground), as deep as under a row's last line of words: a margin there
- * left the row, and its ground, pointed at, ended on the slip's edge.
+ * left the row, and its ground, pointed at, ended on the slip's edge. They are an item of the list too: words that come in
+ * above them move them down, rather than leave them jumping under the row's new foot.
  */
-function ReplySlips({ handed, open, onToggle, task, context }: { handed: readonly HistoryRow[]; open: string; onToggle: (records: readonly string[], wasOpen: boolean) => void; task: RowTask; context: { task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void } }) {
+function ReplySlips({ of, handed, open, onToggle, task, context }: { of: string; handed: readonly HistoryRow[]; open: string; onToggle: (records: readonly string[], wasOpen: boolean) => void; task: RowTask; context: { task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void } }) {
   const shown = open ? new Set(open.split(" ")) : null;
   const slips = groupReplySlips(handed);
-  return <div data-row-slips className="flex flex-col items-start gap-1.5 px-card pb-3 narrow:gap-3">{[...slips].map(([to, rows]) => {
+  return <div data-row-slips data-motion-key={`slips:${of}`} className="flex flex-col items-start gap-1.5 px-card pb-3 narrow:gap-3">{[...slips].map(([to, rows]) => {
     const records = rows.flatMap(each => [each.report, ...each.older]), told = records.filter(each => each.description);
     const isOpen = !!shown?.has(to), head = records[0]!.key;
     // Closed, it is no place of its own, so Back leaves it closed. Its way to the Task is the conversation's: no Task

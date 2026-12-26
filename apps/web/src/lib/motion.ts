@@ -337,7 +337,9 @@ export function firstFlowInView(element: HTMLElement, view: { top: number; botto
 }
 
 /** Each glide of what stands after a box (`glideFlowAround`): the frame it was made in (a change made in that frame goes with it) and its way. */
-const flowGlides = new WeakMap<Animation, { made: number; from: number; to: number }>();
+const flowGlides = new WeakMap<Animation, { made: number; order: number; from: number; to: number }>();
+/** How many of those glides have been made, so a list tells the ones made since it last read its places. */
+let glidesMade = 0;
 /** When the frame being drawn began: the page's timeline time, which holds until the next frame. */
 const frameNow = () => Number(document.timeline?.currentTime ?? performance.now());
 
@@ -437,7 +439,7 @@ export function glideFlowAround(
   const glide = (sibling: HTMLElement) => {
     if (typeof sibling.animate !== "function") return null;
     const animation = flipTranslateY(sibling, fromY, siblingTiming, { to: toY, taken: taken.get(sibling) });
-    flowGlides.set(animation, { made: frameNow(), from: fromY, to: toY });
+    flowGlides.set(animation, { made: frameNow(), order: ++glidesMade, from: fromY, to: toY });
     siblingGlides.push({ element: sibling, animation, fromY, toY });
     return animation;
   };
@@ -2014,17 +2016,19 @@ const holdersOf = (root: HTMLElement, item: HTMLElement) => {
   return holders;
 };
 
-/** What the folds in a list glide of it: how far each is drawn from its place (`by`), how much of that by a fold begun in
- * this frame (`begun`), which takes it there from where it was seen, and the glides, which the list's own moves add to. */
+/** What the folds in a list glide of it: how far each is drawn from its place (`by`), how much of that by a fold not yet
+ * seen (`begun`), which takes it there from where it was seen, and the glides, which the list's own moves add to. Not yet
+ * seen is one made in this frame, or one still waiting to be drawn that was made after the list last read its places
+ * (`since`): a size observer tells the list of its change a frame's clock later than it was made. */
 type Flows = Map<Element, { by: number; begun: number; glides: Animation[] }>;
-const flowsIn = (root: HTMLElement) => {
+const flowsIn = (root: HTMLElement, since = glidesMade) => {
   const flows: Flows = new Map(), frame = frameNow();
   for (const animation of root.getAnimations?.({ subtree: true }) ?? []) {
     const glide = flowGlides.get(animation), at = (animation.effect as KeyframeEffect | null)?.target;
     if (!glide || !at) continue;
     const now = lerp(glide.from, glide.to, animation.effect!.getComputedTiming().progress ?? 0);
     const { by, begun, glides } = flows.get(at) ?? { by: 0, begun: 0, glides: [] };
-    flows.set(at, { by: by + now, begun: begun + (glide.made === frame ? now : 0), glides: [...glides, animation] });
+    flows.set(at, { by: by + now, begun: begun + (glide.made === frame || glide.order > since && animation.pending ? now : 0), glides: [...glides, animation] });
   }
   return flows;
 };
@@ -2541,8 +2545,8 @@ export function arrivalStarts<Item extends { contains(other: Item): boolean }>(i
  */
 export type Held = { row: Element; shift: number; key?: string; scrollDelta?: number };
 /** Where an item stands, from the list's top and left side, and its size; stuck when it is held to the top (sticky);
- * `within` names the items it stands in, nearest first; `begun` is how far a fold begun in the frame it was read in
- * draws it from there. */
+ * `within` names the items it stands in, nearest first; `begun` is how far a fold not yet seen (`flowsIn`) draws it
+ * from there. */
 type Spot = { begun: number; top: number; height: number; stuck: boolean; item: HTMLElement; left: number; width: number; within: readonly string[] };
 /** Where an item is drawn as the frame's change is made, before the list moves it. */
 const seenAt = ({ top, begun }: Spot) => top + begun;
@@ -2788,6 +2792,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   // The heights of the boxes whose height moved by itself when the list was last measured: what such a box has moved
   // since is its own motion, not a change drawn into the list.
   const boxes = useRef(new Map<Element, number>());
+  // The glides made by the time the places were last read (`flowsIn`).
+  const glidesRead = useRef(0);
   const contents = useRef(new WeakMap<Element, ContentSpot>()).current;
   const contentRooms = useRef(new Set<HTMLElement>()).current;
   const observedHeights = useRef(new WeakMap<Element, number>()).current;
@@ -2999,7 +3005,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   // Measure only visible items (via O(log N + V) binary search), active moving/revealing items, and the held anchor:
   // never read layout for offscreen items in a long list. Previously visible items are included once (`includePrev`)
   // so rows pushed offscreen can finish gliding/fading, while `kept` evicts offscreen rows from `spots.current`.
-  const measure = (root: HTMLElement, stop: boolean, syncContents = false, heldStill: HTMLElement | null = null, includePrev = true) => {
+  const measure = (root: HTMLElement, stop: boolean, syncContents = false, heldStill: HTMLElement | null = null, includePrev = true, since = glidesRead.current) => {
     const allItems = [...root.querySelectorAll<HTMLElement>("[data-motion-key]")];
     const { offs: offsets, underWay } = drawnOffs(moves, stop);
     const now = new Map<string, Spot>();
@@ -3022,7 +3028,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       observedWidths.set(first, size.width);
     }
     const viewH = window.innerHeight || 900;
-    const flows = flowsIn(root);
+    const flows = flowsIn(root, since);
+    glidesRead.current = glidesMade;
     const rectCache = new Map<HTMLElement, DOMRect>();
     const keepTargets = new Set<HTMLElement>(
       pickVisibleCandidates(root, allItems, -viewH, viewH * 2, rectCache),
@@ -3208,7 +3215,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const going = carrying.current?.end() ?? null;
     const column = columnSeen.current;
     keeper.current?.keep();
-    let { allItems, items, offsets: drawnNow, underWay: goingNow, now, kept, base } = measure(root, true, false, still);
+    // What was last read, before the measure below reads it again.
+    const readThen = glidesRead.current, folding = boxes.current;
+    let { allItems, items, offsets: drawnNow, underWay: goingNow, now, kept, base } = measure(root, true, false, still, true, readThen);
     const nextKnown = new Map<string, HTMLElement>();
     for (const item of allItems) for (const k of keysOf(item)) nextKnown.set(k, item);
     knownKeys.current = nextKnown;
@@ -3303,7 +3312,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         item.style.contentVisibility = "visible";
         item.setAttribute("data-placing-row", "");
       }
-      ({ allItems, items, now, kept, base } = measure(root, true, false, still));
+      ({ allItems, items, now, kept, base } = measure(root, true, false, still, true, readThen));
       commitSpots(kept);
       was = seenFrom(now);
       requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -3379,8 +3388,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
           }
         }
         // Taller than it is drawn, it shows its new part as the items under it make room, so neither covers the other;
-        // shorter, its ground's foot goes up with them.
-        if (!stuck && seen(to.top)) grow(item, to.height - (from.height - (hidden.get(key) ?? 0)));
+        // shorter, its ground's foot goes up with them. What a disclosure in it is unfolding is shown by that one.
+        if (!stuck && seen(to.top)) grow(item, to.height - (from.height - (hidden.get(key) ?? 0)) - ownHeightChange(item, folding));
       }
       return { arriving, glides, grows, leaving, ways };
     };
@@ -3388,7 +3397,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     if (!change.settled && !arriving.length) return;
     if (endInside(glides.map(([item]) => item))) {
       // Measured again where the ended changes left them; a move already under way keeps where it was drawn from.
-      ({ allItems, items, now, kept, base } = measure(root, true, false, still));
+      ({ allItems, items, now, kept, base } = measure(root, true, false, still, true, readThen));
       commitSpots(kept);
       was = seenFrom(now);
       ({ arriving, glides, grows, leaving, ways } = plan());
