@@ -105,6 +105,7 @@
     "versionNumber": "第 {{number}} 版",
     "versions": "切换版本",
     "versionsFailed": "无法加载版本列表",
+    "lead": "这就是该自动化本身，供想查看内部内容的人使用。要修改时，请在输入框里提出。",
     "change": "变更内容：{{text}}",
     "switch": "切换",
     "switchTitle": "要切换到第 {{number}} 版吗？",
@@ -149,13 +150,23 @@
   },
   "empty": {
     "title": "暂无自动化",
-    "lead": "在输入框中说明想自动化的内容并发送。支持按定时、任务状态变化或外部调用触发。",
-    "examplesTitle": "指令示例",
+    "lead": "在输入框里提出要求，AI 就会编写代码，做出自动化。",
+    "examplesTitle": "其他说法",
     "examples": {
-      "schedule": "创建一个每周一早上 9 点汇总进行中任务并报告的自动化",
-      "task": "创建一个任务完成后将结果通知到 Slack 的自动化",
-      "signal": "创建一个收到 CI 失败通知时建立原因排查任务的自动化"
-    }
+      "schedule": "做一个自动化，每周一早上 9 点汇总进行中的任务并通知我",
+      "task": "做一个自动化，任务完成后用一句话总结结果并通知我",
+      "signal": "做一个自动化，被外部调用时建立一个任务来查看内容"
+    },
+    "example": "示例",
+    "request": "你这样说",
+    "try": "试试",
+    "made": "AI 制作的自动化",
+    "madeWhen": "何时",
+    "madeWhenValue": "每天早上 9 点",
+    "madeDoes": "做什么",
+    "madeDoesValue": "汇总待验收的任务并通知你",
+    "madeCode": "代码",
+    "madeCodeValue": "供想查看内容的人使用"
   },
   "field": {
     "by": "操作者",
@@ -577,12 +588,15 @@
     "savedBy": "由 alpacawork 保存",
     "badge": "内置",
     "about": "此自动化内置于 alpacawork。",
-    "notice": "已添加内置自动化“从重复指示中提议规则”。",
+    "notice": "已添加内置自动化。确认内容后即可开启。",
     "dismiss": "关闭",
     "changed": "此自动化的代码已被修改。alpacawork 更新带来的新版本不包含你的修改。修改过的版本会保留在“代码”中，可随时切换回来。",
     "edited": "已修改",
     "configureAi": "在 AI 设置中启用智能体后，再开启此自动化。",
-    "instructionLessonsAbout": "内置自动化，用于发现指示中反复出现的规则，并提议将其添加到项目准则或检查清单。"
+    "instructionLessonsAbout": "内置自动化，用于发现指示中反复出现的规则，并提议将其添加到项目准则或检查清单。",
+    "sendBackCheckAbout": "内置自动化：AI 根据你退回结果的原因登记检查项。",
+    "weeklySnippetAbout": "内置自动化：AI 把你常发的指示登记为快捷短语。",
+    "weeklySkillAbout": "内置自动化：AI 把反复执行的步骤整理成技能。"
   },
   "home": {
     "failedCount_other": "{{count}} 个失败",
@@ -698,7 +712,8 @@
     "stepRun": "执行"
   },
   "help": {
-    "label": "自动化帮助"
+    "label": "自动化帮助",
+    "tour": "体验用法"
   },
   "docs": {
     "overview": "机制与设置",

@@ -590,11 +590,11 @@
       "builtinNoticeSeen": "Aviso de automatización integrada descartado",
       "awayAfter": "Tiempo de inactividad para ausente",
       "awayAfterHelp": "Las notificaciones solo se envían mientras estás ausente.",
-      "guide": "Tutorial",
-      "guideHelp": "Vuelve a mostrar el tutorial de primer uso desde el principio.",
-      "guideShow": "Mostrar de nuevo",
-      "howItWorks": "Roles",
-      "howItWorksHelp": "Muestra «Roles» en el menú que se abre desde el nombre del proyecto. Solo se aplica a este navegador.",
+      "guide": "Cómo usarlo",
+      "guideHelp": "Empieza el tutorial o prueba cada función.",
+      "guideShow": "Abrir",
+      "howItWorks": "Cómo usarlo en el menú",
+      "howItWorksHelp": "Muestra «Cómo usarlo» en el menú que se abre desde el nombre del proyecto. Solo se aplica a este navegador.",
       "issue": {
         "conflict": "Cambió en otra vista. Comprueba el valor más reciente.",
         "error": "No se pudo guardar. Vuelve a intentarlo.",
@@ -838,7 +838,7 @@
       "key": "Clave",
       "keyHint": "Lo que escribes después de {{mark}} en el cuadro de texto. Sin clave, se llama por el comienzo del texto",
       "keyInvalid": "Una clave no lleva espacios ni ;",
-      "lead": "Escribe {{mark}} en el cuadro de texto y después una clave o el comienzo de un texto para insertar el texto guardado aquí.",
+      "lead": "Guarda las instrucciones que usas a menudo y llámalas escribiendo después de {{mark}} en el cuadro de texto.",
       "noMatches": "No hay fragmentos que coincidan",
       "search": "Buscar claves, textos y categorías",
       "searchPlaceholder": "Buscar claves o textos",
@@ -871,7 +871,8 @@
       "skills": "Skills recomendadas",
       "snippets": "Fragmentos",
       "update": "Actualización",
-      "models": "Modelos"
+      "models": "Modelos",
+      "checks": "Comprobaciones"
     },
     "title": "Configuración",
     "up": "Subir",
@@ -913,6 +914,17 @@
         "automatic_per_placement_other": "{{count}} solicitudes",
         "unlimited": "sin límite"
       }
+    },
+    "checks": {
+      "lead": "La IA verifica las condiciones registradas antes de terminar también las próximas tareas.",
+      "example": "Ejemplo",
+      "condition": "Condición",
+      "pass": "Criterio de aprobación",
+      "exampleText": "Sin enlaces rotos",
+      "examplePass": "Todos los enlaces abren y muestran su página",
+      "exampleNote": "Abrí los 12 enlaces y todos mostraron su página.",
+      "fromConversations": "Buscar en conversaciones anteriores",
+      "try": "Probar"
     }
   },
   "telemetry": {

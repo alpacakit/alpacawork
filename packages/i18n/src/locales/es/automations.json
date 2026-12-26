@@ -111,6 +111,7 @@
     "versionNumber": "Versión {{number}}",
     "versions": "Cambiar versión",
     "versionsFailed": "No se pudieron cargar las versiones",
+    "lead": "Esto es la automatización en sí, para quien quiera verla por dentro. Para cambiarla, pídelo en el cuadro de texto.",
     "change": "Qué cambió: {{text}}",
     "switch": "Cambiar",
     "switchTitle": "¿Cambiar a la versión {{number}}?",
@@ -159,13 +160,23 @@
   },
   "empty": {
     "title": "Aún no hay automatizaciones",
-    "lead": "Describe lo que quieres automatizar en el cuadro de texto. Las automatizaciones pueden ejecutarse por horario, eventos de tareas o llamadas externas.",
-    "examplesTitle": "Ejemplos",
+    "lead": "Pídelo en el cuadro de texto y la IA escribe el código que crea la automatización.",
+    "examplesTitle": "Otras cosas que puedes pedir",
     "examples": {
-      "schedule": "Crea una automatización para resumir las tareas en curso cada lunes a las 9:00",
-      "task": "Crea una automatización para publicar el resultado en Slack cuando termine una tarea",
-      "signal": "Crea una automatización para investigar la causa cuando llegue un fallo de CI"
-    }
+      "schedule": "Crea una automatización que me avise de las tareas en curso cada lunes a las 9:00",
+      "task": "Crea una automatización que resuma en una línea cada tarea terminada y me avise",
+      "signal": "Crea una automatización que, cuando la llamen desde fuera, abra una tarea para revisar lo recibido"
+    },
+    "example": "Ejemplo",
+    "request": "Lo que pides",
+    "try": "Probar",
+    "made": "La automatización que crea la IA",
+    "madeWhen": "Cuándo",
+    "madeWhenValue": "Cada día a las 9:00",
+    "madeDoes": "Qué hace",
+    "madeDoesValue": "Reúne las tareas por revisar y te avisa",
+    "madeCode": "Código",
+    "madeCodeValue": "Para quien quiera ver cómo está hecha"
   },
   "field": {
     "by": "Por",
@@ -633,12 +644,15 @@
     "savedBy": "Guardada por alpacawork",
     "badge": "Integrada",
     "about": "Esta automatización está integrada en alpacawork.",
-    "notice": "Se añadió la automatización integrada «Proponer reglas de instrucciones repetidas».",
+    "notice": "Se añadieron automatizaciones integradas. Revisa cada una antes de activarla.",
     "dismiss": "Cerrar",
     "changed": "El código de esta automatización se ha editado. Las versiones nuevas de las actualizaciones de alpacawork no incluyen tus cambios. La versión editada se conserva en «Código», donde puedes volver a ella.",
     "edited": "Editada",
     "configureAi": "Activa un agente en la configuración de IA y luego activa esta automatización.",
-    "instructionLessonsAbout": "Automatización integrada que detecta reglas recurrentes en las instrucciones y propone añadirlas a la política del proyecto o a la lista de comprobación."
+    "instructionLessonsAbout": "Automatización integrada que detecta reglas recurrentes en las instrucciones y propone añadirlas a la política del proyecto o a la lista de comprobación.",
+    "sendBackCheckAbout": "Automatización integrada en la que la IA registra una comprobación a partir del motivo por el que devolviste un resultado.",
+    "weeklySnippetAbout": "Automatización integrada en la que la IA guarda como fragmentos las instrucciones que envías a menudo.",
+    "weeklySkillAbout": "Automatización integrada en la que la IA convierte en skills los procedimientos que se repiten."
   },
   "home": {
     "failedCount_many": "{{count}} fallidas",
@@ -770,7 +784,8 @@
     "stepRun": "Ejecución"
   },
   "help": {
-    "label": "Ayuda de automatizaciones"
+    "label": "Ayuda de automatizaciones",
+    "tour": "Pruébalo"
   },
   "docs": {
     "overview": "Funcionamiento y configuración",

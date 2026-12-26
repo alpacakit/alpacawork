@@ -590,11 +590,11 @@
       "builtinNoticeSeen": "Aviso da automação integrada dispensado",
       "awayAfter": "Tempo de inatividade para ausente",
       "awayAfterHelp": "As notificações só são enviadas enquanto você está ausente.",
-      "guide": "Tutorial",
-      "guideHelp": "Mostra novamente o tutorial de primeiro uso desde o início.",
-      "guideShow": "Mostrar novamente",
-      "howItWorks": "Papéis",
-      "howItWorksHelp": "Mostra “Papéis” no menu que abre pelo nome do projeto. Vale apenas para este navegador.",
+      "guide": "Como usar",
+      "guideHelp": "Comece o tutorial ou experimente cada recurso.",
+      "guideShow": "Abrir",
+      "howItWorks": "Como usar no menu",
+      "howItWorksHelp": "Mostra “Como usar” no menu que abre pelo nome do projeto. Vale apenas para este navegador.",
       "issue": {
         "conflict": "Alterado em outra tela. Verifique o valor mais recente.",
         "error": "Não foi possível salvar. Tente novamente.",
@@ -838,7 +838,7 @@
       "key": "Chave",
       "keyHint": "O que você digita depois de {{mark}} no campo de mensagem. Sem chave, o começo do texto o chama",
       "keyInvalid": "A chave não pode conter espaços nem ;",
-      "lead": "Digite {{mark}} no campo de mensagem e depois uma chave ou o começo de um texto para inserir o texto salvo aqui.",
+      "lead": "Salve as instruções que você usa com frequência e chame-as digitando depois de {{mark}} no campo de mensagem.",
       "noMatches": "Nenhum trecho corresponde",
       "search": "Buscar chaves, textos e categorias",
       "searchPlaceholder": "Chave ou texto",
@@ -871,7 +871,8 @@
       "skills": "Skills recomendadas",
       "snippets": "Trechos",
       "update": "Atualização",
-      "models": "Modelos"
+      "models": "Modelos",
+      "checks": "Verificações"
     },
     "title": "Configurações",
     "up": "Subir",
@@ -913,6 +914,17 @@
         "automatic_per_placement_other": "{{count}} solicitações",
         "unlimited": "sem limite"
       }
+    },
+    "checks": {
+      "lead": "A IA confere as condições registradas antes de terminar também as próximas tarefas.",
+      "example": "Exemplo",
+      "condition": "Condição",
+      "pass": "Critério de aprovação",
+      "exampleText": "Sem links quebrados",
+      "examplePass": "Todos os links abrem e mostram a página",
+      "exampleNote": "Abri os 12 links e todos mostraram a página.",
+      "fromConversations": "Buscar em conversas anteriores",
+      "try": "Testar"
     }
   },
   "telemetry": {

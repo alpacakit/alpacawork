@@ -375,7 +375,9 @@
     "tasks": "Insertar una tarea o un proyecto",
     "touchEnterHint": "Enter para una línea nueva · Usa el botón para enviar (⌘/Ctrl+Enter también envía)",
     "transcribing": "Transcribiendo…",
-    "viewing": "En pantalla"
+    "viewing": "En pantalla",
+    "skillsEmpty": "Las skills son guías de procedimientos que lee la IA.",
+    "skillsAdd": "Añadir skills recomendadas"
   },
   "loading": "Cargando",
   "resume": {
