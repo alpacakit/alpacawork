@@ -8,7 +8,7 @@ import { DetailBinControl, type AnalysisDetailProps } from "./DetailFigures";
 import { daysBetween, format } from "./format";
 import { useKept } from "./kept";
 import { colors, HEADING, SectionSkeleton, type OpenList } from "./OverviewParts";
-import { ReadPart, useReadSet } from "./parts";
+import { ReadPart } from "./parts";
 import { PerTaskCharts } from "./PerTaskTrend";
 import type { ListValue } from "./place";
 import { TrendCharts, type TrendMetric } from "./TrendCharts";
@@ -22,7 +22,6 @@ export function WorkTrend({ cost, project, span, open, openList, root }: Analysi
   const [scope, setScope] = useKept<Scope>("trendScope", "all");
   const [bucket, setBucket] = useKept<Bucket>("trendBucket", "week");
   const read = useUsageCost(project, span, root, true);
-  const set = useReadSet("workTrend", [read.usage]);
   const note = { all: ["trend.allNote", "trend.allNoteDay"], task: ["trend.perTaskNote", "trend.perTaskNoteDay"] }[scope][bucket === "day" ? 1 : 0]!;
   return <section ref={read.ref} aria-label={t("trend.title")}>
     <div className="mt-8 mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -32,7 +31,7 @@ export function WorkTrend({ cost, project, span, open, openList, root }: Analysi
         <DetailBinControl bucket={bucket} onChange={setBucket} />
       </div>
     </div>
-    <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisRow" />}>{([data]) => {
+    <ReadPart reads={[read.usage]} skeleton={<SectionSkeleton shape="analysisRow" />}>{([data]) => {
       const usage = data as CostUsageView;
       return scope === "all" ? <TotalCharts usage={usage} bucket={bucket} openList={openList} />
         : <PerTaskCharts cost={cost} costliest={usage.models} bucket={bucket} open={open} />;
