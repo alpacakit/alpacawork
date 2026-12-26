@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { act, fireEvent, render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import { afterEach, expect, test, vi, onTestFinished } from "vitest";
 import { DisclosureBody, registerFoldAnchor } from "@/components/ui/disclosure";
 import { HandedLine, useHandOver } from "@/components/ui/hand-over";
@@ -491,50 +491,56 @@ test("a close near the foot of its scroller scrolls back along the move rather t
   expect(at(1000)).toBe(100);
 });
 
-// Read from a row inside what closes, the line below it was not held while it moved: it slid up with the close and was
-// put back in one frame at its end.
-test("a close in a kept column takes the scroller along, so what is read below it stays while it moves", async () => {
-  let now = 0, scrollTop = 310;
-  const frames: FrameRequestCallback[] = [];
-  const { recorded } = installWaapiHarness(() => now);
-  vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frames.push(frame));
-  vi.stubGlobal("cancelAnimationFrame", () => {});
-  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
-  vi.spyOn(performance, "now").mockImplementation(() => now);
-  // 200px, then a body of five 40px rows, the 40px line pressed, and more, in a column 100px tall.
+// A fold moves what follows it by a transform, which a column's keeper does not read: it put the rows back once the
+// height went, all at once.
+test("a disclosure turned or changed above what a kept column is read from does not jump as it ends", async () => {
+  let scrollTop = 390;
+  const { recorded } = installWaapiHarness();
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private tell: () => void) {}
+    observe(element: Element) { if (element.hasAttribute("data-disclosure-body")) this.tell(); }
+    unobserve() {}
+    disconnect() {}
+  });
+  // 200px, then a body of 40px rows, then more rows, in a column 100px tall read below the body.
   let body: HTMLElement | null = null;
-  const tall = () => body?.style.height ? Number.parseFloat(body.style.height) || 0 : 200;
+  const natural = () => 40 * (body?.querySelectorAll("p").length ?? 5);
+  const tall = () => body?.style.height ? Number.parseFloat(body.style.height) || 0 : natural();
   vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(() => scrollTop);
   vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation((value: number) => { scrollTop = value; });
-  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => tall() + 600);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => tall() + 800);
   vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 100);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => 200);
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     if (this.tagName === "SECTION") return new DOMRect(0, 0, 300, 100);
     if (this.tagName === "HEADER") return new DOMRect(0, -scrollTop, 300, 200);
-    if (this.tagName === "H3") return new DOMRect(0, 200 + tall() - scrollTop, 300, 40);
-    if (this.tagName === "P") return new DOMRect(0, 200 + 40 * [...this.parentElement!.children].indexOf(this) - scrollTop, 300, 40);
-    return new DOMRect(0, 200 - scrollTop, 300, tall());
+    if (this.tagName === "P") {
+      const at = [...this.parentElement!.children].indexOf(this);
+      const top = this.parentElement!.tagName === "SECTION" ? 200 + tall() + 40 * (at - 2) : 200 + 40 * at;
+      return new DOMRect(0, top - scrollTop, 300, 40);
+    }
+    return new DOMRect(0, 200 - scrollTop, 300, this.hasAttribute("data-disclosure-body") ? tall() : natural());
   });
   vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList);
-  const page = (open: boolean) => <section style={{ overflowY: "auto" }}><header /><DisclosureBody open={open}>{Array.from({ length: 5 }, (_, at) => <p key={at}>row</p>)}</DisclosureBody><h3>pressed</h3></section>;
-  const view = render(page(true));
+  const page = (open: boolean, rows: number) => <section style={{ overflowY: "auto" }}><header />
+    <DisclosureBody open={open} swap={`${rows}`}>{Array.from({ length: rows }, (_, at) => <p key={at}>row</p>)}</DisclosureBody>
+    {Array.from({ length: 10 }, (_, at) => <p key={at}>after</p>)}</section>;
+  const view = render(page(true, 5));
   body = view.container.querySelector<HTMLElement>("[data-disclosure-body]")!;
   const keeper = keepReading(view.container.querySelector("section")!);
   // A frame asked for here is run even when this fails, or the next test's would never come.
   onTestFinished(() => { act(() => { flushFrame(); }); keeper.release(); view.unmount(); });
-  view.rerender(page(false));
-  now = 100;
-  act(() => { for (const frame of frames.splice(0)) frame(now); });
-  // What follows glides up as the scroller goes back, so the two cancel out for it.
-  expect(recorded.filter(entry => entry.target.tagName === "H3").length).toBeGreaterThan(0);
-  // Far enough back that what stands above the body is in view, and the column says it has been scrolled.
-  expect(scrollTop).toBeLessThan(200);
-  expect(scrollTop).toBeGreaterThan(110);
-  fireEvent.scroll(view.container.querySelector("section")!);
-  act(() => { for (const frame of frames.splice(0)) frame(now); });
+  // What it holds changes by itself: it lands at once, and what is read is held as it is painted.
+  view.rerender(page(true, 2));
+  expect(recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"))).toEqual([]);
+  keeper.keep();
+  expect(scrollTop).toBe(270);
+  // A person closes it: what follows goes where the fold takes it, and nothing puts it back as the fold ends.
+  view.rerender(page(false, 2));
   await act(async () => { for (const entry of recorded) entry.finish(); });
-  expect(scrollTop).toBe(110);
+  expect(body.style.height).toBe("0px");
+  keeper.keep();
+  expect(scrollTop).toBe(270);
 });
 
 function Rows({ name, rows }: { name: string; rows: number }) {

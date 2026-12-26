@@ -124,6 +124,8 @@ function ScrolledColumn({ card, rows, hand, sunk = 0 }: { card: string[]; rows: 
 
 test("scrolled down a column, what is first in view stays where it stands, unless it moved by itself or the hand moved it", () => {
   const { moves, at } = stubMotion();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => { vi.useRealTimers(); });
   let scrolled = 0, width = 300, tall = 30;
   const view = 100;
   const content = (column: Element) => column.querySelectorAll("div[data-motion-key]").length * tall + 20;
@@ -156,7 +158,8 @@ test("scrolled down a column, what is first in view stays where it stands, unles
   const column = container.firstElementChild as HTMLElement;
   // Held within what the column holds, as a browser clamps it.
   Object.defineProperty(column, "scrollTop", { get: () => Math.max(0, Math.min(scrolled, content(column) - view)), set: (top: number) => { scrolled = Math.max(0, Math.min(top, content(column) - view)); } });
-  const scrollTo = (top: number) => { scrolled = top; fireEvent.scroll(column); flushScroll(column); };
+  // Scrolled there by hand, and stopped long enough to be looked at.
+  const scrollTo = (top: number) => { scrolled = top; fireEvent.scroll(column); flushScroll(column); vi.advanceTimersByTime(200); };
   const glides = () => moves.splice(0).filter(({ from }) => from !== "translateY(-6px)").map(({ key, from }) => [key, from]);
   const change = (when: number, card: string[], rows: string[], sunk?: number) => {
     at(when);
@@ -237,6 +240,11 @@ test("in a long column the first row below a head held at its top stays, as a ro
   column.insertBefore(document.createElement("div"), column.children[21]!);
   keeper.keep();
   expect(scrollTop).toBe(840);
+  // Scrolled on and changed before it is looked at again, the first of what was seen that is still in view is held.
+  for (const top of [850, 930]) { scrollTop = top; fireEvent.scroll(column); flushScroll(column); }
+  column.insertBefore(document.createElement("div"), column.children[21]!);
+  keeper.keep();
+  expect(scrollTop).toBe(970);
 });
 
 test("a row arriving where a row went appears as that fades, so the place is never drawn empty", () => {

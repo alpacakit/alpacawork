@@ -14,7 +14,7 @@ import {
   trackOwnHeight,
   type FlowSiblingGlide,
 } from "@/lib/motion";
-import { readingKeeper } from "@/lib/keep-reading";
+import { forgetReading, readingKeeper } from "@/lib/keep-reading";
 import { SCROLL_LEAD, askedFor, carryScroll, scheduleFrame, scrollLost, TAKE_OVER_MS, takeOver } from "@/lib/scroll-hub";
 
 const FOLD_SIBLING_ID = "fold-sibling";
@@ -34,13 +34,6 @@ export type FoldAnchorHost = {
    * held by `keepRow`. Otherwise a fold moves its whole height.
    */
   foldsWhereSeen: boolean;
-  /**
-   * A close above the pinned row is carried along its move by `footScroll`, the flow after it gliding as ever, rather
-   * than the flow standing while the whole height is taken back as it goes.
-   */
-  takesAlong?: boolean;
-  /** Told of a closing body before the pinned row is asked for: nothing past `from` px into it is to be pinned. */
-  leaveOut?: (body: HTMLElement, from: number) => () => void;
   /** Synchronously settles scrollTop right after a fold commits a layout height change. */
   onHeightCommit: () => void;
   /**
@@ -63,6 +56,8 @@ type FoldSession = {
   time: number;
   finalHeight: string;
   shrinks: boolean;
+  /** A person turned it, rather than what it holds having changed. */
+  turned: boolean;
   /** It is about to be turned or sent on (`holdFold`): it draws on, and stands at its end until then. */
   held: boolean;
   finished: boolean;
@@ -246,6 +241,8 @@ function commitFolds(sessions: FoldSession[]): void {
     const { body, finalHeight } = session;
     session.cancel();
     body.style.height = finalHeight;
+    // What a person opens or closes goes where the fold takes it: a kept column is read as it then stands.
+    if (session.turned) forgetReading(body);
     const anchor = findFoldAnchor(body);
     if (anchor) hosts.add(anchor.host);
   }
@@ -338,8 +335,6 @@ export function startFold({
   const anchor = findFoldAnchor(body);
   // Which way the height goes, not which way the row turns: a heading that gives way to a taller line grows as it closes.
   const grows = to > from;
-  // Closing to a height it keeps (`finalHeight`), what it will not show is on its way out.
-  const done = finalHeight ? anchor?.host.leaveOut?.(body, to) : undefined;
   const scrollRoot = findScrollContainer(body, anchor?.scope);
   // The part of the screen this fold keeps to, when its scrollport's owner asks for one.
   const seen = anchor?.host.foldsWhereSeen ? flowView(body, anchor.scope, scrollRoot) : null;
@@ -348,15 +343,19 @@ export function startFold({
   const landsOutOfView = !!seen && !grows && body.getBoundingClientRect().top + to < seen.top;
   const kept = seen && landsOutOfView ? firstFlowInView(body, seen, anchor?.scope) : null;
   if (kept) anchor?.host.keepRow(kept);
-  if (!carries && Math.abs(to - from) < 1 || landsOutOfView || reducedMotion() || typeof clip.animate !== "function" || typeof held.animate !== "function" || body.ownerDocument.hidden || !body.isConnected) {
+  // What changes by itself above what a kept column is read from is not drawn moving: it lands at once, and the column's
+  // keeper holds what is read below it.
+  const read = swapped && !anchor && scrollRoot ? readingKeeper(scrollRoot)?.first() : null;
+  const landsAbove = !!read && isBelow(body, read);
+  if (!carries && Math.abs(to - from) < 1 || landsOutOfView || landsAbove || reducedMotion() || typeof clip.animate !== "function" || typeof held.animate !== "function" || body.ownerDocument.hidden || !body.isConnected) {
     body.style.height = finalHeight;
-    done?.();
+    if (!swapped) forgetReading(body);
     anchor?.host.onHeightCommit();
     return null;
   }
 
   const pinned = anchor?.host.pinnedRow() ?? null;
-  const pinnedBelow = !!pinned && isBelow(body, pinned) && (grows || !anchor?.host.takesAlong);
+  const pinnedBelow = !!pinned && isBelow(body, pinned);
 
   // Keep layout at the height this move was measured against. The content can resize before its observer retargets
   // the fold, but the clip, surface and following rows must keep the same reference height until then.
@@ -368,7 +367,11 @@ export function startFold({
   body.style.height = `${laidOut}px`;
   if (over) body.style.marginTop = `${-over}px`;
   trackOwnHeight(body, drawn);
-  if (grows) anchor?.host.onHeightCommit();
+  if (grows) {
+    // Laid out at its new height from the start, what follows gliding there from where it was.
+    if (!swapped) forgetReading(body);
+    anchor?.host.onHeightCommit();
+  }
   // Where the body's edge is drawn against its laid-out bottom, at the start and at the end. A close kept to what is
   // seen starts there: the part of its move below the screen is not drawn, so its edge starts at the screen's bottom.
   const below = seen ? Math.min(0, seen.bottom - body.getBoundingClientRect().bottom) : 0;
@@ -378,7 +381,6 @@ export function startFold({
     trackOwnHeight(body, null);
     body.style.marginTop = "";
     body.style.height = finalHeight;
-    done?.();
     anchor?.host.onHeightCommit();
     return null;
   }
@@ -433,6 +435,7 @@ export function startFold({
     time,
     finalHeight,
     shrinks: !grows,
+    turned: !swapped,
     held: false,
     finished: false,
     cancel() {
@@ -442,7 +445,6 @@ export function startFold({
       if (activeFolds.get(body) === session) activeFolds.delete(body);
       trackOwnHeight(body, null);
       body.style.marginTop = "";
-      done?.();
       for (const anim of session.animations) {
         anim.cancel();
       }
@@ -488,20 +490,11 @@ export function startFold({
 function findFoldAnchor(element: HTMLElement): { scope: HTMLElement; host: FoldAnchorHost } | null {
   let node = element.parentElement;
   while (node) {
-    const host = foldAnchors.get(node) ?? keptColumn(node);
+    const host = foldAnchors.get(node);
     if (host) return { scope: node, host };
     node = node.parentElement;
   }
   return null;
-}
-
-/** A column whose reading is kept answers for its folds where no reader does: what is read below one holds still. */
-function keptColumn(column: HTMLElement): FoldAnchorHost | null {
-  const keeper = readingKeeper(column);
-  return keeper ? {
-    pinnedRow: keeper.first, keepRow: () => {}, foldsWhereSeen: false, onHeightCommit: keeper.keep,
-    leaveOut: keeper.leaveOut, takesAlong: true, footScroll: { lost: keeper.lost, moveTo: keeper.along },
-  } : null;
 }
 
 function isBelow(body: HTMLElement, target: HTMLElement): boolean {
